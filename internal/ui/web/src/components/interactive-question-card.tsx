@@ -9,6 +9,20 @@ import { Input } from "@/components/optics/input"
 import { Textarea } from "@/components/optics/textarea"
 import { cn } from "@/lib/utils"
 
+const mustHaveLabels: Record<string, string> = {
+  goal: "Goal",
+  users: "Users",
+  pages: "Pages & screens",
+  core_journey: "Core journey",
+  look: "Look & feel",
+  out_of_scope: "Out of scope",
+  open_point: "Quick detail",
+}
+
+function defaultMultiFor(options: QuestionOption[]): string[] {
+  return options.filter((o) => o.recommended).map((o) => o.value || o.label)
+}
+
 function fallbackOptionsFor(q: ContextQuestion): { kind: NonNullable<ContextQuestion["kind"]>; options: QuestionOption[] } {
   if (q.options && q.options.length > 0) {
     return { kind: q.kind ?? "single_choice", options: q.options }
@@ -88,7 +102,9 @@ export function InteractiveQuestionCard({
 }) {
   const [step, setStep] = useState(0)
   const [collected, setCollected] = useState<{ label: string; answer: string }[]>([])
-  const [selectedMulti, setSelectedMulti] = useState<string[]>([])
+  const [selectedMulti, setSelectedMulti] = useState<string[]>(() =>
+    questions.length > 0 ? defaultMultiFor(fallbackOptionsFor(questions[0]!).options) : [],
+  )
   const [extraItem, setExtraItem] = useState("")
   const [customMode, setCustomMode] = useState(false)
   const [customText, setCustomText] = useState("")
@@ -97,15 +113,24 @@ export function InteractiveQuestionCard({
   const activeIdx = Math.min(step, questions.length - 1)
   const q = questions[activeIdx]!
   const { kind, options } = fallbackOptionsFor(q)
+  const givenCount = mustHaves?.filter((m) => m.given).length ?? 0
+  const totalCount = mustHaves?.length ?? 0
+  const categoryLabel = mustHaveLabels[q.must_have] ?? q.must_have
+  const bestDefault =
+    q.recommended?.trim() ||
+    options.find((o) => o.recommended && o.value !== "__custom__")?.value ||
+    options.find((o) => o.recommended && o.value !== "__custom__")?.label ||
+    ""
 
   const commitQuestionAnswer = (answerValue: string) => {
     const clean = answerValue.trim()
     if (!clean) return
     const nextCollected = [...collected, { label: q.text, answer: clean }]
     if (activeIdx + 1 < questions.length) {
+      const nextQ = questions[activeIdx + 1]!
       setCollected(nextCollected)
       setStep(activeIdx + 1)
-      setSelectedMulti([])
+      setSelectedMulti(defaultMultiFor(fallbackOptionsFor(nextQ).options))
       setExtraItem("")
       setCustomMode(false)
       setCustomText("")
@@ -151,10 +176,14 @@ export function InteractiveQuestionCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider">
             <Sparkle className="size-3.5" aria-hidden />
-            {questions.length > 1 ? `Question ${activeIdx + 1} of ${questions.length}` : "Quick question"}
+            {questions.length > 1
+              ? `Question ${activeIdx + 1} of ${questions.length}`
+              : totalCount > 0
+                ? `Step ${Math.min(givenCount + 1, totalCount)} of ${totalCount}`
+                : "Quick question"}
           </span>
-          <Badge variant="outline" className="font-mono text-[0.6875rem]">
-            {q.must_have}
+          <Badge variant="outline" className="text-[0.6875rem]">
+            {categoryLabel}
           </Badge>
         </div>
         <h3 className="text-base font-semibold leading-snug">{q.text}</h3>
@@ -314,27 +343,22 @@ export function InteractiveQuestionCard({
               <PencilSimple aria-hidden /> Write custom answer
             </Button>
           )}
-          {q.recommended && (
+          {(bestDefault || canDecide) && (
             <Button
               type="button"
               size="xs"
               variant="secondary"
               disabled={disabled}
-              onClick={() => commitQuestionAnswer(q.recommended!)}
+              onClick={() => (bestDefault ? commitQuestionAnswer(bestDefault) : onDecideForMe())}
             >
-              <CheckCircle aria-hidden /> Use recommended
+              <MagicWand aria-hidden /> Not sure — pick best default
             </Button>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canDecide && (
-            <Button type="button" size="xs" variant="outline" disabled={disabled} onClick={onDecideForMe}>
-              <MagicWand aria-hidden /> Decide for me
-            </Button>
-          )}
           {hasSuggestions && questions.length > 1 && (
             <Button type="button" size="xs" variant="outline" disabled={disabled} onClick={onAcceptAll}>
-              Accept all suggestions
+              <CheckCircle aria-hidden /> Accept all suggestions
             </Button>
           )}
         </div>

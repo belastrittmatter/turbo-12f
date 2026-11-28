@@ -1,4 +1,7 @@
 import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
   CheckCircle,
   DeviceMobile,
   DeviceTablet,
@@ -8,6 +11,7 @@ import {
   MapPin,
   Palette,
   PencilSimple,
+  Plus,
   SlidersHorizontal,
   Sparkle,
   WarningCircle,
@@ -122,7 +126,7 @@ function PreviewCanvas({
     reqs.length > 0
       ? reqs.slice(0, 4).map((r, i) => {
           const [idPart, titlePart] = r.includes(":") ? r.split(/:(.+)/).map((s) => s.trim()) : [`ITEM-${i + 1}`, r]
-          return { id: idPart, title: titlePart || r, scenario: happyScenarios[i]?.name ?? "Interactive view ready" }
+          return { id: idPart || `ITEM-${i + 1}`, title: titlePart || r, scenario: happyScenarios[i]?.name ?? "Interactive view ready" }
         })
       : [
           { id: "MAIN-01", title: `${screen.name} overview`, scenario: screen.description || "Primary content area" },
@@ -130,6 +134,17 @@ function PreviewCanvas({
         ]
 
   const pinCount = (region: string) => annotations.filter((a) => a.region === region).length
+  const [flowOpen, setFlowOpen] = useState(false)
+  const [draftInput, setDraftInput] = useState("")
+  const [customItems, setCustomItems] = useState<Record<string, { id: string; title: string; done: boolean }[]>>({})
+  const [inspectedId, setInspectedId] = useState<string | null>(null)
+  const screenCustom = customItems[screen.id] ?? []
+  const screenIdx = Math.max(
+    0,
+    screens.findIndex((s) => s.id === screen.id),
+  )
+  const prevScreen = screenIdx > 0 ? screens[screenIdx - 1] : null
+  const nextScreen = screenIdx + 1 < screens.length ? screens[screenIdx + 1] : null
 
   return (
     <div className={cn("overflow-hidden border shadow-sm transition-all", radiusClass, surfaceClass, fontClass)}>
@@ -219,6 +234,7 @@ function PreviewCanvas({
               type="button"
               onClick={(e) => {
                 e.stopPropagation()
+                setFlowOpen((v) => !v)
                 onInteractivePing(`Simulated primary action on "${screen.name}" (${happyScenarios[0]?.name ?? "happy path"}).`)
               }}
               className={cn("px-3.5 py-1.5 text-xs font-medium text-white shadow-xs transition-opacity hover:opacity-90", btnRadiusClass)}
@@ -227,6 +243,38 @@ function PreviewCanvas({
               {isWire ? "[CTA BUTTON]" : happyScenarios[0]?.when?.[0] ? "Try flow" : "Primary action"}
             </button>
           </div>
+          {flowOpen && !isWire && (
+            <div className="bg-background/80 mt-3 space-y-2 rounded-lg border p-3 text-xs">
+              {happyScenarios[0] && (
+                <p className="text-muted-foreground">
+                  <span className="font-medium text-foreground">{happyScenarios[0].name}:</span>{" "}
+                  {[...(happyScenarios[0].given ?? []), ...(happyScenarios[0].when ?? []), ...(happyScenarios[0].then ?? [])].join(" → ")}
+                </p>
+              )}
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const val = draftInput.trim()
+                  if (!val) return
+                  const item = { id: `LIVE-${screenCustom.length + 1}`, title: val, done: false }
+                  setCustomItems((prev) => ({ ...prev, [screen.id]: [item, ...(prev[screen.id] ?? [])] }))
+                  setDraftInput("")
+                  onInteractivePing(`Added "${val}" on "${screen.name}" preview.`)
+                }}
+              >
+                <Input
+                  value={draftInput}
+                  onChange={(e) => setDraftInput(e.target.value)}
+                  placeholder={`Try adding a sample item on ${screen.name}…`}
+                  className="h-8 flex-1 text-xs"
+                />
+                <Button type="submit" size="xs" disabled={!draftInput.trim()}>
+                  <Plus aria-hidden /> Run action
+                </Button>
+              </form>
+            </div>
+          )}
         </div>
 
         {simState === "loading" && (
@@ -269,43 +317,110 @@ function PreviewCanvas({
             onClick={annotate ? () => onAddPin(`Content (${screen.name})`) : undefined}
             className={cn("grid gap-3 sm:grid-cols-2", annotate && "cursor-crosshair")}
           >
-            {displayCards.map((item) => (
-              <div key={item.id} className={cn("flex flex-col justify-between gap-2 p-3.5", cardSurfaceClass, radiusClass)}>
+            {screenCustom.map((item) => (
+              <div key={item.id} className={cn("flex flex-col justify-between gap-2 border-emerald-500/40 p-3.5", cardSurfaceClass, radiusClass)}>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[0.6875rem] font-medium opacity-70">{item.id}</span>
-                    {xray && (
-                      <Badge variant="outline" className="text-[0.625rem]">
-                        {(screen.scenarios ?? []).length} scenarios
-                      </Badge>
-                    )}
+                    <Badge variant={item.done ? "default" : "secondary"} className="text-[0.625rem]">
+                      {item.done ? "Completed" : "Interactive sample"}
+                    </Badge>
                   </div>
-                  {isWire ? (
-                    <div className="space-y-1.5 py-1">
-                      <div className="text-xs font-medium">[BLOCK] {item.title}</div>
-                      <div className="h-8 w-full border border-dashed border-current opacity-25" />
-                    </div>
-                  ) : (
-                    <>
-                      <p className="text-sm font-medium">{item.title}</p>
-                      <p className="text-xs opacity-75">{item.scenario}</p>
-                    </>
-                  )}
+                  <p className={cn("text-sm font-medium", item.done && "line-through opacity-60")}>{item.title}</p>
                 </div>
                 <div className="flex justify-end pt-1">
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation()
-                      onInteractivePing(`${item.id}: ${item.scenario}`)
+                      setCustomItems((prev) => ({
+                        ...prev,
+                        [screen.id]: (prev[screen.id] ?? []).map((it) => (it.id === item.id ? { ...it, done: !it.done } : it)),
+                      }))
                     }}
-                    className={cn("border px-2 py-0.5 text-[0.6875rem] font-medium opacity-80 hover:opacity-100", btnRadiusClass)}
+                    className={cn("inline-flex items-center gap-1 border px-2 py-0.5 text-[0.6875rem] font-medium opacity-80 hover:opacity-100", btnRadiusClass)}
                   >
-                    {isWire ? "[ACTION]" : "Inspect"}
+                    <Check className="size-3" aria-hidden />
+                    {item.done ? "Undo" : "Mark done"}
                   </button>
                 </div>
               </div>
             ))}
+            {displayCards.map((item, idx) => {
+              const matchedScenario = happyScenarios[idx] ?? errorScenarios[0]
+              const isInspected = inspectedId === item.id
+              return (
+                <div key={item.id} className={cn("flex flex-col justify-between gap-2 p-3.5", cardSurfaceClass, radiusClass)}>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[0.6875rem] font-medium opacity-70">{item.id}</span>
+                      {xray && (
+                        <Badge variant="outline" className="text-[0.625rem]">
+                          {(screen.scenarios ?? []).length} scenarios
+                        </Badge>
+                      )}
+                    </div>
+                    {isWire ? (
+                      <div className="space-y-1.5 py-1">
+                        <div className="text-xs font-medium">[BLOCK] {item.title}</div>
+                        <div className="h-8 w-full border border-dashed border-current opacity-25" />
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-sm font-medium">{item.title}</p>
+                        <p className="text-xs opacity-75">{item.scenario}</p>
+                      </>
+                    )}
+                    {isInspected && matchedScenario && (
+                      <p className="bg-background/80 rounded border px-2 py-1 text-[0.6875rem] opacity-90">
+                        {[...(matchedScenario.given ?? []), ...(matchedScenario.when ?? []), ...(matchedScenario.then ?? [])].join(" → ") || matchedScenario.name}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setInspectedId((cur) => (cur === item.id ? null : item.id))
+                        onInteractivePing(`${item.id}: ${item.scenario}`)
+                      }}
+                      className={cn("border px-2 py-0.5 text-[0.6875rem] font-medium opacity-80 hover:opacity-100", btnRadiusClass)}
+                    >
+                      {isWire ? "[ACTION]" : isInspected ? "Hide" : "Inspect"}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {screens.length > 1 && (
+          <div className="flex items-center justify-between border-t pt-2 text-[0.6875rem] opacity-80">
+            <span className="font-mono">
+              Screen {screenIdx + 1} of {screens.length}
+            </span>
+            <div className="flex items-center gap-1.5">
+              {prevScreen && (
+                <button
+                  type="button"
+                  onClick={() => onSelectScreen(prevScreen.id)}
+                  className={cn("inline-flex items-center gap-1 border px-2 py-1 font-medium hover:opacity-100", btnRadiusClass)}
+                >
+                  <ArrowLeft className="size-3" aria-hidden /> {prevScreen.name}
+                </button>
+              )}
+              {nextScreen && (
+                <button
+                  type="button"
+                  onClick={() => onSelectScreen(nextScreen.id)}
+                  className={cn("inline-flex items-center gap-1 border px-2 py-1 font-medium hover:opacity-100", btnRadiusClass)}
+                >
+                  Next: {nextScreen.name} <ArrowRight className="size-3" aria-hidden />
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -318,6 +433,7 @@ export function MockUIStudio({
   mockUI,
   repoSlug,
   canApprove,
+  earlyPreview = false,
   disabled,
   run,
   onSendFeedback,
@@ -327,6 +443,7 @@ export function MockUIStudio({
   mockUI: MockUI
   repoSlug: string
   canApprove: boolean
+  earlyPreview?: boolean
   disabled: boolean
   run: (path: string, form?: Form, notice?: string) => Promise<boolean>
   onSendFeedback: (text: string) => void
@@ -335,6 +452,7 @@ export function MockUIStudio({
   const screens = mockUI.screens.length > 0 ? mockUI.screens : [{ id: "home", name: "Home", description: mockUI.summary }]
   const [selectedScreenId, setSelectedScreenId] = useState(screens[0]!.id)
   const activeScreen = screens.find((s) => s.id === selectedScreenId) ?? screens[0]!
+  const [expanded, setExpanded] = useState(!earlyPreview)
 
   const [advanceMode, setAdvanceMode] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>("hifi")
@@ -369,6 +487,28 @@ export function MockUIStudio({
     setAnnotate(false)
   }
 
+  if (earlyPreview && !expanded) {
+    return (
+      <Card className="border-primary/20 flex flex-wrap items-center justify-between gap-3 p-4" aria-label="Early clickable mockup">
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Sparkle className="size-4 shrink-0" aria-hidden />
+            <span className="text-sm font-semibold">Early clickable mockup</span>
+            <Badge variant="outline" className="text-[0.6875rem]">
+              {screens.length} {screens.length === 1 ? "screen" : "screens"}
+            </Badge>
+          </div>
+          <p className="text-muted-foreground text-xs">
+            Click through a live interactive preview of your screens while finishing the questions.
+          </p>
+        </div>
+        <Button type="button" size="sm" variant="outline" onClick={() => setExpanded(true)}>
+          <Eye aria-hidden /> Open clickable preview
+        </Button>
+      </Card>
+    )
+  }
+
   return (
     <Card className="border-primary/20 gap-4 p-5 sm:p-6" aria-labelledby="mock-ui-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -376,13 +516,15 @@ export function MockUIStudio({
           <div className="flex flex-wrap items-center gap-2">
             <Sparkle className="size-4 shrink-0" aria-hidden />
             <h2 id="mock-ui-title" className="font-serif text-2xl tracking-tight">
-              Interactive Mock UI
+              {earlyPreview ? "Early clickable mockup" : "Interactive Mock UI"}
             </h2>
             {mockUI.approved ? (
               <Badge variant="default" className="gap-1">
                 <CheckCircle className="size-3" weight="fill" aria-hidden />
                 Approved
               </Badge>
+            ) : earlyPreview ? (
+              <Badge variant="secondary">Early clickable preview</Badge>
             ) : (
               <Badge variant="secondary">Step 2 · Visual preview</Badge>
             )}
@@ -392,11 +534,18 @@ export function MockUIStudio({
           </p>
         </div>
 
-        <label className="bg-muted/50 flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium">
-          <SlidersHorizontal className="size-3.5" aria-hidden />
-          <span>Advance mode</span>
-          <Switch checked={advanceMode} onCheckedChange={setAdvanceMode} aria-label="Advance mode" />
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {earlyPreview && (
+            <Button type="button" size="xs" variant="ghost" onClick={() => setExpanded(false)}>
+              Hide preview
+            </Button>
+          )}
+          <label className="bg-muted/50 flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium">
+            <SlidersHorizontal className="size-3.5" aria-hidden />
+            <span>Advance mode</span>
+            <Switch checked={advanceMode} onCheckedChange={setAdvanceMode} aria-label="Advance mode" />
+          </label>
+        </div>
       </div>
 
       {advanceMode && (
@@ -680,7 +829,7 @@ export function MockUIStudio({
             <PencilSimple aria-hidden /> Request UI changes
           </Button>
         </div>
-        {!mockUI.approved && (
+        {!mockUI.approved && !earlyPreview && (
           <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={onSkipToPlan}>
             Skip to plan &amp; confirm
           </Button>

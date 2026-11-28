@@ -538,3 +538,95 @@ test("renders GitHubProjectCard after plan confirmation and creates follow-up Gi
     body: "Track points per order",
   })
 })
+
+test("strips duplicate question wall from factory bubble and supports pick best default", async () => {
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({
+    ...conversation,
+    messages: [
+      { from: "person", writer: "Lan", turn: 1, ts: 1700000000, text: "Build a bakery shop" },
+      {
+        from: "factory",
+        writer: "The factory",
+        turn: 1,
+        ts: 1700000010,
+        text: "Got it, a bakery shop!\n\nTo start, I still need:\n1. What is the main journey?",
+      },
+    ],
+    mustHaves: [
+      { key: "goal", label: "Goal", given: true, summary: "Bakery shop" },
+      { key: "core_journey", label: "Core journey", given: false },
+    ],
+    questions: [
+      {
+        must_have: "core_journey",
+        text: "What is the main journey a shopper completes?",
+        kind: "single_choice",
+        recommended: "Browse and order bread",
+        options: [
+          { label: "Browse & order", value: "Browse and order bread", recommended: true },
+          { label: "Reserve pickup slot", value: "Book a morning pickup slot" },
+        ],
+      },
+    ],
+  })
+
+  expect(await screen.findByText("Got it, a bakery shop!")).toBeTruthy()
+  expect(screen.queryByText(/To start, I still need:/)).toBeNull()
+  expect(screen.getAllByText("Core journey").length).toBeGreaterThan(0)
+  expect(screen.queryByText("core_journey")).toBeNull()
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Not sure — pick best default" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/answer", { text: "Browse and order bread" })
+})
+
+test("renders early clickable mockup before plan is ready and supports live interactive flow", async () => {
+  vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({
+    ...conversation,
+    questions: [
+      {
+        must_have: "look",
+        text: "Which look fits best?",
+        kind: "style_palette",
+        recommended: "Warm cream & espresso",
+      },
+    ],
+    mockUI: {
+      title: "Fresh Bakery",
+      summary: "Daily bread and pastries",
+      productType: "web-app",
+      screens: [
+        {
+          id: "home",
+          name: "Home",
+          capability: "storefront",
+          requirements: ["SHOP-REQ-001: Daily specials"],
+          scenarios: [{ id: "SHOP-SC-001", name: "Add pastry", given: ["Home is open"], when: ["Click add"], then: ["Item appears"] }],
+        },
+        {
+          id: "menu",
+          name: "Menu",
+          description: "Full bread catalogue",
+        },
+      ],
+      approved: false,
+    },
+  })
+
+  const openBtn = await screen.findByRole("button", { name: "Open clickable preview" })
+  fireEvent.click(openBtn)
+  expect(await screen.findByText("Early clickable preview")).toBeTruthy()
+
+  fireEvent.click(screen.getByRole("button", { name: "Try flow" }))
+  fireEvent.change(screen.getByPlaceholderText("Try adding a sample item on Home…"), {
+    target: { value: "Sourdough Loaf" },
+  })
+  fireEvent.click(screen.getByRole("button", { name: "Run action" }))
+  expect(await screen.findByText("Sourdough Loaf")).toBeTruthy()
+
+  fireEvent.click(screen.getByRole("button", { name: /Next: Menu/ }))
+  expect((await screen.findAllByText("Full bread catalogue")).length).toBeGreaterThan(0)
+})

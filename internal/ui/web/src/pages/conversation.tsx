@@ -92,15 +92,21 @@ function FactoryAvatar() {
   )
 }
 
-function cleanFactoryMessage(text: string, hasInlinePlan: boolean): string {
-  if (!hasInlinePlan) return text
-  const cleaned = text
-    .replace(/\n*The plan is ready\. Read it in plain words in [^\n]+\. If it is right, confirm it and we start\./g, "")
-    .trim()
-  return cleaned || text
+function cleanFactoryMessage(text: string, hasInlinePlan: boolean, stripQuestions = false): string {
+  let cleaned = text
+  if (hasInlinePlan) {
+    cleaned = cleaned.replace(/\n*The plan is ready\. Read it in plain words in [^\n]+\. If it is right, confirm it and we start\./g, "")
+  }
+  if (stripQuestions) {
+    const withoutWall = cleaned.replace(/\n*To start, I still need:[\s\S]*$/m, "").trim()
+    if (withoutWall.length > 0) {
+      cleaned = withoutWall
+    }
+  }
+  return cleaned.trim() || text
 }
 
-function Turn({ m, hasInlinePlan, onPreview }: { m: Message; hasInlinePlan: boolean; onPreview: (img: PreviewImage) => void }) {
+function Turn({ m, hasInlinePlan, stripQuestions = false, onPreview }: { m: Message; hasInlinePlan: boolean; stripQuestions?: boolean; onPreview: (img: PreviewImage) => void }) {
   if (m.from === "person") {
     const hasImages = Boolean(m.images && m.images.length > 0)
     return (
@@ -129,7 +135,7 @@ function Turn({ m, hasInlinePlan, onPreview }: { m: Message; hasInlinePlan: bool
       <AIMessageContent header={m.writer}>
         <Bubble variant="outline">
           <BubbleContent>
-            <Clamped fade="from-background">{cleanFactoryMessage(m.text, hasInlinePlan)}</Clamped>
+            <Clamped fade="from-background">{cleanFactoryMessage(m.text, hasInlinePlan, stripQuestions)}</Clamped>
           </BubbleContent>
         </Bubble>
       </AIMessageContent>
@@ -540,6 +546,8 @@ function Conversation({
   const mockUIGatePassed = !d.mockUI || d.mockUI.approved || skipMockUI
   const showPlanCard = Boolean(d.plain) && mockUIGatePassed
   const activeQuestions = d.questions ?? []
+  const stripActiveQuestionWall = !d.busy && !working && !d.plain && activeQuestions.length > 0
+  const lastFactoryIdx = d.messages.reduce((acc, m, i) => (m.from !== "person" ? i : acc), -1)
 
   const sendQuick = (form: { text: string; decide?: string }, notice: string) => {
     void run(`/api/c/${id}/answer`, buildTurnFormData(form, []), notice)
@@ -649,7 +657,12 @@ function Conversation({
             <ChatContent className={cn("py-4 pr-1 pl-0", navShown && "pl-7")}>
               {d.messages.map((m, i) => (
                 <ChatTurn key={`${m.turn}-${i}`} messageId={`${turnPrefix}${i}`} scrollAnchor={m.from === "person"}>
-                  <Turn m={m} hasInlinePlan={hasInlinePlan} onPreview={setPreview} />
+                  <Turn
+                    m={m}
+                    hasInlinePlan={hasInlinePlan}
+                    stripQuestions={stripActiveQuestionWall && i === lastFactoryIdx}
+                    onPreview={setPreview}
+                  />
                 </ChatTurn>
               ))}
               {working && d.activity?.action !== "confirm" && (
@@ -685,6 +698,19 @@ function Conversation({
                     mockUI={d.mockUI}
                     repoSlug={productName || d.suggestedRepoName || "preview"}
                     canApprove={d.access.acceptor}
+                    disabled={blocked}
+                    run={run}
+                    onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
+                    onSkipToPlan={() => setSkipMockUI(true)}
+                  />
+                )}
+                {!d.busy && !d.plain && d.mockUI && d.mockUI.screens.length > 0 && (
+                  <MockUIStudio
+                    id={id}
+                    mockUI={d.mockUI}
+                    repoSlug={productName || d.suggestedRepoName || "preview"}
+                    canApprove={false}
+                    earlyPreview
                     disabled={blocked}
                     run={run}
                     onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}

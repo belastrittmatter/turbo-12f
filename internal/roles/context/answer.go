@@ -170,9 +170,25 @@ func decodeAnswer(args map[string]any) (answer, error) {
 }
 
 var (
-	spaceRe   = regexp.MustCompile(`\s+`)
-	refusalRe = regexp.MustCompile(`(?i)\b(you decide|you choose|you pick|up to you|your call|you tell me|whatever you (think|want|like|prefer)|i (really )?(don'?t|do not) care|doesn'?t matter|does not matter|surprise me|skip (it|this|that|them|everything)|(decide|pick|choose)( (it|them))? for me)\b`)
+	spaceRe        = regexp.MustCompile(`\s+`)
+	refusalRe      = regexp.MustCompile(`(?i)\b(you decide|you choose|you pick|up to you|your call|you tell me|whatever you (think|want|like|prefer)|i (really )?(don'?t|do not) care|doesn'?t matter|does not matter|surprise me|skip (it|this|that|them|everything)|(decide|pick|choose)( (it|them))? for me)\b`)
+	techQuestionRe = regexp.MustCompile(`(?i)\b(react|vite|webpack|tailwind|hono|cloudflare|d1|postgres(?:ql)?|mysql|sqlite|mongodb|graphql|typescript|javascript|vitest|playwright|stryker|docker|kubernetes|nextjs|next\.js|svelte|vue|angular)\b`)
 )
+
+func questionTechTerm(aq askedQuestion) string {
+	if m := techQuestionRe.FindString(aq.Text); m != "" {
+		return m
+	}
+	for _, opt := range aq.Options {
+		if m := techQuestionRe.FindString(opt.Label); m != "" {
+			return m
+		}
+		if m := techQuestionRe.FindString(opt.Description); m != "" {
+			return m
+		}
+	}
+	return ""
+}
 
 func normalize(s string) string {
 	return strings.ToLower(spaceRe.ReplaceAllString(strings.TrimSpace(s), " "))
@@ -269,6 +285,9 @@ func check(cat loadedCatalogue, st *state, words, request string, asked []string
 
 	whyGiven := map[string]bool{}
 	for _, aq := range a.Questions {
+		if term := questionTechTerm(aq); term != "" && !saidWord(words, term) {
+			return merged{}, fmt.Errorf("question %q asks about technical tool %q that the person did not mention; pick technical choices from the catalogue instead and ask only plain product questions", aq.Text, term)
+		}
 		k := aq.MustHave
 		if k == OpenPoint {
 			if handBack != "" {

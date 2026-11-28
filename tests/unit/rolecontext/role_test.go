@@ -1010,3 +1010,42 @@ func TestAgyContextCreatorCleansTempHomeOnPrepareError(t *testing.T) {
 		return nil
 	})
 }
+
+func TestContextCreatorRefusesTechnicalJargonQuestionsUnlessUserMentionedIt(t *testing.T) {
+	t.Run("refuses unrequested framework question", func(t *testing.T) {
+		h := newHome(t)
+		jargonCall := args(t, turn1, set("questions", []any{
+			map[string]any{
+				"must_have":   "users",
+				"text":        "Should we build the frontend with React and Vite?",
+				"recommended": "Use React and Vite",
+			},
+		}))
+		plainCall := args(t, turn1)
+		f := &fakeHarness{t: t, turns: [][]map[string]any{{jargonCall, plainCall}}}
+		if _, err := rolecontext.Start(h, "r-jargon", request, f.opts("omp")); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.messages[0]) < 2 || !strings.Contains(f.messages[0][0], "technical tool") || f.messages[0][1] != "accepted" {
+			t.Fatalf("expected technical jargon refusal then acceptance, got %q", f.messages[0])
+		}
+	})
+
+	t.Run("allows technical term when user mentioned it", func(t *testing.T) {
+		h := newHome(t)
+		reactQ := args(t, turn1, set("questions", []any{
+			map[string]any{
+				"must_have":   "users",
+				"text":        "Who uses your React bakery dashboard?",
+				"recommended": "Bakery owners and customers",
+			},
+		}))
+		f := &fakeHarness{t: t, turns: [][]map[string]any{{reactQ}}}
+		if _, err := rolecontext.Start(h, "r-react", "I want a blog for my bakery built with React", f.opts("omp")); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.messages[0]) != 1 || f.messages[0][0] != "accepted" {
+			t.Fatalf("expected acceptance when user mentioned React, got %q", f.messages[0])
+		}
+	})
+}
