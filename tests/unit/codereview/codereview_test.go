@@ -226,11 +226,47 @@ func TestAChangedFileNoPlanNamesAndAnInventedPackageBlockWhateverTheReviewerSays
 	for _, f := range res.Blocking() {
 		rules = append(rules, f.Rule+" "+f.Path)
 	}
-	if res.Verdict != codereview.ChangesRequested || strings.Join(rules, ",") != "unrequested b.ts,invented-dependency package.json" {
+	if res.Verdict != codereview.ChangesRequested || strings.Join(rules, ",") != "invented-dependency package.json" {
 		t.Fatalf("blocking %v, verdict %s", rules, res.Verdict)
+	}
+	var notes []string
+	for _, f := range res.Findings {
+		if f.Severity == record.Note {
+			notes = append(notes, f.Rule+" "+f.Path)
+		}
+	}
+	if strings.Join(notes, ",") != "unrequested b.ts" {
+		t.Fatalf("expected unrequested b.ts as note, got %v", notes)
 	}
 	if !strings.Contains(spec.Prompt, "unrequested b.ts") {
 		t.Error("the reviewer is not told what the scripts found")
+	}
+}
+
+func TestUnplannedFileAloneAllowsApprovalUnlessReviewerBlocksIt(t *testing.T) {
+	t.Parallel()
+	in := newInput(t, map[string]string{"b.ts": "export const b = 1\n"})
+	var spec omprpc.Spec
+
+	res, err := codereview.Run(in, options(answering(&spec, review("approve", nil))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Verdict != codereview.Approve || len(res.Blocking()) != 0 {
+		t.Fatalf("expected approval with no blocking findings, got verdict=%s blocking=%+v", res.Verdict, res.Blocking())
+	}
+	if len(res.Findings) != 1 || res.Findings[0].Rule != "unrequested" || res.Findings[0].Severity != record.Note || res.Findings[0].Path != "b.ts" {
+		t.Fatalf("expected 1 note unrequested finding for b.ts, got %+v", res.Findings)
+	}
+
+	res2, err := codereview.Run(in, options(answering(&spec,
+		review("changes-requested", nil, finding("U1", "standards", "unrequested", record.Blocking, 1, 1)),
+	)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res2.Verdict != codereview.ChangesRequested || len(res2.Blocking()) != 1 || res2.Blocking()[0].Rule != "unrequested" {
+		t.Fatalf("expected blocking unrequested finding when reviewer blocks, got verdict=%s blocking=%+v", res2.Verdict, res2.Blocking())
 	}
 }
 
@@ -257,7 +293,11 @@ func TestAReReviewChecksTheEarlierFindingsFirst(t *testing.T) {
 
 func TestAReReviewDoesNotCarryTheScriptFindingsOfTheEarlierReview(t *testing.T) {
 	t.Parallel()
-	in := newInput(t, map[string]string{"b.ts": "export const b = 1\n"})
+	in := newInput(t, map[string]string{
+		"b.ts":         "export const b = 1\n",
+		"package.json": `{"dependencies": {"hono": "4", "left-padz": "1"}}`,
+	})
+	in.PlanFiles = append(in.PlanFiles, codereview.PlanFile{Path: "package.json"})
 	var spec omprpc.Spec
 	if res, err := codereview.Run(in, options(answering(&spec, review("approve", nil)))); err != nil || res.Verdict != codereview.ChangesRequested {
 		t.Fatalf("first review: %v %+v", err, res)

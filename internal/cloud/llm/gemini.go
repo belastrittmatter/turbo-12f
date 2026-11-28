@@ -141,14 +141,16 @@ func callGemini(ctx context.Context, client *http.Client, cfg Config, spec omprp
 		return providerResponse{}, history, err
 	}
 
+	usage := omprpc.ModelUsage{
+		Model:     cfg.Model,
+		Input:     parsed.UsageMetadata.PromptTokenCount,
+		Output:    parsed.UsageMetadata.CandidatesTokenCount,
+		CacheRead: parsed.UsageMetadata.CachedContentTokenCount,
+	}
+	usage.CostUSD = omprpc.EstimateCostUSD(usage)
 	out := providerResponse{
 		rawFrame: json.RawMessage(raw),
-		usage: omprpc.ModelUsage{
-			Model:     cfg.Model,
-			Input:     parsed.UsageMetadata.PromptTokenCount,
-			Output:    parsed.UsageMetadata.CandidatesTokenCount,
-			CacheRead: parsed.UsageMetadata.CachedContentTokenCount,
-		},
+		usage:    usage,
 	}
 	if len(parsed.Candidates) > 0 {
 		content := parsed.Candidates[0].Content

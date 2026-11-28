@@ -676,7 +676,7 @@ func TestPreferencesAreReadByTheTeamAndChangedByOperatorsThroughConfigSet(t *tes
 
 	page := a.get("/api/p/bakery-blog/preferences", viewer)
 	plain := decode[prefsPayload](t, page)
-	if page.Code != http.StatusOK || plain.Product != "bakery-blog" || !plain.has("tools.docs") || !plain.has("autonomy.level") || !plain.has("budgets.diff_cap_lines") || !plain.has("roles.default.thinking") || plain.has("commands.unit") || plain.EditableFile != ".t12/preferences.json" ||
+	if page.Code != http.StatusOK || plain.Product != "bakery-blog" || !plain.has("tools.docs") || !plain.has("autonomy.level") || !plain.has("budgets.diff_cap_lines") || !plain.has("qc.unit_timeout_s") || !plain.has("roles.default.thinking") || plain.has("commands.unit") || plain.EditableFile != ".t12/preferences.json" ||
 		plain.Fixed == nil || plain.Waiting == nil {
 		t.Fatalf("the Viewer's preferences: %d\n%s", page.Code, page.Body.String())
 	}

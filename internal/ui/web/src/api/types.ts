@@ -185,8 +185,8 @@ export type AccessPage = {
 }
 
 export type StepCell = "" | "done" | "running" | "sent-back" | "stopped"
-export type Spend = { tokens: number; usd: number; seconds: number }
-export type ModelUse = Spend & { harness: string; model: string; thinking: string; runs: number }
+export type Spend = { tokens: number; usd: number; estimatedUsd?: number; seconds: number }
+export type ModelUse = { harness: string; model: string; thinking: string; runs: number; tokens: number; usd: number; seconds: number }
 export type RoleCost = Spend & { role: string; runs: number; models: ModelUse[] }
 export type FindingRow = { id: string; severity: "blocking" | "should-fix" | "note"; rule: string; path: string; line: number; message: string }
 export type OpenFinding = { lane: string; laneTitle: string; role: string; step: string; severity: string; message: string }
@@ -711,13 +711,14 @@ export type ProductPage = {
     advisorySlop: number
     tokens: number
     usd: number
+    estimatedUsd?: number
     seconds: number
   }[]
   started: number
   updated: number
   elapsed: number
   waiting: number
-  spend: { tokens: number; usd: number; seconds: number }
+  spend: Spend
   models: { harness: string; model: string; thinking: string; runs: number; tokens: number; usd: number; seconds: number }[]
   unreadable: number
   released: number

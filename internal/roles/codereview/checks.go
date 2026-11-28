@@ -48,23 +48,40 @@ func unrequested(in Input, commit string) ([]Finding, error) {
 			continue
 		}
 		findings = append(findings, Finding{ID: "cr-unrequested-" + store.SHA256([]byte(p))[:8], Axis: "script", Rule: "unrequested",
-			Severity: record.Blocking, Path: p,
+			Severity: record.Note, Path: p,
 			What:    p + ", changed by the candidate.",
-			Problem: "No item of the Analyzer's plan names this file and no requirement of the task asks for the change.",
-			Fix:     "Undo the change to this file; if the task truly needs it, the plan has to name it, so the task goes back to the Analyzer.",
-			Skip:    "Code nobody asked for merges with no requirement or test to hold it, and the plan no longer says what the lane changed."})
+			Problem: "No item of the Analyzer's plan names this file; verify whether the change is required for the task or unrelated scope creep.",
+			Fix:     "If required for the task (e.g., wiring imports, routes, exports, or shared types), approve it; if unrelated, emit a blocking unrequested finding so the Engineer reverts it.",
+			Skip:    "Unreviewed out-of-plan edits may introduce unrelated scope creep."})
 	}
 	return findings, nil
+}
+
+func severityRank(s string) int {
+	switch s {
+	case record.Blocking:
+		return 3
+	case record.ShouldFix:
+		return 2
+	case record.Note:
+		return 1
+	default:
+		return 0
+	}
 }
 
 func dedupe(fs []Finding) []Finding {
 	var out []Finding
 	for _, f := range fs {
-		dup := slices.ContainsFunc(out, func(g Finding) bool {
+		idx := slices.IndexFunc(out, func(g Finding) bool {
 			return g.Rule == f.Rule && g.Path == f.Path && overlaps(g.Lines, f.Lines)
 		})
-		if !dup {
+		if idx < 0 {
 			out = append(out, f)
+			continue
+		}
+		if severityRank(f.Severity) > severityRank(out[idx].Severity) {
+			out[idx] = f
 		}
 	}
 	return out

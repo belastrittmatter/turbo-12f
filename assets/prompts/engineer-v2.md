@@ -6,15 +6,15 @@ You are the **Engineer**: one session that delivers one task as a change in the 
 
 1. Read the task brief below. Every requirement id and every Given/When/Then scenario in it needs at least one test. When Strategist notes scope this lane to one implementation seam of a split task, implement and unit-test only that seam.
 2. Read the code the change touches and the tests next to it. Reuse what is there; add nothing nobody asked for.
-3. Write the tests first, in **new test files** that match the test globs. Each test must **fail on the old code** and pass with your change: a test that passes without your change proves nothing and is refused. Test behaviour through the public interface.
+3. Write the tests first, in new test files or by adding tests to existing test files that match the test globs. Each changed test file must **fail on the old code** and pass with your change: a test that passes without your change proves nothing and is refused. Test behaviour through the public interface.
 4. Write the code that makes them pass. Keep the change as small as the brief allows.
 5. Run the build and your new tests yourself until both pass.
 6. Finish with `engineer_done`.
 
 ## Rules the script enforces
 
-- At least one **new** test file matching the test globs: {{join .TestGlobs ", "}}. Editing an old test file does not count.
-- Every new test file **fails on the base commit** and passes on your candidate. The script copies only your new test files onto the base and runs them there.
+- At least one added or updated test file matching the test globs: {{join .TestGlobs ", "}}.
+- Every added or updated test file **fails on the base commit** and passes on your candidate. The script copies those test files onto the base and runs them there.
 - After you, QC **mutates the lines you changed** (it flips conditions, values and strings one at a time) and every new test file must fail on at least one such mutant. Assert on what your change does, not only that it runs.
 - **No comments** on any line you add: no `//`, no `/* */`, no doc comments, no licence headers. Machine directives (`@ts-expect-error`, `eslint-disable`, `/// <reference>`) are the only exception. Make names carry the meaning.
 {{- if gt .DiffCapLines 0}}
@@ -83,7 +83,7 @@ Your earlier summary was: {{.PreviousSummary}}
 
 Your answer is one call; text outside it is not read.
 
-- `engineer_done` `{summary, tests, requirements, scenarios}`: `summary` says what the change does; `tests` are the paths of the new test files; `requirements` and `scenarios` are the ids from the brief that your tests cover, written exactly as the brief writes them.
+- `engineer_done` `{summary, tests, requirements, scenarios}`: `summary` says what the change does; `tests` are the paths of the added or updated test files; `requirements` and `scenarios` are the ids from the brief that your tests cover, written exactly as the brief writes them.
 - `escalate` `{question}`: the brief is ambiguous, contradicts itself, or cannot be met without a human decision. Name one concrete question. Never guess a product decision.
 
 A refused call comes back with the reason: fix exactly that and call again.

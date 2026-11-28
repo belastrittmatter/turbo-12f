@@ -75,7 +75,7 @@ func (s *runSession) stepAnalyze(c orchestrator.Ctx) (orchestrator.Outcome, erro
 	if err != nil {
 		return orchestrator.Outcome{}, err
 	}
-	s.say(c, "analyzer: %s\n", r.Verdict)
+	s.say(c, "analyzer: %s%s\n", r.Verdict, costTag(r.Cost))
 	if r.Verdict != record.Pass {
 		return orchestrator.Outcome{Verdict: r.Verdict, Findings: r.Findings, Question: r.Question, Asker: "analyzer"}, nil
 	}
@@ -144,7 +144,7 @@ func (s *runSession) stepEngineer(c orchestrator.Ctx) (orchestrator.Outcome, err
 	if err != nil {
 		return orchestrator.Outcome{}, err
 	}
-	s.say(c, "engineer: %s (%d session(s), %d diff lines, candidate %s)\n", r.Verdict, r.Sessions, r.DiffLines, short(r.Candidate))
+	s.say(c, "engineer: %s (%d session(s), %d diff lines, candidate %s)%s\n", r.Verdict, r.Sessions, r.DiffLines, short(r.Candidate), costTag(r.Cost))
 	if r.Question != "" {
 		return orchestrator.Outcome{Verdict: record.Blocked, Question: r.Question, Asker: "engineer",
 			Findings: []record.Finding{{ID: "engineer-question", Severity: record.Blocking, Message: "question for a person: " + r.Question}}}, nil
@@ -299,11 +299,25 @@ func (s *runSession) stepCodeReview(c orchestrator.Ctx) (orchestrator.Outcome, e
 	if err != nil {
 		return orchestrator.Outcome{}, err
 	}
-	s.say(c, "code review: %s (%d finding(s))\n", r.Verdict, len(r.Findings))
+	s.say(c, "code review: %s (%d finding(s))%s\n", r.Verdict, len(r.Findings), costTag(r.Cost))
 	if r.Verdict == codereview.Approve {
 		return orchestrator.Outcome{Verdict: record.Pass}, nil
 	}
 	return orchestrator.Outcome{Verdict: record.Fail, Findings: r.Blocking()}, nil
+}
+
+func costTag(c record.Cost) string {
+	if c.Tokens == 0 && c.USD == 0 {
+		return ""
+	}
+	if c.USD > 0 {
+		return fmt.Sprintf(" [%d tokens, $%.2f]", c.Tokens, c.USD)
+	}
+	est := omprpc.EstimateCostUSD(omprpc.ModelUsage{Model: c.Model, Input: c.Tokens})
+	if est > 0 {
+		return fmt.Sprintf(" [%d tokens, est. $%.2f]", c.Tokens, est)
+	}
+	return fmt.Sprintf(" [%d tokens]", c.Tokens)
 }
 
 func (s *runSession) stepPolicy(c orchestrator.Ctx) (orchestrator.Outcome, error) {

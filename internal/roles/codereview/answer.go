@@ -122,7 +122,7 @@ func packsFor(packs []Pack, changed []string, stack, worktree string) []Pack {
 }
 
 func ruleIDs(packs []Pack) []string {
-	ids := []string{"spec"}
+	ids := []string{"spec", "unrequested"}
 	for _, p := range packs {
 		for _, r := range p.Rules {
 			ids = append(ids, r.ID)

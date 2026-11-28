@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/product"
 )
@@ -81,6 +82,9 @@ func TestProductDefaults(t *testing.T) {
 	if prefs.Budgets.RetryTokensPerTask != 2 || prefs.Budgets.FixAttemptsPerLane != 3 || prefs.Budgets.DiffCapLines != product.DefaultDiffCapLines {
 		t.Fatalf("budget defaults: %+v", prefs.Budgets)
 	}
+	if prefs.QC.UnitTimeoutS != product.DefaultUnitTimeoutS || prefs.UnitTimeout() != 60*time.Second {
+		t.Fatalf("qc timeout default: %+v", prefs.QC)
+	}
 	if prefs.MergePolicy.Mode != "rules" || len(prefs.MergePolicy.Rules) != 4 {
 		t.Fatalf("merge policy default: %+v", prefs.MergePolicy)
 	}
@@ -140,6 +144,9 @@ func TestPreferencesRejects(t *testing.T) {
 		{"string for number", `{"budgets": {"diff_cap_lines": "400"}}`, "budgets.diff_cap_lines: must be a whole number"},
 		{"diff cap negative", `{"budgets": {"diff_cap_lines": -1}}`, "budgets.diff_cap_lines: must be between 0 and 10000"},
 		{"diff cap above max", `{"budgets": {"diff_cap_lines": 10001}}`, "budgets.diff_cap_lines: must be between 0 and 10000"},
+		{"unit timeout string", `{"qc": {"unit_timeout_s": "60"}}`, "qc.unit_timeout_s: must be a whole number"},
+		{"unit timeout negative", `{"qc": {"unit_timeout_s": -1}}`, "qc.unit_timeout_s: must be between 0 and 600"},
+		{"unit timeout above max", `{"qc": {"unit_timeout_s": 601}}`, "qc.unit_timeout_s: must be between 0 and 600"},
 		{"unknown harness", `{"roles": {"default": {"harness": "gpt"}}}`, "roles.default.harness: must be one of agy, omp"},
 		{"empty model", `{"roles": {"default": {"model": ""}}}`, "roles.default.model: must be a non-empty string"},
 		{"merge mode", `{"merge_policy": {"mode": "yolo"}}`, "merge_policy.mode: must be one of rules, auto"},

@@ -196,7 +196,7 @@ func TestNoNewTestFileIsAFailure(t *testing.T) {
 	git(t, w.Worktree, "add", "-A")
 	git(t, w.Worktree, "commit", "-qm", "an old test")
 	w.Base = git(t, w.Worktree, "rev-parse", "HEAD")
-	in := w.input(session(w, map[string]string{"src/slug.ts": "export const s = 1;\n", "src/old.test.ts": "REQUIRES src/slug.ts\n"}, "src/old.test.ts"))
+	in := w.input(session(w, map[string]string{"src/slug.ts": "export const s = 1;\n"}, "src/old.test.ts"))
 	in.FixAttempts = -1
 	res, err := engineer.Run(in)
 	if err != nil {
@@ -204,6 +204,42 @@ func TestNoNewTestFileIsAFailure(t *testing.T) {
 	}
 	if res.Verdict != record.Fail || !slices.Equal(ruleOf(res), []string{engineer.CheckNewTest}) {
 		t.Fatalf("%+v", res.Findings)
+	}
+}
+
+func TestModifiedExistingTestFileFailingOnBasePasses(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	write(t, w.Worktree, "src/old.test.ts", "REQUIRES src/index.ts\n")
+	git(t, w.Worktree, "add", "-A")
+	git(t, w.Worktree, "commit", "-qm", "an old test")
+	w.Base = git(t, w.Worktree, "rev-parse", "HEAD")
+	in := w.input(session(w, map[string]string{"src/slug.ts": "export const s = 1;\n", "src/old.test.ts": "REQUIRES src/slug.ts\n"}, "src/old.test.ts"))
+	in.FixAttempts = -1
+	res, err := engineer.Run(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Verdict != record.Pass {
+		t.Fatalf("expected pass for modified existing test failing on base, got verdict=%s findings=%+v", res.Verdict, res.Findings)
+	}
+}
+
+func TestModifiedExistingTestFilePassingOnBaseFails(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	write(t, w.Worktree, "src/old.test.ts", "REQUIRES src/index.ts\n")
+	git(t, w.Worktree, "add", "-A")
+	git(t, w.Worktree, "commit", "-qm", "an old test")
+	w.Base = git(t, w.Worktree, "rev-parse", "HEAD")
+	in := w.input(session(w, map[string]string{"src/slug.ts": "export const s = 1;\n", "src/old.test.ts": "REQUIRES src/index.ts\nREQUIRES src/index.ts\n"}, "src/old.test.ts"))
+	in.FixAttempts = -1
+	res, err := engineer.Run(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Verdict != record.Fail || !slices.Equal(ruleOf(res), []string{engineer.CheckFailsOnBase}) {
+		t.Fatalf("expected fails-on-base, got verdict=%s findings=%+v", res.Verdict, res.Findings)
 	}
 }
 

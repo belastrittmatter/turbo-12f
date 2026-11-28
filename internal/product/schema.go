@@ -114,6 +114,7 @@ var preferenceSettings = append([]setting{
 					{key: "strategist.rules", kind: kStrings, safety: true, help: "the product's routing rules, STEP/SEVERITY=ROUTE; they win over the base table, and only an Operator adds one"},
 					{key: "tools.docs", kind: kEnum, enum: DocsTools, help: "context7: the Engineer, Analyzer and Code review may look up library docs through the factory's forwarder; off: no lookups"},
 					{key: "qc.explorer", kind: kBool, enum: []string{"false", "true"}, help: "true: an agent explores the running app like a user once per release, and a finding it proves on a fresh app blocks the release; false (the default): no explorer"},
+					{key: "qc.unit_timeout_s", kind: kInt, min: 0, max: MaxUnitTimeoutS, help: "seconds the QC unit test step may run before failing as slow (0 disables the slow-test cap and uses the 10-minute step timeout)"},
 					{key: "context.max_issue_inputs", kind: kInt, min: 1, max: 20, help: "maximum number of GitHub issues attached to a request (1-20; default 5)"},
 				}...,
 			)...,

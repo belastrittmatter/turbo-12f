@@ -160,6 +160,7 @@ func (s *runSession) qcInput(c orchestrator.Ctx) qc.Input {
 		Home: s.h, Request: c.Request, Lane: c.Lane, Worktree: c.Worktree, Base: c.Base,
 		Commands:  qc.Commands{Build: s.cmds.Build, Typecheck: s.cmds.Typecheck, Lint: s.cmds.Lint, Unit: s.cmds.Unit, Mutate: s.cmds.Mutate, E2E: s.cmds.E2E},
 		TestGlobs: s.p.Globs.Test, SourceGlobs: s.p.Globs.Source, Adapter: s.adapter, Image: s.image, Features: s.features, Screens: e2e.Screens(s.change),
+		UnitLimit: s.prefs.UnitTimeout(), DisableUnitLimit: s.prefs.QC.UnitTimeoutS == 0,
 	}
 }
 

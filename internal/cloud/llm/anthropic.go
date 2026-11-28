@@ -129,15 +129,17 @@ func callAnthropic(ctx context.Context, client *http.Client, cfg Config, spec om
 	}
 
 	history = append(history, anthropicMessage{Role: "assistant", Content: parsed.Content})
+	usage := omprpc.ModelUsage{
+		Model:      parsed.Model,
+		Input:      parsed.Usage.InputTokens,
+		Output:     parsed.Usage.OutputTokens,
+		CacheRead:  parsed.Usage.CacheReadInputTokens,
+		CacheWrite: parsed.Usage.CacheCreationInputTokens,
+	}
+	usage.CostUSD = omprpc.EstimateCostUSD(usage)
 	out := providerResponse{
 		rawFrame: json.RawMessage(raw),
-		usage: omprpc.ModelUsage{
-			Model:      parsed.Model,
-			Input:      parsed.Usage.InputTokens,
-			Output:     parsed.Usage.OutputTokens,
-			CacheRead:  parsed.Usage.CacheReadInputTokens,
-			CacheWrite: parsed.Usage.CacheCreationInputTokens,
-		},
+		usage:    usage,
 	}
 	for _, blk := range parsed.Content {
 		switch blk.Type {

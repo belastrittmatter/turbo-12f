@@ -197,9 +197,14 @@ func Plain(h record.Home, req string) (string, error) {
 
 	b.WriteString("\n### What it cost\n\n")
 	usd, units, secs := totals(d.reports)
+	estUSD := d.estimatedSpend(d.reports, "")
 	extra, _ := d.tries()
-	fmt.Fprintf(&b, "Model fees: $%.2f. The models read and wrote %.1f million units of text. Work time: %s. Extra tries used: %d.\n",
-		usd, float64(units)/1e6, plainDuration(secs), extra)
+	fees := fmt.Sprintf("Model fees: $%.2f.", usd)
+	if usd == 0 && estUSD > 0 {
+		fees = fmt.Sprintf("Model fees: about $%.2f.", estUSD)
+	}
+	fmt.Fprintf(&b, "%s The models read and wrote %.1f million units of text. Work time: %s. Extra tries used: %d.\n",
+		fees, float64(units)/1e6, plainDuration(secs), extra)
 	return b.String(), nil
 }
 
@@ -310,6 +315,34 @@ func detailedReport(h record.Home, req string, includeBrief bool) (string, error
 	usd, units, secs := totals(d.reports)
 	fmt.Fprintf(&b, "| **all** | %d | %d | %.2f | %s |\n", len(d.reports), units, usd, plainDuration(secs))
 
+	if len(tasks) > 0 {
+		b.WriteString("\n### Cost per task\n\n| Lane | Task | Tokens | Reported USD | Est. USD | Time |\n|---|---|---|---|---|---|\n")
+		var taskTokens int
+		var taskUSD, taskEstUSD, taskSecs float64
+		for _, t := range tasks {
+			var lReports []record.RoleReport
+			for _, r := range d.reports {
+				if r.Lane == t.Lane {
+					lReports = append(lReports, r)
+				}
+			}
+			sp := d.laneSpend(lReports, t.Lane)
+			taskTokens += sp.Tokens
+			taskUSD += sp.USD
+			taskEstUSD += sp.EstimatedUSD
+			taskSecs += sp.Seconds
+			fmt.Fprintf(&b, "| %s | %s | %d | %.2f | %.2f | %s |\n", t.Lane, t.Title, sp.Tokens, sp.USD, sp.EstimatedUSD, plainDuration(sp.Seconds))
+		}
+		allEst := d.estimatedSpend(d.reports, "")
+		if allEst < taskEstUSD {
+			allEst = taskEstUSD
+		}
+		fmt.Fprintf(&b, "| **all** | %d task(s) | %d | %.2f | %.2f | %s |\n", len(tasks), units, usd, allEst, plainDuration(secs))
+		_ = taskTokens
+		_ = taskUSD
+		_ = taskSecs
+	}
+
 	for _, t := range tasks {
 		text, err := laneSummary(d, t.Lane)
 		if err != nil {
@@ -404,7 +437,12 @@ func laneSummary(d data, lane string) (string, error) {
 	if len(open) > 0 {
 		b.WriteString("\nOpen blocking findings:\n\n" + strings.Join(open, "\n") + "\n")
 	}
-	fmt.Fprintf(&b, "\nCost: %d tokens, $%.2f, %s.\n", tokens, usd, plainDuration(secs))
+	estUSD := d.estimatedSpend(d.reports, lane)
+	if usd == 0 && estUSD > 0 {
+		fmt.Fprintf(&b, "\nCost: %d tokens, est. $%.2f, %s.\n", tokens, estUSD, plainDuration(secs))
+	} else {
+		fmt.Fprintf(&b, "\nCost: %d tokens, $%.2f, %s.\n", tokens, usd, plainDuration(secs))
+	}
 	return b.String(), nil
 }
 

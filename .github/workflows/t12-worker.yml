@@ -119,6 +119,7 @@ jobs:
           T12_HARNESS: ${{ vars.T12_HARNESS || 'agy' }}
           T12_MODEL: ${{ vars.T12_MODEL || 'gemini-4-neon' }}
           T12_THINKING: ${{ vars.T12_THINKING || 'medium' }}
+          T12_UNIT_LIMIT_S: ${{ vars.T12_UNIT_LIMIT_S || '60' }}
           T12_INPUT_ACTION: ${{ inputs.action }}
           T12_INPUT_REQUEST_ID: ${{ inputs.request_id }}
           T12_INPUT_PRODUCT: ${{ inputs.product }}

@@ -54,6 +54,7 @@ type Input struct {
 	Image                       string
 	StepTimeout                 time.Duration
 	UnitLimit                   time.Duration
+	DisableUnitLimit            bool
 	MutationTimeout, E2ETimeout time.Duration
 	Features                    map[string]string
 	Screens                     []spec.Term
@@ -309,7 +310,8 @@ func (r *run) command(step string, argv []string, timed bool) error {
 	if limit == 0 {
 		limit = DefaultStepTimeout
 	}
-	if timed {
+	enforcedTimed := timed && !r.in.DisableUnitLimit
+	if enforcedTimed {
 		limit = r.in.UnitLimit
 		if limit == 0 {
 			limit, _ = runner.Limit("unit")
@@ -319,10 +321,10 @@ func (r *run) command(step string, argv []string, timed bool) error {
 	if exec == nil {
 		exec = runner.Run
 	}
-	spec := runner.Spec{Argv: argv, Dir: r.in.Worktree, Env: r.env, Sandbox: r.sandbox, Timeout: limit, TimeInCage: timed}
+	spec := runner.Spec{Argv: argv, Dir: r.in.Worktree, Env: r.env, Sandbox: r.sandbox, Timeout: limit, TimeInCage: enforcedTimed}
 	var obs runner.Observation
 	var err error
-	if timed {
+	if enforcedTimed {
 		lock := r.in.Lock
 		if lock.Path == "" {
 			lock = runner.DefaultLock()
@@ -352,7 +354,7 @@ func (r *run) command(step string, argv []string, timed bool) error {
 		kind = "timeout"
 	case obs.ExitCode != 0:
 		kind = "exit"
-	case timed && obs.DurationS > limit.Seconds():
+	case enforcedTimed && obs.DurationS > limit.Seconds():
 		kind = "slow"
 	}
 	text := renderRun(step, argv, r.tree, obs, "")
@@ -543,9 +545,16 @@ func (r *run) report(started time.Time) error {
 		case s.DurationS > 0:
 			line += fmt.Sprintf(" in %.1fs", s.DurationS)
 		}
-		if s.Name == StepUnit && !s.Cached && s.Coverage == record.CoverageRan && r.in.UnitLimit == 0 {
-			limit, _ := runner.Limit("unit")
-			line += fmt.Sprintf(" (limit %s, %s)", limit, runner.LimitSource("unit"))
+		if s.Name == StepUnit && !s.Cached && s.Coverage == record.CoverageRan {
+			switch {
+			case r.in.DisableUnitLimit:
+				line += " (no unit time limit)"
+			case r.in.UnitLimit > 0:
+				line += fmt.Sprintf(" (limit %s, product preference)", r.in.UnitLimit)
+			default:
+				limit, _ := runner.Limit("unit")
+				line += fmt.Sprintf(" (limit %s, %s)", limit, runner.LimitSource("unit"))
+			}
 		}
 		if s.Detail != "" && s.Status != StatusPassed {
 			line += " - " + s.Detail

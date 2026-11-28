@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
@@ -29,6 +30,9 @@ const (
 	DefaultDiffCapLines   = 800
 	MaxDiffCapLines       = 10000
 	DiffCapEnv            = "T12_DIFF_CAP_LINES"
+	DefaultUnitTimeoutS   = 60
+	MaxUnitTimeoutS       = 600
+	UnitTimeoutEnv        = "T12_UNIT_LIMIT_S"
 	DefaultStagingBranch  = "staging"
 	FallbackStagingBranch = "t12-staging"
 	DefaultMainBranch     = "main"
@@ -210,7 +214,8 @@ type Preferences struct {
 		Docs string `json:"docs,omitempty"`
 	} `json:"tools,omitzero"`
 	QC struct {
-		Explorer bool `json:"explorer,omitempty"`
+		Explorer     bool `json:"explorer,omitempty"`
+		UnitTimeoutS int  `json:"unit_timeout_s,omitempty"`
 	} `json:"qc,omitzero"`
 	Context ContextPrefs `json:"context,omitzero"`
 }
@@ -218,6 +223,13 @@ type Preferences struct {
 var DocsTools = []string{"context7", "off"}
 
 func (p Preferences) DocsOn() bool { return p.Tools.Docs != "off" }
+
+func (p Preferences) UnitTimeout() time.Duration {
+	if p.QC.UnitTimeoutS <= 0 {
+		return 0
+	}
+	return time.Duration(p.QC.UnitTimeoutS) * time.Second
+}
 
 func (p Preferences) MaxIssueInputs() int { return p.Context.MaxIssueInputs }
 
@@ -313,8 +325,28 @@ func HostDiffCapLines() int {
 	return n
 }
 
+func ParseHostUnitTimeoutS() (int, error) {
+	raw := strings.TrimSpace(os.Getenv(UnitTimeoutEnv))
+	if raw == "" {
+		return DefaultUnitTimeoutS, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 || n > MaxUnitTimeoutS {
+		return DefaultUnitTimeoutS, fmt.Errorf("%s: must be a whole number between 0 and %d, got %q", UnitTimeoutEnv, MaxUnitTimeoutS, raw)
+	}
+	return n, nil
+}
+
+func HostUnitTimeoutS() int {
+	n, err := ParseHostUnitTimeoutS()
+	if err != nil {
+		return DefaultUnitTimeoutS
+	}
+	return n
+}
+
 func DefaultPreferences() Preferences {
-	return Preferences{
+	p := Preferences{
 		Schema:      SchemaVersion,
 		Roles:       Roles{Default: HostRoleModel()},
 		Budgets:     Budgets{RetryTokensPerTask: DefaultRetryTokens, FixAttemptsPerLane: DefaultFixAttempts, DiffCapLines: HostDiffCapLines()},
@@ -322,6 +354,8 @@ func DefaultPreferences() Preferences {
 		MergePolicy: MergePolicy{Mode: MergeModes[0], Rules: append([]string{}, MergeRules...)},
 		Autonomy:    AutonomyPrefs{Level: AutonomyDefault},
 	}
+	p.QC.UnitTimeoutS = HostUnitTimeoutS()
+	return p
 }
 
 func defaultProduct() Product {

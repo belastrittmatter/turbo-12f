@@ -233,3 +233,79 @@ func TestAStuckPartSaysWhetherAnotherTryHelpsAndTheReasonEndsWhenItMovesOn(t *te
 		t.Errorf("an untouched part lost its reason: %+v", g)
 	}
 }
+
+func TestEstimatedCostPerTaskAndProgressFromAgySessions(t *testing.T) {
+	t.Parallel()
+	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Create("r-cost", map[string]any{"title": "Cost baseline"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []record.Event{
+		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"id": "t1", "title": "Auth flow"}},
+		{Lane: "t2", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"id": "t2", "title": "Dashboard"}},
+	} {
+		if _, err := h.Append("r-cost", ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.SessionDone("r-cost", "t1", "engineer", "engineer", record.Session{
+		ID:      "s1",
+		Harness: "agy",
+		Model:   "gemini-4-neon",
+		Status:  "accepted",
+		Turns:   2,
+		Usage: []record.SessionUsage{
+			{Model: "gemini-4-neon", Input: 1_000_000, Output: 100_000},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.WriteReport(record.RoleReport{
+		Role:    "engineer",
+		Request: "r-cost",
+		Lane:    "t1",
+		Step:    "engineer",
+		Verdict: record.Pass,
+		Did:     []string{"Implemented auth."},
+		Next:    "QC",
+		Cost:    record.Cost{Harness: "agy", Model: "gemini-4-neon", Tokens: 1_100_000, Seconds: 30},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	prog, err := rollup.ProgressOf(h, "r-cost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prog.Spend.EstimatedUSD < 2.24 || prog.Spend.EstimatedUSD > 2.26 {
+		t.Fatalf("Spend.EstimatedUSD = %v, want ~2.25", prog.Spend.EstimatedUSD)
+	}
+
+	detailed, err := rollup.Detailed(h, "r-cost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"### Cost per task",
+		"| t1 | Auth flow | 1100000 | 0.00 | 2.25 |",
+		"| **all** | 2 task(s) | 1100000 | 0.00 | 2.25 |",
+	} {
+		if !strings.Contains(detailed, want) {
+			t.Fatalf("detailed report missing %q:\n%s", want, detailed)
+		}
+	}
+
+	plain, err := rollup.Plain(h, "r-cost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plain, "Model fees: about $2.25.") {
+		t.Fatalf("plain report missing estimated fee:\n%s", plain)
+	}
+	if problems := rollup.Lint(plain); len(problems) != 0 {
+		t.Fatalf("plain report failed lint: %v\n%s", problems, plain)
+	}
+}

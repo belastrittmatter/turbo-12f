@@ -124,8 +124,8 @@ func NewTestFiles(added, testGlobs []string) []string {
 	return out
 }
 
-func (r *run) addedFiles(candidate string) ([]string, error) {
-	out, err := gitio.Run(r.in.Worktree, "diff", "--name-only", "--diff-filter=A", "--no-renames", "-z", r.base, candidate)
+func (r *run) diffFiles(filter, candidate string) ([]string, error) {
+	out, err := gitio.Run(r.in.Worktree, "diff", "--name-only", "--diff-filter="+filter, "--no-renames", "-z", r.base, candidate)
 	if err != nil {
 		return nil, err
 	}
@@ -136,6 +136,14 @@ func (r *run) addedFiles(candidate string) ([]string, error) {
 		}
 	}
 	return files, nil
+}
+
+func (r *run) addedFiles(candidate string) ([]string, error) {
+	return r.diffFiles("A", candidate)
+}
+
+func (r *run) changedFiles(candidate string) ([]string, error) {
+	return r.diffFiles("AM", candidate)
 }
 
 func (r *run) verify(candidate string, attempt int) ([]Failure, error) {
@@ -149,10 +157,14 @@ func (r *run) verify(candidate string, attempt int) ([]Failure, error) {
 	if err != nil {
 		return nil, err
 	}
-	newTests := NewTestFiles(added, in.TestGlobs)
-	if len(newTests) == 0 {
+	changed, err := r.changedFiles(candidate)
+	if err != nil {
+		return nil, err
+	}
+	candidateTests := NewTestFiles(changed, in.TestGlobs)
+	if len(candidateTests) == 0 {
 		failures = append(failures, Failure{Check: CheckNewTest, Message: fmt.Sprintf(
-			"the candidate adds no new test file matching %s; write the tests in new files (editing an old test file does not count)", strings.Join(in.TestGlobs, ", "))})
+			"the candidate adds or updates no test file matching %s; add tests covering the new behavior", strings.Join(in.TestGlobs, ", "))})
 	}
 	cand, err := r.prod.checkout(candidate, "candidate-"+label)
 	if err != nil {
@@ -171,8 +183,8 @@ func (r *run) verify(candidate string, attempt int) ([]Failure, error) {
 		failures = append(failures, Failure{Check: CheckBuild, Message: "the build fails: `" + argvText(in.Commands.Build) + "`", Output: tail(obs.Stdout+obs.Stderr, outputTail)})
 	}
 
-	if len(newTests) > 0 {
-		argv := ExpandFiles(in.Commands.UnitFiles, newTests)
+	if len(candidateTests) > 0 {
+		argv := ExpandFiles(in.Commands.UnitFiles, candidateTests)
 		obs, err := r.prod.exec(cand.dir, argv)
 		if err != nil {
 			return nil, err
@@ -185,7 +197,7 @@ func (r *run) verify(candidate string, attempt int) ([]Failure, error) {
 				Output: tail(obs.Stdout+obs.Stderr, outputTail)})
 		}
 		if !r.in.GuardsOnly {
-			baseFailures, err := r.failsOnBase(candidate, label, newTests)
+			baseFailures, err := r.failsOnBase(candidate, label, candidateTests)
 			if err != nil {
 				return nil, err
 			}
@@ -231,6 +243,8 @@ func (r *run) failsOnBase(candidate, label string, newTests []string) ([]Failure
 			return nil, fmt.Errorf("engineer: read %s at the candidate: %v", file, err)
 		}
 		target := filepath.Join(base.dir, file)
+		orig, readErr := os.ReadFile(target)
+		existed := readErr == nil
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return nil, err
 		}
@@ -239,7 +253,13 @@ func (r *run) failsOnBase(candidate, label string, newTests []string) ([]Failure
 		}
 		argv := ExpandFiles(r.in.Commands.UnitFiles, []string{file})
 		obs, err := r.prod.exec(base.dir, argv)
-		_ = os.Remove(target)
+		if existed {
+			if werr := os.WriteFile(target, orig, 0o644); werr != nil {
+				return nil, werr
+			}
+		} else {
+			_ = os.Remove(target)
+		}
 		if err != nil {
 			return nil, err
 		}

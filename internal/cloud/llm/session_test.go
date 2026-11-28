@@ -55,6 +55,9 @@ func TestGeminiSessionRejectThenAcceptAndImages(t *testing.T) {
 	if seenInlineMime != "image/png" {
 		t.Fatalf("seenInlineMime = %q", seenInlineMime)
 	}
+	if len(out.Usage) != 2 || out.Usage[0].CostUSD <= 0 || out.Usage[1].CostUSD <= 0 {
+		t.Fatalf("expected positive estimated CostUSD on gemini usage, got %+v", out.Usage)
+	}
 }
 
 func TestAnthropicSessionAcceptAndRateLimit(t *testing.T) {
@@ -74,7 +77,7 @@ func TestAnthropicSessionAcceptAndRateLimit(t *testing.T) {
 		HostTools: []map[string]any{{"name": "context_turn", "description": "turn", "parameters": map[string]any{"type": "object"}}},
 		OnCall:    func(name string, args map[string]any) (bool, string, bool) { return true, "accepted", true },
 	})
-	if out.Status != omprpc.StatusAccepted || out.Usage[0].Input != 12 {
+	if out.Status != omprpc.StatusAccepted || out.Usage[0].Input != 12 || out.Usage[0].CostUSD <= 0 {
 		t.Fatalf("out = %+v", out)
 	}
 

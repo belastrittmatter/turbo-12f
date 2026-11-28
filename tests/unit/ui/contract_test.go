@@ -778,7 +778,7 @@ func seedContractApp(t *testing.T) (*app, string, string) {
 	}
 	if err := a.home.RegisterProduct(record.ConnectedProduct{
 		Name:          "bakery-blog",
-		RepoDir:       record.ProductDir(a.home.Dir, "bakery-blog"),
+		RepoDir:       repoDir,
 		Repository:    "acme/bakery",
 		DefaultBranch: "main",
 		StagingBranch: "staging",

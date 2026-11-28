@@ -172,7 +172,7 @@ func Run(in Input, opt Options) (Result, error) {
 	res := Result{Status: outcome.Status, RateLimited: outcome.Status == omprpc.StatusRateLimited, Cost: readonlysession.Cost(ro, outcome, started)}
 	rep := record.RoleReport{Role: "code-review", Request: in.Request, Lane: in.Lane, Step: "code-review", Started: started,
 		Cage: cageName(opt.Cage), NotDone: notDone, Context: session.Context, Docs: session.Docs}
-	rep.Did = []string{fmt.Sprintf("Checked %.12s against base %.12s with the scripts: every changed file traces to the plan, every new package is in the lockfile (%d finding(s)).",
+	rep.Did = []string{fmt.Sprintf("Checked %.12s against base %.12s with the scripts: flagged out-of-plan files for review and checked new packages against lockfiles (%d finding(s)).",
 		commit, in.Base, len(scripted))}
 	if a == nil {
 		why := outcome.Status + ": " + outcome.Detail
@@ -220,7 +220,7 @@ func Run(in Input, opt Options) (Result, error) {
 	rep.Ended, rep.Cost = time.Now(), res.Cost
 	if res.Verdict == Approve {
 		rep.Verdict, rep.Next = record.Pass, "Merge queue"
-		rep.Done = []string{"No blocking finding on the spec or the standards axis, every changed file traces to the plan"}
+		rep.Done = []string{"No blocking finding on the spec or the standards axis, every new package is in the lockfile"}
 	} else {
 		rep.Verdict, rep.Next = record.Fail, "The blocking findings go back to the lane, then Code review runs again and checks them first."
 	}

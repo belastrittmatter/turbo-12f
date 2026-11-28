@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
+	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/product"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -24,9 +25,10 @@ const (
 )
 
 type Spend struct {
-	Tokens  int     `json:"tokens"`
-	USD     float64 `json:"usd"`
-	Seconds float64 `json:"seconds"`
+	Tokens       int     `json:"tokens"`
+	USD          float64 `json:"usd"`
+	EstimatedUSD float64 `json:"estimatedUsd,omitempty"`
+	Seconds      float64 `json:"seconds"`
 }
 
 type RoleCost struct {
@@ -144,7 +146,84 @@ type LaneDigest struct {
 
 func (d data) spend(rs []record.RoleReport) Spend {
 	usd, tokens, secs := totals(rs)
-	return Spend{Tokens: tokens, USD: usd, Seconds: secs}
+	return Spend{Tokens: tokens, USD: usd, EstimatedUSD: d.estimatedSpend(rs, ""), Seconds: secs}
+}
+
+func (d data) laneSpend(rs []record.RoleReport, lane string) Spend {
+	usd, tokens, secs := totals(rs)
+	return Spend{Tokens: tokens, USD: usd, EstimatedUSD: d.estimatedSpend(rs, lane), Seconds: secs}
+}
+
+func (d data) estimatedSpend(rs []record.RoleReport, lane string) float64 {
+	total, _, anySession := d.sessionEstimatedUSD(lane)
+	if anySession {
+		return total
+	}
+	var sum float64
+	for _, r := range rs {
+		if lane != "" && r.Lane != lane {
+			continue
+		}
+		if r.Cost.USD > 0 {
+			sum += r.Cost.USD
+		} else if r.Cost.Tokens > 0 && r.Cost.Model != "" {
+			sum += omprpc.EstimateCostUSD(omprpc.ModelUsage{Model: r.Cost.Model, Input: r.Cost.Tokens})
+		}
+	}
+	return sum
+}
+
+func (d data) sessionEstimatedUSD(lane string) (estUSD float64, tokens int, found bool) {
+	for _, e := range d.events {
+		if e.Type != record.EvSession {
+			continue
+		}
+		if lane != "" && e.Lane != lane {
+			continue
+		}
+		found = true
+		rawUsage, _ := e.Detail["usage"].([]any)
+		sessionModel, _ := e.Detail["model"].(string)
+		for _, item := range rawUsage {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			model := cmp.Or(asStr(m["model"]), sessionModel)
+			u := omprpc.ModelUsage{
+				Model:      model,
+				Input:      asInt(m["input"]),
+				Output:     asInt(m["output"]),
+				CacheRead:  asInt(m["cache_read"]),
+				CacheWrite: asInt(m["cache_write"]),
+				Reasoning:  asInt(m["reasoning"]),
+			}
+			if c, ok := m["cost_usd"].(float64); ok && c > 0 {
+				u.CostUSD = c
+			}
+			tokens += u.Input + u.Output + u.CacheRead + u.CacheWrite
+			estUSD += omprpc.EffectiveCostUSD(u)
+		}
+	}
+	return estUSD, tokens, found
+}
+
+func asStr(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+func asInt(v any) int {
+	switch n := v.(type) {
+	case float64:
+		return int(n)
+	case int:
+		return n
+	case int64:
+		return int(n)
+	default:
+		return 0
+	}
 }
 
 func (d data) tries() (used, free int) {
@@ -407,7 +486,7 @@ func (d data) laneDigest(t Task) LaneDigest {
 		rs = append(rs, r)
 	}
 	out := LaneDigest{Lane: t.Lane, Title: t.Title, State: t.State, Reason: t.Reason, Steps: []StepSummary{}, SentBack: []SentBack{},
-		OpenFindings: []OpenFinding{}, Cost: d.spend(rs)}
+		OpenFindings: []OpenFinding{}, Cost: d.laneSpend(rs, t.Lane)}
 	for _, k := range keys {
 		r := latest[k]
 		did := ""

@@ -390,6 +390,50 @@ func TestAUnitRunOverItsLimitFails(t *testing.T) {
 	}
 }
 
+func TestConfigurableAndDisabledUnitLimitsAllowLongerSuites(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	write(t, f.dir, "src/app.ts", "export const a = 2\n")
+	commit(t, f.dir, "feature")
+
+	in := f.input(t)
+	in.UnitLimit = 60 * time.Second
+	in.Exec = func(sp runner.Spec) (runner.Observation, error) {
+		dur := 0.2
+		if sp.TimeInCage {
+			dur = 15.0
+		}
+		return runner.Observation{ExitCode: 0, DurationS: dur, Sandbox: "fake"}, nil
+	}
+	res, err := qc.Run(in)
+	if err != nil || !res.Passed() {
+		t.Fatalf("custom limit failed: err=%v res=%+v", err, res)
+	}
+	reports, _ := f.home.Reports(req)
+	if !strings.Contains(strings.Join(reports[0].Did, "\n"), "limit 1m0s, product preference") {
+		t.Fatalf("report did missing preference note: %v", reports[0].Did)
+	}
+
+	write(t, f.dir, "src/app.ts", "export const a = 3\n")
+	commit(t, f.dir, "feature-2")
+	in2 := f.input(t)
+	in2.DisableUnitLimit = true
+	in2.Exec = func(sp runner.Spec) (runner.Observation, error) {
+		if sp.TimeInCage {
+			t.Fatalf("expected TimeInCage=false when unit limit is disabled")
+		}
+		return runner.Observation{ExitCode: 0, DurationS: 25.0, Sandbox: "fake"}, nil
+	}
+	res2, err := qc.Run(in2)
+	if err != nil || !res2.Passed() {
+		t.Fatalf("disabled limit failed: err=%v res=%+v", err, res2)
+	}
+	reports2, _ := f.home.Reports(req)
+	if !strings.Contains(strings.Join(reports2[len(reports2)-1].Did, "\n"), "no unit time limit") {
+		t.Fatalf("report did missing no-limit note: %v", reports2[len(reports2)-1].Did)
+	}
+}
+
 func TestAMissingCommandIsSkippedAndReportedAsNotDone(t *testing.T) {
 	f := newFixture(t)
 	write(t, f.dir, "src/app.ts", "export const a = 2\n")
