@@ -28,6 +28,8 @@ import { RepoPicker, type RepoTarget } from "@/components/repo-picker"
 import { attachAccept, readAttachment, withAttachment } from "@/lib/attach"
 import { buildTurnFormData, formatImageBytes, IMAGE_ACCEPT, IMAGE_MAX_PER_TURN, type DraftImage } from "@/lib/image-attach"
 import { DEFAULT_MAX_ISSUES, parseGitHubIssueRefInRepo, revalidateIssueDraft } from "@/lib/github-issue"
+import { fetchHome } from "@/lib/home"
+import { refreshProducts } from "@/lib/products"
 import { cn } from "@/lib/utils"
 
 type DraftTextFile = {
@@ -325,6 +327,7 @@ export function PromptBar(props: PromptBarProps) {
       draft.clearImages()
       setFiles([])
       setText("")
+      void Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
       toast.success("Your conversation is started.")
       navigate(`/c/${id}`)
     } catch (err) {

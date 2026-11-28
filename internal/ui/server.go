@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
@@ -939,15 +940,15 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 	repoSlugToName := map[string]string{}
 	archivedMap := map[string]record.ConnectedProduct{}
 	for _, cp := range connected {
-		if cp.Name != "" && cp.RepoDir != "" {
+		if cp.Name != "" {
 			if cp.Archived {
 				archivedMap[cp.Name] = cp
 			} else {
-				products[cp.Name] = cp.RepoDir
+				products[cp.Name] = cmp.Or(cp.RepoDir, record.ProductDir(s.Home.Dir, cp.Name))
 			}
-			repoDirToName[filepath.Clean(cp.RepoDir)] = cp.Name
-		} else if cp.Name != "" && cp.Archived {
-			archivedMap[cp.Name] = cp
+			if cp.RepoDir != "" {
+				repoDirToName[filepath.Clean(cp.RepoDir)] = cp.Name
+			}
 		}
 		if cp.Name != "" && cp.Repository != "" {
 			productRepos[cp.Name] = cp.Repository
@@ -962,13 +963,29 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 		if e.boundRepo != "" {
 			if name, ok := resolveRepo(e.boundRepo); ok && name != "" {
 				product = name
-				if _, isArch := archivedMap[name]; !isArch {
-					products[name] = e.boundRepo
-				}
 			} else if name := repoDirToName[filepath.Clean(e.boundRepo)]; name != "" {
 				product = name
-			} else if e.stateProduct != "" {
+			} else if e.repository != nil && e.repository.Slug != "" {
+				product = repoSlugToName[strings.ToLower(e.repository.Slug)]
+			}
+			if product == "" && e.stateProduct != "" {
 				product = e.stateProduct
+			}
+			if product == "" {
+				if base := filepath.Base(filepath.Clean(e.boundRepo)); base != "" && base != "." && base != string(filepath.Separator) && !record.ReservedProductNames[base] {
+					if _, known := products[base]; known {
+						product = base
+					} else if _, isArch := archivedMap[base]; isArch {
+						product = base
+					} else if s.Cloud != nil {
+						product = base
+					}
+				}
+			}
+			if product != "" {
+				if _, isArch := archivedMap[product]; !isArch {
+					products[product] = cmp.Or(products[product], e.boundRepo)
+				}
 			}
 		} else if e.stateProduct != "" {
 			product = e.stateProduct

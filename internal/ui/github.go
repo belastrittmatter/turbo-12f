@@ -176,7 +176,11 @@ func (s *Server) maxIssues(productDir string) int {
 	}
 	if s.Cloud != nil && productDir != "" {
 		name := filepath.Base(productDir)
-		if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, name, "", ""); err == nil && ok && cfg.Preferences.MaxIssueInputs() > 0 {
+		repoSlug := ""
+		if cp, ok, _ := s.Home.FindProductByName(name); ok {
+			repoSlug = cp.Repository
+		}
+		if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, name, repoSlug, ""); err == nil && ok && cfg.Preferences.MaxIssueInputs() > 0 {
 			return ghissue.MaxIssues(cfg.Preferences.MaxIssueInputs())
 		}
 		return ghissue.MaxIssues(0)

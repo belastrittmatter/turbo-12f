@@ -16,6 +16,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
+import { fetchHome } from "@/lib/home"
 import { refreshProducts } from "@/lib/products"
 import { useApp } from "@/lib/store"
 import { usePage } from "@/lib/use-page"
@@ -53,7 +54,7 @@ function DeleteProjectDialog({ product, open, onOpenChange }: { product: string;
         deleteConversations: deleteConversations ? "1" : "0",
       })
       toast.success(res.notice)
-      await refreshProducts()
+      await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
       handleOpen(false)
       navigate("/", { replace: true })
     } catch (err) {
@@ -129,7 +130,7 @@ function ProjectDangerZone({ product }: { product: string }) {
         archived: next ? "1" : "0",
       })
       toast.success(res.notice)
-      await refreshProducts()
+      await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
       page.refetch()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not update archive status.")

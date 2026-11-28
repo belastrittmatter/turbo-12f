@@ -420,7 +420,9 @@ func (s *Server) productRollupPage(w http.ResponseWriter, r *http.Request, v vie
 			if !idsSet[e.id] && cpPtr != nil {
 				sameDir := e.boundRepo != "" && cpPtr.RepoDir != "" && filepath.Clean(e.boundRepo) == filepath.Clean(cpPtr.RepoDir)
 				sameSlug := e.repository != nil && cpPtr.Repository != "" && strings.EqualFold(e.repository.Slug, cpPtr.Repository)
-				if (sameDir || sameSlug) && st.CanSee(v.User, name, e.opener) {
+				sameState := e.stateProduct == name && (e.boundRepo != "" || s.Cloud != nil)
+				sameBase := s.Cloud != nil && e.boundRepo != "" && filepath.Base(filepath.Clean(e.boundRepo)) == name
+				if (sameDir || sameSlug || sameState || sameBase) && st.CanSee(v.User, name, e.opener) {
 					ids = append(ids, e.id)
 					idsSet[e.id] = true
 				}

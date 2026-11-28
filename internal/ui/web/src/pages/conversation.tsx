@@ -41,6 +41,8 @@ import { useApp } from "@/lib/store"
 import { plainTitle } from "@/lib/text"
 import { useActions, type RunAction } from "@/lib/use-actions"
 import { useRequestPage } from "@/lib/use-request"
+import { fetchHome } from "@/lib/home"
+import { refreshProducts } from "@/lib/products"
 import { cn } from "@/lib/utils"
 
 type Message = ConversationPage["messages"][number]
@@ -191,12 +193,14 @@ function Plan({
   name: string
   onNameChange: (v: string) => void
 }) {
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     const form: Form = d.needsName ? { name } : {}
     if (d.access.run) form.autostart = "1"
     const notice = d.access.run ? "Confirmed. Setting up the project and starting the build." : "Confirmed. The work has started."
-    void run(`/api/c/${id}/confirm`, form, notice)
+    if (await run(`/api/c/${id}/confirm`, form, notice)) {
+      void Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+    }
   }
   return (
     <Card className="border-foreground/20 gap-5 p-6 ring-2 ring-foreground/5 sm:p-7" aria-labelledby="plan-title">

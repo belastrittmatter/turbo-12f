@@ -5,7 +5,7 @@ import { subscribeObserver } from "@/api/observer"
 import type { ProductsPage } from "@/api/types"
 import { nextSeenSeq, useApp } from "@/lib/store"
 
-export const PRODUCTS_POLL_MS = 60_000
+export const PRODUCTS_POLL_MS = 15_000
 
 let active: AbortController | null = null
 

@@ -303,8 +303,14 @@ function AppSidebar({ user }: { user: SignedIn }) {
     const map = new Map<string, { id: string; title: string; now: string; updated: number }[]>()
     for (const r of home?.requests ?? []) {
       if (!r.product) continue
+      const head = heads[r.id]
       const list = map.get(r.product) ?? []
-      list.push({ id: r.id, title: r.title, now: r.now, updated: r.updated })
+      list.push({
+        id: r.id,
+        title: head?.title || r.title,
+        now: head?.now ?? r.now,
+        updated: r.updated,
+      })
       map.set(r.product, list)
     }
     for (const list of map.values()) {

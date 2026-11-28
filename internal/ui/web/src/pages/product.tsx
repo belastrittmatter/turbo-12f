@@ -47,6 +47,7 @@ import { BentoGrid, Chips, Meter, SearchInput, Tile } from "@/components/ui-kit"
 import { withAttachment } from "@/lib/attach"
 import { formatAgo, formatDuration, formatNumber, formatTime, formatUsd, matches } from "@/lib/format"
 import { DEFAULT_MAX_ISSUES, parseGitHubIssueRefInRepo, resolveSources, revalidateIssueDraft } from "@/lib/github-issue"
+import { fetchHome } from "@/lib/home"
 import { safeGitHubRepoURL } from "@/lib/github-repo"
 import { plainTitle } from "@/lib/text"
 import { buildTurnFormData } from "@/lib/image-attach"
@@ -531,7 +532,7 @@ export function ProductPageView() {
                           try {
                             const res = await api.post<{ notice: string }>(`/api/p/${encodeURIComponent(product)}/archive`, { archived: "0" })
                             toast.success(res.notice)
-                            await refreshProducts()
+                            await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
                             page.refetch()
                           } catch (err) {
                             toast.error(err instanceof Error ? err.message : "Could not restore project.")

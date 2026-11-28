@@ -12,7 +12,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/product"
 )
 
-var plainKeys = []string{"autonomy.level", "tools.docs", "capacity.agent_slots", "budgets.diff_cap_lines", "merge_policy.mode", "budgets.retry_tokens_per_task", "roles.default.model", "roles.default.thinking"}
+var plainKeys = []string{"autonomy.level", "tools.docs", "capacity.agent_slots", "budgets.diff_cap_lines", "qc.unit_timeout_s", "merge_policy.mode", "budgets.retry_tokens_per_task", "roles.default.model", "roles.default.thinking"}
 
 type waiting struct {
 	Name  string `json:"name"`
@@ -75,7 +75,7 @@ func (s *Server) waitingChanges(repo string) ([]waiting, error) {
 	}
 	var out []waiting
 	for name, c := range changes {
-		if c.Status == "proposed" && c.Repo == abs {
+		if c.Status == "proposed" && (c.Repo == abs || (s.Cloud != nil && filepath.Base(c.Repo) == filepath.Base(abs))) {
 			out = append(out, waiting{Name: name, Key: c.Key, Value: c.Value, By: c.By, Why: c.Why})
 		}
 	}

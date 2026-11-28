@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -94,9 +95,17 @@ func (s *Server) allProducts() (active map[string]string, archived map[string]re
 	active = map[string]string{}
 	archived = map[string]record.ConnectedProduct{}
 	archivedRepos := map[string]struct{}{}
+	repoDirToName := map[string]string{}
+	repoSlugToName := map[string]string{}
 	for _, cp := range connected {
 		if cp.Name == "" {
 			continue
+		}
+		if cp.RepoDir != "" {
+			repoDirToName[filepath.Clean(cp.RepoDir)] = cp.Name
+		}
+		if cp.Repository != "" {
+			repoSlugToName[strings.ToLower(cp.Repository)] = cp.Name
 		}
 		if cp.Archived {
 			archived[cp.Name] = cp
@@ -105,9 +114,7 @@ func (s *Server) allProducts() (active map[string]string, archived map[string]re
 			}
 			continue
 		}
-		if cp.RepoDir != "" {
-			active[cp.Name] = cp.RepoDir
-		}
+		active[cp.Name] = cmp.Or(cp.RepoDir, record.ProductDir(s.Home.Dir, cp.Name))
 	}
 	seenRepos := map[string]struct{}{}
 	for _, e := range entries {
@@ -122,9 +129,30 @@ func (s *Server) allProducts() (active map[string]string, archived map[string]re
 			continue
 		}
 		seenRepos[e.boundRepo] = struct{}{}
-		if name, ok := s.productNameForRepo(e.boundRepo); ok && name != "" {
+		name, ok := s.productNameForRepo(e.boundRepo)
+		if !ok || name == "" {
+			name = repoDirToName[cleanRepo]
+		}
+		if name == "" && e.repository != nil && e.repository.Slug != "" {
+			name = repoSlugToName[strings.ToLower(e.repository.Slug)]
+		}
+		if name == "" {
+			name = e.stateProduct
+		}
+		if name == "" {
+			if base := filepath.Base(cleanRepo); base != "" && base != "." && base != string(filepath.Separator) && !record.ReservedProductNames[base] {
+				if _, known := active[base]; known {
+					name = base
+				} else if _, isArch := archived[base]; isArch {
+					name = base
+				} else if s.Cloud != nil {
+					name = base
+				}
+			}
+		}
+		if name != "" {
 			if _, isArch := archived[name]; !isArch {
-				active[name] = e.boundRepo
+				active[name] = cmp.Or(active[name], e.boundRepo)
 			}
 		}
 	}
