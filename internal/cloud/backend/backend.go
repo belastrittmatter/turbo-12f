@@ -32,6 +32,8 @@ type Backend struct {
 	WorkflowRef  string
 	GitHubOwner  string
 	LLMConfig    llm.Config
+	AskMode      string
+	AgyOAuth     bool
 }
 
 func (b *Backend) workflowFile() string {
@@ -40,6 +42,45 @@ func (b *Backend) workflowFile() string {
 
 func (b *Backend) workflowRef() string {
 	return cmp.Or(strings.TrimSpace(b.WorkflowRef), "main")
+}
+
+func (b *Backend) hasGeminiKey() bool {
+	cfg := llm.ResolveConfig(b.LLMConfig)
+	return strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) != "" || (cfg.Provider == "gemini" && cfg.APIKey != "")
+}
+
+func (b *Backend) hasAnthropicKey() bool {
+	cfg := llm.ResolveConfig(b.LLMConfig)
+	return strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")) != "" || (cfg.Provider == "anthropic" && cfg.APIKey != "")
+}
+
+func (b *Backend) agyOAuthEnabled() bool {
+	return b.AgyOAuth || strings.EqualFold(strings.TrimSpace(b.AskMode), "worker")
+}
+
+func (b *Backend) useWorkerForAsk(agent *product.RoleModel) bool {
+	mode := strings.TrimSpace(b.AskMode)
+	if strings.EqualFold(mode, "worker") {
+		return true
+	}
+	if strings.EqualFold(mode, "direct") {
+		return false
+	}
+	if agent != nil && agent.Harness == "agy" && !b.hasGeminiKey() && b.agyOAuthEnabled() {
+		return true
+	}
+	cfg := b.llmConfig(agent)
+	if cfg.APIKey == "" && (b.agyOAuthEnabled() || strings.TrimSpace(b.WorkflowRepo) != "") {
+		return true
+	}
+	return false
+}
+
+func resolveAskHarness(agent *product.RoleModel) string {
+	if agent != nil && strings.TrimSpace(agent.Harness) != "" {
+		return strings.TrimSpace(agent.Harness)
+	}
+	return product.HostRoleModel().Harness
 }
 
 func (b *Backend) llmConfig(agent *product.RoleModel) llm.Config {
@@ -67,6 +108,59 @@ func (b *Backend) llmConfig(agent *product.RoleModel) llm.Config {
 }
 
 func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
+	if b.useWorkerForAsk(in.Agent) {
+		relImgs, err := StageTaskImages(home.Dir, in.RequestID, in.Images)
+		if err != nil {
+			return err
+		}
+		if in.First {
+			openOpts := rolecontext.Options{
+				Person:        in.By,
+				ProductType:   in.ProductType,
+				Repository:    in.Repository,
+				DefaultBranch: in.DefaultBranch,
+				Issues:        in.Issues,
+				MaxIssues:     in.MaxIssues,
+				Images:        in.Images,
+				Harness:       resolveAskHarness(in.Agent),
+			}
+			if err := rolecontext.Open(home, in.RequestID, in.Text, openOpts); err != nil {
+				return err
+			}
+			task := AskTask{
+				Kind:          "start",
+				RequestID:     in.RequestID,
+				Text:          in.Text,
+				By:            in.By,
+				Product:       in.Product,
+				ProductType:   in.ProductType,
+				Repository:    in.Repository,
+				DefaultBranch: in.DefaultBranch,
+				Issues:        in.Issues,
+				MaxIssues:     in.MaxIssues,
+				Images:        relImgs,
+				Agent:         in.Agent,
+			}
+			if err := SaveAskTask(home.Dir, in.RequestID, task); err != nil {
+				return err
+			}
+			return b.Dispatch(home, in.RequestID, in.RequestID, "ask", in.Product, in.Repository, in.By, nil)
+		}
+		task := AskTask{
+			Kind:       "answer",
+			RequestID:  in.RequestID,
+			Text:       in.Text,
+			By:         in.By,
+			Product:    in.Product,
+			Repository: in.Repository,
+			Images:     relImgs,
+			Agent:      in.Agent,
+		}
+		if err := SaveAskTask(home.Dir, in.RequestID, task); err != nil {
+			return err
+		}
+		return b.Dispatch(home, in.RequestID, in.RequestID, "answer", in.Product, in.Repository, in.By, nil)
+	}
 	cfg := b.llmConfig(in.Agent)
 	opts := rolecontext.Options{
 		Person:        in.By,
@@ -95,6 +189,21 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 }
 
 func (b *Backend) UpdateIssues(home record.Home, reqID string, issues []ghissue.Issue, note, by, repoSlug string, maxIssues int) error {
+	if b.useWorkerForAsk(nil) {
+		task := AskTask{
+			Kind:       "issues",
+			RequestID:  reqID,
+			Issues:     issues,
+			Note:       note,
+			By:         by,
+			Repository: repoSlug,
+			MaxIssues:  maxIssues,
+		}
+		if err := SaveAskTask(home.Dir, reqID, task); err != nil {
+			return err
+		}
+		return b.Dispatch(home, reqID, reqID, "issues", "", repoSlug, by, nil)
+	}
 	cfg := b.llmConfig(nil)
 	opts := rolecontext.Options{
 		Person:        by,
@@ -429,14 +538,15 @@ func (b *Backend) InitProduct(home record.Home, slug, productType, actor string)
 }
 
 func (b *Backend) AgentAvailability() map[string]ui.HarnessAvailabilityExport {
-	cfg := llm.ResolveConfig(b.LLMConfig)
-	hasGem := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) != "" || (cfg.Provider == "gemini" && cfg.APIKey != "")
-	hasAnt := strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")) != "" || (cfg.Provider == "anthropic" && cfg.APIKey != "")
+	hasGem := b.hasGeminiKey()
+	hasAnt := b.hasAnthropicKey()
+	hasAgyOAuth := b.agyOAuthEnabled()
+	agyConnected := hasGem || hasAgyOAuth
 	return map[string]ui.HarnessAvailabilityExport{
 		"agy": {
 			Installed: true,
-			Connected: hasGem,
-			Reason:    reasonIf(!hasGem, "Set GEMINI_API_KEY in Vercel and GitHub Actions secrets."),
+			Connected: agyConnected,
+			Reason:    reasonIf(!agyConnected, "Set T12_AGY_OAUTH=1 on Vercel (with AGY_OAUTH_TOKEN_B64 in GitHub Actions secrets), or set GEMINI_API_KEY."),
 		},
 		"claude": {
 			Installed: true,
@@ -473,12 +583,30 @@ func (b *Backend) SetupStatus(ctx context.Context) setup.StatusResponse {
 		gh.Error = "GITHUB_TOKEN is not configured"
 	}
 	avail := b.AgentAvailability()
+	agyStatus := setup.AgySetupStatus{
+		Installed: true,
+		Connected: avail["agy"].Connected,
+		Mode:      "none",
+		Error:     avail["agy"].Reason,
+	}
+	switch {
+	case b.hasGeminiKey():
+		agyStatus.Mode = "api_key"
+		agyStatus.APIKeySet = true
+	case b.agyOAuthEnabled():
+		agyStatus.Mode = "oauth"
+		agyStatus.OAuthPresent = true
+	}
+	claudeMode := "none"
+	if avail["claude"].Connected {
+		claudeMode = "api_key"
+	}
 	return setup.StatusResponse{
 		EnvFile:    "Vercel + GitHub Actions Environment",
 		NeedsSetup: !gh.Connected || (!avail["agy"].Connected && !avail["claude"].Connected),
 		GitHub:     gh,
-		Agy:        setup.AgySetupStatus{Installed: true, Connected: avail["agy"].Connected, Mode: "apikey", APIKeySet: avail["agy"].Connected, Error: avail["agy"].Reason},
-		Claude:     setup.ClaudeSetupStatus{ClaudeInstalled: true, OmpInstalled: true, Connected: avail["claude"].Connected, Mode: "apikey", APIKeySet: avail["claude"].Connected, Error: avail["claude"].Reason},
+		Agy:        agyStatus,
+		Claude:     setup.ClaudeSetupStatus{ClaudeInstalled: true, OmpInstalled: true, Connected: avail["claude"].Connected, Mode: claudeMode, APIKeySet: avail["claude"].Connected, Error: avail["claude"].Reason},
 		Omp:        setup.OmpSetupStatus{Installed: true, Connected: avail["omp"].Connected, Profile: "cloud", AuthPresent: avail["omp"].Connected, Error: avail["omp"].Reason},
 	}
 }

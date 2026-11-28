@@ -90,6 +90,15 @@ func getRuntime(r *http.Request) (*cloudRuntime, error) {
 	return newRuntime(token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, "")
 }
 
+func parseBoolEnv(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
 func newRuntime(token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, ghBaseURL string) (*cloudRuntime, error) {
 	home, err := record.Open(stateDir)
 	if err != nil {
@@ -104,6 +113,8 @@ func newRuntime(token, stateRepo, stateBranch, workflowRepo, workflowFile, workf
 		WorkflowRef:  workflowRef,
 		GitHubOwner:  strings.TrimSpace(os.Getenv("T12_GITHUB_OWNER")),
 		LLMConfig:    llm.ResolveConfig(llm.Config{}),
+		AskMode:      strings.TrimSpace(os.Getenv("T12_CLOUD_ASK_MODE")),
+		AgyOAuth:     parseBoolEnv(os.Getenv("T12_AGY_OAUTH")),
 	}
 	srv := &ui.Server{
 		Home:      home,

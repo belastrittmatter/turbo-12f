@@ -20,6 +20,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghstate"
 	"github.com/huyle-gradion/turbo-12f/internal/product"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -305,26 +306,136 @@ func (c workerConfig) snapshotProduct(prodName, prodDir string) {
 	_ = backend.WriteProductSnapshot(c.HomeDir, prodName, pj, pr, strings.TrimSpace(string(treeRaw)))
 }
 
+func filterWorkerEnv(environ []string, homeDir, askPass, ghToken string, rm *product.RoleModel, autonomy string) []string {
+	dropExact := map[string]bool{
+		"SSH_CONNECTION":      true,
+		"SSH_CLIENT":          true,
+		"SSH_TTY":             true,
+		"GIT_TERMINAL_PROMPT": true,
+		"GIT_ASKPASS":         true,
+		"T12_GH_TOKEN":        true,
+		"T12_HOME":            true,
+		"T12_UI_PROGRESS":     true,
+	}
+	if autonomy != "" {
+		dropExact["T12_AUTONOMY"] = true
+	}
+	if rm != nil && rm.Harness != "" {
+		dropExact["T12_HARNESS"] = true
+		if rm.Model != "" {
+			dropExact["T12_MODEL"] = true
+		}
+		if rm.Thinking != "" {
+			dropExact["T12_THINKING"] = true
+		}
+	}
+	out := make([]string, 0, len(environ)+8)
+	for _, kv := range environ {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || dropExact[k] {
+			continue
+		}
+		if (k == "GEMINI_API_KEY" || k == "ANTHROPIC_API_KEY") && strings.TrimSpace(v) == "" {
+			continue
+		}
+		out = append(out, kv)
+	}
+	out = append(out, "GIT_TERMINAL_PROMPT=0", "T12_HOME="+homeDir, "T12_UI_PROGRESS=1")
+	if askPass != "" {
+		out = append(out, "GIT_ASKPASS="+askPass, "T12_GH_TOKEN="+ghToken)
+	}
+	if autonomy != "" {
+		out = append(out, "T12_AUTONOMY="+autonomy)
+	}
+	if rm != nil && rm.Harness != "" {
+		out = append(out, "T12_HARNESS="+rm.Harness)
+		if rm.Model != "" {
+			out = append(out, "T12_MODEL="+rm.Model)
+		}
+		if rm.Thinking != "" {
+			out = append(out, "T12_THINKING="+rm.Thinking)
+		}
+	}
+	return out
+}
+
 func (c workerConfig) workerEnv() []string {
-	env := c.gitEnv()
-	env = append(env, "T12_HOME="+c.HomeDir, "T12_UI_PROGRESS=1")
 	var mode struct {
 		Mode string `json:"mode"`
 	}
-	if store.LoadJSON(filepath.Join(c.HomeDir, "access", "mode.json"), &mode) == nil && mode.Mode != "" {
-		env = append(env, "T12_AUTONOMY="+mode.Mode)
-	}
+	_ = store.LoadJSON(filepath.Join(c.HomeDir, "access", "mode.json"), &mode)
 	var rm product.RoleModel
+	var rmPtr *product.RoleModel
 	if store.LoadJSON(filepath.Join(c.HomeDir, "access", "agent.json"), &rm) == nil && rm.Harness != "" {
-		env = append(env, "T12_HARNESS="+rm.Harness)
-		if rm.Model != "" {
-			env = append(env, "T12_MODEL="+rm.Model)
-		}
-		if rm.Thinking != "" {
-			env = append(env, "T12_THINKING="+rm.Thinking)
+		rmPtr = &rm
+	}
+	return filterWorkerEnv(os.Environ(), c.HomeDir, c.AskPass, c.Token, rmPtr, mode.Mode)
+}
+
+func (c workerConfig) loadAskTaskWithRetry() (backend.AskTask, error) {
+	task, ok, err := backend.LoadAskTask(c.HomeDir, c.JobKey)
+	if err != nil {
+		return backend.AskTask{}, err
+	}
+	if ok {
+		return task, nil
+	}
+	time.Sleep(2 * time.Second)
+	_, _ = runGit(c.gitEnv(), c.HomeDir, "pull", "--rebase", "origin", c.StateBranch)
+	task, ok, err = backend.LoadAskTask(c.HomeDir, c.JobKey)
+	if err != nil {
+		return backend.AskTask{}, err
+	}
+	if !ok {
+		return backend.AskTask{}, fmt.Errorf("missing cloud ask task %s", c.JobKey)
+	}
+	return task, nil
+}
+
+func (c workerConfig) buildContextOptions(task backend.AskTask, prodDir string) rolecontext.Options {
+	rm := product.HostRoleModel()
+	var accessAgent product.RoleModel
+	if store.LoadJSON(filepath.Join(c.HomeDir, "access", "agent.json"), &accessAgent) == nil && accessAgent.Harness != "" {
+		rm = accessAgent
+	}
+	if task.Agent != nil && task.Agent.Harness != "" {
+		if task.Agent.Harness != rm.Harness {
+			rm = *task.Agent
+		} else {
+			if task.Agent.Model != "" {
+				rm.Model = task.Agent.Model
+			}
+			if task.Agent.Thinking != "" {
+				rm.Thinking = task.Agent.Thinking
+			}
 		}
 	}
-	return env
+	rm = product.NormalizeRoleModel(rm)
+	realHome, _ := os.UserHomeDir()
+	imgs := make([]string, 0, len(task.Images))
+	for _, rel := range task.Images {
+		imgs = append(imgs, filepath.Join(c.HomeDir, filepath.FromSlash(rel)))
+	}
+	opts := rolecontext.Options{
+		Harness:       rm.Harness,
+		Model:         rm.Model,
+		Thinking:      rm.Thinking,
+		ProductType:   task.ProductType,
+		Repository:    task.Repository,
+		DefaultBranch: task.DefaultBranch,
+		Issues:        task.Issues,
+		MaxIssues:     task.MaxIssues,
+		Person:        task.By,
+		Images:        imgs,
+		RealHome:      realHome,
+		Environ:       c.workerEnv(),
+	}
+	if prodDir != "" {
+		if _, err := product.StagingConfig(prodDir); err == nil {
+			opts.ProductDir = prodDir
+		}
+	}
+	return opts
 }
 
 func (c workerConfig) runT12(tail *rollingTail, args ...string) error {
@@ -427,6 +538,83 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 		prodDir = record.ProductDir(cfg.HomeDir, cfg.Product)
 	}
 	switch cfg.Action {
+	case "ask":
+		task, err := cfg.loadAskTaskWithRetry()
+		if err != nil {
+			return err
+		}
+		repoSlug := cmp.Or(task.Repository, cfg.Repository)
+		prodName := task.Product
+		if prodName == "" && repoSlug != "" {
+			if cp, ok, perr := home.FindProductByRepo(repoSlug); perr == nil && ok {
+				prodName = cp.Name
+				if cp.RepoDir != "" {
+					prodDir = cp.RepoDir
+				}
+			}
+		}
+		if prodDir == "" && prodName != "" {
+			prodDir = record.ProductDir(cfg.HomeDir, prodName)
+		}
+		if repoSlug != "" && prodDir != "" {
+			cfg.Repository = repoSlug
+			if err := cfg.prepareProductRepo(prodDir); err != nil {
+				return err
+			}
+		}
+		res, err := rolecontext.Start(home, task.RequestID, task.Text, cfg.buildContextOptions(task, prodDir))
+		if err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintf(tail, "conversation: %s (turn %d)\n", res.Request, res.Turn)
+		return backend.ClearAskTask(cfg.HomeDir, cfg.JobKey)
+
+	case "answer":
+		task, err := cfg.loadAskTaskWithRetry()
+		if err != nil {
+			return err
+		}
+		if conv, verr := rolecontext.View(home, task.RequestID); verr == nil {
+			if conv.ProductDir != "" {
+				prodDir = conv.ProductDir
+			}
+			cfg.Repository = cmp.Or(conv.Repository, task.Repository, cfg.Repository)
+		}
+		if cfg.Repository != "" && prodDir != "" {
+			if err := cfg.prepareProductRepo(prodDir); err != nil {
+				return err
+			}
+		}
+		res, err := rolecontext.Answer(home, task.RequestID, task.Text, cfg.buildContextOptions(task, prodDir))
+		if err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintf(tail, "conversation: %s (turn %d)\n", res.Request, res.Turn)
+		return backend.ClearAskTask(cfg.HomeDir, cfg.JobKey)
+
+	case "issues":
+		task, err := cfg.loadAskTaskWithRetry()
+		if err != nil {
+			return err
+		}
+		if conv, verr := rolecontext.View(home, task.RequestID); verr == nil {
+			if conv.ProductDir != "" {
+				prodDir = conv.ProductDir
+			}
+			cfg.Repository = cmp.Or(conv.Repository, task.Repository, cfg.Repository)
+		}
+		if cfg.Repository != "" && prodDir != "" {
+			if err := cfg.prepareProductRepo(prodDir); err != nil {
+				return err
+			}
+		}
+		res, err := rolecontext.UpdateIssues(home, task.RequestID, task.Issues, task.Note, cfg.buildContextOptions(task, prodDir))
+		if err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintf(tail, "conversation: %s issues updated (turn %d)\n", res.Request, res.Turn)
+		return backend.ClearAskTask(cfg.HomeDir, cfg.JobKey)
+
 	case "init-product":
 		t := cmp.Or(cfg.Args["product_type"], "web-app")
 		if err := cfg.runT12(tail, "repo", "init", "--home", cfg.HomeDir, "--name", cfg.Product, "--type", t, "--repo", cfg.Repository, "--by", cfg.Acceptor); err != nil {

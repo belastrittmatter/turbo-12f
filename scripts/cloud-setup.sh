@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+MODE="init"
+if [ "${1:-}" = "--agy-oauth" ]; then
+  MODE="agy-oauth"
+  shift
+fi
+
 OWNER="${1:-${T12_GITHUB_OWNER:-huyhuyhuy8s}}"
 STATE_REPO="${T12_STATE_REPO:-${OWNER}/turbo-12f-state}"
 WORKFLOW_REPO="${T12_WORKFLOW_REPO:-${OWNER}/turbo-12f}"
@@ -8,6 +14,47 @@ WORKFLOW_REPO="${T12_WORKFLOW_REPO:-${OWNER}/turbo-12f}"
 if ! command -v gh >/dev/null 2>&1; then
   echo "gh CLI is required" >&2
   exit 1
+fi
+
+upload_agy_secrets() {
+  local home_dir="$1"
+  local tok_file="$home_dir/.gemini/antigravity-cli/antigravity-oauth-token"
+  local scope_file="$home_dir/.config/antigravity/credential-user-scope"
+  local count=0
+  if [ -f "$tok_file" ]; then
+    base64 -w0 "$tok_file" | gh secret set AGY_OAUTH_TOKEN_B64 --repo "${WORKFLOW_REPO}"
+    count=$((count + 1))
+  fi
+  if [ -f "$scope_file" ]; then
+    base64 -w0 "$scope_file" | gh secret set AGY_CREDENTIAL_USER_SCOPE_B64 --repo "${WORKFLOW_REPO}"
+    count=$((count + 1))
+  fi
+  if [ "$count" -eq 0 ]; then
+    echo "No agy OAuth credential files found under $home_dir" >&2
+    return 1
+  fi
+  echo "Uploaded ${count} agy OAuth secret file(s) to ${WORKFLOW_REPO}."
+}
+
+if [ "$MODE" = "agy-oauth" ]; then
+  if [ -f "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" ]; then
+    upload_agy_secrets "$HOME"
+    exit 0
+  fi
+  if ! command -v agy >/dev/null 2>&1; then
+    echo "agy CLI is required on PATH to run headless OAuth login" >&2
+    exit 1
+  fi
+  TMP_AGY_HOME="$(mktemp -d)"
+  trap 'rm -rf "$TMP_AGY_HOME"' EXIT
+  echo "Desktop agy stores tokens in the OS keyring rather than on disk."
+  echo "Starting one-time headless agy OAuth sign-in into a temporary directory..."
+  echo "Open the printed Google URL in your browser and paste the authorization code, then quit agy."
+  env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY \
+      -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY -u WAYLAND_DISPLAY \
+      HOME="$TMP_AGY_HOME" agy
+  upload_agy_secrets "$TMP_AGY_HOME"
+  exit 0
 fi
 
 echo "Checking state repo: ${STATE_REPO}"
@@ -19,11 +66,15 @@ echo "Setting GitHub Actions variables on ${WORKFLOW_REPO}"
 gh variable set T12_STATE_REPO --repo "${WORKFLOW_REPO}" --body "${STATE_REPO}"
 gh variable set T12_STATE_BRANCH --repo "${WORKFLOW_REPO}" --body "${T12_STATE_BRANCH:-main}"
 gh variable set T12_GITHUB_OWNER --repo "${WORKFLOW_REPO}" --body "${OWNER}"
+gh variable set T12_HARNESS --repo "${WORKFLOW_REPO}" --body "${T12_HARNESS:-agy}"
+gh variable set T12_MODEL --repo "${WORKFLOW_REPO}" --body "${T12_MODEL:-gemini-4-neon}"
+gh variable set T12_THINKING --repo "${WORKFLOW_REPO}" --body "${T12_THINKING:-medium}"
 
 cat <<EOF
 Done. Next steps:
-1. Add GitHub Actions secrets on ${WORKFLOW_REPO}:
-   - T12_GH_TOKEN (classic/fine-grained PAT with repo + workflow access to ${STATE_REPO} and product repos)
-   - ANTHROPIC_API_KEY and/or GEMINI_API_KEY
-2. Import ${WORKFLOW_REPO} into Vercel and set the environment variables in .env.vercel.example.
+1. Upload your agy OAuth credentials to GitHub Actions secrets on ${WORKFLOW_REPO}:
+   ./scripts/cloud-setup.sh --agy-oauth ${OWNER}
+   Also add T12_GH_TOKEN (PAT with repo + workflow scope for ${STATE_REPO} and product repos).
+2. Import ${WORKFLOW_REPO} into Vercel and set the environment variables in .env.vercel.example
+   (including T12_AGY_OAUTH=1 and T12_CLOUD_ASK_MODE=worker for OAuth-only mode).
 EOF

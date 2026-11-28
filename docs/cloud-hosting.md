@@ -2,20 +2,29 @@
 
 Run `turbo-12f` with zero local machine limits:
 
-- **Vercel (UI + API):** Serves the React SPA from `internal/ui/web/dist` and the Go serverless handler at `api/index.go`. Fast Context Creator turns (`ask`, `answer`, `issues`), approvals, sign-offs, and read views run directly on Vercel using `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`.
+- **Vercel (UI + API):** Serves the React SPA from `internal/ui/web/dist` and the Go serverless handler at `api/index.go`. Handles auth, read views, approvals, sign-offs, and dispatches GitHub Actions workers cleanly against the SSoT state repo.
 - **GitHub State Repo (Single Source of Truth):** Every `requests/<id>/events.jsonl`, `reports/`, `decisions/`, `evidence/`, `access/`, `release/`, and `products.json` lives in a private GitHub repository (`T12_STATE_REPO`). Vercel hydrates from GitHub and commits mutations atomically via the GitHub Git Data API.
-- **GitHub Actions Workers (`.github/workflows/t12-worker.yml`):** Long-running build, verification, and release steps (`confirm`, `run`, `release merge`, `connect`, `init-product`, `config`) run in `ubuntu-latest` cloud runners via `cmd/t12-cloud-worker`, checkpointing progress back to `T12_STATE_REPO` and pushing product code to product GitHub repos.
+- **GitHub Actions Workers (`.github/workflows/t12-worker.yml`):** Runs `agy` (using your personal OAuth tokens) for Context Creator turns (`ask`, `answer`, `issues`) as well as `confirm`, `run`, `release merge`, `connect`, `init-product`, and `config`, checkpointing progress back to `T12_STATE_REPO`.
 
-## Setup
+## Setup with `agy` OAuth (No API Key Needed)
 
 1. Create a private state repository (for example `huyhuyhuy8s/turbo-12f-state`) and configure workflow variables:
    ```sh
    ./scripts/cloud-setup.sh huyhuyhuy8s
    ```
-2. Set GitHub Actions secrets on your factory repo (`T12_WORKFLOW_REPO`):
-   - `T12_GH_TOKEN`: GitHub PAT with `repo` and `workflow` scope (able to push to `T12_STATE_REPO` and product repos).
-   - `ANTHROPIC_API_KEY` and/or `GEMINI_API_KEY`: LLM API key for worker lanes.
-3. Deploy to Vercel:
+2. Export your `agy` Google OAuth tokens into GitHub Actions secrets on `T12_WORKFLOW_REPO`:
+   ```sh
+   ./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s
+   ```
+   This uploads `AGY_OAUTH_TOKEN_B64` and `AGY_CREDENTIAL_USER_SCOPE_B64`. If your desktop `agy` keeps tokens in an OS keyring instead of `~/.gemini/antigravity-cli/antigravity-oauth-token`, the script launches a one-time headless `agy` OAuth prompt in a temporary directory and uploads the resulting files.
+3. Add `T12_GH_TOKEN` (GitHub PAT with `repo` and `workflow` scope for `T12_STATE_REPO` and product repos) as a GitHub Actions secret on `T12_WORKFLOW_REPO`.
+4. Deploy to Vercel:
    - Import the `turbo-12f` repository in Vercel (`vercel.json` configures the Bun build and Go `api/index.go` function).
-   - Add the environment variables from `.env.vercel.example` (`GITHUB_TOKEN`, `T12_STATE_REPO`, `T12_WORKFLOW_REPO`, `T12_OPERATOR_EMAIL`, `T12_OPERATOR_PASSWORD`, and `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`).
-4. Open your Vercel URL and sign in with `T12_OPERATOR_EMAIL` and `T12_OPERATOR_PASSWORD`.
+   - Set the environment variables from `.env.vercel.example`, including `T12_AGY_OAUTH=1` and `T12_CLOUD_ASK_MODE=worker`.
+5. Open your Vercel URL and sign in with `T12_OPERATOR_EMAIL` and `T12_OPERATOR_PASSWORD`.
+
+## Trade-offs & Notes
+
+- **Cold start per Context Creator turn:** With `T12_CLOUD_ASK_MODE=worker`, each `ask` / `answer` / `issues` turn runs on `ubuntu-latest` with `agy`, which takes ~15-30 seconds for runner boot before the SPA's 5-second poller displays the reply. Optional direct API mode (`GEMINI_API_KEY` / `ANTHROPIC_API_KEY` on Vercel with `T12_CLOUD_ASK_MODE=direct`) returns synchronously in a single HTTP request.
+- **Image attachments:** `agy` does not support image attachments; leave images unattached when running on `agy`.
+- **OAuth token renewal:** If Google revokes or expires the stored OAuth refresh token, re-run `./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s`.

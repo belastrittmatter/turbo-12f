@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Worker action (confirm, run, release-merge, connect, init-product, config-set, config-decide)
+        description: Worker action (ask, answer, issues, confirm, run, release-merge, connect, init-product, config-set, config-decide)
         required: true
         type: string
       request_id:
@@ -69,22 +69,47 @@ jobs:
           mkdir -p bin
           go build -o bin/ ./cmd/t12 ./cmd/t12-adapter ./cmd/t12-cage ./cmd/t12-container ./cmd/t12-mutate ./cmd/t12-cloud-worker
 
+      - name: Setup mise & agy
+        uses: jdx/mise-action@v2
+        with:
+          version: 2026.11.11
+          install_args: agy
+
       - name: Configure AI harness
         run: |
           if [ -n "${{ secrets.ANTHROPIC_API_KEY }}" ]; then
             npm install -g @anthropic-ai/claude-code || true
           fi
 
+      - name: Restore agy OAuth credentials
+        env:
+          AGY_OAUTH_TOKEN_B64: ${{ secrets.AGY_OAUTH_TOKEN_B64 }}
+          AGY_CREDENTIAL_USER_SCOPE_B64: ${{ secrets.AGY_CREDENTIAL_USER_SCOPE_B64 }}
+        run: |
+          if [ -n "$AGY_OAUTH_TOKEN_B64" ]; then
+            mkdir -p "$HOME/.gemini/antigravity-cli"
+            chmod 700 "$HOME/.gemini/antigravity-cli"
+            printf '%s' "$AGY_OAUTH_TOKEN_B64" | base64 -d > "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+            chmod 600 "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+          fi
+          if [ -n "$AGY_CREDENTIAL_USER_SCOPE_B64" ]; then
+            mkdir -p "$HOME/.config/antigravity"
+            chmod 700 "$HOME/.config/antigravity"
+            printf '%s' "$AGY_CREDENTIAL_USER_SCOPE_B64" | base64 -d > "$HOME/.config/antigravity/credential-user-scope"
+            chmod 600 "$HOME/.config/antigravity/credential-user-scope"
+          fi
+
       - name: Run cloud worker
         env:
           GITHUB_TOKEN: ${{ secrets.T12_GH_TOKEN || secrets.GITHUB_TOKEN }}
+          T12_HOME: /tmp/t12-worker-home
           T12_STATE_REPO: ${{ vars.T12_STATE_REPO }}
           T12_STATE_BRANCH: ${{ vars.T12_STATE_BRANCH || 'main' }}
           T12_GITHUB_OWNER: ${{ vars.T12_GITHUB_OWNER || github.repository_owner }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          T12_HARNESS: ${{ vars.T12_HARNESS || 'claude' }}
-          T12_MODEL: ${{ vars.T12_MODEL || 'claude-sonnet-5-5' }}
+          T12_HARNESS: ${{ vars.T12_HARNESS || 'agy' }}
+          T12_MODEL: ${{ vars.T12_MODEL || 'gemini-4-neon' }}
           T12_THINKING: ${{ vars.T12_THINKING || 'medium' }}
           T12_INPUT_ACTION: ${{ inputs.action }}
           T12_INPUT_REQUEST_ID: ${{ inputs.request_id }}
@@ -93,4 +118,4 @@ jobs:
           T12_INPUT_ACCEPTOR: ${{ inputs.acceptor }}
           T12_INPUT_JOB_KEY: ${{ inputs.job_key }}
           T12_INPUT_ARGS_JSON: ${{ inputs.args_json }}
-        run: ./bin/t12-cloud-worker
+        run: env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY ./bin/t12-cloud-worker

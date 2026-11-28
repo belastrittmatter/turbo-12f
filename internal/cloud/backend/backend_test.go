@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
@@ -178,4 +179,99 @@ func TestBackendRunAskConnectAndDispatch(t *testing.T) {
 		t.Fatalf("JobStatus after cancel = %+v", st2)
 	}
 	_ = context.Background()
+}
+
+func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("ANTHROPIC_API_KEY", "")
+
+	var dispatchedActions []string
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/user":
+			_, _ = w.Write([]byte(`{"login":"huyhuyhuy8s"}`))
+		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/dispatches"):
+			var body struct {
+				Inputs map[string]string `json:"inputs"`
+			}
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &body)
+			dispatchedActions = append(dispatchedActions, body.Inputs["action"])
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ghSrv.Close()
+
+	home, err := record.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &Backend{
+		Client:       &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
+		WorkflowRepo: "huyhuyhuy8s/turbo-12f",
+		AgyOAuth:     true,
+		AskMode:      "worker",
+	}
+
+	avail := b.AgentAvailability()
+	if !avail["agy"].Connected {
+		t.Fatalf("expected agy connected in OAuth mode, got %+v", avail["agy"])
+	}
+	setupSt := b.SetupStatus(context.Background())
+	if setupSt.NeedsSetup || setupSt.Agy.Mode != "oauth" || !setupSt.Agy.OAuthPresent {
+		t.Fatalf("SetupStatus = %+v (Agy=%+v)", setupSt, setupSt.Agy)
+	}
+
+	reqID := "r-20261128-093000-oauth"
+	if err := b.RunAsk(home, ui.CloudAskInput{
+		RequestID:  reqID,
+		Text:       "Build a recipe site",
+		First:      true,
+		By:         "op@example.com",
+		Repository: "acme/recipes",
+	}); err != nil {
+		t.Fatalf("RunAsk(First=true): %v", err)
+	}
+	evs, err := home.Events(reqID)
+	if err != nil || len(evs) == 0 || evs[0].Type != record.EvRequestOpened {
+		t.Fatalf("expected opened event immediately, got %+v, err=%v", evs, err)
+	}
+	task, ok, err := LoadAskTask(home.Dir, reqID)
+	if err != nil || !ok || task.Kind != "start" || task.Text != "Build a recipe site" {
+		t.Fatalf("LoadAskTask = %+v, ok=%v, err=%v", task, ok, err)
+	}
+
+	if err := SaveJob(home.Dir, JobRecord{Key: reqID, RequestID: reqID, Action: "ask", Status: "completed", Conclusion: "success"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RunAsk(home, ui.CloudAskInput{
+		RequestID: reqID,
+		Text:      "Minimal light theme",
+		First:     false,
+		By:        "op@example.com",
+	}); err != nil {
+		t.Fatalf("RunAsk(First=false): %v", err)
+	}
+	task2, ok, err := LoadAskTask(home.Dir, reqID)
+	if err != nil || !ok || task2.Kind != "answer" {
+		t.Fatalf("LoadAskTask after answer = %+v, ok=%v, err=%v", task2, ok, err)
+	}
+
+	if err := SaveJob(home.Dir, JobRecord{Key: reqID, RequestID: reqID, Action: "answer", Status: "completed", Conclusion: "success"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.UpdateIssues(home, reqID, []ghissue.Issue{{Ref: "acme/recipes#1", Title: "Add search"}}, "track issue", "op@example.com", "acme/recipes", 5); err != nil {
+		t.Fatalf("UpdateIssues: %v", err)
+	}
+	task3, ok, err := LoadAskTask(home.Dir, reqID)
+	if err != nil || !ok || task3.Kind != "issues" || len(task3.Issues) != 1 {
+		t.Fatalf("LoadAskTask after issues = %+v, ok=%v, err=%v", task3, ok, err)
+	}
+
+	wantActions := []string{"ask", "answer", "issues"}
+	if strings.Join(dispatchedActions, ",") != strings.Join(wantActions, ",") {
+		t.Fatalf("dispatchedActions = %v, want %v", dispatchedActions, wantActions)
+	}
 }

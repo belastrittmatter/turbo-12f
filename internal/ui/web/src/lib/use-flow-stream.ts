@@ -117,7 +117,7 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
           },
         )
         .finally(() => {
-          if (!ctl.signal.aborted && !hasSSE) {
+          if (!ctl.signal.aborted && (!hasSSE || conn === "polling")) {
             setPollGen((n) => n + 1)
           }
         })

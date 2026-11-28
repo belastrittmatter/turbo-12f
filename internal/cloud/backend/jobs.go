@@ -4,15 +4,35 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
+	"github.com/huyle-gradion/turbo-12f/internal/product"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
+
+type AskTask struct {
+	Kind          string             `json:"kind"`
+	RequestID     string             `json:"request_id"`
+	Text          string             `json:"text,omitempty"`
+	Note          string             `json:"note,omitempty"`
+	By            string             `json:"by,omitempty"`
+	Product       string             `json:"product,omitempty"`
+	ProductType   string             `json:"product_type,omitempty"`
+	Repository    string             `json:"repository,omitempty"`
+	DefaultBranch string             `json:"default_branch,omitempty"`
+	Issues        []ghissue.Issue    `json:"issues,omitempty"`
+	MaxIssues     int                `json:"max_issues,omitempty"`
+	Images        []string           `json:"images,omitempty"`
+	Agent         *product.RoleModel `json:"agent,omitempty"`
+}
 
 type HaltRecord struct {
 	Job string `json:"job"`
@@ -112,6 +132,76 @@ func (b *Backend) refreshJobRun(ctx context.Context, home record.Home, rec *JobR
 		}
 	}
 	_ = SaveJob(home.Dir, *rec)
+}
+
+func TaskPath(homeDir, key string) string {
+	safe := strings.NewReplacer("/", "_", "\\", "_", "..", "_", ":", "_").Replace(key)
+	return filepath.Join(homeDir, "cloud", "tasks", safe+".json")
+}
+
+func TaskImagesDir(homeDir, key string) string {
+	safe := strings.NewReplacer("/", "_", "\\", "_", "..", "_", ":", "_").Replace(key)
+	return filepath.Join(homeDir, "cloud", "tasks", safe+"-images")
+}
+
+func StageTaskImages(homeDir, key string, srcPaths []string) ([]string, error) {
+	imgDir := TaskImagesDir(homeDir, key)
+	if err := os.RemoveAll(imgDir); err != nil {
+		return nil, err
+	}
+	if len(srcPaths) == 0 {
+		return nil, nil
+	}
+	rels := make([]string, 0, len(srcPaths))
+	for i, src := range srcPaths {
+		sub := filepath.Join(imgDir, fmt.Sprintf("%02d", i+1))
+		if err := os.MkdirAll(sub, 0o700); err != nil {
+			return nil, err
+		}
+		dst := filepath.Join(sub, filepath.Base(src))
+		in, err := os.Open(src)
+		if err != nil {
+			return nil, err
+		}
+		data, rerr := io.ReadAll(in)
+		_ = in.Close()
+		if rerr != nil {
+			return nil, rerr
+		}
+		if err := os.WriteFile(dst, data, 0o600); err != nil {
+			return nil, err
+		}
+		rel, err := filepath.Rel(homeDir, dst)
+		if err != nil {
+			return nil, err
+		}
+		rels = append(rels, filepath.ToSlash(rel))
+	}
+	return rels, nil
+}
+
+func SaveAskTask(homeDir, key string, task AskTask) error {
+	p := TaskPath(homeDir, key)
+	if err := store.MkdirPrivate(filepath.Dir(p)); err != nil {
+		return err
+	}
+	return store.SaveJSON(p, task)
+}
+
+func LoadAskTask(homeDir, key string) (AskTask, bool, error) {
+	var task AskTask
+	err := store.LoadJSON(TaskPath(homeDir, key), &task)
+	if errors.Is(err, os.ErrNotExist) {
+		return AskTask{}, false, nil
+	}
+	return task, err == nil, err
+}
+
+func ClearAskTask(homeDir, key string) error {
+	if err := os.Remove(TaskPath(homeDir, key)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return os.RemoveAll(TaskImagesDir(homeDir, key))
 }
 
 func encodeExtraJSON(extra map[string]string) string {
