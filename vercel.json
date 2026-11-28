@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "cd internal/ui/web && bun install --frozen-lockfile && bun run build",
+  "buildCommand": "bash scripts/vercel-build.sh",
   "outputDirectory": "internal/ui/web/dist",
   "functions": {
     "api/index.go": {
