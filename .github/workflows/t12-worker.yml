@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Worker action (ask, answer, issues, confirm, run, release-merge, connect, init-product, config-set, config-decide)
+        description: Worker action (ask, answer, issues, confirm, run, poll-decisions, release-merge, connect, init-product, config-set, config-decide)
         required: true
         type: string
       request_id:
@@ -120,6 +120,7 @@ jobs:
           T12_MODEL: ${{ vars.T12_MODEL || 'gemini-4-neon' }}
           T12_THINKING: ${{ vars.T12_THINKING || 'medium' }}
           T12_UNIT_LIMIT_S: ${{ vars.T12_UNIT_LIMIT_S || '60' }}
+          T12_DECISION_ASSIGNEES: ${{ vars.T12_DECISION_ASSIGNEES || '' }}
           T12_INPUT_ACTION: ${{ inputs.action }}
           T12_INPUT_REQUEST_ID: ${{ inputs.request_id }}
           T12_INPUT_PRODUCT: ${{ inputs.product }}

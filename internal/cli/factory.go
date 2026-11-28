@@ -230,6 +230,7 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 	req := conversationFlag(set, "conversation id")
 	skipReview := set.Bool("skip-review", false, "Code review writes a stub report without a model session")
 	answer := set.String("answer", "", "answer to the Engineer's open question")
+	lane := set.String("lane", "", "lane id to direct --answer to (optional)")
 	by := set.String("by", "", "who answers: observer when the Observer answers (t12 ui passes it); empty is a person")
 	releaseOnly := set.Bool("release", false, "run only the release: its checks on the staging tip, the gate and the pull request body")
 	if err := parse(set, args, "conversation"); err != nil {
@@ -242,7 +243,7 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 	defer unlock()
 	err = withRunLocks(h, *req, func() error {
 		if *answer != "" {
-			if err := orchestrator.Answer(h, *req, *answer, *by); err != nil {
+			if err := orchestrator.AnswerLane(h, *req, *lane, *answer, *by); err != nil {
 				return err
 			}
 		}

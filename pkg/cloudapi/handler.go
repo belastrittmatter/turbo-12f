@@ -26,15 +26,17 @@ import (
 )
 
 type cloudRuntime struct {
-	syncMu     sync.Mutex
-	state      *ghstate.Store
-	server     *ui.Server
-	handler    http.Handler
-	token      string
-	stateRepo  string
-	stateDir   string
-	baseURL    string
-	bootDone   bool
+	syncMu        sync.Mutex
+	state         *ghstate.Store
+	backend       *backend.Backend
+	server        *ui.Server
+	handler       http.Handler
+	token         string
+	stateRepo     string
+	stateDir      string
+	baseURL       string
+	webhookSecret string
+	bootDone      bool
 }
 
 var (
@@ -142,13 +144,15 @@ func newRuntime(token, stateRepo, stateBranch, workflowRepo, workflowFile, workf
 		},
 	}
 	cur := &cloudRuntime{
-		state:     st,
-		server:    srv,
-		handler:   srv.Handler(),
-		token:     token,
-		stateRepo: stateRepo,
-		stateDir:  stateDir,
-		baseURL:   baseURL,
+		state:         st,
+		backend:       bk,
+		server:        srv,
+		handler:       srv.Handler(),
+		token:         token,
+		stateRepo:     stateRepo,
+		stateDir:      stateDir,
+		baseURL:       baseURL,
+		webhookSecret: strings.TrimSpace(os.Getenv("GITHUB_WEBHOOK_SECRET")),
 	}
 	rt = cur
 	return cur, nil
@@ -231,6 +235,10 @@ func writeConfigError(w http.ResponseWriter, status int, msg string) {
 
 func serveWithRuntime(c *cloudRuntime, w http.ResponseWriter, r *http.Request) {
 	restoreRewritePath(r)
+	if r.URL.Path == "/api/webhooks/github" {
+		c.handleGitHubWebhook(w, r)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/api/") {
 		if u, err := url.Parse(c.baseURL); err == nil && u.Host != "" && r.Host == "" {
 			r.Host = u.Host

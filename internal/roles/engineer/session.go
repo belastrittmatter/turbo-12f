@@ -22,9 +22,11 @@ import (
 var ompTools = []string{"read", "grep", "glob", "edit", "write", "bash"}
 
 type sessionResult struct {
-	outcome    omprpc.Outcome
-	final      *Final
-	escalation string
+	outcome     omprpc.Outcome
+	final       *Final
+	escalation  string
+	options     []string
+	recommended string
 }
 
 type promptData struct {
@@ -74,10 +76,25 @@ func (r *run) onCall(sess *sessionResult) omprpc.OnCall {
 				return false, "escalate needs a question naming one concrete decision", false
 			}
 			sess.escalation = strings.TrimSpace(q)
+			sess.options = stringSliceArg(args["options"])
+			if rec, _ := args["recommended"].(string); strings.TrimSpace(rec) != "" {
+				sess.recommended = strings.TrimSpace(rec)
+			}
 			return true, "accepted", true
 		}
 		return false, fmt.Sprintf("unknown tool %q: finish with %s or %s", name, ToolDone, ToolEscalate), false
 	}
+}
+
+func stringSliceArg(v any) []string {
+	raw, _ := v.([]any)
+	var out []string
+	for _, item := range raw {
+		if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+			out = append(out, strings.TrimSpace(s))
+		}
+	}
+	return out
 }
 
 func (r *run) runSession(attempt int, failures, previous string) (*sessionResult, error) {

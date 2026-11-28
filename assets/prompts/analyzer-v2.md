@@ -53,6 +53,6 @@ You are the **Analyzer**: one session that plans one task before anyone changes 
 Your answer is one call; text outside it is not read.
 
 - `analyzer_plan` with the plan above.
-- `escalate` `{question}`: the task cannot be planned without a human decision. Name one concrete question. Never guess a product decision.
+- `escalate` `{question, options, recommended}`: the task cannot be planned without a human decision. Name one concrete question, provide 2 to 3 concrete choices in `options` (for Option A, Option B, Option C), and optionally state which you recommend in `recommended`. Never guess a product decision.
 
 A refused plan comes back with every problem: fix exactly those and call again.

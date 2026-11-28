@@ -111,9 +111,11 @@ type Result struct {
 	DiffLines        int
 	ExecutionFailure bool
 	SessionStatus    string
-	RateLimited      bool
-	Question         string
-	DiffCap          bool
+	RateLimited         bool
+	Question            string
+	QuestionOptions     []string
+	QuestionRecommended string
+	DiffCap             bool
 	TurnCap          bool
 	Backend          string
 	Cost             record.Cost
@@ -305,6 +307,7 @@ func (r *run) loop() error {
 		}
 		if sess.escalation != "" {
 			r.res.Verdict, r.res.Question = record.Blocked, sess.escalation
+			r.res.QuestionOptions, r.res.QuestionRecommended = sess.options, sess.recommended
 			return nil
 		}
 		if sess.final == nil {

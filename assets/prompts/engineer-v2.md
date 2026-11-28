@@ -84,6 +84,6 @@ Your earlier summary was: {{.PreviousSummary}}
 Your answer is one call; text outside it is not read.
 
 - `engineer_done` `{summary, tests, requirements, scenarios}`: `summary` says what the change does; `tests` are the paths of the added or updated test files; `requirements` and `scenarios` are the ids from the brief that your tests cover, written exactly as the brief writes them.
-- `escalate` `{question}`: the brief is ambiguous, contradicts itself, or cannot be met without a human decision. Name one concrete question. Never guess a product decision.
+- `escalate` `{question, options, recommended}`: the brief is ambiguous, contradicts itself, or cannot be met without a human decision. Name one concrete question, provide 2 to 3 concrete choices in `options` (for Option A, Option B, Option C), and optionally state which you recommend in `recommended`. Never guess a product decision.
 
 A refused call comes back with the reason: fix exactly that and call again.

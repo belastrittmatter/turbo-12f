@@ -77,7 +77,7 @@ func (s *runSession) stepAnalyze(c orchestrator.Ctx) (orchestrator.Outcome, erro
 	}
 	s.say(c, "analyzer: %s%s\n", r.Verdict, costTag(r.Cost))
 	if r.Verdict != record.Pass {
-		return orchestrator.Outcome{Verdict: r.Verdict, Findings: r.Findings, Question: r.Question, Asker: "analyzer"}, nil
+		return orchestrator.Outcome{Verdict: r.Verdict, Findings: r.Findings, Question: r.Question, Options: r.QuestionOptions, Recommended: r.QuestionRecommended, Asker: "analyzer"}, nil
 	}
 	if parts := r.Plan.Split; len(parts) > 0 {
 		splitParts := make([]strategist.SplitPart, len(parts))
@@ -146,7 +146,7 @@ func (s *runSession) stepEngineer(c orchestrator.Ctx) (orchestrator.Outcome, err
 	}
 	s.say(c, "engineer: %s (%d session(s), %d diff lines, candidate %s)%s\n", r.Verdict, r.Sessions, r.DiffLines, short(r.Candidate), costTag(r.Cost))
 	if r.Question != "" {
-		return orchestrator.Outcome{Verdict: record.Blocked, Question: r.Question, Asker: "engineer",
+		return orchestrator.Outcome{Verdict: record.Blocked, Question: r.Question, Options: r.QuestionOptions, Recommended: r.QuestionRecommended, Asker: "engineer",
 			Findings: []record.Finding{{ID: "engineer-question", Severity: record.Blocking, Message: "question for a person: " + r.Question}}}, nil
 	}
 	return orchestrator.Outcome{Verdict: r.Verdict, Findings: r.Findings, Detail: map[string]any{"candidate": r.Candidate}}, nil

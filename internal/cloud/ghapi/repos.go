@@ -233,28 +233,53 @@ func (c *Client) ListIssues(ctx context.Context, repoSlug, state, query string, 
 	return out, nil
 }
 
+type IssueCreateOptions struct {
+	Title     string
+	Body      string
+	Labels    []string
+	Assignees []string
+}
+
 func (c *Client) CreateIssue(ctx context.Context, repoSlug, title, body string, labels []string) (ghissue.IssueSummary, error) {
+	return c.CreateIssueWithOptions(ctx, repoSlug, IssueCreateOptions{
+		Title:  title,
+		Body:   body,
+		Labels: labels,
+	})
+}
+
+func (c *Client) CreateIssueWithOptions(ctx context.Context, repoSlug string, opts IssueCreateOptions) (ghissue.IssueSummary, error) {
 	parsed, err := ghrepo.ParseRepoRef(repoSlug)
 	if err != nil {
 		return ghissue.IssueSummary{}, err
 	}
 	path := fmt.Sprintf("/repos/%s/%s/issues", url.PathEscape(parsed.Owner), url.PathEscape(parsed.Name))
 	payload := map[string]any{
-		"title": strings.TrimSpace(title),
-		"body":  body,
+		"title": strings.TrimSpace(opts.Title),
+		"body":  opts.Body,
 	}
-	if len(labels) > 0 {
-		payload["labels"] = labels
+	if len(opts.Labels) > 0 {
+		payload["labels"] = opts.Labels
+	}
+	if len(opts.Assignees) > 0 {
+		payload["assignees"] = opts.Assignees
 	}
 	var it apiIssue
 	if err := c.do(ctx, http.MethodPost, path, payload, &it); err != nil {
 		var gerr *ghcli.Error
-		if len(labels) > 0 && errors.As(err, &gerr) && gerr.Kind == ghcli.KindInvalid {
-			delete(payload, "labels")
-			if rerr := c.do(ctx, http.MethodPost, path, payload, &it); rerr != nil {
-				return ghissue.IssueSummary{}, rerr
+		if errors.As(err, &gerr) && gerr.Kind == ghcli.KindInvalid {
+			if _, hasAssignees := payload["assignees"]; hasAssignees {
+				delete(payload, "assignees")
+				err = c.do(ctx, http.MethodPost, path, payload, &it)
 			}
-		} else {
+			if err != nil && errors.As(err, &gerr) && gerr.Kind == ghcli.KindInvalid {
+				if _, hasLabels := payload["labels"]; hasLabels {
+					delete(payload, "labels")
+					err = c.do(ctx, http.MethodPost, path, payload, &it)
+				}
+			}
+		}
+		if err != nil {
 			return ghissue.IssueSummary{}, err
 		}
 	}
@@ -276,6 +301,24 @@ func (c *Client) CreateIssue(ctx context.Context, repoSlug, title, body string, 
 		Labels:    outLabels,
 		UpdatedAt: it.UpdatedAt,
 	}, nil
+}
+
+func (c *Client) CreateIssueComment(ctx context.Context, repoSlug string, number int, body string) error {
+	parsed, err := ghrepo.ParseRepoRef(repoSlug)
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("/repos/%s/%s/issues/%d/comments", url.PathEscape(parsed.Owner), url.PathEscape(parsed.Name), number)
+	return c.do(ctx, http.MethodPost, path, map[string]any{"body": body}, nil)
+}
+
+func (c *Client) CloseIssue(ctx context.Context, repoSlug string, number int) error {
+	parsed, err := ghrepo.ParseRepoRef(repoSlug)
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("/repos/%s/%s/issues/%d", url.PathEscape(parsed.Owner), url.PathEscape(parsed.Name), number)
+	return c.do(ctx, http.MethodPatch, path, map[string]any{"state": "closed"}, nil)
 }
 
 func (c *Client) ReadIssue(ctx context.Context, ref string) (ghissue.Issue, error) {

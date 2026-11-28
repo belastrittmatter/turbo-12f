@@ -67,9 +67,11 @@ type Outcome struct {
 	Conflict bool
 	Detail   map[string]any
 	Split    []strategist.Task
-	Parked   bool
-	Question string
-	Asker    string
+	Parked      bool
+	Question    string
+	Options     []string
+	Recommended string
+	Asker       string
 }
 
 type StepFunc func(Ctx) (Outcome, error)
@@ -577,8 +579,15 @@ func (r *run) runLane(ctx Ctx, state lane, chain int) ([]strategist.Task, error)
 				i--
 				continue
 			}
+			qDetail := map[string]any{"question": out.Question}
+			if len(out.Options) > 0 {
+				qDetail["options"] = out.Options
+			}
+			if out.Recommended != "" {
+				qDetail["recommended"] = out.Recommended
+			}
 			if _, err := cfg.Home.Append(cfg.Request, record.Event{Lane: id, Role: out.Asker, Step: step, Type: record.EvQuestion,
-				Detail: map[string]any{"question": out.Question}}); err != nil {
+				Detail: qDetail}); err != nil {
 				return nil, err
 			}
 			if cfg.Asked != nil {
@@ -903,25 +912,32 @@ func laneState(h record.Home, req, id string) (lane, error) {
 }
 
 func Answer(h record.Home, req, text, by string) error {
+	return AnswerLane(h, req, "", text, by)
+}
+
+func AnswerLane(h record.Home, req, targetLane, text, by string) error {
 	events, err := h.Events(req)
 	if err != nil {
 		return err
 	}
-	lane, sentBack := "", ""
-	for _, e := range events {
-		switch e.Type {
-		case record.EvRequestBlocked, record.EvQuestion:
-			lane = e.Lane
-		case EvSendBack:
-			sentBack = e.Lane
-		case record.EvLaneDone, EvLaneSplit:
-			if e.Lane == sentBack {
-				sentBack = ""
+	lane := strings.TrimSpace(targetLane)
+	if lane == "" {
+		sentBack := ""
+		for _, e := range events {
+			switch e.Type {
+			case record.EvRequestBlocked, record.EvQuestion:
+				lane = e.Lane
+			case EvSendBack:
+				sentBack = e.Lane
+			case record.EvLaneDone, EvLaneSplit:
+				if e.Lane == sentBack {
+					sentBack = ""
+				}
 			}
 		}
-	}
-	if lane == "" {
-		lane = sentBack
+		if lane == "" {
+			lane = sentBack
+		}
 	}
 	if lane == "" {
 		return errors.New("the request has no open question and no lane waiting on a fix")

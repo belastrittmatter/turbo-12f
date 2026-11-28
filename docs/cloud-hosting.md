@@ -28,3 +28,10 @@ Run `turbo-12f` with zero local machine limits:
 - **Cold start per Context Creator turn:** With `T12_CLOUD_ASK_MODE=worker`, each `ask` / `answer` / `issues` turn runs on `ubuntu-latest` with `agy`, which takes ~15-30 seconds for runner boot before the SPA's 5-second poller displays the reply. Optional direct API mode (`GEMINI_API_KEY` / `ANTHROPIC_API_KEY` on Vercel with `T12_CLOUD_ASK_MODE=direct`) returns synchronously in a single HTTP request.
 - **Image attachments:** `agy` does not support image attachments; leave images unattached when running on `agy`.
 - **OAuth token renewal:** If Google revokes or expires the stored OAuth refresh token, re-run `./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s`.
+
+## Async `need-decision` Flow (Human-in-the-Loop)
+
+When an Analyzer or Engineer escalates an ambiguous decision during a cloud run, the worker opens a GitHub Issue tagged `need-decision` on the product repository with `Option A` / `Option B` / `Option C` choices and assigns any configured BA/PM GitHub handles (`decisions.assignees` in `.t12/preferences.json`, or `T12_DECISION_ASSIGNEES`).
+
+- **Instant resume via GitHub Webhook:** Configure a GitHub webhook on the product repository pointing to `https://<your-vercel-domain>/api/webhooks/github` (`Content-Type: application/json`, `Issue comments` event, secret matching `GITHUB_WEBHOOK_SECRET` on Vercel). When a human replies (`Option B`, `A - extra notes`, or a custom decision), Vercel records the answer, closes the issue, and dispatches `t12-worker.yml` (`run --lane <lane> --answer ...`) automatically.
+- **Polling fallback:** You can also dispatch `t12-worker.yml` with `action: poll-decisions` to scan open `need-decision` issues for human replies and resume paused lanes.

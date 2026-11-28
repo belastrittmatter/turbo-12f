@@ -81,26 +81,30 @@ type Input struct {
 }
 
 type Result struct {
-	Verdict  record.Verdict
-	Plan     *Plan
-	Question string
-	Findings []record.Finding
-	Cost     record.Cost
-	Report   record.Ref
-	PlanRef  record.Ref
+	Verdict             record.Verdict
+	Plan                *Plan
+	Question            string
+	QuestionOptions     []string
+	QuestionRecommended string
+	Findings            []record.Finding
+	Cost                record.Cost
+	Report              record.Ref
+	PlanRef             record.Ref
 }
 
 type run struct {
-	in      Input
-	scratch string
-	started time.Time
-	refs    []record.Ref
-	did     []string
-	plan    *Plan
-	reproOK bool
-	escal   string
-	context []record.ContextItem
-	docs    []string
+	in               Input
+	scratch          string
+	started          time.Time
+	refs             []record.Ref
+	did              []string
+	plan             *Plan
+	reproOK          bool
+	escal            string
+	escalOptions     []string
+	escalRecommended string
+	context          []record.ContextItem
+	docs             []string
 }
 
 func (in *Input) normalize() error {
@@ -201,6 +205,7 @@ func Run(in Input) (Result, error) {
 		}
 	case r.escal != "":
 		res.Verdict, res.Question = record.Blocked, r.escal
+		res.QuestionOptions, res.QuestionRecommended = r.escalOptions, r.escalRecommended
 		res.Findings = []record.Finding{{ID: "analyzer-question", Severity: record.Blocking, Message: "question for a person: " + r.escal}}
 	default:
 		res.Verdict = record.Blocked
@@ -277,6 +282,16 @@ func (r *run) onCall(name string, args map[string]any) (bool, string, bool) {
 			return false, "escalate needs a question naming one concrete decision", false
 		}
 		r.escal = strings.TrimSpace(q)
+		if rawOpts, ok := args["options"].([]any); ok {
+			for _, item := range rawOpts {
+				if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+					r.escalOptions = append(r.escalOptions, strings.TrimSpace(s))
+				}
+			}
+		}
+		if rec, _ := args["recommended"].(string); strings.TrimSpace(rec) != "" {
+			r.escalRecommended = strings.TrimSpace(rec)
+		}
 		return true, "accepted", true
 	case ToolPlan:
 	default:
@@ -502,7 +517,11 @@ func planArgs() map[string]any {
 
 func escalateArgs() map[string]any {
 	return map[string]any{"type": "object", "additionalProperties": false, "required": []string{"question"},
-		"properties": map[string]any{"question": map[string]any{"type": "string", "minLength": 1}}}
+		"properties": map[string]any{
+			"question":    map[string]any{"type": "string", "minLength": 1},
+			"options":     map[string]any{"type": "array", "items": map[string]any{"type": "string", "minLength": 1}},
+			"recommended": map[string]any{"type": "string"},
+		}}
 }
 
 func FinalSchema() map[string]any {

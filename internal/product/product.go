@@ -217,6 +217,9 @@ type Preferences struct {
 		Explorer     bool `json:"explorer,omitempty"`
 		UnitTimeoutS int  `json:"unit_timeout_s,omitempty"`
 	} `json:"qc,omitzero"`
+	Decisions struct {
+		Assignees []string `json:"assignees,omitempty"`
+	} `json:"decisions,omitzero"`
 	Context ContextPrefs `json:"context,omitzero"`
 }
 

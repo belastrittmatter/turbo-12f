@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/backend"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/decisions"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghstate"
 	"github.com/huyle-gradion/turbo-12f/internal/product"
@@ -703,6 +704,17 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			_ = backend.SaveJob(cfg.HomeDir, runRec)
 			_ = cfg.pushProductRepo(prodDir)
 			cfg.snapshotProduct(cfg.Product, prodDir)
+			opened, syncErr := syncNeedDecisionIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, tail)
+			if syncErr != nil {
+				_, _ = fmt.Fprintf(tail, "need-decision sync warning: %v\n", syncErr)
+			}
+			if err != nil && opened > 0 {
+				runRec.Conclusion = "success"
+				runRec.Error = ""
+				_ = backend.SaveJob(cfg.HomeDir, runRec)
+				_, _ = fmt.Fprintf(tail, "waiting for human decision on %d GitHub issue(s)\n", opened)
+				return nil
+			}
 			return err
 		}
 		return nil
@@ -715,6 +727,9 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			return err
 		}
 		args := []string{"run", "--home", cfg.HomeDir, "--conversation", cfg.RequestID}
+		if lane := cfg.Args["lane"]; lane != "" {
+			args = append(args, "--lane", lane)
+		}
 		if ans := cfg.Args["answer"]; ans != "" {
 			args = append(args, "--answer", ans)
 		}
@@ -724,7 +739,18 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 		err := cfg.runT12(tail, args...)
 		_ = cfg.pushProductRepo(prodDir)
 		cfg.snapshotProduct(cfg.Product, prodDir)
+		opened, syncErr := syncNeedDecisionIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, tail)
+		if syncErr != nil {
+			_, _ = fmt.Fprintf(tail, "need-decision sync warning: %v\n", syncErr)
+		}
+		if err != nil && opened > 0 {
+			_, _ = fmt.Fprintf(tail, "waiting for human decision on %d GitHub issue(s)\n", opened)
+			return nil
+		}
 		return err
+
+	case "poll-decisions":
+		return cfg.pollDecisions(context.Background(), &ghapi.Client{Token: cfg.Token}, home, tail)
 
 	case "release-merge":
 		if prodDir == "" && cfg.RequestID != "" {
@@ -798,4 +824,157 @@ func resolveFromBound(home record.Home, reqID, prodName, repoSlug string) (strin
 		return record.ProductDir(home.Dir, prodName), prodName, repoSlug
 	}
 	return boundRepo, prodName, repoSlug
+}
+
+func resolveDecisionAssignees(prodDir string) []string {
+	if prodDir != "" {
+		if cfg, err := product.StagingConfig(prodDir); err == nil && len(cfg.Preferences.Decisions.Assignees) > 0 {
+			return decisions.ParseAssignees(strings.Join(cfg.Preferences.Decisions.Assignees, ","))
+		}
+	}
+	return decisions.ParseAssignees(os.Getenv("T12_DECISION_ASSIGNEES"))
+}
+
+func syncNeedDecisionIssues(ctx context.Context, client *ghapi.Client, home record.Home, reqID, repoSlug, prodDir string, tail io.Writer) (int, error) {
+	if client == nil || reqID == "" || repoSlug == "" {
+		return 0, nil
+	}
+	events, err := home.Events(reqID)
+	if err != nil {
+		return 0, err
+	}
+	pending := decisions.PendingQuestions(reqID, events)
+	if len(pending) == 0 {
+		return 0, nil
+	}
+	assignees := resolveDecisionAssignees(prodDir)
+	opened := 0
+	for _, q := range pending {
+		title, body := decisions.FormatIssue(decisions.Metadata{
+			RequestID:   reqID,
+			Lane:        q.Lane,
+			Step:        q.Step,
+			QuestionSeq: q.QuestionSeq,
+		}, q.TaskTitle, q.Role, q.Question, q.Options, q.Recommended)
+		iss, err := client.CreateIssueWithOptions(ctx, repoSlug, ghapi.IssueCreateOptions{
+			Title:     title,
+			Body:      body,
+			Labels:    []string{decisions.LabelNeedDecision},
+			Assignees: assignees,
+		})
+		if err != nil {
+			return opened, err
+		}
+		if _, err := home.Append(reqID, record.Event{
+			Lane: q.Lane,
+			Step: q.Step,
+			Type: decisions.EvDecisionIssueOpened,
+			Detail: map[string]any{
+				"repo":         repoSlug,
+				"number":       iss.Number,
+				"ref":          iss.Ref,
+				"url":          iss.URL,
+				"title":        iss.Title,
+				"question_seq": q.QuestionSeq,
+				"assignees":    assignees,
+			},
+		}); err != nil {
+			return opened, err
+		}
+		opened++
+		if tail != nil {
+			_, _ = fmt.Fprintf(tail, "need-decision issue opened: %s (lane %s)\n", iss.URL, q.Lane)
+		}
+	}
+	return opened, nil
+}
+
+func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, home record.Home, tail *rollingTail) error {
+	if client == nil {
+		return nil
+	}
+	var reqIDs []string
+	if c.RequestID != "" {
+		reqIDs = []string{c.RequestID}
+	} else {
+		var err error
+		reqIDs, err = home.Requests()
+		if err != nil {
+			return err
+		}
+	}
+	for _, reqID := range reqIDs {
+		events, err := home.Events(reqID)
+		if err != nil {
+			continue
+		}
+		open := decisions.OpenDecisionIssues(reqID, events)
+		if len(open) == 0 {
+			continue
+		}
+		prodDir, prodName, repoSlug := resolveFromBound(home, reqID, c.Product, c.Repository)
+		var answeredAny bool
+		for _, iss := range open {
+			ref := iss.Ref
+			if ref == "" && iss.Repo != "" && iss.Number > 0 {
+				ref = fmt.Sprintf("%s#%d", iss.Repo, iss.Number)
+			}
+			if ref == "" {
+				continue
+			}
+			live, err := client.ReadIssue(ctx, ref)
+			if err != nil {
+				_, _ = fmt.Fprintf(tail, "poll-decisions: read %s: %v\n", ref, err)
+				continue
+			}
+			var replyAuthor, replyBody string
+			for _, cm := range live.Comments {
+				if decisions.IsHumanReply(cm.Author, "", cm.Body) {
+					replyAuthor = cm.Author
+					replyBody = cm.Body
+					break
+				}
+			}
+			if replyBody == "" {
+				continue
+			}
+			resolved := decisions.ResolveReply(live.Body, replyBody)
+			ack := fmt.Sprintf("%s\nRecorded decision from @%s and resuming lane `%s`.", decisions.BotMarker, replyAuthor, iss.Lane)
+			_ = client.CreateIssueComment(ctx, cmp.Or(iss.Repo, live.Repo, repoSlug), live.Number, ack)
+			_ = client.CloseIssue(ctx, cmp.Or(iss.Repo, live.Repo, repoSlug), live.Number)
+			if _, err := home.Append(reqID, record.Event{
+				Lane: iss.Lane,
+				Step: iss.Step,
+				Type: decisions.EvDecisionIssueResolved,
+				Detail: map[string]any{
+					"ref":          ref,
+					"number":       live.Number,
+					"question_seq": iss.QuestionSeq,
+					"by":           "github:" + replyAuthor,
+					"answer":       resolved,
+				},
+			}); err != nil {
+				return err
+			}
+			if prodDir != "" && cmp.Or(repoSlug, iss.Repo) != "" {
+				c.Repository = cmp.Or(repoSlug, iss.Repo)
+				if err := c.prepareProductRepo(prodDir); err != nil {
+					return err
+				}
+			}
+			runErr := c.runT12(tail, "run", "--home", c.HomeDir, "--conversation", reqID, "--lane", iss.Lane, "--answer", resolved, "--by", "github:"+replyAuthor)
+			_ = c.pushProductRepo(prodDir)
+			c.snapshotProduct(prodName, prodDir)
+			opened, syncErr := syncNeedDecisionIssues(ctx, client, home, reqID, cmp.Or(repoSlug, iss.Repo), prodDir, tail)
+			if syncErr != nil {
+				_, _ = fmt.Fprintf(tail, "need-decision sync warning: %v\n", syncErr)
+			}
+			if runErr != nil && opened == 0 {
+				return runErr
+			}
+			answeredAny = true
+		}
+		_ = answeredAny
+	}
+	return nil
 }

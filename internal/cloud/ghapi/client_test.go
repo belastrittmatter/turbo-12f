@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -99,6 +100,59 @@ func TestCreateIssueRetriesWithoutLabelsOn422(t *testing.T) {
 	}
 	if calls != 2 || iss.Number != 7 || iss.Ref != "acme/app#7" || iss.URL != "https://github.com/acme/app/issues/7" {
 		t.Fatalf("CreateIssue = %+v (calls=%d)", iss, calls)
+	}
+}
+
+func TestCreateIssueWithOptionsCommentAndClose(t *testing.T) {
+	var sawAssignees, sawComment, sawClose bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/app/issues":
+			var body map[string]any
+			_ = json.Unmarshal(raw, &body)
+			if _, ok := body["assignees"]; ok {
+				sawAssignees = true
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = w.Write([]byte(`{"message":"Validation Failed"}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"number":12,"title":"[Need Decision] Auth","state":"open","html_url":"https://github.com/acme/app/issues/12","labels":[{"name":"need-decision"}]}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/app/issues/12/comments":
+			sawComment = strings.Contains(string(raw), "Recorded decision")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":1}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/repos/acme/app/issues/12":
+			sawClose = strings.Contains(string(raw), `"closed"`)
+			_, _ = w.Write([]byte(`{"number":12,"state":"closed"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	c := &Client{Token: "tok", BaseURL: srv.URL}
+	iss, err := c.CreateIssueWithOptions(context.Background(), "acme/app", IssueCreateOptions{
+		Title:     "[Need Decision] Auth",
+		Body:      "Choose auth",
+		Labels:    []string{"need-decision"},
+		Assignees: []string{"unknown-user"},
+	})
+	if err != nil {
+		t.Fatalf("CreateIssueWithOptions: %v", err)
+	}
+	if !sawAssignees || iss.Number != 12 || len(iss.Labels) != 1 || iss.Labels[0] != "need-decision" {
+		t.Fatalf("unexpected issue result: %+v (sawAssignees=%v)", iss, sawAssignees)
+	}
+	if err := c.CreateIssueComment(context.Background(), "acme/app", 12, "Recorded decision"); err != nil {
+		t.Fatalf("CreateIssueComment: %v", err)
+	}
+	if err := c.CloseIssue(context.Background(), "acme/app", 12); err != nil {
+		t.Fatalf("CloseIssue: %v", err)
+	}
+	if !sawComment || !sawClose {
+		t.Fatalf("expected comment (%v) and close (%v)", sawComment, sawClose)
 	}
 }
 
