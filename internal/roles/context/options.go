@@ -75,11 +75,21 @@ type Options struct {
 	Now       func() time.Time
 }
 
+type QuestionOption struct {
+	Label       string   `json:"label"`
+	Value       string   `json:"value,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Recommended bool     `json:"recommended,omitempty"`
+	Colors      []string `json:"colors,omitempty"`
+}
+
 type Question struct {
-	MustHave    string `json:"must_have"`
-	Text        string `json:"text"`
-	Why         string `json:"why"`
-	Recommended string `json:"recommended,omitempty"`
+	MustHave    string           `json:"must_have"`
+	Text        string           `json:"text"`
+	Why         string           `json:"why,omitempty"`
+	Recommended string           `json:"recommended,omitempty"`
+	Kind        string           `json:"kind,omitempty"`
+	Options     []QuestionOption `json:"options,omitempty"`
 }
 
 type Result struct {

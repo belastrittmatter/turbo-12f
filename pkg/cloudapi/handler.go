@@ -108,6 +108,8 @@ func newRuntime(token, stateRepo, stateBranch, workflowRepo, workflowFile, workf
 	st := &ghstate.Store{Client: gh, Repo: stateRepo, Branch: stateBranch, Dir: stateDir}
 	bk := &backend.Backend{
 		Client:       gh,
+		StateRepo:    stateRepo,
+		StateBranch:  stateBranch,
 		WorkflowRepo: workflowRepo,
 		WorkflowFile: workflowFile,
 		WorkflowRef:  workflowRef,

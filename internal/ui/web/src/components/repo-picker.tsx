@@ -334,6 +334,24 @@ export function RepoPicker({
               </div>
             )}
             {!loading && !authNotice && !fetchError && <CommandEmpty>No matching project or repository.</CommandEmpty>}
+            {(products.length > 0 || operator) && (
+              <CommandGroup heading="Draft workspace">
+                <CommandItem
+                  value="new local draft project auto suggested name"
+                  onSelect={() => {
+                    onChange({ kind: "none" })
+                    setPasteError(null)
+                    setOpen(false)
+                  }}
+                >
+                  <Check className={cn("size-3.5 shrink-0", target.kind === "none" ? "opacity-100" : "opacity-0")} aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-medium">New local draft project (auto)</div>
+                    <div className="text-muted-foreground truncate text-[0.6875rem]">Start locally first and confirm GitHub repo name later</div>
+                  </div>
+                </CommandItem>
+              </CommandGroup>
+            )}
             {products.length > 0 && (
               <CommandGroup heading="Connected products">
                 {products.map((p) => {

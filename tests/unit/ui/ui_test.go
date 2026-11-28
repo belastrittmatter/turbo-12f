@@ -799,8 +799,7 @@ func TestStartingARequestChecksTheProductAndTheRole(t *testing.T) {
 		want    int
 	}{
 		"no text":                 {op, url.Values{"text": {" "}, "product": {"bakery-blog"}}, http.StatusBadRequest},
-		"operator without product": {op, url.Values{"text": {"x"}}, http.StatusBadRequest},
-		"a Member, new product":   {editor, url.Values{"text": {"x"}}, http.StatusBadRequest},
+		"a Member, new product":   {editor, url.Values{"text": {"x"}}, http.StatusForbidden},
 		"a Viewer":               {viewer, url.Values{"text": {"x"}, "product": {"bakery-blog"}}, http.StatusForbidden},
 		"another team's product": {editor, url.Values{"text": {"x"}, "product": {"florist"}}, http.StatusForbidden},
 		"a product with no name": {op, url.Values{"text": {"x"}, "product": {"nothing"}}, http.StatusBadRequest},
@@ -808,6 +807,13 @@ func TestStartingARequestChecksTheProductAndTheRole(t *testing.T) {
 		if rec := a.post("/api/requests", c.form, c.session); rec.Code != c.want {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
 		}
+	}
+	rec := a.post("/api/requests", url.Values{"text": {"Build a tea timer"}}, op)
+	if id := decode[struct {
+		Ok bool
+		ID string
+	}](t, rec); rec.Code != http.StatusOK || !id.Ok || !strings.HasPrefix(id.ID, "r-") {
+		t.Fatalf("operator auto-draft: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

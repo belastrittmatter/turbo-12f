@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
@@ -113,6 +114,10 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 			s.writeActionResult(w, badRequest(err.Error()))
 			return
 		}
+		if sub.product == "" && target.repoSlug == "" {
+			suggested := suggestRepoSlug(sub.text)
+			_, _ = s.Home.Append(id, record.Event{Type: "repo-name-suggested", Detail: map[string]any{"name": suggested}})
+		}
 		okJSON(w, fields{"id": id})
 		return
 	}
@@ -140,7 +145,53 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 		s.writeActionResult(w, err)
 		return
 	}
+	if sub.product == "" && target.repoSlug == "" {
+		suggested := suggestRepoSlug(sub.text)
+		_, _ = s.Home.Append(id, record.Event{Type: "repo-name-suggested", Detail: map[string]any{"name": suggested}})
+	}
 	okJSON(w, fields{"id": id})
+}
+
+var slugStopWords = map[string]bool{
+	"a": true, "an": true, "the": true, "my": true, "our": true, "for": true,
+	"me": true, "i": true, "to": true, "of": true, "in": true, "on": true,
+	"with": true, "and": true, "or": true, "build": true, "create": true,
+	"make": true, "want": true, "need": true, "please": true, "would": true,
+	"like": true, "new": true, "simple": true, "app": true, "site": true, "web": true,
+}
+
+func suggestRepoSlug(raw string) string {
+	fields := strings.FieldsFunc(strings.ToLower(raw), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	var parts []string
+	for _, w := range fields {
+		if w == "" || slugStopWords[w] {
+			continue
+		}
+		parts = append(parts, w)
+		if len(parts) >= 4 {
+			break
+		}
+	}
+	if len(parts) == 0 {
+		for _, w := range fields {
+			if w != "" {
+				parts = append(parts, w)
+				if len(parts) >= 3 {
+					break
+				}
+			}
+		}
+	}
+	slug := strings.Join(parts, "-")
+	if len(slug) > 40 {
+		slug = strings.TrimRight(slug[:40], "-")
+	}
+	if !slugRe.MatchString(slug) || record.ReservedProductNames[slug] {
+		return "new-project"
+	}
+	return slug
 }
 
 func (s *Server) resolveStartTarget(st access.State, v viewer, sub turnSubmission) (startTarget, error) {
@@ -148,7 +199,10 @@ func (s *Server) resolveStartTarget(st access.State, v viewer, sub turnSubmissio
 	case sub.repo != "":
 		return s.resolveStartRepoTarget(st, v, sub.repo, sub.product)
 	case sub.product == "":
-		return startTarget{}, badRequest("select a product or connect a GitHub repository before starting a conversation")
+		if !v.User.Operator {
+			return startTarget{}, forbid("only an Operator starts a new project")
+		}
+		return startTarget{args: []string{"--draft"}}, nil
 	default:
 		return s.resolveStartProductTarget(st, v, sub.product)
 	}

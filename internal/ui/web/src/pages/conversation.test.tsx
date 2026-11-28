@@ -415,3 +415,84 @@ test("renders live step activity lines while setup or devops is running and acti
   })
   expect(postSpy).toHaveBeenCalledWith("/api/c/r1/confirm", { autostart: "1" })
 })
+
+test("renders local draft repo confirmation, one-by-one interactive question widget, and Mock UI Studio with Advance mode", async () => {
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({
+    ...conversation,
+    product: "",
+    suggestedRepoName: "bakery-orders",
+    repoConfirmed: false,
+    githubOwner: "huyhuyhuy8s",
+    needsName: true,
+    mustHaves: [
+      { key: "goal", label: "Goal", given: true, summary: "Bakery orders" },
+      { key: "users", label: "Users", given: false },
+    ],
+    questions: [
+      {
+        must_have: "users",
+        text: "Who will use the ordering site?",
+        kind: "single_choice",
+        recommended: "Local customers & bakery staff",
+        options: [
+          { label: "Customers & bakery staff", value: "Local customers place orders and bakery staff manage fulfillment", recommended: true },
+          { label: "Wholesale buyers only", value: "Registered bakery wholesale clients" },
+        ],
+      },
+    ],
+  })
+
+  expect(await screen.findByText("Local draft project")).toBeTruthy()
+  const repoInput = screen.getByLabelText(/Suggested GitHub repository name/) as HTMLInputElement
+  expect(repoInput.value).toBe("bakery-orders")
+  fireEvent.change(repoInput, { target: { value: "fresh-bakery" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirm repo name" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/repo-name", { name: "fresh-bakery" })
+
+  expect(screen.getByText("Who will use the ordering site?")).toBeTruthy()
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Customers & bakery staff/ }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/answer", {
+    text: "Local customers place orders and bakery staff manage fulfillment",
+  })
+
+  cleanup()
+  postSpy.mockClear()
+  renderConversation({
+    ...conversation,
+    plain: "Build fresh-bakery with Home and Cart.",
+    mockUI: {
+      title: "Fresh Bakery",
+      summary: "Daily sourdough orders",
+      productType: "web-app",
+      screens: [
+        {
+          id: "home",
+          name: "Home",
+          capability: "storefront",
+          requirements: ["SHOP-REQ-001: Daily specials grid"],
+          scenarios: [{ id: "SHOP-SC-002", name: "Sold out badge shown", error: true, then: ["Out-of-stock message appears"] }],
+        },
+      ],
+      approved: false,
+    },
+  })
+
+  expect(await screen.findByText("Interactive Mock UI")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Confirm & start build" })).toBeNull()
+
+  fireEvent.click(screen.getByRole("switch", { name: "Advance mode" }))
+  fireEvent.click(screen.getByRole("button", { name: "Wireframe" }))
+  expect(await screen.findByText(/SECTION: HERO/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Error" }))
+  expect(screen.getByText("Sold out badge shown")).toBeTruthy()
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Approve Mock UI" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/mock-ui/approve", expect.objectContaining({ tokens: expect.any(String) }))
+})

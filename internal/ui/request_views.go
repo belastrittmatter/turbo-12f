@@ -20,6 +20,7 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
+	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
 
 func detailed(r *http.Request) bool { return r.URL.Query().Get("view") == "detailed" }
@@ -347,29 +348,74 @@ type releaseActionsView struct {
 	CanRelease bool `json:"canRelease"`
 }
 
+type mustHaveStatusView struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Given   bool   `json:"given"`
+	Summary string `json:"summary,omitempty"`
+}
+
+type mockUIScenarioView struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Given    []string `json:"given,omitempty"`
+	When     []string `json:"when,omitempty"`
+	Then     []string `json:"then,omitempty"`
+	ReadOnly bool     `json:"readonly,omitempty"`
+	Error    bool     `json:"error,omitempty"`
+}
+
+type mockUIView struct {
+	Title       string             `json:"title"`
+	Summary     string             `json:"summary"`
+	ProductType string             `json:"productType,omitempty"`
+	Look        string             `json:"look,omitempty"`
+	Design      string             `json:"design,omitempty"`
+	Screens     []mockUIScreenView `json:"screens"`
+	Approved    bool               `json:"approved"`
+	ApprovedBy  string             `json:"approvedBy,omitempty"`
+	ApprovedAt  int64              `json:"approvedAt,omitempty"`
+	Tokens      map[string]string  `json:"tokens,omitempty"`
+}
+
+type mockUIScreenView struct {
+	ID           string               `json:"id"`
+	Name         string               `json:"name"`
+	Description  string               `json:"description,omitempty"`
+	Capability   string               `json:"capability,omitempty"`
+	Requirements []string             `json:"requirements,omitempty"`
+	Scenarios    []mockUIScenarioView `json:"scenarios,omitempty"`
+}
+
 type conversationPage struct {
 	pageBase
 	jobView
 	controlView
-	Messages       []message          `json:"messages"`
-	Pending        bool               `json:"pending"`
-	Gate           gateView           `json:"gate"`
-	CanDecide      bool               `json:"canDecide"`
-	HasSuggestions bool               `json:"hasSuggestions"`
-	Confirmed      string             `json:"confirmed"`
-	Plain          *string            `json:"plain"`
-	ConfirmedPlain *string            `json:"confirmedPlain,omitempty"`
-	NeedsName      bool               `json:"needsName"`
-	Draft          *string            `json:"draft"`
-	Bound          bool               `json:"bound"`
-	Building       bool               `json:"building"`
-	BuildFailed    string             `json:"buildFailed,omitempty"`
-	Preview        previewView        `json:"preview"`
-	Lanes          []rollup.Lane      `json:"lanes"`
-	Recent         []rollup.EventRow  `json:"recent"`
-	Release        releaseState       `json:"release"`
-	ReleaseActions releaseActionsView `json:"releaseActions"`
-	Activity       *liveActivity      `json:"activity,omitempty"`
+	Messages          []message              `json:"messages"`
+	Pending           bool                   `json:"pending"`
+	Gate              gateView               `json:"gate"`
+	CanDecide         bool                   `json:"canDecide"`
+	HasSuggestions    bool                   `json:"hasSuggestions"`
+	Questions         []rolecontext.Question `json:"questions,omitempty"`
+	MustHaves         []mustHaveStatusView   `json:"mustHaves,omitempty"`
+	MockUI            *mockUIView            `json:"mockUI,omitempty"`
+	SuggestedRepoName string                 `json:"suggestedRepoName,omitempty"`
+	RepoConfirmed     bool                   `json:"repoConfirmed,omitempty"`
+	GitHubOwner       string                 `json:"githubOwner,omitempty"`
+	Confirmed         string                 `json:"confirmed"`
+	Plain             *string                `json:"plain"`
+	ConfirmedPlain    *string                `json:"confirmedPlain,omitempty"`
+	NeedsName         bool                   `json:"needsName"`
+	Draft             *string                `json:"draft"`
+	Bound             bool                   `json:"bound"`
+	Building          bool                   `json:"building"`
+	BuildFailed       string                 `json:"buildFailed,omitempty"`
+	Preview           previewView            `json:"preview"`
+	Lanes             []rollup.Lane          `json:"lanes"`
+	Recent            []rollup.EventRow      `json:"recent"`
+	Release           releaseState           `json:"release"`
+	ReleaseActions    releaseActionsView     `json:"releaseActions"`
+	Activity          *liveActivity          `json:"activity,omitempty"`
 }
 
 func (s *Server) releaseActionsOf(a reqAccess, v viewer, bound bool, relState string) releaseActionsView {
@@ -424,26 +470,45 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 			needsName = false
 		}
 	}
+	base := s.baseOf(a, r)
+	suggestedName, repoConfirmed := s.resolvedDraftRepoName(a.ID)
+	if suggestedName == "" && needsName {
+		if slugRe.MatchString(c.ChangeID) && !record.ReservedProductNames[c.ChangeID] {
+			suggestedName = c.ChangeID
+		} else {
+			suggestedName = suggestRepoSlug(base.Title)
+		}
+	}
+	ghOwner := strings.TrimSpace(os.Getenv("T12_GITHUB_OWNER"))
+	if s.Cloud != nil {
+		ghOwner = cmp.Or(s.Cloud.GitHubOwnerName(), ghOwner)
+	}
 	page := conversationPage{
-		pageBase:       s.baseOf(a, r),
-		jobView:        jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed},
-		controlView:    s.controlOf(a.ID),
-		Messages:       []message{},
-		Pending:        c.Pending,
-		Gate:           gateView{Open: c.Gate.Open, Reason: c.Gate.Reason},
-		CanDecide:      c.CanDecide,
-		HasSuggestions: c.HasSuggestions,
-		Confirmed:      c.Confirmed,
-		NeedsName:      needsName,
-		Bound:          bound,
-		Building:       s.buildBusy(a.ID),
-		BuildFailed:    runJb.failed,
-		Preview:        s.previewOf(a),
-		Lanes:          []rollup.Lane{},
-		Recent:         []rollup.EventRow{},
-		Release:        rel,
-		ReleaseActions: s.releaseActionsOf(a, v, bound, rel.State),
-		Activity:       s.liveActivityOf(a.ID),
+		pageBase:          base,
+		jobView:           jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed},
+		controlView:       s.controlOf(a.ID),
+		Messages:          []message{},
+		Pending:           c.Pending,
+		Gate:              gateView{Open: c.Gate.Open, Reason: c.Gate.Reason},
+		CanDecide:         c.CanDecide,
+		HasSuggestions:    c.HasSuggestions,
+		Questions:         openQuestionsOf(c),
+		MustHaves:         mustHaveViewsOf(c.MustHaves),
+		MockUI:            buildMockUIView(c, events),
+		SuggestedRepoName: suggestedName,
+		RepoConfirmed:     repoConfirmed,
+		GitHubOwner:       ghOwner,
+		Confirmed:         c.Confirmed,
+		NeedsName:         needsName,
+		Bound:             bound,
+		Building:          s.buildBusy(a.ID),
+		BuildFailed:       runJb.failed,
+		Preview:           s.previewOf(a),
+		Lanes:             []rollup.Lane{},
+		Recent:            []rollup.EventRow{},
+		Release:           rel,
+		ReleaseActions:    s.releaseActionsOf(a, v, bound, rel.State),
+		Activity:          s.liveActivityOf(a.ID),
 	}
 	if prog, perr := rollup.ProgressOf(s.Home, a.ID); perr == nil {
 		page.Lanes = nonNil(prog.Lanes)
@@ -600,4 +665,137 @@ func (s *Server) requestImage(w http.ResponseWriter, r *http.Request, v viewer) 
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", validated.MIMEType)
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(validated.Data))
+}
+
+func openQuestionsOf(c rolecontext.Conversation) []rolecontext.Question {
+	if len(c.Questions) == 0 {
+		return nil
+	}
+	var out []rolecontext.Question
+	for _, q := range c.Questions {
+		if q.MustHave != rolecontext.OpenPoint && c.MustHaves.Get(q.MustHave).Given() {
+			continue
+		}
+		out = append(out, q)
+	}
+	return out
+}
+
+func mustHaveViewsOf(mh spec.MustHaves) []mustHaveStatusView {
+	out := make([]mustHaveStatusView, 0, len(spec.MustHaveKeys))
+	for _, key := range spec.MustHaveKeys {
+		item := mh.Get(key)
+		out = append(out, mustHaveStatusView{
+			Key:     key,
+			Label:   spec.MustHaveLabels[key],
+			Given:   item.Given(),
+			Summary: strings.TrimSpace(item.Text),
+		})
+	}
+	return out
+}
+
+func buildMockUIView(c rolecontext.Conversation, events []record.Event) *mockUIView {
+	if c.Draft == nil {
+		return nil
+	}
+	mv := &mockUIView{
+		Title:       c.Draft.Title,
+		Summary:     c.Draft.Why,
+		ProductType: c.ProductType,
+		Look:        strings.TrimSpace(c.MustHaves.Look.Text),
+		Design:      strings.TrimSpace(c.Draft.Design),
+	}
+	byID := map[string]int{}
+	for _, term := range c.Draft.Glossary {
+		if strings.TrimSpace(term.Screen) == "" {
+			continue
+		}
+		id := strings.TrimSpace(term.Screen)
+		if _, exists := byID[id]; exists {
+			continue
+		}
+		byID[id] = len(mv.Screens)
+		mv.Screens = append(mv.Screens, mockUIScreenView{
+			ID:          id,
+			Name:        strings.TrimSpace(term.Term),
+			Description: strings.TrimSpace(term.Meaning),
+		})
+	}
+	for _, cp := range c.Draft.Capabilities {
+		if cp.Name == spec.QualityCapability {
+			continue
+		}
+		var reqTitles []string
+		var scViews []mockUIScenarioView
+		for _, r := range cp.Requirements {
+			reqTitles = append(reqTitles, fmt.Sprintf("%s: %s", r.ID, r.Title))
+			for _, sc := range r.Scenarios {
+				scViews = append(scViews, mockUIScenarioView{
+					ID:       sc.ID,
+					Name:     sc.Name,
+					Given:    sc.Given,
+					When:     sc.When,
+					Then:     sc.Then,
+					ReadOnly: sc.ReadOnly,
+					Error:    sc.Error,
+				})
+			}
+		}
+		matchedIdx := -1
+		haystack := strings.ToLower(cp.Name + " " + cp.Story + " " + strings.Join(reqTitles, " "))
+		for idx, scr := range mv.Screens {
+			if strings.Contains(haystack, strings.ToLower(scr.ID)) || strings.Contains(haystack, strings.ToLower(scr.Name)) {
+				matchedIdx = idx
+				break
+			}
+		}
+		if matchedIdx < 0 && cp.Name != "layout" && len(mv.Screens) > 0 {
+			matchedIdx = 0
+		}
+		if matchedIdx >= 0 {
+			if mv.Screens[matchedIdx].Capability == "" {
+				mv.Screens[matchedIdx].Capability = cp.Name
+			}
+			mv.Screens[matchedIdx].Requirements = append(mv.Screens[matchedIdx].Requirements, reqTitles...)
+			mv.Screens[matchedIdx].Scenarios = append(mv.Screens[matchedIdx].Scenarios, scViews...)
+		} else if cp.Name != "layout" {
+			mv.Screens = append(mv.Screens, mockUIScreenView{
+				ID:           cp.Name,
+				Name:         strings.ReplaceAll(cp.Name, "-", " "),
+				Description:  cp.Story,
+				Capability:   cp.Name,
+				Requirements: reqTitles,
+				Scenarios:    scViews,
+			})
+		}
+	}
+	if len(mv.Screens) == 0 {
+		mv.Screens = append(mv.Screens, mockUIScreenView{
+			ID:          "home",
+			Name:        "Home",
+			Description: cmp.Or(c.MustHaves.Pages.Text, c.Draft.Why),
+		})
+	}
+	for _, ev := range events {
+		switch ev.Type {
+		case record.EvInput:
+			mv.Approved = false
+			mv.ApprovedBy = ""
+			mv.ApprovedAt = 0
+		case "mock-ui-approved":
+			mv.Approved = true
+			mv.ApprovedBy, _ = ev.Detail["by"].(string)
+			mv.ApprovedAt = int64(ev.TS)
+			if rawTok, ok := ev.Detail["tokens"].(map[string]any); ok {
+				mv.Tokens = make(map[string]string, len(rawTok))
+				for k, v := range rawTok {
+					if vs, ok := v.(string); ok {
+						mv.Tokens[k] = vs
+					}
+				}
+			}
+		}
+	}
+	return mv
 }

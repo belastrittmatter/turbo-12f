@@ -59,8 +59,18 @@ func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request, _ viewer) {
 	writeJSON(w, http.StatusOK, s.setupManager().Status(r.Context()))
 }
 
+func (s *Server) cloudSetupStatus(r *http.Request) setup.StatusResponse {
+	return s.Cloud.SetupStatus(r.Context())
+}
+
+const cloudSetupReadOnlyErr = "cloud hosting manages credentials via Vercel environment variables and GitHub Actions secrets"
+
 func (s *Server) setupStart(provider string, start func(*setup.Manager) (setup.FlowView, error)) handler {
 	return func(w http.ResponseWriter, r *http.Request, _ viewer) {
+		if s.Cloud != nil {
+			deny(w, http.StatusBadRequest, cloudSetupReadOnlyErr)
+			return
+		}
 		m := s.setupManager()
 		flow, err := start(m)
 		if err != nil {
@@ -73,6 +83,10 @@ func (s *Server) setupStart(provider string, start func(*setup.Manager) (setup.F
 
 func (s *Server) setupCancel(provider, label string) handler {
 	return func(w http.ResponseWriter, r *http.Request, _ viewer) {
+		if s.Cloud != nil {
+			deny(w, http.StatusBadRequest, cloudSetupReadOnlyErr)
+			return
+		}
 		m := s.setupManager()
 		flow := m.CancelFlow(provider)
 		okJSON(w, fields{"flow": flow, "status": m.Status(r.Context()), "notice": label + " sign-in cancelled."})
@@ -80,6 +94,10 @@ func (s *Server) setupCancel(provider, label string) handler {
 }
 
 func (s *Server) setupSaveAgyKey(w http.ResponseWriter, r *http.Request, _ viewer) {
+	if s.Cloud != nil {
+		deny(w, http.StatusBadRequest, cloudSetupReadOnlyErr)
+		return
+	}
 	apiKey := r.PostFormValue("apiKey")
 	baseURL := r.PostFormValue("baseUrl")
 	m := s.setupManager()
@@ -91,6 +109,10 @@ func (s *Server) setupSaveAgyKey(w http.ResponseWriter, r *http.Request, _ viewe
 }
 
 func (s *Server) setupSaveClaudeKey(w http.ResponseWriter, r *http.Request, _ viewer) {
+	if s.Cloud != nil {
+		deny(w, http.StatusBadRequest, cloudSetupReadOnlyErr)
+		return
+	}
 	apiKey := r.PostFormValue("apiKey")
 	m := s.setupManager()
 	if err := m.SaveClaudeAPIKey(apiKey); err != nil {
@@ -102,6 +124,10 @@ func (s *Server) setupSaveClaudeKey(w http.ResponseWriter, r *http.Request, _ vi
 
 func (s *Server) setupSetMode(notice string, set func(*setup.Manager, string) error) handler {
 	return func(w http.ResponseWriter, r *http.Request, _ viewer) {
+		if s.Cloud != nil {
+			deny(w, http.StatusBadRequest, cloudSetupReadOnlyErr)
+			return
+		}
 		mode := r.PostFormValue("mode")
 		m := s.setupManager()
 		if err := set(m, mode); err != nil {
@@ -113,6 +139,10 @@ func (s *Server) setupSetMode(notice string, set func(*setup.Manager, string) er
 }
 
 func (s *Server) setupSetOmpProfile(w http.ResponseWriter, r *http.Request, _ viewer) {
+	if s.Cloud != nil {
+		deny(w, http.StatusBadRequest, cloudSetupReadOnlyErr)
+		return
+	}
 	profile := r.PostFormValue("profile")
 	m := s.setupManager()
 	if err := m.SetOmpProfile(profile); err != nil {
@@ -125,6 +155,18 @@ func (s *Server) setupSetOmpProfile(w http.ResponseWriter, r *http.Request, _ vi
 
 func (s *Server) setupTestProvider(w http.ResponseWriter, r *http.Request, _ viewer) {
 	provider := strings.TrimSpace(r.PostFormValue("provider"))
+	if s.Cloud != nil {
+		res, err := s.Cloud.TestProvider(r.Context(), provider)
+		if err != nil {
+			writeSetupError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, fields{
+			"result": res,
+			"status": s.cloudSetupStatus(r),
+		})
+		return
+	}
 	m := s.setupManager()
 	res, err := m.TestProvider(r.Context(), provider)
 	if err != nil {

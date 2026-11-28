@@ -209,3 +209,49 @@ test("ConnectionsPageView displays zero state, polls GitHub device code to conne
   })
   expect(postSpy).toHaveBeenCalledWith("/api/setup/test", { provider: "omp" })
 })
+
+test("ConnectionsPageView renders dedicated cloud setup dashboard when cloud mode is enabled", async () => {
+  resetAppStore(operatorUser)
+  const cloudSetup: SetupStatus = {
+    envFile: "Vercel + GitHub Actions Environment",
+    needsSetup: false,
+    cloud: {
+      enabled: true,
+      stateRepo: "huyhuyhuy8s/turbo-12f-state",
+      stateBranch: "main",
+      workflowRepo: "huyhuyhuy8s/turbo-12f",
+      workflowFile: "t12-worker.yml",
+      githubOwner: "huyhuyhuy8s",
+      askMode: "worker",
+      agyOAuth: true,
+      workerReady: true,
+    },
+    github: { installed: true, connected: true, login: "huyhuyhuy8s", repoCount: 12 },
+    agy: { installed: true, connected: true, mode: "oauth", oauthPresent: true, apiKeySet: false },
+    omp: { installed: true, connected: false, profile: "cloud", authPresent: false },
+    claude: { claudeInstalled: true, ompInstalled: true, connected: false, mode: "none", oauthPresent: false, ompPresent: false, apiKeySet: false },
+  }
+  vi.spyOn(api, "get").mockResolvedValue(cloudSetup as never)
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({
+    result: { provider: "github", ok: true, message: "Connected as @huyhuyhuy8s with access to SSoT huyhuyhuy8s/turbo-12f-state." },
+    status: cloudSetup,
+  } as never)
+
+  render(
+    <MemoryRouter>
+      <ConnectionsPageView />
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByText(/Cloud factory ready/i)).toBeTruthy()
+  expect(screen.getByText("GitHub & State SSoT")).toBeTruthy()
+  expect(screen.getByText("agy (Cloud Worker)")).toBeTruthy()
+  expect(screen.getByText("./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Sign in with GitHub" })).toBeNull()
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Test github connection" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/setup/test", { provider: "github" })
+  expect(await screen.findByText(/Connected as @huyhuyhuy8s/)).toBeTruthy()
+})

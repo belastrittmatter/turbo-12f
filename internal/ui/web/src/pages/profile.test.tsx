@@ -164,9 +164,30 @@ test("ProfilePageView loads only the 5 Observer profile steps with zero host set
   expect(await screen.findByText("Keep under 120 characters.")).toBeTruthy()
 
   fireEvent.click(screen.getByRole("button", { name: /Identity/i }))
+  fireEvent.click(screen.getByRole("button", { name: /Engineering lead/ }))
+  expect((screen.getByLabelText("Your role") as HTMLInputElement).value).toBe("Engineering lead")
+
+  fireEvent.click(screen.getByRole("button", { name: /Visual taste/i }))
+  fireEvent.click(screen.getByRole("button", { name: /Warm Bakery/ }))
+  expect((screen.getByLabelText("Visual mood") as HTMLInputElement).value).toBe("Warm and tactile")
+
+  fireEvent.click(screen.getByRole("button", { name: /Boundaries/i }))
+  fireEvent.click(screen.getByRole("button", { name: /Pricing, billing, or plan copy/ }))
+
+  fireEvent.click(screen.getByRole("button", { name: /Identity/i }))
   fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Updated User" } })
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }))
   })
-  await waitFor(() => expect(postSpy).toHaveBeenCalledWith("/api/account/profile", expect.objectContaining({ displayName: "Updated User" })))
+  await waitFor(() =>
+    expect(postSpy).toHaveBeenCalledWith(
+      "/api/account/profile",
+      expect.objectContaining({
+        displayName: "Updated User",
+        role: "Engineering lead",
+        visualMood: "Warm and tactile",
+        observerMustWait: "Pricing, billing, or plan copy",
+      }),
+    ),
+  )
 })

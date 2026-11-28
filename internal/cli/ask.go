@@ -281,6 +281,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	issueFile := set.String("issue-file", "", "JSON snapshot of a pre-fetched GitHub issue (t12 ui passes this)")
 	issuesFile := set.String("issues-file", "", "JSON array snapshot of pre-fetched GitHub issues (t12 ui passes this)")
 	source := set.String("source", "", "the work item ref the conversation comes from (owner/repo#N): recorded without fetching from GitHub, reported to FactoryBench")
+	draft := set.Bool("draft", false, "open a local draft conversation without a repository yet")
 	resume := set.Bool("resume", false, "with --conversation: run the pending turn again (after a pause in t12 ui)")
 	asJSON := set.Bool("json", false, "print JSON output")
 	var issues, addIssues, removeIssues, setIssues, images stringList
@@ -394,7 +395,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 		return failUsage("--answer, --image, --resume, or issue updates is required with --conversation")
 	}
 	if *req == "" {
-		if *productDir == "" && *repoFlag == "" {
+		if *productDir == "" && *repoFlag == "" && !*draft {
 			return failUsage("a new conversation requires a repository-backed product: pass --product-dir DIR or --repo OWNER/REPO (create a local product repo with `t12 repo init --name SLUG` or connect one with `t12 repo connect --repo OWNER/REPO`)")
 		}
 		if *productDir != "" {

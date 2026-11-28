@@ -245,10 +245,6 @@ export function PromptBar(props: PromptBarProps) {
     }
 
     setSubmitError(null)
-    if (effectiveTarget.kind === "none") {
-      setSubmitError("Select a product or connect a GitHub repository first.")
-      return
-    }
 
     const submitRepo =
       effectiveTarget.kind === "repo"

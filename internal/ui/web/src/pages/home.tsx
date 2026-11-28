@@ -85,34 +85,41 @@ export function HomePage() {
             )}
 
             {(d.products.length > 0 || operator) && (
-              <PromptBar
-                mode="new"
-                products={d.products}
-                productRepos={d.productRepos}
-                productMaxIssues={d.productMaxIssues}
-                maxIssues={d.maxIssues}
-                operator={operator}
-                agent={agent.data}
-                onAgentSaved={() => agent.refetch()}
-                targetOverride={createdTarget}
-                onTargetOverrideConsumed={() => setCreatedTarget(null)}
-                onConnectProduct={
-                  operator
-                    ? () => {
-                        setConnectMode("github")
-                        setConnectOpen(true)
-                      }
-                    : undefined
-                }
-                onCreateProject={
-                  operator
-                    ? () => {
-                        setConnectMode("init")
-                        setConnectOpen(true)
-                      }
-                    : undefined
-                }
-              />
+              <div className="space-y-2">
+                <PromptBar
+                  mode="new"
+                  products={d.products}
+                  productRepos={d.productRepos}
+                  productMaxIssues={d.productMaxIssues}
+                  maxIssues={d.maxIssues}
+                  operator={operator}
+                  agent={agent.data}
+                  onAgentSaved={() => agent.refetch()}
+                  targetOverride={createdTarget}
+                  onTargetOverrideConsumed={() => setCreatedTarget(null)}
+                  onConnectProduct={
+                    operator
+                      ? () => {
+                          setConnectMode("github")
+                          setConnectOpen(true)
+                        }
+                      : undefined
+                  }
+                  onCreateProject={
+                    operator
+                      ? () => {
+                          setConnectMode("init")
+                          setConnectOpen(true)
+                        }
+                      : undefined
+                  }
+                />
+                {d.products.length === 0 && !createdTarget && (
+                  <p className="text-muted-foreground text-center text-xs">
+                    No project selected — starting below creates a local draft project automatically and suggests a GitHub repository name you can confirm or edit.
+                  </p>
+                )}
+              </div>
             )}
 
             {operator && (

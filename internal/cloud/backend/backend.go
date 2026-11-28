@@ -27,6 +27,8 @@ import (
 
 type Backend struct {
 	Client       *ghapi.Client
+	StateRepo    string
+	StateBranch  string
 	WorkflowRepo string
 	WorkflowFile string
 	WorkflowRef  string
@@ -34,6 +36,10 @@ type Backend struct {
 	LLMConfig    llm.Config
 	AskMode      string
 	AgyOAuth     bool
+}
+
+func (b *Backend) GitHubOwnerName() string {
+	return strings.TrimSpace(b.GitHubOwner)
 }
 
 func (b *Backend) workflowFile() string {
@@ -576,6 +582,12 @@ func (b *Backend) SetupStatus(ctx context.Context) setup.StatusResponse {
 			gh.Login = st.Login
 			gh.Name = st.Name
 			gh.Error = st.Error
+			if st.Authenticated {
+				if repos, rErr := b.Client.ListRepos(ctx, "", 100); rErr == nil {
+					gh.RepoCount = len(repos)
+					gh.RepoCountTrim = len(repos) >= 100
+				}
+			}
 		} else {
 			gh.Error = err.Error()
 		}
@@ -601,13 +613,80 @@ func (b *Backend) SetupStatus(ctx context.Context) setup.StatusResponse {
 	if avail["claude"].Connected {
 		claudeMode = "api_key"
 	}
+	askMode := strings.TrimSpace(b.AskMode)
+	if askMode == "" {
+		if b.useWorkerForAsk(nil) {
+			askMode = "worker"
+		} else {
+			askMode = "direct"
+		}
+	}
+	workflowRepo := cmp.Or(strings.TrimSpace(b.WorkflowRepo), strings.TrimSpace(b.StateRepo))
+	owner := cmp.Or(strings.TrimSpace(b.GitHubOwner), gh.Login)
+	workerReady := gh.Connected && strings.TrimSpace(b.StateRepo) != "" && workflowRepo != ""
+	cloud := &setup.CloudSetupStatus{
+		Enabled:      true,
+		StateRepo:    strings.TrimSpace(b.StateRepo),
+		StateBranch:  cmp.Or(strings.TrimSpace(b.StateBranch), "main"),
+		WorkflowRepo: workflowRepo,
+		WorkflowFile: b.workflowFile(),
+		GitHubOwner:  owner,
+		AskMode:      askMode,
+		AgyOAuth:     b.agyOAuthEnabled(),
+		WorkerReady:  workerReady,
+	}
 	return setup.StatusResponse{
 		EnvFile:    "Vercel + GitHub Actions Environment",
 		NeedsSetup: !gh.Connected || (!avail["agy"].Connected && !avail["claude"].Connected),
+		Cloud:      cloud,
 		GitHub:     gh,
 		Agy:        agyStatus,
 		Claude:     setup.ClaudeSetupStatus{ClaudeInstalled: true, OmpInstalled: true, Connected: avail["claude"].Connected, Mode: claudeMode, APIKeySet: avail["claude"].Connected, Error: avail["claude"].Reason},
 		Omp:        setup.OmpSetupStatus{Installed: true, Connected: avail["omp"].Connected, Profile: "cloud", AuthPresent: avail["omp"].Connected, Error: avail["omp"].Reason},
+	}
+}
+
+func (b *Backend) TestProvider(ctx context.Context, provider string) (setup.TestResult, error) {
+	switch provider {
+	case "github":
+		if b.Client == nil {
+			return setup.TestResult{Provider: "github", OK: false, Error: "GITHUB_TOKEN is not set in Vercel environment variables."}, nil
+		}
+		st, err := b.Client.CheckAuth(ctx)
+		if err != nil {
+			return setup.TestResult{Provider: "github", OK: false, Error: err.Error()}, nil
+		}
+		if !st.Authenticated {
+			return setup.TestResult{Provider: "github", OK: false, Error: cmp.Or(st.Error, "GitHub token is not authenticated.")}, nil
+		}
+		if repo := strings.TrimSpace(b.StateRepo); repo != "" {
+			if _, gerr := b.Client.GetRepo(ctx, repo); gerr != nil {
+				return setup.TestResult{Provider: "github", OK: false, Error: fmt.Sprintf("Authenticated as @%s, but cannot access state repo %s: %v", st.Login, repo, gerr)}, nil
+			}
+			return setup.TestResult{Provider: "github", OK: true, Message: fmt.Sprintf("Connected as @%s with access to SSoT %s.", st.Login, repo)}, nil
+		}
+		return setup.TestResult{Provider: "github", OK: true, Message: fmt.Sprintf("Connected as @%s.", st.Login)}, nil
+	case "agy":
+		if b.hasGeminiKey() {
+			return setup.TestResult{Provider: "agy", OK: true, Message: "GEMINI_API_KEY is configured for direct turns and worker lanes."}, nil
+		}
+		if b.agyOAuthEnabled() {
+			wfRepo := cmp.Or(strings.TrimSpace(b.WorkflowRepo), strings.TrimSpace(b.StateRepo))
+			if wfRepo != "" && b.Client != nil {
+				if _, gerr := b.Client.GetRepo(ctx, wfRepo); gerr != nil {
+					return setup.TestResult{Provider: "agy", OK: false, Error: fmt.Sprintf("Cannot verify workflow repo %s: %v", wfRepo, gerr)}, nil
+				}
+			}
+			return setup.TestResult{Provider: "agy", OK: true, Message: "agy Google OAuth worker mode is active; runs execute on GitHub Actions with AGY_OAUTH_TOKEN_B64."}, nil
+		}
+		return setup.TestResult{Provider: "agy", OK: false, Error: "Set T12_AGY_OAUTH=1 on Vercel and upload AGY_OAUTH_TOKEN_B64 via ./scripts/cloud-setup.sh --agy-oauth."}, nil
+	case "claude", "omp":
+		if b.hasAnthropicKey() {
+			return setup.TestResult{Provider: provider, OK: true, Message: "ANTHROPIC_API_KEY is configured."}, nil
+		}
+		return setup.TestResult{Provider: provider, OK: false, Error: "Set ANTHROPIC_API_KEY in Vercel and GitHub Actions secrets."}, nil
+	default:
+		return setup.TestResult{}, fmt.Errorf("%w: unknown provider %q", setup.ErrBadInput, provider)
 	}
 }
 

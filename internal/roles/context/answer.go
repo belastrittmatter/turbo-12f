@@ -89,10 +89,20 @@ func argsSchema() schema.S {
 // wrong input, in a case their stories do not cover) once the must-haves are given. Only the person settles it.
 const OpenPoint = "open_point"
 
+var questionOptionSchema = schema.Object(map[string]any{
+	"label":       schema.Text(),
+	"value":       schema.String(),
+	"description": schema.String(),
+	"recommended": schema.Bool(),
+	"colors":      schema.Array(schema.String(), 6),
+}, "label")
+
 var questionSchema = schema.Object(map[string]any{
 	"must_have":   schema.Described(schema.Enum(append(slices.Clone(spec.MustHaveKeys), OpenPoint)...), "the must-have the question fills, or open_point"),
 	"text":        schema.Text(),
 	"recommended": schema.Described(schema.String(), "the answer itself, as the plan would say it (never starting with Yes or No); the person takes it by saying yes; required for an open_point"),
+	"kind":        schema.Described(schema.Enum("single_choice", "multi_select", "style_palette", "yes_no", "text"), "how the UI should render this question for easy interaction"),
+	"options":     schema.Described(schema.Array(questionOptionSchema, 6), "3 to 4 clickable answer suggestions for the user"),
 }, "must_have", "text")
 
 const ToolDescription = "Hand back this turn's answer: what the person sees (message), the must-haves they have given (each with their own words as the quote), " +
@@ -121,9 +131,11 @@ func (k sessionKind) agySchema() schema.S {
 }
 
 type askedQuestion struct {
-	MustHave    string `json:"must_have"`
-	Text        string `json:"text"`
-	Recommended string `json:"recommended"`
+	MustHave    string           `json:"must_have"`
+	Text        string           `json:"text"`
+	Recommended string           `json:"recommended"`
+	Kind        string           `json:"kind"`
+	Options     []QuestionOption `json:"options"`
 }
 
 type draftChange struct {
@@ -266,7 +278,7 @@ func check(cat loadedCatalogue, st *state, words, request string, asked []string
 			if r == "" {
 				return merged{}, fmt.Errorf("the open point %q has no recommended answer; give one the person can accept by saying yes", aq.Text)
 			}
-			out.Questions = append(out.Questions, Question{MustHave: OpenPoint, Text: strings.TrimSpace(aq.Text), Recommended: r})
+			out.Questions = append(out.Questions, Question{MustHave: OpenPoint, Text: strings.TrimSpace(aq.Text), Recommended: r, Kind: aq.Kind, Options: aq.Options})
 			continue
 		}
 		if mh.Get(k).Given() {
@@ -274,6 +286,8 @@ func check(cat loadedCatalogue, st *state, words, request string, asked []string
 		}
 		q := cat.stockQuestion(k)
 		q.Text = strings.TrimSpace(aq.Text)
+		q.Kind = aq.Kind
+		q.Options = aq.Options
 		if r := strings.TrimSpace(aq.Recommended); r != "" {
 			q.Recommended = r
 		} else if handBack != "" {

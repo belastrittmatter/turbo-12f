@@ -168,6 +168,9 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 		}
 		if dir == "" {
 			productName = strings.TrimSpace(name)
+			if productName == "" {
+				productName, _ = s.resolvedDraftRepoName(a.ID)
+			}
 			if !slugRe.MatchString(productName) || record.ReservedProductNames[productName] {
 				return conflictErr(errors.New("name the product in lower-case letters, digits and dashes, like bakery-blog (not a reserved folder name)"))
 			}
@@ -208,6 +211,87 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 		}
 	}
 	return conflictErr(s.startWithCallbacks(actionSlot(a.ID), "", jobSlot{}, nil, nil, onSuccess, confirmArgs...))
+}
+
+func (s *Server) resolvedDraftRepoName(id string) (name string, confirmed bool) {
+	events, err := s.Home.Events(id)
+	if err != nil {
+		return "", false
+	}
+	var suggested string
+	for _, ev := range events {
+		switch ev.Type {
+		case "repo-name-suggested":
+			if n, _ := ev.Detail["name"].(string); strings.TrimSpace(n) != "" {
+				suggested = strings.TrimSpace(n)
+			}
+		case "repo-name-confirmed":
+			if n, _ := ev.Detail["name"].(string); strings.TrimSpace(n) != "" {
+				name = strings.TrimSpace(n)
+				confirmed = true
+			}
+		}
+	}
+	if confirmed {
+		return name, true
+	}
+	return suggested, false
+}
+
+func (s *Server) setRepoName(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	if !a.Editor {
+		deny(w, http.StatusForbidden, "only an Editor sets the repository name")
+		return
+	}
+	c, err := rolecontext.View(s.Home, a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if c.Confirmed != "" {
+		deny(w, http.StatusConflict, "this conversation is already confirmed")
+		return
+	}
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	if !slugRe.MatchString(name) || record.ReservedProductNames[name] {
+		deny(w, http.StatusBadRequest, "name the repository in lower-case letters, digits and dashes, like bakery-blog (not a reserved folder name)")
+		return
+	}
+	if _, err := s.Home.Append(a.ID, record.Event{
+		Type:   "repo-name-confirmed",
+		Detail: map[string]any{"name": name, "by": v.User.Email},
+	}); err != nil {
+		s.fail(w, err)
+		return
+	}
+	okJSON(w, fields{"name": name})
+}
+
+func (s *Server) approveMockUI(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	if !a.Acceptor {
+		deny(w, http.StatusForbidden, "only the person who accepts this conversation approves the Mock UI")
+		return
+	}
+	detail := map[string]any{"by": v.User.Email}
+	if raw := strings.TrimSpace(r.PostFormValue("tokens")); raw != "" {
+		var tok map[string]string
+		if json.Unmarshal([]byte(raw), &tok) == nil && len(tok) > 0 {
+			detail["tokens"] = tok
+		}
+	}
+	if _, err := s.Home.Append(a.ID, record.Event{Type: "mock-ui-approved", Detail: detail}); err != nil {
+		s.fail(w, err)
+		return
+	}
+	okJSON(w)
 }
 
 func (s *Server) confirm(w http.ResponseWriter, r *http.Request, v viewer) {

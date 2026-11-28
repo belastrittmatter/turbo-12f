@@ -35,6 +35,105 @@ const tradeoffPresets = ["Simplicity and polish first", "Ship fast and iterate",
 const moodPresets = ["Minimal editorial", "Crisp high-contrast", "Warm and tactile", "Playful modern"]
 const colorPresets = ["#0F172A", "#2563EB", "#059669", "#D97706", "#E11D48", "#7C3AED"]
 
+const roleCards = [
+  { value: "Product designer & founder", desc: "Balances UX craft, copy tone, and fast product iteration" },
+  { value: "Solo builder & indie maker", desc: "Ships focused MVPs quickly with minimal complexity" },
+  { value: "Engineering lead", desc: "Prioritizes clear architecture, safety, and maintainability" },
+  { value: "Operations & business owner", desc: "Cares about plain language, reliability, and team workflows" },
+]
+
+const audiencePresets = [
+  "Small business customers",
+  "Busy SaaS teams",
+  "Internal operations staff",
+  "Design-conscious consumers",
+  "Technical developers",
+]
+
+const contextStarterPresets = [
+  "Keep onboarding fast with zero jargon",
+  "Mobile usability matters as much as desktop",
+  "Prefer interactive controls over long walls of text",
+  "Every screen needs helpful empty and error states",
+]
+
+const formattingPresets = [
+  "Short scannable sentences",
+  "Concrete labels on every number",
+  "Actionable bullet lists",
+  "Plain words with zero jargon",
+]
+
+const heuristicPresets = [
+  "Prefer fewer screens with clear empty states",
+  "Sensible defaults before asking extra questions",
+  "Progressive disclosure for advanced tools",
+  "Avoid nested settings menus",
+]
+
+const nonNegotiablePresets = [
+  "Confirm before destructive actions",
+  "High text contrast in light and dark mode",
+  "No fake placeholder copy",
+  "Preserve existing features when editing",
+]
+
+const mayAnswerPresets = [
+  "Visual layout and spacing",
+  "Button copy and empty-state text",
+  "Color palette & typography pairing",
+  "Standard pagination and error messages",
+]
+
+const mustWaitPresets = [
+  "Pricing, billing, or plan copy",
+  "Deleting or exporting user data",
+  "External third-party integrations",
+  "Major scope or core journey changes",
+]
+
+const palettePacks = [
+  { name: "Nordic Ink", colors: ["#0F172A", "#2563EB", "#F8FAFC"], mood: "Crisp high-contrast" },
+  { name: "Warm Bakery", colors: ["#292524", "#D97706", "#FCF8F2"], mood: "Warm and tactile" },
+  { name: "Emerald SaaS", colors: ["#064E3B", "#059669", "#ECFDF5"], mood: "Minimal editorial" },
+  { name: "Neon Studio", colors: ["#09090B", "#7C3AED", "#E11D48"], mood: "Playful modern" },
+]
+
+function toggleSentenceList(current: string, item: string): string {
+  const parts = current
+    .split(/[;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const exists = parts.some((p) => p.toLowerCase() === item.toLowerCase())
+  const next = exists ? parts.filter((p) => p.toLowerCase() !== item.toLowerCase()) : [...parts, item]
+  return next.join("; ")
+}
+
+function MultiChipRow({ presets, value, onChange }: { presets: string[]; value: string; onChange: (next: string) => void }) {
+  const lower = value.toLowerCase()
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {presets.map((item) => {
+        const active = lower.includes(item.toLowerCase())
+        return (
+          <button
+            key={item}
+            type="button"
+            onClick={() => onChange(toggleSentenceList(value, item))}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors",
+              active ? "bg-primary text-primary-foreground border-transparent" : "bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+          >
+            {active && <Check className="size-3" weight="bold" aria-hidden />}
+            <span>{item}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 const concisenessOptions: { value: NonNullable<UserProfile["conciseness"]>; label: string }[] = [
   { value: "brief", label: "Brief" },
   { value: "balanced", label: "Balanced" },
@@ -469,18 +568,46 @@ export function ProfileWizard({
                   <Input id="profile-role" value={draft.role} onChange={(e) => setText("role", e.target.value)} placeholder="Product designer & founder" />
                 </StepField>
               </div>
-              <StepField id="profile-audience" label="Typical audience" value={draft.typicalAudience} max={limits.short} error={fieldErrors.typicalAudience}>
-                <Input id="profile-audience" value={draft.typicalAudience} onChange={(e) => setText("typicalAudience", e.target.value)} placeholder="Small shop owners and repeat customers" />
-              </StepField>
-              <StepField id="profile-context" label="Personal and product context" value={draft.generalContext} max={limits.long} error={fieldErrors.generalContext}>
-                <Textarea
-                  id="profile-context"
-                  rows={4}
-                  value={draft.generalContext}
-                  onChange={(e) => setText("generalContext", e.target.value)}
-                  placeholder="Share goals, domains you build for, or constraints the Observer should always keep in mind."
-                />
-              </StepField>
+              <div className="grid gap-2">
+                <span className="text-muted-foreground text-xs font-medium">Quick pick your role</span>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {roleCards.map((rc) => {
+                    const active = draft.role === rc.value
+                    return (
+                      <button
+                        key={rc.value}
+                        type="button"
+                        onClick={() => setText("role", rc.value)}
+                        className={cn(
+                          "rounded-xl border p-3 text-left transition-colors",
+                          active ? "border-primary bg-primary/5 ring-1 ring-primary/40" : "bg-muted/25 hover:bg-accent/50",
+                        )}
+                      >
+                        <p className="text-xs font-semibold">{rc.value}</p>
+                        <p className="text-muted-foreground mt-0.5 text-[0.6875rem]">{rc.desc}</p>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <div className="grid gap-2">
+                <StepField id="profile-audience" label="Typical audience" value={draft.typicalAudience} max={limits.short} error={fieldErrors.typicalAudience}>
+                  <Input id="profile-audience" value={draft.typicalAudience} onChange={(e) => setText("typicalAudience", e.target.value)} placeholder="Small shop owners and repeat customers" />
+                </StepField>
+                <PresetRow label="Audience suggestions" presets={audiencePresets} value={draft.typicalAudience} onSelect={(v) => setText("typicalAudience", v)} />
+              </div>
+              <div className="grid gap-2">
+                <StepField id="profile-context" label="Personal and product context" value={draft.generalContext} max={limits.long} error={fieldErrors.generalContext}>
+                  <Textarea
+                    id="profile-context"
+                    rows={3}
+                    value={draft.generalContext}
+                    onChange={(e) => setText("generalContext", e.target.value)}
+                    placeholder="Pick starters below or write custom goals and constraints."
+                  />
+                </StepField>
+                <MultiChipRow presets={contextStarterPresets} value={draft.generalContext} onChange={(v) => setText("generalContext", v)} />
+              </div>
             </div>
           )}
 
@@ -506,20 +633,36 @@ export function ProfileWizard({
                 </div>
               </div>
 
-              <StepField id="profile-formatting" label="Formatting preferences" value={draft.formattingNotes} max={limits.long} error={fieldErrors.formattingNotes}>
-                <Textarea
-                  id="profile-formatting"
-                  rows={2}
-                  value={draft.formattingNotes}
-                  onChange={(e) => setText("formattingNotes", e.target.value)}
-                  placeholder="Use plain sentences, short lists, and concrete labels rather than slogans."
-                />
-              </StepField>
+              <div className="bg-muted/35 grid gap-1.5 rounded-xl border p-3.5 text-xs">
+                <span className="text-muted-foreground flex items-center gap-1.5 font-medium">
+                  <Sparkle className="size-3.5" aria-hidden /> Live Observer voice preview
+                </span>
+                <p className="text-pretty italic">
+                  {draft.conciseness === "brief"
+                    ? `"Use a single primary action on Home. Tone: ${draft.writingTone || "Direct"}."`
+                    : draft.conciseness === "thorough"
+                      ? `"Recommend keeping Home focused on one primary action with clear helper text (${draft.writingTone || "Balanced"}, ${draft.formality || "neutral"} tone) so first-time visitors finish without guessing."`
+                      : `"Keep Home clean with one clear main button (${draft.writingTone || "Warm & clear"} · ${draft.formality || "neutral"})."`}
+                </p>
+              </div>
+
+              <div className="grid gap-2">
+                <StepField id="profile-formatting" label="Formatting preferences" value={draft.formattingNotes} max={limits.long} error={fieldErrors.formattingNotes}>
+                  <Textarea
+                    id="profile-formatting"
+                    rows={2}
+                    value={draft.formattingNotes}
+                    onChange={(e) => setText("formattingNotes", e.target.value)}
+                    placeholder="Toggle chips below or type custom formatting guidance."
+                  />
+                </StepField>
+                <MultiChipRow presets={formattingPresets} value={draft.formattingNotes} onChange={(v) => setText("formattingNotes", v)} />
+              </div>
 
               <StepField id="profile-sample" label="Optional sample in your voice" value={draft.writingSample} max={limits.sample} error={fieldErrors.writingSample}>
                 <Textarea
                   id="profile-sample"
-                  rows={4}
+                  rows={3}
                   value={draft.writingSample}
                   onChange={(e) => setText("writingSample", e.target.value)}
                   placeholder="Paste a short note, product copy, or feedback example showing how you write."
@@ -537,30 +680,63 @@ export function ProfileWizard({
                 <PresetRow label="Tradeoff priority presets" presets={tradeoffPresets} value={draft.tradeoffPriority} onSelect={(v) => setText("tradeoffPriority", v)} />
               </div>
 
-              <StepField id="profile-heuristics" label="Way of thinking and decision habits" value={draft.decisionHeuristics} max={limits.long} error={fieldErrors.decisionHeuristics}>
-                <Textarea
-                  id="profile-heuristics"
-                  rows={3}
-                  value={draft.decisionHeuristics}
-                  onChange={(e) => setText("decisionHeuristics", e.target.value)}
-                  placeholder="Prefer fewer screens with clear empty states over nested settings menus."
-                />
-              </StepField>
+              <div className="grid gap-2">
+                <StepField id="profile-heuristics" label="Way of thinking and decision habits" value={draft.decisionHeuristics} max={limits.long} error={fieldErrors.decisionHeuristics}>
+                  <Textarea
+                    id="profile-heuristics"
+                    rows={2}
+                    value={draft.decisionHeuristics}
+                    onChange={(e) => setText("decisionHeuristics", e.target.value)}
+                    placeholder="Select habits below or add your own."
+                  />
+                </StepField>
+                <MultiChipRow presets={heuristicPresets} value={draft.decisionHeuristics} onChange={(v) => setText("decisionHeuristics", v)} />
+              </div>
 
-              <StepField id="profile-nonnegotiables" label="Non-negotiables and pet peeves" value={draft.nonNegotiables} max={limits.long} error={fieldErrors.nonNegotiables}>
-                <Textarea
-                  id="profile-nonnegotiables"
-                  rows={3}
-                  value={draft.nonNegotiables}
-                  onChange={(e) => setText("nonNegotiables", e.target.value)}
-                  placeholder="Never hide destructive actions without confirmation or use generic placeholder text."
-                />
-              </StepField>
+              <div className="grid gap-2">
+                <StepField id="profile-nonnegotiables" label="Non-negotiables and pet peeves" value={draft.nonNegotiables} max={limits.long} error={fieldErrors.nonNegotiables}>
+                  <Textarea
+                    id="profile-nonnegotiables"
+                    rows={2}
+                    value={draft.nonNegotiables}
+                    onChange={(e) => setText("nonNegotiables", e.target.value)}
+                    placeholder="Select rules below or add your own."
+                  />
+                </StepField>
+                <MultiChipRow presets={nonNegotiablePresets} value={draft.nonNegotiables} onChange={(v) => setText("nonNegotiables", v)} />
+              </div>
             </div>
           )}
 
           {step === 3 && (
             <div className="grid gap-4">
+              <div className="grid gap-2">
+                <span className="text-xs font-medium">One-click palette &amp; mood packs</span>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {palettePacks.map((pack) => (
+                    <button
+                      key={pack.name}
+                      type="button"
+                      onClick={() => {
+                        setText("favoriteColors", pack.colors)
+                        setText("visualMood", pack.mood)
+                      }}
+                      className="bg-muted/25 hover:bg-accent/50 flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors"
+                    >
+                      <div>
+                        <p className="text-xs font-semibold">{pack.name}</p>
+                        <p className="text-muted-foreground text-[0.6875rem]">{pack.mood}</p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {pack.colors.map((hex) => (
+                          <span key={hex} className="size-4 rounded-full border" style={{ backgroundColor: hex }} aria-hidden />
+                        ))}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid gap-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <Label htmlFor="profile-hex-input">Favorite colors and accents</Label>
@@ -647,25 +823,31 @@ export function ProfileWizard({
 
           {step === 4 && (
             <div className="grid gap-4">
-              <StepField id="profile-may-answer" label="Questions Observer may answer for you" value={draft.observerMayAnswer} max={limits.long} error={fieldErrors.observerMayAnswer}>
-                <Textarea
-                  id="profile-may-answer"
-                  rows={3}
-                  value={draft.observerMayAnswer}
-                  onChange={(e) => setText("observerMayAnswer", e.target.value)}
-                  placeholder="Visual layout, copy tone, default dashboard cards, and color palette picks."
-                />
-              </StepField>
+              <div className="grid gap-2">
+                <StepField id="profile-may-answer" label="Questions Observer may answer for you" value={draft.observerMayAnswer} max={limits.long} error={fieldErrors.observerMayAnswer}>
+                  <Textarea
+                    id="profile-may-answer"
+                    rows={2}
+                    value={draft.observerMayAnswer}
+                    onChange={(e) => setText("observerMayAnswer", e.target.value)}
+                    placeholder="Toggle suggestions below or add custom rules."
+                  />
+                </StepField>
+                <MultiChipRow presets={mayAnswerPresets} value={draft.observerMayAnswer} onChange={(v) => setText("observerMayAnswer", v)} />
+              </div>
 
-              <StepField id="profile-must-wait" label="Topics that should always wait for a person" value={draft.observerMustWait} max={limits.long} error={fieldErrors.observerMustWait}>
-                <Textarea
-                  id="profile-must-wait"
-                  rows={3}
-                  value={draft.observerMustWait}
-                  onChange={(e) => setText("observerMustWait", e.target.value)}
-                  placeholder="Pricing changes, external integrations, billing copy, or deleting user data."
-                />
-              </StepField>
+              <div className="grid gap-2">
+                <StepField id="profile-must-wait" label="Topics that should always wait for a person" value={draft.observerMustWait} max={limits.long} error={fieldErrors.observerMustWait}>
+                  <Textarea
+                    id="profile-must-wait"
+                    rows={2}
+                    value={draft.observerMustWait}
+                    onChange={(e) => setText("observerMustWait", e.target.value)}
+                    placeholder="Toggle suggestions below or add custom boundaries."
+                  />
+                </StepField>
+                <MultiChipRow presets={mustWaitPresets} value={draft.observerMustWait} onChange={(v) => setText("observerMustWait", v)} />
+              </div>
 
               <div className="bg-muted/35 grid gap-2 rounded-xl border p-4 text-xs">
                 <p className="flex items-center gap-1.5 font-medium">
@@ -751,7 +933,7 @@ export function OnboardingPage() {
           </h1>
           <p className="text-muted-foreground text-sm text-pretty">
             {activePhase === "connections"
-              ? "Connect GitHub and authenticate agy, omp, or Claude Code as part of sign-up so your workspace is ready to run. You can finish setup right after or add optional personal preferences next."
+              ? "Verify your cloud GitHub SSoT & agy OAuth connections (or local host tools) so your workspace is ready to run, then personalize your preferences."
               : "Share your writing voice, thinking habits, visual taste, and boundaries. Every field is optional and editable later from Observer profile."}
           </p>
         </div>

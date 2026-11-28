@@ -192,11 +192,8 @@ func TestConversationsRequireValidRepoAndSupportMultiplePerProduct(t *testing.T)
 	}
 	beforeCount := len(beforeEntries)
 
-	for name, sess := range map[string]string{"operator": op, "member": editor} {
-		rec := a.post("/api/conversations", url.Values{"text": {"Create something"}}, sess)
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("%s empty product+repo = %d %s, want 400", name, rec.Code, rec.Body.String())
-		}
+	if rec := a.post("/api/conversations", url.Values{"text": {"Create something"}}, editor); rec.Code != http.StatusForbidden {
+		t.Fatalf("member empty product+repo = %d %s, want 403", rec.Code, rec.Body.String())
 	}
 	if rec := a.post("/api/conversations", url.Values{"text": {"Start on florist"}, "product": {"florist"}}, op); rec.Code != http.StatusBadRequest {
 		t.Fatalf("non-git product start = %d %s, want 400", rec.Code, rec.Body.String())
@@ -208,6 +205,11 @@ func TestConversationsRequireValidRepoAndSupportMultiplePerProduct(t *testing.T)
 	}
 	if len(afterEntries) != beforeCount {
 		t.Fatalf("rejected conversation starts created request dirs: before=%d after=%d", beforeCount, len(afterEntries))
+	}
+
+	draftRec := a.post("/api/conversations", url.Values{"text": {"Create something"}}, op)
+	if draftID := decode[struct{ ID string }](t, draftRec).ID; draftRec.Code != http.StatusOK || draftID == "" {
+		t.Fatalf("operator empty product+repo = %d %s, want 200 with ID", draftRec.Code, draftRec.Body.String())
 	}
 
 	r1 := a.post("/api/conversations", url.Values{"text": {"First conversation"}, "product": {"bakery-blog"}}, op)

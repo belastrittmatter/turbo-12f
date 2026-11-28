@@ -60,6 +60,8 @@ type CloudBackend interface {
 	StagingTree(ctx context.Context, home record.Home, productName, repoSlug, branch string) (string, error)
 	AgentAvailability() map[string]harnessAvailability
 	SetupStatus(ctx context.Context) setup.StatusResponse
+	TestProvider(ctx context.Context, provider string) (setup.TestResult, error)
+	GitHubOwnerName() string
 	RunConfirmState(home record.Home, reqID, acceptor, productName, repoSlug string) error
 	RunApprove(home record.Home, reqID, lane, by, rule, sendBack string, byObserver bool) error
 	RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, productName, tree string) error

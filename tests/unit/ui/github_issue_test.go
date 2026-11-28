@@ -55,7 +55,7 @@ func TestStartingRequestFromGitHubIssueEnforcesPermissionsAndPassesSnapshot(t *t
 		form    url.Values
 		want    int
 	}{
-		"editor cannot start new product":   {editor, url.Values{"issue": {"acme/shop#42"}}, http.StatusBadRequest},
+		"editor cannot start new product":   {editor, url.Values{"issue": {"acme/shop#42"}}, http.StatusForbidden},
 		"editor cannot start new repo":      {editor, url.Values{"issue": {"acme/shop#42"}, "repo": {"acme/shop"}}, http.StatusForbidden},
 		"viewer cannot start on product":    {viewer, url.Values{"issue": {"acme/shop#42"}, "product": {"bakery-blog"}}, http.StatusForbidden},
 		"editor cannot start on florist":  {editor, url.Values{"issue": {"acme/shop#42"}, "product": {"florist"}}, http.StatusForbidden},

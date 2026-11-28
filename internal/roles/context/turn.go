@@ -383,9 +383,16 @@ func finishTurn(home record.Home, req string, st *state, cat loadedCatalogue, op
 		for _, k := range m.Refused {
 			refused = refused || k == q.MustHave
 		}
-		if _, err := home.Append(req, record.Event{Role: Role, Type: record.EvQuestion, Detail: map[string]any{
+		qDetail := map[string]any{
 			"turn": st.Turns, "must_have": q.MustHave, "text": q.Text, "why": q.Why, "recommended": q.Recommended, "refused": refused,
-		}}); err != nil {
+		}
+		if q.Kind != "" {
+			qDetail["kind"] = q.Kind
+		}
+		if len(q.Options) > 0 {
+			qDetail["options"] = q.Options
+		}
+		if _, err := home.Append(req, record.Event{Role: Role, Type: record.EvQuestion, Detail: qDetail}); err != nil {
 			return Result{}, err
 		}
 	}

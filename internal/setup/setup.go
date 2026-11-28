@@ -98,9 +98,22 @@ type OmpSetupStatus struct {
 	Flow        *FlowView `json:"flow,omitempty"`
 }
 
+type CloudSetupStatus struct {
+	Enabled      bool   `json:"enabled"`
+	StateRepo    string `json:"stateRepo,omitempty"`
+	StateBranch  string `json:"stateBranch,omitempty"`
+	WorkflowRepo string `json:"workflowRepo,omitempty"`
+	WorkflowFile string `json:"workflowFile,omitempty"`
+	GitHubOwner  string `json:"githubOwner,omitempty"`
+	AskMode      string `json:"askMode,omitempty"`
+	AgyOAuth     bool   `json:"agyOAuth"`
+	WorkerReady  bool   `json:"workerReady"`
+}
+
 type StatusResponse struct {
 	EnvFile    string            `json:"envFile"`
 	NeedsSetup bool              `json:"needsSetup"`
+	Cloud      *CloudSetupStatus `json:"cloud,omitempty"`
 	GitHub     GitHubSetupStatus `json:"github"`
 	Agy        AgySetupStatus    `json:"agy"`
 	Omp        OmpSetupStatus    `json:"omp"`

@@ -190,6 +190,10 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/user":
 			_, _ = w.Write([]byte(`{"login":"huyhuyhuy8s"}`))
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/repos/"):
+			_, _ = w.Write([]byte(`{"full_name":"huyhuyhuy8s/turbo-12f","default_branch":"main","private":true}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/user/repos":
+			_, _ = w.Write([]byte(`[]`))
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/dispatches"):
 			var body struct {
 				Inputs map[string]string `json:"inputs"`
@@ -210,7 +214,10 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 	}
 	b := &Backend{
 		Client:       &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
+		StateRepo:    "huyhuyhuy8s/turbo-12f-state",
+		StateBranch:  "main",
 		WorkflowRepo: "huyhuyhuy8s/turbo-12f",
+		GitHubOwner:  "huyhuyhuy8s",
 		AgyOAuth:     true,
 		AskMode:      "worker",
 	}
@@ -220,8 +227,12 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 		t.Fatalf("expected agy connected in OAuth mode, got %+v", avail["agy"])
 	}
 	setupSt := b.SetupStatus(context.Background())
-	if setupSt.NeedsSetup || setupSt.Agy.Mode != "oauth" || !setupSt.Agy.OAuthPresent {
-		t.Fatalf("SetupStatus = %+v (Agy=%+v)", setupSt, setupSt.Agy)
+	if setupSt.NeedsSetup || setupSt.Agy.Mode != "oauth" || !setupSt.Agy.OAuthPresent || setupSt.Cloud == nil || !setupSt.Cloud.Enabled || setupSt.Cloud.StateRepo != "huyhuyhuy8s/turbo-12f-state" {
+		t.Fatalf("SetupStatus = %+v (Agy=%+v Cloud=%+v)", setupSt, setupSt.Agy, setupSt.Cloud)
+	}
+	testRes, err := b.TestProvider(context.Background(), "agy")
+	if err != nil || !testRes.OK {
+		t.Fatalf("TestProvider(agy) = %+v, err=%v", testRes, err)
 	}
 
 	reqID := "r-20261128-093000-oauth"

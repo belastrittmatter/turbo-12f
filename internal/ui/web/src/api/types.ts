@@ -367,6 +367,64 @@ export type ReleaseActions = {
   canRelease: boolean
 }
 
+export type QuestionKind = "single_choice" | "multi_select" | "style_palette" | "yes_no" | "text"
+
+export type QuestionOption = {
+  label: string
+  value?: string
+  description?: string
+  recommended?: boolean
+  colors?: string[]
+}
+
+export type ContextQuestion = {
+  must_have: string
+  text: string
+  why?: string
+  recommended?: string
+  kind?: QuestionKind
+  options?: QuestionOption[]
+}
+
+export type MustHaveStatus = {
+  key: string
+  label: string
+  given: boolean
+  summary?: string
+}
+
+export type MockUIScenario = {
+  id: string
+  name: string
+  given?: string[]
+  when?: string[]
+  then?: string[]
+  readonly?: boolean
+  error?: boolean
+}
+
+export type MockUIScreen = {
+  id: string
+  name: string
+  description?: string
+  capability?: string
+  requirements?: string[]
+  scenarios?: MockUIScenario[]
+}
+
+export type MockUI = {
+  title: string
+  summary: string
+  productType?: string
+  look?: string
+  design?: string
+  screens: MockUIScreen[]
+  approved: boolean
+  approvedBy?: string
+  approvedAt?: number
+  tokens?: Record<string, string>
+}
+
 export type ConversationPage = PageBase &
   Job & {
     messages: { from: "person" | "factory"; text: string; turn: number; writer: string; ts: number; images?: ImageAttachment[] }[]
@@ -374,6 +432,12 @@ export type ConversationPage = PageBase &
     gate: { open: boolean; reason: string }
     canDecide: boolean
     hasSuggestions: boolean
+    questions?: ContextQuestion[]
+    mustHaves?: MustHaveStatus[]
+    mockUI?: MockUI
+    suggestedRepoName?: string
+    repoConfirmed?: boolean
+    githubOwner?: string
     confirmed: string
     plain: string | null
     confirmedPlain?: string
@@ -910,9 +974,22 @@ export type OmpSetupStatus = {
   flow?: SetupFlow
 }
 
+export type CloudSetupStatus = {
+  enabled: boolean
+  stateRepo?: string
+  stateBranch?: string
+  workflowRepo?: string
+  workflowFile?: string
+  githubOwner?: string
+  askMode?: string
+  agyOAuth: boolean
+  workerReady: boolean
+}
+
 export type SetupStatus = {
   envFile: string
   needsSetup: boolean
+  cloud?: CloudSetupStatus
   github: GitHubSetupStatus
   agy: AgySetupStatus
   omp: OmpSetupStatus

@@ -170,6 +170,11 @@ type Conversation struct {
 	StagingBranch       string
 	Issues              []AttachedIssue
 	MaxIssues           int
+	ProductType         string
+	ChangeID            string
+	MustHaves           spec.MustHaves
+	Questions           []Question
+	Draft               *spec.Change
 }
 
 func conversationActions(st *state) (canDecide, hasSuggestions bool) {
@@ -204,7 +209,15 @@ func View(home record.Home, req string) (Conversation, error) {
 	if err != nil || st == nil {
 		return Conversation{}, err
 	}
-	c := Conversation{Pending: st.Pending, Gate: gateOf(st)}
+	c := Conversation{
+		Pending:     st.Pending,
+		Gate:        gateOf(st),
+		ProductType: st.ProductType,
+		ChangeID:    st.ChangeID,
+		MustHaves:   st.MustHaves,
+		Questions:   slices.Clone(st.Questions),
+		Draft:       st.Draft,
+	}
 	c.CanDecide, c.HasSuggestions = conversationActions(st)
 	for _, m := range st.Messages {
 		c.Messages = append(c.Messages, Message{From: m.From, Text: m.Text, Turn: m.Turn, Images: slices.Clone(m.Images)})

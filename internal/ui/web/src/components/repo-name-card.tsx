@@ -1,0 +1,110 @@
+import { CheckCircle, GithubLogo, PencilSimple } from "@phosphor-icons/react"
+import { useState, type FormEvent } from "react"
+
+import { Badge } from "@/components/optics/badge"
+import { Button } from "@/components/optics/button"
+import { Card } from "@/components/optics/card"
+import { Input } from "@/components/optics/input"
+import { Label } from "@/components/optics/label"
+import type { Form } from "@/api/client"
+
+export function RepoNameCard({
+  id,
+  suggestedName,
+  confirmed,
+  githubOwner,
+  value,
+  onValueChange,
+  disabled,
+  run,
+}: {
+  id: string
+  suggestedName: string
+  confirmed: boolean
+  githubOwner?: string
+  value: string
+  onValueChange: (next: string) => void
+  disabled: boolean
+  run: (path: string, form?: Form, notice?: string) => Promise<boolean>
+}) {
+  const [editing, setEditing] = useState(!confirmed)
+  const slug = value.trim() || suggestedName || "new-project"
+  const fullSlug = githubOwner ? `${githubOwner}/${slug}` : slug
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const clean = slug.trim()
+    if (!clean) return
+    const ok = await run(`/api/c/${id}/repo-name`, { name: clean }, `Repository name "${clean}" confirmed for GitHub.`)
+    if (ok) {
+      onValueChange(clean)
+      setEditing(false)
+    }
+  }
+
+  if (confirmed && !editing) {
+    return (
+      <Card className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5 text-sm">
+          <CheckCircle className="text-success size-4 shrink-0" weight="fill" aria-hidden />
+          <div className="min-w-0">
+            <p className="font-medium">
+              GitHub repository name confirmed:{" "}
+              <span className="font-mono text-xs">{fullSlug}</span>
+            </p>
+            <p className="text-muted-foreground text-xs">
+              Working as a local draft project now; this exact repository will be created on GitHub when you confirm and build.
+            </p>
+          </div>
+        </div>
+        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
+          <PencilSimple aria-hidden /> Change name
+        </Button>
+      </Card>
+    )
+  }
+
+  return (
+    <Card className="border-primary/25 bg-card gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <GithubLogo className="size-4 shrink-0" aria-hidden />
+          <span className="text-sm font-semibold">Local draft project</span>
+          <Badge variant="secondary">Not on GitHub yet</Badge>
+        </div>
+        <span className="text-muted-foreground font-mono text-xs">{fullSlug}</span>
+      </div>
+      <p className="text-muted-foreground text-xs text-pretty">
+        No existing project was selected, so we started a local draft workspace automatically. Confirm the suggested GitHub repository name or customize it below.
+      </p>
+      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div className="grid flex-1 gap-1">
+          <Label htmlFor="draft-repo-name" className="text-xs">
+            Suggested GitHub repository name (lower-case, dashes)
+          </Label>
+          <Input
+            id="draft-repo-name"
+            value={value}
+            disabled={disabled}
+            onChange={(e) => onValueChange(e.target.value)}
+            required
+            pattern="[a-z0-9][a-z0-9\-]{1,40}"
+            placeholder={suggestedName || "new-project"}
+            autoComplete="off"
+            className="font-mono text-xs"
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          {confirmed && (
+            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          )}
+          <Button type="submit" size="sm" disabled={disabled}>
+            <CheckCircle aria-hidden /> Confirm repo name
+          </Button>
+        </div>
+      </form>
+    </Card>
+  )
+}

@@ -617,6 +617,7 @@ test("RepoPicker selects GitHub repo from dropdown, supports paste, shows auth n
     <MemoryRouter initialEntries={["/"]}>
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/c/:id" element={<div data-testid="draft-started">Started draft</div>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -624,8 +625,11 @@ test("RepoPicker selects GitHub repo from dropdown, supports paste, shows auth n
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Start" }))
   })
-  expect(postSpy).not.toHaveBeenCalled()
-  expect(await screen.findByText("Select a product or connect a GitHub repository first.")).toBeTruthy()
+  expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
+    text: "Greenfield starter",
+    product: "",
+  })
+  expect(await screen.findByTestId("draft-started")).toBeTruthy()
 })
 
 test("connects GitHub repository and initializes local repository via ConnectProductDialog", async () => {

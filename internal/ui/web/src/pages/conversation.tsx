@@ -10,10 +10,13 @@ import { FailedBanner } from "@/components/banners"
 import { BrandMark } from "@/components/brand"
 import { Confirm } from "@/components/confirm"
 import { ConfirmedPlanCard, DeliveryWorkspace, JourneyBar, LiveActivityCard } from "@/components/conversation-workspace"
+import { InteractiveQuestionCard } from "@/components/interactive-question-card"
 import { Markdown } from "@/components/markdown"
+import { MockUIStudio } from "@/components/mock-ui-studio"
 import { NeedsYou } from "@/components/needs-you"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { PromptBar } from "@/components/prompt-bar"
+import { RepoNameCard } from "@/components/repo-name-card"
 import { Bubble, BubbleContent } from "@/components/optics/bubble"
 import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
@@ -511,7 +514,10 @@ function Conversation({
 }) {
   const [preview, setPreview] = useState<PreviewImage | null>(null)
   const [editingIssues, setEditingIssues] = useState(false)
-  const [productName, setProductName] = useState("")
+  const [productNameDraft, setProductNameDraft] = useState<string | null>(null)
+  const [skipMockUI, setSkipMockUI] = useState(false)
+  const productName = productNameDraft ?? d.suggestedRepoName ?? ""
+  const setProductName = (v: string) => setProductNameDraft(v)
   const { data: liveAgent } = useLive<Agent>("/api/agent", 15000)
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const askHalted = d.paused?.job === "ask" || d.stopped?.job === "ask"
@@ -525,6 +531,10 @@ function Conversation({
   const attachedIssues = resolveSources(d.sources, d.source)
   const issueCap = d.maxIssues && d.maxIssues > 0 ? d.maxIssues : DEFAULT_MAX_ISSUES
   const hasInlinePlan = Boolean(d.plain || d.confirmedPlain)
+  const showDraftRepoCard = !d.bound && !d.confirmed && !d.product && d.access.editor
+  const mockUIGatePassed = !d.mockUI || d.mockUI.approved || skipMockUI
+  const showPlanCard = Boolean(d.plain) && mockUIGatePassed
+  const activeQuestions = d.questions ?? []
 
   const sendQuick = (form: { text: string; decide?: string }, notice: string) => {
     void run(`/api/c/${id}/answer`, buildTurnFormData(form, []), notice)
@@ -576,10 +586,22 @@ function Conversation({
         <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
         <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
         <ConfirmedPlanCard d={d} />
-        {!d.confirmed && !d.busy && (d.plain ? (
+        {!d.confirmed && !d.busy && d.plain && d.mockUI && (
+          <MockUIStudio
+            id={id}
+            mockUI={d.mockUI}
+            repoSlug={productName || d.suggestedRepoName || "preview"}
+            canApprove={d.access.acceptor}
+            disabled={blocked}
+            run={run}
+            onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
+            onSkipToPlan={() => setSkipMockUI(true)}
+          />
+        )}
+        {!d.confirmed && !d.busy && (showPlanCard ? (
           <Plan d={d} id={id} pending={pending} run={run} name={productName} onNameChange={setProductName} />
         ) : (
-          !working && !interrupted && d.gate.reason && <NotReady reason={d.gate.reason} />
+          !d.plain && !working && !interrupted && d.gate.reason && <NotReady reason={d.gate.reason} />
         ))}
         {d.messages.length > 0 && (
           <Card className="gap-4 p-4 sm:p-5">
@@ -622,6 +644,18 @@ function Conversation({
                 </ChatTurn>
               )}
               <ChatTurn messageId="last" className="space-y-4 empty:hidden">
+                {showDraftRepoCard && (
+                  <RepoNameCard
+                    id={id}
+                    suggestedName={d.suggestedRepoName || "new-project"}
+                    confirmed={Boolean(d.repoConfirmed)}
+                    githubOwner={d.githubOwner}
+                    value={productName}
+                    onValueChange={setProductName}
+                    disabled={blocked}
+                    run={run}
+                  />
+                )}
                 <LiveActivityCard d={d} />
                 <FailedBanner
                   failed={d.failed}
@@ -631,12 +665,37 @@ function Conversation({
                   retryLabel={retryLabel}
                   retryDisabled={blocked}
                 />
+                {!d.busy && d.plain && d.mockUI && (
+                  <MockUIStudio
+                    id={id}
+                    mockUI={d.mockUI}
+                    repoSlug={productName || d.suggestedRepoName || "preview"}
+                    canApprove={d.access.acceptor}
+                    disabled={blocked}
+                    run={run}
+                    onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
+                    onSkipToPlan={() => setSkipMockUI(true)}
+                  />
+                )}
                 {!d.busy &&
-                  (d.plain ? (
+                  (showPlanCard ? (
                     <Plan d={d} id={id} pending={pending} run={run} name={productName} onNameChange={setProductName} />
                   ) : (
-                    !working && !interrupted && d.gate.reason && <NotReady reason={d.gate.reason} />
+                    !d.plain && !working && !interrupted && d.gate.reason && <NotReady reason={d.gate.reason} />
                   ))}
+                {!d.busy && !working && !d.plain && activeQuestions.length > 0 && (
+                  <InteractiveQuestionCard
+                    key={`${d.messages.length}-${activeQuestions[0]?.text ?? ""}`}
+                    questions={activeQuestions}
+                    mustHaves={d.mustHaves}
+                    canDecide={d.canDecide}
+                    hasSuggestions={d.hasSuggestions}
+                    disabled={blocked}
+                    onSubmitAnswer={(txt) => sendQuick({ text: txt }, "Answer sent.")}
+                    onDecideForMe={() => sendQuick({ text: "", decide: "1" }, "The factory will decide.")}
+                    onAcceptAll={() => sendQuick({ text: "yes" }, "Sent.")}
+                  />
+                )}
                 <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
                 <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
                 {detailed && d.draft && (
