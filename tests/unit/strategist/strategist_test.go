@@ -212,3 +212,35 @@ func TestTheTaskHeaderRoundTripsThroughTheSpecFiles(t *testing.T) {
 		t.Fatalf("spec file:\n%s", text)
 	}
 }
+
+func TestTasksAssignsSprintsFromDependencyDAGAndSplitAdvances(t *testing.T) {
+	t.Parallel()
+	tasks, err := strategist.Tasks(spec.Change{Capabilities: []spec.Capability{
+		capability("foundation", "feature", nil, "F1"),
+		capability("auth", "feature", []string{"foundation"}, "A1"),
+		capability("dashboard", "feature", []string{"foundation"}, "D1"),
+		capability("quality", "", nil, "Q1"),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sprintOf := map[string]int{}
+	for _, tk := range tasks {
+		sprintOf[tk.Capabilities[0]] = tk.Sprint
+	}
+	if sprintOf["foundation"] != 1 || sprintOf["auth"] != 2 || sprintOf["dashboard"] != 2 || sprintOf["quality"] != 3 {
+		t.Fatalf("unexpected sprints %+v (tasks=%+v)", sprintOf, tasks)
+	}
+
+	parent := strategist.Task{ID: "t2", Type: "feature", Capabilities: []string{"auth"}, DependsOn: []string{"t1"}, Sprint: 2}
+	parts, err := strategist.Split(parent, []strategist.SplitPart{
+		{ID: "backend", Title: "backend", Criteria: []string{"A1"}},
+		{ID: "frontend", Title: "frontend", Criteria: []string{"A2"}, DependsOn: []string{"backend"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(parts) != 2 || parts[0].Sprint != 2 || parts[1].Sprint != 3 {
+		t.Fatalf("split sprints = %d, %d; want 2, 3", parts[0].Sprint, parts[1].Sprint)
+	}
+}

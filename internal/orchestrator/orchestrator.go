@@ -95,6 +95,8 @@ type Config struct {
 	Asked           func(c Ctx, asker, question string)
 	OnSlot          func(SlotState)
 	OnMergeQueue    func(MergeQueueState)
+	// MaxSprint limits execution to tasks with Sprint <= MaxSprint (0 runs all sprints).
+	MaxSprint int
 	// ReleaseStale reports that staging's current tree has no stored release checks, so a finished release step runs again.
 	ReleaseStale func() (bool, error)
 }
@@ -165,6 +167,15 @@ func Run(cfg Config, steps map[string]StepFunc) error {
 		}
 		if !done {
 			return fmt.Errorf("%w: every task is paused as a Problem", ErrBlocked)
+		}
+	}
+	if cfg.MaxSprint > 0 {
+		deferred, err := hasDeferredSprintTasks(cfg, r.tasks)
+		if err != nil {
+			return err
+		}
+		if deferred {
+			return nil
 		}
 	}
 	state, err := laneState(cfg.Home, cfg.Request, ReleaseLane)
@@ -264,6 +275,9 @@ func (r *run) startReady(running map[string]bool, results chan<- laneResult) err
 	cfg := r.cfg
 	for _, task := range slices.Clone(r.tasks) {
 		if running[task.ID] || r.parked[task.ID] {
+			continue
+		}
+		if cfg.MaxSprint > 0 && task.Sprint > cfg.MaxSprint {
 			continue
 		}
 		state, err := laneState(cfg.Home, cfg.Request, task.ID)
@@ -800,7 +814,26 @@ func taskDetail(t strategist.Task) map[string]any {
 	if t.Notes != "" {
 		d["notes"] = t.Notes
 	}
+	if t.Sprint > 0 {
+		d["sprint"] = t.Sprint
+	}
 	return d
+}
+
+func hasDeferredSprintTasks(cfg Config, tasks []strategist.Task) (bool, error) {
+	for _, t := range tasks {
+		if t.Sprint <= cfg.MaxSprint {
+			continue
+		}
+		st, err := laneState(cfg.Home, cfg.Request, t.ID)
+		if err != nil {
+			return false, err
+		}
+		if !st.finished {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func stringsOf(v any) []string {
@@ -826,6 +859,12 @@ func taskFrom(d map[string]any) (strategist.Task, error) {
 	t.Title, _ = d["title"].(string)
 	t.Parent, _ = d["parent"].(string)
 	t.Notes, _ = d["notes"].(string)
+	switch v := d["sprint"].(type) {
+	case float64:
+		t.Sprint = int(v)
+	case int:
+		t.Sprint = v
+	}
 	if t.ID == "" {
 		return t, errors.New("a task-added event has no task id")
 	}

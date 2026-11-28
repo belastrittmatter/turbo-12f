@@ -10,6 +10,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghcli"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
 	"github.com/huyle-gradion/turbo-12f/internal/product"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
@@ -219,11 +220,7 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 	}
 
 	if c.Draft != nil {
-		count := 0
 		for _, cp := range c.Draft.Capabilities {
-			if count >= 8 {
-				break
-			}
 			if cp.Name == "" || cp.Name == spec.QualityCapability {
 				continue
 			}
@@ -240,22 +237,25 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 				fb.WriteString("\n\n")
 			}
 			if len(cp.Requirements) > 0 {
-				fb.WriteString("### Requirements\n")
+				fb.WriteString("### Acceptance Criteria\n")
 				for _, rq := range cp.Requirements {
-					fmt.Fprintf(&fb, "- **%s**: %s\n", rq.Title, rq.Text)
+					fmt.Fprintf(&fb, "- [ ] **%s**: %s\n", rq.Title, rq.Text)
 					for _, sc := range rq.Scenarios {
-						fmt.Fprintf(&fb, "  - Scenario: %s\n", sc.Name)
+						fmt.Fprintf(&fb, "  - [ ] Scenario: %s\n", sc.Name)
 					}
 				}
 			}
 			if planNumber > 0 {
 				fmt.Fprintf(&fb, "\nPart of #%d\n", planNumber)
 			}
-			created, cerr := client.CreateIssue(ctx, repoSlug, featTitle, fb.String(), []string{cp.TaskType()})
+			created, cerr := client.CreateIssueWithOptions(ctx, repoSlug, ghapi.IssueCreateOptions{
+				Title:  featTitle,
+				Body:   fb.String(),
+				Labels: []string{cp.TaskType(), kanban.StatusBacklog},
+			})
 			if cerr != nil {
 				return repoSlug, out, cerr
 			}
-			count++
 			item := ui.GitHubManagedIssueExport{
 				Number: created.Number,
 				Ref:    created.Ref,

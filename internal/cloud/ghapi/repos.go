@@ -238,6 +238,7 @@ type IssueCreateOptions struct {
 	Body      string
 	Labels    []string
 	Assignees []string
+	Milestone int
 }
 
 func (c *Client) CreateIssue(ctx context.Context, repoSlug, title, body string, labels []string) (ghissue.IssueSummary, error) {
@@ -264,6 +265,9 @@ func (c *Client) CreateIssueWithOptions(ctx context.Context, repoSlug string, op
 	if len(opts.Assignees) > 0 {
 		payload["assignees"] = opts.Assignees
 	}
+	if opts.Milestone > 0 {
+		payload["milestone"] = opts.Milestone
+	}
 	var it apiIssue
 	if err := c.do(ctx, http.MethodPost, path, payload, &it); err != nil {
 		var gerr *ghcli.Error
@@ -271,6 +275,12 @@ func (c *Client) CreateIssueWithOptions(ctx context.Context, repoSlug string, op
 			if _, hasAssignees := payload["assignees"]; hasAssignees {
 				delete(payload, "assignees")
 				err = c.do(ctx, http.MethodPost, path, payload, &it)
+			}
+			if err != nil && errors.As(err, &gerr) && gerr.Kind == ghcli.KindInvalid {
+				if _, hasMilestone := payload["milestone"]; hasMilestone {
+					delete(payload, "milestone")
+					err = c.do(ctx, http.MethodPost, path, payload, &it)
+				}
 			}
 			if err != nil && errors.As(err, &gerr) && gerr.Kind == ghcli.KindInvalid {
 				if _, hasLabels := payload["labels"]; hasLabels {

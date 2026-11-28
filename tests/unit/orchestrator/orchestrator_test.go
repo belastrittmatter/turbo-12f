@@ -926,3 +926,38 @@ func TestCrashRecoveryAroundSyncOntoStagingPreservesLaneWork(t *testing.T) {
 		t.Fatal("expected resolvedBase set via AdvanceBase on resume")
 	}
 }
+
+func TestMaxSprintRunsOnlyUpToCheckpointAndSkipsRelease(t *testing.T) {
+	cfg, home := setup(t,
+		strategist.Task{ID: "t1", Type: "feature", Title: "feature: base", Criteria: []string{"R1"}, Sprint: 1},
+		strategist.Task{ID: "t2", Type: "feature", Title: "feature: dashboard", Criteria: []string{"R2"}, DependsOn: []string{"t1"}, Sprint: 2},
+	)
+	if err := orchestrator.QueueTasks(home, cfg.Request, cfg.Tasks); err != nil {
+		t.Fatal(err)
+	}
+	queued, err := orchestrator.Tasks(home, cfg.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queued) != 2 || queued[0].Sprint != 1 || queued[1].Sprint != 2 {
+		t.Fatalf("taskDetail/taskFrom failed to round-trip sprint: %+v", queued)
+	}
+
+	s1 := &script{}
+	cfg.MaxSprint = 1
+	if err := orchestrator.Run(cfg, s1.steps()); err != nil {
+		t.Fatalf("sprint 1 run: %v", err)
+	}
+	if count(s1.calls, "t1/merge") != 1 || count(s1.calls, "t2/analyze") != 0 || count(s1.calls, "release/release") != 0 {
+		t.Fatalf("sprint 1 calls = %v; want t1 finished, t2 deferred, release skipped", s1.calls)
+	}
+
+	s2 := &script{}
+	cfg.MaxSprint = 2
+	if err := orchestrator.Run(cfg, s2.steps()); err != nil {
+		t.Fatalf("sprint 2 run: %v", err)
+	}
+	if count(s2.calls, "t1/analyze") != 0 || count(s2.calls, "t2/merge") != 1 || count(s2.calls, "release/release") != 1 {
+		t.Fatalf("sprint 2 calls = %v; want t2 finished and release executed", s2.calls)
+	}
+}

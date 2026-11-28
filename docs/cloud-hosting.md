@@ -35,3 +35,10 @@ When an Analyzer or Engineer escalates an ambiguous decision during a cloud run,
 
 - **Instant resume via GitHub Webhook:** Configure a GitHub webhook on the product repository pointing to `https://<your-vercel-domain>/api/webhooks/github` (`Content-Type: application/json`, `Issue comments` event, secret matching `GITHUB_WEBHOOK_SECRET` on Vercel). When a human replies (`Option B`, `A - extra notes`, or a custom decision), Vercel records the answer, closes the issue, and dispatches `t12-worker.yml` (`run --lane <lane> --answer ...`) automatically.
 - **Polling fallback:** You can also dispatch `t12-worker.yml` with `action: poll-decisions` to scan open `need-decision` issues for human replies and resume paused lanes.
+
+## GitHub Kanban, Sprint Checkpoints, & Per-Lane PRs
+
+- **Sprint Checkpoints:** Strategist computes dependency-ordered Sprint waves (`Sprint 1`, `Sprint 2`, ...) automatically on routed tasks. Run a single checkpoint incrementally with `t12 run --sprint 1` (or dispatch `t12-worker.yml` with `action: run` and `args_json: {"sprint":"1"}`) so Sprint 1 lands on `staging` for verification before starting Sprint 2.
+- **GitHub Kanban & BA/PM Issue Templates:** During cloud runs, the worker syncs GitHub Milestones (`Sprint 1`, ...) and per-lane Issues with Kanban status labels (`status:backlog`, `status:in-progress`, `status:in-qc`, `status:in-review`, `status:blocked`, `status:done`). Commit `.t12/issue-template.md` in the product repo to customize the BA/PM template placeholders (`{{title}}`, `{{story}}`, `{{acceptance_criteria}}`, `{{sprint}}`, `{{lane}}`, `{{request_id}}`, `{{plan_ref}}`, `{{depends_on}}`, `{{notes}}`).
+- **Tracked Per-Lane Pull Requests:** Every active or merged lane pushes branch `t12/<request>/<lane>` and opens a PR into `staging` containing `Closes #<issue>` plus its QC and code-review verdict summary.
+- **Progress Reports:** Dispatch `t12-worker.yml` with `action: progress-report` (optionally `args_json: {"comment_issue":"<plan-issue-number>"}`) to aggregate open/merged PRs and issues by Sprint into Markdown and store the snapshot under `reports/` in `T12_STATE_REPO`.

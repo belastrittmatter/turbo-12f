@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Worker action (ask, answer, issues, confirm, run, poll-decisions, release-merge, connect, init-product, config-set, config-decide)
+        description: Worker action (ask, answer, issues, confirm, run, poll-decisions, progress-report, release-merge, connect, init-product, config-set, config-decide)
         required: true
         type: string
       request_id:
@@ -33,7 +33,7 @@ on:
         default: ""
         type: string
       args_json:
-        description: JSON object of extra action flags
+        description: JSON object of extra action flags (e.g. {"sprint":"1"} or {"comment_issue":"42"})
         required: false
         default: "{}"
         type: string

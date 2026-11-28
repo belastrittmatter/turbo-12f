@@ -8,14 +8,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/backend"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/decisions"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/product"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -172,5 +175,207 @@ func TestSyncNeedDecisionIssuesOpensAndDeduplicates(t *testing.T) {
 	opened2, err := syncNeedDecisionIssues(context.Background(), client, home, reqID, "acme/app", "", &log)
 	if err != nil || opened2 != 0 || createCalls != 1 {
 		t.Fatalf("expected idempotent second sync, got opened=%d err=%v calls=%d", opened2, err, createCalls)
+	}
+}
+
+func TestSyncKanbanAndLanePRsCreatesMilestonesIssuesAndPRs(t *testing.T) {
+	tmp := t.TempDir()
+	originDir := filepath.Join(tmp, "origin.git")
+	prodDir := filepath.Join(tmp, "prod")
+	run := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if out, err := exec.Command("git", "init", "--bare", "-q", originDir).CombinedOutput(); err != nil {
+		t.Fatalf("git init bare: %v\n%s", err, out)
+	}
+	if err := os.MkdirAll(prodDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run(prodDir, "init", "-q", "-b", "main")
+	run(prodDir, "config", "user.name", "Test")
+	run(prodDir, "config", "user.email", "t@example.com")
+	if err := os.WriteFile(filepath.Join(prodDir, "README.md"), []byte("init\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(prodDir, "add", "README.md")
+	run(prodDir, "commit", "-q", "-m", "init")
+	c0 := run(prodDir, "rev-parse", "HEAD")
+	run(prodDir, "branch", "staging")
+	run(prodDir, "remote", "add", "origin", originDir)
+	run(prodDir, "push", "-q", "origin", "staging")
+
+	const reqID = "r-20261128-202000-cc11"
+	run(prodDir, "checkout", "-q", "-b", "t12/"+reqID+"/t1", "staging")
+	if err := os.WriteFile(filepath.Join(prodDir, "base.txt"), []byte("base\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(prodDir, "add", "base.txt")
+	run(prodDir, "commit", "-q", "-m", "t1 base")
+	c1 := run(prodDir, "rev-parse", "HEAD")
+	run(prodDir, "branch", "-f", "staging", c1)
+
+	run(prodDir, "checkout", "-q", "-b", "t12/"+reqID+"/t2", "staging")
+	if err := os.WriteFile(filepath.Join(prodDir, "cart.txt"), []byte("cart\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(prodDir, "add", "cart.txt")
+	run(prodDir, "commit", "-q", "-m", "t2 cart")
+	run(prodDir, "checkout", "-q", "staging")
+
+	home, err := record.Open(filepath.Join(tmp, "home"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := home.Create(reqID, map[string]any{"title": "Shop"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []record.Event{
+		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"id": "t1", "type": "feature", "title": "feature: base", "sprint": 1}},
+		{Lane: "t1", Type: record.EvStepStarted, Step: orchestrator.Engineer},
+		{Lane: "t1", Type: record.EvMerged, Detail: map[string]any{"previous": c0, "commit": c1}},
+		{Lane: "t1", Type: record.EvLaneDone},
+		{Lane: "t2", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"id": "t2", "type": "feature", "title": "feature: cart", "depends_on": []string{"t1"}, "sprint": 2}},
+		{Lane: "t2", Type: record.EvStepStarted, Step: orchestrator.QC},
+	} {
+		if _, err := home.Append(reqID, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var milestones []string
+	issueCreates := map[string][]string{}
+	issueUpdates := 0
+	prCreates := map[string]string{}
+	nextMS, nextIss, nextPR := 1, 10, 20
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/app/milestones":
+			var list []ghapi.Milestone
+			for i, title := range milestones {
+				list = append(list, ghapi.Milestone{Number: i + 1, Title: title, State: "open"})
+			}
+			_ = json.NewEncoder(w).Encode(list)
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/app/milestones":
+			var body struct {
+				Title string `json:"title"`
+			}
+			_ = json.Unmarshal(raw, &body)
+			milestones = append(milestones, body.Title)
+			num := nextMS
+			nextMS++
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(ghapi.Milestone{Number: num, Title: body.Title, State: "open"})
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/app/issues":
+			var body struct {
+				Title  string   `json:"title"`
+				Labels []string `json:"labels"`
+			}
+			_ = json.Unmarshal(raw, &body)
+			issueCreates[body.Title] = body.Labels
+			num := nextIss
+			nextIss++
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"number":` + strconv.Itoa(num) + `,"title":` + strconv.Quote(body.Title) + `,"state":"open","html_url":"https://github.com/acme/app/issues/` + strconv.Itoa(num) + `"}`))
+		case r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/repos/acme/app/issues/"):
+			issueUpdates++
+			_, _ = w.Write([]byte(`{"state":"closed"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/app/pulls":
+			var body struct {
+				Head string `json:"head"`
+				Body string `json:"body"`
+			}
+			_ = json.Unmarshal(raw, &body)
+			prCreates[body.Head] = body.Body
+			num := nextPR
+			nextPR++
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"number":` + strconv.Itoa(num) + `,"state":"open","html_url":"https://github.com/acme/app/pull/` + strconv.Itoa(num) + `","head":{"ref":` + strconv.Quote(body.Head) + `},"base":{"ref":"staging"}}`))
+		case r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/repos/acme/app/pulls/"):
+			_, _ = w.Write([]byte(`{"state":"open"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := &ghapi.Client{Token: "tok", BaseURL: srv.URL}
+	var log bytes.Buffer
+	if err := syncKanbanAndLanePRs(context.Background(), client, home, reqID, "acme/app", prodDir, "staging", os.Environ(), &log); err != nil {
+		t.Fatalf("syncKanbanAndLanePRs: %v\nlog:\n%s", err, log.String())
+	}
+
+	if !slices.Equal(milestones, []string{"Sprint 1", "Sprint 2"}) {
+		t.Fatalf("milestones = %v", milestones)
+	}
+	if !slices.Contains(issueCreates["[t1] feature: base"], kanban.StatusDone) || !slices.Contains(issueCreates["[t2] feature: cart"], kanban.StatusInQC) {
+		t.Fatalf("issueCreates = %+v", issueCreates)
+	}
+	if issueUpdates != 1 {
+		t.Fatalf("expected close update on t1 issue, issueUpdates=%d", issueUpdates)
+	}
+	if !strings.Contains(prCreates["t12/"+reqID+"/t1"], "Closes #10") || !strings.Contains(prCreates["t12/"+reqID+"/t2"], "Closes #11") {
+		t.Fatalf("prCreates = %+v", prCreates)
+	}
+	refs := run(originDir, "for-each-ref", "--format=%(refname)", "refs/heads/")
+	for _, wantRef := range []string{"refs/heads/staging", "refs/heads/t12/" + reqID + "/t1", "refs/heads/t12/" + reqID + "/t2"} {
+		if !strings.Contains(refs, wantRef) {
+			t.Fatalf("origin missing ref %s:\n%s", wantRef, refs)
+		}
+	}
+
+	prevCreates := len(issueCreates)
+	prevPRs := len(prCreates)
+	if err := syncKanbanAndLanePRs(context.Background(), client, home, reqID, "acme/app", prodDir, "staging", os.Environ(), &log); err != nil {
+		t.Fatalf("second syncKanbanAndLanePRs: %v", err)
+	}
+	if len(issueCreates) != prevCreates || len(prCreates) != prevPRs {
+		t.Fatalf("expected idempotent second sync, issues=%d->%d prs=%d->%d", prevCreates, len(issueCreates), prevPRs, len(prCreates))
+	}
+}
+
+func TestProgressReportAction(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/app/issues":
+			_, _ = w.Write([]byte(`[
+				{"number":2,"title":"[t1] Base","state":"closed","milestone":{"number":1,"title":"Sprint 1"},"labels":[{"name":"status:done"}]},
+				{"number":3,"title":"[t2] UI","state":"open","milestone":{"number":2,"title":"Sprint 2"},"labels":[{"name":"status:in-progress"}]}
+			]`))
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/app/pulls":
+			_, _ = w.Write([]byte(`[{"number":9,"title":"[t1] Base","state":"closed","merged_at":"2026-11-28T12:00:00Z","head":{"ref":"t12/r-1/t1"},"base":{"ref":"staging"}}]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	homeDir := t.TempDir()
+	home, err := record.Open(homeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tail rollingTail
+	cfg := workerConfig{
+		HomeDir:    homeDir,
+		RequestID:  "r-prog-1",
+		Repository: "acme/app",
+	}
+	if err := runProgressReport(context.Background(), &ghapi.Client{Token: "tok", BaseURL: srv.URL}, cfg, home, &tail); err != nil {
+		t.Fatalf("runProgressReport: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(homeDir, "reports", "r-prog-1.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "| Sprint 1 | 1 / 1 |") || !strings.Contains(string(raw), "PR #9 [merged]") {
+		t.Fatalf("unexpected progress report:\n%s", string(raw))
 	}
 }

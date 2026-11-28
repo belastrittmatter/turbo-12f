@@ -101,6 +101,7 @@ type plannedTask struct {
 	Criteria  []string `json:"criteria"`
 	DependsOn []string `json:"depends_on"`
 	Notes     string   `json:"notes"`
+	Sprint    int      `json:"sprint,omitempty"`
 }
 
 type planAnswer struct {
@@ -416,7 +417,8 @@ func validatePlannedTasks(c spec.Change, ans planAnswer) ([]Task, string) {
 			Criteria:     taskCrits[i],
 			DependsOn:    mappedDeps,
 			Notes:        strings.TrimSpace(pt.Notes),
+			Sprint:       pt.Sprint,
 		}
 	}
-	return out, ""
+	return AssignSprints(out), ""
 }

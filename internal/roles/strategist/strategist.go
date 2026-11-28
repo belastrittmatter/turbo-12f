@@ -30,6 +30,46 @@ type Task struct {
 	DependsOn    []string `json:"depends_on,omitempty"`
 	Parent       string   `json:"parent,omitempty"`
 	Notes        string   `json:"notes,omitempty"`
+	Sprint       int      `json:"sprint,omitempty"`
+}
+
+// AssignSprints assigns 1-indexed sprint checkpoint waves to tasks from their dependency DAG.
+func AssignSprints(tasks []Task) []Task {
+	out := slices.Clone(tasks)
+	byID := make(map[string]int, len(out))
+	for i, t := range out {
+		byID[t.ID] = i
+	}
+	memo := make([]int, len(out))
+	visiting := make([]bool, len(out))
+	var waveOf func(int) int
+	waveOf = func(i int) int {
+		if memo[i] > 0 {
+			return memo[i]
+		}
+		if visiting[i] {
+			return 1
+		}
+		visiting[i] = true
+		wave := 1
+		for _, depID := range out[i].DependsOn {
+			if j, ok := byID[depID]; ok {
+				if w := waveOf(j) + 1; w > wave {
+					wave = w
+				}
+			}
+		}
+		visiting[i] = false
+		if out[i].Sprint > wave {
+			wave = out[i].Sprint
+		}
+		memo[i] = wave
+		return wave
+	}
+	for i := range out {
+		out[i].Sprint = waveOf(i)
+	}
+	return out
 }
 
 func Tasks(c spec.Change) ([]Task, error) {
@@ -103,7 +143,7 @@ func Tasks(c spec.Change) ([]Task, error) {
 		}
 		out[n] = t
 	}
-	return out, nil
+	return AssignSprints(out), nil
 }
 
 type SplitPart struct {
@@ -153,6 +193,17 @@ func Split(parent Task, parts []SplitPart) ([]Task, error) {
 	for n, i := range order {
 		idOf[i] = fmt.Sprintf("%s-%d", parent.ID, n+1)
 	}
+	baseSprint := max(parent.Sprint, 1)
+	splitWave := make([]int, len(parts))
+	for _, i := range order {
+		w := 0
+		for _, j := range deps[i] {
+			if splitWave[j]+1 > w {
+				w = splitWave[j] + 1
+			}
+		}
+		splitWave[i] = w
+	}
 	out := make([]Task, len(order))
 	for n, i := range order {
 		part := parts[i]
@@ -180,6 +231,7 @@ func Split(parent Task, parts []SplitPart) ([]Task, error) {
 			DependsOn:    partDeps,
 			Parent:       parent.ID,
 			Notes:        notes,
+			Sprint:       baseSprint + splitWave[i],
 		}
 	}
 	return out, nil

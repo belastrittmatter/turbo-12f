@@ -232,6 +232,7 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 	answer := set.String("answer", "", "answer to the Engineer's open question")
 	lane := set.String("lane", "", "lane id to direct --answer to (optional)")
 	by := set.String("by", "", "who answers: observer when the Observer answers (t12 ui passes it); empty is a person")
+	sprint := set.Int("sprint", 0, "run only tasks up to this sprint checkpoint (0 runs all sprints)")
 	releaseOnly := set.Bool("release", false, "run only the release: its checks on the staging tip, the gate and the pull request body")
 	if err := parse(set, args, "conversation"); err != nil {
 		return err
@@ -342,7 +343,8 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 			StepRetries: s.au.StepRetries, AnswerQuestions: s.au.AnswerQuestions,
 			Capacity: orchestrator.Capacity{AgentSlots: s.prefs.Capacity.AgentSlots, CheckSlots: s.checkSlots},
 			Overlap:  s.prefs.Capacity.Overlap, QuietWindow: time.Duration(s.prefs.Capacity.QuietWindowS) * time.Second,
-			Asked: s.asked, ReleaseStale: s.releaseStale, LiveCapacity: s.liveCapacity,
+			MaxSprint: *sprint,
+			Asked:     s.asked, ReleaseStale: s.releaseStale, LiveCapacity: s.liveCapacity,
 		}
 		if !*skipReview {
 			cfg.Strategist = s.strategistDecide
@@ -398,6 +400,11 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 		ids := slices.Sorted(maps.Keys(paused))
 		for _, id := range ids {
 			fmt.Fprintf(e.stdout, "paused: %s: %s\n", id, paused[id])
+		}
+		if *sprint > 0 {
+			if allTasks, terr := orchestrator.Tasks(s.h, *req); terr == nil && slices.ContainsFunc(allTasks, func(t strategist.Task) bool { return t.Sprint > *sprint }) {
+				fmt.Fprintf(e.stdout, "sprint %d checkpoint complete on %s\n", *sprint, s.p.Branches.Staging)
+			}
 		}
 		fmt.Fprintf(e.stdout, "\ndone. report: t12 request report --home %s --request %s\n", s.h.Dir, *req)
 		return nil

@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,13 +16,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghcli"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/backend"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/decisions"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghstate"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
+	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/product"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
+	"github.com/huyle-gradion/turbo-12f/internal/spec"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -206,7 +212,7 @@ func (c workerConfig) syncStateRepo(mu *sync.Mutex, message string) error {
 	mu.Lock()
 	defer mu.Unlock()
 	env := c.gitEnv()
-	for _, dir := range []string{"requests", "access", "cloud", "products", "release", "proposals", "decisions", "observer", "sre", "deslop"} {
+	for _, dir := range []string{"requests", "access", "cloud", "products", "release", "proposals", "decisions", "observer", "sre", "deslop", "reports"} {
 		p := filepath.Join(c.HomeDir, dir)
 		if _, err := os.Stat(p); err == nil {
 			_, _ = runGit(env, c.HomeDir, "add", "-A", dir)
@@ -691,7 +697,11 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 				StartedAt:  time.Now().Unix(),
 			}
 			_ = backend.SaveJob(cfg.HomeDir, runRec)
-			err := cfg.runT12(tail, "run", "--home", cfg.HomeDir, "--conversation", cfg.RequestID)
+			runArgs := []string{"run", "--home", cfg.HomeDir, "--conversation", cfg.RequestID}
+			if sprint := strings.TrimSpace(cfg.Args["sprint"]); sprint != "" {
+				runArgs = append(runArgs, "--sprint", sprint)
+			}
+			err := cfg.runT12(tail, runArgs...)
 			runRec.EndedAt = time.Now().Unix()
 			runRec.Status = "completed"
 			runRec.Lines = tail.snapshot()
@@ -702,6 +712,10 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 				runRec.Conclusion = "success"
 			}
 			_ = backend.SaveJob(cfg.HomeDir, runRec)
+			stagingBranch := product.StagingBranchOf(prodDir)
+			if kerr := syncKanbanAndLanePRs(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, stagingBranch, cfg.gitEnv(), tail); kerr != nil {
+				_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
+			}
 			_ = cfg.pushProductRepo(prodDir)
 			cfg.snapshotProduct(cfg.Product, prodDir)
 			opened, syncErr := syncNeedDecisionIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, tail)
@@ -736,7 +750,14 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 		if by := cfg.Args["by"]; by != "" {
 			args = append(args, "--by", by)
 		}
+		if sprint := strings.TrimSpace(cfg.Args["sprint"]); sprint != "" {
+			args = append(args, "--sprint", sprint)
+		}
 		err := cfg.runT12(tail, args...)
+		stagingBranch := product.StagingBranchOf(prodDir)
+		if kerr := syncKanbanAndLanePRs(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, stagingBranch, cfg.gitEnv(), tail); kerr != nil {
+			_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
+		}
 		_ = cfg.pushProductRepo(prodDir)
 		cfg.snapshotProduct(cfg.Product, prodDir)
 		opened, syncErr := syncNeedDecisionIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, tail)
@@ -751,6 +772,9 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 
 	case "poll-decisions":
 		return cfg.pollDecisions(context.Background(), &ghapi.Client{Token: cfg.Token}, home, tail)
+
+	case "progress-report":
+		return runProgressReport(context.Background(), &ghapi.Client{Token: cfg.Token}, cfg, home, tail)
 
 	case "release-merge":
 		if prodDir == "" && cfg.RequestID != "" {
@@ -963,6 +987,10 @@ func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, h
 				}
 			}
 			runErr := c.runT12(tail, "run", "--home", c.HomeDir, "--conversation", reqID, "--lane", iss.Lane, "--answer", resolved, "--by", "github:"+replyAuthor)
+			stagingBranch := product.StagingBranchOf(prodDir)
+			if kerr := syncKanbanAndLanePRs(ctx, client, home, reqID, cmp.Or(repoSlug, iss.Repo), prodDir, stagingBranch, c.gitEnv(), tail); kerr != nil {
+				_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
+			}
 			_ = c.pushProductRepo(prodDir)
 			c.snapshotProduct(prodName, prodDir)
 			opened, syncErr := syncNeedDecisionIssues(ctx, client, home, reqID, cmp.Or(repoSlug, iss.Repo), prodDir, tail)
@@ -975,6 +1003,339 @@ func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, h
 			answeredAny = true
 		}
 		_ = answeredAny
+	}
+	return nil
+}
+
+func syncKanbanAndLanePRs(ctx context.Context, client *ghapi.Client, home record.Home, reqID, repoSlug, prodDir, stagingBranch string, gitEnv []string, tail io.Writer) error {
+	if client == nil || reqID == "" || repoSlug == "" {
+		return nil
+	}
+	stagingBranch = cmp.Or(strings.TrimSpace(stagingBranch), product.DefaultStagingBranch)
+	tasks, err := orchestrator.Tasks(home, reqID)
+	if err != nil || len(tasks) == 0 {
+		return err
+	}
+	events, err := home.Events(reqID)
+	if err != nil {
+		return err
+	}
+	reports, _ := home.Reports(reqID)
+
+	var changeID string
+	planNumber := 0
+	laneIssue := map[string]int{}
+	laneIssueStatus := map[string]string{}
+	lanePR := map[string]int{}
+	lanePRMerged := map[string]bool{}
+	var mergedEvents []record.Event
+	mergedSet := map[string]bool{}
+
+	for _, ev := range events {
+		switch ev.Type {
+		case record.EvProductBound:
+			if c, _ := ev.Detail["change"].(string); c != "" {
+				changeID = c
+			}
+		case "github-issue-synced":
+			if kind, _ := ev.Detail["kind"].(string); kind == "plan" {
+				if n, ok := ev.Detail["number"].(float64); ok {
+					planNumber = int(n)
+				}
+			}
+		case kanban.EvLaneIssueSynced:
+			if n, ok := ev.Detail["number"].(float64); ok && n > 0 {
+				laneIssue[ev.Lane] = int(n)
+			}
+			if st, _ := ev.Detail["status"].(string); st != "" {
+				laneIssueStatus[ev.Lane] = st
+			}
+		case kanban.EvLanePROpened:
+			if n, ok := ev.Detail["number"].(float64); ok && n > 0 {
+				lanePR[ev.Lane] = int(n)
+			}
+		case kanban.EvLanePRMerged:
+			lanePRMerged[ev.Lane] = true
+		case record.EvMerged:
+			if ev.Lane != "" {
+				mergedSet[ev.Lane] = true
+				mergedEvents = append(mergedEvents, ev)
+			}
+		}
+	}
+
+	var changePtr *spec.Change
+	if prodDir != "" && changeID != "" {
+		if ch, cerr := spec.LoadAt(prodDir, stagingBranch, changeID); cerr == nil {
+			changePtr = &ch
+		}
+	}
+
+	milestones := map[int]int{}
+	for _, t := range tasks {
+		sp := max(t.Sprint, 1)
+		if _, seen := milestones[sp]; seen {
+			continue
+		}
+		ms, merr := client.EnsureMilestone(ctx, repoSlug, kanban.SprintMilestoneTitle(sp), "")
+		if merr == nil && ms.Number > 0 {
+			milestones[sp] = ms.Number
+		}
+	}
+
+	tmpl := kanban.LoadIssueTemplate(prodDir)
+	assignees := resolveDecisionAssignees(prodDir)
+	taskByID := make(map[string]strategist.Task, len(tasks))
+	for _, t := range tasks {
+		taskByID[t.ID] = t
+		status := kanban.DeriveLaneStatus(t.ID, events)
+		labels := kanban.MergeLabels(nil, t.Type, status)
+		msNum := milestones[max(t.Sprint, 1)]
+
+		if num := laneIssue[t.ID]; num == 0 {
+			title, body := kanban.RenderTaskIssue(tmpl, reqID, t, changePtr, planNumber)
+			iss, cerr := client.CreateIssueWithOptions(ctx, repoSlug, ghapi.IssueCreateOptions{
+				Title:     title,
+				Body:      body,
+				Labels:    labels,
+				Assignees: assignees,
+				Milestone: msNum,
+			})
+			if cerr != nil {
+				return cerr
+			}
+			if _, aerr := home.Append(reqID, record.Event{
+				Lane: t.ID,
+				Type: kanban.EvLaneIssueSynced,
+				Detail: map[string]any{
+					"repo":      repoSlug,
+					"number":    iss.Number,
+					"ref":       iss.Ref,
+					"url":       iss.URL,
+					"title":     iss.Title,
+					"status":    status,
+					"milestone": kanban.SprintMilestoneTitle(max(t.Sprint, 1)),
+				},
+			}); aerr != nil {
+				return aerr
+			}
+			laneIssue[t.ID] = iss.Number
+			laneIssueStatus[t.ID] = status
+			if status == kanban.StatusDone {
+				_ = client.UpdateIssue(ctx, repoSlug, iss.Number, ghapi.IssueUpdateOptions{State: "closed", Labels: labels})
+			}
+			if tail != nil {
+				_, _ = fmt.Fprintf(tail, "kanban issue opened: %s (lane %s, %s)\n", iss.URL, t.ID, status)
+			}
+		} else if laneIssueStatus[t.ID] != status {
+			upd := ghapi.IssueUpdateOptions{Labels: labels, Milestone: msNum}
+			if status == kanban.StatusDone {
+				upd.State = "closed"
+			}
+			if uerr := client.UpdateIssue(ctx, repoSlug, num, upd); uerr == nil {
+				if _, aerr := home.Append(reqID, record.Event{
+					Lane: t.ID,
+					Type: kanban.EvLaneIssueSynced,
+					Detail: map[string]any{
+						"repo":   repoSlug,
+						"number": num,
+						"status": status,
+					},
+				}); aerr != nil {
+					return aerr
+				}
+				laneIssueStatus[t.ID] = status
+			}
+		}
+	}
+
+	if prodDir == "" {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(prodDir, ".git")); err != nil {
+		return nil
+	}
+
+	for _, mev := range mergedEvents {
+		lane := mev.Lane
+		if lanePRMerged[lane] {
+			continue
+		}
+		commit, _ := mev.Detail["commit"].(string)
+		previous, _ := mev.Detail["previous"].(string)
+		if commit == "" {
+			continue
+		}
+		task, ok := taskByID[lane]
+		if !ok {
+			task = strategist.Task{ID: lane, Title: lane, Sprint: 1}
+		}
+		branch := "t12/" + reqID + "/" + lane
+		if _, lerr := runGit(gitEnv, prodDir, "ls-remote", "--exit-code", "--heads", "origin", stagingBranch); lerr != nil && previous != "" {
+			if _, perr := runGit(gitEnv, prodDir, "push", "origin", previous+":refs/heads/"+stagingBranch); perr != nil {
+				return perr
+			}
+		}
+		if _, perr := runGit(gitEnv, prodDir, "push", "--force", "origin", commit+":refs/heads/"+branch); perr != nil {
+			return perr
+		}
+		if lanePR[lane] == 0 {
+			prTitle, prBody := kanban.RenderLanePR(reqID, task, changePtr, laneIssue[lane], reports, true)
+			pr, prErr := ensureLanePR(ctx, client, repoSlug, prTitle, prBody, branch, stagingBranch, false)
+			if prErr == nil && pr.Number > 0 {
+				if _, aerr := home.Append(reqID, record.Event{
+					Lane: lane,
+					Type: kanban.EvLanePROpened,
+					Detail: map[string]any{
+						"repo":   repoSlug,
+						"number": pr.Number,
+						"url":    pr.URL,
+						"head":   branch,
+						"base":   stagingBranch,
+					},
+				}); aerr != nil {
+					return aerr
+				}
+				lanePR[lane] = pr.Number
+				if tail != nil {
+					_, _ = fmt.Fprintf(tail, "lane PR opened: %s (lane %s -> %s)\n", pr.URL, lane, stagingBranch)
+				}
+			}
+		}
+		if _, perr := runGit(gitEnv, prodDir, "push", "origin", commit+":refs/heads/"+stagingBranch); perr != nil {
+			return perr
+		}
+		if _, aerr := home.Append(reqID, record.Event{
+			Lane: lane,
+			Type: kanban.EvLanePRMerged,
+			Detail: map[string]any{
+				"repo":   repoSlug,
+				"number": lanePR[lane],
+				"head":   branch,
+				"base":   stagingBranch,
+				"commit": commit,
+			},
+		}); aerr != nil {
+			return aerr
+		}
+		lanePRMerged[lane] = true
+	}
+
+	for _, t := range tasks {
+		if lanePRMerged[t.ID] || mergedSet[t.ID] {
+			continue
+		}
+		branch := "t12/" + reqID + "/" + t.ID
+		if _, err := runGit(gitEnv, prodDir, "rev-parse", "--verify", "refs/heads/"+branch); err != nil {
+			continue
+		}
+		cnt, err := runGit(gitEnv, prodDir, "rev-list", "--count", stagingBranch+"..refs/heads/"+branch)
+		if err != nil || cnt == "" || cnt == "0" {
+			continue
+		}
+		if _, lerr := runGit(gitEnv, prodDir, "ls-remote", "--exit-code", "--heads", "origin", stagingBranch); lerr != nil {
+			_, _ = runGit(gitEnv, prodDir, "push", "origin", "refs/heads/"+stagingBranch)
+		}
+		if _, perr := runGit(gitEnv, prodDir, "push", "--force", "origin", "refs/heads/"+branch); perr != nil {
+			continue
+		}
+		status := kanban.DeriveLaneStatus(t.ID, events)
+		draft := status != kanban.StatusInReview && status != kanban.StatusInQC
+		prTitle, prBody := kanban.RenderLanePR(reqID, t, changePtr, laneIssue[t.ID], reports, false)
+		if prNum := lanePR[t.ID]; prNum > 0 {
+			_ = client.UpdatePullRequest(ctx, repoSlug, prNum, "", prBody, "")
+		} else {
+			pr, prErr := ensureLanePR(ctx, client, repoSlug, prTitle, prBody, branch, stagingBranch, draft)
+			if prErr == nil && pr.Number > 0 {
+				if _, aerr := home.Append(reqID, record.Event{
+					Lane: t.ID,
+					Type: kanban.EvLanePROpened,
+					Detail: map[string]any{
+						"repo":   repoSlug,
+						"number": pr.Number,
+						"url":    pr.URL,
+						"head":   branch,
+						"base":   stagingBranch,
+						"draft":  draft,
+					},
+				}); aerr != nil {
+					return aerr
+				}
+				lanePR[t.ID] = pr.Number
+				if tail != nil {
+					_, _ = fmt.Fprintf(tail, "lane PR opened: %s (lane %s -> %s)\n", pr.URL, t.ID, stagingBranch)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func ensureLanePR(ctx context.Context, client *ghapi.Client, repoSlug, title, body, head, base string, draft bool) (ghapi.PullRequest, error) {
+	pr, err := client.CreatePullRequest(ctx, repoSlug, ghapi.PullRequestCreateOptions{
+		Title: title,
+		Body:  body,
+		Head:  head,
+		Base:  base,
+		Draft: draft,
+	})
+	if err == nil {
+		return pr, nil
+	}
+	var gerr *ghcli.Error
+	if errors.As(err, &gerr) && gerr.Kind == ghcli.KindInvalid {
+		existing, lerr := client.ListPullRequests(ctx, repoSlug, "open", head, base)
+		if lerr == nil && len(existing) > 0 {
+			_ = client.UpdatePullRequest(ctx, repoSlug, existing[0].Number, title, body, "")
+			return existing[0], nil
+		}
+	}
+	return ghapi.PullRequest{}, err
+}
+
+func runProgressReport(ctx context.Context, client *ghapi.Client, cfg workerConfig, home record.Home, tail io.Writer) error {
+	if client == nil {
+		return errors.New("github client is required for progress-report")
+	}
+	repoSlug := cfg.Repository
+	if repoSlug == "" && cfg.RequestID != "" {
+		_, _, repoSlug = resolveFromBound(home, cfg.RequestID, cfg.Product, cfg.Repository)
+	}
+	if repoSlug == "" && cfg.Product != "" {
+		if cp, ok, perr := home.FindProductByName(cfg.Product); perr == nil && ok {
+			repoSlug = cp.Repository
+		}
+	}
+	if repoSlug == "" {
+		return errors.New("repository is required for progress-report")
+	}
+	issues, err := client.ListBoardIssues(ctx, repoSlug, "all")
+	if err != nil {
+		return err
+	}
+	prs, err := client.ListPullRequests(ctx, repoSlug, "all", "", "")
+	if err != nil {
+		return err
+	}
+	md := kanban.BuildProgressReport(repoSlug, issues, prs).RenderMarkdown()
+	if tail != nil {
+		_, _ = fmt.Fprint(tail, md)
+	}
+	reportsDir := filepath.Join(cfg.HomeDir, "reports")
+	if err := os.MkdirAll(reportsDir, 0o700); err != nil {
+		return err
+	}
+	safeRepo := strings.ReplaceAll(strings.TrimSpace(repoSlug), "/", "-")
+	name := cmp.Or(cfg.RequestID, safeRepo, "latest") + ".md"
+	if err := os.WriteFile(filepath.Join(reportsDir, name), []byte(md), 0o600); err != nil {
+		return err
+	}
+	if numStr := strings.TrimSpace(cfg.Args["comment_issue"]); numStr != "" {
+		if num, perr := strconv.Atoi(numStr); perr == nil && num > 0 {
+			if cerr := client.CreateIssueComment(ctx, repoSlug, num, md); cerr != nil {
+				return cerr
+			}
+		}
 	}
 	return nil
 }

@@ -197,3 +197,90 @@ func TestGetFileContentAndWorkflowDispatch(t *testing.T) {
 		t.Fatalf("CancelWorkflowRun: %v, cancelled=%v", err, cancelled)
 	}
 }
+
+func TestMilestonesBoardIssuesUpdatesAndPullRequests(t *testing.T) {
+	var createdMilestone, updatedIssue, createdPR, updatedPR bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/app/milestones":
+			_, _ = w.Write([]byte(`[{"number":3,"title":"Sprint 1","state":"open"}]`))
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/app/milestones":
+			createdMilestone = true
+			var body map[string]any
+			_ = json.Unmarshal(raw, &body)
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"number":4,"title":"` + body["title"].(string) + `","state":"open"}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/app/issues":
+			var body map[string]any
+			_ = json.Unmarshal(raw, &body)
+			if _, ok := body["milestone"]; ok {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = w.Write([]byte(`{"message":"Validation Failed"}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"number":21,"title":"[t1] Base","state":"open","html_url":"https://github.com/acme/app/issues/21"}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/repos/acme/app/issues/21":
+			updatedIssue = strings.Contains(string(raw), `"status:done"`) && strings.Contains(string(raw), `"closed"`)
+			_, _ = w.Write([]byte(`{"number":21,"state":"closed"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/app/issues":
+			_, _ = w.Write([]byte(`[
+				{"number":21,"title":"[t1] Base","state":"open","html_url":"https://github.com/acme/app/issues/21","labels":[{"name":"status:in-qc"}],"assignees":[{"login":"ba-lead"}],"milestone":{"number":3,"title":"Sprint 1"}},
+				{"number":22,"title":"PR item","state":"open","pull_request":{"url":"https://api.github.com/repos/acme/app/pulls/22"}}
+			]`))
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/app/pulls":
+			createdPR = strings.Contains(string(raw), `"t12/req-1/t1"`) && strings.Contains(string(raw), `"staging"`)
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"number":30,"title":"[t1] Base","state":"open","html_url":"https://github.com/acme/app/pull/30","head":{"ref":"t12/req-1/t1"},"base":{"ref":"staging"}}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/app/pulls":
+			_, _ = w.Write([]byte(`[{"number":30,"title":"[t1] Base","state":"closed","merged_at":"2026-11-28T10:00:00Z","html_url":"https://github.com/acme/app/pull/30","head":{"ref":"t12/req-1/t1"},"base":{"ref":"staging"}}]`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/repos/acme/app/pulls/30":
+			updatedPR = strings.Contains(string(raw), "QC passed")
+			_, _ = w.Write([]byte(`{"number":30,"state":"open"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	c := &Client{Token: "tok", BaseURL: srv.URL}
+	ctx := context.Background()
+
+	ms1, err := c.EnsureMilestone(ctx, "acme/app", "sprint 1", "")
+	if err != nil || ms1.Number != 3 || createdMilestone {
+		t.Fatalf("EnsureMilestone existing = %+v, err=%v, created=%v", ms1, err, createdMilestone)
+	}
+	ms2, err := c.EnsureMilestone(ctx, "acme/app", "Sprint 2", "Second checkpoint")
+	if err != nil || ms2.Number != 4 || !createdMilestone {
+		t.Fatalf("EnsureMilestone create = %+v, err=%v, created=%v", ms2, err, createdMilestone)
+	}
+	iss, err := c.CreateIssueWithOptions(ctx, "acme/app", IssueCreateOptions{
+		Title:     "[t1] Base",
+		Body:      "Details",
+		Milestone: 99,
+	})
+	if err != nil || iss.Number != 21 {
+		t.Fatalf("CreateIssueWithOptions fallback = %+v, err=%v", iss, err)
+	}
+	if err := c.UpdateIssue(ctx, "acme/app", 21, IssueUpdateOptions{State: "closed", Labels: []string{"feature", "status:done"}}); err != nil || !updatedIssue {
+		t.Fatalf("UpdateIssue err=%v updated=%v", err, updatedIssue)
+	}
+	board, err := c.ListBoardIssues(ctx, "acme/app", "all")
+	if err != nil || len(board) != 1 || board[0].Milestone != "Sprint 1" || len(board[0].Assignees) != 1 || board[0].Assignees[0] != "ba-lead" {
+		t.Fatalf("ListBoardIssues = %+v, err=%v", board, err)
+	}
+	pr, err := c.CreatePullRequest(ctx, "acme/app", PullRequestCreateOptions{
+		Title: "[t1] Base", Body: "Closes #21", Head: "t12/req-1/t1", Base: "staging",
+	})
+	if err != nil || pr.Number != 30 || !createdPR {
+		t.Fatalf("CreatePullRequest = %+v, err=%v, createdPR=%v", pr, err, createdPR)
+	}
+	prs, err := c.ListPullRequests(ctx, "acme/app", "all", "t12/req-1/t1", "staging")
+	if err != nil || len(prs) != 1 || !prs[0].Merged {
+		t.Fatalf("ListPullRequests = %+v, err=%v", prs, err)
+	}
+	if err := c.UpdatePullRequest(ctx, "acme/app", 30, "", "QC passed", ""); err != nil || !updatedPR {
+		t.Fatalf("UpdatePullRequest err=%v updatedPR=%v", err, updatedPR)
+	}
+}
