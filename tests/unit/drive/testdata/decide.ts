@@ -2,7 +2,7 @@
 // it decides. Input (stdin): {"cwd": "...", "cases": [{"name", "policy": "<file>", "tool", "input"}]}.
 // Output: [{"name", "block", "reason"}]. The extension is registered the way omp does, with
 // T12_GUARD_POLICY naming the file, and the handler it registers is called with the tool call.
-import guard from "../../../../adapters/omp/guard.ts";
+import guard from "../../../../assets/adapters/omp/guard.ts";
 
 type Handler = (event: { toolName: string; input: Record<string, unknown> }, ctx?: { cwd?: string }) => Promise<
 	{ block: true; reason: string } | undefined

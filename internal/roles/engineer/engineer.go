@@ -11,7 +11,7 @@ import (
 	"text/template"
 	"time"
 
-	factory "github.com/huyle-gradion/turbo-12f"
+	factory "github.com/huyle-gradion/turbo-12f/assets"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	t12product "github.com/huyle-gradion/turbo-12f/internal/product"

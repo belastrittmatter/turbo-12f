@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	factory "github.com/huyle-gradion/turbo-12f"
+	factory "github.com/huyle-gradion/turbo-12f/assets"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )

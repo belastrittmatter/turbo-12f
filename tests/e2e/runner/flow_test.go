@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	factory "github.com/huyle-gradion/turbo-12f"
+	factory "github.com/huyle-gradion/turbo-12f/assets"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/tests/support/runnerfix"
 )

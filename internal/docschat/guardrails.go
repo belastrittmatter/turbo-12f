@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	factory "github.com/huyle-gradion/turbo-12f"
+	factory "github.com/huyle-gradion/turbo-12f/assets"
 )
 
 const (

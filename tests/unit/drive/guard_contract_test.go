@@ -24,7 +24,7 @@ func TestGuardTSContractsAndGlobMatchMatchGo(t *testing.T) {
 		}
 	}
 
-	guardTS, err := filepath.Abs(filepath.Join("..", "..", "..", "adapters", "omp", "guard.ts"))
+	guardTS, err := filepath.Abs(filepath.Join("..", "..", "..", "assets", "adapters", "omp", "guard.ts"))
 	if err != nil {
 		t.Fatal(err)
 	}

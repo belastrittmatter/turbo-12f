@@ -7,7 +7,7 @@ import (
 	"text/template"
 	"unicode/utf8"
 
-	factory "github.com/huyle-gradion/turbo-12f"
+	factory "github.com/huyle-gradion/turbo-12f/assets"
 )
 
 // The prompts the factory ships: the system prompt of each role and the template of its input.
