@@ -102,6 +102,7 @@ jobs:
       - name: Run cloud worker
         env:
           GITHUB_TOKEN: ${{ secrets.T12_GH_TOKEN || secrets.GITHUB_TOKEN }}
+          DBUS_SESSION_BUS_ADDRESS: unix:path=/nonexistent
           T12_HOME: /tmp/t12-worker-home
           T12_STATE_REPO: ${{ vars.T12_STATE_REPO }}
           T12_STATE_BRANCH: ${{ vars.T12_STATE_BRANCH || 'main' }}

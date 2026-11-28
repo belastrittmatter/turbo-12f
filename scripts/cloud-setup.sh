@@ -21,23 +21,21 @@ upload_agy_secrets() {
   local tok_file="$home_dir/.gemini/antigravity-cli/antigravity-oauth-token"
   local scope_file="$home_dir/.config/antigravity/credential-user-scope"
   local count=0
-  if [ -f "$tok_file" ]; then
-    base64 -w0 "$tok_file" | gh secret set AGY_OAUTH_TOKEN_B64 --repo "${WORKFLOW_REPO}"
-    count=$((count + 1))
-  fi
-  if [ -f "$scope_file" ]; then
-    base64 -w0 "$scope_file" | gh secret set AGY_CREDENTIAL_USER_SCOPE_B64 --repo "${WORKFLOW_REPO}"
-    count=$((count + 1))
-  fi
-  if [ "$count" -eq 0 ]; then
-    echo "No agy OAuth credential files found under $home_dir" >&2
+  if [ ! -s "$tok_file" ]; then
+    echo "No non-empty antigravity-oauth-token found at $tok_file" >&2
     return 1
+  fi
+  base64 < "$tok_file" | tr -d '\n' | gh secret set AGY_OAUTH_TOKEN_B64 --repo "${WORKFLOW_REPO}"
+  count=$((count + 1))
+  if [ -s "$scope_file" ]; then
+    base64 < "$scope_file" | tr -d '\n' | gh secret set AGY_CREDENTIAL_USER_SCOPE_B64 --repo "${WORKFLOW_REPO}"
+    count=$((count + 1))
   fi
   echo "Uploaded ${count} agy OAuth secret file(s) to ${WORKFLOW_REPO}."
 }
 
 if [ "$MODE" = "agy-oauth" ]; then
-  if [ -f "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" ]; then
+  if [ -s "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" ]; then
     upload_agy_secrets "$HOME"
     exit 0
   fi
@@ -49,10 +47,16 @@ if [ "$MODE" = "agy-oauth" ]; then
   trap 'rm -rf "$TMP_AGY_HOME"' EXIT
   echo "Desktop agy stores tokens in the OS keyring rather than on disk."
   echo "Starting one-time headless agy OAuth sign-in into a temporary directory..."
-  echo "Open the printed Google URL in your browser and paste the authorization code, then quit agy."
-  env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY \
-      -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY -u WAYLAND_DISPLAY \
-      HOME="$TMP_AGY_HOME" agy
+  echo "Open the printed Google URL in your browser and paste the authorization code."
+  env -i \
+    PATH="$PATH" \
+    HOME="$TMP_AGY_HOME" \
+    XDG_CONFIG_HOME="$TMP_AGY_HOME/.config" \
+    XDG_DATA_HOME="$TMP_AGY_HOME/.local/share" \
+    XDG_CACHE_HOME="$TMP_AGY_HOME/.cache" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
+    TERM="${TERM:-xterm-256color}" \
+    agy --model "${T12_MODEL:-gemini-4-neon}" --effort low -p "Reply with the single word: ready"
   upload_agy_secrets "$TMP_AGY_HOME"
   exit 0
 fi
