@@ -75,6 +75,47 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 	}
 
 	id := record.NewRequestID(time.Now())
+	if s.Cloud != nil {
+		paths, imgCleanup, err := stageUploadImages(sub.images)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if imgCleanup != nil {
+			defer imgCleanup()
+		}
+		prodType := ""
+		if target.productDir != "" {
+			if cfg, ok, _ := s.Cloud.ReadProductConfig(s.Home, sub.product, target.repoSlug, ""); ok {
+				prodType = cfg.Product.Type
+			}
+		}
+		defBranch := ""
+		for i := 0; i+1 < len(target.args); i++ {
+			if target.args[i] == "--repo-branch" {
+				defBranch = target.args[i+1]
+			}
+		}
+		if err := s.Cloud.RunAsk(s.Home, CloudAskInput{
+			RequestID:     id,
+			Text:          sub.text,
+			First:         true,
+			By:            v.User.Email,
+			Product:       sub.product,
+			ProductType:   prodType,
+			Repository:    target.repoSlug,
+			DefaultBranch: defBranch,
+			Issues:        fetchedIssues,
+			MaxIssues:     s.maxIssues(target.productDir),
+			Images:        paths,
+			Agent:         agentOverride,
+		}); err != nil {
+			s.writeActionResult(w, badRequest(err.Error()))
+			return
+		}
+		okJSON(w, fields{"id": id})
+		return
+	}
 	args := append([]string{"ask", "--home", s.Home.Dir, "--by", v.User.Email}, target.args...)
 	args, cleanup, err := s.stageStartInputs(id, sub, fetchedIssues, singleIssueSnap, multiIssuesSnap, args)
 	if err != nil {
@@ -177,12 +218,15 @@ func (s *Server) resolveStartProductTarget(st access.State, v viewer, productNam
 	if !ok {
 		return startTarget{}, badRequest("no product " + productName)
 	}
-	if !gitio.Exec.IsRepo(repo) {
-		return startTarget{}, badRequest(fmt.Sprintf("product %s has no local Git repository; reconnect or initialize it first", productName))
-	}
 	var repoSlug string
 	if cp, ok, perr := s.Home.FindProductByName(productName); perr == nil && ok {
 		repoSlug = cp.Repository
+	}
+	if s.Cloud != nil {
+		return startTarget{repoSlug: repoSlug, productDir: repo, args: []string{"--repo", repoSlug}}, nil
+	}
+	if !gitio.Exec.IsRepo(repo) {
+		return startTarget{}, badRequest(fmt.Sprintf("product %s has no local Git repository; reconnect or initialize it first", productName))
 	}
 	return startTarget{repoSlug: repoSlug, productDir: repo, args: []string{"--product-dir", repo}}, nil
 }

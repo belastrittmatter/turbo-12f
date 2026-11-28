@@ -126,39 +126,46 @@ func runSession(o Options, at logAt, k sessionKind, dir, prompt string, images [
 	if harness == "" {
 		harness = HarnessOmp
 	}
-	profile := o.Profile
-	if profile == "" {
-		profile = omprpc.HostProfile()
-	}
-	prep, err := workersession.Prepare(&spec, workersession.Config{
-		Role:          Role,
-		Harness:       harness,
-		Model:         rm.Model,
-		Thinking:      rm.Thinking,
-		ScratchDir:    dir,
-		Files:         o.files(),
-		WorkerPrompt:  string(system),
-		AgyFinishNote: fmt.Sprintf(agyFinish, k.tool),
-		AgySchema:     k.agySchema(),
-		HostTools:     []map[string]any{k.hostTool()},
-		Env:           map[string]string{"T12_ROLE_KIND": Role, "T12_WORKTREE": work},
-		Environ:       o.environ(),
-		Cmd:           o.Cmd,
-		OmpProfile:    profile,
-		Timeout:       o.timeout(),
-		BunBin:        o.BunBin,
-		RealHome:      o.RealHome,
-	})
-	if err != nil {
-		return omprpc.Outcome{}, err
-	}
-	defer prep.Finish()
-	session := o.Session
-	if session == nil {
-		session = prep.Run
-	}
 	started := o.now()
-	outcome := session(spec)
+	var outcome omprpc.Outcome
+	if o.DirectSession && o.Session != nil {
+		spec.SystemPrompt = string(system)
+		spec.HostTools = []map[string]any{k.hostTool()}
+		outcome = o.Session(spec)
+	} else {
+		profile := o.Profile
+		if profile == "" {
+			profile = omprpc.HostProfile()
+		}
+		prep, err := workersession.Prepare(&spec, workersession.Config{
+			Role:          Role,
+			Harness:       harness,
+			Model:         rm.Model,
+			Thinking:      rm.Thinking,
+			ScratchDir:    dir,
+			Files:         o.files(),
+			WorkerPrompt:  string(system),
+			AgyFinishNote: fmt.Sprintf(agyFinish, k.tool),
+			AgySchema:     k.agySchema(),
+			HostTools:     []map[string]any{k.hostTool()},
+			Env:           map[string]string{"T12_ROLE_KIND": Role, "T12_WORKTREE": work},
+			Environ:       o.environ(),
+			Cmd:           o.Cmd,
+			OmpProfile:    profile,
+			Timeout:       o.timeout(),
+			BunBin:        o.BunBin,
+			RealHome:      o.RealHome,
+		})
+		if err != nil {
+			return omprpc.Outcome{}, err
+		}
+		defer prep.Finish()
+		session := o.Session
+		if session == nil {
+			session = prep.Run
+		}
+		outcome = session(spec)
+	}
 	id := filepath.Base(dir)
 	if rel, err := filepath.Rel(filepath.Join(at.home.RequestDir(at.req), "context", "sessions"), dir); err == nil {
 		id = strings.ReplaceAll(rel, string(filepath.Separator), "-")

@@ -43,6 +43,9 @@ func (s *Server) observerLoop() *observer.Loop {
 }
 
 func (s *Server) startObserver() {
+	if s.Cloud != nil {
+		return
+	}
 	s.Observer.once.Do(func() {
 		stop := make(chan struct{})
 		loop := &observer.Loop{Home: s.Home, AccessDir: s.Access.Dir, Act: s.observerActor, Decide: s.observerDecide, Log: s.Log, Stop: stop, OnTick: s.Observer.OnTick}

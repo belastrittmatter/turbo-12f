@@ -1,0 +1,608 @@
+package backend
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
+	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
+	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+	"github.com/huyle-gradion/turbo-12f/internal/setup"
+	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/ui"
+)
+
+type Backend struct {
+	Client       *ghapi.Client
+	WorkflowRepo string
+	WorkflowFile string
+	WorkflowRef  string
+	GitHubOwner  string
+	LLMConfig    llm.Config
+}
+
+func (b *Backend) workflowFile() string {
+	return cmp.Or(strings.TrimSpace(b.WorkflowFile), "t12-worker.yml")
+}
+
+func (b *Backend) workflowRef() string {
+	return cmp.Or(strings.TrimSpace(b.WorkflowRef), "main")
+}
+
+func (b *Backend) llmConfig(agent *product.RoleModel) llm.Config {
+	cfg := b.LLMConfig
+	if agent != nil {
+		switch agent.Harness {
+		case "claude", "omp":
+			if strings.Contains(agent.Model, "claude") || agent.Harness == "claude" {
+				cfg.Provider = "anthropic"
+			}
+			if agent.Model != "" {
+				cfg.Model = strings.TrimPrefix(agent.Model, "anthropic/")
+			}
+		case "agy":
+			cfg.Provider = "gemini"
+			if strings.HasPrefix(agent.Model, "gemini-2.") {
+				cfg.Model = agent.Model
+			}
+		}
+		if agent.Thinking != "" {
+			cfg.Thinking = agent.Thinking
+		}
+	}
+	return llm.ResolveConfig(cfg)
+}
+
+func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
+	cfg := b.llmConfig(in.Agent)
+	opts := rolecontext.Options{
+		Person:        in.By,
+		ProductType:   in.ProductType,
+		Repository:    in.Repository,
+		DefaultBranch: in.DefaultBranch,
+		Issues:        in.Issues,
+		MaxIssues:     in.MaxIssues,
+		Images:        in.Images,
+		DirectSession: true,
+		Session:       llm.NewSession(cfg),
+		Timeout:       50 * time.Second,
+	}
+	if cfg.Provider == "anthropic" {
+		opts.Harness = rolecontext.HarnessClaude
+	} else {
+		opts.Harness = rolecontext.HarnessAgy
+	}
+	opts.Model = cfg.Model
+	if in.First {
+		_, err := rolecontext.Start(home, in.RequestID, in.Text, opts)
+		return err
+	}
+	_, err := rolecontext.Answer(home, in.RequestID, in.Text, opts)
+	return err
+}
+
+func (b *Backend) UpdateIssues(home record.Home, reqID string, issues []ghissue.Issue, note, by, repoSlug string, maxIssues int) error {
+	cfg := b.llmConfig(nil)
+	opts := rolecontext.Options{
+		Person:        by,
+		Repository:    repoSlug,
+		MaxIssues:     maxIssues,
+		DirectSession: true,
+		Session:       llm.NewSession(cfg),
+		Timeout:       50 * time.Second,
+	}
+	if cfg.Provider == "anthropic" {
+		opts.Harness = rolecontext.HarnessClaude
+	} else {
+		opts.Harness = rolecontext.HarnessAgy
+	}
+	opts.Model = cfg.Model
+	_, err := rolecontext.UpdateIssues(home, reqID, issues, note, opts)
+	return err
+}
+
+func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, productName, repoSlug, actor string, extra map[string]string) error {
+	if b.Client == nil || strings.TrimSpace(b.WorkflowRepo) == "" {
+		return errors.New("T12_WORKFLOW_REPO and GITHUB_TOKEN must be configured to dispatch cloud worker runs")
+	}
+	if prev, ok, err := LoadJob(home.Dir, slotKey); err == nil && ok && prev.IsRunning() {
+		return errors.New("the factory is still working on the last action for this conversation; wait for it")
+	}
+	now := time.Now().Unix()
+	rec := JobRecord{
+		Key:        slotKey,
+		RequestID:  reqID,
+		Action:     action,
+		Product:    productName,
+		Repository: repoSlug,
+		Actor:      actor,
+		Status:     "queued",
+		StartedAt:  now,
+		UpdatedAt:  now,
+		Lines:      []string{"Queued GitHub Actions cloud worker (" + action + ")"},
+	}
+	if err := SaveJob(home.Dir, rec); err != nil {
+		return err
+	}
+	inputs := map[string]string{
+		"action":     action,
+		"request_id": reqID,
+		"product":    productName,
+		"repository": repoSlug,
+		"acceptor":   actor,
+		"job_key":    slotKey,
+		"args_json":  encodeExtraJSON(extra),
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := b.Client.DispatchWorkflow(ctx, b.WorkflowRepo, b.workflowFile(), b.workflowRef(), inputs); err != nil {
+		rec.Status = "completed"
+		rec.Conclusion = "failure"
+		rec.EndedAt = time.Now().Unix()
+		rec.Error = err.Error()
+		_ = SaveJob(home.Dir, rec)
+		return err
+	}
+	return nil
+}
+
+func (b *Backend) JobStatus(home record.Home, slotKey string) (ui.CloudJobStatus, bool) {
+	rec, ok, err := LoadJob(home.Dir, slotKey)
+	if err != nil || !ok {
+		return ui.CloudJobStatus{}, false
+	}
+	if rec.IsRunning() && time.Now().Unix()-rec.UpdatedAt > 5 {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		b.refreshJobRun(ctx, home, &rec)
+		cancel()
+	}
+	out := ui.CloudJobStatus{
+		Key:       rec.Key,
+		Action:    rec.Action,
+		Running:   rec.IsRunning(),
+		Failed:    rec.Error,
+		StartedAt: rec.StartedAt,
+		Lines:     rec.Lines,
+	}
+	if rec.Paused != nil {
+		out.Paused = &ui.HaltViewExport{Job: rec.Paused.Job, By: rec.Paused.By, At: rec.Paused.At}
+	}
+	if rec.Stopped != nil {
+		out.Stopped = &ui.HaltViewExport{Job: rec.Stopped.Job, By: rec.Stopped.By, At: rec.Stopped.At}
+	}
+	return out, true
+}
+
+func (b *Backend) CancelJob(home record.Home, slotKey string, paused bool, by string) error {
+	rec, ok, err := LoadJob(home.Dir, slotKey)
+	if err != nil || !ok || !rec.IsRunning() {
+		return errors.New("the factory is not working on this conversation")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	b.refreshJobRun(ctx, home, &rec)
+	if rec.RunID > 0 && b.Client != nil && b.WorkflowRepo != "" {
+		_ = b.Client.CancelWorkflowRun(ctx, b.WorkflowRepo, rec.RunID)
+	}
+	now := time.Now().Unix()
+	h := &HaltRecord{Job: rec.Action, By: by, At: now}
+	if paused {
+		rec.Paused = h
+	} else {
+		rec.Stopped = h
+	}
+	rec.Status = "completed"
+	rec.Conclusion = "cancelled"
+	rec.EndedAt = now
+	return SaveJob(home.Dir, rec)
+}
+
+func productCacheDir(homeDir, slug string) string {
+	return filepath.Join(homeDir, "products", slug)
+}
+
+type productMetaCache struct {
+	StagingTree string `json:"staging_tree,omitempty"`
+	UpdatedAt   int64  `json:"updated_at,omitempty"`
+}
+
+func WriteProductSnapshot(homeDir, slug string, prodJSON, prefsJSON []byte, stagingTree string) error {
+	dir := productCacheDir(homeDir, slug)
+	if err := store.MkdirPrivate(dir); err != nil {
+		return err
+	}
+	if len(prodJSON) > 0 {
+		if err := store.AtomicWrite(filepath.Join(dir, "product.json"), prodJSON, 0o600); err != nil {
+			return err
+		}
+	}
+	if len(prefsJSON) > 0 {
+		if err := store.AtomicWrite(filepath.Join(dir, "preferences.json"), prefsJSON, 0o600); err != nil {
+			return err
+		}
+	}
+	if stagingTree != "" {
+		if err := store.SaveJSON(filepath.Join(dir, "meta.json"), productMetaCache{
+			StagingTree: stagingTree,
+			UpdatedAt:   time.Now().Unix(),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *Backend) ReadProductConfig(home record.Home, productName, repoSlug, branch string) (product.Config, bool, error) {
+	dir := productCacheDir(home.Dir, productName)
+	pj, err1 := os.ReadFile(filepath.Join(dir, "product.json"))
+	pr, err2 := os.ReadFile(filepath.Join(dir, "preferences.json"))
+	if err1 == nil && err2 == nil {
+		cfg, problems := product.Parse(pj, pr)
+		if len(problems) == 0 {
+			return cfg, true, nil
+		}
+	}
+	if b.Client == nil || repoSlug == "" {
+		return product.Config{}, false, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ref := cmp.Or(branch, product.DefaultStagingBranch)
+	pj, ok1, err := b.Client.GetFileContent(ctx, repoSlug, product.ProductPath, ref)
+	if err != nil {
+		return product.Config{}, false, err
+	}
+	if !ok1 && ref != product.DefaultMainBranch {
+		pj, ok1, err = b.Client.GetFileContent(ctx, repoSlug, product.ProductPath, product.DefaultMainBranch)
+		if err != nil {
+			return product.Config{}, false, err
+		}
+		if ok1 {
+			ref = product.DefaultMainBranch
+		}
+	}
+	if !ok1 {
+		return product.Config{}, false, nil
+	}
+	pr, ok2, err := b.Client.GetFileContent(ctx, repoSlug, product.PreferencesPath, ref)
+	if err != nil {
+		return product.Config{}, false, err
+	}
+	if !ok2 {
+		return product.Config{}, false, nil
+	}
+	cfg, problems := product.Parse(pj, pr)
+	if len(problems) > 0 {
+		return product.Config{}, false, fmt.Errorf("product config invalid: %s", strings.Join(problems, "; "))
+	}
+	_ = WriteProductSnapshot(home.Dir, productName, pj, pr, "")
+	return cfg, true, nil
+}
+
+func (b *Backend) StagingTree(ctx context.Context, home record.Home, productName, repoSlug, branch string) (string, error) {
+	var meta productMetaCache
+	if err := store.LoadJSON(filepath.Join(productCacheDir(home.Dir, productName), "meta.json"), &meta); err == nil && meta.StagingTree != "" {
+		return meta.StagingTree, nil
+	}
+	if b.Client == nil || repoSlug == "" {
+		return "", nil
+	}
+	sha, ok, err := b.Client.GetRef(ctx, repoSlug, cmp.Or(branch, product.DefaultStagingBranch))
+	if err != nil || !ok {
+		return "", err
+	}
+	tree, err := b.Client.GetCommitTree(ctx, repoSlug, sha)
+	if err != nil {
+		return "", err
+	}
+	_ = WriteProductSnapshot(home.Dir, productName, nil, nil, tree)
+	return tree, nil
+}
+
+func (b *Backend) ConnectProduct(home record.Home, meta ghrepo.Repo, slug, productType, actor string) (devops.ConnectResult, error) {
+	if err := devops.ValidateOptionalSlug(slug); err != nil {
+		return devops.ConnectResult{}, err
+	}
+	if err := devops.ValidateProductType(productType); err != nil {
+		return devops.ConnectResult{}, err
+	}
+	repoSlug := cmp.Or(strings.TrimSpace(meta.FullName), slug)
+	if slug == "" {
+		existing := map[string]string{}
+		if list, err := home.ConnectedProducts(); err == nil {
+			for _, cp := range list {
+				if cp.Name != "" {
+					existing[cp.Name] = cp.Repository
+				}
+			}
+		}
+		slug = product.SlugForRepo(meta.Owner, meta.Name, existing, record.ReservedProductNames)
+	}
+	defaultBranch := cmp.Or(meta.DefaultBranch, product.DefaultMainBranch)
+	stagingBranch := product.DefaultStagingBranch
+	pType := cmp.Or(productType, "web-app")
+	var stack string
+	adopted := false
+
+	if cfg, ok, err := b.ReadProductConfig(home, slug, repoSlug, stagingBranch); err == nil && ok {
+		adopted = true
+		pType = cmp.Or(cfg.Product.Type, pType)
+		stack = cfg.Product.Stack
+		stagingBranch = cmp.Or(cfg.Product.Branches.Staging, stagingBranch)
+		defaultBranch = cmp.Or(cfg.Product.Branches.Main, defaultBranch)
+	}
+	repoDir := record.ProductDir(home.Dir, slug)
+	cp := record.ConnectedProduct{
+		Name:          slug,
+		RepoDir:       repoDir,
+		Repository:    repoSlug,
+		DefaultBranch: defaultBranch,
+		StagingBranch: stagingBranch,
+		ConnectedBy:   actor,
+	}
+	if err := home.RegisterProduct(cp); err != nil {
+		return devops.ConnectResult{}, err
+	}
+	if !adopted {
+		_ = b.Dispatch(home, "p:"+slug, "", "connect", slug, repoSlug, actor, map[string]string{
+			"product_type":   pType,
+			"default_branch": defaultBranch,
+		})
+	}
+	return devops.ConnectResult{
+		Slug:          slug,
+		RepoDir:       repoDir,
+		Repository:    repoSlug,
+		DefaultBranch: defaultBranch,
+		StagingBranch: stagingBranch,
+		Adopted:       adopted,
+		ProductType:   pType,
+		Stack:         stack,
+	}, nil
+}
+
+func (b *Backend) InitProduct(home record.Home, slug, productType, actor string) (devops.ConnectResult, error) {
+	if err := devops.ValidateSlug(slug); err != nil {
+		return devops.ConnectResult{}, err
+	}
+	pType := cmp.Or(strings.TrimSpace(productType), "web-app")
+	if err := devops.ValidateProductType(pType); err != nil {
+		return devops.ConnectResult{}, err
+	}
+	if _, ok, err := home.FindProductByName(slug); err == nil && ok {
+		return devops.ConnectResult{}, fmt.Errorf("%w: product %q is already registered", devops.ErrProductExists, slug)
+	}
+	if b.Client == nil {
+		return devops.ConnectResult{}, errors.New("GITHUB_TOKEN is required to create a product repository")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	owner := strings.TrimSpace(b.GitHubOwner)
+	if owner == "" {
+		if st, err := b.Client.CheckAuth(ctx); err == nil && st.Login != "" {
+			owner = st.Login
+		}
+	}
+	created, err := b.Client.CreateRepo(ctx, owner, slug, true, false)
+	if err != nil {
+		return devops.ConnectResult{}, err
+	}
+	repoDir := record.ProductDir(home.Dir, slug)
+	cp := record.ConnectedProduct{
+		Name:          slug,
+		RepoDir:       repoDir,
+		Repository:    created.FullName,
+		DefaultBranch: cmp.Or(created.DefaultBranch, product.DefaultMainBranch),
+		StagingBranch: product.DefaultStagingBranch,
+		ConnectedBy:   actor,
+	}
+	if err := home.RegisterProduct(cp); err != nil {
+		return devops.ConnectResult{}, err
+	}
+	if err := b.Dispatch(home, "p:"+slug, "", "init-product", slug, created.FullName, actor, map[string]string{
+		"product_type": pType,
+	}); err != nil {
+		return devops.ConnectResult{}, err
+	}
+	return devops.ConnectResult{
+		Slug:          slug,
+		RepoDir:       repoDir,
+		Repository:    created.FullName,
+		DefaultBranch: cp.DefaultBranch,
+		StagingBranch: cp.StagingBranch,
+		Created:       true,
+		ProductType:   pType,
+	}, nil
+}
+
+func (b *Backend) AgentAvailability() map[string]ui.HarnessAvailabilityExport {
+	cfg := llm.ResolveConfig(b.LLMConfig)
+	hasGem := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) != "" || (cfg.Provider == "gemini" && cfg.APIKey != "")
+	hasAnt := strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")) != "" || (cfg.Provider == "anthropic" && cfg.APIKey != "")
+	return map[string]ui.HarnessAvailabilityExport{
+		"agy": {
+			Installed: true,
+			Connected: hasGem,
+			Reason:    reasonIf(!hasGem, "Set GEMINI_API_KEY in Vercel and GitHub Actions secrets."),
+		},
+		"claude": {
+			Installed: true,
+			Connected: hasAnt,
+			Reason:    reasonIf(!hasAnt, "Set ANTHROPIC_API_KEY in Vercel and GitHub Actions secrets."),
+		},
+		"omp": {
+			Installed: true,
+			Connected: hasAnt,
+			Reason:    reasonIf(!hasAnt, "Set ANTHROPIC_API_KEY in Vercel and GitHub Actions secrets."),
+		},
+	}
+}
+
+func reasonIf(cond bool, msg string) string {
+	if cond {
+		return msg
+	}
+	return ""
+}
+
+func (b *Backend) SetupStatus(ctx context.Context) setup.StatusResponse {
+	gh := setup.GitHubSetupStatus{Installed: true}
+	if b.Client != nil {
+		if st, err := b.Client.CheckAuth(ctx); err == nil {
+			gh.Connected = st.Authenticated
+			gh.Login = st.Login
+			gh.Name = st.Name
+			gh.Error = st.Error
+		} else {
+			gh.Error = err.Error()
+		}
+	} else {
+		gh.Error = "GITHUB_TOKEN is not configured"
+	}
+	avail := b.AgentAvailability()
+	return setup.StatusResponse{
+		EnvFile:    "Vercel + GitHub Actions Environment",
+		NeedsSetup: !gh.Connected || (!avail["agy"].Connected && !avail["claude"].Connected),
+		GitHub:     gh,
+		Agy:        setup.AgySetupStatus{Installed: true, Connected: avail["agy"].Connected, Mode: "apikey", APIKeySet: avail["agy"].Connected, Error: avail["agy"].Reason},
+		Claude:     setup.ClaudeSetupStatus{ClaudeInstalled: true, OmpInstalled: true, Connected: avail["claude"].Connected, Mode: "apikey", APIKeySet: avail["claude"].Connected, Error: avail["claude"].Reason},
+		Omp:        setup.OmpSetupStatus{Installed: true, Connected: avail["omp"].Connected, Profile: "cloud", AuthPresent: avail["omp"].Connected, Error: avail["omp"].Reason},
+	}
+}
+
+func (b *Backend) GetFileContent(ctx context.Context, repoSlug, path, ref string) ([]byte, bool, error) {
+	if b.Client == nil {
+		return nil, false, errors.New("GITHUB_TOKEN is not configured")
+	}
+	return b.Client.GetFileContent(ctx, repoSlug, path, ref)
+}
+
+func (b *Backend) RunConfirmState(home record.Home, reqID, acceptor, productName, repoSlug string) error {
+	return nil
+}
+
+func (b *Backend) RunApprove(home record.Home, reqID, lane, by, rule, sendBack string, byObserver bool) error {
+	events, err := home.Events(reqID)
+	if err != nil {
+		return err
+	}
+	parked := map[string]string{}
+	for _, e := range events {
+		switch {
+		case e.Type == orchestrator.EvParked:
+			parked[e.Lane] = cmp.Or(e.Step, orchestrator.Policy)
+		case e.Type == record.EvStepDone:
+			if step, ok := parked[e.Lane]; ok && e.Step == step {
+				delete(parked, e.Lane)
+			}
+		case e.Type == orchestrator.EvSendBack:
+			if step, ok := parked[e.Lane]; ok && e.Detail["from"] == step {
+				delete(parked, e.Lane)
+			}
+		}
+	}
+	step, ok := parked[lane]
+	if !ok {
+		return fmt.Errorf("lane %s of %s is not waiting for an approval", lane, reqID)
+	}
+	if sendBack != "" {
+		detail := map[string]any{
+			"from": step, "to": orchestrator.Analyze, "kind": "retry-token", "free": false,
+			"hash": "approval-" + lane, "resume": fmt.Sprintf("%s sent the change back instead of approving it: %s", by, sendBack),
+		}
+		if byObserver {
+			detail["by"] = "observer"
+		}
+		_, err := home.Append(reqID, record.Event{Lane: lane, Step: orchestrator.Analyze, Type: orchestrator.EvSendBack, Detail: detail})
+		return err
+	}
+	var matches []struct{ rule, why, patch string }
+	for _, e := range events {
+		if e.Lane == lane && e.Type == "merge-policy-match" && e.Detail["would_wait"] != true {
+			r, _ := e.Detail["rule"].(string)
+			w, _ := e.Detail["why"].(string)
+			p, _ := e.Detail["patch_id"].(string)
+			if rule == "" || r == rule {
+				matches = append(matches, struct{ rule, why, patch string }{r, w, p})
+			}
+		}
+	}
+	if len(matches) == 0 {
+		return errors.New("no waiting rule matched")
+	}
+	for _, m := range matches {
+		if _, err := home.Append(reqID, record.Event{Lane: lane, Type: "merge-policy-approval", Detail: map[string]any{
+			"rule": m.rule, "patch_id": m.patch, "by": by, "why": m.why,
+		}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *Backend) RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, productName, tree string) error {
+	ledger := release.LedgerOf(home, productName)
+	now := float64(time.Now().UnixMicro()) / 1e6
+	switch verb {
+	case "signoff":
+		return ledger.SignOff(release.SignOff{Request: reqID, Tree: tree, By: by, At: now})
+	case "hold":
+		return ledger.Hold(release.Hold{Request: reqID, By: by, Why: why, At: now})
+	default:
+		return fmt.Errorf("unsupported release state verb %q", verb)
+	}
+}
+
+func (b *Backend) RunChange(home record.Home, reqID, decision, by, to, newID string) error {
+	return home.LockRequest(record.LockContext, reqID, func() error {
+		ds, err := home.Decisions(reqID)
+		if err != nil {
+			return err
+		}
+		var target *record.Decision
+		for i := range ds {
+			if ds[i].ID == decision {
+				target = &ds[i]
+				break
+			}
+		}
+		if target == nil {
+			return fmt.Errorf("decision %q not found on %s", decision, reqID)
+		}
+		if _, err := home.WriteDecision(record.Decision{
+			ID:         decision + "-change",
+			Request:    reqID,
+			Kind:       "change",
+			Question:   target.Question,
+			Options:    target.Options,
+			Choice:     to,
+			Reason:     fmt.Sprintf("%s changed %s from %q to %q", by, decision, target.Choice, to),
+			By:         "person:" + by,
+			Changeable: true,
+		}); err != nil {
+			return err
+		}
+		if newID == "" {
+			newID = record.NewRequestID(time.Now())
+		}
+		_, err = home.Append(reqID, record.Event{Type: record.EvDecision, Detail: map[string]any{
+			"id": decision, "to": to, "by": by, "new_request": newID,
+		}})
+		return err
+	})
+}
+
+var _ ui.CloudBackend = (*Backend)(nil)

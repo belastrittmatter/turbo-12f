@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -171,6 +172,13 @@ func (s *Server) listGitHubIssues(repoSlug, state, query string, limit int) ([]g
 
 func (s *Server) maxIssues(productDir string) int {
 	if productDir == "" {
+		return ghissue.MaxIssues(0)
+	}
+	if s.Cloud != nil && productDir != "" {
+		name := filepath.Base(productDir)
+		if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, name, "", ""); err == nil && ok && cfg.Preferences.MaxIssueInputs() > 0 {
+			return ghissue.MaxIssues(cfg.Preferences.MaxIssueInputs())
+		}
 		return ghissue.MaxIssues(0)
 	}
 	stamp, statErr := statProduct(productDir)

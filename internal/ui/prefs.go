@@ -115,7 +115,22 @@ func (s *Server) prefsPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	if !ok {
 		return
 	}
-	cfg, err := stagingConfig(repo)
+	var cfg product.Config
+	var err error
+	if s.Cloud != nil {
+		var repoSlug, branch string
+		if cp, found, _ := s.Home.FindProductByName(name); found {
+			repoSlug = cp.Repository
+			branch = cp.StagingBranch
+		}
+		var hasCfg bool
+		cfg, hasCfg, err = s.Cloud.ReadProductConfig(s.Home, name, repoSlug, branch)
+		if err == nil && !hasCfg {
+			err = errors.New(product.ProductPath + " missing on staging")
+		}
+	} else {
+		cfg, err = stagingConfig(repo)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -146,7 +161,7 @@ func (s *Server) prefsPage(w http.ResponseWriter, r *http.Request, v viewer) {
 			operators++
 		}
 	}
-	jb := s.jobs.get("p:" + name)
+	jb := s.cloudJob("p:" + name)
 	page := prefsPage{jobView: jobView{Busy: jb.running, Failed: jb.failed}, Product: name, Detailed: detailed(r),
 		Fields: make([]fieldView, 0, len(fields)), Fixed: product.FixedRules, Waiting: []waiting{},
 		SoleOperator: operators == 1, EditableFile: product.PreferencesPath}
@@ -179,6 +194,16 @@ func (s *Server) setPref(w http.ResponseWriter, r *http.Request, v viewer) {
 	key, value, why := r.PostFormValue("key"), strings.TrimSpace(r.PostFormValue("value")), strings.TrimSpace(r.PostFormValue("why"))
 	if why == "" {
 		done(w, errors.New("say why, for the decision record"))
+		return
+	}
+	if s.Cloud != nil {
+		repoSlug := ""
+		if cp, found, _ := s.Home.FindProductByName(name); found {
+			repoSlug = cp.Repository
+		}
+		done(w, s.Cloud.Dispatch(s.Home, "p:"+name, "", "config-set", name, repoSlug, v.User.Email, map[string]string{
+			"key": key, "value": value, "why": why,
+		}))
 		return
 	}
 	done(w, s.start(localSlot("p:"+name), "", jobSlot{}, "config", "set", "--repo", repo, "--home", s.Home.Dir,
@@ -228,6 +253,16 @@ func (s *Server) decidePref(w http.ResponseWriter, r *http.Request, v viewer) {
 			done(w, errors.New("you are the only Operator: tick the box to confirm your own safety-group change"))
 			return
 		}
+	}
+	if s.Cloud != nil {
+		repoSlug := ""
+		if cp, found, _ := s.Home.FindProductByName(name); found {
+			repoSlug = cp.Repository
+		}
+		done(w, s.Cloud.Dispatch(s.Home, "p:"+name, "", "config-decide", name, repoSlug, v.User.Email, map[string]string{
+			"verb": verb, "proposal": proposal, "why": why,
+		}))
+		return
 	}
 	done(w, s.start(localSlot("p:"+name), "", jobSlot{}, "config", verb, "--home", s.Home.Dir, "--proposal", proposal,
 		"--by", v.User.Email, "--why", why, "--operator-checked"))

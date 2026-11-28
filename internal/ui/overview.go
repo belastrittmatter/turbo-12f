@@ -2,13 +2,13 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
-	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
@@ -25,6 +25,9 @@ func (s *Server) previewOf(a reqAccess) previewView {
 }
 
 func (s *Server) previewOfProduct(productName string) previewView {
+	if s.Cloud != nil {
+		return s.cloudPreviewView(productName)
+	}
 	pv := s.jobs.get(previewKey)
 	out := previewView{Running: pv.running && pv.note == productName, URL: "http://127.0.0.1:" + strconv.Itoa(previewPort())}
 	if pv.running && pv.note != productName {
@@ -36,7 +39,7 @@ func (s *Server) previewOfProduct(productName string) previewView {
 }
 
 func (s *Server) jobOf(a reqAccess) (jobView, bool) {
-	run, jb := s.jobs.get(runJob(a.ID)), s.jobs.get(a.ID)
+	run, jb := s.cloudJob(runJob(a.ID)), s.cloudJob(a.ID)
 	building := s.buildBusy(a.ID)
 	return jobView{Busy: building || s.actionBusy(a.ID), Failed: cmp.Or(run.failed, jb.failed)}, building
 }
@@ -175,11 +178,9 @@ func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, v viewer) 
 			page.Decisions.Chosen++
 		}
 	}
-	if b, err := release.BoundOf(s.Home, a.ID); err == nil {
-		if change, err := spec.LoadAt(b.Repo, b.Product.Branches.Staging, b.Change); err == nil {
-			pass, fail, bugs := rollup.BugBashTally(events)
-			page.BugBash = &bugbashTally{Tried: pass + fail, Total: len(spec.UATSteps(change)), Pass: pass, Fail: fail, Bugs: bugs}
-		}
+	if change, _, err := s.loadBoundChange(a.ID); err == nil {
+		pass, fail, bugs := rollup.BugBashTally(events)
+		page.BugBash = &bugbashTally{Tried: pass + fail, Total: len(spec.UATSteps(change)), Pass: pass, Fail: fail, Bugs: bugs}
 	}
 	writeJSON(w, http.StatusOK, page)
 }
@@ -191,7 +192,7 @@ func (s *Server) releaseStateOf(id string, events []record.Event) releaseState {
 			out.State = "delivered"
 		}
 	}
-	g, _, _, err := release.GateFor(s.Home, id)
+	g, _, _, err := s.releaseGateFor(context.Background(), id)
 	if err != nil {
 		return out
 	}

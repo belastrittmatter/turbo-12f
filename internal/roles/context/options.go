@@ -70,6 +70,7 @@ type Options struct {
 	RealHome        string
 	BunBin          string
 	Environ         []string
+	DirectSession   bool
 	Session   func(omprpc.Spec) omprpc.Outcome
 	Now       func() time.Time
 }

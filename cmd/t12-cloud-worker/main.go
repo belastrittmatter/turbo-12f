@@ -1,0 +1,610 @@
+package main
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/backend"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghstate"
+	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/store"
+)
+
+type workerConfig struct {
+	Token       string
+	StateRepo   string
+	StateBranch string
+	HomeDir     string
+	T12Bin      string
+	Action      string
+	RequestID   string
+	Product     string
+	Repository  string
+	Acceptor    string
+	JobKey      string
+	Args        map[string]string
+	RunID       int64
+	HTMLURL     string
+	AskPass     string
+}
+
+type rollingTail struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (r *rollingTail) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, raw := range strings.Split(strings.ReplaceAll(string(p), "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		if len(line) > 256 {
+			line = line[:253] + "..."
+		}
+		r.lines = append(r.lines, line)
+		if len(r.lines) > 80 {
+			r.lines = r.lines[len(r.lines)-80:]
+		}
+	}
+	return len(p), nil
+}
+
+func (r *rollingTail) snapshot() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]string, len(r.lines))
+	copy(out, r.lines)
+	return out
+}
+
+func main() {
+	if err := runMain(); err != nil {
+		fmt.Fprintln(os.Stderr, "t12-cloud-worker:", err)
+		os.Exit(1)
+	}
+}
+
+func loadConfig() (workerConfig, error) {
+	token := strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+	stateRepo := strings.TrimSpace(os.Getenv("T12_STATE_REPO"))
+	if token == "" || stateRepo == "" {
+		return workerConfig{}, fmt.Errorf("GITHUB_TOKEN and T12_STATE_REPO are required")
+	}
+	homeDir := cmp.Or(strings.TrimSpace(os.Getenv("T12_HOME")), filepath.Join(os.TempDir(), "t12-worker-home"))
+	absHome, err := filepath.Abs(homeDir)
+	if err != nil {
+		return workerConfig{}, err
+	}
+	t12Bin := cmp.Or(strings.TrimSpace(os.Getenv("T12_BIN")), "bin/t12")
+	absBin, err := filepath.Abs(t12Bin)
+	if err != nil {
+		return workerConfig{}, err
+	}
+	args := map[string]string{}
+	if raw := strings.TrimSpace(os.Getenv("T12_INPUT_ARGS_JSON")); raw != "" {
+		_ = json.Unmarshal([]byte(raw), &args)
+	}
+	runID, _ := strconv.ParseInt(strings.TrimSpace(os.Getenv("GITHUB_RUN_ID")), 10, 64)
+	htmlURL := ""
+	if srv := strings.TrimSpace(os.Getenv("GITHUB_SERVER_URL")); srv != "" && os.Getenv("GITHUB_REPOSITORY") != "" && runID > 0 {
+		htmlURL = fmt.Sprintf("%s/%s/actions/runs/%d", strings.TrimRight(srv, "/"), os.Getenv("GITHUB_REPOSITORY"), runID)
+	}
+	action := strings.TrimSpace(os.Getenv("T12_INPUT_ACTION"))
+	reqID := strings.TrimSpace(os.Getenv("T12_INPUT_REQUEST_ID"))
+	jobKey := cmp.Or(strings.TrimSpace(os.Getenv("T12_INPUT_JOB_KEY")), reqID, "job-"+strconv.FormatInt(time.Now().Unix(), 10))
+	return workerConfig{
+		Token:       token,
+		StateRepo:   stateRepo,
+		StateBranch: cmp.Or(strings.TrimSpace(os.Getenv("T12_STATE_BRANCH")), "main"),
+		HomeDir:     absHome,
+		T12Bin:      absBin,
+		Action:      action,
+		RequestID:   reqID,
+		Product:     strings.TrimSpace(os.Getenv("T12_INPUT_PRODUCT")),
+		Repository:  strings.TrimSpace(os.Getenv("T12_INPUT_REPOSITORY")),
+		Acceptor:    strings.TrimSpace(os.Getenv("T12_INPUT_ACCEPTOR")),
+		JobKey:      jobKey,
+		Args:        args,
+		RunID:       runID,
+		HTMLURL:     htmlURL,
+	}, nil
+}
+
+func makeAskPass(token string) (string, func(), error) {
+	f, err := os.CreateTemp("", "t12-askpass-*")
+	if err != nil {
+		return "", nil, err
+	}
+	script := "#!/bin/sh\ncase \"$1\" in\n  *Username*) printf 'x-access-token\\n' ;;\n  *) printf '%s\\n' \"$T12_GH_TOKEN\" ;;\nesac\n"
+	if _, err := f.WriteString(script); err != nil {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+		return "", nil, err
+	}
+	if err := f.Chmod(0o700); err != nil {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+		return "", nil, err
+	}
+	_ = f.Close()
+	return f.Name(), func() { _ = os.Remove(f.Name()) }, nil
+}
+
+func (c workerConfig) gitEnv() []string {
+	env := append(os.Environ(),
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_ASKPASS="+c.AskPass,
+		"T12_GH_TOKEN="+c.Token,
+	)
+	return env
+}
+
+func runGit(env []string, dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	if dir != "" {
+		cmd.Dir = dir
+	}
+	cmd.Env = env
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	err := cmd.Run()
+	if err != nil {
+		return out.String(), fmt.Errorf("git %s: %w\n%s", strings.Join(args, " "), err, strings.TrimSpace(out.String()))
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+func (c workerConfig) cloneStateRepo() error {
+	env := c.gitEnv()
+	url := "https://github.com/" + c.StateRepo + ".git"
+	if err := os.RemoveAll(c.HomeDir); err != nil {
+		return err
+	}
+	_, err := runGit(env, "", "clone", "--branch", c.StateBranch, "--single-branch", url, c.HomeDir)
+	if err != nil {
+		if err := os.MkdirAll(c.HomeDir, 0o700); err != nil {
+			return err
+		}
+		if _, ierr := runGit(env, c.HomeDir, "init", "-b", c.StateBranch); ierr != nil {
+			return ierr
+		}
+		if _, rerr := runGit(env, c.HomeDir, "remote", "add", "origin", url); rerr != nil {
+			return rerr
+		}
+	}
+	_, _ = runGit(env, c.HomeDir, "config", "user.name", "t12-cloud-worker")
+	_, _ = runGit(env, c.HomeDir, "config", "user.email", "t12-cloud-worker@users.noreply.github.com")
+	gi := filepath.Join(c.HomeDir, ".gitignore")
+	if _, err := os.Stat(gi); os.IsNotExist(err) {
+		if err := os.WriteFile(gi, []byte(ghstate.DefaultGitignore), 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c workerConfig) syncStateRepo(mu *sync.Mutex, message string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	env := c.gitEnv()
+	for _, dir := range []string{"requests", "access", "cloud", "products", "release", "proposals", "decisions", "observer", "sre", "deslop"} {
+		p := filepath.Join(c.HomeDir, dir)
+		if _, err := os.Stat(p); err == nil {
+			_, _ = runGit(env, c.HomeDir, "add", "-A", dir)
+		}
+	}
+	for _, f := range []string{".gitignore", "products.json"} {
+		p := filepath.Join(c.HomeDir, f)
+		if _, err := os.Stat(p); err == nil {
+			_, _ = runGit(env, c.HomeDir, "add", f)
+		}
+	}
+	status, err := runGit(env, c.HomeDir, "status", "--porcelain")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(status) == "" {
+		return nil
+	}
+	if _, err := runGit(env, c.HomeDir, "commit", "-m", message); err != nil {
+		return err
+	}
+	for attempt := 0; attempt < 4; attempt++ {
+		if _, err := runGit(env, c.HomeDir, "push", "origin", c.StateBranch); err == nil {
+			return nil
+		}
+		if _, err := runGit(env, c.HomeDir, "pull", "--rebase", "-X", "ours", "origin", c.StateBranch); err != nil {
+			_, _ = runGit(env, c.HomeDir, "rebase", "--abort")
+			return err
+		}
+	}
+	return fmt.Errorf("failed to push state repo after retries")
+}
+
+func (c workerConfig) prepareProductRepo(prodDir string) error {
+	if c.Repository == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(prodDir), 0o755); err != nil {
+		return err
+	}
+	env := c.gitEnv()
+	url := "https://github.com/" + c.Repository + ".git"
+	if _, err := os.Stat(filepath.Join(prodDir, ".git")); os.IsNotExist(err) {
+		if _, err := runGit(env, "", "clone", url, prodDir); err != nil {
+			return err
+		}
+	} else {
+		if _, err := runGit(env, prodDir, "fetch", "--all", "--prune"); err != nil {
+			return err
+		}
+	}
+	_, _ = runGit(env, prodDir, "config", "user.name", "t12-cloud-worker")
+	_, _ = runGit(env, prodDir, "config", "user.email", "t12-cloud-worker@users.noreply.github.com")
+	for _, branch := range []string{"main", "staging", "t12-staging"} {
+		if _, err := runGit(env, prodDir, "rev-parse", "--verify", "refs/remotes/origin/"+branch); err == nil {
+			_, _ = runGit(env, prodDir, "branch", "-f", branch, "refs/remotes/origin/"+branch)
+		}
+	}
+	return nil
+}
+
+func (c workerConfig) pushProductRepo(prodDir string) error {
+	if c.Repository == "" || prodDir == "" {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(prodDir, ".git")); err != nil {
+		return nil
+	}
+	env := c.gitEnv()
+	var refs []string
+	for _, b := range []string{"main", "master", "staging", "t12-staging"} {
+		if _, err := runGit(env, prodDir, "rev-parse", "--verify", "refs/heads/"+b); err == nil {
+			refs = append(refs, "refs/heads/"+b)
+		}
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	args := append([]string{"push", "origin"}, refs...)
+	_, err := runGit(env, prodDir, args...)
+	return err
+}
+
+func (c workerConfig) snapshotProduct(prodName, prodDir string) {
+	if prodName == "" || prodDir == "" {
+		return
+	}
+	staging := product.StagingBranchOf(prodDir)
+	pj, _ := exec.Command("git", "-C", prodDir, "show", staging+":"+product.ProductPath).Output()
+	pr, _ := exec.Command("git", "-C", prodDir, "show", staging+":"+product.PreferencesPath).Output()
+	treeRaw, _ := exec.Command("git", "-C", prodDir, "rev-parse", staging+"^{tree}").Output()
+	if len(pj) == 0 {
+		pj, _ = os.ReadFile(filepath.Join(prodDir, product.ProductPath))
+	}
+	if len(pr) == 0 {
+		pr, _ = os.ReadFile(filepath.Join(prodDir, product.PreferencesPath))
+	}
+	_ = backend.WriteProductSnapshot(c.HomeDir, prodName, pj, pr, strings.TrimSpace(string(treeRaw)))
+}
+
+func (c workerConfig) workerEnv() []string {
+	env := c.gitEnv()
+	env = append(env, "T12_HOME="+c.HomeDir, "T12_UI_PROGRESS=1")
+	var mode struct {
+		Mode string `json:"mode"`
+	}
+	if store.LoadJSON(filepath.Join(c.HomeDir, "access", "mode.json"), &mode) == nil && mode.Mode != "" {
+		env = append(env, "T12_AUTONOMY="+mode.Mode)
+	}
+	var rm product.RoleModel
+	if store.LoadJSON(filepath.Join(c.HomeDir, "access", "agent.json"), &rm) == nil && rm.Harness != "" {
+		env = append(env, "T12_HARNESS="+rm.Harness)
+		if rm.Model != "" {
+			env = append(env, "T12_MODEL="+rm.Model)
+		}
+		if rm.Thinking != "" {
+			env = append(env, "T12_THINKING="+rm.Thinking)
+		}
+	}
+	return env
+}
+
+func (c workerConfig) runT12(tail *rollingTail, args ...string) error {
+	cmd := exec.Command(c.T12Bin, args...)
+	cmd.Env = c.workerEnv()
+	w := io.MultiWriter(os.Stdout, tail)
+	ew := io.MultiWriter(os.Stderr, tail)
+	cmd.Stdout = w
+	cmd.Stderr = ew
+	return cmd.Run()
+}
+
+func runMain() error {
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	askpass, cleanup, err := makeAskPass(cfg.Token)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	cfg.AskPass = askpass
+
+	if err := cfg.cloneStateRepo(); err != nil {
+		return err
+	}
+	home, err := record.Open(cfg.HomeDir)
+	if err != nil {
+		return err
+	}
+
+	var syncMu sync.Mutex
+	rec, ok, _ := backend.LoadJob(cfg.HomeDir, cfg.JobKey)
+	if !ok {
+		rec = backend.JobRecord{
+			Key:        cfg.JobKey,
+			RequestID:  cfg.RequestID,
+			Action:     cfg.Action,
+			Product:    cfg.Product,
+			Repository: cfg.Repository,
+			Actor:      cfg.Acceptor,
+			StartedAt:  time.Now().Unix(),
+		}
+	}
+	rec.Status = "in_progress"
+	if cfg.RunID > 0 {
+		rec.RunID = cfg.RunID
+	}
+	if cfg.HTMLURL != "" {
+		rec.HTMLURL = cfg.HTMLURL
+	}
+	_ = backend.SaveJob(cfg.HomeDir, rec)
+	_ = cfg.syncStateRepo(&syncMu, "t12-worker: start "+cfg.Action)
+
+	tail := &rollingTail{}
+	stopTicker := make(chan struct{})
+	var tickerWG sync.WaitGroup
+	tickerWG.Add(1)
+	go func() {
+		defer tickerWG.Done()
+		tk := time.NewTicker(20 * time.Second)
+		defer tk.Stop()
+		for {
+			select {
+			case <-stopTicker:
+				return
+			case <-tk.C:
+				rec.Lines = tail.snapshot()
+				_ = backend.SaveJob(cfg.HomeDir, rec)
+				_ = cfg.syncStateRepo(&syncMu, "t12-worker: checkpoint "+cfg.Action)
+			}
+		}
+	}()
+
+	execErr := executeAction(cfg, home, &rec, tail)
+	close(stopTicker)
+	tickerWG.Wait()
+
+	rec.Lines = tail.snapshot()
+	rec.EndedAt = time.Now().Unix()
+	rec.Status = "completed"
+	if execErr != nil {
+		rec.Conclusion = "failure"
+		rec.Error = execErr.Error()
+	} else {
+		rec.Conclusion = "success"
+		rec.Error = ""
+	}
+	_ = backend.SaveJob(cfg.HomeDir, rec)
+	if serr := cfg.syncStateRepo(&syncMu, "t12-worker: finish "+cfg.Action); serr != nil && execErr == nil {
+		return serr
+	}
+	return execErr
+}
+
+func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, tail *rollingTail) error {
+	prodDir := ""
+	if cfg.Product != "" {
+		prodDir = record.ProductDir(cfg.HomeDir, cfg.Product)
+	}
+	switch cfg.Action {
+	case "init-product":
+		t := cmp.Or(cfg.Args["product_type"], "web-app")
+		if err := cfg.runT12(tail, "repo", "init", "--home", cfg.HomeDir, "--name", cfg.Product, "--type", t, "--repo", cfg.Repository, "--by", cfg.Acceptor); err != nil {
+			return err
+		}
+		if _, err := runGit(cfg.gitEnv(), prodDir, "remote", "add", "origin", "https://github.com/"+cfg.Repository+".git"); err != nil {
+			_, _ = runGit(cfg.gitEnv(), prodDir, "remote", "set-url", "origin", "https://github.com/"+cfg.Repository+".git")
+		}
+		if err := cfg.pushProductRepo(prodDir); err != nil {
+			return err
+		}
+		cfg.snapshotProduct(cfg.Product, prodDir)
+		return nil
+
+	case "connect":
+		t := cfg.Args["product_type"]
+		args := []string{"repo", "connect", "--home", cfg.HomeDir, "--repo", cfg.Repository, "--name", cfg.Product, "--by", cfg.Acceptor}
+		if t != "" {
+			args = append(args, "--type", t)
+		}
+		if err := cfg.runT12(tail, args...); err != nil {
+			return err
+		}
+		if err := cfg.pushProductRepo(prodDir); err != nil {
+			return err
+		}
+		cfg.snapshotProduct(cfg.Product, prodDir)
+		return nil
+
+	case "confirm":
+		if cfg.Repository == "" && cfg.Product != "" && os.Getenv("T12_GITHUB_OWNER") != "" {
+			gh := &ghapi.Client{Token: cfg.Token}
+			created, err := gh.CreateRepo(context.Background(), os.Getenv("T12_GITHUB_OWNER"), cfg.Product, true, false)
+			if err == nil {
+				cfg.Repository = created.FullName
+			}
+		} else if cfg.Repository != "" {
+			if err := cfg.prepareProductRepo(prodDir); err != nil {
+				return err
+			}
+		}
+		args := []string{"confirm", "--home", cfg.HomeDir, "--conversation", cfg.RequestID, "--acceptor", cfg.Acceptor, "--name", cfg.Product, "--product-dir", prodDir}
+		if cfg.Repository != "" {
+			args = append(args, "--github", cfg.Repository)
+		}
+		if err := cfg.runT12(tail, args...); err != nil {
+			return err
+		}
+		if cfg.Repository != "" {
+			if _, err := runGit(cfg.gitEnv(), prodDir, "remote", "get-url", "origin"); err != nil {
+				_, _ = runGit(cfg.gitEnv(), prodDir, "remote", "add", "origin", "https://github.com/"+cfg.Repository+".git")
+			}
+			if err := cfg.pushProductRepo(prodDir); err != nil {
+				return err
+			}
+		}
+		cfg.snapshotProduct(cfg.Product, prodDir)
+		if cfg.Args["autostart"] == "1" {
+			rec.Action = "run"
+			runRec := backend.JobRecord{
+				Key:        "run-" + cfg.RequestID,
+				RequestID:  cfg.RequestID,
+				Action:     "run",
+				Product:    cfg.Product,
+				Repository: cfg.Repository,
+				Actor:      cfg.Acceptor,
+				RunID:      cfg.RunID,
+				HTMLURL:    cfg.HTMLURL,
+				Status:     "in_progress",
+				StartedAt:  time.Now().Unix(),
+			}
+			_ = backend.SaveJob(cfg.HomeDir, runRec)
+			err := cfg.runT12(tail, "run", "--home", cfg.HomeDir, "--conversation", cfg.RequestID)
+			runRec.EndedAt = time.Now().Unix()
+			runRec.Status = "completed"
+			runRec.Lines = tail.snapshot()
+			if err != nil {
+				runRec.Conclusion = "failure"
+				runRec.Error = err.Error()
+			} else {
+				runRec.Conclusion = "success"
+			}
+			_ = backend.SaveJob(cfg.HomeDir, runRec)
+			_ = cfg.pushProductRepo(prodDir)
+			cfg.snapshotProduct(cfg.Product, prodDir)
+			return err
+		}
+		return nil
+
+	case "run":
+		if prodDir == "" && cfg.RequestID != "" {
+			prodDir, cfg.Product, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Product, cfg.Repository)
+		}
+		if err := cfg.prepareProductRepo(prodDir); err != nil {
+			return err
+		}
+		args := []string{"run", "--home", cfg.HomeDir, "--conversation", cfg.RequestID}
+		if ans := cfg.Args["answer"]; ans != "" {
+			args = append(args, "--answer", ans)
+		}
+		if by := cfg.Args["by"]; by != "" {
+			args = append(args, "--by", by)
+		}
+		err := cfg.runT12(tail, args...)
+		_ = cfg.pushProductRepo(prodDir)
+		cfg.snapshotProduct(cfg.Product, prodDir)
+		return err
+
+	case "release-merge":
+		if prodDir == "" && cfg.RequestID != "" {
+			prodDir, cfg.Product, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Product, cfg.Repository)
+		}
+		if err := cfg.prepareProductRepo(prodDir); err != nil {
+			return err
+		}
+		if err := cfg.runT12(tail, "release", "merge", "--home", cfg.HomeDir, "--conversation", cfg.RequestID, "--by", cfg.Acceptor); err != nil {
+			return err
+		}
+		if err := cfg.pushProductRepo(prodDir); err != nil {
+			return err
+		}
+		cfg.snapshotProduct(cfg.Product, prodDir)
+		return nil
+
+	case "config-set":
+		if err := cfg.prepareProductRepo(prodDir); err != nil {
+			return err
+		}
+		if err := cfg.runT12(tail, "config", "set", "--repo", prodDir, "--home", cfg.HomeDir,
+			"--key", cfg.Args["key"], "--value", cfg.Args["value"], "--by", cfg.Acceptor, "--why", cfg.Args["why"]); err != nil {
+			return err
+		}
+		if err := cfg.pushProductRepo(prodDir); err != nil {
+			return err
+		}
+		cfg.snapshotProduct(cfg.Product, prodDir)
+		return nil
+
+	case "config-decide":
+		if err := cfg.prepareProductRepo(prodDir); err != nil {
+			return err
+		}
+		verb := cfg.Args["verb"]
+		if err := cfg.runT12(tail, "config", verb, "--home", cfg.HomeDir,
+			"--proposal", cfg.Args["proposal"], "--by", cfg.Acceptor, "--why", cfg.Args["why"], "--operator-checked"); err != nil {
+			return err
+		}
+		if err := cfg.pushProductRepo(prodDir); err != nil {
+			return err
+		}
+		cfg.snapshotProduct(cfg.Product, prodDir)
+		return nil
+
+	default:
+		return fmt.Errorf("unknown cloud worker action %q", cfg.Action)
+	}
+}
+
+func resolveFromBound(home record.Home, reqID, prodName, repoSlug string) (string, string, string) {
+	evs, err := home.Events(reqID)
+	if err != nil {
+		return record.ProductDir(home.Dir, prodName), prodName, repoSlug
+	}
+	var boundRepo, boundGH string
+	for _, ev := range evs {
+		if ev.Type == record.EvProductBound {
+			boundRepo, _ = ev.Detail["repo"].(string)
+			boundGH, _ = ev.Detail["github"].(string)
+		}
+	}
+	if prodName == "" && boundRepo != "" {
+		prodName = filepath.Base(boundRepo)
+	}
+	if repoSlug == "" {
+		repoSlug = boundGH
+	}
+	if prodName != "" {
+		return record.ProductDir(home.Dir, prodName), prodName, repoSlug
+	}
+	return boundRepo, prodName, repoSlug
+}

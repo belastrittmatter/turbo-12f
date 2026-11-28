@@ -52,6 +52,10 @@ func writeSetupError(w http.ResponseWriter, err error, secrets ...string) {
 }
 
 func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request, _ viewer) {
+	if s.Cloud != nil {
+		writeJSON(w, http.StatusOK, s.Cloud.SetupStatus(r.Context()))
+		return
+	}
 	writeJSON(w, http.StatusOK, s.setupManager().Status(r.Context()))
 }
 

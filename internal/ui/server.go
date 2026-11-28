@@ -56,6 +56,7 @@ type Server struct {
 	CloneOrSyncRepo  func(ref ghrepo.RepoRef, targetDir, defaultBranch string) error
 	Observer         Observer
 	Setup            *setup.Manager
+	Cloud            CloudBackend
 	StreamInterval time.Duration
 	BuildCommit    string
 	BuildTime      string
@@ -1019,6 +1020,16 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			visibleCaps[name] = cap
 		}
 		healthy, diagnostic := productFSHealth(products[name])
+		if s.Cloud != nil {
+			var cpPtr *record.ConnectedProduct
+			for i := range connected {
+				if connected[i].Name == name {
+					cpPtr = &connected[i]
+					break
+				}
+			}
+			healthy, diagnostic = s.cloudRequestHealth(cpPtr)
+		}
 		stat := productStat{Name: name, Repository: repoSlug, Level: "operator", Healthy: healthy, Diagnostic: diagnostic}
 		if !v.User.Operator {
 			stat.Level, _ = st.Level(v.User, name)

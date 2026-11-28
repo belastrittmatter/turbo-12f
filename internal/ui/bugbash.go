@@ -9,7 +9,6 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
-	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
@@ -84,21 +83,16 @@ func (s *Server) bugbashPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	if !ok {
 		return
 	}
-	jb := s.jobs.get(a.ID)
+	jb := s.cloudJob(a.ID)
 	page := bugbashPage{pageBase: s.baseOf(a, r), jobView: jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed}, Tester: tester, CanTest: invited || a.Acceptor,
 		Steps: []stepView{}, Backlog: []BugRow{}, Testers: []string{}}
 	if tester {
 		page.Now, page.State = "", ""
 	}
-	b, err := release.BoundOf(s.Home, a.ID)
+	change, _, err := s.loadBoundChange(a.ID)
 	if err != nil {
 		page.NotYet = "the request is not confirmed yet, so it has no acceptance test script"
 		writeJSON(w, http.StatusOK, page)
-		return
-	}
-	change, err := spec.LoadAt(b.Repo, b.Product.Branches.Staging, b.Change)
-	if err != nil {
-		s.fail(w, err)
 		return
 	}
 	events, err := s.Home.Events(a.ID)
@@ -171,11 +165,7 @@ func (s *Server) backlog(ids []string) ([]BugRow, error) {
 			return nil, err
 		}
 		row := BugRow{Request: id, Title: status.Title, Now: now, Severity: "not triaged yet", rank: 9}
-		if b, err := release.BoundOf(s.Home, id); err == nil {
-			change, err := spec.LoadAt(b.Repo, b.Product.Branches.Staging, b.Change)
-			if err != nil {
-				return nil, err
-			}
+		if change, _, err := s.loadBoundChange(id); err == nil {
 			for _, cp := range change.Capabilities {
 				if cp.Severity != "" {
 					row.Severity = string(cp.Severity)
@@ -224,6 +214,10 @@ func (s *Server) bugbashAction(verb string) handler {
 		}
 		if note != "" {
 			args = append(args, "--note", note)
+		}
+		if s.Cloud != nil {
+			done(w, s.cloudBugbashAction(a.ID, verb, r.PostFormValue("step"), r.PostFormValue("result"), note, v.User.Email))
+			return
 		}
 		done(w, s.command(a.ID, args...))
 	}

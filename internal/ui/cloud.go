@@ -1,0 +1,321 @@
+package ui
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+	"github.com/huyle-gradion/turbo-12f/internal/rollup"
+	"github.com/huyle-gradion/turbo-12f/internal/setup"
+	"github.com/huyle-gradion/turbo-12f/internal/spec"
+)
+
+type CloudAskInput struct {
+	RequestID     string
+	Text          string
+	First         bool
+	By            string
+	Product       string
+	ProductType   string
+	Repository    string
+	DefaultBranch string
+	Issues        []ghissue.Issue
+	MaxIssues     int
+	Images        []string
+	Agent         *product.RoleModel
+}
+
+type CloudJobStatus struct {
+	Key       string
+	Action    string
+	Running   bool
+	Paused    *haltView
+	Stopped   *haltView
+	Failed    string
+	StartedAt int64
+	Lines     []string
+}
+
+type CloudBackend interface {
+	RunAsk(home record.Home, in CloudAskInput) error
+	UpdateIssues(home record.Home, reqID string, issues []ghissue.Issue, note, by, repoSlug string, maxIssues int) error
+	Dispatch(home record.Home, slotKey, reqID, action, productName, repoSlug, actor string, extra map[string]string) error
+	JobStatus(home record.Home, slotKey string) (CloudJobStatus, bool)
+	CancelJob(home record.Home, slotKey string, paused bool, by string) error
+	ConnectProduct(home record.Home, meta ghrepo.Repo, slug, productType, actor string) (devops.ConnectResult, error)
+	InitProduct(home record.Home, slug, productType, actor string) (devops.ConnectResult, error)
+	ReadProductConfig(home record.Home, productName, repoSlug, branch string) (product.Config, bool, error)
+	StagingTree(ctx context.Context, home record.Home, productName, repoSlug, branch string) (string, error)
+	AgentAvailability() map[string]harnessAvailability
+	SetupStatus(ctx context.Context) setup.StatusResponse
+	RunConfirmState(home record.Home, reqID, acceptor, productName, repoSlug string) error
+	RunApprove(home record.Home, reqID, lane, by, rule, sendBack string, byObserver bool) error
+	RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, productName, tree string) error
+	RunChange(home record.Home, reqID, decision, by, to, newID string) error
+}
+
+type (
+	HaltViewExport            = haltView
+	HarnessAvailabilityExport = harnessAvailability
+)
+
+func (s *Server) cloudJob(key string) job {
+	if s.Cloud == nil {
+		return s.jobs.get(key)
+	}
+	st, ok := s.Cloud.JobStatus(s.Home, key)
+	if !ok {
+		return job{}
+	}
+	var live *liveBuffer
+	if len(st.Lines) > 0 {
+		live = newLiveBuffer(80)
+		live.lines = slices.Clone(st.Lines)
+	}
+	return job{
+		running:   st.Running,
+		failed:    st.Failed,
+		kind:      st.Action,
+		startedAt: st.StartedAt,
+		paused:    st.Paused,
+		stopped:   st.Stopped,
+		live:      live,
+	}
+}
+
+func (s *Server) cloudBound(id string) (release.Bound, bool) {
+	events, err := s.Home.Events(id)
+	if err != nil {
+		return release.Bound{}, false
+	}
+	var b release.Bound
+	for _, ev := range events {
+		if ev.Type == record.EvProductBound {
+			b.Repo, _ = ev.Detail["repo"].(string)
+			b.GitHub, _ = ev.Detail["github"].(string)
+			b.Change, _ = ev.Detail["change"].(string)
+		}
+	}
+	if b.Repo == "" && b.GitHub == "" {
+		return release.Bound{}, false
+	}
+	prodName := filepath.Base(b.Repo)
+	if cp, ok, err := s.Home.FindProductByRepo(b.GitHub); err == nil && ok {
+		prodName = cp.Name
+		if b.GitHub == "" {
+			b.GitHub = cp.Repository
+		}
+	} else if cp, ok, err := s.Home.FindProductByName(prodName); err == nil && ok {
+		if b.GitHub == "" {
+			b.GitHub = cp.Repository
+		}
+	}
+	if s.Cloud != nil {
+		if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, prodName, b.GitHub, ""); err == nil && ok {
+			b.Product = cfg.Product
+		}
+	}
+	if b.Product.Name == "" {
+		b.Product.Name = prodName
+		b.Product.Repository = b.GitHub
+		b.Product.Branches = product.Branches{Main: product.DefaultMainBranch, Staging: product.DefaultStagingBranch}
+	}
+	return b, true
+}
+
+func (s *Server) loadBoundChange(id string) (spec.Change, release.Bound, error) {
+	if s.Cloud == nil {
+		b, err := release.BoundOf(s.Home, id)
+		if err != nil {
+			return spec.Change{}, b, err
+		}
+		change, err := spec.LoadAt(b.Repo, b.Product.Branches.Staging, b.Change)
+		return change, b, err
+	}
+	b, ok := s.cloudBound(id)
+	if !ok {
+		return spec.Change{}, release.Bound{}, errNoRequest
+	}
+	draftDir := filepath.Join(s.Home.RequestDir(id), "context", "draft")
+	change, err := spec.LoadDir(draftDir, b.Change)
+	return change, b, err
+}
+
+func (s *Server) releaseGateFor(ctx context.Context, id string) (release.GateResult, []release.Carried, release.Bound, error) {
+	if s.Cloud == nil {
+		return release.GateFor(s.Home, id)
+	}
+	b, ok := s.cloudBound(id)
+	if !ok {
+		return release.GateResult{}, nil, b, errNoRequest
+	}
+	tree, err := s.Cloud.StagingTree(ctx, s.Home, b.Product.Name, b.GitHub, cmp.Or(b.Product.Branches.Staging, product.DefaultStagingBranch))
+	if err != nil || tree == "" {
+		return release.GateResult{}, nil, b, errNoRequest
+	}
+	ids, err := s.Home.Requests()
+	if err != nil {
+		return release.GateResult{}, nil, b, err
+	}
+	var carried []release.Carried
+	for _, rid := range ids {
+		events, err := s.Home.Events(rid)
+		if err != nil {
+			continue
+		}
+		boundMatch := false
+		merged := false
+		delivered := false
+		for _, e := range events {
+			switch e.Type {
+			case record.EvProductBound:
+				r, _ := e.Detail["repo"].(string)
+				g, _ := e.Detail["github"].(string)
+				boundMatch = (b.Repo != "" && r == b.Repo) || (b.GitHub != "" && strings.EqualFold(g, b.GitHub))
+			case record.EvStepDone:
+				if e.Step == "merge" && e.Detail["by"] == "orchestrator" {
+					merged = true
+				}
+			case record.EvDelivered:
+				delivered = true
+			}
+		}
+		if !boundMatch || !merged || delivered {
+			continue
+		}
+		c := release.Carried{Request: rid}
+		for _, t := range rollup.TasksFromEvents(events) {
+			plan, perr := rollup.PlanFromEvents(s.Home, rid, events, t.Lane)
+			if perr != nil {
+				continue
+			}
+			for _, m := range plan.Criteria {
+				c.Scenarios = append(c.Scenarios, m.ID)
+			}
+			for _, sc := range plan.Screens {
+				if !slices.Contains(c.Screens, sc) {
+					c.Screens = append(c.Screens, sc)
+				}
+			}
+		}
+		carried = append(carried, c)
+	}
+	g, err := release.Gate(release.GateInput{
+		Ledger:  release.LedgerOf(s.Home, b.Product.Name),
+		Tree:    tree,
+		Carried: carried,
+	})
+	if err != nil {
+		return g, carried, b, err
+	}
+	for _, c := range carried {
+		if problems := s.Home.Verify(c.Request); len(problems) > 0 {
+			g.Reasons = append(g.Reasons, "record integrity check failed for "+c.Request)
+			g.Green = false
+		}
+	}
+	return g, carried, b, nil
+}
+
+func (s *Server) cloudRequestHealth(cp *record.ConnectedProduct) (bool, string) {
+	if cp == nil || cp.Repository == "" {
+		return false, "No GitHub repository is connected for this product."
+	}
+	return true, ""
+}
+
+func (s *Server) cloudPreviewView(productName string) previewView {
+	msg := "Local preview port is unavailable in cloud mode; view the product via its GitHub repository."
+	if cp, ok, err := s.Home.FindProductByName(productName); err == nil && ok && cp.Repository != "" {
+		return previewView{URL: "https://github.com/" + cp.Repository, Failed: ""}
+	}
+	return previewView{Failed: msg}
+}
+
+func (s *Server) isCloud() bool { return s.Cloud != nil }
+
+func (s *Server) inspectCloudProductRepo(cp *record.ConnectedProduct, name string) productRepoView {
+	view := productRepoView{}
+	if cp != nil {
+		view.Slug = cp.Repository
+		view.DefaultBranch = cp.DefaultBranch
+		view.StagingBranch = cp.StagingBranch
+	}
+	if rv := repositoryFromSlug(view.Slug, view.DefaultBranch); rv != nil {
+		view.URL = rv.URL
+	}
+	if cp == nil || cp.Repository == "" {
+		view.Diagnostic = "No GitHub repository is connected for this product."
+		return view
+	}
+	view.Healthy = true
+	if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, name, cp.Repository, cmp.Or(cp.StagingBranch, cp.DefaultBranch)); err == nil && ok {
+		view.Slug = cmp.Or(cfg.Product.Repository, view.Slug)
+		view.DefaultBranch = cmp.Or(cfg.Product.Branches.Main, view.DefaultBranch)
+		view.StagingBranch = cmp.Or(cfg.Product.Branches.Staging, view.StagingBranch)
+		view.ProductType = cfg.Product.Type
+		view.Stack = cfg.Product.Stack
+		if rv := repositoryFromSlug(view.Slug, view.DefaultBranch); rv != nil {
+			view.URL = rv.URL
+		}
+	}
+	return view
+}
+
+func cloudMethodNotAllowed(w http.ResponseWriter, msg string) {
+	deny(w, http.StatusConflict, msg)
+}
+
+func (s *Server) cloudBugbashAction(reqID, verb, stepRaw, result, note, by string) error {
+	change, b, err := s.loadBoundChange(reqID)
+	if err != nil {
+		return err
+	}
+	reportBug := func(text string) error {
+		bugID := record.NewRequestID(time.Now())
+		if err := s.Cloud.RunAsk(s.Home, CloudAskInput{
+			RequestID:  bugID,
+			Text:       text,
+			First:      true,
+			By:         by,
+			Product:    b.Product.Name,
+			Repository: b.GitHub,
+		}); err != nil {
+			return err
+		}
+		_, err := s.Home.Append(reqID, record.Event{Type: record.EvBugReported, Detail: map[string]any{"request": bugID, "by": by}})
+		return err
+	}
+	if verb == "report" {
+		return reportBug(fmt.Sprintf("Bug found in the bug bash of %q: %s", change.Title, strings.TrimSpace(note)))
+	}
+	steps := spec.UATSteps(change)
+	n, err := strconv.Atoi(strings.TrimSpace(stepRaw))
+	if err != nil || n < 1 || n > len(steps) {
+		return fmt.Errorf("the acceptance test script has steps 1 to %d", len(steps))
+	}
+	st := steps[n-1]
+	if _, err := s.Home.Append(reqID, record.Event{Type: record.EvUATResult, Detail: map[string]any{
+		"step": st.N, "scenario": st.Scenario, "result": result, "note": strings.TrimSpace(note), "by": by,
+	}}); err != nil {
+		return err
+	}
+	if result == "pass" {
+		return nil
+	}
+	text := fmt.Sprintf("Bug found in the bug bash of %q: step %d, %q (scenario %s). I started from %s, did %s, and expected %s. What I saw: %s",
+		change.Title, st.N, st.Name, st.Scenario, st.Start, st.Do, st.Expect, strings.TrimSpace(note))
+	return reportBug(text)
+}

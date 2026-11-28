@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -100,6 +101,18 @@ func (s *Server) submitAnswer(a reqAccess, v viewer, sub turnSubmission, isObser
 	if isObserver {
 		by = "observer"
 	}
+	if s.Cloud != nil {
+		if cleanup != nil {
+			defer cleanup()
+		}
+		return conflictErr(s.Cloud.RunAsk(s.Home, CloudAskInput{
+			RequestID: a.ID,
+			Text:      sub.text,
+			First:     false,
+			By:        by,
+			Images:    paths,
+		}))
+	}
 	args := []string{"ask", "--home", s.Home.Dir, "--request", a.ID, "--by", by}
 	if sub.text != "" {
 		args = append(args, "--answer", sub.text)
@@ -147,11 +160,34 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 	}
 	productName, dir := c.Product, c.ProductDir
 	if dir == "" {
-		productName = strings.TrimSpace(name)
-		if !slugRe.MatchString(productName) || record.ReservedProductNames[productName] {
-			return conflictErr(errors.New("name the product in lower-case letters, digits and dashes, like bakery-blog (not a reserved folder name)"))
+		if s.Cloud != nil && c.Repository != "" {
+			if cp, ok, _ := s.Home.FindProductByRepo(c.Repository); ok {
+				productName = cp.Name
+				dir = cp.RepoDir
+			}
 		}
-		dir = record.ProductDir(s.Home.Dir, productName)
+		if dir == "" {
+			productName = strings.TrimSpace(name)
+			if !slugRe.MatchString(productName) || record.ReservedProductNames[productName] {
+				return conflictErr(errors.New("name the product in lower-case letters, digits and dashes, like bakery-blog (not a reserved folder name)"))
+			}
+			dir = record.ProductDir(s.Home.Dir, productName)
+		}
+	}
+	if s.Cloud != nil {
+		repoSlug := c.Repository
+		if repoSlug == "" && productName != "" {
+			if cp, ok, _ := s.Home.FindProductByName(productName); ok {
+				repoSlug = cp.Repository
+			}
+		}
+		autostartFlag := ""
+		if autostart && a.Run {
+			autostartFlag = "1"
+		}
+		return conflictErr(s.Cloud.Dispatch(s.Home, a.ID, a.ID, "confirm", productName, repoSlug, v.User.Email, map[string]string{
+			"autostart": autostartFlag,
+		}))
 	}
 	confirmArgs := []string{"confirm", "--home", s.Home.Dir, "--request", a.ID, "--acceptor", v.User.Email, "--product-dir", dir, "--name", productName}
 	if c.Repository != "" {
@@ -190,6 +226,9 @@ func (s *Server) changeRequest(v viewer, id, decision, to string) error {
 	if to == "" {
 		return conflictErr(errors.New("say what it should be instead"))
 	}
+	if s.Cloud != nil {
+		return conflictErr(s.Cloud.RunChange(s.Home, a.ID, decision, v.User.Email, to, record.NewRequestID(time.Now())))
+	}
 	return conflictErr(s.command(a.ID, "change", "--home", s.Home.Dir, "--request", a.ID, "--decision", decision,
 		"--by", v.User.Email, "--to", to, "--id", record.NewRequestID(time.Now())))
 }
@@ -210,6 +249,9 @@ func (s *Server) approveRequestLane(v viewer, id, lane, sendBack string, isObser
 	}
 	if !laneRe.MatchString(lane) {
 		return badRequest("no such lane")
+	}
+	if s.Cloud != nil {
+		return conflictErr(s.Cloud.RunApprove(s.Home, a.ID, lane, v.User.Email, "", strings.TrimSpace(sendBack), isObserver))
 	}
 	args := []string{"approve", "--home", s.Home.Dir, "--request", a.ID, "--lane", lane, "--by", v.User.Email}
 	if text := strings.TrimSpace(sendBack); text != "" {
@@ -242,6 +284,36 @@ func (s *Server) releaseRequest(v viewer, id, verb, why string) error {
 	}
 	if !a.Acceptor {
 		return forbid("only the person who accepts this conversation takes this step")
+	}
+	if s.Cloud != nil {
+		g, _, b, err := s.releaseGateFor(context.Background(), a.ID)
+		if err != nil {
+			return conflictErr(err)
+		}
+		switch verb {
+		case "signoff":
+			return conflictErr(s.Cloud.RunReleaseHoldOrSignoff(s.Home, a.ID, "signoff", v.User.Email, "", b.Product.Name, g.Tree))
+		case "hold":
+			why = strings.TrimSpace(why)
+			if why == "" {
+				return conflictErr(errors.New("say why the conversation waits"))
+			}
+			return conflictErr(s.Cloud.RunReleaseHoldOrSignoff(s.Home, a.ID, "hold", v.User.Email, why, b.Product.Name, g.Tree))
+		case "merge":
+			signoffs, err := release.LedgerOf(s.Home, b.Product.Name).SignOffs()
+			if err != nil {
+				return err
+			}
+			if !g.Green || len(signoffs) == 0 || signoffs[len(signoffs)-1].By != v.User.Email {
+				return conflictErr(errors.New("the Release button is for the last acceptor to sign off, once the gate is green"))
+			}
+			if s.buildBusy(a.ID) {
+				return conflictErr(errors.New("the build of this conversation is still running; release when it has ended"))
+			}
+			return conflictErr(s.Cloud.Dispatch(s.Home, a.ID, a.ID, "release-merge", b.Product.Name, b.GitHub, v.User.Email, nil))
+		default:
+			return badRequest("unknown release action")
+		}
 	}
 	args := []string{"release", verb, "--home", s.Home.Dir, "--request", a.ID, "--by", v.User.Email}
 	switch verb {
@@ -389,6 +461,10 @@ func (s *Server) updateRequestIssues(w http.ResponseWriter, r *http.Request, v v
 		nextIssues = append(nextIssues, fetched)
 	}
 
+	if s.Cloud != nil {
+		done(w, s.Cloud.UpdateIssues(s.Home, a.ID, nextIssues, note, v.User.Email, c.Repository, maxN))
+		return
+	}
 	args := []string{"request", "issues", "--home", s.Home.Dir, "--request", a.ID, "--by", v.User.Email}
 	var cleanup func()
 	if len(refs) == 0 {

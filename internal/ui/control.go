@@ -71,6 +71,26 @@ func (s *Server) Close() {
 }
 
 func (s *Server) controlOf(id string) controlView {
+	if s.Cloud != nil {
+		run, act := s.cloudJob(runJob(id)), s.cloudJob(id)
+		var c controlView
+		for _, jb := range []job{run, act} {
+			if !pausable(jb.kind) {
+				continue
+			}
+			c.Working = c.Working || jb.running
+			if jb.running && jb.paused == nil && jb.stopped == nil && c.Job == "" {
+				c.Job = jb.kind
+			}
+			if c.Paused == nil {
+				c.Paused = jb.paused
+			}
+			if c.Stopped == nil {
+				c.Stopped = jb.stopped
+			}
+		}
+		return c
+	}
 	run, act := s.jobs.get(runJob(id)), s.jobs.get(id)
 	var c controlView
 	for _, jb := range []job{run, act} {
@@ -172,6 +192,10 @@ func (s *Server) haltJob(paused bool) func(http.ResponseWriter, *http.Request, v
 			done(w, errNotWorking)
 			return
 		}
+		if s.Cloud != nil {
+			done(w, s.Cloud.CancelJob(s.Home, key, paused, v.User.Email))
+			return
+		}
 		done(w, s.jobs.halt(key, paused, v.User.Email))
 	}
 }
@@ -179,6 +203,31 @@ func (s *Server) haltJob(paused bool) func(http.ResponseWriter, *http.Request, v
 func (s *Server) resume(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.requestOf(w, r, v)
 	if !ok {
+		return
+	}
+	if s.Cloud != nil {
+		if run := s.cloudJob(runJob(a.ID)); run.paused != nil {
+			if !a.Run {
+				deny(w, http.StatusForbidden, "only the person who accepts this conversation, or an Operator, resumes its build")
+				return
+			}
+			done(w, s.startBuild(a.ID, "", false))
+			return
+		}
+		c, err := rolecontext.View(s.Home, a.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if c.Pending {
+			if !a.Editor {
+				deny(w, http.StatusForbidden, "only an Editor resumes the conversation")
+				return
+			}
+			done(w, s.Cloud.RunAsk(s.Home, CloudAskInput{RequestID: a.ID, First: false, By: v.User.Email}))
+			return
+		}
+		done(w, errors.New("nothing is paused on this conversation"))
 		return
 	}
 	if run := s.jobs.get(runJob(a.ID)); run.paused != nil {

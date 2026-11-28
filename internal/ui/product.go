@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -161,15 +162,21 @@ func (s *Server) createProduct(w http.ResponseWriter, r *http.Request, v viewer)
 			deny(w, githubErrorStatus(gerr), gerr.Error())
 			return
 		}
-		res, err = devops.ConnectRepo(s.Home, devops.ConnectOptions{
-			Ref:           ref,
-			Meta:          meta,
-			DefaultBranch: meta.DefaultBranch,
-			SlugOverride:  name,
-			ProductType:   productType,
-			Actor:         v.User.Email,
-			CloneOrSync:   s.CloneOrSyncRepo,
-		})
+		if s.Cloud != nil {
+			res, err = s.Cloud.ConnectProduct(s.Home, meta, name, productType, v.User.Email)
+		} else {
+			res, err = devops.ConnectRepo(s.Home, devops.ConnectOptions{
+				Ref:           ref,
+				Meta:          meta,
+				DefaultBranch: meta.DefaultBranch,
+				SlugOverride:  name,
+				ProductType:   productType,
+				Actor:         v.User.Email,
+				CloneOrSync:   s.CloneOrSyncRepo,
+			})
+		}
+	} else if s.Cloud != nil {
+		res, err = s.Cloud.InitProduct(s.Home, name, productType, v.User.Email)
 	} else {
 		res, err = devops.InitLocalProduct(s.Home, devops.InitOptions{
 			Slug:        name,
@@ -286,7 +293,7 @@ func (s *Server) productReleaseState(ids []string, entries map[string]*homeReqEn
 		if delivered || !slices.ContainsFunc(tasks, func(t rollup.Task) bool { return t.State == rollup.StateOnTest }) {
 			continue
 		}
-		g, _, b, err := release.GateFor(s.Home, id)
+		g, _, b, err := s.releaseGateFor(context.Background(), id)
 		if err != nil {
 			continue
 		}
@@ -400,7 +407,12 @@ func (s *Server) productRollupPage(w http.ResponseWriter, r *http.Request, v vie
 	if cp, found, _ := s.Home.FindProductByName(name); found {
 		cpPtr = &cp
 	}
-	repoView := inspectProductRepo(cpPtr, repoDir)
+	var repoView productRepoView
+	if s.Cloud != nil {
+		repoView = s.inspectCloudProductRepo(cpPtr, name)
+	} else {
+		repoView = inspectProductRepo(cpPtr, repoDir)
+	}
 
 	entryMap := map[string]*homeReqEntry{}
 	if entries, herr := s.homeEntries(); herr == nil {

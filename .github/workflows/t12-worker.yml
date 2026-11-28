@@ -1,0 +1,96 @@
+name: t12 Cloud Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Worker action (confirm, run, release-merge, connect, init-product, config-set, config-decide)
+        required: true
+        type: string
+      request_id:
+        description: Conversation / request ID
+        required: false
+        default: ""
+        type: string
+      product:
+        description: Product slug
+        required: false
+        default: ""
+        type: string
+      repository:
+        description: GitHub repository (owner/name)
+        required: false
+        default: ""
+        type: string
+      acceptor:
+        description: Actor email
+        required: false
+        default: ""
+        type: string
+      job_key:
+        description: Job key inside cloud/jobs/
+        required: false
+        default: ""
+        type: string
+      args_json:
+        description: JSON object of extra action flags
+        required: false
+        default: "{}"
+        type: string
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: t12-${{ inputs.request_id || inputs.product || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout factory
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Build factory binaries
+        run: |
+          mkdir -p bin
+          go build -o bin/ ./cmd/t12 ./cmd/t12-adapter ./cmd/t12-cage ./cmd/t12-container ./cmd/t12-mutate ./cmd/t12-cloud-worker
+
+      - name: Configure AI harness
+        run: |
+          if [ -n "${{ secrets.ANTHROPIC_API_KEY }}" ]; then
+            npm install -g @anthropic-ai/claude-code || true
+          fi
+
+      - name: Run cloud worker
+        env:
+          GITHUB_TOKEN: ${{ secrets.T12_GH_TOKEN || secrets.GITHUB_TOKEN }}
+          T12_STATE_REPO: ${{ vars.T12_STATE_REPO }}
+          T12_STATE_BRANCH: ${{ vars.T12_STATE_BRANCH || 'main' }}
+          T12_GITHUB_OWNER: ${{ vars.T12_GITHUB_OWNER || github.repository_owner }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          T12_HARNESS: ${{ vars.T12_HARNESS || 'claude' }}
+          T12_MODEL: ${{ vars.T12_MODEL || 'claude-sonnet-5-5' }}
+          T12_THINKING: ${{ vars.T12_THINKING || 'medium' }}
+          T12_INPUT_ACTION: ${{ inputs.action }}
+          T12_INPUT_REQUEST_ID: ${{ inputs.request_id }}
+          T12_INPUT_PRODUCT: ${{ inputs.product }}
+          T12_INPUT_REPOSITORY: ${{ inputs.repository }}
+          T12_INPUT_ACCEPTOR: ${{ inputs.acceptor }}
+          T12_INPUT_JOB_KEY: ${{ inputs.job_key }}
+          T12_INPUT_ARGS_JSON: ${{ inputs.args_json }}
+        run: ./bin/t12-cloud-worker

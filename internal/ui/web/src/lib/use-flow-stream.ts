@@ -150,6 +150,11 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
 
     es.onerror = () => {
       if (ctl.signal.aborted) return
+      if (hasDataRef.current && es.readyState === closedState) {
+        es.close()
+        fetchOnce("polling")
+        return
+      }
       setState((prev) => (prev?.key === key ? { ...prev, connection: "reconnecting" } : prev))
       if (!hasDataRef.current || es.readyState === closedState) {
         fetchOnce("reconnecting")

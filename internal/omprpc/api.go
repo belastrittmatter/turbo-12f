@@ -123,6 +123,8 @@ type Spec struct {
 	// Dir and Env are the process's working directory and environment ("K=V").
 	Dir string
 	Env []string
+	// SystemPrompt is used by direct HTTP LLM sessions when no harness subprocess runs.
+	SystemPrompt string
 	// Prompt is the first user message.
 	Prompt string
 	Images []Image

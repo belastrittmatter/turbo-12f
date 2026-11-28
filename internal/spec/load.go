@@ -35,7 +35,10 @@ func Load(repoDir, id string) (Change, error) {
 	if !ValidID(id) {
 		return Change{}, fmt.Errorf("change id %q is not lower-case words joined by dashes", id)
 	}
-	dir := filepath.Join(repoDir, filepath.FromSlash(ChangeDir(id)))
+	return LoadDir(filepath.Join(repoDir, filepath.FromSlash(ChangeDir(id))), id)
+}
+
+func LoadDir(dir, id string) (Change, error) {
 	read := func(name string) (string, error) {
 		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 		return string(b), err

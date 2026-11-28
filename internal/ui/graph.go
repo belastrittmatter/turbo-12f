@@ -117,9 +117,15 @@ func (s *Server) graphStream(w http.ResponseWriter, r *http.Request, v viewer) {
 	h.Set("Cache-Control", "no-cache, no-store")
 	h.Set("Connection", "keep-alive")
 	h.Set("X-Accel-Buffering", "no")
+	if s.Cloud != nil {
+		h.Set("X-T12-Cloud-Mode", "1")
+	}
 
 	rc := http.NewResponseController(w)
 	if err := writeSSE(w, rc, "event: graph\ndata: "+string(data)+"\n\n"); err != nil {
+		return
+	}
+	if s.Cloud != nil {
 		return
 	}
 

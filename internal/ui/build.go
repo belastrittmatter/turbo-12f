@@ -31,6 +31,24 @@ func (s *Server) build(w http.ResponseWriter, r *http.Request, v viewer) {
 }
 
 func (s *Server) startBuild(id, text string, observer bool) error {
+	if s.Cloud != nil {
+		if s.actionBusy(id) {
+			return errors.New("the factory is still working on the last action for this conversation; build when it has ended")
+		}
+		var prodName, repoSlug string
+		if b, ok := s.cloudBound(id); ok {
+			prodName = b.Product.Name
+			repoSlug = b.GitHub
+		}
+		extra := map[string]string{}
+		if text != "" {
+			extra["answer"] = text
+		}
+		if observer {
+			extra["by"] = "observer"
+		}
+		return s.Cloud.Dispatch(s.Home, runJob(id), id, "run", prodName, repoSlug, "", extra)
+	}
 	args := []string{"run", "--home", s.Home.Dir, "--request", id}
 	if text != "" {
 		args = append(args, "--answer", text)
@@ -52,6 +70,15 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request, v viewer) {
 	}
 	if ok, err := s.bound(a.ID); err != nil || !ok {
 		deny(w, http.StatusConflict, "the conversation has no product yet")
+		return
+	}
+	if s.Cloud != nil {
+		pv := s.cloudPreviewView(a.Product)
+		if pv.URL == "" {
+			done(w, errors.New(pv.Failed))
+			return
+		}
+		okJSON(w, fields{"url": pv.URL})
 		return
 	}
 	if pv := s.jobs.get(previewKey); pv.running {

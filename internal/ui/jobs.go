@@ -252,14 +252,29 @@ func (s *Server) slotBusyLocked(slot jobSlot) bool {
 }
 
 func (s *Server) actionBusy(id string) bool {
+	if s.Cloud != nil {
+		return s.cloudJob(id).running
+	}
 	return s.jobs.get(id).running || s.slotExternallyLocked(actionSlot(id))
 }
 
 func (s *Server) buildBusy(id string) bool {
+	if s.Cloud != nil {
+		return s.cloudJob(runJob(id)).running
+	}
 	return s.jobs.get(runJob(id)).running || s.slotExternallyLocked(buildSlot(id))
 }
 
 func (s *Server) activeActionOf(id string) string {
+	if s.Cloud != nil {
+		if jb := s.cloudJob(id); jb.running && jb.kind != "" {
+			return jb.kind
+		}
+		if jb := s.cloudJob(runJob(id)); jb.running {
+			return "run"
+		}
+		return ""
+	}
 	if jb := s.jobs.get(id); jb.running && jb.kind != "" {
 		return jb.kind
 	}
@@ -314,10 +329,18 @@ func cleanProgressLine(line string) string {
 
 func (s *Server) liveActivityOf(id string) *liveActivity {
 	var jb job
-	if r := s.jobs.get(runJob(id)); r.running {
-		jb = r
-	} else if a := s.jobs.get(id); a.running {
-		jb = a
+	if s.Cloud != nil {
+		if r := s.cloudJob(runJob(id)); r.running {
+			jb = r
+		} else if a := s.cloudJob(id); a.running {
+			jb = a
+		}
+	} else {
+		if r := s.jobs.get(runJob(id)); r.running {
+			jb = r
+		} else if a := s.jobs.get(id); a.running {
+			jb = a
+		}
 	}
 	action := jb.kind
 	if action == "" {

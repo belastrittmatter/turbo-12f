@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"maps"
 	"net/http"
@@ -109,7 +110,7 @@ func (s *Server) releasePage(w http.ResponseWriter, r *http.Request, v viewer) {
 	if !ok {
 		return
 	}
-	jb := s.jobs.get(a.ID)
+	jb := s.cloudJob(a.ID)
 	page := releasePage{pageBase: s.baseOf(a, r), jobView: jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed}, NeedsOK: []rollup.Task{}, Pairs: []Pair{}}
 	if brief, err := rollup.BriefOf(s.Home, a.ID); err == nil {
 		page.Review = &brief
@@ -127,7 +128,7 @@ func (s *Server) releasePage(w http.ResponseWriter, r *http.Request, v viewer) {
 			page.Delivered = fmt.Sprintf("Released by %s on %s (production: %s).", by, at, promo)
 		}
 	}
-	g, carried, b, err := release.GateFor(s.Home, a.ID)
+	g, carried, b, err := s.releaseGateFor(r.Context(), a.ID)
 	if err != nil {
 		page.NotYet = err.Error()
 		writeJSON(w, http.StatusOK, page)
@@ -301,7 +302,7 @@ func (s *Server) inboxFor(st access.State, v viewer, row requestRow, opener stri
 	key := cmp.Or(boundRepo, "req:"+row.ID)
 	ge, ok := gates[key]
 	if !ok {
-		g, carried, _, err := release.GateFor(s.Home, row.ID)
+		g, carried, _, err := s.releaseGateFor(context.Background(), row.ID)
 		ge = gateEntry{gate: g, carried: carried, err: err}
 		gates[key] = ge
 	}

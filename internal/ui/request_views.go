@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -375,7 +376,7 @@ func (s *Server) releaseActionsOf(a reqAccess, v viewer, bound bool, relState st
 	if !bound || !a.Acceptor || relState == "delivered" {
 		return releaseActionsView{}
 	}
-	g, carried, b, err := release.GateFor(s.Home, a.ID)
+	g, carried, b, err := s.releaseGateFor(context.Background(), a.ID)
 	if err != nil {
 		return releaseActionsView{}
 	}
@@ -414,9 +415,15 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 		s.fail(w, err)
 		return
 	}
-	jb := s.jobs.get(a.ID)
-	runJb := s.jobs.get(runJob(a.ID))
+	jb := s.cloudJob(a.ID)
+	runJb := s.cloudJob(runJob(a.ID))
 	rel := s.releaseStateOf(a.ID, events)
+	needsName := c.ProductDir == ""
+	if needsName && s.Cloud != nil && c.Repository != "" {
+		if _, found, _ := s.Home.FindProductByRepo(c.Repository); found {
+			needsName = false
+		}
+	}
 	page := conversationPage{
 		pageBase:       s.baseOf(a, r),
 		jobView:        jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed},
@@ -427,7 +434,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 		CanDecide:      c.CanDecide,
 		HasSuggestions: c.HasSuggestions,
 		Confirmed:      c.Confirmed,
-		NeedsName:      c.ProductDir == "",
+		NeedsName:      needsName,
 		Bound:          bound,
 		Building:       s.buildBusy(a.ID),
 		BuildFailed:    runJb.failed,

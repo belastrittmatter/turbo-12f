@@ -80,13 +80,18 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	if err != nil {
 		rm, set, problem = product.HostRoleModel(), false, err.Error()
 	}
-	availRaw := s.setupManager().HarnessStatus(r.Context())
-	avail := make(map[string]harnessAvailability, len(availRaw))
-	for k, st := range availRaw {
-		avail[k] = harnessAvailability{
-			Connected: st.Connected,
-			Installed: st.Installed,
-			Reason:    st.Reason,
+	var avail map[string]harnessAvailability
+	if s.Cloud != nil {
+		avail = s.Cloud.AgentAvailability()
+	} else {
+		availRaw := s.setupManager().HarnessStatus(r.Context())
+		avail = make(map[string]harnessAvailability, len(availRaw))
+		for k, st := range availRaw {
+			avail[k] = harnessAvailability{
+				Connected: st.Connected,
+				Installed: st.Installed,
+				Reason:    st.Reason,
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, agentPage{
