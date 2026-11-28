@@ -423,6 +423,8 @@ test("renders live step activity lines while setup or devops is running and acti
   await act(async () => {})
 
   expect(await screen.findByText("Setting up project & running checks")).toBeTruthy()
+  expect(screen.queryByText("project-gate: running unit (npm test)...")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Show details" }))
   expect(screen.getByText("project-gate: running unit (npm test)...")).toBeTruthy()
 
   cleanup()
@@ -441,6 +443,25 @@ test("renders live step activity lines while setup or devops is running and acti
     fireEvent.click(screen.getByRole("button", { name: "Retry confirm & setup" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/c/r1/confirm", { autostart: "1" })
+})
+
+test("posts one repository name when the form submits twice before the response", async () => {
+  const response = Promise.withResolvers<{ ok: boolean }>()
+  const post = vi.spyOn(api, "post").mockReturnValueOnce(response.promise)
+  renderConversation({ ...conversation, product: "", suggestedRepoName: "bakery-orders" })
+
+  const button = await screen.findByRole("button", { name: "Confirm repo name" })
+  const form = button.closest("form")
+  if (!form) throw new Error("Missing repository name form")
+  act(() => {
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+  })
+
+  expect(post).toHaveBeenCalledTimes(1)
+  expect(button.hasAttribute("disabled")).toBe(true)
+  expect(button.getAttribute("aria-busy")).toBe("true")
+  await act(async () => response.resolve({ ok: true }))
 })
 
 test("renders local draft repo confirmation, one-by-one interactive question widget, and Mock UI Studio with Advance mode", async () => {

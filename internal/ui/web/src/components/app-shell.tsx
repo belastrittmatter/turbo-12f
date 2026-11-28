@@ -39,7 +39,6 @@ import { ConnectProductDialog } from "@/components/connect-product-dialog"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { Badge } from "@/components/optics/badge"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/optics/breadcrumb"
-import { Button } from "@/components/optics/button"
 import { Input } from "@/components/optics/input"
 import {
   DropdownMenu,
@@ -311,43 +310,42 @@ function AppSidebar({ user }: { user: SignedIn }) {
   const conversationsByProduct = useMemo(() => {
     const map = new Map<string, { id: string; title: string; now: string; updated: number }[]>()
     for (const r of home?.requests ?? []) {
-      if (!r.product) continue
       const head = heads[r.id]
-      const list = map.get(r.product) ?? []
+      const product = head?.product && products.includes(head.product) ? head.product : r.product || ""
+      const list = map.get(product) ?? []
       list.push({
         id: r.id,
         title: head?.title || r.title,
         now: head?.now ?? r.now,
         updated: r.updated,
       })
-      map.set(r.product, list)
+      map.set(product, list)
     }
     for (const list of map.values()) {
       list.sort((a, b) => b.updated - a.updated)
     }
-    if (activeConvId && activeConvProduct) {
-      const list = map.get(activeConvProduct) ?? []
+    if (activeConvId && (activeConvProduct || heads[activeConvId])) {
+      const product = activeConvProduct ?? ""
+      const list = map.get(product) ?? []
       if (!list.some((c) => c.id === activeConvId)) {
         const head = heads[activeConvId]
-        map.set(activeConvProduct, [
+        map.set(product, [
           { id: activeConvId, title: head?.title || activeConvId, now: head?.now || "", updated: Number.MAX_SAFE_INTEGER },
           ...list,
         ])
       }
     }
     return map
-  }, [home?.requests, activeConvId, activeConvProduct, heads])
+  }, [home?.requests, activeConvId, activeConvProduct, heads, products])
 
   const query = sidebarQuery.trim().toLowerCase()
   const teamsList = home?.teams ?? []
-  const currentTeam = useMemo(
-    () => (activeTeam ? teamsList.find((t) => t.slug === activeTeam) ?? null : null),
-    [activeTeam, teamsList],
-  )
+  const currentTeam = activeTeam ? teamsList.find((t) => t.slug === activeTeam) ?? null : null
+  const productTeams = home?.productTeams
   const teamScopedProducts = useMemo(() => {
-    if (!activeTeam || !home?.productTeams) return products
-    return products.filter((p) => home.productTeams?.[p] === activeTeam)
-  }, [activeTeam, home?.productTeams, products])
+    if (!activeTeam || !productTeams) return products
+    return products.filter((p) => productTeams[p] === activeTeam)
+  }, [activeTeam, productTeams, products])
 
   const filteredProducts = useMemo(() => {
     if (!query) {
@@ -398,7 +396,10 @@ function AppSidebar({ user }: { user: SignedIn }) {
   }
 
   const hasOpenProducts = Object.values(openProducts).some(Boolean)
-  const showProducts = products.length > 0 || archivedProducts.length > 0 || user.operator
+  const drafts = activeTeam ? [] : (conversationsByProduct.get("") ?? []).filter(
+    (c) => !query || plainTitle(c.title).toLowerCase().includes(query) || c.id.toLowerCase().includes(query),
+  )
+  const showProducts = products.length > 0 || archivedProducts.length > 0 || drafts.length > 0 || user.operator
   const observerPending = approvals.data?.pending?.length ?? 0
   const observerStatus = observer.data?.status ?? "off"
 
@@ -709,7 +710,7 @@ function AppSidebar({ user }: { user: SignedIn }) {
                           </li>
                         )
                       )
-                    ) : (
+                    ) : user.operator && (
                       <SidebarMenuItem>
                         <SidebarMenuButton
                           tooltip="Connect product"
@@ -723,6 +724,36 @@ function AppSidebar({ user }: { user: SignedIn }) {
                           <FolderPlus className={railIcon} aria-hidden />
                           <span className={railLabel}>Connect product</span>
                         </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    )}
+
+                    {!collapsed && drafts.length > 0 && (
+                      <SidebarMenuItem className="mt-1">
+                        <span className="text-muted-foreground block px-2 py-1 text-xs">Draft conversations</span>
+                        <SidebarMenuSub>
+                          {drafts.map((draft) => {
+                            const active = draft.id === activeConvId
+                            const title = plainTitle(draft.title)
+                            return (
+                              <SidebarMenuSubItem key={draft.id}>
+                                <SidebarMenuSubButton
+                                  isActive={active}
+                                  render={
+                                    <Link
+                                      to={`/c/${encodeURIComponent(draft.id)}`}
+                                      title={title}
+                                      aria-current={active ? "page" : undefined}
+                                      onClick={() => setOpenMobile(false)}
+                                    />
+                                  }
+                                >
+                                  <StatusDot now={draft.now} />
+                                  <span className="truncate">{title}</span>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            )
+                          })}
+                        </SidebarMenuSub>
                       </SidebarMenuItem>
                     )}
 

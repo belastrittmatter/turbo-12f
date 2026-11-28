@@ -1,5 +1,5 @@
 import { ArrowClockwise, Check, FolderPlus, GithubLogo, Lock, MagnifyingGlass, SpinnerGap, WarningCircle } from "@phosphor-icons/react"
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react"
 import { Link } from "react-router"
 
 import { api } from "@/api/client"
@@ -32,12 +32,14 @@ const connectTypeOptions = [
 
 function ConnectProductDialogForm({
   onClose,
+  inFlightRef,
   connectedProducts,
   onCreated,
   initialMode = "github",
   defaultTeam,
 }: {
   onClose: () => void
+  inFlightRef: RefObject<boolean>
   connectedProducts: string[]
   onCreated?: (productName: string) => void
   initialMode?: ConnectMode
@@ -146,7 +148,7 @@ function ConnectProductDialogForm({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (submitting) return
+    if (inFlightRef.current) return
     setSubmitError(null)
 
     const fields: Record<string, string> = {}
@@ -177,6 +179,7 @@ function ConnectProductDialogForm({
       fields.team = selectedTeam.trim()
     }
 
+    inFlightRef.current = true
     setSubmitting(true)
     try {
       const res = await api.post<CreateProductResponse>("/api/products", fields)
@@ -191,6 +194,7 @@ function ConnectProductDialogForm({
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Could not set up the product repository.")
     } finally {
+      inFlightRef.current = false
       setSubmitting(false)
     }
   }
@@ -449,7 +453,7 @@ function ConnectProductDialogForm({
 
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="outline" disabled={submitting} />}>Cancel</DialogClose>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting} aria-busy={submitting}>
           {submitting ? (
             <>
               <SpinnerGap className="size-4 animate-spin" aria-hidden />
@@ -481,12 +485,14 @@ export function ConnectProductDialog({
   initialMode?: ConnectMode
   defaultTeam?: string
 }) {
+  const inFlightRef = useRef(false)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!inFlightRef.current) onOpenChange(next) }}>
       <DialogPopup containerClassName="max-w-xl gap-5 pb-0">
         {open && (
           <ConnectProductDialogForm
             onClose={() => onOpenChange(false)}
+            inFlightRef={inFlightRef}
             connectedProducts={connectedProducts}
             onCreated={onCreated}
             initialMode={initialMode}

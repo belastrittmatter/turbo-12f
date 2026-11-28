@@ -5,7 +5,6 @@ import {
   CaretRight,
   CheckCircle,
   Circle,
-  CircleNotch,
   Eye,
   FlowArrow,
   Hammer,
@@ -16,7 +15,7 @@ import {
   TerminalWindow,
   WarningOctagon,
 } from "@phosphor-icons/react"
-import { useEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 
 import type { ConversationPage, VisualPair } from "@/api/types"
@@ -92,12 +91,12 @@ function journeySteps(d: ConversationPage): JourneyStep[] {
 export function JourneyBar({ d }: { d: ConversationPage }) {
   const steps = journeySteps(d)
   return (
-    <nav aria-label="Conversation journey" className="bg-card mb-4 rounded-xl border px-3 py-2.5 shadow-xs">
+    <nav aria-label="Conversation journey" className="border-b pb-2">
       <ol className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:flex-nowrap sm:justify-between">
         {steps.map((step, i) => (
-          <li key={step.id} className="flex min-w-0 items-center gap-2 sm:flex-1">
+          <li key={step.id} className={cn("flex min-w-0 items-center gap-2 sm:flex-1", step.state !== "active" && step.state !== "error" && !(step.state === "done" && i === steps.length - 1) && "hidden sm:flex")}>
             <div
-              aria-current={step.state === "active" ? "step" : undefined}
+              aria-current={step.state === "active" || step.state === "error" ? "step" : undefined}
               className={cn(
                 "flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors",
                 step.state === "done" && "text-emerald-700 dark:text-emerald-300",
@@ -109,7 +108,7 @@ export function JourneyBar({ d }: { d: ConversationPage }) {
               {step.state === "done" ? (
                 <CheckCircle className="size-4 shrink-0 text-emerald-500" weight="fill" aria-hidden />
               ) : step.state === "active" ? (
-                <CircleNotch className="size-4 shrink-0 animate-spin text-blue-500 motion-reduce:animate-none" weight="bold" aria-hidden />
+                <Circle className="size-4 shrink-0" weight="bold" aria-hidden />
               ) : step.state === "error" ? (
                 <WarningOctagon className="size-4 shrink-0 text-red-500" weight="fill" aria-hidden />
               ) : (
@@ -125,9 +124,9 @@ export function JourneyBar({ d }: { d: ConversationPage }) {
   )
 }
 
-export function LiveActivityCard({ d }: { d: ConversationPage }) {
-  const working = d.busy || d.building || d.working || Boolean(d.activity)
-  const [open, setOpen] = useState(true)
+export function LiveActivityCard({ d, children }: { d: ConversationPage; children?: ReactNode }) {
+  const working = Boolean(d.job) || d.busy || d.building || d.working || Boolean(d.activity)
+  const [open, setOpen] = useState(false)
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
   const logRef = useRef<HTMLDivElement>(null)
 
@@ -149,32 +148,33 @@ export function LiveActivityCard({ d }: { d: ConversationPage }) {
 
   const label =
     d.activity?.label ??
-    (d.building
+    ((d.building || d.job === "run")
       ? "Factory build is running"
       : d.job === "ask"
-        ? "Context creator is working"
+        ? "The factory is drafting a reply"
         : "The factory is working on this")
-  const detail = d.activity?.detail || d.now || "Running step..."
+  const detail = d.activity?.detail
   const elapsed = startedAt > 0 ? Math.max(0, nowSec - startedAt) : 0
   const recentEvents = d.recent.slice(-5)
 
   return (
-    <Card role="status" aria-live="polite" className="border-blue-500/30 bg-blue-500/[0.03] mb-4 gap-3 p-4">
+    <Card className="border-blue-500/30 bg-blue-500/[0.03] gap-2 px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div role="status" className="flex min-w-0 items-center gap-2.5">
           <Spinner size="size-4" className="shrink-0 text-blue-500" aria-hidden />
           <div className="min-w-0">
             <p className="text-sm font-medium">{label}</p>
-            <p className="text-muted-foreground truncate text-xs">{detail}</p>
+            {detail && detail !== label && <p className="text-muted-foreground wrap-anywhere text-xs">{detail}</p>}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {children}
           {elapsed > 0 && (
             <Badge variant="outline" className="font-mono text-xs tabular-nums">
               {formatDuration(elapsed)}
             </Badge>
           )}
-          <Button type="button" variant="ghost" size="xs" onClick={() => setOpen((v) => !v)}>
+          <Button type="button" variant="ghost" size="xs" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             <TerminalWindow className="size-3.5" aria-hidden />
             {open ? "Hide details" : "Show details"}
           </Button>

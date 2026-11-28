@@ -88,6 +88,32 @@ test("renders navigable Products list in sidebar, navigates to /p/:product, and 
   expect(within(nav2).getByRole("link", { name: "shop" }).getAttribute("aria-current")).toBe("page")
 })
 
+test("shows both unbound conversations under Products", () => {
+  mountShell("/", operatorUser, [])
+  const row = {
+    product: "",
+    now: "Discussing",
+    state: "draft",
+    tasksDone: 0,
+    tasksTotal: 0,
+    updated: 1,
+  }
+  act(() => useApp.setState({
+    home: {
+      ...emptyHome,
+      requests: [
+        { ...row, id: "draft-1", title: "Countdown", fullTitle: "Countdown" },
+        { ...row, id: "draft-2", title: "Bakery site", fullTitle: "Bakery site" },
+      ],
+    },
+  }))
+
+  const drafts = screen.getByText("Draft conversations").parentElement
+  if (!drafts) throw new Error("Missing draft conversations group")
+  expect(within(drafts).getByRole("link", { name: "Countdown" }).getAttribute("href")).toBe("/c/draft-1")
+  expect(within(drafts).getByRole("link", { name: "Bakery site" }).getAttribute("href")).toBe("/c/draft-2")
+})
+
 test("truncates long product names, exposes title and collapsed aria-label", async () => {
   const longName = "very-long-enterprise-commerce-product-name"
   const view = mountShell("/", operatorUser, [longName])

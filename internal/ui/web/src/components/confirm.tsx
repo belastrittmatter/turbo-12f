@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactElement } from "react"
+import { useId, useRef, useState, type FormEvent, type ReactElement } from "react"
 
 import {
   AlertDialog,
@@ -12,6 +12,7 @@ import {
 } from "@/components/optics/alert-dialog"
 import { Button } from "@/components/optics/button"
 import { Input } from "@/components/optics/input"
+import { Spinner } from "@/components/optics/spinner"
 import { Label } from "@/components/optics/label"
 
 type Field = { label: string; placeholder?: string; pattern?: string; hint?: string }
@@ -38,21 +39,27 @@ export function Confirm({
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState("")
   const [working, setWorking] = useState(false)
+  const inFlight = useRef(false)
   const inputId = useId()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (disabled || inFlight.current) return
+    inFlight.current = true
     setWorking(true)
-    const ok = await onConfirm(value.trim())
-    setWorking(false)
-    if (ok) {
-      setOpen(false)
-      setValue("")
+    try {
+      if (await onConfirm(value.trim())) {
+        setOpen(false)
+        setValue("")
+      }
+    } finally {
+      inFlight.current = false
+      setWorking(false)
     }
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
+    <AlertDialog open={open} onOpenChange={(next) => { if (!inFlight.current) setOpen(next) }}>
       <AlertDialogTrigger render={trigger} disabled={disabled} />
       <AlertDialogContent role="alertdialog">
         <form onSubmit={(e) => void submit(e)} className="grid gap-6">
@@ -76,8 +83,9 @@ export function Confirm({
             </div>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={working}>
+            <AlertDialogCancel disabled={working}>Cancel</AlertDialogCancel>
+            <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={disabled || working} aria-busy={working}>
+              {working && <Spinner size="size-4" aria-hidden />}
               {confirmLabel}
             </Button>
           </AlertDialogFooter>

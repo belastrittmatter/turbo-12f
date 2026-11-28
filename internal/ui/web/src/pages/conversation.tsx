@@ -27,7 +27,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/too
 import { InfoTip } from "@/components/ui-kit"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
-import { ChainOfThought, ChainOfThoughtContent, ChainOfThoughtHeader, ChainOfThoughtStep } from "@/components/optics/ai-elements/chain-of-thought"
 import { Chat, ChatContent, ChatFooter, ChatScrollButton, ChatTurn, ChatViewport } from "@/components/optics/ai-elements/chat"
 import { AIMessage, AIMessageContent } from "@/components/optics/ai-elements/message"
 import { useMessageScroller, useMessageScrollerVisibility } from "@/components/optics/message-scroller"
@@ -143,51 +142,15 @@ function Turn({ m, hasInlinePlan, stripQuestions = false, onPreview }: { m: Mess
   )
 }
 
-function Working({ d }: { d: ConversationPage }) {
-  const answering = d.job === "ask" || !d.busy
-  return (
-    <AIMessage from="assistant">
-      <FactoryAvatar />
-      <AIMessageContent header="The factory">
-        <ChainOfThought defaultOpen role="status">
-          <ChainOfThoughtHeader status="active">{answering ? "Working on your answer" : "Working on this"}</ChainOfThoughtHeader>
-          {answering && (
-            <ChainOfThoughtContent>
-              <ChainOfThoughtStep label="Read your message" status="complete" />
-              <ChainOfThoughtStep label="Write the reply" status={d.pending ? "active" : "complete"} />
-              <ChainOfThoughtStep label="Check the plan" status={d.pending ? "pending" : "active"} />
-            </ChainOfThoughtContent>
-          )}
-        </ChainOfThought>
-      </AIMessageContent>
-    </AIMessage>
-  )
-}
-
 function NotReady({ reason }: { reason: string }) {
-  return (
-    <AIMessage from="assistant">
-      <FactoryAvatar />
-      <AIMessageContent header="The factory">
-        <ChainOfThought defaultOpen>
-          <ChainOfThoughtHeader status="pending">Almost ready — a few details left</ChainOfThoughtHeader>
-          <ChainOfThoughtContent>
-            <ChainOfThoughtStep label="Check the plan" status="pending" />
-            <p className="text-muted-foreground pl-7 text-sm text-pretty first-letter:uppercase">{reason}.</p>
-            <p className="text-muted-foreground pl-7 text-xs text-pretty">
-              Reply in the box below (or use Decide for me / Accept suggestions if shown) to finish the plan.
-            </p>
-          </ChainOfThoughtContent>
-        </ChainOfThought>
-      </AIMessageContent>
-    </AIMessage>
-  )
+  return <p className="text-muted-foreground text-sm text-pretty first-letter:uppercase">{reason}</p>
 }
 
 function Plan({
   d,
   id,
   pending,
+  confirming,
   run,
   name,
   onNameChange,
@@ -195,6 +158,7 @@ function Plan({
   d: ConversationPage
   id: string
   pending: boolean
+  confirming: boolean
   run: RunAction
   name: string
   onNameChange: (v: string) => void
@@ -236,8 +200,8 @@ function Plan({
                 />
               </div>
             )}
-            <Button type="submit" size="lg" className="h-10 px-5 text-sm" disabled={pending}>
-              <CheckCircle aria-hidden /> {d.access.run ? "Confirm & start build" : "This is right: start"}
+            <Button type="submit" size="lg" className="h-10 px-5 text-sm" disabled={pending} aria-busy={confirming}>
+              {confirming ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />} {d.access.run ? "Confirm & start build" : "This is right: start"}
             </Button>
           </form>
           <p className="text-muted-foreground text-xs">Need changes? Reply in the chat box below before confirming.</p>
@@ -304,40 +268,37 @@ function MessageNav({ messages }: { messages: Message[] }) {
   )
 }
 
-function WorkControls({ d, id, interrupted, pending, run }: { d: ConversationPage; id: string; interrupted: boolean; pending: boolean; run: RunAction }) {
+function WorkControls({ d, id, interrupted, pendingPath, run }: { d: ConversationPage; id: string; interrupted: boolean; pendingPath: string | null; run: RunAction }) {
+  const pending = pendingPath !== null
+  const pausing = pendingPath === `/api/c/${id}/pause`
+  const resuming = pendingPath === `/api/c/${id}/resume`
   const me = useApp((s) => (s.session?.signedIn ? s.session.email : ""))
   const who = (by: string) => (by === me ? "you" : by)
   if (d.job) {
     const allowed = d.job === "run" ? d.access.run : d.access.editor
-    const what = d.job === "run" ? "The build is running." : "The factory is working on your answer."
+    if (!allowed) return null
     return (
-      <div role="status" className="bg-card mb-2 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm">
-        <Spinner size="size-4" className="shrink-0" aria-hidden />
-        <span className="flex-1 text-pretty">{what}</span>
-        {allowed && (
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => void run(`/api/c/${id}/pause`, {}, "Paused. Resume goes on from here.")}>
-              <Pause aria-hidden /> Pause
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={pending} aria-busy={pausing} onClick={() => void run(`/api/c/${id}/pause`, {}, "Paused. Resume goes on from here.")}>
+          {pausing ? <Spinner size="size-4" aria-hidden /> : <Pause aria-hidden />} Pause
+        </Button>
+        <Confirm
+          trigger={
+            <Button type="button" variant="outline" size="sm" disabled={pending}>
+              <Stop aria-hidden /> Stop
             </Button>
-            <Confirm
-              trigger={
-                <Button type="button" variant="outline" size="sm" disabled={pending}>
-                  <Stop aria-hidden /> Stop
-                </Button>
-              }
-              title={d.job === "run" ? "Stop the build?" : "Stop this answer?"}
-              description={
-                d.job === "run"
-                  ? "The build ends now and cannot be resumed. Press Build it again later to start it from where the lanes stand."
-                  : "The factory stops writing this reply. You can send a new message afterwards."
-              }
-              confirmLabel="Stop"
-              destructive
-              disabled={pending}
-              onConfirm={() => run(`/api/c/${id}/stop`, {}, "Stopped.")}
-            />
-          </div>
-        )}
+          }
+          title={d.job === "run" ? "Stop the build?" : "Stop this answer?"}
+          description={
+            d.job === "run"
+              ? "The build ends now and cannot be resumed. Press Build it again later to start it from where the lanes stand."
+              : "The factory stops writing this reply. You can send a new message afterwards."
+          }
+          confirmLabel="Stop"
+          destructive
+          disabled={pending}
+          onConfirm={() => run(`/api/c/${id}/stop`, {}, "Stopped.")}
+        />
       </div>
     )
   }
@@ -351,8 +312,8 @@ function WorkControls({ d, id, interrupted, pending, run }: { d: ConversationPag
           {d.paused.job === "run" ? "The build" : "The answer"} was paused by {who(d.paused.by)} at {formatTime(d.paused.at)}.
         </span>
         {allowed && (
-          <Button type="button" size="sm" disabled={pending || ending} onClick={() => void run(`/api/c/${id}/resume`, {}, "Resumed.")}>
-            <Play aria-hidden /> {ending ? "Pausing…" : "Resume"}
+          <Button type="button" size="sm" disabled={pending || ending} aria-busy={resuming} onClick={() => void run(`/api/c/${id}/resume`, {}, "Resumed.")}>
+            {resuming ? <Spinner size="size-4" aria-hidden /> : <Play aria-hidden />} {ending ? "Pausing…" : "Resume"}
           </Button>
         )}
       </div>
@@ -375,8 +336,8 @@ function WorkControls({ d, id, interrupted, pending, run }: { d: ConversationPag
         <Stop className="size-4 shrink-0" aria-hidden />
         <span className="flex-1 text-pretty">The factory stopped before it answered.</span>
         {d.access.editor && (
-          <Button type="button" size="sm" disabled={pending} onClick={() => void run(`/api/c/${id}/resume`, {}, "Resumed.")}>
-            <Play aria-hidden /> Resume
+          <Button type="button" size="sm" disabled={pending} aria-busy={resuming} onClick={() => void run(`/api/c/${id}/resume`, {}, "Resumed.")}>
+            {resuming ? <Spinner size="size-4" aria-hidden /> : <Play aria-hidden />} Resume
           </Button>
         )}
       </div>
@@ -512,14 +473,14 @@ function Conversation({
   d,
   id,
   detailed,
-  pending,
+  pendingPath,
   run,
   onRefetch,
 }: {
   d: ConversationPage
   id: string
   detailed: boolean
-  pending: boolean
+  pendingPath: string | null
   run: RunAction
   onRefetch: () => void
 }) {
@@ -537,6 +498,9 @@ function Conversation({
   const interrupted = d.pending && !d.busy && d.job === "" && !d.paused && !d.stopped
   const navShown = d.messages.filter((m) => m.from === "person").length >= 2
   const composer = !d.confirmed && d.access.editor
+  const pending = pendingPath !== null
+  const confirming = pendingPath === `/api/c/${id}/confirm`
+  const answering = pendingPath === `/api/c/${id}/answer`
   const blocked = pending || d.busy
   const action = composerAction(d)
   const attachedIssues = resolveSources(d.sources, d.source)
@@ -550,6 +514,7 @@ function Conversation({
   const lastFactoryIdx = d.messages.reduce((acc, m, i) => (m.from !== "person" ? i : acc), -1)
 
   const sendQuick = (form: { text: string; decide?: string }, notice: string) => {
+    if (blocked) return
     void run(`/api/c/${id}/answer`, buildTurnFormData(form, []), notice)
   }
 
@@ -573,11 +538,13 @@ function Conversation({
         }
       : undefined
 
+  const workControls = <WorkControls d={d} id={id} interrupted={interrupted} pendingPath={pendingPath} run={run} />
+
   if (!composer) {
     return (
-      <div className="mx-auto w-full max-w-4xl space-y-4 pb-18">
+      <div className="w-full min-w-0 space-y-4 pb-18">
         <JourneyBar d={d} />
-        <WorkControls d={d} id={id} interrupted={interrupted} pending={pending} run={run} />
+        {!d.job && workControls}
         <FailedBanner
           failed={d.failed}
           phase={d.confirmed ? "confirm" : d.plain ? "confirm" : "ask"}
@@ -595,7 +562,7 @@ function Conversation({
           retryLabel="Retry build"
           retryDisabled={pending}
         />
-        <LiveActivityCard d={d} />
+        <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
         <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
         <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
         {(Boolean(d.confirmed) || Boolean(d.githubProject)) && (
@@ -621,9 +588,9 @@ function Conversation({
           />
         )}
         {!d.confirmed && !d.busy && (showPlanCard ? (
-          <Plan d={d} id={id} pending={pending} run={run} name={productName} onNameChange={setProductName} />
+          <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={productName} onNameChange={setProductName} />
         ) : (
-          !d.plain && !working && !interrupted && d.gate.reason && <NotReady reason={d.gate.reason} />
+          !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
         ))}
         {d.messages.length > 0 && (
           <Card className="gap-4 p-4 sm:p-5">
@@ -647,10 +614,10 @@ function Conversation({
 
   return (
     <div className="@container flex min-h-0 w-full flex-1 flex-col">
-      <div className="mx-auto w-full max-w-3xl shrink-0">
+      <div className="w-full shrink-0">
         <JourneyBar d={d} />
       </div>
-      <Chat className="mx-auto max-w-3xl flex-1">
+      <Chat className="min-w-0 flex-1">
         <div className="relative flex min-h-0 flex-1 flex-col">
           <MessageNav messages={d.messages} />
           <ChatViewport aria-label="Conversation">
@@ -665,11 +632,6 @@ function Conversation({
                   />
                 </ChatTurn>
               ))}
-              {working && d.activity?.action !== "confirm" && (
-                <ChatTurn messageId="working">
-                  <Working d={d} />
-                </ChatTurn>
-              )}
               <ChatTurn messageId="last" className="space-y-4 empty:hidden">
                 {showDraftRepoCard && (
                   <RepoNameCard
@@ -680,10 +642,11 @@ function Conversation({
                     value={productName}
                     onValueChange={setProductName}
                     disabled={blocked}
+                    saving={pendingPath === `/api/c/${id}/repo-name`}
                     run={run}
                   />
                 )}
-                <LiveActivityCard d={d} />
+                <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
                 <FailedBanner
                   failed={d.failed}
                   phase={d.plain ? "confirm" : "ask"}
@@ -719,9 +682,9 @@ function Conversation({
                 )}
                 {!d.busy &&
                   (showPlanCard ? (
-                    <Plan d={d} id={id} pending={pending} run={run} name={productName} onNameChange={setProductName} />
+                    <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={productName} onNameChange={setProductName} />
                   ) : (
-                    !d.plain && !working && !interrupted && d.gate.reason && <NotReady reason={d.gate.reason} />
+                    !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
                   ))}
                 {!d.busy && !working && !d.plain && activeQuestions.length > 0 && (
                   <InteractiveQuestionCard
@@ -731,6 +694,7 @@ function Conversation({
                     canDecide={d.canDecide}
                     hasSuggestions={d.hasSuggestions}
                     disabled={blocked}
+                    sending={answering}
                     onSubmitAnswer={(txt) => sendQuick({ text: txt }, "Answer sent.")}
                     onDecideForMe={() => sendQuick({ text: "", decide: "1" }, "The factory will decide.")}
                     onAcceptAll={() => sendQuick({ text: "yes" }, "Sent.")}
@@ -748,8 +712,8 @@ function Conversation({
           </ChatViewport>
         </div>
         <ChatScrollButton />
-        <ChatFooter className="px-0 pb-18 @min-[53rem]:pb-3">
-          <WorkControls d={d} id={id} interrupted={interrupted} pending={pending} run={run} />
+        <ChatFooter className="px-0 pb-18 @min-[53rem]:pb-3 @min-[53rem]:pr-44">
+          {!d.job && workControls}
           <>
             {editingIssues && (
               <IssueEditor
@@ -781,9 +745,10 @@ function Conversation({
                       variant="secondary"
                       size="sm"
                       disabled={blocked}
+                      aria-busy={answering}
                       onClick={() => sendQuick({ text: "", decide: "1" }, "The factory will decide.")}
                     >
-                      <MagicWand aria-hidden /> Decide for me
+                      {answering ? <Spinner size="size-4" aria-hidden /> : <MagicWand aria-hidden />} Decide for me
                     </Button>
                   )}
                   {action.kind === "accept" && (
@@ -792,9 +757,10 @@ function Conversation({
                       variant="secondary"
                       size="sm"
                       disabled={blocked}
+                      aria-busy={answering}
                       onClick={() => sendQuick({ text: "yes" }, "Sent.")}
                     >
-                      <CheckCircle aria-hidden /> Accept suggestions
+                      {answering ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />} Accept suggestions
                     </Button>
                   )}
                 </>
@@ -811,13 +777,13 @@ function Conversation({
 
 export function ConversationTab() {
   const { id, detailed, page } = useRequestPage<ConversationPage>("")
-  const { pending, run } = useActions(page.refetch)
+  const { pendingPath, run } = useActions(page.refetch)
   const fill = Boolean(page.data && !page.data.confirmed && page.data.access.editor)
 
   return (
     <RequestFrame id={id} tab="" page={page} fill={fill}>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
-        {(d) => <Conversation d={d} id={id} detailed={detailed} pending={pending} run={run} onRefetch={page.refetch} />}
+        {(d) => <Conversation key={id} d={d} id={id} detailed={detailed} pendingPath={pendingPath} run={run} onRefetch={page.refetch} />}
       </Loaded>
     </RequestFrame>
   )

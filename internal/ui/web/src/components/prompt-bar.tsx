@@ -599,6 +599,7 @@ export function PromptBar(props: PromptBarProps) {
                 type="submit"
                 size="icon"
                 disabled={blocked || !canSubmit}
+                aria-busy={sending}
                 aria-label={submitLabel}
                 title={`${submitLabel} (Ctrl+Enter)`}
                 className="size-9 rounded-full"

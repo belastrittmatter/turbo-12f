@@ -5,6 +5,7 @@ import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
 import { Input } from "@/components/optics/input"
+import { Spinner } from "@/components/optics/spinner"
 import { Label } from "@/components/optics/label"
 import type { Form } from "@/api/client"
 
@@ -16,6 +17,7 @@ export function RepoNameCard({
   value,
   onValueChange,
   disabled,
+  saving,
   run,
 }: {
   id: string
@@ -25,6 +27,7 @@ export function RepoNameCard({
   value: string
   onValueChange: (next: string) => void
   disabled: boolean
+  saving: boolean
   run: (path: string, form?: Form, notice?: string) => Promise<boolean>
 }) {
   const [editing, setEditing] = useState(!confirmed)
@@ -34,7 +37,7 @@ export function RepoNameCard({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const clean = slug.trim()
-    if (!clean) return
+    if (disabled || !clean) return
     const ok = await run(`/api/c/${id}/repo-name`, { name: clean }, `Repository name "${clean}" confirmed for GitHub.`)
     if (ok) {
       onValueChange(clean)
@@ -44,16 +47,16 @@ export function RepoNameCard({
 
   if (confirmed && !editing) {
     return (
-      <Card className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <Card className="bg-muted/30 items-start gap-2 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-2.5 text-sm">
           <CheckCircle className="text-success size-4 shrink-0" weight="fill" aria-hidden />
           <div className="min-w-0">
-            <p className="font-medium">
-              GitHub repository name confirmed:{" "}
+            <p className="font-medium wrap-anywhere">
+              Draft repository:{" "}
               <span className="font-mono text-xs">{fullSlug}</span>
             </p>
             <p className="text-muted-foreground text-xs">
-              Working as a local draft project now; this exact repository will be created on GitHub when you confirm and build.
+              Setup creates the GitHub repository after you confirm the plan.
             </p>
           </div>
         </div>
@@ -100,8 +103,8 @@ export function RepoNameCard({
               Cancel
             </Button>
           )}
-          <Button type="submit" size="sm" disabled={disabled}>
-            <CheckCircle aria-hidden /> Confirm repo name
+          <Button type="submit" size="sm" disabled={disabled} aria-busy={saving}>
+            {saving ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />} Confirm repo name
           </Button>
         </div>
       </form>

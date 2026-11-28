@@ -5,6 +5,7 @@ import type { ContextQuestion, MustHaveStatus, QuestionOption } from "@/api/type
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
+import { Spinner } from "@/components/optics/spinner"
 import { Input } from "@/components/optics/input"
 import { Textarea } from "@/components/optics/textarea"
 import { cn } from "@/lib/utils"
@@ -87,6 +88,7 @@ export function InteractiveQuestionCard({
   canDecide,
   hasSuggestions,
   disabled,
+  sending,
   onSubmitAnswer,
   onDecideForMe,
   onAcceptAll,
@@ -96,6 +98,7 @@ export function InteractiveQuestionCard({
   canDecide: boolean
   hasSuggestions: boolean
   disabled: boolean
+  sending: boolean
   onSubmitAnswer: (text: string) => void
   onDecideForMe: () => void
   onAcceptAll: () => void
@@ -182,9 +185,13 @@ export function InteractiveQuestionCard({
                 ? `Step ${Math.min(givenCount + 1, totalCount)} of ${totalCount}`
                 : "Quick question"}
           </span>
-          <Badge variant="outline" className="text-[0.6875rem]">
-            {categoryLabel}
-          </Badge>
+          {sending ? (
+            <span role="status" className="text-muted-foreground flex items-center gap-1.5 text-xs">
+              <Spinner size="size-4" aria-hidden /> Sending answer…
+            </span>
+          ) : (
+            <Badge variant="outline" className="text-[0.6875rem]">{categoryLabel}</Badge>
+          )}
         </div>
         <h3 className="text-base font-semibold leading-snug">{q.text}</h3>
         {q.why && <p className="text-muted-foreground text-xs">{q.why}</p>}

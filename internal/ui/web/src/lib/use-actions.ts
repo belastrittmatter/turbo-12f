@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 
 import { api, ApiError, type Form } from "@/api/client"
 import { toast } from "@/components/optics/sonner"
@@ -8,12 +8,15 @@ import { useApp } from "@/lib/store"
 
 export type RunAction = (path: string, form?: Form | FormData, success?: string) => Promise<boolean>
 
-export function useActions(refetch: () => void): { pending: boolean; run: RunAction } {
-  const [pending, setPending] = useState(false)
+export function useActions(refetch: () => void): { pending: boolean; pendingPath: string | null; run: RunAction } {
+  const inFlight = useRef(false)
+  const [pendingPath, setPendingPath] = useState<string | null>(null)
 
   const run = useCallback<RunAction>(
     async (path, form = {}, success) => {
-      setPending(true)
+      if (inFlight.current) return false
+      inFlight.current = true
+      setPendingPath(path)
       try {
         const res = await api.post<{ notice?: string }>(path, form)
         invalidateCache()
@@ -37,11 +40,12 @@ export function useActions(refetch: () => void): { pending: boolean; run: RunAct
         if (status === 409) refetch()
         return false
       } finally {
-        setPending(false)
+        inFlight.current = false
+        setPendingPath(null)
       }
     },
     [refetch],
   )
 
-  return { pending, run }
+  return { pending: pendingPath !== null, pendingPath, run }
 }
