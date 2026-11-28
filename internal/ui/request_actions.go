@@ -184,6 +184,14 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 				repoSlug = cp.Repository
 			}
 		}
+		syncCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		syncedRepo, _, syncErr := s.Cloud.SyncProjectPlan(syncCtx, s.Home, a.ID, productName, repoSlug, v.User.Email)
+		cancel()
+		if syncErr != nil {
+			fmt.Fprintf(s.Log, "t12 ui: sync plan to GitHub for %s: %v\n", a.ID, syncErr)
+		} else if syncedRepo != "" {
+			repoSlug = syncedRepo
+		}
 		autostartFlag := ""
 		if autostart && a.Run {
 			autostartFlag = "1"
@@ -296,6 +304,104 @@ func (s *Server) approveMockUI(w http.ResponseWriter, r *http.Request, v viewer)
 
 func (s *Server) confirm(w http.ResponseWriter, r *http.Request, v viewer) {
 	s.writeActionResult(w, s.confirmRequest(v, r.PathValue("id"), r.PostFormValue("name"), r.PostFormValue("autostart") == "1"))
+}
+
+func (s *Server) resolveRequestGitHubTarget(a reqAccess) (productName, repoSlug string) {
+	productName = a.Product
+	if c, err := rolecontext.View(s.Home, a.ID); err == nil {
+		if productName == "" {
+			productName = c.Product
+		}
+		repoSlug = c.Repository
+	}
+	if productName == "" {
+		productName, _ = s.resolvedDraftRepoName(a.ID)
+	}
+	if repoSlug == "" {
+		if events, err := s.Home.Events(a.ID); err == nil {
+			for _, ev := range events {
+				switch ev.Type {
+				case "github-repo-linked":
+					if slug, _ := ev.Detail["repo"].(string); strings.TrimSpace(slug) != "" {
+						repoSlug = strings.TrimSpace(slug)
+					}
+				case record.EvProductBound:
+					if gh, _ := ev.Detail["github"].(string); strings.TrimSpace(gh) != "" {
+						repoSlug = strings.TrimSpace(gh)
+					}
+				}
+			}
+		}
+	}
+	if repoSlug == "" && productName != "" {
+		if cp, ok, _ := s.Home.FindProductByName(productName); ok {
+			repoSlug = cp.Repository
+		}
+	}
+	return productName, repoSlug
+}
+
+func (s *Server) syncGitHubProject(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	if !a.Editor && !a.Acceptor {
+		deny(w, http.StatusForbidden, "only an Editor or Acceptor syncs this project to GitHub")
+		return
+	}
+	if s.Cloud == nil {
+		deny(w, http.StatusBadRequest, "GitHub project sync requires cloud mode with GITHUB_TOKEN configured")
+		return
+	}
+	productName, repoSlug := s.resolveRequestGitHubTarget(a)
+	if productName == "" && repoSlug == "" {
+		deny(w, http.StatusConflict, "confirm or set a repository name before syncing to GitHub")
+		return
+	}
+	repo, issues, err := s.Cloud.SyncProjectPlan(r.Context(), s.Home, a.ID, productName, repoSlug, v.User.Email)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, fields{
+		"ok":     true,
+		"repo":   repo,
+		"url":    "https://github.com/" + repo,
+		"issues": issues,
+	})
+}
+
+func (s *Server) createGitHubProjectIssue(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	if !a.Editor && !a.Acceptor {
+		deny(w, http.StatusForbidden, "only an Editor or Acceptor creates project issues")
+		return
+	}
+	if s.Cloud == nil {
+		deny(w, http.StatusBadRequest, "creating GitHub issues requires cloud mode with GITHUB_TOKEN configured")
+		return
+	}
+	title := strings.TrimSpace(r.PostFormValue("title"))
+	body := strings.TrimSpace(r.PostFormValue("body"))
+	if title == "" {
+		deny(w, http.StatusBadRequest, "enter an issue title")
+		return
+	}
+	_, repoSlug := s.resolveRequestGitHubTarget(a)
+	if repoSlug == "" {
+		deny(w, http.StatusConflict, "link or sync a GitHub repository first")
+		return
+	}
+	issue, err := s.Cloud.CreateProjectIssue(r.Context(), s.Home, a.ID, repoSlug, title, body, v.User.Email)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, fields{"ok": true, "issue": issue})
 }
 
 func (s *Server) changeRequest(v viewer, id, decision, to string) error {

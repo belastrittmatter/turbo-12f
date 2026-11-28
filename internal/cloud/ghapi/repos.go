@@ -1,6 +1,7 @@
 package ghapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -230,6 +231,51 @@ func (c *Client) ListIssues(ctx context.Context, repoSlug, state, query string, 
 		}
 	}
 	return out, nil
+}
+
+func (c *Client) CreateIssue(ctx context.Context, repoSlug, title, body string, labels []string) (ghissue.IssueSummary, error) {
+	parsed, err := ghrepo.ParseRepoRef(repoSlug)
+	if err != nil {
+		return ghissue.IssueSummary{}, err
+	}
+	path := fmt.Sprintf("/repos/%s/%s/issues", url.PathEscape(parsed.Owner), url.PathEscape(parsed.Name))
+	payload := map[string]any{
+		"title": strings.TrimSpace(title),
+		"body":  body,
+	}
+	if len(labels) > 0 {
+		payload["labels"] = labels
+	}
+	var it apiIssue
+	if err := c.do(ctx, http.MethodPost, path, payload, &it); err != nil {
+		var gerr *ghcli.Error
+		if len(labels) > 0 && errors.As(err, &gerr) && gerr.Kind == ghcli.KindInvalid {
+			delete(payload, "labels")
+			if rerr := c.do(ctx, http.MethodPost, path, payload, &it); rerr != nil {
+				return ghissue.IssueSummary{}, rerr
+			}
+		} else {
+			return ghissue.IssueSummary{}, err
+		}
+	}
+	outLabels := make([]string, 0, len(it.Labels))
+	for _, lb := range it.Labels {
+		if lb.Name != "" {
+			outLabels = append(outLabels, lb.Name)
+		}
+	}
+	return ghissue.IssueSummary{
+		Ref:       fmt.Sprintf("%s/%s#%d", parsed.Owner, parsed.Name, it.Number),
+		Owner:     parsed.Owner,
+		Repo:      parsed.Name,
+		Number:    it.Number,
+		Title:     it.Title,
+		State:     cmp.Or(it.State, "open"),
+		URL:       it.HTMLURL,
+		Author:    it.User.Login,
+		Labels:    outLabels,
+		UpdatedAt: it.UpdatedAt,
+	}, nil
 }
 
 func (c *Client) ReadIssue(ctx context.Context, ref string) (ghissue.Issue, error) {

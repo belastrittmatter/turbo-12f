@@ -1,5 +1,6 @@
 import {
   Archive,
+  ArrowClockwise,
   ArrowRight,
   ArrowSquareOut,
   Bell,
@@ -10,7 +11,9 @@ import {
   GearSix,
   GitBranch,
   GithubLogo,
+  GitPullRequest,
   Hammer,
+  ListChecks,
   Plus,
   Rocket,
   SealCheck,
@@ -19,11 +22,11 @@ import {
   UsersThree,
   WarningCircle,
 } from "@phosphor-icons/react"
-import { useMemo, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 
 import { api } from "@/api/client"
-import type { ProductPage } from "@/api/types"
+import type { GitHubIssueSummary, GitHubIssuesResponse, ProductPage } from "@/api/types"
 import { formatModelName, harnessLabel } from "@/components/agent-tile"
 import { AttachMarkdown } from "@/components/attach-markdown"
 import { BarList, Gauge } from "@/components/charts"
@@ -48,6 +51,7 @@ import { safeGitHubRepoURL } from "@/lib/github-repo"
 import { plainTitle } from "@/lib/text"
 import { buildTurnFormData } from "@/lib/image-attach"
 import { formatReasoning } from "@/lib/reasoning"
+import { readCache, writeCache } from "@/lib/cache"
 import { refreshProducts } from "@/lib/products"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
@@ -58,6 +62,7 @@ const tips = {
   spend: "Model spend and token share across all conversations on this product.",
   requests: "Every conversation on this product that you can see, newest first, with progress and spend.",
   models: "Detailed breakdown of each harness, model, and reasoning effort used across conversations.",
+  github: "Repository links and live open GitHub issues. Pick an issue to launch a new conversation for it.",
   inbox: "Items on this product waiting for your decision.",
   approvals: "Commands paused in Request Review mode on this product.",
 }
@@ -65,15 +70,17 @@ const tips = {
 function ProductComposer({
   product,
   repoSlug,
+  initialIssues,
   onCancel,
 }: {
   product: string
   repoSlug?: string
+  initialIssues?: SelectedIssue[]
   onCancel: () => void
 }) {
   const navigate = useNavigate()
   const [text, setText] = useState("")
-  const [issues, setIssues] = useState<SelectedIssue[]>([])
+  const [issues, setIssues] = useState<SelectedIssue[]>(initialIssues ?? [])
   const [issueDraft, setIssueDraft] = useState("")
   const [repoCap, setRepoCap] = useState<number>(DEFAULT_MAX_ISSUES)
   const [issueError, setIssueError] = useState<string | null>(null)
@@ -338,12 +345,118 @@ function StatusRibbon({ d }: { d: ProductPage }) {
   )
 }
 
+function GitHubIssuesTile({
+  repoSlug,
+  repoUrl,
+  canStart,
+  onWorkOnIssue,
+}: {
+  repoSlug: string
+  repoUrl?: string
+  canStart: boolean
+  onWorkOnIssue: (issue: GitHubIssueSummary) => void
+}) {
+  const cacheKey = `/api/github/issues?${new URLSearchParams({ repo: repoSlug, state: "open" }).toString()}`
+  const [cached, setCached] = useState<GitHubIssuesResponse | null>(() => readCache<GitHubIssuesResponse>(cacheKey))
+  const [loading, setLoading] = useState(false)
+
+  const refreshIssues = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await api.get<GitHubIssuesResponse>(cacheKey)
+      if (res && typeof res.authenticated === "boolean") {
+        writeCache(cacheKey, res)
+        setCached(res)
+      }
+    } catch {
+      return
+    } finally {
+      setLoading(false)
+    }
+  }, [cacheKey])
+
+  useEffect(() => {
+    const ctl = new AbortController()
+    api
+      .get<GitHubIssuesResponse>(cacheKey, ctl.signal)
+      .then((res) => {
+        if (ctl.signal.aborted) return
+        if (res && typeof res.authenticated === "boolean") {
+          writeCache(cacheKey, res)
+          setCached(res)
+        }
+      })
+      .catch(() => undefined)
+    return () => ctl.abort()
+  }, [cacheKey])
+
+  const openIssues = cached?.authenticated ? (cached.issues ?? []) : []
+
+  return (
+    <Tile
+      id="github-issues"
+      info={tips.github}
+      title="GitHub repository & issues"
+      icon={<GithubLogo aria-hidden />}
+      action={
+        <div className="flex flex-wrap items-center gap-2">
+          {repoUrl && (
+            <>
+              <Button render={<a href={`${repoUrl}/issues`} target="_blank" rel="noopener noreferrer" />} nativeButton={false} variant="outline" size="xs">
+                <ListChecks aria-hidden /> Issues
+              </Button>
+              <Button render={<a href={`${repoUrl}/pulls`} target="_blank" rel="noopener noreferrer" />} nativeButton={false} variant="outline" size="xs">
+                <GitPullRequest aria-hidden /> PRs
+              </Button>
+            </>
+          )}
+          <Button type="button" variant="outline" size="xs" disabled={loading} onClick={() => void refreshIssues()}>
+            <ArrowClockwise className={cn(loading && "animate-spin")} aria-hidden /> Refresh
+          </Button>
+        </div>
+      }
+    >
+      {openIssues.length === 0 ? (
+        <p className="text-muted-foreground text-xs">
+          {cached && !cached.authenticated
+            ? cached.error || "Sign in to GitHub in Connections to browse live open issues."
+            : "No open GitHub issues cached yet. Use Issues on GitHub or click Refresh."}
+        </p>
+      ) : (
+        <ul className="divide-y rounded-lg border">
+          {openIssues.slice(0, 8).map((iss) => (
+            <li key={iss.ref} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="text-muted-foreground shrink-0 font-mono">#{iss.number}</span>
+                <a href={iss.url} target="_blank" rel="noopener noreferrer" className="truncate font-medium hover:underline">
+                  {iss.title}
+                </a>
+                {iss.labels?.slice(0, 2).map((lb) => (
+                  <Badge key={lb} variant="outline" className="text-[0.625rem]">
+                    {lb}
+                  </Badge>
+                ))}
+              </div>
+              {canStart && (
+                <Button type="button" variant="secondary" size="xs" onClick={() => onWorkOnIssue(iss)}>
+                  Work on issue
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Tile>
+  )
+}
+
 type Filter = "all" | "active" | "needs" | "done"
 
 export function ProductPageView() {
   const { product = "" } = useParams()
   const page = usePage<ProductPage>(`/api/p/${encodeURIComponent(product)}`, 5000)
   const [composeOpen, setComposeOpen] = useState(false)
+  const [composeIssues, setComposeIssues] = useState<SelectedIssue[]>([])
   const [shareOpenFor, setShareOpenFor] = useState<string | null>(null)
   const [q, setQ] = useState("")
   const [filter, setFilter] = useState<Filter>("all")
@@ -488,7 +601,16 @@ export function ProductPageView() {
               )}
 
               {composeOpen && d.canStart && !d.archived && (
-                <ProductComposer product={product} repoSlug={repo?.slug} onCancel={() => setComposeOpen(false)} />
+                <ProductComposer
+                  key={composeIssues.map((i) => i.ref).join(",")}
+                  product={product}
+                  repoSlug={repo?.slug}
+                  initialIssues={composeIssues}
+                  onCancel={() => {
+                    setComposeOpen(false)
+                    setComposeIssues([])
+                  }}
+                />
               )}
 
               <StatusRibbon d={d} />
@@ -731,6 +853,18 @@ export function ProductPageView() {
                   />
                 </Tile>
               </BentoGrid>
+
+              {repo?.slug && (
+                <GitHubIssuesTile
+                  repoSlug={repo.slug}
+                  repoUrl={repoUrl ?? undefined}
+                  canStart={d.canStart && !d.archived}
+                  onWorkOnIssue={(iss) => {
+                    setComposeIssues([{ ref: iss.ref, url: iss.url, title: iss.title, state: iss.state, author: iss.author }])
+                    setComposeOpen(true)
+                  }}
+                />
+              )}
 
               {d.unreadable > 0 && (
                 <p className="text-muted-foreground text-sm">

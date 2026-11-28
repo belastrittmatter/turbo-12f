@@ -1,4 +1,4 @@
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 
 import { formatDay, formatNumber, formatUsd } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -67,22 +67,115 @@ export function StackedRoles({ rows }: { rows: { role: string; passed: number; f
 }
 
 export type DayKey = "requests" | "tokens" | "usd"
+export type DayChartType = "area" | "bar"
 
-export function DaysChart({ data, metric }: { data: { date: string; requests: number; tokens: number; usd: number }[]; metric: DayKey }) {
+export function DaysChart({
+  data,
+  metric,
+  chartType = "area",
+}: {
+  data: { date: string; requests: number; tokens: number; usd: number }[]
+  metric: DayKey
+  chartType?: DayChartType
+}) {
   const color = metric === "requests" ? chartColors.blue : metric === "tokens" ? chartColors.violet : chartColors.pass
   const fmt = metric === "usd" ? formatUsd : formatNumber
   const name = metric === "requests" ? "Conversations" : metric === "tokens" ? "Tokens" : "Cost"
   return (
     <div aria-hidden className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ left: 4, right: 12, top: 8 }}>
-          <CartesianGrid vertical={false} stroke="var(--border)" />
-          <XAxis dataKey="date" tickFormatter={formatDay} tick={axis} stroke="var(--border)" minTickGap={24} />
-          <YAxis tick={axis} stroke="var(--border)" width={64} tickFormatter={(v: number) => (metric === "usd" ? formatUsd(v) : v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} allowDecimals={metric === "usd"} />
-          <Tooltip contentStyle={tip} labelFormatter={(l) => formatDay(String(l))} formatter={(v) => [fmt(Number(v)), name]} />
-          <Area type="monotone" dataKey={metric} stroke={color} fill={color} fillOpacity={0.18} strokeWidth={2} isAnimationActive={false} />
-        </AreaChart>
+        {chartType === "bar" ? (
+          <BarChart data={data} margin={{ left: 4, right: 12, top: 8 }}>
+            <CartesianGrid vertical={false} stroke="var(--border)" />
+            <XAxis dataKey="date" tickFormatter={formatDay} tick={axis} stroke="var(--border)" minTickGap={24} />
+            <YAxis tick={axis} stroke="var(--border)" width={64} tickFormatter={(v: number) => (metric === "usd" ? formatUsd(v) : v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} allowDecimals={metric === "usd"} />
+            <Tooltip contentStyle={tip} labelFormatter={(l) => formatDay(String(l))} formatter={(v) => [fmt(Number(v)), name]} />
+            <Bar dataKey={metric} fill={color} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          </BarChart>
+        ) : (
+          <AreaChart data={data} margin={{ left: 4, right: 12, top: 8 }}>
+            <CartesianGrid vertical={false} stroke="var(--border)" />
+            <XAxis dataKey="date" tickFormatter={formatDay} tick={axis} stroke="var(--border)" minTickGap={24} />
+            <YAxis tick={axis} stroke="var(--border)" width={64} tickFormatter={(v: number) => (metric === "usd" ? formatUsd(v) : v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} allowDecimals={metric === "usd"} />
+            <Tooltip contentStyle={tip} labelFormatter={(l) => formatDay(String(l))} formatter={(v) => [fmt(Number(v)), name]} />
+            <Area type="monotone" dataKey={metric} stroke={color} fill={color} fillOpacity={0.18} strokeWidth={2} isAnimationActive={false} />
+          </AreaChart>
+        )}
       </ResponsiveContainer>
+    </div>
+  )
+}
+
+const palette = [chartColors.blue, chartColors.violet, chartColors.pass, chartColors.blocked, chartColors.fail, chartColors.zinc]
+
+export function ModelShareChart({
+  rows,
+  empty = "No model usage recorded in this window.",
+}: {
+  rows: { label: string; tokens: number; usd: number; runs: number }[]
+  empty?: string
+}) {
+  if (rows.length === 0) {
+    return <p className="text-muted-foreground py-8 text-center text-sm">{empty}</p>
+  }
+  const totalTokens = rows.reduce((sum, r) => sum + r.tokens, 0)
+  const sliceData = rows.map((r, idx) => ({
+    ...r,
+    value: totalTokens > 0 ? r.tokens : Math.max(1, r.runs),
+    color: palette[idx % palette.length]!,
+  }))
+  return (
+    <div className="space-y-4">
+      <div aria-hidden className="h-44 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={sliceData}
+              dataKey="value"
+              nameKey="label"
+              innerRadius={42}
+              outerRadius={68}
+              paddingAngle={2}
+              isAnimationActive={false}
+            >
+              {sliceData.map((entry) => (
+                <Cell key={entry.label} fill={entry.color} stroke="none" />
+              ))}
+            </Pie>
+            <Tooltip
+              contentStyle={tip}
+              formatter={(value, _name, item) => {
+                const payload = item?.payload as { runs?: number; usd?: number } | undefined
+                return [
+                  totalTokens > 0
+                    ? `${formatNumber(Number(value))} tokens (${formatUsd(payload?.usd ?? 0)})`
+                    : `${formatNumber(payload?.runs ?? Number(value))} runs`,
+                  "Usage",
+                ]
+              }}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+      <ul className="space-y-2 text-xs">
+        {sliceData.map((item) => {
+          const share = totalTokens > 0 ? (item.tokens / totalTokens) * 100 : 0
+          return (
+            <li key={item.label} className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} aria-hidden />
+                <span className="truncate font-medium" title={item.label}>
+                  {item.label}
+                </span>
+              </span>
+              <span className="text-muted-foreground shrink-0 tabular-nums">
+                {formatNumber(item.tokens)} tok · {item.usd > 0 ? formatUsd(item.usd) : `${formatNumber(item.runs)} runs`}
+                {totalTokens > 0 ? ` (${Math.round(share)}%)` : ""}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

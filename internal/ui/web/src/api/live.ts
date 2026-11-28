@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react"
 
 import { api, ApiError } from "@/api/client"
+import { readCache, writeCache } from "@/lib/cache"
 
 export type Live<T> = { data: T | null; error: ApiError | null }
 
@@ -14,6 +15,20 @@ type Feed = {
 
 const feeds = new Map<string, Feed>()
 const empty: Live<never> = { data: null, error: null }
+const fallbackSnaps = new Map<string, Live<unknown>>()
+
+function cachedSnap(path: string): Live<unknown> {
+  const cached = readCache<unknown>(path)
+  if (cached === null) {
+    fallbackSnaps.delete(path)
+    return empty
+  }
+  const prev = fallbackSnaps.get(path)
+  if (prev && prev.data === cached) return prev
+  const next: Live<unknown> = { data: cached, error: null }
+  fallbackSnaps.set(path, next)
+  return next
+}
 
 function publish(feed: Feed, snap: Live<unknown>) {
   feed.snap = snap
@@ -37,6 +52,7 @@ function load(path: string, feed: Feed) {
   api.get<unknown>(path, ctl.signal).then(
     (data) => {
       if (ctl.signal.aborted) return
+      writeCache(path, data)
       publish(feed, { data, error: null })
       schedule(path, feed)
     },
@@ -51,7 +67,7 @@ function load(path: string, feed: Feed) {
 function watch(path: string, ms: number, notify: () => void): () => void {
   let feed = feeds.get(path)
   if (!feed) {
-    feed = { snap: empty, subs: new Set(), ms, timer: undefined, ctl: undefined }
+    feed = { snap: cachedSnap(path), subs: new Set(), ms, timer: undefined, ctl: undefined }
     feeds.set(path, feed)
   }
   const current = feed
@@ -77,7 +93,7 @@ document.addEventListener("visibilitychange", () => {
 })
 
 export function subscribeLive<T>(path: string, ms: number, onUpdate: (snap: Live<T>) => void): () => void {
-  const emit = () => onUpdate((feeds.get(path)?.snap ?? empty) as Live<T>)
+  const emit = () => onUpdate((feeds.get(path)?.snap ?? cachedSnap(path)) as Live<T>)
   const stop = watch(path, ms, emit)
   const current = feeds.get(path)?.snap
   if (current && current !== empty) onUpdate(current as Live<T>)
@@ -86,6 +102,6 @@ export function subscribeLive<T>(path: string, ms: number, onUpdate: (snap: Live
 
 export function useLive<T>(path: string, ms: number): Live<T> {
   const subscribe = useCallback((notify: () => void) => watch(path, ms, notify), [path, ms])
-  const snap = useSyncExternalStore(subscribe, () => feeds.get(path)?.snap ?? empty)
+  const snap = useSyncExternalStore(subscribe, () => feeds.get(path)?.snap ?? cachedSnap(path))
   return snap as Live<T>
 }

@@ -56,7 +56,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 ### Added
 
 - Add cloud hosting mode on Vercel (`pkg/cloudapi`), GitHub Actions (`agy` OAuth), draft repo confirmation,
-  interactive 1-by-1 chat questions, Mock UI preview with Advance mode, and cloud Setup view.
+  interactive 1-by-1 chat questions, Mock UI preview, Usage dashboard, SWR cache, and GitHub issue sync.
 - Polish sidebar navigation & search, harness/model availability, notification read/remove, redesigned Observer
   drawer & page, archive/delete project controls, People & teams comboboxes, and user Settings. (#465)
 - Add dedicated `/chat` assistant workspace, upgraded chat UI with tables/copy/threads, `/agents.md` route, and

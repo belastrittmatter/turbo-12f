@@ -387,6 +387,14 @@ type mockUIScreenView struct {
 	Scenarios    []mockUIScenarioView `json:"scenarios,omitempty"`
 }
 
+type githubManagedIssue = GitHubManagedIssueExport
+
+type githubProjectView struct {
+	Repo   string               `json:"repo"`
+	URL    string               `json:"url"`
+	Issues []githubManagedIssue `json:"issues"`
+}
+
 type conversationPage struct {
 	pageBase
 	jobView
@@ -402,6 +410,7 @@ type conversationPage struct {
 	SuggestedRepoName string                 `json:"suggestedRepoName,omitempty"`
 	RepoConfirmed     bool                   `json:"repoConfirmed,omitempty"`
 	GitHubOwner       string                 `json:"githubOwner,omitempty"`
+	GitHubProject     *githubProjectView     `json:"githubProject,omitempty"`
 	Confirmed         string                 `json:"confirmed"`
 	Plain             *string                `json:"plain"`
 	ConfirmedPlain    *string                `json:"confirmedPlain,omitempty"`
@@ -498,6 +507,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 		SuggestedRepoName: suggestedName,
 		RepoConfirmed:     repoConfirmed,
 		GitHubOwner:       ghOwner,
+		GitHubProject:     buildGitHubProjectView(cmp.Or(baseRepoSlug(base.Repository), c.Repository), events),
 		Confirmed:         c.Confirmed,
 		NeedsName:         needsName,
 		Bound:             bound,
@@ -798,4 +808,69 @@ func buildMockUIView(c rolecontext.Conversation, events []record.Event) *mockUIV
 		}
 	}
 	return mv
+}
+
+func baseRepoSlug(r *repositoryView) string {
+	if r == nil {
+		return ""
+	}
+	return strings.TrimSpace(r.Slug)
+}
+
+func buildGitHubProjectView(repoSlug string, events []record.Event) *githubProjectView {
+	repo := strings.TrimSpace(repoSlug)
+	repoURL := ""
+	if repo != "" {
+		repoURL = "https://github.com/" + repo
+	}
+	issues := []githubManagedIssue{}
+	seen := map[string]bool{}
+	for _, ev := range events {
+		switch ev.Type {
+		case "github-repo-linked":
+			if r, _ := ev.Detail["repo"].(string); strings.TrimSpace(r) != "" {
+				repo = strings.TrimSpace(r)
+			}
+			if u, _ := ev.Detail["url"].(string); strings.TrimSpace(u) != "" {
+				repoURL = strings.TrimSpace(u)
+			} else if repo != "" {
+				repoURL = "https://github.com/" + repo
+			}
+		case "github-issue-synced":
+			ref, _ := ev.Detail["ref"].(string)
+			title, _ := ev.Detail["title"].(string)
+			u, _ := ev.Detail["url"].(string)
+			state, _ := ev.Detail["state"].(string)
+			kind, _ := ev.Detail["kind"].(string)
+			numFloat, _ := ev.Detail["number"].(float64)
+			num := int(numFloat)
+			if repo == "" {
+				if r, _ := ev.Detail["repo"].(string); strings.TrimSpace(r) != "" {
+					repo = strings.TrimSpace(r)
+					repoURL = "https://github.com/" + repo
+				}
+			}
+			key := cmp.Or(ref, title)
+			if key == "" || seen[key] {
+				continue
+			}
+			seen[key] = true
+			issues = append(issues, githubManagedIssue{
+				Number: num,
+				Ref:    ref,
+				Title:  title,
+				URL:    u,
+				State:  cmp.Or(state, "open"),
+				Kind:   kind,
+			})
+		}
+	}
+	if repo == "" && len(issues) == 0 {
+		return nil
+	}
+	return &githubProjectView{
+		Repo:   repo,
+		URL:    repoURL,
+		Issues: issues,
+	}
 }

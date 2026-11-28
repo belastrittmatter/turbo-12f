@@ -390,13 +390,21 @@ test("EmailCombobox and TailscaleCombobox offer known contacts and fill tailscal
   renderAccessPage()
 
   const emailInput = await screen.findByLabelText("Email")
+  fireEvent.click(emailInput)
   fireEvent.focus(emailInput)
+  fireEvent.change(emailInput, { target: { value: "alex" } })
+  expect((emailInput as HTMLInputElement).value).toBe("alex")
   const contactOpt = await screen.findByRole("option", { name: /alex@example\.com/ })
   await act(async () => {
     fireEvent.click(contactOpt)
   })
   expect((emailInput as HTMLInputElement).value).toBe("alex@example.com")
-  expect((screen.getByLabelText("Tailscale login (optional)") as HTMLInputElement).value).toBe("alex@github")
+  const tailscaleInput = screen.getByLabelText("Tailscale login (optional)") as HTMLInputElement
+  expect(tailscaleInput.value).toBe("alex@github")
+  fireEvent.click(tailscaleInput)
+  fireEvent.focus(tailscaleInput)
+  fireEvent.change(tailscaleInput, { target: { value: "alex@github" } })
+  expect(tailscaleInput.value).toBe("alex@github")
 
   await chooseOption(screen.getByRole("combobox", { name: "Product" }), "bakery-blog")
   await act(async () => {

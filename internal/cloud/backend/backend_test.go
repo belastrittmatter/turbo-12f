@@ -286,3 +286,62 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 		t.Fatalf("dispatchedActions = %v, want %v", dispatchedActions, wantActions)
 	}
 }
+
+func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *testing.T) {
+	createdIssues := 0
+	repoCreated := false
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/user":
+			_, _ = w.Write([]byte(`{"login":"huyhuyhuy8s"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/huyhuyhuy8s/bakery-app":
+			http.NotFound(w, r)
+		case r.Method == http.MethodPost && r.URL.Path == "/user/repos":
+			repoCreated = true
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"full_name":"huyhuyhuy8s/bakery-app","name":"bakery-app","default_branch":"main","html_url":"https://github.com/huyhuyhuy8s/bakery-app","private":true}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/huyhuyhuy8s/bakery-app/issues":
+			createdIssues++
+			raw, _ := io.ReadAll(r.Body)
+			var payload map[string]any
+			_ = json.Unmarshal(raw, &payload)
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"number":   createdIssues,
+				"title":    payload["title"],
+				"state":    "open",
+				"html_url": "https://github.com/huyhuyhuy8s/bakery-app/issues/" + string(rune('0'+createdIssues)),
+				"user":     map[string]any{"login": "huyhuyhuy8s"},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ghSrv.Close()
+
+	home, err := record.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqID := "r-20261128-160000-ab12"
+	if _, err := home.Create(reqID, map[string]any{"title": "Bakery App", "opened_by": "person:op@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	b := &Backend{
+		Client:      &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
+		GitHubOwner: "huyhuyhuy8s",
+	}
+
+	repo, issues, err := b.SyncProjectPlan(context.Background(), home, reqID, "bakery-app", "", "op@example.com")
+	if err != nil || !repoCreated || repo != "huyhuyhuy8s/bakery-app" || len(issues) != 1 || issues[0].Kind != "plan" {
+		t.Fatalf("first SyncProjectPlan = (%q, %+v, %v)", repo, issues, err)
+	}
+	repo2, issues2, err := b.SyncProjectPlan(context.Background(), home, reqID, "bakery-app", repo, "op@example.com")
+	if err != nil || repo2 != repo || len(issues2) != 1 || createdIssues != 1 {
+		t.Fatalf("second SyncProjectPlan not idempotent: (%q, %+v, %v) createdIssues=%d", repo2, issues2, err, createdIssues)
+	}
+	custom, err := b.CreateProjectIssue(context.Background(), home, reqID, repo, "Add analytics", "Track visits", "op@example.com")
+	if err != nil || custom.Number != 2 || custom.Kind != "custom" {
+		t.Fatalf("CreateProjectIssue = (%+v, %v)", custom, err)
+	}
+}

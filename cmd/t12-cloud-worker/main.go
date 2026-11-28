@@ -671,6 +671,9 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 				return err
 			}
 		}
+		if _, _, syncErr := backend.SyncPlanIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Product, cfg.Repository, os.Getenv("T12_GITHUB_OWNER"), cfg.Acceptor); syncErr != nil {
+			_, _ = fmt.Fprintf(tail, "github sync warning: %v\n", syncErr)
+		}
 		cfg.snapshotProduct(cfg.Product, prodDir)
 		if cfg.Args["autostart"] == "1" {
 			rec.Action = "run"

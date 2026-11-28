@@ -48,6 +48,15 @@ type CloudJobStatus struct {
 	Lines     []string
 }
 
+type GitHubManagedIssueExport struct {
+	Number int    `json:"number"`
+	Ref    string `json:"ref"`
+	Title  string `json:"title"`
+	URL    string `json:"url"`
+	State  string `json:"state"`
+	Kind   string `json:"kind,omitempty"`
+}
+
 type CloudBackend interface {
 	RunAsk(home record.Home, in CloudAskInput) error
 	UpdateIssues(home record.Home, reqID string, issues []ghissue.Issue, note, by, repoSlug string, maxIssues int) error
@@ -62,6 +71,8 @@ type CloudBackend interface {
 	SetupStatus(ctx context.Context) setup.StatusResponse
 	TestProvider(ctx context.Context, provider string) (setup.TestResult, error)
 	GitHubOwnerName() string
+	SyncProjectPlan(ctx context.Context, home record.Home, reqID, productName, repoSlug, actor string) (string, []GitHubManagedIssueExport, error)
+	CreateProjectIssue(ctx context.Context, home record.Home, reqID, repoSlug, title, body, actor string) (GitHubManagedIssueExport, error)
 	RunConfirmState(home record.Home, reqID, acceptor, productName, repoSlug string) error
 	RunApprove(home record.Home, reqID, lane, by, rule, sendBack string, byObserver bool) error
 	RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, productName, tree string) error

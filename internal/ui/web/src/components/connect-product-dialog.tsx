@@ -12,6 +12,7 @@ import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
 import { toast } from "@/components/optics/sonner"
+import { readCache, writeCache } from "@/lib/cache"
 import { parseGitHubRepoRef } from "@/lib/github-repo"
 import { refreshProducts } from "@/lib/products"
 import { cn } from "@/lib/utils"
@@ -46,16 +47,20 @@ function ConnectProductDialogForm({
   const [initSlug, setInitSlug] = useState("")
   const [initType, setInitType] = useState("web-app")
   const [connectType, setConnectType] = useState("auto")
-  const [repos, setRepos] = useState<GitHubRepo[]>([])
-  const [authNotice, setAuthNotice] = useState<string | null>(null)
+  const initialReposCache = readCache<GitHubReposResponse>("/api/github/repos")
+  const [repos, setRepos] = useState<GitHubRepo[]>(() => (initialReposCache?.authenticated ? (initialReposCache.repos ?? []) : []))
+  const [authNotice, setAuthNotice] = useState<string | null>(() =>
+    initialReposCache && !initialReposCache.authenticated ? initialReposCache.error || "Sign in to GitHub in Connections to browse your repositories." : null,
+  )
   const [fetchError, setFetchError] = useState<string | null>(null)
-  const [loadingRepos, setLoadingRepos] = useState(true)
+  const [loadingRepos, setLoadingRepos] = useState(() => initialReposCache === null)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const reqSeq = useRef(0)
 
   const applyReposResponse = useCallback((res: GitHubReposResponse) => {
+    writeCache("/api/github/repos", res)
     if (!res.authenticated) {
       setRepos([])
       setFetchError(null)

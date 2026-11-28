@@ -9,6 +9,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/optics/popover"
+import { readCache, writeCache } from "@/lib/cache"
 import { DEFAULT_MAX_ISSUES, parseGitHubIssueRefInRepo, safeGitHubIssueURL } from "@/lib/github-issue"
 import { cn } from "@/lib/utils"
 
@@ -103,57 +104,72 @@ export function IssuePicker({
   const atCap = issues.length >= effectiveCap
   const shownError = externalError ?? localError
 
+  const applyIssuesResult = useCallback(
+    (requestKey: string, targetRepo: string, res: GitHubIssuesResponse) => {
+      setLoadedKey(requestKey)
+      if (res.maxIssues > 0) {
+        setServerMax(res.maxIssues)
+        onCapChange?.(targetRepo, res.maxIssues)
+      }
+      if (!res.authenticated) {
+        setLoadedIssues([])
+        setAuthNotice(res.error || "Sign in with gh auth login to browse repository issues.")
+      } else {
+        setAuthNotice(null)
+        setLoadedIssues(res.issues ?? [])
+      }
+    },
+    [onCapChange],
+  )
+
   const loadIssues = useCallback(
-    async (targetRepo: string, state: IssueStateFilter) => {
+    async (targetRepo: string, state: IssueStateFilter, background = false) => {
       const requestKey = `${targetRepo}:${state}`
+      const params = new URLSearchParams({ repo: targetRepo, state })
+      const cacheKey = `/api/github/issues?${params.toString()}`
+      const cached = readCache<GitHubIssuesResponse>(cacheKey)
+      if (cached) {
+        applyIssuesResult(requestKey, targetRepo, cached)
+      }
       const seq = ++reqSeqRef.current
       abortRef.current?.abort()
       const controller = new AbortController()
       abortRef.current = controller
 
-      setLoading(true)
+      if (!cached && !background) setLoading(true)
       setFetchError(null)
       try {
-        const params = new URLSearchParams({ repo: targetRepo, state })
-        const res = await api.get<GitHubIssuesResponse>(`/api/github/issues?${params.toString()}`, controller.signal)
+        const res = await api.get<GitHubIssuesResponse>(cacheKey, controller.signal)
         if (seq !== reqSeqRef.current || controller.signal.aborted) return
-        setLoadedKey(requestKey)
-        if (res.maxIssues > 0) {
-          setServerMax(res.maxIssues)
-          onCapChange?.(targetRepo, res.maxIssues)
-        }
-        if (!res.authenticated) {
-          setLoadedIssues([])
-          setAuthNotice(res.error || "Sign in with gh auth login to browse repository issues.")
-        } else {
-          setAuthNotice(null)
-          setLoadedIssues(res.issues ?? [])
-        }
+        writeCache(cacheKey, res)
+        applyIssuesResult(requestKey, targetRepo, res)
       } catch (err) {
         if (seq !== reqSeqRef.current || controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) return
-        setLoadedKey(requestKey)
-        setAuthNotice(null)
-        setFetchError(err instanceof Error ? err.message : "Could not load repository issues.")
+        if (!cached) {
+          setLoadedKey(requestKey)
+          setAuthNotice(null)
+          setFetchError(err instanceof Error ? err.message : "Could not load repository issues.")
+        }
       } finally {
         if (seq === reqSeqRef.current) {
           setLoading(false)
         }
       }
     },
-    [onCapChange],
+    [applyIssuesResult],
   )
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen)
-    if (nextOpen && repo && loadedKey !== currentKey) {
-      void loadIssues(repo, issueState)
+    if (nextOpen && repo) {
+      void loadIssues(repo, issueState, loadedKey === currentKey)
     }
   }
 
   const switchState = (nextState: IssueStateFilter) => {
     setIssueState(nextState)
-    if (repo && loadedKey !== `${repo}:${nextState}`) {
-      void loadIssues(repo, nextState)
+    if (repo) {
+      void loadIssues(repo, nextState, loadedKey === `${repo}:${nextState}`)
     }
   }
 

@@ -1,6 +1,7 @@
 import { create } from "zustand"
 
 import type { Home, NotificationItem, PageBase, RequestRepository, RequestSource, Session } from "@/api/types"
+import { clearCache } from "@/lib/cache"
 import {
   applyScheme,
   readThemePref,
@@ -97,6 +98,7 @@ const clearedCache = {
 }
 
 function clearedState(s: AppState, session: Session | null) {
+  clearCache()
   return {
     ...clearedCache,
     session,

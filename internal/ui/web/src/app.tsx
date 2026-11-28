@@ -140,6 +140,7 @@ export function App() {
           <Route path="observer" element={<ObserverPageView />} />
           <Route path="profile" element={<ProfilePageView />} />
           <Route path="settings" element={<UserSettingsPageView />} />
+          <Route path="usage" element={<ScorecardPageView />} />
           <Route path="scorecard" element={<ScorecardPageView />} />
           <Route path="c/:id" element={<ConversationTab />} />
           <Route path="c/:id/overview" element={<OverviewTab />} />

@@ -8,7 +8,6 @@ import {
   FolderPlus,
   Gauge,
   GearSix,
-  Key,
   LinkSimple,
   MagnifyingGlass,
   Monitor,
@@ -19,12 +18,11 @@ import {
   SidebarSimple,
   SignOut,
   Sun,
-  UserCircle,
   UsersThree,
   X,
   type Icon,
 } from "@phosphor-icons/react"
-import { Suspense, createContext, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
+import { Suspense, createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { Link, Outlet, useLocation, useNavigate } from "react-router"
 
@@ -38,9 +36,7 @@ import { ErrorBoundary } from "@/components/error-boundary"
 import { Badge } from "@/components/optics/badge"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/optics/breadcrumb"
 import { Button } from "@/components/optics/button"
-import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
 import { Input } from "@/components/optics/input"
-import { Label } from "@/components/optics/label"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -146,88 +142,12 @@ export function ThemeSwitch({ className }: { className?: string }) {
   )
 }
 
-function PasswordDialog({ user, open, onOpenChange }: { user: SignedIn; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const setSession = useApp((s) => s.setSession)
-  const [current, setCurrent] = useState("")
-  const [password, setPassword] = useState("")
-  const [confirm, setConfirm] = useState("")
-  const [error, setError] = useState("")
-  const [working, setWorking] = useState(false)
-
-  const handleOpenChange = (next: boolean) => {
-    onOpenChange(next)
-    if (!next) {
-      setCurrent("")
-      setPassword("")
-      setConfirm("")
-      setError("")
-    }
-  }
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (password !== confirm) {
-      setError("The two passwords do not match.")
-      return
-    }
-    setWorking(true)
-    setError("")
-    try {
-      const form: Record<string, string> = { password }
-      if (user.hasPassword) form.current = current
-      await api.post("/api/account/password", form)
-      setSession(await api.session())
-      toast.success(user.hasPassword ? "Password updated." : "Password set.")
-      handleOpenChange(false)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the password.")
-    } finally {
-      setWorking(false)
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogPopup containerClassName="gap-5 pb-0">
-        <form onSubmit={(e) => void submit(e)} className="grid gap-4">
-          <DialogHeader>
-            <DialogTitle>{user.hasPassword ? "Change password" : "Set a password"}</DialogTitle>
-            <DialogDescription>
-              {user.hasPassword ? "Use this password when signing in with your email." : "Add a password so you can sign in with your email anytime."}
-            </DialogDescription>
-          </DialogHeader>
-          {error && <p role="alert" className="text-danger text-sm">{error}</p>}
-          {user.hasPassword && (
-            <div className="grid gap-1.5">
-              <Label htmlFor="own-current-pw">Current password</Label>
-              <Input id="own-current-pw" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} required autoComplete="current-password" />
-            </div>
-          )}
-          <div className="grid gap-1.5">
-            <Label htmlFor="own-new-pw">New password (8+ characters)</Label>
-            <Input id="own-new-pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="own-confirm-pw">Confirm new password</Label>
-            <Input id="own-confirm-pw" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required minLength={8} autoComplete="new-password" />
-          </div>
-          <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-            <Button type="submit" disabled={working}>Save password</Button>
-          </DialogFooter>
-        </form>
-      </DialogPopup>
-    </Dialog>
-  )
-}
-
 function UserMenu({ user }: { user: SignedIn }) {
   const navigate = useNavigate()
   const signOut = useSignOut()
   const pref = useApp((s) => s.themePref)
   const setPref = useApp((s) => s.setThemePref)
   const setSession = useApp((s) => s.setSession)
-  const [pwOpen, setPwOpen] = useState(false)
   const [linkingTS, setLinkingTS] = useState(false)
   const shownName = user.displayName?.trim() || user.email
 
@@ -245,77 +165,63 @@ function UserMenu({ user }: { user: SignedIn }) {
   }
 
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <SidebarMenuButton size="lg" tooltip={shownName} aria-label="Account menu" className={cn("data-open:bg-sidebar-accent", rail)}>
-              <span className="bg-primary text-primary-foreground grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold uppercase">{shownName.slice(0, 1)}</span>
-              <span className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-                <span className="truncate text-sm font-medium">{shownName}</span>
-                <span className="text-muted-foreground truncate text-xs">{user.operator ? "Operator" : "Member"}</span>
-              </span>
-              <CaretUpDown className="text-muted-foreground size-4 shrink-0 group-data-[collapsible=icon]:hidden" aria-hidden />
-            </SidebarMenuButton>
-          }
-        />
-        <DropdownMenuContent align="end" side="top" className="min-w-56">
-          <DropdownMenuLabel>
-            <span className="text-foreground block truncate text-sm">{shownName}</span>
-            {shownName !== user.email && <span className="text-muted-foreground block truncate text-xs font-normal">{user.email}</span>}
-            {user.operator && <Badge variant="secondary" className="mt-1">Operator</Badge>}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <div className="px-2 py-1.5">
-            <div role="group" aria-label="Theme" className="bg-muted/60 grid grid-cols-3 rounded-lg border p-0.5">
-              {themeOrder.map((key) => {
-                const Glyph = themeIcons[key]
-                const active = pref === key
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setPref(key)}
-                    className={cn(
-                      "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2",
-                      active && "bg-background text-foreground shadow-sm ring-1 ring-black/5 dark:ring-white/10",
-                    )}
-                  >
-                    <Glyph className="size-3.5 shrink-0" aria-hidden />
-                    <span>{themeLabels[key]}</span>
-                  </button>
-                )
-              })}
-            </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <SidebarMenuButton size="lg" tooltip={shownName} aria-label="Account menu" className={cn("data-open:bg-sidebar-accent", rail)}>
+            <span className="bg-primary text-primary-foreground grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold uppercase">{shownName.slice(0, 1)}</span>
+            <span className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
+              <span className="truncate text-sm font-medium">{shownName}</span>
+              <span className="text-muted-foreground truncate text-xs">{user.operator ? "Operator" : "Member"}</span>
+            </span>
+            <CaretUpDown className="text-muted-foreground size-4 shrink-0 group-data-[collapsible=icon]:hidden" aria-hidden />
+          </SidebarMenuButton>
+        }
+      />
+      <DropdownMenuContent align="end" side="top" className="min-w-56">
+        <DropdownMenuLabel>
+          <span className="text-foreground block truncate text-sm">{shownName}</span>
+          {shownName !== user.email && <span className="text-muted-foreground block truncate text-xs font-normal">{user.email}</span>}
+          {user.operator && <Badge variant="secondary" className="mt-1">Operator</Badge>}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <div className="px-2 py-1.5">
+          <div role="group" aria-label="Theme" className="bg-muted/60 grid grid-cols-3 rounded-lg border p-0.5">
+            {themeOrder.map((key) => {
+              const Glyph = themeIcons[key]
+              const active = pref === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setPref(key)}
+                  className={cn(
+                    "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2",
+                    active && "bg-background text-foreground shadow-sm ring-1 ring-black/5 dark:ring-white/10",
+                  )}
+                >
+                  <Glyph className="size-3.5 shrink-0" aria-hidden />
+                  <span>{themeLabels[key]}</span>
+                </button>
+              )
+            })}
           </div>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => navigate("/settings")}>
-            <GearSix aria-hidden /> Settings
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => navigate("/settings")}>
+          <GearSix aria-hidden /> Settings
+        </DropdownMenuItem>
+        {user.currentTailscale && (
+          <DropdownMenuItem disabled={linkingTS} onClick={() => void linkTailscale()}>
+            <LinkSimple aria-hidden /> Link Tailscale ({user.currentTailscale})
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => navigate("/profile")}>
-            <UserCircle aria-hidden /> Observer profile
-          </DropdownMenuItem>
-          {user.operator && (
-            <DropdownMenuItem onClick={() => navigate("/connections")}>
-              <PlugsConnected aria-hidden /> Connections
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={() => setPwOpen(true)}>
-            <Key aria-hidden /> {user.hasPassword ? "Change password" : "Set password"}
-          </DropdownMenuItem>
-          {user.currentTailscale && (
-            <DropdownMenuItem disabled={linkingTS} onClick={() => void linkTailscale()}>
-              <LinkSimple aria-hidden /> Link Tailscale ({user.currentTailscale})
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={() => void signOut()}>
-            <SignOut aria-hidden /> Sign out
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <PasswordDialog user={user} open={pwOpen} onOpenChange={setPwOpen} />
-    </>
+        )}
+        <DropdownMenuItem onClick={() => void signOut()}>
+          <SignOut aria-hidden /> Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -477,7 +383,7 @@ function AppSidebar({ user }: { user: SignedIn }) {
   ]
   if (user.operator) {
     items.push(
-      { to: "/scorecard", label: "Scorecard", icon: Gauge, active: pathname.startsWith("/scorecard") },
+      { to: "/usage", label: "Usage", icon: Gauge, active: pathname.startsWith("/usage") || pathname.startsWith("/scorecard") },
       { to: "/connections", label: "Connections", icon: PlugsConnected, active: pathname.startsWith("/connections") },
       { to: "/access", label: "People and teams", icon: UsersThree, active: pathname.startsWith("/access") },
     )
@@ -812,7 +718,7 @@ function Crumbs() {
     parts.push({ label: "Products" }, { label: prod.product, to: `/p/${encodeURIComponent(prod.product)}` }, { label: "Settings" })
   } else if (prod) parts.push({ label: "Products" }, { label: prod.product })
   else if (pathname.startsWith("/observer")) parts.push({ label: "Observer" })
-  else if (pathname.startsWith("/scorecard")) parts.push({ label: "Scorecard" })
+  else if (pathname.startsWith("/usage") || pathname.startsWith("/scorecard")) parts.push({ label: "Usage" })
   else if (pathname.startsWith("/connections")) parts.push({ label: "Connections" })
   else if (pathname.startsWith("/access")) parts.push({ label: "People and teams" })
   else if (pathname.startsWith("/settings")) parts.push({ label: "Settings" })

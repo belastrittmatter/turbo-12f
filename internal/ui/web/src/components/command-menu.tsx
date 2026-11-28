@@ -69,16 +69,16 @@ export function CommandMenu({ user }: { user: SignedIn }) {
           <Item icon={<Eye />} onSelect={() => go("/observer")} value="Observer activity approvals scope">
             Observer
           </Item>
-          <Item icon={<GearSix />} onSelect={() => go("/settings")} value="Settings account appearance security password tailscale">
+          <Item icon={<GearSix />} onSelect={() => go("/settings")} value="Settings account security password tailscale">
             Settings
           </Item>
-          <Item icon={<UserCircle />} onSelect={() => go("/profile")} value="Observer profile preferences">
+          <Item icon={<UserCircle />} onSelect={() => go("/observer?tab=profile")} value="Observer profile preferences">
             Observer profile
           </Item>
           {user.operator && (
             <>
-              <Item icon={<Gauge />} onSelect={() => go("/scorecard")} value="Scorecard">
-                Scorecard
+              <Item icon={<Gauge />} onSelect={() => go("/usage")} value="Usage Scorecard tokens cost runs">
+                Usage
               </Item>
               <Item icon={<PlugsConnected />} onSelect={() => go("/connections")} value="Connections GitHub agy omp Claude Code OAuth API key">
                 Connections

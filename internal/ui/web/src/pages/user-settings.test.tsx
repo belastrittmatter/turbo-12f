@@ -3,8 +3,9 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
-import { resetAppStore, useApp } from "@/lib/store"
-import { operatorUser } from "@/lib/test-utils"
+import { resetAppStore } from "@/lib/store"
+import { observerOff, operatorUser } from "@/lib/test-utils"
+import { ObserverPageView } from "@/pages/observer"
 import { UserSettingsPageView } from "@/pages/user-settings"
 
 afterEach(() => {
@@ -13,7 +14,7 @@ afterEach(() => {
   resetAppStore()
 })
 
-test("UserSettingsPageView manages Appearance, Security password and Tailscale link/unlink, and Observer profile tabs", async () => {
+test("UserSettingsPageView keeps only Account and Security tabs, manages password and Tailscale, and redirects observer tab to /observer", async () => {
   const richOp = {
     ...operatorUser,
     hasPassword: false,
@@ -22,13 +23,6 @@ test("UserSettingsPageView manages Appearance, Security password and Tailscale l
     displayName: "Alice",
   }
   resetAppStore(richOp)
-  vi.spyOn(api, "get").mockResolvedValue({
-    email: "lan@example.com",
-    needsOnboarding: false,
-    profileReady: true,
-    profile: { displayName: "Alice" },
-    limits: { short: 120, long: 600, sample: 1200, colors: 8 },
-  } as never)
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Saved." } as never)
   vi.spyOn(api, "session")
     .mockResolvedValueOnce({ ...richOp, hasPassword: true })
@@ -45,10 +39,8 @@ test("UserSettingsPageView manages Appearance, Security password and Tailscale l
 
   expect(await screen.findByText("lan@example.com")).toBeTruthy()
   expect(screen.getByRole("link", { name: "Connections" })).toBeTruthy()
-
-  fireEvent.click(screen.getByRole("tab", { name: "Appearance" }))
-  fireEvent.click(await screen.findByRole("button", { name: /Dark/ }))
-  expect(useApp.getState().themePref).toBe("dark")
+  expect(screen.queryByRole("tab", { name: "Appearance" })).toBeNull()
+  expect(screen.queryByRole("tab", { name: "Observer profile" })).toBeNull()
 
   fireEvent.click(screen.getByRole("tab", { name: "Security & sign-in" }))
   fireEvent.change(await screen.findByLabelText("New password (8+ characters)"), { target: { value: "secret1234" } })
@@ -68,7 +60,33 @@ test("UserSettingsPageView manages Appearance, Security password and Tailscale l
     fireEvent.click(await screen.findByRole("button", { name: "Unlink" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/account/tailscale", { unlink: "1" })
+})
 
-  fireEvent.click(screen.getByRole("tab", { name: "Observer profile" }))
+test("ObserverPageView handles Observer profile tab cleanly", async () => {
+  resetAppStore(operatorUser)
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/observer") return observerOff as never
+    if (path === "/api/approvals") return { pending: [], recent: [] } as never
+    if (path === "/api/account/profile") {
+      return {
+        email: "lan@example.com",
+        needsOnboarding: false,
+        profileReady: true,
+        profile: { displayName: "Alice" },
+        limits: { short: 120, long: 600, sample: 1200, colors: 8 },
+      } as never
+    }
+    throw new Error(`unexpected GET ${path}`)
+  })
+
+  render(
+    <MemoryRouter initialEntries={["/observer"]}>
+      <Routes>
+        <Route path="/observer" element={<ObserverPageView />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  fireEvent.click(await screen.findByRole("tab", { name: "Observer profile" }))
   expect(await screen.findByLabelText("Display name")).toBeTruthy()
 })

@@ -288,6 +288,9 @@ test("omits top-right factory mode switch, puts Light/Dark/System box switch ins
   const darkBtn = within(themeGroup).getByRole("button", { name: "Dark" })
   fireEvent.click(darkBtn)
   expect(useApp.getState().themePref).toBe("dark")
+  expect(screen.queryByRole("menuitem", { name: "Observer profile" })).toBeNull()
+  expect(screen.queryByRole("menuitem", { name: "Connections" })).toBeNull()
+  expect(screen.queryByRole("menuitem", { name: /Change password|Set password/ })).toBeNull()
 })
 
 test("renames Conversations to New Conversation, shows Observer nav, filters sidebar, opens dropdown on project click, and restores archived projects", async () => {

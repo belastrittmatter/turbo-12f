@@ -1,4 +1,4 @@
-import { ArrowClockwise, CaretDown, CaretUpDown, Check, Folder, GithubLogo, Lock, Plus, SpinnerGap, X } from "@phosphor-icons/react"
+import { ArrowClockwise, CaretDown, CaretUpDown, Check, Folder, GithubLogo, Lock, Plus, X } from "@phosphor-icons/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 
@@ -10,6 +10,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/optics/popover"
+import { readCache, writeCache } from "@/lib/cache"
 import { parseGitHubRepoRef } from "@/lib/github-repo"
 import { cn } from "@/lib/utils"
 
@@ -59,10 +60,13 @@ export function RepoPicker({
   onCreateProject?: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const [repos, setRepos] = useState<GitHubRepo[]>([])
-  const [loaded, setLoaded] = useState(false)
+  const initialCache = operator ? readCache<GitHubReposResponse>("/api/github/repos") : null
+  const [repos, setRepos] = useState<GitHubRepo[]>(() => (initialCache?.authenticated ? (initialCache.repos ?? []) : []))
+  const [loaded, setLoaded] = useState(() => initialCache !== null)
   const [loading, setLoading] = useState(false)
-  const [authNotice, setAuthNotice] = useState<string | null>(null)
+  const [authNotice, setAuthNotice] = useState<string | null>(() =>
+    initialCache && !initialCache.authenticated ? initialCache.error || "Sign in with gh auth login to browse your GitHub repositories." : null,
+  )
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [internalPasteText, setInternalPasteText] = useState("")
   const [internalPasteError, setInternalPasteError] = useState<string | null>(null)
@@ -93,42 +97,56 @@ export function RepoPicker({
     [],
   )
 
-  const loadRepos = useCallback(async () => {
-    if (!operator) return
-    abortRef.current?.abort()
-    const controller = new AbortController()
-    abortRef.current = controller
-    const seq = ++reqSeq.current
-    setLoading(true)
-    setFetchError(null)
-    try {
-      const res = await api.get<GitHubReposResponse>("/api/github/repos", controller.signal)
-      if (seq !== reqSeq.current) return
-      setLoaded(true)
-      if (!res.authenticated) {
-        setRepos([])
-        setAuthNotice(res.error || "Sign in with gh auth login to browse your GitHub repositories.")
-      } else {
-        setAuthNotice(null)
-        setRepos(res.repos ?? [])
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return
-      if (seq !== reqSeq.current) return
-      setLoaded(true)
+  const applyReposResult = useCallback((res: GitHubReposResponse) => {
+    setLoaded(true)
+    if (!res.authenticated) {
+      setRepos([])
+      setAuthNotice(res.error || "Sign in with gh auth login to browse your GitHub repositories.")
+    } else {
       setAuthNotice(null)
-      setFetchError(err instanceof Error ? err.message : "Could not load GitHub repositories.")
-    } finally {
-      if (seq === reqSeq.current) {
-        setLoading(false)
-      }
+      setRepos(res.repos ?? [])
     }
-  }, [operator])
+  }, [])
+
+  const loadRepos = useCallback(
+    async (background = false) => {
+      if (!operator) return
+      const cached = readCache<GitHubReposResponse>("/api/github/repos")
+      if (cached) {
+        applyReposResult(cached)
+      }
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+      const seq = ++reqSeq.current
+      if (!background || !cached) setLoading(true)
+      setFetchError(null)
+      try {
+        const res = await api.get<GitHubReposResponse>("/api/github/repos", controller.signal)
+        if (seq !== reqSeq.current) return
+        writeCache("/api/github/repos", res)
+        applyReposResult(res)
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return
+        if (seq !== reqSeq.current) return
+        setLoaded(true)
+        if (!cached) {
+          setAuthNotice(null)
+          setFetchError(err instanceof Error ? err.message : "Could not load GitHub repositories.")
+        }
+      } finally {
+        if (seq === reqSeq.current) {
+          setLoading(false)
+        }
+      }
+    },
+    [applyReposResult, operator],
+  )
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen)
-    if (nextOpen && operator && !loaded && !loading) {
-      void loadRepos()
+    if (nextOpen && operator && !loading) {
+      void loadRepos(loaded)
     }
   }
 
@@ -275,16 +293,32 @@ export function RepoPicker({
           </>
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] p-0">
-        <Command>
-          <CommandInput placeholder="Search products or GitHub repos…" />
-          <CommandList className="max-h-72">
-            {loading && (
-              <div className="text-muted-foreground flex items-center gap-2 px-3 py-2 text-xs">
-                <SpinnerGap className="size-3.5 animate-spin" aria-hidden />
-                <span>Loading GitHub repositories…</span>
-              </div>
-            )}
+      <PopoverContent
+        align="start"
+        side="bottom"
+        sideOffset={6}
+        collisionAvoidance={{ side: "none" }}
+        className="w-[min(28rem,calc(100vw-2rem))] max-h-[min(32rem,var(--available-height,32rem))] overflow-hidden p-0"
+      >
+        <Command className="rounded-lg">
+          <CommandInput
+            placeholder="Search products or GitHub repos…"
+            endAdornment={
+              operator ? (
+                <button
+                  type="button"
+                  disabled={loading}
+                  aria-label="Refresh repositories"
+                  title="Refresh GitHub repositories"
+                  onClick={() => void loadRepos(false)}
+                  className="text-muted-foreground hover:text-foreground hover:bg-muted -mr-1 grid size-6 shrink-0 place-items-center rounded-md transition-colors disabled:opacity-50"
+                >
+                  <ArrowClockwise className={cn("size-3.5", loading && "animate-spin")} aria-hidden />
+                </button>
+              ) : undefined
+            }
+          />
+          <CommandList className="max-h-[340px] min-h-[180px]">
             {authNotice && (
               <div className="bg-muted/50 text-muted-foreground mx-2 my-1.5 flex items-start justify-between gap-2 rounded-md border px-2.5 py-2 text-xs">
                 <span>{authNotice}</span>
@@ -299,7 +333,7 @@ export function RepoPicker({
                   <button
                     type="button"
                     disabled={loading}
-                    onClick={() => void loadRepos()}
+                    onClick={() => void loadRepos(false)}
                     className="text-foreground shrink-0 font-medium hover:underline disabled:opacity-50"
                   >
                     Retry
@@ -313,23 +347,10 @@ export function RepoPicker({
                 <button
                   type="button"
                   disabled={loading}
-                  onClick={() => void loadRepos()}
+                  onClick={() => void loadRepos(false)}
                   className="inline-flex items-center gap-1 font-medium underline disabled:opacity-50"
                 >
                   <ArrowClockwise className="size-3" aria-hidden /> Retry
-                </button>
-              </div>
-            )}
-            {operator && loaded && !authNotice && !fetchError && (
-              <div className="text-muted-foreground flex items-center justify-between border-b px-3 py-1 text-[0.6875rem]">
-                <span>{repos.length} {repos.length === 1 ? "repository" : "repositories"}</span>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void loadRepos()}
-                  className="hover:text-foreground inline-flex items-center gap-1 disabled:opacity-50"
-                >
-                  <ArrowClockwise className="size-3" aria-hidden /> Refresh
                 </button>
               </div>
             )}
@@ -377,8 +398,17 @@ export function RepoPicker({
                 })}
               </CommandGroup>
             )}
-            {visibleGitHubRepos.length > 0 && (
+            {operator && loading && repos.length === 0 && !authNotice && !fetchError && (
               <CommandGroup heading="GitHub repositories">
+                <div className="space-y-1.5 px-2 py-1.5" aria-busy="true" aria-label="Loading GitHub repositories">
+                  <div className="bg-muted h-7 animate-pulse rounded-md" />
+                  <div className="bg-muted h-7 animate-pulse rounded-md opacity-80" />
+                  <div className="bg-muted h-7 animate-pulse rounded-md opacity-60" />
+                </div>
+              </CommandGroup>
+            )}
+            {visibleGitHubRepos.length > 0 && (
+              <CommandGroup heading={`GitHub repositories (${visibleGitHubRepos.length})`}>
                 {visibleGitHubRepos.map((r) => {
                   const selected = target.kind === "repo" && target.repo.toLowerCase() === r.fullName.toLowerCase()
                   return (
@@ -414,46 +444,16 @@ export function RepoPicker({
                 })}
               </CommandGroup>
             )}
-            {operator && (onCreateProject || onConnectProduct) && (
-              <CommandGroup heading="Create or connect">
-                {onCreateProject && (
-                  <CommandItem
-                    value="create new project initialize starter"
-                    onSelect={() => {
-                      setPasteError(null)
-                      setOpen(false)
-                      onCreateProject()
-                    }}
-                  >
-                    <Plus className="size-3.5 shrink-0" aria-hidden />
-                    <span>Create new project…</span>
-                  </CommandItem>
-                )}
-                {onConnectProduct && (
-                  <CommandItem
-                    value="connect github repository existing product"
-                    onSelect={() => {
-                      setPasteError(null)
-                      setOpen(false)
-                      onConnectProduct()
-                    }}
-                  >
-                    <GithubLogo className="size-3.5 shrink-0" aria-hidden />
-                    <span>Connect GitHub repository…</span>
-                  </CommandItem>
-                )}
-              </CommandGroup>
-            )}
           </CommandList>
         </Command>
         {operator && (onCreateProject || onConnectProduct) && (
-          <div className="bg-muted/20 flex items-center justify-between gap-2 border-t px-2.5 py-2">
+          <div className={cn("bg-muted/25 grid gap-2 border-t p-2.5", onCreateProject && onConnectProduct ? "grid-cols-2" : "grid-cols-1")}>
             {onCreateProject && (
               <Button
                 type="button"
                 variant="outline"
-                size="xs"
-                className="flex-1 justify-center"
+                size="sm"
+                className="h-8 w-full justify-center gap-1.5 text-xs font-medium"
                 onClick={() => {
                   setPasteError(null)
                   setOpen(false)
@@ -467,9 +467,9 @@ export function RepoPicker({
             {onConnectProduct && (
               <Button
                 type="button"
-                variant="ghost"
-                size="xs"
-                className={onCreateProject ? "shrink-0" : "flex-1 justify-center"}
+                variant="outline"
+                size="sm"
+                className="h-8 w-full justify-center gap-1.5 text-xs font-medium"
                 onClick={() => {
                   setPasteError(null)
                   setOpen(false)

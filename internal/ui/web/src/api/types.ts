@@ -425,6 +425,21 @@ export type MockUI = {
   tokens?: Record<string, string>
 }
 
+export type GitHubManagedIssue = {
+  number: number
+  ref: string
+  title: string
+  url: string
+  state: string
+  kind?: string
+}
+
+export type GitHubProjectView = {
+  repo: string
+  url: string
+  issues: GitHubManagedIssue[]
+}
+
 export type ConversationPage = PageBase &
   Job & {
     messages: { from: "person" | "factory"; text: string; turn: number; writer: string; ts: number; images?: ImageAttachment[] }[]
@@ -438,6 +453,7 @@ export type ConversationPage = PageBase &
     suggestedRepoName?: string
     repoConfirmed?: boolean
     githubOwner?: string
+    githubProject?: GitHubProjectView
     confirmed: string
     plain: string | null
     confirmedPlain?: string
@@ -587,6 +603,15 @@ export type BugbashPage = PageBase &
     testers: string[]
   }
 
+export type ProductUsageRow = {
+  product: string
+  requests: number
+  released: number
+  tokens: number
+  usd: number
+  seconds: number
+}
+
 export type ScorecardPage = {
   days: number
   detailed: boolean
@@ -605,6 +630,12 @@ export type ScorecardPage = {
   tokens: number
   usd: number
   seconds: number
+  activeDays?: number
+  totalRuns?: number
+  avgTokensPerReq?: number
+  avgUsdPerReq?: number
+  products?: ProductUsageRow[]
+  models?: { harness: string; model: string; thinking: string; runs: number; tokens: number; usd: number; seconds: number }[]
   roles: { role: string; runs: number; passed: number; failed: number; blocked: number; findings: number; tokens: number; seconds: number }[]
   escalated: { cause: string; count: number }[]
   outcomes: { request: string; lane: string; decision: string; kind: string; value: string; why: string }[]

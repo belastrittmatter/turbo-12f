@@ -2,6 +2,7 @@ import { useCallback, useState } from "react"
 
 import { api, ApiError, type Form } from "@/api/client"
 import { toast } from "@/components/optics/sonner"
+import { invalidateCache } from "@/lib/cache"
 import { classifyError } from "@/lib/error-guidance"
 import { useApp } from "@/lib/store"
 
@@ -15,6 +16,7 @@ export function useActions(refetch: () => void): { pending: boolean; run: RunAct
       setPending(true)
       try {
         const res = await api.post<{ notice?: string }>(path, form)
+        invalidateCache()
         const message = res.notice || success
         if (message) toast.success(message)
         refetch()

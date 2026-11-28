@@ -62,6 +62,12 @@ type Scorecard struct {
 	Tokens           int
 	USD              float64
 	Seconds          float64
+	ActiveDays       int
+	TotalRuns        int
+	AvgTokensPerReq  int
+	AvgUSDPerReq     float64
+	Products         []ProductUsageRow
+	Models           []ModelUse
 	Questions        int
 	CriteriaMet      int
 	CriteriaTotal    int
@@ -137,6 +143,8 @@ func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, e
 	approved, sentBack := map[string]int{}, map[string]int{}
 	escapedCauses := map[string][]Escaped{}
 	seenEscaped := map[string]bool{}
+	models := map[modelKey]*ModelUse{}
+	byProduct := map[string]*ProductUsageRow{}
 	var allCoverageReports []record.RoleReport
 	for _, id := range ids {
 		events, err := h.Events(id)
@@ -187,10 +195,23 @@ func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, e
 		rules := map[[2]string][]string{}
 		confirmed := false
 		asked := map[string]bool{}
+		reqProd := ""
+		reqReleased := false
 		for _, e := range events {
 			switch {
+			case e.Type == record.EvRequestOpened && reqProd == "":
+				if p, _ := e.Detail["product"].(string); strings.TrimSpace(p) != "" {
+					reqProd = strings.TrimSpace(p)
+				}
+			case e.Type == record.EvProductBound:
+				if p, _ := e.Detail["product"].(string); strings.TrimSpace(p) != "" {
+					reqProd = strings.TrimSpace(p)
+				} else if repo, _ := e.Detail["repo"].(string); strings.TrimSpace(repo) != "" {
+					reqProd = filepath.Base(repo)
+				}
 			case e.Type == record.EvStepDone && e.Step == orchestrator.Release:
 				sc.Released++
+				reqReleased = true
 			case e.Type == record.EvStepDone && e.Step == orchestrator.Merge && e.Detail["by"] == "orchestrator":
 				sc.Merged++
 			case e.Type == record.EvProblem || e.Type == record.EvRequestBlocked:
@@ -230,6 +251,8 @@ func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, e
 		if err != nil {
 			return sc, err
 		}
+		reqTokens := 0
+		reqUSD := 0.0
 		for _, r := range reports {
 			rs := sc.Roles[r.Role]
 			if rs == nil {
@@ -237,6 +260,8 @@ func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, e
 				sc.Roles[r.Role] = rs
 			}
 			rs.Runs++
+			sc.TotalRuns++
+			addModelUse(models, r.Cost)
 			switch r.Verdict {
 			case record.Pass:
 				rs.Passed++
@@ -258,11 +283,42 @@ func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, e
 			rs.Seconds += r.Cost.Seconds
 			sc.Tokens += r.Cost.Tokens
 			sc.USD += r.Cost.USD
+			reqTokens += r.Cost.Tokens
+			reqUSD += r.Cost.USD
 		}
-		sc.Seconds += busySeconds(reports)
+		reqSeconds := busySeconds(reports)
+		sc.Seconds += reqSeconds
+		prodName := cmp.Or(reqProd, "Unassigned")
+		pu := byProduct[prodName]
+		if pu == nil {
+			pu = &ProductUsageRow{Product: prodName}
+			byProduct[prodName] = pu
+		}
+		pu.Requests++
+		if reqReleased {
+			pu.Released++
+		}
+		pu.Tokens += reqTokens
+		pu.USD += reqUSD
+		pu.Seconds += reqSeconds
 	}
 	for t := sc.From.UTC().Truncate(24 * time.Hour); !t.After(sc.To); t = t.AddDate(0, 0, 1) {
-		sc.ByDay = append(sc.ByDay, *days[t.Format("2006-01-02")])
+		ds := *days[t.Format("2006-01-02")]
+		if ds.Requests > 0 || ds.Tokens > 0 {
+			sc.ActiveDays++
+		}
+		sc.ByDay = append(sc.ByDay, ds)
+	}
+	sc.Models = sortedModelUse(models)
+	for _, pu := range byProduct {
+		sc.Products = append(sc.Products, *pu)
+	}
+	slices.SortFunc(sc.Products, func(a, b ProductUsageRow) int {
+		return cmp.Or(cmp.Compare(b.Tokens, a.Tokens), cmp.Compare(b.Requests, a.Requests), cmp.Compare(a.Product, b.Product))
+	})
+	if n := len(sc.Requests); n > 0 {
+		sc.AvgTokensPerReq = sc.Tokens / n
+		sc.AvgUSDPerReq = sc.USD / float64(n)
 	}
 	keys := make([]string, 0, len(latestOutcome))
 	for k := range latestOutcome {

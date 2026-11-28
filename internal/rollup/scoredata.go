@@ -54,6 +54,15 @@ type DayRow struct {
 	USD      float64 `json:"usd"`
 }
 
+type ProductUsageRow struct {
+	Product  string  `json:"product"`
+	Requests int     `json:"requests"`
+	Released int     `json:"released"`
+	Tokens   int     `json:"tokens"`
+	USD      float64 `json:"usd"`
+	Seconds  float64 `json:"seconds"`
+}
+
 // ScoreData is the scorecard of a window as data; From and To are unix seconds, ByDay is zero-filled per UTC day.
 type ScoreData struct {
 	From             int64                 `json:"from"`
@@ -73,6 +82,12 @@ type ScoreData struct {
 	Tokens           int                   `json:"tokens"`
 	USD              float64               `json:"usd"`
 	Seconds          float64               `json:"seconds"`
+	ActiveDays       int                   `json:"activeDays,omitempty"`
+	TotalRuns        int                   `json:"totalRuns,omitempty"`
+	AvgTokensPerReq  int                   `json:"avgTokensPerReq,omitempty"`
+	AvgUSDPerReq     float64               `json:"avgUsdPerReq,omitempty"`
+	Products         []ProductUsageRow     `json:"products,omitempty"`
+	Models           []ModelUse            `json:"models,omitempty"`
 	Roles            []RoleStats           `json:"roles"`
 	Escalated        []Escalation          `json:"escalated"`
 	Outcomes         []OutcomeRow          `json:"outcomes"`
@@ -89,7 +104,9 @@ func ScoreDataOf(h record.Home, window time.Duration, now time.Time) (ScoreData,
 	out := ScoreData{From: sc.From.Unix(), To: sc.To.Unix(), Requests: len(sc.Requests), Released: sc.Released, Merged: sc.Merged, Questions: sc.Questions,
 		CriteriaMet: sc.CriteriaMet, CriteriaTotal: sc.CriteriaTotal, FoundDefects: sc.FoundDefects, EscapedDefects: sc.EscapedDefects, CatchRate: sc.CatchRate, AdvisorySlop: sc.AdvisorySlop,
 		CheckCoverage: sc.CheckCoverage, CoverageWarnings: sc.CoverageWarnings,
-		Tokens: sc.Tokens, USD: sc.USD, Seconds: sc.Seconds, Roles: []RoleStats{}, Escalated: []Escalation{}, Outcomes: []OutcomeRow{},
+		Tokens: sc.Tokens, USD: sc.USD, Seconds: sc.Seconds, ActiveDays: sc.ActiveDays, TotalRuns: sc.TotalRuns,
+		AvgTokensPerReq: sc.AvgTokensPerReq, AvgUSDPerReq: sc.AvgUSDPerReq, Products: sc.Products, Models: sc.Models,
+		Roles: []RoleStats{}, Escalated: []Escalation{}, Outcomes: []OutcomeRow{},
 		Proposals: []ProposalRow{}, ProposalErrors: nonNilStrings(sc.ProposalErrors), ByDay: []DayRow{}}
 	for role, s := range sc.Roles {
 		out.Roles = append(out.Roles, RoleStats{Role: role, Runs: s.Runs, Passed: s.Passed, Failed: s.Failed, Blocked: s.Blocked, Findings: s.Findings, Tokens: s.Tokens, Seconds: s.Seconds})

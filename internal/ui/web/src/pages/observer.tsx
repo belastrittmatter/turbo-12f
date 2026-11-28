@@ -1,6 +1,6 @@
 import { Eye, EyeClosed, Folder, Sparkle, TerminalWindow } from "@phosphor-icons/react"
 import { useMemo, useState } from "react"
-import { Link } from "react-router"
+import { useSearchParams } from "react-router"
 
 import { setObserver, useApprovals, useObserver } from "@/api/observer"
 import { toast } from "@/components/optics/sonner"
@@ -23,6 +23,7 @@ import { formatAgoAt, formatNumber, matches } from "@/lib/format"
 import { useApp } from "@/lib/store"
 import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
+import { ProfileWizard } from "@/pages/profile"
 
 type ConvFilter = "active" | "all" | "done"
 type KindFilter = "all" | "chat" | "build" | "command" | "release"
@@ -277,6 +278,8 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
 }
 
 export function ObserverPageView() {
+  const [params, setParams] = useSearchParams()
+  const activeTab: "console" | "profile" = params.get("tab") === "profile" ? "profile" : "console"
   const observer = useObserver()
   const approvals = useApprovals()
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
@@ -284,6 +287,13 @@ export function ObserverPageView() {
   const [kindFilter, setKindFilter] = useState<KindFilter>("all")
   const [projectFilter, setProjectFilter] = useState<string>("all")
   const [toggling, setToggling] = useState(false)
+
+  const selectTab = (next: "console" | "profile") => {
+    const nextParams = new URLSearchParams(params)
+    if (next === "console") nextParams.delete("tab")
+    else nextParams.set("tab", "profile")
+    setParams(nextParams, { replace: true })
+  }
 
   const data = observer.data
   const pending = approvals.data?.pending ?? []
@@ -330,29 +340,54 @@ export function ObserverPageView() {
     <PageBody>
       <PageHeader
         title="Observer"
-        description="Monitor live decisions, configure watched projects and conversations, and approve pending commands."
+        description="Monitor live decisions, configure watched projects and conversations, approve pending commands, and shape Observer's persona."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button render={<Link to="/settings?tab=observer" />} variant="outline" size="sm">
-              <Sparkle aria-hidden /> Observer profile
+          activeTab === "console" && operator && data ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={data.on ? "outline" : "default"}
+              disabled={toggling || (!data.on && (data.availableProducts?.length ?? 0) === 0 && (data.availableConversations?.length ?? 0) === 0)}
+              onClick={() => void toggleMaster()}
+            >
+              {data.on ? <EyeClosed aria-hidden /> : <Eye aria-hidden />}
+              {data.on ? "Turn off" : "Watch all projects"}
             </Button>
-            {operator && data && (
-              <Button
-                type="button"
-                size="sm"
-                variant={data.on ? "outline" : "default"}
-                disabled={toggling || (!data.on && (data.availableProducts?.length ?? 0) === 0 && (data.availableConversations?.length ?? 0) === 0)}
-                onClick={() => void toggleMaster()}
-              >
-                {data.on ? <EyeClosed aria-hidden /> : <Eye aria-hidden />}
-                {data.on ? "Turn off" : "Watch all projects"}
-              </Button>
-            )}
-          </div>
+          ) : undefined
         }
       />
 
-      {!data ? (
+      <div role="tablist" aria-label="Observer sections" className="mb-6 flex flex-wrap gap-2 border-b pb-3">
+        {[
+          { id: "console" as const, label: "Console", icon: Eye },
+          { id: "profile" as const, label: "Observer profile", icon: Sparkle },
+        ].map((item) => {
+          const Glyph = item.icon
+          const active = activeTab === item.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => selectTab(item.id)}
+              className={cn(
+                "focus-visible:ring-ring/50 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2",
+                active ? "bg-foreground text-background border-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              <Glyph className="size-4" aria-hidden />
+              {item.label}
+            </button>
+          )
+        })}
+      </div>
+
+      {activeTab === "profile" ? (
+        <div className="max-w-3xl">
+          <ProfileWizard mode="settings" />
+        </div>
+      ) : !data ? (
         observer.error ? (
           <Card className="p-5">
             <p className="text-danger text-sm">Could not load Observer: {observer.error.message}</p>
@@ -410,16 +445,16 @@ export function ObserverPageView() {
                 {data.profileReady ? (
                   <>
                     Observer profile active ·{" "}
-                    <Link to="/settings?tab=observer" className="text-foreground underline underline-offset-2">
+                    <button type="button" onClick={() => selectTab("profile")} className="text-foreground underline underline-offset-2">
                       Edit preferences
-                    </Link>
+                    </button>
                   </>
                 ) : (
                   <>
                     Profile not configured ·{" "}
-                    <Link to="/settings?tab=observer" className="text-primary font-medium underline underline-offset-2">
+                    <button type="button" onClick={() => selectTab("profile")} className="text-primary font-medium underline underline-offset-2">
                       Set up profile
-                    </Link>
+                    </button>
                   </>
                 )}
               </p>

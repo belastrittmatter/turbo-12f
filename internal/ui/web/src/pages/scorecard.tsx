@@ -1,27 +1,33 @@
-import { Link, useSearchParams } from "react-router"
+import { ChartBar, ChatCircleText, Clock, CurrencyDollar, Cpu, Folder, Lightning } from "@phosphor-icons/react"
 import { useState } from "react"
+import { Link, useSearchParams } from "react-router"
 
 import type { ScorecardPage } from "@/api/types"
+import { formatModelName, harnessLabel } from "@/components/agent-tile"
 import { TopBarActions } from "@/components/app-shell"
-import { BarList, DaysChart, StackedRoles, type DayKey } from "@/components/charts"
+import { BarList, DaysChart, ModelShareChart, StackedRoles, type DayChartType, type DayKey } from "@/components/charts"
 import { Loaded, PageBody, PageHeader, PageSkeleton } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Badge } from "@/components/optics/badge"
+import { Card } from "@/components/optics/card"
 import { ScrollRegion } from "@/components/scroll-region"
-import { BentoGrid, Chips, ClampText, StatTile, Tile } from "@/components/ui-kit"
+import { StepLabel } from "@/components/step-name"
+import { BentoGrid, Chips, ClampText, Meter, StatTile, Tile } from "@/components/ui-kit"
 import { ViewSwitch, useDetailed } from "@/components/view-switch"
-import { formatDay, formatDuration, formatNumber, formatPercent } from "@/lib/format"
+import { formatDay, formatDuration, formatNumber, formatPercent, formatUsd } from "@/lib/format"
+import { formatReasoning } from "@/lib/reasoning"
+import { stat } from "@/lib/tips"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
-import { stat } from "@/lib/tips"
-import { StepLabel } from "@/components/step-name"
 
 const tips = {
-  days: "One measure per day over the time window. Switch the measure above the chart.",
+  days: "Daily tokens, API spend, or conversation count across the selected window. Switch metric or chart style.",
+  models: "Token and spend distribution broken down by AI harness, model, and reasoning level.",
+  projects: "Usage and delivery output grouped per product or repository.",
   proposals: "Changes to the factory's rules that the numbers suggest, with their status.",
   roles: "How each role's runs ended in this time window: passed, failed or blocked.",
   causes: "Why work had to be escalated to a person, and how often.",
-  table: "The same numbers per role in a table, with pass rate, tokens and time.",
+  table: "Detailed performance, token count, and execution time per factory role.",
   outcomes: "Decisions the factory made that people later changed, with the reason.",
 }
 
@@ -35,6 +41,29 @@ const statusTone: Record<string, "default" | "secondary" | "outline" | "destruct
   rejected: "destructive",
 }
 
+function HeroMetricCard({
+  label,
+  value,
+  sub,
+  icon,
+}: {
+  label: string
+  value: string
+  sub: string
+  icon: React.ReactNode
+}) {
+  return (
+    <Card className="gap-1.5 p-4">
+      <div className="text-muted-foreground flex items-center justify-between gap-2 text-xs font-medium">
+        <span>{label}</span>
+        {icon}
+      </div>
+      <p className="font-serif text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value}</p>
+      <p className="text-muted-foreground text-xs tabular-nums">{sub}</p>
+    </Card>
+  )
+}
+
 export function ScorecardPageView() {
   const detailed = useDetailed()
   const [params] = useSearchParams()
@@ -42,7 +71,8 @@ export function ScorecardPageView() {
   const query = new URLSearchParams({ days: String(days) })
   if (detailed) query.set("view", "detailed")
   const page = usePage<ScorecardPage>(`/api/scorecard?${query.toString()}`)
-  const [metric, setMetric] = useState<DayKey>("requests")
+  const [metric, setMetric] = useState<DayKey>("tokens")
+  const [chartType, setChartType] = useState<DayChartType>("area")
 
   return (
     <PageBody>
@@ -54,7 +84,7 @@ export function ScorecardPageView() {
             return (
               <Link
                 key={w}
-                to={`/scorecard?${q.toString()}`}
+                to={`/usage?${q.toString()}`}
                 replace
                 aria-current={w === days ? "true" : undefined}
                 className={cn(
@@ -69,27 +99,71 @@ export function ScorecardPageView() {
         </nav>
         <ViewSwitch />
       </TopBarActions>
-      <PageHeader title="Scorecard" description={page.data ? `${formatDay(new Date(page.data.from * 1000).toISOString().slice(0, 10))} to ${formatDay(new Date(page.data.to * 1000).toISOString().slice(0, 10))}: how the factory has done.` : "How the factory has done."} />
+      <PageHeader
+        title="Usage"
+        description={
+          page.data
+            ? `${formatDay(new Date(page.data.from * 1000).toISOString().slice(0, 10))} to ${formatDay(new Date(page.data.to * 1000).toISOString().slice(0, 10))}: tokens, spend, compute time, and delivery metrics.`
+            : "Tokens, spend, compute time, and delivery metrics."
+        }
+      />
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => {
           const passRate = (r: ScorecardPage["roles"][number]) => (r.runs > 0 ? r.passed / r.runs : 0)
+          const totalRuns = d.totalRuns ?? d.roles.reduce((sum, r) => sum + r.runs, 0)
+          const totalPassed = d.roles.reduce((sum, r) => sum + r.passed, 0)
+          const overallPassRate = totalRuns > 0 ? totalPassed / totalRuns : null
+          const activeDays = d.activeDays ?? d.byDay.filter((x) => x.requests > 0 || x.tokens > 0).length
+          const avgTokensPerReq = d.avgTokensPerReq ?? (d.requests > 0 ? Math.round(d.tokens / d.requests) : 0)
+          const avgUsdPerReq = d.avgUsdPerReq ?? (d.requests > 0 ? d.usd / d.requests : 0)
+          const releaseRate = d.requests > 0 ? d.released / d.requests : 0
+          const usdPerMillion = d.tokens > 0 ? (d.usd / d.tokens) * 1_000_000 : 0
+
+          const modelRows = (d.models ?? []).map((m) => ({
+            label: [harnessLabel(m.harness), m.model ? formatModelName(m.model) : "Default", m.thinking ? formatReasoning(m.thinking) : ""].filter(Boolean).join(" · "),
+            tokens: m.tokens,
+            usd: m.usd,
+            runs: m.runs,
+          }))
+
+          const projectRows = d.products ?? []
+          const peakDayValue = d.byDay.reduce((best, item) => Math.max(best, item[metric]), 0)
+          const dailyAverage = d.byDay.length > 0 ? d.byDay.reduce((sum, item) => sum + item[metric], 0) / d.byDay.length : 0
+
           return (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-                <StatTile compact label="Criteria shipped" info={stat["Criteria shipped"]} value={d.criteriaMet ?? 0} hint={`of ${formatNumber(d.criteriaTotal ?? 0)} planned`} />
-                <StatTile compact label="Released" info={stat["Released"]} value={d.released} />
-                <StatTile compact label="Catch rate" info={stat["Catch rate"]} text={d.catchRate == null ? "n/a" : formatPercent(d.catchRate)} hint={`${formatNumber(d.foundDefects ?? 0)} caught`} />
-                <StatTile compact label="Escaped defects" info={stat["Escaped defects"]} value={d.escapedDefects ?? 0} />
-                <StatTile compact label="Questions after confirm" info={stat["Questions after confirm"]} value={d.questions} />
-                <StatTile compact label="Advisory slop" info={stat["Advisory slop"]} text={(d.advisorySlop ?? 0) === 0 ? "0 findings" : formatNumber(d.advisorySlop ?? 0)} />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <HeroMetricCard
+                  label="Total Spend"
+                  value={formatUsd(d.usd)}
+                  sub={`${formatUsd(avgUsdPerReq)}/conv · ${usdPerMillion > 0 ? `${formatUsd(usdPerMillion)}/1M tok` : "n/a"}`}
+                  icon={<CurrencyDollar className="text-muted-foreground size-4" aria-hidden />}
+                />
+                <HeroMetricCard
+                  label="Tokens Consumed"
+                  value={formatNumber(d.tokens)}
+                  sub={`${formatNumber(avgTokensPerReq)} avg/conv · ${formatNumber(activeDays)} active day${activeDays === 1 ? "" : "s"}`}
+                  icon={<Lightning className="text-muted-foreground size-4" aria-hidden />}
+                />
+                <HeroMetricCard
+                  label="Conversations & Shipped"
+                  value={`${formatNumber(d.requests)} chats`}
+                  sub={`${formatNumber(d.released)} released (${formatPercent(releaseRate)}) · ${formatNumber(d.merged)} merged`}
+                  icon={<ChatCircleText className="text-muted-foreground size-4" aria-hidden />}
+                />
+                <HeroMetricCard
+                  label="Agent Runs & Compute"
+                  value={`${formatNumber(totalRuns)} runs`}
+                  sub={`${formatDuration(d.seconds)} work time · ${overallPassRate === null ? "no role runs" : `${formatPercent(overallPassRate)} pass rate`}`}
+                  icon={<Clock className="text-muted-foreground size-4" aria-hidden />}
+                />
               </div>
 
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-                <StatTile compact label="Conversations" info={stat["Conversations"]} value={d.requests} />
-                <StatTile compact label="Parts merged" info={stat["Parts merged"]} value={d.merged} />
-                <StatTile compact label="Tokens" info={stat["Tokens"]} value={d.tokens} />
-                <StatTile compact label="Cost" info={stat["Cost"]} value={d.usd} kind="usd" />
-                <StatTile compact label="Work time" info={stat["Work time"]} seconds={d.seconds} />
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <StatTile compact label="Criteria shipped" info={stat["Criteria shipped"]} value={d.criteriaMet ?? 0} hint={`of ${formatNumber(d.criteriaTotal ?? 0)} planned`} />
+                <StatTile compact label="Catch rate" info={stat["Catch rate"]} text={d.catchRate == null ? "n/a" : formatPercent(d.catchRate)} hint={`${formatNumber(d.foundDefects ?? 0)} caught`} />
+                <StatTile compact label="Escaped defects" info={stat["Escaped defects"]} value={d.escapedDefects ?? 0} />
+                <StatTile compact label="Advisory slop" info={stat["Advisory slop"]} text={(d.advisorySlop ?? 0) === 0 ? "0 findings" : formatNumber(d.advisorySlop ?? 0)} />
               </div>
 
               {d.proposalErrors && d.proposalErrors.length > 0 && (
@@ -104,11 +178,108 @@ export function ScorecardPageView() {
               )}
 
               <BentoGrid>
-                <Tile id="days" info={tips.days} title="Day by day" className="md:col-span-6 xl:col-span-8" action={<Chips label="Measure" value={metric} onChange={setMetric} options={[{ value: "requests", label: "Conversations" }, { value: "usd", label: "Cost" }, { value: "tokens", label: "Tokens" }]} />}>
-                  <DaysChart data={d.byDay} metric={metric} />
+                <Tile
+                  id="days"
+                  info={tips.days}
+                  title="Daily usage trend"
+                  className="md:col-span-6 xl:col-span-8"
+                  action={
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Chips
+                        label="Measure"
+                        value={metric}
+                        onChange={setMetric}
+                        options={[
+                          { value: "tokens", label: "Tokens" },
+                          { value: "usd", label: "Cost" },
+                          { value: "requests", label: "Conversations" },
+                        ]}
+                      />
+                      <Chips
+                        label="Chart style"
+                        value={chartType}
+                        onChange={setChartType}
+                        options={[
+                          { value: "area", label: "Area" },
+                          { value: "bar", label: "Bars" },
+                        ]}
+                      />
+                    </div>
+                  }
+                >
+                  <div className="text-muted-foreground mb-2 flex flex-wrap gap-4 text-xs tabular-nums">
+                    <span>Peak day: <strong className="text-foreground font-medium">{metric === "usd" ? formatUsd(peakDayValue) : formatNumber(peakDayValue)}</strong></span>
+                    <span>Daily avg: <strong className="text-foreground font-medium">{metric === "usd" ? formatUsd(dailyAverage) : formatNumber(Math.round(dailyAverage))}</strong></span>
+                  </div>
+                  <DaysChart data={d.byDay} metric={metric} chartType={chartType} />
                 </Tile>
 
-                <Tile id="proposals" info={tips.proposals} title="Proposals" className="md:col-span-6 xl:col-span-4">
+                <Tile id="models" info={tips.models} title="Models & harnesses" icon={<Cpu className="size-4" aria-hidden />} className="md:col-span-6 xl:col-span-4">
+                  <ModelShareChart rows={modelRows} />
+                </Tile>
+
+                <Tile id="projects" info={tips.projects} title="Usage by project" icon={<Folder className="size-4" aria-hidden />} className="md:col-span-6 xl:col-span-6">
+                  {projectRows.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">No project usage recorded yet.</p>
+                  ) : (
+                    <div className="space-y-4">
+                      <BarList
+                        rows={projectRows.slice(0, 6).map((p) => ({
+                          label: p.product,
+                          value: p.tokens,
+                          tone: "bg-blue-500",
+                        }))}
+                      />
+                      <ScrollRegion label="Project usage breakdown" className="rounded-lg border">
+                        <table className="w-full text-xs tabular-nums">
+                          <thead>
+                            <tr className="bg-muted/50 text-muted-foreground text-left">
+                              <th scope="col" className="px-3 py-2 font-medium">Project</th>
+                              <th scope="col" className="px-3 py-2 text-right font-medium">Chats</th>
+                              <th scope="col" className="px-3 py-2 text-right font-medium">Released</th>
+                              <th scope="col" className="px-3 py-2 text-right font-medium">Tokens</th>
+                              <th scope="col" className="px-3 py-2 text-right font-medium">Cost</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {projectRows.map((p) => (
+                              <tr key={p.product}>
+                                <th scope="row" className="px-3 py-2 text-left font-mono font-medium">
+                                  {p.product !== "Unassigned" ? (
+                                    <Link to={`/p/${encodeURIComponent(p.product)}`} className="hover:underline">
+                                      {p.product}
+                                    </Link>
+                                  ) : (
+                                    p.product
+                                  )}
+                                </th>
+                                <td className="px-3 py-2 text-right">{formatNumber(p.requests)}</td>
+                                <td className="px-3 py-2 text-right">{formatNumber(p.released)}</td>
+                                <td className="px-3 py-2 text-right">{formatNumber(p.tokens)}</td>
+                                <td className="px-3 py-2 text-right">{formatUsd(p.usd)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </ScrollRegion>
+                    </div>
+                  )}
+                </Tile>
+
+                <Tile id="roles" info={tips.roles} title="Runs by role" icon={<ChartBar className="size-4" aria-hidden />} className="md:col-span-6 xl:col-span-6">
+                  {d.roles.length === 0 ? <p className="text-muted-foreground text-sm">No runs in this window.</p> : <StackedRoles rows={d.roles} />}
+                  {d.criteriaTotal > 0 && (
+                    <div className="mt-3 space-y-1.5 border-t pt-3">
+                      <div className="flex items-baseline justify-between text-xs">
+                        <span className="text-muted-foreground">Planned criteria progress</span>
+                        <span className="font-medium tabular-nums">{formatNumber(d.criteriaMet)} / {formatNumber(d.criteriaTotal)}</span>
+                      </div>
+                      <Meter value={d.criteriaMet} max={Math.max(1, d.criteriaTotal)} tone="bg-emerald-500" />
+                    </div>
+                  )}
+                </Tile>
+
+                <Tile id="proposals" info={tips.proposals} title="Guardrail proposals" className="md:col-span-6 xl:col-span-12">
                   {d.proposals.length === 0 ? (
                     <p className="text-muted-foreground text-sm">0 findings: no decision kind or guardrail crossed its threshold.</p>
                   ) : (
@@ -145,13 +316,10 @@ export function ScorecardPageView() {
 
                 {detailed && (
                   <>
-                    <Tile id="roles" info={tips.roles} title="Runs by role" className="md:col-span-6 xl:col-span-7">
-                      {d.roles.length === 0 ? <p className="text-muted-foreground text-sm">No runs in this window.</p> : <StackedRoles rows={d.roles} />}
-                    </Tile>
                     <Tile id="causes" info={tips.causes} title="Why work was escalated" className="md:col-span-6 xl:col-span-5">
                       <BarList rows={d.escalated.map((e) => ({ label: e.cause, value: e.count, tone: "bg-amber-500" }))} empty="Nothing was escalated." />
                     </Tile>
-                    <Tile id="table" info={tips.table} title="Roles" className="md:col-span-6 xl:col-span-12">
+                    <Tile id="table" info={tips.table} title="Roles breakdown" className="md:col-span-6 xl:col-span-7">
                       <ScrollRegion label="Roles" className="rounded-lg border">
                         <table className="w-full text-sm tabular-nums">
                           <thead>

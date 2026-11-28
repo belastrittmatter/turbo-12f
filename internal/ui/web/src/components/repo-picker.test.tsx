@@ -86,7 +86,7 @@ test("operator deduplicates connected repos and refreshes list on demand", async
   expect(await screen.findByText("acme/first-extra")).toBeTruthy()
   expect(screen.getAllByRole("option", { name: /shop/ })).toHaveLength(1)
 
-  fireEvent.click(screen.getByRole("button", { name: /Refresh/ }))
+  fireEvent.click(screen.getByRole("button", { name: "Refresh repositories" }))
   await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(2))
   expect(await screen.findByText("acme/refreshed-extra")).toBeTruthy()
 })

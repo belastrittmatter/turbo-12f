@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 
 import { api, ApiError } from "@/api/client"
+import { readCache, writeCache } from "@/lib/cache"
 
 type Loaded<T> = { path: string; data: T | null; error: ApiError | null }
 
@@ -20,13 +21,17 @@ export function usePage<T extends object>(path: string, pollMs = 5000, options?:
   const [loaded, setLoaded] = useState<Loaded<T> | null>(null)
   const [tick, setTick] = useState(0)
   const load = options?.load
-  const initial = options?.initial ?? null
+  const useSwr = options?.initial === undefined && !load
+  const initial = options?.initial !== undefined ? options.initial : useSwr ? readCache<T>(path) : null
 
   useEffect(() => {
     const ctl = new AbortController()
     const run = load ? load(ctl.signal) : api.get<T>(path, ctl.signal)
     run.then(
-      (data) => setLoaded({ path, data, error: null }),
+      (data) => {
+        if (useSwr) writeCache(path, data)
+        setLoaded({ path, data, error: null })
+      },
       (err: unknown) => {
         if (ctl.signal.aborted) return
         const error = err instanceof ApiError ? err : new ApiError(0, "Something went wrong. Try again.")
@@ -34,7 +39,7 @@ export function usePage<T extends object>(path: string, pollMs = 5000, options?:
       },
     )
     return () => ctl.abort()
-  }, [path, tick, load])
+  }, [path, tick, load, useSwr])
 
   const current = loaded?.path === path ? loaded : null
   const data = current?.data ?? initial

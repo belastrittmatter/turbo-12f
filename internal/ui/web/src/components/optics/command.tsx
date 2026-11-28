@@ -11,7 +11,6 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/optics/dialog";
-import { ScrollArea } from "@/components/optics/scroll-area";
 import { SearchIcon } from "lucide-react";
 
 function Command({ className = "", ...props }: React.ComponentProps<typeof CommandPrimitive>) {
@@ -62,22 +61,26 @@ function CommandDialog({
 
 function CommandInput({
 	className = "",
+	endAdornment = null,
 	...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+	endAdornment?: React.ReactNode;
+}) {
 	return (
 		<div
 			data-slot="command-input-wrapper"
-			className="flex h-9 items-center gap-2 border-b px-3 bg-background"
+			className="flex h-10 items-center gap-2 border-b px-3 bg-background"
 		>
 			<SearchIcon className="size-4 shrink-0 opacity-50" />
 			<CommandPrimitive.Input
 				data-slot="command-input"
 				className={cn(
-					"placeholder:text-muted-foreground flex h-10 w-full rounded-xl bg-transparent py-3 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+					"placeholder:text-muted-foreground flex h-10 w-full rounded-xl bg-transparent py-2.5 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
 					className,
 				)}
 				{...props}
 			/>
+			{endAdornment}
 		</div>
 	);
 }
@@ -87,9 +90,14 @@ function CommandList({
 	...props
 }: React.ComponentProps<typeof CommandPrimitive.List>) {
 	return (
-		<ScrollArea className={cn("max-h-[300px]", className)} viewportClassName="scroll-py-1">
-			<CommandPrimitive.List data-slot="command-list" className="overflow-x-hidden" {...props} />
-		</ScrollArea>
+		<CommandPrimitive.List
+			data-slot="command-list"
+			className={cn(
+				"max-h-[320px] overflow-y-auto overflow-x-hidden scroll-py-1 overscroll-contain scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent",
+				className,
+			)}
+			{...props}
+		/>
 	);
 }
 

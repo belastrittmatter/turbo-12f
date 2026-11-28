@@ -232,10 +232,19 @@ test("ConnectionsPageView renders dedicated cloud setup dashboard when cloud mod
     claude: { claudeInstalled: true, ompInstalled: true, connected: false, mode: "none", oauthPresent: false, ompPresent: false, apiKeySet: false },
   }
   vi.spyOn(api, "get").mockResolvedValue(cloudSetup as never)
-  const postSpy = vi.spyOn(api, "post").mockResolvedValue({
-    result: { provider: "github", ok: true, message: "Connected as @huyhuyhuy8s with access to SSoT huyhuyhuy8s/turbo-12f-state." },
-    status: cloudSetup,
-  } as never)
+  const postSpy = vi.spyOn(api, "post").mockImplementation(async (_path: string, form?: unknown) => {
+    const f = (form ?? {}) as Record<string, string>
+    if (f.provider === "agy") {
+      return {
+        result: { provider: "agy", ok: true, message: "agy Google OAuth worker mode is active." },
+        status: cloudSetup,
+      } as never
+    }
+    return {
+      result: { provider: f.provider || "github", ok: true, message: "Connected as @huyhuyhuy8s with access to SSoT huyhuyhuy8s/turbo-12f-state." },
+      status: cloudSetup,
+    } as never
+  })
 
   render(
     <MemoryRouter>
@@ -243,11 +252,20 @@ test("ConnectionsPageView renders dedicated cloud setup dashboard when cloud mod
     </MemoryRouter>,
   )
 
-  expect(await screen.findByText(/Cloud factory ready/i)).toBeTruthy()
-  expect(screen.getByText("GitHub & State SSoT")).toBeTruthy()
+  expect(await screen.findByText("GitHub & State SSoT")).toBeTruthy()
+  expect(screen.getByText(/Cloud factory ready/i)).toBeTruthy()
   expect(screen.getByText("agy (Cloud Worker)")).toBeTruthy()
   expect(screen.getByText("./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s")).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Sign in with GitHub" })).toBeNull()
+
+  fireEvent.click(screen.getByRole("button", { name: /Environment checklist/ }))
+  expect(screen.getByText(/SSoT State Repo/)).toBeTruthy()
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Test all connections" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/setup/test", { provider: "github" })
+  expect(postSpy).toHaveBeenCalledWith("/api/setup/test", { provider: "agy" })
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Test github connection" }))

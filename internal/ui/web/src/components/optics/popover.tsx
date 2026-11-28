@@ -20,11 +20,13 @@ function PopoverContent({
 	alignOffset = 0,
 	side = "bottom",
 	sideOffset = 4,
+	collisionAvoidance,
+	sticky,
 	...props
 }: Omit<React.ComponentProps<typeof PopoverPrimitive.Popup>, "className"> &
 	Pick<
 		React.ComponentProps<typeof PopoverPrimitive.Positioner>,
-		"align" | "alignOffset" | "side" | "sideOffset"
+		"align" | "alignOffset" | "side" | "sideOffset" | "collisionAvoidance" | "sticky"
 	> & {
 		className?: string;
 		positionerClassName?: string;
@@ -36,6 +38,8 @@ function PopoverContent({
 				alignOffset={alignOffset}
 				side={side}
 				sideOffset={sideOffset}
+				collisionAvoidance={collisionAvoidance}
+				sticky={sticky}
 				className={cn("isolate z-50", positionerClassName)}
 			>
 				<PopoverPrimitive.Popup

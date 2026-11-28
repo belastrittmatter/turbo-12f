@@ -10,6 +10,7 @@ import { FailedBanner } from "@/components/banners"
 import { BrandMark } from "@/components/brand"
 import { Confirm } from "@/components/confirm"
 import { ConfirmedPlanCard, DeliveryWorkspace, JourneyBar, LiveActivityCard } from "@/components/conversation-workspace"
+import { GitHubProjectCard } from "@/components/github-project-card"
 import { InteractiveQuestionCard } from "@/components/interactive-question-card"
 import { Markdown } from "@/components/markdown"
 import { MockUIStudio } from "@/components/mock-ui-studio"
@@ -585,6 +586,15 @@ function Conversation({
         <LiveActivityCard d={d} />
         <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
         <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
+        {(Boolean(d.confirmed) || Boolean(d.githubProject)) && (
+          <GitHubProjectCard
+            id={id}
+            project={d.githubProject}
+            canManage={d.access.acceptor || d.access.editor}
+            disabled={blocked}
+            run={run}
+          />
+        )}
         <ConfirmedPlanCard d={d} />
         {!d.confirmed && !d.busy && d.plain && d.mockUI && (
           <MockUIStudio

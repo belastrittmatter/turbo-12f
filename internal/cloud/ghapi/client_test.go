@@ -71,6 +71,37 @@ func TestListIssuesFiltersPullRequestsAndReadsIssue(t *testing.T) {
 	}
 }
 
+func TestCreateIssueRetriesWithoutLabelsOn422(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/repos/acme/app/issues" {
+			http.NotFound(w, r)
+			return
+		}
+		calls++
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		if _, hasLabels := body["labels"]; hasLabels {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(`{"message":"Validation Failed"}`))
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"number":7,"title":"[Plan] Shop","state":"open","html_url":"https://github.com/acme/app/issues/7","user":{"login":"huy"}}`))
+	}))
+	defer srv.Close()
+
+	c := &Client{Token: "tok", BaseURL: srv.URL}
+	iss, err := c.CreateIssue(context.Background(), "acme/app", "[Plan] Shop", "Plan body", []string{"turbo-12f", "plan"})
+	if err != nil {
+		t.Fatalf("CreateIssue: %v", err)
+	}
+	if calls != 2 || iss.Number != 7 || iss.Ref != "acme/app#7" || iss.URL != "https://github.com/acme/app/issues/7" {
+		t.Fatalf("CreateIssue = %+v (calls=%d)", iss, calls)
+	}
+}
+
 func TestGetFileContentAndWorkflowDispatch(t *testing.T) {
 	var dispatched map[string]any
 	var cancelled bool

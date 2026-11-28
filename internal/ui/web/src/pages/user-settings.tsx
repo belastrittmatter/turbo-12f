@@ -1,6 +1,6 @@
-import { Desktop, Eye, Key, LinkSimple, Moon, Palette, PlugsConnected, ShieldCheck, Sun, UserCircle, UsersThree } from "@phosphor-icons/react"
+import { Eye, Key, LinkSimple, PlugsConnected, ShieldCheck, UserCircle, UsersThree } from "@phosphor-icons/react"
 import { useState, type FormEvent } from "react"
-import { Link, useSearchParams } from "react-router"
+import { Link, Navigate, useSearchParams } from "react-router"
 
 import { api } from "@/api/client"
 import { Confirm } from "@/components/confirm"
@@ -11,18 +11,10 @@ import { Card } from "@/components/optics/card"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
-import { ProfileWizard } from "@/pages/profile"
 import { useApp } from "@/lib/store"
-import type { ThemePref } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
-type SettingsTab = "account" | "appearance" | "security" | "observer"
-
-const themeChoices: { value: ThemePref; label: string; description: string; icon: typeof Sun }[] = [
-  { value: "light", label: "Light", description: "Bright background with dark text.", icon: Sun },
-  { value: "dark", label: "Dark", description: "Low-glare dark workspace.", icon: Moon },
-  { value: "system", label: "System", description: "Follow your operating system theme automatically.", icon: Desktop },
-]
+type SettingsTab = "account" | "security"
 
 function SecurityPanel() {
   const session = useApp((s) => s.session)
@@ -203,13 +195,13 @@ function SecurityPanel() {
 
 export function UserSettingsPageView() {
   const session = useApp((s) => s.session)
-  const themePref = useApp((s) => s.themePref)
-  const setThemePref = useApp((s) => s.setThemePref)
   const [params, setParams] = useSearchParams()
 
   const raw = params.get("tab")
-  const tab: SettingsTab =
-    raw === "appearance" || raw === "security" || raw === "observer" ? raw : "account"
+  if (raw === "observer") {
+    return <Navigate to="/observer?tab=profile" replace />
+  }
+  const tab: SettingsTab = raw === "security" ? "security" : "account"
 
   const selectTab = (next: SettingsTab) => {
     const nextParams = new URLSearchParams(params)
@@ -224,15 +216,13 @@ export function UserSettingsPageView() {
     <PageBody>
       <PageHeader
         title="Settings"
-        description="Manage your account, workspace appearance, sign-in security, and Observer profile."
+        description="Manage your account and sign-in security."
       />
 
       <div role="tablist" aria-label="User settings sections" className="mb-6 flex flex-wrap gap-2 border-b pb-3">
         {[
           { id: "account" as const, label: "Account", icon: UserCircle },
-          { id: "appearance" as const, label: "Appearance", icon: Palette },
           { id: "security" as const, label: "Security & sign-in", icon: Key },
-          { id: "observer" as const, label: "Observer profile", icon: Eye },
         ].map((item) => {
           const Glyph = item.icon
           const active = tab === item.id
@@ -306,49 +296,7 @@ export function UserSettingsPageView() {
         </div>
       )}
 
-      {tab === "appearance" && (
-        <div className="grid max-w-3xl gap-4">
-          <Card className="p-5">
-            <h2 className="mb-1 text-sm font-semibold">Theme</h2>
-            <p className="text-muted-foreground mb-4 text-xs">Choose how the factory interface looks on this browser.</p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {themeChoices.map((choice) => {
-                const Glyph = choice.icon
-                const active = themePref === choice.value
-                return (
-                  <button
-                    key={choice.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setThemePref(choice.value)}
-                    className={cn(
-                      "focus-visible:ring-ring/50 flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-colors outline-none focus-visible:ring-2",
-                      active ? "border-primary bg-primary/5" : "hover:bg-accent/50",
-                    )}
-                  >
-                    <div className="flex w-full items-center justify-between">
-                      <Glyph className="size-4" aria-hidden />
-                      {active && <Badge variant="secondary">Active</Badge>}
-                    </div>
-                    <div>
-                      <div className="text-sm font-medium">{choice.label}</div>
-                      <p className="text-muted-foreground mt-0.5 text-xs">{choice.description}</p>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </Card>
-        </div>
-      )}
-
       {tab === "security" && <SecurityPanel />}
-
-      {tab === "observer" && (
-        <div className="max-w-3xl">
-          <ProfileWizard mode="settings" />
-        </div>
-      )}
     </PageBody>
   )
 }

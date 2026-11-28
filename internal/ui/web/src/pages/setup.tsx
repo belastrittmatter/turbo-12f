@@ -1,7 +1,10 @@
 import {
   ArrowClockwise,
   ArrowSquareOut,
+  CaretDown,
+  CaretRight,
   CheckCircle,
+  CloudCheck,
   GithubLogo,
   Key,
   PlugsConnected,
@@ -26,6 +29,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
+import { readCache, writeCache } from "@/lib/cache"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
@@ -323,8 +327,17 @@ function AIProviderCard({
   )
 }
 
+function SummaryRow({ label, value, mono = false }: { label: string; value: ReactNode; mono?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b py-1.5 text-xs last:border-0">
+      <span className="text-muted-foreground shrink-0">{label}</span>
+      <span className={cn("min-w-0 truncate text-right font-medium", mono && "font-mono text-[0.6875rem]")}>{value}</span>
+    </div>
+  )
+}
+
 export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
-  const [status, setStatus] = useState<SetupStatus | null>(null)
+  const [status, setStatus] = useState<SetupStatus | null>(() => readCache<SetupStatus>("/api/setup/status"))
   const [loadError, setLoadError] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [agyTabDraft, setAgyTabDraft] = useState<AuthTab | null>(null)
@@ -333,6 +346,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
   const [agyBaseURLDraft, setAgyBaseURLDraft] = useState<string | null>(null)
   const [claudeKey, setClaudeKey] = useState("")
   const [tests, setTests] = useState<Partial<Record<ProviderName, SetupTestResult>>>({})
+  const [checklistOpen, setChecklistOpen] = useState(false)
   const [reloadGen, setReloadGen] = useState(0)
 
   useEffect(() => {
@@ -341,6 +355,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
       .get<SetupStatus>("/api/setup/status", ctl.signal)
       .then((next) => {
         if (ctl.signal.aborted) return
+        writeCache("/api/setup/status", next)
         setStatus(next)
         setLoadError(null)
       })
@@ -370,6 +385,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
     try {
       const res = await api.post<{ status?: SetupStatus; notice?: string }>(path, form)
       if (res.status) {
+        writeCache("/api/setup/status", res.status)
         setStatus(res.status)
       } else {
         setReloadGen((n) => n + 1)
@@ -386,21 +402,45 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
     }
   }
 
-  const runTest = async (provider: ProviderName) => {
-    setBusy(`test:${provider}`)
+  const runTest = async (provider: ProviderName, silent = false) => {
+    if (!silent) setBusy(`test:${provider}`)
     try {
       const res = await api.post<{ result: SetupTestResult; status?: SetupStatus }>("/api/setup/test", { provider })
       setTests((prev) => ({ ...prev, [provider]: res.result }))
-      if (res.status) setStatus(res.status)
-      if (res.result.ok) {
-        toast.success(res.result.message || `${provider} connection verified.`)
-      } else {
-        toast.error(res.result.error || `${provider} connection failed.`)
+      if (res.status) {
+        writeCache("/api/setup/status", res.status)
+        setStatus(res.status)
       }
+      if (!silent) {
+        if (res.result.ok) {
+          toast.success(res.result.message || `${provider} connection verified.`)
+        } else {
+          toast.error(res.result.error || `${provider} connection failed.`)
+        }
+      }
+      return res.result.ok
     } catch (err) {
       const message = err instanceof Error ? err.message : "Connection check failed."
       setTests((prev) => ({ ...prev, [provider]: { provider, ok: false, error: message } }))
-      toast.error(message)
+      if (!silent) toast.error(message)
+      return false
+    } finally {
+      if (!silent) setBusy(null)
+    }
+  }
+
+  const runAllTests = async () => {
+    if (!status) return
+    setBusy("test:all")
+    try {
+      const targets: ProviderName[] = ["github", "agy", ...(status.claude.connected ? (["claude"] as const) : [])]
+      const results = await Promise.all(targets.map((p) => runTest(p, true)))
+      const passed = results.filter(Boolean).length
+      if (passed === targets.length) {
+        toast.success(`All ${passed} connection checks passed.`)
+      } else {
+        toast.error(`${passed} of ${targets.length} connection checks passed.`)
+      }
     } finally {
       setBusy(null)
     }
@@ -422,139 +462,213 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
     const owner = cloud.githubOwner || status.github.login || "huyhuyhuy8s"
     const oauthRefreshCmd = `./scripts/cloud-setup.sh --agy-oauth ${owner}`
     const checklist = [
-      { label: "GitHub Token (`GITHUB_TOKEN` on Vercel, `T12_GH_TOKEN` on Actions)", ready: status.github.connected },
+      { label: "GitHub Token (GITHUB_TOKEN / T12_GH_TOKEN)", ready: status.github.connected },
       { label: `SSoT State Repo (${cloud.stateRepo || "unset"} · ${cloud.stateBranch || "main"})`, ready: Boolean(cloud.stateRepo) },
-      { label: `GitHub Actions Worker (${cloud.workflowRepo || "unset"} · ${cloud.workflowFile || "t12-worker.yml"})`, ready: cloud.workerReady },
-      { label: `agy OAuth / Key (${status.agy.mode === "oauth" ? "AGY_OAUTH_TOKEN_B64 + T12_AGY_OAUTH=1" : status.agy.mode})`, ready: status.agy.connected },
+      { label: `Actions Worker (${cloud.workflowRepo || "unset"} · ${cloud.workflowFile || "t12-worker.yml"})`, ready: cloud.workerReady },
+      { label: `agy OAuth / Key (${status.agy.mode === "oauth" ? "AGY_OAUTH_TOKEN_B64" : status.agy.mode})`, ready: status.agy.connected },
     ]
+    const readyCount = checklist.filter((c) => c.ready).length
+    const allReady = !status.needsSetup && readyCount === checklist.length
+
     return (
-      <div className="space-y-4">
-        <Alert>
-          <PlugsConnected aria-hidden />
-          <AlertTitle>{status.needsSetup ? "Finish cloud environment variables to unlock the factory" : "Cloud factory ready (Vercel + GitHub Actions + GitHub SSoT)"}</AlertTitle>
-          <AlertDescription className="text-pretty">
-            This deployment runs on serverless Vercel handlers backed by GitHub ({cloud.stateRepo || "state repo"}) and GitHub Actions workers — no local host CLI setup required.
-          </AlertDescription>
-        </Alert>
-
-        <div className={cn("grid gap-4", compact ? "lg:grid-cols-2" : "md:grid-cols-2")}>
-          <Card className="flex flex-col justify-between gap-4 p-5">
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <GithubLogo className="size-5 shrink-0" aria-hidden />
-                  <div>
-                    <h3 className="text-base font-semibold">GitHub &amp; State SSoT</h3>
-                    <p className="text-muted-foreground text-xs">Repositories, state commits, and workflow dispatch</p>
-                  </div>
-                </div>
-                <StatusBadge connected={status.github.connected} pending={false} />
+      <div className="space-y-6">
+        <Card className={cn("p-4 sm:p-5", allReady ? "border-emerald-500/30 bg-emerald-500/[0.03]" : "border-amber-500/40 bg-amber-500/[0.04]")}>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className={cn("grid size-10 shrink-0 place-items-center rounded-xl border", allReady ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400")}>
+                <CloudCheck className="size-5" aria-hidden />
               </div>
-              {status.github.connected ? (
-                <div className="bg-muted/40 space-y-1 rounded-lg border px-3 py-2 text-xs">
-                  <p className="font-medium">
-                    Signed in as <span className="font-mono">@{status.github.login}</span>
-                  </p>
-                  <p className="text-muted-foreground">
-                    {status.github.repoCount ?? 0}
-                    {status.github.repoCountTruncated ? "+" : ""} accessible repositories · Owner <span className="font-mono">{owner}</span>
-                  </p>
-                  <p className="text-muted-foreground font-mono text-[0.6875rem]">
-                    SSoT: {cloud.stateRepo} ({cloud.stateBranch || "main"})
-                  </p>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold">
+                    {status.needsSetup ? "Finish cloud setup to unlock the factory" : "Cloud factory ready"}
+                  </h2>
+                  <Badge variant={allReady ? "default" : "secondary"}>
+                    {readyCount}/{checklist.length} checks ready
+                  </Badge>
                 </div>
-              ) : (
                 <p className="text-muted-foreground text-xs text-pretty">
-                  {status.github.error || "Set GITHUB_TOKEN in Vercel environment variables with repo and workflow scopes."}
+                  Serverless UI with GitHub SSoT (<span className="font-mono">{cloud.stateRepo || "state repo"}</span>) and GitHub Actions workers.
                 </p>
-              )}
-              <TestFeedback result={tests.github} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-              <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void runTest("github")} aria-label="Test github connection">
-                <ArrowClockwise className={cn(busy === "test:github" && "animate-spin")} aria-hidden />
-                Test connection
-              </Button>
-            </div>
-          </Card>
-
-          <Card className="flex flex-col justify-between gap-4 p-5">
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Sparkle className="size-5 shrink-0" aria-hidden />
-                  <div>
-                    <h3 className="text-base font-semibold">agy (Cloud Worker)</h3>
-                    <p className="text-muted-foreground text-xs">Personal Google OAuth on GitHub Actions or Gemini API key</p>
-                  </div>
-                </div>
-                <StatusBadge
-                  connected={status.agy.connected}
-                  pending={false}
-                  label={status.agy.mode === "oauth" ? "OAuth · Worker" : status.agy.mode === "api_key" ? "API key" : undefined}
-                />
               </div>
-              <div className="bg-muted/40 space-y-1.5 rounded-lg border px-3 py-2 text-xs">
-                <p className="font-medium">
-                  Ask routing: <span className="font-mono">{cloud.askMode || "worker"}</span>
-                </p>
-                <p className="text-muted-foreground text-pretty">
+            </div>
+            <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void runAllTests()}>
+              <ArrowClockwise className={cn(busy === "test:all" && "animate-spin")} aria-hidden />
+              Test all connections
+            </Button>
+          </div>
+        </Card>
+
+        <section aria-label="Infrastructure and source of truth" className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold">Infrastructure &amp; Source of Truth</h3>
+              <p className="text-muted-foreground text-xs">GitHub repository access, state storage, and worker dispatch runtime.</p>
+            </div>
+          </div>
+
+          <div className={cn("grid gap-4", compact ? "lg:grid-cols-2" : "md:grid-cols-2")}>
+            <Card className="flex flex-col justify-between gap-4 p-5">
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <GithubLogo className="size-5 shrink-0" aria-hidden />
+                    <div>
+                      <h4 className="text-base font-semibold">GitHub &amp; State SSoT</h4>
+                      <p className="text-muted-foreground text-xs">Repositories, state commits, and issue tracking</p>
+                    </div>
+                  </div>
+                  <StatusBadge connected={status.github.connected} pending={false} />
+                </div>
+                {status.github.connected ? (
+                  <div className="bg-muted/30 rounded-lg border px-3 py-1">
+                    <SummaryRow label="Account" value={`@${status.github.login}`} mono />
+                    <SummaryRow label="Default owner" value={owner} mono />
+                    <SummaryRow
+                      label="Accessible repos"
+                      value={`${status.github.repoCount ?? 0}${status.github.repoCountTruncated ? "+" : ""}`}
+                    />
+                    <SummaryRow label="SSoT repo" value={`${cloud.stateRepo} (${cloud.stateBranch || "main"})`} mono />
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground text-xs text-pretty">
+                    {status.github.error || "Set GITHUB_TOKEN in Vercel environment variables with repo and workflow scopes."}
+                  </p>
+                )}
+                <TestFeedback result={tests.github} />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void runTest("github")} aria-label="Test github connection">
+                  <ArrowClockwise className={cn(busy === "test:github" && "animate-spin")} aria-hidden />
+                  Test connection
+                </Button>
+              </div>
+            </Card>
+
+            <Card className="flex flex-col justify-between gap-4 p-5">
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <TerminalWindow className="size-5 shrink-0" aria-hidden />
+                    <div>
+                      <h4 className="text-base font-semibold">Cloud Worker Runtime</h4>
+                      <p className="text-muted-foreground text-xs">GitHub Actions execution &amp; environment health</p>
+                    </div>
+                  </div>
+                  <StatusBadge connected={cloud.workerReady} pending={false} label={cloud.workerReady ? "Ready" : "Incomplete"} />
+                </div>
+                <div className="bg-muted/30 rounded-lg border px-3 py-1">
+                  <SummaryRow label="Workflow" value={`${cloud.workflowRepo}/${cloud.workflowFile}`} mono />
+                  <SummaryRow label="Ask routing" value={cloud.askMode || "worker"} mono />
+                  <SummaryRow label="Environment" value={status.envFile} />
+                </div>
+                <div className="rounded-lg border">
+                  <button
+                    type="button"
+                    aria-expanded={checklistOpen}
+                    onClick={() => setChecklistOpen((v) => !v)}
+                    className="hover:bg-muted/40 flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium transition-colors"
+                  >
+                    <span>Environment checklist ({readyCount}/{checklist.length})</span>
+                    {checklistOpen ? <CaretDown className="size-3.5" aria-hidden /> : <CaretRight className="size-3.5" aria-hidden />}
+                  </button>
+                  {checklistOpen && (
+                    <ul className="space-y-1.5 border-t p-2.5 text-xs">
+                      {checklist.map((item) => (
+                        <li key={item.label} className="flex items-center gap-2">
+                          {item.ready ? (
+                            <CheckCircle className="text-success size-3.5 shrink-0" weight="fill" aria-hidden />
+                          ) : (
+                            <WarningCircle className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
+                          )}
+                          <span className="min-w-0 truncate">{item.label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </Card>
+          </div>
+        </section>
+
+        <section aria-label="AI providers" className="space-y-3">
+          <div>
+            <h3 className="text-sm font-semibold">AI Providers</h3>
+            <p className="text-muted-foreground text-xs">Models and credentials used for Context Creator turns and build lanes.</p>
+          </div>
+
+          <div className={cn("grid gap-4", compact ? "lg:grid-cols-2" : "md:grid-cols-2")}>
+            <Card className="flex flex-col justify-between gap-4 p-5">
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <Sparkle className="size-5 shrink-0" aria-hidden />
+                    <div>
+                      <h4 className="text-base font-semibold">agy (Cloud Worker)</h4>
+                      <p className="text-muted-foreground text-xs">Google OAuth on GitHub Actions or Gemini API key</p>
+                    </div>
+                  </div>
+                  <StatusBadge
+                    connected={status.agy.connected}
+                    pending={false}
+                    label={status.agy.mode === "oauth" ? "OAuth · Worker" : status.agy.mode === "api_key" ? "API key" : undefined}
+                  />
+                </div>
+                <p className="text-muted-foreground text-xs text-pretty">
                   {status.agy.mode === "oauth"
-                    ? "Vercel sets T12_AGY_OAUTH=1 and dispatches turns to GitHub Actions using AGY_OAUTH_TOKEN_B64."
+                    ? "Vercel sets T12_AGY_OAUTH=1 and dispatches Context Creator turns to GitHub Actions with AGY_OAUTH_TOKEN_B64."
                     : status.agy.mode === "api_key"
-                      ? "GEMINI_API_KEY handles fast synchronous Context Creator turns on Vercel."
-                      : "Set T12_AGY_OAUTH=1 + T12_CLOUD_ASK_MODE=worker in Vercel, and upload OAuth secrets below."}
+                      ? "GEMINI_API_KEY runs Context Creator turns directly from Vercel."
+                      : "Set T12_AGY_OAUTH=1 + T12_CLOUD_ASK_MODE=worker in Vercel and upload OAuth secrets below."}
                 </p>
-              </div>
-              <div className="space-y-1 text-xs">
-                <span className="text-muted-foreground">Refresh GitHub Actions OAuth secrets:</span>
-                <CommandCopyBar command={oauthRefreshCmd} className="bg-muted/40" />
-              </div>
-              {status.agy.error && <p className="text-muted-foreground text-xs text-pretty">{status.agy.error}</p>}
-              <TestFeedback result={tests.agy} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-              <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void runTest("agy")} aria-label="Test agy connection">
-                <ArrowClockwise className={cn(busy === "test:agy" && "animate-spin")} aria-hidden />
-                Test connection
-              </Button>
-            </div>
-          </Card>
-
-          <Card className={cn("flex flex-col justify-between gap-4 p-5", compact ? "lg:col-span-2" : "md:col-span-2")}>
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <TerminalWindow className="size-5 shrink-0" aria-hidden />
-                  <div>
-                    <h3 className="text-base font-semibold">Cloud Environment &amp; Optional Harnesses</h3>
-                    <p className="text-muted-foreground text-xs">
-                      Workflow <span className="font-mono">{cloud.workflowRepo}/{cloud.workflowFile}</span> · Claude / omp:{" "}
-                      {status.claude.connected ? "Connected (ANTHROPIC_API_KEY)" : "Not configured (optional)"}
-                    </p>
-                  </div>
+                <div className="space-y-1 text-xs">
+                  <span className="text-muted-foreground">Refresh OAuth token secret:</span>
+                  <CommandCopyBar command={oauthRefreshCmd} className="bg-muted/40" />
                 </div>
-                <StatusBadge connected={checklist.every((c) => c.ready)} pending={false} label={checklist.every((c) => c.ready) ? "All ready" : "Incomplete"} />
+                {status.agy.error && <p className="text-muted-foreground text-xs text-pretty">{status.agy.error}</p>}
+                <TestFeedback result={tests.agy} />
               </div>
-              <ul className="grid gap-1.5 text-xs sm:grid-cols-2">
-                {checklist.map((item) => (
-                  <li key={item.label} className="bg-muted/30 flex items-center gap-2 rounded-lg border px-3 py-2">
-                    {item.ready ? (
-                      <CheckCircle className="text-success size-4 shrink-0" weight="fill" aria-hidden />
-                    ) : (
-                      <WarningCircle className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                    )}
-                    <span className="min-w-0 truncate">{item.label}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </Card>
-        </div>
+              <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void runTest("agy")} aria-label="Test agy connection">
+                  <ArrowClockwise className={cn(busy === "test:agy" && "animate-spin")} aria-hidden />
+                  Test connection
+                </Button>
+              </div>
+            </Card>
 
-        <p className="text-muted-foreground text-xs">
-          Credentials are managed via <code className="font-mono">{status.envFile}</code> — never written to the browser or client repo.
-        </p>
+            <Card className="flex flex-col justify-between gap-4 p-5">
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <PlugsConnected className="size-5 shrink-0" aria-hidden />
+                    <div>
+                      <h4 className="text-base font-semibold">Claude / omp (Optional)</h4>
+                      <p className="text-muted-foreground text-xs">Anthropic API harness for builds and fallback models</p>
+                    </div>
+                  </div>
+                  <StatusBadge
+                    connected={status.claude.connected}
+                    pending={false}
+                    label={status.claude.connected ? "API key" : "Optional"}
+                  />
+                </div>
+                <p className="text-muted-foreground text-xs text-pretty">
+                  {status.claude.connected
+                    ? "ANTHROPIC_API_KEY is active in the cloud environment and ready for claude or omp roles."
+                    : "Optional: add ANTHROPIC_API_KEY in Vercel and GitHub Actions secrets if you switch products to Claude models."}
+                </p>
+                <TestFeedback result={tests.claude} />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void runTest("claude")} aria-label="Test claude connection">
+                  <ArrowClockwise className={cn(busy === "test:claude" && "animate-spin")} aria-hidden />
+                  Test connection
+                </Button>
+              </div>
+            </Card>
+          </div>
+        </section>
       </div>
     )
   }

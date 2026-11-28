@@ -496,3 +496,45 @@ test("renders local draft repo confirmation, one-by-one interactive question wid
   })
   expect(postSpy).toHaveBeenCalledWith("/api/c/r1/mock-ui/approve", expect.objectContaining({ tokens: expect.any(String) }))
 })
+
+test("renders GitHubProjectCard after plan confirmation and creates follow-up GitHub issues", async () => {
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({
+    ...conversation,
+    confirmed: "lan@example.com",
+    bound: true,
+    githubProject: {
+      repo: "huyhuyhuy8s/fresh-bakery",
+      url: "https://github.com/huyhuyhuy8s/fresh-bakery",
+      issues: [
+        {
+          number: 1,
+          ref: "huyhuyhuy8s/fresh-bakery#1",
+          title: "[Plan] Fresh Bakery",
+          url: "https://github.com/huyhuyhuy8s/fresh-bakery/issues/1",
+          state: "open",
+          kind: "plan",
+        },
+      ],
+    },
+  })
+
+  expect(await screen.findByText("GitHub Repository & Issues")).toBeTruthy()
+  expect(screen.getByText("[Plan] Fresh Bakery")).toBeTruthy()
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Re-sync plan" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/github/sync", {})
+
+  fireEvent.click(screen.getByRole("button", { name: "New issue" }))
+  fireEvent.change(screen.getByLabelText("Issue title"), { target: { value: "Add loyalty points" } })
+  fireEvent.change(screen.getByLabelText("Details (optional)"), { target: { value: "Track points per order" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Create GitHub issue" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/github/issues", {
+    title: "Add loyalty points",
+    body: "Track points per order",
+  })
+})
