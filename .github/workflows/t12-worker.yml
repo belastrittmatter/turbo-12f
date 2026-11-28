@@ -76,6 +76,12 @@ jobs:
           version: 2026.11.11
           install_args: agy
 
+      - name: Expose agy globally on PATH
+        run: |
+          AGY_VER="$(mise current agy)"
+          mise use -g "agy@${AGY_VER}"
+          dirname "$(mise which agy)" >> "$GITHUB_PATH"
+
       - name: Configure AI harness
         run: |
           if [ -n "${{ secrets.ANTHROPIC_API_KEY }}" ]; then
