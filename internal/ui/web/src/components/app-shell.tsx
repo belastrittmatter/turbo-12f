@@ -775,6 +775,12 @@ function SearchBar() {
   )
 }
 
+function MobileSidebarTrigger() {
+  const { isMobile } = useSidebar()
+  if (isMobile === false) return null
+  return <SidebarTrigger aria-label="Open menu" className={isMobile === null ? "lg:hidden" : undefined} />
+}
+
 export function AppShell({ user }: { user: SignedIn }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
@@ -785,7 +791,7 @@ export function AppShell({ user }: { user: SignedIn }) {
       <AppSidebar user={user} />
       <SidebarInset className="flex h-dvh min-w-0 flex-1 flex-col overflow-hidden">
         <header className="bg-background flex h-12 shrink-0 items-center gap-3 border-b px-3">
-          <SidebarTrigger aria-label="Open menu" className="lg:hidden" />
+          <MobileSidebarTrigger />
           <div className="min-w-0 flex-1 basis-0 overflow-hidden">
             <Crumbs />
           </div>

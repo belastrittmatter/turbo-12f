@@ -161,6 +161,23 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
     }
   }
 
+  if (/github actions (?:worker )?job|cloud worker job|workflow run/i.test(message)) {
+    return {
+      category: "cloud-worker",
+      title: "Cloud worker job failed",
+      summary: "The background GitHub Actions worker job stopped before finishing this step.",
+      steps: [
+        "Open Technical details below to see the failing step and GitHub Actions run link.",
+        isOperator
+          ? "Check the GitHub Actions workflow logs, secrets (AGY_OAUTH_TOKEN_B64 / T12_GH_TOKEN), and Connections, then retry."
+          : "Ask an Operator to inspect the cloud worker logs and retry this step.",
+      ],
+      suggestedLink: isOperator ? { label: "Open Connections", to: "/connections" } : undefined,
+      canRetry: true,
+      raw: message,
+    }
+  }
+
   if (/github|gh auth|\bissue\b|repository/i.test(message)) {
     return {
       category: "github",

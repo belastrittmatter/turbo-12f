@@ -22,6 +22,21 @@ type WorkflowRun struct {
 	Event      string `json:"event"`
 }
 
+type WorkflowStep struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+}
+
+type WorkflowJob struct {
+	ID         int64          `json:"id"`
+	Name       string         `json:"name"`
+	Status     string         `json:"status"`
+	Conclusion string         `json:"conclusion"`
+	HTMLURL    string         `json:"html_url"`
+	Steps      []WorkflowStep `json:"steps"`
+}
+
 func (c *Client) DispatchWorkflow(ctx context.Context, workflowRepo, workflowFile, ref string, inputs map[string]string) error {
 	parsed, err := ghrepo.ParseRepoRef(workflowRepo)
 	if err != nil {
@@ -70,6 +85,22 @@ func (c *Client) GetWorkflowRun(ctx context.Context, workflowRepo string, runID 
 		return nil, err
 	}
 	return &run, nil
+}
+
+func (c *Client) ListWorkflowRunJobs(ctx context.Context, workflowRepo string, runID int64) ([]WorkflowJob, error) {
+	parsed, err := ghrepo.ParseRepoRef(workflowRepo)
+	if err != nil {
+		return nil, err
+	}
+	path := fmt.Sprintf("/repos/%s/%s/actions/runs/%s/jobs",
+		url.PathEscape(parsed.Owner), url.PathEscape(parsed.Name), strconv.FormatInt(runID, 10))
+	var out struct {
+		Jobs []WorkflowJob `json:"jobs"`
+	}
+	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Jobs, nil
 }
 
 func (c *Client) CancelWorkflowRun(ctx context.Context, workflowRepo string, runID int64) error {

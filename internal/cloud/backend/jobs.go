@@ -127,7 +127,35 @@ func (b *Backend) refreshJobRun(ctx context.Context, home record.Home, rec *JobR
 			if run.Conclusion == "cancelled" {
 				rec.Stopped = &HaltRecord{Job: rec.Action, By: "actions", At: rec.EndedAt}
 			} else {
-				rec.Error = "GitHub Actions job ended with " + run.Conclusion
+				failedStep := ""
+				if jobs, jerr := b.Client.ListWorkflowRunJobs(ctx, b.WorkflowRepo, run.ID); jerr == nil {
+					var failedJob string
+					for _, job := range jobs {
+						for _, step := range job.Steps {
+							if step.Conclusion == "failure" && step.Name != "" {
+								failedStep = step.Name
+								break
+							}
+						}
+						if failedStep != "" {
+							break
+						}
+						if job.Conclusion == "failure" && failedJob == "" && job.Name != "" {
+							failedJob = job.Name
+						}
+					}
+					if failedStep == "" {
+						failedStep = failedJob
+					}
+				}
+				if failedStep != "" {
+					rec.Error = fmt.Sprintf("GitHub Actions worker job failed at step %q", failedStep)
+				} else {
+					rec.Error = "GitHub Actions job ended with " + run.Conclusion
+				}
+				if run.HTMLURL != "" {
+					rec.Error += " (" + run.HTMLURL + ")"
+				}
 			}
 		}
 	}

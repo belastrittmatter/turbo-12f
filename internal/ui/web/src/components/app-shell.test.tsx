@@ -137,6 +137,40 @@ test("navigates to /p/:product and closes mobile sidebar drawer on selection", a
   expect(screen.queryByRole("dialog")).toBeNull()
 })
 
+test("at 939px width hides desktop sidebar and still renders Open menu trigger without lg:hidden, while desktop keeps sidebar visible", async () => {
+  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 939 })
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes("1023px"),
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia
+
+  const mobileView = mountShell("/")
+  const openBtn = await screen.findByRole("button", { name: "Open menu" })
+  expect(openBtn.className).not.toContain("lg:hidden")
+  expect(mobileView.container.querySelector('[data-slot="sidebar-container"]')).toBeNull()
+
+  fireEvent.click(openBtn)
+  expect(await screen.findByRole("link", { name: "shop" })).toBeTruthy()
+  mobileView.unmount()
+
+  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1280 })
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia
+
+  const desktopView = mountShell("/")
+  const sidebarContainer = desktopView.container.querySelector('[data-slot="sidebar-container"]') as HTMLElement
+  expect(sidebarContainer).toBeTruthy()
+  expect(sidebarContainer.className).toContain("flex")
+  expect(sidebarContainer.className).not.toContain("hidden")
+  expect(screen.queryByRole("button", { name: "Open menu" })).toBeNull()
+})
+
 test("command palette navigates product entries to /p/:product", async () => {
   mountShell("/")
 

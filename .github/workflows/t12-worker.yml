@@ -66,7 +66,8 @@ jobs:
 
       - name: Build factory binaries
         run: |
-          mkdir -p bin
+          mkdir -p bin internal/ui/web/dist
+          touch internal/ui/web/dist/.gitkeep
           go build -o bin/ ./cmd/t12 ./cmd/t12-adapter ./cmd/t12-cage ./cmd/t12-container ./cmd/t12-mutate ./cmd/t12-cloud-worker
 
       - name: Setup mise & agy

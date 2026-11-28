@@ -8,12 +8,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
@@ -343,5 +345,54 @@ func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *test
 	custom, err := b.CreateProjectIssue(context.Background(), home, reqID, repo, "Add analytics", "Track visits", "op@example.com")
 	if err != nil || custom.Number != 2 || custom.Kind != "custom" {
 		t.Fatalf("CreateProjectIssue = (%+v, %v)", custom, err)
+	}
+}
+
+func TestJobStatusIncludesFailedActionsStepAndURL(t *testing.T) {
+	const runURL = "https://github.com/huyhuyhuy8s/turbo-12f/actions/runs/46132321500"
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/huyhuyhuy8s/turbo-12f/actions/runs/46132321500":
+			_, _ = w.Write([]byte(`{"id":46132321500,"status":"completed","conclusion":"failure","html_url":"` + runURL + `"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/huyhuyhuy8s/turbo-12f/actions/runs/46132321500/jobs":
+			_, _ = w.Write([]byte(`{"jobs":[{"id":1,"name":"run","status":"completed","conclusion":"failure","steps":[{"name":"Checkout factory","status":"completed","conclusion":"success"},{"name":"Build factory binaries","status":"completed","conclusion":"failure"}]}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ghSrv.Close()
+
+	home, err := record.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqID := "r-20261128-095013-f29b"
+	rec := JobRecord{
+		Key:       reqID,
+		RequestID: reqID,
+		Action:    "ask",
+		RunID:     46132321500,
+		Status:    "in_progress",
+		StartedAt: time.Now().Unix() - 20,
+		UpdatedAt: time.Now().Unix() - 10,
+	}
+	if err := store.MkdirPrivate(strings.TrimSuffix(JobPath(home.Dir, reqID), "/"+reqID+".json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveJSON(JobPath(home.Dir, reqID), rec); err != nil {
+		t.Fatal(err)
+	}
+
+	b := &Backend{
+		Client:       &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
+		WorkflowRepo: "huyhuyhuy8s/turbo-12f",
+	}
+	st, ok := b.JobStatus(home, reqID)
+	if !ok || st.Running {
+		t.Fatalf("JobStatus = %+v, ok=%v", st, ok)
+	}
+	want := `GitHub Actions worker job failed at step "Build factory binaries" (` + runURL + `)`
+	if st.Failed != want {
+		t.Fatalf("st.Failed = %q, want %q", st.Failed, want)
 	}
 }

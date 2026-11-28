@@ -24,6 +24,13 @@ test("classifyError classifies AI provider errors differently for operators vs m
 test("classifyError classifies container runtime, github, network, auth, csrf, conflict, timeout, and fallback errors", () => {
   expect(classifyError("colima daemon is not running").category).toBe("container-runtime")
   expect(classifyError("gh auth token missing for GitHub").category).toBe("github")
+  expect(classifyError("GitHub Actions job ended with failure").category).toBe("cloud-worker")
+  expect(
+    classifyError(
+      'GitHub Actions worker job failed at step "Build factory binaries" (https://github.com/huyhuyhuy8s/turbo-12f/actions/runs/46132321500)',
+      { isOperator: true },
+    ).category,
+  ).toBe("cloud-worker")
   expect(classifyError("The factory could not be reached.", { status: 0 }).category).toBe("network")
   expect(classifyError("sign in", { status: 401 }).suggestedLink?.to).toBe("/signin")
   expect(classifyError("this page is out of date; reload it", { status: 403 }).canReload).toBe(true)
