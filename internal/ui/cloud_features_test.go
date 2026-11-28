@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,9 +15,11 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/product"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
 )
 
@@ -224,5 +227,283 @@ func TestCloudProductsAndHomeResolveWorkerBoundProducts(t *testing.T) {
 	}
 	if !foundShopReq {
 		t.Fatalf("home requests = %+v, want %s bound to shop", hp.Requests, shopReqID)
+	}
+}
+
+type capturingCloudBackend struct {
+	stubCloudBackend
+	stagingTree string
+	dispatched  []string
+}
+
+func (c *capturingCloudBackend) StagingTree(context.Context, record.Home, string, string, string) (string, error) {
+	return c.stagingTree, nil
+}
+
+func (c *capturingCloudBackend) RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, productName, tree string) error {
+	ledger := release.LedgerOf(home, productName)
+	if verb == "signoff" {
+		return ledger.SignOff(release.SignOff{Request: reqID, Tree: tree, By: by, At: 1700000100})
+	}
+	return ledger.Hold(release.Hold{Request: reqID, By: by, Why: why, At: 1700000100})
+}
+
+func (c *capturingCloudBackend) Dispatch(_ record.Home, reqID, _, kind, productName, _, _ string, _ map[string]string) error {
+	c.dispatched = append(c.dispatched, kind+":"+productName+":"+reqID)
+	return nil
+}
+
+func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) {
+	home, err := record.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Stale local-only product with empty Repository must NOT appear in cloud mode.
+	if err := home.RegisterProduct(record.ConnectedProduct{
+		Name:    "stale-local",
+		RepoDir: "/Users/someone/local-only",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Cloud-synced snapshot product on SSoT home/products/<name>/product.json.
+	snapDir := filepath.Join(home.Dir, "products", "cloud-snap")
+	if err := os.MkdirAll(snapDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(snapDir, "product.json"), []byte(`{"name":"cloud-snap","repository":"acme/cloud-snap","branches":{"main":"main","staging":"staging"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Conversation linked to GitHub repo without local boundRepo, plus visual snapshot & task metrics.
+	reqID := "r-20261128-160000-ab12"
+	if _, err := home.Create(reqID, map[string]any{
+		"title":      "Cloud portal dashboard",
+		"opened_by":  "person:op@example.com",
+		"repository": map[string]any{"slug": "acme/cloud-snap", "url": "https://github.com/acme/cloud-snap", "defaultBranch": "main"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := home.Append(reqID, record.Event{Type: record.EvProductBound, Detail: map[string]any{"github": "acme/cloud-snap", "change": "c-1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := home.Append(reqID, record.Event{Type: orchestrator.EvTaskAdded, Lane: "t1", Detail: map[string]any{"title": "Dashboard tile", "sprint": 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := home.Append(reqID, record.Event{Type: record.EvStepDone, Lane: "t1", Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := home.Append(reqID, record.Event{Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := home.WriteReport(record.RoleReport{
+		Request: reqID,
+		Lane:    "t1",
+		Role:    "ui-check",
+		Step:    "ui-check",
+		Verdict: record.Pass,
+		Did:     []string{"Captured before/after screenshots"},
+		Next:    "Proceed to release gate",
+		Findings: []record.Finding{
+			{ID: "f1", Rule: "ui-predicted", Severity: record.Note, Message: "Home at 1280x720 changed (before evidence/b.png, after evidence/a.png)"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := release.LedgerOf(home, "cloud-snap").SaveChecks(release.Checks{
+		Tree:   "tree-abc123",
+		Commit: "deadbeef",
+		At:     1700000050,
+		Checks: []release.Check{{Name: "unit", Verdict: string(record.Pass)}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	cloud := &capturingCloudBackend{stagingTree: "tree-abc123"}
+	srv := &Server{
+		Home:    home,
+		Access:  access.Open(home),
+		BaseURL: "https://t12.example.com",
+		Cloud:   cloud,
+	}
+	v := viewer{User: access.User{Email: "op@example.com", Operator: true}}
+
+	// Verify /api/products excludes stale-local and discovers cloud-snap.
+	prodRec := httptest.NewRecorder()
+	srv.productsPage(prodRec, httptest.NewRequest(http.MethodGet, "/api/products", nil), v)
+	if prodRec.Code != http.StatusOK {
+		t.Fatalf("productsPage = %d %s", prodRec.Code, prodRec.Body.String())
+	}
+	var pv productsView
+	if err := json.Unmarshal(prodRec.Body.Bytes(), &pv); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(pv.Seen, "stale-local") {
+		t.Fatalf("stale-local must be excluded in cloud mode, got %v", pv.Seen)
+	}
+	if !slices.Contains(pv.Seen, "cloud-snap") {
+		t.Fatalf("cloud-snap missing from cloud products seen: %v", pv.Seen)
+	}
+
+	// Verify /api/p/cloud-snap exposes teamRoles, contributors, milestones, and release center.
+	pReq := httptest.NewRequest(http.MethodGet, "/api/p/cloud-snap", nil)
+	pReq.SetPathValue("product", "cloud-snap")
+	pRec := httptest.NewRecorder()
+	srv.productRollupPage(pRec, pReq, v)
+	if pRec.Code != http.StatusOK {
+		t.Fatalf("productRollupPage = %d %s", pRec.Code, pRec.Body.String())
+	}
+	var pp productPage
+	if err := json.Unmarshal(pRec.Body.Bytes(), &pp); err != nil {
+		t.Fatal(err)
+	}
+	if !pp.Repository.Healthy || pp.Repository.Slug != "acme/cloud-snap" {
+		t.Fatalf("cloud-snap repository unexpected: %+v", pp.Repository)
+	}
+	if len(pp.TeamRoles) == 0 || pp.TeamRoles[0].Title != "UI QA Engineer" {
+		t.Fatalf("teamRoles = %+v, want UI QA Engineer", pp.TeamRoles)
+	}
+	if len(pp.Contributors) == 0 || pp.Contributors[0].Actor != "op@example.com" {
+		t.Fatalf("contributors = %+v", pp.Contributors)
+	}
+	if len(pp.Milestones) == 0 || pp.Milestones[0].Name != "Sprint 1" {
+		t.Fatalf("milestones = %+v", pp.Milestones)
+	}
+	if pp.Release.PrimaryRequest != reqID || !pp.Release.CanSignOff {
+		t.Fatalf("release = %+v, want PrimaryRequest=%s and CanSignOff=true", pp.Release, reqID)
+	}
+
+	// Verify /api/c/{id}/conversation exposes pairs visual snapshots.
+	cReq := httptest.NewRequest(http.MethodGet, "/api/c/"+reqID+"/conversation", nil)
+	cReq.SetPathValue("id", reqID)
+	cRec := httptest.NewRecorder()
+	srv.conversationPage(cRec, cReq, v)
+	if cRec.Code != http.StatusOK {
+		t.Fatalf("conversationPage = %d %s", cRec.Code, cRec.Body.String())
+	}
+	var cp conversationPage
+	if err := json.Unmarshal(cRec.Body.Bytes(), &cp); err != nil {
+		t.Fatal(err)
+	}
+	if len(cp.Pairs) != 1 || cp.Pairs[0].After != "a.png" {
+		t.Fatalf("conversation pairs = %+v", cp.Pairs)
+	}
+
+	// Sign off via product-level release endpoint, then trigger merge.
+	signForm := url.Values{"verb": {"signoff"}, "request": {reqID}}
+	signReq := httptest.NewRequest(http.MethodPost, "/api/p/cloud-snap/release", strings.NewReader(signForm.Encode()))
+	signReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	signReq.SetPathValue("product", "cloud-snap")
+	signRec := httptest.NewRecorder()
+	srv.productReleaseAction(signRec, signReq, v)
+	if signRec.Code != http.StatusOK {
+		t.Fatalf("product signoff = %d %s", signRec.Code, signRec.Body.String())
+	}
+
+	mergeForm := url.Values{"verb": {"merge"}}
+	mergeReq := httptest.NewRequest(http.MethodPost, "/api/p/cloud-snap/release", strings.NewReader(mergeForm.Encode()))
+	mergeReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	mergeReq.SetPathValue("product", "cloud-snap")
+	mergeRec := httptest.NewRecorder()
+	srv.productReleaseAction(mergeRec, mergeReq, v)
+	if mergeRec.Code != http.StatusOK {
+		t.Fatalf("product merge = %d %s", mergeRec.Code, mergeRec.Body.String())
+	}
+	if !slices.Contains(cloud.dispatched, "release-merge:cloud-snap:"+reqID) {
+		t.Fatalf("expected release-merge dispatch, got %v", cloud.dispatched)
+	}
+}
+
+func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
+	home, err := record.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	acc := access.Open(home)
+	if _, _, err := acc.AskAccess("op@example.com", access.AskOptions{Password: "operator-pass-123", FirstOperator: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := home.RegisterProduct(record.ConnectedProduct{
+		Name:       "storefront",
+		Repository: "acme/storefront",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := &Server{
+		Home:        home,
+		Access:      acc,
+		BaseURL:     "https://t12.example.com",
+		Cloud:       stubCloudBackend{},
+		Environment: "staging",
+		StateBranch: "staging",
+	}
+	v := viewer{User: access.User{Email: "op@example.com", Operator: true}}
+
+	// Verify /api/session exposes staging environment + stateBranch.
+	sessRec := httptest.NewRecorder()
+	srv.session(sessRec, httptest.NewRequest(http.MethodGet, "/api/session", nil))
+	if sessRec.Code != http.StatusOK || !strings.Contains(sessRec.Body.String(), `"environment":"staging"`) || !strings.Contains(sessRec.Body.String(), `"stateBranch":"staging"`) {
+		t.Fatalf("unexpected session response: %d %s", sessRec.Code, sessRec.Body.String())
+	}
+
+	// Create team -> assign product -> invite member -> inspect team detail & product access inheritance.
+	createForm := url.Values{"name": {"Commerce"}, "description": {"Storefront apps"}}
+	cReq := httptest.NewRequest(http.MethodPost, "/api/teams", strings.NewReader(createForm.Encode()))
+	cReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	cRec := httptest.NewRecorder()
+	srv.createTeam(cRec, cReq, v)
+	if cRec.Code != http.StatusOK {
+		t.Fatalf("createTeam = %d %s", cRec.Code, cRec.Body.String())
+	}
+
+	assignForm := url.Values{"product": {"storefront"}, "action": {"add"}}
+	aReq := httptest.NewRequest(http.MethodPost, "/api/t/commerce/products", strings.NewReader(assignForm.Encode()))
+	aReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	aReq.SetPathValue("team", "commerce")
+	aRec := httptest.NewRecorder()
+	srv.assignTeamProduct(aRec, aReq, v)
+	if aRec.Code != http.StatusOK {
+		t.Fatalf("assignTeamProduct = %d %s", aRec.Code, aRec.Body.String())
+	}
+
+	invForm := url.Values{"email": {"member@example.com"}, "role": {"member"}}
+	iReq := httptest.NewRequest(http.MethodPost, "/api/t/commerce/members/invite", strings.NewReader(invForm.Encode()))
+	iReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	iReq.SetPathValue("team", "commerce")
+	iRec := httptest.NewRecorder()
+	srv.inviteTeamMember(iRec, iReq, v)
+	if iRec.Code != http.StatusOK {
+		t.Fatalf("inviteTeamMember = %d %s", iRec.Code, iRec.Body.String())
+	}
+
+	tReq := httptest.NewRequest(http.MethodGet, "/api/t/commerce", nil)
+	tReq.SetPathValue("team", "commerce")
+	tRec := httptest.NewRecorder()
+	srv.teamDetailPage(tRec, tReq, v)
+	if tRec.Code != http.StatusOK {
+		t.Fatalf("teamDetailPage = %d %s", tRec.Code, tRec.Body.String())
+	}
+	var tp teamDetailPage
+	if err := json.Unmarshal(tRec.Body.Bytes(), &tp); err != nil {
+		t.Fatal(err)
+	}
+	if tp.Name != "Commerce" || len(tp.Products) != 1 || tp.Products[0].Name != "storefront" || len(tp.Members) != 2 {
+		t.Fatalf("unexpected teamDetailPage: %+v", tp)
+	}
+
+	paReq := httptest.NewRequest(http.MethodGet, "/api/p/storefront/access", nil)
+	paReq.SetPathValue("product", "storefront")
+	paRec := httptest.NewRecorder()
+	srv.productAccessPage(paRec, paReq, v)
+	if paRec.Code != http.StatusOK {
+		t.Fatalf("productAccessPage = %d %s", paRec.Code, paRec.Body.String())
+	}
+	var pap productAccessPage
+	if err := json.Unmarshal(paRec.Body.Bytes(), &pap); err != nil {
+		t.Fatal(err)
+	}
+	if pap.Team == nil || pap.Team.Slug != "commerce" || len(pap.TeamMembers) != 1 || pap.TeamMembers[0].Email != "member@example.com" {
+		t.Fatalf("expected team inheritance in productAccessPage, got %+v", pap)
 	}
 }

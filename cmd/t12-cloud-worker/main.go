@@ -33,6 +33,7 @@ import (
 
 type workerConfig struct {
 	Token       string
+	Environment string
 	StateRepo   string
 	StateBranch string
 	HomeDir     string
@@ -118,6 +119,7 @@ func loadConfig() (workerConfig, error) {
 	jobKey := cmp.Or(strings.TrimSpace(os.Getenv("T12_INPUT_JOB_KEY")), reqID, "job-"+strconv.FormatInt(time.Now().Unix(), 10))
 	return workerConfig{
 		Token:       token,
+		Environment: cmp.Or(strings.TrimSpace(os.Getenv("T12_ENV")), "production"),
 		StateRepo:   stateRepo,
 		StateBranch: cmp.Or(strings.TrimSpace(os.Getenv("T12_STATE_BRANCH")), "main"),
 		HomeDir:     absHome,

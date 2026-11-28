@@ -176,14 +176,22 @@ func (s *Server) accessPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	})
 }
 
+type productInheritedMemberView struct {
+	Email string `json:"email"`
+	Role  string `json:"role"`
+	Level string `json:"level"`
+}
+
 type productAccessPage struct {
-	Product       string         `json:"product"`
-	CanManage     bool           `json:"canManage"`
-	Mail          bool           `json:"mail"`
-	Operators     []string       `json:"operators"`
-	Members       []teamMember   `json:"members"`
-	KnownUsers    []string       `json:"knownUsers,omitempty"`
-	KnownContacts []knownContact `json:"knownContacts,omitempty"`
+	Product       string                       `json:"product"`
+	Team          *productTeamRef              `json:"team,omitempty"`
+	CanManage     bool                         `json:"canManage"`
+	Mail          bool                         `json:"mail"`
+	Operators     []string                     `json:"operators"`
+	Members       []teamMember                 `json:"members"`
+	TeamMembers   []productInheritedMemberView `json:"teamMembers,omitempty"`
+	KnownUsers    []string                     `json:"knownUsers,omitempty"`
+	KnownContacts []knownContact               `json:"knownContacts,omitempty"`
 }
 
 func (s *Server) productAccessPage(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -196,6 +204,14 @@ func (s *Server) productAccessPage(w http.ResponseWriter, r *http.Request, v vie
 	members := make([]teamMember, 0, len(rawMembers))
 	for _, m := range rawMembers {
 		members = append(members, teamMember{Email: m.Email, Level: m.Level})
+	}
+	var teamRef *productTeamRef
+	var teamMembers []productInheritedMemberView
+	if wt, inherited := st.ProductInheritedMembers(name); wt != nil {
+		teamRef = &productTeamRef{Slug: wt.Slug, Name: wt.Name}
+		for _, m := range inherited {
+			teamMembers = append(teamMembers, productInheritedMemberView{Email: m.Email, Role: m.Role, Level: m.Level})
+		}
 	}
 	isOp := st.IsOperator(v.User.Email)
 	canManage := st.CanManageProduct(v.User, name)
@@ -222,10 +238,12 @@ func (s *Server) productAccessPage(w http.ResponseWriter, r *http.Request, v vie
 	}
 	writeJSON(w, http.StatusOK, productAccessPage{
 		Product:       name,
+		Team:          teamRef,
 		CanManage:     canManage,
 		Mail:          s.Mail != nil,
 		Operators:     operators,
 		Members:       members,
+		TeamMembers:   teamMembers,
 		KnownUsers:    knownUsers,
 		KnownContacts: knownContacts,
 	})

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -83,6 +84,222 @@ func (s *Server) accessTo(id string, v viewer) (reqAccess, error) {
 	return reqAccess{ID: id, Product: product, Editor: editor, Acceptor: acceptor, Run: acceptor || v.User.Operator}, nil
 }
 
+type productInventory struct {
+	active          map[string]string
+	archived        map[string]record.ConnectedProduct
+	connectedByName map[string]record.ConnectedProduct
+	productRepos    map[string]string
+	repoDirToName   map[string]string
+	repoSlugToName  map[string]string
+	entryProduct    map[string]string
+}
+
+func (s *Server) cloudSnapshotProducts() map[string]record.ConnectedProduct {
+	out := map[string]record.ConnectedProduct{}
+	if s.Cloud == nil {
+		return out
+	}
+	matches, err := filepath.Glob(filepath.Join(s.Home.Dir, "products", "*", "product.json"))
+	if err != nil {
+		return out
+	}
+	for _, p := range matches {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var snap struct {
+			Name       string `json:"name"`
+			Repository string `json:"repository"`
+			Branches   struct {
+				Main    string `json:"main"`
+				Staging string `json:"staging"`
+			} `json:"branches"`
+		}
+		if err := json.Unmarshal(data, &snap); err != nil {
+			continue
+		}
+		name := cmp.Or(strings.TrimSpace(snap.Name), filepath.Base(filepath.Dir(p)))
+		repoSlug := strings.TrimSpace(snap.Repository)
+		if name == "" || repoSlug == "" || record.ReservedProductNames[name] {
+			continue
+		}
+		out[name] = record.ConnectedProduct{
+			Name:          name,
+			RepoDir:       filepath.Dir(p),
+			Repository:    repoSlug,
+			DefaultBranch: strings.TrimSpace(snap.Branches.Main),
+			StagingBranch: strings.TrimSpace(snap.Branches.Staging),
+		}
+	}
+	return out
+}
+
+func repoSlugTail(slug string) string {
+	_, tail, ok := strings.Cut(strings.TrimSpace(slug), "/")
+	if !ok {
+		return ""
+	}
+	tail = strings.TrimSpace(tail)
+	if tail == "" || strings.Contains(tail, "/") || record.ReservedProductNames[tail] {
+		return ""
+	}
+	return tail
+}
+
+func (s *Server) buildProductInventory(entries []*homeReqEntry, connected []record.ConnectedProduct) productInventory {
+	inv := productInventory{
+		active:          map[string]string{},
+		archived:        map[string]record.ConnectedProduct{},
+		connectedByName: map[string]record.ConnectedProduct{},
+		productRepos:    map[string]string{},
+		repoDirToName:   map[string]string{},
+		repoSlugToName:  map[string]string{},
+		entryProduct:    map[string]string{},
+	}
+	archivedRepos := map[string]struct{}{}
+	snaps := s.cloudSnapshotProducts()
+
+	for _, cp := range connected {
+		if cp.Name == "" {
+			continue
+		}
+		if cp.RepoDir != "" {
+			inv.repoDirToName[filepath.Clean(cp.RepoDir)] = cp.Name
+		}
+		if cp.Archived {
+			inv.archived[cp.Name] = cp
+			if cp.RepoDir != "" {
+				archivedRepos[filepath.Clean(cp.RepoDir)] = struct{}{}
+			}
+			continue
+		}
+		if s.Cloud != nil && cp.Repository == "" {
+			if snap, ok := snaps[cp.Name]; ok && snap.Repository != "" {
+				cp.Repository = snap.Repository
+				cp.DefaultBranch = cmp.Or(cp.DefaultBranch, snap.DefaultBranch)
+				cp.StagingBranch = cmp.Or(cp.StagingBranch, snap.StagingBranch)
+			} else {
+				// Cloud mode SSoT ignores stale local-only registrations with no cloud GitHub repo.
+				continue
+			}
+		}
+		inv.connectedByName[cp.Name] = cp
+		inv.active[cp.Name] = cmp.Or(cp.RepoDir, record.ProductDir(s.Home.Dir, cp.Name))
+		if cp.Repository != "" {
+			inv.productRepos[cp.Name] = cp.Repository
+			inv.repoSlugToName[strings.ToLower(cp.Repository)] = cp.Name
+		}
+	}
+
+	if s.Cloud != nil {
+		for name, snap := range snaps {
+			if _, isArch := inv.archived[name]; isArch {
+				continue
+			}
+			if _, ok := inv.active[name]; !ok {
+				inv.active[name] = cmp.Or(snap.RepoDir, record.ProductDir(s.Home.Dir, name))
+			}
+			if _, ok := inv.connectedByName[name]; !ok {
+				inv.connectedByName[name] = snap
+			}
+			if inv.productRepos[name] == "" && snap.Repository != "" {
+				inv.productRepos[name] = snap.Repository
+				inv.repoSlugToName[strings.ToLower(snap.Repository)] = name
+			}
+		}
+	}
+
+	repoNames := map[string]struct {
+		name string
+		ok   bool
+	}{}
+	resolveRepo := func(repo string) (string, bool) {
+		if repo == "" {
+			return "", false
+		}
+		if res, ok := repoNames[repo]; ok {
+			return res.name, res.ok
+		}
+		name, ok := s.productNameForRepo(repo)
+		repoNames[repo] = struct {
+			name string
+			ok   bool
+		}{name: name, ok: ok}
+		return name, ok
+	}
+
+	for _, e := range entries {
+		name := ""
+		if e.boundRepo != "" {
+			cleanRepo := filepath.Clean(e.boundRepo)
+			if _, isArchivedRepo := archivedRepos[cleanRepo]; isArchivedRepo {
+				continue
+			}
+			if n, ok := resolveRepo(e.boundRepo); ok && n != "" {
+				name = n
+			} else if n := inv.repoDirToName[cleanRepo]; n != "" {
+				name = n
+			} else if e.repository != nil && e.repository.Slug != "" {
+				name = inv.repoSlugToName[strings.ToLower(e.repository.Slug)]
+			}
+			if name == "" && e.stateProduct != "" {
+				name = e.stateProduct
+			}
+			if name == "" {
+				if base := filepath.Base(cleanRepo); base != "" && base != "." && base != string(filepath.Separator) && !record.ReservedProductNames[base] {
+					if _, known := inv.active[base]; known {
+						name = base
+					} else if _, isArch := inv.archived[base]; isArch {
+						name = base
+					} else if s.Cloud != nil {
+						name = base
+					}
+				}
+			}
+		} else if s.Cloud != nil {
+			if e.repository != nil && e.repository.Slug != "" {
+				name = inv.repoSlugToName[strings.ToLower(e.repository.Slug)]
+			}
+			if name == "" && e.stateProduct != "" {
+				name = e.stateProduct
+			}
+			if name == "" && e.repository != nil && e.repository.Slug != "" {
+				name = repoSlugTail(e.repository.Slug)
+			}
+		} else if e.stateProduct != "" {
+			name = e.stateProduct
+		} else if e.repository != nil && e.repository.Slug != "" {
+			name = inv.repoSlugToName[strings.ToLower(e.repository.Slug)]
+		}
+
+		if name != "" {
+			inv.entryProduct[e.id] = name
+			if _, isArch := inv.archived[name]; !isArch {
+				shouldRegister := e.boundRepo != "" || (s.Cloud != nil && ((e.repository != nil && e.repository.Slug != "") || e.stateProduct != ""))
+				if shouldRegister {
+					inv.active[name] = cmp.Or(inv.active[name], e.boundRepo, record.ProductDir(s.Home.Dir, name))
+				}
+				if e.repository != nil && e.repository.Slug != "" {
+					if inv.productRepos[name] == "" {
+						inv.productRepos[name] = e.repository.Slug
+						inv.repoSlugToName[strings.ToLower(e.repository.Slug)] = name
+					}
+					if _, ok := inv.connectedByName[name]; !ok && s.Cloud != nil {
+						inv.connectedByName[name] = record.ConnectedProduct{
+							Name:          name,
+							RepoDir:       inv.active[name],
+							Repository:    e.repository.Slug,
+							DefaultBranch: e.repository.DefaultBranch,
+						}
+					}
+				}
+			}
+		}
+	}
+	return inv
+}
+
 func (s *Server) allProducts() (active map[string]string, archived map[string]record.ConnectedProduct, err error) {
 	entries, err := s.homeEntries()
 	if err != nil {
@@ -92,71 +309,8 @@ func (s *Server) allProducts() (active map[string]string, archived map[string]re
 	if err != nil {
 		return nil, nil, err
 	}
-	active = map[string]string{}
-	archived = map[string]record.ConnectedProduct{}
-	archivedRepos := map[string]struct{}{}
-	repoDirToName := map[string]string{}
-	repoSlugToName := map[string]string{}
-	for _, cp := range connected {
-		if cp.Name == "" {
-			continue
-		}
-		if cp.RepoDir != "" {
-			repoDirToName[filepath.Clean(cp.RepoDir)] = cp.Name
-		}
-		if cp.Repository != "" {
-			repoSlugToName[strings.ToLower(cp.Repository)] = cp.Name
-		}
-		if cp.Archived {
-			archived[cp.Name] = cp
-			if cp.RepoDir != "" {
-				archivedRepos[filepath.Clean(cp.RepoDir)] = struct{}{}
-			}
-			continue
-		}
-		active[cp.Name] = cmp.Or(cp.RepoDir, record.ProductDir(s.Home.Dir, cp.Name))
-	}
-	seenRepos := map[string]struct{}{}
-	for _, e := range entries {
-		if e.boundRepo == "" {
-			continue
-		}
-		cleanRepo := filepath.Clean(e.boundRepo)
-		if _, isArchivedRepo := archivedRepos[cleanRepo]; isArchivedRepo {
-			continue
-		}
-		if _, seen := seenRepos[e.boundRepo]; seen {
-			continue
-		}
-		seenRepos[e.boundRepo] = struct{}{}
-		name, ok := s.productNameForRepo(e.boundRepo)
-		if !ok || name == "" {
-			name = repoDirToName[cleanRepo]
-		}
-		if name == "" && e.repository != nil && e.repository.Slug != "" {
-			name = repoSlugToName[strings.ToLower(e.repository.Slug)]
-		}
-		if name == "" {
-			name = e.stateProduct
-		}
-		if name == "" {
-			if base := filepath.Base(cleanRepo); base != "" && base != "." && base != string(filepath.Separator) && !record.ReservedProductNames[base] {
-				if _, known := active[base]; known {
-					name = base
-				} else if _, isArch := archived[base]; isArch {
-					name = base
-				} else if s.Cloud != nil {
-					name = base
-				}
-			}
-		}
-		if name != "" {
-			if _, isArch := archived[name]; !isArch {
-				active[name] = cmp.Or(active[name], e.boundRepo)
-			}
-		}
-	}
-	return active, archived, nil
+	inv := s.buildProductInventory(entries, connected)
+	return inv.active, inv.archived, nil
 }
 
 func (s *Server) products() (map[string]string, error) {

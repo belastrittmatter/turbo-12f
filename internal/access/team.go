@@ -32,7 +32,11 @@ func (st State) CanManageProduct(u User, product string) bool {
 	if st.IsOperator(u.Email) {
 		return true
 	}
-	return product != "" && st.Teams[product][u.Email] == Editor
+	if product == "" {
+		return false
+	}
+	lvl, ok := st.Level(u, product)
+	return ok && lvl == Editor
 }
 
 func (st State) Operators() []string {
@@ -216,10 +220,21 @@ func (s Store) RemoveProductTeam(by User, product string) error {
 		if !s.stillOperator(st, by) {
 			return nil, ErrDenied
 		}
-		if _, ok := st.Teams[product]; !ok {
+		removed := false
+		if _, ok := st.Teams[product]; ok {
+			delete(st.Teams, product)
+			removed = true
+		}
+		for slug, wt := range st.Workspaces {
+			if slices.Contains(wt.Products, product) {
+				wt.Products = slices.DeleteFunc(wt.Products, func(p string) bool { return p == product })
+				st.Workspaces[slug] = wt
+				removed = true
+			}
+		}
+		if !removed {
 			return nil, nil
 		}
-		delete(st.Teams, product)
 		return []map[string]any{{"by": by.Email, "action": "remove-product-team", "product": product}}, nil
 	})
 }
@@ -304,8 +319,21 @@ func (st State) Level(u User, product string) (string, bool) {
 	if u.Operator {
 		return Editor, true
 	}
-	l, ok := st.Teams[product][u.Email]
-	return l, ok
+	directLvl, directOK := st.Teams[product][u.Email]
+	var inheritedLvl string
+	var inheritedOK bool
+	if wt, ok := st.TeamOfProduct(product); ok {
+		if role, onTeam := wt.Members[u.Email]; onTeam {
+			inheritedLvl, inheritedOK = teamRoleToProductLevel(role)
+		}
+	}
+	if (directOK && directLvl == Editor) || (inheritedOK && inheritedLvl == Editor) {
+		return Editor, true
+	}
+	if (directOK && directLvl == Viewer) || (inheritedOK && inheritedLvl == Viewer) {
+		return Viewer, true
+	}
+	return "", false
 }
 
 func IsAcceptor(u User, opener string) bool {

@@ -89,6 +89,8 @@ type ScoreData struct {
 	Products         []ProductUsageRow     `json:"products,omitempty"`
 	Models           []ModelUse            `json:"models,omitempty"`
 	Roles            []RoleStats           `json:"roles"`
+	TeamRoles        []TeamRoleStat        `json:"teamRoles"`
+	Contributors     []ContributorStat     `json:"contributors"`
 	Escalated        []Escalation          `json:"escalated"`
 	Outcomes         []OutcomeRow          `json:"outcomes"`
 	Proposals        []ProposalRow         `json:"proposals"`
@@ -106,7 +108,8 @@ func ScoreDataOf(h record.Home, window time.Duration, now time.Time) (ScoreData,
 		CheckCoverage: sc.CheckCoverage, CoverageWarnings: sc.CoverageWarnings,
 		Tokens: sc.Tokens, USD: sc.USD, Seconds: sc.Seconds, ActiveDays: sc.ActiveDays, TotalRuns: sc.TotalRuns,
 		AvgTokensPerReq: sc.AvgTokensPerReq, AvgUSDPerReq: sc.AvgUSDPerReq, Products: sc.Products, Models: sc.Models,
-		Roles: []RoleStats{}, Escalated: []Escalation{}, Outcomes: []OutcomeRow{},
+		Roles: []RoleStats{}, TeamRoles: nonNilTeamRoles(sc.TeamRoles), Contributors: nonNilContributors(sc.Contributors),
+		Escalated: []Escalation{}, Outcomes: []OutcomeRow{},
 		Proposals: []ProposalRow{}, ProposalErrors: nonNilStrings(sc.ProposalErrors), ByDay: []DayRow{}}
 	for role, s := range sc.Roles {
 		out.Roles = append(out.Roles, RoleStats{Role: role, Runs: s.Runs, Passed: s.Passed, Failed: s.Failed, Blocked: s.Blocked, Findings: s.Findings, Tokens: s.Tokens, Seconds: s.Seconds})
@@ -126,4 +129,18 @@ func ScoreDataOf(h record.Home, window time.Duration, now time.Time) (ScoreData,
 		out.ByDay = append(out.ByDay, DayRow(d))
 	}
 	return out, nil
+}
+
+func nonNilTeamRoles(in []TeamRoleStat) []TeamRoleStat {
+	if in == nil {
+		return []TeamRoleStat{}
+	}
+	return in
+}
+
+func nonNilContributors(in []ContributorStat) []ContributorStat {
+	if in == nil {
+		return []ContributorStat{}
+	}
+	return in
 }

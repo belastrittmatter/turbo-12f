@@ -15,6 +15,7 @@ import { toast } from "@/components/optics/sonner"
 import { readCache, writeCache } from "@/lib/cache"
 import { parseGitHubRepoRef } from "@/lib/github-repo"
 import { refreshProducts } from "@/lib/products"
+import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 type ConnectMode = "github" | "init"
@@ -34,12 +35,17 @@ function ConnectProductDialogForm({
   connectedProducts,
   onCreated,
   initialMode = "github",
+  defaultTeam,
 }: {
   onClose: () => void
   connectedProducts: string[]
   onCreated?: (productName: string) => void
   initialMode?: ConnectMode
+  defaultTeam?: string
 }) {
+  const teamsRaw = useApp((s) => s.home?.teams)
+  const teams = teamsRaw ?? []
+  const [selectedTeam, setSelectedTeam] = useState(defaultTeam ?? "")
   const [mode, setMode] = useState<ConnectMode>(initialMode)
   const [repoInput, setRepoInput] = useState("")
   const [repoSearch, setRepoSearch] = useState("")
@@ -166,6 +172,9 @@ function ConnectProductDialogForm({
       }
       fields.name = slug
       fields.type = initType
+    }
+    if (selectedTeam.trim()) {
+      fields.team = selectedTeam.trim()
     }
 
     setSubmitting(true)
@@ -419,6 +428,25 @@ function ConnectProductDialogForm({
         </div>
       )}
 
+      {teams.length > 0 && (
+        <div className="grid gap-1.5">
+          <Label id="connect-team-label">Team (optional)</Label>
+          <Select value={selectedTeam || "__none__"} onValueChange={(v) => setSelectedTeam(v === "__none__" ? "" : String(v ?? ""))}>
+            <SelectTrigger aria-labelledby="connect-team-label" className="w-full text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">Personal / Unassigned</SelectItem>
+              {teams.map((t) => (
+                <SelectItem key={t.slug} value={t.slug}>
+                  {t.name} ({t.slug})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="outline" disabled={submitting} />}>Cancel</DialogClose>
         <Button type="submit" disabled={submitting}>
@@ -444,12 +472,14 @@ export function ConnectProductDialog({
   connectedProducts,
   onCreated,
   initialMode = "github",
+  defaultTeam,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   connectedProducts: string[]
   onCreated?: (productName: string) => void
   initialMode?: ConnectMode
+  defaultTeam?: string
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -460,6 +490,7 @@ export function ConnectProductDialog({
             connectedProducts={connectedProducts}
             onCreated={onCreated}
             initialMode={initialMode}
+            defaultTeam={defaultTeam}
           />
         )}
       </DialogPopup>

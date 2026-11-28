@@ -164,6 +164,14 @@ export function SignInPage() {
 
   return (
     <AuthLayout title={title}>
+      {session?.environment === "staging" && (
+        <Alert className="mt-4 border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+          <WarningCircle aria-hidden />
+          <AlertDescription className="text-xs">
+            <strong>STAGING SANDBOX</strong> · State branch <span className="font-mono">{session.stateBranch || "staging"}</span> (isolated from production)
+          </AlertDescription>
+        </Alert>
+      )}
       {error && <Problem message={error} />}
       {ended && <Problem message="Your request is no longer waiting: an Operator did not let you in, or it expired. You can ask again." />}
       {tailscale && !bootstrap && (

@@ -79,6 +79,8 @@ type AppState = {
   homeEpoch: number
   setHome: (home: Home, seq?: number) => void
   updateHomeNotifications: (updater: (items: NotificationItem[]) => NotificationItem[]) => void
+  activeTeam: string | null
+  setActiveTeam: (slug: string | null) => void
   seen: string[]
   seenSeq: number
   setSeen: (seen: string[], epoch: number, seq?: number) => void
@@ -91,6 +93,7 @@ const initialPref = readThemePref()
 const clearedCache = {
   home: null as Home | null,
   homeAt: 0,
+  activeTeam: null as string | null,
   seen: [] as string[],
   seenSeq: 0,
   commandOpen: false,
@@ -167,6 +170,7 @@ export const useApp = create<AppState>((set) => ({
         },
       }
     }),
+  setActiveTeam: (activeTeam) => set({ activeTeam }),
   setSeen: (seen, epoch, seq = nextSeenSeq()) =>
     set((s) => {
       if (epoch !== s.homeEpoch || seq <= s.seenSeq) return s

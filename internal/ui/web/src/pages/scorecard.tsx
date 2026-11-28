@@ -12,6 +12,7 @@ import { Badge } from "@/components/optics/badge"
 import { Card } from "@/components/optics/card"
 import { ScrollRegion } from "@/components/scroll-region"
 import { StepLabel } from "@/components/step-name"
+import { ContributorsTile, TeamRolesTile } from "@/components/team-metrics"
 import { BentoGrid, Chips, ClampText, Meter, StatTile, Tile } from "@/components/ui-kit"
 import { ViewSwitch, useDetailed } from "@/components/view-switch"
 import { formatDay, formatDuration, formatNumber, formatPercent, formatUsd } from "@/lib/format"
@@ -278,6 +279,9 @@ export function ScorecardPageView() {
                     </div>
                   )}
                 </Tile>
+
+                <ContributorsTile contributors={d.contributors ?? []} className="md:col-span-6 xl:col-span-12" />
+                <TeamRolesTile roles={d.teamRoles ?? []} className="md:col-span-6 xl:col-span-12" />
 
                 <Tile id="proposals" info={tips.proposals} title="Guardrail proposals" className="md:col-span-6 xl:col-span-12">
                   {d.proposals.length === 0 ? (

@@ -134,3 +134,31 @@ func TestHandlerMissingEnvReturns503(t *testing.T) {
 		t.Fatalf("status=%d, want 503", rec.Code)
 	}
 }
+
+func TestResolveCloudRuntimeParamsStagingIsolation(t *testing.T) {
+	t.Setenv("T12_ENV", "staging")
+	t.Setenv("T12_STATE_REPO", "acme/state")
+	t.Setenv("T12_STAGING_STATE_REPO", "")
+	t.Setenv("T12_STAGING_STATE_BRANCH", "")
+	t.Setenv("T12_STATE_BRANCH", "")
+	t.Setenv("T12_WORKFLOW_REF", "")
+	t.Setenv("T12_HOME", "")
+
+	env, repo, branch, _, _, wfRef, dir := resolveCloudRuntimeParams()
+	if env != "staging" || repo != "acme/state" || branch != "staging" || wfRef != "staging" {
+		t.Fatalf("staging params = (%q, %q, %q, %q)", env, repo, branch, wfRef)
+	}
+	if !strings.Contains(dir, "t12-cloud-home-staging-staging") {
+		t.Fatalf("expected isolated staging state dir, got %q", dir)
+	}
+
+	t.Setenv("T12_STAGING_STATE_REPO", "acme/state-sandbox")
+	t.Setenv("T12_STAGING_STATE_BRANCH", "preview-v2")
+	env2, repo2, branch2, _, _, _, dir2 := resolveCloudRuntimeParams()
+	if env2 != "staging" || repo2 != "acme/state-sandbox" || branch2 != "preview-v2" {
+		t.Fatalf("staging override params = (%q, %q, %q)", env2, repo2, branch2)
+	}
+	if !strings.Contains(dir2, "t12-cloud-home-staging-preview-v2") {
+		t.Fatalf("expected isolated branch dir, got %q", dir2)
+	}
+}

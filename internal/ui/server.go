@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"cmp"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
@@ -12,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -56,9 +54,11 @@ type Server struct {
 	GetGitHubRepo    func(ref string) (ghrepo.Repo, error)
 	CloneOrSyncRepo  func(ref ghrepo.RepoRef, targetDir, defaultBranch string) error
 	Observer         Observer
-	Setup            *setup.Manager
-	Cloud            CloudBackend
-	StreamInterval time.Duration
+	Setup           *setup.Manager
+	Cloud           CloudBackend
+	Environment     string
+	StateBranch     string
+	StreamInterval  time.Duration
 	BuildCommit    string
 	BuildTime      string
 	StartedAt      time.Time
@@ -141,6 +141,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerConversationRoutes(mux, "/api/r/{id}")
 	mux.HandleFunc("GET /api/scorecard", s.signedIn(s.operator(s.scorecardPage)))
 	mux.HandleFunc("GET /api/p/{product}", s.signedIn(s.productRollupPage))
+	mux.HandleFunc("POST /api/p/{product}/release", s.signedIn(s.productReleaseAction))
 	mux.HandleFunc("POST /api/p/{product}/archive", s.signedIn(s.operator(s.archiveProduct)))
 	mux.HandleFunc("POST /api/p/{product}/delete", s.signedIn(s.operator(s.deleteProduct)))
 	mux.HandleFunc("GET /api/p/{product}/access", s.signedIn(s.productAccessPage))
@@ -149,6 +150,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/p/{product}/preferences", s.signedIn(s.prefsPage))
 	mux.HandleFunc("POST /api/p/{product}/preferences", s.signedIn(s.setPref))
 	mux.HandleFunc("POST /api/p/{product}/preferences/decide", s.signedIn(s.decidePref))
+	mux.HandleFunc("GET /api/teams", s.signedIn(s.teamsPage))
+	mux.HandleFunc("POST /api/teams", s.signedIn(s.createTeam))
+	mux.HandleFunc("GET /api/t/{team}", s.signedIn(s.teamDetailPage))
+	mux.HandleFunc("POST /api/t/{team}", s.signedIn(s.updateTeam))
+	mux.HandleFunc("POST /api/t/{team}/delete", s.signedIn(s.deleteTeam))
+	mux.HandleFunc("POST /api/t/{team}/members/invite", s.signedIn(s.inviteTeamMember))
+	mux.HandleFunc("POST /api/t/{team}/members/role", s.signedIn(s.setTeamMemberRole))
+	mux.HandleFunc("POST /api/t/{team}/products", s.signedIn(s.assignTeamProduct))
 	mux.HandleFunc("GET /", s.spa())
 	return s.headers(mux)
 }
@@ -551,6 +560,8 @@ type sessionPending struct {
 type signedInSession struct {
 	SignedIn         bool   `json:"signedIn"`
 	Mail             bool   `json:"mail"`
+	Environment      string `json:"environment,omitempty"`
+	StateBranch      string `json:"stateBranch,omitempty"`
 	Email            string `json:"email"`
 	Operator         bool   `json:"operator"`
 	HasPassword      bool   `json:"hasPassword"`
@@ -565,14 +576,30 @@ type signedInSession struct {
 type signedOutSession struct {
 	SignedIn            bool            `json:"signedIn"`
 	Mail                bool            `json:"mail"`
+	Environment         string          `json:"environment,omitempty"`
+	StateBranch         string          `json:"stateBranch,omitempty"`
 	Bootstrap           bool            `json:"bootstrap,omitempty"`
 	Tailscale           string          `json:"tailscale,omitempty"`
 	TailscaleAutoSignIn bool            `json:"tailscaleAutoSignIn,omitempty"`
 	Pending             *sessionPending `json:"pending,omitempty"`
 }
 
+func (s *Server) resolvedEnvironment() string {
+	if env := strings.TrimSpace(s.Environment); env != "" {
+		return env
+	}
+	if s.Cloud != nil {
+		return "production"
+	}
+	return "local"
+}
+
 func (s *Server) session(w http.ResponseWriter, r *http.Request) {
-	out := signedOutSession{Mail: s.Mail != nil}
+	out := signedOutSession{
+		Mail:        s.Mail != nil,
+		Environment: s.resolvedEnvironment(),
+		StateBranch: strings.TrimSpace(s.StateBranch),
+	}
 	waiting := false
 	if c, err := r.Cookie(CookieName); err == nil {
 		u, ok, err := s.Access.User(c.Value)
@@ -584,6 +611,8 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 			res := signedInSession{
 				SignedIn:        true,
 				Mail:            s.Mail != nil,
+				Environment:     s.resolvedEnvironment(),
+				StateBranch:     strings.TrimSpace(s.StateBranch),
 				Email:           u.Email,
 				Operator:        u.Operator,
 				HasPassword:     u.HasPassword(),
@@ -745,11 +774,13 @@ func (s *Server) linkURL(t string) string {
 
 func (s *Server) send(to, subject, body string) {
 	if s.Mail == nil {
-		fmt.Fprintf(s.Log, "t12 ui: no SMTP set up; give %s this link: %s", to, strings.TrimSpace(body[strings.LastIndex(body, "\n\n")+2:]))
-		fmt.Fprintln(s.Log)
+		if s.Log != nil {
+			fmt.Fprintf(s.Log, "t12 ui: no SMTP set up; give %s this link: %s", to, strings.TrimSpace(body[strings.LastIndex(body, "\n\n")+2:]))
+			fmt.Fprintln(s.Log)
+		}
 		return
 	}
-	if err := s.Mail(to, subject, body); err != nil {
+	if err := s.Mail(to, subject, body); err != nil && s.Log != nil {
 		fmt.Fprintf(s.Log, "t12 ui: mail to %s failed: %v\n", to, err)
 	}
 }
@@ -882,9 +913,11 @@ type homePage struct {
 	Requests         []requestRow       `json:"requests"`
 	Products         []string           `json:"products"`
 	ProductRepos     map[string]string  `json:"productRepos,omitempty"`
+	ProductTeams     map[string]string  `json:"productTeams,omitempty"`
 	ProductMaxIssues map[string]int     `json:"productMaxIssues,omitempty"`
 	MaxIssues        int                `json:"maxIssues,omitempty"`
 	Seen             []string           `json:"seen"`
+	Teams            []teamSummaryView  `json:"teams,omitempty"`
 	Inbox            []InboxItem        `json:"inbox"`
 	Testing          []string           `json:"testing"`
 	Notifications    []notificationItem `json:"notifications,omitempty"`
@@ -917,86 +950,16 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 		Testing:      []string{},
 		ProductStats: []productStat{},
 	}
-	type repoName struct {
-		name string
-		ok   bool
-	}
-	repoNames := map[string]repoName{}
-	resolveRepo := func(repo string) (string, bool) {
-		if repo == "" {
-			return "", false
-		}
-		if res, ok := repoNames[repo]; ok {
-			return res.name, res.ok
-		}
-		name, ok := s.productNameForRepo(repo)
-		repoNames[repo] = repoName{name: name, ok: ok}
-		return name, ok
-	}
+	inv := s.buildProductInventory(entries, connected)
+	products := inv.active
+	productRepos := inv.productRepos
+	archivedMap := inv.archived
 
-	products := map[string]string{}
-	productRepos := map[string]string{}
-	repoDirToName := map[string]string{}
-	repoSlugToName := map[string]string{}
-	archivedMap := map[string]record.ConnectedProduct{}
-	for _, cp := range connected {
-		if cp.Name != "" {
-			if cp.Archived {
-				archivedMap[cp.Name] = cp
-			} else {
-				products[cp.Name] = cmp.Or(cp.RepoDir, record.ProductDir(s.Home.Dir, cp.Name))
-			}
-			if cp.RepoDir != "" {
-				repoDirToName[filepath.Clean(cp.RepoDir)] = cp.Name
-			}
-		}
-		if cp.Name != "" && cp.Repository != "" {
-			productRepos[cp.Name] = cp.Repository
-			repoSlugToName[strings.ToLower(cp.Repository)] = cp.Name
-		}
-	}
 	byID := make(map[string]*homeReqEntry, len(entries))
 	inboxInputs := make([]inboxInput, 0, len(entries))
 	for _, e := range entries {
 		byID[e.id] = e
-		product := ""
-		if e.boundRepo != "" {
-			if name, ok := resolveRepo(e.boundRepo); ok && name != "" {
-				product = name
-			} else if name := repoDirToName[filepath.Clean(e.boundRepo)]; name != "" {
-				product = name
-			} else if e.repository != nil && e.repository.Slug != "" {
-				product = repoSlugToName[strings.ToLower(e.repository.Slug)]
-			}
-			if product == "" && e.stateProduct != "" {
-				product = e.stateProduct
-			}
-			if product == "" {
-				if base := filepath.Base(filepath.Clean(e.boundRepo)); base != "" && base != "." && base != string(filepath.Separator) && !record.ReservedProductNames[base] {
-					if _, known := products[base]; known {
-						product = base
-					} else if _, isArch := archivedMap[base]; isArch {
-						product = base
-					} else if s.Cloud != nil {
-						product = base
-					}
-				}
-			}
-			if product != "" {
-				if _, isArch := archivedMap[product]; !isArch {
-					products[product] = cmp.Or(products[product], e.boundRepo)
-				}
-			}
-		} else if e.stateProduct != "" {
-			product = e.stateProduct
-		} else if e.repository != nil && e.repository.Slug != "" {
-			if name := repoSlugToName[strings.ToLower(e.repository.Slug)]; name != "" {
-				product = name
-			}
-		}
-		if product != "" && e.repository != nil && e.repository.Slug != "" && productRepos[product] == "" {
-			productRepos[product] = e.repository.Slug
-		}
+		product := inv.entryProduct[e.id]
 		if !st.CanSee(v.User, product, e.opener) {
 			continue
 		}
@@ -1043,11 +1006,8 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 		healthy, diagnostic := productFSHealth(products[name])
 		if s.Cloud != nil {
 			var cpPtr *record.ConnectedProduct
-			for i := range connected {
-				if connected[i].Name == name {
-					cpPtr = &connected[i]
-					break
-				}
+			if cp, ok := inv.connectedByName[name]; ok {
+				cpPtr = &cp
 			}
 			healthy, diagnostic = s.cloudRequestHealth(cpPtr)
 		}
@@ -1094,6 +1054,13 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 	}
 	if len(visibleCaps) > 0 {
 		page.ProductMaxIssues = visibleCaps
+	}
+	teams, prodTeams, _ := s.teamSummariesForViewer(st, v, inv)
+	if len(teams) > 0 {
+		page.Teams = teams
+	}
+	if len(prodTeams) > 0 {
+		page.ProductTeams = prodTeams
 	}
 	page.Inbox = nonNil(s.inboxFromEntries(st, v, inboxInputs))
 	for _, id := range st.TesterOf(v.User) {

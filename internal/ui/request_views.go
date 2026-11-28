@@ -424,6 +424,7 @@ type conversationPage struct {
 	Recent            []rollup.EventRow      `json:"recent"`
 	Release           releaseState           `json:"release"`
 	ReleaseActions    releaseActionsView     `json:"releaseActions"`
+	Pairs             []Pair                 `json:"pairs,omitempty"`
 	Activity          *liveActivity          `json:"activity,omitempty"`
 }
 
@@ -523,6 +524,9 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 	if prog, perr := rollup.ProgressOf(s.Home, a.ID); perr == nil {
 		page.Lanes = nonNil(prog.Lanes)
 		page.Recent = nonNil(prog.Recent)
+	}
+	if pairs, perr := s.pairs(a.ID); perr == nil && len(pairs) > 0 {
+		page.Pairs = pairs
 	}
 	if c.PlainPath != "" && !c.Gate.Open && c.Confirmed == "" {
 		plain, err := os.ReadFile(c.PlainPath)

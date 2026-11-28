@@ -27,15 +27,39 @@ import (
 
 type Backend struct {
 	Client       *ghapi.Client
+	Environment  string
 	StateRepo    string
 	StateBranch  string
 	WorkflowRepo string
 	WorkflowFile string
 	WorkflowRef  string
 	GitHubOwner  string
+	AllowedRepos []string
 	LLMConfig    llm.Config
 	AskMode      string
 	AgyOAuth     bool
+}
+
+func (b *Backend) checkRepoAllowed(repoSlug string) error {
+	repoSlug = strings.TrimSpace(repoSlug)
+	if len(b.AllowedRepos) == 0 || repoSlug == "" {
+		return nil
+	}
+	lower := strings.ToLower(repoSlug)
+	for _, pat := range b.AllowedRepos {
+		p := strings.ToLower(strings.TrimSpace(pat))
+		if p == "" {
+			continue
+		}
+		if matched, err := filepath.Match(p, lower); err == nil && matched {
+			return nil
+		}
+		if strings.HasSuffix(p, "/*") && strings.HasPrefix(lower, strings.TrimSuffix(p, "*")) {
+			return nil
+		}
+	}
+	envName := cmp.Or(strings.TrimSpace(b.Environment), "cloud")
+	return fmt.Errorf("%w: repository %s is not allowed in %s environment (allowed: %s)", devops.ErrBadInput, repoSlug, envName, strings.Join(b.AllowedRepos, ", "))
 }
 
 func (b *Backend) GitHubOwnerName() string {
@@ -233,6 +257,9 @@ func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, productName
 	if b.Client == nil || strings.TrimSpace(b.WorkflowRepo) == "" {
 		return errors.New("T12_WORKFLOW_REPO and GITHUB_TOKEN must be configured to dispatch cloud worker runs")
 	}
+	if err := b.checkRepoAllowed(repoSlug); err != nil {
+		return err
+	}
 	if prev, ok, err := LoadJob(home.Dir, slotKey); err == nil && ok && prev.IsRunning() {
 		return errors.New("the factory is still working on the last action for this conversation; wait for it")
 	}
@@ -253,13 +280,16 @@ func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, productName
 		return err
 	}
 	inputs := map[string]string{
-		"action":     action,
-		"request_id": reqID,
-		"product":    productName,
-		"repository": repoSlug,
-		"acceptor":   actor,
-		"job_key":    slotKey,
-		"args_json":  encodeExtraJSON(extra),
+		"action":       action,
+		"request_id":   reqID,
+		"product":      productName,
+		"repository":   repoSlug,
+		"acceptor":     actor,
+		"job_key":      slotKey,
+		"args_json":    encodeExtraJSON(extra),
+		"state_repo":   strings.TrimSpace(b.StateRepo),
+		"state_branch": cmp.Or(strings.TrimSpace(b.StateBranch), "main"),
+		"environment":  cmp.Or(strings.TrimSpace(b.Environment), "production"),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -435,6 +465,9 @@ func (b *Backend) ConnectProduct(home record.Home, meta ghrepo.Repo, slug, produ
 		return devops.ConnectResult{}, err
 	}
 	repoSlug := cmp.Or(strings.TrimSpace(meta.FullName), slug)
+	if err := b.checkRepoAllowed(repoSlug); err != nil {
+		return devops.ConnectResult{}, err
+	}
 	if slug == "" {
 		existing := map[string]string{}
 		if list, err := home.ConnectedProducts(); err == nil {

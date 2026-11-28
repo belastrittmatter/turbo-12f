@@ -32,7 +32,9 @@ type cloudRuntime struct {
 	server        *ui.Server
 	handler       http.Handler
 	token         string
+	env           string
 	stateRepo     string
+	stateBranch   string
 	stateDir      string
 	baseURL       string
 	webhookSecret string
@@ -71,25 +73,92 @@ func resolveBaseURL(r *http.Request) string {
 	return "https://localhost"
 }
 
+func resolveCloudEnv() string {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("T12_ENV"))) {
+	case "staging", "stage", "preview":
+		return "staging"
+	case "production", "prod":
+		return "production"
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("VERCEL_ENV"))) {
+	case "preview":
+		return "staging"
+	case "production":
+		return "production"
+	}
+	return "production"
+}
+
+func sanitizePathPart(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	return cmp.Or(strings.Trim(b.String(), "-"), "default")
+}
+
+func parseCSVEnv(key string) []string {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if v := strings.TrimSpace(part); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func resolveCloudRuntimeParams() (env, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir string) {
+	env = resolveCloudEnv()
+	stateRepo = strings.TrimSpace(os.Getenv("T12_STATE_REPO"))
+	if env == "staging" {
+		if sr := strings.TrimSpace(os.Getenv("T12_STAGING_STATE_REPO")); sr != "" {
+			stateRepo = sr
+		}
+		stateBranch = cmp.Or(
+			strings.TrimSpace(os.Getenv("T12_STAGING_STATE_BRANCH")),
+			strings.TrimSpace(os.Getenv("T12_STATE_BRANCH")),
+			"staging",
+		)
+		workflowRef = cmp.Or(
+			strings.TrimSpace(os.Getenv("T12_WORKFLOW_REF")),
+			strings.TrimSpace(os.Getenv("VERCEL_GIT_COMMIT_REF")),
+			"staging",
+		)
+	} else {
+		stateBranch = cmp.Or(strings.TrimSpace(os.Getenv("T12_STATE_BRANCH")), "main")
+		workflowRef = cmp.Or(strings.TrimSpace(os.Getenv("T12_WORKFLOW_REF")), "main")
+	}
+	workflowRepo = cmp.Or(strings.TrimSpace(os.Getenv("T12_WORKFLOW_REPO")), stateRepo)
+	workflowFile = cmp.Or(strings.TrimSpace(os.Getenv("T12_WORKFLOW_FILE")), "t12-worker.yml")
+	stateDir = strings.TrimSpace(os.Getenv("T12_HOME"))
+	if stateDir == "" {
+		stateDir = filepath.Join(os.TempDir(), "t12-cloud-home-"+env+"-"+sanitizePathPart(stateBranch))
+	}
+	return env, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir
+}
+
 func getRuntime(r *http.Request) (*cloudRuntime, error) {
 	token := strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
-	stateRepo := strings.TrimSpace(os.Getenv("T12_STATE_REPO"))
+	env, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir := resolveCloudRuntimeParams()
 	if token == "" || stateRepo == "" {
 		return nil, fmt.Errorf("missing cloud configuration: set GITHUB_TOKEN and T12_STATE_REPO")
 	}
-	stateBranch := cmp.Or(strings.TrimSpace(os.Getenv("T12_STATE_BRANCH")), "main")
-	workflowRepo := cmp.Or(strings.TrimSpace(os.Getenv("T12_WORKFLOW_REPO")), stateRepo)
-	workflowFile := cmp.Or(strings.TrimSpace(os.Getenv("T12_WORKFLOW_FILE")), "t12-worker.yml")
-	workflowRef := cmp.Or(strings.TrimSpace(os.Getenv("T12_WORKFLOW_REF")), "main")
 	baseURL := resolveBaseURL(r)
-	stateDir := cmp.Or(strings.TrimSpace(os.Getenv("T12_HOME")), filepath.Join(os.TempDir(), "t12-cloud-home"))
 
 	rtMu.Lock()
 	defer rtMu.Unlock()
-	if rt != nil && rt.token == token && rt.stateRepo == stateRepo && rt.stateDir == stateDir && rt.baseURL == baseURL {
+	if rt != nil && rt.token == token && rt.env == env && rt.stateRepo == stateRepo && rt.stateBranch == stateBranch && rt.stateDir == stateDir && rt.baseURL == baseURL {
 		return rt, nil
 	}
-	return newRuntime(token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, "")
+	return newRuntimeWithEnv(env, token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, "", parseCSVEnv("T12_ALLOWED_REPOS"))
 }
 
 func parseBoolEnv(v string) bool {
@@ -102,6 +171,10 @@ func parseBoolEnv(v string) bool {
 }
 
 func newRuntime(token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, ghBaseURL string) (*cloudRuntime, error) {
+	return newRuntimeWithEnv("production", token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, ghBaseURL, nil)
+}
+
+func newRuntimeWithEnv(env, token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, ghBaseURL string, allowedRepos []string) (*cloudRuntime, error) {
 	home, err := record.Open(stateDir)
 	if err != nil {
 		return nil, err
@@ -110,23 +183,27 @@ func newRuntime(token, stateRepo, stateBranch, workflowRepo, workflowFile, workf
 	st := &ghstate.Store{Client: gh, Repo: stateRepo, Branch: stateBranch, Dir: stateDir}
 	bk := &backend.Backend{
 		Client:       gh,
+		Environment:  env,
 		StateRepo:    stateRepo,
 		StateBranch:  stateBranch,
 		WorkflowRepo: workflowRepo,
 		WorkflowFile: workflowFile,
 		WorkflowRef:  workflowRef,
 		GitHubOwner:  strings.TrimSpace(os.Getenv("T12_GITHUB_OWNER")),
+		AllowedRepos: allowedRepos,
 		LLMConfig:    llm.ResolveConfig(llm.Config{}),
 		AskMode:      strings.TrimSpace(os.Getenv("T12_CLOUD_ASK_MODE")),
 		AgyOAuth:     parseBoolEnv(os.Getenv("T12_AGY_OAUTH")),
 	}
 	srv := &ui.Server{
-		Home:      home,
-		Access:    access.Open(home),
-		BaseURL:   baseURL,
-		Log:       os.Stderr,
-		Cloud:     bk,
-		StartedAt: time.Now(),
+		Home:        home,
+		Access:      access.Open(home),
+		BaseURL:     baseURL,
+		Log:         os.Stderr,
+		Cloud:       bk,
+		Environment: env,
+		StateBranch: stateBranch,
+		StartedAt:   time.Now(),
 		CheckGitHubAuth: func() (ghrepo.AuthStatus, error) {
 			return gh.CheckAuth(context.Background())
 		},
@@ -149,7 +226,9 @@ func newRuntime(token, stateRepo, stateBranch, workflowRepo, workflowFile, workf
 		server:        srv,
 		handler:       srv.Handler(),
 		token:         token,
+		env:           env,
 		stateRepo:     stateRepo,
+		stateBranch:   stateBranch,
 		stateDir:      stateDir,
 		baseURL:       baseURL,
 		webhookSecret: strings.TrimSpace(os.Getenv("GITHUB_WEBHOOK_SECRET")),

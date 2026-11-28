@@ -12,3 +12,4 @@ mutation-report.json
 .env
 .env.*
 !.env.compose.example
+!.env.staging.example

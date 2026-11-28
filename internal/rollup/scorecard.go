@@ -78,6 +78,8 @@ type Scorecard struct {
 	CheckCoverage    *CheckCoverageSummary
 	CoverageWarnings []string
 	Roles            map[string]*RoleScore
+	TeamRoles        []TeamRoleStat
+	Contributors     []ContributorStat
 	Escalated        map[string]int
 	Outcomes         []Outcome
 	Proposals        []Proposal
@@ -146,6 +148,7 @@ func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, e
 	models := map[modelKey]*ModelUse{}
 	byProduct := map[string]*ProductUsageRow{}
 	var allCoverageReports []record.RoleReport
+	var allWindowReports []record.RoleReport
 	for _, id := range ids {
 		events, err := h.Events(id)
 		if err != nil {
@@ -251,6 +254,7 @@ func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, e
 		if err != nil {
 			return sc, err
 		}
+		allWindowReports = append(allWindowReports, reports...)
 		reqTokens := 0
 		reqUSD := 0.0
 		for _, r := range reports {
@@ -438,6 +442,8 @@ func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, e
 		})
 	}
 	sc.CheckCoverage, sc.CoverageWarnings = summarizeCheckCoverage(allCoverageReports)
+	sc.TeamRoles = AggregateTeamRoles(allWindowReports)
+	sc.Contributors = AggregateContributors(h, sc.Requests)
 	return sc, nil
 }
 

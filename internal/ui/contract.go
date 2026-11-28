@@ -42,5 +42,7 @@ func ContractTypes() []ContractBinding {
 		{Route: "GET /api/p/{product}", TSType: "ProductPage", Types: []reflect.Type{reflect.TypeFor[productPage]()}},
 		{Route: "GET /api/p/{product}/access", TSType: "ProductAccessPage", Types: []reflect.Type{reflect.TypeFor[productAccessPage]()}},
 		{Route: "GET /api/p/{product}/preferences", TSType: "PrefsPage", Types: []reflect.Type{reflect.TypeFor[prefsPage]()}},
+		{Route: "GET /api/teams", TSType: "TeamsPage", Types: []reflect.Type{reflect.TypeFor[teamsPage]()}},
+		{Route: "GET /api/t/{team}", TSType: "TeamPage", Types: []reflect.Type{reflect.TypeFor[teamDetailPage]()}},
 	}
 }

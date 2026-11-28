@@ -15,6 +15,7 @@ import (
 
 type ConnectedProduct struct {
 	Name          string `json:"name"`
+	Team          string `json:"team,omitempty"`
 	RepoDir       string `json:"repo_dir"`
 	Repository    string `json:"repository"`
 	DefaultBranch string `json:"default_branch"`

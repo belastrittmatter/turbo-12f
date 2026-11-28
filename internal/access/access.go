@@ -93,12 +93,13 @@ type Asking struct {
 }
 
 type State struct {
-	Users    []User                       `json:"users"`
-	Teams    map[string]map[string]string `json:"teams"`
-	Tokens   map[string]token             `json:"tokens"`
-	Sessions map[string]session           `json:"sessions"`
-	Testers  map[string][]string          `json:"testers,omitempty"`
-	Asking   map[string]pending           `json:"asking,omitempty"`
+	Users      []User                       `json:"users"`
+	Teams      map[string]map[string]string `json:"teams"`
+	Workspaces map[string]WorkspaceTeam     `json:"workspaces,omitempty"`
+	Tokens     map[string]token             `json:"tokens"`
+	Sessions   map[string]session           `json:"sessions"`
+	Testers    map[string][]string          `json:"testers,omitempty"`
+	Asking     map[string]pending           `json:"asking,omitempty"`
 }
 
 type Store struct {
@@ -125,6 +126,9 @@ func (s Store) Read() (State, error) {
 	}
 	if st.Teams == nil {
 		st.Teams = map[string]map[string]string{}
+	}
+	if st.Workspaces == nil {
+		st.Workspaces = map[string]WorkspaceTeam{}
 	}
 	if st.Tokens == nil {
 		st.Tokens = map[string]token{}

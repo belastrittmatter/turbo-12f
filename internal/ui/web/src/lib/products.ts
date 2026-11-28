@@ -3,6 +3,7 @@ import { useEffect } from "react"
 import { api } from "@/api/client"
 import { subscribeObserver } from "@/api/observer"
 import type { ProductsPage } from "@/api/types"
+import { fetchHome } from "@/lib/home"
 import { nextSeenSeq, useApp } from "@/lib/store"
 
 export const PRODUCTS_POLL_MS = 15_000
@@ -16,7 +17,7 @@ useApp.subscribe((state, prev) => {
   }
 })
 
-export async function refreshProducts(): Promise<string[]> {
+export async function refreshProducts(opts?: { syncHome?: boolean }): Promise<string[]> {
   if (document.visibilityState === "hidden") return useApp.getState().seen
   active?.abort()
   const ctl = new AbortController()
@@ -27,6 +28,9 @@ export async function refreshProducts(): Promise<string[]> {
     const data = await api.get<ProductsPage>("/api/products", ctl.signal)
     if (!ctl.signal.aborted && Array.isArray(data?.seen) && data.seen.every((p) => typeof p === "string")) {
       useApp.getState().setSeen(data.seen, epoch, seq)
+      if (opts?.syncHome) {
+        void fetchHome().catch(() => undefined)
+      }
     }
   } catch {
     return useApp.getState().seen

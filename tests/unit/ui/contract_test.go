@@ -12,6 +12,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
@@ -785,6 +786,15 @@ func seedContractApp(t *testing.T) (*app, string, string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	accStore := access.Open(a.home)
+	stAcc, _ := accStore.Read()
+	for _, u := range stAcc.Users {
+		if u.Operator {
+			_, _ = accStore.CreateTeam(u, "core-team", "Core Team", "Main web apps")
+			_ = accStore.AssignProductToTeam(u, "bakery-blog", "core-team")
+			break
+		}
+	}
 	askID, err := approvals.Ask(a.home.Dir, approvals.Approval{
 		Request: workedReq, Lane: "t1", Role: "engineer", Harness: "omp", Command: "go test ./...", Cwd: "/w", Session: "s1",
 	})
@@ -941,6 +951,8 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			{"/api/p/bakery-blog", "ProductPage"},
 			{"/api/p/bakery-blog/access", "ProductAccessPage"},
 			{"/api/p/bakery-blog/preferences?view=detailed", "PrefsPage"},
+			{"/api/teams", "TeamsPage"},
+			{"/api/t/core-team", "TeamPage"},
 		}
 		for _, ep := range endpoints {
 			checkLive(ep.path, op, schemaOf(ep.tsType))

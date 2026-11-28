@@ -162,7 +162,7 @@ test("ProductPageView and ScorecardPageView foreground outcomes and handle zero 
     inbox: [],
     approvals: [],
     preview: { running: false, url: "", other: "", failed: "" },
-    release: { state: "idle", green: false, tree: "", reasons: [], requests: [], checks: [] },
+    release: { state: "idle", green: false, tree: "", canSignOff: false, canHold: false, canRelease: false, reasons: [], requests: [], checks: [], delivered: [] },
     observer: {
       on: false,
       watching: false,
@@ -179,6 +179,9 @@ test("ProductPageView and ScorecardPageView foreground outcomes and handle zero 
     waiting: 20,
     spend: { tokens: 500, usd: 0.01, seconds: 80 },
     models: [],
+    teamRoles: [],
+    contributors: [],
+    milestones: [],
     unreadable: 0,
     released: 1,
     tasksReady: 1,
@@ -223,6 +226,8 @@ test("ProductPageView and ScorecardPageView foreground outcomes and handle zero 
     usd: 0.25,
     seconds: 120,
     roles: [],
+    teamRoles: [],
+    contributors: [],
     escalated: [],
     outcomes: [],
     proposals: [

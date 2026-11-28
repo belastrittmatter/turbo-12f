@@ -380,6 +380,33 @@ test("renders confirmed workspace with inline build, preview, release controls, 
   expect(postSpy).toHaveBeenCalledWith("/api/c/r1/signoff", {})
 })
 
+test("renders session visual snapshots and routes production release to product level", async () => {
+  renderConversation({
+    ...conversation,
+    confirmed: "alice@example.com",
+    bound: true,
+    release: { state: "green", standing: "signed off", reasons: [] },
+    releaseActions: { canSignOff: false, canHold: true, canRelease: true },
+    pairs: [
+      {
+        what: "Home screen at 1280x720",
+        before: "before.png",
+        after: "after.png",
+        predicted: true,
+        screen: "Home screen",
+        width: 1280,
+        height: 720,
+      },
+    ],
+  })
+  await act(async () => {})
+
+  expect(await screen.findByText("Session visual snapshots (1)")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Inspect snapshot: Home screen at 1280x720" })).toBeTruthy()
+  const manageLink = screen.getByText(/Manage release on shop/i).closest("a")
+  expect(manageLink?.getAttribute("href")).toBe("/p/shop#product-release")
+})
+
 test("renders live step activity lines while setup or devops is running and actionable error guidance on failure", async () => {
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
   renderConversation({

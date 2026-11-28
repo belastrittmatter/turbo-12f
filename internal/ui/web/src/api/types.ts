@@ -2,10 +2,21 @@ export type Level = "viewer" | "editor"
 export type ReqAccess = { editor: boolean; acceptor: boolean; run: boolean }
 
 export type Session =
-  | { signedIn: false; mail: boolean; bootstrap?: boolean; tailscale?: string; tailscaleAutoSignIn?: boolean; pending?: { email: string; code: string } }
+  | {
+      signedIn: false
+      mail: boolean
+      environment?: string
+      stateBranch?: string
+      bootstrap?: boolean
+      tailscale?: string
+      tailscaleAutoSignIn?: boolean
+      pending?: { email: string; code: string }
+    }
   | {
       signedIn: true
       mail: boolean
+      environment?: string
+      stateBranch?: string
       email: string
       operator: boolean
       hasPassword: boolean
@@ -131,6 +142,77 @@ export type KnownContact = {
   source?: string
 }
 
+export type ProductTeamRef = {
+  slug: string
+  name: string
+}
+
+export type TeamRole = "owner" | "member" | "viewer"
+
+export type TeamSummary = {
+  slug: string
+  name: string
+  description?: string
+  role: string
+  canManage: boolean
+  memberCount: number
+  productCount: number
+  products: string[]
+}
+
+export type TeamsPage = {
+  canCreate: boolean
+  teams: TeamSummary[]
+  unassignedProducts: string[]
+}
+
+export type TeamMemberView = {
+  email: string
+  role: string
+  operator: boolean
+}
+
+export type TeamProductRow = {
+  name: string
+  repository?: string
+  healthy: boolean
+  diagnostic?: string
+  requests: number
+  active: number
+  released: number
+  criteriaMet: number
+  criteriaTotal: number
+  spend: Spend
+}
+
+export type TeamPage = {
+  slug: string
+  name: string
+  description?: string
+  created: number
+  createdBy?: string
+  role: string
+  canManage: boolean
+  mail: boolean
+  members: TeamMemberView[]
+  products: TeamProductRow[]
+  availableProducts: string[]
+  teamRoles: TeamRoleStat[]
+  contributors: ContributorStat[]
+  spend: Spend
+  totalRequests: number
+  released: number
+  criteriaMet: number
+  criteriaTotal: number
+  knownContacts?: KnownContact[]
+}
+
+export type ProductInheritedMember = {
+  email: string
+  role: string
+  level: string
+}
+
 export type Home = {
   requests: {
     id: string
@@ -148,9 +230,11 @@ export type Home = {
   }[]
   products: string[]
   productRepos?: Record<string, string>
+  productTeams?: Record<string, string>
   productMaxIssues?: Record<string, number>
   maxIssues?: number
   seen: string[]
+  teams?: TeamSummary[]
   inbox: { request: string; title: string; what: string }[]
   testing: string[]
   notifications?: NotificationItem[]
@@ -440,6 +524,16 @@ export type GitHubProjectView = {
   issues: GitHubManagedIssue[]
 }
 
+export type VisualPair = {
+  what: string
+  before: string
+  after: string
+  predicted: boolean
+  screen: string
+  width: number
+  height: number
+}
+
 export type ConversationPage = PageBase &
   Job & {
     messages: { from: "person" | "factory"; text: string; turn: number; writer: string; ts: number; images?: ImageAttachment[] }[]
@@ -471,6 +565,7 @@ export type ConversationPage = PageBase &
     recent: EventRow[]
     release: { state: "none" | "red" | "green" | "delivered"; standing: string; reasons: string[] }
     releaseActions: ReleaseActions
+    pairs?: VisualPair[]
     activity?: LiveActivity
   }
 
@@ -566,7 +661,7 @@ export type ReleasePage = PageBase &
     notYet: string
     gateInfo: GateInfo | null
     needsOk: Task[]
-    pairs: { what: string; before: string; after: string; predicted: boolean; screen: string; width: number; height: number }[]
+    pairs: VisualPair[]
     review?: ReviewBrief
     standing: string
     inRelease: boolean
@@ -603,6 +698,59 @@ export type BugbashPage = PageBase &
     testers: string[]
   }
 
+export type TeamRoleStat = {
+  role: string
+  title: string
+  responsibility: string
+  runs: number
+  passed: number
+  failed: number
+  blocked: number
+  findings: number
+  tokens: number
+  usd: number
+  estimatedUsd?: number
+  seconds: number
+  passRate: number
+  effectiveness: number
+  contributionShare: number
+}
+
+export type ContributorStat = {
+  actor: string
+  requestsOpened: number
+  plansConfirmed: number
+  tasksDelivered: number
+  criteriaShipped: number
+  released: number
+  decisionsAnswered: number
+  actions: number
+  tokens: number
+  usd: number
+  estimatedUsd?: number
+  shipRate: number
+  score: number
+  tags: string[]
+}
+
+export type MilestoneStat = {
+  name: string
+  sprint: number
+  tasksTotal: number
+  tasksDone: number
+  tasksActive: number
+  tasksBlocked: number
+  requests: string[]
+}
+
+export type ProductDeliveryRow = {
+  request: string
+  title: string
+  by?: string
+  at: number
+  promotion?: string
+}
+
 export type ProductUsageRow = {
   product: string
   requests: number
@@ -637,6 +785,8 @@ export type ScorecardPage = {
   products?: ProductUsageRow[]
   models?: { harness: string; model: string; thinking: string; runs: number; tokens: number; usd: number; seconds: number }[]
   roles: { role: string; runs: number; passed: number; failed: number; blocked: number; findings: number; tokens: number; seconds: number }[]
+  teamRoles: TeamRoleStat[]
+  contributors: ContributorStat[]
   escalated: { cause: string; count: number }[]
   outcomes: { request: string; lane: string; decision: string; kind: string; value: string; why: string }[]
   proposals: { kind: string; window: string; count: number; bad: number; ratio: number; propose: string; status: string; name?: string; rule?: string; manifesto?: string[]; preview?: boolean }[]
@@ -659,6 +809,7 @@ export type ProductRepository = {
 
 export type ProductPage = {
   product: string
+  team?: ProductTeamRef
   archived?: boolean
   archivedAt?: string
   level: "viewer" | "editor" | "operator"
@@ -679,9 +830,14 @@ export type ProductPage = {
     state: "green" | "red" | "idle" | "unavailable"
     green: boolean
     tree?: string
+    primaryRequest?: string
+    canSignOff: boolean
+    canHold: boolean
+    canRelease: boolean
     reasons: string[]
     requests: { request: string; standing: string }[]
     checks: { name: string; verdict: string }[]
+    delivered: ProductDeliveryRow[]
   }
   observer: {
     on: boolean
@@ -696,6 +852,8 @@ export type ProductPage = {
     id: string
     title: string
     now?: string
+    opener?: string
+    snapshotCount?: number
     state: string
     building: boolean
     busy: boolean
@@ -720,6 +878,9 @@ export type ProductPage = {
   waiting: number
   spend: Spend
   models: { harness: string; model: string; thinking: string; runs: number; tokens: number; usd: number; seconds: number }[]
+  teamRoles: TeamRoleStat[]
+  contributors: ContributorStat[]
+  milestones: MilestoneStat[]
   unreadable: number
   released: number
   tasksReady: number
@@ -735,10 +896,12 @@ export type ProductPage = {
 
 export type ProductAccessPage = {
   product: string
+  team?: ProductTeamRef
   canManage: boolean
   mail: boolean
   operators: string[]
   members: { email: string; level: Level }[]
+  teamMembers?: ProductInheritedMember[]
   knownUsers?: string[]
   knownContacts?: KnownContact[]
 }

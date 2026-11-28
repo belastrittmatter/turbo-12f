@@ -124,7 +124,10 @@ func (s *Server) cloudBound(id string) (release.Bound, bool) {
 	if b.Repo == "" && b.GitHub == "" {
 		return release.Bound{}, false
 	}
-	prodName := filepath.Base(b.Repo)
+	prodName := ""
+	if b.Repo != "" {
+		prodName = filepath.Base(filepath.Clean(b.Repo))
+	}
 	if cp, ok, err := s.Home.FindProductByRepo(b.GitHub); err == nil && ok {
 		prodName = cp.Name
 		if b.GitHub == "" {
@@ -134,6 +137,19 @@ func (s *Server) cloudBound(id string) (release.Bound, bool) {
 		if b.GitHub == "" {
 			b.GitHub = cp.Repository
 		}
+	} else if s.Cloud != nil {
+		for name, snap := range s.cloudSnapshotProducts() {
+			if (b.GitHub != "" && strings.EqualFold(snap.Repository, b.GitHub)) || (prodName != "" && name == prodName) {
+				prodName = name
+				if b.GitHub == "" {
+					b.GitHub = snap.Repository
+				}
+				break
+			}
+		}
+	}
+	if prodName == "" || prodName == "." {
+		prodName = repoSlugTail(b.GitHub)
 	}
 	if s.Cloud != nil {
 		if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, prodName, b.GitHub, ""); err == nil && ok {
@@ -261,6 +277,12 @@ func (s *Server) isCloud() bool { return s.Cloud != nil }
 
 func (s *Server) inspectCloudProductRepo(cp *record.ConnectedProduct, name string) productRepoView {
 	view := productRepoView{}
+	if (cp == nil || cp.Repository == "") && s.Cloud != nil {
+		if snap, ok := s.cloudSnapshotProducts()[name]; ok {
+			copySnap := snap
+			cp = &copySnap
+		}
+	}
 	if cp != nil {
 		view.Slug = cp.Repository
 		view.DefaultBranch = cp.DefaultBranch
@@ -270,6 +292,18 @@ func (s *Server) inspectCloudProductRepo(cp *record.ConnectedProduct, name strin
 		view.URL = rv.URL
 	}
 	if cp == nil || cp.Repository == "" {
+		if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, name, "", ""); err == nil && ok && cfg.Product.Repository != "" {
+			view.Healthy = true
+			view.Slug = cfg.Product.Repository
+			view.DefaultBranch = cmp.Or(cfg.Product.Branches.Main, view.DefaultBranch)
+			view.StagingBranch = cmp.Or(cfg.Product.Branches.Staging, view.StagingBranch)
+			view.ProductType = cfg.Product.Type
+			view.Stack = cfg.Product.Stack
+			if rv := repositoryFromSlug(view.Slug, view.DefaultBranch); rv != nil {
+				view.URL = rv.URL
+			}
+			return view
+		}
 		view.Diagnostic = "No GitHub repository is connected for this product."
 		return view
 	}

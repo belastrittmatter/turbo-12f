@@ -30,6 +30,8 @@ const ReleaseTab = lazyPage(() => import("@/pages/release"), "ReleaseTab")
 const ReportTab = lazyPage(() => import("@/pages/report"), "ReportTab")
 const ScorecardPageView = lazyPage(() => import("@/pages/scorecard"), "ScorecardPageView")
 const SettingsTab = lazyPage(() => import("@/pages/settings"), "SettingsTab")
+const TeamDetailPageView = lazyPage(() => import("@/pages/team"), "TeamDetailPageView")
+const TeamsPageView = lazyPage(() => import("@/pages/team"), "TeamsPageView")
 const UserSettingsPageView = lazyPage(() => import("@/pages/user-settings"), "UserSettingsPageView")
 
 function Move({ slug, section, detailed = false }: { slug: TabSlug; section?: string; detailed?: boolean }) {
@@ -158,6 +160,8 @@ export function App() {
           <Route path="r/:id/*" element={<LegacyRequestRedirect />} />
           <Route path="p/:product" element={<ProductPageView />} />
           <Route path="p/:product/preferences" element={<PrefsPageView />} />
+          <Route path="teams" element={<TeamsPageView />} />
+          <Route path="t/:team" element={<TeamDetailPageView />} />
           <Route path="p/:product/settings" element={<PrefsPageView />} />
           <Route path="*" element={<NotFound />} />
         </Route>

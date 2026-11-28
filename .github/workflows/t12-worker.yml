@@ -37,13 +37,28 @@ on:
         required: false
         default: "{}"
         type: string
+      state_repo:
+        description: Override state SSoT repository (used by staging sandbox)
+        required: false
+        default: ""
+        type: string
+      state_branch:
+        description: Override state SSoT branch (e.g. staging vs main)
+        required: false
+        default: ""
+        type: string
+      environment:
+        description: Target factory environment (production or staging)
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
   actions: write
 
 concurrency:
-  group: t12-${{ inputs.request_id || inputs.product || github.run_id }}
+  group: t12-${{ inputs.environment || 'prod' }}-${{ inputs.request_id || inputs.product || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -111,8 +126,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.T12_GH_TOKEN || secrets.GITHUB_TOKEN }}
           DBUS_SESSION_BUS_ADDRESS: unix:path=/nonexistent
           T12_HOME: /tmp/t12-worker-home
-          T12_STATE_REPO: ${{ vars.T12_STATE_REPO }}
-          T12_STATE_BRANCH: ${{ vars.T12_STATE_BRANCH || 'main' }}
+          T12_ENV: ${{ inputs.environment || vars.T12_ENV || 'production' }}
+          T12_STATE_REPO: ${{ inputs.state_repo || vars.T12_STATE_REPO }}
+          T12_STATE_BRANCH: ${{ inputs.state_branch || vars.T12_STATE_BRANCH || 'main' }}
           T12_GITHUB_OWNER: ${{ vars.T12_GITHUB_OWNER || github.repository_owner }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

@@ -1,9 +1,12 @@
 import {
   Archive,
+  ArrowClockwise,
   ArrowCounterClockwise,
   ArrowsInLineVertical,
+  Buildings,
   CaretRight,
   CaretUpDown,
+  Check,
   Eye,
   FolderPlus,
   Gauge,
@@ -19,6 +22,7 @@ import {
   SignOut,
   Sun,
   UsersThree,
+  WarningCircle,
   X,
   type Icon,
 } from "@phosphor-icons/react"
@@ -76,6 +80,7 @@ import { fetchHome } from "@/lib/home"
 import { ProductSync, refreshProducts } from "@/lib/products"
 import { requestTabs } from "@/lib/request-tabs"
 import { useApp } from "@/lib/store"
+import { CreateTeamDialog } from "@/pages/team"
 import { plainTitle } from "@/lib/text"
 import type { ThemePref } from "@/lib/theme"
 import { cn } from "@/lib/utils"
@@ -265,16 +270,20 @@ function AppSidebar({ user }: { user: SignedIn }) {
   const products = useApp((s) => s.seen)
   const home = useApp((s) => s.home)
   const heads = useApp((s) => s.heads)
+  const activeTeam = useApp((s) => s.activeTeam)
+  const setActiveTeam = useApp((s) => s.setActiveTeam)
   const setCommandOpen = useApp((s) => s.setCommandOpen)
   const observer = useObserver()
   const approvals = useApprovals()
   const [connectOpen, setConnectOpen] = useState(false)
+  const [createTeamOpen, setCreateTeamOpen] = useState(false)
   const [openProducts, setOpenProducts] = useState<Record<string, boolean>>({})
   const [prevConvProduct, setPrevConvProduct] = useState<string | null>(null)
   const [prevActiveProduct, setPrevActiveProduct] = useState<string | null>(null)
   const [sidebarQuery, setSidebarQuery] = useState("")
   const [archivedOpen, setArchivedOpen] = useState(false)
   const [restoring, setRestoring] = useState<string | null>(null)
+  const [refreshingProducts, setRefreshingProducts] = useState(false)
   const collapsed = state === "collapsed" && !isMobile
 
   const activeProduct = productRoute(pathname)?.product ?? null
@@ -330,14 +339,24 @@ function AppSidebar({ user }: { user: SignedIn }) {
   }, [home?.requests, activeConvId, activeConvProduct, heads])
 
   const query = sidebarQuery.trim().toLowerCase()
+  const teamsList = home?.teams ?? []
+  const currentTeam = useMemo(
+    () => (activeTeam ? teamsList.find((t) => t.slug === activeTeam) ?? null : null),
+    [activeTeam, teamsList],
+  )
+  const teamScopedProducts = useMemo(() => {
+    if (!activeTeam || !home?.productTeams) return products
+    return products.filter((p) => home.productTeams?.[p] === activeTeam)
+  }, [activeTeam, home?.productTeams, products])
+
   const filteredProducts = useMemo(() => {
     if (!query) {
-      return products.map((p) => ({
+      return teamScopedProducts.map((p) => ({
         name: p,
         convs: conversationsByProduct.get(p) ?? [],
       }))
     }
-    return products
+    return teamScopedProducts
       .map((p) => {
         const allConvs = conversationsByProduct.get(p) ?? []
         const productMatch = p.toLowerCase().includes(query)
@@ -351,7 +370,7 @@ function AppSidebar({ user }: { user: SignedIn }) {
         }
       })
       .filter((item): item is { name: string; convs: { id: string; title: string; now: string; updated: number }[] } => item !== null)
-  }, [products, conversationsByProduct, query])
+  }, [teamScopedProducts, conversationsByProduct, query])
 
   const rawArchived = home?.archivedProducts
   const archivedProducts = useMemo(
@@ -385,6 +404,7 @@ function AppSidebar({ user }: { user: SignedIn }) {
 
   const items: { to: string; label: string; icon: Icon; active: boolean; badge?: number; liveStatus?: string }[] = [
     { to: "/", label: "New Conversation", icon: NotePencil, active: pathname === "/" },
+    { to: "/teams", label: "Teams", icon: Buildings, active: pathname === "/teams" || pathname.startsWith("/t/") },
     { to: "/observer", label: "Observer", icon: Eye, active: pathname.startsWith("/observer"), badge: observerPending, liveStatus: observerStatus },
   ]
   if (user.operator) {
@@ -427,26 +447,86 @@ function AppSidebar({ user }: { user: SignedIn }) {
               </SidebarMenuItem>
             </SidebarMenu>
           ) : (
-            <div className="relative px-1 pt-0.5">
-              <MagnifyingGlass className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2" aria-hidden />
-              <Input
-                type="search"
-                value={sidebarQuery}
-                onChange={(e) => setSidebarQuery(e.target.value)}
-                aria-label="Search sidebar"
-                placeholder="Filter projects & chats…"
-                className="bg-sidebar-accent/40 h-8 pr-7 pl-8 text-xs"
-              />
-              {sidebarQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear sidebar filter"
-                  onClick={() => setSidebarQuery("")}
-                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 grid size-5 -translate-y-1/2 place-items-center rounded"
-                >
-                  <X className="size-3" aria-hidden />
-                </button>
+            <div className="space-y-1.5 px-1 pt-0.5">
+              {(teamsList.length > 0 || user.operator) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label="Switch team workspace"
+                        className="border-sidebar-border bg-sidebar-accent/40 hover:bg-sidebar-accent focus-visible:ring-ring/50 flex h-8 w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-xs font-medium outline-none focus-visible:ring-2"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="bg-primary/15 text-primary grid size-4 shrink-0 place-items-center rounded text-[0.625rem] font-semibold uppercase">
+                            {currentTeam ? currentTeam.name.slice(0, 1) : "*"}
+                          </span>
+                          <span className="truncate">{currentTeam ? currentTeam.name : "All Teams"}</span>
+                        </span>
+                        <CaretUpDown className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
+                      </button>
+                    }
+                  />
+                  <DropdownMenuContent align="start" className="min-w-56">
+                    <DropdownMenuLabel className="text-xs">Team workspace</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => setActiveTeam(null)}>
+                      <span className="flex flex-1 items-center justify-between gap-2">
+                        <span>All Teams</span>
+                        {!activeTeam && <Check className="size-3.5" aria-hidden />}
+                      </span>
+                    </DropdownMenuItem>
+                    {teamsList.length > 0 && <DropdownMenuSeparator />}
+                    {teamsList.map((t) => (
+                      <DropdownMenuItem
+                        key={t.slug}
+                        onClick={() => {
+                          setActiveTeam(t.slug)
+                          setOpenMobile(false)
+                          navigate(`/t/${encodeURIComponent(t.slug)}`)
+                        }}
+                      >
+                        <span className="flex flex-1 items-center justify-between gap-2">
+                          <span className="truncate">{t.name}</span>
+                          <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                            <span>{t.productCount}</span>
+                            {activeTeam === t.slug && <Check className="size-3.5" aria-hidden />}
+                          </span>
+                        </span>
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => navigate("/teams")}>
+                      <Buildings aria-hidden /> Manage teams
+                    </DropdownMenuItem>
+                    {user.operator && (
+                      <DropdownMenuItem onClick={() => setCreateTeamOpen(true)}>
+                        <Plus aria-hidden /> Create team
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
+              <div className="relative">
+                <MagnifyingGlass className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" aria-hidden />
+                <Input
+                  type="search"
+                  value={sidebarQuery}
+                  onChange={(e) => setSidebarQuery(e.target.value)}
+                  aria-label="Search sidebar"
+                  placeholder="Filter projects & chats…"
+                  className="bg-sidebar-accent/40 h-8 pr-7 pl-8 text-xs"
+                />
+                {sidebarQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear sidebar filter"
+                    onClick={() => setSidebarQuery("")}
+                    className="text-muted-foreground hover:text-foreground absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded"
+                  >
+                    <X className="size-3" aria-hidden />
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </SidebarHeader>
@@ -491,8 +571,21 @@ function AppSidebar({ user }: { user: SignedIn }) {
               <RailDivider />
               <SidebarGroup>
                 <RailGroupLabel>Products</RailGroupLabel>
-                {products.length > 0 && (
-                  <div className="absolute top-2 right-2 flex items-center gap-0.5 group-data-[collapsible=icon]:hidden">
+                <div className="absolute top-2 right-2 flex items-center gap-0.5 group-data-[collapsible=icon]:hidden">
+                  <button
+                    type="button"
+                    aria-label="Refresh products"
+                    title="Sync products from cloud"
+                    disabled={refreshingProducts}
+                    onClick={() => {
+                      setRefreshingProducts(true)
+                      void refreshProducts({ syncHome: true }).finally(() => setRefreshingProducts(false))
+                    }}
+                    className="text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 grid size-6 place-items-center rounded-md outline-hidden transition-colors disabled:opacity-50"
+                  >
+                    <ArrowClockwise className={cn("size-3.5", refreshingProducts && "animate-spin")} aria-hidden />
+                  </button>
+                  {products.length > 0 && (
                     <button
                       type="button"
                       aria-label="Collapse all product conversations"
@@ -503,22 +596,22 @@ function AppSidebar({ user }: { user: SignedIn }) {
                     >
                       <ArrowsInLineVertical className="size-3.5" aria-hidden />
                     </button>
-                    {user.operator && (
-                      <button
-                        type="button"
-                        title="Connect or create product"
-                        aria-label="Connect or create product"
-                        onClick={() => {
-                          setOpenMobile(false)
-                          setConnectOpen(true)
-                        }}
-                        className="text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 grid size-6 place-items-center rounded-md outline-hidden transition-colors"
-                      >
-                        <Plus className="size-3.5" aria-hidden />
-                      </button>
-                    )}
-                  </div>
-                )}
+                  )}
+                  {user.operator && (
+                    <button
+                      type="button"
+                      title="Connect or create product"
+                      aria-label="Connect or create product"
+                      onClick={() => {
+                        setOpenMobile(false)
+                        setConnectOpen(true)
+                      }}
+                      className="text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 grid size-6 place-items-center rounded-md outline-hidden transition-colors"
+                    >
+                      <Plus className="size-3.5" aria-hidden />
+                    </button>
+                  )}
+                </div>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {products.length > 0 ? (
@@ -693,16 +786,28 @@ function AppSidebar({ user }: { user: SignedIn }) {
         <SidebarRail />
       </Sidebar>
       {user.operator && (
-        <ConnectProductDialog
-          open={connectOpen}
-          onOpenChange={setConnectOpen}
-          connectedProducts={products}
-          onCreated={(name) => {
-            void fetchHome().catch(() => undefined)
-            setOpenMobile(false)
-            navigate(`/p/${encodeURIComponent(name)}`)
-          }}
-        />
+        <>
+          <ConnectProductDialog
+            open={connectOpen}
+            onOpenChange={setConnectOpen}
+            connectedProducts={products}
+            defaultTeam={activeTeam ?? undefined}
+            onCreated={(name) => {
+              void fetchHome().catch(() => undefined)
+              setOpenMobile(false)
+              navigate(`/p/${encodeURIComponent(name)}`)
+            }}
+          />
+          <CreateTeamDialog
+            open={createTeamOpen}
+            onOpenChange={setCreateTeamOpen}
+            onCreated={(slug) => {
+              setActiveTeam(slug)
+              setOpenMobile(false)
+              navigate(`/t/${encodeURIComponent(slug)}`)
+            }}
+          />
+        </>
       )}
     </>
   )
@@ -714,12 +819,17 @@ function Crumbs() {
   const parts: { label: string; to?: string; full?: string }[] = []
   const r = /^\/(?:c|r)\/([^/]+)(?:\/([a-z]+))?/.exec(pathname)
   const prod = productRoute(pathname)
+  const teamMatch = /^\/t\/([^/]+)/.exec(pathname)
   if (r) {
     const id = r[1] ?? ""
     const known = home?.requests.find((x) => x.id === id)
     const tab = requestTabs.find((t) => t.slug === (r[2] ?? ""))
     parts.push({ label: "Conversations", to: "/" }, { label: known ? plainTitle(known.title).slice(0, 40) : id, full: known?.fullTitle, to: tab && tab.slug !== "" ? `/c/${id}` : undefined })
     if (tab && tab.slug !== "") parts.push({ label: tab.label })
+  } else if (teamMatch?.[1]) {
+    parts.push({ label: "Teams", to: "/teams" }, { label: decodeSegment(teamMatch[1]) })
+  } else if (pathname === "/teams") {
+    parts.push({ label: "Teams" })
   } else if (prod?.preferences) {
     parts.push({ label: "Products" }, { label: prod.product, to: `/p/${encodeURIComponent(prod.product)}` }, { label: "Settings" })
   } else if (prod) parts.push({ label: "Products" }, { label: prod.product })
@@ -796,6 +906,22 @@ export function AppShell({ user }: { user: SignedIn }) {
       </a>
       <AppSidebar user={user} />
       <SidebarInset className="flex h-dvh min-w-0 flex-1 flex-col overflow-hidden">
+        {user.environment === "staging" && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/15 px-3 py-1.5 text-xs text-amber-950 dark:text-amber-200"
+          >
+            <div className="flex items-center gap-2 font-medium">
+              <WarningCircle className="size-4 shrink-0" aria-hidden />
+              <span className="rounded bg-amber-500/25 px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold uppercase tracking-wide">
+                Staging sandbox
+              </span>
+              <span>
+                Safe test environment · state branch <code className="font-mono">{user.stateBranch || "staging"}</code> — production projects are isolated
+              </span>
+            </div>
+          </div>
+        )}
         <header className="bg-background flex h-12 shrink-0 items-center gap-3 border-b px-3">
           <MobileSidebarTrigger />
           <div className="min-w-0 flex-1 basis-0 overflow-hidden">

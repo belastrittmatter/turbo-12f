@@ -24,7 +24,7 @@ export const requestTabs: RequestTab[] = [
   { slug: "progress", label: "Progress", icon: ChartLineUp },
   { slug: "report", label: "Report", icon: ClipboardText },
   { slug: "acceptance", label: "Checks", icon: ListChecks },
-  { slug: "release", label: "Release", icon: Rocket },
+  { slug: "release", label: "Visuals & sign-off", icon: Rocket },
   { slug: "settings", label: "Settings", icon: GearSix },
 ]
 

@@ -302,6 +302,45 @@ export function ProductAccessPanel({
         </div>
       )}
 
+      {data.team && (
+        <div className="grid gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+              Inherited from team{" "}
+              <Link to={`/t/${encodeURIComponent(data.team.slug)}`} onClick={onClose} className="text-foreground font-mono underline underline-offset-2">
+                {data.team.name}
+              </Link>
+            </h3>
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {(data.teamMembers ?? []).length} {(data.teamMembers ?? []).length === 1 ? "member" : "members"}
+            </span>
+          </div>
+          {(data.teamMembers ?? []).length === 0 ? (
+            <p className="text-muted-foreground rounded-lg border px-3 py-2 text-xs">
+              No non-operator team members yet. Add members at{" "}
+              <Link to={`/t/${encodeURIComponent(data.team.slug)}`} onClick={onClose} className="underline">
+                team settings
+              </Link>
+              .
+            </p>
+          ) : (
+            <ul className="divide-y rounded-lg border">
+              {(data.teamMembers ?? []).map((tm) => (
+                <li key={tm.email} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                  <span className="truncate font-medium">{tm.email}</span>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant="outline" className="capitalize">team {tm.role}</Badge>
+                    <Badge variant={tm.level === "editor" ? "default" : "secondary"} className="capitalize">
+                      {tm.level}
+                    </Badge>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       <div className="grid gap-2">
         <div className="flex items-center justify-between">
           <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">Project team</h3>

@@ -5,6 +5,9 @@ MODE="init"
 if [ "${1:-}" = "--agy-oauth" ]; then
   MODE="agy-oauth"
   shift
+elif [ "${1:-}" = "--staging" ]; then
+  MODE="staging"
+  shift
 fi
 
 OWNER="${1:-${T12_GITHUB_OWNER:-huyhuyhuy8s}}"
@@ -58,6 +61,37 @@ if [ "$MODE" = "agy-oauth" ]; then
     TERM="${TERM:-xterm-256color}" \
     agy --model "${T12_MODEL:-gemini-4-neon}" --effort low -p "Reply with the single word: ready"
   upload_agy_secrets "$TMP_AGY_HOME"
+  exit 0
+fi
+
+if [ "$MODE" = "staging" ]; then
+  STAGING_REPO="${T12_STAGING_STATE_REPO:-${STATE_REPO}}"
+  STAGING_BRANCH="${T12_STAGING_STATE_BRANCH:-staging}"
+  echo "Setting up isolated factory staging branch '${STAGING_BRANCH}' in ${STAGING_REPO}..."
+  if ! gh repo view "${STAGING_REPO}" >/dev/null 2>&1; then
+    gh repo create "${STAGING_REPO}" --private --description "Isolated staging state repository for turbo-12f sandbox testing"
+  fi
+  BASE_SHA="$(gh api "repos/${STAGING_REPO}/git/ref/heads/main" --jq '.object.sha' 2>/dev/null || true)"
+  if [ -n "$BASE_SHA" ]; then
+    if ! gh api "repos/${STAGING_REPO}/git/ref/heads/${STAGING_BRANCH}" >/dev/null 2>&1; then
+      gh api --method POST "repos/${STAGING_REPO}/git/refs" -f "ref=refs/heads/${STAGING_BRANCH}" -f "sha=${BASE_SHA}" >/dev/null
+      echo "Created staging state branch '${STAGING_BRANCH}' from main."
+    else
+      echo "Staging state branch '${STAGING_BRANCH}' already exists."
+    fi
+  else
+    echo "Initialize main in ${STAGING_REPO} first, or let Vercel staging bootstrap branch '${STAGING_BRANCH}'."
+  fi
+  cat <<EOF
+
+Staging sandbox is ready. Next steps:
+1. Create a 'staging' branch in ${WORKFLOW_REPO} (or connect Vercel Preview builds to your test branch).
+2. Copy .env.staging.example variables to your Vercel Preview/Staging environment:
+   - T12_ENV=staging
+   - T12_STATE_REPO=${STAGING_REPO}
+   - T12_STAGING_STATE_BRANCH=${STAGING_BRANCH}
+   - T12_ALLOWED_REPOS=${OWNER}/*-sandbox,${OWNER}/test-* (recommended safety filter)
+EOF
   exit 0
 fi
 

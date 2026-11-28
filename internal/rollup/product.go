@@ -27,28 +27,37 @@ type RequestSpend struct {
 // request, and Waiting is what Elapsed has beyond working time: the person's turn, parked and paused lanes, gaps
 // between requests. Unreadable lists the requests whose record could not be read; they count for nothing here.
 type ProductRollup struct {
-	Requests      []RequestSpend `json:"requests"`
-	Started       int64          `json:"started"`
-	Updated       int64          `json:"updated"`
-	Elapsed       float64        `json:"elapsed"`
-	Waiting       float64        `json:"waiting"`
-	Models        []ModelUse     `json:"models"`
-	Unreadable    []string       `json:"unreadable"`
-	Released      int            `json:"released"`
-	TasksReady    int            `json:"tasksReady"`
-	TasksTotal    int            `json:"tasksTotal"`
-	CriteriaMet   int            `json:"criteriaMet"`
-	CriteriaTotal int            `json:"criteriaTotal"`
-	Found         int            `json:"found"`
-	Escaped       int            `json:"escaped"`
-	CatchRate     *float64       `json:"catchRate"`
-	Questions     int            `json:"questions"`
-	AdvisorySlop  int            `json:"advisorySlop"`
+	Requests      []RequestSpend    `json:"requests"`
+	Started       int64             `json:"started"`
+	Updated       int64             `json:"updated"`
+	Elapsed       float64           `json:"elapsed"`
+	Waiting       float64           `json:"waiting"`
+	Models        []ModelUse        `json:"models"`
+	Unreadable    []string          `json:"unreadable"`
+	Released      int               `json:"released"`
+	TasksReady    int               `json:"tasksReady"`
+	TasksTotal    int               `json:"tasksTotal"`
+	CriteriaMet   int               `json:"criteriaMet"`
+	CriteriaTotal int               `json:"criteriaTotal"`
+	Found         int               `json:"found"`
+	Escaped       int               `json:"escaped"`
+	CatchRate     *float64          `json:"catchRate"`
+	Questions     int               `json:"questions"`
+	AdvisorySlop  int               `json:"advisorySlop"`
+	TeamRoles     []TeamRoleStat    `json:"teamRoles"`
+	Contributors  []ContributorStat `json:"contributors"`
+	Milestones    []MilestoneStat   `json:"milestones"`
 	Spend
 }
 
 func OfProduct(h record.Home, ids []string) ProductRollup {
-	out := ProductRollup{Requests: []RequestSpend{}, Unreadable: []string{}}
+	out := ProductRollup{
+		Requests:     []RequestSpend{},
+		Unreadable:   []string{},
+		TeamRoles:    []TeamRoleStat{},
+		Contributors: []ContributorStat{},
+		Milestones:   []MilestoneStat{},
+	}
 	var reports []record.RoleReport
 	models := map[modelKey]*ModelUse{}
 	var first, last float64
@@ -63,10 +72,10 @@ func OfProduct(h record.Home, ids []string) ProductRollup {
 			first = began
 		}
 		last = max(last, ended)
-		usd, tokens, busy := totals(d.reports)
+		spend := d.spend(d.reports)
 		tasks := d.tasks()
 		row := RequestSpend{ID: id, Title: d.status.Title, State: d.status.State, Started: int64(began), Updated: int64(ended),
-			Spend: Spend{Tokens: tokens, USD: usd, Seconds: busy}}
+			Spend: spend}
 		for _, t := range tasks {
 			row.Lanes++
 			out.TasksTotal++
@@ -98,8 +107,9 @@ func OfProduct(h record.Home, ids []string) ProductRollup {
 		row.AdvisorySlop = brief.Focus.SlopTotal
 		out.AdvisorySlop += brief.Focus.SlopTotal
 		out.Requests = append(out.Requests, row)
-		out.USD += usd
-		out.Tokens += tokens
+		out.USD += spend.USD
+		out.EstimatedUSD += spend.EstimatedUSD
+		out.Tokens += spend.Tokens
 		reports = append(reports, d.reports...)
 		for _, r := range d.reports {
 			addModelUse(models, r.Cost)
@@ -111,6 +121,9 @@ func OfProduct(h record.Home, ids []string) ProductRollup {
 	}
 	slices.SortFunc(out.Requests, func(a, b RequestSpend) int { return cmp.Or(cmp.Compare(b.Started, a.Started), cmp.Compare(b.ID, a.ID)) })
 	out.Models = sortedModelUse(models)
+	out.TeamRoles = AggregateTeamRoles(reports)
+	out.Contributors = AggregateContributors(h, ids)
+	out.Milestones = AggregateMilestones(h, ids)
 	out.Seconds = busySeconds(reports)
 	if len(out.Requests) > 0 {
 		out.Started, out.Updated = int64(first), int64(last)

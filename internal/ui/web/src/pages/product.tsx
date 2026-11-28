@@ -5,6 +5,7 @@ import {
   ArrowSquareOut,
   Bell,
   ChartBar,
+  CheckCircle,
   Clock,
   Eye,
   EyeClosed,
@@ -13,7 +14,9 @@ import {
   GithubLogo,
   GitPullRequest,
   Hammer,
+  Images,
   ListChecks,
+  Pause,
   Plus,
   Rocket,
   SealCheck,
@@ -21,6 +24,7 @@ import {
   Tray,
   UsersThree,
   WarningCircle,
+  XCircle,
 } from "@phosphor-icons/react"
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router"
@@ -31,9 +35,11 @@ import { formatModelName, harnessLabel } from "@/components/agent-tile"
 import { AttachMarkdown } from "@/components/attach-markdown"
 import { BarList, Gauge } from "@/components/charts"
 import { CommandApprovals } from "@/components/command-approvals"
+import { Confirm } from "@/components/confirm"
 import { AttachImagesButton, DraftImageStrip, ImagePreviewDialog, type PreviewImage, useDraftImages } from "@/components/image-attachments"
 import { IssuePicker, mergeDraftIssue, type SelectedIssue } from "@/components/issue-picker"
 import { ProductShareDialog } from "@/components/product-share-dialog"
+import { ContributorsTile, MilestonesTile, TeamRolesTile } from "@/components/team-metrics"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
@@ -60,12 +66,202 @@ import { cn } from "@/lib/utils"
 const tips = {
   quality: "Share of problems caught before release, escaped defects, and advisory slop findings across this product.",
   delivery: "Released conversations, criteria shipped, and how elapsed wall time divides between active work and waiting.",
+  release: "Product-level release gate, session sign-offs, production promotion, and recent releases for this product.",
   spend: "Model spend and token share across all conversations on this product.",
   requests: "Every conversation on this product that you can see, newest first, with progress and spend.",
   models: "Detailed breakdown of each harness, model, and reasoning effort used across conversations.",
   github: "Repository links and live open GitHub issues. Pick an issue to launch a new conversation for it.",
   inbox: "Items on this product waiting for your decision.",
   approvals: "Commands paused in Request Review mode on this product.",
+}
+
+function ProductReleaseCenter({
+  product,
+  d,
+  onRefetch,
+}: {
+  product: string
+  d: ProductPage
+  onRefetch: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const rel = d.release
+  const delivered = rel.delivered ?? []
+
+  const runProductRelease = async (verb: "signoff" | "hold" | "merge", request: string, why?: string): Promise<boolean> => {
+    setBusy(true)
+    try {
+      const body: Record<string, string> = { verb }
+      if (request) body.request = request
+      if (why) body.why = why
+      await api.post(`/api/p/${encodeURIComponent(product)}/release`, body)
+      toast.success(verb === "merge" ? `Released ${product}.` : verb === "signoff" ? "Signed off." : "Held back.")
+      await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+      onRefetch()
+      return true
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Product release action failed.")
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Tile
+      id="product-release"
+      info={tips.release}
+      title="Product releases & gate"
+      icon={<Rocket aria-hidden />}
+      action={
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge
+            variant={
+              rel.state === "green"
+                ? "secondary"
+                : rel.state === "red" || rel.state === "unavailable"
+                  ? "destructive"
+                  : "outline"
+            }
+          >
+            {rel.state === "green"
+              ? "Gate green"
+              : rel.state === "red"
+                ? "Gate red"
+                : rel.state === "unavailable"
+                  ? "Unavailable"
+                  : "No staged release"}
+          </Badge>
+          {rel.tree && <span className="text-muted-foreground font-mono text-xs">{rel.tree.slice(0, 8)}</span>}
+          {rel.canRelease && (
+            <Confirm
+              trigger={
+                <Button size="sm" disabled={busy}>
+                  <Rocket aria-hidden /> Release to everyone
+                </Button>
+              }
+              title={`Release ${product} to everyone?`}
+              description="This merges the staged product branch to production and marks all carried conversations as delivered."
+              confirmLabel="Release to everyone"
+              disabled={busy}
+              onConfirm={() => runProductRelease("merge", rel.primaryRequest ?? "")}
+            />
+          )}
+        </div>
+      }
+    >
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-3">
+          <p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Staged gate & conversations</p>
+          {rel.requests.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              {rel.reasons[0] || "No staged changes are waiting for release."}
+            </p>
+          ) : (
+            <ul className="divide-y rounded-lg border">
+              {rel.requests.map((req) => {
+                const isPrimary = req.request === rel.primaryRequest
+                const signedOff = req.standing.startsWith("signed off")
+                const heldBack = req.standing === "held back"
+                return (
+                  <li key={req.request} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link to={`/c/${req.request}/release`} className="font-mono text-xs font-medium hover:underline">
+                          {req.request}
+                        </Link>
+                        <Badge variant={signedOff ? "secondary" : heldBack ? "destructive" : "outline"} className="text-xs">
+                          {req.standing}
+                        </Badge>
+                      </div>
+                      <Link to={`/c/${req.request}/release`} className="text-muted-foreground mt-0.5 inline-flex items-center gap-1 text-xs hover:underline">
+                        <Images className="size-3" aria-hidden /> View session snapshots & review
+                      </Link>
+                    </div>
+                    {isPrimary && (rel.canSignOff || rel.canHold) && (
+                      <div className="flex items-center gap-1.5">
+                        {rel.canSignOff && (
+                          <Button size="xs" disabled={busy} onClick={() => void runProductRelease("signoff", req.request)}>
+                            Sign off
+                          </Button>
+                        )}
+                        {rel.canHold && (
+                          <Confirm
+                            trigger={
+                              <Button variant="outline" size="xs" disabled={busy}>
+                                <Pause aria-hidden /> Hold
+                              </Button>
+                            }
+                            title="Hold back this release?"
+                            description="Explain why staging should wait before releasing."
+                            confirmLabel="Hold back"
+                            field={{ label: "Why hold?" }}
+                            disabled={busy}
+                            onConfirm={(why) => runProductRelease("hold", req.request, why)}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+
+          {rel.reasons.length > 0 && rel.requests.length > 0 && (
+            <ul className="text-muted-foreground list-disc space-y-0.5 pl-4 text-xs">
+              {rel.reasons.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          )}
+
+          {rel.checks.length > 0 && (
+            <ul className="grid gap-1.5 sm:grid-cols-2">
+              {rel.checks.map((c) => (
+                <li key={c.name} className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs">
+                  <span className="font-medium">{c.name}</span>
+                  <span className="inline-flex items-center gap-1">
+                    {c.verdict.toLowerCase() === "pass" ? (
+                      <CheckCircle className="size-3.5 text-emerald-600" weight="fill" aria-hidden />
+                    ) : (
+                      <XCircle className="text-danger size-3.5" weight="fill" aria-hidden />
+                    )}
+                    {c.verdict}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="space-y-3">
+          <p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Release history</p>
+          {delivered.length === 0 ? (
+            <p className="text-muted-foreground text-sm">No production releases shipped for this product yet.</p>
+          ) : (
+            <ul className="divide-y rounded-lg border">
+              {delivered.slice(0, 6).map((row) => (
+                <li key={`${row.request}-${row.at}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <Link to={`/c/${row.request}/release`} className="block truncate font-medium hover:underline">
+                      {row.title}
+                    </Link>
+                    <span className="text-muted-foreground">
+                      <span className="font-mono">{row.request}</span>
+                      {row.by ? ` · by ${row.by}` : ""}
+                      {row.at > 0 ? ` · ${formatTime(row.at)}` : ""}
+                    </span>
+                  </div>
+                  {row.promotion && <Badge variant="secondary">{row.promotion}</Badge>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Tile>
+  )
 }
 
 function ProductComposer({
@@ -489,7 +685,16 @@ export function ProductPageView() {
           return (
             <div className="space-y-4">
               <PageHeader
-                title={<span className="font-mono">{product}</span>}
+                title={
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono">{product}</span>
+                    {d.team && (
+                      <Badge variant="outline" render={<Link to={`/t/${encodeURIComponent(d.team.slug)}`} />} className="text-xs font-normal hover:bg-muted">
+                        Team: {d.team.name}
+                      </Badge>
+                    )}
+                  </span>
+                }
                 description={
                   d.requests.length > 0
                     ? `First conversation opened ${formatTime(d.started)}, last activity ${formatAgo(d.updated)}.`
@@ -616,6 +821,10 @@ export function ProductPageView() {
 
               <StatusRibbon d={d} />
 
+              <ProductReleaseCenter product={product} d={d} onRefetch={() => page.refetch()} />
+
+              {(d.milestones?.length ?? 0) > 0 && <MilestonesTile milestones={d.milestones ?? []} />}
+
               {(inbox.length > 0 || pendingApprovals.length > 0) && (
                 <div className={cn("grid gap-4", inbox.length > 0 && pendingApprovals.length > 0 && "lg:grid-cols-2")}>
                   {inbox.length > 0 && (
@@ -723,6 +932,13 @@ export function ProductPageView() {
                                     {r.now && <span className="text-muted-foreground mt-0.5 block line-clamp-1 text-xs">{r.now}</span>}
                                     <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                                       <span className="font-mono">{r.id}</span>
+                                      {r.opener && <span>by {r.opener}</span>}
+                                      {(r.snapshotCount ?? 0) > 0 && (
+                                        <Badge variant="outline" className="gap-1 text-[0.625rem]">
+                                          <Images className="size-3" aria-hidden />
+                                          {formatNumber(r.snapshotCount ?? 0)} snapshot{r.snapshotCount === 1 ? "" : "s"}
+                                        </Badge>
+                                      )}
                                       {rowSources.slice(0, 2).map((src) => (
                                         <Badge key={src.ref} variant="outline" className="font-mono text-[0.625rem]">
                                           {src.ref}
@@ -853,6 +1069,11 @@ export function ProductPageView() {
                     empty="No model usage yet."
                   />
                 </Tile>
+              </BentoGrid>
+
+              <BentoGrid>
+                <ContributorsTile contributors={d.contributors ?? []} className="md:col-span-6 xl:col-span-12" />
+                <TeamRolesTile roles={d.teamRoles ?? []} className="md:col-span-6 xl:col-span-12" />
               </BentoGrid>
 
               {repo?.slug && (
