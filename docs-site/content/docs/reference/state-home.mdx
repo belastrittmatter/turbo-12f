@@ -1,0 +1,275 @@
+---
+title: State home layout
+description: Directory trees and lock files inside the v2 request state home, host paths outside --home, and legacy v1 state layout.
+mode: reference
+---
+
+`--home` defaults to `$T12_HOME` or `~/t12/home`, and must resolve outside any product repository (`record.Open`). Product checkouts default to sibling directories under `~/t12/<product>`, while every request, artifact, cache, access store, and lock lives inside `--home`.
+
+<StageStrip cols={4}>
+  <StageItem step="Requests" title="Logs & drafts">
+    `requests/<id>/` holds hash-chained events, drafts, transcripts, and evidence.
+  </StageItem>
+  <StageItem step="Controls" title="Access & Observer">
+    `access/`, `approvals/`, `observer/`, and `proposals/` govern people and modes.
+  </StageItem>
+  <StageItem step="Builds" title="Worktrees & release">
+    `worktrees/`, `merge-scratch/`, `artifacts/`, and `release/` track builds and merges.
+  </StageItem>
+  <StageItem step="System" title="Caches & locks">
+    `qc-cache/`, `ui-baselines/`, `products.json`, and `*.lock` files coordinate state.
+  </StageItem>
+</StageStrip>
+
+## `v2` state home tree
+
+<Files>
+  <Folder name="<home>" defaultOpen>
+    <Folder name="requests" defaultOpen>
+      <Folder name="<request-id>" defaultOpen>
+        <File name="events.jsonl" />
+        <File name="events.lock" />
+        <Folder name="context">
+          <File name="state.json" />
+          <Folder name="draft">
+            <File name="plain.md" />
+            <File name="srs.md" />
+            <File name="uat.md" />
+          </Folder>
+          <Folder name="sessions" />
+        </Folder>
+        <Folder name="lanes">
+          <Folder name="<lane>">
+            <Folder name="<role>">
+              <File name="transcript-<id>[-N].jsonl" />
+            </Folder>
+          </Folder>
+        </Folder>
+        <Folder name="reports" />
+        <Folder name="decisions" />
+        <Folder name="evidence" />
+      </Folder>
+    </Folder>
+    <Folder name="access">
+      <File name="access.json" />
+      <File name="lock" />
+      <File name="log.jsonl" />
+      <File name="agent.json" />
+      <File name="mode.json" />
+      <File name="observer.json" />
+      <File name="inbox-sent.json" />
+      <Folder name="notifications">
+        <File name="<email-hash>.json" />
+      </Folder>
+      <Folder name="profiles">
+        <File name="<email-hash>.json" />
+      </Folder>
+      <Folder name="commands">
+        <File name="<request-id>.log" />
+        <File name="<request-id>.issue.json" />
+        <File name="<request-id>.issues.json" />
+        <File name="<request-id>-<update-id>.issues.json" />
+      </Folder>
+    </Folder>
+    <Folder name="approvals">
+      <Folder name="<YYYY-MM-DDTHH>">
+        <File name="<id>.json" />
+        <File name="<id>.decision.json" />
+      </Folder>
+    </Folder>
+    <Folder name="observer">
+      <File name="log.jsonl" />
+      <File name="inflight.json" />
+    </Folder>
+    <Folder name="proposals">
+      <File name="config-<key>-<ts>.json" />
+      <File name="strategist-rule-<rule>.json" />
+      <File name="guardrail-<action>-<rule>.json" />
+    </Folder>
+    <Folder name="decisions">
+      <File name="config-<ns>-<key>.json" />
+    </Folder>
+    <Folder name="worktrees">
+      <Folder name="<request-id>@<lane>" />
+      <Folder name="<request-id>@release" />
+      <Folder name="<request-id>@strategist" />
+      <Folder name="preview-<product>-<port>" />
+    </Folder>
+    <Folder name="merge-scratch">
+      <Folder name="<request-id>-<lane>" />
+    </Folder>
+    <Folder name="checkouts">
+      <Folder name="<request-id>">
+        <Folder name="<step>" />
+      </Folder>
+      <Folder name="engineer-<request-id>-<lane>-*" />
+      <Folder name="ui-base-*" />
+      <Folder name="gitleaks-*" />
+      <Folder name="job-checkout-*" />
+    </Folder>
+    <Folder name="deps-cache">
+      <Folder name="<key24>">
+        <File name="meta.json" />
+        <Folder name="node_modules" />
+      </Folder>
+    </Folder>
+    <Folder name="artifacts">
+      <Folder name="<product>">
+        <File name="promotions.jsonl" />
+        <Folder name="<tree>">
+          <File name="artifact.json" />
+          <Folder name="dist" />
+        </Folder>
+      </Folder>
+    </Folder>
+    <Folder name="release">
+      <Folder name="<product>">
+        <File name="signoffs.jsonl" />
+        <File name="holds.jsonl" />
+        <Folder name="checks">
+          <File name="<tree>.json" />
+        </Folder>
+      </Folder>
+    </Folder>
+    <Folder name="sre">
+      <Folder name="<product>">
+        <File name="fingerprints.json" />
+      </Folder>
+    </Folder>
+    <Folder name="deslop">
+      <File name="stats.json" />
+    </Folder>
+    <Folder name="qc-cache">
+      <Folder name="<key[:2]>">
+        <File name="<key>.json" />
+      </Folder>
+    </Folder>
+    <Folder name="ui-baselines">
+      <Folder name="<hash24>">
+        <File name="shots.jsonl" />
+      </Folder>
+    </Folder>
+    <Folder name="cache">
+      <Folder name="npm" />
+    </Folder>
+    <Folder name="verify-home">
+      <Folder name="<task-or-lane-id>" />
+    </Folder>
+    <File name="products.json" />
+    <File name="products.lock" />
+    <File name="active.lock" />
+    <File name="admin.sock" />
+    <File name="context-<request-id>.lock" />
+    <File name="ask-<request-id>.lock" />
+    <File name="confirm-<request-id>.lock" />
+    <File name="run-<request-id>.lock" />
+    <File name="run-merge-<request-id>.lock" />
+    <File name="release-<request-id>.lock" />
+    <File name="merge-queue.lock" />
+    <File name="deslop-stats.lock" />
+    <File name="deslop-counted.lock" />
+    <File name="ui-baseline-<hash24>.lock" />
+    <File name="deps-cache-<key24>.lock" />
+  </Folder>
+</Files>
+
+## Directory reference
+
+<Tabs items={['Requests & evidence', 'Access, approvals & Observer', 'Worktrees, artifacts & release', 'Caches, locks & host paths']}>
+
+<Tab value="Requests & evidence">
+
+| Path | Owner | Purpose |
+| --- | --- | --- |
+| `requests/<request-id>/events.jsonl` | `internal/record` | Append-only SHA-256 hash-chained event log (`0600`). |
+| `requests/<request-id>/events.lock` | `internal/record` | Per-request `flock` held on event appends and blob sequencing (`10s` deadline). |
+| `requests/<request-id>/context/` | `internal/roles/context` | Stores `state.json`, `draft/{plain,srs,uat}.md`, and `sessions/`. |
+| `requests/<request-id>/lanes/<lane>/` | `internal/readonlysession` | Numbered per-role session transcripts (`<role>/transcript-<id>[-N].jsonl`). |
+| `requests/<request-id>/reports/` | `internal/record` | Sequenced `RoleReport` JSON blobs referenced by `role-report` events. |
+| `requests/<request-id>/decisions/` | `internal/record` | Sequenced `Decision` JSON blobs referenced by `decision` events. |
+| `requests/<request-id>/evidence/` | `internal/record` | Sequenced evidence (`plans`, diffs, PNGs, PR bodies, transcripts, `github-issue*.json`, turn images). |
+
+</Tab>
+
+<Tab value="Access, approvals & Observer">
+
+| Path | Owner | Purpose |
+| --- | --- | --- |
+| `access/` | `access`, `approvals`, `observer`, `t12-ui` | `access.json`, `lock`, `log.jsonl`, `agent.json`, `mode.json` (`0600`), `observer.json` (`0600`), `inbox-sent.json`, `notifications/<hash>.json`, `profiles/<hash>.json`, `commands/*.log`, `.issue*.json`. |
+| `approvals/` | `internal/approvals`, guards, `t12-ui` | UTC folders `<YYYY-MM-DDTHH>/` (`0700`) with asks (`0600`) and hard-linked decisions (`7d` TTL). |
+| `observer/` | `internal/observer`, `t12-ui` | Audit trail (`log.jsonl`) and crash-recovery state (`inflight.json`, `0600`). |
+| `proposals/` | `t12 config`, `strategist`, `deslop`, `rollup` | Pending Operator approvals (`config-*.json`, `strategist-rule-*.json`, `guardrail-*.json`). |
+| `decisions/` | `t12 config` | Product-level config change decision records (`config-<ns>-<key>.json`). |
+
+</Tab>
+
+<Tab value="Worktrees, artifacts & release">
+
+| Path | Owner | Purpose |
+| --- | --- | --- |
+| `worktrees/` | `orchestrator`, `strategist`, `t12 preview`, `t12 run` | Git worktrees for lanes (`@<lane>`), `@release`, `@strategist`, and `preview-<product>-<port>`. |
+| `merge-scratch/` | `internal/mergequeue` | Scratch worktree (`<request-id>-<lane>`) for rebasing onto `staging`. |
+| `checkouts/` | `devops`, `sandbox`, `t12-ui` | Detached checkouts (`<request-id>/<step>`) plus `MountScratch` dirs (`engineer-*`, `ui-base-*`, `gitleaks-*`, `job-checkout-*`); `24h` sweep on `MountScratch`/`t12-ui` start. |
+| `deps-cache/` | `internal/roles/devops` | Prepared `node_modules` (`<key24>/meta.json` + `node_modules`), keyed by lockfile and cage image; `8`-entry LRU, `14d` TTL, `1h` staging sweep. |
+| `artifacts/` | `internal/roles/devops` | Immutable build outputs by staging tree hash plus `<product>/promotions.jsonl`. |
+| `release/` | `internal/roles/release` | Per-product release ledger (`checks/<tree>.json`, `signoffs.jsonl`, `holds.jsonl`). |
+| `sre/` | `internal/roles/sre` | Known failure fingerprints (`<product>/fingerprints.json`). |
+
+</Tab>
+
+<Tab value="Caches, locks & host paths">
+
+| Path | Owner | Purpose |
+| --- | --- | --- |
+| `deslop/` & `qc-cache/` | `deslop`, `qc` | Rule telemetry (`stats.json`) and content-addressed `build`/`lint`/`unit` cache. |
+| `ui-baselines/` & `cache/npm/` | `uicheck`, `devops` | Staging PNG baselines (`shots.jsonl`) and shared host npm cache. |
+| `verify-home/` | `internal/sandbox` | Isolated `HOME` (`0700`) and XDG directories for verification commands. |
+| `products.json` & `products.lock` | `record.Home`, `t12 repo`, `t12 ui` | Connected GitHub repository registry (`name`, `repo_dir`, `repository`, branches, `archived`). |
+| Top-level locks & socket | `record.Home`, `t12-ui` | `active.lock`, `admin.sock`, `context-*`, `ask-*`, `confirm-*`, `run-*`, `run-merge-*`, `release-*`, `merge-queue`, `ui-baseline-*`, `deps-cache-*`. |
+| `~/.config/t12/env` & `~/t12/cache/osv` | `envfile`, `redteam` | Host credentials (`0600`) and offline OSV database (`T12_OSV_CACHE`). |
+| `~/t12/<product>` & temp dirs | `t12 confirm`, `sandbox`, `docs` | Sibling product repos, host `TMPDIR` (`/tmp/t12-*`), `/tmp/t12d-*` sockets, `/tmp/t12-timed-run.lock`. |
+
+</Tab>
+
+</Tabs>
+
+## Legacy `v1` state home layout
+
+<Callout type="info" title="Legacy v1 isolation">
+`t12 init` and legacy `v1` commands store per-task run records (`model.Version = 7`) at the top level of `--home`, separate from `v2` `requests/`.
+</Callout>
+
+<Accordions>
+<Accordion id="legacy-v1-state-home" title="Show legacy v1 state home paths">
+
+| Path | Owner | Purpose |
+| --- | --- | --- |
+| `config.json` | `t12 init` | Binds `--home` to a single product repository path, trunk branch, and `model.Version`. |
+| `limits.json` | `t12 calibrate` | Calibrated budget defaults (`time_limit_s`, `op_limit`, `repair_cap`, `max_lanes`). |
+| `runs/` | `internal/model`, `t12-runner` | Per-task `<task-id>.json`, `.events.jsonl`, `.lock`, lane locks, `integration.lock`, `runner.log`. |
+| `evidence/` | `internal/evidence` | Per-task evidence blobs (`evidence/<task-id>/`, including `manifest.txt`). |
+| `go-cache/` | `internal/sandbox` | Per-product Go build cache (`0700`), writable only during untimed `go` compile steps. |
+| `deliveries/` | `t12-runner` | Delivery adapter JSON reports (`deliveries/<task-id>.json`). |
+| `jobs/` | `t12-job`, `t12-adapter` | Trunk analysis state (`jobs/<name>/cubic-last.json`). |
+| `context/` | `t12-cc` | Standalone Context creator folders (`state.json`, `transcript.jsonl`, `draft/`, `sessions/`). |
+| `queue/` and `queue.lock` | `t12-queue`, `t12-wizard` | Pending intake task JSON files and the queue lock. |
+| `adapters/` | `t12-job` | Optional per-home executable adapters (`adapters/<name>`). |
+| `worktrees/` and `verify/` | `internal/model` | Legacy run worktrees and detached verification checkouts. |
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Record and evidence"
+    description="Understand how events.jsonl chains SHA-256 hashes and verifies blobs."
+    href="/docs/architecture/record-and-evidence"
+  />
+  <Card
+    title="CLI reference"
+    description="Look up commands that read and mutate --home."
+    href="/docs/reference/cli"
+  />
+</Cards>

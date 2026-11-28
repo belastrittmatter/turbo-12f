@@ -1,0 +1,192 @@
+---
+title: Install turbo-12f
+description: Set up the pinned toolchain, Docker cages, credentials file, and factory binaries on macOS or Linux.
+mode: how-to
+---
+
+Install `turbo-12f`, compile the factory binaries, and verify your AI coding harness in three steps.
+
+<StageStrip cols={3}>
+  <StageItem step="Step 1" title="Clone the checkout">
+    Fetch the repository and enter the root folder.
+  </StageItem>
+  <StageItem step="Step 2" title="Run setup.sh">
+    Install pinned tools, Docker cages, and factory binaries.
+  </StageItem>
+  <StageItem step="Step 3" title="Verify your harness">
+    Sign in to `agy`, `omp`, or `claude` and confirm it replies `ready`.
+  </StageItem>
+</StageStrip>
+
+<Callout type="info" title="Prerequisites">
+  - **macOS (26 or later):** Install Xcode Command Line Tools when prompted, plus Colima with `docker` CLI (`auto`, or `T12_CONTAINER_ENGINE=colima` and `T12_COLIMA_PROFILE=t12`) or Docker Desktop (no Homebrew needed).
+  - **Linux (`x86_64` or `arm64`):** Have `git`, `curl`, and a reachable Docker daemon (`sudo systemctl enable --now docker` and `sudo usermod -aG docker "$USER"`, then re-login).
+  - **Access:** GitHub access to the private `All-Chat-Bridge-for-CRM/ConvoRelay` repository.
+</Callout>
+
+## Install the factory
+
+<Steps>
+
+<Step>
+
+### Clone the repository
+
+Clone the repository with the GitHub CLI and change into the checkout directory.
+
+```sh
+gh repo clone All-Chat-Bridge-for-CRM/ConvoRelay
+cd ConvoRelay
+```
+
+</Step>
+
+<Step>
+
+### Run the setup script
+
+Run `factory/scripts/setup.sh` from the repository root. The script is safe to rerun if it pauses for an interactive prompt (Xcode tools, `gh auth login`, or browser sign-in).
+
+```sh
+factory/scripts/setup.sh
+```
+
+<Checkpoint status="pass" title="Expected output">
+When setup finishes, it prints:
+
+```text
+Done. The factory is in <DIR> (branch <BRANCH>), binaries in factory/bin.
+```
+</Checkpoint>
+
+<Accordions>
+<Accordion id="setup-stages" title="What setup.sh installs under the hood">
+
+1. **Pinned runtimes (`mise`):** Installs `mise` into `~/.local/bin` and pins Go `1.27.4`, Node `26.13.1`, Bun `1.4.5`, `gh` `2.103.2`, `agy` `1.5.13`, and `omp` `19.1.0`.
+2. **GitHub auth & env file:** Signs into `gh` if needed, sets git auth, and creates `~/.config/t12/env` (`0600`) with `T12_SANDBOX_ADAPTER=docker`.
+3. **Docker cages:** Starts a `t12` Colima VM on macOS if needed, builds `t12-web-blog:2`, and pulls pinned runtime and scanner images (`DEBIAN_MIRROR` overrides `deb.debian.org`).
+4. **Offline vulnerability cache:** Downloads the npm OSV database to `~/t12/cache/osv/osv-scalibr/npm/all.zip` so security scans work offline.
+5. **Factory build & tests:** Builds the `t12 ui` web bundle, compiles all 12 binaries into `factory/bin/`, and runs the fast Go unit tests.
+
+</Accordion>
+</Accordions>
+
+</Step>
+
+<Step>
+
+### Choose and verify an AI harness
+
+Pick one coding harness below. Every new product records its active harness and model in `.t12/preferences.json`, and you can switch later with `t12 config set` or in `t12 ui` under **Connections**.
+
+<Tabs items={['agy (default)', 'omp (Claude)', 'claude']}>
+
+<Tab value="agy (default)">
+
+`agy` with `gemini-4-neon` and `medium` reasoning is used automatically when `T12_HARNESS`, `T12_MODEL`, and `T12_THINKING` are unset.
+
+1. Run `agy` once in a terminal, complete the Google sign-in in your browser, and exit `agy`.
+2. Optionally pin the defaults in `~/.config/t12/env`:
+
+```sh
+T12_HARNESS=agy
+T12_MODEL=gemini-4-neon
+T12_THINKING=medium
+```
+
+3. Verify the harness responds with `ready`:
+
+```sh
+agy --model gemini-4-neon --effort medium -p "Reply with the single word: ready"
+```
+
+</Tab>
+
+<Tab value="omp (Claude)">
+
+1. Add these lines to `~/.config/t12/env` (omit `T12_OMP_PROFILE` to use `t12-worker` instead of `default`):
+
+```sh
+T12_HARNESS=omp
+T12_MODEL=anthropic/claude-sonnet-5-5
+T12_OMP_PROFILE=default
+```
+
+2. Run `omp` (or `omp --profile t12-worker`), enter `/login` to authenticate, then quit.
+3. Verify the harness responds with `ready`:
+
+```sh
+omp -p --model anthropic/claude-sonnet-5-5 "Reply with the single word: ready"
+```
+
+</Tab>
+
+<Tab value="claude">
+
+`claude` requires a dedicated `CLAUDE_CONFIG_DIR` and `bun` on `PATH`. Write a full expanded path in `~/.config/t12/env` because `t12` does not expand `~` or `$HOME`, and clears other `CLAUDE*`, `OTEL_*`, and `ANTHROPIC_*` vars.
+
+1. Add these lines to `~/.config/t12/env` with your expanded home path and chosen model ID:
+
+```sh
+T12_HARNESS=claude
+T12_MODEL=claude-sonnet-5-5
+CLAUDE_CONFIG_DIR=/Users/<you>/.config/t12/claude
+```
+
+2. Sign in once using the dedicated config directory:
+
+```sh
+CLAUDE_CONFIG_DIR="$HOME/.config/t12/claude" claude
+```
+
+3. Verify the harness responds with `ready`:
+
+```sh
+CLAUDE_CONFIG_DIR="$HOME/.config/t12/claude" claude -p "Reply with the single word: ready"
+```
+
+</Tab>
+
+</Tabs>
+
+</Step>
+
+</Steps>
+
+## Host tuning and optional settings
+
+<Callout type="warn" title="Intel Mac users">
+  Add `T12_UNIT_LIMIT_S=30` to `~/.config/t12/env`. Starting `npm` and `vitest` inside Colima on Intel Macs takes 5–9 s against the default 10 s unit limit.
+</Callout>
+
+<Accordions>
+<Accordion id="optional-env-settings" title="Optional ~/.config/t12/env settings">
+
+`t12` and `t12-ui` exit at startup if `~/.config/t12/env` has permissions wider than `0600`. Shell environment variables always override file values, and agent sessions never see this file.
+
+- **Context7 docs lookup:** Set `CONTEXT7_API_KEY` to give planning and review agents authenticated library docs access.
+- **Email sign-in links:** Set `T12_SMTP_*` keys as shown in [Host and share the web app](/docs/getting-started/hosting-ui#configure-outbound-smtp).
+- **Custom state home:** Set `T12_HOME` to move state outside `~/t12/home`.
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Build your first product"
+    description="Run a full request from plain-English prompt to local preview."
+    href="/docs/getting-started/first-request"
+  />
+  <Card
+    title="Configuration reference"
+    description="Inspect every ~/.config/t12/env and .t12/ setting."
+    href="/docs/reference/configuration"
+  />
+  <Card
+    title="Troubleshooting"
+    description="Fix Docker cage timeouts, SSH auth prompts, or host checks."
+    href="/docs/development/troubleshooting"
+  />
+</Cards>

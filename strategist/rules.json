@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "rules": [
+    {"found_by": "qc", "severity": "blocking", "route": "engineer", "tokens": 0,
+     "why": "A red build, type check, lint or test on the candidate is mechanical: the Engineer fixes it as a fix attempt."},
+    {"found_by": "merge", "severity": "blocking", "route": "engineer", "tokens": 0,
+     "why": "A conflict or a red recheck on the merged tree is mechanical: the Engineer rebases and fixes it."},
+    {"found_by": "deploy-dry-run", "severity": "blocking", "route": "engineer", "tokens": 0,
+     "why": "A deploy dry-run failure in the lane is a fix attempt (decision W25)."},
+    {"found_by": "engineer", "severity": "blocking", "route": "analyzer", "tokens": 1,
+     "why": "The Engineer could not build the plan: the Analyzer plans again with what failed."},
+    {"found_by": "code-review", "severity": "blocking", "route": "analyzer", "tokens": 1,
+     "why": "A blocking review finding is a rethink: the Analyzer plans the fix and Code review checks again."},
+    {"found_by": "deslop", "severity": "blocking", "route": "analyzer", "tokens": 1,
+     "why": "What Deslop could not fix safely goes to the Analyzer; Deslop checks again."},
+    {"found_by": "red-team", "severity": "blocking", "route": "analyzer", "tokens": 1,
+     "why": "A replayed exploit goes to the Analyzer; Red team checks again."},
+    {"found_by": "ui-check", "severity": "blocking", "route": "analyzer", "tokens": 1,
+     "why": "An unpredicted screen difference is a decision: the Analyzer predicts the screen in the plan or has the Engineer undo it."},
+    {"found_by": "*", "severity": "should-fix", "route": "chore", "tokens": 0,
+     "why": "A should-fix becomes a chore task for later; it never blocks the lane."},
+    {"found_by": "*", "severity": "note", "route": "report", "tokens": 0,
+     "why": "A note goes into the report only."}
+  ]
+}

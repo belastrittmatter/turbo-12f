@@ -1,0 +1,146 @@
+---
+title: Glossary and truth boundaries
+description: Authoritative v2 domain vocabulary with avoided synonyms and explicit system truth boundaries.
+mode: reference
+---
+
+<StageStrip cols={3}>
+  <StageItem step="Vocabulary" title="Canonical v2 terms">
+    Shared terms from `factory/GLOSSARY.md` used across prompts, CLI, and UI.
+  </StageItem>
+  <StageItem step="Avoid" title="Rejected synonyms">
+    Terms intentionally avoided so roles and states never blur together.
+  </StageItem>
+  <StageItem step="Boundaries" title="Truth guarantees">
+    Exact claims vs. non-claims documented in `factory/CONTEXT.md`.
+  </StageItem>
+</StageStrip>
+
+## Domain vocabulary
+
+<Tabs items={['Request & spec', 'Orchestration & roles', 'Verification & quality', 'Release & governance', 'People & access']}>
+
+<Tab value="Request & spec">
+
+| Term | Definition | Avoid |
+| --- | --- | --- |
+| Request (Conversation) | One repo-backed Context creator conversation with one SRS, change folder, and retry-token budget (`t12 conversation`, `/c/:id`). | `ticket`, `job`, `order` |
+| Task type | Closed set from Context creator (`feature`, `change`, `bug`, `security`, `devops`) or factory (`incident`, `chore`). | `label`, `category` |
+| Decided for you | Choice made by Context creator when a person skipped a question, changeable via a new Request. | `assumption`, `default` |
+| Default catalogue | Versioned conservative choices for one product type (`web-blog`, `web-app`, `desktop`). | `template`, `preset` |
+| Decision record | Choice with alternatives recording question, options, choice, reason, how to change, and outcome. | `event`, `note` |
+| Blocking question | Post-confirm requirement gap or Analyzer/Engineer spec gap, counted once per root-cause hash. | `open question`, `clarification` |
+| Bug severity | `Sev-1` (blocks main use/data loss), `Sev-2` (major break with workaround), `Sev-3` (all else). | `severity alone`, `priority` |
+
+</Tab>
+
+<Tab value="Orchestration & roles">
+
+| Term | Definition | Avoid |
+| --- | --- | --- |
+| Orchestrator | Deterministic core scheduling lanes and enforcing script pass gates without calling a model. | `Strategist` |
+| Strategist | Role selecting initial lanes and routing later blocking findings to the next role. | `planner`, `router` |
+| Routing rule | Strategist table row mapping finding kind, role, and task type to a route; product overrides win. | `policy`, `merge policy`, `route` |
+| Rule proposal | Evidence-backed routing rule drafted on repeated choices or poor scores; needs Operator approval. | `rule change`, `suggestion` |
+| Lane | Role route carrying one task or finding from Analyzer to `staging`; runs in parallel unless dependent. | `pipeline`, `split unit` |
+| Analyzer | Role gathering evidence on `staging` and writing the validated plan and repro test. | `test planner` |
+| Code review | Role auditing candidate diffs using deterministic rule packs first, then a read-only model pass. | `reviewer-bugs`, `reviewer-quality` |
+| Fix attempt | Lane-local budget spent when mechanical QC/CI failures return directly to Engineer without retry tokens. | `retry token`, `repair` |
+| Retry token | Request-pooled budget (`2` per task by default) spent when Strategist starts a lane from Analyzer. | `repair`, `attempt`, `fix attempt` |
+| Problem | Task stopped after exhausted tokens or a 3rd repeat root cause, raised in plain words next turn. | `error`, `finding` |
+
+</Tab>
+
+<Tab value="Verification & quality">
+
+| Term | Definition | Avoid |
+| --- | --- | --- |
+| Readiness gate | Pre-code checks: spec gate (before confirm), project gate (DevOps), and task gate (before lane). | `prepare` |
+| QC | Scripted build, typecheck, lint, unit, mutation, E2E, and UI capture checks. | `review` |
+| Finding | Typed issue (`blocking`, `should-fix`, `note`) with evidence; unproven blockers downgrade to `should-fix`. | `issue`, `bug report`, `error` |
+| Replay recipe | Scriptable requests and expected string on a blocking Red team hit, replayed before blocking. | `repro`, `proof of concept` |
+| Slop rule | Versioned Deslop check on changed lines, auto-fixing safe prose or flagging slop patterns. | `lint rule`, `rule pack`, `routing rule` |
+| Role report | Structured JSON report per role (`verdict`, `findings`, `model`, `tokens`, `cost`, `seconds`, `did`/`done`). | `log`, `summary` |
+| Environment drift | Clean-machine CI failure on a tree the factory passed; routed to Strategist, not a fix attempt. | `flaky CI`, `CI failure` |
+| Cage | Factory execution boundary confining agent shell commands with no network; harness runs outside it. | `sandbox`, `container` |
+| Cause class | Escaped bug category (`code defect`, `QC miss`, or `requirement gap`) assigned by Analyzer. | `root cause`, `bug type` |
+| Escaped bug | Distinct bug first reported by a person after release, not caught by the factory. | `incident`, `regression` |
+| Catch rate | Ratio of distinct factory-found blocking root-cause hashes to found plus escaped bugs. | `pass rate`, `detection rate` |
+| Fingerprint | SRE identifier deduplicating recurring live failures (may map later to a root-cause hash). | `root-cause hash`, `error group` |
+| Screen | Named product view captured by UI check (glossary screen ID, scenario state, viewport). | `page`, `screenshot` |
+| Screen baseline | Staging PNG capture rendered under identical settings; regenerated only when `staging` moves. | `baseline factory`, `golden image` |
+
+</Tab>
+
+<Tab value="Release & governance">
+
+| Term | Definition | Avoid |
+| --- | --- | --- |
+| Request report | Script-rendered account of one request (`plain` for people, `--detailed` for engineers). | `delivery report`, `manifest` |
+| Factory scorecard | Rolling metrics across requests (pass rates, escaped bugs, cost, duration, overturned decisions). | `dashboard`, `metrics` |
+| Merge queue | Single-lock queue merging lane candidates onto `staging` one by one after rebase and recheck. | `integrate`, `merge gate` |
+| Merge policy | Deterministic rules parking lanes for named approval (`data-loss`, `auth`, `licence`, `delivery`). | `release gate`, `review` |
+| Approval request | Parked lane waiting on patch-ID approval or send-back without holding a concurrency slot. | `Needs your OK`, `Problem`, `blocked` |
+| Release PR | Single open PR per product from `staging` to `main`, updated as requests finish until merged. | `delivery`, `release branch` |
+| Release gate | Script check guarding `main` (green staging checks, green CI, sign-offs/holds, zero open Sev-1/2 bugs). | `merge policy`, `approval` |
+| Held request | Request kept out of the current release by Acceptor/Operator; reverted on `staging` for later. | `paused`, `blocked`, `deferred` |
+| Promotion | Deploying to production the exact staging tree artifact without rebuilding. | `release build`, `prod deploy` |
+| Product profile | Committed `.t12/product.json` facts (stack, commands, globs, branches, delivery, SRE). | `config`, `project file`, `preferences` |
+| Preference | Configurable `.t12/preferences.json` setting changed via commits and decision records. | `setting`, `option`, `config` |
+| Derived state | Evidence-computed state (trust status, calibrated limits, scorecard) never edited directly. | `preference`, `cache` |
+| Fixed rule | Hard factory invariant (`product.FixedRules`) that no preference can override. | `default`, `policy` |
+| Factory mode | Host-wide mode (`review`, `default`, `auto`, `turbo`) in `<home>/access/mode.json` (`T12_AUTONOMY`). | `profile`, `preference` |
+| Command approval | Per-command allow/deny asks under `<home>/approvals/` enforced by guards in `review` mode. | `merge policy`, `lane approval` |
+| Observer | Operator-toggled `10s` read-only loop in `t12-ui` resolving 9 waiting kinds and logging decisions. | `role`, `orchestrator` |
+| Cutover | Single change removing legacy `v1` once `v2` achieves `FactoryBench` parity on the bakery proof. | `migration`, `switch-over` |
+| Walking skeleton | First `v2` milestone running one bakery request across all roles with initial stubs. | `MVP`, `prototype`, `thin slice` |
+| Build plan | Ordered issue list from walking skeleton through role slices to cutover. | `roadmap`, `backlog`, `milestones` |
+
+</Tab>
+
+<Tab value="People & access">
+
+| Term | Definition | Avoid |
+| --- | --- | --- |
+| Operator | Full host rights across all products, teams, settings, and factory views (at least one remains). | `admin`, `owner`, `user` |
+| Member | Signed-in non-Operator who sees only products granted by a team. | `user`, `client`, `customer` |
+| Team | Members granted `viewer` or `editor` access to one product by an Operator. | `group`, `project`, `workspace` |
+| Access level | Product permission (`viewer` reads; `editor` also opens requests, answers, and reports bugs). | `role`, `permission` |
+| Acceptor | Editor authorized for binding actions (`confirm`, `approve`, `change`, release sign-off). | `owner`, `approver`, `opener` |
+| Bug bash | Release PR testing session following `uat.md` on `staging` (bugs count as escaped bugs). | `UAT`, `smoke test` |
+| Bug-bash tester | Email-invited tester for one request (`uat.md`, `staging` link, own reports; expires on merge). | `guest`, `tester alone`, `Member` |
+
+</Tab>
+
+</Tabs>
+
+## Truth boundaries
+
+`factory/CONTEXT.md` records what deterministic checks guarantee and what sits outside their boundary:
+
+| Subject | What the factory guarantees | What the factory does not claim |
+| --- | --- | --- |
+| **Locking** | Run, lane, request, `merge-queue`, and `ui-baseline` locks serialize mutations. | Assumes no hostile same-OS-user process bypassing the lock protocol. |
+| **Evidence chains** | SHA-256 hash chains (`events.jsonl`), blob digests, and exit codes verify log integrity. | `local-verified` does not certify product correctness; spend labels are estimates. |
+| **Legacy `v1` blind worktree** | Strips test globs from `green`/`refactor` worktrees and rejects test/protected edits. | Enforced by guard hooks and stripping; shared `.git` remains reachable if a guard breaks. |
+| **Legacy `v1` mutation & static** | Runs checks in clean checkouts; `go test` kills up to `30` mutants in `60s` CPU. | Skips non-`go test` suites or excess mutants; lint scope equals `lint_command`. |
+| **Legacy `v1` `t12-cage`** | Landlock + user/PID namespaces isolate writes and deny TCP unless `--network` is passed. | UDP/metadata/`/proc` remain accessible; `< ABI 9` permits Unix sockets; core trusts cage launch. |
+| **`v2` lane cage (`t12 run`)** | Docker per-lane container (`--network none`, `--cap-drop ALL`, `.git` read-only) + guard rewrite. | Harnesses run on host with user creds; Linux needs Docker; killed `t12 run` leaves `t12-lane-*` until rerun. |
+| **Go build cache** | `<home>/go-cache/<product>` (`0700`) mounts writable only during untimed `go` compile steps. | Checks entry size only; compromised compilers or same-user writers are out of scope. |
+| **Verifier & formal skills** | Drives changed + smoke features via `.claude/skills/verify/` and sibling formal skills. | Confirms tested scenarios ran once within any formal model's scope (`formal: none` when absent). |
+| **Network isolation of core** | `cmd/t12`, `cmd/t12-cage`, `cmd/t12-container` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCode`), plus `t12-mutate`, `t12-wizard`, and `t12-bench`, link no `net/http`. | `v2` `t12` uses local subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`) and harnesses; `t12-adapter`, `t12-ui`, and legacy `v1` drivers link `net/http`. |
+
+## Next steps
+
+<Cards>
+  <Card
+    title="How turbo-12f works"
+    description="See the essential concepts in plain English before diving into internals."
+    href="/docs/getting-started/how-it-works"
+  />
+  <Card
+    title="System overview"
+    description="Inspect the 6-layer Go package stack and offline binary boundaries."
+    href="/docs/architecture/overview"
+  />
+</Cards>

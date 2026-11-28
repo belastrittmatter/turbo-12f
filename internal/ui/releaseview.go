@@ -1,0 +1,316 @@
+package ui
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+	"github.com/huyle-gradion/turbo-12f/internal/rollup"
+)
+
+var pairRe = regexp.MustCompile(`before evidence/([A-Za-z0-9._-]+), after evidence/([A-Za-z0-9._-]+)`)
+
+var screenRe = regexp.MustCompile(`^(.+) at ([0-9]+)x([0-9]+)$`)
+
+type Pair struct {
+	What      string `json:"what"`
+	Before    string `json:"before"`
+	After     string `json:"after"`
+	Predicted bool   `json:"predicted"`
+	Screen    string `json:"screen"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+}
+
+func (s *Server) pairs(req string) ([]Pair, error) {
+	reports, err := s.Home.Reports(req)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]int{}
+	var out []Pair
+	for _, r := range reports {
+		if r.Role != "ui-check" {
+			continue
+		}
+		for _, f := range r.Findings {
+			m := pairRe.FindStringSubmatch(f.Message)
+			if m == nil || (f.Rule != "ui-predicted" && f.Rule != "ui-unpredicted") {
+				continue
+			}
+			what, _, _ := strings.Cut(f.Message, " changed")
+			p := Pair{What: what, Before: m[1], After: m[2], Predicted: f.Rule == "ui-predicted", Screen: what}
+			if sm := screenRe.FindStringSubmatch(what); sm != nil {
+				p.Screen = sm[1]
+				p.Width, _ = strconv.Atoi(sm[2])
+				p.Height, _ = strconv.Atoi(sm[3])
+			}
+			if i, ok := seen[what]; ok {
+				out[i] = p
+				continue
+			}
+			seen[what] = len(out)
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+type gateRequest struct {
+	Request  string `json:"request"`
+	Standing string `json:"standing"`
+}
+
+type gateCheck struct {
+	Name    string `json:"name"`
+	Verdict string `json:"verdict"`
+}
+
+type gateInfo struct {
+	Green      bool          `json:"green"`
+	Tree       string        `json:"tree"`
+	Reasons    []string      `json:"reasons"`
+	Requests   []gateRequest `json:"requests"`
+	Checks     []gateCheck   `json:"checks"`
+	Production string        `json:"production"`
+}
+
+const productionNote = "no cloud account, so a merge promotes as a dry run (decision H10)"
+
+type releasePage struct {
+	pageBase
+	jobView
+	Delivered  string              `json:"delivered"`
+	NotYet     string              `json:"notYet"`
+	GateInfo   *gateInfo           `json:"gateInfo"`
+	NeedsOK    []rollup.Task       `json:"needsOk"`
+	Pairs      []Pair              `json:"pairs"`
+	Review     *rollup.ReviewBrief `json:"review,omitempty"`
+	Standing   string              `json:"standing"`
+	InRelease  bool                `json:"inRelease"`
+	CanSignOff bool                `json:"canSignOff"`
+	CanHold    bool                `json:"canHold"`
+	CanRelease bool                `json:"canRelease"`
+}
+
+func (s *Server) releasePage(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	jb := s.jobs.get(a.ID)
+	page := releasePage{pageBase: s.baseOf(a, r), jobView: jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed}, NeedsOK: []rollup.Task{}, Pairs: []Pair{}}
+	if brief, err := rollup.BriefOf(s.Home, a.ID); err == nil {
+		page.Review = &brief
+	}
+	events, err := s.Home.Events(a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	for _, e := range events {
+		if e.Type == record.EvDelivered {
+			by, _ := e.Detail["by"].(string)
+			promo, _ := e.Detail["promotion"].(string)
+			at := time.UnixMicro(int64(e.TS * 1e6)).Local().Format("2 Jan 2006")
+			page.Delivered = fmt.Sprintf("Released by %s on %s (production: %s).", by, at, promo)
+		}
+	}
+	g, carried, b, err := release.GateFor(s.Home, a.ID)
+	if err != nil {
+		page.NotYet = err.Error()
+		writeJSON(w, http.StatusOK, page)
+		return
+	}
+	ledger := release.LedgerOf(s.Home, b.Product.Name)
+	checks, has, err := ledger.LoadChecks(g.Tree)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	signoffs, err := ledger.SignOffs()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	inRelease := slices.ContainsFunc(carried, func(c release.Carried) bool { return c.Request == a.ID })
+	standing := g.States[a.ID]
+	signedOff := strings.HasPrefix(standing, "signed off")
+	lastSigner := len(signoffs) > 0 && signoffs[len(signoffs)-1].By == v.User.Email
+	tasks, err := rollup.Tasks(s.Home, a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var needsOK []rollup.Task
+	for _, t := range tasks {
+		if t.State == rollup.StateYourOK {
+			needsOK = append(needsOK, t)
+		}
+	}
+	pairs, err := s.pairs(a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	page.GateInfo = &gateInfo{Green: g.Green, Tree: g.Tree, Reasons: nonNil(g.Reasons), Requests: []gateRequest{}, Checks: []gateCheck{}, Production: productionNote}
+	for _, id := range slices.Sorted(maps.Keys(g.States)) {
+		page.GateInfo.Requests = append(page.GateInfo.Requests, gateRequest{Request: id, Standing: g.States[id]})
+	}
+	if has {
+		for _, c := range checks.Checks {
+			page.GateInfo.Checks = append(page.GateInfo.Checks, gateCheck{Name: c.Name, Verdict: c.Verdict})
+		}
+	}
+	page.InRelease, page.Standing = inRelease, standing
+	page.CanSignOff = a.Acceptor && inRelease && !signedOff
+	page.CanHold = a.Acceptor && inRelease && standing != "held back"
+	page.CanRelease = a.Acceptor && g.Green && signedOff && lastSigner
+	page.NeedsOK = nonNil(needsOK)
+	if pairs != nil {
+		page.Pairs = pairs
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) releaseAction(verb string) handler {
+	return func(w http.ResponseWriter, r *http.Request, v viewer) {
+		s.writeActionResult(w, s.releaseRequest(v, r.PathValue("id"), verb, r.PostFormValue("why")))
+	}
+}
+
+func (s *Server) approveLane(w http.ResponseWriter, r *http.Request, v viewer) {
+	s.writeActionResult(w, s.approveRequestLane(v, r.PathValue("id"), r.PostFormValue("lane"), r.PostFormValue("sendBack"), false))
+}
+
+var evidenceRe = regexp.MustCompile(`^[A-Za-z0-9._-]+\.(png|webp|jpe?g)$`)
+
+func (s *Server) evidence(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	name := r.PathValue("name")
+	if !evidenceRe.MatchString(name) {
+		notFound(w)
+		return
+	}
+	path := filepath.Join(s.Home.RequestDir(a.ID), "evidence", name)
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+		notFound(w)
+		return
+	}
+	http.ServeFile(w, r, path)
+}
+
+type InboxItem struct {
+	Request string `json:"request"`
+	Title   string `json:"title"`
+	What    string `json:"what"`
+}
+
+type gateEntry struct {
+	gate    release.GateResult
+	carried []release.Carried
+	err     error
+}
+
+type inboxInput struct {
+	row       requestRow
+	opener    string
+	tasks     []rollup.Task
+	boundRepo string
+	delivered bool
+}
+
+func (s *Server) inboxFromEntries(st access.State, v viewer, items []inboxInput) []InboxItem {
+	gates := map[string]gateEntry{}
+	var out []InboxItem
+	for _, in := range items {
+		more, err := s.inboxFor(st, v, in.row, in.opener, in.tasks, in.boundRepo, in.delivered, gates)
+		if err != nil {
+			fmt.Fprintf(s.Log, "t12 ui: inbox of %s, request %s: %v\n", v.User.Email, in.row.ID, err)
+			continue
+		}
+		out = append(out, more...)
+	}
+	return out
+}
+
+func canAcceptConversation(st access.State, u access.User, product, opener string) bool {
+	if product != "" {
+		level, granted := st.Level(u, product)
+		return u.Operator || (granted && level == access.Editor)
+	}
+	return opener == "person:"+u.Email || (u.Operator && !strings.HasPrefix(opener, "person:"))
+}
+
+func (s *Server) inboxOf(st access.State, v viewer, row requestRow, gates map[string]gateEntry) ([]InboxItem, error) {
+	opener, err := access.Opener(s.Home, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !canAcceptConversation(st, v.User, row.Product, opener) {
+		return nil, nil
+	}
+	tasks, err := rollup.Tasks(s.Home, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	events, err := s.Home.Events(row.ID)
+	if err != nil {
+		return nil, err
+	}
+	var boundRepo string
+	delivered := false
+	for _, e := range events {
+		switch e.Type {
+		case record.EvProductBound:
+			boundRepo, _ = e.Detail["repo"].(string)
+		case record.EvDelivered:
+			delivered = true
+		}
+	}
+	return s.inboxFor(st, v, row, opener, tasks, boundRepo, delivered, gates)
+}
+
+func (s *Server) inboxFor(st access.State, v viewer, row requestRow, opener string, tasks []rollup.Task, boundRepo string, delivered bool, gates map[string]gateEntry) ([]InboxItem, error) {
+	if !canAcceptConversation(st, v.User, row.Product, opener) {
+		return nil, nil
+	}
+	var out []InboxItem
+	for _, t := range tasks {
+		if t.State == rollup.StateYourOK {
+			out = append(out, InboxItem{Request: row.ID, Title: row.Title, What: "\u201c" + t.Title + "\u201d waits for your OK"})
+		}
+	}
+	if delivered || !slices.ContainsFunc(tasks, func(t rollup.Task) bool { return t.State == rollup.StateOnTest }) {
+		return out, nil
+	}
+	key := cmp.Or(boundRepo, "req:"+row.ID)
+	ge, ok := gates[key]
+	if !ok {
+		g, carried, _, err := release.GateFor(s.Home, row.ID)
+		ge = gateEntry{gate: g, carried: carried, err: err}
+		gates[key] = ge
+	}
+	if ge.err != nil {
+		return nil, ge.err
+	}
+	if slices.ContainsFunc(ge.carried, func(c release.Carried) bool { return c.Request == row.ID }) &&
+		!strings.HasPrefix(ge.gate.States[row.ID], "signed off") && ge.gate.States[row.ID] != "held back" {
+		out = append(out, InboxItem{Request: row.ID, Title: row.Title, What: "It is on the test site: try it, then sign off"})
+	}
+	return out, nil
+}

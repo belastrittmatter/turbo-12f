@@ -1,0 +1,291 @@
+package ui
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/gitio"
+	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+)
+
+type startTarget struct {
+	repoSlug   string
+	productDir string
+	args       []string
+}
+
+func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) {
+	sub, err := parseTurnSubmission(w, r)
+	if err != nil {
+		deny(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if sub.text == "" && len(sub.issues) == 0 && len(sub.images) == 0 {
+		deny(w, http.StatusBadRequest, "say what you want, attach an image, or enter a GitHub issue")
+		return
+	}
+	var agentOverride *product.RoleModel
+	if sub.harness != "" || sub.model != "" || sub.thinking != "" {
+		if !v.User.Operator {
+			deny(w, http.StatusForbidden, "only an Operator chooses the agent")
+			return
+		}
+		curAgent, _, err := s.agentSetting()
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		harness := cmp.Or(sub.harness, curAgent.Harness)
+		model := sub.model
+		if model == "" && sub.harness == "" {
+			model = curAgent.Model
+		}
+		rm, aerr := validateRoleModel(harness, model, sub.thinking)
+		if aerr != nil {
+			deny(w, http.StatusBadRequest, aerr.Error())
+			return
+		}
+		agentOverride = &rm
+	}
+	st, err := s.Access.Read()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	target, err := s.resolveStartTarget(st, v, sub)
+	if err != nil {
+		s.writeActionResult(w, err)
+		return
+	}
+	fetchedIssues, singleIssueSnap, multiIssuesSnap, err := s.fetchStartIssues(sub.issues, target)
+	if err != nil {
+		s.writeActionResult(w, err)
+		return
+	}
+
+	id := record.NewRequestID(time.Now())
+	args := append([]string{"ask", "--home", s.Home.Dir, "--by", v.User.Email}, target.args...)
+	args, cleanup, err := s.stageStartInputs(id, sub, fetchedIssues, singleIssueSnap, multiIssuesSnap, args)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if err := s.startWithOptions(actionSlot(id), "", jobSlot{}, cleanup, agentOverride, args...); err != nil {
+		if cleanup != nil {
+			cleanup()
+		}
+		if errors.Is(err, errDraining) || errors.Is(err, errBlocked) {
+			deny(w, http.StatusConflict, err.Error())
+			return
+		}
+		s.fail(w, err)
+		return
+	}
+	if err := s.waitForRequestStart(r.Context(), id); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return
+		}
+		s.writeActionResult(w, err)
+		return
+	}
+	okJSON(w, fields{"id": id})
+}
+
+func (s *Server) resolveStartTarget(st access.State, v viewer, sub turnSubmission) (startTarget, error) {
+	switch {
+	case sub.repo != "":
+		return s.resolveStartRepoTarget(st, v, sub.repo, sub.product)
+	case sub.product == "":
+		return startTarget{}, badRequest("select a product or connect a GitHub repository before starting a conversation")
+	default:
+		return s.resolveStartProductTarget(st, v, sub.product)
+	}
+}
+
+func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, productName string) (startTarget, error) {
+	ref, err := ghrepo.ParseRepoRef(rawRepo)
+	if err != nil {
+		return startTarget{}, badRequest(err.Error())
+	}
+	checkRepoAccess := func(slug string) (string, error) {
+		cp, known, ferr := s.Home.FindProductByRepo(slug)
+		if ferr != nil {
+			return "", ferr
+		}
+		if productName != "" && (!known || cp.Name != productName) {
+			return "", badRequest("choose either a connected product or a GitHub repository, not both")
+		}
+		if known {
+			if cp.Archived {
+				return "", conflictErr(errors.New("this project is archived; restore it before starting a new conversation"))
+			}
+			if level, ok := st.Level(v.User, cp.Name); !ok || level != access.Editor {
+				return "", forbid("you are not an Editor of " + cp.Name)
+			}
+			return cp.RepoDir, nil
+		}
+		if !v.User.Operator {
+			return "", forbid("only an Operator connects a new GitHub repository")
+		}
+		return "", nil
+	}
+	productDir, err := checkRepoAccess(ref.Slug())
+	if err != nil {
+		return startTarget{}, err
+	}
+	repoMeta, gerr := s.getGitHubRepo(ref.Slug())
+	if gerr != nil {
+		return startTarget{}, &actionError{status: githubErrorStatus(gerr), err: gerr}
+	}
+	canonicalSlug := cmp.Or(strings.TrimSpace(repoMeta.FullName), ref.Slug())
+	if !strings.EqualFold(canonicalSlug, ref.Slug()) {
+		productDir, err = checkRepoAccess(canonicalSlug)
+		if err != nil {
+			return startTarget{}, err
+		}
+	}
+	args := []string{"--repo", canonicalSlug}
+	if b := strings.TrimSpace(repoMeta.DefaultBranch); b != "" {
+		args = append(args, "--repo-branch", b)
+	}
+	return startTarget{repoSlug: canonicalSlug, productDir: productDir, args: args}, nil
+}
+
+func (s *Server) resolveStartProductTarget(st access.State, v viewer, productName string) (startTarget, error) {
+	if level, ok := st.Level(v.User, productName); !ok || level != access.Editor {
+		return startTarget{}, forbid("you are not an Editor of " + productName)
+	}
+	products, archived, err := s.allProducts()
+	if err != nil {
+		return startTarget{}, err
+	}
+	if _, isArchived := archived[productName]; isArchived {
+		return startTarget{}, conflictErr(errors.New("this project is archived; restore it before starting a new conversation"))
+	}
+	repo, ok := products[productName]
+	if !ok {
+		return startTarget{}, badRequest("no product " + productName)
+	}
+	if !gitio.Exec.IsRepo(repo) {
+		return startTarget{}, badRequest(fmt.Sprintf("product %s has no local Git repository; reconnect or initialize it first", productName))
+	}
+	var repoSlug string
+	if cp, ok, perr := s.Home.FindProductByName(productName); perr == nil && ok {
+		repoSlug = cp.Repository
+	}
+	return startTarget{repoSlug: repoSlug, productDir: repo, args: []string{"--product-dir", repo}}, nil
+}
+
+func (s *Server) fetchStartIssues(rawIssues []string, target startTarget) ([]ghissue.Issue, []byte, []byte, error) {
+	refs, rerr := ghissue.ParseRefs(rawIssues, target.repoSlug, s.maxIssues(target.productDir))
+	if rerr != nil {
+		return nil, nil, nil, badRequest(rerr.Error())
+	}
+	fetched := make([]ghissue.Issue, 0, len(refs))
+	for _, ref := range refs {
+		iss, ferr := s.readIssue(ref.String())
+		if ferr != nil {
+			return nil, nil, nil, &actionError{status: githubErrorStatus(ferr), err: ferr}
+		}
+		fetched = append(fetched, iss)
+	}
+	var singleSnap, multiSnap []byte
+	var err error
+	if len(fetched) == 1 {
+		if singleSnap, err = fetched[0].SnapshotJSON(); err != nil {
+			return nil, nil, nil, err
+		}
+	} else if len(fetched) >= 2 {
+		if multiSnap, err = json.MarshalIndent(fetched, "", "  "); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	return fetched, singleSnap, multiSnap, nil
+}
+
+func (s *Server) stageStartInputs(id string, sub turnSubmission, fetched []ghissue.Issue, singleSnap, multiSnap []byte, args []string) ([]string, func(), error) {
+	var cleanups []func()
+	runCleanups := func() {
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			cleanups[i]()
+		}
+	}
+	paths, imgCleanup, err := stageUploadImages(sub.images)
+	if err != nil {
+		return nil, nil, err
+	}
+	if imgCleanup != nil {
+		cleanups = append(cleanups, imgCleanup)
+	}
+	if len(fetched) == 1 {
+		stagedPath, cleanStaged, serr := stageCommandBytes(s.Access.Dir, id+".issue.json", singleSnap)
+		if serr != nil {
+			runCleanups()
+			return nil, nil, serr
+		}
+		cleanups = append(cleanups, cleanStaged)
+		args = append(args, "--issue", fetched[0].Ref, "--issue-file", stagedPath)
+	} else if len(fetched) >= 2 {
+		stagedPath, cleanStaged, serr := stageCommandBytes(s.Access.Dir, id+".issues.json", multiSnap)
+		if serr != nil {
+			runCleanups()
+			return nil, nil, serr
+		}
+		cleanups = append(cleanups, cleanStaged)
+		for _, iss := range fetched {
+			args = append(args, "--issue", iss.Ref)
+		}
+		args = append(args, "--issues-file", stagedPath)
+	}
+	args = append(args, "--id", id)
+	for _, p := range paths {
+		args = append(args, "--image", p)
+	}
+	if sub.text != "" {
+		args = append(args, "--", sub.text)
+	}
+	var cleanup func()
+	if len(cleanups) > 0 {
+		cleanup = runCleanups
+	}
+	return args, cleanup, nil
+}
+
+func (s *Server) waitForRequestStart(ctx context.Context, id string) error {
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if _, _, ok := s.Home.EventsStat(id); ok {
+			return nil
+		}
+		if jb := s.jobs.get(id); !jb.running {
+			if _, err := os.Stat(s.Home.RequestDir(id)); err == nil {
+				return nil
+			}
+			if jb.failed != "" {
+				return badRequest(jb.failed)
+			}
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return context.Canceled
+		case <-deadline.C:
+			return &actionError{status: http.StatusGatewayTimeout, err: errors.New("timed out waiting for the conversation directory to start")}
+		case <-ticker.C:
+		}
+	}
+}

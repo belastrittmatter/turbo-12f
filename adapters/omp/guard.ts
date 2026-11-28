@@ -8,19 +8,33 @@
  *    "read_only": ["eslint.config.*"],  writes/edits blocked, reads allowed
  *    "writable": null | ["src/**"],     null: anywhere not blocked above; list: writes ONLY there
  *    "bash": "deny" | "allow" | ["exact command line", ...],
+ *    "no_tests": true,                  bash refuses a test-suite run (go test, vitest, vp test, npm/pnpm/yarn/bun test, ...)
+ *    "test_commands": [["go", "test", "./..."]],   argvs (the tiers' commands) that no_tests also refuses, with any extra arguments
  *    "confine": true,                   nothing outside cwd or under .git (skill:// reads stay allowed)
- *    "allow_read": ["/abs/dir", "/abs/cache/**"]   absolute dirs or globs readable even under confine}
+ *    "allow_read": ["/abs/dir", "/abs/cache/**"],  absolute dirs or globs readable even under confine
+ *    "approvals": {"dir", "mode_file", "request", "lane", "role", "session", "timeout_s", "expires_at"}}  while mode_file
+ *                                       says review, an allowed bash command writes an ask into dir/<UTC hour> and waits
+ *                                       for its decision file until timeout_s or expires_at, whichever is first (askApproval)
  *
- * Globs follow adapters/workspace.py: fnmatch on repo-relative POSIX paths (`*` also crosses `/`),
+ * Globs follow internal/globs, the matcher internal/workspace uses: repo-relative POSIX paths (`*` also crosses `/`),
  * `dir/**` matches `dir` and everything under it, `**` + `/x` matches x at any depth including root.
  * Paths resolve against the session cwd; a write whose lexical or symlink-resolved target leaves
  * cwd is blocked. Search tools cannot be filtered, so they are blocked whenever `hidden` is non-empty.
  * Tools that can run arbitrary code (eval, debug, ida, browser, computer) are blocked unless
  * bash is "allow", because they can spawn shells and sidestep every path rule. `allow_read` only
  * widens reads under `confine`; writes there stay blocked.
+ *
+ * no_tests: the core runs the whole test suite, timed, after a worker's step; a worker's own run competes
+ * with that timed run. bash splits the command line at `; & | ( )`, backticks and newlines, drops the
+ * wrappers (`VAR=1`, env, time, nice, timeout, command, exec, nohup, if/then/do), unwraps `bash -c '...'`,
+ * `sh -c`, `eval`, `npx`, `bunx`, `pnpm exec` and `yarn dlx`, then refuses `go test` (also `go -C dir test`),
+ * vitest, jest, pytest, gotestsum, `vp test`, and `npm|pnpm|yarn|bun test` or `run test*`.
+ * `go build` and `go vet` still run. Tools that run arbitrary code stay blocked.
+ * It reads the command line only: a script the worker writes and then runs is not seen.
  */
 
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { linkSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export interface GuardPolicy {
@@ -30,6 +44,21 @@ export interface GuardPolicy {
 	bash?: "deny" | "allow" | string[];
 	confine?: boolean;
 	allow_read?: string[];
+	no_tests?: boolean;
+	test_commands?: string[][];
+	allowed_tools?: string[];
+	approvals?: ApprovalsPolicy;
+}
+
+export interface ApprovalsPolicy {
+	dir?: string;
+	mode_file?: string;
+	request?: string;
+	lane?: string;
+	role?: string;
+	session?: string;
+	timeout_s?: number;
+	expires_at?: string;
 }
 
 export interface Decision {
@@ -44,6 +73,9 @@ interface Policy {
 	bash: "deny" | "allow" | string[];
 	confine: boolean;
 	allowRead: string[];
+	noTests: boolean;
+	testCommands: string[][];
+	allowedTools: Set<string>;
 }
 
 const ALLOW: Decision = { block: false };
@@ -67,6 +99,9 @@ function normalize(policy: GuardPolicy): Policy {
 		bash: bash === undefined || bash === "allow" ? "allow" : Array.isArray(bash) ? strings(bash) : "deny",
 		confine: policy.confine === true,
 		allowRead: strings(policy.allow_read).filter(p => isAbsolute(p)),
+		noTests: policy.no_tests === true,
+		testCommands: Array.isArray(policy.test_commands) ? policy.test_commands.map(strings).filter(a => a.length > 0) : [],
+		allowedTools: new Set(strings(policy.allowed_tools).map(s => s.replace(/-/g, "_"))),
 	};
 }
 
@@ -94,7 +129,7 @@ function globRegex(glob: string): RegExp {
 		} else if (end !== -1) {
 			let body = glob.slice(i + 1, end);
 			if (body[0] === "!") body = `^${body.slice(1)}`;
-			re += `[${body.replace(/\\/g, "\\\\")}]`;
+			re += `[${body.replace(/[\\[]/g, "\\$&")}]`;
 			i = end + 1;
 		} else {
 			re += glob[i].replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -106,6 +141,10 @@ function globRegex(glob: string): RegExp {
 	return compiled;
 }
 
+export function globMatch(glob: string, path: string): boolean {
+	return globRegex(glob).test(path);
+}
+
 function matchesAny(globs: string[], rels: string[]): boolean {
 	return globs.some(g => {
 		const re = globRegex(g);
@@ -114,7 +153,7 @@ function matchesAny(globs: string[], rels: string[]): boolean {
 }
 
 
-function realish(p: string): string {
+export function realish(p: string): string {
 	const rest: string[] = [];
 	let cur = p;
 	for (;;) {
@@ -130,10 +169,100 @@ function realish(p: string): string {
 	}
 }
 
+export function resolveWorktree(worktree: string): string {
+	if (worktree.trim() === "") return "";
+	return realish(worktree);
+}
+
 function inside(root: string, target: string): string | null {
 	const rel = relative(root, target);
 	if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
 	return rel.split(sep).join("/");
+}
+
+export function cageWorkdir(worktree: string, cwd = ""): string | null {
+	if (worktree.trim() === "") return null;
+	const rel = inside(realish(worktree), realish(resolve(worktree, cwd)));
+	if (rel === null) return null;
+	return rel === "" ? worktree : resolve(worktree, rel);
+}
+
+export function insideWorktree(worktree: string, path: string): boolean {
+	return cageWorkdir(worktree, path) !== null;
+}
+
+const shellQuote = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`;
+
+export function formatCagedCommand(cage: string[], dir: string, command: string): string {
+	return `${cage.map(a => shellQuote(a === "{cwd}" ? dir : a)).join(" ")} ${shellQuote(command)}`;
+}
+
+export function cageCommand(cage: string[], worktree: string, cwd: string, command: string): string | null {
+	const dir = cageWorkdir(worktree, cwd);
+	if (dir === null) return null;
+	return formatCagedCommand(cage, dir, command);
+}
+
+function shellWords(line: string): string[] | null {
+	const words: string[] = [];
+	let word: string | null = null;
+	for (let i = 0; i < line.length; i++) {
+		const c = line[i];
+		if (c === "'") {
+			const end = line.indexOf("'", i + 1);
+			if (end < 0) return null;
+			word = (word ?? "") + line.slice(i + 1, end);
+			i = end;
+		} else if (c === '"') {
+			let j = i + 1;
+			let text = "";
+			for (; j < line.length && line[j] !== '"'; j++) {
+				if (line[j] === "\\" && j + 1 < line.length && '"\\$`'.includes(line[j + 1])) j++;
+				else if (line[j] === "$" || line[j] === "`") return null;
+				text += line[j];
+			}
+			if (j >= line.length) return null;
+			word = (word ?? "") + text;
+			i = j;
+		} else if (c === "\\" && i + 1 < line.length) {
+			word = (word ?? "") + line[++i];
+		} else if (c === " " || c === "\t") {
+			if (word !== null) words.push(word);
+			word = null;
+		} else if (";&|<>()$`\n#*?[]{}~".includes(c)) {
+			return null;
+		} else {
+			word = (word ?? "") + c;
+		}
+	}
+	if (word !== null) words.push(word);
+	return words;
+}
+
+export function uncage(cage: string[], command: string): { command: string; dir: string } | null {
+	let found: { command: string; dir: string } | null = null;
+	for (let line = command, depth = 0; depth < 4; depth++) {
+		const words = shellWords(line.trim());
+		if (words === null || words.length !== cage.length + 1) break;
+		const at = cage.indexOf("{cwd}");
+		if (!cage.every((a, i) => a === "{cwd}" || a === words[i])) break;
+		found = { command: words[cage.length], dir: words[at] };
+		line = found.command;
+	}
+	return found;
+}
+
+export function loadCage(raw: string | undefined): string[] | null | { error: string } {
+	if (raw === undefined || raw === "") return null;
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (!Array.isArray(parsed) || parsed.length === 0 || !parsed.every(a => typeof a === "string") || !parsed.includes("{cwd}")) {
+			return { error: "not a non-empty string array with {cwd}" };
+		}
+		return parsed as string[];
+	} catch (e) {
+		return { error: e instanceof Error ? e.message : String(e) };
+	}
 }
 
 interface Target {
@@ -273,7 +402,153 @@ function checkWriteGlobOrDirectory(policy: Policy, raw: string, cwd: string): De
 }
 
 
+const NO_TESTS_REASON =
+	"running the test suite is the core's job: it runs the whole unit tier, timed, after your step, and your own run slows that timed run; read the code to check your work, or end the step with your tool call (go build and go vet are allowed)";
+const TEST_RUNNERS = new Set(["vitest", "jest", "pytest", "gotestsum"]);
+const JS_MANAGERS = new Set(["npm", "pnpm", "yarn", "bun"]);
+const JS_EXEC = new Set(["npx", "bunx", "pnpx"]);
+const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
+const LEADING_KEYWORDS = new Set(["!", "if", "then", "elif", "else", "do", "while", "until", "{"]);
+// wrappers that run the rest of their line as a command, each with the options that take a value
+const WRAPPERS = new Map<string, string[]>([
+	["time", []],
+	["command", []],
+	["exec", []],
+	["nohup", []],
+	["builtin", []],
+	["setsid", []],
+	["env", ["-u", "-C", "--unset", "--chdir"]],
+	["nice", ["-n"]],
+	["timeout", ["-s", "-k"]],
+]);
+
+/**
+ * The simple commands of a command line, each as its words: split at `; & | ( )`, backticks and newlines.
+ * A `$(...)` or backtick pair inside double quotes is split out as a command of its own.
+ */
+function commandSegments(line: string): string[][] {
+	const segments: string[][] = [];
+	let words: string[] = [];
+	let word = "";
+	let started = false;
+	let quote: string | null = null;
+	// open substitutions: "$(q" and "`q" were opened inside double quotes, which resume when they close
+	const subs: string[] = [];
+	const endWord = () => {
+		if (started) words.push(word);
+		word = "";
+		started = false;
+	};
+	const endSegment = () => {
+		endWord();
+		if (words.length > 0) segments.push(words);
+		words = [];
+	};
+	for (let i = 0; i < line.length; i++) {
+		const c = line[i];
+		if (quote === "'") {
+			if (c === "'") quote = null;
+			else word += c;
+			continue;
+		}
+		if (c === "\\" && i + 1 < line.length) {
+			i++;
+			if (line[i] !== "\n") {
+				word += line[i];
+				started = true;
+			}
+			continue;
+		}
+		if (quote === '"') {
+			if (c === '"') quote = null;
+			else if (c === "`" || (c === "$" && line[i + 1] === "(")) {
+				subs.push(c === "`" ? "`q" : "$(q");
+				if (c === "$") i++;
+				quote = null;
+				endSegment();
+			} else {
+				word += c;
+				started = true;
+			}
+			continue;
+		}
+		if (c === "'" || c === '"') {
+			quote = c;
+			started = true;
+		} else if (c === "#" && !started) {
+			while (i + 1 < line.length && line[i + 1] !== "\n") i++;
+		} else if (c === " " || c === "\t" || c === "\r") {
+			endWord();
+		} else if (c === "(" || c === ")" || c === "`") {
+			if (c === "(" && subs.length > 0) subs.push("(");
+			if (c !== "(" && (c === ")" || subs[subs.length - 1] === "`q")) {
+				if (subs.pop()?.endsWith("q")) quote = '"';
+			}
+			endSegment();
+		} else if (c === ";" || c === "&" || c === "|" || c === "\n") {
+			endSegment();
+		} else {
+			word += c;
+			started = true;
+		}
+	}
+	endSegment();
+	return segments;
+}
+
+/** Drops the leading options of a command; `valued` names the options that take the next word as their value. */
+function skipOptions(words: string[], valued: string[]): string[] {
+	let i = 0;
+	while (i < words.length && words[i].startsWith("-") && words[i] !== "-") i += valued.includes(words[i]) ? 2 : 1;
+	return words.slice(i);
+}
+
+/** The command a segment runs, after `VAR=1`, `time`, `env`, `nice`, `timeout` and the like. */
+function bareCommand(words: string[]): string[] {
+	let a = words;
+	while (a.length > 0) {
+		const valued = WRAPPERS.get(basename(a[0]));
+		if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(a[0]) || LEADING_KEYWORDS.has(a[0])) a = a.slice(1);
+		else if (valued) a = skipOptions(a.slice(1), valued).slice(basename(a[0]) === "timeout" ? 1 : 0);
+		else break;
+	}
+	return a;
+}
+
+/** True when the words run a test suite: the policy's tier commands, a test runner, or a shell that runs one. */
+function runsTests(policy: Policy, words: string[], depth = 0): boolean {
+	const a = bareCommand(words);
+	if (a.length === 0 || depth > 4) return false;
+	if (policy.testCommands.some(t => t.length <= a.length && t.every((w, i) => a[i] === w))) return true;
+	const exe = basename(a[0]);
+	const rest = a.slice(1);
+	if (TEST_RUNNERS.has(exe)) return true;
+	if (exe === "go") return skipOptions(rest, ["-C"])[0] === "test";
+	if (exe === "vp") return skipOptions(rest, [])[0] === "test";
+	if (JS_EXEC.has(exe)) return runsTests(policy, skipOptions(rest, ["-p", "--package"]), depth + 1);
+	if (JS_MANAGERS.has(exe)) {
+		const [sub, ...after] = skipOptions(rest, ["-C", "--prefix", "--filter", "-F", "-w", "--workspace", "--cwd", "--dir"]);
+		if (sub === undefined) return false;
+		if (sub === "test" || sub === "t" || sub === "tst") return true;
+		if (["run", "run-script", "exec", "dlx", "x"].includes(sub)) {
+			const target = skipOptions(after, []);
+			return /^test(:|$)/.test(target[0] ?? "") || runsTests(policy, target, depth + 1);
+		}
+		return runsTests(policy, [sub, ...after], depth + 1);
+	}
+	if (exe === "eval") return commandSegments(rest.join(" ")).some(s => runsTests(policy, s, depth + 1));
+	if (SHELLS.has(exe)) {
+		const c = rest.findIndex(w => /^-[A-Za-z]*c[A-Za-z]*$/.test(w));
+		const script = c >= 0 ? rest[c + 1] : undefined;
+		return script !== undefined && commandSegments(script).some(s => runsTests(policy, s, depth + 1));
+	}
+	return false;
+}
+
 function bashDecision(policy: Policy, command: unknown): Decision {
+	if (policy.noTests && typeof command === "string" && commandSegments(command).some(s => runsTests(policy, s))) {
+		return block(NO_TESTS_REASON);
+	}
 	if (policy.bash === "allow") return ALLOW;
 	if (policy.bash === "deny") return block("shell commands are disabled for this task; use read/edit/write tools");
 	if (typeof command === "string" && policy.bash.some(c => c.trim() === command.trim())) return ALLOW;
@@ -358,7 +633,7 @@ function decideNormalized(policy: Policy, tool: string, input: Record<string, un
 
 	if (tool === "bash") return bashDecision(policy, input.command);
 	if (CODE_TOOLS.has(tool)) {
-		if (policy.bash === "allow") return ALLOW;
+		if (policy.bash === "allow" && !policy.noTests) return ALLOW;
 		return block(`${tool} can run arbitrary code and is disabled while bash is restricted; use read/edit/write tools`);
 	}
 	if (SEARCH_TOOLS.has(tool)) {
@@ -424,8 +699,147 @@ function decideNormalized(policy: Policy, tool: string, input: Record<string, un
 			return ALLOW;
 		}
 		default:
-			return ALLOW;
+			if (policy.allowedTools.has(tool)) return ALLOW;
+			return block(`unknown tool ${tool} is not in the allowlist`);
 	}
+}
+
+export interface CommandAsk {
+	harness: "omp" | "agy" | "claude";
+	command: string;
+	cwd: string;
+}
+
+export interface AskClock {
+	pollMs: number;
+	now(): number;
+	sleep(ms: number): Promise<void>;
+}
+
+const REAL_CLOCK: AskClock = {
+	pollMs: 500,
+	now: () => Date.now(),
+	sleep: ms => {
+		const { promise, resolve } = Promise.withResolvers<void>();
+		setTimeout(resolve, ms);
+		return promise;
+	},
+};
+export const APPROVAL_CONTRACT = {
+	modes: ["review", "default", "auto", "turbo"] as const,
+	timedOut: "no one approved the command in time",
+	waitTimeoutMs: 30 * 60 * 1000,
+	hookTimeoutMs: 31 * 60 * 1000,
+} as const;
+export const DOCS_CONTRACT = {
+	server: "context7",
+	tools: ["resolve-library-id", "query-docs"] as const,
+} as const;
+export const CLAUDE_SERVER = "t12";
+
+const MODES = new Set<string>(APPROVAL_CONTRACT.modes);
+const DEFAULT_WAIT_S = APPROVAL_CONTRACT.waitTimeoutMs / 1000;
+export const TIMED_OUT = APPROVAL_CONTRACT.timedOut;
+
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const rfc3339 = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+const errorCode = (e: unknown): unknown => (e && typeof e === "object" && "code" in e ? e.code : undefined);
+
+function jsonObject(text: string): Record<string, unknown> {
+	const parsed: unknown = JSON.parse(text);
+	return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? Object.fromEntries(Object.entries(parsed)) : {};
+}
+
+function readMode(file: string): { mode: string } | { error: string } {
+	let text: string;
+	try {
+		text = readFileSync(file, "utf8");
+	} catch (e) {
+		return errorCode(e) === "ENOENT" ? { mode: "default" } : { error: errorText(e) };
+	}
+	try {
+		const { mode } = jsonObject(text);
+		return typeof mode === "string" && MODES.has(mode) ? { mode } : { error: "it names no mode" };
+	} catch (e) {
+		return { error: errorText(e) };
+	}
+}
+
+function readDecision(file: string): Decision | null {
+	try {
+		const { decision, reason } = jsonObject(readFileSync(file, "utf8"));
+		if (decision === "allow") return ALLOW;
+		if (decision !== "deny") return null;
+		return block(typeof reason === "string" && reason !== "" ? `the command was denied: ${reason}` : "the command was denied");
+	} catch {
+		return null;
+	}
+}
+
+function decideOnce(dir: string, file: string, body: string): boolean {
+	const tmp = join(dir, `.decide-${randomBytes(6).toString("hex")}`);
+	writeFileSync(tmp, body, { mode: 0o600, flag: "wx" });
+	try {
+		linkSync(tmp, file);
+		return true;
+	} catch (e) {
+		if (errorCode(e) === "EEXIST") return false;
+		throw e;
+	} finally {
+		unlinkSync(tmp);
+	}
+}
+
+export async function askApproval(policy: GuardPolicy | null | undefined, ask: CommandAsk, clock: AskClock = REAL_CLOCK): Promise<Decision> {
+	const a = policy?.approvals;
+	if (!a || typeof a.dir !== "string" || a.dir === "" || typeof a.mode_file !== "string" || a.mode_file === "") return ALLOW;
+	const mode = readMode(a.mode_file);
+	if ("error" in mode) {
+		return block(`the factory's mode setting is unreadable (${mode.error}); commands are refused until the Operator chooses the mode again`);
+	}
+	if (mode.mode !== "review") return ALLOW;
+	const started = clock.now();
+	const id = `${BigInt(started) * 1_000_000n + (process.hrtime.bigint() % 1_000_000n)}-${randomBytes(3).toString("hex")}`;
+	const text = (v: unknown): string => (typeof v === "string" ? v : "");
+	const waitS = typeof a.timeout_s === "number" && a.timeout_s > 0 ? a.timeout_s : DEFAULT_WAIT_S;
+	const ends = typeof a.expires_at === "string" ? Date.parse(a.expires_at) : Number.NaN;
+	const deadline = Number.isFinite(ends) ? Math.min(started + waitS * 1000, ends) : started + waitS * 1000;
+	const pending = {
+		id,
+		request: text(a.request),
+		lane: text(a.lane),
+		role: text(a.role),
+		session: text(a.session),
+		harness: ask.harness,
+		command: ask.command,
+		cwd: ask.cwd,
+		asked_at: rfc3339(started),
+		expires_at: new Date(deadline).toISOString(),
+	};
+	const dir = join(a.dir, new Date(started).toISOString().slice(0, 13));
+	const decisionFile = join(dir, `${id}.decision.json`);
+	try {
+		mkdirSync(dir, { recursive: true, mode: 0o700 });
+		const tmp = join(dir, `.ask-${id}`);
+		writeFileSync(tmp, JSON.stringify(pending), { mode: 0o600, flag: "wx" });
+		renameSync(tmp, join(dir, `${id}.json`));
+	} catch (e) {
+		return block(`the command could not ask for approval (${errorText(e)})`);
+	}
+	for (;;) {
+		const d = readDecision(decisionFile);
+		if (d !== null) return d;
+		const left = deadline - clock.now();
+		if (left <= 0) break;
+		await clock.sleep(Math.min(clock.pollMs, left));
+	}
+	const timedOut = { decision: "deny", by: "", reason: TIMED_OUT, at: rfc3339(clock.now()), observer: false };
+	try {
+		if (!decideOnce(dir, decisionFile, JSON.stringify(timedOut))) return readDecision(decisionFile) ?? block(TIMED_OUT);
+	} catch {
+		return block(TIMED_OUT);
+	}
+	return block(TIMED_OUT);
 }
 
 
@@ -434,14 +848,13 @@ interface GuardEvent {
 	input: Record<string, unknown>;
 }
 
+type GuardResult = { block: true; reason: string } | { input: Record<string, unknown> } | undefined;
+
 interface GuardApi {
-	on(
-		event: "tool_call",
-		handler: (event: GuardEvent, ctx?: { cwd?: string }) => Promise<{ block: true; reason: string } | undefined>,
-	): void;
+	on(event: "tool_call", handler: (event: GuardEvent, ctx?: { cwd?: string }) => Promise<GuardResult>): void;
 }
 
-function loadPolicy(file: string): { policy: GuardPolicy } | { error: string } {
+export function loadPolicyFile(file: string): { policy: GuardPolicy } | { error: string } {
 	try {
 		const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
 		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { error: "policy must be a JSON object" };
@@ -453,13 +866,33 @@ function loadPolicy(file: string): { policy: GuardPolicy } | { error: string } {
 
 export default function guard(pi: GuardApi): void {
 	const file = process.env.T12_GUARD_POLICY;
-	if (!file) return;
-	const loaded = loadPolicy(file);
+	const cage = loadCage(process.env.T12_CAGE_EXEC);
+	if (!file && cage === null) return;
+	const loaded = file ? loadPolicyFile(file) : { policy: {} as GuardPolicy };
+	const worktree = process.env.T12_WORKTREE ?? "";
 	pi.on("tool_call", async (event, ctx) => {
 		if ("error" in loaded) {
 			return { block: true, reason: `guard policy unreadable (${loaded.error}); all tools refused` };
 		}
-		const d = decide(loaded.policy, event.toolName, event.input, ctx?.cwd ?? process.cwd());
-		return d.block ? { block: true, reason: d.reason ?? "blocked by guard policy" } : undefined;
+		if (cage !== null && "error" in cage) {
+			return { block: true, reason: `T12_CAGE_EXEC is unusable (${cage.error}); all tools refused` };
+		}
+		const cwd = ctx?.cwd ?? process.cwd();
+		const raw = typeof event.input.command === "string" ? event.input.command : "";
+		const wrapped = cage !== null && event.toolName === "bash" ? uncage(cage, raw) : null;
+		const input = wrapped === null ? event.input : { ...event.input, command: wrapped.command };
+		const d = decide(loaded.policy, event.toolName, input, cwd);
+		if (d.block) return { block: true, reason: d.reason ?? "blocked by guard policy" };
+		if (event.toolName !== "bash") return undefined;
+		const command = wrapped?.command ?? raw;
+		const dir = wrapped !== null ? resolve(cwd, wrapped.dir)
+			: typeof event.input.cwd === "string" && event.input.cwd !== "" ? resolve(cwd, event.input.cwd) : cwd;
+		const line = cage === null ? undefined : worktree === "" ? null : cageCommand(cage, worktree, dir, command);
+		if (line === null) return { block: true, reason: `bash working directory ${dir} is outside the lane worktree` };
+		const asked = await askApproval(loaded.policy, { harness: "omp", command, cwd: dir });
+		if (asked.block) return { block: true, reason: asked.reason ?? "the command was denied" };
+		if (line === undefined) return undefined;
+		const { cwd: _cwd, name: _name, pty: _pty, notify: _notify, ...rest } = event.input;
+		return { input: { ...rest, command: line } };
 	});
 }

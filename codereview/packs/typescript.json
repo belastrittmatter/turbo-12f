@@ -1,0 +1,14 @@
+{
+  "id": "typescript",
+  "version": 1,
+  "title": "TypeScript: standards",
+  "applies": ["src/**", "migrations/**"],
+  "stacks": ["typescript", "javascript", "nodejs"],
+  "rules": [
+    {"id": "ts-async", "severity": "blocking", "check": "A promise or Effect is not awaited or run where its result or failure matters (a database write, a response), or waitUntil is missing for post-response work on Workers."},
+    {"id": "ts-null-path", "severity": "blocking", "check": "A lookup that can find nothing (a post by slug, a session by id) is used without handling the not-found case the spec names."},
+    {"id": "ts-migration", "severity": "blocking", "check": "A migration changes or drops an existing table or column in a way that loses data, or the code reads a column no migration creates."},
+    {"id": "ts-status", "severity": "should-fix", "check": "A response uses the wrong status for its case (200 for not found, 500 for bad input, a redirect after a failed write)."},
+    {"id": "ts-names", "severity": "note", "check": "A name says something other than what the code does, so a reader would misjudge it."}
+  ]
+}

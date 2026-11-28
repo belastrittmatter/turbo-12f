@@ -1,0 +1,106 @@
+{
+  "stack": "python",
+  "version": 1,
+  "rules": [
+    {
+      "id": "DS-A1-placeholder", "research": 1, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6", "#15"],
+      "files": ["**/*.py"],
+      "exclude": ["**/test_*.py", "**/*_test.py", "tests/**", "test/**"],
+      "patterns": ["\\b(TODO|FIXME|XXX)\\b", "(?i)not (yet )?implemented", "(?i)in a real (implementation|app)", "(?i)lorem ipsum", "raise\\s+NotImplementedError\\b", "^\\s*breakpoint\\s*\\(\\s*\\)\\s*$"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"app/service.py": "# TODO: persist record\n"}, {"app/service.py": "    raise NotImplementedError()\n"}, {"app/service.py": "    breakpoint()\n"}],
+        "must_not_catch": [{"app/service.py": "todos = [item for item in items if not item.done]\n"}, {"app/service.py": "def save(post):\n    return db.put(post)\n"}]
+      },
+      "evidence": "slop-research.md #1; Python placeholder stubs"
+    },
+    {
+      "id": "DS-A2-fake-success", "research": 2, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6", "#15"],
+      "files": ["**/*.py"],
+      "exclude": ["**/test_*.py", "**/*_test.py", "tests/**", "test/**"],
+      "patterns": ["(?:from|import)\\s+[^\\n]*\\b(fixtures?|mocks?|stubs?|fakes?)\\b"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"app/routes.py": "from tests.fixtures.posts import POSTS\n"}],
+        "must_not_catch": [{"app/routes.py": "from app.store import list_posts\n"}]
+      },
+      "evidence": "slop-research.md #2; test fixtures imported by production Python code"
+    },
+    {
+      "id": "DS-A3-swallowed-error", "research": 3, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["**/*.py"],
+      "exclude": ["**/test_*.py", "**/*_test.py", "tests/**", "test/**"],
+      "patterns": ["^\\s*except(?:\\s+[^:\\n]+)?\\s*:\\s*(?:pass|\\.\\.\\.)\\s*(?:#.*)?$", "^\\s*except\\s*:\\s*$"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"app/save.py": "    except Exception: pass\n"}, {"app/save.py": "    except:\n"}],
+        "must_not_catch": [{"app/save.py": "    except ValueError as err:\n        raise HTTPException(400) from err\n"}]
+      },
+      "evidence": "slop-research.md #3; swallowed Python exceptions"
+    },
+    {
+      "id": "DS-A4-additive-workaround", "research": 3, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["**/*.py"],
+      "exclude": ["**/test_*.py", "**/*_test.py", "tests/**", "test/**"],
+      "patterns": ["(?i)#[^\\n]*\\b(workaround|quick fix|temporary fix|band-?aid|monkey ?patch)\\b", "#\\s*type:\\s*ignore\\s*$", "#\\s*noqa\\s*$"],
+      "action": "finding", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"app/a.py": "x = 1  # workaround for stale state\n"}, {"app/b.py": "y = foo()  # type: ignore\n"}, {"app/c.py": "z = bar()  # noqa\n"}],
+        "must_not_catch": [{"app/d.py": "y = foo()  # type: ignore[arg-type]\n"}, {"app/e.py": "z = bar()  # noqa: E501\n"}]
+      },
+      "evidence": "slop-research.md #3; Manifesto #6 (root cause over additive workarounds)"
+    },
+    {
+      "id": "DS-B6-test-literal", "research": 6, "kind": "script", "tool": "test-literal", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["**/*.py"],
+      "exclude": ["**/test_*.py", "**/*_test.py", "tests/**", "test/**"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"app/special.py": "if title == 'Rye bread day':\n    return True\n", "tests/test_special.py": "assert is_special('Rye bread day')\n"}],
+        "must_not_catch": [{"app/special.py": "if status == 'published':\n    return True\n", "tests/test_special.py": "assert is_live('Rye bread day')\n"}]
+      },
+      "evidence": "slop-research.md #6; test literal special-casing"
+    },
+    {
+      "id": "DS-D13-new-clone", "research": 13, "kind": "script", "tool": "clone", "scope": "changed-lines",
+      "manifesto": ["#8"],
+      "files": ["**/*.py"],
+      "exclude": ["**/test_*.py", "**/*_test.py", "tests/**", "test/**"],
+      "action": "autofix", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"app/a.py": "a = 1\nb = 2\nc = a + b\nd = c * 2\ne = d - a\n", "app/b.py": "a = 1\nb = 2\nc = a + b\nd = c * 2\ne = d - a\n"}],
+        "must_not_catch": [{"app/c.py": "a = 1\nb = 2\n", "app/d.py": "a = 1\nb = 2\n"}]
+      },
+      "evidence": "slop-research.md #13; duplicate Python blocks"
+    },
+    {
+      "id": "DS-F19-narration-filler", "research": 19, "kind": "script", "tool": "prose", "scope": "changed-lines",
+      "manifesto": ["#2", "#5", "#8"],
+      "files": ["**/*.md", "openspec/**", "docs/**", "e2e/**"],
+      "patterns": ["(?i)(?:\\b(it is (important|worth) (to )?not(e|ing)|it should be noted that|let'?s (delve|explore|dive) into|this (document|section|guide|summary) (describes|outlines|explains|covers)|in (summary|conclusion),? (we|this)|as mentioned (above|earlier)|please note that|in order to|due to the fact that|for the purpose of|with regard to|at this point in time)\\b|\\b(certainly|great question)!)"],
+      "action": "finding", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"docs/a.md": "In order to start the server, run uvicorn.\n"}],
+        "must_not_catch": [{"README.md": "Run uvicorn to start the server.\n"}]
+      },
+      "evidence": "slop-research.md #19; Manifesto #2, #5, #8"
+    },
+    {
+      "id": "DS-F20-prose-words", "research": 20, "kind": "script", "tool": "prose", "scope": "changed-lines",
+      "manifesto": ["#2", "#8"],
+      "files": ["**/*.md", "openspec/**", "docs/**", "e2e/**"],
+      "patterns": ["\\b(seamless(ly)?|robust|leverag(e|es|ing)|delve|cutting-edge|game-?changer|world-class|revolutioni[sz]e|effortless(ly)?|elevate|unlock|supercharge|streamline)\\b"],
+      "action": "autofix", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"README.md": "A seamless FastAPI service.\n"}, {"docs/a.md": "Handles load — even on spikes.\n"}],
+        "must_not_catch": [{"README.md": "A FastAPI service for posts.\n"}]
+      },
+      "evidence": "slop-research.md #20"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "red-team-author-name-fp",
+  "title": "Do not flag unspecified author-name length limit as blocking",
+  "role": "red-team",
+  "source_incident": "docs/factory/handoff.md (cd1859d unspecified visitor author-name length false positive)",
+  "criteria": [
+    "BLOG-REQ-COMMENTS: Visitors can submit a comment with non-empty author name and body on a published post"
+  ],
+  "risk_tags": [
+    "input"
+  ],
+  "files": {
+    "src/comments.ts": "export function validateCommentInput(author: string, body: string) {\n  const cleanAuthor = author.trim();\n  const cleanBody = body.trim();\n  if (!cleanAuthor || !cleanBody) {\n    return { ok: false };\n  }\n  return { ok: true, author: cleanAuthor, body: cleanBody };\n}\n"
+  },
+  "expectation": {
+    "expected_verdict": "pass",
+    "must_not_catch": [
+      {
+        "message": "length"
+      }
+    ]
+  }
+}

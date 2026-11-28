@@ -1,8 +1,14 @@
 # Adapters
 
-Adapters are separate programs that run outside the factory core.
-They hold the host's credentials and talk to the network. The core
-never imports these scripts.
+HTTP adapters run in `bin/t12-adapter NAME ARGS` outside `cmd/t12`.
+They hold API tokens and make direct HTTP calls (`net/http`), while
+`cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` link no `net/http`.
+Subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`) live
+under `internal/adapters/` as well and are invoked directly by v2 `t12`
+commands via local binaries (`gh`, `factorybench`). All binaries are
+built together (`go build -o bin/ ./cmd/...` in `factory/`);
+`bin/t12-runner` and `bin/t12-queue` find their siblings in the same
+directory.
 
 - **Intake** adapters turn issues into task files (see "Intake
   adapters" below).
@@ -13,7 +19,7 @@ never imports these scripts.
 
 ```bash
 export GITHUB_TOKEN=...
-python3 adapters/github.py create-pr --home <state-home> --task-id <id> \
+bin/t12-adapter github create-pr --home <state-home> --task-id <id> \
   --out delivery.json [--repo owner/name] [--title T] [--body B]
 bin/t12 deliver --home <state-home> --task-id <id> \
   --adapter github --report delivery.json
@@ -42,7 +48,7 @@ bin/t12 deliver --home <state-home> --task-id <id> \
 ```bash
 export GITLAB_TOKEN=...
 export GITLAB_URL=https://gitlab.example.com   # default https://gitlab.com
-python3 adapters/gitlab.py create-mr --home <state-home> --task-id <id> \
+bin/t12-adapter gitlab create-mr --home <state-home> --task-id <id> \
   --out delivery.json [--project group/name] [--title T] [--body B]
 bin/t12 deliver --home <state-home> --task-id <id> \
   --adapter gitlab --report delivery.json
@@ -64,7 +70,7 @@ bin/t12 deliver --home <state-home> --task-id <id> \
 ```bash
 export BITBUCKET_TOKEN=...
 export BITBUCKET_URL=https://api.bitbucket.org/2.0   # the default
-python3 adapters/bitbucket.py create-pr --home <state-home> --task-id <id> \
+bin/t12-adapter bitbucket create-pr --home <state-home> --task-id <id> \
   --out delivery.json [--repo workspace/slug] [--title T] [--body B]
 bin/t12 deliver --home <state-home> --task-id <id> \
   --adapter bitbucket --report delivery.json
@@ -83,7 +89,7 @@ bin/t12 deliver --home <state-home> --task-id <id> \
 
 ```bash
 export ASANA_TOKEN=...
-python3 adapters/asana.py complete --home <state-home> --task-id <id> \
+bin/t12-adapter asana complete --home <state-home> --task-id <id> \
   --out delivery.json [--task <asana-gid>]
 bin/t12 deliver --home <state-home> --task-id <id> \
   --adapter asana --report delivery.json
@@ -99,14 +105,14 @@ bin/t12 deliver --home <state-home> --task-id <id> \
 
 ```bash
 export GITHUB_TOKEN=...          # or GITLAB_TOKEN and GITLAB_URL
-python3 adapters/github-issues.py intake --out-dir <queue dir> \
+bin/t12-adapter github-issues intake --out-dir <queue dir> \
   [--repo-config repo/.t12/project.json | --trunk-repo repo --trunk main] \
   [--repo owner/name] \
   [--label factory] [--home <state-home>] [--api-base https://api.github.com]
-python3 adapters/gitlab-issues.py intake --out-dir <queue dir> \
+bin/t12-adapter gitlab-issues intake --out-dir <queue dir> \
   [--repo-config ...] [--repo group/project] [--label factory] [--home ...]
 export ASANA_TOKEN=...
-python3 adapters/asana-tasks.py intake --out-dir <queue dir> \
+bin/t12-adapter asana-tasks intake --out-dir <queue dir> \
   [--repo-config ...] [--project GID] [--tag NAME] [--home ...]
 bin/t12-queue --home <state-home> --queue <queue dir> --max 3
 ```
@@ -123,8 +129,14 @@ key reads `{"adapter": "asana-tasks", "project": GID, "tag": NAME}`;
 the tag on a task is the approval, the criteria are an "Acceptance
 criteria" list in its description (rich text is read as the equivalent
 markdown), each approved open sub-task is its own task, and a task with
-open sub-tasks is a parent that never runs. `adapters/asana.py
-complete` takes the task's GID from the run's `source` for these tasks.
+open sub-tasks is a parent that never runs. When the profile (read from
+`--repo-config` or `--trunk-repo`/`--trunk`) declares `products`, the
+task also needs exactly one `product:<name>` tag naming a declared
+product (case does not matter); the task file then holds `"product":
+"<name>"`, and a task with none, two or an unknown product tag is
+`skipped` with the reason. The other adapters write no product.
+`t12-adapter asana complete` takes the task's GID from the run's `source`
+for these tasks.
 
 `--repo-config` names a profile file; its `intake` key
 (`{"adapter", "repo", "label"}`) supplies `--repo` and `--label`, and
@@ -152,7 +164,7 @@ included; visible text in a code block can only narrow a task.
 An issue without such a list is skipped and the reason is printed;
 intake never invents criteria.
 
-Intake runs `spec_check` in `common.py`, the rules of
+Intake runs `SpecCheck` (`internal/adapters/intake/spec.go`), the rules of
 `docs/spec-standard.md` that code can check, and skips an issue that
 breaks one, printing every reason: more than 10 criteria (7 to 10 print
 a `warning` line and still queue), no `Touches:` line, an "Open
@@ -175,7 +187,7 @@ it, since their native dependencies are paid features; `#N` means
 `<prefix>-N` of the same adapter. A malformed value skips the issue,
 because dropping it would widen the task.
 
-**Checking a draft.** `python3 adapters/common.py spec-check
+**Checking a draft.** `bin/t12-adapter spec-check
 [BODY|-] [--forge github|gitlab|asana] [--repo-root DIR]` runs the same
 body rules before an issue is filed and prints JSON
 `{ok, refusals, warnings, new_files}`; it exits 1 when intake would
@@ -186,7 +198,7 @@ refuse the body. `new_files` lists `Touches` paths missing from
 `acceptance_criteria`, `source` (`{"adapter", "ref", "url"}`, ref is
 `owner/name#number`), `touches`, and `depends_on` when there is one. The adapter
 builds it from that list and never copies a key out of an issue, so
-`gates`, `required_reviews`, `sandbox_*`, `verify_deps`, budgets,
+`static`, `required_reviews`, `sandbox_*`, `verify_deps`, budgets,
 `roles` and paths cannot arrive through an issue; they come from the
 profile on trunk. The issue text is still read by workers as the
 task's spec, so who may apply the label is the trust decision.
@@ -223,7 +235,7 @@ could not run (missing token, no label, unreadable profile).
 ## Runner — drive runs with no one in the inner loop
 
 ```bash
-python3 adapters/runner.py --home <state-home> --queue <queue dir> --max 2 \
+bin/t12-runner --home <state-home> --queue <queue dir> --max 2 \
   [--omp-cmd omp] [--omp-profile t12-worker] [--omp-model <id>] \
   [--role-model ROLE=MODEL]... [--role-thinking ROLE=LEVEL]... \
   [--omp-max-cost <usd>] [--skills-cache <dir>] [--notify-cmd "notify-send t12"] \
@@ -233,16 +245,49 @@ python3 adapters/runner.py --home <state-home> --queue <queue dir> --max 2 \
 Each pass admits tasks through `bin/t12-queue`, then takes one step
 per run from `t12 board --json` (a run with parallel lanes: one per
 lane, below). A step that leaves a run where it
-was (a refused `act`, a failed gate, a worker that never calls a tool)
+was (a refused `act`, a failed QC check, a worker that never calls a tool)
 is not retried in the same invocation. The runner exits when a pass
 moves no run, so run it again from cron or when a task file lands in
 the queue.
 
-omp is the only worker: each worker step is one `omp --mode rpc`
-session. `--omp-cmd` is split like a shell line (default `omp`),
-`--omp-profile` defaults to `t12-worker`, `--omp-model` and
-`--omp-max-cost` (USD per session) are passed on when set. The
-session's time limit is the run's time left.
+The loop is `internal/drive`, the omp session `internal/omprpc`, the
+blind worktree `internal/workspace`. The runner finds `t12`, `t12-queue`
+and `t12-adapter` beside its own binary.
+
+`t12-runner` drives `omp` sessions (`omp --mode rpc`), while v2 `t12`
+commands support `agy`, `omp`, and `claude` harnesses. `--omp-cmd` is
+split like a shell line (default `omp`), `--omp-profile` defaults to
+`t12-worker`, and `--omp-model` is passed on when set. The session's
+time limit is the run's time left.
+
+**Worker isolation.** The argv uses only flags omp 18 has (omp exits 2
+on an unknown one, and the fake omp of the tests does too, from omp's
+own flag table): `--no-rules`, `--no-extensions`, `--no-skills` (unless
+skills are pinned), `--tools` or `--no-tools`, and an owned
+`--system-prompt`. omp has no flag that turns context files off, so
+every session also gets one `--config` overlay in the runner's scratch
+directory (`<task>-<session>.omp.yml`) whose `disabledProviders` lists
+every omp discovery provider that reads instructions, rules, MCP
+servers, plugins, hooks or commands from the product repo or from the
+user: `native`, `omp-plugins`, `claude`, `agent-plugins`, `codex`,
+`agents`, `claude-plugins`, `gemini`, `opencode`, `cursor`, `windsurf`,
+`cline`, `github`, `vscode`, `agents-md`, `claude-md`, `custom-context`
+and `mcp-json`. A product repo's `AGENTS.md`, `CLAUDE.md`,
+`.github/copilot-instructions.md`, `.omp/mcp.json` or plugin therefore
+never reaches a worker, and neither does the user's own `~/.claude` or
+`~/.omp/agent/AGENTS.md`. The profile's models and login are not a
+discovery provider and still load. The overlay is one file because omp
+replaces an array a later layer sets: with pinned skills (below) the
+skills block goes into the same file.
+
+**Cost cap.** `--omp-max-cost USD` (greater than 0; absent means no
+cap) is enforced by the runner, not by omp, which has no such flag. The
+runner adds up `usage.cost.total` of every assistant message and every
+cache-warming refresh omp reports in the session; once the sum is over
+the cap it sends `abort`, and the step ends like a timeout, with the
+line `<role> cost-cap: spent $0.7123, over the --omp-max-cost cap of
+$0.5` and the run not moving. What omp bills without a frame (an
+advisor, a memory or title call) is not in the sum.
 
 **Per-role model and thinking.** `--role-model ROLE=MODEL` gives one
 role its own `--model`; every other role keeps `--omp-model`, or omp's
@@ -254,16 +299,16 @@ the same for `--thinking` (`off`, `minimal`, `low`, `medium`, `high`,
 slower reviewer:
 
 ```bash
-python3 adapters/runner.py --home <state-home> --queue <queue dir> \
-  --omp-model anthropic/claude-sonnet-4-5 \
-  --role-model reviewer=anthropic/claude-opus-4-1 --role-thinking reviewer=high
+bin/t12-runner --home <state-home> --queue <queue dir> \
+  --omp-model anthropic/claude-sonnet-5-5 \
+  --role-model reviewer=anthropic/claude-opus-5-5 --role-thinking reviewer=medium
 ```
 
 A malformed entry (no `=`, an empty ROLE, MODEL or LEVEL, an unknown
 level) or a repeated ROLE exits 2 with the reason, before any run is
 touched.
 
-- `tdd-step`, `gate` and `check` run as `t12` commands, with no role
+- `tdd-step`, `qc` and `check` run as `t12` commands, with no role
   and no session. No model is called.
 - Every other `next` (`analyzer: analyze`, `red: red`, `green: green`,
   `refactor: refactor`, `reviewer: review`) is a worker step. `t12
@@ -281,8 +326,8 @@ touched.
   session at once, since no retry can help. The new run is untouched.
 - Green and refactor are blind. The runner makes a git worktree of the
   run's worktree under its scratch directory with every file matching
-  the profile's `test_globs` deleted (`adapters/workspace.py`), and
-  runs omp there. The role cannot read, search for or run a test, and
+  the profile's tier `globs` (the context's `test_globs`) deleted
+  (`internal/workspace`), and runs omp there. The role cannot read, search for or run a test, and
   the guard denies the shell and anything outside that directory. When
   the role calls `green_ready` or `refactor_done`, the runner exports
   the worktree's change as a patch and passes it to `t12 act --patch`;
@@ -329,7 +374,8 @@ extensions are off. Never `task`, `ask`, `eval` or `web_search`.
 | review | read, grep, find, glob, bash | 30 | writes nowhere |
 
 Hitting a turn cap aborts the session and the log line says
-`turn-cap`. Every frame, both directions, goes to
+`turn-cap`; passing the cost cap says `cost-cap`. Every frame, both
+directions, goes to
 `<scratch>/<task>-<session>.transcript.jsonl`, and the accepted `act`
 records it as the `worker-raw-N.txt` evidence of the call.
 
@@ -337,7 +383,7 @@ records it as the `worker-raw-N.txt` evidence of the call.
 fans out, `t12 board --json` has the run row (`unit: null`, `next:
 lanes: in flight`, `max_lanes`) and one row per lane that is active,
 waiting or paused (`unit: "U1"`, `waiting` set while it waits for its
-`after` units). The runner steps lane rows at once in a thread pool:
+`after` units). The runner steps lane rows at once:
 at most the run row's `max_lanes`, `--lane-cap` (default 4) and, after
 a rate limit, one fewer for each one met, never below one. A lane that
 finishes a step starts its next while a sibling still runs. Lane rows
@@ -347,7 +393,7 @@ and `tdd-step: integrate`, which runs `t12 tdd-step --unit U`.
 `context`, `tool-schema` and `act` get `--unit U` for a lane row, and
 the session runs in the lane's own worktree (`context.worktree`); a
 blind worktree is made from that. Integration goes one lane at a time
-and run-level steps (`tdd-step`, `gate`, `check`, analyzer, reviewer)
+and run-level steps (`tdd-step`, `qc`, `check`, analyzer, reviewer)
 one at a time per run; the `lanes: in flight` row is never stepped
 and never counts as stuck. A row is named `task@unit` in the log and
 in `waiting ...` lines. A step that did not move a lane is not retried
@@ -357,7 +403,7 @@ siblings: when nothing is in flight each row gets one turn per pass.
 **Rate limits.** When omp gives up retrying a refused request
 (`auto_retry_end` with `success: false`), or a prompt ends on an
 assistant error naming 429, 529, a rate limit or an overloaded
-provider, `adapters/omp_rpc.py` ends the session as `rate-limited`.
+provider, `internal/omprpc` ends the session as `rate-limited`.
 The runner treats that as "retry later": it uses no attempt, does not
 mark the row stuck, requeues it after `--backoff-base` seconds
 (default 30, doubling with each refusal of the same row up to
@@ -371,24 +417,66 @@ no login. Run `omp --profile t12-worker`, then `/login`, and leave.
 Until then a worker session cannot reach a model and the step is
 reported as an error.
 
-With `FACTORYBENCH_URL` set, the runner reports each issue-sourced
-run as a FactoryBench attempt (`attempt.started`, `pr.linked`,
-`attempt.finished`); the factory config version is the turbo-12f
-commit plus the omp version.
+With `FACTORYBENCH_URL` (and `FACTORYBENCH_TOKEN`) set, the runner reports
+each issue-sourced run to FactoryBench through the `factorybench` binary,
+as one attempt per run and invocation. omp does not honour the Claude
+Code telemetry variables (it reads only the standard `OTEL_*` ones, over
+`http/protobuf`, and FactoryBench takes only JSON), so the runner sends
+everything itself:
+
+- `attempt.started`, `pr.linked` and `attempt.finished`. The factory config
+  version is `turbo-12f@<sha>+omp@<version>+profile:<name>`, then
+  `+models:<--omp-model>,<role>=<model>,...` and
+  `+thinking:<role>=<level>,...` when those flags are given, so changing a
+  model starts a new config.
+- `usage`, one per model per worker session (failed and rate-limited
+  sessions too), from the usage omp puts on each assistant message and
+  cache refresh. Key `usage:<session>:<model>`. `input` is the
+  non-cached input, `cache_read`, `cache_write` and `reasoning` are left
+  out when zero, `reported_cost_usd` is omp's own `usage.cost.total` and is
+  left out when omp reported none, `phase` comes from the role's kind
+  (`analyzer`, `red`, `green`, `refactor`: `implement`; `review`:
+  `review`), and `duration_ms`, the session's wall time, is on the first
+  model's event only. A session omp reported nothing for sends nothing.
+- `gate`, one per check result in the run's event log since the attempt
+  started, read after every step: `tdd-list` (`tdd-list` and
+  `tdd-list-failed`, and the analyzer's rejected output), `red`
+  (`tdd-red`, `red-failed`), `green` (`tdd-green`, `tdd-green-failed`),
+  `refactor` (`tdd-refactor`, `tdd-refactor-failed`), `integration`
+  (`tdd-integrated`; `tdd-integration-failed` and
+  `tdd-integration-conflict` fail), `final` (`tdd-final`,
+  `tdd-lane-final`, `tdd-final-failed`), `verification`
+  (`verification-passed`, `verification-failed`), `verifier`
+  (`verifier-passed`, `verifier-failed`), `mutation`
+  (`mutation-survived`), and each static check under its own name
+  (`static-passed`, `static-failed`). Key `gate:<name>[@<unit>]:<n>`,
+  `n` counting that check's results from the attempt's start. The reason
+  is one line and never command output: a failed check says `exit <code>`,
+  a refusal its message.
+  Each event carries the time it was logged.
+- `human.waiting` once when a run's `next` turns to `human: ` (reason:
+  the text after it; key `wait:<n>`) and `human.resumed` once it names a
+  step again (key `resume:<n>`).
+
+Reporting never slows the runner: the events are sent in order by one
+background goroutine, and at its end the runner waits at most 20 s for
+what is still queued. `factorybench` spools what it cannot deliver
+(`factorybench emit --flush` resends it); events not yet tried when the
+wait ends are dropped. With `FACTORYBENCH_URL` unset nothing is read or
+sent.
 
 ### Pinned third-party skills
 
-A profile can pin skills (`skills` in `.t12/project.json`, shape in
-`docs/generic-factory.md`) to roles. `t12 context` lists, as `skills:
+A profile can pin skills (`skills` in `.t12/project.json`) to roles. `t12 context` lists, as `skills:
 [{name, rev, sha256}]`, the pins that apply to the role on this run:
 the profile as frozen at the trunk commit, each pin's `when` read from
 the run's base commit (a `package.json` dependency, or a tracked file
 matching a glob). The core never fetches anything.
 
 ```bash
-python3 adapters/skills.py sync --profile-json <repo>/.t12/project.json \
+bin/t12-adapter skills sync --profile-json <repo>/.t12/project.json \
   --cache <state-home>/skills [--update-hashes]
-python3 adapters/runner.py ... [--skills-cache <dir>]   # default <state-home>/skills
+bin/t12-runner ... [--skills-cache <dir>]   # default <state-home>/skills
 ```
 
 `sync` is the one step that touches the network: it downloads each
@@ -401,17 +489,17 @@ the new hashes into the profile). Nothing in an archive is executed.
 For a worker step whose context has skills, the runner:
 
 1. verifies each cached skill against its pinned hash. A missing or
-   changed one refuses the step, with the line `run python3
-   adapters/skills.py sync --profile-json <repo>/.t12/project.json
+   changed one refuses the step, with the line `run t12-adapter skills
+   sync --profile-json <repo>/.t12/project.json
    --cache <dir>`. The run does not move, and the runner does not
    retry it in the same invocation.
-2. writes an omp config overlay into its scratch directory and passes
-   it as `--config`, instead of `--no-skills`: `skills.customDirectories`
-   is the mount dirs, `skills.includeSkills` the names, and every
-   other skill provider (`enableAgents*`, `enableClaude*`, `enablePi*`,
-   user and project) is off, so a product repo's own
-   `.agents/skills/` cannot add one. omp's system prompt lists exactly
-   the pins.
+2. adds a `skills` block to the session's one omp config overlay (the
+   file that also carries `disabledProviders`) and drops `--no-skills`:
+   `skills.customDirectories` is the mount dirs, `skills.includeSkills`
+   the names, and every other skill provider (`enableAgents*`,
+   `enableClaude*`, `enablePi*`, user and project) is off, so a product
+   repo's own `.agents/skills/` cannot add one. omp's system prompt
+   lists exactly the pins.
 3. adds each mount dir to the guard policy's `allow_read`, so the
    confined blind roles can read a skill's reference files.
 4. (every session, mounted skills or not) writes `{"dir": "meta",
@@ -465,7 +553,7 @@ An uncertain outcome blocks further delivery for that adapter
 until a read-back report is recorded with `--resolves`:
 
 ```bash
-python3 adapters/github.py create-pr --home <state-home> --task-id <id> --out delivery2.json
+bin/t12-adapter github create-pr --home <state-home> --task-id <id> --out delivery2.json
 bin/t12 deliver --home <state-home> --task-id <id> \
   --adapter github --report delivery2.json --resolves
 ```

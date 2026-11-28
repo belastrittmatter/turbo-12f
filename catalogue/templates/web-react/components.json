@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "new-york",
+  "rsc": false,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "src/client/index.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "lucide",
+  "aliases": {
+    "components": "@/client/components/optics",
+    "utils": "@/client/lib/utils",
+    "ui": "@/client/components/optics",
+    "lib": "@/client/lib",
+    "hooks": "@/client/hooks"
+  },
+  "registries": {
+    "@optics": "https://optics.agusmayol.com.ar/r/{name}.json"
+  }
+}

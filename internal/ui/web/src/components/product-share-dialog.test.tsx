@@ -1,0 +1,287 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router"
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
+
+import { api, ApiError } from "@/api/client"
+import type { ProductAccessPage, ProductShareInviteResponse } from "@/api/types"
+import { ProductShareDialog } from "@/components/product-share-dialog"
+import { resetAppStore } from "@/lib/store"
+import { operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser } from "@/lib/test-utils"
+
+const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+
+beforeEach(() => {
+  setupShellTestEnv("2026-11-22T20:00:00Z")
+  vi.useRealTimers()
+  resetAppStore(operatorUser)
+})
+
+afterEach(() => {
+  if (originalClipboard) {
+    Object.defineProperty(navigator, "clipboard", originalClipboard)
+  } else {
+    delete (navigator as { clipboard?: unknown }).clipboard
+  }
+  teardownShellTestEnv()
+})
+
+const emptyAccessPage: ProductAccessPage = {
+  product: "bakery-blog",
+  canManage: true,
+  mail: false,
+  operators: ["lan@example.com"],
+  members: [],
+  knownUsers: ["dana@example.com"],
+}
+
+test("renders empty member state, invites without SMTP with copyable link, updates levels, and confirms removal", async () => {
+  let state: ProductAccessPage = {
+    ...emptyAccessPage,
+    members: [],
+  }
+  const onChanged = vi.fn()
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  })
+
+  vi.spyOn(api, "get").mockImplementation(((path: string) => {
+    if (path === "/api/p/bakery-blog/access") return Promise.resolve(state)
+    if (path === "/api/products") return Promise.resolve({ seen: ["bakery-blog"] })
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  }) as typeof api.get)
+
+  const postSpy = vi.spyOn(api, "post").mockImplementation((async (path: string, form?: Record<string, string>) => {
+    if (path === "/api/p/bakery-blog/access/invite") {
+      if (form?.email === "bad") {
+        throw new ApiError(400, `"bad" is not a valid email`)
+      }
+      state = {
+        ...state,
+        members: [{ email: form?.email ?? "", level: (form?.level as "viewer" | "editor") ?? "viewer" }],
+      }
+      const res: ProductShareInviteResponse = {
+        ok: true,
+        notice: `Invited ${form?.email} to bakery-blog as ${form?.level}.`,
+        email: form?.email ?? "",
+        level: (form?.level as "viewer" | "editor") ?? "viewer",
+        inviteLink: "http://t12.test/link?t=abc123",
+      }
+      return res
+    }
+    if (path === "/api/p/bakery-blog/access/level") {
+      if (form?.level === "") {
+        state = { ...state, members: [] }
+      } else {
+        state = {
+          ...state,
+          members: [{ email: form?.email ?? "", level: (form?.level as "viewer" | "editor") ?? "editor" }],
+        }
+      }
+      return { notice: "Updated." }
+    }
+    throw new Error(`unexpected POST ${path}`)
+  }) as typeof api.post)
+
+  render(
+    <MemoryRouter>
+      <ProductShareDialog product="bakery-blog" open onOpenChange={vi.fn()} onChanged={onChanged} />
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByText("No project members yet")).toBeTruthy()
+  expect(screen.getByText("lan@example.com")).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Manage global roles" })).toBeTruthy()
+
+  const emailInput = screen.getByLabelText("Email")
+  fireEvent.change(emailInput, { target: { value: "bad" } })
+  const form = emailInput.closest("form")
+  expect(form).toBeTruthy()
+  await act(async () => {
+    fireEvent.submit(form!)
+  })
+  expect(await screen.findByText(/"bad" is not a valid email/)).toBeTruthy()
+
+  fireEvent.change(emailInput, { target: { value: "alice@example.com" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }))
+  })
+
+  expect(postSpy).toHaveBeenCalledWith("/api/p/bakery-blog/access/invite", {
+    email: "alice@example.com",
+    level: "viewer",
+  })
+  expect(await screen.findByDisplayValue("http://t12.test/link?t=abc123")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Copy link" }))
+  expect(writeText).toHaveBeenCalledWith("http://t12.test/link?t=abc123")
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy()
+  expect(onChanged).toHaveBeenCalledTimes(1)
+
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss invite link" }))
+  expect(screen.queryByDisplayValue("http://t12.test/link?t=abc123")).toBeNull()
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Make Editor" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/p/bakery-blog/access/level", {
+    email: "alice@example.com",
+    level: "editor",
+  })
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }))
+  const alertDialog = await screen.findByRole("alertdialog")
+  expect(within(alertDialog).getByText("Remove alice@example.com?")).toBeTruthy()
+  await act(async () => {
+    fireEvent.click(within(alertDialog).getByRole("button", { name: "Remove member" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/p/bakery-blog/access/level", {
+    email: "alice@example.com",
+    level: "",
+  })
+  expect(await screen.findByText("No project members yet")).toBeTruthy()
+})
+
+test("omits invite link UI when SMTP is configured and reports clipboard unavailability cleanly", async () => {
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: undefined,
+  })
+  let state: ProductAccessPage = {
+    ...emptyAccessPage,
+    mail: true,
+  }
+  vi.spyOn(api, "get").mockImplementation(((path: string) => {
+    if (path === "/api/p/bakery-blog/access") return Promise.resolve(state)
+    if (path === "/api/products") return Promise.resolve({ seen: ["bakery-blog"] })
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  }) as typeof api.get)
+
+  const postSpy = vi.spyOn(api, "post").mockImplementation((async (path: string, form?: Record<string, string>) => {
+    if (path === "/api/p/bakery-blog/access/invite") {
+      state = { ...state, members: [{ email: form?.email ?? "", level: "viewer" }] }
+      return {
+        ok: true,
+        notice: `Invited ${form?.email}.`,
+        email: form?.email ?? "",
+        level: "viewer",
+      }
+    }
+    throw new Error(`unexpected POST ${path}`)
+  }) as typeof api.post)
+
+  render(
+    <MemoryRouter>
+      <ProductShareDialog product="bakery-blog" open onOpenChange={vi.fn()} />
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByText("Invite emails are sent automatically.")).toBeTruthy()
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "sam@example.com" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }))
+  })
+  expect(postSpy).toHaveBeenCalled()
+  expect(screen.queryByLabelText("One-time invite link")).toBeNull()
+
+  state = { ...state, mail: false }
+  postSpy.mockImplementationOnce((async () => ({
+    ok: true,
+    notice: "Invited tina@example.com.",
+    email: "tina@example.com",
+    level: "viewer",
+    inviteLink: "http://t12.test/link?t=nocopy",
+  })) as typeof api.post)
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "tina@example.com" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }))
+  })
+  expect(await screen.findByDisplayValue("http://t12.test/link?t=nocopy")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Copy link" }))
+  expect(await screen.findByText(/Clipboard access is unavailable/)).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Copied" })).toBeNull()
+})
+
+test("closes and navigates home when non-operator editor removes themselves", async () => {
+  resetAppStore({ ...viewerUser, email: "ed@example.com" })
+  const onOpenChange = vi.fn()
+  const selfAccess: ProductAccessPage = {
+    product: "bakery-blog",
+    canManage: true,
+    mail: true,
+    operators: ["lan@example.com"],
+    members: [{ email: "ed@example.com", level: "editor" }],
+  }
+  vi.spyOn(api, "get").mockImplementation(((path: string) => {
+    if (path === "/api/p/bakery-blog/access") return Promise.resolve(selfAccess)
+    if (path === "/api/products") return Promise.resolve({ seen: [] })
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  }) as typeof api.get)
+  vi.spyOn(api, "post").mockImplementation((() => Promise.resolve({ notice: "Removed ed@example.com from bakery-blog." })) as typeof api.post)
+
+  render(
+    <MemoryRouter initialEntries={["/p/bakery-blog"]}>
+      <Routes>
+        <Route path="/" element={<div data-testid="home-route">Home</div>} />
+        <Route
+          path="/p/:product"
+          element={<ProductShareDialog product="bakery-blog" open onOpenChange={onOpenChange} />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  fireEvent.click(await screen.findByRole("button", { name: "Remove" }))
+  const alertDialog = await screen.findByRole("alertdialog")
+  await act(async () => {
+    fireEvent.click(within(alertDialog).getByRole("button", { name: "Remove member" }))
+  })
+  expect(onOpenChange).toHaveBeenCalledWith(false)
+  expect(await screen.findByTestId("home-route")).toBeTruthy()
+})
+
+test("renders read-only view for viewers without mutation controls", async () => {
+  resetAppStore(viewerUser)
+  const viewerAccess: ProductAccessPage = {
+    product: "bakery-blog",
+    canManage: false,
+    mail: true,
+    operators: ["lan@example.com"],
+    members: [
+      { email: "viewer@example.com", level: "viewer" },
+      { email: "ed@example.com", level: "editor" },
+    ],
+  }
+  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(viewerAccess)) as typeof api.get)
+
+  render(
+    <MemoryRouter>
+      <ProductShareDialog product="bakery-blog" open onOpenChange={vi.fn()} />
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByText("viewer@example.com")).toBeTruthy()
+  expect(screen.getByText("ed@example.com")).toBeTruthy()
+  expect(screen.queryByLabelText("Email")).toBeNull()
+  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
+  expect(screen.queryByRole("button", { name: /Make / })).toBeNull()
+  expect(screen.queryByRole("link", { name: "Manage global roles" })).toBeNull()
+})
+
+test.each([
+  { label: "desktop dialog", width: 1280, slot: "dialog-popup" },
+  { label: "mobile sheet", width: 375, slot: "sheet-popup" },
+])("renders cleanly in $label layout", async ({ width, slot }) => {
+  vi.spyOn(window, "innerWidth", "get").mockReturnValue(width)
+  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(emptyAccessPage)) as typeof api.get)
+
+  render(
+    <MemoryRouter>
+      <ProductShareDialog product="bakery-blog" open onOpenChange={vi.fn()} />
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByText("No project members yet")).toBeTruthy()
+  expect(document.querySelector(`[data-slot="${slot}"]`)).toBeTruthy()
+})

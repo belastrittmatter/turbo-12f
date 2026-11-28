@@ -1,0 +1,57 @@
+{
+  "id": "spec-judge-clear",
+  "title": "Concrete, testable requirement passes spec judge",
+  "role": "spec-judge",
+  "source_incident": "docs/factory/handoff.md (spec judge passes testable requirement)",
+  "change": {
+    "id": "blog-home-v1",
+    "title": "Public blog home page",
+    "why": "Show readers recent published articles",
+    "must_haves": {
+      "goal": { "text": "Show the newest 20 published articles on the home page" },
+      "users": { "text": "Public blog readers" },
+      "pages": { "text": "/ listing newest posts and /posts/:slug showing full article" },
+      "core_journey": { "text": "Open / and click an article to read it" },
+      "look": { "text": "Single-column serif reading layout" },
+      "out_of_scope": { "text": "Reader accounts and bookmarks" }
+    },
+    "capabilities": [
+      {
+        "name": "reading",
+        "story": "As a reader, I want to see the latest articles on the home page, so I can read recent posts.",
+        "requirements": [
+          {
+            "id": "BLOG-REQ-HOME-001",
+            "title": "Home page article limit and order",
+            "text": "GET / returns HTTP 200 and lists at most 20 published posts ordered by published_at descending, omitting drafts.",
+            "priority": "must",
+            "source": "said",
+            "scenarios": [
+              {
+                "id": "BLOG-SCN-001",
+                "name": "Visitor opens home page",
+                "given": ["25 published posts and 2 draft posts exist"],
+                "when": ["Visitor requests GET /"],
+                "then": ["Response is HTTP 200", "20 published posts appear newest first", "No draft posts appear"]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "glossary": [
+      {
+        "term": "published post",
+        "meaning": "An article row with published=1 and non-null published_at"
+      }
+    ]
+  },
+  "expectation": {
+    "expected_verdict": "pass",
+    "must_not_catch": [
+      {
+        "rule": "spec-gate:"
+      }
+    ]
+  }
+}

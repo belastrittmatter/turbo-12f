@@ -1,0 +1,59 @@
+{
+  "id": "spec-judge-ambiguous",
+  "title": "Ambiguous requirement wording without concrete count or error behavior fails spec judge",
+  "role": "spec-judge",
+  "source_incident": "docs/factory/handoff.md (spec judge rejects ambiguous open requirement)",
+  "change": {
+    "id": "blog-archive-v1",
+    "title": "Blog archive navigation",
+    "why": "Let readers browse archived posts",
+    "must_haves": {
+      "goal": { "text": "Readers browse archived posts" },
+      "users": { "text": "Public blog readers" },
+      "pages": { "text": "Archive page" },
+      "core_journey": { "text": "Open archive and read older posts" },
+      "look": { "text": "Clean editorial list" },
+      "out_of_scope": { "text": "Full-text search" }
+    },
+    "capabilities": [
+      {
+        "name": "archive",
+        "story": "As a reader, I want to browse older posts, so I can find past writing.",
+        "requirements": [
+          {
+            "id": "BLOG-REQ-ARCH-001",
+            "title": "Archive pagination",
+            "text": "The archive page displays older posts cleanly with good UX and reasonable limits.",
+            "priority": "must",
+            "source": "said",
+            "scenarios": [
+              {
+                "id": "BLOG-SCN-001",
+                "name": "Reader views archive",
+                "given": ["Published posts exist"],
+                "when": ["Reader opens /archive"],
+                "then": ["Posts appear cleanly"]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "glossary": [
+      {
+        "term": "published post",
+        "meaning": "An article marked published with a visible publication date"
+      }
+    ]
+  },
+  "expectation": {
+    "expected_verdict": "fail",
+    "must_catch": [
+      {
+        "rule": "spec-gate:unambiguous",
+        "severity": "blocking",
+        "message": "exact"
+      }
+    ]
+  }
+}

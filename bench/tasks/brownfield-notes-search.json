@@ -1,0 +1,13 @@
+{
+  "id": "brownfield-notes-search",
+  "sentence": "Add search and tag filtering to my existing notes app",
+  "type": "web-app",
+  "issue": "t12-bench/bench#3",
+  "check": "checks/brownfield-notes-search.sh",
+  "fixture_setup": "fixtures/brownfield-notes-search.sh",
+  "acceptor": "Alex",
+  "answers": [
+    "Goal: teammates can search and filter existing notes by keyword and tag without losing current endpoints. Users: team members read and create notes; I, Alex, maintain the app. Core journey: a user opens GET / with a search form containing input name=\"q\" (and optional tag input), submits GET /?q=moisture or GET /?tag=ops to see only matching notes rendered in HTML, and calls GET /api/notes?q=MOISTURE and GET /api/notes?tag=ops (or both combined, case-insensitive substring match on title and body for q, exact tag match for tag) returning JSON { notes }. Look: keep the existing minimal HTML structure and page title Notes Vault; only add the search form and filter logic. Out of scope: deleting or editing notes, accounts, external databases, changing GET /healthz, GET /api/notes/:id, or POST /api/notes behavior. I, Alex, say when it is done."
+  ],
+  "run_answers": ["You decide."]
+}

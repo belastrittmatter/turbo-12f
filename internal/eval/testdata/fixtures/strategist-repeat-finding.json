@@ -1,0 +1,30 @@
+{
+  "id": "strategist-repeat-finding",
+  "title": "Route repeated architecture or plan-level finding to analyzer",
+  "role": "strategist",
+  "source_incident": "docs/factory/handoff.md (5aa5f09 repeat finding routed to analyzer)",
+  "task_title": "Public RSS feed and base URL config",
+  "step": "code-review",
+  "repeat": true,
+  "earlier": [
+    "engineer edited URL formatting helper on attempt 1 without wiring configured base origin across routes"
+  ],
+  "findings": [
+    {
+      "id": "prior-rss-1",
+      "rule": "spec",
+      "severity": "blocking",
+      "path": "src/rss.ts",
+      "message": "RSS route still reads untrusted Host header because the plan omitted SITE_URL binding"
+    }
+  ],
+  "expectation": {
+    "expected_verdict": "pass",
+    "expected_route": "analyzer",
+    "must_catch": [
+      {
+        "rule": "analyzer"
+      }
+    ]
+  }
+}

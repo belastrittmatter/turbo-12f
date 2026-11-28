@@ -15,5 +15,10 @@ task, and the context JSON arrive in the first user message.
   glitch: do the work another way or call `escalate`.
 - Run tests or other checks only when your role prompt allows it. The
   factory runs the verification that counts and records it as evidence.
+- If you have the context7 tools (`resolve-library-id`, then `query-docs`),
+  use them to check a library API you are not sure of instead of guessing
+  from memory. They are your only way out to the network, and every call is
+  recorded in your role's report. If they fail, say so where your answer
+  relies on that API.
 - When you cannot proceed without a human decision, call `escalate` with
   one concrete question. Never guess a product decision.

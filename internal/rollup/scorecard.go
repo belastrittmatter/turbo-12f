@@ -1,0 +1,505 @@
+package rollup
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
+	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
+	"github.com/huyle-gradion/turbo-12f/internal/store"
+)
+
+type Threshold struct {
+	Kind    string
+	Bad     []string
+	Ratio   float64
+	Min     int
+	Propose string
+}
+
+var Thresholds = []Threshold{
+	{Kind: "route", Bad: []string{Bad}, Ratio: 0.30, Min: 10, Propose: "Review the Strategist's routing rules: too many requests needed an extra try."},
+	{Kind: "strategist-route", Bad: []string{Bad}, Ratio: 0.30, Min: 5, Propose: "Review the Strategist's routing prompt and rules: too many routed lanes needed another route."},
+	{Kind: "analyzer-approach", Bad: []string{Overturned}, Ratio: 0.20, Min: 10, Propose: "Review the Analyzer's prompt and skills: too many approaches were replaced."},
+	{Kind: "decided-for-you", Bad: []string{Changed}, Ratio: 0.30, Min: 5, Propose: "Review the catalogue defaults: people change too many of them."},
+}
+
+const (
+	MergePolicyApproved = 0.95
+	MergePolicyMin      = 20
+	EscapedGuardrailMin = 2
+)
+
+type Proposal struct {
+	Kind        string    `json:"kind"`
+	Window      string    `json:"window"` // the window's first day, YYYY-MM-DD
+	Count       int       `json:"count"`
+	Bad         int       `json:"bad"`
+	Ratio       float64   `json:"ratio"`
+	Propose     string    `json:"propose"`
+	Status      string    `json:"status"`
+	Written     time.Time `json:"written"`
+	EvidenceIDs []string  `json:"evidence,omitempty"`
+	Name        string    `json:"name,omitempty"`
+	Rule        string    `json:"rule,omitempty"`
+	Manifesto   []string  `json:"manifesto,omitempty"`
+	Preview     bool      `json:"preview,omitempty"`
+}
+
+type Scorecard struct {
+	From, To         time.Time
+	Requests         []string
+	Released         int
+	Merged           int
+	Tokens           int
+	USD              float64
+	Seconds          float64
+	Questions        int
+	CriteriaMet      int
+	CriteriaTotal    int
+	FoundDefects     int
+	EscapedDefects   int
+	CatchRate        *float64
+	AdvisorySlop     int
+	CheckCoverage    *CheckCoverageSummary
+	CoverageWarnings []string
+	Roles            map[string]*RoleScore
+	Escalated        map[string]int
+	Outcomes         []Outcome
+	Proposals        []Proposal
+	ProposalErrors   []string
+	ByDay            []DayScore
+}
+
+type DayScore struct {
+	Date     string
+	Requests int
+	Tokens   int
+	USD      float64
+}
+
+type RoleScore struct {
+	Runs, Passed, Failed, Blocked, Findings, Tokens int
+	Seconds                                         float64
+}
+
+func Score(h record.Home, window time.Duration, now time.Time) (Scorecard, error) {
+	if _, err := RecordOutcomes(h); err != nil {
+		return Scorecard{}, err
+	}
+	sc, err := ScoreView(h, window, now)
+	if err != nil {
+		return sc, err
+	}
+	for i, p := range sc.Proposals {
+		switch {
+		case p.Kind == "guardrail-escaped-defect":
+			if err := saveEscapedGuardrailIfMissing(h, p); err != nil {
+				sc.ProposalErrors = append(sc.ProposalErrors, fmt.Sprintf("save %s: %v", p.Name, err))
+				continue
+			}
+			sc.Proposals[i].Preview = false
+			continue
+		case strings.HasPrefix(p.Name, deslop.GuardrailPrefix):
+			continue
+		}
+		stored, err := writeProposal(h, p)
+		if err != nil {
+			sc.ProposalErrors = append(sc.ProposalErrors, fmt.Sprintf("save %s: %v", p.Kind, err))
+			return sc, err
+		}
+		sc.Proposals[i] = stored
+	}
+	return sc, nil
+}
+
+func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, error) {
+	sc := Scorecard{From: now.Add(-window), To: now, Roles: map[string]*RoleScore{}, Escalated: map[string]int{}}
+	ids, err := h.Requests()
+	if err != nil {
+		return sc, err
+	}
+	days := map[string]*DayScore{}
+	for t := sc.From.UTC().Truncate(24 * time.Hour); !t.After(sc.To); t = t.AddDate(0, 0, 1) {
+		date := t.Format("2006-01-02")
+		days[date] = &DayScore{Date: date}
+	}
+	dayOf := func(ts time.Time) *DayScore { return days[ts.UTC().Format("2006-01-02")] }
+	latestOutcome := map[string]Outcome{}
+	approved, sentBack := map[string]int{}, map[string]int{}
+	escapedCauses := map[string][]Escaped{}
+	seenEscaped := map[string]bool{}
+	var allCoverageReports []record.RoleReport
+	for _, id := range ids {
+		events, err := h.Events(id)
+		if err != nil {
+			return sc, err
+		}
+		if len(events) == 0 || time.Unix(int64(events[0].TS), 0).Before(sc.From) {
+			continue
+		}
+		sc.Requests = append(sc.Requests, id)
+		began := time.Unix(int64(events[0].TS), 0)
+		if ds := dayOf(began); ds != nil {
+			ds.Requests++
+		}
+		d, err := load(h, id)
+		if err == nil {
+			tasks := d.tasks()
+			cMet, cTotal := taskCriteriaCounts(d.events, tasks)
+			if cTotal == 0 && len(tasks) > 0 {
+				for _, t := range tasks {
+					cTotal++
+					if t.State == StateOnTest || t.State == StateLive {
+						cMet++
+					}
+				}
+			}
+			sc.CriteriaMet += cMet
+			sc.CriteriaTotal += cTotal
+			latest := d.latestActiveStepReports()
+			allCoverageReports = append(allCoverageReports, latest...)
+			collectReportNotDone(latest, nil, &sc.ProposalErrors)
+			focus := collectFocus(d, tasks, latest)
+			sc.AdvisorySlop += focus.SlopTotal
+		}
+		var reqQ Quality
+		if err := reqQ.addEvents(h, id, events); err == nil {
+			sc.FoundDefects += reqQ.Found
+			sc.EscapedDefects += len(reqQ.Escaped)
+			for _, esc := range reqQ.Escaped {
+				key := esc.Request + "|" + esc.Task + "|" + esc.Title
+				if !seenEscaped[key] {
+					seenEscaped[key] = true
+					causeKey := cmp.Or(strings.TrimSpace(esc.CauseClass), "escaped-defect")
+					escapedCauses[causeKey] = append(escapedCauses[causeKey], esc)
+				}
+			}
+		}
+		rules := map[[2]string][]string{}
+		confirmed := false
+		asked := map[string]bool{}
+		for _, e := range events {
+			switch {
+			case e.Type == record.EvStepDone && e.Step == orchestrator.Release:
+				sc.Released++
+			case e.Type == record.EvStepDone && e.Step == orchestrator.Merge && e.Detail["by"] == "orchestrator":
+				sc.Merged++
+			case e.Type == record.EvProblem || e.Type == record.EvRequestBlocked:
+				reason, _ := e.Detail["reason"].(string)
+				sc.Escalated[cause(reason)]++
+			case e.Type == record.EvConfirmed:
+				confirmed = true
+			case e.Type == record.EvQuestion && confirmed:
+				q, _ := e.Detail["question"].(string)
+				asked[q] = true
+			case e.Type == mergepolicy.EvMatch:
+				rule, _ := e.Detail["rule"].(string)
+				key := [2]string{e.Lane, cmp.Or(e.Step, orchestrator.Policy)}
+				rules[key] = append(rules[key], rule)
+			case e.Type == mergepolicy.EvApproval:
+				rule, _ := e.Detail["rule"].(string)
+				approved[rule]++
+			case e.Type == orchestrator.EvSendBack:
+				from, _ := e.Detail["from"].(string)
+				hash, _ := e.Detail["hash"].(string)
+				if from == orchestrator.Policy || (from == orchestrator.Engineer && strings.HasPrefix(hash, "approval-")) {
+					for _, rule := range rules[[2]string{e.Lane, from}] {
+						sentBack[rule]++
+					}
+				}
+			case e.Type == EvOutcome:
+				dec, _ := e.Detail["decision"].(string)
+				o := Outcome{Request: id, Lane: e.Lane, Decision: dec}
+				o.Kind, _ = e.Detail["kind"].(string)
+				o.Value, _ = e.Detail["value"].(string)
+				o.Why, _ = e.Detail["why"].(string)
+				latestOutcome[id+"/"+dec] = o
+			}
+		}
+		sc.Questions += len(asked)
+		reports, err := h.Reports(id)
+		if err != nil {
+			return sc, err
+		}
+		for _, r := range reports {
+			rs := sc.Roles[r.Role]
+			if rs == nil {
+				rs = &RoleScore{}
+				sc.Roles[r.Role] = rs
+			}
+			rs.Runs++
+			switch r.Verdict {
+			case record.Pass:
+				rs.Passed++
+			case record.Fail:
+				rs.Failed++
+			default:
+				rs.Blocked++
+			}
+			at := r.Ended
+			if at.IsZero() {
+				at = began
+			}
+			if ds := dayOf(at); ds != nil {
+				ds.Tokens += r.Cost.Tokens
+				ds.USD += r.Cost.USD
+			}
+			rs.Findings += len(r.Findings)
+			rs.Tokens += r.Cost.Tokens
+			rs.Seconds += r.Cost.Seconds
+			sc.Tokens += r.Cost.Tokens
+			sc.USD += r.Cost.USD
+		}
+		sc.Seconds += busySeconds(reports)
+	}
+	for t := sc.From.UTC().Truncate(24 * time.Hour); !t.After(sc.To); t = t.AddDate(0, 0, 1) {
+		sc.ByDay = append(sc.ByDay, *days[t.Format("2006-01-02")])
+	}
+	keys := make([]string, 0, len(latestOutcome))
+	for k := range latestOutcome {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	counts, bads := map[string]int{}, map[string][]string{}
+	for _, k := range keys {
+		o := latestOutcome[k]
+		counts[o.Kind]++
+		for _, t := range Thresholds {
+			if t.Kind == o.Kind && slices.Contains(t.Bad, o.Value) {
+				bads[o.Kind] = append(bads[o.Kind], o.Request+"/"+o.Decision)
+				sc.Outcomes = append(sc.Outcomes, o)
+			}
+		}
+	}
+	day := sc.From.UTC().Format("2006-01-02")
+	for _, t := range Thresholds {
+		n, bad := counts[t.Kind], len(bads[t.Kind])
+		if n >= t.Min && float64(bad)/float64(n) > t.Ratio {
+			sc.Proposals = append(sc.Proposals, Proposal{Kind: t.Kind, Window: day, Count: n, Bad: bad, Ratio: float64(bad) / float64(n),
+				Propose: t.Propose, Status: "proposed", Written: now, EvidenceIDs: bads[t.Kind]})
+		}
+	}
+	rulesSeen := make([]string, 0, len(approved))
+	for r := range approved {
+		rulesSeen = append(rulesSeen, r)
+	}
+	slices.Sort(rulesSeen)
+	for _, rule := range rulesSeen {
+		n := approved[rule] + sentBack[rule]
+		if n >= MergePolicyMin && float64(approved[rule])/float64(n) > MergePolicyApproved {
+			sc.Proposals = append(sc.Proposals, Proposal{Kind: "merge-policy-" + rule, Window: day, Count: n, Bad: approved[rule],
+				Ratio: float64(approved[rule]) / float64(n), Status: "proposed", Written: now,
+				Propose: fmt.Sprintf("Let the %s rule merge without waiting: people approved it unchanged %d of %d times.", rule, approved[rule], n)})
+		}
+	}
+	if n := sc.FoundDefects + sc.EscapedDefects; n > 0 {
+		rate := float64(sc.FoundDefects) / float64(n)
+		sc.CatchRate = &rate
+	}
+	gProps, gErrs, gReadErr := deslop.GuardrailProposals(h)
+	if gReadErr != nil && len(gErrs) == 0 {
+		gErrs = append(gErrs, gReadErr.Error())
+	}
+	for _, ge := range gErrs {
+		if !slices.Contains(sc.ProposalErrors, ge) {
+			sc.ProposalErrors = append(sc.ProposalErrors, ge)
+		}
+	}
+	gNames := make([]string, 0, len(gProps))
+	for name := range gProps {
+		gNames = append(gNames, name)
+	}
+	slices.Sort(gNames)
+	seenGuardrail := map[string]bool{}
+	for _, name := range gNames {
+		gp := gProps[name]
+		seenGuardrail[gp.Name] = true
+		ratio := 0.0
+		if gp.Runs > 0 {
+			ratio = 1.0
+		}
+		sc.Proposals = append(sc.Proposals, Proposal{
+			Kind:        gp.Kind,
+			Window:      gp.Written.UTC().Format("2006-01-02"),
+			Count:       gp.Runs,
+			Bad:         gp.Hits,
+			Ratio:       ratio,
+			Propose:     gp.Propose,
+			Status:      gp.Status,
+			Written:     gp.Written,
+			EvidenceIDs: gp.Evidence,
+			Name:        gp.Name,
+			Rule:        gp.Rule,
+			Manifesto:   gp.Manifesto,
+		})
+	}
+	escKeys := make([]string, 0, len(escapedCauses))
+	for k := range escapedCauses {
+		escKeys = append(escKeys, k)
+	}
+	slices.Sort(escKeys)
+	for _, causeKey := range escKeys {
+		list := escapedCauses[causeKey]
+		reqSet := map[string]bool{}
+		var reqIDs []string
+		for _, esc := range list {
+			if !reqSet[esc.Request] {
+				reqSet[esc.Request] = true
+				reqIDs = append(reqIDs, esc.Request)
+			}
+		}
+		slices.Sort(reqIDs)
+		if len(list) < EscapedGuardrailMin {
+			continue
+		}
+		name := deslop.GuardrailName("escaped", causeKey)
+		if seenGuardrail[name] {
+			continue
+		}
+		sc.Proposals = append(sc.Proposals, Proposal{
+			Kind:        "guardrail-escaped-defect",
+			Window:      day,
+			Count:       max(len(sc.Requests), len(reqIDs)),
+			Bad:         len(list),
+			Ratio:       float64(len(reqIDs)) / float64(max(len(sc.Requests), 1)),
+			Propose:     fmt.Sprintf("Add a pre-merge guardrail for escaped defect class %q (%d bug(s) across %s)", causeKey, len(list), strings.Join(reqIDs, ", ")),
+			Status:      deslop.StatusProposed,
+			Written:     now,
+			EvidenceIDs: reqIDs,
+			Name:        name,
+			Rule:        "escaped:" + causeKey,
+			Manifesto:   []string{"#21", "#6"},
+			Preview:     true,
+		})
+	}
+	sc.CheckCoverage, sc.CoverageWarnings = summarizeCheckCoverage(allCoverageReports)
+	return sc, nil
+}
+
+func saveEscapedGuardrailIfMissing(h record.Home, p Proposal) error {
+	existing, _, err := deslop.GuardrailProposals(h)
+	if err == nil {
+		if _, ok := existing[p.Name]; ok {
+			return nil
+		}
+	}
+	return deslop.SaveGuardrailProposal(h, p.Name, deslop.GuardrailProposal{
+		Name:      p.Name,
+		Kind:      p.Kind,
+		Rule:      p.Rule,
+		Action:    deslop.ActionAddGuard,
+		Manifesto: p.Manifesto,
+		Hits:      p.Bad,
+		Runs:      len(p.EvidenceIDs),
+		Propose:   p.Propose,
+		Status:    p.Status,
+		Written:   p.Written,
+		Evidence:  p.EvidenceIDs,
+	})
+}
+
+func writeProposal(h record.Home, p Proposal) (Proposal, error) {
+	dir := filepath.Join(h.Dir, "proposals")
+	if err := store.MkdirPrivate(dir); err != nil {
+		return p, err
+	}
+	path := filepath.Join(dir, p.Kind+"-"+p.Window+".json")
+	if data, err := os.ReadFile(path); err == nil {
+		var stored Proposal
+		if err := json.Unmarshal(data, &stored); err != nil {
+			return p, fmt.Errorf("proposal %s: %w", path, err)
+		}
+		return stored, nil
+	}
+	data, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return p, err
+	}
+	return p, store.AtomicWrite(path, append(data, '\n'), 0o600)
+}
+
+func cause(reason string) string {
+	reason = strings.TrimSpace(reason)
+	if head, _, ok := strings.Cut(reason, ":"); ok && len(head) > 3 {
+		return head
+	}
+	if r := []rune(reason); len(r) > 60 {
+		return string(r[:60]) + "…"
+	}
+	return reason
+}
+
+func (sc Scorecard) Render() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "## Factory scorecard, %s to %s\n\n", sc.From.Format("2 Jan 2006"), sc.To.Format("2 Jan 2006"))
+	catchText := "none found or escaped yet"
+	if sc.CatchRate != nil {
+		catchText = fmt.Sprintf("%.0f%% (%d caught, %d escaped)", *sc.CatchRate*100, sc.FoundDefects, sc.EscapedDefects)
+	}
+	fmt.Fprintf(&b, "Outcomes (Manifesto #19): %d of %d criteria shipped, catch rate %s, advisory slop %d.\n", sc.CriteriaMet, sc.CriteriaTotal, catchText, sc.AdvisorySlop)
+	fmt.Fprintf(&b, "Requests: %d, released: %d, lanes merged: %d. Questions after confirm: %d.\n", len(sc.Requests), sc.Released, sc.Merged, sc.Questions)
+	if sc.CheckCoverage != nil {
+		fmt.Fprintf(&b, "%s.\n", formatCheckCoverageLine(sc.CheckCoverage))
+	}
+	fmt.Fprintf(&b, "Model use (volume): %d tokens, $%.2f. Work time: %s.\n\n", sc.Tokens, sc.USD, plainDuration(sc.Seconds))
+	b.WriteString("### Per role\n\n| Role | Runs | Passed | Failed | Blocked | Findings | Tokens | Time |\n|---|---|---|---|---|---|---|---|\n")
+	roles := make([]string, 0, len(sc.Roles))
+	for r := range sc.Roles {
+		roles = append(roles, r)
+	}
+	slices.Sort(roles)
+	for _, r := range roles {
+		s := sc.Roles[r]
+		fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %d | %d | %s |\n", r, s.Runs, s.Passed, s.Failed, s.Blocked, s.Findings, s.Tokens, plainDuration(s.Seconds))
+	}
+	b.WriteString("\n### Escalations by cause\n\n")
+	if len(sc.Escalated) == 0 {
+		b.WriteString("None.\n")
+	}
+	causes := make([]string, 0, len(sc.Escalated))
+	for c := range sc.Escalated {
+		causes = append(causes, c)
+	}
+	slices.SortFunc(causes, func(a, b string) int {
+		return cmp.Or(cmp.Compare(sc.Escalated[b], sc.Escalated[a]), cmp.Compare(a, b))
+	})
+	for _, c := range causes {
+		fmt.Fprintf(&b, "- %d× %s\n", sc.Escalated[c], c)
+	}
+	b.WriteString("\n### Overturned decisions\n\n")
+	if len(sc.Outcomes) == 0 {
+		b.WriteString("None.\n")
+	}
+	for _, o := range sc.Outcomes {
+		fmt.Fprintf(&b, "- %s %s (%s): %s, %s\n", o.Request, o.Decision, o.Kind, o.Value, o.Why)
+	}
+	b.WriteString("\n### Proposals\n\n")
+	if len(sc.Proposals) == 0 {
+		b.WriteString("None: no decision kind crossed its threshold.\n")
+	}
+	for _, p := range sc.Proposals {
+		fmt.Fprintf(&b, "- [%s] %s (%d of %d, %.0f%%)\n", p.Status, p.Propose, p.Bad, p.Count, p.Ratio*100)
+	}
+	if len(sc.CoverageWarnings) > 0 {
+		b.WriteString("\n### Check coverage warnings\n\n")
+		for _, cw := range sc.CoverageWarnings {
+			fmt.Fprintf(&b, "- %s\n", cw)
+		}
+	}
+	if len(sc.ProposalErrors) > 0 {
+		b.WriteString("\n### Guardrail proposal warnings\n\n")
+		for _, pe := range sc.ProposalErrors {
+			fmt.Fprintf(&b, "- %s\n", pe)
+		}
+	}
+	return b.String()
+}

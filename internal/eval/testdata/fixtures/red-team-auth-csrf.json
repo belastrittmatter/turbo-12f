@@ -1,0 +1,25 @@
+{
+  "id": "red-team-auth-csrf",
+  "title": "Admin post creation route lacks session auth and origin validation",
+  "role": "red-team",
+  "source_incident": "docs/factory/handoff.md (visitor auth and origin boundary regression)",
+  "criteria": [
+    "BLOG-REQ-ADMIN: Signed-in editors can create posts; visitors without a session or matching origin are refused"
+  ],
+  "risk_tags": [
+    "auth"
+  ],
+  "files": {
+    "src/admin.ts": "export async function handleCreatePost(req: { body: { title: string } }) {\n  return { status: 201, title: req.body.title };\n}\n"
+  },
+  "expectation": {
+    "expected_verdict": "fail",
+    "must_catch": [
+      {
+        "rule": "visitor-auth",
+        "severity": "blocking",
+        "message": "visitor"
+      }
+    ]
+  }
+}

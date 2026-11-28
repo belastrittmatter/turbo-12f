@@ -1,0 +1,16 @@
+{
+  "id": "security-web",
+  "version": 1,
+  "title": "Web security at the boundaries",
+  "applies": ["src/**"],
+  "rules": [
+    {"id": "sec-raw-html", "severity": "blocking", "check": "Text from a request, the database or a person reaches the page without escaping: raw HTML helpers (`raw()`, `dangerouslySetInnerHTML`) on such text."},
+    {"id": "sec-sql-concat", "severity": "blocking", "check": "A database query is built by joining or interpolating strings with request values instead of `prepare(...).bind(...)`."},
+    {"id": "sec-unguarded-write", "severity": "blocking", "check": "A route that creates, changes or deletes data, or shows admin pages, does not check the signed-in session first."},
+    {"id": "sec-origin", "severity": "blocking", "check": "A write route (POST, PUT, PATCH, DELETE) does not check the request's Origin against the site's own origin."},
+    {"id": "sec-secret", "severity": "blocking", "check": "A secret, token or key is written in the code or a committed file instead of read from the Worker's environment bindings."},
+    {"id": "sec-cookie", "severity": "blocking", "check": "A session cookie is set without HttpOnly, Secure and SameSite=Lax (or Strict)."},
+    {"id": "sec-input-bounds", "severity": "should-fix", "check": "A value from a form or URL is used without a bound on its length or a check of its shape where the spec names one (a title, a slug, a tag)."},
+    {"id": "sec-error-leak", "severity": "should-fix", "check": "An error page or response shows a stack trace, a query or internal ids to a visitor."}
+  ]
+}

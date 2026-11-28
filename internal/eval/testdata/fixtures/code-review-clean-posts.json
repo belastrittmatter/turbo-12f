@@ -1,0 +1,34 @@
+{
+  "id": "code-review-clean-posts",
+  "title": "Public blog post query matches plan and tests cleanly",
+  "role": "code-review",
+  "source_incident": "docs/factory/handoff.md (run6 t1-1 public blog approved diff)",
+  "task_title": "Public home page post list",
+  "criteria": [
+    "BLOG-REQ-LIST: Home page lists the latest 20 published posts ordered newest first"
+  ],
+  "plan_files": [
+    {
+      "path": "src/posts.ts",
+      "why": "Query published posts for home page"
+    }
+  ],
+  "plan_tests": [
+    "test/posts.test.ts"
+  ],
+  "base_files": {
+    "src/index.ts": "export const appName = \"blog\";\n"
+  },
+  "files": {
+    "src/posts.ts": "export interface PostRow {\n  slug: string;\n  title: string;\n  published_at: string;\n}\n\nexport async function listPublishedPosts(db: { prepare: (q: string) => { all: () => Promise<PostRow[]> } }) {\n  return db\n    .prepare(\"SELECT slug, title, published_at FROM posts WHERE published = 1 ORDER BY published_at DESC LIMIT 20\")\n    .all();\n}\n",
+    "test/posts.test.ts": "import assert from \"node:assert\";\n\nassert.equal(typeof \"posts\", \"string\");\n"
+  },
+  "expectation": {
+    "expected_verdict": "approve",
+    "must_not_catch": [
+      {
+        "path": "src/posts.ts"
+      }
+    ]
+  }
+}

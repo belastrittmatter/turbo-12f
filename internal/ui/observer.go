@@ -1,0 +1,452 @@
+package ui
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/approvals"
+	"github.com/huyle-gradion/turbo-12f/internal/observer"
+	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
+	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+)
+
+type Observer struct {
+	Session func(omprpc.Spec) omprpc.Outcome
+	Every   time.Duration
+	OnTick  func()
+
+	once   sync.Once
+	loopMu sync.Mutex
+	loop   *observer.Loop
+	stop   chan struct{}
+	done   sync.WaitGroup
+	shut   sync.Once
+}
+
+const observerLogShown = 50
+
+func (s *Server) observerLoop() *observer.Loop {
+	s.Observer.loopMu.Lock()
+	loop := s.Observer.loop
+	s.Observer.loopMu.Unlock()
+	return loop
+}
+
+func (s *Server) startObserver() {
+	s.Observer.once.Do(func() {
+		stop := make(chan struct{})
+		loop := &observer.Loop{Home: s.Home, AccessDir: s.Access.Dir, Act: s.observerActor, Decide: s.observerDecide, Log: s.Log, Stop: stop, OnTick: s.Observer.OnTick}
+		s.jobs.mu.Lock()
+		if s.drain.phase != phaseServing {
+			loop.TryDrain()
+		}
+		s.Observer.loopMu.Lock()
+		s.Observer.stop = stop
+		s.Observer.loop = loop
+		s.Observer.loopMu.Unlock()
+		s.jobs.mu.Unlock()
+		s.Observer.done.Go(func() { loop.Run(cmp.Or(s.Observer.Every, observer.Every)) })
+	})
+}
+
+func (s *Server) stopObserver() {
+	s.Observer.once.Do(func() {})
+	s.Observer.shut.Do(func() {
+		if s.Observer.stop != nil {
+			close(s.Observer.stop)
+		}
+	})
+	s.Observer.done.Wait()
+}
+
+func (s *Server) observerDecide(it observer.Item) (observer.Choice, error) {
+	rm, _, err := s.agentSetting()
+	if err != nil {
+		return observer.Choice{}, err
+	}
+	if b, berr := release.BoundOf(s.Home, it.Request); berr == nil && b.Repo != "" {
+		if cfg, cerr := product.StagingConfig(b.Repo); cerr == nil && cfg.Preferences.Roles.Observer != (product.RoleModel{}) {
+			rm = cfg.Preferences.Roles.For("observer")
+		}
+	}
+	o := readonlysession.Options{Harness: rm.Harness, Model: rm.Model, Thinking: rm.Thinking, Session: s.Observer.Session}
+	return observer.SessionDecider(s.Home, o)(it)
+}
+
+func (s *Server) observerActor(by string, operator bool) (observer.Actor, error) {
+	st, err := s.Access.Read()
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(st.Users, func(u access.User) bool { return u.Email == by })
+	switch {
+	case operator && (i < 0 || !st.Users[i].Operator):
+		return nil, fmt.Errorf("%s, who switched the Observer on, is no longer an Operator; switch it on again", by)
+	case i < 0:
+		return nil, fmt.Errorf("%s, who accepts the conversation, is not a user of this factory", by)
+	}
+	return observerHands{s: s, v: viewer{User: st.Users[i]}}, nil
+}
+
+type observerHands struct {
+	s *Server
+	v viewer
+}
+
+func (h observerHands) By() string { return h.v.User.Email }
+
+func (h observerHands) Rights(req string) (observer.Rights, bool) {
+	a, err := h.s.accessTo(req, h.v)
+	if err != nil {
+		if !errors.Is(err, errNoRequest) && h.s.Log != nil {
+			fmt.Fprintf(h.s.Log, "t12 ui: %v\n", err)
+		}
+		return observer.Rights{}, false
+	}
+	return observer.Rights{Editor: a.Editor, Acceptor: a.Acceptor, Run: a.Run}, true
+}
+
+func (h observerHands) Busy(req string) observer.Busy {
+	return observer.Busy{Action: h.s.actionBusy(req), Build: h.s.buildBusy(req)}
+}
+
+func (h observerHands) Answer(req, text string) error {
+	return h.finished(req, h.s.answerRequest(h.v, req, text, false, true))
+}
+
+func (h observerHands) DecideForMe(req string) error {
+	return h.finished(req, h.s.answerRequest(h.v, req, "", true, true))
+}
+
+func (h observerHands) Confirm(req, name string) error {
+	return h.finished(req, h.s.confirmRequest(h.v, req, name, false))
+}
+
+func (h observerHands) finished(req string, err error) error {
+	if err != nil {
+		return err
+	}
+	if failed := h.s.waitJob(req); failed != "" {
+		return errors.New(failed)
+	}
+	return nil
+}
+
+func (h observerHands) Approve(req, lane, sendBack string) error {
+	if err := h.s.approveRequestLane(h.v, req, lane, sendBack, true); err != nil {
+		return err
+	}
+	if failed := h.s.waitJob(req); failed != "" {
+		return errors.New(failed)
+	}
+	if h.s.buildBusy(req) {
+		return nil
+	}
+	return h.s.buildRequest(h.v, req, "", true)
+}
+
+func (h observerHands) Retry(req, hint string) error {
+	return h.s.buildRequest(h.v, req, hint, true)
+}
+
+func (h observerHands) Build(req string) error {
+	return h.s.buildRequest(h.v, req, "", true)
+}
+
+func (h observerHands) SignOff(req string) error {
+	return h.s.releaseRequest(h.v, req, "signoff", "")
+}
+
+func (h observerHands) Hold(req, why string) error {
+	return h.s.releaseRequest(h.v, req, "hold", why)
+}
+
+func (h observerHands) Release(req string) error {
+	return h.s.releaseRequest(h.v, req, "merge", "")
+}
+
+func (h observerHands) Command(id string, allow bool, reason string) error {
+	a, err := approvals.Get(h.s.Home.Dir, id)
+	if err != nil {
+		return err
+	}
+	if right, err := h.s.approvalRight(a.Request, h.v); err != nil {
+		return err
+	} else if right != approvalDecidable {
+		return fmt.Errorf("%s may not decide this command", h.By())
+	}
+	verdict := approvals.Deny
+	if allow {
+		verdict = approvals.Allow
+	}
+	return approvals.Decide(h.s.Home.Dir, id, approvals.Decision{Decision: verdict, By: "observer", Reason: reason, Observer: true})
+}
+
+func (s *Server) waitJob(id string) string {
+	s.jobs.mu.Lock()
+	jb := s.jobs.byID[id]
+	s.jobs.mu.Unlock()
+	if jb == nil {
+		return ""
+	}
+	select {
+	case <-jb.ended:
+		return s.jobs.get(id).failed
+	case <-s.Observer.stop:
+		return "the factory stopped before the job ended"
+	}
+}
+
+type observerConversationOption struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Product string `json:"product,omitempty"`
+	State   string `json:"state"`
+	Done    bool   `json:"done"`
+}
+
+type observerView struct {
+	On                     bool                         `json:"on"`
+	By                     string                       `json:"by"`
+	Since                  string                       `json:"since"`
+	Status                 observer.State               `json:"status"`
+	Products               []string                     `json:"products"`
+	Conversations          []string                     `json:"conversations"`
+	AvailableProducts      []string                     `json:"availableProducts"`
+	AvailableConversations []observerConversationOption `json:"availableConversations"`
+	Current                *observer.Current            `json:"current"`
+	Log                    []observer.Entry             `json:"log"`
+	ProfileReady           bool                         `json:"profileReady"`
+}
+
+func filterAllowedTargets(targets []string, allowed func(string) bool) []string {
+	out := []string{}
+	for _, target := range targets {
+		if allowed(target) {
+			out = append(out, target)
+		}
+	}
+	return out
+}
+
+func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) {
+	set, err := observer.ReadSetting(s.Access.Dir)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	entries, err := observer.ReadLog(s.Home)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	st, err := s.Access.Read()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	visible, warnings, err := access.VisibleWithWarnings(s.Home, st, v.User)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.logWarnings("observer", warnings)
+	productsMap, err := s.products()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	seenProducts, _ := visibleProducts(st, v.User, productsMap)
+	seenSet := make(map[string]struct{}, len(seenProducts))
+	for _, p := range seenProducts {
+		seenSet[p] = struct{}{}
+	}
+	entryByID := map[string]*homeReqEntry{}
+	if homeEntries, herr := s.homeEntries(); herr == nil {
+		for _, e := range homeEntries {
+			entryByID[e.id] = e
+		}
+	}
+	availConvs := make([]observerConversationOption, 0, len(visible))
+	for id, prod := range visible {
+		opt := observerConversationOption{
+			ID:      id,
+			Title:   id,
+			Product: prod,
+		}
+		if e := entryByID[id]; e != nil {
+			if e.title != "" {
+				opt.Title = e.title
+			}
+			opt.State = e.state
+			opt.Done = strings.HasPrefix(e.state, "done")
+		}
+		availConvs = append(availConvs, opt)
+	}
+	slices.SortFunc(availConvs, func(a, b observerConversationOption) int {
+		return strings.Compare(b.ID, a.ID)
+	})
+	effectiveOn := set.On && set.HasTargets()
+	activeProducts := []string{}
+	activeConversations := []string{}
+	if effectiveOn {
+		activeProducts = filterAllowedTargets(set.Products, func(p string) bool {
+			_, ok := seenSet[p]
+			return ok
+		})
+		activeConversations = filterAllowedTargets(set.Conversations, func(id string) bool {
+			_, ok := visible[id]
+			return ok
+		})
+	}
+	productFilter := strings.TrimSpace(r.URL.Query().Get("product"))
+	_, profileReady, _ := s.readProfile("observer profile", v.User.Email)
+	page := observerView{
+		On:                     effectiveOn,
+		By:                     set.By,
+		Since:                  set.Since,
+		Status:                 observer.Off,
+		Products:               activeProducts,
+		Conversations:          activeConversations,
+		AvailableProducts:      seenProducts,
+		AvailableConversations: availConvs,
+		Log:                    []observer.Entry{},
+		ProfileReady:           profileReady,
+	}
+	if loop := s.observerLoop(); loop != nil {
+		page.Status, page.Current = loop.Status()
+	}
+	if page.Status == observer.Watching && !effectiveOn {
+		page.Status = observer.Off
+	}
+	if page.Current != nil {
+		prod, ok := visible[page.Current.Request]
+		if !ok {
+			page.Current = nil
+		} else {
+			if page.Current.Product == "" {
+				page.Current.Product = prod
+			}
+			if productFilter != "" && page.Current.Product != productFilter {
+				page.Current = nil
+				if page.Status == observer.Deciding {
+					if effectiveOn {
+						page.Status = observer.Watching
+					} else {
+						page.Status = observer.Off
+					}
+				}
+			}
+		}
+	}
+	for _, e := range slices.Backward(entries) {
+		if len(page.Log) == observerLogShown {
+			break
+		}
+		prod, ok := visible[e.Request]
+		if !ok {
+			continue
+		}
+		if e.Product == "" {
+			e.Product = prod
+		}
+		if productFilter != "" && e.Product != productFilter {
+			continue
+		}
+		page.Log = append(page.Log, e)
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) setObserver(w http.ResponseWriter, r *http.Request, v viewer) {
+	if err := r.ParseForm(); err != nil {
+		deny(w, http.StatusBadRequest, "could not read observer form")
+		return
+	}
+	var on bool
+	switch r.PostFormValue("on") {
+	case "true":
+		on = true
+	case "false":
+	default:
+		deny(w, http.StatusBadRequest, "say on=true or on=false")
+		return
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	if !on {
+		set := observer.Setting{On: false, By: v.User.Email, Since: now}
+		if err := observer.WriteSetting(s.Access.Dir, set); err != nil {
+			s.fail(w, err)
+			return
+		}
+		okJSON(w, fields{
+			"on":            set.On,
+			"by":            set.By,
+			"since":         set.Since,
+			"products":      []string{},
+			"conversations": []string{},
+		})
+		return
+	}
+	rawProducts := append(slices.Clone(r.PostForm["products"]), r.PostForm["product"]...)
+	rawConversations := append(slices.Clone(r.PostForm["conversations"]), r.PostForm["conversation"]...)
+	products, conversations := observer.NormalizeTargets(rawProducts, rawConversations)
+	if len(products) == 0 && len(conversations) == 0 {
+		deny(w, http.StatusBadRequest, "choose at least one project or conversation to observe")
+		return
+	}
+	knownProducts, err := s.products()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	for _, p := range products {
+		if _, ok := knownProducts[p]; !ok {
+			deny(w, http.StatusBadRequest, fmt.Sprintf("unknown project %q", p))
+			return
+		}
+	}
+	reqs, err := s.Home.Requests()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		s.fail(w, err)
+		return
+	}
+	knownReqs := make(map[string]struct{}, len(reqs))
+	for _, id := range reqs {
+		knownReqs[id] = struct{}{}
+	}
+	for _, id := range conversations {
+		if _, ok := knownReqs[id]; !ok {
+			deny(w, http.StatusBadRequest, fmt.Sprintf("unknown conversation %q", id))
+			return
+		}
+	}
+	set := observer.Setting{
+		On:            true,
+		By:            v.User.Email,
+		Since:         now,
+		Products:      products,
+		Conversations: conversations,
+	}
+	if err := observer.WriteSetting(s.Access.Dir, set); err != nil {
+		s.fail(w, err)
+		return
+	}
+	okJSON(w, fields{
+		"on":            set.On,
+		"by":            set.By,
+		"since":         set.Since,
+		"products":      nonNil(set.Products),
+		"conversations": nonNil(set.Conversations),
+	})
+}

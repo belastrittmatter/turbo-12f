@@ -1,0 +1,271 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router"
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
+
+import { api, ApiError } from "@/api/client"
+import type { PrefsPage, SettingsPage } from "@/api/types"
+import { useApp } from "@/lib/store"
+import { operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser, type SignedIn } from "@/lib/test-utils"
+import { SettingsTab } from "@/pages/settings"
+
+const baseSettings: SettingsPage = {
+  id: "r-20261126-100000-aaaa",
+  product: "shop",
+  access: { editor: true, acceptor: true, run: true },
+  detailed: false,
+  title: "Add customer reviews",
+  fullTitle: "Add customer reviews to storefront",
+  now: "Waiting for build",
+  state: "confirmed",
+  busy: false,
+  failed: "",
+  opener: "lan@example.com",
+  created: 1700000000,
+  repo: "acme/shop",
+  bound: true,
+  building: false,
+  preview: { url: "", running: false, other: "", failed: "" },
+  testers: [],
+  canBuild: true,
+  canPreview: true,
+  canInviteTesters: true,
+}
+
+const basePrefs: PrefsPage = {
+  busy: false,
+  failed: "",
+  product: "shop",
+  detailed: false,
+  fixed: ["All changes merge through staging first."],
+  waiting: [],
+  soleOperator: true,
+  editableFile: ".t12/preferences.json",
+  fields: [
+    {
+      key: "tools.docs",
+      file: ".t12/preferences.json",
+      kind: "choice",
+      help: "Allow web documentation lookups",
+      enum: ["on", "off"],
+      min: 0,
+      max: 0,
+      safety: false,
+      required: false,
+      value: "on",
+      set: true,
+    },
+    {
+      key: "budgets.retry_tokens_per_task",
+      file: ".t12/preferences.json",
+      kind: "number",
+      help: "Retry token budget per task",
+      enum: [],
+      min: 0,
+      max: 100000,
+      safety: true,
+      required: false,
+      value: "4000",
+      set: true,
+    },
+  ],
+}
+
+function mountSettings(initialEntry = "/c/r-20261126-100000-aaaa/settings", user: SignedIn = operatorUser) {
+  useApp.setState({ session: user })
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <Routes>
+        <Route path="/c/:id/settings" element={<SettingsTab />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+beforeEach(() => {
+  setupShellTestEnv("2026-11-26T10:00:00Z")
+  vi.useRealTimers()
+})
+
+afterEach(() => {
+  teardownShellTestEnv()
+})
+
+test("renders inline product preferences inside conversation Settings and saves edits", async () => {
+  let prefsState = structuredClone(basePrefs)
+  const getSpy = vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/c/r-20261126-100000-aaaa/settings") return baseSettings as never
+    if (path === "/api/p/shop/preferences") return prefsState as never
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+  const postSpy = vi.spyOn(api, "post").mockImplementation(async (path: string, form) => {
+    if (path === "/api/p/shop/preferences" && form && !(form instanceof FormData)) {
+      prefsState = {
+        ...prefsState,
+        fields: prefsState.fields.map((f) => (f.key === form.key ? { ...f, value: String(form.value) } : f)),
+      }
+      return {} as never
+    }
+    return {} as never
+  })
+
+  mountSettings()
+
+  expect(await screen.findByText("About this conversation")).toBeTruthy()
+  expect(screen.getByText("Preferences for shop")).toBeTruthy()
+  expect(screen.getByRole("link", { name: /Open shop workspace/ }).getAttribute("href")).toBe("/p/shop")
+  expect(screen.getByRole("link", { name: /Open full page/ }).getAttribute("href")).toBe("/p/shop/preferences")
+
+  const retryInput = (await screen.findByLabelText("New value", { selector: "input" })) as HTMLInputElement
+  const retryWhy = retryInput.closest("form")!.querySelector("input[id$='-why']") as HTMLInputElement
+  fireEvent.change(retryInput, { target: { value: "8000" } })
+  fireEvent.change(retryWhy, { target: { value: "complex build" } })
+  await act(async () => {
+    fireEvent.click(within(retryInput.closest("form")!).getByRole("button", { name: "Save" }))
+  })
+
+  expect(postSpy).toHaveBeenCalledWith("/api/p/shop/preferences", {
+    key: "budgets.retry_tokens_per_task",
+    value: "8000",
+    why: "complex build",
+  })
+  expect(getSpy.mock.calls.filter(([p]) => p === "/api/p/shop/preferences").length).toBeGreaterThanOrEqual(2)
+})
+
+test("renders waiting safety-group proposals in Settings tab and posts approval decision", async () => {
+  let prefsState: PrefsPage = {
+    ...basePrefs,
+    waiting: [
+      {
+        name: "config-budgets-retry_tokens_per_task-1.json",
+        key: "budgets.retry_tokens_per_task",
+        value: "12000",
+        by: operatorUser.email,
+        why: "more headroom",
+      },
+    ],
+  }
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/c/r-20261126-100000-aaaa/settings") return baseSettings as never
+    if (path === "/api/p/shop/preferences") return prefsState as never
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+  const postSpy = vi.spyOn(api, "post").mockImplementation(async (path: string) => {
+    if (path === "/api/p/shop/preferences/decide") {
+      prefsState = { ...prefsState, waiting: [] }
+    }
+    return {} as never
+  })
+
+  mountSettings()
+
+  expect(await screen.findByText("Waiting for an Operator")).toBeTruthy()
+  const approveTrigger = screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement
+  expect(approveTrigger.disabled).toBe(true)
+
+  fireEvent.click(screen.getByRole("checkbox"))
+  expect(approveTrigger.disabled).toBe(false)
+  fireEvent.click(approveTrigger)
+
+  const dialog = await screen.findByRole("alertdialog")
+  fireEvent.change(within(dialog).getByLabelText("Why"), { target: { value: "approved inline" } })
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }))
+  })
+
+  expect(postSpy).toHaveBeenCalledWith("/api/p/shop/preferences/decide", {
+    proposal: "config-budgets-retry_tokens_per_task-1.json",
+    decision: "approve",
+    why: "approved inline",
+    confirm: "1",
+  })
+})
+
+test("fetches detailed preferences and renders fixed rules when detailed view is active", async () => {
+  const detailedPrefs: PrefsPage = {
+    ...basePrefs,
+    detailed: true,
+    fields: [
+      ...basePrefs.fields,
+      {
+        key: "commands.unit",
+        file: ".t12/product.json",
+        kind: "string",
+        help: "Unit test command",
+        enum: [],
+        min: 0,
+        max: 0,
+        safety: false,
+        required: true,
+        value: "go test ./...",
+        set: true,
+      },
+    ],
+  }
+  const getSpy = vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/c/r-20261126-100000-aaaa/settings?view=detailed") return { ...baseSettings, detailed: true } as never
+    if (path === "/api/p/shop/preferences?view=detailed") return detailedPrefs as never
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+
+  mountSettings("/c/r-20261126-100000-aaaa/settings?view=detailed")
+
+  expect(await screen.findByText("Fixed rules")).toBeTruthy()
+  expect(screen.getByText("All changes merge through staging first.")).toBeTruthy()
+  expect(screen.getByText("a product fact: DevOps sets it")).toBeTruthy()
+  expect(getSpy).toHaveBeenCalledWith("/api/p/shop/preferences?view=detailed", expect.any(AbortSignal))
+})
+
+test("renders read-only preferences for non-operators without mutation controls", async () => {
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/c/r-20261126-100000-aaaa/settings") {
+      return { ...baseSettings, access: { editor: false, acceptor: false, run: false }, canBuild: false, canInviteTesters: false } as never
+    }
+    if (path === "/api/p/shop/preferences") return basePrefs as never
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+
+  mountSettings("/c/r-20261126-100000-aaaa/settings", viewerUser)
+
+  expect(await screen.findByText("Only an Operator changes these settings; you see them as they are on staging.")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
+})
+
+test("shows localized preferences error with retry without breaking Facts and Actions", async () => {
+  let failPrefs = true
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/c/r-20261126-100000-aaaa/settings") return baseSettings as never
+    if (path === "/api/p/shop/preferences") {
+      if (failPrefs) throw new ApiError(500, "staging's settings fail their check: invalid JSON")
+      return basePrefs as never
+    }
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+
+  mountSettings()
+
+  expect(await screen.findByText("About this conversation")).toBeTruthy()
+  expect(screen.getByText("Actions")).toBeTruthy()
+  expect(await screen.findByText("Could not load preferences for shop")).toBeTruthy()
+  expect(screen.getByText(/staging's settings fail their check/)).toBeTruthy()
+
+  failPrefs = false
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  })
+  expect(await screen.findByText("Allow web documentation lookups")).toBeTruthy()
+})
+
+test("omits preferences editor for legacy conversations not yet bound to a product", async () => {
+  const getSpy = vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/c/r-legacy-1/settings") {
+      return { ...baseSettings, id: "r-legacy-1", product: "", repo: "", bound: false, canBuild: false, canPreview: false } as never
+    }
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+
+  mountSettings("/c/r-legacy-1/settings")
+
+  expect(await screen.findByText("Product preferences appear here once this conversation is bound to a product.")).toBeTruthy()
+  expect(getSpy.mock.calls.filter(([p]) => p.includes("/preferences"))).toHaveLength(0)
+})

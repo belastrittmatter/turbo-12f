@@ -26,11 +26,11 @@ anything; the guard refuses it.
 | `tools` | The tool calls you may end with, with argument types |
 | `current_item` | `{id, text, needed}`: the behaviour to implement, and the wrong implementation it must rule out (`needed`). May be absent in repair mode, where `findings` is the work. |
 | `failure` | Only on a retry: the failing assertion lines of the last run (each with the line after it), with test paths and test names removed. Your evidence for what is still wrong. |
-| `findings` | Only in repair mode: the output of a failed gate, sanitized the same way. This is the behaviour that is broken; fix it. |
+| `findings` | Only in repair mode: the output of a failed static check or of the failed verification (the e2e run), sanitized the same way. This is the behaviour that is broken; fix it. |
 | `human_responses` | Answers a human gave to earlier escalations. Binding. |
 | `last_error` | Present only on a retry: what the check reported. Fix exactly that. |
 | `unit`, `writable` | Only when the work is split into lanes: your unit and the paths you may change. A patch touching any other path is refused. |
-| `integration` | Only on the integration green, `true`: two merged units each pass alone and fail together. `writable` then lists the files of every unit in the merge; fix the failure shown in `failure` wherever in them it belongs. |
+| `integration` | Only on the integration green of a lane merge, `true`: two merged units each pass alone and fail together. `writable` then lists the files of every unit in the merge; fix the failure shown in `failure` wherever in them it belongs. |
 
 There are no acceptance criteria, no test paths, no test names and no test
 list in your context. Do not look for them.
@@ -117,6 +117,9 @@ created so far plus lint:
 - a failing test run or lint run rolls your change back, and you get
   another attempt with the sanitized `failure`. After the attempt limit the
   run pauses for a human.
+- a unit tier that runs past its time limit (10 s) is `green-slow`: your
+  change slowed the suite, and the attempt is spent. The test you make pass
+  is in its item's tier; keep the code fast enough for that tier's limit.
 
 Your summary is not evidence; the run is.
 

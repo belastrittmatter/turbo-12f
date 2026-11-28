@@ -1,0 +1,32 @@
+{
+  "id": "multi-issue-reversal",
+  "sentence": "Update my plant studio blog using the selected issues",
+  "type": "web-blog",
+  "issue": "t12-bench/bench#10",
+  "issues_file": "fixtures/multi-issue-issues.json",
+  "issues": [
+    "t12-bench/bench#10",
+    "t12-bench/bench#11"
+  ],
+  "check": "checks/multi-issue-reversal.sh",
+  "acceptor": "Mara",
+  "interview_steps": [
+    {
+      "add_issue": "t12-bench/bench#12",
+      "answer": "Goal: neighbours can see studio workshops and care tips on my plant studio blog. Users: neighbours read the blog; I, Mara, write it. Core journey: from the home page, visitors follow links to Workshops (/workshops showing heading Workshops, Terrarium Building, and EUR 25), Newsletter (/newsletter with an email subscription form), and Care Guide (/care showing Mist ferns daily). Look: keep the home page heading, post list, and calm editorial style; only add the navigation links. Out of scope: accounts, payments, comments. I, Mara, say when it is done."
+    },
+    {
+      "remove_issue": "t12-bench/bench#11",
+      "answer": "Reversal: cancel and remove the Newsletter page (/newsletter) completely. Do not include any Newsletter link on the home page and do not include any email subscription form anywhere. Keep the Workshops page (/workshops showing Terrarium Building and EUR 25)."
+    },
+    {
+      "set_issues": [
+        "t12-bench/bench#10",
+        "t12-bench/bench#13"
+      ],
+      "answer": "Replace the Care Guide page with Studio FAQ (/faq) linked from the home page, showing the heading Studio FAQ and the answer Bring your own jar. Do not create /care or include Mist ferns daily, and do not create /newsletter. The final new pages are only Workshops (/workshops with Terrarium Building and EUR 25) and Studio FAQ (/faq with Bring your own jar)."
+    }
+  ],
+  "answers": ["You decide."],
+  "run_answers": ["You decide."]
+}

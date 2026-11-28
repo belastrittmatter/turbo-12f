@@ -4,7 +4,7 @@ status: accepted
 
 # Keep host tools for the final structured answer; do not adopt BAML
 
-Every worker session ends with one structured call. omp mounts the role's tools as host tools with a JSON Schema built from `t12/tools.py`, and the core checks the call again with `tools.parse`. We tried the alternative, BAML (schema-aligned parsing): the model writes the call as text in BAML's rendered format and `baml-py` parses it. On the analyzer, red and the reviewer it gave no fewer refused calls and cost the same or more, so we keep the host tools. Issue #97 holds the experiment; #98, #99 and #103 built its pieces.
+Every worker session ends with one structured call. omp mounts the role's tools as host tools with a JSON Schema built from `internal/tools`, and the core checks the call again with `tools.Parse`. We tried the alternative, BAML (schema-aligned parsing): the model writes the call as text in BAML's rendered format and `baml-py` parses it. On the analyzer, red and the reviewer it gave no fewer refused calls and cost the same or more, so we keep the host tools. Issue #97 holds the experiment; #98, #99 and #103 built its pieces.
 
 ## What was compared
 
@@ -44,6 +44,6 @@ Schema enforcement in the host tool already produced clean calls in every arm A 
 
 ## Consequences
 
-- `t12/`, `adapters/runner.py` and the guard stay free of BAML.
+- The core (`internal/`), the runner (`internal/drive`) and the guard stay free of BAML.
 - Nothing depends on `baml-py`. The experiment code (the generator, the committed `tools.baml`, `submit`, the command line and their tests) is removed from `main` and kept on the `experiments/baml` branch, at the commit that merged #104. It only works with `baml-py` installed and a generated client (`baml-cli generate --from experiments/baml/baml_src`).
 - The question comes back if a role moves to a model that fails the schema often. Then the check is the refused-call count per session on that role, the number the runner already records.

@@ -1,7 +1,11 @@
-# Context and truth boundaries
+# Truth boundaries
 
-Vocabulary for turbo-12f. The CLI is the authority on what it
-enforces; this file states what it does *not* claim.
+Terms are defined in [`GLOSSARY.md`](GLOSSARY.md). The CLI is the
+authority on what it enforces; this file states how far each term's
+guarantee reaches and what the factory does *not* claim.
+See [`llms.txt`](llms.txt) and `docs-site/` for the current architecture and CLI reference.
+
+## What each term guarantees
 
 - **Run**: one task, one run record (`runs/<id>.json`), one worktree,
   one append-only event log (`runs/<id>.events.jsonl`). A command that
@@ -10,8 +14,9 @@ enforces; this file states what it does *not* claim.
   (`--unit`) holds its lane's lock instead, and the integration green
   the integration lock; both take the run lock only around each event
   append. `status`, `context` and `tool-schema` take no lock. Different
-  runs share nothing but the product repo's `.git` and run in
-  parallel.
+  runs share nothing but the product repo's `.git` and, for a Go
+  product, that product's build cache (see **Build cache**); they run
+  in parallel.
 - **Lane**: one unit of a run split by the analyzer, with its own
   record (`runs/<id>/lanes/<unit>.json`), lock, branch and worktree.
   Only `t12 tdd-step --unit` merges a lane into the run's branch.
@@ -21,38 +26,68 @@ enforces; this file states what it does *not* claim.
 - **Candidate**: the commit `t12 tdd-step` pinned at the end of the tdd
   phase. A new commit is a new candidate; verification bound to the
   old one does not carry over.
-- **TDD lane**: `prepare -> tdd [analyzer -> (red -> green ->
-  refactor)* -> final] -> gates -> review -> check -> local-verified`.
-  A gate failure goes back to tdd at green (repair); a review that
+- **Pipeline** and **Engineer**: `prepare -> tdd [analyzer -> (red
+  -> green -> refactor)* -> final] -> qc [static -> verification ->
+  review] -> check -> local-verified`. Final runs the unit tier, lint
+  and a mutation check; a surviving mutant goes back to red for one
+  more test. In QC, `t12 qc` runs the profile's static checks and then
+  the e2e tier on the candidate; a failure of either goes back to tdd
+  (green, or the analyzer when a static failure names a test file) and
+  counts as a repair; two reviewers (`reviewer-bugs`,
+  `reviewer-quality`) then both must approve, and a review that
   requests changes goes to the analyzer; a spent repair cap pauses the
-  run for a human. The older test-writer / builder lanes and the
-  `red`, `stage`, `replay` and `green` commands were replaced by it
-  (history).
+  run for a human. The older test-writer / builder lanes and the `red`,
+  `stage`, `replay` and `green` commands were replaced by it (history).
 - **Red test**: a test file created in this run, matching the
-  profile's `test_globs`, that the core saw fail for the stated
+  `globs` of a profile tier, that the core saw fail for the stated
   reason and then locked by blob hash. Only red writes tests.
 - **Blind worktree**: the scratch copy of the run worktree green and
-  refactor work in, with every file matching `test_globs` removed.
+  refactor work in, with every file matching a tier's `globs` removed.
   The runner builds it; the core applies the patch the worker
   exports.
-- **Gate**: one ordered check from the task file or profile (the
-  existing suite, e2e). A later gate cannot run until the prior gate
-  passed on the same candidate. Gates and the final test run refuse a
-  dirty worktree or a moved HEAD, then run in a fresh checkout of the
-  candidate commit (`verify/<id>`, removed after), so ignored or
-  untracked files in the worker's worktree cannot affect them. Red
-  does the same on the commit that adds the test. Each gate records
-  the commit it ran on. Declared `verify_deps` are the one exception:
-  linked in read-only, and named in every observation.
+- **Static check**: one ordered check from the task file or profile (a
+  command, no tests). A later static check cannot run until the prior
+  one passed on the same candidate. Static checks, the e2e tier and the
+  final test run refuse a dirty worktree or a moved HEAD, then run in a
+  fresh checkout of the candidate commit (`verify/<id>`, removed
+  after), so ignored or untracked files in the worker's worktree
+  cannot affect them. Red does the same on the commit that adds the
+  test. Each static check records the commit it ran on. Declared
+  `verify_deps` are the one exception: linked in read-only, and named
+  in every observation.
+- **Build cache**: a Go product's one shared build cache
+  (`<state home>/go-cache/<product>`, 0700, a symlink or another
+  user's directory refused), so the second task of a product does not
+  compile the standard library again. Concurrent runs of one product
+  share it (Go's cache is safe for concurrent writers); two products
+  never do. Poisoning it needs write access, and only the core's
+  untimed build step has that: `go list`, `go tool -n test2json` and
+  `go test -c`, which compile and run none of the product's code, and
+  the profile's `test_build_command` when it only compiles (`go
+  build`, `go install`, `go vet`, `go list`, `go test -c`). No worker
+  is given it (an uncaged worker has the operator's file rights
+  anyway, as below). The timed test run, the static checks, the lint
+  commands, the probes and a `test_build_command` that runs tests
+  (`go test -run '^$'` runs `TestMain` and every `init`) can neither
+  read nor write it and keep the per-task cache in the verify home,
+  because Go cannot use a cache it cannot write (it refreshes the
+  modification time of an entry older than an hour). Go does not check a
+  cache entry's content, only its size, so a host that lets another
+  process of the same user write the state home, or a compromised
+  compiler or cgo toolchain, is outside the claim.
 - **local-verified**: the configured evidence chain was observed and
-  remains internally consistent. It is not QC approval, product
+  remains internally consistent (the static checks, the e2e tier when
+  the profile has one, and both reviews included). It is not product
   acceptance, or permission to merge.
 - **Worker**: an LLM invocation for one role on one task: one omp RPC
-  session when `adapters/runner.py` drives it. The worker
+  session when `t12-runner` drives it. The worker
   is replaceable; the policy/evidence engine is the durable part.
-- **Host adapter**: code that calls a model, a tracker, or a forge.
-  Adapters live in `adapters/` and report back through `t12 deliver`;
-  the core never imports one.
+- **Host adapter**: code that calls an external tracker, forge, or HTTP API.
+  HTTP adapters live under `internal/adapters` and run in `t12-adapter NAME`
+  (reporting back through `t12 deliver`). `cmd/t12`, `cmd/t12-cage`, and
+  `cmd/t12-container` link no `net/http`. v2 `t12` commands (`ask`, `confirm`,
+  `run`) invoke local model harnesses (`agy`, `omp`, `claude`) and subprocess
+  adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`).
 
 ## What this does not claim
 
@@ -70,14 +105,15 @@ enforces; this file states what it does *not* claim.
   a worker that tampers on purpose it holds only as far as the guard
   and the blind worktree reach.
 - Green's and refactor's blindness is a policy, and nothing proves it.
-  Their worktree has no test file, and the guard extension
-  (`adapters/omp/guard.ts`) hides those paths, keeps protected paths
-  read-only, denies the shell and confines writes to the copy, all
-  before a tool call runs. The copy shares the run worktree's git
-  object store, so the tests still exist there; they are reachable
-  only through git commands, which those two roles cannot run. If the
-  guard has a gap, or omp adds a tool the guard does not know, that
-  claim fails. What green sees of a failure is the assertion lines
+  It rests on their worktree having no test file. The guard extension
+  (`adapters/omp/guard.ts`) keeps protected paths read-only, denies the
+  shell and confines writes to the copy, all before a tool call runs; it
+  does not hide test paths, and grep, find and glob stay allowed. The
+  copy shares the run worktree's git object store, so the tests still
+  exist there; they are reachable only through git commands, which those
+  two roles cannot run. If the guard has a gap, or omp adds a tool the
+  guard does not know, that claim fails.
+  What green sees of a failure is the assertion lines
   with test paths and names removed; a message that spells out an
   expected value passes through.
 - omp still adds its own footer to every session, even under
@@ -89,10 +125,17 @@ enforces; this file states what it does *not* claim.
   in the transcript so a reader can see what the worker was given.
 - The core proves that a red test failed at the stated line for the
   stated reason and that the red tests and lint pass on the candidate.
-  It does not prove the tests are the right ones, and lint is only as
-  strong as `lint_command` (`null` means none ran). The reviewer, a
-  model, judges the rest.
-- Red and the reviewer have a shell. A shell is a process with the
+  The mutation check in final adds that the tests notice changes to the
+  Go lines the run wrote, but only for a `go test` unit tier, only up to
+  30 mutants or 60 s of CPU, and it records a skip otherwise. It does
+  not prove the tests are the right ones, and lint is only as strong as
+  `lint_command` (`null` means none ran). The reviewers, models, judge
+  the rest. The verifier drives only the features the diff touches plus
+  a smoke feature, by the product's own verify skill: a pass says those
+  worked once, not that the product works. A formal model covers what
+  its coverage record names, within its bounds, when the product has one
+  (`formal: none` in the run when it has not).
+- Red and the reviewers have a shell. A shell is a process with the
   operator's file privileges, and the guard sees tool calls, not what
   a process does once started. `bin/t12-cage` is optional hardening
   for such a worker; the default flow does not use it and the run
@@ -106,7 +149,7 @@ enforces; this file states what it does *not* claim.
     [#17](https://github.com/huyle-gradion/turbo-12f/issues/17).
   - The worktree's `.git` pointer file is writable inside the cage.
     Only `t12-cage commit` checks it. `t12 act`, `t12 tdd-step` and
-    the gates run git in the worktree without that check. Run
+    the static checks run git in the worktree without that check. Run
     `t12-cage commit` after `t12-cage` ends and before any `t12`
     command, and stop the run when it refuses. Deferred to
     [#17](https://github.com/huyle-gradion/turbo-12f/issues/17).
@@ -146,4 +189,21 @@ enforces; this file states what it does *not* claim.
     not reads of what it is given, and Landlock restricts TCP only.
     UDP is open with or without `--network`, so the worker can send
     anything it can read to any host, for example in DNS queries.
-- No network, no credentials, no model calls in the core or tests.
+- The redesigned roles' agent commands (Engineer, Code review; `t12 run`) run in the **lane cage**: one
+  container per lane worktree with no network, every capability dropped, the worktree writable and the
+  git common dir read-only. The agy guard hook and the omp guard rewrite every shell command into it
+  (`docker exec`), and agy's settings allow nothing else to run, so a command the hook did not rewrite is
+  refused. What it does not claim:
+  - The harness itself (agy or omp) runs on the host with the operator's model credentials. Its
+    in-process file tools are confined by the guard, after resolving symlinks, to the worktree; a
+    caged command can still swap a symlink between the guard's check and the tool's open.
+  - Linux has no `t12-cage` lane backend yet (network namespace, H1): the lane cage needs Docker there
+    too, and `t12 run` refuses to start an agent session without it.
+  - A run that is killed (not ended) leaves its `t12-lane-*` containers running until the next `t12 run`
+    of that request removes them (they carry the label `t12.lane=<request>`).
+- `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` link no `net/http` (checked by
+  `TestTheCoreAndTheCageProgramsLinkNoNetworkCode`). v1 core state commands (`prepare`,
+  `act`, `tdd-step`, `qc`, `check`, `verify`) make no network or model calls; v2 `t12`
+  commands (`ask`, `confirm`, `run`) invoke local model harnesses and local subprocess
+  adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`). Unit tests run offline against
+  synthetic repos and fakes.

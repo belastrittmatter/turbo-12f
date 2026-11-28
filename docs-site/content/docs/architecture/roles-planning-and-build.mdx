@@ -1,0 +1,93 @@
+---
+title: Planning and build roles
+description: Deep dive into Strategist DAG lane planning and routing, Analyzer repro creation and split plans, and Engineer caged edits, turn limits, and verify gates.
+mode: explanation
+---
+
+After Context creator confirms an OpenSpec change on `staging`, three roles turn requirements into verified lane commits (`strategist`, `analyzer`, and `engineer`). Orchestrator schedules lanes across slot pools while deterministic Go checks enforce every boundary.
+
+<StageStrip cols={3}>
+  <StageItem step="Planner" title="Strategist">
+    Split confirmed specs into parallel DAG lanes and route failed steps.
+  </StageItem>
+  <StageItem step="Step 1" title="Analyzer">
+    Investigate `staging`, write failing repro tests, and scope files within diff caps.
+  </StageItem>
+  <StageItem step="Step 2" title="Engineer">
+    Write tests first and implement fixes inside a persistent offline Docker cage.
+  </StageItem>
+</StageStrip>
+
+## Strategist (`internal/roles/strategist`)
+
+[internal/roles/strategist](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/strategist/strategist.go) handles pre-lane DAG planning and post-failure routing, pairing deterministic rule tables with `3m` read-only sessions.
+
+- **Read-only boundary:** `Plan` ([plan.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/strategist/plan.go)) and `Decide` ([agent.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/strategist/agent.go)) run `readonlysession.Run` (`NoCommands: true`, `3m`) on `<home>/worktrees/<req>@strategist`.
+- **DAG planning (`Route` & `Tasks`):** When `ShouldPlan` sees at least `2` non-quality capabilities or `3` non-quality requirements, `Plan` emits parallel lanes; invalid outputs fall back to deterministic `strategist.Tasks`.
+- **Static routing & proposals:** Failures match [rules.json](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/strategist/rules.json) plus `.t12/preferences.json` `strategist.rules` first (`qc`/`merge`/`deploy-dry-run` → `engineer` at `0` tokens; `engineer`/`code-review`/`deslop`/`red-team`/`ui-check` → `analyzer` at `1` token; `should-fix` → `chore`; `note` → report only). Unmatched or repeat failures call `Decide` and emit `proposals/strategist-rule-*.json`.
+
+<Accordions>
+<Accordion id="strategist-internals" title="Go contract: DAG validation, parallel context, and rule thresholds">
+
+- **`validatePlannedTasks`:** Verifies non-empty `reason`, valid `TaskTypes`, `dag.Order` acyclicity, zero dependencies on `quality`, `1` capability per `bug` lane, an isolated `quality` leaf lane, and an exact 1:1 requirement/scenario partition.
+- **Parallel context & splits:** `ParallelContext(all, current)` injects `## Parallel lanes` (`Strategist notes`, `Running in parallel with`, `Waiting on this lane`) into Analyzer and Engineer prompts; `strategist.Split` spawns `<parent.ID>-1..N`.
+- **Rule proposals:** After `ProposalRepeats` (`2`) fallback decisions within `ProposalWindow` (`30` days) share `(step, route)`, `propose` writes a rule proposal for Operator approval.
+
+</Accordion>
+</Accordions>
+
+<Callout type="info" title="Open gap in Strategist">
+Both `Tasks` and `Plan` currently log `NotDone`: `"Entry steps for security, devops and incident tasks (D15)"`.
+</Callout>
+
+## Analyzer (`internal/roles/analyzer`)
+
+[internal/roles/analyzer](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/analyzer/analyzer.go) is step 1 of every lane. It inspects `staging`, proves bug repros fail on base, and produces the schema-validated plan Engineer executes via `analyzer_plan` or `escalate` `{question}`.
+
+Analyzer runs a `15m` (`DefaultSessionTimeout`) caged session inside `in.Cage` with `approvals.GuardFor` (`DefaultCommandTimeout = 5m`) using [analyzer-v2.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/prompts/analyzer-v2.md). Its policy confines writes strictly to `in.TestGlobs` (`confine: true`, `read_only: in.ProtectedPaths`).
+
+| Plan field / check | Go validation in `plan.go` |
+| --- | --- |
+| **Root cause & repro** | `evidence`, `root_cause` (required on bugs/send-backs), `repro` `{test, name}` (`reproFailsOnBase`), `cause_class` |
+| **Files & criteria** | `approach`, `files` (`add`/`edit`/`delete`), `criteria` mapping IDs to `unit` or `e2e` `.feature` files, `screens` for `"ui"` tags |
+| **Source line estimate** | `estimated_lines` counts added production source lines only (excludes tests, E2E, lockfiles, deletions, binaries) |
+| **Diff cap & splits** | Enforces `FinalSchema()`, protected paths, and `EstimatedLines` cap; oversized tasks require acyclic seam `split` or child `size_waiver` |
+
+## Engineer (`internal/roles/engineer`)
+
+[internal/roles/engineer](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/engineer/engineer.go) is step 2 of every lane. It writes tests first and production code second inside a persistent Docker cage (`sandbox.StartLane`, `DefaultSessionTimeout = 20m`, `DefaultCommandTimeout = 10m`, `DefaultMaxTurns = 60`, `DefaultFixAttempts = 3`).
+
+On `merge` send-backs, `orchestrator/sendback.go` runs `gitio.SyncOntoStaging` on the host and `internal/cli/factory.go` refreshes `.feature` files and `e2e/t12/capture.ts`. Engineer never runs `git add` or `git commit`, never edits `e2e/features/*.feature`, and exits via `engineer_done` or `escalate`.
+
+### Deterministic verification gates (`verify.go`)
+
+Go enforces `CheckTurnCap` (`turn-cap`) inside `loop()`, then commits and runs seven gates in [verify.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/engineer/verify.go):
+
+| Gate | Script check | Failure behavior |
+| --- | --- | --- |
+| `new-test` | Requires at least one newly added test file matching `TestGlobs` | Refuses `engineer_done` inside session |
+| `fails-on-base` | Runs new test files (and new `.feature` E2E scenarios) on `Base`; must exit non-zero | Refuses `engineer_done` (`proves nothing`) |
+| `passes-on-candidate` | Runs `UnitFiles` (`ExpandFiles`) on the candidate worktree | Refuses `engineer_done` |
+| `no-comments` | Rejects added comments in JS/TS, Go, Python (`.py`, `.pyi`), Rust (`.rs`), CSS, and SCSS outside allowlisted directives | Refuses `engineer_done` with line numbers |
+| `diff-cap` | Sums added source lines (`gitio.Tree.AddedLineCount`) against `budgets.diff_cap_lines` (`800`) | Sets `res.DiffCap = true`, resets to `base`, splits at Analyzer |
+| `build` | Runs `commands.build` inside verification cage | Refuses or consumes fix attempt |
+| `protected-path` | Blocks edits to `.github/workflows/**`, `.t12/**`, `.agents/**`, and unsafe symlinks | Refuses `engineer_done` |
+
+<Takeaway>
+Planning and build roles keep every change small and testable: Strategist partitions work, Analyzer proves failures first, and Engineer cannot commit past seven deterministic gates.
+</Takeaway>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Quality, hygiene, and review roles"
+    description="Trace QC, UI baselines, Explorer, Deslop, Red team, and Code review."
+    href="/docs/architecture/roles-quality-and-security"
+  />
+  <Card
+    title="Sandbox and harnesses"
+    description="Inspect the Landlock, Docker, and guard hook layers enforcing confinement."
+    href="/docs/architecture/sandbox-and-harnesses"
+  />
+</Cards>

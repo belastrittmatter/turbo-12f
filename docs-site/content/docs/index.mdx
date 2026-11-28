@@ -1,0 +1,86 @@
+---
+title: Introduction
+description: Turn plain-English product requests into tested, reviewed pull requests and verified releases on main.
+mode: explanation
+---
+
+`turbo-12f` is a local software factory. You describe a product or change in plain language, confirm the generated specification, and let the factory plan, build, check, and prepare the release for your sign-off.
+
+Unlike an interactive coding chat, the factory separates **writing code** from **judging whether it passes**. AI agents write plans and edits inside isolated cages, while deterministic scripts run builds, tests, security checks, and audit logs around them.
+
+For example, ask for *"a bakery blog with a public post list, tagged posts, and an author editor"*. `turbo-12f` clarifies missing details, scaffolds the app, runs parallel build and review lanes, and hands you a release ready to preview and merge.
+
+<StageStrip cols={4}>
+  <StageItem step="01 Ask" title="Clarify the spec">
+    Turn a plain request into a verified specification with clear boundaries.
+  </StageItem>
+  <StageItem step="02 Build" title="Run parallel lanes">
+    Plan changes, write failing tests first, and implement inside offline cages.
+  </StageItem>
+  <StageItem step="03 Check" title="Verify and review">
+    Run build, lint, unit, mutation, browser E2E, visual diff, and security checks.
+  </StageItem>
+  <StageItem step="04 Release" title="Sign off and ship">
+    Run a manual bug bash, pass the release gate, and merge staging into main.
+  </StageItem>
+</StageStrip>
+
+<FactoryDiagram name="overview" />
+
+## How a factory differs from a coding agent
+
+A coding agent edits files and runs commands on demand. `turbo-12f` wraps those agents in a repeatable process with shared rules, isolated cages, and a verifiable audit trail.
+
+<CompareGrid>
+  <CompareCard title="Interactive coding agent">
+    - **Scope:** Relies on whatever prompt you type in the moment.
+    - **Environment:** Runs on your host or a single ad-hoc session.
+    - **Verification:** Depends on which checks you remember to ask for.
+    - **Continuity:** Context lives inside one chat thread until compacted.
+    - **Release control:** You inspect raw diffs and manage merges by hand.
+  </CompareCard>
+  <CompareCard title="turbo-12f software factory" subtitle="Repeatable process around every change" tone="primary">
+    - **Scope:** Anchors requirements to your exact words before code starts.
+    - **Environment:** Runs builds and tests inside offline, secret-free cages.
+    - **Verification:** Enforces deterministic tests, UI baselines, and security replays on every lane.
+    - **Continuity:** Records every step, report, and decision in a tamper-evident log.
+    - **Release control:** Parks risky diffs for approval and waits for your sign-off before merging to `main`.
+  </CompareCard>
+</CompareGrid>
+
+## What the factory guarantees
+
+- **Zero-trust verification:** Model outputs never decide if work passes; deterministic scripts enforce every gate.
+- **Offline isolation:** Builds and tests run inside Landlock or Docker cages with no network access and host credentials stripped.
+- **Test-first discipline:** New tests must fail on the base branch and pass on the candidate before a lane moves forward.
+- **Tamper-evident history:** Every turn, verdict, cost, and decision appends to a hash-chained event log in your state home.
+- **Human sign-off on `main`:** Verified lanes merge to `staging` first and promote to `main` only after explicit human approval.
+
+<Callout type="info" title="Looking for Go package internals?">
+  See [Architecture overview](/docs/architecture/overview) for the six-layer Go module layout, role packages, and sandbox implementation details.
+</Callout>
+
+## Explore the documentation
+
+<Cards>
+  <Card
+    title="How turbo-12f works"
+    description="Follow a request from plain-language intake through lanes, checks, and sign-off."
+    href="/docs/getting-started/how-it-works"
+  />
+  <Card
+    title="Install turbo-12f"
+    description="Set up the pinned toolchain, Docker cages, and AI harness on macOS or Linux."
+    href="/docs/getting-started/installation"
+  />
+  <Card
+    title="Build your first product"
+    description="Walk through building, verifying, releasing, and previewing a bakery blog."
+    href="/docs/getting-started/first-request"
+  />
+  <Card
+    title="Factory fundamentals"
+    description="Learn the 4-stage pipeline, safety gates, autonomy levels, and Observer."
+    href="/docs/fundamentals/pipeline"
+  />
+</Cards>

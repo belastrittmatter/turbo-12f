@@ -1,0 +1,12 @@
+{
+  "id": "tests",
+  "version": 1,
+  "title": "Tests prove the requirements",
+  "applies": ["test/**", "e2e/**"],
+  "rules": [
+    {"id": "test-criterion", "severity": "blocking", "check": "A requirement or scenario id of the task has no test that would fail without the change (read the plan's criteria map and the tests themselves)."},
+    {"id": "test-implementation", "severity": "should-fix", "check": "A test asserts how the code is built (a private function, a call count, a query string) instead of what a visitor or caller observes."},
+    {"id": "test-weak-then", "severity": "blocking", "check": "A Then step or assertion would pass on the wrong behaviour: it checks only that a page loads, that something is truthy, or a value the test itself set."},
+    {"id": "test-time", "severity": "should-fix", "check": "A test depends on the clock, the order of a map, sleeps or a shared database row another test also writes."}
+  ]
+}

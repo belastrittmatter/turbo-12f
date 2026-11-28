@@ -1,0 +1,266 @@
+package ui
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghcli"
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+)
+
+type repositoryView struct {
+	Slug          string `json:"slug"`
+	URL           string `json:"url,omitempty"`
+	DefaultBranch string `json:"defaultBranch,omitempty"`
+}
+
+type githubRepoView struct {
+	ghrepo.Repo
+	ConnectedProduct string `json:"connectedProduct,omitempty"`
+}
+
+type githubReposResponse struct {
+	Authenticated bool             `json:"authenticated"`
+	Error         string           `json:"error,omitempty"`
+	Repos         []githubRepoView `json:"repos"`
+}
+
+type githubIssuesResponse struct {
+	Authenticated bool                   `json:"authenticated"`
+	Repository    string                 `json:"repository"`
+	MaxIssues     int                    `json:"maxIssues"`
+	Error         string                 `json:"error,omitempty"`
+	Issues        []ghissue.IssueSummary `json:"issues"`
+}
+
+func repositoryFromDetail(m map[string]any) *repositoryView {
+	if m == nil {
+		return nil
+	}
+	slug, _ := m["slug"].(string)
+	repoURL, _ := m["url"].(string)
+	branch, _ := m["default_branch"].(string)
+	slug = strings.TrimSpace(slug)
+	repoURL = strings.TrimSpace(repoURL)
+	branch = strings.TrimSpace(branch)
+	if slug == "" && repoURL == "" {
+		return nil
+	}
+	if repoURL == "" {
+		if parsed, err := ghrepo.ParseRepoRef(slug); err == nil {
+			repoURL = parsed.HTMLURL()
+		}
+	} else if !strings.HasPrefix(strings.ToLower(repoURL), "https://") {
+		repoURL = ""
+	} else if parsed, err := ghrepo.ParseRepoRef(repoURL); err != nil {
+		repoURL = ""
+	} else {
+		repoURL = parsed.HTMLURL()
+	}
+	return &repositoryView{Slug: slug, URL: repoURL, DefaultBranch: branch}
+}
+
+func repositoryFromSlug(slug, defaultBranch string) *repositoryView {
+	slug = strings.TrimSpace(slug)
+	if slug == "" {
+		return nil
+	}
+	repoURL := ""
+	if parsed, err := ghrepo.ParseRepoRef(slug); err == nil {
+		repoURL = parsed.HTMLURL()
+	}
+	return &repositoryView{
+		Slug:          slug,
+		URL:           repoURL,
+		DefaultBranch: strings.TrimSpace(defaultBranch),
+	}
+}
+
+func (s *Server) listGitHubRepos(query string, limit int) ([]ghrepo.Repo, error) {
+	if s.ListGitHubRepos != nil {
+		return s.ListGitHubRepos(query, limit)
+	}
+	return ghrepo.ListRepos(query, limit)
+}
+
+func (s *Server) getGitHubRepo(ref string) (ghrepo.Repo, error) {
+	if s.GetGitHubRepo != nil {
+		return s.GetGitHubRepo(ref)
+	}
+	return ghrepo.GetRepo(ref)
+}
+
+func githubErrorStatus(err error) int {
+	var gerr *ghcli.Error
+	if !errors.As(err, &gerr) {
+		return http.StatusBadGateway
+	}
+	switch gerr.Kind {
+	case ghcli.KindInvalid, ghcli.KindPullRequest:
+		return http.StatusBadRequest
+	case ghcli.KindNotFound:
+		return http.StatusNotFound
+	case ghcli.KindRateLimit:
+		return http.StatusTooManyRequests
+	case ghcli.KindForbidden:
+		return http.StatusForbidden
+	default:
+		return http.StatusBadGateway
+	}
+}
+
+func (s *Server) githubRepos(w http.ResponseWriter, r *http.Request, _ viewer) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	limit := ghrepo.DefaultLimit
+	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
+		if n, err := strconv.Atoi(rawLimit); err == nil && n > 0 {
+			limit = min(n, ghrepo.MaxLimit)
+		}
+	}
+	repos, err := s.listGitHubRepos(query, limit)
+	if err != nil {
+		var gerr *ghrepo.Error
+		if errors.As(err, &gerr) && gerr.Kind == ghrepo.KindAuth {
+			writeJSON(w, http.StatusOK, githubReposResponse{
+				Authenticated: false,
+				Error:         gerr.Msg,
+				Repos:         []githubRepoView{},
+			})
+			return
+		}
+		deny(w, githubErrorStatus(err), err.Error())
+		return
+	}
+
+	connected, err := s.Home.ConnectedProducts()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	byRepo := make(map[string]record.ConnectedProduct, len(connected))
+	for _, p := range connected {
+		if p.Repository != "" {
+			byRepo[strings.ToLower(p.Repository)] = p
+		}
+	}
+	views := make([]githubRepoView, 0, len(repos))
+	for _, repo := range repos {
+		view := githubRepoView{Repo: repo}
+		if cur, ok := byRepo[strings.ToLower(repo.FullName)]; ok {
+			view.ConnectedProduct = cur.Name
+		}
+		views = append(views, view)
+	}
+	writeJSON(w, http.StatusOK, githubReposResponse{
+		Authenticated: true,
+		Repos:         views,
+	})
+}
+
+func (s *Server) listGitHubIssues(repoSlug, state, query string, limit int) ([]ghissue.IssueSummary, error) {
+	if s.ListGitHubIssues != nil {
+		return s.ListGitHubIssues(repoSlug, state, query, limit)
+	}
+	return ghissue.ListIssues(repoSlug, state, query, limit)
+}
+
+func (s *Server) maxIssues(productDir string) int {
+	if productDir == "" {
+		return ghissue.MaxIssues(0)
+	}
+	stamp, statErr := statProduct(productDir)
+	if statErr == nil && stamp.cacheable() {
+		if n, ok := s.homeCache.getMaxIssues(s.Home.Dir, productDir, stamp); ok {
+			return n
+		}
+	}
+	n := ghissue.MaxIssues(0)
+	if _, prefs, err := product.LoadRepo(productDir); err == nil && prefs.MaxIssueInputs() > 0 {
+		n = ghissue.MaxIssues(prefs.MaxIssueInputs())
+	}
+	if statErr == nil && stamp.cacheable() {
+		s.homeCache.putMaxIssues(s.Home.Dir, productDir, stamp, n)
+	}
+	return n
+}
+
+func (s *Server) githubIssues(w http.ResponseWriter, r *http.Request, v viewer) {
+	rawRepo := strings.TrimSpace(r.URL.Query().Get("repo"))
+	ref, err := ghrepo.ParseRepoRef(rawRepo)
+	if err != nil {
+		deny(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	cp, known, perr := s.Home.FindProductByRepo(ref.Slug())
+	if perr != nil {
+		s.fail(w, perr)
+		return
+	}
+	if !v.User.Operator {
+		if !known {
+			deny(w, http.StatusForbidden, "only an Operator can browse issues for an unconnected repository")
+			return
+		}
+		st, aerr := s.Access.Read()
+		if aerr != nil {
+			s.fail(w, aerr)
+			return
+		}
+		if _, ok := st.Level(v.User, cp.Name); !ok {
+			deny(w, http.StatusForbidden, "you do not have access to "+cp.Name)
+			return
+		}
+	}
+	state := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("state")))
+	if state == "" {
+		state = "open"
+	}
+	if state != "open" && state != "closed" && state != "all" {
+		deny(w, http.StatusBadRequest, "state must be open, closed, or all")
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	limit := ghrepo.DefaultLimit
+	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
+		if n, perr := strconv.Atoi(rawLimit); perr == nil && n > 0 {
+			limit = min(n, ghrepo.MaxLimit)
+		}
+	}
+
+	var productDir string
+	if known {
+		productDir = cp.RepoDir
+	}
+	maxN := s.maxIssues(productDir)
+
+	issues, err := s.listGitHubIssues(ref.Slug(), state, query, limit)
+	if err != nil {
+		var ierr *ghissue.Error
+		if errors.As(err, &ierr) && ierr.Kind == ghissue.KindAuth {
+			writeJSON(w, http.StatusOK, githubIssuesResponse{
+				Authenticated: false,
+				Repository:    ref.Slug(),
+				MaxIssues:     maxN,
+				Error:         ierr.Msg,
+				Issues:        []ghissue.IssueSummary{},
+			})
+			return
+		}
+		deny(w, githubErrorStatus(err), err.Error())
+		return
+	}
+	if issues == nil {
+		issues = []ghissue.IssueSummary{}
+	}
+	writeJSON(w, http.StatusOK, githubIssuesResponse{
+		Authenticated: true,
+		Repository:    ref.Slug(),
+		MaxIssues:     maxN,
+		Issues:        issues,
+	})
+}

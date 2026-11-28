@@ -1,0 +1,496 @@
+package ui
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/imginput"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+	"github.com/huyle-gradion/turbo-12f/internal/store"
+)
+
+type actionError struct {
+	status int
+	err    error
+}
+
+func (e *actionError) Error() string {
+	if e.err != nil {
+		return e.err.Error()
+	}
+	return http.StatusText(e.status)
+}
+
+func (e *actionError) Unwrap() error { return e.err }
+
+func forbid(msg string) error {
+	return &actionError{status: http.StatusForbidden, err: errors.New(msg)}
+}
+
+func badRequest(msg string) error {
+	return &actionError{status: http.StatusBadRequest, err: errors.New(msg)}
+}
+
+func conflictErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &actionError{status: http.StatusConflict, err: err}
+}
+
+func (s *Server) writeActionResult(w http.ResponseWriter, err error) {
+	if err == nil {
+		okJSON(w)
+		return
+	}
+	if errors.Is(err, errNoRequest) {
+		notFound(w)
+		return
+	}
+	var ae *actionError
+	if errors.As(err, &ae) {
+		if ae.status == 0 || ae.status == http.StatusInternalServerError {
+			s.fail(w, ae.err)
+			return
+		}
+		deny(w, ae.status, ae.Error())
+		return
+	}
+	s.fail(w, err)
+}
+
+func (s *Server) answerRequest(v viewer, id, text string, decide, isObserver bool) error {
+	a, err := s.accessTo(id, v)
+	if err != nil {
+		return err
+	}
+	if !a.Editor {
+		return forbid("only an Editor writes in the conversation")
+	}
+	return s.submitAnswer(a, v, turnSubmission{text: text, decide: decide}, isObserver)
+}
+
+func (s *Server) submitAnswer(a reqAccess, v viewer, sub turnSubmission, isObserver bool) error {
+	sub.text = strings.TrimSpace(sub.text)
+	if sub.decide {
+		sub.text = "Decide for me."
+	}
+	if sub.text == "" && len(sub.images) == 0 {
+		return conflictErr(errors.New("write an answer first"))
+	}
+	paths, cleanup, err := stageUploadImages(sub.images)
+	if err != nil {
+		return err
+	}
+	by := v.User.Email
+	if isObserver {
+		by = "observer"
+	}
+	args := []string{"ask", "--home", s.Home.Dir, "--request", a.ID, "--by", by}
+	if sub.text != "" {
+		args = append(args, "--answer", sub.text)
+	}
+	for _, p := range paths {
+		args = append(args, "--image", p)
+	}
+	cmdErr := s.startWithCleanup(actionSlot(a.ID), "", jobSlot{}, cleanup, args...)
+	if cmdErr != nil && cleanup != nil {
+		cleanup()
+	}
+	return conflictErr(cmdErr)
+}
+
+func (s *Server) answer(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	if !a.Editor {
+		deny(w, http.StatusForbidden, "only an Editor writes in the conversation")
+		return
+	}
+	sub, err := parseTurnSubmission(w, r)
+	if err != nil {
+		deny(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.writeActionResult(w, s.submitAnswer(a, v, sub, false))
+}
+
+var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,40}$`)
+
+func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error {
+	a, err := s.accessTo(id, v)
+	if err != nil {
+		return err
+	}
+	if !a.Acceptor {
+		return forbid("only the person who accepts this conversation confirms it")
+	}
+	c, err := rolecontext.View(s.Home, a.ID)
+	if err != nil {
+		return err
+	}
+	productName, dir := c.Product, c.ProductDir
+	if dir == "" {
+		productName = strings.TrimSpace(name)
+		if !slugRe.MatchString(productName) || record.ReservedProductNames[productName] {
+			return conflictErr(errors.New("name the product in lower-case letters, digits and dashes, like bakery-blog (not a reserved folder name)"))
+		}
+		dir = record.ProductDir(s.Home.Dir, productName)
+	}
+	confirmArgs := []string{"confirm", "--home", s.Home.Dir, "--request", a.ID, "--acceptor", v.User.Email, "--product-dir", dir, "--name", productName}
+	if c.Repository != "" {
+		confirmArgs = append(confirmArgs, "--github", c.Repository)
+	}
+	var onSuccess func()
+	if autostart && a.Run {
+		onSuccess = func() {
+			if err := s.startBuild(a.ID, "", false); err != nil {
+				fmt.Fprintf(s.Log, "t12 ui: auto-start build for %s: %v\n", a.ID, err)
+				s.jobs.mu.Lock()
+				if s.jobs.byID == nil {
+					s.jobs.byID = map[string]*job{}
+				}
+				s.jobs.byID[runJob(a.ID)] = &job{failed: err.Error()}
+				s.jobs.mu.Unlock()
+			}
+		}
+	}
+	return conflictErr(s.startWithCallbacks(actionSlot(a.ID), "", jobSlot{}, nil, nil, onSuccess, confirmArgs...))
+}
+
+func (s *Server) confirm(w http.ResponseWriter, r *http.Request, v viewer) {
+	s.writeActionResult(w, s.confirmRequest(v, r.PathValue("id"), r.PostFormValue("name"), r.PostFormValue("autostart") == "1"))
+}
+
+func (s *Server) changeRequest(v viewer, id, decision, to string) error {
+	a, err := s.accessTo(id, v)
+	if err != nil {
+		return err
+	}
+	if !a.Acceptor {
+		return forbid("only the person who accepts this conversation changes what was chosen")
+	}
+	to = strings.TrimSpace(to)
+	if to == "" {
+		return conflictErr(errors.New("say what it should be instead"))
+	}
+	return conflictErr(s.command(a.ID, "change", "--home", s.Home.Dir, "--request", a.ID, "--decision", decision,
+		"--by", v.User.Email, "--to", to, "--id", record.NewRequestID(time.Now())))
+}
+
+func (s *Server) change(w http.ResponseWriter, r *http.Request, v viewer) {
+	s.writeActionResult(w, s.changeRequest(v, r.PathValue("id"), r.PostFormValue("decision"), r.PostFormValue("to")))
+}
+
+var laneRe = regexp.MustCompile(`^t[0-9]+(-[0-9]+)*$`)
+
+func (s *Server) approveRequestLane(v viewer, id, lane, sendBack string, isObserver bool) error {
+	a, err := s.accessTo(id, v)
+	if err != nil {
+		return err
+	}
+	if !a.Acceptor {
+		return forbid("only the person who accepts this conversation gives this OK")
+	}
+	if !laneRe.MatchString(lane) {
+		return badRequest("no such lane")
+	}
+	args := []string{"approve", "--home", s.Home.Dir, "--request", a.ID, "--lane", lane, "--by", v.User.Email}
+	if text := strings.TrimSpace(sendBack); text != "" {
+		args = append(args, "--send-back", text)
+		if isObserver {
+			args = append(args, "--observer")
+		}
+	}
+	return conflictErr(s.command(a.ID, args...))
+}
+
+func (s *Server) buildRequest(v viewer, id, hint string, isObserver bool) error {
+	a, err := s.accessTo(id, v)
+	if err != nil {
+		return err
+	}
+	if !a.Run {
+		return forbid("only the person who accepts this conversation, or an Operator, starts its build")
+	}
+	if ok, err := s.bound(a.ID); err != nil || !ok {
+		return conflictErr(errors.New("confirm the conversation first"))
+	}
+	return conflictErr(s.startBuild(a.ID, strings.TrimSpace(hint), isObserver))
+}
+
+func (s *Server) releaseRequest(v viewer, id, verb, why string) error {
+	a, err := s.accessTo(id, v)
+	if err != nil {
+		return err
+	}
+	if !a.Acceptor {
+		return forbid("only the person who accepts this conversation takes this step")
+	}
+	args := []string{"release", verb, "--home", s.Home.Dir, "--request", a.ID, "--by", v.User.Email}
+	switch verb {
+	case "signoff":
+	case "hold":
+		why = strings.TrimSpace(why)
+		if why == "" {
+			return conflictErr(errors.New("say why the conversation waits"))
+		}
+		args = append(args, "--why", why)
+	case "merge":
+		g, _, b, err := release.GateFor(s.Home, a.ID)
+		if err != nil {
+			return err
+		}
+		signoffs, err := release.LedgerOf(s.Home, b.Product.Name).SignOffs()
+		if err != nil {
+			return err
+		}
+		if !g.Green || len(signoffs) == 0 || signoffs[len(signoffs)-1].By != v.User.Email {
+			return conflictErr(errors.New("the Release button is for the last acceptor to sign off, once the gate is green"))
+		}
+	default:
+		return badRequest("unknown release action")
+	}
+	var blockedBy jobSlot
+	if verb == "merge" {
+		blockedBy = buildSlot(a.ID)
+	}
+	err = s.start(actionSlot(a.ID), "", blockedBy, args...)
+	if errors.Is(err, errBlocked) {
+		err = errors.New("the build of this conversation is still running; release when it has ended")
+	}
+	return conflictErr(err)
+}
+
+func parseRequestForm(w http.ResponseWriter, r *http.Request, formErrPrefix string) (url.Values, []*multipart.FileHeader, func(), error) {
+	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		r.Body = http.MaxBytesReader(w, r.Body, maxMultipartBody)
+		if err := r.ParseMultipartForm(8 << 20); err != nil {
+			return nil, nil, nil, fmt.Errorf("%s: %v", formErrPrefix, err)
+		}
+		if r.MultipartForm == nil {
+			return url.Values{}, nil, nil, nil
+		}
+		var files []*multipart.FileHeader
+		files = append(files, r.MultipartForm.File["images"]...)
+		files = append(files, r.MultipartForm.File["image"]...)
+		cleanup := func() { _ = r.MultipartForm.RemoveAll() }
+		return url.Values(r.MultipartForm.Value), files, cleanup, nil
+	}
+	if err := r.ParseForm(); err != nil {
+		return nil, nil, nil, fmt.Errorf("%s: %v", formErrPrefix, err)
+	}
+	return r.PostForm, nil, nil, nil
+}
+
+func stageCommandBytes(accessDir, filename string, data []byte) (string, func(), error) {
+	cmdDir := filepath.Join(accessDir, "commands")
+	if err := os.MkdirAll(cmdDir, 0o700); err != nil {
+		return "", nil, err
+	}
+	stagedPath := filepath.Join(cmdDir, filename)
+	if err := store.AtomicWrite(stagedPath, data, 0o600); err != nil {
+		return "", nil, err
+	}
+	return stagedPath, func() { _ = os.Remove(stagedPath) }, nil
+}
+
+func stageCommandJSON(accessDir, filename string, v any) (string, func(), error) {
+	payload, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return "", nil, err
+	}
+	return stageCommandBytes(accessDir, filename, payload)
+}
+
+func cleanNonEmptyStrings(raws []string) []string {
+	out := make([]string, 0, len(raws))
+	for _, r := range raws {
+		if s := strings.TrimSpace(r); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (s *Server) updateRequestIssues(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	if !a.Editor {
+		deny(w, http.StatusForbidden, "only an Editor can update issues")
+		return
+	}
+	c, err := rolecontext.View(s.Home, a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if c.Confirmed != "" {
+		deny(w, http.StatusConflict, "this conversation is already confirmed; start a new conversation instead")
+		return
+	}
+	form, _, cleanupForm, err := parseRequestForm(w, r, "could not read issue update form")
+	if err != nil {
+		deny(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if cleanupForm != nil {
+		defer cleanupForm()
+	}
+	rawRefs := cleanNonEmptyStrings(form["issue"])
+	note := strings.TrimSpace(form.Get("note"))
+
+	maxN := s.maxIssues(c.ProductDir)
+	if c.ProductDir == "" && c.MaxIssues > 0 {
+		maxN = c.MaxIssues
+	}
+	refs, rerr := ghissue.ParseRefs(rawRefs, c.Repository, maxN)
+	if rerr != nil {
+		deny(w, http.StatusBadRequest, rerr.Error())
+		return
+	}
+
+	existing := make(map[string]ghissue.Issue, len(c.Issues))
+	for _, att := range c.Issues {
+		existing[strings.ToLower(att.Ref)] = ghissue.Issue{
+			Ref: att.Ref, URL: att.URL, Title: att.Title, State: att.State, Author: att.Author, Labels: slices.Clone(att.Labels),
+		}
+	}
+	nextIssues := make([]ghissue.Issue, 0, len(refs))
+	for _, ref := range refs {
+		key := strings.ToLower(ref.String())
+		if cur, ok := existing[key]; ok {
+			nextIssues = append(nextIssues, cur)
+			continue
+		}
+		fetched, ferr := s.readIssue(ref.String())
+		if ferr != nil {
+			deny(w, githubErrorStatus(ferr), ferr.Error())
+			return
+		}
+		nextIssues = append(nextIssues, fetched)
+	}
+
+	args := []string{"request", "issues", "--home", s.Home.Dir, "--request", a.ID, "--by", v.User.Email}
+	var cleanup func()
+	if len(refs) == 0 {
+		args = append(args, "--clear")
+	} else {
+		stagedPath, cleanStaged, serr := stageCommandJSON(s.Access.Dir, a.ID+"-"+record.NewRequestID(time.Now())+".issues.json", nextIssues)
+		if serr != nil {
+			s.fail(w, serr)
+			return
+		}
+		cleanup = cleanStaged
+		args = append(args, "--issues-file", stagedPath)
+	}
+	if note != "" {
+		args = append(args, "--note", note)
+	}
+	cmdErr := s.startWithCleanup(actionSlot(a.ID), "", jobSlot{}, cleanup, args...)
+	if cmdErr != nil && cleanup != nil {
+		cleanup()
+	}
+	done(w, cmdErr)
+}
+
+const maxMultipartBody = int64(imginput.MaxPerTurn*imginput.MaxBytes) + (1 << 20)
+
+type turnSubmission struct {
+	text     string
+	issues   []string
+	product  string
+	repo     string
+	harness  string
+	model    string
+	thinking string
+	decide   bool
+	images   []imginput.Input
+}
+
+func parseTurnSubmission(w http.ResponseWriter, r *http.Request) (turnSubmission, error) {
+	var sub turnSubmission
+	form, headers, cleanupForm, err := parseRequestForm(w, r, "could not read submission")
+	if err != nil {
+		return sub, err
+	}
+	if cleanupForm != nil {
+		defer cleanupForm()
+	}
+	sub.text = strings.TrimSpace(form.Get("text"))
+	sub.issues = cleanNonEmptyStrings(form["issue"])
+	sub.product = form.Get("product")
+	sub.repo = strings.TrimSpace(form.Get("repo"))
+	sub.harness = strings.TrimSpace(form.Get("harness"))
+	sub.model = strings.TrimSpace(form.Get("model"))
+	sub.thinking = strings.TrimSpace(form.Get("thinking"))
+	sub.decide = form.Get("decide") == "1"
+	if len(headers) > 0 {
+		if err := imginput.ValidateBatchCount(len(headers)); err != nil {
+			return sub, err
+		}
+		for _, fh := range headers {
+			if fh.Size > imginput.MaxBytes {
+				return sub, fmt.Errorf("%s exceeds 5 MiB limit (%d bytes)", fh.Filename, fh.Size)
+			}
+			f, err := fh.Open()
+			if err != nil {
+				return sub, fmt.Errorf("open image %q: %w", fh.Filename, err)
+			}
+			data, rerr := io.ReadAll(io.LimitReader(f, imginput.MaxBytes+1))
+			_ = f.Close()
+			if rerr != nil {
+				return sub, fmt.Errorf("read image %q: %w", fh.Filename, rerr)
+			}
+			validated, verr := imginput.ValidateBytes(fh.Filename, data)
+			if verr != nil {
+				return sub, verr
+			}
+			sub.images = append(sub.images, validated)
+		}
+	}
+	return sub, nil
+}
+
+func stageUploadImages(imgs []imginput.Input) ([]string, func(), error) {
+	if len(imgs) == 0 {
+		return nil, nil, nil
+	}
+	dir, err := os.MkdirTemp("", "t12-upload-*")
+	if err != nil {
+		return nil, nil, err
+	}
+	paths := make([]string, 0, len(imgs))
+	for i, img := range imgs {
+		sub := filepath.Join(dir, fmt.Sprintf("%02d", i+1))
+		if err := os.MkdirAll(sub, 0o700); err != nil {
+			_ = os.RemoveAll(dir)
+			return nil, nil, err
+		}
+		p := filepath.Join(sub, img.Name)
+		if err := os.WriteFile(p, img.Data, 0o600); err != nil {
+			_ = os.RemoveAll(dir)
+			return nil, nil, err
+		}
+		paths = append(paths, p)
+	}
+	return paths, func() { _ = os.RemoveAll(dir) }, nil
+}

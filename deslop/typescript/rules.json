@@ -1,0 +1,156 @@
+{
+  "stack": "typescript",
+  "version": 1,
+  "rules": [
+    {
+      "id": "DS-A1-placeholder", "research": 1, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6", "#15"],
+      "files": ["src/**", "migrations/**"],
+      "patterns": ["\\b(TODO|FIXME|XXX|HACK)\\b", "(?i)not (yet )?implemented", "(?i)in a real (implementation|app)", "(?i)lorem ipsum", "\\)\\s*(:\\s*[\\w<>\\[\\]|]+\\s*)?\\{\\s*\\}\\s*$", "^\\s*debugger\\s*;?\\s*$"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/a.ts": "export function save() {}\n"}, {"src/b.ts": "// TODO: handle the error\n"}, {"src/c.ts": "throw new Error('not implemented')\n"}],
+        "must_not_catch": [{"src/d.ts": "const todos = list.filter((t) => t.done)\n"}, {"src/e.ts": "export function save(p: Post) {\n  return db.put(p)\n}\n"}]
+      },
+      "evidence": "slop-research.md #1; ConvoRelay#100 Q2"
+    },
+    {
+      "id": "DS-A2-fake-success", "research": 2, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6", "#15"],
+      "files": ["src/**"],
+      "patterns": ["from\\s+['\"][^'\"]*(fixtures?|mocks?|__mocks__|stubs?|fakes?)(['\"/.])"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/a.ts": "import { posts } from '../test/fixtures/posts'\n"}],
+        "must_not_catch": [{"src/b.ts": "import { listPosts } from './lib/posts'\n"}]
+      },
+      "evidence": "slop-research.md #2; ConvoRelay#100 Q2"
+    },
+    {
+      "id": "DS-A3-swallowed-error", "research": 3, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["src/**"],
+      "patterns": [
+        "catch\\s*(\\([^)]*\\))?\\s*\\{\\s*\\}",
+        "\\.catch\\(\\s*\\(?\\s*\\w*\\s*\\)?\\s*=>\\s*(\\{\\s*\\}|null|undefined|\\[\\]|''|\"\"|0|false)\\s*\\)",
+        "\\bEffect\\.ignore\\b",
+        "\\bEffect\\.orElseSucceed\\(\\s*(?:[^()=,]+(?:\\([^()]*\\))?,\\s*)?\\(\\s*\\)\\s*=>\\s*(?:null|undefined|\\[\\]|''|\"\"|0|false)\\s*\\)",
+        "\\bEffect\\.catchAll\\(\\s*(?:[^()=,]+(?:\\([^()]*\\))?,\\s*)?(?:\\(\\s*[^()=,]*\\s*\\)|\\w+)\\s*=>\\s*Effect\\.(?:void|succeed\\(\\s*(?:null|undefined|\\[\\]|''|\"\"|0|false)\\s*\\))\\s*\\)"
+      ],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [
+          {"src/a.ts": "try { await save() } catch (e) {}\n"},
+          {"src/b.ts": "const rows = await db.all().catch(() => [])\n"},
+          {"src/d.ts": "const run = save().pipe(Effect.ignore)\n"},
+          {"src/e.ts": "const rows = query.pipe(Effect.orElseSucceed(() => []))\n"},
+          {"src/f.ts": "const res = save().pipe(Effect.catchAll(() => Effect.void))\n"},
+          {"src/j.ts": "const rows = Effect.orElseSucceed(query, () => [])\n"},
+          {"src/k.ts": "const res = Effect.catchAll(save(), () => Effect.void)\n"},
+          {"src/l.ts": "const res = save().pipe(Effect.catchAll((err: AppError) => Effect.succeed(null)))\n"}
+        ],
+        "must_not_catch": [
+          {"src/c.ts": "try { await save() } catch (e) { return c.text('could not save', 500) }\n"},
+          {"src/g.ts": "const run = save().pipe(Effect.ignoreLogged)\n"},
+          {"src/h.ts": "const res = save().pipe(Effect.catchTag('NotFound', () => renderMissing()))\n"},
+          {"src/i.ts": "const res = save().pipe(Effect.catchAll((err) => logAndMap(err)))\n"},
+          {"src/m.ts": "const res = save().pipe(Effect.catchAll(flow(logError, () => Effect.void)))\n"},
+          {"src/n.ts": "const res = save().pipe(Effect.catchAll(err => reportError(err, () => Effect.void)))\n"}
+        ]
+      },
+      "evidence": "slop-research.md #3; ConvoRelay#100 Q2"
+    },
+    {
+      "id": "DS-A4-additive-workaround", "research": 3, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["src/**"],
+      "patterns": ["(?i)//[^\\n]*\\b(workaround|quick fix|temporary fix|band-?aid|monkey ?patch)\\b", "//\\s*@ts-expect-error\\s*$", "\\bas\\s+never\\b"],
+      "action": "finding", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/a.ts": "// workaround for missing type\nconst x = 1\n"}, {"src/b.ts": "// @ts-expect-error\nfoo()\n"}, {"src/c.ts": "const x = val as never\n"}],
+        "must_not_catch": [{"src/d.ts": "// @ts-expect-error verified narrowing after union check\nfoo()\n"}, {"src/e.ts": "function exhaustive(x: never): never { throw new Error(String(x)) }\n"}]
+      },
+      "evidence": "slop-research.md #3; Manifesto #6 (root cause over additive workarounds)"
+    },
+    {
+      "id": "DS-B6-test-literal", "research": 6, "kind": "script", "tool": "test-literal", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["src/**"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/a.ts": "if (title === 'Rye bread day') return true\n", "test/a.test.ts": "expect(isSpecial('Rye bread day')).toBe(true)\n"}],
+        "must_not_catch": [{"src/b.ts": "if (status === 'published') return true\n", "test/b.test.ts": "expect(isLive('Rye bread day')).toBe(true)\n"}]
+      },
+      "evidence": "slop-research.md #6; ConvoRelay#100 Q2"
+    },
+    {
+      "id": "DS-B9-owned-module-mock", "research": 9, "kind": "script", "tool": "vi-mock", "scope": "changed-lines",
+      "manifesto": ["#6", "#15"],
+      "files": ["test/**", "**/*.test.ts"],
+      "action": "finding", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"test/a.test.ts": "vi.mock('../src/lib/posts')\n"}],
+        "must_not_catch": [{"test/b.test.ts": "vi.mock('hono/jsx')\n"}]
+      },
+      "evidence": "slop-research.md #9; ConvoRelay#100 Q2"
+    },
+    {
+      "id": "DS-D13-new-clone", "research": 13, "kind": "script", "tool": "clone", "scope": "changed-lines",
+      "manifesto": ["#8"],
+      "files": ["src/**"],
+      "action": "autofix", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/a.ts": "const a = 1\nconst b = 2\nconst c = a + b\nconst d = c * 2\nconst e = d - a\n", "src/b.ts": "const a = 1\nconst b = 2\nconst c = a + b\nconst d = c * 2\nconst e = d - a\n"}],
+        "must_not_catch": [{"src/c.ts": "const a = 1\nconst b = 2\n", "src/d.ts": "const a = 1\nconst b = 2\n"}]
+      },
+      "evidence": "slop-research.md #13; ConvoRelay#100 Q2 (jscpd in the research; a line-window script here)"
+    },
+    {
+      "id": "DS-D14-dead-weight", "research": 14, "kind": "script", "tool": "dead-weight", "scope": "changed-lines",
+      "manifesto": ["#5", "#8"],
+      "files": ["src/**"],
+      "action": "autofix", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/a.ts": "export function unusedHelper() { return 1 }\n"}, {"src/b.ts": "export function list(db: D1Database) { return listPosts(db) }\n", "src/c.ts": "import { list } from './b'\nlist(db)\n"}],
+        "must_not_catch": [{"src/d.ts": "export function used() { return 1 }\n", "src/e.ts": "import { used } from './d'\nused()\n"}]
+      },
+      "evidence": "slop-research.md #14; ConvoRelay#100 Q2 (knip in the research; a reference script here)"
+    },
+    {
+      "id": "DS-D15-type-laundering", "research": 15, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["src/**"],
+      "patterns": ["\\bas\\s+any\\b", "\\bas\\s+unknown\\s+as\\b", "<any>", "@ts-(ignore|nocheck)"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/a.ts": "const p = row as unknown as Post\n"}, {"src/b.ts": "const x = (c as any).env\n"}],
+        "must_not_catch": [{"src/c.ts": "const p: Post = { title, body }\n"}]
+      },
+      "evidence": "slop-research.md #15; ConvoRelay#100 Q2"
+    },
+    {
+      "id": "DS-F19-narration-filler", "research": 19, "kind": "script", "tool": "prose", "scope": "changed-lines",
+      "manifesto": ["#2", "#5", "#8"],
+      "files": ["**/*.md", "openspec/**", "docs/**", "e2e/**"],
+      "patterns": ["(?i)(?:\\b(it is (important|worth) (to )?not(e|ing)|it should be noted that|let'?s (delve|explore|dive) into|this (document|section|guide|summary) (describes|outlines|explains|covers)|in (summary|conclusion),? (we|this)|as mentioned (above|earlier)|please note that|in order to|due to the fact that|for the purpose of|with regard to|at this point in time)\\b|\\b(certainly|great question)!)"],
+      "action": "finding", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"docs/a.md": "It is important to note that posts persist in D1.\n"}, {"openspec/changes/a/proposal.md": "In order to save a post, send a POST request.\n"}, {"PR.md": "Certainly! This section describes the API routes.\n"}],
+        "must_not_catch": [{"openspec/changes/a/specs/blog/spec.md": "As a reader, I want to view posts so that I read the latest writing.\n"}, {"README.md": "Send a POST request to save a post.\n"}]
+      },
+      "evidence": "slop-research.md #19; Manifesto #2, #5, #8 (non-compounding docs and low-value narration filler)"
+    },
+    {
+      "id": "DS-F20-prose-words", "research": 20, "kind": "script", "tool": "prose", "scope": "changed-lines",
+      "manifesto": ["#2", "#8"],
+      "files": ["**/*.md", "openspec/**", "docs/**", "e2e/**"],
+      "patterns": ["\\b(seamless(ly)?|robust|leverag(e|es|ing)|delve|cutting-edge|game-?changer|world-class|revolutioni[sz]e|effortless(ly)?|elevate|unlock|supercharge|streamline)\\b"],
+      "action": "autofix", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"README.md": "A seamless blog for bakers.\n"}, {"docs/a.md": "Posts load fast — even on phones.\n"}],
+        "must_not_catch": [{"README.md": "A blog for the bakery. Posts load in under a second.\n"}]
+      },
+      "evidence": "slop-research.md #20; ConvoRelay#100 Q2"
+    }
+  ]
+}

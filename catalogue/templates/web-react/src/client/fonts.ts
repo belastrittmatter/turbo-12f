@@ -1,0 +1,5 @@
+import "@fontsource-variable/roboto"
+import "@fontsource-variable/roboto/wght-italic.css"
+import "@fontsource-variable/geist-mono"
+import "@fontsource/instrument-serif/400.css"
+import "@fontsource/instrument-serif/400-italic.css"

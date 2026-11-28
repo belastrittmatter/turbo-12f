@@ -1,0 +1,1 @@
+CREATE TABLE posts (slug TEXT PRIMARY KEY, title TEXT NOT NULL, body_md TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '', published_at TEXT NOT NULL);

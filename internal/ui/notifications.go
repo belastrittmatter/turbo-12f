@@ -1,0 +1,119 @@
+package ui
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/access"
+)
+
+type notificationItem struct {
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	Request string `json:"request"`
+	Title   string `json:"title"`
+	What    string `json:"what"`
+	Read    bool   `json:"read"`
+}
+
+func inboxNotificationID(request, what string) string {
+	return "inbox:" + request + ":" + what
+}
+
+func testingNotificationID(request string) string {
+	return "testing:" + request
+}
+
+func (s *Server) buildNotifications(email string, inbox []InboxItem, testing []string, titleByID map[string]string) []notificationItem {
+	st, err := s.Access.ReadNotifications(email)
+	if err != nil {
+		st = access.NotificationState{}
+	}
+	out := make([]notificationItem, 0, len(inbox)+len(testing))
+	for _, it := range inbox {
+		id := inboxNotificationID(it.Request, it.What)
+		if st.Dismissed[id] > 0 {
+			continue
+		}
+		out = append(out, notificationItem{
+			ID:      id,
+			Kind:    "needs",
+			Request: it.Request,
+			Title:   it.Title,
+			What:    it.What,
+			Read:    st.Read[id] > 0,
+		})
+	}
+	for _, reqID := range testing {
+		id := testingNotificationID(reqID)
+		if st.Dismissed[id] > 0 {
+			continue
+		}
+		title := titleByID[reqID]
+		if title == "" {
+			title = reqID
+		}
+		out = append(out, notificationItem{
+			ID:      id,
+			Kind:    "testing",
+			Request: reqID,
+			Title:   title,
+			What:    "Bug bash invitation",
+			Read:    st.Read[id] > 0,
+		})
+	}
+	return out
+}
+
+func (s *Server) updateNotificationState(w http.ResponseWriter, r *http.Request, v viewer) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	if err := r.ParseForm(); err != nil {
+		deny(w, http.StatusBadRequest, "could not read form")
+		return
+	}
+	action := strings.TrimSpace(r.PostFormValue("action"))
+	singleID := strings.TrimSpace(r.PostFormValue("id"))
+	var ids []string
+	for _, raw := range r.PostForm["ids"] {
+		if trimmed := strings.TrimSpace(raw); trimmed != "" {
+			ids = append(ids, trimmed)
+		}
+	}
+	if singleID != "" {
+		ids = append(ids, singleID)
+	}
+	switch action {
+	case "read", "unread", "remove":
+		if len(ids) == 0 {
+			deny(w, http.StatusBadRequest, "notification id is required")
+			return
+		}
+	case "read-all", "clear-all":
+	default:
+		deny(w, http.StatusBadRequest, "unknown notification action")
+		return
+	}
+	now := time.Now().Unix()
+	if err := s.Access.UpdateNotifications(v.User.Email, func(st *access.NotificationState) {
+		switch action {
+		case "read", "read-all":
+			for _, id := range ids {
+				st.Read[id] = now
+			}
+		case "unread":
+			for _, id := range ids {
+				delete(st.Read, id)
+			}
+		case "remove", "clear-all":
+			for _, id := range ids {
+				st.Dismissed[id] = now
+				delete(st.Read, id)
+			}
+		}
+	}); err != nil {
+		s.fail(w, err)
+		return
+	}
+	okJSON(w)
+}

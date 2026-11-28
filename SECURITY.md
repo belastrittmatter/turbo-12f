@@ -3,8 +3,9 @@
 ## Supported versions
 
 Only the latest commit on `main` gets fixes. Runs prepared by an older
-state version are refused by every command and must be superseded, so
-there is no older line to patch.
+state version (every run the Python factory wrote) are refused by
+every command and must be superseded, so there is no older line to
+patch.
 
 ## Reporting a vulnerability
 
@@ -19,7 +20,7 @@ or the evidence file).
 ## What counts
 
 turbo-12f's security claims are stated in [`CONTEXT.md`](CONTEXT.md)
-("What this does not claim") and in [`DESIGN.md`](DESIGN.md). A report
+("What this does not claim") and in [`llms.txt`](llms.txt) and `docs-site/`. A report
 is in scope when the factory does less than those documents say, for
 example when:
 

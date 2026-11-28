@@ -1,0 +1,16 @@
+{
+  "title": "Architecture",
+  "pages": [
+    "overview",
+    "request-lifecycle",
+    "roles",
+    "context-and-specs",
+    "roles-planning-and-build",
+    "roles-quality-and-security",
+    "roles-delivery-and-observer",
+    "record-and-evidence",
+    "sandbox-and-harnesses",
+    "release-and-sre",
+    "ui-and-access"
+  ]
+}

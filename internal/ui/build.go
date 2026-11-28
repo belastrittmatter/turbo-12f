@@ -1,0 +1,68 @@
+package ui
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"slices"
+	"strconv"
+
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+)
+
+func previewPort() int {
+	if n, err := strconv.Atoi(os.Getenv("T12_PREVIEW_PORT")); err == nil && n > 0 && n < 65536 {
+		return n
+	}
+	return 8800
+}
+
+func (s *Server) bound(id string) (bool, error) {
+	events, err := s.Home.Events(id)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(events, func(e record.Event) bool { return e.Type == record.EvProductBound }), nil
+}
+
+func (s *Server) build(w http.ResponseWriter, r *http.Request, v viewer) {
+	s.writeActionResult(w, s.buildRequest(v, r.PathValue("id"), r.PostFormValue("text"), false))
+}
+
+func (s *Server) startBuild(id, text string, observer bool) error {
+	args := []string{"run", "--home", s.Home.Dir, "--request", id}
+	if text != "" {
+		args = append(args, "--answer", text)
+	}
+	if text != "" && observer {
+		args = append(args, "--by", "observer")
+	}
+	err := s.start(buildSlot(id), "", actionSlot(id), args...)
+	if errors.Is(err, errBlocked) {
+		err = errors.New("the factory is still working on the last action for this conversation; build when it has ended")
+	}
+	return err
+}
+
+func (s *Server) preview(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	if ok, err := s.bound(a.ID); err != nil || !ok {
+		deny(w, http.StatusConflict, "the conversation has no product yet")
+		return
+	}
+	if pv := s.jobs.get(previewKey); pv.running {
+		if pv.note == a.Product {
+			okJSON(w)
+			return
+		}
+		done(w, fmt.Errorf("a preview of %s is running on port %d; the machine serves one product's preview at a time", pv.note, previewPort()))
+		return
+	}
+	done(w, s.start(localSlot(previewKey), a.Product, jobSlot{}, "preview", "--home", s.Home.Dir, "--request", a.ID, "--port", strconv.Itoa(previewPort())))
+}
+
+const previewKey = "preview"

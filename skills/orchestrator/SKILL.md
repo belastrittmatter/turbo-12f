@@ -4,7 +4,7 @@ You dispatch work; you do not implement it. One step at a time per run,
 through the deterministic CLI (`bin/t12`). The CLI owns state, control
 flow, evidence, and budgets. You own routing.
 
-To drive runs with no one in the loop, run `adapters/runner.py`
+To drive runs with no one in the loop, run `bin/t12-runner`
 (see `adapters/README.md`). It follows these rules in plain code. omp is
 the only worker. This skill is for driving a run by hand.
 
@@ -17,8 +17,8 @@ command on the same run fails with `busy`; wait for the first and retry.
 ## Lane order
 
 ```text
-prepare -> tdd [analyzer -> (red -> green -> refactor)* -> final]
-  -> gates -> review -> check -> human merge
+prepare -> tdd [analyzer -> (red -> green -> refactor)* -> final (with mutation check)]
+  -> qc [static -> verification -> review] -> check -> human merge
 ```
 
 `t12 status` shows the run's next step; follow it:
@@ -29,10 +29,11 @@ prepare -> tdd [analyzer -> (red -> green -> refactor)* -> final]
 | `red: red` | red worker: one failing test for the current item |
 | `green: green` | green worker, in a blind worktree: smallest change |
 | `refactor: refactor` | refactor worker, in a blind worktree: structure |
-| `tdd-step` | deterministic: `t12 tdd-step` runs all red tests and lint on the tip commit in the verification sandbox and pins the candidate |
-| `gate` | deterministic: `t12 gate` runs the next pending gate (existing suite, e2e) |
-| `reviewer: review` | reviewer worker: quality and security in one review |
-| `check` | deterministic: `t12 check` certifies a candidate with an approving review |
+| `tdd-step` | deterministic: `t12 tdd-step` runs the whole unit tier and lint on the tip commit in the verification sandbox, runs the mutation check, and pins the candidate; a surviving mutant sends the run back to red in `mutant` mode |
+| `qc` | deterministic: `t12 qc` runs the next QC step: every pending static check (stops at the first failure), then the e2e tier as the verification (skipped when the run has no e2e tier) |
+| `reviewer-bugs: review` | review worker: bugs and security |
+| `reviewer-quality: review` | review worker: code quality, test value, scope, over-engineering; runs after `reviewer-bugs` |
+| `check` | deterministic: `t12 check` certifies a candidate whose QC steps all passed (static checks, verification, both reviews approving) |
 | `human: merge` | a human merges; the factory's authority ends at `local-verified` |
 
 Every worker finishes by calling its role's tool: the factory's tools are
@@ -50,15 +51,15 @@ that and calls again, within the attempt limit. To resume an escalated
 run, put the human's answer through `t12 resume --answer "<text>"`; never
 answer it yourself.
 
-Without `act`, the review step runs `t12 review --role reviewer --session
-<id> --verdict approve|changes-requested --report <file>`. `check` refuses
-without an approving review for every required role on the current
-candidate.
+Without `act`, the review step runs `t12 review --role <role> --session
+<id> --verdict approve|changes-requested --report <file>`; it is accepted
+only in phase `qc`, step `review`. `check` refuses without an approving
+review for every required role on the current candidate.
 
 ## Blind worktree: green and refactor
 
 Green and refactor never see a test. The runner builds a scratch copy of
-the run worktree with every path matching the profile's `test_globs`
+the run worktree with every path matching a tier's `globs` in the profile
 removed, runs the omp worker there under a guard (test paths hidden,
 protected paths read-only, shell denied, confined to the copy), and exports
 the worker's change as a patch with `--patch`. The core applies the patch to
@@ -70,24 +71,25 @@ refactor the test source, the acceptance criteria or the test list.
 
 ## Sessions: one worker per role
 
-- One session per role per run: analyzer, red, green, refactor, reviewer.
+- One session per role per run: analyzer, red, green, refactor,
+  reviewer-bugs, reviewer-quality.
   Every `act` and `review` carries its role's session id. One session id may
   serve exactly one role per run — the factory refuses a session already
-  bound to another role. The reviewer's session cannot do anything else on
+  bound to another role. A reviewer's session cannot do anything else on
   this run.
 - The orchestrator creates a fresh session per role per run and passes its
   id through. Session ids are opaque strings (the host's session ids); the
   factory records the claim and enforces distinctness — it cannot prove two
   different ids are different workers, and says so in the design doc.
 - A new candidate voids prior reviews. The next review starts from the
-  voided review (`t12 context --role reviewer` shows it) and is bound to the
+  voided review (`t12 context --role <review role>` shows it) and is bound to the
   new candidate commit.
 - A task enters only through `prepare` with a task file: id, title,
-  acceptance criteria, base, gates, budgets. If criteria are not verifiable
+  acceptance criteria, base, static checks, budgets. If criteria are not verifiable
   without human judgment, stop with a gap report. The factory consumes
   prepared tasks only; it never invents missing sub-tasks.
 - Each role gets its own invocation with its owned prompt
-  (`prompts/tdd-<role>.md`, `prompts/reviewer.md`) and the minimal context
+  (`prompts/tdd-<role>.md`, `prompts/reviewer-bugs.md`, `prompts/reviewer-quality.md`) and the minimal context
   from `t12 context --role <role>`. Nothing else is passed in.
 - Roles never share a worktree, never read another role's uncommitted
   files, and never coordinate through mutable notes. Handoffs are the run
@@ -100,9 +102,12 @@ refactor the test source, the acceptance criteria or the test list.
 - **Attempts.** A rejected step (red verification, failing tests or lint
   after green or refactor) goes back to the same role with the sanitized
   error. Past `attempt_limit` the run pauses for a human.
-- **Gate failure** sends the run back into tdd at green in repair mode with
-  the sanitized gate output; it counts one repair.
-- **Review changes-requested** sends the findings to the analyzer
+- **Static or verification failure** sends the run back into tdd with the
+  sanitized output: at green in repair mode, or, when a static check fails
+  in a test file, to the analyzer in tier-fix mode; it counts one repair.
+- **Surviving mutant** sends the run back to red in mutant mode: one new
+  test that kills it, then final runs again; it counts one repair.
+- **Review changes-requested** (from either reviewer) sends the findings to the analyzer
   (review-fix mode): behavioural findings become new red-green items,
   structural findings become refactor directives; it counts one repair. A
   `human-gated` review pauses the run with an escalation.

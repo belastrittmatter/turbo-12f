@@ -1,0 +1,139 @@
+---
+title: Request lifecycle and orchestration
+description: End-to-end execution from ask and confirm through Strategist DAG lanes, capacity scheduling, autonomy modes, and failure recovery ladders.
+mode: explanation
+---
+
+Every feature, fix, or incident moves through `turbo-12f` as an append-only request under `requests/<id>/`. The orchestrator splits accepted specs into dependency-ordered lanes, runs deterministic gates and AI steps, merges passing lanes onto `staging`, and validates the release before merging to `main`.
+
+<StageStrip cols={4}>
+  <StageItem step="Stage 1" title="Ask & confirm">
+    Lock an OpenSpec change with verbatim quotes, then pass the Project Gate.
+  </StageItem>
+  <StageItem step="Stage 2" title="Strategist & lanes">
+    Plan dependency-ordered worktrees and run each lane through 11 steps.
+  </StageItem>
+  <StageItem step="Stage 3" title="Merge to staging">
+    Evaluate merge policy, rebase sequentially, and wait for a quiet queue.
+  </StageItem>
+  <StageItem step="Stage 4" title="Release & main">
+    Run whole-tree staging checks, bisect failures, sign off, and merge to `main`.
+  </StageItem>
+</StageStrip>
+
+## End-to-end request flow
+
+1. **Intake (`t12 ask`):** Starts on `--product-dir` or `--repo`, collects quoted must-haves, images, and issues via `t12 conversation issues` or `POST /api/c/{id}/issues`, and clears readiness checks.
+2. **Confirmation (`t12 confirm`):** Binds the request to a new or adopted repository, initializes `.t12/`, and runs `devops.Gate` to verify clean branches, pinned skills, dependencies, and base checks on `branches.staging`.
+3. **Lane execution (`t12 run`):** Calls `orchestrator.Run` ([orchestrator.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/orchestrator/orchestrator.go)). Strategist splits the spec into dependency-linked tasks (`EvTaskAdded`) that run in parallel worktree lanes.
+4. **Release lane:** Once non-parked lanes merge into `staging`, `orchestrator.Run` launches the request-level `release` lane (`ReleaseLane = "release"`).
+5. **Release checks & bisection:** [factory.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/cli/factory.go) runs `qc`, `uicheck`, `redteam`, and `deploy-dry-run` (plus optional `qc.explorer`) on `staging`. Failures trigger `fixRelease` bisection and `<culprit>-rf<N>` fix lanes for up to `3` passes.
+6. **Promotion (`t12 release merge`):** After `t12 release gate` turns green and the acceptor signs off, `branches.staging` merges `--no-ff` into `branches.main` (`main`, `master`, or `staging`).
+
+<FactoryDiagram name="request-flow" />
+
+## Lane plan and sequential vs target execution
+
+Each worktree lane runs an 11-step sequence defined by `orchestrator.LanePlan`:
+
+| Step | Role | Responsibility |
+| --- | --- | --- |
+| 1 | `analyze` (`internal/roles/analyzer`) | Plans changed files, test specs, and predicted screens on `staging` |
+| 2 | `engineer` (`internal/roles/engineer`) | Writes failing tests first, then production code inside a Docker cage |
+| 3 | `qc` (`internal/roles/qc`) | Runs `build`, `typecheck`, `lint`, `comment-ban`, `test-guard`, `scenario-text`, `unit`, `e2e`, and `mutation` |
+| 4 | `ui-check` (`internal/roles/uicheck`) | Settles `5s` (`SettleSeconds`), compares PNG SHA-256 baselines, and flags overflow or unpredicted screens |
+| 5 | `deslop` (`internal/roles/deslop`) | Runs regex, AST, and clone hygiene rules plus a read-only audit |
+| 6 | `red-team` (`internal/roles/redteam`) | Runs `gitleaks`, `osv-scanner`, cross-origin POST checks, and visitor replay probes |
+| 7 | `code-review` (`internal/roles/codereview`) | Checks unrequested edits, unlisted dependencies, hypotheses, and prior findings |
+| 8 | `merge-policy` (`internal/mergepolicy`) | Evaluates `data-loss`, `auth`, `licence`, `delivery`, and `review` bound to `git patch-id --stable` |
+| 9 | `merge` (`internal/mergequeue`) | Takes `merge-queue.lock`, rebases onto `staging`, rechecks if tree changed, and fast-forwards |
+| 10 | `deploy-dry-run` (`internal/roles/devops`) | Validates staging deploy artifact once the quiet window clears |
+| 11 | `sre` (`internal/roles/sre`) | Watches staging health probes over a short observation window |
+
+<Callout type="info" title="Sequential implementation vs. target parallel checks">
+[design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/docs/factory/design.md) specifies running `E2E`, `UI check`, and `Red team` in parallel after `qc`. Today `runLane` in `internal/orchestrator/orchestrator.go` runs every step strictly sequentially.
+</Callout>
+
+<FactoryDiagram name="orchestrator-lanes" />
+
+## Concurrency, priority, and file locks
+
+[slots.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/orchestrator/slots.go) separates LLM concurrency from verification container concurrency using two semaphore pools (`slotOf`):
+
+| Pool | Steps covered | Default capacity | Priority order |
+| --- | --- | --- | --- |
+| `agentSlot` | `analyze`, `engineer`, `code-review` | `4` (`product.DefaultAgentSlots`) | Resumed fixes first, longest `chain`, then FIFO |
+| `checkSlot` | `qc`, `ui-check`, `deslop`, `red-team`, `merge`, `deploy-dry-run`, `sre` | `max(1, NumCPU / 2)` (`DockerCPUs / 2` in Docker) | Same `priority{fix, chain, seq}` comparator |
+| Unslotted | `merge-policy` | Unbounded | Runs immediately inside `runLane` |
+
+Three coordination rules in [queue.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/orchestrator/queue.go) and [slots.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/orchestrator/slots.go) prevent lane collisions:
+
+- **File locks (`fileLocks`):** Active when `overlap` is `"wait"` (vs. default `"parallel"`). Engineer locks `Analyze` target paths in sorted order before editing and releases on `Merge` or send-back.
+- **Quiet window (`waitQuiet`):** Delays `deploy-dry-run` until `queued == 0` (counting lanes between `code-review` and `merge`) and `120s` (`DefaultQuietWindowS`) pass without queue changes.
+- **Live capacity resizing:** Every `15s` (`LiveCapacityEvery`), reads `.t12/product.json` and `.t12/preferences.json` from `refs/heads/<staging>` and updates pool limits live.
+
+## Strategist task planning and parallel lanes
+
+Before launching lanes, Orchestrator calls `strategist.Route` ([plan.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/strategist/plan.go), [dag.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/dag/dag.go)) to build a task DAG, falling back to `strategist.Tasks` when planning is skipped or invalid.
+
+| Mechanism | How Orchestrator handles it |
+| --- | --- |
+| **Upfront queue & snapshots** | `QueueTasks` writes `EvTaskAdded` upfront (`Tasks` replays on resume); each step snapshots `Ctx.Tasks` under `tasksMu`. |
+| **Dynamic seam splits** | Oversized tasks split into `<parent.ID>-1..N` via `checkSplit` and `strategist.Split`. Split children require `size_waiver` (parking below `turbo`). |
+| **Task Gate status** | `design.md` defines a pre-lane Task Gate to drop duplicate/passing work; today Strategist checks DAG partitions and Orchestrator enforces `depsDone`/`pausedDeps`. |
+
+See [Strategist internals](/docs/architecture/roles-planning-and-build#strategist-internalrolesstrategist) for `PlanTimeout` and partition rules.
+
+## Strategist rules, send-back sync, and fallback decisions
+
+When a step fails or reports blocking findings, `orchestrator.route` checks deterministic rules (`rules.Match`) before calling `strategist.Decide`:
+
+- **`merge` send-back sync (`sendback.go`):** `handleSendBack` emits `EvSendBack` with `"sync_staging": true`. At Engineer start, `syncWorktreeIfPending` calls `gitio.SyncOntoStaging`, squashes onto `staging`, blocks on binary/`UD` conflicts, and leaves text conflict markers with a cleared index for the caged Engineer.
+- **Fallback & rule proposals:** Unmatched steps (`analyze`) or repeat `rootHash` hits (`state.hashes[hash] == 1`) invoke `strategist.Decide` and feed `proposals/strategist-rule-*.json`.
+
+<FactoryDiagram name="failure-routing" />
+
+## Recovery ladders and autonomy levels
+
+Before spending a retry token or parking a lane, Orchestrator climbs five recovery rungs:
+
+1. **In-place retry (`StepRetries`):** Retries infrastructure errors (`couldNotRun`) with no open questions, appending `EvRetried`.
+2. **Auto-answer (`AnswerQuestions`):** Calls `answerForYou` when questions stop a step, logs `"answered-for-you"` (`EvAnswer`), and reruns (`i--`).
+3. **Engineer fix attempts (`FixAttempts`, default `3`):** Handles `Conflict`, `turn-cap`, and `engineer`-routed failures at zero request tokens (`diff-cap` checks `gitio.Tree.AddedLineCount`).
+4. **Analyze retry tokens (`tokenPool`, default `2`):** Restarts from `analyze` (`ctx.Resume = "analyze"`). `diff-cap` send-backs and second hits (`state.hashes[hash] == 1`) of a `rootHash` run with `free: true`.
+5. **Lane pause (`EvProblem`):** Triggers on a third identical `rootHash` (`state.hashes[hash] >= 2`) or exhausted budgets, setting `errPaused` and `pausedDeps` while other lanes continue.
+
+[autonomy.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/product/autonomy.go) resolves four presets via `Preferences.ResolveAutonomy(os.Getenv("T12_AUTONOMY"))`. Selecting a mode in `t12 ui` writes `<home>/access/mode.json` and injects `T12_AUTONOMY` into worker subprocesses; in `review` (`Request Review`), every shell command also waits in `internal/approvals`.
+
+| Level | `FixAttempts` | `RetryTokens` per task | `StepRetries` | `AnswerQuestions` | Merge-policy and review waits |
+| --- | --- | --- | --- | --- | --- |
+| `review` | Config value (default 3) | Config value (default 2) | `0` | `0` | `PartsWait: true` (every lane waits), `MatchesWait: true`, `diff-cap-waiver` waits |
+| `default` | Config value (default 3) | Config value (default 2) | `0` | `0` | `MatchesWait` true unless `merge_policy.mode` is `"auto"`; `diff-cap-waiver` waits |
+| `auto` | Minimum `4` | Minimum `3` | `2` | `1` | Same match waits as `default`; `diff-cap-waiver` waits |
+| `turbo` | Minimum `5` | Minimum `5` | `4` | `3` | `MatchesWait: false`; only `"data-loss"` waits (`diff-cap-waiver` waived) |
+
+<FactoryDiagram name="recovery-ladders" />
+
+<Takeaway>
+Orchestrator keeps model judgment out of lane progression: every split, retry, merge lock, and pause is driven by deterministic Go state over `requests/<id>/events.jsonl`.
+</Takeaway>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Agent roles"
+    description="Inspect the 13 role packages and Observer priority loop."
+    href="/docs/architecture/roles"
+  />
+  <Card
+    title="Release and SRE"
+    description="See how the merge queue, patch-ID approvals, release bisection, and SRE watch work."
+    href="/docs/architecture/release-and-sre"
+  />
+  <Card
+    title="Record and evidence"
+    description="Trace hash-chained events, typed blobs, and rollup projections."
+    href="/docs/architecture/record-and-evidence"
+  />
+</Cards>

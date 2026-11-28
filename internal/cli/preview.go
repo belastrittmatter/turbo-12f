@@ -1,0 +1,125 @@
+package cli
+
+import (
+	"cmp"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"github.com/huyle-gradion/turbo-12f/internal/gitio"
+	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
+	"github.com/huyle-gradion/turbo-12f/internal/served"
+)
+
+func init() {
+	commands["preview"] = command{"[--home DIR] --conversation ID [--ref main] [--port 8800]", cmdPreview}
+}
+
+// The product's server listens on the container's localhost, which a published port cannot reach: a few lines of
+// Node, already in the image, forward from every address.
+const previewForward = `node -e 'const n=require("net");n.createServer(c=>{const s=n.connect(%d,"127.0.0.1");` +
+	`s.on("error",()=>c.destroy());c.on("error",()=>s.destroy());c.pipe(s).pipe(c)}).listen(%d,"0.0.0.0")' &` + "\n"
+
+func cmdPreview(e env, set *flag.FlagSet, args []string) error {
+	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
+	req := conversationFlag(set, "a conversation of the product to preview")
+	ref := set.String("ref", "", "the branch to serve (default the product's main, what was released)")
+	port := set.Int("port", 8800, "the local port to open in the browser (8790 is t12 ui's)")
+	if err := parse(set, args, "conversation"); err != nil {
+		return err
+	}
+	h, err := openHome(*home)
+	if err != nil {
+		return err
+	}
+	b, err := release.BoundOf(h, *req)
+	if err != nil {
+		return err
+	}
+	p := b.Product
+	if *ref == "" {
+		*ref = cmp.Or(p.Branches.Main, product.DefaultMainBranch)
+	}
+	if len(p.Commands.Serve) == 0 || p.ServeURL == "" {
+		return fmt.Errorf("product %s has no serve command to preview", p.Name)
+	}
+	appPort, err := urlPort(p.ServeURL)
+	if err != nil {
+		return err
+	}
+	commit, err := gitio.Exec.RevParse(b.Repo, *ref)
+	if err != nil {
+		return fmt.Errorf("%s has no branch %s: %w", b.Repo, *ref, err)
+	}
+	slot := fmt.Sprintf("preview-%s-%d", p.Name, *port)
+	wt := filepath.Join(h.Dir, "worktrees", slot)
+	if _, err := os.Stat(wt); os.IsNotExist(err) {
+		if _, err := gitio.Run(b.Repo, "worktree", "add", "-q", "--detach", wt, commit); err != nil {
+			return err
+		}
+	} else if _, err := gitio.Run(wt, "checkout", "-q", "--detach", commit); err != nil {
+		return err
+	}
+	if wt, err = filepath.EvalSymlinks(wt); err != nil {
+		return err
+	}
+	fmt.Fprintf(e.stdout, "preview: %s at %s (%.12s); installing its dependencies\n", p.Name, *ref, commit)
+	inst, err := devops.Install(h, devops.InstallSpec{Request: *req, Lane: "preview", Dir: wt, Image: p.CageImage, Command: p.Commands.Install})
+	if err != nil {
+		return err
+	}
+	if inst.Verdict != record.Pass {
+		return fmt.Errorf("the dependency install did not pass; see `t12 report --detailed --home %s --conversation %s`", h.Dir, *req)
+	}
+	name := "t12-" + slot
+	dockerEnv := sandbox.DockerClientEnv(os.Environ())
+	rmDocker := func() {
+		rm := exec.Command("docker", "rm", "-f", name)
+		rm.Env = dockerEnv
+		_ = rm.Run()
+	}
+	rmDocker()
+	inner := appPort + 1
+	script := fmt.Sprintf(previewForward, appPort, inner) + "exec " + served.ShellJoin(p.Commands.Serve)
+	cmd := exec.Command("docker", "run", "--rm", "--name", name, "-p", fmt.Sprintf("127.0.0.1:%d:%d", *port, inner),
+		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", strconv.Itoa(sandbox.ProcessHeadroom),
+		"-v", wt+":"+wt, "-w", wt, "--user", sandbox.ContainerUser(), "-e", "HOME=/tmp", "-e", "XDG_CONFIG_HOME=/tmp/.config",
+		"--entrypoint", "sh", p.CageImage, "-c", script)
+	cmd.Env = dockerEnv
+	cmd.Stdout, cmd.Stderr = e.stdout, e.stderr
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-stop
+		rmDocker()
+	}()
+	fmt.Fprintf(e.stdout, "preview: open http://127.0.0.1:%d once the server says it is ready (Ctrl-C stops it)\n", *port)
+	err = cmd.Wait()
+	signal.Stop(stop)
+	return err
+}
+
+func urlPort(u string) (int, error) {
+	_, after, ok := strings.CutLast(u, ":")
+	if !ok {
+		return 0, fmt.Errorf("serve_url %q names no port", u)
+	}
+	n, err := strconv.Atoi(after)
+	if err != nil {
+		return 0, fmt.Errorf("serve_url %q: %w", u, err)
+	}
+	return n, nil
+}

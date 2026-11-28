@@ -1,0 +1,146 @@
+---
+title: Context and specs
+description: How Context creator decides readiness via a 3-part Go gate, ingests existing GitHub repositories, multi-issue tickets, and image attachments, enforces 25 lint rules, and exports OpenSpec files plus SRS, Plain, and UAT views.
+mode: explanation
+---
+
+`turbo-12f` anchors every specification to words the requester wrote so downstream agents cannot invent unasked scope. [internal/roles/context](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/context/turn.go) runs a toolless conversation until three deterministic Go checks pass, then exports OpenSpec files plus three audience views.
+
+<StageStrip cols={3}>
+  <StageItem step="Gate 1" title="Verbatim quotes">
+    All six must-haves must be populated and matched to exact human quotes.
+  </StageItem>
+  <StageItem step="Gate 2" title="Zero open points">
+    Every behavioral edge case (`open_point`) must be answered or accepted.
+  </StageItem>
+  <StageItem step="Gate 3" title="25 lint rules">
+    Drafts must pass OpenSpec structural lint and plain-language word caps.
+  </StageItem>
+</StageStrip>
+
+## How Context knows context is enough to start
+
+The Context creator LLM never decides when a project is ready ([context-creator-v2.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/prompts/context-creator-v2.md)). Instead, `gateOf` in [state.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/context/state.go) enforces three ordered checks on `*st.Draft`:
+
+1. **Six must-haves backed by verbatim quotes:** `st.MustHaves.Missing()` must be empty, and `said(words, given.Quote)` ([answer.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/context/answer.go)) verifies every quote appears in human messages (case- and whitespace-normalized).
+2. **Zero open points remaining:** Behavioral gaps (`open_point`) keep the plan unconfirmed (`still open with the person: ...`) and block confirmation.
+3. **Zero structural contract violations:** `spec.Lint` ([lint.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/spec/lint.go)) checks 25 OpenSpec rules on `*st.Draft`; `spec.LintPlain` checks turn replies and `plain.md`.
+
+`spec.MustHaveKeys` uses underscores in Go (`core_journey`, `out_of_scope`), while `catalogue/*.json` uses hyphens (`core-journey`, `out-of-scope`).
+
+| Key | Purpose | Hand-back allowed |
+| --- | --- | --- |
+| `goal` | Core outcome the product exists to deliver | Refused (`refusalRe` check) |
+| `users` | Target audience and operator roles | Refused |
+| `pages` | Every page or screen, content, and actions | Allowed (`catalogue/<type>.json` default) |
+| `core_journey` | Main step-by-step user flow in requester's words | Refused |
+| `look` | Style, hex colors, typography, size, contrast, layout | Allowed (`catalogue/<type>.json` default) |
+| `out_of_scope` | Explicit non-goals excluded from this change | Refused |
+| `open_point` | Remaining behavioral detail (limits, errors, rollovers) | Allowed: accepts `recommended` for remaining points |
+
+When `refusalRe` matches `"you decide"` or `"skip it"`, Context fills defaults for `pages`, `look`, and open `open_point`s. `conversationActions` exposes `CanDecide` and `HasSuggestions` so the UI swaps **Decide for me** for **Accept suggestions** when only non-delegable suggestions remain.
+
+## Image attachments, GitHub issues, and existing repositories
+
+Context creator validates multimodal, multi-issue, and repository inputs on `t12 ask` and `t12 ui` before mutating state:
+
+<Tabs items={['Image attachments', 'Multi-issue intake', 'Existing GitHub repos']}>
+
+<Tab value="Image attachments">
+
+- **Limits (`internal/imginput`):** Up to `5` PNG, JPEG, WebP, or GIF files (`MaxPerTurn = 5`, `MaxBytes = 5 MiB` each), validated against magic bytes and image headers.
+- **Storage & lifecycle:** Saved via `Home.Evidence`, recorded as `record.Ref` on `EvInput` and `context/state.json`, reloaded on `--resume`, and written to `attachments.json` (`spec.Change.Attachments`) on `t12 confirm`.
+
+</Tab>
+
+<Tab value="Multi-issue intake">
+
+- **Limits (`internal/adapters/ghissue`):** `t12 ask --issue` (repeatable or `--issues-file`) and `IssuePicker` attach up to `5` issues (`1..20` via `T12_MAX_ISSUE_INPUTS` or `context.max_issue_inputs`). `ghissue.ParseRefs` and `ListIssuesWith` reject PRs.
+- **Immutable snapshots:** Snapshots under `evidence/` populate `sources` on `EvRequestOpened`/`EvInput` and render in `issuesPromptSection`.
+- **Pre-confirm edits:** `rolecontext.UpdateIssues` updates `github-issues.json` and re-runs the turn via `POST /api/c/{id}/issues`, `t12 conversation issues`, or `t12 ask --add-issue|--remove-issue|--set-issues`.
+
+</Tab>
+
+<Tab value="Existing GitHub repos">
+
+- **Adoption (`internal/adapters/ghrepo`, `product.Detect`, `devops.Adopt`):** `--repo owner/repo` on `t12 ask` or `t12 repo connect` (and `RepoPicker`) clones via `gh`, detects Node.js/Go/Python/Rust, creates `staging` (or `t12-staging`), and registers `<home>/products.json`.
+- **Context & lint:** `rolecontext.loadProduct` injects a bounded overview (`maxOverviewBytes = 8 KiB`, `maxTreeEntries = 80`, `maxReadmeBytes = 1800`); `spec.Lint` treats `ExistingProduct` or `Repository` like `BuildsOn` for `RuleKeeps` and optional `quality`.
+
+</Tab>
+
+</Tabs>
+
+<FactoryDiagram name="context-creator" />
+
+## Standards the Context creator follows
+
+Across [context-creator-v2.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/prompts/context-creator-v2.md) and [lint.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/spec/lint.go), Context enforces five standards:
+
+- **ISO/IEC/IEEE 29148:2018 traits:** Every requirement must be `necessary`, `appropriate`, `singular`, `unambiguous`, `complete`, `feasible`, `verifiable`, `correct`, and `conforming`.
+- **Normative `SHALL` & MoSCoW:** Requires uppercase `SHALL` (`RuleShall`) and `must`/`should`/`could` (`RulePriority`), while banning vague terms (`RuleVague`), `TBD` (`RuleTBD`), and prose filler (`RuleFiller`).
+- **User stories & BDD Gherkin:** Capabilities open with `"As a <user>, I want <goal>, so that <reason>"` (`RuleStory`), `must` items carry `GIVEN`/`WHEN`/`THEN`, and `feature`/`change` capabilities include an `error: true` path.
+- **Three-round elicitation:** Caps at `8` questions per round (`1`: `goal`/`users`/`pages`; `2`: copy, WCAG `4.5:1`, fonts, `core_journey`; `3`: `out_of_scope` and `open_point`s) and at most `12` requirements per change.
+- **Plain-language accessibility (`spec.LintPlain`):** Caps turn replies and `plain.md` sentences at `25` words (`PlainSentenceWords`), banning factory terms (`lane`, `branch`, `commit`, `CI`, `token`, `hash`, role names) and filler.
+
+<Accordions>
+<Accordion id="lint-25-rules" title="All 25 structural lint rules (internal/spec/lint.go)">
+
+| Group | Rules | What Go enforces |
+| --- | --- | --- |
+| Change and DAG | `change`, `capability`, `story`, `task` | Lower-case dashed IDs, `title`/`why`, user story, `TaskTypes`, bug-only `Severities`, `depends_on`, `dag.Order` |
+| Identifiers & wording | `id`, `duplicate-id`, `title`, `shall`, `priority`, `vague`, `tbd`, `prose-filler` | Unique `<PREFIX>-REQ-NNN` / `<PREFIX>-SC-NNN`, unique titles, `SHALL`, priority, zero banned terms |
+| Provenance | `source`, `source-turn`, `decision`, `keeps` | `source` in `said`/`accepted`/`decided for you`; positive `turn`; decision ID; `keeps` requires `BuildsOn`, `ExistingProduct`, or `Repository` |
+| Scenarios | `scenario`, `gwt`, `readonly`, `error-scenario` | Scenarios on `must`; `Given`/`When`/`Then`; no mutating verbs in read-only; `error` scenario on `feature`/`change` |
+| Quality & glossary | `quality`, `quality-number`, `glossary`, `glossary-used`, `screen` | `quality` on first change with digits; non-empty glossary with every term and `screen` ID used in scenarios |
+
+</Accordion>
+</Accordions>
+
+## Export standards (`openspec/changes/<id>/` and generated views)
+
+Context writes canonical **OpenSpec** source files plus three read-only views (`spec.IsView` in [files.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/spec/files.go) and [views.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/spec/views.go)), committed to `staging` on `t12 confirm`:
+
+| File | Kind | Purpose |
+| --- | --- | --- |
+| `proposal.md` | Canonical | Change ID, Product, `Builds on`, `# Request` quotes, `Why`, `What Changes`, `Capabilities`, `"Your words"` |
+| `specs/<capability>/spec.md` | Canonical | Delta markdown (`## ADDED Requirements`), user story, metadata, and Gherkin scenarios |
+| `glossary.md` | Canonical | Domain terms and UI `screen` IDs (`home`, `post-page`) used by `e2e/t12/capture.ts` and `ui-check` |
+| `decisions.md` | Canonical | Decision log (`Question`, `Source`, `Options`, `Choice`, `Reason`, `Changeable`) |
+| `design.md` | Canonical | Optional visual spec (hex palette, contrast, fonts, `px` size, rounding, per-screen layout) |
+| `attachments.json` | Canonical | Image attachment metadata when intake included images |
+| `srs.md` | Read-only view | Tailored 9-section ISO/IEC/IEEE 29148:2018 SRS (`1. Purpose`–`9. Deliverables`) |
+| `plain.md` | Read-only view | Requester-readable summary checked by `spec.LintPlain` (`[change this]` markers on defaults) |
+| `uat.md` | Read-only view | Manual bug-bash checklist (`Start`, `Do`, `Expect`, `[ ] pass / fail`, grouped error cases) |
+
+<FactoryDiagram name="context-output-tree" />
+
+## Three readiness gates
+
+- **Spec gate ([state.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/context/state.go)):** Runs three deterministic Go checks on every draft turn: verbatim human quotes on all six must-haves, zero remaining `open_point` questions, and `spec.Lint` plus `spec.LintPlain`.
+- **Project gate ([gate.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/devops/gate.go)):** Triggered by `t12 confirm` to verify `.t12/` configs, skill hashes, branches, dependencies, and base checks on `staging`. See [DevOps internals](/docs/architecture/roles-delivery-and-observer#devops-internalrolesdevops).
+- **Task gate:**
+
+<Callout type="info" title="Design target vs. current code">
+[design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/docs/factory/design.md) specifies a standalone pre-lane Task Gate to drop duplicate or already-passing scenarios. Today `strategist` enforces `dag.Order` and 1:1 partitions while Orchestrator enforces `depsDone` and `pausedDeps` (see [Strategist internals](/docs/architecture/roles-planning-and-build#strategist-internalrolesstrategist) and [Orchestrator execution](/docs/architecture/request-lifecycle#strategist-task-planning-and-parallel-lanes)).
+</Callout>
+
+<FactoryDiagram name="context-readiness" />
+
+<Takeaway>
+Context creator isolates requirement capture from implementation: three deterministic Go checks prove the spec is grounded and contract-valid before any repository file is touched.
+</Takeaway>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Planning and build roles"
+    description="See how Strategist, Analyzer, and Engineer turn confirmed specs into commits."
+    href="/docs/architecture/roles-planning-and-build"
+  />
+  <Card
+    title="Catalogues and templates"
+    description="Inspect must-have contracts and default catalogues."
+    href="/docs/reference/catalogues"
+  />
+</Cards>

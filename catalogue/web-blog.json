@@ -1,0 +1,226 @@
+{
+  "type": "web-blog",
+  "version": 3,
+  "title": "Web blog",
+  "template": "templates/web-react",
+  "product": {
+    "stack": "React with Optics components (Base UI) and Tailwind CSS, built by Vite; a Hono API on Cloudflare Workers, posts in D1, TypeScript strict, Vitest",
+    "cage_image": "t12-web-blog:2",
+    "serve_url": "http://127.0.0.1:8787",
+    "delivery": { "target": "cloudflare-workers" },
+    "commands": {
+      "install": ["npm", "ci"],
+      "build": ["npm", "run", "build"],
+      "lint": ["npm", "run", "lint"],
+      "typecheck": ["npm", "run", "typecheck"],
+      "unit": ["npm", "test"],
+      "unit_files": ["npx", "vitest", "run", "{files}"],
+      "mutate": ["npx", "stryker", "run", "--testRunner", "vitest", "--reporters", "json", "--disableBail", "--force", "--concurrency", "3", "--mutate", "{mutate}"],
+      "e2e": ["npm", "run", "e2e"],
+      "serve": ["npm", "run", "e2e:serve"],
+      "deploy_dry_run": ["npm", "run", "deploy:dry-run"]
+    },
+    "globs": {
+      "test": ["test/**/*.test.ts", "test/**/*.test.tsx"],
+      "source": ["src/**", "migrations/**", "public/**", "index.html"]
+    }
+  },
+  "must_haves": [
+    {
+      "id": "goal",
+      "question": "What do you want the blog to do for you?",
+      "why_ask": "Only you know what the blog is for, so we cannot pick a goal on your behalf."
+    },
+    {
+      "id": "users",
+      "question": "Who will read the blog, and who will write on it?",
+      "why_ask": "The readers and the writers decide what the pages and the login need to do, and only you know them."
+    },
+    {
+      "id": "pages",
+      "question": "Which pages do you want, and what should each one show? Name them one by one, like a home page that lists the newest posts.",
+      "why_ask": "The pages are what your readers see first, and only you know what each one must show.",
+      "recommended": "A home page with the newest posts first, one page per post, one page per tag, an About page, and a friendly page for a link that leads nowhere"
+    },
+    {
+      "id": "core-journey",
+      "question": "Tell us, in your own words, one thing a person does on the blog from start to finish.",
+      "why_ask": "A journey in your words is how we check the finished blog does what you meant."
+    },
+    {
+      "id": "look",
+      "question": "How should the blog look and feel? Tell us a style, colors, fonts and text size, or a site whose look you like.",
+      "why_ask": "The look is the first thing a reader judges, and only you know the feel you want.",
+      "recommended": "Calm and editorial: a white page with near-black text and soft gray lines, no bright accent color; headings in Instrument Serif with one word in italic, body text in Roboto at 16 px, dates and numbers in Geist Mono; posts in quiet cards with subtle motion, and a dark theme that follows the reader's device"
+    },
+    {
+      "id": "out-of-scope",
+      "question": "What should the blog explicitly not do?",
+      "why_ask": "Without your list of exclusions we would guess, and a wrong guess costs you money and time."
+    }
+  ],
+  "defaults": [
+    {
+      "id": "stack",
+      "topic": "stack",
+      "question": "Which technology is the blog built on?",
+      "default": "A React app built from Optics components and Tailwind CSS, with a Hono API on Cloudflare Workers and posts in D1",
+      "alternatives": ["Hono with server-rendered JSX on Cloudflare Workers, posts in D1", "Astro 7 on Cloudflare Workers"],
+      "reason": "Optics gives crafted, accessible pages and controls from the first screen, and the whole blog still runs for free on one Worker.",
+      "evidence": "templates/web-react: Vite build, typecheck, Vitest, Stryker, wrangler dry-run and the starter scenario pass in the cage image"
+    },
+    {
+      "id": "hosting",
+      "topic": "delivery",
+      "question": "Where does the blog run?",
+      "default": "Cloudflare Workers Free with static assets and D1, one Worker and one database per environment",
+      "alternatives": ["Cloudflare Workers Free", "Vercel Hobby plus Neon", "Fly.io"],
+      "reason": "It costs nothing to start and needs no server to look after. The factory never upgrades a plan on its own.",
+      "evidence": "design.md, DevOps: default target"
+    },
+    {
+      "id": "toolchain",
+      "topic": "stack",
+      "question": "Which language and test tools does the blog use?",
+      "default": "TypeScript 6 strict on Node 26, Vitest for tests, ESLint for lint",
+      "alternatives": ["JavaScript without types", "TypeScript with Jest"],
+      "reason": "Strict types catch mistakes before a reader does, and these tools are what the factory's checks already run.",
+      "evidence": "prototype/default-catalogue: strict typecheck and Vitest pass"
+    },
+    {
+      "id": "tags",
+      "topic": "pages",
+      "question": "Can posts be grouped?",
+      "default": "Each post has zero or more tags, and each tag has a page listing its posts",
+      "alternatives": ["No grouping", "One category per post"],
+      "reason": "Tags let readers find more of what they like without anyone keeping a menu up to date.",
+      "evidence": "prototype/default-catalogue: posts table carries a tags column"
+    },
+    {
+      "id": "rss",
+      "topic": "pages",
+      "question": "Can readers follow the blog in a feed reader?",
+      "default": "An RSS feed at /rss.xml with the 20 newest posts; an empty blog gives a valid empty feed",
+      "alternatives": ["No feed", "Atom feed instead of RSS"],
+      "reason": "A feed lets regulars follow the blog without an account or a mailing list.",
+      "evidence": "design.md, Default catalogue: empty RSS is a standard edge case"
+    },
+    {
+      "id": "admin-login",
+      "topic": "login",
+      "question": "How does the writer sign in to add posts?",
+      "default": "A passkey plus one recovery code; five sign-in tries per 15 minutes",
+      "alternatives": ["Email and password", "Email magic link"],
+      "reason": "A passkey cannot be guessed or phished, and the one recovery code covers a lost device without a password to remember.",
+      "evidence": "design.md, Default catalogue: sign-in"
+    },
+    {
+      "id": "interface",
+      "topic": "look",
+      "question": "How are the pages built?",
+      "default": "A React app made of Optics components with Sonner toasts, Vaul drawers, a command menu (cmdk), NumberFlow numbers and a few motion effects from Magic UI, styled with Tailwind CSS, in a light and a dark theme; no third-party scripts or trackers",
+      "alternatives": ["Server-rendered pages with no browser scripts", "Plain shadcn/ui components"],
+      "reason": "Crafted components and small, purposeful motion make the blog feel made for you rather than generated, and readers see no tracker.",
+      "evidence": "templates/web-react/src/client/components/optics and components/effects (SOURCES.md): the components the starter ships"
+    },
+    {
+      "id": "fonts",
+      "topic": "look",
+      "question": "Which fonts does the blog use?",
+      "default": "Roboto for text, Instrument Serif for headings and highlights, Geist Mono for dates, numbers and code",
+      "alternatives": ["Text: Inter, Geist, DM Sans, Manrope, Plus Jakarta Sans, Space Grotesk, Nunito or Outfit", "Headings: Playfair Display, Fraunces, Lora, DM Serif Display or Cormorant Garamond", "Numbers and code: JetBrains Mono or IBM Plex Mono"],
+      "reason": "A plain text face, a serif for headings and a mono for numbers give the pages character while staying easy to read; every listed font ships with the blog, so none loads from another site.",
+      "evidence": "templates/web-react/package.json: the @fontsource packages; src/client/fonts.ts imports the active ones"
+    },
+    {
+      "id": "accessibility",
+      "topic": "quality",
+      "question": "How accessible is the blog?",
+      "default": "WCAG 2.2 level AA",
+      "alternatives": ["WCAG 2.2 level A", "WCAG 2.2 level AAA"],
+      "reason": "Level AA is the standard that most laws and clients ask for.",
+      "evidence": "design.md, Default catalogue: quality numbers"
+    },
+    {
+      "id": "visual-baseline",
+      "topic": "quality",
+      "question": "What does every page get, whatever its look?",
+      "default": "Every page uses one shared set of colors, fonts and spacing; fits a 375 px wide phone with no sideways scrolling; and shows a visible outline on the control that has keyboard focus",
+      "alternatives": ["Desktop-only layout", "No shared styles; each page styled on its own"],
+      "reason": "One shared style keeps every page consistent as the blog grows, and most readers arrive on a phone.",
+      "evidence": "templates/web-react/src/client/index.css: shared theme colors, font and radius; ui-check flags a page with no styles"
+    },
+    {
+      "id": "performance-html",
+      "topic": "quality",
+      "question": "How fast does a page appear?",
+      "default": "The HTML of a page arrives in at most 800 ms for 95 of 100 visits",
+      "alternatives": ["500 ms", "1500 ms"],
+      "reason": "Under a second feels instant to a reader and is easy to keep on Workers.",
+      "evidence": "design.md, Default catalogue: HTML p95 at most 800 ms"
+    },
+    {
+      "id": "performance-weight",
+      "topic": "quality",
+      "question": "How much does a first visit download?",
+      "default": "At most 500 KB transferred (compressed, fonts included) for the first load of any page",
+      "alternatives": ["250 KB", "1 MB"],
+      "reason": "A small page loads on a slow mobile connection and keeps the hosting bill at nothing.",
+      "evidence": "design.md, Default catalogue: first load at most 500 KB"
+    },
+    {
+      "id": "security",
+      "topic": "quality",
+      "question": "How is the blog kept safe from forged requests and password guessing?",
+      "default": "Content security policy default-src 'self'; five sign-in tries per 15 minutes",
+      "alternatives": ["No content security policy"],
+      "reason": "These two rules stop most script injection and password guessing.",
+      "evidence": "design.md, Default catalogue: CSP and sign-in rate limit"
+    },
+    {
+      "id": "availability",
+      "topic": "quality",
+      "question": "How often must the blog be up?",
+      "default": "Available 99.5% of the time",
+      "alternatives": ["99%", "99.9%"],
+      "reason": "It is what Workers Free reliably gives without paying for more.",
+      "evidence": "design.md, Default catalogue: 99.5% availability"
+    },
+    {
+      "id": "browsers",
+      "topic": "quality",
+      "question": "Which browsers and screen sizes are checked?",
+      "default": "The last 2 versions of Chrome, Firefox, Safari and Edge, on a phone (375x812), a tablet (768x1024) and a desktop (1280x800)",
+      "alternatives": ["Chrome only, on a desktop (1280x800)", "The last 2 versions of Chrome, Firefox, Safari and Edge, on five screen sizes"],
+      "reason": "Most readers use a phone, and these browsers and three sizes cover the layouts that actually change.",
+      "evidence": "ConvoRelay#104 Q4: browsers and screens"
+    },
+    {
+      "id": "privacy",
+      "topic": "quality",
+      "question": "What does the blog keep about its readers?",
+      "default": "No analytics and no third-party scripts; the only cookie is the writer's sign-in cookie, so no cookie banner; logs leave out personal data",
+      "alternatives": ["Privacy-friendly visit counting without cookies"],
+      "reason": "Readers are not tracked, and the blog needs no consent banner.",
+      "evidence": "ConvoRelay#104 Q4: privacy"
+    },
+    {
+      "id": "language",
+      "topic": "quality",
+      "question": "Which language is the blog in?",
+      "default": "One language, the one you write to us in, set as the page language",
+      "alternatives": ["Two languages, with a switch on every page"],
+      "reason": "One language keeps every page and check simple; screen readers read it correctly when the page says which it is.",
+      "evidence": "ConvoRelay#104 Q4: language"
+    },
+    {
+      "id": "edge-cases",
+      "topic": "edge-cases",
+      "question": "Which unusual situations does each journey handle?",
+      "default": "Empty input, input that is too long, unicode text, a double submit, not being logged in and the back button; plus page not found, an empty list, an empty feed and a duplicate post address",
+      "alternatives": ["Only the happy path"],
+      "reason": "These are the situations where small blogs most often break, and each becomes a checked scenario.",
+      "evidence": "design.md, Default catalogue: standard edge cases per journey"
+    }
+  ]
+}

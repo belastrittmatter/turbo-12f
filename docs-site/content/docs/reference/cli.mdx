@@ -1,0 +1,195 @@
+---
+title: CLI reference
+description: Every binary under cmd/, exit codes, signal handling, v2 t12 subcommands, and legacy v1 commands.
+mode: reference
+---
+
+`factory/cmd/` builds twelve binaries. Four (`t12`, `t12-ui`, `t12-adapter`, `t12-container`) load `~/.config/t12/env` at startup via `envfile.Load(envfile.Path())`, and `t12-bench grade` loads it on demand.
+
+Every `v2` verb defaults `--home DIR` to `$T12_HOME` or `~/t12/home`, except `t12 repo auth`, `t12 config check|explain`, and `t12 eval run` (no `--home`), while `t12 eval seams|capture` require `--home`.
+
+<StageStrip cols={4}>
+  <StageItem step="Intake" title="Ask & confirm">
+    Start a conversation (`t12 ask`), connect repos (`t12 repo`), and lock specs (`t12 confirm`).
+  </StageItem>
+  <StageItem step="Build" title="Run & approve">
+    Execute lanes (`t12 run`), stream progress (`t12 watch`), and approve policy stops (`t12 approve`).
+  </StageItem>
+  <StageItem step="Ship" title="Release & preview">
+    Verify gates (`t12 release`), merge to `main`, and serve locally (`t12 preview`).
+  </StageItem>
+  <StageItem step="Operate" title="UI, config & SRE">
+    Host the web app (`t12 ui`), manage users (`t12 access`), and monitor URLs (`t12 sre`).
+  </StageItem>
+</StageStrip>
+
+## Common commands
+
+```sh
+factory/bin/t12 repo init --name bakery-blog
+factory/bin/t12 ask --product-dir ~/t12/bakery-blog "I want a blog for my bakery"
+factory/bin/t12 confirm --conversation <id> --acceptor Lan --name bakery-blog
+factory/bin/t12 run --conversation <id>
+factory/bin/t12 watch --conversation <id>
+factory/bin/t12 release signoff --conversation <id> --by Lan
+factory/bin/t12 release merge --conversation <id> --by Lan
+```
+
+<Callout type="info" title="Exit codes, signals, and dual v1/v2 dispatch">
+- **Exit codes:** `0` = success; `1` = failure, blocking gate/lock, or failed verification (`errFailed`); `2` = bad usage (`errUsage`).
+- **Signals (`SIGINT` / `SIGTERM`):** Stops tracked child process groups (`SIGTERM`, `2s`, `SIGKILL`) and exits `128 + signal` (`preview` removes its container; `t12-ui` drains HTTP for `5s`).
+- **Conversation aliases:** Every `v2` conversation verb accepts `--conversation ID` with `--request ID` as a legacy alias, and `t12 request` aliases `t12 conversation`.
+- **Dual dispatch:** `t12 status --task-id <id>` and `t12 report` without `--conversation`/`--request` route to `v1` (`flag.FlagSet` / `set.Visit`); pass `--conversation <id>` for `v2`.
+- **Home guard:** Every home command refuses to run if the `t12` binary sits inside `--home`.
+</Callout>
+
+## `v2` conversation commands
+
+<Tabs items={['Intake & run', 'Inspect, repos & UI', 'Approvals & release', 'SRE, config, rules & eval']}>
+
+<Tab value="Intake & run">
+
+| Command | Key flags | Purpose |
+| --- | --- | --- |
+| `t12 ask` | `--home`, `--product-dir` \| `--repo`, `--type`, `--issue`, `--image`, `--conversation`, `--answer`, `--resume` | Starts or continues a repo-backed Context creator conversation with up to `5` images (`5 MiB`) or `5` (`1..20`) GitHub issues. |
+| `t12 confirm` | `--conversation ID`, `--acceptor NAME`, `--name SLUG`, `--product-dir`, `--github` | Checks start gate and toolchain, scaffolds or verifies an adopted repo, runs Project Gate, and commits OpenSpec on `staging`. |
+| `t12 run` | `--conversation ID`, `--skip-review`, `--answer TEXT`, `--by observer`, `--release` | Runs the orchestrator pipeline (`T12_AUTONOMY` aware) and records outcomes; `--release` runs release checks only. |
+
+<Accordions>
+<Accordion id="ask-repo-flags" title="Full flag signatures for t12 ask and t12 confirm">
+
+| Command | Full flags | Notes |
+| --- | --- | --- |
+| `t12 ask` (new) | `[--home DIR] (--product-dir DIR \| --repo OWNER/REPO\|URL) [--repo-branch BRANCH] [--type web-blog\|web-app\|desktop] [--issue OWNER/REPO#N\|URL]... [--issue-file PATH] [--issues-file PATH] [--source OWNER/REPO#N] [--image PATH]... [--by NAME] [--id ID] [--json] [TEXT]` | Requires git repo via `--product-dir` or `--repo`; `--repo` rejects `--type desktop`; `--source` records offline `factorybench` refs. |
+| `t12 ask` (continue) | `--conversation ID [--answer TEXT] [--add-issue REF]... [--remove-issue REF]... [--set-issues REF]... [--issues-file PATH] [--by NAME] [--image PATH]... [--resume] [--json]` | Issue-edit flags never combine with `--image`. |
+| `t12 confirm` | `--conversation ID --acceptor NAME [--home DIR] [--product-dir DIR] [--name SLUG] [--github OWNER/NAME]` | Repo flags optional when already bound; defaults to `~/t12/<SLUG>`. |
+
+</Accordion>
+</Accordions>
+
+</Tab>
+
+<Tab value="Inspect, repos & UI">
+
+| Command | Flags and defaults | Purpose |
+| --- | --- | --- |
+| `t12 status` | `[--home DIR] [--conversation ID [--detailed] [--json]]` | Lists one-line conversation summaries or rollup status for `--conversation`. |
+| `t12 report` | `--conversation ID` (required); `[--home DIR] [--detailed \| --lane L]` | Prints the plain report, `--detailed` engineering view, or one `--lane`. |
+| `t12 conversation` | `status\|report\|decisions\|reports\|verify\|list\|issues [--home DIR] [--conversation ID] [--json] [--detailed] [--lane L]` | Inspects conversations (`list` omits `--conversation`), edits issues (`--add`/`--remove`/`--set`/`--clear`/`--issues-file`/`--note`/`--by`), or verifies hashes (`verify`). Aliased as `t12 request`. |
+| `t12 repo` | `auth\|list\|connect\|init\|issues [--repo OWNER/REPO\|URL] [--home DIR] [--name SLUG] [--type web-blog\|web-app] [--search Q] [--state open\|closed\|all] [--limit N] [--by ACTOR] [--json]` | Checks `gh` auth, lists repos, clones and adopts onto `staging`/`t12-staging` (`connect`), initializes a local starter repo (`init`), or searches PR-filtered issues. |
+| `t12 decisions` | `--conversation ID` (required); `[--home DIR] [--detailed] [--json]` | Lists `DecidedForYou` decisions and `t12 change` commands, or all decisions. |
+| `t12 change` | `--conversation ID`, `--decision ID`, `--to TEXT` (required); `[--home DIR] [--by NAME] [--id NEWID]` | Changes a recorded decision (inline before confirm; opens a follow-up conversation after confirm). |
+| `t12 watch` | `--conversation ID` (required); `[--home DIR] [--every 2s] [--for 0]` | Streams conversation progress lines until `done*`, `blocked`, `released`, or `--for` elapses. |
+| `t12 ui` | `[--home DIR] [--addr 127.0.0.1:8790] [--url URL] [--trust-tailscale] [--docs-dir DIR] [--admin-socket PATH] [--bootstrap \| --status \| --drain [--hold DUR] [--wait-preview] \| --shutdown \| --check-activity \| --serve-dir DIR]` | Launches `t12-ui`, serves static docs with `/api/docs-chat` (`--serve-dir`, `--docs-dir`), or sends lifecycle commands over `admin.sock` (`--drain` exits `3` when busy). |
+| `t12 access` | `list\|set-password\|set-tailscale\|bootstrap [--home DIR] [--email EMAIL] [--password PASS] [--operator] [--login LOGIN] [--url URL]` | Manages users, passwords (`--operator`), Tailscale aliases, and 15-minute Operator bootstrap links. |
+
+</Tab>
+
+<Tab value="Approvals & release">
+
+| Command | Flags and defaults | Purpose |
+| --- | --- | --- |
+| `t12 approve` | `--conversation ID`, `--lane LANE`, `--by NAME` (required); `[--home DIR] [--rule RULE] [--send-back TEXT [--observer]]` | Approves a parked `merge_policy` lane or returns it to Analyzer with `--send-back`. |
+| `t12 bugbash` | `mark\|report --conversation ID [--home DIR] [--by EMAIL] [--step N --result pass\|fail] [--note TEXT] [--id NEWID]` | Records UAT step outcomes on `staging` (`--note` required on `fail`/`report`) and opens linked bug conversations. |
+| `t12 release` | `signoff\|hold\|gate\|merge --conversation ID [--home DIR] [--by NAME] [--why TEXT]` (`hold` requires `--why`) | `gate` checks readiness and coverage; `signoff`/`hold` take `LockRelease`; `merge` (`LockRelease` + `LockRunMerge`) merges `--no-ff` to `main`, records outcomes, and runs dry-run promote. |
+| `t12 promote` | `--conversation ID` (required); `[--home DIR] [--ref main]` | Runs `devops.Promote` (`DryRunOnly`) for `--ref`, exiting `1` unless `pass`. |
+| `t12 preview` | `--conversation ID` (required); `[--home DIR] [--ref <product main>] [--port 8800]` | Checks out `--ref` into `worktrees/preview-<product>-<port>` and serves inside Docker on `127.0.0.1:<port>`. |
+
+</Tab>
+
+<Tab value="SRE, config, rules & eval">
+
+| Command | Flags and defaults | Purpose |
+| --- | --- | --- |
+| `t12 sre watch` | `--conversation ID`, `--url URL` (required); `[--home DIR] [--target NAME] [--for 10m] [--every 30s]` | Probes `--url` via `t12-adapter sre probe`, updates fingerprints, and exits `1` on failures or new fingerprints. |
+| `t12 sre triage` | `--conversation ID` (required); `[--home DIR] [--rollback]` | Classifies latest watch failure (`ProductDefect`, `PlatformOutage`, `noise`); `--rollback` attempts `24h` rollback. |
+| `t12 outcomes` | `[--home DIR]` | Records decision outcomes across conversations (`rollup.RecordOutcomes`). |
+| `t12 scorecard` | `[--home DIR] [--days 30] [--json]` | Prints the rolling factory scorecard and check coverage over `--days`. |
+| `t12 config` | `check\|explain --repo DIR`; `set --repo DIR [--home DIR] --key K --value V --by NAME --why TEXT`; `list\|approve\|reject [--home DIR] [--proposal NAME --by NAME --why TEXT [--operator-checked]]` | Validates, explains, or updates `.t12/preferences.json` on `staging`/`t12-staging` (safety keys propose under `<home>/proposals/`). |
+| `t12 rules` | `list [--home DIR]`; `approve\|reject [--home DIR] --proposal NAME --by NAME --why TEXT [--product-dir DIR]`; `judge [--home DIR] --rule ID --verdict confirm\|dismiss` | Operator-only management of `strategist-rule-*` (`--product-dir`), `guardrail-*` proposals, and Deslop hit judgments (`judge`). |
+| `t12 eval` | `run [--role ROLES] [--offline] [--json]`; `seams --home DIR --request ID`; `capture --home DIR --request ID --lane L --role R --out DIR` | Runs offline/live role golden evals, checks 4 `LanePlan` handoff seams, or captures redacted fixtures. |
+
+</Tab>
+
+</Tabs>
+
+<Accordions>
+<Accordion id="eval-full-flags" title="Full flag signatures for t12 eval">
+
+| Command | Full flags | Notes |
+| --- | --- | --- |
+| `t12 eval run` | `[--dir DIR] [--role ROLES] [--case IDS] [--harness H] [--model M] [--thinking T] [--offline] [--json]` | Roles: `code-review`, `spec-judge`, `deslop`, `strategist`, `red-team`. |
+| `t12 eval seams` | `--home DIR --request ID [--tokens N] [--json]` | Requires `--home` and `--request`. |
+| `t12 eval capture` | `--home DIR --request ID --lane LANE --role ROLE --out DIR [--id ID] [--expect must-catch\|must-not-catch]` | Requires `--home` and `--request`. |
+
+</Accordion>
+</Accordions>
+
+## Binaries
+
+| Binary | Role | Network boundary | Loads `envfile` |
+| --- | --- | --- | --- |
+| `t12` | Main CLI for `v2` requests and legacy `v1` runs | Links no `net/http` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCode`); spawns `git`, `docker`, harnesses (`agy`, `omp`, `claude`), subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`), `t12-ui`, `t12-adapter` | Yes |
+| `t12-ui` | Web server (`internal/ui`) serving SPA, API, SSE, Observer, SMTP | Imports `net/http` and `net/smtp`; binds `127.0.0.1:8790` by default | Yes |
+| `t12-adapter` | Host adapter for forges, issues, trunk jobs, skills, Context7, SRE | Imports `net/http`; holds host tokens and makes outbound HTTP calls | Yes |
+| `t12-bench` | FactoryBench grader (`grade`, `tokens`, `summarize`) for hidden checks and `pass@k`/`pass^k` stats | Offline (links no `net/http`; executes checks via `served.App`) | `grade` only |
+| `t12-cage` | Linux Landlock + PID/user namespace wrapper (`internal/cage`) | Offline (links no `net/http`); Landlock denies TCP unless `--network` is passed | No |
+| `t12-container` | Wraps `bin/t12` inside read-only `--network none` Docker container | Offline (links no `net/http`; `--network none`) | Yes |
+| `t12-job` | Legacy `v1` trunk runner (`cubic`, `sentry`, `sonarqube`) | Links `net/http` transitively via `internal/adapters/common`; delegates HTTP calls to `t12-adapter` | No |
+| `t12-mutate` | Standalone Go mutation testing and test-pruning tool | Offline (links no `net/http`) | No |
+| `t12-queue` | Legacy `v1` task queue dispatcher launching sibling `t12` | Links `net/http` transitively via `internal/adapters/common`; launches lanes via sibling `t12` | No |
+| `t12-runner` | Legacy `v1` inner-loop driver with optional `factorybench` emit | Links `net/http` transitively via `internal/adapters/common` and `internal/skills`; spawns harnesses and `t12-adapter` | No |
+| `t12-cc` | Legacy `v1` standalone Context creator CLI | Links `net/http` transitively via `internal/adapters/common` and `internal/skills`; spawns `omp` sessions | No |
+| `t12-wizard` | Legacy `v1` guided workspace CLI | Offline (links no `net/http`); runs `git`, `gh`, `t12`, `t12-runner`, `t12-adapter` | No |
+
+## Legacy `v1` commands
+
+<Callout type="warn" title="Legacy v1 pipeline">
+These commands drive the older per-task `runs/<task-id>.json` flow (`model.Version = 7`) slated for removal at cutover `G1`. Direct new work to the `v2` commands above.
+</Callout>
+
+<Accordions>
+<Accordion id="legacy-v1-commands" title="Show all 22 legacy v1 commands">
+
+| Command | Usage signature | Role |
+| --- | --- | --- |
+| `init` | `--repo DIR --home DIR [--trunk main]` | Initializes a `v1` state home (`config.json`, `runs/`, `evidence/`, `worktrees/`). |
+| `profile-check` | `--repo DIR` | Validates `.t12/project.json` and referenced verify skills without a state home. |
+| `prepare` | `--home DIR --task FILE [--supersede [--carry]]` | Admits a `v1` task JSON file, creates its worktree, times base tiers, and writes `runs/<id>.json`. |
+| `context` | `--home DIR --task-id ID --role ROLE --phase PHASE [--unit UNIT]` | Prints rendered prompt, skills, and JSON context for a `v1` worker session. |
+| `tool-schema` | `--home DIR --task-id ID --role ROLE [--host-tools] [--unit UNIT]` | Prints JSON Schema or host tool definitions for a `v1` role. |
+| `act` | `--home DIR --task-id ID --role ROLE --session ID --input FILE [--patch FILE] [--raw FILE] [--parsed-by raw] [--run-id ID] [--unit UNIT]` | Records and executes one `v1` worker tool call (`test_list_ready`, `red_test_ready`, `green_ready`, `refactor_done`, `engineer_done`, `mutant_equivalent`, `verification_done`, `review`, `escalate`). |
+| `tdd-step` | `--home DIR --task-id ID [--unit UNIT]` | Runs final unit tier, lint, and mutation check to pin the candidate, or merges `--unit` into the run branch. |
+| `review` | `--home DIR --task-id ID --role ROLE --session ID --verdict approve\|changes-requested\|human-gated --report FILE` | Records a `v1` review role verdict and report blob. |
+| `qc` | `--home DIR --task-id ID` | Runs `v1` static checks and e2e tier on the pinned candidate. |
+| `check` | `--home DIR --task-id ID` | Re-verifies the `v1` evidence chain and transitions to `local-verified`. |
+| `manifest` | `--home DIR --task-id ID [--out FILE]` | Writes the `v1` evidence manifest and records its digest. |
+| `verify` | `--home DIR --task-id ID` | Audits `v1` event chain, evidence refs, exit codes, worktree HEAD, and manifest without modifying state. |
+| `repair` | `--home DIR --task-id ID` | Drops a torn trailing line from `runs/<id>.events.jsonl` and records a `recovered` event. |
+| `probe` | `--home DIR --task-id ID` | Executes in-cage credential and external-access probes (`_probe`) and records results on the `v1` run. |
+| `deliver` | `--home DIR --task-id ID --adapter github\|gitlab\|bitbucket\|asana --report FILE [--resolves]` | Validates and stores a `t12-adapter` delivery report on the `v1` run. |
+| `pause` | `--home DIR --task-id ID --reason TEXT` | Transitions a `v1` run to `paused`. |
+| `resume` | `--home DIR --task-id ID [--answer TEXT] [--repair-cap N] [--cycle-limit N] [--unit UNIT [--op-limit N]]` | Verifies worktree, locked tests, evidence, and log before resuming a paused `v1` run or lane. |
+| `stop` | `--home DIR --task-id ID --reason TEXT` | Transitions a `v1` run to `stopped`. |
+| `escalate` | `--home DIR --task-id ID --question TEXT [--unit UNIT]` | Pauses a `v1` run or lane with an open human question. |
+| `board` | `--home DIR [--json]` | Lists active and finished `v1` runs and parallel lanes with remaining budgets. |
+| `retro` | `--home DIR [--json] [--min 2]` | Aggregates recurring findings across `v1` runs into candidate lessons. |
+| `calibrate` | `--home DIR [--apply]` | Computes recommended `limits.json` defaults from completed `v1` runs (`--apply` writes `limits.json`). |
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Configuration reference"
+    description="Look up .t12/ schemas, autonomy levels, and ~/.config/t12/env keys."
+    href="/docs/reference/configuration"
+  />
+  <Card
+    title="State home layout"
+    description="Inspect where requests, locks, worktrees, and artifacts live on disk."
+    href="/docs/reference/state-home"
+  />
+</Cards>

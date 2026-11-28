@@ -1,0 +1,12 @@
+{
+  "id": "plant-sitting",
+  "sentence": "Add a Contact page to my plant-sitting blog, linked from the home page",
+  "type": "web-blog",
+  "issue": "t12-bench/bench#1",
+  "check": "checks/plant-sitting.sh",
+  "acceptor": "Mara",
+  "answers": [
+    "Goal: neighbours who read my plant-sitting blog can find out how to reach me. Users: people in my neighbourhood read the blog; I, Mara, the owner, write it. Core journey: a neighbour opens the home page, follows the link Contact, and on that page sees the heading Contact, my address Gartenweg 5, 10115 Berlin, and the email address mara@example.com as a link that opens their mail program (mailto). Out of scope: changing what the home page already shows (its heading and the list of posts stay as they are; it only gets the one link), a contact form, a phone number, a map, bookings, payments, accounts, and any other new page. I, Mara, say when it is done."
+  ],
+  "run_answers": ["You decide."]
+}

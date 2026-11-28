@@ -1,0 +1,93 @@
+---
+title: Delivery, operations, and Observer
+description: How DevOps manages bootstraps and dry-run promotions, Release gates and bisects staging, SRE watches live URLs, and Observer resolves waiting items.
+mode: explanation
+---
+
+Four components handle repository onboarding, staging-to-main releases, post-release monitoring, and optional unattended operator decisions (`devops`, `release`, `sre`, and `internal/observer`).
+
+<StageStrip cols={4}>
+  <StageItem step="Onboard" title="DevOps">
+    Bootstrap or adopt repos, run Project Gate, and build dry-run artifacts.
+  </StageItem>
+  <StageItem step="Gate" title="Release">
+    Verify whole-tree staging checks, bisect failures, and merge to `main`.
+  </StageItem>
+  <StageItem step="Monitor" title="SRE">
+    Probe live URLs, group errors by fingerprint, and triage or roll back.
+  </StageItem>
+  <StageItem step="Automate" title="Observer">
+    Resolve waiting items every 10s via read-only UI sessions when enabled.
+  </StageItem>
+</StageStrip>
+
+## DevOps (`internal/roles/devops`)
+
+[internal/roles/devops](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/devops/gate.go) runs pure Go automation (zero LLM calls) with `defaultCommandTimeout = 10m`. Standalone `Install` ([deploy.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/devops/deploy.go)) retries timed-out installs up to `InstallTimeoutRetries` (`2`), while `Gate` and `DeployDryRun` run `install` once.
+
+| Capability | Files | What Go does |
+| --- | --- | --- |
+| **Bootstrap, Init & Adopt** | `bootstrap.go`, `adopt.go` | Scaffolds templates (`InitLocalProduct`) or adopts repos via `product.Detect` (Node.js, Go, Python, Rust, Effect-TS) onto `staging` or `t12-staging`. |
+| **Project Gate** | `gate.go`, `depscache.go` | Verifies `.t12/`, `skillmap.Check()`, branches, toolchain, `deps-cache` (propagating cleanup warnings in `NotDone`), and `CheckCoverage`. |
+| **Dry-run & Promote** | `deploy.go`, `promote.go` | Builds staging in cage, saves `<home>/artifacts/<product>/<tree>/dist`, runs `DryRunOnly{}` (`H10`), and supports `24h` `RollBack` |
+
+## Release (`internal/roles/release`)
+
+[internal/roles/release](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/release/gate.go) is a pure Go gatekeeper triggered on the `release` lane, `t12 release gate`, and `t12 release merge`.
+
+It reads `<home>/release/<product>/` ledgers (`checks`, `signoffs.jsonl`, `holds.jsonl`) plus `staging` history, bisects failing trees (`Bisect` / `AddFixLane`), and promotes clean trees to `main`. On `Adopted` repos, `release.Open` pushes only the staging branch and opens the PR without creating a repo or pushing `main`. `RenderPRBody` ([summary.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/release/summary.go)) formats PRs outcome-first with `deslop.CheckProse` warnings.
+
+See [Release and SRE](/docs/architecture/release-and-sre) for the 4-part gate, `--no-ff` merge sequence, and bisection rules.
+
+## SRE (`internal/roles/sre`)
+
+[internal/roles/sre](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/sre/sre.go) pairs deterministic HTTP probing (`t12-adapter sre probe --url`) with a `10m` `NoCommands: true` triage session ([triage.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/sre/triage.go)).
+
+It writes normalized fingerprints under `<home>/sre/<product>/fingerprints.json`, files follow-up requests on product defects, or triggers `devops.RollBack`. See [SRE watch, triage, and rollback](/docs/architecture/release-and-sre#sre-watch-triage-and-rollback).
+
+## Observer (`internal/observer`)
+
+[internal/observer](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/observer/observer.go) runs inside `t12-ui` every `10s` when enabled with scoped `products` or `conversations` in `<home>/access/observer.json`. Each cycle picks the top waiting item in scope, injects `UserProfile` and any `roles.observer` override, and runs a `5m` toolless [observer.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/prompts/observer.md) session.
+
+### Waiting item priority order (`kinds.go`)
+
+| Priority | Kind | Allowed actions | Required right | Blocked by active job |
+| --- | --- | --- | --- | --- |
+| 1 | `command` | `allow`, `deny` | `acceptor` | None (`never`) |
+| 2 | `approve-part` | `approve`, `send-back` | `acceptor` | `action` job |
+| 3 | `stuck` | `retry`, `wait` | `run` | `action` or `build` |
+| 4 | `answer` | `answer`, `decide-for-me` | `editor` | `action` job |
+| 5 | `confirm` | `confirm`, `answer`, `wait` | `acceptor` | `action` job |
+| 6 | `build` | `build`, `wait` | `acceptor` | `action` or `build` |
+| 7 | `signoff` | `signoff`, `hold`, `wait` | `acceptor` | `action` job |
+| 8 | `hold` | `hold`, `wait` | `acceptor` | `action` job |
+| 9 | `release` | `release`, `wait` | `acceptor` | `action` or `build` |
+
+<Accordions>
+<Accordion id="observer-mechanics" title="Observer gating, CLI attribution, and crash recovery">
+
+- **Deduplication & lock checks:** `signoff` requires `checks.Pass()` and never overrides `"held back"`. `detectBuild` scans `runEvents` strictly after `confirmed.Seq`, and `observerHands.Busy` checks both UI jobs and external CLI request `flock` files (`actionBusy`, `buildBusy`).
+- **Handler execution & flags:** `observerHands` calls `ui.Server` handlers and passes `--by observer` (`ask`, `run --answer`), `--observer` (`approve --send-back`), and `Observer: true` (`Command` approvals).
+- **Audit logs & recovery:** Appends to `<home>/observer/log.jsonl` (`0644`), writes `Home.WriteDecision` (`Kind: "observer-" + kind`, `By: "observer"`, `DecidedForYou: true`), records `"failed"` in `<home>/observer/inflight.json` (`0600`) on crash restart, and maps `human.resumed` in `benchreport.Map`.
+
+</Accordion>
+</Accordions>
+
+<Takeaway>
+Delivery and operations stay deterministic by default: DevOps, Release, and SRE use scripts for every gate, and even optional Observer automation runs toolless and writes an auditable decision per action.
+</Takeaway>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Release and SRE"
+    description="Follow merge queues, patch-ID approvals, release bisection, and live watch thresholds."
+    href="/docs/architecture/release-and-sre"
+  />
+  <Card
+    title="UI and access"
+    description="Inspect how t12-ui embeds Observer, locks, and SSE graphs."
+    href="/docs/architecture/ui-and-access"
+  />
+</Cards>

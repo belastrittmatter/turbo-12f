@@ -1,0 +1,4 @@
+{
+  "title": "Reference",
+  "pages": ["cli", "configuration", "state-home", "catalogues", "ui-api", "glossary", "llms-and-agents"]
+}

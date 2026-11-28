@@ -1,0 +1,277 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/preset.css';
+@import 'tw-animate-css';
+
+@property --shimmer-angle {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 20deg;
+}
+
+@property --shimmer-image {
+  syntax: '*';
+  inherits: false;
+}
+
+@property --shimmer-text-fill {
+  syntax: '*';
+  inherits: false;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+
+  @keyframes tw-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+}
+
+@theme {
+  --color-fd-background: #fcfcfb;
+  --color-fd-foreground: #1d212f;
+  --color-fd-muted: #f4f4f2;
+  --color-fd-muted-foreground: #5a6375;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #1d212f;
+  --color-fd-card: #f6f6f4;
+  --color-fd-card-foreground: #1d212f;
+  --color-fd-border: #e5e7eb;
+  --color-fd-primary: #bf4520;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #f0f0ed;
+  --color-fd-secondary-foreground: #1d212f;
+  --color-fd-accent: #f2ece8;
+  --color-fd-accent-foreground: #1d212f;
+  --color-fd-ring: #bf4520;
+  --color-fd-overlay: hsla(0, 0%, 0%, 0.2);
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: var(--color-fd-background);
+  --foreground: var(--color-fd-foreground);
+  --card: var(--color-fd-card);
+  --card-foreground: var(--color-fd-card-foreground);
+  --popover: var(--color-fd-popover);
+  --popover-foreground: var(--color-fd-popover-foreground);
+  --primary: var(--color-fd-primary);
+  --primary-foreground: var(--color-fd-primary-foreground);
+  --secondary: var(--color-fd-secondary);
+  --secondary-foreground: var(--color-fd-secondary-foreground);
+  --muted: var(--color-fd-muted);
+  --muted-foreground: var(--color-fd-muted-foreground);
+  --accent: var(--color-fd-accent);
+  --accent-foreground: var(--color-fd-accent-foreground);
+  --destructive: var(--color-fd-error);
+  --border: var(--color-fd-border);
+  --input: var(--color-fd-border);
+  --ring: var(--color-fd-ring);
+  --sidebar: var(--color-fd-card);
+  --diagram-surface: #faf9f7;
+  --diagram-grid: rgba(29, 33, 47, 0.08);
+  --diagram-node: #ffffff;
+  --diagram-node-muted: #f3f2ef;
+  --diagram-node-border: #dadde3;
+  --diagram-zone-bg: rgba(29, 33, 47, 0.025);
+  --diagram-zone-border: rgba(29, 33, 47, 0.16);
+  --diagram-edge: rgba(90, 99, 117, 0.55);
+  --diagram-pill-bg: #fcfcfb;
+  --diagram-primary: #bf4520;
+  --diagram-primary-bg: rgba(191, 69, 32, 0.09);
+  --diagram-info: #2563eb;
+  --diagram-info-bg: rgba(37, 99, 235, 0.08);
+  --diagram-success: #15803d;
+  --diagram-success-bg: rgba(21, 128, 61, 0.08);
+  --diagram-warning: #b45309;
+  --diagram-warning-bg: rgba(180, 83, 9, 0.09);
+  --diagram-error: #be123c;
+  --diagram-error-bg: rgba(190, 18, 60, 0.08);
+}
+
+.dark {
+  --color-fd-background: #101114;
+  --color-fd-foreground: #f2f3f5;
+  --color-fd-muted: #181a20;
+  --color-fd-muted-foreground: #9ca3af;
+  --color-fd-popover: #16181d;
+  --color-fd-popover-foreground: #f2f3f5;
+  --color-fd-card: #16181d;
+  --color-fd-card-foreground: #f2f3f5;
+  --color-fd-border: rgba(255, 255, 255, 0.11);
+  --color-fd-primary: #e46b45;
+  --color-fd-primary-foreground: #101114;
+  --color-fd-secondary: #1e2128;
+  --color-fd-secondary-foreground: #f2f3f5;
+  --color-fd-accent: rgba(228, 107, 69, 0.14);
+  --color-fd-accent-foreground: #f2f3f5;
+  --color-fd-ring: #e46b45;
+  --color-fd-overlay: hsla(0, 0%, 0%, 0.2);
+  --diagram-surface: #12141a;
+  --diagram-grid: rgba(242, 243, 245, 0.075);
+  --diagram-node: #191c24;
+  --diagram-node-muted: #15181f;
+  --diagram-node-border: rgba(255, 255, 255, 0.13);
+  --diagram-zone-bg: rgba(255, 255, 255, 0.025);
+  --diagram-zone-border: rgba(255, 255, 255, 0.14);
+  --diagram-edge: rgba(156, 163, 175, 0.45);
+  --diagram-pill-bg: #14171e;
+  --diagram-primary: #e46b45;
+  --diagram-primary-bg: rgba(228, 107, 69, 0.15);
+  --diagram-info: #60a5fa;
+  --diagram-info-bg: rgba(96, 165, 250, 0.14);
+  --diagram-success: #4ade80;
+  --diagram-success-bg: rgba(74, 222, 128, 0.13);
+  --diagram-warning: #fbbf24;
+  --diagram-warning-bg: rgba(251, 191, 36, 0.13);
+  --diagram-error: #fb7185;
+  --diagram-error-bg: rgba(251, 113, 133, 0.14);
+}
+
+@theme static {
+  --color-fd-info: oklch(62.3% 0.214 259.815);
+  --color-fd-warning: oklch(76.9% 0.188 70.08);
+  --color-fd-error: oklch(63.7% 0.237 25.331);
+  --color-fd-success: oklch(72.3% 0.219 149.579);
+  --color-fd-idea: oklch(70.5% 0.209 60.849);
+  --color-fd-diff-remove: rgba(200, 10, 100, 0.12);
+  --color-fd-diff-remove-symbol: rgb(230, 10, 100);
+  --color-fd-diff-add: rgba(14, 180, 100, 0.1);
+  --color-fd-diff-add-symbol: rgb(10, 200, 100);
+}
+
+::selection {
+  background: var(--color-fd-accent);
+  color: var(--color-fd-foreground);
+}
+
+input,
+textarea {
+  caret-color: var(--primary);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+@keyframes diagram-dash-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes diagram-beacon-pulse {
+  0%,
+  100% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.45);
+  }
+}
+
+.diagram-edge-flow {
+  stroke-dasharray: 6 6;
+  animation: diagram-dash-flow 1.35s linear infinite;
+}
+
+.diagram-edge-flow-paused {
+  animation-play-state: paused;
+}
+
+.diagram-beacon {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: diagram-beacon-pulse 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diagram-edge-flow,
+  .diagram-beacon {
+    animation: none;
+  }
+}
+
+@utility shimmer {
+  --_spread: var(--shimmer-spread, calc(3ch + 40px));
+  --_base: currentColor;
+  --_highlight: var(--shimmer-color, oklch(from currentColor l c h / calc(alpha * 0.2)));
+  background-image: var(
+    --shimmer-image,
+    linear-gradient(
+      calc(90deg + var(--shimmer-angle)),
+      var(--_base) calc(50% - var(--_spread)),
+      color-mix(in oklch, var(--_highlight), var(--_base) 50%) calc(50% - var(--_spread) * 0.5),
+      var(--_highlight) 50%,
+      color-mix(in oklch, var(--_highlight), var(--_base) 50%) calc(50% + var(--_spread) * 0.5),
+      var(--_base) calc(50% + var(--_spread))
+    )
+  );
+  background-repeat: no-repeat;
+  background-size: calc(200% + var(--_spread) * 2) 100%;
+  background-position: 0 0;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: var(--shimmer-text-fill, transparent);
+  animation: tw-shimmer var(--shimmer-duration, 2s) linear infinite;
+
+  @variant dark {
+    --_highlight: var(
+      --shimmer-color,
+      oklch(from currentColor max(0.8, calc(l + 0.4)) c h / calc(alpha + 0.4))
+    );
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+@utility shimmer-none {
+  --shimmer-image: none;
+  --shimmer-text-fill: currentColor;
+}

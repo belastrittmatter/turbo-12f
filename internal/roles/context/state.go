@@ -1,0 +1,284 @@
+package rolecontext
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/spec"
+	"github.com/huyle-gradion/turbo-12f/internal/store"
+)
+
+const (
+	stateRel  = "context/state.json"
+	draftRel  = "context/draft"
+	factoryBy = "factory:" + Role
+)
+
+type ImageAttachment struct {
+	Name     string     `json:"name"`
+	MIMEType string     `json:"mime_type"`
+	Ref      record.Ref `json:"ref"`
+}
+
+type message struct {
+	From   string            `json:"from"`
+	Text   string            `json:"text"`
+	Turn   int               `json:"turn"`
+	Images []ImageAttachment `json:"images,omitempty"`
+}
+
+type state struct {
+	Version          int             `json:"version"`
+	ProductType      string          `json:"product_type"`
+	TypeGiven        bool            `json:"type_given,omitempty"`
+	CatalogueVersion int             `json:"catalogue_version"`
+	CatalogueSHA256  string          `json:"catalogue_sha256,omitempty"`
+	Turns            int             `json:"turns"`
+	Pending          bool            `json:"pending"`
+	ChangeID         string          `json:"change_id,omitempty"`
+	MustHaves        spec.MustHaves  `json:"must_haves"`
+	Used             []string        `json:"used,omitempty"`
+	Refused          []string        `json:"refused,omitempty"`
+	Questions        []Question      `json:"questions,omitempty"`
+	Messages         []message       `json:"messages"`
+	Draft            *spec.Change    `json:"draft,omitempty"`
+	Confirmed        *confirmation   `json:"confirmed,omitempty"`
+	Product          *productContext `json:"product,omitempty"`
+	Issues           []AttachedIssue `json:"issues,omitempty"`
+	MaxIssues        int             `json:"max_issues,omitempty"`
+}
+
+type confirmation struct {
+	Acceptor         string `json:"acceptor"`
+	Commit           string `json:"commit"`
+	Decision         string `json:"decision"`
+	CatalogueVersion int    `json:"catalogue_version"`
+	ChangeID         string `json:"change_id"`
+}
+
+func loadState(home record.Home, req string) (*state, error) {
+	data, err := os.ReadFile(filepath.Join(home.RequestDir(req), stateRel))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var st state
+	if err := store.Decode(data, &st); err != nil {
+		return nil, fmt.Errorf("request %s: %s: %v", req, stateRel, err)
+	}
+	return &st, nil
+}
+
+func saveState(home record.Home, req string, st *state) error {
+	data, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = home.Blob(req, stateRel, data)
+	return err
+}
+
+func locked(home record.Home, req string, fn func() (Result, error)) (Result, error) {
+	var res Result
+	err := home.LockRequest(record.LockContext, req, func() error {
+		return home.LockRequest(record.LockAsk, req, func() error {
+			var err error
+			res, err = fn()
+			return err
+		})
+	})
+	return res, err
+}
+
+func resultOf(home record.Home, req string, st *state, message string, report record.Ref) Result {
+	draftDir := filepath.Join(home.RequestDir(req), filepath.FromSlash(draftRel))
+	r := Result{
+		Request: req, Turn: st.Turns, Message: message, Questions: st.Questions, Missing: st.MustHaves.Missing(),
+		Refused: st.Refused, ChangeID: st.ChangeID, DraftDir: draftDir,
+		PlainPath: filepath.Join(draftDir, "plain.md"), SRSPath: filepath.Join(draftDir, "srs.md"), Report: report,
+	}
+	g := gateOf(st)
+	r.Ready, r.Waiting = !g.Open, g.Reason
+	for _, id := range st.Used {
+		r.Decisions = append(r.Decisions, decisionID(id))
+	}
+	return r
+}
+
+func Gate(home record.Home, req string) (GateStatus, error) {
+	st, err := loadState(home, req)
+	if err != nil {
+		return GateStatus{}, err
+	}
+	if st == nil {
+		return GateStatus{}, fmt.Errorf("request %s has no conversation", req)
+	}
+	return gateOf(st), nil
+}
+
+func gateOf(st *state) GateStatus {
+	g := GateStatus{Missing: st.MustHaves.Missing(), ProductType: st.ProductType}
+	if st.Draft == nil {
+		g.Open, g.Reason = true, "there is no draft yet"
+		return g
+	}
+	for _, p := range spec.Lint(*st.Draft) {
+		g.Problems = append(g.Problems, p.String())
+	}
+	switch {
+	case len(g.Missing) > 0:
+		names := make([]string, len(g.Missing))
+		for i, k := range g.Missing {
+			names[i] = strings.ToLower(spec.MustHaveLabels[k])
+		}
+		g.Open, g.Reason = true, "still needed from the person: "+strings.Join(names, ", ")
+	case len(openPoints(st.Questions)) > 0:
+		g.Open, g.Reason = true, "still open with the person: "+openPoints(st.Questions)[0].Text
+	case len(g.Problems) > 0:
+		g.Open, g.Reason = true, "the draft breaks the spec contract: "+g.Problems[0]
+	}
+	return g
+}
+
+type Message struct {
+	From, Text string
+	Turn       int
+	Images     []ImageAttachment
+}
+
+type Conversation struct {
+	Messages            []Message
+	Pending             bool
+	Gate                GateStatus
+	CanDecide           bool
+	HasSuggestions      bool
+	Confirmed           string
+	PlainPath           string
+	Product, ProductDir string
+	Repository          string
+	DefaultBranch       string
+	StagingBranch       string
+	Issues              []AttachedIssue
+	MaxIssues           int
+}
+
+func conversationActions(st *state) (canDecide, hasSuggestions bool) {
+	if len(st.Questions) == 0 {
+		return false, false
+	}
+	cat, err := loadCatalogue(Options{ProductType: st.ProductType})
+	for _, q := range st.Questions {
+		if q.MustHave != OpenPoint && st.MustHaves.Get(q.MustHave).Given() {
+			continue
+		}
+		delegable := q.MustHave == OpenPoint
+		if !delegable {
+			if err == nil {
+				delegable = cat.suggested(q.MustHave)
+			} else {
+				delegable = slices.Contains(product.SuggestedMustHaveIDs, catalogueMustHaveID(q.MustHave))
+			}
+		}
+		if delegable {
+			canDecide = true
+		}
+		if strings.TrimSpace(q.Recommended) != "" {
+			hasSuggestions = true
+		}
+	}
+	return canDecide, hasSuggestions
+}
+
+func View(home record.Home, req string) (Conversation, error) {
+	st, err := loadState(home, req)
+	if err != nil || st == nil {
+		return Conversation{}, err
+	}
+	c := Conversation{Pending: st.Pending, Gate: gateOf(st)}
+	c.CanDecide, c.HasSuggestions = conversationActions(st)
+	for _, m := range st.Messages {
+		c.Messages = append(c.Messages, Message{From: m.From, Text: m.Text, Turn: m.Turn, Images: slices.Clone(m.Images)})
+	}
+	if st.Confirmed != nil {
+		c.Confirmed = st.Confirmed.Acceptor
+	}
+	if st.Draft != nil {
+		c.PlainPath = resultOf(home, req, st, "", record.Ref{}).PlainPath
+	}
+	c.Issues = slices.Clone(st.Issues)
+	c.MaxIssues = st.MaxIssues
+	if st.Product != nil {
+		c.Product, c.ProductDir = st.Product.Name, st.Product.Dir
+		c.Repository = st.Product.Repository
+		c.DefaultBranch = st.Product.DefaultBranch
+		c.StagingBranch = st.Product.StagingBranch
+		if liveCap := resolveMaxIssues(0, st.Product.Dir); liveCap > 0 {
+			c.MaxIssues = liveCap
+		}
+	}
+	if c.MaxIssues <= 0 {
+		c.MaxIssues = ghissue.MaxIssues(0)
+	}
+	return c, nil
+}
+
+type StateSummary struct {
+	DraftTitle    string
+	Product       string
+	ProductDir    string
+	Repository    string
+	DefaultBranch string
+	Issues        []AttachedIssue
+}
+
+func HomeSummary(home record.Home, req string) (StateSummary, error) {
+	data, err := os.ReadFile(filepath.Join(home.RequestDir(req), stateRel))
+	if errors.Is(err, os.ErrNotExist) {
+		return StateSummary{}, nil
+	}
+	if err != nil {
+		return StateSummary{}, err
+	}
+	var raw struct {
+		Draft *struct {
+			Title string `json:"title"`
+		} `json:"draft"`
+		Product *struct {
+			Name          string `json:"name"`
+			Dir           string `json:"dir"`
+			Repository    string `json:"repository"`
+			DefaultBranch string `json:"default_branch"`
+		} `json:"product"`
+		Issues []AttachedIssue `json:"issues"`
+	}
+	if err := store.Decode(data, &raw); err != nil {
+		return StateSummary{}, fmt.Errorf("request %s: %s: %v", req, stateRel, err)
+	}
+	var out StateSummary
+	if raw.Draft != nil {
+		out.DraftTitle = raw.Draft.Title
+	}
+	if raw.Product != nil {
+		out.Product = raw.Product.Name
+		out.ProductDir = raw.Product.Dir
+		out.Repository = raw.Product.Repository
+		out.DefaultBranch = raw.Product.DefaultBranch
+	}
+	out.Issues = raw.Issues
+	return out, nil
+}
+
+func DraftTitle(home record.Home, req string) (string, error) {
+	s, err := HomeSummary(home, req)
+	return s.DraftTitle, err
+}

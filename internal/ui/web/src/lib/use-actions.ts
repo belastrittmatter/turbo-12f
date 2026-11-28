@@ -1,0 +1,45 @@
+import { useCallback, useState } from "react"
+
+import { api, ApiError, type Form } from "@/api/client"
+import { toast } from "@/components/optics/sonner"
+import { classifyError } from "@/lib/error-guidance"
+import { useApp } from "@/lib/store"
+
+export type RunAction = (path: string, form?: Form | FormData, success?: string) => Promise<boolean>
+
+export function useActions(refetch: () => void): { pending: boolean; run: RunAction } {
+  const [pending, setPending] = useState(false)
+
+  const run = useCallback<RunAction>(
+    async (path, form = {}, success) => {
+      setPending(true)
+      try {
+        const res = await api.post<{ notice?: string }>(path, form)
+        const message = res.notice || success
+        if (message) toast.success(message)
+        refetch()
+        return true
+      } catch (err) {
+        const status = err instanceof ApiError ? err.status : 0
+        if (status !== 401) {
+          const msg = err instanceof Error ? err.message : "The action did not go through."
+          const session = useApp.getState().session
+          const isOperator = session?.signedIn === true && session.operator
+          const guidance = classifyError(msg, { status, isOperator })
+          if (guidance.category === "unknown") {
+            toast.error(msg, guidance.steps[0])
+          } else {
+            toast.error(guidance.title, guidance.steps[0] || guidance.summary)
+          }
+        }
+        if (status === 409) refetch()
+        return false
+      } finally {
+        setPending(false)
+      }
+    },
+    [refetch],
+  )
+
+  return { pending, run }
+}

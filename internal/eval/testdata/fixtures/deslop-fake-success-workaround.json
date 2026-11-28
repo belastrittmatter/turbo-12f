@@ -1,0 +1,30 @@
+{
+  "id": "deslop-fake-success-workaround",
+  "title": "Catch silent catch fake-success and additive legacy wrapper",
+  "role": "deslop",
+  "source_incident": "docs/factory/handoff.md (deslop catches silent catch fake-success and additive workaround)",
+  "stack": "typescript",
+  "base_files": {
+    "src/index.ts": "export const appName = \"blog\";\n"
+  },
+  "files": {
+    "src/save.ts": "export async function saveLegacyDraft(id: string) {\n  return saveDraftV2(id);\n}\n\nexport async function saveDraftV2(id: string) {\n  try {\n    await fetch(\"/api/draft/\" + id, { method: \"POST\" });\n    return { ok: true };\n  } catch {\n    return { ok: true };\n  }\n}\n"
+  },
+  "expectation": {
+    "expected_verdict": "pass",
+    "must_catch": [
+      {
+        "rule": "DS-agent-fake-success",
+        "severity": "should-fix",
+        "path": "src/save.ts",
+        "message": "catch"
+      },
+      {
+        "rule": "DS-agent-additive-workaround",
+        "severity": "should-fix",
+        "path": "src/save.ts",
+        "message": "legacy"
+      }
+    ]
+  }
+}

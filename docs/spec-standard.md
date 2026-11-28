@@ -12,7 +12,7 @@ until no decision is left open, then runs `spec-check` before filing.
 
 ## Rules
 
-`spec-check` in `adapters/common.py` applies one standard for every
+`t12-adapter spec-check` (`SpecCheck` in `internal/adapters/intake/spec.go`) applies one standard for every
 forge adapter. Intake runs the same function, so an issue that fails it
 never reaches the queue. Rules that code can check are refusals. Rules
 that need judgement are advice.

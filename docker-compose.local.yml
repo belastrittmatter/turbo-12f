@@ -1,0 +1,24 @@
+services:
+  tailscale:
+    profiles:
+      - tailscale
+
+  factory:
+    network_mode: !reset ""
+    depends_on: !reset []
+    ports:
+      - "127.0.0.1:${T12_LOCAL_UI_PORT:-18790}:8790"
+    environment:
+      T12_UI_ADDR: 0.0.0.0:8790
+      T12_PUBLIC_URL: http://127.0.0.1:${T12_LOCAL_UI_PORT:-18790}
+      T12_TRUST_TAILSCALE: "false"
+      T12_DOCS_CHAT_TRUSTED_PROXIES: ${T12_DOCS_CHAT_TRUSTED_PROXIES:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+
+  docs:
+    network_mode: !reset ""
+    depends_on: !override
+      - factory
+    ports:
+      - "127.0.0.1:${T12_LOCAL_DOCS_PORT:-18791}:8791"
+    environment:
+      T12_DOCS_CHAT_UPSTREAM: factory:8790

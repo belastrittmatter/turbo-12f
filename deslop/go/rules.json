@@ -1,0 +1,106 @@
+{
+  "stack": "go",
+  "version": 1,
+  "rules": [
+    {
+      "id": "DS-A1-placeholder", "research": 1, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6", "#15"],
+      "files": ["**/*.go"],
+      "exclude": ["**/*_test.go"],
+      "patterns": ["\\b(TODO|FIXME|XXX)\\b", "(?i)not (yet )?implemented", "(?i)in a real (implementation|app)", "(?i)lorem ipsum", "panic\\([\"'](?:todo|not implemented)[\"']\\)"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"pkg/store.go": "// TODO: handle conflict\n"}, {"pkg/store.go": "panic(\"not implemented\")\n"}],
+        "must_not_catch": [{"pkg/store.go": "var todos = filterDone(items)\n"}, {"pkg/store.go": "func Save(p Post) error {\n\treturn db.Put(p)\n}\n"}]
+      },
+      "evidence": "slop-research.md #1; Go placeholder stubs"
+    },
+    {
+      "id": "DS-A2-fake-success", "research": 2, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6", "#15"],
+      "files": ["**/*.go"],
+      "exclude": ["**/*_test.go"],
+      "patterns": ["\"[^\"]*/(fixtures?|mocks?|stubs?|fakes?)(?:/[^\"]*)?\""],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"pkg/app.go": "import \"example.com/app/test/fixtures\"\n"}],
+        "must_not_catch": [{"pkg/app.go": "import \"example.com/app/internal/posts\"\n"}]
+      },
+      "evidence": "slop-research.md #2; test fixtures imported by production Go code"
+    },
+    {
+      "id": "DS-A3-swallowed-error", "research": 3, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["**/*.go"],
+      "exclude": ["**/*_test.go"],
+      "patterns": ["if\\s+err\\s*!=\\s*nil\\s*\\{\\s*(?:return\\s+nil(?:,\\s*nil)*\\s*)?\\}"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"pkg/save.go": "if err != nil {}\n"}, {"pkg/save.go": "if err != nil { return nil }\n"}],
+        "must_not_catch": [{"pkg/save.go": "if err != nil { return err }\n"}]
+      },
+      "evidence": "slop-research.md #3; swallowed Go error"
+    },
+    {
+      "id": "DS-A4-additive-workaround", "research": 3, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["**/*.go"],
+      "exclude": ["**/*_test.go"],
+      "patterns": ["(?i)//[^\\n]*\\b(workaround|quick fix|temporary fix|band-?aid|monkey ?patch)\\b", "//\\s*nolint\\s*$"],
+      "action": "finding", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"pkg/a.go": "// workaround for nil pointer\n"}, {"pkg/b.go": "//nolint\n"}],
+        "must_not_catch": [{"pkg/c.go": "//nolint:errcheck // best-effort close\n"}]
+      },
+      "evidence": "slop-research.md #3; Manifesto #6 (root cause over additive workarounds)"
+    },
+    {
+      "id": "DS-B6-test-literal", "research": 6, "kind": "script", "tool": "test-literal", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["**/*.go"],
+      "exclude": ["**/*_test.go"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"pkg/a.go": "if title == \"Rye bread day\" { return true }\n", "pkg/a_test.go": "if !isSpecial(\"Rye bread day\") { t.Fail() }\n"}],
+        "must_not_catch": [{"pkg/b.go": "if status == \"published\" { return true }\n", "pkg/b_test.go": "if !isLive(\"Rye bread day\") { t.Fail() }\n"}]
+      },
+      "evidence": "slop-research.md #6; test literal special-casing"
+    },
+    {
+      "id": "DS-D13-new-clone", "research": 13, "kind": "script", "tool": "clone", "scope": "changed-lines",
+      "manifesto": ["#8"],
+      "files": ["**/*.go"],
+      "exclude": ["**/*_test.go"],
+      "action": "autofix", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"pkg/a.go": "a := 1\nb := 2\nc := a + b\nd := c * 2\ne := d - a\n", "pkg/b.go": "a := 1\nb := 2\nc := a + b\nd := c * 2\ne := d - a\n"}],
+        "must_not_catch": [{"pkg/c.go": "a := 1\nb := 2\n", "pkg/d.go": "a := 1\nb := 2\n"}]
+      },
+      "evidence": "slop-research.md #13; duplicate Go blocks"
+    },
+    {
+      "id": "DS-F19-narration-filler", "research": 19, "kind": "script", "tool": "prose", "scope": "changed-lines",
+      "manifesto": ["#2", "#5", "#8"],
+      "files": ["**/*.md", "openspec/**", "docs/**", "e2e/**"],
+      "patterns": ["(?i)(?:\\b(it is (important|worth) (to )?not(e|ing)|it should be noted that|let'?s (delve|explore|dive) into|this (document|section|guide|summary) (describes|outlines|explains|covers)|in (summary|conclusion),? (we|this)|as mentioned (above|earlier)|please note that|in order to|due to the fact that|for the purpose of|with regard to|at this point in time)\\b|\\b(certainly|great question)!)"],
+      "action": "finding", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"docs/a.md": "It is important to note that handlers return errors.\n"}],
+        "must_not_catch": [{"README.md": "Send a POST request to save a post.\n"}]
+      },
+      "evidence": "slop-research.md #19; Manifesto #2, #5, #8"
+    },
+    {
+      "id": "DS-F20-prose-words", "research": 20, "kind": "script", "tool": "prose", "scope": "changed-lines",
+      "manifesto": ["#2", "#8"],
+      "files": ["**/*.md", "openspec/**", "docs/**", "e2e/**"],
+      "patterns": ["\\b(seamless(ly)?|robust|leverag(e|es|ing)|delve|cutting-edge|game-?changer|world-class|revolutioni[sz]e|effortless(ly)?|elevate|unlock|supercharge|streamline)\\b"],
+      "action": "autofix", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"README.md": "A seamless CLI tool.\n"}, {"docs/a.md": "Runs fast — even offline.\n"}],
+        "must_not_catch": [{"README.md": "A CLI tool for the service.\n"}]
+      },
+      "evidence": "slop-research.md #20"
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "stack": "rust",
+  "version": 1,
+  "rules": [
+    {
+      "id": "DS-A1-placeholder", "research": 1, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6", "#15"],
+      "files": ["**/*.rs"],
+      "exclude": ["tests/**", "test/**"],
+      "patterns": ["\\b(TODO|FIXME|XXX)\\b", "\\btodo!\\s*\\(", "\\bunimplemented!\\s*\\(", "(?i)not (yet )?implemented", "(?i)in a real (implementation|app)", "(?i)lorem ipsum"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/lib.rs": "// TODO: wire persistence\n"}, {"src/lib.rs": "fn save() { todo!() }\n"}, {"src/lib.rs": "fn parse() { unimplemented!() }\n"}],
+        "must_not_catch": [{"src/lib.rs": "let todos: Vec<_> = items.iter().filter(|t| !t.done).collect();\n"}, {"src/lib.rs": "fn save(post: &Post) -> Result<()> { db.put(post) }\n"}]
+      },
+      "evidence": "slop-research.md #1; Rust placeholder stubs"
+    },
+    {
+      "id": "DS-A2-fake-success", "research": 2, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6", "#15"],
+      "files": ["**/*.rs"],
+      "exclude": ["tests/**", "test/**"],
+      "patterns": ["(?:use|mod)\\s+[^;\\n]*\\b(fixtures?|mocks?|stubs?|fakes?)\\b"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/routes.rs": "use crate::test::fixtures::POSTS;\n"}],
+        "must_not_catch": [{"src/routes.rs": "use crate::store::list_posts;\n"}]
+      },
+      "evidence": "slop-research.md #2; test fixtures imported by production Rust code"
+    },
+    {
+      "id": "DS-A3-swallowed-error", "research": 3, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["**/*.rs"],
+      "exclude": ["tests/**", "test/**"],
+      "patterns": ["Err\\(_\\)\\s*=>\\s*(?:\\{\\s*\\}|Ok\\(\\(\\)\\)|None|vec!\\[\\]|Vec::new\\(\\)|String::new\\(\\))", "\\.ok\\(\\)\\s*;", "if\\s+let\\s+Err\\(_\\)\\s*=\\s*[^{]+\\{\\s*\\}"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/save.rs": "save(post).ok();\n"}, {"src/save.rs": "match save(post) { Ok(v) => Ok(v), Err(_) => Ok(()) }\n"}],
+        "must_not_catch": [{"src/save.rs": "save(post)?;\n"}]
+      },
+      "evidence": "slop-research.md #3; swallowed Rust Result errors"
+    },
+    {
+      "id": "DS-A4-additive-workaround", "research": 3, "kind": "script", "tool": "diff-regex", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["**/*.rs"],
+      "exclude": ["tests/**", "test/**"],
+      "patterns": ["(?i)//[^\\n]*\\b(workaround|quick fix|temporary fix|band-?aid|monkey ?patch)\\b", "#\\[allow\\(clippy::all\\)\\]"],
+      "action": "finding", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/a.rs": "// workaround for borrow checker\n"}, {"src/b.rs": "#[allow(clippy::all)]\n"}],
+        "must_not_catch": [{"src/c.rs": "#[allow(dead_code)]\n"}]
+      },
+      "evidence": "slop-research.md #3; Manifesto #6 (root cause over additive workarounds)"
+    },
+    {
+      "id": "DS-B6-test-literal", "research": 6, "kind": "script", "tool": "test-literal", "scope": "changed-lines",
+      "manifesto": ["#6"],
+      "files": ["**/*.rs"],
+      "exclude": ["tests/**", "test/**"],
+      "action": "finding", "severity": "blocking", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/special.rs": "if title == \"Rye bread day\" { return true; }\n", "tests/special.rs": "assert!(is_special(\"Rye bread day\"));\n"}],
+        "must_not_catch": [{"src/special.rs": "if status == \"published\" { return true; }\n", "tests/special.rs": "assert!(is_live(\"Rye bread day\"));\n"}]
+      },
+      "evidence": "slop-research.md #6; test literal special-casing"
+    },
+    {
+      "id": "DS-D13-new-clone", "research": 13, "kind": "script", "tool": "clone", "scope": "changed-lines",
+      "manifesto": ["#8"],
+      "files": ["**/*.rs"],
+      "exclude": ["tests/**", "test/**"],
+      "action": "autofix", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"src/a.rs": "let a = 1;\nlet b = 2;\nlet c = a + b;\nlet d = c * 2;\nlet e = d - a;\n", "src/b.rs": "let a = 1;\nlet b = 2;\nlet c = a + b;\nlet d = c * 2;\nlet e = d - a;\n"}],
+        "must_not_catch": [{"src/c.rs": "let a = 1;\nlet b = 2;\n", "src/d.rs": "let a = 1;\nlet b = 2;\n"}]
+      },
+      "evidence": "slop-research.md #13; duplicate Rust blocks"
+    },
+    {
+      "id": "DS-F19-narration-filler", "research": 19, "kind": "script", "tool": "prose", "scope": "changed-lines",
+      "manifesto": ["#2", "#5", "#8"],
+      "files": ["**/*.md", "openspec/**", "docs/**", "e2e/**"],
+      "patterns": ["(?i)(?:\\b(it is (important|worth) (to )?not(e|ing)|it should be noted that|let'?s (delve|explore|dive) into|this (document|section|guide|summary) (describes|outlines|explains|covers)|in (summary|conclusion),? (we|this)|as mentioned (above|earlier)|please note that|in order to|due to the fact that|for the purpose of|with regard to|at this point in time)\\b|\\b(certainly|great question)!)"],
+      "action": "finding", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"docs/a.md": "This document describes the binary layout.\n"}],
+        "must_not_catch": [{"README.md": "Run cargo test to verify.\n"}]
+      },
+      "evidence": "slop-research.md #19; Manifesto #2, #5, #8"
+    },
+    {
+      "id": "DS-F20-prose-words", "research": 20, "kind": "script", "tool": "prose", "scope": "changed-lines",
+      "manifesto": ["#2", "#8"],
+      "files": ["**/*.md", "openspec/**", "docs/**", "e2e/**"],
+      "patterns": ["\\b(seamless(ly)?|robust|leverag(e|es|ing)|delve|cutting-edge|game-?changer|world-class|revolutioni[sz]e|effortless(ly)?|elevate|unlock|supercharge|streamline)\\b"],
+      "action": "autofix", "severity": "should-fix", "status": "advisory",
+      "fixtures": {
+        "must_catch": [{"README.md": "A seamless Rust service.\n"}, {"docs/a.md": "Parses input — even large inputs.\n"}],
+        "must_not_catch": [{"README.md": "A Rust service for posts.\n"}]
+      },
+      "evidence": "slop-research.md #20"
+    }
+  ]
+}

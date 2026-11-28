@@ -1,0 +1,95 @@
+---
+title: Agent roles
+description: How the thirteen role packages under internal/roles and the internal/observer loop combine deterministic scripts with bounded LLM sessions.
+mode: explanation
+---
+
+Every automated step in `turbo-12f` wraps its LLM session inside a Go script shell. Go builds prompts from embedded files, confines workspace permissions, validates structured outputs or test results afterward, and writes a `RoleReport`.
+
+<CompareGrid>
+  <CompareCard title="What the Go shell guarantees" tone="primary">
+    - **Bounded context:** Prompts receive explicit trees, scopes, findings, or diff hunks.
+    - **Deterministic verdicts:** Exit codes, diff checks, SHA-256 baselines, and replays compute `Pass`/`Fail`/`Blocked`.
+    - **Least-privilege tools:** Each role gets only the read/write surface its step requires.
+  </CompareCard>
+  <CompareCard title="What the LLM session does">
+    - **Bounded reasoning:** Clarifies specs, plans lanes, writes tests/code, or audits diffs.
+    - **Structured exit:** Finishes via schema-checked tool calls (`analyzer_plan`, `engineer_done`, `code_review`).
+    - **Never self-certifies:** Agents cannot mark their own work passed or waive gates.
+  </CompareCard>
+</CompareGrid>
+
+While [design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/docs/factory/design.md) groups the system into 11 logical roles, the codebase splits quality into `qc`, `uicheck`, and `explorer` plus `release`, totaling 13 packages under `internal/roles/` alongside layer-5 `internal/orchestrator`.
+
+<FactoryDiagram name="roles" />
+
+## Containment modes across roles
+
+| Mode | Roles and timeouts | Workspace access |
+| --- | --- | --- |
+| **No workspace tools** | `context`, `strategist` plan (`3m`), `sre` triage (`10m`), `observer` (`5m`) | `NoCommands: true` (JSON tool output only; `context` uses `Settings(nil, nil)`) |
+| **Read-only (`guardTree`)** | `deslop` (`5m`), `redteam` (`10m`), `codereview` (`10m`), `strategist` route (`3m`), `explorer` (`15m`) | `readonlysession.Run` (`confine: true`, optional `allow_read`) reverts edits on exit |
+| **Scoped write cage** | `analyzer` (`15m`), `engineer` (`20m`), `devops` (bootstrap only) | `analyzer` writes `TestGlobs`; `engineer` uses a Docker lane cage; `devops` writes CI YAML |
+
+## Intake and routing
+
+| Role | Package | Trigger | Key deterministic guard | Details |
+| --- | --- | --- | --- | --- |
+| Context creator | `internal/roles/context` | `t12 ask`, UI | Verbatim quote check, zero open points, 25 lint rules | [Context and specs](/docs/architecture/context-and-specs) |
+| Strategist | `internal/roles/strategist` | `t12 run`, splits, errors | `rules.json` table, DAG partition check, `Tasks` fallback | [Strategist](/docs/architecture/roles-planning-and-build#strategist-internalrolesstrategist) |
+
+## Build and check
+
+| Role | Package | Trigger | Key deterministic guard | Details |
+| --- | --- | --- | --- | --- |
+| Analyzer | `internal/roles/analyzer` | Lane step 1 | `FinalSchema()`, `diffCap`, `reproFailsOnBase` | [Analyzer](/docs/architecture/roles-planning-and-build#analyzer-internalrolesanalyzer) |
+| Engineer | `internal/roles/engineer` | Lane step 2 | Docker lane cage, `turn-cap`, 7 `verify.go` gates | [Engineer](/docs/architecture/roles-planning-and-build#engineer-internalrolesengineer) |
+| QC | `internal/roles/qc` | Lane step 3, release | Sequential `build`–`mutation` + `ui-capture` (`qc-cache`) | [QC](/docs/architecture/roles-quality-and-security#qc-internalrolesqc) |
+| UI check | `internal/roles/uicheck` | Lane step 4, release | Settled PNG SHA-256 baselines, overflow/unstyled rules | [UI check](/docs/architecture/roles-quality-and-security#ui-check-internalrolesuicheck) |
+| Explorer | `internal/roles/explorer` | Release (`qc.explorer`) | Fresh `served.App` replay of Playwright/`curl` recipes | [Explorer](/docs/architecture/roles-quality-and-security#explorer-internalrolesexplorer) |
+
+## Security and review
+
+| Role | Package | Trigger | Key deterministic guard | Details |
+| --- | --- | --- | --- | --- |
+| Deslop | `internal/roles/deslop` | Lane step 5 | Stack packs (`ts`, `go`, `python`, `rust`), `.md` fixer, `t12 rules judge` | [Deslop](/docs/architecture/roles-quality-and-security#deslop-internalrolesdeslop) |
+| Red team | `internal/roles/redteam` | Lane step 6, release | `gitleaks`, offline `osv-scanner`, `originCheck` (Hono/Effect), replayed probes | [Red team](/docs/architecture/roles-quality-and-security#red-team-internalrolesredteam) |
+| Code review | `internal/roles/codereview` | Lane step 7 | `unrequested` / `invented-dependency` gate, stack-filtered packs | [Code review](/docs/architecture/roles-quality-and-security#code-review-internalrolescodereview) |
+
+## Delivery and operations
+
+| Role | Package | Trigger | Key deterministic guard | Details |
+| --- | --- | --- | --- | --- |
+| DevOps | `internal/roles/devops` | `confirm`, dry-run, `merge` | Pure Go: `InstallTimeoutRetries`, `DryRunOnly{}` promotions | [DevOps](/docs/architecture/roles-delivery-and-observer#devops-internalrolesdevops) |
+| Release | `internal/roles/release` | `release` lane, `gate`, `merge` | Pure Go: tree-pinned ledgers, proof `Bisect`, `--no-ff` merge | [Release and SRE](/docs/architecture/release-and-sre) |
+| SRE | `internal/roles/sre` | `sre` step, `watch`, `triage` | `t12-adapter sre probe`, fingerprints, `24h` `RollBack` | [Release and SRE](/docs/architecture/release-and-sre) |
+| Observer | `internal/observer` | `t12 ui` loop (`10s`) | `NoCommands: true`, 9-kind priority via UI handlers | [Observer](/docs/architecture/roles-delivery-and-observer#observer-internalobserver) |
+
+<Takeaway>
+Every role isolates AI judgment inside a Go harness: scripts supply exact context, enforce workspace confinement, and compute the final `RoleReport` verdict.
+</Takeaway>
+
+## Deep-dive guides by stage
+
+<Cards>
+  <Card
+    title="Context and specs"
+    description="3-part readiness gate, ISO 29148 traits, 25 lint rules, and OpenSpec views."
+    href="/docs/architecture/context-and-specs"
+  />
+  <Card
+    title="Planning and build roles"
+    description="Strategist DAG planning, Analyzer repros and splits, and Engineer verify gates."
+    href="/docs/architecture/roles-planning-and-build"
+  />
+  <Card
+    title="Quality, hygiene, and review roles"
+    description="QC pipeline, UI baselines, Explorer, Deslop rules, Red team replays, and Code review."
+    href="/docs/architecture/roles-quality-and-security"
+  />
+  <Card
+    title="Delivery, operations, and Observer"
+    description="DevOps bootstrap, Release gates, SRE monitoring, and Observer's 9-kind loop."
+    href="/docs/architecture/roles-delivery-and-observer"
+  />
+</Cards>

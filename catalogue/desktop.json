@@ -1,0 +1,153 @@
+{
+  "type": "desktop",
+  "version": 2,
+  "title": "Desktop app",
+  "template": "",
+  "must_haves": [
+    {
+      "id": "goal",
+      "question": "What do you want the desktop app to do for you?",
+      "why_ask": "Only you know what the desktop app is for, so we cannot pick a goal on your behalf."
+    },
+    {
+      "id": "users",
+      "question": "Who will use the desktop app, and on which computers?",
+      "why_ask": "The people and their computers decide what the app must do and where it must run, and only you know them."
+    },
+    {
+      "id": "pages",
+      "question": "Which windows or screens do you want, and what should each one show or let a person do? Name them one by one.",
+      "why_ask": "The screens are what people work in every day, and only you know what each one must hold.",
+      "recommended": "One main window with a list on the left and the selected item on the right, a settings screen, and an about screen with the version"
+    },
+    {
+      "id": "core-journey",
+      "question": "Tell us, in your own words, one thing a person does in the desktop app from start to finish.",
+      "why_ask": "A journey in your words is how we check the finished desktop app does what you meant."
+    },
+    {
+      "id": "look",
+      "question": "How should the desktop app look and feel? Tell us a style, colors, fonts and text size, or an app whose look you like.",
+      "why_ask": "The look is the first thing a person judges, and only you know the feel you want.",
+      "recommended": "Clean and modern, close to the computer's own apps: light and dark themes that follow the system, the system font at 14 px, one blue accent color, and rounded controls"
+    },
+    {
+      "id": "out-of-scope",
+      "question": "What should the desktop app explicitly not do?",
+      "why_ask": "Without your list of exclusions we would guess, and a wrong guess costs you money and time."
+    }
+  ],
+  "defaults": [
+    {
+      "id": "shell",
+      "topic": "stack",
+      "question": "Which technology is the desktop app built on?",
+      "default": "Electron 45 with Chromium 156 and Node 24.22",
+      "alternatives": [
+        "Tauri 2, when a small download or low memory use matters and the screens are plain; its screen check is marked not covered until proven to run without a display"
+      ],
+      "reason": "Electron is the most proven way to build and check a desktop app here; Tauri is lighter but its screen check is not yet proven.",
+      "evidence": "ConvoRelay#104 Q6; ConvoRelay#93; Electron 45.4.1 release data"
+    },
+    {
+      "id": "code",
+      "topic": "stack",
+      "question": "Which language and test tools does the desktop app use?",
+      "default": "TypeScript for the app's screens, with Vitest for tests and Stryker 10.1 for test strength",
+      "alternatives": [
+        "JavaScript without types"
+      ],
+      "reason": "Strict types catch mistakes before a user does, and these are the tools the factory's checks already run.",
+      "evidence": "ConvoRelay#104 Q6; ConvoRelay#91 TypeScript pin"
+    },
+    {
+      "id": "data",
+      "topic": "stack",
+      "question": "Where does the desktop app keep its data?",
+      "default": "Local files under the app's userData folder on the person's computer",
+      "alternatives": [
+        "A cloud database"
+      ],
+      "reason": "Data stays on the person's own computer, with no server to pay for or look after.",
+      "evidence": "ConvoRelay#104 Q6"
+    },
+    {
+      "id": "code-signing",
+      "topic": "delivery",
+      "question": "Is the desktop app signed so the computer trusts it?",
+      "default": "Not signed unless the Operator provides Apple and Windows certificates at setup; unsigned builds show operating-system warnings",
+      "alternatives": [
+        "Signed with Apple and Windows certificates"
+      ],
+      "reason": "Certificates cost money, so we ask the Operator instead of buying them; without them the computer warns before opening the app.",
+      "evidence": "ConvoRelay#104 Q6b"
+    },
+    {
+      "id": "auto-update",
+      "topic": "delivery",
+      "question": "Does the desktop app update itself?",
+      "default": "Off unless builds are signed",
+      "alternatives": [
+        "On, with signed builds"
+      ],
+      "reason": "Updating an unsigned app safely is not possible, so updates wait until the app is signed.",
+      "evidence": "ConvoRelay#104 Q6b"
+    },
+    {
+      "id": "platforms",
+      "topic": "delivery",
+      "question": "Which computers does the desktop app run on?",
+      "default": "The ones you name; if you name none, Linux and Windows, with Windows builds made on Linux and not verified",
+      "alternatives": [
+        "macOS, Windows and Linux"
+      ],
+      "reason": "We build for the computers your users have; Windows builds cannot be tested here yet.",
+      "evidence": "ConvoRelay#104 Q6b"
+    },
+    {
+      "id": "accessibility",
+      "topic": "quality",
+      "question": "How accessible is the desktop app?",
+      "default": "Every control reachable by keyboard, and WCAG 2.2 level AA contrast",
+      "alternatives": [
+        "WCAG 2.2 level A",
+        "WCAG 2.2 level AAA"
+      ],
+      "reason": "People who cannot use a mouse or see low contrast can still use the app.",
+      "evidence": "ConvoRelay#104 Q4, Q6"
+    },
+    {
+      "id": "privacy",
+      "topic": "quality",
+      "question": "What does the desktop app send over the internet?",
+      "default": "No analytics, and no network calls the person did not ask for",
+      "alternatives": [
+        "Add privacy-friendly analytics"
+      ],
+      "reason": "The app stays private by default and works without an internet connection.",
+      "evidence": "ConvoRelay#104 Q4, Q6"
+    },
+    {
+      "id": "language",
+      "topic": "quality",
+      "question": "Which language is the desktop app in?",
+      "default": "One language, yours, set in the screens' lang attribute",
+      "alternatives": [
+        "English and one more language"
+      ],
+      "reason": "One language keeps the app simple, and setting it lets screen readers pronounce it correctly.",
+      "evidence": "ConvoRelay#104 Q4"
+    },
+    {
+      "id": "edge-cases",
+      "topic": "edge-cases",
+      "question": "Which unusual situations does each journey handle?",
+      "default": "Empty input, input that is too long, unicode text, a double submit and the back or undo action; plus no permission to a file, a full disk and a corrupt data file",
+      "alternatives": [
+        "Only the happy path"
+      ],
+      "reason": "These are the situations where desktop apps most often break or lose work, and each becomes a checked scenario.",
+      "evidence": "ConvoRelay#104 Q5, Q6; ConvoRelay#84"
+    }
+  ]
+}

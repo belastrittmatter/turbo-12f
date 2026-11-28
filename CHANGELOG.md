@@ -1,95 +1,444 @@
 # Changelog
 
 Releases of [huyle-gradion/turbo-12f](https://github.com/huyle-gradion/turbo-12f).
-The CLI version is `VERSION` in `t12/cli.py`. Versions follow
-[Semantic Versioning](https://semver.org/); before 1.0 a breaking change
-bumps the minor number. Questions go to huy.leminh@gradion.com, security
-reports as [`SECURITY.md`](SECURITY.md) describes.
+Versions follow [Semantic Versioning](https://semver.org/); before 1.0 a
+breaking change bumps the minor number. The run record's shape is
+`Version` in `internal/model`. Questions go to huy.leminh@gradion.com,
+security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ## Unreleased
 
+### Breaking
+
+- Must-haves are goal, users, pages, core journey, look and what is out; `acceptor` is gone (the opener accepts).
+  Catalogues: `web-blog` 3 (no `pages` default), `web-app` 2, `desktop` 2; `pages` and `look` need a `recommended`.
+- An automatic `rolled-back` row in `<home>/artifacts/<product>/promotions.jsonl` had `tree` and `previous` swapped. In
+  each one whose `detail` is not "rolled back by SRE after an alert", swap them before promoting again. (#187)
+- Config proposals now keep their repo. Reject proposals made before and set the value again: they show on no page and
+  approving one fails. `t12 config approve` no longer takes `--repo`. (#187)
+- The web-blog cage image is `t12-web-blog:2`. Rerun `factory/scripts/setup.sh` to build it; an existing product keeps
+  the image its `cage_image` names. (#187)
+- `scripts/setup.sh` exits 1 after `Done.` when a unit test failed. (#187)
+- `scripts/setup-macos.sh` is now `scripts/setup.sh`, for macOS and Linux. (E1)
+- QC replaces the gates stage, review phase and integration tier (ADR 0002): phase `qc` runs static, verification,
+  review. `t12 gate`, `t12-tia`, the integration tier and its keys are gone.
+- `gates` is renamed `static` in profiles, products and tasks (a file still saying `gates` is refused); an entry is
+  `{name, command}`, and `reruns`, `advisory`, `when`, `tier`, `base_check` are gone.
+- Review is two roles, `reviewer-bugs` and `reviewer-quality`, and both must approve; `reviewer` is gone. `t12 board`
+  rows carry `qc_step` and `static_passed` (was `gates_passed`).
+- `final` runs a mutation check on changed Go lines (30 mutants or 60 s CPU); a surviving mutant sends the run back to
+  red in `mutant` mode.
+- The factory is rewritten in Go; the Python code is gone. Build with `cd factory && go build -o bin/ ./cmd/...`; the
+  runner is `bin/t12-runner`, other adapters run as `bin/t12-adapter NAME`.
+- Run records are `Version` 7; commands refuse runs written by the Python factory (3), a Go build before products (4) or
+  version 5. Stop the run and rerun `t12 prepare --supersede`.
+- Profiles are version 3: `test_command` and `test_globs` are gone; name `tiers` (`unit`, `e2e`), `test_build_command`,
+  `test_report`, `build_timeout_s`, `qc_timeout_s`. A version 2 profile needs only `version` changed.
+- A profile may declare `products`, and then every task must name one; per-product keys are refused at the top level. A
+  profile without `products` works as before.
+- The unit tier is killed at 10 s: `prepare` refuses a profile whose unit tier is slower on the base commit, and an
+  over-limit run is a `-slow` refusal that costs an attempt.
+
+### Security
+
+- Override `@stryker-mutator/core` transitive `minimatch` (`^11.0.8`) and `qs` (`^6.16.2`) ranges in
+  `templates/web-react` so bootstrapped products ship without known `osv-scanner` or Dependabot advisories. (#238)
+- An agy worker session no longer shares the operator's `~/.gemini/antigravity-cli`; it gets its own directory with a
+  copy of `settings.json`, so agy cannot delete operator plugin data. (#88)
+- An agy worker refuses to start when the checkout has a top-level `.agents` entry, and workers cannot change
+  `.agents/`. Move it or use `--harness omp`. (#87)
+- Agent commands of the redesigned roles run in a per-lane Docker cage (no network, capabilities dropped); a session
+  without a lane cage refuses to start. (#111, #112)
+- The credential probe reads a canary in the operator's real home, so it can fail; it used to check an empty HOME. (#33)
+- Red team's secret scan uses only the factory's gitleaks config, so a lane's own `.gitleaks.toml` or `.gitleaksignore`
+  cannot hide a secret.
+
+### Added
+
+- Polish sidebar navigation & search, harness/model availability, notification read/remove, redesigned Observer
+  drawer & page, archive/delete project controls, People & teams comboboxes, and user Settings. (#465)
+- Add dedicated `/chat` assistant workspace, upgraded chat UI with tables/copy/threads, `/agents.md` route, and
+  `/docs/reference/llms-and-agents` reference page (`factory/docs-site/`). (#463)
+- Add docs-grounded Fumadocs chatbot (`t12 ui --serve-dir` `/api/docs-chat` SSE API on Gemini 4 Hydrogen medium)
+  paired with a themed Optics corner chat bubble (`factory/docs-site/`). (#380)
+- Add `.github/pull_request_template.md` with problem-first lead, screenshots, repro steps, and verification. (#394)
+- Add guided onboarding and Operator setup (GitHub/agy/omp/Claude), profile wizard, repo-backed product workspaces,
+  per-product permissions, sidebar/composer redesign, and scoped Observer targets. (#451)
+- Hidden functional checks (`t12-bench grade`), multi-repeat `pass@k`/`pass^k`/IQR summaries (`baseline.sh`),
+  brownfield adopted-repo fixtures, and multi-issue reversal bench tasks. (#457)
+- Per-role golden eval suite (`t12 eval run`), LanePlan handoff seam checks (`t12 eval seams`), and
+  verified incident-to-fixture capture (`t12 eval capture`). (#457)
+- Harden `web-react` starter with shared Zod post schemas, central Hono error handling, and type-checked async ESLint
+  rules. (#458)
+- Support adopted Effect-TS repositories in stack detection, stack-scoped code review, Deslop, and Red team route
+  discovery. (#458)
+- Track check coverage (`ran`, `skipped`, `noop-true`) across QC, gates, release, scorecards, and FactoryBench. (#453)
+- Extend guards to Python/Rust/multi-lockfile repos, fix Deslop/catch-rate loops, cap agy tokens, and record agy
+  tool calls, numbered transcripts, role model overrides, and auto-outcomes. (#455)
+- Up to 5 updatable GitHub issues per repo (`t12 repo issues`, `t12 request issues`, `t12 ui` picker); Context creator
+  asks clarifying questions when issue inputs leave requirements incomplete. (#319)
+- Support agy inside Docker (`t12-agy-config`, `t12-agy-gemini` volumes), OAuth or API/ADC auth, and worker
+  credential forwarding; confine read-only roles to their worktree (`confine: true`). (#317)
+- Connect and maintain existing GitHub repositories via `t12 repo auth|list|connect`, `t12 ask --repo`, and `t12 ui`
+  repo picker (searchable dropdown + URL paste), staging non-destructively on existing codebases. (#316)
+- Support Colima (`auto`, `docker`, `colima`) across the container stack, scripts, LaunchAgents, and Go clients. (#299)
+- Context creator image attachments across `t12 ui` (picker, drop, paste), `t12 ask --image`, and multimodal harnesses
+  (`omp`, `claude`; explicit refusal on `agy`), validated via magic bytes and stored as immutable artifacts. (#303)
+- `t12 ask --issue` and `t12 ui`: import GitHub issues (`owner/repo#N` or URL); `--source` keeps offline bench refs.
+  (#304)
+- Offline No AI Slop Manifesto principles across Deslop, Code review, prose checks, release summaries, and
+  scorecards: unrun/failure warnings, recurring guardrail proposals, and outcomes-first UI. (#302)
+- Portable Docker Compose stack with Tailscale sidecar, multi-stage Dockerfile, and container auto-updater. (#290)
+- Idle-safe auto-updater scripts, `active.lock`, `T12_CONTAINER_USER`, and `t12-ui` `admin.sock` drain/status flags.
+  (#288)
+- `t12 ui` and `t12 access`: email+password sign-in, Tailscale auto-login with alias linking, and default home
+  `~/t12/home` (`T12_HOME`). (#246)
+- Command approvals reach the request's log as `approval-asked` and `approval-decided` (outcome, `by`) when their
+  session ends, and FactoryBench reports each as its own `human.waiting` and `human.resumed`. (#262)
+- Developer docs site in `factory/docs-site/` built with Fumadocs (25 Diataxis pages, 15 animated diagrams, `llms.txt`,
+  CI check), and `t12-mutate` skips `go.mod`-ignored dirs and `node_modules` when copying the module. (#213)
+- `t12 ui`: live auto-focus pipeline diagram on Progress and Overview preview with zoom, fullscreen, drawer and SSE.
+  (#226)
+- `t12 ui`: an Operator switches the factory-wide mode (Request Review, Default, Auto, Turbo, as `T12_AUTONOMY`);
+  in Request Review each shell command an agent runs waits for its acceptor's or an Operator's OK. (#216)
+- `t12 ui`: the Observer, an AI an Operator switches on, answers, confirms, approves, retries, signs off and releases in
+  their place, and logs each decision's options and reason in `<home>/observer/log.jsonl` and Decisions. (#216)
+- `t12 ui`: people ask for access on the sign-in page and an Operator approves them on Access, by a check code; on a
+  local server the first sign-up is the Operator. Chat can pause, resume and stop the factory's work. (#212)
+- `t12 ui`: an Operator chooses the agent harness and model new work runs on (Agent, on Requests); a product keeps the
+  agent it was made with. (#211)
+- Preference `autonomy.level` (review, default, auto, turbo): more tries, step retries, factory-answered questions,
+  or an OK for every part. (#198)
+- UI: a product page (`/p/<product>`) totals time, tokens and cost over all its requests, with working time apart
+  from waiting. (#198)
+- UI: Overview and Progress show the model and the reasoning level each role used, and a request's full first message
+  shows on hover over its title. (#198)
+- UI: a "We need you" card tries a stuck part again with a note, approves or sends back; an Operator builds any request.
+  (#198)
+- Architecture diagrams: 19 self-contained HTML pages in `docs/diagram/`, checked against the code and the v2 design.
+- Walking skeleton of the redesigned factory (S1-S13): `t12 ask`, `confirm`, `run`, `request` and `config` on a
+  per-request record; `run` drives a lane to a release PR.
+- The Analyzer (D1, #127): one session answers `analyzer_plan`, a script refuses an invalid plan, and a bug needs a
+  repro test that fails on base.
+- Strategist routing (D2, #128): tasks by type and `depends_on`, each in its own lane; rules route a failed step to a
+  fix attempt or a rethink.
+- Retry tokens and Problems (D3, #129): a repeated root cause becomes a Problem pausing that task and its dependants.
+- Bug triage (D4, #130): bugs carry a severity (`sev-1` to `sev-3`) and a cause class; reports gain a Quality section.
+- Mutation testing in QC (D5, #131): `commands.mutate` mutates changed lines, and each new test file must kill a mutant.
+- QC E2E (D6, #132): each scenario is a read-only `e2e/features/<capability>/<id>.feature`; a new scenario must fail on
+  base. Image `t12-web-blog:1`.
+- The spec gate (D7, #133): lint rules `vague`, `tbd`, `error-scenario`, `source-turn` and a judge; `confirm` refuses
+  until the exact draft passes.
+- Default catalogues (D8, #134): `web-app` and `desktop` join `web-blog` v2; `t12 ask --type TYPE` picks one.
+- Parallel lanes (D9, #135): ready tasks run in their own lanes under `capacity.agent_slots` and `capacity.check_slots`.
+- Merge queue (D10, #136): overlap logging, `capacity.overlap: wait`, `capacity.quiet_window_s`, one dry-run per staging
+  tip, and bisecting a failing tip.
+- Code review (D11, #137): script checks (`unrequested`, `invented-dependency`) and a read-only reviewer
+  (`code_review`).
+- merge_policy (D12, #138): a lane matching `data-loss`, `auth`, `licence` or `delivery` parks until `t12 approve`.
+- Deslop (D13-D14, #139, #140): nine script rules (`factory/deslop/typescript/rules.json`) and a read-only agent pass;
+  findings are `should-fix` until a person promotes a rule.
+- Red team scripts (D15, #141): gitleaks, offline osv-scanner and a cross-site POST probe; only a secret blocks.
+- Red team security test (D16, #142): on `auth`, `input` and `data` lanes a session checks the app with curl; only a
+  reproduced recipe blocks.
+- UI check (D17-D18, #143, #144): glossary terms can be screens; the `ui-check` step blocks differences from base that
+  the plan's `screens` do not predict.
+- Request report and lane summary (D23, #149): `t12 request report` (plain, `--detailed`, `--lane L`) renders from the
+  record; the release PR body is that report.
+- Decision outcomes and scorecard (D24, #150): `t12 outcomes` and `t12 scorecard [--days 30] [--json]`; crossed
+  thresholds write proposals.
+- Strategist agent (D25, #151): a read-only session routes unmatched findings; the Operator decides rule proposals with
+  `t12 rules list|approve|reject`.
+- Configuration as commits (D28, #154): `t12 config set --key K --value V --by NAME --why TEXT`; safety keys wait for
+  `t12 config approve`.
+- Skills per role (D29, #155): `factory/skills/map.json` pins skills by sha256; the project gate refuses a changed one.
+- `T12_UNIT_LIMIT_S` (1 to 300 s) raises the unit-tier limit on a slow host; QC's report names the limit and its source.
+- The person's verbs (D31, #157): `t12 status`, `report`, `decisions`, `change` and `watch`.
+- Library docs through a context7 forwarder (D30, #156): agy sessions get two docs tools only; `tools.docs: off`
+  disables.
+- `t12 ui` server and access (D33, #159): `t12-ui` binds to localhost; Operators and Members sign in by single-use links
+  (`--bootstrap`, `T12_SMTP_*`).
+- `t12 ui` tabs (D34-D36, #160-#162): Conversation, Request, Decisions, Report, Acceptance, Loop trace, Preferences;
+  actions run `t12 ... --by <email>`.
+- `t12 ui` Release tab (D37, #163): the gate, screens before and after, sign-off, Hold back and Release buttons, and a
+  "Needs you" inbox.
+- `t12 ui` Build it and Open the blog buttons on a confirmed request (`t12 run`; `t12 preview` on `T12_PREVIEW_PORT`,
+  default 8800).
+- Bug-bash page (E8, #176): testers mark `uat.md` steps (`t12 bugbash mark|report`); a fail opens a bug request, and
+  Sev-1 or Sev-2 bugs hold the gate.
+- From clone to a running factory (E1-E3, #169-#171): README steps, one credentials file `~/.config/t12/env`, and the
+  `docs/hosting.md` and `docs/smtp.md` guides.
+- Deliverables index and UAT script (E6-E7, #174, #175): `srs.md` ends with a deliverables table, and every change gets
+  a generated `uat.md`.
+- `scripts/evaluation-profile.sh HOME PRODUCT_DIR [PORT]` (E5, #173) sets `merge_policy.mode: auto` and `qc.explorer`.
+- `docs/handover.md` (E11, #179) for whoever runs the factory next.
+- Production promotion by tree hash (D19, #145): `t12 promote --request R` deploys the kept staging artifact and rolls
+  back on a failed health check.
+- A generated CI workflow (D20, #146): the bootstrap commits `.github/workflows/ci.yml` running the gate commands.
+- SRE (D21-D22, #147, #148): `t12 sre watch` judges a window (down, incident fingerprints); `t12 sre triage
+  [--rollback]` classes a failure.
+- The release PR (D26, #152): checks per tree hash and a gate `t12/release-gate`; `t12 release signoff|hold|gate|merge`,
+  `t12 run --release`.
+- A failed release check is bisected over lane merges and fixed in a part `<lane>-rf<n>` at the Analyzer.
+- QC explorer (D27, #153): with `qc.explorer: true` an agent walks a release in Chromium; reproduced findings count.
+- `scripts/setup.sh` serves macOS and Linux (E1), stays on the checked-out branch and needs no agy sign-in with
+  `T12_HARNESS=omp`.
+- `T12_HARNESS`, `T12_MODEL` and `T12_OMP_PROFILE` in `~/.config/t12/env` choose the agents' harness, model, omp
+  profile.
+- `t12 preview` serves a product branch (default `main`) in its cage image, one container per product and port.
+- A request on an existing product: `t12 ask --product-dir DIR` builds on its confirmed changes (new ids).
+- Requirements can keep existing behavior (`**Keeps:** existing behavior`); they skip the fails-on-base check.
+- The next conversation on a product opens with its paused work, so a new request can finish it.
+- `t12-cc`, the Context creator v0 (`docs/factory/context-creator.md`): `start`, `reply`, `resume`, `chat`, `poll`,
+  `confirm`, `archive`; it can run on a GitHub issue.
+- macOS 26 or later is a supported platform with Docker as its sandbox; `auto` picks Docker or `prepare` refuses.
+- `t12 repair --task-id ID` recovers a run after a kill with a `recovered` event (C69).
+- The bench compares turbo-12f with a baseline Claude Code session on the same tasks; it moved to ConvoRelay-bench.
+- A surviving mutant can be answered `mutant_equivalent {reason}` (P31); reviewers judge each claim.
+- Engineer mode `deep` (key `engineer`, default `tdd`): one `engineer` worker replaces analyzer, red, green, refactor.
+- A product must commit a verify skill (D13); the verifier worker (D12) drives it as QC step `verifier`, and both
+  reviewers run at once (D14).
+- `t12 qc` runs the static checks and e2e tier on the candidate in the sandbox; `deliver` needs QC to pass.
+- `t12-mutate new-tests -base REF` and the `new-tests-kill` CI job (D18): a Test function a change adds must kill a
+  mutant.
+- `test_report: "go-json"` and `"vitest-json"` count failing tests for the red check.
+- The root profile declares the products `factory` and `chatbridge`, takes tasks from Asana and delivers through GitHub.
+- A `factory` CI workflow runs build, vet and the test tiers on Ubuntu and macOS; `t12 profile-check --repo DIR`
+  validates a profile.
+- The runner reports omp workers' usage, gate results and human waits to FactoryBench (`FACTORYBENCH_URL`).
+- `docs/rules.md`: one row per protection the factory claims, split into checks and judgments.
+- New web products start from `templates/web-react`: React on Optics (Base UI), Sonner, Vaul, cmdk, NumberFlow, motion
+  effects; Roboto, Instrument Serif, Geist Mono. Engineer pins `frontend-design`, `pick-ui-library`; default `fonts`.
+- UI check flags a screen with no stylesheet (blocking when the lane made or changed it) and one wider than the
+  screen (should-fix); the capture hook records both per shot.
+- Catalogue default `visual-baseline` (web-blog, web-app): shared styles, no sideways scrolling at 375 px, and a
+  visible focus outline.
+- Every agent session of the new core logs a `session` event: harness, model, times, status, turns, tokens and cost
+  per model (no cost when the harness reported none) and tool calls, read from omp's stream. (#200)
+- `t12 ask --issue owner/repo#N` opens a request that `t12 run` and `t12 release merge` report to FactoryBench
+  (`FACTORYBENCH_URL`, `FACTORYBENCH_TOKEN`): sessions, tools, gates, send-backs and waits. (#201)
+- Claude Code is a third harness of the new core (`T12_HARNESS=claude`, `internal/ccrpc`); it needs its own
+  `CLAUDE_CONFIG_DIR`, and a PreToolUse hook runs the omp guard's `decide()` and cages Bash calls. (#202)
+- `factory/bench/`: `bench.sh` runs one task on one harness end to end and reports it to FactoryBench; `baseline.sh`
+  repeats every task on every harness. Run data lives in `T12_BENCH_HOME`. (#203)
+
 ### Changed
 
-- Comments and docstrings that restated the code are removed. Public
-  docstrings and comments about constraints we cannot change stay. The
-  prose they replaced now lives in names: `LOCK_WAIT_S` is
-  `LOCK_BUSY_TIMEOUT_S`, and the repair sources, lane failure rates and
-  container environment are named constants or helpers. No behavior
+- `t12 ui`: unify Conversation workspace with inline plan confirm, build, preview, release, live step logs, and
+  actionable error guidance, and fix pre-stage live pipeline status. (#466)
+- Docs site: apply Concept-Map-Internals pattern, Tabs, and scannable tables across architecture, reference, and
+  development pages. (#461)
+- `t12 ui`: center Home as an AI chat entry, move Conversation permission into the composer, add sidebar product
+  conversation trees, move Light/Dark/System into the account menu, and redesign Project and Overview blocks. (#460)
+- Docs site: add Factory fundamentals section, WRITING_STYLE.md, four visual MDX components, and rewrite all 29 pages
+  for scannability. (#454)
+- Extract standalone `internal/schema`, migrate v2 callers off `contextcreator`, and enforce the import boundary. (#405)
+- Consolidate `autoupdate.sh` and `autoupdate-docker.sh`, share container-engine checks, and add Claude setup. (#456)
+- Rename "request" to "conversation" across the UI copy, `/c/:id` and `/api/conversations` routes, and CLI aliases.
+  (#451)
+- `t12 ui` and `access`: drop production `httptest` from Observer, split `requests`/`access`/CLI/`context` under 600
+  lines, collapse wrappers, decouple `cmd/t12` from `net/http`, sync v2 docs/skills, and propagate errors. (#452)
+- `t12 ui`: drop `ETag`/`304` and pending-flag sync for `GET /api/products`, refresh on four triggers, and limit
+  `/access` sync to transfer. (#345)
+- Count added source lines for `budgets.diff_cap_lines` (default `800`, `0` disables, UI plain view,
+  `T12_DIFF_CAP_LINES`), fix split retries, bound seam splits, and gate size waivers below turbo. (#309)
+- `t12 ui`: summarize home requests in a single pass with mtime caching, deduplicated release gate checks,
+  single-flight `/api/home` fetches, and cached return navigation. (#305)
+- `t12 ui`: People and teams Invite uses a sorted product dropdown from `/api/access` instead of a free-text input.
+  (#301)
+- FactoryBench: config version names the autonomy level; usage carries step, role, harness, status, turns, lane;
+  SRE sessions are `verify`; a retried step is a `retry` send-back. (#260)
+- FactoryBench: `human.resumed` says `by` person or observer; the Observer's answers, inputs and send-backs record
+  `by: observer`, so its handling stays out of human time. (#261)
+- Run independent capabilities, DAG splits and the read-only Strategist planner in parallel lanes with host merge
+  sync. (#224)
+- Context creator: a written specification keeps every acceptance criterion; page suggestions name every visible label;
+  colors reach 4.5:1 contrast; shared frame pieces go in a `layout` capability. (#207)
+- The `quality` capability is its own task after the others, and its requirements are guards: their tests may pass
+  before the change, so the Engineer is not pushed to break a working page to make one fail first. (#207)
+- The Context creator picks a new product's kind itself (`product_type`, first turn): an app gets the `web-app`
+  catalogue without the person choosing; `t12 ask --type` still fixes it. (#207)
+- `t12 ui`: Attach Markdown on Start a request and on the answer box puts a Markdown or text file (up to 120 KB) into
+  the text, so a person can hand over a written specification. (#207)
+- Removed 371 code comments that restated the code; the ones left explain an outside tool, a platform or a contract.
+  (#204)
+- Work time is the clock time a step was running, from the first Context creator turn to the last release step:
+  overlapping lanes count once, and time waiting for the person or with nothing running is not counted.
+- `t12 ui` is a React app (Vite+, Tailwind, Optics) on a JSON API in the same binary; `scripts/build-ui.sh` builds it
+  before `go build`, and the page CSP now allows same-origin scripts, styles and fonts. (#198)
+- `web-react` takes Optics as typed `.tsx` from the huyhuyhuy8s/optics fork: no `modules.d.ts`, the drawer is
+  `vaul-base`, charts use recharts 2; the client drops `exactOptionalPropertyTypes` (Optics is written without it).
+- Go code uses current idioms: `maps.Copy`, `slices.Contains`, `slices.Sort`, `SplitSeq`, `WaitGroup.Go`, `errors.Is`.
+  The old flow (`tdd`, `drive`, `queue`, `wizard`, `intake`, `runner`) is left for the cutover. (#198)
+- The Context creator asks in rounds of what the person can answer now, one question per page for pages and look, each
+  with a suggestion "yes" takes; handing back pages or look takes it. Brief and plain view carry pages and look.
+- The QC explorer reports a bare, overflowing or cut-off screen as should-fix; only taste is out of its scope.
+- The unit tier is timed inside the cage: under Docker a wrapper times the test command alone (`cage_s`).
+- Everything a session reads describes the work as verification, with harmless test inputs;
+  `tests/unit/skillmap/wording_test.go` guards it.
+- A Red team finding must name a `rule`: a lane requirement id or one of three web baselines; anything else is advice.
+- `profile-check` fails for a missing absolute-path program and for a verify skill not committed at HEAD.
+- A reviewer whose review stopped being pending ends its session at its next call instead of pausing the run.
+- `t12 retro` says `static` for `gates`; the docs and diagrams describe QC (static, verification, review).
+- `touches` limit production files only: a file matching a tier's test globs is never outside them.
+- A `go test` tier builds its test binaries in the untimed build, so the timed run only runs them.
+- Red and the reviewer may not run the test suite; the core runs the timed unit tier.
+- A verification command's `TMPDIR` is a private per-task directory under the host temp dir, removed by `stop` and
+  `check`.
+- A Go product shares one build cache, `go-cache/<product>`, writable only in the core's untimed build step.
+- Workers start with omp 18's flags; the runner enforces `--omp-max-cost` (`cost-cap`).
+- The factory's tests have two tiers, unit and e2e (ADR 0002): `tests/integration` is gone, and tests start faster (ADR
+  0004).
+- The Landlock cage builds only on Linux (a stub elsewhere), so `factory/` builds on macOS; a cage command is capped at
+  8192 more processes.
+- The default Docker sandbox image is `golang:1.27` (`container/Dockerfile`), not `python:3.12-slim`.
+- `factory/vendor/` is committed so the factory builds with no network; run `go -C factory mod vendor` on `go.mod`
   change.
+- `PARITY.tsv`, `PLAN.md`, `REWRITE-LOG.md` and `log/` record the rewrite.
+
+### Fixed
+
+- Install `jq`, `node`, and `npm` in the `factory.Dockerfile` `go-test` stage so container auto-updates pass
+  `tests/unit/bencheval`. (#462)
+- Remove root `.agents`/`.claude`/`skills-lock.json` and `factory/.github`, ignore `node_modules` in `go.mod`, run
+  `./internal/...`/`./cmd/...` and all guard tests in CI, and unify `t12 status`/`report` flag parsing. (#416)
+- Place Docker-mounted checkouts under `<home>/checkouts` with mount probing and stale sweeps, cache prepared
+  `node_modules` in a bounded LRU `deps-cache`, surface restore/save errors, and abort on cleanup failure. (#456)
+- Align headless role skills and read-only worker prompts, unify worker RPC/guard contracts, and drain `mutate.Run`.
+  (#453)
+- Align UI/rollup contracts, fix tester invites, and replace observer, UI, and orchestrator test sleeps with
+  deterministic sync. (#452)
+- Split agy model and reasoning effort consistently across roles, config, UI, and rollups; normalize legacy
+  combined slugs. (#314)
+- `t12 ui`: update sidebar and command menu products via stat-cached `GET /api/products` (`ETag`/`304`) and
+  event-driven triggers without polling `/api/home`. (#310)
+- Detect external request flocks in Observer and UI handlers, lock confirm/run/release CLI verbs, and scope
+  `detectBuild` checks past `confirmed` so post-confirm builds start without racing CLI turns. (#318)
+- Stopped "Decide for me" looping on suggested must-haves: match "decide it/them for me", expose
+  `canDecide`/`hasSuggestions`, show Accept suggestions, and align refusal/prompt text. (#300)
+- Hardened CLI `active.lock` boundaries, `admin.sock` drain lifecycle, `T12_CONTAINER_USER` validation,
+  `t12-ui --serve-dir`, and host updater scripts with regression tests. (#297)
+- `docs-site` sets `allowedDevOrigins` for loopback, LAN/Tailscale IPv4 wildcards, `*.local`, and `ALLOWED_DEV_ORIGINS`
+  so LAN browsers hydrate cleanly instead of stalling on blocked `/_next/hmr` requests. (#233)
+- Context creator adds the "plan is ready" line only after the spec gate passes; a failing or blocked spec gate no
+  longer tells the requester both ready and unclear in the same message. (#229)
+- Context creator asks `open_point` questions (with suggestions) after must-haves, skips the spec gate until answered,
+  takes suggestions on "Decide for me", and `t12 ask` prints what the plan waits for. (#227)
+- The Observer signs a request off once the release checks pass; before, it waited for a gate that needs every sign-off,
+  so it only held or waited. Hold now comes only from failing checks. (#225)
+- A command waiting for an OK ends with its session, and approving it after that is refused; asks live in hour folders
+  under `<home>/approvals`, older than 7 days are pruned, and listing no longer reads every one. (#225)
+- `t12 ui`: an unreadable mode file shows its error, the Observer panel closes when you follow a link, and Chat's Send
+  stays clear of the bubble on phones. (#225)
+- Red team squashes a lane whose gitleaks secret is gone from its tree into one commit with that tree, then rescans;
+  an earlier lane commit's secret no longer blocks the request on a person. (#219)
+- agy sessions run their caged shell commands: the allow rule is `command(regex:…)`, since agy never matches
+  `unsandboxed`; every agy command was refused before. (#218)
+- The Engineer step rewrites `e2e/t12/capture.ts` before each run: after a send-back QC refused an old copy. (#215)
+- UI capture shoots until two shots match (up to 5 s): the starter's entrance animations blocked QC as unstable. (#214)
+- The Analyzer's line estimate counts removed lines: rewriting the starter's pages went over the diff cap. (#214)
+- A Context creator turn that chooses the product kind gets one more refused call, so the switch does not end a first
+  turn that then has the usual refused answers (agy ends a session at its third). (#210)
+- The agy guard hook unwraps a command the worker copied in its cage form before it cages it, like the omp guard;
+  re-wrapped, it ran `docker` inside the cage and failed. (#209)
+- `scripts/build-ui.sh` keeps `internal/ui/web/dist/.gitkeep`: the Vite build emptied the folder and deleted it. (#208)
+- `t12 ask --type web-app` products can be confirmed: `.t12/product.json` accepted only `web-blog`, so an app was
+  built from the blog catalogue (posts, feed, admin); its CI image is `node:26-bookworm`. (#207)
+- An Engineer session out of turns no longer blocks the request: it is a fix attempt that resumes the Engineer on the
+  uncommitted work it left in the worktree. (#206)
+- A dependency install that times out runs again, up to twice, with double the time limit each run. (#206)
+- Release QC measures its existing-test guard from staging before the first lane merge; `t12 run` reruns a finished
+  release step that has no stored checks. (#204)
+- Release QC accepts `e2e/t12/capture.ts` as the lanes' QC judged it when no commit changed it after the last lane
+  merge: a factory upgrade between the lanes and the release no longer blocks the release.
+- A later unpredicted screen change lapses only the sign-offs whose plans name that screen; findings carry `screen`.
+  (#204)
+- Sign-in links are throttled to one a minute per address in the access store, so it holds across processes. (#204)
+- Deslop counts a hit once from a `deslop-counted` event; `deslop/counted-<request>.json` is unused and can go. (#204)
+- UI: the logo goes to the home page when the sidebar is collapsed and on the sign-in page; long tooltip text wraps
+  and scrolls inside its box. (#198)
+- `scripts/setup.sh` runs in a git worktree instead of cloning over it.
+- UI check's base render gets its own `node_modules` of links to the lane's packages, so Vite can write its config
+  cache there; it failed with EROFS on every `web-react` product.
+- QC clears `reports/ui-shots` before its E2E run: the Engineer's own runs left index lines whose hashes no longer
+  matched, and QC blocked every shot they named.
+- The omp guard unwraps a bash command the worker copied in its cage form before it cages it: re-wrapped, it ran
+  `docker` inside the cage and failed, and Engineer sessions spent their 60 turns on retries.
+- A task whose scenarios all keep existing behavior skips fails-on-base for its unit tests too: its guards pass on
+  base by design, and the Engineer could only ask or invent a change to break them.
+- Release and delivery (#187): promotion falls back to what the live tree replaced, a hold keeps the gate red, and a
+  retried confirm keeps its change id.
+- `t12 ui` (#187): text starting with a dash is no longer read as a `t12 ask` flag; sign-in is rate-limited; one broken
+  request no longer gives everyone a 500.
+- Lanes, QC and roles (#187): a rebased lane is measured from the staging it took in, shared writes are locked, and
+  findings are repeatable.
+- Setup, template and cleanup (#187): `setup.sh` writes the env file first and finishes the install when a unit test
+  fails; dead code removed.
+- omp sessions start on omp 19.1: they no longer ask for the removed `find` tool; `glob` covers it.
+- A `npm ci` that does not finish is a blocked step naming the command, not a run on a half-written `node_modules`.
+- A fixed Sev-1 or Sev-2 bug no longer holds the release gate once its fix lane merges into `staging`.
+- The release's QC checks the feature files and screens of every confirmed change on `staging`, not only the triggering
+  request.
+- The web-blog starter scenario checks for one main heading, not the text "Blog", so other headings can build.
+- A lane that merged a later `staging` is measured from the merge-base, so a person's answer on `staging` is not the
+  lane's work.
+- The web-blog template has no blog-only unit test: the existing-test guard held SproutDo to a post-titles test. The
+  starter e2e scenario covers the home page.
+- `t12 run --answer` also reaches a lane sent back for a fix; the Engineer's next pass gets the answer after the
+  finding.
+- A new test file must kill a mutant only if its tests reach one; an unreached file is should-fix (decision A23).
+- Red team's scanners run as the cage's user (`sandbox.ContainerUser`): gitleaks can read its config on Linux; macOS
+  keeps root.
+- An agy session survives a denied command: the model is told it did not run and to use file tools, instead of ending
+  with no plan.
+- The cage probe plants its abstract socket only on Linux; on macOS it left socket files in the working directory.
+- A diff over the size cap goes back to the Analyzer for a split without costing a retry token.
+
+### Removed
+
+- Remove the Context creator's 4-session blind spec gate (Gate 4); readiness now relies on quotes, open points, and
+  OpenSpec lint. (#464)
+- Pruned 65 unreferenced Optics, effects, and helper files (~10,500 LOC) plus five CSS keyframes from
+  `catalogue/templates/web-react`, and aligned Engineer skills and docs. (#458)
 
 ## 0.2.0 (2026-11-15)
 
 ### Breaking
 
-- The test-writer, builder, QA and security roles are gone, and so are
-  the `red`, `stage`, `replay` and `green` commands. One TDD lane
-  replaces them: analyzer, then red, green and refactor per item, then
-  `final`, gates, one reviewer and `check` (the old `green` command).
-- Run records are state version 3. Every command refuses a run prepared
-  by an older version; supersede it.
+- The test-writer, builder, QA and security roles and the `red`, `stage`, `replay` and `green` commands are gone; one
+  TDD lane replaces them (analyzer, red, green, refactor, `final`, gates, reviewer, `check`).
+- Run records are state version 3. Every command refuses a run prepared by an older version; supersede it.
 - The runner drives omp workers only and has no `--model-cmd`.
 
 ### Added
 
-- The TDD lane (DESIGN.md "TDD lane (Phase 8)"). Green and refactor
-  work in a blind worktree with no test files, and the core runs the
-  red tests and `lint_command` after each of their patches.
-- Parallel TDD lanes (DESIGN.md "Parallel TDD lanes (Phase 9)"): the
-  analyzer may split the list into units with disjoint files, each runs
-  as its own lane, and `t12 tdd-step --unit` merges them one at a time.
-  New task and profile key `max_lanes`.
-- `refactor_skip_max_lines`: refactor is skipped after small greens.
-- Runner flags `--role-model`, `--role-thinking`, `--lane-cap`,
-  `--backoff-base` and `--backoff-max`. A rate-limited omp session uses
-  no attempt and is retried after a backoff.
-- Pinned third-party skills per role (`adapters/skills.py sync`).
-- `T12_TOOLCHAIN_DIRS` makes host toolchains readable inside the
-  Landlock cage.
-- FactoryBench attempt reporting (`adapters/fb_report.py`).
-- Delivery from the runner: a profile `delivery` key
-  (`{"adapter": "github" | "gitlab" | "bitbucket"}`) makes the runner
-  push a `local-verified` run, open the change request and record it
-  with `t12 deliver`. A failed step prints the command that retries it,
-  and an `uncertain` delivery is never repeated.
-- Asana tasks intake (`adapters/asana-tasks.py`): tagged tasks become
-  task files, sub-tasks run on their own and a task with open sub-tasks
-  never runs.
-- Intake enforces `docs/spec-standard.md` (`spec_check` in
-  `adapters/common.py`): at most 10 criteria, a `Touches:` line, no open
-  questions, no parent issues. `python3 adapters/common.py spec-check`
-  runs the same rules on a draft. GitHub intake reads native "blocked
-  by" relations.
-- `bin/t12-wizard`: `setup`, `take`, `status`, `run`, `answer`,
-  `deliver` and `sync` for a workspace of a factory clone and a product
-  clone. `run` starts the omp runner and prints a progress line.
-- A worker's output for a superseded run is refused: the run record
-  carries a `run_id`, the runner passes it to `t12 act --run-id`, and
-  the refusal ends the omp session and is logged on the archived run.
-- Time spent in `paused` no longer counts against the time budget.
-- A `final` refused because a changes-requested review was answered with
-  no new commit pauses the run, with the review report in the question.
-- A red refused for an error that is not an assertion failure says to
-  add a stub when the code under test does not exist yet.
+- The TDD lane: green and refactor work in a blind worktree with no test files; `refactor_skip_max_lines` skips refactor
+  after small greens.
+- Parallel TDD lanes: the analyzer may split the list into units with disjoint files, merged one at a time by `t12
+  tdd-step --unit`; new key `max_lanes`.
+- Runner flags `--role-model`, `--role-thinking`, `--lane-cap`, `--backoff-base`, `--backoff-max`; a rate-limited omp
+  session is retried after a backoff.
+- Pinned third-party skills per role (`adapters/skills.py sync`), `T12_TOOLCHAIN_DIRS` for the Landlock cage and
+  FactoryBench attempt reporting.
+- Delivery from the runner: profile `delivery` (`github`, `gitlab` or `bitbucket`) pushes a `local-verified` run and
+  opens the change request.
+- Asana tasks intake (`adapters/asana-tasks.py`), and intake enforces `docs/spec-standard.md` (`adapters/common.py
+  spec-check` checks a draft).
+- `bin/t12-wizard` with `setup`, `take`, `status`, `run`, `answer`, `deliver` and `sync` for a factory clone plus a
+  product clone.
+- A worker's output for a superseded run is refused (`run_id`), and time in `paused` no longer counts against the time
+  budget.
+- A `final` refused after an unanswered changes-requested review pauses the run; a red refused for a non-assertion error
+  says to add a stub.
 
-### Left out on purpose
+### Changed
 
-- `step_retries` (retry a rejected step with a hint, then escalate). The
-  omp runner returns a refused call to the same session and the core's
-  `attempt_limit` escalates, so nothing would enforce the key.
-- Accepting a setUp that loads code not written yet as a red. A red
-  must fail at its named last assertion; a stub makes missing code fail
-  there.
-- The agy runner schema flags; agy is not a worker.
-
-### Docs
-
-- README rewritten as an overview; the full reference moved to
-  `docs/reference.md`.
-- New `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md`.
+- README is an overview with the reference in `docs/reference.md`; added `CONTRIBUTING.md`, `SECURITY.md` and
+  `CODE_OF_CONDUCT.md`.
 
 ## 0.1.0
 
-The first version: the deterministic core, safe execution, the
-hash-chained evidence log, budgets and calibration, separate role
-sessions, delivery adapters and issue intake (DESIGN.md roadmap phases
-1 to 7).
+### Added
+
+- The first version: the deterministic core, safe execution, the hash-chained evidence log, budgets and calibration,
+  separate role sessions, delivery adapters and issue intake (DESIGN.md roadmap phases 1 to 7).

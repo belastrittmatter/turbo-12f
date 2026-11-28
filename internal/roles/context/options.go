@@ -1,0 +1,128 @@
+package rolecontext
+
+import (
+	"io/fs"
+	"strings"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+)
+
+const Role = "context-creator"
+
+const (
+	HarnessAgy    = "agy"
+	HarnessOmp    = "omp"
+	HarnessClaude = "claude"
+)
+
+const (
+	DefaultProductType = "web-blog"
+	DefaultTimeout     = 10 * time.Minute
+	DefaultModelTurns  = 8
+	PromptFile         = "prompts/context-creator-v2.md"
+)
+
+type IssueInput struct {
+	Ref       string
+	URL       string
+	Title     string
+	State     string
+	Author    string
+	InputText string
+	Snapshot  []byte
+}
+
+type AttachedIssue struct {
+	Ref       string   `json:"ref"`
+	URL       string   `json:"url,omitempty"`
+	Title     string   `json:"title,omitempty"`
+	State     string   `json:"state,omitempty"`
+	Author    string   `json:"author,omitempty"`
+	Labels    []string `json:"labels,omitempty"`
+	Evidence  string   `json:"evidence,omitempty"`
+	AddedTurn int      `json:"added_turn,omitempty"`
+	AddedAt   string   `json:"added_at,omitempty"`
+}
+
+type Options struct {
+	Harness         string
+	Cmd             []string
+	Model, Thinking string
+	Profile         string
+	ProductType     string
+	ProductDir      string
+	Repository      string
+	DefaultBranch   string
+	Source          string
+	Issue           *IssueInput
+	Issues          []ghissue.Issue
+	MaxIssues       int
+	Person          string
+	Images          []string
+	Catalogue       fs.FS
+	Files           fs.FS
+	MaxCost         *float64
+	Timeout         time.Duration
+	ModelTurns      int
+	RealHome        string
+	BunBin          string
+	Environ         []string
+	Session   func(omprpc.Spec) omprpc.Outcome
+	Now       func() time.Time
+}
+
+type Question struct {
+	MustHave    string `json:"must_have"`
+	Text        string `json:"text"`
+	Why         string `json:"why"`
+	Recommended string `json:"recommended,omitempty"`
+}
+
+type Result struct {
+	Request   string
+	Turn      int
+	Message   string
+	Questions []Question
+	Missing   []string
+	Refused   []string
+	Ready     bool
+	Waiting   string
+	ChangeID  string
+	DraftDir  string
+	PlainPath string
+	SRSPath   string
+	Decisions []string
+	Report    record.Ref
+}
+
+type ConfirmResult struct {
+	Request          string
+	ChangeID         string
+	Commit           string
+	Decision         string
+	CatalogueVersion int
+	Files            []string
+	Already          bool
+}
+
+type GateStatus struct {
+	Open        bool
+	Missing     []string
+	Problems    []string
+	Reason      string
+	ProductType string
+}
+
+func (o Options) person() string {
+	p := strings.TrimSpace(o.Person)
+	switch {
+	case p == "":
+		return "person"
+	case strings.HasPrefix(p, "factory:"), p == "observer":
+		return p
+	}
+	return "person:" + p
+}

@@ -1,8 +1,11 @@
 # Reviewer skill
 
 Adapted from super-board's `super-review`, without its host-specific
-hooks, board, or merge permissions. Your prompt is
-`prompts/reviewer.md`. One reviewer covers quality and security.
+hooks, board, or merge permissions. Two review roles share this skill:
+`reviewer-bugs` (bugs and security; prompt `prompts/reviewer-bugs.md`) and
+`reviewer-quality` (code quality, test value, scope, over-engineering;
+prompt `prompts/reviewer-quality.md`). Both must approve, one after the
+other. Stay in your role's scope; the other reviewer covers the rest.
 
 ## When to use
 
@@ -18,24 +21,32 @@ analyzer, structure via refactor directives).
    ask.
 2. **Your own pass first.** Read the criteria and the raw diff; write 2–4
    hypotheses about what must be true and where it would break. Check them
-   against the code and the factory-observed gate results and TDD summary in
-   your context, never against the implementer's say-so.
+   against the code and the factory-observed static, verification and
+   mutation results and TDD summary in your context, never against the
+   implementer's say-so.
 3. **Classify findings** with stable ids and a class:
-   - R-ids (quality): Gap, Bug, Verification miss, Scope drift,
-     Over-engineering (should fix at most; **never blocks alone**).
-   - S-ids (security): Secret, Injection, Auth, Exposure, Dependency.
+   - R-ids: Gap, Bug, Verification miss (both roles); Scope drift,
+     Over-engineering (quality role; should fix at most; **never blocks
+     alone**).
+   - S-ids (bugs role): Secret, Injection, Auth, Exposure, Dependency.
    Severity: Blocker / Should fix / Nit / Human gate. A Spec-axis finding
    that contradicts a criterion is a Blocker, not a nit. Anything that
-   lets an attacker read a secret, run code, or bypass auth is a Blocker.
+   lets someone without permission read a secret, run their own code, or get
+   past a sign-in or permission check is a Blocker.
    **Test-value check:** a test that only passes with the code by
    construction — asserting the implementation's own output or an aliased
    input rather than the criterion — is a Verification miss. A test counts
    when the TDD summary shows the wrong implementation it killed.
-4. **Walk the trust boundaries** in the diff: network, files and
+4. **Bugs role: walk the trust boundaries** in the diff: network, files and
    credentials, user input, auth, subprocesses, dependencies. Every path in
-   `security_paths_touched` is examined, cleared or raised.
-5. **Verify evidence yourself.** Re-run the exact recorded command in the
-   worktree. Green continues; red is a finding with the failure quoted. For
+   `security_paths_touched` is examined, cleared or raised. The quality
+   role only notes a smell it happens to see.
+5. **Verify evidence, from the record.** The core runs and records every
+   tier and static check; read those recorded results and the evidence they cite.
+   Do not run the test suite or a tier command yourself: the guard refuses
+   it and your run competes with the core's timed runs. Red or failing
+   recorded results are a finding with the failure quoted. You may still
+   build, vet, grep and read to check a hypothesis. For
    background/upload flows, verify terminal state and saved records, not a
    200. For TypeScript/UI work, also verify the anti-slop Delivery Gate
    report exists and passed.
@@ -62,7 +73,7 @@ The `review` tool call carries the report: `verdict`, `findings` (each with
 (commands run, results, what you could not check, future tickets).
 Verdict mapping:
 
-- `merge-ready` → approve: the run goes to the check step.
+- `merge-ready` → approve: with both reviews approving, the run goes to the check step.
 - `blocked` → changes requested: findings go to the analyzer.
 - `unverified` → changes requested: say what evidence is missing.
 - `human-gated` → the run pauses for a human with a named unblock step.

@@ -1,0 +1,87 @@
+---
+title: Release and SRE
+description: How lanes enter staging through the serialized merge queue, clear merge policies and proof bisection, and stay monitored after promotion.
+mode: explanation
+---
+
+Merging feature work into `staging`, validating the combined tree, promoting to `main`, and watching live traffic all run through deterministic locks, patch-bound approvals, and bounded triage loops.
+
+<StageStrip cols={4}>
+  <StageItem step="Step 1" title="Merge policy">
+    Flag `data-loss`, `auth`, `licence`, `delivery`, or `review` diffs before merge.
+  </StageItem>
+  <StageItem step="Step 2" title="Merge queue">
+    Acquire queue lock, rebase onto `staging`, recheck if changed, and fast-forward.
+  </StageItem>
+  <StageItem step="Step 3" title="Release gate">
+    Run staging-wide checks, bisect failures, and require human sign-off for `main`.
+  </StageItem>
+  <StageItem step="Step 4" title="SRE watch & triage">
+    Probe live URLs, group errors by fingerprint, file incidents, or roll back.
+  </StageItem>
+</StageStrip>
+
+## Serialized merge queue
+
+[mergequeue.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/mergequeue/mergequeue.go) guarantees that lanes update `staging` strictly one at a time without overwriting concurrent work:
+
+1. **Acquire lock:** Takes an exclusive `flock` on `merge-queue.lock` (`LockWait`).
+2. **Rebase in scratch worktree:** Checks out the lane commit inside `merge-scratch/` and rebases onto `staging`.
+3. **Recheck if tree changed:** Compares rebased `res.Tree` against the verified tree (`checked`). If different, `Recheck` reruns `Install` and `qc.Run` without mutation testing.
+4. **Compare-and-swap update:** Advances `staging` via `git update-ref refs/heads/<staging> <new> <old>` (or `git merge --ff-only` if checked out) and records `EvMerged`.
+
+## Merge policy and patch-bound approvals
+
+Before entering the merge queue, `merge-policy` ([mergepolicy.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/mergepolicy/mergepolicy.go)) evaluates four diff rules plus the synthetic `review` check:
+
+| Rule | Trigger or scope | Approver and autonomy behavior |
+| --- | --- | --- |
+| `data-loss` | `migrations/**` lines dropping/renaming tables or columns, or deleting rows | Acceptor approval required, even under `turbo` |
+| `auth` | Paths matching `AuthGlobs` or `"auth"` risk tag | Operator/approver under `review`, `default`, `auto` (unless policy is `"auto"`); waived in `turbo` |
+| `licence` | New `package.json` packages with licenses outside `Allow` (`DefaultLicences`) | Operator/approver when `MatchesWait` is active; waived in `turbo` |
+| `delivery` | Edits to `delivery`, `watch`, or `credentials` in `.t12/product.json` | Operator/approver when `MatchesWait` is active; waived in `turbo` |
+| `review` | Synthetic check on every lane when resolved autonomy is `"review"` (`PartsWait`) | Acceptor approval via `t12 approve` (waits even when policy mode is `"auto"`) |
+
+<Callout type="warn" title="Approvals are bound to git patch-id">
+Every approval written by `t12 approve` binds to `git patch-id --stable`. If `Engineer` or `Merge` later alters the patch content, the prior approval lapses automatically and requires fresh review.
+</Callout>
+
+<FactoryDiagram name="release-and-sre" />
+
+## Release checks, bisection, and the release gate
+
+Once all active lanes merge onto `staging`, the request-level `release` lane runs in [factory.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/cli/factory.go) and [gatefor.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/release/gatefor.go):
+
+| Stage | Functions | Behavior |
+| --- | --- | --- |
+| **Staging checks** | `releaseChecks` | Runs `qc`, `uicheck`, `redteam`, `deploy-dry-run`, and optional `qc.explorer` against `staging^{tree}`, writing `release/<product>/checks/<tree>.json`. |
+| **Bisect & fix** | `Bisect`, `fixRelease` | Locates the culprit merge between `main` and `staging` on failure, adds `<culprit>-rf<N>` via `release.AddFixLane`, and retries `pass < 3`. |
+| **Four-part gate** | `release.Gate`, `GateFor` | Requires passing `staging^{tree}` checks, surfacing `CheckCoverage` `noop-true`/`skipped` warnings, carried `signoffs.jsonl`, no `holds.jsonl`, zero lapsed sign-offs, and zero `Sev-1`/`Sev-2` bugs. |
+| **Main promotion** | `t12 release merge` | Checks `staging^{tree}` stability, merges `--no-ff` to `main`, runs `RecordOutcomesFor` and `devops.Promote` (`DryRunOnly{}`, `H10`), and appends `EvDelivered`. |
+
+## SRE watch, triage, and rollback
+
+Post-release checks run through `sre` ([sre.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/sre/sre.go), [triage.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/sre/triage.go), [cli/sre.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/cli/sre.go)) via `t12-adapter sre probe --url`:
+
+- **Fingerprints (`Fingerprint`):** Normalizes hex strings (`<hex>`), ports (`:<port>`), and integers (`<n>`) before hashing with `SHA-256[:16]` so duplicate errors collapse to one ID.
+- **Thresholds:** Marks endpoints down after `DownAfter` (`3`) failures, logs responses over `SlowAfter` (`2s`) as `should-fix`, and flags gaps wider than `2 * every` as `Unwatched`.
+- **Triage & rollback (`t12 sre triage`):** Classifies failing windows into `ProductDefect` (files `"Incident found by SRE: ..."` via `cmdAsk`), `PlatformOutage` (alerts Operators at zero retry tokens), or `noise`. `--rollback` calls `devops.RollBack` inside the `24h` `RollBackWindow`.
+
+<Takeaway>
+No change reaches `main` unverified: every lane rebases through a single merge lock, approvals bind to exact patch IDs, and failing staging trees bisect automatically before a human merges.
+</Takeaway>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Delivery, operations, and Observer"
+    description="Inspect DevOps adoption, Release PR formatting, and Observer's 9-kind priority loop."
+    href="/docs/architecture/roles-delivery-and-observer"
+  />
+  <Card
+    title="CLI reference"
+    description="Look up t12 approve, t12 release, t12 promote, and t12 sre flags."
+    href="/docs/reference/cli"
+  />
+</Cards>

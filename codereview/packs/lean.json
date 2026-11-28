@@ -1,0 +1,13 @@
+{
+  "id": "lean",
+  "version": 1,
+  "title": "Lean: only what the requirements need",
+  "applies": ["src/**"],
+  "rules": [
+    {"id": "lean-speculative", "severity": "should-fix", "exclude_stacks": ["effect"], "check": "An interface, factory, option or extension point exists for a case no requirement or scenario names (one implementation, one caller, a flag never set)."},
+    {"id": "lean-forwarder", "severity": "should-fix", "check": "A new function, class or module only forwards to another with the same arguments, adding a layer a reader must step through."},
+    {"id": "lean-new-dependency", "severity": "should-fix", "check": "A new package does what the platform or an existing dependency already does (Hono, the Workers runtime, the standard library)."},
+    {"id": "lean-config", "severity": "note", "check": "A value is made configurable (environment, settings table, constant map) though the spec fixes it."},
+    {"id": "lean-state", "severity": "should-fix", "stacks": ["cloudflare-workers"], "check": "State is kept in a module-level variable or cache that outlives one request on Workers, where it is neither shared nor durable."}
+  ]
+}

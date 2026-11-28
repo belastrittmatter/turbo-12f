@@ -1,0 +1,78 @@
+---
+title: How turbo-12f works
+description: Follow how a plain-English request moves through intake, parallel lanes, automated checks, and human sign-off.
+mode: explanation
+---
+
+`turbo-12f` connects your product ideas, AI coding harnesses, automated test cages, and human approvals into one local workflow. You steer what gets built and when it ships; the factory handles planning, execution, and verification in between.
+
+## Four stages from request to release
+
+Every request moves through four stages. Each stage answers a specific question before work advances to the next.
+
+| Stage | The question it answers | Expected result |
+| --- | --- | --- |
+| **1. Ask** | Is the request clear, complete, and grounded in what you asked for? | A confirmed specification with plain-language summary and UAT checklist |
+| **2. Build** | Can isolated lanes implement the work test-first within scope? | Tested commits on lane branches that stay inside planned files and size limits |
+| **3. Check** | Does the combined code pass automated quality, UI, and security checks? | Passing build, lint, unit, mutation, E2E, visual diff, and security reports |
+| **4. Release** | Are you satisfied with the live behavior on `staging`? | A signed-off release gate and a clean merge onto `main` |
+
+## What stays with people vs. what runs automatically
+
+The normal path asks for your input twice: once to confirm the specification before coding begins, and once to approve the finished release. High-risk diffs or open questions pause for you in between.
+
+<CompareGrid>
+  <CompareCard title="What you decide">
+    - **Product scope:** Define users, pages, visual look, and what stays out of scope.
+    - **Risky changes:** Approve lanes flagged for data loss, auth changes, new licenses, or delivery config.
+    - **Bug bash & release:** Walk through acceptance steps on `staging` and sign off the merge to `main`.
+  </CompareCard>
+  <CompareCard title="What the factory automates" tone="primary">
+    - **Task decomposition:** Split large specs into dependency-ordered parallel lanes.
+    - **Test-first coding:** Write failing tests on base, implement in an offline cage, and enforce size limits.
+    - **Multi-layer checks:** Run unit, mutation, browser E2E, screenshot baselines, hygiene rules, and security probes.
+  </CompareCard>
+</CompareGrid>
+
+## Follow one concrete example
+
+Suppose you ask for *"a bakery blog with a public post list, post detail pages, and an author editor"*:
+
+1. **Context creator asks targeted questions.** Once you answer who uses it, what pages exist, and what stays out, it locks an unambiguous spec.
+2. **Confirmation prepares the workspace.** Once your project repo is created or connected, `confirm` verifies the base build in Docker and commits the spec to `staging`.
+3. **Lanes build and verify in parallel.** Independent features (like layout, public pages, and the author editor) run in separate worktrees, then merge one by one into `staging`.
+4. **You test and release.** After automated release checks pass on `staging`, you run the generated bug-bash checklist, sign off, and preview the released `main` build.
+
+## Key terms
+
+- **Request:** One confirmed product or feature conversation, tracked with its own event log and retry budget.
+- **Lane:** An isolated worktree pipeline taking a single task from analysis through tests, review, and merge into `staging`.
+- **Cage:** An offline Landlock or Docker boundary that confines agent commands and blocks network access and host secrets.
+- **`staging`:** The integration branch where verified lanes land and run full-product checks before release.
+- **Release gate:** The final script check ensuring all tests, sign-offs, and bug-bash items are green before merging to `main`.
+
+See the [Glossary](/docs/reference/glossary) for every domain term and system guarantee.
+
+<Takeaway>
+  A factory does not trust an agent's word that code works. It turns every request into verifiable specs, caged runs, and repeatable gates before a human merges to `main`.
+</Takeaway>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Install turbo-12f"
+    description="Set up the pinned toolchain, Docker cages, and AI harness on macOS or Linux."
+    href="/docs/getting-started/installation"
+  />
+  <Card
+    title="Build your first product"
+    description="Run the bakery blog walkthrough end to end."
+    href="/docs/getting-started/first-request"
+  />
+  <Card
+    title="The factory pipeline"
+    description="Understand how parallel lanes, merge queues, and failure retries work."
+    href="/docs/fundamentals/pipeline"
+  />
+</Cards>

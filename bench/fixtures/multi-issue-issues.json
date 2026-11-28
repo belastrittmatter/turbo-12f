@@ -1,0 +1,50 @@
+[
+  {
+    "ref": "t12-bench/bench#10",
+    "url": "https://github.com/t12-bench/bench/issues/10",
+    "repo": "t12-bench/bench",
+    "number": 10,
+    "title": "Add Workshops page",
+    "body": "Add a Workshops page at /workshops linked from the home page, showing the heading Workshops, workshop title Terrarium Building, and fee EUR 25.",
+    "state": "open",
+    "author": "Mara",
+    "labels": ["enhancement"],
+    "total_comments": 0
+  },
+  {
+    "ref": "t12-bench/bench#11",
+    "url": "https://github.com/t12-bench/bench/issues/11",
+    "repo": "t12-bench/bench",
+    "number": 11,
+    "title": "Add Newsletter page",
+    "body": "Add a Newsletter page at /newsletter linked from the home page with an email subscription form.",
+    "state": "open",
+    "author": "Mara",
+    "labels": ["enhancement"],
+    "total_comments": 0
+  },
+  {
+    "ref": "t12-bench/bench#12",
+    "url": "https://github.com/t12-bench/bench/issues/12",
+    "repo": "t12-bench/bench",
+    "number": 12,
+    "title": "Add Care Guide page",
+    "body": "Add a Care Guide page at /care linked from the home page showing the tip Mist ferns daily.",
+    "state": "open",
+    "author": "Mara",
+    "labels": ["enhancement"],
+    "total_comments": 0
+  },
+  {
+    "ref": "t12-bench/bench#13",
+    "url": "https://github.com/t12-bench/bench/issues/13",
+    "repo": "t12-bench/bench",
+    "number": 13,
+    "title": "Add Studio FAQ page",
+    "body": "Add a Studio FAQ page at /faq linked from the home page showing the heading Studio FAQ and the answer Bring your own jar.",
+    "state": "open",
+    "author": "Mara",
+    "labels": ["enhancement"],
+    "total_comments": 0
+  }
+]

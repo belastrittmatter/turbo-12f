@@ -1,0 +1,1091 @@
+package ui
+
+import (
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/setup"
+	"github.com/huyle-gradion/turbo-12f/internal/store"
+)
+
+//go:embed all:web/dist
+var dist embed.FS
+
+const (
+	CookieName            = "t12_session"
+	TailscaleOptOutCookie = "t12_ts_out"
+	maxPasswordFails      = 10
+	maxIPPasswordFails    = 30
+	maxPasswordKeys       = 4096
+	maxAuthBodyBytes      = 16 << 10
+	passwordFailWindow    = 15 * time.Minute
+)
+
+const notBuilt = "The UI is not built: run factory/scripts/build-ui.sh"
+
+type Server struct {
+	Home           record.Home
+	Access         access.Store
+	BaseURL        string
+	TrustTailscale bool
+	Mail            func(to, subject, body string) error
+	Log             io.Writer
+	T12             string
+	ReadIssue        func(ref string) (ghissue.Issue, error)
+	CheckGitHubAuth  func() (ghrepo.AuthStatus, error)
+	ListGitHubIssues func(repoSlug, state, query string, limit int) ([]ghissue.IssueSummary, error)
+	ListGitHubRepos  func(query string, limit int) ([]ghrepo.Repo, error)
+	GetGitHubRepo    func(ref string) (ghrepo.Repo, error)
+	CloneOrSyncRepo  func(ref ghrepo.RepoRef, targetDir, defaultBranch string) error
+	Observer         Observer
+	Setup            *setup.Manager
+	StreamInterval time.Duration
+	BuildCommit    string
+	BuildTime      string
+	StartedAt      time.Time
+	OnShutdown     func()
+	AfterFunc      func(time.Duration, func()) func() bool
+	jobs           jobs
+	drain          drainGate
+	signIns        sync.WaitGroup
+	pwMu           sync.Mutex
+	pwFails        map[string][]time.Time
+	pwIPFails      map[string][]time.Time
+	pwInFlight     map[string]int
+	homeCache      homeCache
+	setupMu        sync.Mutex
+	closeMu        sync.Mutex
+	closed         chan struct{}
+	isClosed       bool
+}
+
+func (s *Server) Idle() { s.signIns.Wait() }
+
+func (s *Server) Handler() http.Handler {
+	s.startObserver()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/session", s.session)
+	mux.HandleFunc("POST /api/signin", s.signIn)
+	mux.HandleFunc("POST /api/signin/password", s.signInPassword)
+	mux.HandleFunc("POST /api/signin/tailscale", s.signInTailscale)
+	mux.HandleFunc("POST /api/link", s.redeem)
+	mux.HandleFunc("POST /api/signup", s.signUp)
+	mux.HandleFunc("POST /api/signup/cancel", s.cancelSignUp)
+	mux.HandleFunc("POST /api/signout", s.signedIn(s.signOut))
+	mux.HandleFunc("POST /api/account/password", s.signedIn(s.changeOwnPassword))
+	mux.HandleFunc("POST /api/account/tailscale", s.signedIn(s.linkOwnTailscale))
+	mux.HandleFunc("GET /api/account/profile", s.signedIn(s.accountProfile))
+	mux.HandleFunc("POST /api/account/profile", s.signedIn(s.saveAccountProfile))
+	mux.HandleFunc("POST /api/account/onboarding/skip", s.signedIn(s.skipOnboarding))
+	mux.HandleFunc("GET /api/home", s.signedIn(s.home))
+	mux.HandleFunc("POST /api/notifications/state", s.signedIn(s.updateNotificationState))
+	mux.HandleFunc("GET /api/products", s.signedIn(s.productsPage))
+	mux.HandleFunc("POST /api/products", s.signedIn(s.operator(s.createProduct)))
+	mux.HandleFunc("GET /api/access", s.signedIn(s.operator(s.accessPage)))
+	mux.HandleFunc("POST /api/access/invite", s.signedIn(s.operator(s.invite)))
+	mux.HandleFunc("POST /api/access/password", s.signedIn(s.operator(s.setUserPassword)))
+	mux.HandleFunc("POST /api/access/tailscale", s.signedIn(s.operator(s.setUserTailscale)))
+	mux.HandleFunc("POST /api/access/level", s.signedIn(s.operator(s.setLevel)))
+	mux.HandleFunc("POST /api/access/operator", s.signedIn(s.operator(s.setOperator)))
+	mux.HandleFunc("POST /api/access/transfer", s.signedIn(s.operator(s.transfer)))
+	mux.HandleFunc("POST /api/access/approve", s.signedIn(s.operator(s.approveAccess)))
+	mux.HandleFunc("POST /api/access/deny", s.signedIn(s.operator(s.denyAccess)))
+	mux.HandleFunc("POST /api/access/deny-all", s.signedIn(s.operator(s.denyAllAccess)))
+	mux.HandleFunc("GET /api/agent", s.signedIn(s.agentPage))
+	mux.HandleFunc("POST /api/agent", s.signedIn(s.operator(s.setAgent)))
+	mux.HandleFunc("GET /api/mode", s.signedIn(s.modePage))
+	mux.HandleFunc("POST /api/mode", s.signedIn(s.operator(s.setMode)))
+	mux.HandleFunc("GET /api/approvals", s.signedIn(s.approvalsPage))
+	mux.HandleFunc("POST /api/approvals/{id}", s.signedIn(s.decideApproval))
+	mux.HandleFunc("GET /api/observer", s.signedIn(s.observerPage))
+	mux.HandleFunc("POST /api/observer", s.signedIn(s.operator(s.setObserver)))
+	mux.HandleFunc("GET /api/github/repos", s.signedIn(s.operator(s.githubRepos)))
+	mux.HandleFunc("GET /api/github/issues", s.signedIn(s.githubIssues))
+	mux.HandleFunc("GET /api/setup/status", s.signedIn(s.operator(s.setupStatus)))
+	mux.HandleFunc("POST /api/setup/github/start", s.signedIn(s.operator(s.setupStart("github", (*setup.Manager).StartGitHubOAuth))))
+	mux.HandleFunc("POST /api/setup/github/cancel", s.signedIn(s.operator(s.setupCancel("github", "GitHub"))))
+	mux.HandleFunc("POST /api/setup/agy/oauth/start", s.signedIn(s.operator(s.setupStart("agy", (*setup.Manager).StartAgyOAuth))))
+	mux.HandleFunc("POST /api/setup/agy/oauth/cancel", s.signedIn(s.operator(s.setupCancel("agy", "agy"))))
+	mux.HandleFunc("POST /api/setup/agy/apikey", s.signedIn(s.operator(s.setupSaveAgyKey)))
+	mux.HandleFunc("POST /api/setup/agy/mode", s.signedIn(s.operator(s.setupSetMode("Switched agy to Google OAuth mode.", (*setup.Manager).SetAgyMode))))
+	mux.HandleFunc("POST /api/setup/omp/profile", s.signedIn(s.operator(s.setupSetOmpProfile)))
+	mux.HandleFunc("POST /api/setup/omp/login/start", s.signedIn(s.operator(s.setupStart("omp", (*setup.Manager).StartOmpLogin))))
+	mux.HandleFunc("POST /api/setup/omp/login/cancel", s.signedIn(s.operator(s.setupCancel("omp", "omp"))))
+	mux.HandleFunc("POST /api/setup/claude/oauth/start", s.signedIn(s.operator(s.setupStart("claude", (*setup.Manager).StartClaudeOAuth))))
+	mux.HandleFunc("POST /api/setup/claude/oauth/cancel", s.signedIn(s.operator(s.setupCancel("claude", "Claude"))))
+	mux.HandleFunc("POST /api/setup/claude/apikey", s.signedIn(s.operator(s.setupSaveClaudeKey)))
+	mux.HandleFunc("POST /api/setup/claude/mode", s.signedIn(s.operator(s.setupSetMode("Switched Claude to OAuth mode.", (*setup.Manager).SetClaudeMode))))
+	mux.HandleFunc("POST /api/setup/test", s.signedIn(s.operator(s.setupTestProvider)))
+	mux.HandleFunc("POST /api/conversations", s.signedIn(s.startRequest))
+	mux.HandleFunc("POST /api/requests", s.signedIn(s.startRequest))
+	s.registerConversationRoutes(mux, "/api/c/{id}")
+	s.registerConversationRoutes(mux, "/api/r/{id}")
+	mux.HandleFunc("GET /api/scorecard", s.signedIn(s.operator(s.scorecardPage)))
+	mux.HandleFunc("GET /api/p/{product}", s.signedIn(s.productRollupPage))
+	mux.HandleFunc("POST /api/p/{product}/archive", s.signedIn(s.operator(s.archiveProduct)))
+	mux.HandleFunc("POST /api/p/{product}/delete", s.signedIn(s.operator(s.deleteProduct)))
+	mux.HandleFunc("GET /api/p/{product}/access", s.signedIn(s.productAccessPage))
+	mux.HandleFunc("POST /api/p/{product}/access/invite", s.signedIn(s.productShareInvite))
+	mux.HandleFunc("POST /api/p/{product}/access/level", s.signedIn(s.productSetLevel))
+	mux.HandleFunc("GET /api/p/{product}/preferences", s.signedIn(s.prefsPage))
+	mux.HandleFunc("POST /api/p/{product}/preferences", s.signedIn(s.setPref))
+	mux.HandleFunc("POST /api/p/{product}/preferences/decide", s.signedIn(s.decidePref))
+	mux.HandleFunc("GET /", s.spa())
+	return s.headers(mux)
+}
+
+func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
+	mux.HandleFunc("GET "+prefix, s.signedIn(s.requestPage))
+	mux.HandleFunc("GET "+prefix+"/overview", s.signedIn(s.overviewPage))
+	mux.HandleFunc("GET "+prefix+"/graph", s.signedIn(s.graphPage))
+	mux.HandleFunc("GET "+prefix+"/stream", s.signedIn(s.graphStream))
+	mux.HandleFunc("GET "+prefix+"/settings", s.signedIn(s.settingsPage))
+	mux.HandleFunc("GET "+prefix+"/conversation", s.signedIn(s.conversationPage))
+	mux.HandleFunc("GET "+prefix+"/decisions", s.signedIn(s.decisionsPage))
+	mux.HandleFunc("POST "+prefix+"/answer", s.signedIn(s.answer))
+	mux.HandleFunc("POST "+prefix+"/issues", s.signedIn(s.updateRequestIssues))
+	mux.HandleFunc("POST "+prefix+"/confirm", s.signedIn(s.confirm))
+	mux.HandleFunc("POST "+prefix+"/change", s.signedIn(s.change))
+	mux.HandleFunc("GET "+prefix+"/report", s.signedIn(s.reportPage))
+	mux.HandleFunc("GET "+prefix+"/acceptance", s.signedIn(s.acceptancePage))
+	mux.HandleFunc("GET "+prefix+"/trace", s.signedIn(s.tracePage))
+	mux.HandleFunc("GET "+prefix+"/quality", s.signedIn(s.qualityPage))
+	mux.HandleFunc("GET "+prefix+"/release", s.signedIn(s.releasePage))
+	mux.HandleFunc("POST "+prefix+"/signoff", s.signedIn(s.releaseAction("signoff")))
+	mux.HandleFunc("POST "+prefix+"/hold", s.signedIn(s.releaseAction("hold")))
+	mux.HandleFunc("POST "+prefix+"/merge", s.signedIn(s.releaseAction("merge")))
+	mux.HandleFunc("POST "+prefix+"/approve", s.signedIn(s.approveLane))
+	mux.HandleFunc("GET "+prefix+"/evidence/{name}", s.signedIn(s.evidence))
+	mux.HandleFunc("GET "+prefix+"/images/{name}", s.signedIn(s.requestImage))
+	mux.HandleFunc("POST "+prefix+"/build", s.signedIn(s.build))
+	mux.HandleFunc("POST "+prefix+"/pause", s.signedIn(s.haltJob(true)))
+	mux.HandleFunc("POST "+prefix+"/stop", s.signedIn(s.haltJob(false)))
+	mux.HandleFunc("POST "+prefix+"/resume", s.signedIn(s.resume))
+	mux.HandleFunc("POST "+prefix+"/preview", s.signedIn(s.preview))
+	mux.HandleFunc("GET "+prefix+"/bugbash", s.signedIn(s.bugbashPage))
+	mux.HandleFunc("POST "+prefix+"/bugbash/mark", s.signedIn(s.bugbashAction("mark")))
+	mux.HandleFunc("POST "+prefix+"/bugbash/report", s.signedIn(s.bugbashAction("report")))
+	mux.HandleFunc("POST "+prefix+"/bugbash/invite", s.signedIn(s.inviteTester))
+}
+
+func (s *Server) spa() http.HandlerFunc {
+	root, err := fs.Sub(dist, "web/dist")
+	if err != nil {
+		panic(err)
+	}
+	files := http.FileServerFS(root)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			notFound(w)
+			return
+		}
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if info, err := fs.Stat(root, name); err == nil && info.Mode().IsRegular() && name != "index.html" {
+			if strings.HasPrefix(name, "assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "max-age=300")
+			}
+			files.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(name, "assets/") {
+			http.NotFound(w, r)
+			return
+		}
+		index, err := fs.ReadFile(root, "index.html")
+		if err != nil {
+			http.Error(w, notBuilt, http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(index)
+	}
+}
+
+func (s *Server) headers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		// Sign-in links carry their token in the URL: it must not leak to another site. Not no-referrer: under it
+		// browsers send `Origin: null` on the app's own posts, which the same-origin check must refuse.
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Cache-Control", "no-store")
+		if r.Method == http.MethodPost && !s.sameOrigin(r) {
+			deny(w, http.StatusForbidden, "cross-site request refused")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// sameOrigin is true when the POST names this app as its origin: browsers send Origin on every cross-site POST.
+func (s *Server) sameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return false
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	if base, err := url.Parse(s.BaseURL); err == nil && base.Host != "" && u.Scheme == base.Scheme && u.Host == base.Host {
+		return true
+	}
+	return r.Host != "" && u.Host == r.Host && (!s.secure() || u.Scheme == "https")
+}
+
+func (s *Server) secure() bool { return strings.HasPrefix(s.BaseURL, "https://") }
+
+// Local is true for a loopback address. The first person to sign up becomes the Operator only when both the
+// configured address and the address the request came in on are local: a tunnel forwards to a loopback port.
+func Local(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(u.Hostname(), "localhost") {
+		return true
+	}
+	ip := net.ParseIP(u.Hostname())
+	return ip != nil && ip.IsLoopback()
+}
+
+func (s *Server) firstSignUp(r *http.Request) bool {
+	return Local(s.BaseURL) && Local("http://"+r.Host)
+}
+
+func (s *Server) setCookie(w http.ResponseWriter, session string) {
+	c := &http.Cookie{Name: CookieName, Value: session, Path: "/", HttpOnly: true, Secure: s.secure(), SameSite: http.SameSiteLaxMode}
+	if session == "" {
+		c.MaxAge = -1
+	} else {
+		c.Expires = time.Now().Add(access.SessionTTL)
+	}
+	http.SetCookie(w, c)
+}
+
+func (s *Server) setTailscaleOptOut(w http.ResponseWriter, out bool) {
+	c := &http.Cookie{Name: TailscaleOptOutCookie, Value: "1", Path: "/", HttpOnly: true, Secure: s.secure(), SameSite: http.SameSiteLaxMode}
+	if !out {
+		c.Value = ""
+		c.MaxAge = -1
+	} else {
+		c.Expires = time.Now().Add(access.SessionTTL)
+	}
+	http.SetCookie(w, c)
+}
+
+func clientIP(remoteAddr string) string {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = remoteAddr
+	}
+	return strings.TrimSpace(host)
+}
+
+func isLoopbackRemote(remoteAddr string) bool {
+	ip := net.ParseIP(clientIP(remoteAddr))
+	return ip != nil && ip.IsLoopback()
+}
+
+func (s *Server) tailscaleLogin(r *http.Request) (string, bool) {
+	if !s.TrustTailscale || !isLoopbackRemote(r.RemoteAddr) {
+		return "", false
+	}
+	vals := r.Header.Values("Tailscale-User-Login")
+	if len(vals) != 1 {
+		return "", false
+	}
+	login := access.Normalize(vals[0])
+	at := strings.IndexByte(login, '@')
+	if at <= 0 || at >= len(login)-1 || strings.ContainsAny(login, " \t\r\n<>\"") {
+		return "", false
+	}
+	return login, true
+}
+
+func pruneFails(m map[string][]time.Time, key string, cutoff time.Time) []time.Time {
+	var kept []time.Time
+	for _, t := range m[key] {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) == 0 {
+		delete(m, key)
+		return nil
+	}
+	m[key] = kept
+	return kept
+}
+
+func sweepExpiredFails(m map[string][]time.Time, cutoff time.Time) {
+	for k := range m {
+		pruneFails(m, k, cutoff)
+	}
+}
+
+func trackableEmail(email string) bool {
+	return email != "" && len(email) <= 254 && strings.Contains(email, "@")
+}
+
+func (s *Server) beginPasswordAttempt(email, ip string) bool {
+	s.pwMu.Lock()
+	defer s.pwMu.Unlock()
+	if s.pwFails == nil {
+		s.pwFails = map[string][]time.Time{}
+	}
+	if s.pwIPFails == nil {
+		s.pwIPFails = map[string][]time.Time{}
+	}
+	if s.pwInFlight == nil {
+		s.pwInFlight = map[string]int{}
+	}
+	cutoff := time.Now().Add(-passwordFailWindow)
+	emailTracked := trackableEmail(email)
+	if emailTracked {
+		if len(pruneFails(s.pwFails, email, cutoff))+s.pwInFlight["e:"+email] >= maxPasswordFails {
+			return false
+		}
+	}
+	if ip != "" {
+		if len(pruneFails(s.pwIPFails, ip, cutoff))+s.pwInFlight["i:"+ip] >= maxIPPasswordFails {
+			return false
+		}
+	}
+	if emailTracked {
+		if _, ok := s.pwFails[email]; !ok && len(s.pwFails) >= maxPasswordKeys {
+			sweepExpiredFails(s.pwFails, cutoff)
+			if len(s.pwFails) >= maxPasswordKeys {
+				return false
+			}
+		}
+		s.pwInFlight["e:"+email]++
+	}
+	if ip != "" {
+		if _, ok := s.pwIPFails[ip]; !ok && len(s.pwIPFails) >= maxPasswordKeys {
+			sweepExpiredFails(s.pwIPFails, cutoff)
+			if len(s.pwIPFails) >= maxPasswordKeys {
+				if emailTracked {
+					if n := s.pwInFlight["e:"+email] - 1; n <= 0 {
+						delete(s.pwInFlight, "e:"+email)
+					} else {
+						s.pwInFlight["e:"+email] = n
+					}
+				}
+				return false
+			}
+		}
+		s.pwInFlight["i:"+ip]++
+	}
+	return true
+}
+
+func (s *Server) finishPasswordAttempt(email, ip string, failed bool) {
+	s.pwMu.Lock()
+	defer s.pwMu.Unlock()
+	now := time.Now()
+	if trackableEmail(email) {
+		if n := s.pwInFlight["e:"+email] - 1; n <= 0 {
+			delete(s.pwInFlight, "e:"+email)
+		} else {
+			s.pwInFlight["e:"+email] = n
+		}
+		if failed {
+			if _, ok := s.pwFails[email]; ok || len(s.pwFails) < maxPasswordKeys {
+				s.pwFails[email] = append(s.pwFails[email], now)
+			}
+		} else {
+			delete(s.pwFails, email)
+		}
+	}
+	if ip != "" {
+		if n := s.pwInFlight["i:"+ip] - 1; n <= 0 {
+			delete(s.pwInFlight, "i:"+ip)
+		} else {
+			s.pwInFlight["i:"+ip] = n
+		}
+		if failed {
+			if _, ok := s.pwIPFails[ip]; ok || len(s.pwIPFails) < maxPasswordKeys {
+				s.pwIPFails[ip] = append(s.pwIPFails[ip], now)
+			}
+		}
+	}
+}
+
+func (s *Server) clearPasswordFails(email string) {
+	s.pwMu.Lock()
+	defer s.pwMu.Unlock()
+	delete(s.pwFails, email)
+}
+
+type viewer struct {
+	User    access.User
+	Session string
+	CSRF    string
+}
+
+type handler func(w http.ResponseWriter, r *http.Request, v viewer)
+
+func (s *Server) signedIn(next handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(CookieName)
+		if err != nil {
+			deny(w, http.StatusUnauthorized, "sign in")
+			return
+		}
+		u, ok, err := s.Access.User(c.Value)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if !ok {
+			deny(w, http.StatusUnauthorized, "sign in")
+			return
+		}
+		v := viewer{User: u, Session: c.Value, CSRF: csrf(c.Value)}
+		if r.Method == http.MethodPost && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(v.CSRF)) != 1 {
+			deny(w, http.StatusForbidden, "this page is out of date; reload it")
+			return
+		}
+		next(w, r, v)
+	}
+}
+
+func (s *Server) operator(next handler) handler {
+	return func(w http.ResponseWriter, r *http.Request, v viewer) {
+		if !v.User.Operator {
+			if r.Method == http.MethodPost {
+				deny(w, http.StatusForbidden, "only an Operator can do that")
+			} else {
+				notFound(w)
+			}
+			return
+		}
+		next(w, r, v)
+	}
+}
+
+func csrf(session string) string { return store.SHA256([]byte("csrf:" + session))[:32] }
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		http.Error(w, "something went wrong", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}
+
+type fields map[string]any
+
+func deny(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, fields{"error": msg})
+}
+
+func notFound(w http.ResponseWriter) { deny(w, http.StatusNotFound, "not found") }
+
+func okJSON(w http.ResponseWriter, extra ...fields) {
+	body := fields{"ok": true}
+	for _, e := range extra {
+		for k, v := range e {
+			body[k] = v
+		}
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+func done(w http.ResponseWriter, err error) {
+	if err != nil {
+		deny(w, http.StatusConflict, err.Error())
+		return
+	}
+	okJSON(w)
+}
+
+func (s *Server) fail(w http.ResponseWriter, err error) {
+	fmt.Fprintf(s.Log, "t12 ui: %v\n", err)
+	deny(w, http.StatusInternalServerError, "something went wrong; the factory terminal says what")
+}
+
+type sessionPending struct {
+	Email string `json:"email"`
+	Code  string `json:"code"`
+}
+
+type signedInSession struct {
+	SignedIn         bool   `json:"signedIn"`
+	Mail             bool   `json:"mail"`
+	Email            string `json:"email"`
+	Operator         bool   `json:"operator"`
+	HasPassword      bool   `json:"hasPassword"`
+	NeedsOnboarding  bool   `json:"needsOnboarding,omitempty"`
+	ProfileReady     bool   `json:"profileReady,omitempty"`
+	DisplayName      string `json:"displayName,omitempty"`
+	Tailscale        string `json:"tailscale,omitempty"`
+	CurrentTailscale string `json:"currentTailscale,omitempty"`
+	CSRF             string `json:"csrf"`
+}
+
+type signedOutSession struct {
+	SignedIn            bool            `json:"signedIn"`
+	Mail                bool            `json:"mail"`
+	Bootstrap           bool            `json:"bootstrap,omitempty"`
+	Tailscale           string          `json:"tailscale,omitempty"`
+	TailscaleAutoSignIn bool            `json:"tailscaleAutoSignIn,omitempty"`
+	Pending             *sessionPending `json:"pending,omitempty"`
+}
+
+func (s *Server) session(w http.ResponseWriter, r *http.Request) {
+	out := signedOutSession{Mail: s.Mail != nil}
+	waiting := false
+	if c, err := r.Cookie(CookieName); err == nil {
+		u, ok, err := s.Access.User(c.Value)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if ok {
+			res := signedInSession{
+				SignedIn:        true,
+				Mail:            s.Mail != nil,
+				Email:           u.Email,
+				Operator:        u.Operator,
+				HasPassword:     u.HasPassword(),
+				NeedsOnboarding: u.NeedsOnboarding,
+				Tailscale:       u.Tailscale,
+				CSRF:            csrf(c.Value),
+			}
+			if prof, ready, perr := s.readProfile("profile", u.Email); perr == nil {
+				res.ProfileReady = ready
+				if prof.DisplayName != "" {
+					res.DisplayName = prof.DisplayName
+				}
+			}
+			if tsLogin, hasTS := s.tailscaleLogin(r); hasTS && tsLogin != u.Email && tsLogin != u.Tailscale {
+				res.CurrentTailscale = tsLogin
+			}
+			writeJSON(w, http.StatusOK, res)
+			return
+		}
+		a, asked, err := s.Access.Asked(c.Value)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if asked {
+			waiting = true
+			out.Pending = &sessionPending{Email: a.Email, Code: a.Code}
+		}
+	}
+	if tsLogin, ok := s.tailscaleLogin(r); ok {
+		out.Tailscale = tsLogin
+		optedOut := false
+		if c, err := r.Cookie(TailscaleOptOutCookie); err == nil && c.Value == "1" {
+			optedOut = true
+		}
+		if !optedOut && !waiting {
+			can, err := s.Access.CanSignInTailscale(tsLogin)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			if can {
+				out.TailscaleAutoSignIn = true
+			}
+		}
+	}
+	if s.firstSignUp(r) {
+		st, err := s.Access.Read()
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if !st.HasOperator() {
+			out.Bootstrap = true
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) signUp(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	tsLogin, _ := s.tailscaleLogin(r)
+	id, signedIn, err := s.Access.AskAccess(r.PostFormValue("email"), access.AskOptions{
+		Password:      r.PostFormValue("password"),
+		Tailscale:     tsLogin,
+		FirstOperator: s.firstSignUp(r),
+	})
+	if err != nil {
+		s.denyAccessErr(w, err, "")
+		return
+	}
+	if signedIn {
+		s.setTailscaleOptOut(w, false)
+	}
+	s.setCookie(w, id)
+	okJSON(w, fields{"signedIn": signedIn})
+}
+
+func (s *Server) cancelSignUp(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(CookieName); err == nil {
+		if err := s.Access.Withdraw(c.Value); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	s.setCookie(w, "")
+	okJSON(w)
+}
+
+func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	email := access.Normalize(r.PostFormValue("email"))
+	s.signIns.Go(func() {
+		s.mailSignInLink(email)
+	})
+	writeJSON(w, http.StatusOK, fields{"sent": true})
+}
+
+func (s *Server) signInPassword(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	email := access.Normalize(r.PostFormValue("email"))
+	ip := clientIP(r.RemoteAddr)
+	if !s.beginPasswordAttempt(email, ip) {
+		deny(w, http.StatusTooManyRequests, "too many failed sign-in attempts; wait a few minutes and try again")
+		return
+	}
+	id, _, err := s.Access.SignInPassword(email, r.PostFormValue("password"))
+	if err != nil {
+		if errors.Is(err, access.ErrCredentials) {
+			s.finishPasswordAttempt(email, ip, true)
+			deny(w, http.StatusUnauthorized, err.Error())
+			return
+		}
+		s.finishPasswordAttempt(email, ip, false)
+		s.fail(w, err)
+		return
+	}
+	s.finishPasswordAttempt(email, ip, false)
+	s.setTailscaleOptOut(w, false)
+	s.setCookie(w, id)
+	okJSON(w)
+}
+
+func (s *Server) signInTailscale(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	tsLogin, ok := s.tailscaleLogin(r)
+	if !ok {
+		deny(w, http.StatusForbidden, "Tailscale sign-in is not available on this connection")
+		return
+	}
+	id, _, signedIn, err := s.Access.SignInTailscale(tsLogin)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !signedIn {
+		deny(w, http.StatusForbidden, fmt.Sprintf("your Tailscale account (%s) has no factory access yet; ask for access or sign in with email and password", tsLogin))
+		return
+	}
+	s.setTailscaleOptOut(w, false)
+	s.setCookie(w, id)
+	okJSON(w)
+}
+
+func (s *Server) mailSignInLink(email string) {
+	link, ok, err := s.Access.SignInLink(email)
+	if err != nil {
+		fmt.Fprintf(s.Log, "t12 ui: sign-in link for %s: %v\n", email, err)
+		return
+	}
+	if ok {
+		s.send(email, "Your sign-in link", "Open this link within 15 minutes to sign in to the factory:\n\n"+s.linkURL(link)+"\n")
+	}
+}
+
+func (s *Server) linkURL(t string) string {
+	return strings.TrimRight(s.BaseURL, "/") + "/link?t=" + url.QueryEscape(t)
+}
+
+func (s *Server) send(to, subject, body string) {
+	if s.Mail == nil {
+		fmt.Fprintf(s.Log, "t12 ui: no SMTP set up; give %s this link: %s", to, strings.TrimSpace(body[strings.LastIndex(body, "\n\n")+2:]))
+		fmt.Fprintln(s.Log)
+		return
+	}
+	if err := s.Mail(to, subject, body); err != nil {
+		fmt.Fprintf(s.Log, "t12 ui: mail to %s failed: %v\n", to, err)
+	}
+}
+
+// The link page asks for a click before the link is used: mail scanners and link previews open links, and a link
+// works once. That click is this POST.
+func (s *Server) redeem(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	id, _, err := s.Access.Redeem(r.PostFormValue("t"), r.PostFormValue("email"), r.PostFormValue("password"))
+	if err != nil {
+		s.denyAccessErr(w, err, "")
+		return
+	}
+	s.setTailscaleOptOut(w, false)
+	s.setCookie(w, id)
+	okJSON(w)
+}
+
+func (s *Server) signOut(w http.ResponseWriter, r *http.Request, v viewer) {
+	if err := s.Access.SignOut(v.Session); err != nil {
+		s.fail(w, err)
+		return
+	}
+	if s.TrustTailscale {
+		s.setTailscaleOptOut(w, true)
+	}
+	s.setCookie(w, "")
+	okJSON(w)
+}
+
+func (s *Server) changeOwnPassword(w http.ResponseWriter, r *http.Request, v viewer) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	ip := clientIP(r.RemoteAddr)
+	var err error
+	if v.User.HasPassword() {
+		if !s.beginPasswordAttempt(v.User.Email, ip) {
+			deny(w, http.StatusTooManyRequests, "too many failed password attempts; wait a few minutes and try again")
+			return
+		}
+		err = s.Access.ChangeOwnPassword(v.User, v.Session, r.PostFormValue("current"), r.PostFormValue("password"))
+		s.finishPasswordAttempt(v.User.Email, ip, errors.Is(err, access.ErrCredentials))
+	} else {
+		err = s.Access.ChangeOwnPassword(v.User, v.Session, r.PostFormValue("current"), r.PostFormValue("password"))
+	}
+	if err != nil {
+		if errors.Is(err, access.ErrCredentials) {
+			deny(w, http.StatusBadRequest, "the current password is wrong")
+			return
+		}
+		s.denyAccessErr(w, err, "")
+		return
+	}
+	okJSON(w, fields{"notice": "Password saved."})
+}
+
+func (s *Server) linkOwnTailscale(w http.ResponseWriter, r *http.Request, v viewer) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	if r.PostFormValue("unlink") == "1" {
+		if err := s.Access.UnlinkOwnTailscale(v.User); err != nil {
+			s.denyAccessErr(w, err, "")
+			return
+		}
+		if s.TrustTailscale {
+			s.setTailscaleOptOut(w, true)
+		}
+		okJSON(w, fields{"tailscale": "", "notice": fmt.Sprintf("Unlinked Tailscale from %s.", v.User.Email)})
+		return
+	}
+	tsLogin, ok := s.tailscaleLogin(r)
+	if !ok {
+		deny(w, http.StatusForbidden, "Tailscale sign-in is not available on this connection")
+		return
+	}
+	if err := s.Access.LinkOwnTailscale(v.User, tsLogin); err != nil {
+		s.denyAccessErr(w, err, "")
+		return
+	}
+	s.setTailscaleOptOut(w, false)
+	okJSON(w, fields{"tailscale": tsLogin, "notice": fmt.Sprintf("Linked Tailscale (%s) to %s.", tsLogin, v.User.Email)})
+}
+
+type requestRow struct {
+	ID         string          `json:"id"`
+	Title      string          `json:"title"`
+	FullTitle  string          `json:"fullTitle"`
+	Product    string          `json:"product"`
+	Repository *repositoryView `json:"repository,omitempty"`
+	Now        string          `json:"now"`
+	Source     *sourceView     `json:"source,omitempty"`
+	Sources    []sourceView    `json:"sources,omitempty"`
+
+	State      string `json:"state"`
+	TasksDone  int    `json:"tasksDone"`
+	TasksTotal int    `json:"tasksTotal"`
+	Updated    int64  `json:"updated"`
+}
+
+type productStat struct {
+	Name       string `json:"name"`
+	Repository string `json:"repository,omitempty"`
+	Requests   int    `json:"requests"`
+	Active     int    `json:"active"`
+	Level      string `json:"level"`
+	Healthy    bool   `json:"healthy"`
+	Diagnostic string `json:"diagnostic,omitempty"`
+}
+
+func productFSHealth(repoDir string) (bool, string) {
+	if ok, diag := checkProductRepoDir(repoDir, false); !ok {
+		return false, diag
+	}
+	stamp, err := statProduct(repoDir)
+	if err != nil {
+		return false, "Product configuration (.t12/product.json) is missing or invalid."
+	}
+	if !stamp.cacheable() {
+		return false, "Product configuration (.t12/product.json) is missing or invalid."
+	}
+	return true, ""
+}
+
+type archivedProduct struct {
+	Name       string `json:"name"`
+	Repository string `json:"repository,omitempty"`
+	ArchivedAt string `json:"archivedAt,omitempty"`
+	Requests   int    `json:"requests"`
+}
+
+type homePage struct {
+	Requests         []requestRow       `json:"requests"`
+	Products         []string           `json:"products"`
+	ProductRepos     map[string]string  `json:"productRepos,omitempty"`
+	ProductMaxIssues map[string]int     `json:"productMaxIssues,omitempty"`
+	MaxIssues        int                `json:"maxIssues,omitempty"`
+	Seen             []string           `json:"seen"`
+	Inbox            []InboxItem        `json:"inbox"`
+	Testing          []string           `json:"testing"`
+	Notifications    []notificationItem `json:"notifications,omitempty"`
+	ArchivedProducts []archivedProduct  `json:"archivedProducts,omitempty"`
+
+	ProductStats []productStat `json:"productStats"`
+}
+
+func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
+	st, err := s.Access.Read()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	entries, err := s.homeEntries()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	connected, err := s.Home.ConnectedProducts()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	page := homePage{
+		Requests:     []requestRow{},
+		Products:     []string{},
+		MaxIssues:    s.maxIssues(""),
+		Seen:         []string{},
+		Testing:      []string{},
+		ProductStats: []productStat{},
+	}
+	type repoName struct {
+		name string
+		ok   bool
+	}
+	repoNames := map[string]repoName{}
+	resolveRepo := func(repo string) (string, bool) {
+		if repo == "" {
+			return "", false
+		}
+		if res, ok := repoNames[repo]; ok {
+			return res.name, res.ok
+		}
+		name, ok := s.productNameForRepo(repo)
+		repoNames[repo] = repoName{name: name, ok: ok}
+		return name, ok
+	}
+
+	products := map[string]string{}
+	productRepos := map[string]string{}
+	repoDirToName := map[string]string{}
+	repoSlugToName := map[string]string{}
+	archivedMap := map[string]record.ConnectedProduct{}
+	for _, cp := range connected {
+		if cp.Name != "" && cp.RepoDir != "" {
+			if cp.Archived {
+				archivedMap[cp.Name] = cp
+			} else {
+				products[cp.Name] = cp.RepoDir
+			}
+			repoDirToName[filepath.Clean(cp.RepoDir)] = cp.Name
+		} else if cp.Name != "" && cp.Archived {
+			archivedMap[cp.Name] = cp
+		}
+		if cp.Name != "" && cp.Repository != "" {
+			productRepos[cp.Name] = cp.Repository
+			repoSlugToName[strings.ToLower(cp.Repository)] = cp.Name
+		}
+	}
+	byID := make(map[string]*homeReqEntry, len(entries))
+	inboxInputs := make([]inboxInput, 0, len(entries))
+	for _, e := range entries {
+		byID[e.id] = e
+		product := ""
+		if e.boundRepo != "" {
+			if name, ok := resolveRepo(e.boundRepo); ok && name != "" {
+				product = name
+				if _, isArch := archivedMap[name]; !isArch {
+					products[name] = e.boundRepo
+				}
+			} else if name := repoDirToName[filepath.Clean(e.boundRepo)]; name != "" {
+				product = name
+			} else if e.stateProduct != "" {
+				product = e.stateProduct
+			}
+		} else if e.stateProduct != "" {
+			product = e.stateProduct
+		} else if e.repository != nil && e.repository.Slug != "" {
+			if name := repoSlugToName[strings.ToLower(e.repository.Slug)]; name != "" {
+				product = name
+			}
+		}
+		if product != "" && e.repository != nil && e.repository.Slug != "" && productRepos[product] == "" {
+			productRepos[product] = e.repository.Slug
+		}
+		if !st.CanSee(v.User, product, e.opener) {
+			continue
+		}
+		repoView := e.repository
+		if repoView == nil && product != "" && productRepos[product] != "" {
+			repoView = repositoryFromSlug(productRepos[product], "")
+		}
+		row := requestRow{
+			ID:         e.id,
+			Title:      e.title,
+			FullTitle:  e.fullTitle,
+			Product:    product,
+			Repository: repoView,
+			Now:        e.now,
+			Source:     e.source,
+			Sources:    e.sources,
+			State:      e.state,
+			TasksDone:  e.tasksDone,
+			TasksTotal: e.tasksTotal,
+			Updated:    e.updated,
+		}
+		page.Requests = append(page.Requests, row)
+		inboxInputs = append(inboxInputs, inboxInput{
+			row:       row,
+			opener:    e.opener,
+			tasks:     e.tasks,
+			boundRepo: e.boundRepo,
+			delivered: e.delivered,
+		})
+	}
+	slices.SortFunc(page.Requests, func(a, b requestRow) int { return strings.Compare(b.ID, a.ID) })
+	slices.SortFunc(inboxInputs, func(a, b inboxInput) int { return strings.Compare(b.row.ID, a.row.ID) })
+	page.Seen, page.Products = visibleProducts(st, v.User, products)
+	visibleRepos := map[string]string{}
+	visibleCaps := map[string]int{}
+	for _, name := range page.Seen {
+		repoSlug := productRepos[name]
+		if repoSlug != "" {
+			visibleRepos[name] = repoSlug
+		}
+		if cap := s.maxIssues(products[name]); cap > 0 && cap != page.MaxIssues {
+			visibleCaps[name] = cap
+		}
+		healthy, diagnostic := productFSHealth(products[name])
+		stat := productStat{Name: name, Repository: repoSlug, Level: "operator", Healthy: healthy, Diagnostic: diagnostic}
+		if !v.User.Operator {
+			stat.Level, _ = st.Level(v.User, name)
+		}
+		for _, row := range page.Requests {
+			if row.Product == name {
+				stat.Requests++
+				if !strings.HasPrefix(row.State, "done") {
+					stat.Active++
+				}
+			}
+		}
+		page.ProductStats = append(page.ProductStats, stat)
+	}
+	if v.User.Operator && len(archivedMap) > 0 {
+		archNames := make([]string, 0, len(archivedMap))
+		for name := range archivedMap {
+			archNames = append(archNames, name)
+		}
+		slices.Sort(archNames)
+		reqCounts := map[string]int{}
+		for _, row := range page.Requests {
+			if row.Product != "" {
+				reqCounts[row.Product]++
+			}
+		}
+		archivedList := make([]archivedProduct, 0, len(archNames))
+		for _, name := range archNames {
+			cp := archivedMap[name]
+			archivedList = append(archivedList, archivedProduct{
+				Name:       cp.Name,
+				Repository: cp.Repository,
+				ArchivedAt: cp.ArchivedAt,
+				Requests:   reqCounts[cp.Name],
+			})
+		}
+		page.ArchivedProducts = archivedList
+	}
+	if len(visibleRepos) > 0 {
+		page.ProductRepos = visibleRepos
+	}
+	if len(visibleCaps) > 0 {
+		page.ProductMaxIssues = visibleCaps
+	}
+	page.Inbox = nonNil(s.inboxFromEntries(st, v, inboxInputs))
+	for _, id := range st.TesterOf(v.User) {
+		if e, ok := byID[id]; ok {
+			if !e.delivered {
+				page.Testing = append(page.Testing, id)
+			}
+			continue
+		}
+		ok, err := access.Tester(s.Home, st, v.User, id)
+		if err != nil {
+			fmt.Fprintf(s.Log, "t12 ui: testing %s for %s: %v\n", id, v.User.Email, err)
+			continue
+		}
+		if ok {
+			page.Testing = append(page.Testing, id)
+		}
+	}
+	titleByID := make(map[string]string, len(page.Testing))
+	for _, id := range page.Testing {
+		if e := byID[id]; e != nil && e.title != "" {
+			titleByID[id] = e.title
+		}
+	}
+	page.Notifications = s.buildNotifications(v.User.Email, page.Inbox, page.Testing, titleByID)
+	writeJSON(w, http.StatusOK, page)
+}

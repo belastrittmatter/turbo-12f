@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# The skeleton proof (Build plan S14): one bakery request from a sentence to a release pull request.
+#   factory/scripts/demo-bakery.sh WORKDIR [OWNER/REPO]
+# WORKDIR gets a fresh state home and product repo (never /tmp on Linux: it is a small tmpfs there).
+# OWNER/REPO is the GitHub repository for the release pull request; without it the PR body is stored only.
+set -euo pipefail
+WORK="${1:?usage: demo-bakery.sh WORKDIR [OWNER/REPO]}"
+GH="${2:-}"
+T="${T12_BIN:-$(cd "$(dirname "$0")/.." && pwd)/bin}/t12" # T12_BIN: another build's folder
+[ -x "$T" ] || { echo "build first: (cd factory && go build -o bin/ ./cmd/...)" >&2; exit 1; }
+H="$WORK/home"
+P="$WORK/bakery-blog"
+rm -rf "$H" "$P"
+mkdir -p "$WORK"
+
+"$T" ask --home "$H" "I want a blog for my bakery" | tee "$WORK/ask-1.txt"
+R="$(sed -n 's/^request: \([^ ]*\).*/\1/p' "$WORK/ask-1.txt")"
+"$T" ask --home "$H" --request "$R" --answer "Local customers read the blog; I (Lan, the owner) write and manage posts. \
+Main journey: I sign in, write a post about today's fresh bake with a tag, publish it, and a customer opens the home page \
+and reads it. Leave out online ordering, reader comments and customer accounts. I, Lan, review it and decide when it goes live."
+# The spec gate's fresh check may still find points it cannot settle; Lan leaves them to the factory, as a person
+# in a hurry would, and confirms again (at most three times).
+for attempt in 1 2 3 4; do
+  if "$T" confirm --home "$H" --request "$R" --acceptor Lan --product-dir "$P" --name bakery-blog ${GH:+--github "$GH"} \
+    2>&1 | tee "$WORK/confirm.txt"; then
+    break
+  fi
+  grep -q "start gate is open" "$WORK/confirm.txt" && [ "$attempt" -lt 4 ] || exit 1
+  "$T" ask --home "$H" --request "$R" --answer "You decide." | tee "$WORK/ask-decide-$attempt.txt"
+done
+# merge_policy parks a lane for a person's OK: the Operator ($USER) and the acceptor (Lan) give theirs, and
+# the run goes on, at most five times.
+approved=0
+for _ in 1 2 3 4 5; do
+  if "$T" run --home "$H" --request "$R" | tee "$WORK/run.txt"; then approved=1; break; fi
+  grep -q "waiting for approval" "$WORK/run.txt" || exit 1
+  for lane in $(sed -n 's/^- lane \([^:]*\):.*/\1/p' "$WORK/run.txt"); do
+    "$T" approve --home "$H" --request "$R" --lane "$lane" --by "$USER" || true
+    "$T" approve --home "$H" --request "$R" --lane "$lane" --by Lan || true
+  done
+done
+# The fifth round's approvals still need a run to take effect.
+[ "$approved" = 1 ] || "$T" run --home "$H" --request "$R" | tee "$WORK/run.txt"
+"$T" request verify --home "$H" --request "$R"
+echo "request: $R  state home: $H  product: $P"

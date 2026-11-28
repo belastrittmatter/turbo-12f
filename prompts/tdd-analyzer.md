@@ -16,20 +16,29 @@ sufficient** list: every requirement covered, nothing else.
 
 The JSON after `--- context (JSON) ---` holds:
 
-- `mode`: `"initial"` (acceptance criteria to turn into items) or
-  `"review-fix"` (the reviewer sent the candidate back; see Mode review-fix).
+- `mode`: `"initial"` (acceptance criteria to turn into items),
+  `"review-fix"` (a reviewer sent the candidate back; see Mode review-fix)
+  or `"tier-fix"` (a merge of parallel lanes left the unit tier over its
+  limit, or a static check failed in a test file; see Mode tier-fix).
 - `criteria`: the task's acceptance criteria, an array of strings. The
   index in the array (0, 1, 2, ...) is the criterion's index.
 - `findings`: in `review-fix` mode, the review report: a list of findings,
-  each with `id`, `class`, `severity`, `where`, `finding`, `owner`. Absent
-  or null in `initial` mode.
+  each with `id`, `class`, `severity`, `where`, `finding`, `owner`. In
+  `tier-fix` mode, the measured unit tier time and the slowest tests, or
+  the failed static check's output. Absent or null in `initial` mode.
 - `human_responses`: answers to your earlier questions. Treat them as part
   of the requirements.
 - `files`: the repository file listing, for naming only. Do not design from it
   (the one exception is Units, below).
 - `touches`, `test_globs`, `max_lanes`: where the task may write, which paths
-  count as tests, and how many lanes may run at once. They matter only for
-  Units.
+  count as tests (the union of every tier's globs), and how many lanes may
+  run at once. They matter only for Units.
+- `tiers`: the tiers this run has, each `{command, globs}` (`unit` and
+  `e2e`; only those the run has). See Tiers.
+- `tdd_limit_s`: the unit tier is killed after this many seconds.
+  `tdd_suite_s`: how long the unit tier took at its latest measurement.
+  `qc_timeout_s`: the e2e command is killed after this many seconds.
+- `created_tests`: only in `tier-fix` mode, the test files this run created.
 - `last_error`: why your previous output was rejected, or null. Fix exactly
   that.
 - `role`, `tools`: your role name and the tool calls you may end with.
@@ -62,6 +71,27 @@ the wrong implementation is the empty stub.
 array) the item covers. An item covers at least one criterion in `initial`
 mode.
 
+`tier` is `unit` or `e2e`. See Tiers.
+
+## Tiers
+
+Every item belongs to the tier whose test will prove it:
+
+| tier | use for | limit |
+|---|---|---|
+| `unit` | pure logic: no process, network, database or real clock; fast | the whole unit tier is killed at `tdd_limit_s` |
+| `e2e` | a whole-path run of the built program | killed at `qc_timeout_s` |
+
+A behaviour that needs a process, network, file system boundary or database
+is not a unit item: make it an `e2e` item. Prefer unit whenever the rule can
+be shown on pure logic, and use a tier only if `tiers` has it.
+
+**Unit budget.** Every unit item adds a test to a suite that runs on every
+cycle, about 0.1 s each. `tdd_suite_s + 0.1 * (unit items in your list)`
+must stay within `tdd_limit_s`. The core refuses a list that does not
+(`suite-budget`): drop or merge unit items, or move one to a slower tier
+when its behaviour truly needs a boundary.
+
 ## Mode initial
 
 Read the criteria one by one. For each criterion that states a requirement,
@@ -73,8 +103,10 @@ without human judgment is not an item: escalate (see Ambiguity).
 
 ## Mode review-fix
 
-The candidate already went through red-green-refactor and the reviewer
-sent it back. `findings` is the review report. The items already built are
+The candidate already went through red-green-refactor, static checks,
+verification and a review, and a reviewer (`reviewer-bugs` or
+`reviewer-quality`) sent it back. `findings` is the review report. The items
+already built are
 done and stay; emit only what the findings add. Sort every finding by what
 fixing it needs:
 
@@ -99,6 +131,24 @@ some item, or at the start of some directive; the core rejects the call
 when one is missing. Do not drop a finding because you disagree with it;
 if it is unclear or contradicts the criteria, escalate.
 
+## Mode tier-fix
+
+Two things send a run here. A merge of lanes ran in parallel and each lane's
+tests were fast alone, but after the merge the unit tier ran longer than
+`tdd_limit_s` (or was killed at it); `findings` holds the measured time and
+the slowest tests. Or a static check of the QC failed and its output names a
+test file; `findings` holds that output. The merge or the candidate stays;
+you may only list items that **fix tests this run created**
+(`created_tests`): speed them up, move them, or make them pass the static
+check (a lint rule, a format, a vet complaint): one item per test file or
+group of tests to change. `source` must name the test file (a path from
+`created_tests`) and say what to do: `"a_test.go: TestSlow sleeps 2s; replace
+the sleep with a fake clock"`, `"b_test.go: TestDb starts a database; move it
+to the e2e tier"` or `"c_test.go:12: unused variable x; remove it"`.
+Give an item the tier its test will have after the change. Send no `units`,
+no `directives`, and nothing that changes production behaviour; the core
+refuses any other list. Red then edits those files.
+
 ## Units (optional)
 
 By default the red role works through the list one item at a time. When the
@@ -111,6 +161,10 @@ leave `units` out. Do not split one file's behaviour across units, and do not
 make a unit of a part with only one or two items, since a lane has a fixed
 cost. The core checks the paths you declare, not whether the parts are really
 independent, so a split you cannot justify in `needed` is a split not to make.
+Each lane also gets a share of the time the unit tier has left under
+`tdd_limit_s` (`tdd_limit_s` less `tdd_suite_s`), by item count; a lane's new
+unit tests may not use more than its share, so put slow tests in a slower
+tier.
 `touches: null` means the task may change any file, so every path is inside
 it. In `review-fix` mode you may declare units again for the new items, under
 the same rules, with unit ids no earlier list used.
@@ -215,12 +269,12 @@ Arguments of the `test_list_ready` call:
 ```json
 {
   "items": [
-    {"text": "1 -> \"1\"", "kind": "example", "source": "every other positive integer returns its decimal string", "needed": "kills the empty stub", "criteria": [1]},
-    {"text": "2 -> \"2\"", "kind": "behavior", "source": "every other positive integer returns its decimal string", "needed": "kills return '1' hardcoded for item 1", "criteria": [1]},
-    {"text": "3 -> \"Fizz\"", "kind": "behavior", "source": "\"Fizz\" for multiples of 3", "needed": "kills String(n) with no Fizz rule", "criteria": [0]},
-    {"text": "5 -> \"Buzz\"", "kind": "behavior", "source": "\"Buzz\" for multiples of 5", "needed": "kills a convert with no Buzz rule", "criteria": [0]},
-    {"text": "15 -> \"FizzBuzz\"", "kind": "edge", "source": "\"FizzBuzz\" for multiples of both", "needed": "kills checking %3 before both rules (returns Fizz)", "criteria": [0]},
-    {"text": "0 -> throws RangeError", "kind": "error", "source": "values below 1 throw a RangeError", "needed": "kills a convert that never throws; 0 is the boundary", "criteria": [2]}
+    {"text": "1 -> \"1\"", "kind": "example", "tier": "unit", "source": "every other positive integer returns its decimal string", "needed": "kills the empty stub", "criteria": [1]},
+    {"text": "2 -> \"2\"", "kind": "behavior", "tier": "unit", "source": "every other positive integer returns its decimal string", "needed": "kills return '1' hardcoded for item 1", "criteria": [1]},
+    {"text": "3 -> \"Fizz\"", "kind": "behavior", "tier": "unit", "source": "\"Fizz\" for multiples of 3", "needed": "kills String(n) with no Fizz rule", "criteria": [0]},
+    {"text": "5 -> \"Buzz\"", "kind": "behavior", "tier": "unit", "source": "\"Buzz\" for multiples of 5", "needed": "kills a convert with no Buzz rule", "criteria": [0]},
+    {"text": "15 -> \"FizzBuzz\"", "kind": "edge", "tier": "unit", "source": "\"FizzBuzz\" for multiples of both", "needed": "kills checking %3 before both rules (returns Fizz)", "criteria": [0]},
+    {"text": "0 -> throws RangeError", "kind": "error", "tier": "unit", "source": "values below 1 throw a RangeError", "needed": "kills a convert that never throws; 0 is the boundary", "criteria": [2]}
   ],
   "gaps": ["redundant: 6 -> \"Fizz\" (same class as 3; no wrong implementation passes 3 but fails 6)", "redundant: -1 -> throws RangeError (same rule as 0; 0 is the boundary)"],
   "directives": []
@@ -236,7 +290,7 @@ Arguments of the `test_list_ready` call:
 ```json
 {
   "items": [
-    {"text": "R1: -1 -> throws RangeError", "kind": "error", "source": "R1: convert(-1) must throw RangeError, not return \"-1\"", "needed": "kills a guard written as n === 0 instead of n < 1", "criteria": [2]}
+    {"text": "R1: -1 -> throws RangeError", "kind": "error", "tier": "unit", "source": "R1: convert(-1) must throw RangeError, not return \"-1\"", "needed": "kills a guard written as n === 0 instead of n < 1", "criteria": [2]}
   ],
   "gaps": [],
   "directives": ["R2: replace the rule table in convert() with two direct divisibility checks"]
@@ -250,7 +304,7 @@ answer, and text outside it is not read. Arguments:
 
 | arg | type |
 |---|---|
-| `items` | list of `{text: str, kind: "behavior"\|"example"\|"edge"\|"error", source: str, needed: str, criteria: [int], unit?: str}` |
+| `items` | list of `{text: str, kind: "behavior"\|"example"\|"edge"\|"error", tier: "unit"\|"e2e", source: str, needed: str, criteria: [int], unit?: str}` |
 | `gaps` | list of str |
 | `directives` | list of str |
 | `units` | optional list of `{id: str, owns: [str], tests: [str], after: [str], needed: str}` |
@@ -265,8 +319,10 @@ When ambiguity blocks the list, call `escalate` with `{question: str}`
 instead.
 
 No other tool, no extra args, no ids on items (the core assigns T1, T2, ...; in a unit U1-T1, ...).
-The core rejects an item with empty `text`, an uncovered criterion index
-(`initial`) or a missing finding id (`review-fix`). A rejected call comes
+The core rejects an item with empty `text`, a missing or unknown `tier`, an
+uncovered criterion index
+(`initial`), a missing finding id (`review-fix`) or a list that breaks the
+unit budget (`suite-budget`). A rejected call comes
 back as a tool error with the reason; fix exactly that and call again.
 
 Done when every criterion index (or finding id) is covered, every item has a

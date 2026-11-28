@@ -1,0 +1,64 @@
+---
+title: Autonomy, people, and Observer
+description: Understand team roles, the four factory autonomy modes, two-operator safety rules, and the optional Observer assistant.
+mode: explanation
+---
+
+`turbo-12f` separates who can **operate the factory**, **edit product conversations**, **accept deliverables**, and **test releases**. You can tune how often the factory pauses for approval, or enable the optional **Observer** to handle routine stops.
+
+## People and permissions
+
+| Role | Scope | What they can do |
+| --- | --- | --- |
+| **Operator** | Entire factory host | Manage users, teams, AI models, host autonomy mode, Observer, and safety-group preference approvals |
+| **Editor** | Assigned products | Open new requests, answer Context creator questions, and file bug-bash reports |
+| **Viewer** | Assigned products | Read request progress, reports, and release status without mutating state |
+| **Acceptor** | Specific request | Confirm specs, approve `data-loss` or `review` lanes, change recorded decisions, and sign off or merge to `main` |
+| **Bug-bash tester** | Invited request only | Run the manual UAT script on `staging` and file bug reports until the release merges |
+
+## Four autonomy levels
+
+Set **Conversation permission** in the `t12 ui` prompt composer, or configure `autonomy.level` per product in `.t12/preferences.json`.
+
+| Mode | Best for | What pauses for a person |
+| --- | --- | --- |
+| **`review`** (`Request Review`) | Sensitive changes or first-time audits | **Every agent shell command** plus **every lane** before merging to `staging` |
+| **`default`** | Day-to-day product work | Merge policy matches (`data-loss`, `auth`, `licence`, `delivery`) and oversized split waivers |
+| **`auto`** | Trusted repos with higher retry limits | Same policy stops as `default` unless merge policy is set to `auto`, with higher automatic fix/retry budgets |
+| **`turbo`** | Rapid iteration on low-risk repos | Only **`data-loss`** migrations pause; all other policy matches and split waivers continue automatically |
+
+<Callout type="warn" title="Safeguards that never turn off">
+  - **`data-loss` changes** always require Acceptor approval, even in `turbo` mode.
+  - **Safety-group settings** (such as retry budgets, autonomy levels, and merge rules) require Operator approval; when a host has two or more Operators, an Operator cannot approve their own safety change.
+</Callout>
+
+## The Observer assistant
+
+When an Operator enables the **Observer** in `t12 ui` for at least one scoped project or conversation, a read-only background loop checks every 10 seconds for waiting items such as pending commands, parked lanes, open questions, or ready sign-offs.
+
+- **Conservative decisions:** Observer has no shell tools and defaults to `wait` or `deny` whenever evidence is incomplete or a change weakens security or risks data loss.
+- **Full attribution:** Every automated choice is recorded in the request's decisions log and marked as decided by `observer` so people can audit or reverse it later.
+
+<Takeaway>
+  Autonomy in `turbo-12f` is explicit and reversible: teams can dial human checkpoints from per-command review up to unattended Observer runs while keeping `data-loss` and `main` merges protected.
+</Takeaway>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Host and share the web app"
+    description="Set up team authentication, Tailscale auto-login, and outbound SMTP."
+    href="/docs/getting-started/hosting-ui"
+  />
+  <Card
+    title="Configuration reference"
+    description="Look up exact autonomy floors, safety-group keys, and fixed rules."
+    href="/docs/reference/configuration"
+  />
+  <Card
+    title="UI and access internals"
+    description="Inspect the Go access store, approval files, and Observer priority loop."
+    href="/docs/architecture/ui-and-access"
+  />
+</Cards>

@@ -1,0 +1,248 @@
+package ui_test
+
+import (
+	"net/http"
+	"net/url"
+	"os"
+	"testing"
+
+	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
+	"github.com/huyle-gradion/turbo-12f/internal/setup"
+)
+
+func TestAgentListsAllHarnessesModelsAndAvailability(t *testing.T) {
+	a := newApp(t)
+	op := a.operator()
+	body := decode[struct {
+		Harnesses    []string                           `json:"harnesses"`
+		Models       map[string][]string                `json:"models"`
+		Availability map[string]setup.HarnessAvailability `json:"availability"`
+	}](t, a.get("/api/agent", op))
+
+	if len(body.Harnesses) < 3 {
+		t.Fatalf("harnesses = %v, want at least 3 (agy, omp, claude)", body.Harnesses)
+	}
+	for _, h := range []string{"agy", "omp", "claude"} {
+		if len(body.Models[h]) == 0 {
+			t.Fatalf("models[%q] empty: %+v", h, body.Models)
+		}
+		if _, ok := body.Availability[h]; !ok {
+			t.Fatalf("availability missing %q: %+v", h, body.Availability)
+		}
+	}
+}
+
+func TestNotificationsStatePersistsPerUserAcrossHomeRequests(t *testing.T) {
+	a := newApp(t)
+	op := a.operator()
+	ed := a.member(op, "ed@example.com", "bakery-blog", "editor")
+
+	if rec := a.post("/api/r/"+bakeryReq+"/bugbash/invite", url.Values{"email": {"lan@example.com"}}, op); rec.Code != http.StatusOK {
+		t.Fatalf("bugbash invite op = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := a.post("/api/r/"+bakeryReq+"/bugbash/invite", url.Values{"email": {"ed@example.com"}}, op); rec.Code != http.StatusOK {
+		t.Fatalf("bugbash invite ed = %d %s", rec.Code, rec.Body.String())
+	}
+
+	home1 := decode[struct {
+		Notifications []struct {
+			ID   string `json:"id"`
+			Read bool   `json:"read"`
+		} `json:"notifications"`
+	}](t, a.get("/api/home", op))
+	if len(home1.Notifications) == 0 {
+		t.Fatalf("expected at least 1 notification, got %+v", home1)
+	}
+	notifID := home1.Notifications[0].ID
+	if home1.Notifications[0].Read {
+		t.Fatalf("notification started read: %+v", home1.Notifications[0])
+	}
+
+	if rec := a.post("/api/notifications/state", url.Values{"action": {"read"}, "id": {notifID}}, op); rec.Code != http.StatusOK {
+		t.Fatalf("mark read = %d %s", rec.Code, rec.Body.String())
+	}
+	home2 := decode[struct {
+		Notifications []struct {
+			ID   string `json:"id"`
+			Read bool   `json:"read"`
+		} `json:"notifications"`
+	}](t, a.get("/api/home", op))
+	if !home2.Notifications[0].Read {
+		t.Fatalf("expected read=true after mark read, got %+v", home2.Notifications)
+	}
+
+	// Editor has separate notification state from Operator.
+	edHome := decode[struct {
+		Notifications []struct {
+			ID   string `json:"id"`
+			Read bool   `json:"read"`
+		} `json:"notifications"`
+	}](t, a.get("/api/home", ed))
+	if len(edHome.Notifications) == 0 || edHome.Notifications[0].Read {
+		t.Fatalf("expected unread notification for editor, got %+v", edHome.Notifications)
+	}
+
+	if rec := a.post("/api/notifications/state", url.Values{"action": {"unread"}, "id": {notifID}}, op); rec.Code != http.StatusOK {
+		t.Fatalf("mark unread = %d %s", rec.Code, rec.Body.String())
+	}
+	home3 := decode[struct {
+		Notifications []struct {
+			ID   string `json:"id"`
+			Read bool   `json:"read"`
+		} `json:"notifications"`
+	}](t, a.get("/api/home", op))
+	if home3.Notifications[0].Read {
+		t.Fatalf("expected read=false after mark unread, got %+v", home3.Notifications)
+	}
+
+	if rec := a.post("/api/notifications/state", url.Values{"action": {"remove"}, "id": {notifID}}, op); rec.Code != http.StatusOK {
+		t.Fatalf("remove = %d %s", rec.Code, rec.Body.String())
+	}
+	home4 := decode[struct {
+		Notifications []struct {
+			ID string `json:"id"`
+		} `json:"notifications"`
+	}](t, a.get("/api/home", op))
+	for _, n := range home4.Notifications {
+		if n.ID == notifID {
+			t.Fatalf("removed notification %q still returned on /api/home", notifID)
+		}
+	}
+}
+
+func TestArchiveRestoreAndDeleteProductLifecycle(t *testing.T) {
+	a := newApp(t)
+	op := a.operator()
+	editor := a.member(op, "ed@example.com", "bakery-blog", "editor")
+
+	// Create a local product strictly inside Home.Dir so delete cleans its repo clone.
+	initRes, err := devops.InitLocalProduct(a.home, devops.InitOptions{Slug: "temp-blog", ProductType: "web-blog"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = a.member(op, "ed2@example.com", "temp-blog", "editor")
+
+	// Non-operator cannot archive or delete.
+	if rec := a.post("/api/p/bakery-blog/archive", url.Values{"archived": {"1"}}, editor); rec.Code != http.StatusForbidden {
+		t.Fatalf("editor archive = %d, want 403", rec.Code)
+	}
+	if rec := a.post("/api/p/temp-blog/delete", url.Values{"confirmName": {"temp-blog"}}, editor); rec.Code != http.StatusForbidden {
+		t.Fatalf("editor delete = %d, want 403", rec.Code)
+	}
+
+	// Archive hides from /api/products, moves to archivedProducts on /api/home, blocks starting conversations.
+	if rec := a.post("/api/p/temp-blog/archive", url.Values{"archived": {"1"}}, op); rec.Code != http.StatusOK {
+		t.Fatalf("archive = %d %s", rec.Code, rec.Body.String())
+	}
+	prods := decode[productsPayload](t, a.get("/api/products", op))
+	for _, p := range prods.Seen {
+		if p == "temp-blog" {
+			t.Fatalf("archived temp-blog still in /api/products: %v", prods.Seen)
+		}
+	}
+	home := decode[struct {
+		Products         []string `json:"products"`
+		ArchivedProducts []struct {
+			Name string `json:"name"`
+		} `json:"archivedProducts"`
+	}](t, a.get("/api/home", op))
+	if len(home.ArchivedProducts) != 1 || home.ArchivedProducts[0].Name != "temp-blog" {
+		t.Fatalf("archivedProducts = %+v", home.ArchivedProducts)
+	}
+	if rec := a.post("/api/conversations", url.Values{"product": {"temp-blog"}, "text": {"Start while archived"}}, op); rec.Code != http.StatusConflict {
+		t.Fatalf("start on archived = %d %s, want 409", rec.Code, rec.Body.String())
+	}
+
+	// Restore brings it back.
+	if rec := a.post("/api/p/temp-blog/archive", url.Values{"archived": {"0"}}, op); rec.Code != http.StatusOK {
+		t.Fatalf("restore = %d %s", rec.Code, rec.Body.String())
+	}
+	prodsAfter := decode[productsPayload](t, a.get("/api/products", op))
+	var found bool
+	for _, p := range prodsAfter.Seen {
+		if p == "temp-blog" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("restored temp-blog missing from /api/products: %v", prodsAfter.Seen)
+	}
+
+	// Wrong confirmation name rejected.
+	if rec := a.post("/api/p/temp-blog/delete", url.Values{"confirmName": {"wrong"}}, op); rec.Code != http.StatusBadRequest {
+		t.Fatalf("wrong confirmName = %d %s, want 400", rec.Code, rec.Body.String())
+	}
+
+	// Delete removes product entry, team, and local clone inside Home.Dir.
+	if rec := a.post("/api/p/temp-blog/delete", url.Values{"confirmName": {"temp-blog"}}, op); rec.Code != http.StatusOK {
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(initRes.RepoDir); !os.IsNotExist(err) {
+		t.Fatalf("repo dir %s still exists after delete: err=%v", initRes.RepoDir, err)
+	}
+	st, err := a.acc.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := st.Teams["temp-blog"]; exists {
+		t.Fatalf("team for deleted product still exists in access.json")
+	}
+	connected, err := a.home.ConnectedProducts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cp := range connected {
+		if cp.Name == "temp-blog" {
+			t.Fatalf("deleted temp-blog still registered in products.json: %+v", cp)
+		}
+	}
+}
+
+func TestAccessKnownContactsProductInviteTailscaleAndSelfUnlink(t *testing.T) {
+	a := newApp(t)
+	op := a.operator()
+	_ = a.member(op, "ed@example.com", "bakery-blog", "editor")
+
+	// Operator invites with Tailscale handle from /api/p/{product}/access/invite.
+	if rec := a.post("/api/p/bakery-blog/access/invite", url.Values{
+		"email":     {"mate@example.com"},
+		"level":     {"viewer"},
+		"tailscale": {"mate@github"},
+	}, op); rec.Code != http.StatusOK {
+		t.Fatalf("product invite with tailscale = %d %s", rec.Code, rec.Body.String())
+	}
+
+	accessResp := decode[struct {
+		KnownContacts []struct {
+			Email     string `json:"email"`
+			Tailscale string `json:"tailscale"`
+		} `json:"knownContacts"`
+	}](t, a.get("/api/access", op))
+	var sawMate bool
+	for _, c := range accessResp.KnownContacts {
+		if c.Email == "mate@example.com" && c.Tailscale == "mate@github" {
+			sawMate = true
+		}
+	}
+	if !sawMate {
+		t.Fatalf("expected mate@example.com with tailscale in knownContacts: %+v", accessResp.KnownContacts)
+	}
+
+	// Link and unlink own Tailscale on operator.
+	if err := a.acc.SetTailscale(access.User{Email: "lan@example.com", Operator: true}, "lan@example.com", "lan@github"); err != nil {
+		t.Fatal(err)
+	}
+	if rec := a.post("/api/account/tailscale", url.Values{"unlink": {"1"}}, op); rec.Code != http.StatusOK {
+		t.Fatalf("unlink own tailscale = %d %s", rec.Code, rec.Body.String())
+	}
+	st, err := a.acc.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range st.Users {
+		if u.Email == "lan@example.com" && u.Tailscale != "" {
+			t.Fatalf("expected tailscale cleared after unlink, got %q", u.Tailscale)
+		}
+	}
+}

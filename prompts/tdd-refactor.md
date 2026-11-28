@@ -105,6 +105,8 @@ uses; rename something reachable from outside the file.
 - It applies your patch and runs every test created so far plus lint.
 - A failure rolls back all your edits and gives you a `last_error` on the
   next attempt. After the attempt limit the run pauses for a human.
+- A unit tier that runs past its time limit (10 s) is `refactor-slow`: your
+  change slowed the suite, and the attempt is spent.
 - No diff means no commit. A `changed: false` call is accepted without one.
 
 ## Output contract

@@ -1,0 +1,9 @@
+{
+  "title": "Development",
+  "pages": [
+    "contributing",
+    "extending",
+    "adrs",
+    "troubleshooting"
+  ]
+}

@@ -1,0 +1,96 @@
+---
+title: Record and evidence
+description: How turbo-12f maintains tamper-evident hash-chained event logs, typed evidence reports, read-side rollups, and legacy v1 state models.
+mode: explanation
+---
+
+Every state transition, test verdict, decision, and token count under a request home appends to an immutable trail in `requests/<id>/`. Read models in `internal/rollup` fold that log into UI pages and CLI summaries with no separate mutable state files.
+
+<StageStrip cols={3}>
+  <StageItem step="Write" title="Append-only event log">
+    Canonical JSON entries chained by SHA-256 under exclusive file locks.
+  </StageItem>
+  <StageItem step="Store" title="Typed immutable blobs">
+    Sequenced `RoleReport`, `Decision`, and `Session` records verified by digest.
+  </StageItem>
+  <StageItem step="Project" title="Read-only rollups">
+    Single-pass projections for lane states, flow graphs, quality, and scorecards.
+  </StageItem>
+</StageStrip>
+
+## Hash-chained event logs
+
+`internal/record` ([record.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/record/record.go)) chains events under `requests/<id>/events.jsonl` using canonical JSON from `internal/store`:
+
+- **Genesis & chaining:** Sequence `0` anchors on `SHA256("t12-request-genesis:" + req)`. Each event strips `hash`, encodes via `store.Canonical`, writes its SHA-256 into `hash`, and links the prior digest in `prev`.
+- **Crash-safe appending:** `appendLocked` holds an exclusive `flock` on `events.lock` and truncates any torn trailing line without a newline before writing.
+- **Sequenced blobs & fast statting:** `freshName` prefixes evidence and reports with a 4-digit sequence (`0001-...`); `EventsStat` checks `(size, modNano)` for SSE ticks; `StatusTracker` reads state in one pass.
+- **Full verification (`Home.Verify`):** Replays `Seq`, `Request`, `Prev`, and `Hash`, verifies every blob digest via `VerifyRef`, and rejects symlinks or path traversal.
+
+<Accordions>
+<Accordion id="record-locks" title="Locking hierarchy and home registries (active.go, products.go)">
+
+| Lock / file | Scope and ordering |
+| --- | --- |
+| `<home>/active.lock` (`Home.WithActivity`) | Shared `flock` held by mutating CLI verbs so `t12-ui --drain` waits for idle |
+| Per-request `flock` files | Typed locks (`LockContext`, `LockAsk`, `LockConfirm`, `LockRun`, `LockRunMerge`, `LockRelease`), nested `LockConfirm -> LockContext -> LockAsk` and `LockRelease -> LockRunMerge -> LockRun` |
+| `IsLocked` / `RequestLocked` | Exposes active external CLI work to `t12-ui` and Observer |
+| `<home>/products.json` (`products.lock`) | Connected GitHub repository registry managed via `Home.ConnectedProducts` ([products.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/record/products.go)) |
+
+</Accordion>
+</Accordions>
+
+<Callout type="info" title="Design target vs. current writers">
+[design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/docs/factory/design.md) restricts event appends to the orchestrator alone. Today, `approve`, `bugbash`, `confirm`, `release`, and `internal/roles/context` also call `Home.Append` directly.
+</Callout>
+
+## Typed evidence records
+
+| Record type | What it captures |
+| --- | --- |
+| **`RoleReport`** | Step execution (`Did`, `Done`, `NotDone`, `Next`), `Verdict`, `Findings`, `Checks` (`CheckCoverage`: `ran`/`skipped`/`noop-true`), `Cost`, `Context`, `Cage`, `Preferences`, and Context7 `Docs` |
+| **`Decision`** | Strategist rules, `"answered-for-you"`, Observer actions (`observer-<kind>`, `By: "observer"`), and rule proposals (plus `observer/log.jsonl` & `inflight.json`) |
+| **`Session` (`EvSession`)** | Harness runs, `SessionTool` calls, `SessionUsage` tokens, numbered `TranscriptRef` links (`transcript-<id>[-N].jsonl`), plus `approval-asked` / `approval-decided` outcomes from `approvals.EndSession` |
+| **FactoryBench (`internal/benchreport`)** | Maps `events.jsonl` to `attempt.started` (`+autonomy:<level>`), `usage`, `activity`, `gate`, `send_back`, `check_coverage`, `noop_checks`, and `human.waiting`/`resumed` |
+
+## Read-side projections in internal/rollup
+
+`internal/rollup` derives all status views, flow graphs, and scorecards directly by folding `events`, `reports`, and `decisions`:
+
+- **Twelve lane states:** `StateWaiting`, `StateBuilding`, `StateChecking`, `StateFixing`, `StateYourOK`, `StateOnTest`, `StateHeldBack`, `StateStuck`, `StateLive`, `StateUndone`, `StateLiveFixes`, and `StateSplit` power UI and CLI summaries via single-pass helpers (`TasksFromEvents`, `Summarize`, `NowFromEvents`, `PlanFromEvents`, `QualityFromEvents`).
+- **Flow graph (`GraphOf` & `ApplyLiveJob` in [graph.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/rollup/graph.go)):** Folds events into `FlowGraph`; only `EvStepDone` with `Detail["by"] == "orchestrator"` advances lane steps, and `EvSendBack` emits `ReworkEdge` only when `from` exists in `stepIndex`.
+- **Acceptance & quality:** `Acceptance` maps scenarios to tests and files; `QualityOf` computes catch rate from pre-merge versus escaped bugs.
+- **Scorecards & outcomes:** `Score`/`Outcomes` run `RecordOutcomesFor` on `t12 run` and `t12 release merge`, aggregate `CheckCoverage`, and propose `guardrail-*.json` after `EscapedGuardrailMin = 2` escaped bugs.
+
+## Legacy v1 model contrast
+
+Before `internal/record` introduced request-scoped streams, turbo-12f v1 stored per-task state in `internal/model` (`Version = 7`).
+
+| Aspect | v2 (`internal/record` and `internal/rollup`) | Legacy v1 (`internal/model`) |
+| --- | --- | --- |
+| Primary log layout | `requests/<id>/events.jsonl` + immutable blobs | `runs/<task-id>.json` + `runs/<task-id>.events.jsonl` |
+| Integrity hash | `prev` and `hash` chain over `store.Canonical` JSON | `state_sha` chained across snapshots and event rows |
+| Concurrency safety | Exclusive `events.lock` and request worktrees | Fixed lock order `lane -> integration -> run` |
+| State updates | Append events and fold projections in `rollup` | Three-way JSON merge (`ApplyChanges`) with `runMoved` guards |
+| Crash recovery | Automatic torn-tail truncation in `appendLocked` | Explicit `t12 repair` CLI pass |
+
+<FactoryDiagram name="record-and-state" />
+
+<Takeaway>
+Because every view in `t12` and `t12 ui` is folded from one hash-chained log, there is no split-brain status database to repair. If `t12 conversation verify` passes, the history is intact.
+</Takeaway>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="State home layout"
+    description="Browse every directory, lock file, and artifact path under ~/t12/home."
+    href="/docs/reference/state-home"
+  />
+  <Card
+    title="UI and access"
+    description="See how t12-ui streams GraphOf updates over SSE and caches home projections."
+    href="/docs/architecture/ui-and-access"
+  />
+</Cards>

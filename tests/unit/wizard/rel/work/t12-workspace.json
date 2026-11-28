@@ -1,0 +1,7 @@
+{
+  "product_repo": "https://example.invalid/acme/shop.git",
+  "work_dir": "rel/work",
+  "commit_name": "Ada",
+  "commit_email": "ada@example.com",
+  "rules_branch": "main"
+}

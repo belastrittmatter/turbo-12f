@@ -1,0 +1,282 @@
+---
+title: Host and share the web app
+description: Run t12 ui locally, on an always-on Linux or macOS host with idle-safe auto-updates, or in Docker Compose behind Tailscale and HTTPS tunnels.
+mode: how-to
+---
+
+`t12 ui` runs as a single HTTP server bound to `127.0.0.1:8790` by default. Every page requires a signed-in session, even on localhost, and no other factory binary listens on the network.
+
+<StageStrip cols={3}>
+  <StageItem step="Step 1" title="Choose a host">
+    Run locally on your laptop or continuously via `systemd`, `launchd`, or Docker Compose.
+  </StageItem>
+  <StageItem step="Step 2" title="Expose over HTTPS">
+    Front `:8790` with Tailscale Serve, Cloudflare Tunnel, or a reverse proxy using `--url`.
+  </StageItem>
+  <StageItem step="Step 3" title="Email & updates">
+    Add SMTP credentials for sign-in links and enable idle-safe auto-updates.
+  </StageItem>
+</StageStrip>
+
+| Setup | Best for | Entry point |
+| --- | --- | --- |
+| **Local solo** | Running requests on your laptop | `factory/bin/t12 ui` |
+| **Always-on Linux (`systemd`)** | Shared team access and auto-updates | `/etc/systemd/system/t12-ui.service` |
+| **macOS (`launchd`)** | Always-on Mac hosts with auto-updates | `factory/scripts/install-launchagents.sh` |
+| **Docker Compose** | Portable container stack with Tailscale | `factory/docker-compose.yml` |
+| **Quick evaluation** | Short-lived demo over `trycloudflare.com` | `factory/scripts/evaluation-profile.sh` |
+
+## Run locally for solo use
+
+Start the web app against the default state home (`~/t12/home`, overridable via `--home` or `T12_HOME`):
+
+```sh
+factory/bin/t12 ui
+```
+
+On first start with no Operator account, `t12 ui` prints a 15-minute bootstrap link (`http://127.0.0.1:8790/link?b=1&t=<token>`). Opening `http://127.0.0.1:8790` directly from loopback also promotes the very first sign-up to Operator.
+
+People can sign in with email and password (`t12 access set-password`), one-time email links (printed to the terminal if SMTP is unset), or Tailscale Serve automatic login.
+
+## Operator controls in the web app
+
+Signed-in Operators manage host-wide controls and guided onboarding from `t12 ui`:
+
+- **Guided onboarding & Connections:** First-time Operators configure GitHub, `agy`, `omp`, and `claude` on `/onboarding` or `/connections`, plus Observer profiles on `/profile` and `/settings`.
+- **Conversation permission:** Switch between `review`, `default`, `auto`, and `turbo` in the composer menu. In `Request Review`, every agent shell command pauses for approval.
+- **Observer:** Open the **Observer** drawer or `/observer`, select at least one project or conversation, and let the read-only loop resolve waiting items every 10 seconds.
+
+## Host on an always-on machine
+
+For shared team access or overnight builds, use a Linux VM or Mac with at least **4 vCPUs, 8 GB RAM, 60 GB disk**, and a running Docker daemon. Run `factory/scripts/setup.sh` on that host first.
+
+<Tabs items={['Linux (systemd)', 'macOS (launchd)', 'Docker Compose']}>
+
+<Tab value="Linux (systemd)">
+
+Launch `t12-ui` through `mise exec` because `systemd` does not load `~/.bashrc` or `~/.zshrc`. Create `/etc/systemd/system/t12-ui.service`:
+
+```ini
+[Unit]
+Description=t12 ui
+After=network-online.target docker.service
+
+[Service]
+User=factory
+ExecStart=/home/factory/.local/bin/mise exec -C /home/factory/t12/current -- /home/factory/t12/current/bin/t12-ui --home /home/factory/t12/home --url https://factory.example.com
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable and start the service:
+
+```sh
+sudo systemctl enable --now t12-ui
+```
+
+Put secrets in `~/.config/t12/env` (`0600`) for the service user rather than inside the `systemd` unit file.
+
+</Tab>
+
+<Tab value="macOS (launchd)">
+
+Seed the initial versioned release and install the `com.t12.ui`, `com.t12.docs`, and `com.t12.updater` LaunchAgents:
+
+```sh
+factory/scripts/autoupdate.sh --seed-from /path/to/ConvoRelay --stage-only --link-current --force
+factory/scripts/install-launchagents.sh --url https://<host>.<tailnet>.ts.net
+```
+
+The updater checks `origin/main` every 3 minutes, swaps `~/t12/current` when idle, blocks downgrades, and rolls back if health checks fail. `com.t12.docs` serves the local docs site and `/api/docs-chat` via `t12-ui --serve-dir` on `T12_DOCS_ADDR`.
+
+For containerized macOS deployments, `autoupdate-docker.sh` delegates to `autoupdate.sh --docker`. Stage and install with `--container`:
+
+```sh
+T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" factory/scripts/autoupdate-docker.sh --seed-from /path/to/ConvoRelay --stage-only --link-current
+factory/scripts/install-launchagents.sh --container --root "$T12_ROOT" --env-file "$T12_ROOT/compose.env" --engine colima --colima-profile t12
+```
+
+</Tab>
+
+<Tab value="Docker Compose">
+
+Run `t12-ui`, `t12`, `mise` toolchains, docs, and a Tailscale sidecar with `factory/docker-compose.yml`.
+
+1. Keep `T12_ROOT` identical on the host and inside the container (`T12_ROOT=/var/lib/t12` on Linux, `T12_ROOT=/Users/<you>/t12` on macOS Colima) with `DOCKER_SOCK=/var/run/docker.sock`. On macOS Colima, set `T12_CONTAINER_ENGINE=colima` and `T12_COLIMA_PROFILE=t12`.
+2. Copy `factory/.env.compose.example` to `"$T12_ROOT/compose.env"` (`0600`), replace `T12_PUBLIC_URL`, and set `TS_AUTHKEY`.
+3. Bootstrap sibling cage images and the offline OSV cache (add `--engine colima --colima-profile t12` on macOS Colima):
+
+```sh
+factory/scripts/bootstrap-cages.sh --root "$T12_ROOT" --user 0:0
+```
+
+4. Start the Tailscale sidecar stack (or add `docker-compose.local.yml` with Compose v2.24.4+ for local access on ports `18790` and `18791`):
+
+```sh
+docker compose -f factory/docker-compose.yml --env-file "$T12_ROOT/compose.env" up -d --build
+docker compose -f factory/docker-compose.yml -f factory/docker-compose.local.yml --env-file "$T12_ROOT/compose.env" up -d --build
+```
+
+5. Sign in to your AI harness inside the container and configure idle-safe updates:
+   - **`omp`:** Run `docker compose -f factory/docker-compose.yml exec -it factory omp` and enter `/login`.
+   - **`agy`:** Set `T12_HARNESS=agy` (credentials persist in `t12-agy-config` and `t12-agy-gemini`; headless `GEMINI_API_KEY` or `AGY_ADC_AUTH=true` also work).
+   - **Auto-updates:** Run `T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" factory/scripts/autoupdate-docker.sh`.
+
+</Tab>
+
+</Tabs>
+
+## Expose `t12 ui` over HTTPS
+
+Keep `t12 ui` bound to `127.0.0.1:8790` behind a tunnel or reverse proxy and pass `--url <public-url>`.
+
+<Callout type="warn" title="Why --url matters for security">
+  Passing a non-loopback `--url` enables `Secure` cookies, enforces `Origin` checks on `POST` requests, builds valid SMTP links, and disables automatic first-signup Operator promotion so only the bootstrap link claims Operator access.
+</Callout>
+
+<Tabs items={['Cloudflare Tunnel', 'Tailscale Serve / Funnel', 'Reverse proxy']}>
+
+<Tab value="Cloudflare Tunnel">
+
+Requires a Cloudflare-managed domain and `cloudflared` on the factory host:
+
+```sh
+cloudflared tunnel login
+cloudflared tunnel create t12
+cloudflared tunnel route dns t12 factory.example.com
+
+cat > ~/.cloudflared/config.yml <<'EOF'
+tunnel: t12
+credentials-file: /home/factory/.cloudflared/<tunnel-id>.json
+ingress:
+  - hostname: factory.example.com
+    service: http://127.0.0.1:8790
+  - service: http_status:404
+EOF
+
+cloudflared tunnel run t12 &
+factory/bin/t12 ui --url https://factory.example.com
+```
+
+For quick tests without a domain, run `cloudflared tunnel --url http://127.0.0.1:8790` and pass the printed `https://*.trycloudflare.com` URL to `--url`. Do not use quick tunnels for team work because the hostname resets on restart.
+
+</Tab>
+
+<Tab value="Tailscale Serve / Funnel">
+
+Expose port `8790` to your tailnet (`tailscale serve`) or publicly (`tailscale funnel`), then pass your MagicDNS HTTPS URL:
+
+```sh
+tailscale serve --bg http://127.0.0.1:8790
+factory/bin/t12 ui --url https://<host>.<tailnet>.ts.net
+```
+
+When `--url` uses `https://*.ts.net` or `--trust-tailscale` is set, `t12 ui` trusts `Tailscale-User-Login` strictly on loopback connections (`127.0.0.1` or `::1`). Non-email aliases like `name@github` can be linked via People or `t12 access set-tailscale`.
+
+<Callout type="warn" title="Do not stack another proxy on :8790">
+  Never place another local proxy in front of `:8790` while Tailscale trust is enabled unless it strips `Tailscale-User-Login`.
+</Callout>
+
+</Tab>
+
+<Tab value="Reverse proxy">
+
+Terminate TLS at your reverse proxy, forward to `http://127.0.0.1:8790`, and preserve the `Host` header:
+
+```sh
+factory/bin/t12 ui --url https://factory.example.com
+```
+
+Disable proxy response buffering for live Server-Sent Events on `GET /api/c/{id}/stream`, which sends `X-Accel-Buffering: no`, and set read timeouts above `15s` for keepalives. If `EventSource` drops, the client polls `/graph` every `5s`.
+
+</Tab>
+
+</Tabs>
+
+## Configure outbound SMTP
+
+To email 15-minute sign-in links and invites instead of printing them to logs, add these keys to `~/.config/t12/env` (`0600`) and restart `t12 ui`:
+
+```sh
+T12_SMTP_ADDR=smtp.example.com:587
+T12_SMTP_USER=factory@example.com
+T12_SMTP_PASSWORD=...
+T12_SMTP_FROM=factory@example.com
+```
+
+`t12 ui` upgrades to STARTTLS when offered, sends credentials only over TLS or a localhost relay, and times out mail after `30s`.
+
+| Provider | `T12_SMTP_ADDR` | Account notes |
+| --- | --- | --- |
+| Google Workspace or Gmail | `smtp.gmail.com:587` | Mailbox address plus an app password (requires 2-step verification) |
+| Amazon SES | `email-smtp.<region>.amazonaws.com:587` | SES SMTP credentials with a verified `From` address or domain |
+| Mailgun | `smtp.mailgun.org:587` | Domain SMTP login |
+| Local Postfix relay | `127.0.0.1:25` | Leave `T12_SMTP_USER` and `T12_SMTP_PASSWORD` empty |
+
+To verify delivery, submit an existing email on `/signin` and confirm the message arrives within one minute, or check `t12 ui` logs for `mail to <address> failed: ...`.
+
+## Run the evaluation profile
+
+To demo one product over a temporary HTTPS link (`cloudflared` and `jq` required):
+
+```sh
+factory/scripts/evaluation-profile.sh ~/t12/home ~/t12/bakery-blog
+```
+
+Pass an optional `[PORT]` third argument to override `8790`. The script sets `merge_policy.mode` to `auto` and `qc.explorer` to `true` on `staging`, opens a `https://*.trycloudflare.com` quick tunnel, and starts `t12-ui`.
+
+## Operations and recovery
+
+<Accordions>
+<Accordion id="idle-safe-updates" title="How idle-safe drain and auto-updates work">
+
+- **Admin socket:** `t12-ui` listens on `<home>/admin.sock` (`0600`, falling back to `$XDG_RUNTIME_DIR` or `/tmp/t12-<uid>` when paths exceed OS socket length limits, or `$T12_ADMIN_SOCKET`).
+- **Status check:** `t12-ui --status` prints `idle`, `phase`, `activeJobs`, `previewRunning`, `externalBusy`, and `commit`.
+- **Drain lock:** `t12-ui --drain --hold 45s` exits `3` if any UI job, Observer turn, or CLI command holds `<home>/active.lock`. When idle, it blocks new jobs until `--shutdown` restarts the process or `--hold` expires.
+- **Preview guard:** Pass `--wait-preview` (or set `T12_WAIT_PREVIEW=1` for `autoupdate.sh` and `autoupdate-docker.sh`) to defer updates while `t12 preview` runs on port `8800`.
+
+</Accordion>
+<Accordion id="agy-over-ssh" title="Run agy commands over SSH">
+
+`agy` uses the desktop keyring locally, but switches to a separate token file whenever `SSH_CONNECTION`, `SSH_CLIENT`, or `SSH_TTY` is set. Either sign in once via `ssh -t <host> agy`, or strip those three variables:
+
+```sh
+env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY factory/bin/t12 run --conversation <id>
+```
+
+</Accordion>
+<Accordion id="operator-lockout" title="Recover from Operator lockout">
+
+Generate a fresh 15-minute Operator recovery link or set an Operator password from the host shell without stopping `t12 ui`:
+
+```sh
+factory/bin/t12 ui --bootstrap --url https://factory.example.com
+factory/bin/t12 access set-password --email operator@example.com --operator
+```
+
+Omit `--url` when recovering on `http://127.0.0.1:8790`.
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Autonomy, people, and Observer"
+    description="Understand Operator vs. Acceptor rights, autonomy modes, and Observer rules."
+    href="/docs/fundamentals/autonomy-and-people"
+  />
+  <Card
+    title="UI HTTP API and routes"
+    description="Inspect every /api/* endpoint, CSRF guard, and SSE stream."
+    href="/docs/reference/ui-api"
+  />
+  <Card
+    title="Troubleshooting"
+    description="Diagnose SMTP failures, mode.json errors, and Command Approval timeouts."
+    href="/docs/development/troubleshooting"
+  />
+</Cards>

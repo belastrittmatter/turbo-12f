@@ -1,0 +1,267 @@
+---
+title: Configuration reference
+description: Schemas for .t12/product.json and .t12/preferences.json, fixed rules, env file format, and environment variables.
+mode: reference
+---
+
+<CompareGrid>
+  <CompareCard title="Product repo (`.t12/`)" tone="primary">
+    - **`.t12/product.json`:** Stack, commands, globs, and branch names (`product.Parse` rejects unknown keys).
+    - **`.t12/preferences.json`:** Autonomy, budgets, slots, and merge policy (updated via `t12 config set`).
+  </CompareCard>
+  <CompareCard title="Local host (`~/.config/t12/env`)">
+    - **Host credentials & tuning:** Harness choice, Docker engine, SMTP, and API tokens.
+    - **Strict permissions:** Must be mode `0600` (`envfile.Load` exits otherwise). Process env vars override file values.
+  </CompareCard>
+</CompareGrid>
+
+```sh
+# Minimal ~/.config/t12/env (chmod 600)
+T12_HARNESS=agy
+T12_MODEL=gemini-4-neon
+T12_THINKING=medium
+T12_SANDBOX_ADAPTER=docker
+```
+
+## `.t12/product.json`
+
+| Key | Kind | Req | Default or constraint | Safety | Description |
+| --- | --- | --- | --- | --- | --- |
+| `schema` | `number` | No | `1` (`1..1`) | No | File layout schema version. |
+| `name` | `slug` | Yes | `^[a-z0-9][a-z0-9-]*$` | No | Product slug name. |
+| `type` | `choice` | Yes | `web-blog` or `web-app` | No | Product type selecting the default catalogue. |
+| `stack` | `text` | Yes | Non-empty string | No | Summary of the product technology stack. |
+| `repository` | `text` | No | `owner/repo` slug (`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`) | No | Connected GitHub repository for adopted/linked products. |
+| `cage_image` | `text` | No | Non-empty (`golang:1.27`, `t12-web-blog:2`, or `product.Detect` stack image) | No | Docker image for caged commands and installs. |
+| `branches.staging` | `text` | No | `"staging"` (or `"t12-staging"` on adopted repos) | No | Branch where verified lanes merge first. |
+| `branches.main` | `text` | No | `"main"` (or `"master"` / `"staging"` on adopted repos) | No | Release branch merged only after human sign-off. |
+| `delivery.target` | `choice` | No | `"cloudflare-workers"` | No | Deployment target identifier. |
+| `commands.install` | `command` | Yes | Non-empty argv list | No | Installs dependencies (runs with network access). |
+| `commands.build` | `command` | Yes | Non-empty argv list | No | Builds the product. |
+| `commands.lint` | `command` | Yes | Non-empty argv list | No | Runs static lint checks. |
+| `commands.typecheck` | `command` | Yes | Non-empty argv list | No | Runs static type checks. |
+| `commands.unit` | `command` | Yes | Non-empty argv list | No | Runs the full unit test suite. |
+| `commands.unit_files` | `command` | Yes | Argv list containing `{files}` once | No | Runs named unit test files. |
+| `commands.mutate` | `command` | No | Argv list containing `{mutate}` once | No | Runs changed-line mutation tests (`reports/mutation/mutation.json`). |
+| `commands.e2e` | `command` | No | Non-empty argv list | No | Runs browser E2E scenarios (`reports/e2e/results.json`). |
+| `commands.serve` | `command` | No | Non-empty argv list | No | Starts product against a fresh local DB in cage. |
+| `serve_url` | `text` | No | Non-empty string | No | URL where `commands.serve` listens (expects `/healthz`). |
+| `commands.deploy_dry_run` | `command` | Yes | Non-empty argv list | No | Builds the deployable artifact and stops before upload. |
+| `globs.test` | `paths` | Yes | Non-empty list of valid globs | No | Globs identifying test files. |
+| `globs.source` | `paths` | Yes | Non-empty list of valid globs | No | Globs identifying product source files. |
+| `deslop.exclude_paths` | `paths` | No | Non-empty list of valid globs | Yes | Paths omitted from Deslop checks (Operator approval required). |
+
+`commands.*` must be argv arrays, never shell strings; `product.CheckCommand` blocks shell metacharacters in `argv[0]` and flags like `--dangerously-skip-permissions`, `--no-sandbox`, and `--bypass-sandbox`.
+
+`product.Detect` picks `node:26-bookworm`, `oven/bun:1`, `golang:1.24-bookworm`, `python:3.12-slim`, or `rust:1-bookworm`, while `StackTags` tags `effect` (`effect`/`@effect/*`), `cloudflare-workers`, `typescript`, `javascript`, `nodejs`, `go`, `python`, and `rust`.
+
+## `.t12/preferences.json`
+
+<Callout type="warn" title="Safety-group preference approvals">
+`t12 config set` updates `.t12/preferences.json` on `staging` and records a decision under `<home>/decisions/`. When a non-Operator changes a **Safety** key, it writes a pending proposal under `<home>/proposals/config-*.json` until an Operator approves it.
+</Callout>
+
+<Tabs items={['Models & budgets', 'Capacity, policy & tools']}>
+
+<Tab value="Models & budgets">
+
+| Key | Kind | Default or constraint | Safety | Description |
+| --- | --- | --- | --- | --- |
+| `schema` | `number` | `1` (`1..1`, read-only via `t12 config set`) | No | File layout schema version. |
+| `roles.default.harness` | `choice` | `T12_HARNESS` or `"agy"` (`agy`, `omp`, `claude`) | No | Default agent harness for all roles. |
+| `roles.default.model` | `text` | `T12_MODEL` (or `"gemini-4-neon"` for `agy`) | No | Default model identifier for all roles. |
+| `roles.default.thinking` | `choice` | `T12_THINKING` or `"medium"` (`agy`: `low..xhigh`, `claude`: `low..max`, `omp`: `off..max`) | No | Default reasoning effort (`"default"` resets to harness default). |
+| `roles.<group>.harness` | `choice` | Unset (inherits `roles.default`) | No | Per-group harness override (`review`, `judge`, `explorer`, `observer`). |
+| `roles.<group>.model` | `text` | Unset (inherits `roles.default`) | No | Per-group model override (`review`, `judge`, `explorer`, `observer`). |
+| `roles.<group>.thinking` | `choice` | Unset (`"default"` or harness levels) | No | Per-group reasoning effort override (`review`, `judge`, `explorer`, `observer`). |
+| `budgets.retry_tokens_per_task` | `number` | `2` (`0..5`) | Yes | Pooled retry tokens per task when Strategist reroutes findings. |
+| `budgets.fix_attempts_per_lane` | `number` | `3` (`1..5`) | Yes | Mechanical fix attempts given to Engineer within one lane. |
+| `budgets.diff_cap_lines` | `number` | `800` (`T12_DIFF_CAP_LINES`, `0..10000`) | No | Max added source lines per candidate before splitting (`0` disables). |
+
+</Tab>
+
+<Tab value="Capacity, policy & tools">
+
+| Key | Kind | Default or constraint | Safety | Description |
+| --- | --- | --- | --- | --- |
+| `capacity.agent_slots` | `number` | `4` (`1..16`) | No | Concurrent agent sessions across lanes of a request. |
+| `capacity.check_slots` | `number` | `0` (`0..64`; `0` = `max(1, DockerCPUs/2)`) | No | Concurrent QC, merge, and deploy dry-run checks. |
+| `capacity.overlap` | `choice` | `"parallel"` (`parallel`, `wait`) | No | Whether overlapping file plans run concurrently or wait. |
+| `capacity.quiet_window_s` | `number` | `120` (`0..3600`) | No | Seconds merge queue stays empty before staging dry-run deploy. |
+| `merge_policy.mode` | `choice` | `"rules"` (`rules`, `auto`) | Yes | `rules` parks matches; `auto` logs `would_wait` without parking. |
+| `merge_policy.rules` | `list` | `["data-loss", "auth", "licence", "delivery"]` | Yes | Active merge policy rule names. |
+| `merge_policy.approvers` | `list` | `[]` | Yes | Emails/usernames allowed to approve Operator-scoped matches. |
+| `autonomy.level` | `choice` | `"default"` (`review`, `default`, `auto`, `turbo`) | Yes | Sets budget floors, automatic retries, auto-answers, and waits. |
+| `strategist.rules` | `list` | `[]` (`STEP/SEVERITY=ROUTE`) | Yes | Product routing overrides (`t12 rules approve`, Operator-only). |
+| `tools.docs` | `choice` | Unset (`"context7"` or `"off"`) | No | Enables Context7 docs proxy for Analyzer, Engineer, Code review. |
+| `qc.explorer` | `choice` | `false` (`false`, `true`) | No | Enables release-level Explorer agent against the running app. |
+| `context.max_issue_inputs` | `number` | `5` (`T12_MAX_ISSUE_INPUTS`, `1..20`) | No | Max GitHub issues attached to a single request. |
+
+</Tab>
+
+</Tabs>
+
+### `autonomy.level` resolution
+
+`Preferences.ResolveAutonomy(override)` (`internal/product/autonomy.go`) lets `T12_AUTONOMY` (injected by `t12 ui` from `<home>/access/mode.json`) override `.t12/preferences.json`, computing budgets as `max(configured, levelFloor)`.
+
+| Level | `FixAttempts` floor | `RetryTokens` floor | `StepRetries` | `AnswerQuestions` | `PartsWait` | `MatchesWait` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `review` | `0` (configured) | `0` (configured) | `0` | `0` | `true` | `true` (even if policy is `"auto"`) |
+| `default` | `0` (configured) | `0` (configured) | `0` | `0` | `false` | `merge_policy.mode != "auto"` |
+| `auto` | `4` | `3` | `2` | `1` | `false` | `merge_policy.mode != "auto"` |
+| `turbo` | `5` | `5` | `4` | `3` | `false` | `false` (`data-loss` still waits) |
+
+## Fixed rules (`product.FixedRules`)
+
+<Accordions>
+<Accordion id="fixed-rules-12" title="12 fixed rules that .t12/preferences.json cannot override">
+
+1. Every pass rule is a script, and the Orchestrator never calls a model.
+2. The event hash chain, role reports, and decision records for choices with alternatives.
+3. Every agent command runs in the cage.
+4. A person merges `staging` to `main`; mirrors are read-only.
+5. The must-haves only the person can give block the start.
+6. New tests fail on base and kill a mutant.
+7. The agent never edits its own rules.
+8. The root-cause repeat cap sends a second repeat to a different route and turns a third repeat into a Problem.
+9. Context creator trust status is derived.
+10. No code comments outside the directive allowlist.
+11. The product repo cannot add MCP servers.
+12. No role can be switched off.
+
+</Accordion>
+</Accordions>
+
+## `~/.config/t12/env` format
+
+<Callout type="warn" title="Strict 0600 permissions required">
+`envfile.Load` (`internal/envfile/envfile.go`) exits immediately if group or world permissions are set (`chmod 600` required). A missing file is ignored without error.
+</Callout>
+
+- **Syntax:** Skips blank lines and `#` comments, strips optional `export `, splits on the first `=`, and trims outer quotes.
+- **Literal paths:** Values never expand `~` or `$HOME`; pass full paths like `/Users/<you>/.config/t12/claude`.
+- **Precedence:** Existing process environment variables (`os.LookupEnv`) override file entries.
+
+## Environment variables
+
+<Tabs items={['Core & paths', 'Containers & harnesses', 'UI, mail & limits', 'Docs & docs-chat', 'External integrations']}>
+
+<Tab value="Core & paths">
+
+| Variable | Default | Used by | Description |
+| --- | --- | --- | --- |
+| `T12_ENV_FILE` | `~/.config/t12/env` | `t12`, `t12-ui`, `t12-adapter`, `t12-container`, `t12-bench grade` | Overrides the host environment file path. |
+| `T12_HOME` | `~/t12/home` | `t12`, `t12-ui` | Overrides the default `v2` state home when `--home` is omitted (`~` expanded). |
+| `T12_ROOT` | `/var/lib/t12` / `~/t12` | `docker-compose.yml`, `bootstrap-cages.sh` | Shared host/container root for `home/`, `cache/`, and repos. |
+| `T12_OSV_CACHE` | `~/t12/cache/osv` | `redteam`, `setup.sh`, `bootstrap-cages.sh` | Offline OSV vulnerability database dir (`~/.cache/t12/osv` fallback). |
+| `T12_ADMIN_SOCKET` | `<home>/admin.sock` | `t12-ui` | Overrides Unix socket path for `--status`, `--drain`, `--shutdown`. |
+| `T12_TIMED_LOCK` | `/tmp/t12-timed-run.lock` | `internal/runner` | Overrides machine-wide `flock` file serializing timed unit runs. |
+
+</Tab>
+
+<Tab value="Containers & harnesses">
+
+| Variable | Default | Used by | Description |
+| --- | --- | --- | --- |
+| `T12_HARNESS` | `"agy"` | `internal/product`, `t12-ui` | Default host harness (`agy`, `omp`, `claude`). |
+| `T12_MODEL` | `"gemini-4-neon"` | `internal/product`, `t12-ui` | Default host model string. |
+| `T12_THINKING` | `"medium"` | `internal/product`, `t12-ui` | Default reasoning effort (`agy`: `low..xhigh`, `claude`: `low..max`, `omp`: `off..max`). |
+| `T12_AUTONOMY` | Empty | `t12 run`, `t12-ui`, `benchreport` | Runtime mode (`review`, `default`, `auto`, `turbo`) injected from `mode.json`. |
+| `T12_OMP_PROFILE` | `"t12-worker"` | `internal/omprpc` | Overrides `omp` profile (`"default"` omits `--profile`). |
+| `T12_SANDBOX_ADAPTER` | `"auto"` | `internal/sandbox` | Forces `auto`, `landlock`, or `docker` when unset on product/task. |
+| `T12_SANDBOX_IMAGE` | `"golang:1.27"` | `internal/sandbox` | Default Docker cage image when `cage_image` is unset. |
+| `T12_IMAGE` | `"turbo-12f"` | `t12-container` | Docker image executed by `t12-container`. |
+| `T12_CONTAINER_ENGINE` | `"auto"` | `internal/sandbox`, host scripts | Container engine selector (`auto`, `docker`, `colima`). |
+| `T12_COLIMA_PROFILE` | `"t12"` | `internal/sandbox`, host scripts | Colima profile name when Colima is selected. |
+| `T12_COLIMA_AUTOSTART` | `0` (Linux) / `1` (macOS) | `container-engine.sh`, `autoupdate-docker.sh` | Set `1` to auto-start Colima on Linux, `0` to disable on macOS. |
+| `T12_CONTAINER_USER` | `uid:gid` / `0:0` | `internal/sandbox` | Overrides `--user` passed to Docker verification containers. |
+| `T12_TOOLCHAIN_DIRS` | Empty | `internal/sandbox`, `devops` | Colon-separated read-only host tool dirs for Landlock cages. |
+
+</Tab>
+
+<Tab value="UI, mail & limits">
+
+| Variable | Default | Used by | Description |
+| --- | --- | --- | --- |
+| `T12_TRUST_TAILSCALE` | Auto for `*.ts.net` | `t12-ui` | Enables/disables loopback `Tailscale-User-Login` (`1`/`true` or `0`/`false`). |
+| `T12_WAIT_PREVIEW` | `0` | `autoupdate*.sh` | When `1`, passes `--wait-preview` during `--drain` checks. |
+| `T12_PREVIEW_PORT` | `8800` | `t12-ui` | Local port passed to `t12 preview` (`1..65535`). |
+| `T12_API` | `http://127.0.0.1:8795` | `internal/ui/web` | Vite dev server proxy target for `/api` requests. |
+| `T12_SMTP_ADDR` | Empty | `t12-ui` | SMTP `host:port` for sign-in links and invites (unset logs to stderr). |
+| `T12_SMTP_FROM` | Empty | `t12-ui` | Sender email header for `t12-ui` SMTP messages. |
+| `T12_SMTP_USER` | Empty | `t12-ui` | Optional SMTP PlainAuth username. |
+| `T12_SMTP_PASSWORD` | Empty | `t12-ui` | Optional SMTP PlainAuth password. |
+| `T12_UNIT_LIMIT_S` | `10` | `internal/runner` | Overrides unit tier timeout in seconds (`1..300`). |
+| `T12_DIFF_CAP_LINES` | `800` | `internal/product`, `devops` | Default `budgets.diff_cap_lines` (`0..10000`, `0` disables). |
+| `T12_MAX_ISSUE_INPUTS` | `5` | `ghissue`, `t12`, `t12-ui` | Default max GitHub issues per request (`1..20`). |
+| `T12_WIZARD_PROGRESS_SECS` | Empty | `t12-wizard` | Progress print interval in seconds. |
+| `T12_SKILLS_URL` | Empty | `t12-adapter skills` | URL template (`{repo}`, `{rev}`) for skills sync tests. |
+| `T12_NOW` | Empty | `web-react` template | Fixed ISO-8601 clock override in `e2e:serve`. |
+
+</Tab>
+
+<Tab value="Docs & docs-chat">
+
+| Variable | Default | Used by | Description |
+| --- | --- | --- | --- |
+| `T12_DOCS_DIR` | Empty | `t12-ui` | Documentation directory for `/api/docs-chat` (also `--docs-dir`). |
+| `T12_DOCS_ADDR` | `127.0.0.1:8791` | `autoupdate.sh`, `install-launchagents.sh` | Bind address for the standalone local docs server. |
+| `T12_UPDATE_DOCS` | `1` | `autoupdate.sh`, `autoupdate-docker.sh` | Set `0` to skip building and serving docs during auto-updates. |
+| `T12_DOCS_CHAT_PROVIDER` | Empty (`off` disables) | `internal/docschat` | Overrides the `/api/docs-chat` harness (`agy`, `omp`, `claude`, or `off`). |
+| `T12_DOCS_CHAT_MODEL` | `"gemini-4-hydrogen"` | `internal/docschat` | Overrides the model used by `/api/docs-chat`. |
+| `T12_DOCS_CHAT_THINKING` | `"medium"` | `internal/docschat` | Overrides the reasoning effort for `/api/docs-chat`. |
+| `T12_DOCS_CHAT_ORIGINS` | Empty | `internal/docschat` | Comma-separated allowed `Origin` values for `/api/docs-chat`. |
+| `T12_DOCS_CHAT_TRUSTED_PROXIES` | Loopback | `internal/docschat` | Comma-separated CIDR/IP list trusted for forwarded client IPs. |
+
+</Tab>
+
+<Tab value="External integrations">
+
+| Variable | Default | Used by | Purpose |
+| --- | --- | --- | --- |
+| `CLAUDE_CONFIG_DIR` | Required for `claude` | `internal/ccrpc` | Isolated config dir for Claude Code (`ccrpc.Environ` strips other `CLAUDE*`/`OTEL_*`/`ANTHROPIC_*` vars). |
+| `SSH_CONNECTION`, `SSH_CLIENT`, `SSH_TTY` | Inherited | `t12-ui` | Stripped when `t12-ui` runs `agy` so `agy` reads its local credential store. |
+| `GEMINI_API_KEY`, `GOOGLE_GEMINI_BASE_URL` | Empty | `internal/agyrpc`, `docker-compose.yml` | Forwarded to `agy` only when `settings.json` sets `"modelProvider": "gemini"`. |
+| `AGY_ADC_AUTH`, `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_CLOUD_QUOTA_PROJECT`, `GOOGLE_CLOUD_LOCATION` | Empty | `internal/agyrpc`, `docker-compose.yml` | Forwarded to `agy` only when `AGY_ADC_AUTH` is `true` or `1`. |
+| `GITHUB_TOKEN` | Empty | `t12-adapter`, `t12-wizard` | Bearer token for GitHub delivery/intake APIs (`gh` CLI uses its own login). |
+| `GITLAB_TOKEN`, `GITLAB_URL` | `https://gitlab.com` | `t12-adapter` | Token and base URL for GitLab adapters. |
+| `BITBUCKET_TOKEN`, `BITBUCKET_URL` | `https://api.bitbucket.org/2.0` | `t12-adapter` | Token and base URL for Bitbucket adapter. |
+| `ASANA_TOKEN` | Empty | `t12-adapter` | Bearer token for Asana delivery/intake adapters. |
+| `SENTRY_TOKEN`, `SONAR_TOKEN` | Empty | `t12-adapter` | API tokens for Sentry and SonarQube trunk jobs. |
+| `CONTEXT7_API_KEY` | Empty | `t12-adapter context7` | Upstream API key forwarded over Context7 Unix socket proxy. |
+| `CLOUDFLARE_API_TOKEN` | Empty | `internal/roles/devops` | Checked on deploy target selection (current builds execute `DryRunOnly`). |
+| `FACTORYBENCH_URL`, `FACTORYBENCH_TOKEN` | Empty | `t12`, `t12-runner`, `benchreport` | Emits FactoryBench telemetry when set with `--issue` or `--source`. |
+
+</Tab>
+
+</Tabs>
+
+Internal runtime variables (`T12_TASK_ID`, `T12_ROLE`, `T12_ROLE_KIND`, `T12_SESSION`, `T12_WORKTREE`, `T12_GUARD_POLICY`, `T12_CAGE_EXEC`, `T12_DOCS`, `T12_PROBE_SECRET`) are managed by the factory and should not be set manually.
+
+### Stripped variables (`sandbox.IsForbiddenEnvKey`)
+
+<Accordions>
+<Accordion id="stripped-env-vars" title="Exact blocked variable names and regex patterns stripped from child processes">
+
+**Exact names (case-insensitive):** `AGY_ADC_AUTH`, `ASANA_ACCESS_TOKEN`, `ASANA_PAT`, `ASANA_TOKEN`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `ANTHROPIC_API_KEY`, `DATABASE_URL`, `GITHUB_TOKEN`, `GH_TOKEN`, `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_QUOTA_PROJECT`, `GOOGLE_GEMINI_BASE_URL`, `OPENAI_API_KEY`, `PRODUCTION_DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `SLACK_BOT_TOKEN`, `TURBO_GITHUB_TOKEN`, `SSH_AUTH_SOCK`, `SSH_AGENT_PID`, `GIT_ASKPASS`, `SSH_ASKPASS`, `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT`, `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `PYTHONUSERBASE`, `LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `DBUS_SYSTEM_BUS_ADDRESS`, `NOTIFY_SOCKET`, `GPG_AGENT_INFO`, `DOCKER_HOST`, `WAYLAND_DISPLAY`, and `DISPLAY`.
+
+**Regex patterns (case-insensitive):** `(^|_)(PROD|PRODUCTION)(_|$)`, `(^|_)(SECRET|PASSWORD|PRIVATE_KEY|ACCESS_TOKEN|AUTH_TOKEN|API_KEY|PAT|TOKEN)(_|$)`, `^(AWS_|GITHUB_|GH_|ASANA_|STRIPE_|SLACK_|TWILIO_|SENDGRID_|SSH_|GIT_CONFIG_)`, and `^TURBO_.*_URL$`.
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="CLI reference"
+    description="Look up t12 config, t12 rules, and runtime flags."
+    href="/docs/reference/cli"
+  />
+  <Card
+    title="Autonomy, people, and Observer"
+    description="Understand how autonomy modes and two-operator approvals work in practice."
+    href="/docs/fundamentals/autonomy-and-people"
+  />
+</Cards>

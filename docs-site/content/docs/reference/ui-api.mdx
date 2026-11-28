@@ -1,0 +1,194 @@
+---
+title: UI HTTP API and SPA routes
+description: Complete t12-ui HTTP, SSE flow graph, factory mode, command approval, and Observer endpoint reference plus React SPA routes.
+mode: reference
+---
+
+`t12-ui` serves the HTTP JSON API and embedded React SPA (`internal/ui/server.go`, `internal/ui/web/src/app.tsx`). Unmatched `/api/*` paths return JSON `404`; all other `GET` paths serve static assets or `index.html`.
+
+<StageStrip cols={3}>
+  <StageItem step="Auth" title="Cookie + CSRF">
+    HTTP-only `t12_session` (`30d`) plus `X-CSRF-Token` verified in constant time.
+  </StageItem>
+  <StageItem step="Access" title="Origin & Roles">
+    `sameOrigin` checks every `POST`; `Operator`, `Editor`, `Acceptor`, and `Run` guard scopes.
+  </StageItem>
+  <StageItem step="Streams" title="JSON + Live SSE">
+    Form or `multipart/form-data` (`26 MiB` cap) mutations plus `500ms` graph SSE.
+  </StageItem>
+</StageStrip>
+
+## Request guards and response headers
+
+Every response sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, and `Cache-Control: no-store` (`assets/*` uses `max-age=31536000, immutable`).
+
+<Callout type="info" title="Auth, Origin, and permission guards">
+- **`sameOrigin` & `signedIn`:** `POST` requires matching `Origin` (`403`), valid `t12_session` (`401`), and `X-CSRF-Token` (`SHA256("csrf:" + session)[:32]`, `403`).
+- **Roles & scopes:** `operator` requires `User.Operator` (`403` `POST`, `404` `GET`). `requestOf` validates `^r-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$` and checks `Operator`, `Team`, or opener access (`Editor` writes, `Acceptor` confirms/approves/releases, `Run` controls builds).
+- **Bodies:** `POST` handlers read `r.PostFormValue(...)`; `/api/conversations`, `/api/c/{id}/answer`, and `/api/c/{id}/issues` accept `multipart/form-data` (`26 MiB` max).
+- **Route aliases:** Legacy `/api/requests` and `/api/r/{id}/*` paths remain aliases for `/api/conversations` and `/api/c/{id}/*`.
+</Callout>
+
+## Endpoints and SPA routes
+
+<Tabs items={['Auth & sessions', 'Workspace, setup & GitHub', 'Access admin', 'Conversation views', 'Build, release & bugbash', 'Products & SPA routes']}>
+
+<Tab value="Auth & sessions">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/session` | Public | Returns `signedIn`, `mail`, `needsOnboarding`, user/CSRF/Tailscale fields, or `pending` / `tailscaleAutoSignIn` / `bootstrap: true`. |
+| `POST /api/signin` | `sameOrigin` | Form `email`. Sends or logs a 15-minute sign-in link; always returns `{"sent": true}`. |
+| `POST /api/signin/password` | `sameOrigin` | Form `email`, `password` (`10`/email, `30`/IP per `15m`). Verifies PBKDF2-SHA256 and sets `t12_session`. |
+| `POST /api/signin/tailscale` | `sameOrigin` | Loopback `Tailscale-User-Login` when `TrustTailscale` is on (`403` if unmatched). |
+| `POST /api/link` | `sameOrigin` | Form `t`, optional `email` (bootstrap) and `password`. Redeems one-time token and sets session. |
+| `POST /api/signup` | `sameOrigin` | Form `email`, optional `password`. Bootstraps first Operator locally or queues pending approval (`24h` TTL, max `50`). |
+| `POST /api/signup/cancel` | `sameOrigin` | Withdraws pending sign-up for current cookie and clears it. |
+| `POST /api/signout` | `signedIn` + CSRF | Revokes session, clears `t12_session`, and sets `t12_ts_out=1` if Tailscale trust is enabled. |
+| `POST /api/account/password` | `signedIn` + CSRF | Form optional `current`, `password`. Sets or updates caller's password. |
+| `POST /api/account/tailscale` | `signedIn` + CSRF | Links active loopback `Tailscale-User-Login` header to caller's account (`unlink=1` clears). |
+| `GET /api/account/profile` | `signedIn` | Returns caller's Observer `UserProfile`, `profileReady`, `needsOnboarding`, and field length `limits`. |
+| `POST /api/account/profile` | `signedIn` + CSRF | Saves Observer profile fields (`displayName`, `writingTone`, `observerMayAnswer`, `observerMustWait`, hex colors) and marks onboarding done. |
+| `POST /api/account/onboarding/skip` | `signedIn` + CSRF | Marks caller's guided onboarding completed without saving a profile. |
+
+</Tab>
+
+<Tab value="Workspace, setup & GitHub">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/home` | `signedIn` | Returns `requests`, `products`, `productRepos`, `productMaxIssues`, `maxIssues`, `seen`, `productStats`, `inbox`, `notifications`, `testing`, and Operator `archivedProducts`. |
+| `POST /api/notifications/state` | `signedIn` + CSRF | Form `action` (`read`\|`unread`\|`remove`\|`read-all`\|`clear-all`), `id`/`ids`. Persists per-user notification state. |
+| `GET /api/products` | `signedIn` | Returns sorted visible product names (`{"seen": [...]}`) with zero git subprocess calls. |
+| `POST /api/products` | `signedIn` + `operator` + CSRF | Form `repo` (connect GitHub repo) or `name` + `type` (init local starter repo via `devops.InitLocalProduct`). |
+| `GET /api/github/repos` | `signedIn` + `operator` | Query `q`, `limit`. Lists accessible GitHub repos tagged with `connectedProduct`. |
+| `GET /api/github/issues` | `signedIn` | Query `repo` (required), `state` (`open\|closed\|all`), `q`, `limit`. Lists PR-filtered issues and `maxIssues`. |
+| `GET /api/agent` | `signedIn` | Returns `harness`, `model`, `thinking`, `set`, `error`, `harnesses`, `models`, `thinkingLevels`, and per-harness `availability`. |
+| `POST /api/agent` | `signedIn` + `operator` + CSRF | Form `harness` (`agy`, `omp`, `claude`), `model`, `thinking`. Writes `access/agent.json`. |
+| `GET /api/setup/status` | `signedIn` + `operator` | Returns installation, auth mode, and login status for GitHub, `agy`, `omp`, and `claude`. |
+| `POST /api/setup/*` | `signedIn` + `operator` + CSRF | Manages provider onboarding flows (`/github/{start,cancel}`, `/agy/{oauth/start,oauth/cancel,apikey,mode}`, `/omp/{profile,login/start,login/cancel}`, `/claude/{oauth/start,oauth/cancel,apikey,mode}`, and `/test`). |
+| `GET /api/mode` | `signedIn` | Returns `mode` (`review`, `default`, `auto`, `turbo`), `by`, `at`, `canChange`, `modes`, `error`. |
+| `POST /api/mode` | `signedIn` + `operator` + CSRF | Form `mode`. Writes `<home>/access/mode.json` (`400` on invalid mode). |
+| `GET /api/approvals` | `signedIn` | Returns visible `pending` (with `canDecide`) and up to `20` `recent` command approvals. |
+| `POST /api/approvals/{id}` | `signedIn` + `Acceptor` / `operator` + CSRF | Form `decision` (`allow`\|`deny`), optional `reason`. Writes `<id>.decision.json` (`403`/`404`/`409`). |
+| `GET /api/observer` | `signedIn` | Query `product`. Returns `on`, `status`, scoped `products`/`conversations`, `availableProducts`, `availableConversations`, `current`, up to `50` `log` entries, `profileReady`. |
+| `POST /api/observer` | `signedIn` + `operator` + CSRF | Form `on` (`true`\|`false`), `products`/`product`, `conversations`/`conversation` (at least one target required when `on=true`). Writes `access/observer.json`. |
+| `GET /api/scorecard` | `signedIn` + `operator` | Query `days` (default `30`, `1..365`), `view=detailed`. Returns `ScoreData` (`catchRate`, `outcomes`, `proposals`, `checkCoverage`). |
+| `GET /api/docs-chat/status` | `t12_session` on `t12-ui`; open on `--serve-dir` | Reports whether the Gemini 4 Hydrogen docs assistant (`docschat.Wrap`) is available (`Origin` CORS check when present). |
+| `POST /api/docs-chat` | `t12_session` on `t12-ui`; open on `--serve-dir` | Streams grounded documentation answers over SSE (`T12_DOCS_CHAT_*`); checks optional `Origin` without `X-CSRF-Token`. |
+
+</Tab>
+
+<Tab value="Access admin">
+
+| Method and path | Guard | Form fields and behavior |
+| --- | --- | --- |
+| `GET /api/access` | `signedIn` + `operator` | Returns `users`, sorted `teams`, deduplicated `products`, `knownContacts` (for comboboxes), and `pending` sign-ups with 6-char codes. |
+| `POST /api/access/invite` | `signedIn` + `operator` + CSRF | Form `email`, `product`, `level` (`viewer`\|`editor`), optional `password`/`tailscale`. Sends 15m invite link. |
+| `POST /api/access/password` | `signedIn` + `operator` + CSRF | Form `email`, `password`. Sets or resets a user's password. |
+| `POST /api/access/tailscale` | `signedIn` + `operator` + CSRF | Form `email`, `login` (empty clears). Links or clears a Tailscale alias. |
+| `POST /api/access/level` | `signedIn` + `operator` + CSRF | Form `email`, `product`, `level` (`viewer`, `editor`, or `""` to remove). |
+| `POST /api/access/operator` | `signedIn` + `operator` + CSRF | Form `email`, `operator` (`"1"` grants, else revokes; blocks demoting last Operator). |
+| `POST /api/access/transfer` | `signedIn` + `operator` + CSRF | Form `email`. Grants Operator to target and demotes caller atomically. |
+| `POST /api/access/approve` | `signedIn` + `operator` + CSRF | Form `email`, `code`. Approves pending sign-up and links any captured Tailscale login. |
+| `POST /api/access/deny` | `signedIn` + `operator` + CSRF | Form `email`. Removes one pending sign-up. |
+| `POST /api/access/deny-all` | `signedIn` + `operator` + CSRF | Clears all pending sign-ups. |
+
+</Tab>
+
+<Tab value="Conversation views">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `POST /api/conversations` | `signedIn` + `operator` (new repo) or `Editor` + CSRF | Requires `product` or `repo`, `text`, optional `issue` refs, up to `5` images (`5 MiB`), optional Operator `harness`/`model`/`thinking`. Runs `t12 ask`, returns `{id}`. |
+| `GET /api/c/{id}` | `signedIn` + `requestOf` | Query `view=detailed`. Returns rollup, `repository`, `source`, `sources`, `maxIssues` (`pageBase`), `bound`, `building`, `preview`, `activity` (`liveBuffer` lines). |
+| `GET /api/c/{id}/overview` | `signedIn` + `requestOf` | Query `view=detailed`. Returns steps, lanes, spend, `models`, findings, events, bug bash, release, `outcomes`, `authorship`, `warnings`, `advisorySlop`. |
+| `GET /api/c/{id}/graph` | `signedIn` + `requestOf` | Query `view=detailed`. Returns `flowGraphPage` JSON (`lastSeq`, `active`, `pre`, `lanes`, `post`, `activity`). |
+| `GET /api/c/{id}/stream` | `signedIn` + `requestOf` | Query `view=detailed`. SSE `event: graph` (`Cache-Control: no-cache, no-store`, `X-Accel-Buffering: no`, `500ms` ticks, `15s` keepalives, `recheckViewer`). |
+| `GET /api/c/{id}/settings` | `signedIn` + `requestOf` | Query `view=detailed`. Returns opener, repo, testers, preview, and capability flags. |
+| `GET /api/c/{id}/conversation` | `signedIn` + `requestOf` | Query `view=detailed`. Returns messages, `images`, start gate, `canDecide`, `hasSuggestions`, `plain` draft, `activity`. |
+| `GET /api/c/{id}/decisions` | `signedIn` + `requestOf` | Query `view=detailed` (lists all decisions, not only `DecidedForYou`). |
+| `POST /api/c/{id}/answer` | `signedIn` + `Editor` + CSRF | `text`, `decide=1` (`"Decide for me."`), up to `5` images. Runs `t12 ask --answer` / `--image`. |
+| `POST /api/c/{id}/issues` | `signedIn` + `Editor` + CSRF | Repeatable `issue` refs (empty clears via `--clear`), `note`. Updates attached issues via `t12 conversation issues`. |
+| `GET /api/c/{id}/report` | `signedIn` + `requestOf` | Query `view=detailed`. Returns plain or detailed conversation report. |
+| `GET /api/c/{id}/acceptance` | `signedIn` + `requestOf` | Query `view=detailed`. Returns acceptance scenarios mapped to tests and source files. |
+| `GET /api/c/{id}/trace` | `signedIn` + `requestOf` | Query `lane`, `view=detailed` (omits step details and events when unset). |
+| `GET /api/c/{id}/quality` | `signedIn` + `operator` + `requestOf` | Query `view=detailed`. Returns catch rate, escaped bugs, and blocking questions. |
+| `GET /api/c/{id}/evidence/{name}` | `signedIn` + `requestOf` | Serves `.png`/`.webp`/`.jpg`/`.jpeg` from `requests/{id}/evidence/`. |
+| `GET /api/c/{id}/images/{name}` | `signedIn` + `requestOf` | Serves validated intake attachments (`png`, `webp`, `jpeg`, `gif`) with `nosniff`. |
+
+</Tab>
+
+<Tab value="Build, release & bugbash">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `POST /api/c/{id}/confirm` | `signedIn` + `Acceptor` + CSRF | Form `name` (product slug for new products). Runs `t12 confirm`. |
+| `POST /api/c/{id}/change` | `signedIn` + `Acceptor` + CSRF | Form `decision`, `to`. Runs `t12 change`. |
+| `POST /api/c/{id}/build` | `signedIn` + `Run` + CSRF | Optional `text` (`--answer`). Requires bound product. Starts `t12 run`. |
+| `POST /api/c/{id}/pause` | `signedIn` + `Run` / `Editor` + CSRF | Sends `SIGTERM` (`5s` grace, `SIGKILL`) to active job process group and records pause. |
+| `POST /api/c/{id}/stop` | `signedIn` + `Run` / `Editor` + CSRF | Terminates active job process group and records stopped state. |
+| `POST /api/c/{id}/resume` | `signedIn` + `Run` / `Editor` + CSRF | Resumes paused `t12 run` or `t12 ask --resume`. |
+| `POST /api/c/{id}/preview` | `signedIn` + `requestOf` + CSRF | Requires bound product. Starts `t12 preview` on `T12_PREVIEW_PORT` (`8800`). |
+| `POST /api/c/{id}/approve` | `signedIn` + `Acceptor` + CSRF | Form `lane`, optional `sendBack`. Runs `t12 approve`. |
+| `GET /api/c/{id}/release` | `signedIn` + `requestOf` | Query `view=detailed`. Returns release gate checks, standings, `needsOk`, screenshot pairs, `ReviewBrief`. |
+| `POST /api/c/{id}/signoff` | `signedIn` + `Acceptor` + CSRF | Runs `t12 release signoff`. |
+| `POST /api/c/{id}/hold` | `signedIn` + `Acceptor` + CSRF | Form `why`. Runs `t12 release hold`. |
+| `POST /api/c/{id}/merge` | `signedIn` + `Acceptor` + CSRF | Requires green gate, caller as last signer, no active build. Runs `t12 release merge`. |
+| `GET /api/c/{id}/bugbash` | `signedIn` + `bugbashAccess` | Query `view=detailed`. Accessible to invited testers before delivery plus `requestOf` viewers. |
+| `POST /api/c/{id}/bugbash/mark` | `signedIn` + `bugbashAccess` + CSRF | Form `step`, `result` (`pass`\|`fail`), `note` (required on `fail`). Runs `t12 bugbash mark`. |
+| `POST /api/c/{id}/bugbash/report` | `signedIn` + `bugbashAccess` + CSRF | Form `note`. Runs `t12 bugbash report`. |
+| `POST /api/c/{id}/bugbash/invite` | `signedIn` + `Acceptor` + CSRF | Form `email`. Invites a bug-bash tester and sends a 15-minute link. |
+
+</Tab>
+
+<Tab value="Products & SPA routes">
+
+### Product endpoints
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/p/{product}` | `signedIn` + `productOf` | Returns aggregate `requests`, `archived`, `spend`, `elapsed`, `waiting`, `models`, `released`, `catchRate`, `advisorySlop`, `observer`. |
+| `POST /api/p/{product}/archive` | `signedIn` + `operator` + CSRF | Form `archived=1\|0`. Archives or restores a product in `products.json`. |
+| `POST /api/p/{product}/delete` | `signedIn` + `operator` + CSRF | Form `confirmName`, `deleteConversations=1\|0`. Removes product record, team grants, Observer watches, managed clone, and optionally conversations. |
+| `GET /api/p/{product}/access` | `signedIn` + `productOf` | Returns product `operators`, `members`, `canManage`, and Operator `knownContacts`. |
+| `POST /api/p/{product}/access/invite` | `signedIn` + `Operator` or product `Editor` + CSRF | Form `email`, `level` (`viewer`\|`editor`); Operators may also pass `password`/`tailscale`. |
+| `POST /api/p/{product}/access/level` | `signedIn` + `Operator` or product `Editor` + CSRF | Form `email`, `level` (`viewer`, `editor`, or `""` to remove). |
+| `GET /api/p/{product}/preferences` | `signedIn` + `productOf` | Query `view=detailed` (without it, returns only the 8 plain preferences). |
+| `POST /api/p/{product}/preferences` | `signedIn` + `productOf` + `operator` + CSRF | Form `key`, `value`, `why`. Runs `t12 config set`. |
+| `POST /api/p/{product}/preferences/decide` | `signedIn` + `productOf` + `operator` + CSRF | Form `proposal`, `decision` (`approve`\|`reject`), `why`, `confirm=1` (sole Operator). Runs `t12 config approve\|reject`. |
+
+### React SPA routes (`internal/ui/web/src/app.tsx`)
+
+| Path | Auth | Target component or redirect |
+| --- | --- | --- |
+| `/signin`, `/link` | Public | `SignInPage` and `LinkPage` (`?t=` and `?b=1` bootstrap) |
+| `/onboarding` | Protected | `OnboardingPage` (guided Operator setup + Observer personal profile wizard) |
+| `/` | Protected | `HomePage` (centered AI chat entry with `PromptBar` and `ModeMenu`) |
+| `/access`, `/connections`, `/observer` | Protected | `AccessPageView`, `ConnectionsPageView`, and `ObserverPageView` |
+| `/profile`, `/settings`, `/scorecard` | Protected | `ProfilePageView`, `UserSettingsPageView`, and `ScorecardPageView` (`?days=7\|30\|90`, `?view=detailed`) |
+| `/p/:product`, `/p/:product/preferences`, `/p/:product/settings` | Protected | `ProductPageView` and `PrefsPageView` (`Preferences`, `People & access`, `Danger zone`; `?view=detailed`) |
+| `/c/:id`, `/c/:id/overview`, `/c/:id/progress` | Protected | `ConversationTab` (unified chat, inline confirm, `JourneyBar`, `LiveActivityCard`, `DeliveryWorkspace`), `OverviewTab` (`#flow-preview`), and `ProgressTab` (`#flow`, `DiagramInspector`) |
+| `/c/:id/report`, `/c/:id/acceptance`, `/c/:id/release` | Protected | `ReportTab` (`?section=summary\|decisions\|quality\|cost`), `AcceptanceTab`, and `ReleaseTab` (`?section=gate\|bugbash`) |
+| `/c/:id/settings`, `/c/:id/bugbash` | Protected | `SettingsTab` (inline preferences and Observer scope) and `BugbashRoute` |
+| `/c/:id/conversation`, `/c/:id/decisions`, `/c/:id/quality`, `/c/:id/trace` | Protected | Redirect shims (`Move`) to `/c/:id`, `/report?section=...`, and `/progress?view=detailed` |
+| `/r/:id`, `/r/:id/*` | Protected | `LegacyRequestRedirect` (`Navigate replace` to `/c/:id` or `/c/:id/*`) |
+
+</Tab>
+
+</Tabs>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="UI and access internals"
+    description="Understand CSP plugins, Observer hands, and SSE reconnection behavior."
+    href="/docs/architecture/ui-and-access"
+  />
+  <Card
+    title="Host and share the web app"
+    description="Configure TLS tunnels, Tailscale Serve, and outbound SMTP."
+    href="/docs/getting-started/hosting-ui"
+  />
+</Cards>

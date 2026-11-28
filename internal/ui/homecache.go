@@ -1,0 +1,383 @@
+package ui
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+
+	"github.com/huyle-gradion/turbo-12f/internal/access"
+	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
+	"github.com/huyle-gradion/turbo-12f/internal/rollup"
+)
+
+type fileStamp struct {
+	exists  bool
+	size    int64
+	modNano int64
+	mode    fs.FileMode
+	ino     uint64
+}
+
+type homeReqEntry struct {
+	id           string
+	evStamp      fileStamp
+	stStamp      fileStamp
+	title        string
+	fullTitle    string
+	now          string
+	source       *sourceView
+	sources      []sourceView
+	repository   *repositoryView
+	state        string
+	opener       string
+	boundRepo    string
+	stateProduct string
+	tasks        []rollup.Task
+	tasksDone    int
+	tasksTotal   int
+	updated      int64
+	delivered    bool
+}
+
+type productStamp struct {
+	wt       fileStamp
+	wtPrefs  fileStamp
+	gitDir   string
+	staging  fileStamp
+	fallback fileStamp
+	packed   fileStamp
+}
+
+func (p productStamp) cacheable() bool {
+	return p.wt.exists || p.staging.exists || p.fallback.exists || p.packed.exists
+}
+
+type cachedProductName struct {
+	stamp productStamp
+	name  string
+}
+
+type cachedMaxIssues struct {
+	stamp productStamp
+	max   int
+}
+
+type homeCache struct {
+	mu        sync.RWMutex
+	dir       string
+	requests  map[string]*homeReqEntry
+	products  map[string]cachedProductName
+	maxIssues map[string]cachedMaxIssues
+}
+
+func (c *homeCache) ensureDirLocked(dir string) {
+	if c.dir != dir {
+		c.dir = dir
+		c.requests = map[string]*homeReqEntry{}
+		c.products = map[string]cachedProductName{}
+		c.maxIssues = map[string]cachedMaxIssues{}
+		return
+	}
+	if c.requests == nil {
+		c.requests = map[string]*homeReqEntry{}
+	}
+	if c.products == nil {
+		c.products = map[string]cachedProductName{}
+	}
+	if c.maxIssues == nil {
+		c.maxIssues = map[string]cachedMaxIssues{}
+	}
+}
+
+func (c *homeCache) getRequest(dir, id string) (*homeReqEntry, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.dir != dir || c.requests == nil {
+		return nil, false
+	}
+	e, ok := c.requests[id]
+	return e, ok
+}
+
+func (c *homeCache) putRequest(dir, id string, entry *homeReqEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ensureDirLocked(dir)
+	c.requests[id] = entry
+}
+
+func (c *homeCache) deleteRequest(dir, id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.dir != dir || c.requests == nil {
+		return
+	}
+	delete(c.requests, id)
+}
+
+func (c *homeCache) pruneRequests(dir string, ids []string) {
+	c.mu.RLock()
+	tooMany := c.dir == dir && len(c.requests) > len(ids)
+	c.mu.RUnlock()
+	if !tooMany {
+		return
+	}
+	keep := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		keep[id] = struct{}{}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.dir != dir {
+		return
+	}
+	for id := range c.requests {
+		if _, ok := keep[id]; !ok {
+			delete(c.requests, id)
+		}
+	}
+}
+
+func (c *homeCache) getProduct(dir, repo string, stamp productStamp) (string, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.dir != dir || c.products == nil {
+		return "", false
+	}
+	entry, ok := c.products[repo]
+	if !ok || entry.stamp != stamp {
+		return "", false
+	}
+	return entry.name, true
+}
+
+func (c *homeCache) putProduct(dir, repo string, stamp productStamp, name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ensureDirLocked(dir)
+	c.products[repo] = cachedProductName{stamp: stamp, name: name}
+}
+
+func (c *homeCache) getMaxIssues(dir, repo string, stamp productStamp) (int, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.dir != dir || c.maxIssues == nil {
+		return 0, false
+	}
+	entry, ok := c.maxIssues[repo]
+	if !ok || entry.stamp != stamp {
+		return 0, false
+	}
+	return entry.max, true
+}
+
+func (c *homeCache) putMaxIssues(dir, repo string, stamp productStamp, maxN int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ensureDirLocked(dir)
+	c.maxIssues[repo] = cachedMaxIssues{stamp: stamp, max: maxN}
+}
+
+func (c *homeCache) deleteProduct(dir, repo string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.dir != dir {
+		return
+	}
+	if c.products != nil {
+		delete(c.products, repo)
+	}
+	if c.maxIssues != nil {
+		delete(c.maxIssues, repo)
+	}
+}
+
+func statFile(path string) (fileStamp, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return fileStamp{}, nil
+	}
+	if err != nil {
+		return fileStamp{}, err
+	}
+	stamp := fileStamp{
+		exists:  true,
+		size:    info.Size(),
+		modNano: info.ModTime().UnixNano(),
+		mode:    info.Mode(),
+	}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		stamp.ino = uint64(st.Ino)
+	}
+	return stamp, nil
+}
+
+func fullTitleFromInputs(inputs []string, fallback string) string {
+	for _, text := range inputs {
+		if p := plainLine(text, fullTitleRunes); p != "" {
+			return p
+		}
+	}
+	return fallback
+}
+
+func (s *Server) homeEntries() ([]*homeReqEntry, error) {
+	ids, err := s.Home.Requests()
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]*homeReqEntry, 0, len(ids))
+	for _, id := range ids {
+		entry, ok := s.loadHomeReq(id)
+		if ok {
+			entries = append(entries, entry)
+		}
+	}
+	s.homeCache.pruneRequests(s.Home.Dir, ids)
+	return entries, nil
+}
+
+func (s *Server) loadHomeReq(id string) (*homeReqEntry, bool) {
+	reqDir := s.Home.RequestDir(id)
+	evStamp, evStatErr := statFile(filepath.Join(reqDir, "events.jsonl"))
+	stStamp, stStatErr := statFile(filepath.Join(reqDir, "context", "state.json"))
+	if evStatErr == nil && stStatErr == nil {
+		if cached, ok := s.homeCache.getRequest(s.Home.Dir, id); ok && cached.evStamp == evStamp && cached.stStamp == stStamp {
+			return cached, true
+		}
+	}
+
+	sum, err := rollup.Summarize(s.Home, id)
+	if err != nil {
+		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", id, err)
+		s.homeCache.deleteRequest(s.Home.Dir, id)
+		return nil, false
+	}
+
+	stateSum, stateErr := rolecontext.HomeSummary(s.Home, id)
+	if stateErr != nil {
+		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", id, stateErr)
+		s.homeCache.deleteRequest(s.Home.Dir, id)
+	}
+
+	tasksDone := 0
+	for _, t := range sum.Tasks {
+		if t.State == rollup.StateOnTest || t.State == rollup.StateLive {
+			tasksDone++
+		}
+	}
+
+	repoView := repositoryFromDetail(sum.Repository)
+	if repoView == nil && stateSum.Repository != "" {
+		repoView = repositoryFromSlug(stateSum.Repository, "")
+	}
+
+	sources := sourcesFromDetails(sum.Sources)
+	srcView := sourceFromDetail(sum.Source)
+	if len(sources) > 0 && srcView == nil {
+		first := sources[0]
+		srcView = &first
+	} else if len(sources) == 0 && srcView != nil {
+		sources = []sourceView{*srcView}
+	}
+
+	entry := &homeReqEntry{
+		id:           id,
+		evStamp:      evStamp,
+		stStamp:      stStamp,
+		title:        cmp.Or(plainLine(stateSum.DraftTitle, titleRunes), shortTitle(sum.Title)),
+		fullTitle:    cmp.Or(sourceTitleFromDetail(sum.Source), fullTitleFromInputs(sum.Inputs, plainLine(sum.Title, fullTitleRunes))),
+		now:          sum.Now,
+		source:       srcView,
+		sources:      sources,
+		repository:   repoView,
+		state:        sum.State,
+		opener:       sum.Opener,
+		boundRepo:    sum.BoundRepo,
+		stateProduct: stateSum.Product,
+		tasks:        sum.Tasks,
+		tasksDone:    tasksDone,
+		tasksTotal:   len(sum.Tasks),
+		updated:      sum.Updated,
+		delivered:    sum.Delivered,
+	}
+
+	if evStatErr == nil && stStatErr == nil && stateErr == nil {
+		s.homeCache.putRequest(s.Home.Dir, id, entry)
+	}
+	return entry, true
+}
+
+func resolveGitDir(repo string) string {
+	dotGit := filepath.Join(repo, ".git")
+	info, err := os.Stat(dotGit)
+	if err != nil {
+		return ""
+	}
+	if info.IsDir() {
+		return dotGit
+	}
+	if !info.Mode().IsRegular() || info.Size() > 4096 {
+		return ""
+	}
+	raw, err := os.ReadFile(dotGit)
+	if err != nil {
+		return ""
+	}
+	line := strings.TrimSpace(string(raw))
+	const prefix = "gitdir:"
+	if !strings.HasPrefix(line, prefix) {
+		return ""
+	}
+	gd := strings.TrimSpace(line[len(prefix):])
+	if gd == "" {
+		return ""
+	}
+	if !filepath.IsAbs(gd) {
+		gd = filepath.Join(repo, gd)
+	}
+	return filepath.Clean(gd)
+}
+
+func statProduct(repo string) (productStamp, error) {
+	wt, err := statFile(filepath.Join(repo, ".t12", "product.json"))
+	if err != nil {
+		return productStamp{}, err
+	}
+	wtPrefs, _ := statFile(filepath.Join(repo, ".t12", "preferences.json"))
+	gitDir := resolveGitDir(repo)
+	if gitDir == "" {
+		return productStamp{wt: wt, wtPrefs: wtPrefs}, nil
+	}
+	staging, _ := statFile(filepath.Join(gitDir, "refs", "heads", "staging"))
+	fallback, _ := statFile(filepath.Join(gitDir, "refs", "heads", "t12-staging"))
+	packed, _ := statFile(filepath.Join(gitDir, "packed-refs"))
+	return productStamp{wt: wt, wtPrefs: wtPrefs, gitDir: gitDir, staging: staging, fallback: fallback, packed: packed}, nil
+}
+
+func (s *Server) productNameForRepo(repo string) (string, bool) {
+	if repo == "" {
+		return "", false
+	}
+	stamp, statErr := statProduct(repo)
+	if statErr == nil && stamp.cacheable() {
+		if name, ok := s.homeCache.getProduct(s.Home.Dir, repo, stamp); ok {
+			return name, true
+		}
+	}
+	name, err := access.ProductNameAt(repo)
+	if err != nil {
+		s.homeCache.deleteProduct(s.Home.Dir, repo)
+		return "", false
+	}
+	if statErr == nil && stamp.cacheable() {
+		s.homeCache.putProduct(s.Home.Dir, repo, stamp, name)
+	}
+	return name, true
+}

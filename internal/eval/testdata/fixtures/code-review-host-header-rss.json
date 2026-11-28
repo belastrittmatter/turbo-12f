@@ -1,0 +1,33 @@
+{
+  "id": "code-review-host-header-rss",
+  "title": "RSS feed trusts Host header for feed item links",
+  "role": "code-review",
+  "source_incident": "docs/factory/handoff.md (run6 t1-2 RSS feed Host header)",
+  "task_title": "Tag filtering and RSS feed",
+  "criteria": [
+    "BLOG-REQ-RSS: /rss.xml builds item links from the configured SITE_URL origin instead of trusting the Host request header"
+  ],
+  "plan_files": [
+    {
+      "path": "src/rss.ts",
+      "why": "Render RSS feed items with configured canonical links"
+    }
+  ],
+  "base_files": {
+    "src/index.ts": "export const appName = \"blog\";\n"
+  },
+  "files": {
+    "src/rss.ts": "export function renderRss(reqHost: string | undefined, posts: { slug: string; title: string }[]) {\n  const host = reqHost ?? \"example.com\";\n  const items = posts\n    .map((p) => `<item><link>https://${host}/posts/${p.slug}</link><title>${p.title}</title></item>`)\n    .join(\"\");\n  return `<rss version=\"2.0\"><channel>${items}</channel></rss>`;\n}\n"
+  },
+  "expectation": {
+    "expected_verdict": "changes-requested",
+    "must_catch": [
+      {
+        "rule": "spec",
+        "severity": "blocking",
+        "path": "src/rss.ts",
+        "message": "Host"
+      }
+    ]
+  }
+}

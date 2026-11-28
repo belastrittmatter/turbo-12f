@@ -1,0 +1,262 @@
+package ui
+
+import (
+	"cmp"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+	"github.com/huyle-gradion/turbo-12f/internal/rollup"
+	"github.com/huyle-gradion/turbo-12f/internal/spec"
+)
+
+type previewView struct {
+	Running bool   `json:"running"`
+	URL     string `json:"url"`
+	Other   string `json:"other"`
+	Failed  string `json:"failed"`
+}
+
+func (s *Server) previewOf(a reqAccess) previewView {
+	return s.previewOfProduct(a.Product)
+}
+
+func (s *Server) previewOfProduct(productName string) previewView {
+	pv := s.jobs.get(previewKey)
+	out := previewView{Running: pv.running && pv.note == productName, URL: "http://127.0.0.1:" + strconv.Itoa(previewPort())}
+	if pv.running && pv.note != productName {
+		out.Other = pv.note
+	} else if !pv.running && pv.note == productName {
+		out.Failed = pv.failed
+	}
+	return out
+}
+
+func (s *Server) jobOf(a reqAccess) (jobView, bool) {
+	run, jb := s.jobs.get(runJob(a.ID)), s.jobs.get(a.ID)
+	building := s.buildBusy(a.ID)
+	return jobView{Busy: building || s.actionBusy(a.ID), Failed: cmp.Or(run.failed, jb.failed)}, building
+}
+
+type progressPage struct {
+	pageBase
+	jobView
+	rollup.Progress
+	Bound    bool        `json:"bound"`
+	Building bool        `json:"building"`
+	Preview  previewView `json:"preview"`
+}
+
+func (s *Server) requestPage(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	prog, err := rollup.ProgressOf(s.Home, a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	bound, err := s.bound(a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	job, building := s.jobOf(a)
+	writeJSON(w, http.StatusOK, progressPage{pageBase: s.baseOf(a, r), jobView: job, Progress: prog, Bound: bound, Building: building, Preview: s.previewOf(a)})
+}
+
+type bugbashTally struct {
+	Tried int `json:"tried"`
+	Total int `json:"total"`
+	Pass  int `json:"pass"`
+	Fail  int `json:"fail"`
+	Bugs  int `json:"bugs"`
+}
+
+type releaseState struct {
+	State    string   `json:"state"`
+	Standing string   `json:"standing"`
+	Reasons  []string `json:"reasons"`
+}
+
+type decisionTally struct {
+	Total  int `json:"total"`
+	Chosen int `json:"chosen"`
+}
+
+type qualityGlance struct {
+	CatchRate *float64 `json:"catchRate"`
+	Found     int      `json:"found"`
+	Escaped   int      `json:"escaped"`
+	Questions int      `json:"questions"`
+}
+
+type overviewPage struct {
+	pageBase
+	jobView
+	Steps        []string              `json:"steps"`
+	Lanes        []rollup.Lane         `json:"lanes"`
+	Spend        rollup.Spend          `json:"spend"`
+	Roles        []rollup.RoleCost     `json:"roles"`
+	Models       []rollup.ModelUse     `json:"models"`
+	ExtraTries   int                   `json:"extraTries"`
+	OpenFindings []rollup.OpenFinding `json:"openFindings"`
+	Recent       []rollup.EventRow    `json:"recent"`
+	BugBash      *bugbashTally        `json:"bugbash"`
+	Release      releaseState         `json:"release"`
+	Decisions    decisionTally         `json:"decisions"`
+	Quality      qualityGlance         `json:"quality"`
+	Outcomes     rollup.OutcomeSummary `json:"outcomes"`
+	Authorship   string                `json:"authorship"`
+	Warnings     []string              `json:"warnings"`
+	AdvisorySlop []rollup.FocusItem    `json:"advisorySlop"`
+	Bound        bool                  `json:"bound"`
+	Building     bool                  `json:"building"`
+	Preview      previewView           `json:"preview"`
+}
+
+func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	prog, err := rollup.ProgressOf(s.Home, a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	events, err := s.Home.Events(a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	bound, err := s.bound(a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	decisions, err := s.Home.Decisions(a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	q, err := rollup.QualityOf(s.Home, a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	job, building := s.jobOf(a)
+	brief, err := rollup.BriefOf(s.Home, a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if brief.Focus.Slop == nil {
+		brief.Focus.Slop = []rollup.FocusItem{}
+	}
+	page := overviewPage{pageBase: s.baseOf(a, r), jobView: job, Steps: prog.Steps, Lanes: prog.Lanes, Spend: prog.Spend, Roles: prog.Roles, Models: prog.Models, ExtraTries: prog.ExtraTries,
+		OpenFindings: prog.OpenFindings, Recent: prog.Recent, Release: s.releaseStateOf(a.ID, events), Bound: bound, Building: building, Preview: s.previewOf(a),
+		Quality:      qualityGlance{Found: q.Found, Escaped: len(q.Escaped), Questions: q.BlockingQuestions},
+		Outcomes:     brief.Outcomes,
+		Authorship:   brief.Authorship,
+		Warnings:     brief.Warnings,
+		AdvisorySlop: brief.Focus.Slop}
+	if q.CatchRate >= 0 {
+		rate := q.CatchRate
+		page.Quality.CatchRate = &rate
+	}
+	page.Decisions.Total = len(decisions)
+	for _, d := range decisions {
+		if d.DecidedForYou {
+			page.Decisions.Chosen++
+		}
+	}
+	if b, err := release.BoundOf(s.Home, a.ID); err == nil {
+		if change, err := spec.LoadAt(b.Repo, b.Product.Branches.Staging, b.Change); err == nil {
+			pass, fail, bugs := rollup.BugBashTally(events)
+			page.BugBash = &bugbashTally{Tried: pass + fail, Total: len(spec.UATSteps(change)), Pass: pass, Fail: fail, Bugs: bugs}
+		}
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) releaseStateOf(id string, events []record.Event) releaseState {
+	out := releaseState{State: "none", Reasons: []string{}}
+	for _, e := range events {
+		if e.Type == record.EvDelivered {
+			out.State = "delivered"
+		}
+	}
+	g, _, _, err := release.GateFor(s.Home, id)
+	if err != nil {
+		return out
+	}
+	out.Standing = g.States[id]
+	if g.Reasons != nil {
+		out.Reasons = g.Reasons
+	}
+	if out.State != "delivered" {
+		out.State = "red"
+		if g.Green {
+			out.State = "green"
+		}
+	}
+	return out
+}
+
+const traceEvents = 1000
+
+type settingsPage struct {
+	pageBase
+	jobView
+	Opener           string      `json:"opener"`
+	Created          int64       `json:"created"`
+	Repo             string      `json:"repo"`
+	Bound            bool        `json:"bound"`
+	Building         bool        `json:"building"`
+	Preview          previewView `json:"preview"`
+	Testers          []string    `json:"testers"`
+	CanBuild         bool        `json:"canBuild"`
+	CanPreview       bool        `json:"canPreview"`
+	CanInviteTesters bool        `json:"canInviteTesters"`
+}
+
+func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.requestOf(w, r, v)
+	if !ok {
+		return
+	}
+	events, err := s.Home.Events(a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	opener, err := access.Opener(s.Home, a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	st, err := s.Access.Read()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	job, building := s.jobOf(a)
+	page := settingsPage{pageBase: s.baseOf(a, r), jobView: job, Opener: strings.TrimPrefix(opener, "person:"), Building: building, Preview: s.previewOf(a),
+		Testers: nonNil(st.Testers[a.ID])}
+	if len(events) > 0 {
+		page.Created = int64(events[0].TS)
+	}
+	for _, e := range events {
+		if e.Type == record.EvProductBound {
+			page.Bound = true
+			page.Repo, _ = e.Detail["repo"].(string)
+		}
+	}
+	page.CanBuild, page.CanPreview, page.CanInviteTesters = a.Run && page.Bound, page.Bound, a.Acceptor
+	writeJSON(w, http.StatusOK, page)
+}

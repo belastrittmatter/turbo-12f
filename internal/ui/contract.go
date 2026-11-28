@@ -1,0 +1,46 @@
+package ui
+
+import (
+	"reflect"
+
+	"github.com/huyle-gradion/turbo-12f/internal/setup"
+)
+
+type ContractBinding struct {
+	Route  string
+	TSType string
+	Types  []reflect.Type
+}
+
+func ContractTypes() []ContractBinding {
+	return []ContractBinding{
+		{Route: "GET /api/session", TSType: "Session", Types: []reflect.Type{reflect.TypeFor[signedOutSession](), reflect.TypeFor[signedInSession]()}},
+		{Route: "GET /api/account/profile", TSType: "ProfileResponse", Types: []reflect.Type{reflect.TypeFor[profileResponse]()}},
+		{Route: "GET /api/home", TSType: "Home", Types: []reflect.Type{reflect.TypeFor[homePage]()}},
+		{Route: "GET /api/products", TSType: "ProductsPage", Types: []reflect.Type{reflect.TypeFor[productsView]()}},
+		{Route: "GET /api/access", TSType: "AccessPage", Types: []reflect.Type{reflect.TypeFor[accessPage]()}},
+		{Route: "GET /api/agent", TSType: "Agent", Types: []reflect.Type{reflect.TypeFor[agentPage]()}},
+		{Route: "GET /api/mode", TSType: "ModePage", Types: []reflect.Type{reflect.TypeFor[modePage]()}},
+		{Route: "GET /api/approvals", TSType: "ApprovalsPage", Types: []reflect.Type{reflect.TypeFor[approvalsPage]()}},
+		{Route: "GET /api/observer", TSType: "ObserverPage", Types: []reflect.Type{reflect.TypeFor[observerView]()}},
+		{Route: "GET /api/github/repos", TSType: "GitHubReposResponse", Types: []reflect.Type{reflect.TypeFor[githubReposResponse]()}},
+		{Route: "GET /api/github/issues", TSType: "GitHubIssuesResponse", Types: []reflect.Type{reflect.TypeFor[githubIssuesResponse]()}},
+		{Route: "GET /api/setup/status", TSType: "SetupStatus", Types: []reflect.Type{reflect.TypeFor[setup.StatusResponse]()}},
+		{Route: "GET /api/r/{id}", TSType: "ProgressPage", Types: []reflect.Type{reflect.TypeFor[progressPage]()}},
+		{Route: "GET /api/r/{id}/overview", TSType: "OverviewPage", Types: []reflect.Type{reflect.TypeFor[overviewPage]()}},
+		{Route: "GET /api/r/{id}/graph", TSType: "FlowGraphPage", Types: []reflect.Type{reflect.TypeFor[flowGraphPage]()}},
+		{Route: "GET /api/r/{id}/settings", TSType: "SettingsPage", Types: []reflect.Type{reflect.TypeFor[settingsPage]()}},
+		{Route: "GET /api/r/{id}/conversation", TSType: "ConversationPage", Types: []reflect.Type{reflect.TypeFor[conversationPage]()}},
+		{Route: "GET /api/r/{id}/decisions", TSType: "DecisionsPage", Types: []reflect.Type{reflect.TypeFor[decisionsPage]()}},
+		{Route: "GET /api/r/{id}/report", TSType: "ReportPage", Types: []reflect.Type{reflect.TypeFor[reportPage]()}},
+		{Route: "GET /api/r/{id}/acceptance", TSType: "AcceptancePage", Types: []reflect.Type{reflect.TypeFor[acceptancePage]()}},
+		{Route: "GET /api/r/{id}/trace", TSType: "TracePage", Types: []reflect.Type{reflect.TypeFor[tracePage]()}},
+		{Route: "GET /api/r/{id}/quality", TSType: "QualityPage", Types: []reflect.Type{reflect.TypeFor[qualityPage]()}},
+		{Route: "GET /api/r/{id}/release", TSType: "ReleasePage", Types: []reflect.Type{reflect.TypeFor[releasePage]()}},
+		{Route: "GET /api/r/{id}/bugbash", TSType: "BugbashPage", Types: []reflect.Type{reflect.TypeFor[bugbashPage]()}},
+		{Route: "GET /api/scorecard", TSType: "ScorecardPage", Types: []reflect.Type{reflect.TypeFor[scorecardPage]()}},
+		{Route: "GET /api/p/{product}", TSType: "ProductPage", Types: []reflect.Type{reflect.TypeFor[productPage]()}},
+		{Route: "GET /api/p/{product}/access", TSType: "ProductAccessPage", Types: []reflect.Type{reflect.TypeFor[productAccessPage]()}},
+		{Route: "GET /api/p/{product}/preferences", TSType: "PrefsPage", Types: []reflect.Type{reflect.TypeFor[prefsPage]()}},
+	}
+}

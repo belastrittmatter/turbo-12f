@@ -1,0 +1,13 @@
+{
+  "id": "brownfield-tasks-status",
+  "sentence": "Add status updates, status filtering, and a summary endpoint to my existing task board",
+  "type": "web-app",
+  "issue": "t12-bench/bench#4",
+  "check": "checks/brownfield-tasks-status.sh",
+  "fixture_setup": "fixtures/brownfield-tasks-status.sh",
+  "acceptor": "Sam",
+  "answers": [
+    "Goal: engineers can move tasks through statuses, filter by status, and view summary counts on the existing task board. Users: engineers read, create, and update tasks; I, Sam, accept the change. Core journey: an engineer creates a task via POST /api/tasks (status open), updates it via PATCH /api/tasks/:id with JSON {\"status\":\"open\"|\"in_progress\"|\"done\"} (returning 200 with updated task, 400 on invalid status, 404 on unknown id), filters tasks with GET /api/tasks?status=done and GET /?status=done (rendering only matching tasks in HTML), and reads counts from GET /api/summary returning JSON { total, open, in_progress, done }. Look: keep the existing minimal HTML structure and page title Tasks Board; keep GET /healthz, GET /, GET /api/tasks, and POST /api/tasks working. Out of scope: accounts, deleting tasks, due dates, external databases. I, Sam, say when it is done."
+  ],
+  "run_answers": ["You decide."]
+}

@@ -1,0 +1,164 @@
+---
+title: Troubleshoot host and run issues
+description: Diagnose and fix macOS, Colima cage, SSH auth, mode.json, Request Review approval, merge sync, verification, mail, and Operator lockout issues.
+mode: how-to
+---
+
+Use these entries to diagnose and fix common host, cage, run, and web app failures in `factory/`.
+
+<StageStrip cols={3}>
+  <StageItem step="Host & cages" title="Timeouts & auth">
+    Fix Intel Mac unit timeouts, wedged Colima VMs, and `agy` SSH logins.
+  </StageItem>
+  <StageItem step="Runs & checks" title="Blocked lanes">
+    Resolve failed installs, `ui-unpredicted` shots, `409` approvals, and conflicts.
+  </StageItem>
+  <StageItem step="App & mail" title="SMTP & lockout">
+    Debug missing sign-in emails and recover locked-out Operator accounts.
+  </StageItem>
+</StageStrip>
+
+## Host and cage issues
+
+<Accordions>
+<Accordion id="intel-mac-timeouts" title="Unit tests time out on an Intel Mac">
+
+- **Symptom:** QC unit checks inside the cage time out on an Intel Mac even when tests run in under a second.
+- **Cause:** `UnitLimit` (`factory/internal/runner/timed.go`) defaults to `10 s`, while starting `npm` and `vitest` inside Colima on an Intel Mac takes `5–9 s`.
+- **Fix:** Set `T12_UNIT_LIMIT_S=30` (`1..300`) in `~/.config/t12/env` (`0600`) and restart `t12` or `t12 ui`. On 4-CPU Intel Macs, stop other test suites and exclude demo/state folders from Spotlight.
+
+</Accordion>
+<Accordion id="colima-cage-stuck" title="The Docker cage is slow or stuck">
+
+- **Symptom:** Containerized build, install, or QC steps hang or run abnormally slowly on macOS.
+- **Cause:** The Colima `t12` VM (`4` CPUs, `6 GiB` RAM, `vz` + `virtiofs`) wedged, uses `containerd`, or is competing with host load.
+- **Fix:** Restart Colima and verify Docker responds before resuming `t12 run` (a cold `wrangler dev` inside Colima takes ~`90 s`; Release/Red team wait up to `300 s` for `/healthz`):
+
+```sh
+colima restart t12
+docker info
+```
+
+If a Colima profile uses `containerd` instead of Docker (`runtime: containerd` in `colima.yaml`, or `containerd.sock` without `docker.sock`), delete and recreate it with `--runtime docker`:
+
+```sh
+colima delete t12
+colima start t12 --runtime docker --vm-type vz --mount-type virtiofs --cpu 4 --memory 6 --disk 60 --mount "$HOME:w" --mount /private/var/folders:w
+```
+
+</Accordion>
+<Accordion id="agy-over-ssh" title="agy appears signed out over SSH">
+
+- **Symptom:** Commands using `agy` prompt for auth over SSH on a machine already signed in at the desktop.
+- **Cause:** `agy` reads the desktop keyring locally, but switches to a separate token file whenever `SSH_CONNECTION`, `SSH_CLIENT`, or `SSH_TTY` is set.
+- **Fix:** Strip the SSH environment markers before running `t12` or `t12 ui` (or sign in once via `ssh -t <host> agy`):
+
+```sh
+env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY factory/bin/t12 run --home <HOME> --conversation <ID>
+```
+
+</Accordion>
+</Accordions>
+
+## Run and verification issues
+
+<Accordions>
+<Accordion id="failed-lane-install" title="A lane stops with a failed dependency install">
+
+- **Symptom:** A lane stops during `install-deps`, or later steps fail on missing packages even though `node_modules` exists.
+- **Cause:** `npm ci` timed out or was interrupted mid-extract (or a Linux `/tmp` `tmpfs` filled up, causing `TAR_ENTRY_ERROR` `-122`).
+- **Fix:** Keep state homes and product repos off `tmpfs`, clear incomplete `node_modules` if needed, reinstall inside the cage image, and resume:
+
+```sh
+docker run --rm -v <WORKTREE>:/work -w /work <CAGE_IMAGE> npm ci
+factory/bin/t12 run --home <HOME> --conversation <ID>
+```
+
+</Accordion>
+<Accordion id="t12-run-blocked" title="t12 run reports the conversation is blocked">
+
+- **Symptom:** `t12 run --home <HOME> --conversation <ID>` exits and reports a blocked lane or release step.
+- **Cause:** A gate, review finding, Engineer question, or environment failure prevented the Orchestrator from recording `step-done`.
+- **Fix:** Inspect the full report, fix the underlying issue (pass `--answer "<REPLY>"` if an Engineer question blocked), and resume from the last checkpoint:
+
+```sh
+factory/bin/t12 report --home <HOME> --conversation <ID> --detailed
+factory/bin/t12 run --home <HOME> --conversation <ID>
+```
+
+</Accordion>
+<Accordion id="ui-check-unpredicted" title="The UI check fails with unpredicted shots">
+
+- **Symptom:** `ui-check` fails with `ui-unpredicted` blocking findings across pages or viewports.
+- **Cause:** A shared layout or CSS change altered screens missing from `Predicted` (`factory/internal/roles/uicheck/uicheck.go`).
+- **Fix:** Compare the before/after screenshot pairs on the Release tab in `t12 ui`. Add affected screen IDs to the plan if intentional, or revert the side effect.
+
+</Accordion>
+<Accordion id="broken-hash-chain" title="t12 conversation verify reports a broken hash chain">
+
+- **Symptom:** `t12 conversation verify --home <HOME> --conversation <ID>` exits `1` with a hash mismatch or modified blob.
+- **Cause:** `events.jsonl` or a write-once file under `reports/`, `evidence/`, or `decisions/` was edited manually after `factory/internal/record` wrote it.
+- **Fix:** Do not try to patch hashes back into sync. Start a fresh conversation with `t12 ask --home <HOME>`.
+
+</Accordion>
+<Accordion id="unreadable-mode-json" title="Unreadable access/mode.json blocks agent commands">
+
+- **Symptom:** Worker commands stall or deny execution, and the **Conversation permission** menu in `t12 ui` shows an error banner.
+- **Cause:** `<home>/access/mode.json` has invalid JSON or an unknown mode; harness guard hooks fail closed when unreadable.
+- **Fix:** Select a valid mode (`review`, `default`, `auto`, or `turbo`) from the **Conversation permission** menu in `t12 ui` (or via `POST /api/mode`).
+
+</Accordion>
+<Accordion id="command-approval-409" title="Command approval returns 409 or times out in Request Review">
+
+- **Symptom:** Clicking Allow/Deny in `Request Review` returns HTTP `409` (`the session that asked has ended` or `already decided`), or the session stops waiting.
+- **Cause:** Command asks bind to the caller session (`approvals.GuardFor` + `defer approvals.EndSession`). Shorter role timers (`15m` `analyzer`/`explorer`, `10m` `codereview`/`redteam`/`sre`, `5m` `deslop`, `3m` `strategist`) close pending asks on exit even though `WaitTimeout` is `30m`.
+- **Fix:** Approve asks promptly while active, or switch away from `Request Review` for unattended runs; retry paused steps from **Needs you**.
+
+</Accordion>
+<Accordion id="merge-sync-binary-ud" title="Merge send-back blocks on binary or deleted-file conflict">
+
+- **Symptom:** After a staging merge sends a lane back to `engineer`, the lane blocks before Engineer edits start rather than leaving conflict markers.
+- **Cause:** `gitio.SyncOntoStaging` keeps text conflict markers for caged Engineers, but rolls back and blocks on binary or delete/modify (`UD`) conflicts.
+- **Fix:** Inspect the conflicting paths on the block, resolve or drop the binary/deleted-file change on the branch, and resume.
+
+</Accordion>
+</Accordions>
+
+## App and mail issues
+
+<Accordions>
+<Accordion id="smtp-mail-missing" title="SMTP sign-in or invite mail does not arrive">
+
+- **Symptom:** Submitting an email on `t12 ui` shows confirmation, but no sign-in or invite email arrives.
+- **Cause:** The endpoint always returns a constant response. Either `T12_SMTP_ADDR`/`T12_SMTP_FROM` are unset (links print only to logs) or SMTP rejected/timed out after `30 s`.
+- **Fix:** Check `t12 ui` logs for the printed link or `mail to <address> failed: ...`. Configure `T12_SMTP_ADDR`, `T12_SMTP_USER`, `T12_SMTP_PASSWORD`, and `T12_SMTP_FROM` in `~/.config/t12/env` (`0600`) and restart `t12 ui`.
+
+</Accordion>
+<Accordion id="operator-lockout" title="Every Operator account is lost or locked out">
+
+- **Symptom:** Nobody can approve access requests, manage teams, or approve safety-group preferences in `t12 ui`.
+- **Cause:** Existing Operator accounts were removed or sessions expired, and `--url` tunnel setups disable first-signup auto-promotion.
+- **Fix:** Generate a 15-minute Operator recovery link (`<URL>/link?b=1&t=<TOKEN>`) or set an Operator password from the host shell (omit `--url` for localhost):
+
+```sh
+factory/bin/t12 ui --home <HOME> --bootstrap --url <URL>
+factory/bin/t12 access set-password --home <HOME> --email <EMAIL> --operator
+```
+
+</Accordion>
+</Accordions>
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Install turbo-12f"
+    description="Review prerequisites, setup stages, and AI harness verification."
+    href="/docs/getting-started/installation"
+  />
+  <Card
+    title="Host and share the web app"
+    description="Check systemd, launchd, Docker Compose, and SMTP configuration."
+    href="/docs/getting-started/hosting-ui"
+  />
+</Cards>

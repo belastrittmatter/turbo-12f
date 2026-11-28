@@ -1,0 +1,289 @@
+{
+  "context": {
+    "protected_paths": [
+      ".t12",
+      "ci.yml"
+    ],
+    "test_globs": [
+      "tests/**",
+      "**/test_*.py"
+    ],
+    "tiers": {
+      "e2e": {
+        "command": [
+          "go",
+          "-C",
+          "factory",
+          "test",
+          "-p",
+          "2",
+          "./tests/e2e/..."
+        ],
+        "globs": [
+          "tests/e2e/**"
+        ]
+      },
+      "unit": {
+        "command": [
+          "go",
+          "-C",
+          "factory",
+          "test",
+          "./tests/unit/..."
+        ],
+        "globs": [
+          "tests/unit/**"
+        ]
+      }
+    }
+  },
+  "empty_context_guards": {
+    "analyzer": {
+      "bash": "deny",
+      "writable": []
+    },
+    "green": {
+      "bash": "deny",
+      "confine": true,
+      "read_only": []
+    },
+    "red": {
+      "no_tests": true,
+      "read_only": [],
+      "test_commands": []
+    },
+    "refactor": {
+      "bash": "deny",
+      "confine": true,
+      "read_only": []
+    },
+    "review": {
+      "no_tests": true,
+      "test_commands": [],
+      "writable": []
+    }
+  },
+  "kinds": {
+    "analyzer": {
+      "guard": {
+        "bash": "deny",
+        "writable": []
+      },
+      "guard_with_skills": {
+        "allow_read": [
+          "/cache/ponytail@1111111111111111111111111111111111111111"
+        ],
+        "bash": "deny",
+        "writable": []
+      },
+      "max_turns": 4,
+      "patch_tool": null,
+      "tools": []
+    },
+    "green": {
+      "guard": {
+        "bash": "deny",
+        "confine": true,
+        "read_only": [
+          "tests/**",
+          "**/test_*.py",
+          ".t12",
+          ".t12/**",
+          "ci.yml",
+          "ci.yml/**"
+        ]
+      },
+      "guard_with_skills": {
+        "allow_read": [
+          "/cache/ponytail@1111111111111111111111111111111111111111"
+        ],
+        "bash": "deny",
+        "confine": true,
+        "read_only": [
+          "tests/**",
+          "**/test_*.py",
+          ".t12",
+          ".t12/**",
+          "ci.yml",
+          "ci.yml/**"
+        ]
+      },
+      "max_turns": 20,
+      "patch_tool": "green_ready",
+      "tools": [
+        "read",
+        "grep",
+        "glob",
+        "edit",
+        "write"
+      ]
+    },
+    "red": {
+      "guard": {
+        "no_tests": true,
+        "read_only": [
+          ".t12",
+          ".t12/**",
+          "ci.yml",
+          "ci.yml/**"
+        ],
+        "test_commands": [
+          [
+            "go",
+            "-C",
+            "factory",
+            "test",
+            "-p",
+            "2",
+            "./tests/e2e/..."
+          ],
+          [
+            "go",
+            "-C",
+            "factory",
+            "test",
+            "./tests/unit/..."
+          ]
+        ]
+      },
+      "guard_with_skills": {
+        "allow_read": [
+          "/cache/ponytail@1111111111111111111111111111111111111111"
+        ],
+        "no_tests": true,
+        "read_only": [
+          ".t12",
+          ".t12/**",
+          "ci.yml",
+          "ci.yml/**"
+        ],
+        "test_commands": [
+          [
+            "go",
+            "-C",
+            "factory",
+            "test",
+            "-p",
+            "2",
+            "./tests/e2e/..."
+          ],
+          [
+            "go",
+            "-C",
+            "factory",
+            "test",
+            "./tests/unit/..."
+          ]
+        ]
+      },
+      "max_turns": 20,
+      "patch_tool": null,
+      "tools": [
+        "read",
+        "grep",
+        "glob",
+        "edit",
+        "write",
+        "bash"
+      ]
+    },
+    "refactor": {
+      "guard": {
+        "bash": "deny",
+        "confine": true,
+        "read_only": [
+          "tests/**",
+          "**/test_*.py",
+          ".t12",
+          ".t12/**",
+          "ci.yml",
+          "ci.yml/**"
+        ]
+      },
+      "guard_with_skills": {
+        "allow_read": [
+          "/cache/ponytail@1111111111111111111111111111111111111111"
+        ],
+        "bash": "deny",
+        "confine": true,
+        "read_only": [
+          "tests/**",
+          "**/test_*.py",
+          ".t12",
+          ".t12/**",
+          "ci.yml",
+          "ci.yml/**"
+        ]
+      },
+      "max_turns": 15,
+      "patch_tool": "refactor_done",
+      "tools": [
+        "read",
+        "grep",
+        "glob",
+        "edit",
+        "write"
+      ]
+    },
+    "review": {
+      "guard": {
+        "no_tests": true,
+        "test_commands": [
+          [
+            "go",
+            "-C",
+            "factory",
+            "test",
+            "-p",
+            "2",
+            "./tests/e2e/..."
+          ],
+          [
+            "go",
+            "-C",
+            "factory",
+            "test",
+            "./tests/unit/..."
+          ]
+        ],
+        "writable": []
+      },
+      "guard_with_skills": {
+        "allow_read": [
+          "/cache/ponytail@1111111111111111111111111111111111111111"
+        ],
+        "no_tests": true,
+        "test_commands": [
+          [
+            "go",
+            "-C",
+            "factory",
+            "test",
+            "-p",
+            "2",
+            "./tests/e2e/..."
+          ],
+          [
+            "go",
+            "-C",
+            "factory",
+            "test",
+            "./tests/unit/..."
+          ]
+        ],
+        "writable": []
+      },
+      "max_turns": 30,
+      "patch_tool": null,
+      "tools": [
+        "read",
+        "grep",
+        "glob",
+        "bash"
+      ]
+    }
+  },
+  "mounts": [
+    "/cache/ponytail@1111111111111111111111111111111111111111"
+  ]
+}
