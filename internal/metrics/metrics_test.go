@@ -51,11 +51,20 @@ func TestEstimateCostUsesTheTableInForceOnTheDay(t *testing.T) {
 		t.Fatalf("ok=%v table=%s", ok, table)
 	}
 	near(t, "haiku on 11-11", usd, 1+5+0.10+1.25)
-	usd, table, _ = EstimateCost(time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC), u)
+	usd, table, _ = EstimateCost(time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC), u)
 	if table != "2026-11-13" {
 		t.Fatalf("table = %s", table)
 	}
-	near(t, "haiku on 11-20", usd, 0.1+0.5+0.01+0.125)
+	near(t, "haiku on 11-15", usd, 0.1+0.5+0.01+0.125)
+	neon := Usage{Model: "gemini-4-neon-medium", Input: 1_000_000, Output: 1_000_000}
+	if _, _, ok := EstimateCost(time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC), neon); ok {
+		t.Fatal("gemini-4-neon priced before its 2026-11-18 release")
+	}
+	usd, table, _ = EstimateCost(time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC), neon)
+	if table != "2026-11-18" {
+		t.Fatalf("neon table = %s", table)
+	}
+	near(t, "neon on 11-20", usd, 3+15)
 	gem := Usage{Model: "gemini-4-carbon", Input: 1_000_000, Output: 1_000_000}
 	usd, _, _ = EstimateCost(time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC), gem)
 	near(t, "gemini before the increase", usd, 12)
@@ -89,7 +98,7 @@ func TestCostOfPrefersReportedAndSaysWhereTheNumberCameFrom(t *testing.T) {
 	}
 	usd, src = CostOf(at, []Usage{{Model: "claude-opus-5-5", Input: 1_000_000}})
 	near(t, "estimated", usd, 4)
-	if src != "estimated:2026-11-13" {
+	if src != "estimated:2026-11-18" {
 		t.Fatalf("source %s", src)
 	}
 	if usd, src = CostOf(at, []Usage{{Model: "mystery", Input: 5}}); usd != 0 || src != "unpriced" {
@@ -463,7 +472,7 @@ func TestRunSpan(t *testing.T) {
 		t.Fatalf("span %+v", s)
 	}
 	near(t, "cost", s.CostUSD, 24)
-	if s.CostSource != "estimated:2026-11-13" || s.ToolCalls != 3 || s.ToolFailures != 1 || s.TokensIn != 1_000_000 {
+	if s.CostSource != "estimated:2026-11-18" || s.ToolCalls != 3 || s.ToolFailures != 1 || s.TokensIn != 1_000_000 {
 		t.Fatalf("span %+v", s)
 	}
 	agy := RunSpan(RunSession{Run: "r", Session: "s", Harness: "agy", Started: start, Usage: []Usage{{Model: "mystery", Input: 1, CostUSD: 5}}})

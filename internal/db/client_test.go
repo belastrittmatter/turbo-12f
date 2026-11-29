@@ -16,6 +16,8 @@ import (
 )
 
 func TestFromEnvRequiresDatabaseURL(t *testing.T) {
+	t.Setenv(EnvEndpoint, "")
+	t.Setenv(EnvBroker, "")
 	t.Setenv(EnvURL, "")
 	if _, err := FromEnv(); !errors.Is(err, ErrNoDatabaseURL) {
 		t.Fatalf("FromEnv without %s = %v, want ErrNoDatabaseURL", EnvURL, err)
@@ -34,6 +36,63 @@ func TestFromEnvRequiresDatabaseURL(t *testing.T) {
 	}
 	if c.cfg.Endpoint != "https://ep-x-pooler.example.neon.tech/sql" {
 		t.Fatalf("endpoint = %q", c.cfg.Endpoint)
+	}
+}
+
+func TestEndpointOverrideFromEnv(t *testing.T) {
+	t.Setenv(EnvBroker, "")
+	t.Setenv(EnvURL, "postgres://t12:pw@127.0.0.1:54328/t12_test")
+	cases := []struct {
+		set, want string // want "" means refused
+	}{
+		{"", "https://127.0.0.1:54328/sql"}, // unset: the default endpoint of the URL's host
+		{"http://127.0.0.1:54329/sql", "http://127.0.0.1:54329/sql"},
+		{"http://127.0.0.1:54329", "http://127.0.0.1:54329/sql"},
+		{"http://localhost:54329/sql", "http://localhost:54329/sql"},
+		{"http://[::1]:54329/sql", "http://[::1]:54329/sql"},
+		{"https://db.example.com/sql", "https://db.example.com/sql"},
+		{"http://db.example.com/sql", ""},
+		{"http://10.0.0.5:54329/sql", ""},
+		{"http://127.0.0.1.example.com/sql", ""},
+		{"ftp://127.0.0.1/sql", ""},
+		{"127.0.0.1:54329", ""},
+		{"unix://", ""},
+	}
+	for _, c := range cases {
+		t.Setenv(EnvEndpoint, c.set)
+		cl, err := FromEnv()
+		if c.want == "" {
+			if err == nil {
+				t.Errorf("%s=%q was accepted", EnvEndpoint, c.set)
+			} else if !strings.Contains(err.Error(), EnvEndpoint) {
+				t.Errorf("%s=%q: error %q does not name the variable", EnvEndpoint, c.set, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s=%q: %v", EnvEndpoint, c.set, err)
+		} else if cl.cfg.Endpoint != c.want {
+			t.Errorf("%s=%q: endpoint %q, want %q", EnvEndpoint, c.set, cl.cfg.Endpoint, c.want)
+		}
+	}
+	// The broker forwards to the override when it is set, and refuses an unsafe one.
+	t.Setenv(EnvEndpoint, "http://127.0.0.1:54329/sql")
+	b, err := BrokerFromEnv()
+	if err != nil || b.cfg.Endpoint != "http://127.0.0.1:54329/sql" {
+		t.Fatalf("BrokerFromEnv = %v, %v", b, err)
+	}
+	t.Setenv(EnvEndpoint, "http://db.example.com/sql")
+	if _, err := BrokerFromEnv(); err == nil {
+		t.Fatal("the broker accepted a plain-http remote endpoint")
+	}
+}
+
+func TestExplicitRemotePlainHTTPEndpointIsRefused(t *testing.T) {
+	if _, err := New(Config{URL: "postgres://u:p@h.example/db", Endpoint: "http://h.example/sql"}); err == nil {
+		t.Fatal("plain http to a remote host would send the password in the clear")
+	}
+	if _, err := New(Config{URL: "postgres://u:p@h.example/db", Endpoint: "http://127.0.0.1:1/sql"}); err != nil {
+		t.Fatal(err)
 	}
 }
 

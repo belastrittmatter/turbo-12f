@@ -70,6 +70,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 - Metrics: agent spans, human waits and sloppiness samples in Neon, a Gantt timeline on the overview, and a monitor on
   `/usage` and `/p/:project/analytics`. Definitions in `docs/metrics.md`.
+- Database tests run on local PostgreSQL through `t12-neon-local`, a stdlib shim of Neon's `POST /sql`:
+  `scripts/test-db.sh start` prints `T12_TEST_DATABASE_URL` and `T12_DB_ENDPOINT` (see CONTRIBUTING.md).
 - Client view and factory view on project and conversation overviews, chosen by role and switched in the top bar.
   Inbox items carry `kind` and `lane` so decisions are answered in one click.
 - `internal/db` talks to Neon Postgres over its HTTPS SQL API (stdlib only), with versioned migrations and

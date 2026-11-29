@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"regexp"
@@ -62,26 +63,82 @@ func (c Config) withDefaults() (Config, error) {
 	if c.Schema != "" && !schemaName.MatchString(c.Schema) {
 		return c, fmt.Errorf("db: bad schema name %q", c.Schema)
 	}
+	u, err := url.Parse(c.URL)
+	if err != nil || u.Host == "" || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return c, errors.New("db: connection string is not a postgres:// URL with a host")
+	}
 	if c.Endpoint == "" {
-		u, err := url.Parse(c.URL)
-		if err != nil || u.Host == "" || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-			return c, errors.New("db: connection string is not a postgres:// URL with a host")
-		}
 		c.Endpoint = "https://" + u.Host + "/sql"
+	} else if err := checkEndpoint(c.Endpoint); err != nil {
+		return c, err
 	}
 	return c, nil
+}
+
+// checkEndpoint refuses an endpoint override that would send the connection string, which carries the password,
+// over plain HTTP to another machine: it must be https, a unix:// socket, or http to a loopback host.
+func checkEndpoint(endpoint string) error {
+	if p, ok := strings.CutPrefix(endpoint, "unix://"); ok {
+		if p == "" {
+			return errors.New("db: unix:// endpoint has no socket path")
+		}
+		return nil
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("db: endpoint %q is not an http(s):// or unix:// URL", endpoint)
+	}
+	switch u.Scheme {
+	case "https":
+		return nil
+	case "http":
+		host := u.Hostname()
+		if ip := net.ParseIP(host); strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback()) {
+			return nil
+		}
+		return fmt.Errorf("db: endpoint %q is plain http to a host that is not loopback; the connection string would cross the network in the clear (use https)", endpoint)
+	}
+	return fmt.Errorf("db: endpoint %q has scheme %q: want https, http to loopback, or unix", endpoint, u.Scheme)
+}
+
+// EnvEndpoint names the variable that points a process at a different SQL endpoint than the one DATABASE_URL's host
+// serves: the local Neon shim (cmd/t12-neon-local) that tests run against, e.g. http://127.0.0.1:54329/sql. It is
+// honoured only when it is set, and then only for https or for http to a loopback host (checkEndpoint). Production
+// never sets it.
+const EnvEndpoint = "T12_DB_ENDPOINT"
+
+// EndpointFromEnv returns T12_DB_ENDPOINT, or "" when it is unset. A value without a path gets /sql.
+func EndpointFromEnv() (string, error) {
+	raw := strings.TrimSpace(os.Getenv(EnvEndpoint))
+	if raw == "" {
+		return "", nil
+	}
+	if err := checkEndpoint(raw); err != nil {
+		return "", fmt.Errorf("%s: %w", EnvEndpoint, err)
+	}
+	if !strings.HasPrefix(raw, "unix://") {
+		if u, _ := url.Parse(raw); u.Path == "" || u.Path == "/" {
+			u.Path = "/sql"
+			raw = u.String()
+		}
+	}
+	return raw, nil
 }
 
 // EnvTestSchema scopes every request of a process to one schema, so a test can start t12 as a child process on its
 // own freshly migrated schema (dbtest) instead of the public one. Production leaves it unset.
 const EnvTestSchema = "T12_TEST_DB_SCHEMA"
 
-// FromEnv opens a Client on DATABASE_URL (scoped to T12_TEST_DB_SCHEMA when that is set). A process that has no
-// network (t12 in t12-container) has T12_DB_BROKER instead: a unix socket where its host forwards the requests.
-// A missing URL is ErrNoDatabaseURL.
+// FromEnv opens a Client on DATABASE_URL (scoped to T12_TEST_DB_SCHEMA when that is set, sent to T12_DB_ENDPOINT
+// when that is set). A process that has no network (t12 in t12-container) has T12_DB_BROKER instead: a unix socket
+// where its host forwards the requests. A missing URL is ErrNoDatabaseURL.
 func FromEnv() (*Client, error) {
 	if sock := os.Getenv(EnvBroker); sock != "" {
 		return New(Config{URL: brokerURL, Endpoint: "unix://" + sock, Schema: os.Getenv(EnvTestSchema)})
 	}
-	return New(Config{URL: os.Getenv(EnvURL), Schema: os.Getenv(EnvTestSchema)})
+	endpoint, err := EndpointFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	return New(Config{URL: os.Getenv(EnvURL), Endpoint: endpoint, Schema: os.Getenv(EnvTestSchema)})
 }

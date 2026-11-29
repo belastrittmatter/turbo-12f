@@ -61,6 +61,39 @@ and a fake omp, never the network or a model. Write tests for behaviour a
 user of the factory could see, keep them deterministic, and use exported
 behaviour only.
 
+### Database tests
+
+Tests that need Postgres (`dbtest.New(t)`, `recordtest`) read `T12_TEST_DATABASE_URL` and **skip** when it is unset. They
+never read `DATABASE_URL`: that is the production Neon database, `dbtest` refuses a test URL equal to it, and tests
+that start `t12` as a child process hand it the test URL as its `DATABASE_URL`. Keep `DATABASE_URL` out of the
+environment you test in (`unset DATABASE_URL`), and never put `T12_TEST_DATABASE_URL` or `T12_DB_ENDPOINT` in
+`.env.vercel`, `.env.staging`, `compose.env` or `~/.config/t12/env`: they belong to a developer shell only.
+
+Run them on your own machine, with no Neon account: `scripts/test-db.sh` keeps a throwaway PostgreSQL in
+`${XDG_DATA_HOME:-~/.local/share}/t12/pg` (needs the `postgresql` package: `initdb`, `pg_ctl`, `psql`) and a small
+shim, `cmd/t12-neon-local`, that answers Neon's SQL-over-HTTP protocol (`POST /sql`) from it. `internal/db` itself
+is unchanged; only its endpoint is redirected.
+
+```sh
+scripts/test-db.sh start                  # first run: initdb, create database t12_test, build and start the shim
+eval "$(scripts/test-db.sh env)"          # exports T12_TEST_DATABASE_URL and T12_DB_ENDPOINT
+go test ./internal/db/... ./internal/ui/... ./tests/unit/record/...
+scripts/test-db.sh status                 # what runs where
+scripts/test-db.sh stop                   # stop the shim and Postgres; `destroy` also deletes the data
+```
+
+`T12_DB_ENDPOINT` (for example `http://127.0.0.1:54329/sql`) points `internal/db` at the shim instead of
+`https://<host>/sql`. It is honoured only when set, and only for `https://`, `unix://` or `http://` to a loopback
+host, so a password is never sent in the clear to another machine; production never sets it. Ports are
+`T12_TEST_PG_PORT` (54328) and `T12_TEST_SHIM_PORT` (54329). The cluster runs with `fsync` off: it is disposable.
+
+The shim is a test double, not Neon. The packages it adds (`internal/db/pgwire`, `internal/db/neonlocal`) are
+standard library only, are linked by no production binary, and have their own unit tests that need no Postgres
+(`go test ./internal/db/pgwire ./internal/db/neonlocal`). What it cannot reproduce: Neon's compute autosuspend and
+cold starts, the pooler (PgBouncer) restrictions on session features, `neon:retryable` and 5xx behaviour under real
+load, per-request limits other than the 64 MB body (and Neon's own error texts), and Neon's Postgres build and
+version. A change to `internal/db` still needs one run against a real Neon test branch before release.
+
 ### Where a test goes
 
 - **unit** (`tests/unit/`): every test takes about 100 ms or less on your

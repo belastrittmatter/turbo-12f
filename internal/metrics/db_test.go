@@ -92,7 +92,7 @@ func TestSpansAndWaitsReachTheTimeline(t *testing.T) {
 	if first.TokensIn != 1_000_000 || first.TokensOut != 100_000 || first.ToolCalls != 2 || first.ToolFailures != 1 {
 		t.Fatalf("first span counts %+v", first)
 	}
-	if first.CostSource != "estimated:2026-11-13" || first.CostUSD < 2.99 || first.CostUSD > 3.01 { // 1M*2 + 0.1M*10 = 3
+	if first.CostSource != "estimated:2026-11-18" || first.CostUSD < 2.99 || first.CostUSD > 3.01 { // 1M*2 + 0.1M*10 = 3
 		t.Fatalf("cost %v from %s", first.CostUSD, first.CostSource)
 	}
 	if page.Spans[1].Mode != "analyze" || page.Spans[1].Lane != "t1" || page.Spans[3].EndMs != nil {

@@ -1,8 +1,10 @@
 // Package dbtest gives a test its own Postgres schema on the test database, migrated and dropped with the
 // test, so tests never touch each other's rows nor the real database.
 //
-// It needs T12_TEST_DATABASE_URL (database t12_test on the Neon instance) and skips the test with a clear
-// message when it is unset. It refuses a URL whose database is not named like a test database.
+// It needs T12_TEST_DATABASE_URL (database t12_test: on Neon, or on the local Postgres behind cmd/t12-neon-local,
+// started by scripts/test-db.sh, which also prints T12_DB_ENDPOINT) and skips the test with a clear message when it
+// is unset. It refuses a URL whose database is not named like a test database and a URL that is DATABASE_URL: tests
+// never use the production variable.
 package dbtest
 
 import (
@@ -25,6 +27,10 @@ const EnvURL = "T12_TEST_DATABASE_URL"
 // URL returns the test connection string, or "" when it is not configured.
 func URL() string { return strings.TrimSpace(os.Getenv(EnvURL)) }
 
+// ambientProdURL is DATABASE_URL as the test process found it. Tests point DATABASE_URL at the test database for
+// child processes (t.Setenv), so the guard below compares against the value from before any test ran.
+var ambientProdURL = strings.TrimSpace(os.Getenv(db.EnvURL))
+
 // Base returns an unscoped client on the test database, skipping the test when it is not configured.
 func Base(t testing.TB) *db.Client {
 	t.Helper()
@@ -36,7 +42,14 @@ func Base(t testing.TB) *db.Client {
 	if err != nil || !strings.Contains(strings.TrimPrefix(u.Path, "/"), "test") {
 		t.Fatalf("%s must name a test database (…/t12_test), refusing to run", EnvURL)
 	}
-	c, err := db.New(db.Config{URL: raw})
+	if ambientProdURL != "" && ambientProdURL == raw {
+		t.Fatalf("%s equals %s: tests must never run on the production database", EnvURL, db.EnvURL)
+	}
+	endpoint, err := db.EndpointFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := db.New(db.Config{URL: raw, Endpoint: endpoint})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -33,7 +33,11 @@ conversations?".
   `DATABASE_URL_UNPOOLED` is not used by the factory.
 * Tests use `T12_TEST_DATABASE_URL` (database `t12_test`). `dbtest.New(t)` gives each test its own freshly migrated
   schema, dropped at the end; it skips with a message when the variable is unset and refuses a URL whose database name
-  does not contain `test`. Tests never touch `neondb`.
+  does not contain `test`. Tests never touch `neondb` and never read `DATABASE_URL` (`dbtest` refuses a test URL equal
+  to it).
+* The test database may be a local Postgres behind `cmd/t12-neon-local`, a standard-library shim that answers Neon's
+  `POST /sql` protocol over `internal/db/pgwire` (`scripts/test-db.sh`). `T12_DB_ENDPOINT` redirects `internal/db` to
+  it; the override is honoured only when set and only for https, unix or loopback http. Production stays Neon-only.
 
 ### Neon HTTP limits the design stays inside
 

@@ -48,8 +48,14 @@ func NewBroker(cfg Config) (*Broker, error) {
 	return &Broker{cfg: cfg, http: &http.Client{Timeout: 2 * cfg.Timeout}}, nil
 }
 
-// BrokerFromEnv is NewBroker for DATABASE_URL.
-func BrokerFromEnv() (*Broker, error) { return NewBroker(Config{URL: os.Getenv(EnvURL)}) }
+// BrokerFromEnv is NewBroker for DATABASE_URL, forwarding to T12_DB_ENDPOINT when that is set.
+func BrokerFromEnv() (*Broker, error) {
+	endpoint, err := EndpointFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	return NewBroker(Config{URL: os.Getenv(EnvURL), Endpoint: endpoint})
+}
 
 // ServeHTTP forwards POST /sql and refuses everything else.
 func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
