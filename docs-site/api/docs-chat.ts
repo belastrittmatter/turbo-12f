@@ -6,7 +6,7 @@ import {
   validateRequest,
   type DocsChatStage,
   type ProviderConfig,
-} from './_lib';
+} from './_lib.js';
 
 function formatSse(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;

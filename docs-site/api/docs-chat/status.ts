@@ -4,7 +4,7 @@ import {
   loadCorpus,
   requestOriginUrl,
   resolveProvider,
-} from '../_lib';
+} from '../_lib.js';
 
 export function OPTIONS(req: Request): Response {
   return new Response(null, { status: 204, headers: corsHeaders(req) });
