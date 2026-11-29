@@ -94,7 +94,7 @@ function OverviewBody({ id, detailed, d, pending, run, refetch }: { id: string; 
             .map((r) => ({
               label: stepLabel(r.role),
               value: r.models.reduce((sum, m) => sum + m.tokens, 0),
-              tone: "bg-blue-500",
+              tone: "bg-info",
             }))
             .filter((r) => r.value > 0)
             .sort((a, b) => b.value - a.value)
@@ -166,7 +166,7 @@ function OverviewBody({ id, detailed, d, pending, run, refetch }: { id: string; 
                           {formatNumber(d.outcomes.criteriaMet)} of {formatNumber(d.outcomes.criteriaTotal)}
                         </span>
                       </div>
-                      <Meter value={d.outcomes.criteriaMet} max={Math.max(1, d.outcomes.criteriaTotal)} tone="bg-emerald-500" />
+                      <Meter value={d.outcomes.criteriaMet} max={Math.max(1, d.outcomes.criteriaTotal)} tone="bg-success" />
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground">Advisory slop</span>
                         <Badge variant="outline" className="tabular-nums">
@@ -240,8 +240,8 @@ function OverviewBody({ id, detailed, d, pending, run, refetch }: { id: string; 
                           of <NumberFlow value={bb.total} locales="en-US" /> steps tried
                         </p>
                         <div className="bg-muted flex h-2.5 w-full overflow-hidden rounded-full" role="img" aria-label={`${bb.pass} pass, ${bb.fail} fail`}>
-                          <div className="bg-emerald-500 h-full" style={{ width: `${bbPassPct}%` }} />
-                          <div className="bg-red-500 h-full" style={{ width: `${bbFailPct}%` }} />
+                          <div className="bg-success h-full" style={{ width: `${bbPassPct}%` }} />
+                          <div className="bg-danger h-full" style={{ width: `${bbFailPct}%` }} />
                         </div>
                         <p className="text-muted-foreground text-xs tabular-nums">
                           {bb.pass.toLocaleString("en-US")} pass · {bb.fail.toLocaleString("en-US")} fail · {bb.bugs.toLocaleString("en-US")} bugs reported
@@ -259,7 +259,7 @@ function OverviewBody({ id, detailed, d, pending, run, refetch }: { id: string; 
                     <p className="text-muted-foreground text-sm">
                       <span className="text-foreground text-xl font-semibold tabular-nums">{d.decisions.chosen.toLocaleString("en-US")}</span> of {d.decisions.total.toLocaleString("en-US")} chosen for you
                     </p>
-                    <Meter value={d.decisions.chosen} max={Math.max(1, d.decisions.total)} tone="bg-blue-500" />
+                    <Meter value={d.decisions.chosen} max={Math.max(1, d.decisions.total)} tone="bg-info" />
                   </div>
                 </Tile>
 

@@ -48,7 +48,7 @@ export function PlanOverview({ plan }: { plan: ConversationPlan }) {
                 <tr key={`in-${r.name}`}>
                   <td className="px-3 py-2 align-top">
                     <Badge variant="secondary" className="gap-1 text-[0.6875rem]">
-                      <CheckCircle className="size-3 text-emerald-500" weight="fill" aria-hidden /> In
+                      <CheckCircle className="size-3 text-success" weight="fill" aria-hidden /> In
                     </Badge>
                   </td>
                   <th scope="row" className="px-3 py-2 align-top font-medium">
@@ -85,7 +85,7 @@ export function PlanOverview({ plan }: { plan: ConversationPlan }) {
                 aria-hidden
                 className={cn(
                   "z-10 grid size-7 place-items-center rounded-full border text-xs font-semibold tabular-nums",
-                  s.owner === "You" ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground",
+                  s.owner === "You" ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground",
                 )}
               >
                 {s.owner === "You" ? <User className="size-3.5" weight="bold" /> : i + 1}
@@ -114,7 +114,7 @@ export function PlanOverview({ plan }: { plan: ConversationPlan }) {
               <ul className="grid gap-1.5 text-sm">
                 {plan.risks.map((r) => (
                   <li key={r} className="flex gap-2 text-pretty">
-                    <Warning className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden /> <span>{r}</span>
+                    <Warning className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden /> <span>{r}</span>
                   </li>
                 ))}
               </ul>

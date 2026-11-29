@@ -149,7 +149,7 @@ function NavItem({
         <Glyph className={railIcon} weight={active ? "fill" : "regular"} aria-hidden />
         <span className={cn(railLabel, "flex-1")}>{label}</span>
         {!collapsed && liveStatus && liveStatus !== "off" && (
-          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", liveStatus === "deciding" ? "animate-pulse bg-sky-500" : "bg-emerald-500")} />
+          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", liveStatus === "deciding" ? "animate-pulse bg-info" : "bg-success")} />
         )}
         {!collapsed && badge > 0 && (
           <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[0.625rem] tabular-nums">
@@ -268,7 +268,7 @@ function ProjectConversationRow({ conv, project, actions, onNavigate }: { conv: 
           title="Stop the factory on this conversation"
           disabled={busy}
           onClick={() => void act(() => actions.stop(conv.id))}
-          className={cn(rowAction, "right-7 text-red-600 opacity-100 dark:text-red-400")}
+          className={cn(rowAction, "right-7 text-danger opacity-100 dark:text-danger")}
         >
           <Stop weight="fill" aria-hidden />
         </button>
@@ -723,7 +723,7 @@ function TeamSwitcher({ onNavigate }: { onNavigate: () => void }) {
             render={
               <button type="button" aria-label="Switch team workspace" className={trigger}>
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="bg-primary/15 text-primary grid size-4 shrink-0 place-items-center rounded text-[0.625rem] font-semibold uppercase">{current.name.slice(0, 1)}</span>
+                  <span className="bg-sidebar-accent text-sidebar-foreground grid size-4 shrink-0 place-items-center rounded text-[0.625rem] font-semibold uppercase">{current.name.slice(0, 1)}</span>
                   <span className="truncate">{current.name}</span>
                 </span>
                 <CaretUpDown className="text-muted-foreground size-3.5 shrink-0" aria-hidden />

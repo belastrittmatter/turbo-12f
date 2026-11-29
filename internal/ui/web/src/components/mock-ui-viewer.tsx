@@ -105,7 +105,7 @@ function DeviceFrame({
     <div className="mx-auto shrink-0" style={{ width: outerW * scale, height: outerH * scale }}>
       <div
         className={cn(
-          "origin-top-left overflow-hidden bg-neutral-900 shadow-2xl ring-1 ring-black/20",
+          "origin-top-left overflow-hidden bg-muted-foreground shadow-2xl ring-1 ring-black/20",
           device.id === "desktop" && "rounded-xl",
           device.id === "tablet" && "rounded-[2rem]",
           device.id === "mobile" && "rounded-[2.6rem]",
@@ -113,11 +113,11 @@ function DeviceFrame({
         style={{ width: outerW, height: outerH, transform: `scale(${scale})` }}
       >
         {device.id === "desktop" && (
-          <div className="flex h-9 items-center gap-3 bg-neutral-800 px-4">
-            <span className="size-3 rounded-full bg-rose-400" />
-            <span className="size-3 rounded-full bg-amber-400" />
-            <span className="size-3 rounded-full bg-emerald-400" />
-            <span className="ml-3 h-5 flex-1 rounded-md bg-neutral-700/80" />
+          <div className="flex h-9 items-center gap-3 bg-muted-foreground px-4">
+            <span className="size-3 rounded-full bg-danger" />
+            <span className="size-3 rounded-full bg-warning" />
+            <span className="size-3 rounded-full bg-success" />
+            <span className="ml-3 h-5 flex-1 rounded-md bg-muted-foreground/80" />
           </div>
         )}
         <div style={{ padding: device.pad }}>
@@ -346,14 +346,14 @@ export function MockUIViewer({
           {devices.map((d) => {
             const Icon = d.icon
             return (
-              <Button key={d.id} type="button" size="sm" variant={device === d.id ? "default" : "ghost"} aria-pressed={device === d.id} onClick={() => switchDevice(d.id)}>
+              <Button key={d.id} type="button" size="sm" variant={device === d.id ? "selected" : "ghost"} aria-pressed={device === d.id} onClick={() => switchDevice(d.id)}>
                 <Icon aria-hidden /> {d.label}
               </Button>
             )
           })}
         </div>
 
-        <Button type="button" size="sm" variant={commentMode ? "default" : "outline"} aria-pressed={commentMode} onClick={() => setCommentMode((v) => !v)}>
+        <Button type="button" size="sm" variant={commentMode ? "selected" : "outline"} aria-pressed={commentMode} onClick={() => setCommentMode((v) => !v)}>
           <MapPin aria-hidden /> Comment mode
         </Button>
 
@@ -417,14 +417,14 @@ export function MockUIViewer({
             {draft && (
               <form
                 aria-label="New comment"
-                className="bg-card space-y-2 rounded-lg border-2 border-rose-500/70 p-3"
+                className="bg-card space-y-2 rounded-lg border-2 border-danger/70 p-3"
                 onSubmit={(e) => {
                   e.preventDefault()
                   void addComment()
                 }}
               >
                 <p className="flex items-center gap-2 text-xs font-medium">
-                  <span className="grid size-5 place-items-center rounded-full bg-rose-600 text-[0.65rem] font-bold text-white">+</span>
+                  <span className="grid size-5 place-items-center rounded-full bg-danger text-[0.65rem] font-bold text-background">+</span>
                   <span className="truncate">{draft.label ? `On “${draft.label}”` : "New pin"}</span>
                 </p>
                 <Textarea
@@ -473,10 +473,10 @@ export function MockUIViewer({
                   <li
                     key={c.id}
                     id={`mock-comment-${c.id}`}
-                    className={cn("bg-card rounded-lg border p-3 text-sm", activeId === c.id && "ring-primary ring-2", c.resolved && "opacity-60", c.screen !== activeScreen.id && "border-dashed")}
+                    className={cn("bg-card rounded-lg border p-3 text-sm", activeId === c.id && "ring-foreground ring-2", c.resolved && "opacity-60", c.screen !== activeScreen.id && "border-dashed")}
                   >
                     <button type="button" className="flex w-full items-start gap-2.5 text-left" onClick={() => focusComment(c)} aria-label={`Show comment ${c.n}`}>
-                      <span className={cn("grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold text-white", c.resolved ? "bg-slate-500" : "bg-rose-600")}>{c.n}</span>
+                      <span className={cn("grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold text-background", c.resolved ? "bg-muted-foreground" : "bg-danger")}>{c.n}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-pretty whitespace-pre-wrap break-words">{c.note}</span>
                         <span className="text-muted-foreground mt-1 block text-xs">

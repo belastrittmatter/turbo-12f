@@ -1,0 +1,34 @@
+---
+const lanes = [
+  { name: "Shared layout", d: 0 },
+  { name: "Tag filter", d: 1.2 },
+  { name: "Tag picker", d: 1.8 },
+]
+---
+
+<div class="anim" style="--p: 9s">
+  <div class="mb-3 flex items-center gap-2">
+    <span class="bg-plum size-2 rounded-full"></span>
+    <p class="text-sm font-medium">Strategist planned 3 lanes</p>
+  </div>
+  <div class="border-plum rounded-md border border-dashed p-2.5">
+    <p class="text-muted-foreground mb-2 text-[0.6875rem]">Each lane runs in an offline cage</p>
+    <ul class="space-y-2.5">
+      {lanes.map((l) => (
+        <li>
+          <div class="mb-1 flex items-center justify-between gap-2 text-xs">
+            <span class="font-medium">{l.name}</span>
+            <span class="relative inline-flex h-5 w-24 justify-end">
+              <span class="chip tone-danger s-a absolute right-0 h-5" style={`--d:${l.d}s`}>Test fails</span>
+              <span class="chip tone-success s-b absolute right-0 h-5" style={`--d:${l.d}s`}>Test passes</span>
+            </span>
+          </div>
+          <div class="para bg-muted h-2.5 overflow-hidden" style="--slant: 5px">
+            <div class="s-fill bg-foreground/80 h-full w-full" style={`--d:${l.d}s`}></div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </div>
+  <p class="text-muted-foreground mt-3 text-xs">The failing test is written first, then the code.</p>
+</div>

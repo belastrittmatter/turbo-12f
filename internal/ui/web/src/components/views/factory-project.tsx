@@ -114,10 +114,10 @@ function OperatorPanels({ project, d }: { project: string; d: ProjectPage }) {
                   ))}
                   {failing.length === 0 ? (
                     <p className="text-muted-foreground flex items-center gap-2 text-sm">
-                      <CheckCircle className="size-4 text-emerald-500" weight="fill" aria-hidden /> No failed tool calls in this window.
+                      <CheckCircle className="size-4 text-success" weight="fill" aria-hidden /> No failed tool calls in this window.
                     </p>
                   ) : (
-                    <BarList rows={failing.slice(0, 6).map((g) => ({ label: roleName(g.key), value: g.toolFailures, tone: "bg-red-500" }))} empty="" />
+                    <BarList rows={failing.slice(0, 6).map((g) => ({ label: roleName(g.key), value: g.toolFailures, tone: "bg-danger" }))} empty="" />
                   )}
                 </div>
               )
@@ -144,7 +144,7 @@ function LeadPanels({ project, d }: { project: string; d: ProjectPage }) {
       <Tile id="lead-blockers" info={tips.lanes} title="Blockers" icon={<Signpost aria-hidden />}>
         {blocked.length === 0 ? (
           <p className="text-muted-foreground flex items-center gap-2 text-sm">
-            <CheckCircle className="size-4 text-emerald-500" weight="fill" aria-hidden /> Nothing is blocked. Every open conversation is moving.
+            <CheckCircle className="size-4 text-success" weight="fill" aria-hidden /> Nothing is blocked. Every open conversation is moving.
           </p>
         ) : (
           <ul className="divide-y">
@@ -153,7 +153,7 @@ function LeadPanels({ project, d }: { project: string; d: ProjectPage }) {
                 <Link to={`/c/${r.id}`} className="line-clamp-1 text-sm font-medium hover:underline">
                   {plainTitle(r.title)}
                 </Link>
-                <p className={stuck(r) ? "text-danger text-xs" : "text-xs text-amber-700 dark:text-amber-300"}>
+                <p className={stuck(r) ? "text-danger text-xs" : "text-xs text-warning"}>
                   {stuck(r) ? "Stopped: " : "Waiting: "}
                   {r.now || "needs a person"}
                 </p>
@@ -176,7 +176,7 @@ function LeadPanels({ project, d }: { project: string; d: ProjectPage }) {
                   <span className="font-medium">{m.name}</span>
                   <span className="text-muted-foreground">{m.tasksDone} of {m.tasksTotal} done{m.tasksBlocked > 0 ? `, ${m.tasksBlocked} blocked` : ""}</span>
                 </div>
-                <Meter value={m.tasksDone} max={Math.max(1, m.tasksTotal)} tone={m.tasksBlocked > 0 ? "bg-amber-500" : "bg-violet-500"} />
+                <Meter value={m.tasksDone} max={Math.max(1, m.tasksTotal)} tone={m.tasksBlocked > 0 ? "bg-warning" : "bg-chart-2"} />
               </li>
             ))}
           </ul>
@@ -185,7 +185,7 @@ function LeadPanels({ project, d }: { project: string; d: ProjectPage }) {
           {(m) => (
             <div className="space-y-2 border-t pt-3">
               <p className="text-sm font-medium">Where the time went</p>
-              <BarList rows={m.phases.map((p) => ({ label: stepLabel(p.phase), value: p.seconds, tone: "bg-blue-500" }))} format={formatDuration} empty="No time recorded in the last 30 days." />
+              <BarList rows={m.phases.map((p) => ({ label: stepLabel(p.phase), value: p.seconds, tone: "bg-info" }))} format={formatDuration} empty="No time recorded in the last 30 days." />
             </div>
           )}
         </PanelState>
@@ -217,7 +217,7 @@ function ChecksPanels({ project, d }: { project: string; d: ProjectPage }) {
               {checks.map((c) => (
                 <li key={c.name} className="flex items-center justify-between gap-3 py-2 text-sm first:pt-0 last:pb-0">
                   <span className="font-mono text-xs">{c.name}</span>
-                  <span className={c.verdict === "pass" ? "flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400" : "text-danger flex items-center gap-1.5"}>
+                  <span className={c.verdict === "pass" ? "flex items-center gap-1.5 text-success" : "text-danger flex items-center gap-1.5"}>
                     {c.verdict === "pass" ? <CheckCircle className="size-4" weight="fill" aria-hidden /> : <XCircle className="size-4" weight="fill" aria-hidden />}
                     {c.verdict}
                   </span>

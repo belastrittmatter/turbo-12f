@@ -96,7 +96,7 @@ export function LaneSummaryCard({ lane, defaultOpen = false }: { lane: LaneSumma
               {formatNumber(passed)} of {formatNumber(lane.steps.length)} steps passed
             </span>
             {sentBack > 0 && (
-              <span className="inline-flex items-center gap-1 text-xs text-amber-700 tabular-nums dark:text-amber-400">
+              <span className="inline-flex items-center gap-1 text-xs text-warning tabular-nums dark:text-warning">
                 <ArrowUUpLeft className="size-3.5" weight="bold" aria-hidden /> sent back {formatNumber(sentBack)}×
               </span>
             )}

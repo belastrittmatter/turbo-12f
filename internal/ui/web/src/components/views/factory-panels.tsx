@@ -20,7 +20,7 @@ export function failureRate(calls: number, failures: number): number {
 }
 
 function rateTone(rate: number): string {
-  return rate >= 0.25 ? "bg-red-500" : rate >= 0.1 ? "bg-amber-500" : "bg-emerald-500"
+  return rate >= 0.25 ? "bg-danger" : rate >= 0.1 ? "bg-warning" : "bg-success"
 }
 
 /** One row per harness, model or role: how much it ran, how often its tool calls failed, and what it cost. */
@@ -79,7 +79,7 @@ export function SloppinessPointer({ metrics, to }: { metrics: SloppinessMetric[]
     <div className="flex flex-wrap items-center justify-between gap-2">
       {hot.length === 0 ? (
         <p className="text-muted-foreground flex items-center gap-2 text-sm">
-          <CheckCircle className="size-4 text-emerald-500" weight="fill" aria-hidden />
+          <CheckCircle className="size-4 text-success" weight="fill" aria-hidden />
           No quality measure is over its limit.
         </p>
       ) : (
@@ -104,7 +104,7 @@ export function FailingSpans({ spans, none }: { spans: TimelineSpan[]; none: str
   if (bad.length === 0) {
     return (
       <p className="text-muted-foreground flex items-center gap-2 text-sm">
-        <CheckCircle className="size-4 text-emerald-500" weight="fill" aria-hidden />
+        <CheckCircle className="size-4 text-success" weight="fill" aria-hidden />
         {none}
       </p>
     )

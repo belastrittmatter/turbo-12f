@@ -15,11 +15,11 @@ import { useFlowStream, type StreamConnection } from "@/lib/use-flow-stream"
 import { cn } from "@/lib/utils"
 
 const edgeStroke: Record<NodeStatus, string> = {
-  done: "stroke-emerald-500/70",
-  running: "stroke-blue-500",
-  "sent-back": "stroke-amber-500",
-  parked: "stroke-amber-500/80",
-  stopped: "stroke-red-500",
+  done: "stroke-success/70",
+  running: "stroke-info",
+  "sent-back": "stroke-warning",
+  parked: "stroke-warning/80",
+  stopped: "stroke-danger",
   pending: "stroke-border",
 }
 
@@ -234,10 +234,10 @@ export function FactoryDiagram({
           <defs>
             {[
               { id: "flow-arrow-muted", cls: "fill-border" },
-              { id: "flow-arrow-done", cls: "fill-emerald-500/80" },
-              { id: "flow-arrow-running", cls: "fill-blue-500" },
-              { id: "flow-arrow-warn", cls: "fill-amber-500" },
-              { id: "flow-arrow-danger", cls: "fill-red-500" },
+              { id: "flow-arrow-done", cls: "fill-success/80" },
+              { id: "flow-arrow-running", cls: "fill-info" },
+              { id: "flow-arrow-warn", cls: "fill-warning" },
+              { id: "flow-arrow-danger", cls: "fill-danger" },
             ].map((m) => (
               <marker
                 key={m.id}
@@ -271,7 +271,7 @@ export function FactoryDiagram({
             <span
               key={`${edge.id}:label`}
               style={{ left: edge.labelX, top: edge.labelY }}
-              className="bg-background/95 pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-500/40 px-1.5 py-0.5 text-[0.625rem] font-medium whitespace-nowrap text-amber-700 shadow-xs dark:text-amber-300"
+              className="bg-background/95 pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-warning/40 px-1.5 py-0.5 text-[0.625rem] font-medium whitespace-nowrap text-warning shadow-xs dark:text-warning"
             >
               {edge.label}
             </span>

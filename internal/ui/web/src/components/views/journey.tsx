@@ -28,7 +28,7 @@ export function projectStations(counts: number[]): Station[] {
 }
 
 const dot: Record<Station, string> = {
-  passed: "bg-emerald-500 text-white",
+  passed: "bg-success text-background",
   here: "bg-foreground text-background ring-4 ring-foreground/15",
   ahead: "bg-muted text-muted-foreground",
 }
@@ -46,7 +46,7 @@ export function Journey({ stations, notes, label }: { stations: Station[]; notes
             {i < stages.length - 1 && (
               <span
                 aria-hidden
-                className={cn("absolute top-5 left-12 hidden h-0.5 w-[calc(100%-2.5rem)] -translate-y-1/2 rounded-full lg:block", st === "passed" ? "bg-emerald-500" : "bg-border")}
+                className={cn("absolute top-5 left-12 hidden h-0.5 w-[calc(100%-2.5rem)] -translate-y-1/2 rounded-full lg:block", st === "passed" ? "bg-success" : "bg-border")}
               />
             )}
             <span className={cn("relative grid size-10 place-items-center rounded-full transition-colors", dot[st])}>

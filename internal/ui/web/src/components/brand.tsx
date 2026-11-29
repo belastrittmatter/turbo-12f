@@ -2,20 +2,20 @@ import { Link } from "react-router"
 
 import { cn } from "@/lib/utils"
 
-const TURBO_MARK_ICON_PATH =
-  "M 12.580 10.840 C 12.812 10.376, 13.376 10, 13.840 10 L 18.232 10 C 18.696 10, 18.884 10.376, 18.652 10.840 L 16.048 16.048 L 11.536 16.048 L 10.330 18.460 C 10.098 18.924, 9.534 19.300, 9.070 19.300 L 4.750 19.300 C 4.286 19.300, 4.098 18.924, 4.330 18.460 L 6.490 14.140 C 6.722 13.676, 7.286 13.300, 7.750 13.300 L 11.350 13.300 Z M 19.420 21.160 C 19.188 21.624, 18.624 22, 18.160 22 L 13.768 22 C 13.304 22, 13.116 21.624, 13.348 21.160 L 15.952 15.952 L 20.464 15.952 L 21.670 13.540 C 21.902 13.076, 22.466 12.700, 22.930 12.700 L 27.250 12.700 C 27.714 12.700, 27.902 13.076, 27.670 13.540 L 25.510 17.860 C 25.278 18.324, 24.714 18.700, 24.250 18.700 L 20.650 18.700 Z"
+// R1C2 "parallel lanes" mark, tight contour (assets/brand/final/turbo-12f-mark-tight-*.svg). Orchid on both themes via --primary.
+const TURBO_MARK_PATH =
+  "M 88.080 11.840 C 90.245 7.510, 95.510 4, 99.840 4 L 140.832 4 C 145.162 4, 146.917 7.510, 144.752 11.840 L 120.448 60.448 L 78.336 60.448 L 67.080 82.960 C 64.915 87.290, 59.650 90.800, 55.320 90.800 L 15 90.800 C 10.670 90.800, 8.915 87.290, 11.080 82.960 L 31.240 42.640 C 33.405 38.310, 38.670 34.800, 43 34.800 L 76.600 34.800 Z M 151.920 108.160 C 149.755 112.490, 144.490 116, 140.160 116 L 99.168 116 C 94.838 116, 93.083 112.490, 95.248 108.160 L 119.552 59.552 L 161.664 59.552 L 172.920 37.040 C 175.085 32.710, 180.350 29.200, 184.680 29.200 L 225 29.200 C 229.330 29.200, 231.085 32.710, 228.920 37.040 L 208.760 77.360 C 206.595 81.690, 201.330 85.200, 197 85.200 L 163.400 85.200 Z"
 
-export function BrandMark({ className = "size-6" }: { className?: string }) {
+export function BrandMark({ className = "h-5" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={className} role="img" aria-label="turbo-12f" fill="none">
-      <rect width="32" height="32" rx="7" className="fill-primary" />
-      <path className="fill-primary-foreground" d={TURBO_MARK_ICON_PATH} />
+    <svg viewBox="0 0 240 120" className={cn("aspect-[2/1] w-auto shrink-0", className)} role="img" aria-label="turbo-12f" fill="none">
+      <path className="fill-primary" d={TURBO_MARK_PATH} />
     </svg>
   )
 }
 
 export function Wordmark({ className }: { className?: string }) {
-  return <span className={cn("font-mono text-[0.95rem] font-semibold tracking-tight", className)}>turbo-12f</span>
+  return <span className={cn("text-[1.05rem] font-semibold tracking-tight", className)}>turbo-12f</span>
 }
 
 export function Brand({ compact = false }: { compact?: boolean }) {

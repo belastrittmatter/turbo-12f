@@ -569,7 +569,7 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
               "focus-visible:ring-ring/50 fixed right-4 z-40 grid size-11 place-items-center rounded-full border shadow-lg outline-none transition-[transform,background-color] focus-visible:ring-4 active:scale-95 motion-reduce:transition-none",
               aboveComposer ? "bottom-56" : "bottom-5",
               on
-                ? "border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50"
+                ? "border-border bg-white text-muted-foreground hover:bg-muted-foreground"
                 : "bg-background/95 text-muted-foreground hover:bg-accent hover:text-foreground backdrop-blur",
             )}
           />
@@ -581,7 +581,7 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
           data-slot="observer-dot"
           className={cn(
             "ring-background absolute right-0.5 bottom-0.5 size-3 rounded-full ring-2",
-            on ? "bg-emerald-500" : "bg-neutral-400",
+            on ? "bg-success" : "bg-muted-foreground",
             status === "deciding" && "animate-pulse motion-reduce:animate-none",
           )}
         />
@@ -590,7 +590,7 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
             aria-hidden
             data-slot="observer-count"
             className={cn(
-              "absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.6875rem] font-semibold text-amber-950 tabular-nums",
+              "absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.6875rem] font-semibold text-warning tabular-nums",
               toneClasses.warn.dot,
             )}
           >

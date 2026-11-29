@@ -142,7 +142,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
                       className={cn(
                         "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
                         operator ? "cursor-pointer hover:bg-muted/50" : "opacity-85",
-                        checked && "border-primary/40 bg-primary/5",
+                        checked && "border-foreground/40 bg-secondary/60",
                       )}
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
@@ -208,7 +208,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
                       className={cn(
                         "flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors",
                         operator ? "cursor-pointer hover:bg-muted/50" : "opacity-85",
-                        checked && "border-primary/40 bg-primary/5",
+                        checked && "border-foreground/40 bg-secondary/60",
                       )}
                     >
                       <span className="flex min-w-0 items-start gap-2.5">
@@ -462,7 +462,7 @@ export function ObserverPageView() {
           </div>
 
           {pending.length > 0 && (
-            <Card className="gap-3 border-amber-500/40 p-5">
+            <Card className="gap-3 border-warning/40 p-5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
                   Commands waiting for an OK

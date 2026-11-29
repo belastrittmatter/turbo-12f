@@ -24,11 +24,11 @@ import { cn } from "@/lib/utils"
 export type Tone = "neutral" | "info" | "warn" | "danger" | "success"
 
 export const toneClasses: Record<Tone, { dot: string; chip: string; bar: string; card: string; text: string }> = {
-  neutral: { dot: "bg-zinc-400 dark:bg-zinc-500", chip: "bg-muted text-muted-foreground", bar: "bg-zinc-400 dark:bg-zinc-500", card: "border-border", text: "text-muted-foreground" },
-  info: { dot: "bg-blue-500", chip: "bg-blue-500/10 text-blue-700 dark:text-blue-300", bar: "bg-blue-500", card: "border-blue-500/30", text: "text-blue-600 dark:text-blue-400" },
-  warn: { dot: "bg-amber-500", chip: "bg-amber-500/15 text-amber-800 dark:text-amber-300", bar: "bg-amber-500", card: "border-amber-500/40", text: "text-amber-700 dark:text-amber-400" },
-  danger: { dot: "bg-red-500", chip: "bg-red-500/10 text-red-700 dark:text-red-300", bar: "bg-red-500", card: "border-red-500/40", text: "text-danger" },
-  success: { dot: "bg-emerald-500", chip: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", bar: "bg-emerald-500", card: "border-emerald-500/30", text: "text-emerald-600 dark:text-emerald-400" },
+  neutral: { dot: "bg-muted-foreground", chip: "bg-muted text-muted-foreground", bar: "bg-muted-foreground", card: "border-border", text: "text-muted-foreground" },
+  info: { dot: "bg-info", chip: "bg-info/10 text-info", bar: "bg-info", card: "border-info/30", text: "text-info" },
+  warn: { dot: "bg-warning", chip: "bg-warning/15 text-warning", bar: "bg-warning", card: "border-warning/40", text: "text-warning" },
+  danger: { dot: "bg-danger", chip: "bg-danger/10 text-danger", bar: "bg-danger", card: "border-danger/40", text: "text-danger" },
+  success: { dot: "bg-success", chip: "bg-success/10 text-success", bar: "bg-success", card: "border-success/30", text: "text-success" },
 }
 
 export type StateInfo = { tone: Tone; icon: Icon; rank: number }

@@ -1,24 +1,9 @@
-import { Geist, Geist_Mono, Instrument_Serif } from 'next/font/google';
+import { GeistMono } from 'geist/font/mono';
+import { GeistSans } from 'geist/font/sans';
+import { GeistSerif } from 'geist/font/serif';
 import type { Metadata } from 'next';
 import { Provider } from '@/components/provider';
 import './global.css';
-
-const geistSans = Geist({
-  subsets: ['latin'],
-  variable: '--font-geist-sans',
-});
-
-const geistMono = Geist_Mono({
-  subsets: ['latin'],
-  variable: '--font-geist-mono',
-});
-
-const instrumentSerif = Instrument_Serif({
-  subsets: ['latin'],
-  weight: ['400'],
-  style: ['normal', 'italic'],
-  variable: '--font-instrument-serif',
-});
 
 const siteOrigin =
   process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
@@ -50,7 +35,7 @@ export default function Layout({ children }: LayoutProps<'/'>) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable}`}
+      className={`${GeistSans.variable} ${GeistSerif.variable} ${GeistMono.variable}`}
       suppressHydrationWarning
     >
       <body className="flex flex-col min-h-screen font-sans antialiased">

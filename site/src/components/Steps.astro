@@ -1,0 +1,58 @@
+---
+import GatesPanel from "./visuals/GatesPanel.astro"
+import LanesPanel from "./visuals/LanesPanel.astro"
+import ReleasePanel from "./visuals/ReleasePanel.astro"
+import SpecPanel from "./visuals/SpecPanel.astro"
+
+interface Props {
+  chain: { hash: string; prev: string }[]
+}
+const { chain } = Astro.props
+
+const steps = [
+  {
+    title: "Ask until the spec is clear",
+    body: "The Context creator asks one question at a time and writes a spec from your own words. A spec gate refuses missing quotes and open points, so nothing vague reaches a lane.",
+  },
+  {
+    title: "Split the work into parallel lanes",
+    body: "The Strategist plans lanes that can run side by side. In each one an Analyzer scopes the files, then an Engineer writes the failing test first and the code after, inside an offline cage.",
+  },
+  {
+    title: "Let scripts decide what passes",
+    body: "Build, tests, mutation checks, browser runs, screenshot baselines, Deslop, Red team and Code review return verdicts from exit codes. A failure goes back to the same Engineer session.",
+  },
+  {
+    title: "Release on a person's sign-off",
+    body: "Lanes merge into staging one at a time. Release checks test the combined tree, then a release pull request waits for a human to merge to main. Every step is in a hash-chained event log.",
+  },
+]
+---
+
+<section id="how" class="section" aria-labelledby="how-h">
+  <div class="wrap">
+    <div class="max-w-3xl">
+      <h2 id="how-h" class="h2">From a plain request to a release you can verify</h2>
+      <p class="text-muted-foreground mt-5 max-w-[52ch] text-lg leading-relaxed">Four stages, each with an exit rule. Work moves forward only when the rule says so.</p>
+    </div>
+    <ol class="mt-14 space-y-16 md:mt-20 md:space-y-28">
+      {steps.map(({ title, body }, i) => (
+        <li class="grid items-center gap-8 md:grid-cols-2 md:gap-16" data-loop>
+          <div class={i % 2 ? "md:order-2" : ""}>
+            <span class="para mb-6 inline-grid h-8 w-14 place-items-center bg-[var(--plum-rule)]" style="--slant: 1rem"><span class="bg-background text-foreground para grid h-[calc(100%-2px)] w-[calc(100%-2px)] place-items-center text-sm font-medium tabular-nums" style="--slant: 0.95rem">{i + 1}</span></span>
+            <h3 class="text-2xl leading-tight font-medium tracking-[-0.02em] md:text-3xl">{title}</h3>
+            <p class="text-muted-foreground mt-4 max-w-[46ch] text-base leading-relaxed">{body}</p>
+          </div>
+          <div class={`dither grid min-h-[26rem] rounded-xl border pt-[8%] pl-[8%] ${i % 2 ? "md:order-1" : ""}`}>
+            <div class="bg-popover/95 [&_.text-xs]:text-[0.8125rem] overflow-hidden rounded-tl-lg border-t border-l p-5 shadow-2xl sm:p-6">
+              {i === 0 && <SpecPanel />}
+              {i === 1 && <LanesPanel />}
+              {i === 2 && <GatesPanel />}
+              {i === 3 && <ReleasePanel chain={chain} />}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>

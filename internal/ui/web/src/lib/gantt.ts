@@ -124,14 +124,14 @@ export type Tone = { bar: string; swatch: string }
 export function harnessTone(harness: string): Tone {
   switch (harness) {
     case "omp":
-      return { bar: "fill-sky-600 dark:fill-sky-500", swatch: "bg-sky-600 dark:bg-sky-500" }
+      return { bar: "fill-chart-3", swatch: "bg-chart-3" }
     case "agy":
-      return { bar: "fill-violet-600 dark:fill-violet-500", swatch: "bg-violet-600 dark:bg-violet-500" }
+      return { bar: "fill-chart-2", swatch: "bg-chart-2" }
     case "claude":
     case "claude-code":
-      return { bar: "fill-amber-600 dark:fill-amber-500", swatch: "bg-amber-600 dark:bg-amber-500" }
+      return { bar: "fill-chart-5", swatch: "bg-chart-5" }
     default:
-      return { bar: "fill-zinc-500", swatch: "bg-zinc-500" }
+      return { bar: "fill-muted-foreground", swatch: "bg-muted-foreground" }
   }
 }
 

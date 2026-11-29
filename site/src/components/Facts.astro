@@ -1,0 +1,19 @@
+---
+const facts = [
+  { big: "7", text: "steps run in every lane: Analyzer, Engineer, QC, UI check, Deslop, Red team and Code review." },
+  { big: "0", text: "external Go dependencies. The factory builds from the standard library alone." },
+  { big: "SHA-256", text: "chains every event to the one before it, and the whole log can be verified end to end." },
+  { big: "1", text: "person signs off each release. Nothing reaches main without a human merge." },
+]
+---
+
+<section aria-label="Facts about turbo-12f" class="wrap">
+  <ul class="grid border-t sm:grid-cols-2 lg:grid-cols-4">
+    {facts.map((f) => (
+      <li class="border-b py-7 sm:px-6 sm:first:pl-0 lg:border-b-0 lg:border-l lg:first:border-l-0 lg:first:pl-0">
+        <p class="text-4xl font-medium tracking-[-0.03em] tabular-nums md:text-5xl">{f.big}</p>
+        <p class="text-muted-foreground mt-3 max-w-[30ch] text-sm leading-relaxed">{f.text}</p>
+      </li>
+    ))}
+  </ul>
+</section>

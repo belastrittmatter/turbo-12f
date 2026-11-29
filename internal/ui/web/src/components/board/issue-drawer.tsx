@@ -28,7 +28,7 @@ const columnNames: Record<BoardColumnId, string> = { backlog: "Backlog", impleme
 function CheckRow({ name, state, url }: { name: string; state: string; url?: string }) {
   const icon =
     state === "passed" ? (
-      <CheckCircle className="size-4 text-emerald-600" weight="fill" aria-label="passed" />
+      <CheckCircle className="size-4 text-success" weight="fill" aria-label="passed" />
     ) : state === "failed" ? (
       <XCircle className="text-danger size-4" weight="fill" aria-label="failed" />
     ) : (
@@ -171,7 +171,7 @@ export function IssueDrawer({
                 )}
                 <span>created {formatAgo(card.createdAt)}</span>
               </p>
-              <SheetTitle className="font-serif text-2xl leading-tight font-normal text-pretty">{card.title}</SheetTitle>
+              <SheetTitle className="text-xl leading-tight font-semibold tracking-tight text-pretty">{card.title}</SheetTitle>
               <SheetDescription className="sr-only">Details, confidence, linked conversation, pull request and history of this issue.</SheetDescription>
             </>
           ) : (

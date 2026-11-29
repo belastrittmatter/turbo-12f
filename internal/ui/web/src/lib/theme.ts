@@ -1,22 +1,22 @@
 export type ThemePref = "system" | "light" | "dark"
 export type ColorScheme = "light" | "dark"
 
+// Dark is the factory default: no saved choice means dark; "system" is an explicit choice.
 const storageKey = "t12-theme"
 const query = "(prefers-color-scheme: dark)"
 
 export function readThemePref(): ThemePref {
   try {
     const v = localStorage.getItem(storageKey)
-    return v === "light" || v === "dark" ? v : "system"
+    return v === "light" || v === "system" ? v : "dark"
   } catch {
-    return "system"
+    return "dark"
   }
 }
 
 export function saveThemePref(pref: ThemePref) {
   try {
-    if (pref === "system") localStorage.removeItem(storageKey)
-    else localStorage.setItem(storageKey, pref)
+    localStorage.setItem(storageKey, pref)
   } catch {
     return
   }

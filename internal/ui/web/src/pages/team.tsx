@@ -228,7 +228,7 @@ function Initials({ label }: { label: string }) {
   const parts = label.replace(/@.*$/, "").split(/[\s._-]+/).filter(Boolean)
   const text = ((parts[0]?.[0] ?? "?") + (parts.length > 1 ? (parts[1]?.[0] ?? "") : "")).toUpperCase()
   return (
-    <span aria-hidden className="bg-primary/10 text-primary border-primary/20 grid size-8 shrink-0 place-items-center rounded-full border text-xs font-semibold">
+    <span aria-hidden className="bg-secondary text-secondary-foreground grid size-8 shrink-0 place-items-center rounded-full border text-xs font-semibold">
       {text}
     </span>
   )
@@ -425,7 +425,7 @@ function OverviewTab({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation:
                       <td className="px-3 py-2.5 text-right">
                         <div className="inline-flex w-24 flex-col gap-1">
                           <span className="text-xs">{p.criteriaMet}/{p.criteriaTotal}</span>
-                          <Meter value={p.criteriaMet} max={Math.max(1, p.criteriaTotal)} tone="bg-emerald-500" />
+                          <Meter value={p.criteriaMet} max={Math.max(1, p.criteriaTotal)} tone="bg-success" />
                         </div>
                       </td>
                       <td className="px-3 py-2.5 text-right">{cost > 0 ? formatUsd(cost) : "n/a"}</td>

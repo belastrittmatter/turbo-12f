@@ -117,7 +117,7 @@ function UserMenu({ user }: { user: SignedIn }) {
       <DropdownMenuTrigger
         render={
           <SidebarMenuButton size="lg" tooltip={shownName} aria-label="Account menu" className={cn("data-open:bg-sidebar-accent", rail)}>
-            <span className="bg-primary text-primary-foreground grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold uppercase">{shownName.slice(0, 1)}</span>
+            <span className="bg-secondary text-secondary-foreground grid size-8 shrink-0 place-items-center rounded-full border text-xs font-semibold uppercase">{shownName.slice(0, 1)}</span>
             <span className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
               <span className="truncate text-sm font-medium">{shownName}</span>
               <span className="text-muted-foreground truncate text-xs">{user.operator ? "Operator" : "Member"}</span>
@@ -215,11 +215,11 @@ export function AppShell({ user }: { user: SignedIn }) {
         {user.environment === "staging" && (
           <div
             role="status"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/15 px-3 py-1.5 text-xs text-amber-950 dark:text-amber-200"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-warning/40 bg-warning/15 px-3 py-1.5 text-xs text-foreground"
           >
             <div className="flex items-center gap-2 font-medium">
               <WarningCircle className="size-4 shrink-0" aria-hidden />
-              <span className="rounded bg-amber-500/25 px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold uppercase tracking-wide">
+              <span className="rounded bg-warning/25 px-1.5 py-0.5 font-mono text-[0.6875rem] font-semibold uppercase tracking-wide">
                 Staging sandbox
               </span>
               <span>

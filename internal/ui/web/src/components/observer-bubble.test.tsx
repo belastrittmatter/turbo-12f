@@ -99,14 +99,14 @@ test("the bubble is a floating circle whose status dot is gray when the observer
   const off = screen.getByRole("button", { name: "Observer: Off" })
   expect(off.className).toContain("fixed")
   expect(off.className).toContain("rounded-full")
-  expect(off.querySelector('[data-slot="observer-dot"]')?.className).toContain("bg-neutral-400")
+  expect(off.querySelector('[data-slot="observer-dot"]')?.className).toContain("bg-muted-foreground")
   cleanup()
   vi.restoreAllMocks()
   serve(watching, { pending: [], recent: [] })
   await mount()
   const on = screen.getByRole("button", { name: /^Observer: Watching/ })
   expect(on.className).toContain("bg-white")
-  expect(on.querySelector('[data-slot="observer-dot"]')?.className).toContain("bg-emerald-500")
+  expect(on.querySelector('[data-slot="observer-dot"]')?.className).toContain("bg-success")
 })
 
 test("the panel lists waiting commands and the decision log with its reasons", async () => {

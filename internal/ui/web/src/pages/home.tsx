@@ -34,7 +34,7 @@ export function HomePage() {
         {(d) => (
           <div className="w-full space-y-6">
             <header className="space-y-2 text-center">
-              <h1 className="font-serif text-4xl leading-tight tracking-tight text-balance md:text-5xl">
+              <h1 className="text-4xl leading-tight font-semibold text-balance md:text-5xl">
                 What would you like to build?
               </h1>
               <p className="text-muted-foreground text-sm text-pretty">

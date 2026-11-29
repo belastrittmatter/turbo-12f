@@ -1,0 +1,30 @@
+---
+import { LOG } from "../../lib/factory-script"
+interface Props {
+  chain: { hash: string; prev: string }[]
+}
+const { chain } = Astro.props
+const tail = LOG.map((e, i) => ({ ...e, ...chain[i], n: i + 1 })).slice(-3)
+---
+
+<div class="anim" style="--p: 11s">
+  <div class="mb-3 flex items-center justify-between gap-3">
+    <p class="text-sm font-medium">Release: staging to main</p>
+    <span class="relative inline-flex h-6 w-44 justify-end">
+      <span class="chip tone-info s-a absolute right-0">Checking staging</span>
+      <span class="chip tone-warning s-m absolute right-0">Waiting for a person</span>
+      <span class="chip tone-success s-b absolute right-0">Merged to main</span>
+    </span>
+  </div>
+  <p class="text-muted-foreground mb-4 text-xs leading-relaxed">The combined staging tree gets the full browser run, screenshot baselines and a security scan. Only then does a human merge.</p>
+  <p class="text-muted-foreground mb-2 text-[0.6875rem]">Event log</p>
+  <ol class="border-plum relative space-y-2 border-l border-dashed pl-4">
+    {tail.map((e, i) => (
+      <li class="s-show relative text-xs" style={`--d:${0.4 + i * 0.9}s`}>
+        <span class="bg-plum absolute top-[0.35rem] -left-[1.1875rem] size-1.5 rounded-full"></span>
+        <p class="truncate">{e.text}</p>
+        <p class="text-muted-foreground font-mono text-[0.6875rem]">{e.prev.slice(0, 8)} <span aria-hidden="true">&rarr;</span> <span class="text-foreground">{e.hash.slice(0, 8)}</span></p>
+      </li>
+    ))}
+  </ol>
+</div>

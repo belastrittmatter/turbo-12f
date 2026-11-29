@@ -48,7 +48,7 @@ function Summary({ d, operator }: { d: ReportPage; operator: boolean }) {
           </span>{" "}
           of <NumberFlow value={d.tasks.length} locales="en-US" /> parts ready to try
         </p>
-        <Meter value={d.ready} max={d.tasks.length} tone="bg-emerald-500" className="h-2.5" />
+        <Meter value={d.ready} max={d.tasks.length} tone="bg-success" className="h-2.5" />
         <ul className="space-y-2">
           {d.tasks.map((t) => (
             <PartRow key={t.lane} title={t.title} lane={t.lane} state={t.state} reason={t.reason} />
@@ -59,7 +59,7 @@ function Summary({ d, operator }: { d: ReportPage; operator: boolean }) {
       <Tile id="notdone" info={tips.notdone} title="Not done, and why" icon={<XCircle aria-hidden />} className="md:col-span-6 xl:col-span-6">
         {d.notDone.length === 0 ? (
           <p className="flex items-center gap-2 text-sm">
-            <SealCheck className="size-5 text-emerald-600" weight="fill" aria-hidden /> Everything planned is done.
+            <SealCheck className="size-5 text-success" weight="fill" aria-hidden /> Everything planned is done.
           </p>
         ) : (
           <ul className="divide-y">

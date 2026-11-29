@@ -1,0 +1,63 @@
+---
+import Analytics from "@vercel/analytics/astro"
+import sansUrl from "../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2?url"
+import serifUrl from "../../node_modules/geist/dist/fonts/geist-serif/GeistSerifVF.woff2?url"
+import { links } from "../lib/links"
+import "../styles/global.css"
+
+interface Props {
+  title: string
+  description: string
+}
+const { title, description } = Astro.props
+const image = `${links.site}/og.png`
+---
+
+<!doctype html>
+<html lang="en" class="dark" style="color-scheme: dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#0c0c0c" />
+    <link rel="canonical" href={links.site} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href={sansUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={serifUrl} as="font" type="font/woff2" crossorigin />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="turbo-12f" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={links.site} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+    <Analytics />
+  </head>
+  <body>
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>
+    <slot />
+    <script>
+      const loops = document.querySelectorAll("[data-loop]")
+      if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver(
+          (entries) => entries.forEach((e) => e.target.classList.toggle("in-view", e.isIntersecting)),
+          { rootMargin: "80px" },
+        )
+        loops.forEach((el) => io.observe(el))
+      } else {
+        loops.forEach((el) => el.classList.add("in-view"))
+      }
+      document.querySelectorAll("header details a").forEach((a) =>
+        a.addEventListener("click", () => a.closest("details")?.removeAttribute("open")),
+      )
+    </script>
+  </body>
+</html>

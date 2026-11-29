@@ -68,6 +68,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Marketing site in `site/` (Astro, React islands, Tailwind v4 on `design/tokens`) with an animated factory run and a
+  browser demo of the Context creator; its own Vercel project, root directory `site`.
 - Sign in with GitHub via one GitHub App (`T12_GITHUB_CLIENT_ID`, `T12_GITHUB_CLIENT_SECRET`); link it in Settings.
   Setup in `docs/hosting.md`.
 - Metrics: agent spans, human waits and sloppiness samples in Neon, a Gantt timeline on the overview, and a monitor on
@@ -269,6 +271,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- `t12 ui` uses `design/tokens/tokens.css` (Obsidian + Plum + Orchid), dark by default; status colors use the
+  `--info/--success/--warning/--danger` tokens. Factory UI, docs and `site/` share Geist Sans, Serif and Mono.
 - The Context creator asks a batch of questions at once; the page shows a `Q1 (1 / 6)` stepper with back/forward and one
   submit, and history shows each batch as a Q&A block.
 - The plan to confirm shows summary, scope table, timeline, risks and acceptance; the phase bar is gone; the Observer

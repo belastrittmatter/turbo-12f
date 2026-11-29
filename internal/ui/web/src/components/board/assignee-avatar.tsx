@@ -5,12 +5,11 @@ import { assigneeView, initials } from "@/lib/board"
 import { cn } from "@/lib/utils"
 
 const palette = [
-  "bg-sky-500/20 text-sky-800 dark:text-sky-200",
-  "bg-violet-500/20 text-violet-800 dark:text-violet-200",
-  "bg-rose-500/20 text-rose-800 dark:text-rose-200",
-  "bg-teal-500/20 text-teal-800 dark:text-teal-200",
-  "bg-orange-500/20 text-orange-800 dark:text-orange-200",
-  "bg-fuchsia-500/20 text-fuchsia-800 dark:text-fuchsia-200",
+  "bg-chart-2/20 text-chart-2",
+  "bg-chart-3/20 text-chart-3",
+  "bg-chart-4/20 text-chart-4",
+  "bg-chart-5/20 text-chart-5",
+  "bg-muted text-muted-foreground",
 ]
 
 function hue(id: string): string {
@@ -30,7 +29,7 @@ export function AssigneeAvatar({ id, assignees, size = "sm", className }: { id: 
       role="img"
       aria-label={`Assigned to ${who.name}`}
       title={who.name}
-      className={cn("grid shrink-0 place-items-center rounded-full font-medium", box, who.kind === "agent" ? "bg-sky-600 text-white" : hue(id), className)}
+      className={cn("grid shrink-0 place-items-center rounded-full font-medium", box, who.kind === "agent" ? "bg-info text-background" : hue(id), className)}
     >
       {who.kind === "agent" ? <Robot className={size === "md" ? "size-4" : "size-3"} weight="fill" aria-hidden /> : initials(who.name)}
     </span>

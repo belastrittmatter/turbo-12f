@@ -1,0 +1,20 @@
+---
+import { MARK_PATH, MARK_VIEWBOX } from "../lib/mark"
+interface Props {
+  class?: string
+  outline?: boolean
+}
+const { class: className, outline = false } = Astro.props
+---
+
+<svg
+  viewBox={`0 0 ${MARK_VIEWBOX.w} ${MARK_VIEWBOX.h}`}
+  class={className}
+  fill={outline ? "none" : "currentColor"}
+  stroke={outline ? "currentColor" : undefined}
+  stroke-width={outline ? 2 : undefined}
+  stroke-linejoin="round"
+  aria-hidden="true"
+>
+  <path d={MARK_PATH}></path>
+</svg>

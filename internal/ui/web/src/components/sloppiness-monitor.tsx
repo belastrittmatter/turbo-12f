@@ -24,7 +24,7 @@ export function TrendLine({ metric, fromMs, toMs, range }: { metric: SloppinessM
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="h-[4.5rem] w-full overflow-visible">
       <rect x={0} y={g.badFrom} width={W} height={Math.max(g.badTo - g.badFrom, 0)} className="fill-destructive/5" />
-      <line x1={0} x2={W} y1={g.limitY} y2={g.limitY} className="stroke-amber-500" strokeWidth={1} strokeDasharray="4 3" />
+      <line x1={0} x2={W} y1={g.limitY} y2={g.limitY} className="stroke-warning" strokeWidth={1} strokeDasharray="4 3" />
       {g.dots.length > 1 && <path d={g.path} fill="none" className="stroke-foreground" strokeWidth={1.5} strokeLinejoin="round" />}
       {g.dots.map((d) => (
         <circle key={d.point.day} cx={d.x} cy={d.y} r={2.75} className="fill-foreground stroke-card" strokeWidth={1.5}>
@@ -47,7 +47,7 @@ function Change({ metric }: { metric: SloppinessMetric }) {
   }
   const Arrow = c.delta > 0 ? ArrowUp : ArrowDown
   return (
-    <span className={cn("inline-flex items-center gap-1 text-xs font-medium", c.verdict === "better" ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")}>
+    <span className={cn("inline-flex items-center gap-1 text-xs font-medium", c.verdict === "better" ? "text-success" : "text-destructive")}>
       <Arrow className="size-3" aria-hidden />
       {formatValue(metric.unit, Math.abs(c.delta))} {c.verdict === "better" ? "better" : "worse"} than before
     </span>

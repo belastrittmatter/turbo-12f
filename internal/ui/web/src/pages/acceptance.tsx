@@ -79,7 +79,7 @@ export function ChecksSection({ id, detailed }: { id: string; detailed: boolean 
                 <StatTile label="Failing" info={stat["Failing"]} value={count("fail")} />
                 <StatTile label="Not checked yet" info={stat["Not checked yet"]} value={count("pending")} />
               </div>
-              <Meter value={passing} max={d.rows.length} tone="bg-emerald-500" className="h-2.5" />
+              <Meter value={passing} max={d.rows.length} tone="bg-success" className="h-2.5" />
               <p className="text-muted-foreground text-sm">Every requirement and scenario of the conversation, the test that checks it{detailed ? ", the code that changed for it," : ""} and where it stands.</p>
 
               <div className="flex flex-wrap items-center gap-2">

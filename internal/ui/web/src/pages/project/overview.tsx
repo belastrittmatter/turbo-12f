@@ -545,7 +545,7 @@ function ConversationsTile({ d, canStart, onStart }: { d: ProjectPage; canStart:
                         </td>
                         <td className="px-3 py-3">
                           <div className="space-y-1">
-                            <Meter value={r.lanesDone} max={r.lanes} tone="bg-emerald-500" />
+                            <Meter value={r.lanesDone} max={r.lanes} tone="bg-success" />
                             <p className="text-muted-foreground text-xs">{r.lanesDone} of {r.lanes} parts</p>
                           </div>
                         </td>
@@ -721,11 +721,11 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
             {layout !== "checks" && (inbox.length > 0 || pendingApprovals.length > 0) && (
               <div className={cn("grid gap-4", inbox.length > 0 && pendingApprovals.length > 0 && "lg:grid-cols-2")}>
                 {inbox.length > 0 && (
-                  <Tile id="project-inbox" info={tips.inbox} title="Needs you" icon={<Bell aria-hidden />} className="border-amber-500/40">
+                  <Tile id="project-inbox" info={tips.inbox} title="Needs you" icon={<Bell aria-hidden />} className="border-warning/40">
                     <ul className="divide-y">
                       {inbox.map((item) => (
                         <li key={`${item.request}-${item.what}`} className="relative flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-warning/15 text-warning">
                             <Bell className="size-4" weight="fill" aria-hidden />
                           </span>
                           <div className="min-w-0 flex-1">

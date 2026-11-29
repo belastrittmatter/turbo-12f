@@ -54,8 +54,8 @@ function Step({ s, id, current, canTest, detailed, pending, run }: { s: BugbashS
         <span
           className={cn(
             "bg-background z-10 grid size-8 shrink-0 place-items-center rounded-full border-2 text-sm font-semibold tabular-nums",
-            s.result === "pass" && "border-emerald-500 bg-emerald-500 text-white",
-            s.result === "fail" && "border-destructive bg-destructive text-white",
+            s.result === "pass" && "border-success bg-success text-background",
+            s.result === "fail" && "border-destructive bg-destructive text-background",
             !s.result && current && "border-foreground",
             !s.result && !current && "text-muted-foreground",
           )}
@@ -90,7 +90,7 @@ function Step({ s, id, current, canTest, detailed, pending, run }: { s: BugbashS
         </dl>
         {detailed && s.story && <ClampText text={s.story} title="Story" lines={2} className="text-muted-foreground text-xs italic" />}
         {s.result && (
-          <p className={cn("rounded-lg px-3 py-2 text-sm", s.result === "pass" ? "bg-emerald-500/10" : "bg-destructive/10")}>
+          <p className={cn("rounded-lg px-3 py-2 text-sm", s.result === "pass" ? "bg-success/10" : "bg-destructive/10")}>
             Result: <strong className="font-semibold">{s.result}</strong>
             {detailed ? ` by ${s.by}` : ""}
             {s.note && <>: {s.note}</>}
@@ -225,7 +225,7 @@ function Steps({ d, id, detailed, pending, run }: { d: BugbashPage; id: string; 
             </Button>
           )}
         </div>
-        <Meter value={tried} max={d.steps.length} tone="bg-emerald-500" className="h-2.5" />
+        <Meter value={tried} max={d.steps.length} tone="bg-success" className="h-2.5" />
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <SearchInput value={q} onChange={setQ} label="Search steps" placeholder="Search steps" className="w-full sm:w-72" />
@@ -287,7 +287,7 @@ export function BugbashSection({ id, detailed, page }: { id: string; detailed: b
               {d.busy && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
               <FailedBanner failed={d.failed} />
               <div>
-                <h2 className="font-serif text-3xl tracking-tight">{d.title}</h2>
+                <h2 className="text-2xl font-semibold tracking-tight">{d.title}</h2>
                 <p className="text-muted-foreground mt-1 max-w-3xl text-sm text-pretty">Try each step on the test site and say whether it did what it should. {d.summary}</p>
               </div>
               <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">

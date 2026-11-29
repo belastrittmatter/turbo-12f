@@ -20,10 +20,10 @@ export const automationIcons: Record<string, Icon> = {
 }
 
 const tints: Record<BoardColumnId, { surface: string; dot: string }> = {
-  backlog: { surface: "bg-neutral-500/[0.07] dark:bg-neutral-400/[0.08]", dot: "bg-neutral-400" },
-  implement: { surface: "bg-slate-500/[0.10] dark:bg-slate-400/[0.10]", dot: "bg-slate-500 dark:bg-slate-400" },
-  verify: { surface: "bg-amber-500/[0.10] dark:bg-amber-400/[0.09]", dot: "bg-amber-500" },
-  done: { surface: "bg-lime-500/[0.11] dark:bg-lime-400/[0.09]", dot: "bg-lime-600 dark:bg-lime-400" },
+  backlog: { surface: "bg-muted-foreground/[0.07] dark:bg-muted-foreground/[0.08]", dot: "bg-muted-foreground" },
+  implement: { surface: "bg-muted-foreground/[0.10] dark:bg-muted-foreground/[0.10]", dot: "bg-muted-foreground" },
+  verify: { surface: "bg-warning/[0.10] dark:bg-warning/[0.09]", dot: "bg-warning" },
+  done: { surface: "bg-success/[0.11] dark:bg-success/[0.09]", dot: "bg-success" },
 }
 
 export function AutomationRow({ automation, canEdit, busy, onToggle }: { automation: BoardAutomation; canEdit: boolean; busy: boolean; onToggle: (key: string, on: boolean) => void }) {

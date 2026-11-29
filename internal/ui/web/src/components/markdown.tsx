@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 
 const components: Components = {
   h1: ({ node: _node, className, ...props }) => (
-    <h1 className={cn("font-serif mt-2 mb-4 text-4xl leading-tight tracking-tight", className)} {...props} />
+    <h1 className={cn("mt-2 mb-4 text-3xl leading-tight font-semibold", className)} {...props} />
   ),
   h2: ({ node: _node, className, ...props }) => (
     <h2 className={cn("mt-8 mb-3 border-b pb-2 text-lg font-semibold tracking-tight first:mt-0", className)} {...props} />

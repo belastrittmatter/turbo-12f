@@ -90,7 +90,7 @@ export function TeamSetupPanel({ onDone, onCreated }: { onDone: (slug: string | 
     return (
       <Card className="max-w-xl gap-5 p-6">
         <div className="flex items-start gap-3">
-          <span className="bg-primary/10 text-primary border-primary/20 grid size-10 shrink-0 place-items-center rounded-lg border">
+          <span className="bg-secondary text-secondary-foreground grid size-10 shrink-0 place-items-center rounded-lg border">
             <Buildings className="size-5" aria-hidden />
           </span>
           <div className="space-y-1">
@@ -145,7 +145,7 @@ export function TeamSetupPanel({ onDone, onCreated }: { onDone: (slug: string | 
   return (
     <Card className="max-w-xl gap-5 p-6">
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-600">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-success/30 bg-success/10 text-success">
           <Check className="size-5" aria-hidden />
         </span>
         <div className="space-y-1">

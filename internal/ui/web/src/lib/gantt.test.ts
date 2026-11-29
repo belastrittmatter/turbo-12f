@@ -87,7 +87,7 @@ test("ticks fall on round times no closer than the minimum gap", () => {
 test("each harness has its own colour and unknown ones fall back to grey", () => {
   expect(harnessTone("omp").bar).not.toBe(harnessTone("agy").bar)
   expect(harnessTone("claude-code").bar).toBe(harnessTone("claude").bar)
-  expect(harnessTone("something-new").bar).toContain("zinc")
+  expect(harnessTone("something-new").bar).toContain("muted-foreground")
 })
 
 test("only a finished span that did not end cleanly counts as failed", () => {

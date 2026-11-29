@@ -1,0 +1,49 @@
+---
+import { doc, links } from "../lib/links"
+import Mark from "./Mark.astro"
+
+const cols = [
+  { title: "Factory", items: [{ label: "Sign in with GitHub", href: links.signIn }, { label: "Open the factory", href: links.app }] },
+  {
+    title: "Learn",
+    items: [
+      { label: "How it works", href: doc("getting-started/how-it-works") },
+      { label: "The pipeline", href: doc("fundamentals/pipeline") },
+      { label: "Safety, cages and gates", href: doc("fundamentals/safety-and-gates") },
+      { label: "Agent roles", href: doc("architecture/roles") },
+    ],
+  },
+  { title: "Reference", items: [{ label: "CLI reference", href: doc("reference/cli") }, { label: "Documentation", href: links.docs }, { label: "llms.txt", href: links.llms }] },
+  { title: "Source", items: [{ label: "GitHub", href: links.github }, { label: "Issues", href: links.issues }, { label: "MIT license", href: links.license }] },
+]
+---
+
+<footer class="mt-12">
+  <hr class="plum-dash" />
+  <div class="wrap pt-14">
+    <div class="flex flex-col gap-12 lg:flex-row lg:justify-between">
+      <div class="max-w-xs">
+        <Mark class="text-primary h-8 w-16" />
+        <p class="text-muted-foreground mt-5 font-serif text-lg leading-snug">Models propose. Scripts decide. A person merges to main.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-x-10 gap-y-10 sm:grid-cols-4">
+        {cols.map((c) => (
+          <nav aria-label={c.title}>
+            <h2 class="mb-4 text-sm font-semibold tracking-normal">{c.title}</h2>
+            <ul class="space-y-2.5">
+              {c.items.map((i) => <li><a href={i.href} class="text-muted-foreground hover:text-foreground text-sm transition-colors">{i.label}</a></li>)}
+            </ul>
+          </nav>
+        ))}
+      </div>
+    </div>
+    <div class="relative mt-16 select-none" style="container-type: inline-size" aria-hidden="true">
+      <p class="outline-text outline-ghost whitespace-nowrap font-semibold leading-[0.85] tracking-[-0.05em]" data-text="turbo-12f" style="font-size: 24.5cqw;"></p>
+    </div>
+    <div class="text-muted-foreground flex flex-wrap items-center justify-between gap-3 py-6 text-xs">
+      <p>Copyright 2026 Le Minh Huy. Released under the MIT license.</p>
+      <a href={links.github} class="hover:text-foreground">github.com/cone-labs/turbo-12f</a>
+    </div>
+  </div>
+  <div class="plum-trim"></div>
+</footer>

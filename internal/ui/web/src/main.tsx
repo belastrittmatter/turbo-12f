@@ -1,5 +1,4 @@
 import "@/lib/store"
-import "@fontsource/instrument-serif/latin-400.css"
 import "./fonts.css"
 import "./index.css"
 

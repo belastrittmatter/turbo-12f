@@ -1,0 +1,44 @@
+---
+const checks = [
+  { name: "Build", d: 0 },
+  { name: "Unit tests", d: 0.6 },
+  { name: "Mutation check", d: 1.2, fail: true },
+  { name: "Browser run", d: 1.8 },
+  { name: "Screenshot baselines", d: 2.4 },
+  { name: "Deslop", d: 3.0 },
+  { name: "Red team", d: 3.6 },
+  { name: "Code review", d: 4.2 },
+]
+---
+
+<div class="anim" style="--p: 10s">
+  <div class="mb-3 flex items-center justify-between gap-3">
+    <p class="text-sm font-medium">Tag filter lane</p>
+    <span class="text-muted-foreground text-[0.6875rem]">Scripts decide</span>
+  </div>
+  <ul class="divide-y text-xs">
+    {checks.map((c) => (
+      <li class="flex items-center gap-2.5 py-1.5">
+        <span class="relative size-4 shrink-0">
+          <span class="s-a border-border absolute inset-0 rounded-full border" style={`--d:${c.d}s`}></span>
+          <span class={`s-m absolute inset-0 grid place-items-center rounded-full border ${c.fail ? "tone-danger" : "tone-info"}`} style={`--d:${c.d}s`}>
+            {c.fail ? (
+              <svg viewBox="0 0 16 16" class="size-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"></path></svg>
+            ) : (
+              <span class="size-1.5 rounded-full bg-current"></span>
+            )}
+          </span>
+          <span class="s-b tone-success absolute inset-0 grid place-items-center rounded-full border" style={`--d:${c.d}s`}>
+            <svg viewBox="0 0 16 16" class="size-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"></path></svg>
+          </span>
+        </span>
+        <span class="min-w-0 flex-1 truncate">{c.name}</span>
+        <span class="relative h-4 w-28 text-right font-mono text-[0.6875rem]">
+          <span class="text-muted-foreground s-a absolute right-0" style={`--d:${c.d}s`}>waiting</span>
+          {c.fail ? <span class="text-danger s-m absolute right-0" style={`--d:${c.d}s`}>exit 1, retry</span> : null}
+          <span class="text-success s-b absolute right-0" style={`--d:${c.d}s`}>exit 0</span>
+        </span>
+      </li>
+    ))}
+  </ul>
+</div>

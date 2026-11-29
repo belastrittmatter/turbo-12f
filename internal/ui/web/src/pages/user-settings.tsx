@@ -76,7 +76,7 @@ function GeneralPanel({ d, refetch }: { d: AccountSettingsPage; refetch: () => v
         <div className="mb-4 flex items-center gap-3">
           <span
             aria-hidden
-            className="bg-primary/10 text-primary border-primary/20 grid size-12 shrink-0 place-items-center rounded-full border text-base font-semibold"
+            className="bg-secondary text-secondary-foreground grid size-12 shrink-0 place-items-center rounded-full border text-base font-semibold"
           >
             {initialsOf(d.displayName || d.email)}
           </span>

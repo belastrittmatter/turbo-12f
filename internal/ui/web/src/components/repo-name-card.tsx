@@ -68,7 +68,7 @@ export function RepoNameCard({
   }
 
   return (
-    <Card className="border-primary/25 bg-card gap-3 p-4">
+    <Card className="bg-card gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <GithubLogo className="size-4 shrink-0" aria-hidden />

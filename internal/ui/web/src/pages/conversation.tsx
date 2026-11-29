@@ -89,7 +89,7 @@ function Clamped({ children, fade }: { children: string; fade: string }) {
 function FactoryAvatar() {
   return (
     <MessageAvatar className="self-start bg-transparent">
-      <BrandMark className="size-7" />
+      <BrandMark className="h-4" />
     </MessageAvatar>
   )
 }
@@ -234,7 +234,7 @@ function Plan({
     <Card className="border-foreground/20 gap-5 p-6 ring-2 ring-foreground/5 sm:p-7" aria-labelledby="plan-title">
       <div className="flex items-center gap-2">
         <Sparkle className="size-4" aria-hidden />
-        <h2 id="plan-title" className="font-serif text-2xl tracking-tight">
+        <h2 id="plan-title" className="text-xl font-semibold tracking-tight">
           The plan in plain words
         </h2>
         <InfoTip label="The plan in plain words">The factory's plan, written without jargon. Read it and confirm only if it matches what you want.</InfoTip>

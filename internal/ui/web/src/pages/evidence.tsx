@@ -43,10 +43,10 @@ const statusText: Record<string, string> = {
 }
 
 const statusClass: Record<string, string> = {
-  answered: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  replied: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  decided: "bg-blue-500/10 text-blue-700 dark:text-blue-300",
-  open: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  answered: "bg-success/10 text-success",
+  replied: "bg-success/10 text-success",
+  decided: "bg-info/10 text-info",
+  open: "bg-warning/15 text-warning",
 }
 
 function filterOf(q: QuestionEntry): StatusFilter {
@@ -77,10 +77,10 @@ function QuestionCard({ q, index }: { q: QuestionEntry; index: number }) {
           {q.options.map((o) => (
             <li
               key={o.label}
-              className={cn("flex min-w-0 items-start gap-2.5 rounded-lg border px-3 py-2 text-sm", o.chosen ? "border-emerald-500/50 bg-emerald-500/5" : "bg-background")}
+              className={cn("flex min-w-0 items-start gap-2.5 rounded-lg border px-3 py-2 text-sm", o.chosen ? "border-success/50 bg-success/5" : "bg-background")}
               aria-current={o.chosen ? "true" : undefined}
             >
-              <span aria-hidden className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border", o.chosen ? "border-emerald-600 bg-emerald-600 text-white" : "border-muted-foreground/40")}>
+              <span aria-hidden className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border", o.chosen ? "border-success bg-success text-background" : "border-muted-foreground/40")}>
                 {o.chosen && <CheckCircle className="size-4" weight="fill" />}
               </span>
               <span className="min-w-0 flex-1">
@@ -98,7 +98,7 @@ function QuestionCard({ q, index }: { q: QuestionEntry; index: number }) {
         </ul>
       )}
       {customAnswer && (
-        <div className="rounded-lg border border-emerald-500/50 bg-emerald-500/5 px-3 py-2">
+        <div className="rounded-lg border border-success/50 bg-success/5 px-3 py-2">
           <p className="text-muted-foreground text-xs">{q.status === "replied" ? "Your reply" : "Answer"}</p>
           <ClampText text={q.answer} title="Answer" lines={4} className="text-sm" />
         </div>

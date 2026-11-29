@@ -1,0 +1,44 @@
+---
+import { Arrow } from "./icons"
+import { doc, links } from "../lib/links"
+import Mark from "./Mark.astro"
+
+const phrases = [
+  { text: "open source", outline: false },
+  { text: "MIT licensed", outline: true },
+  { text: "read every gate", outline: false },
+  { text: "run it yourself", outline: true },
+]
+---
+
+<section class="section overflow-hidden" aria-labelledby="oss-h">
+  <div class="marquee" aria-hidden="true">
+    <div class="marquee-track">
+      {[0, 1].map(() => (
+        <div class="flex shrink-0 items-center gap-[4vw] pr-[4vw]">
+          {phrases.map((p) => (
+            <>
+              <span
+                class:list={["whitespace-nowrap font-semibold leading-none tracking-[-0.045em]", p.outline && "outline-text"]}
+                style="font-size: clamp(4.25rem, 13vw, 11rem); --stroke: var(--foreground);">{p.text}</span>
+              <Mark class="text-primary h-[clamp(1.5rem,4vw,3.25rem)] w-[clamp(3rem,8vw,6.5rem)] shrink-0" />
+            </>
+          ))}
+        </div>
+      ))}
+    </div>
+  </div>
+  <div class="wrap mt-16 grid gap-10 md:mt-24 md:grid-cols-2 md:gap-16">
+    <h2 id="oss-h" class="statement max-w-[18ch]">You can read every line that decides whether work passes.</h2>
+    <div class="md:pt-3">
+      <p class="prose-serif text-muted-foreground max-w-[46ch]">
+        turbo-12f is MIT licensed. The Go module has no external dependencies, the pass rules are scripts you can open, and the factory runs on the model harness you already use: agy, omp or claude.
+      </p>
+      <ul class="mt-8 space-y-3 text-[0.9375rem]">
+        <li><a class="link inline-flex items-center gap-2" href={links.github}>Read the source on GitHub <Arrow className="size-4" /></a></li>
+        <li><a class="link inline-flex items-center gap-2" href={doc("fundamentals/safety-and-gates")}>How cages and gates work <Arrow className="size-4" /></a></li>
+        <li><a class="link inline-flex items-center gap-2" href={links.llms}><span class="font-mono text-sm">llms.txt</span> for your own agents <Arrow className="size-4" /></a></li>
+      </ul>
+    </div>
+  </div>
+</section>

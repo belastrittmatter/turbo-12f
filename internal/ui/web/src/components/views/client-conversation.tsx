@@ -73,7 +73,7 @@ export function ClientConversationView({ id, d, detailed, pending, run }: { id: 
               {formatNumber(d.outcomes.tasksReady)}
               <span className="text-muted-foreground ml-1.5 text-lg font-normal">of {formatNumber(d.outcomes.tasksTotal)} tasks</span>
             </p>
-            <Meter value={d.outcomes.tasksReady} max={Math.max(1, d.outcomes.tasksTotal)} tone="bg-emerald-500" />
+            <Meter value={d.outcomes.tasksReady} max={Math.max(1, d.outcomes.tasksTotal)} tone="bg-success" />
           </div>
         </Tile>
         <Tile id="client-conv-requirements" info={tips.requirements} title="Requirements met" icon={<Target aria-hidden />}>
@@ -82,12 +82,12 @@ export function ClientConversationView({ id, d, detailed, pending, run }: { id: 
               {formatNumber(d.outcomes.criteriaMet)}
               <span className="text-muted-foreground ml-1.5 text-lg font-normal">of {formatNumber(d.outcomes.criteriaTotal)}</span>
             </p>
-            <Meter value={d.outcomes.criteriaMet} max={Math.max(1, d.outcomes.criteriaTotal)} tone="bg-blue-500" />
+            <Meter value={d.outcomes.criteriaMet} max={Math.max(1, d.outcomes.criteriaTotal)} tone="bg-info" />
           </div>
         </Tile>
         <Tile id="client-conv-next" info={tips.next} title="Next up" icon={<ArrowRight aria-hidden />}>
           <div className="mt-auto space-y-1">
-            <p className="font-serif text-3xl leading-none">{stage === allDone ? "Nothing" : next.label}</p>
+            <p className="text-3xl leading-none font-semibold tracking-tight">{stage === allDone ? "Nothing" : next.label}</p>
             <p className="text-muted-foreground text-sm text-pretty">{stage === allDone ? "This work is live." : next.hint}</p>
           </div>
         </Tile>
@@ -97,7 +97,7 @@ export function ClientConversationView({ id, d, detailed, pending, run }: { id: 
               {formatCost(d.spend.usd, d.costSource)}
               {forecast && <span className="text-muted-foreground ml-1.5 text-lg font-normal">of about {formatUsd(forecast.expected)}</span>}
             </p>
-            {forecast && <Meter value={forecast.spent} max={forecast.expected} tone="bg-amber-500" />}
+            {forecast && <Meter value={forecast.spent} max={forecast.expected} tone="bg-warning" />}
             <p className="text-muted-foreground text-xs">
               {d.costSource === "unreported" ? "The tools that did this work do not report what it cost. " : ""}
               {formatDuration(d.spend.seconds)} of work so far.

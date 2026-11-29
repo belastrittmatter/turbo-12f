@@ -21,9 +21,9 @@ const tips = {
 
 function VerdictIcon({ verdict }: { verdict: string }) {
   const v = verdict.toLowerCase()
-  if (v === "pass") return <CheckCircle className="size-4 text-emerald-600" weight="fill" aria-label="pass" />
+  if (v === "pass") return <CheckCircle className="size-4 text-success" weight="fill" aria-label="pass" />
   if (v === "fail") return <XCircle className="text-danger size-4" weight="fill" aria-label="fail" />
-  return <MinusCircle className="size-4 text-amber-600" weight="fill" aria-label={verdict} />
+  return <MinusCircle className="size-4 text-warning" weight="fill" aria-label={verdict} />
 }
 
 function Candidate({ c, first }: { c: CICandidate; first: boolean }) {

@@ -106,7 +106,7 @@ export function FailedBanner({
 
 export function Notice({ children, tone = "default" }: { children: ReactNode; tone?: "default" | "success" }) {
   return (
-    <Alert role="status" className={tone === "success" ? "mb-4 border-emerald-600/30 bg-emerald-500/5" : "mb-4"}>
+    <Alert role="status" className={tone === "success" ? "mb-4 border-success/30 bg-success/5" : "mb-4"}>
       <AlertDescription className="text-foreground">{children}</AlertDescription>
     </Alert>
   )

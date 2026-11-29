@@ -218,7 +218,7 @@ export function InteractiveQuestionCard({
   const multi = current.kind === "multi_select"
 
   return (
-    <Card className="border-primary/20 bg-card gap-4 p-4 sm:p-5" aria-label="Interactive question">
+    <Card className="border-border bg-card gap-4 p-4 sm:p-5" aria-label="Interactive question">
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-muted-foreground flex items-center gap-2 text-xs font-medium uppercase tracking-wider">
@@ -251,7 +251,7 @@ export function InteractiveQuestionCard({
                   onClick={() => setStep(i)}
                   className={cn(
                     "focus-visible:ring-ring/50 block h-1.5 w-full rounded-full outline-none transition-colors focus-visible:ring-2",
-                    r.answer ? "bg-primary" : "bg-muted-foreground/25",
+                    r.answer ? "bg-foreground" : "bg-muted-foreground/25",
                     !reviewing && i === at && "ring-primary/40 ring-2 ring-offset-1 ring-offset-card",
                   )}
                 />
@@ -297,10 +297,10 @@ export function InteractiveQuestionCard({
                     onClick={() => pick(at, i)}
                     className={cn(
                       "focus-visible:ring-ring/50 flex items-start gap-2.5 rounded-xl border p-3 text-left outline-none transition-colors focus-visible:ring-2 disabled:opacity-60",
-                      picked ? "border-primary bg-primary/10" : "bg-muted/25 hover:bg-accent/60 hover:border-foreground/30",
+                      picked ? "border-foreground/60 bg-secondary" : "bg-muted/25 hover:bg-accent/60 hover:border-foreground/30",
                     )}
                   >
-                    <span className={cn("grid size-6 shrink-0 place-items-center rounded-md text-xs font-semibold", picked ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>
+                    <span className={cn("grid size-6 shrink-0 place-items-center rounded-md text-xs font-semibold", picked ? "bg-foreground text-background" : "bg-muted text-muted-foreground")}>
                       {picked ? <Check className="size-3.5" weight="bold" aria-hidden /> : optionLetter(i)}
                     </span>
                     <span className="grid min-w-0 flex-1 gap-1">

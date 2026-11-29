@@ -67,9 +67,9 @@ export function RequestFrame({
   return (
     <div className={cn("flex flex-col", fill ? "h-full min-h-[34rem]" : "min-h-full")}>
       <TopBarActions>{!tester && <ViewSwitch />}</TopBarActions>
-      <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-3 md:px-6 xl:px-8">
+      <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b-2 border-dashed border-plum-rule px-4 py-3 md:px-6 xl:px-8">
         {title ? (
-          <h1 className="min-w-0 max-w-full truncate font-serif text-xl leading-tight tracking-tight md:text-2xl">
+          <h1 className="min-w-0 max-w-full truncate text-xl leading-tight font-semibold md:text-2xl">
             <TitleTip shown={title} full={fullTitle}>
               {title}
             </TitleTip>

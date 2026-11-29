@@ -6,9 +6,9 @@ import type { ClientStatus, StatusTone } from "@/lib/client-view"
 import { cn } from "@/lib/utils"
 
 const look: Record<StatusTone, { tone: Tone; icon: Icon; band: string }> = {
-  ontrack: { tone: "success", icon: CheckCircle, band: "bg-emerald-500/[0.06] border-emerald-500/25" },
-  needs: { tone: "warn", icon: HandWaving, band: "bg-amber-500/[0.08] border-amber-500/35" },
-  blocked: { tone: "danger", icon: WarningOctagon, band: "bg-red-500/[0.06] border-red-500/30" },
+  ontrack: { tone: "success", icon: CheckCircle, band: "bg-success/[0.06] border-success/25" },
+  needs: { tone: "warn", icon: HandWaving, band: "bg-warning/[0.08] border-warning/35" },
+  blocked: { tone: "danger", icon: WarningOctagon, band: "bg-danger/[0.06] border-danger/30" },
 }
 
 /** The first thing a client reads: one plain verdict and the reason for it. */

@@ -209,7 +209,7 @@ function ReleaseGate({ project, d, onRefetch }: { project: string; d: ProjectPag
                   <span className="font-medium">{c.name}</span>
                   <span className="inline-flex items-center gap-1">
                     {c.verdict.toLowerCase() === "pass" ? (
-                      <CheckCircle className="size-3.5 text-emerald-600" weight="fill" aria-hidden />
+                      <CheckCircle className="size-3.5 text-success" weight="fill" aria-hidden />
                     ) : (
                       <XCircle className="text-danger size-3.5" weight="fill" aria-hidden />
                     )}

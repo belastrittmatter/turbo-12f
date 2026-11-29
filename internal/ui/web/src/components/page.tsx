@@ -27,14 +27,17 @@ export function PageHeader({
   className?: string
 }) {
   return (
-    <div className={cn("mb-6 flex flex-wrap items-end justify-between gap-4", className)}>
-      <div className="min-w-0">
-        {eyebrow && <div className="text-muted-foreground mb-2 text-sm">{eyebrow}</div>}
-        <h1 className="font-serif text-3xl leading-[1.1] tracking-tight md:text-4xl">{title}</h1>
-        {description && <p className="text-muted-foreground mt-2 max-w-3xl text-sm text-pretty">{description}</p>}
+    <header className={cn("mb-6", className)}>
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-5">
+        <div className="min-w-0">
+          {eyebrow && <div className="text-muted-foreground mb-2 text-sm">{eyebrow}</div>}
+          <h1 className="text-3xl leading-[1.1] font-semibold md:text-4xl">{title}</h1>
+          {description && <p className="text-muted-foreground mt-2 max-w-3xl text-sm text-pretty">{description}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
+      <div className="turbo-plum-divider" aria-hidden />
+    </header>
   )
 }
 

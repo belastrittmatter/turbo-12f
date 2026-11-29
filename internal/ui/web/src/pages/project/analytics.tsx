@@ -69,7 +69,7 @@ export function ProjectAnalyticsPage() {
                             {formatNumber(d.released ?? 0)} of {formatNumber(d.requests.length)}
                           </span>
                         </div>
-                        <Meter value={d.released ?? 0} max={Math.max(1, d.requests.length)} tone="bg-emerald-500" />
+                        <Meter value={d.released ?? 0} max={Math.max(1, d.requests.length)} tone="bg-success" />
                       </div>
                       <div className="space-y-1.5">
                         <div className="flex items-baseline justify-between text-xs">
@@ -78,7 +78,7 @@ export function ProjectAnalyticsPage() {
                             {formatNumber(d.criteriaMet ?? 0)} of {formatNumber(d.criteriaTotal ?? 0)}
                           </span>
                         </div>
-                        <Meter value={d.criteriaMet ?? 0} max={Math.max(1, d.criteriaTotal ?? 0)} tone="bg-blue-500" />
+                        <Meter value={d.criteriaMet ?? 0} max={Math.max(1, d.criteriaTotal ?? 0)} tone="bg-info" />
                       </div>
                       <div className="space-y-2 border-t pt-3">
                         <div className="flex items-baseline justify-between text-xs">
@@ -86,16 +86,16 @@ export function ProjectAnalyticsPage() {
                           <span className="font-semibold tabular-nums">{formatDuration(d.elapsed)}</span>
                         </div>
                         <div className="bg-muted flex h-2.5 w-full overflow-hidden rounded-full" role="img" aria-label={`Working ${workPct}%, Waiting ${waitPct}%`}>
-                          <div className="h-full bg-blue-500" style={{ width: `${workPct}%` }} />
-                          <div className="h-full bg-zinc-400/60" style={{ width: `${waitPct}%` }} />
+                          <div className="h-full bg-info" style={{ width: `${workPct}%` }} />
+                          <div className="h-full bg-muted-foreground/60" style={{ width: `${waitPct}%` }} />
                         </div>
                         <div className="text-muted-foreground flex items-center justify-between text-xs tabular-nums">
                           <span className="inline-flex items-center gap-1.5">
-                            <span className="size-2 rounded-full bg-blue-500" aria-hidden />
+                            <span className="size-2 rounded-full bg-info" aria-hidden />
                             Working: {formatDuration(d.spend.seconds)}
                           </span>
                           <span className="inline-flex items-center gap-1.5">
-                            <span className="size-2 rounded-full bg-zinc-400/60" aria-hidden />
+                            <span className="size-2 rounded-full bg-muted-foreground/60" aria-hidden />
                             Waiting: {formatDuration(d.waiting)}
                           </span>
                         </div>
@@ -119,7 +119,7 @@ export function ProjectAnalyticsPage() {
                         .slice()
                         .sort((a, b) => b.tokens - a.tokens)
                         .slice(0, 5)
-                        .map((m) => ({ label: modelLabel(m), value: m.tokens, tone: "bg-violet-500" }))}
+                        .map((m) => ({ label: modelLabel(m), value: m.tokens, tone: "bg-chart-2" }))}
                       empty="No model usage yet."
                     />
                   </Tile>

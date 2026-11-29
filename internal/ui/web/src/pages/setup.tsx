@@ -158,7 +158,7 @@ function pickPrimary({
 function StatusBadge({ tone, label }: { tone: CardTone; label: string }) {
   if (tone === "connected") {
     return (
-      <Badge variant="default" className="gap-1">
+      <Badge variant="secondary" className="bg-success/15 text-success gap-1">
         <CheckCircle className="size-3" weight="fill" aria-hidden />
         {label}
       </Badge>
@@ -426,15 +426,15 @@ function ReadinessHeader({
   action?: ReactNode
 }) {
   return (
-    <Card className={cn("gap-3 p-4 sm:p-5", allReady ? "border-emerald-500/30 bg-emerald-500/[0.03]" : "border-amber-500/40 bg-amber-500/[0.04]")}>
+    <Card className={cn("gap-3 p-4 sm:p-5", allReady ? "border-success/30 bg-success/[0.03]" : "border-warning/40 bg-warning/[0.04]")}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <div
             className={cn(
               "grid size-10 shrink-0 place-items-center rounded-xl border",
               allReady
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+                ? "border-success/30 bg-success/10 text-success"
+                : "border-warning/30 bg-warning/10 text-warning",
             )}
           >
             {icon}
@@ -451,7 +451,7 @@ function ReadinessHeader({
       </div>
       <div className="flex gap-1" role="presentation">
         {Array.from({ length: total }, (_, i) => (
-          <span key={i} className={cn("h-1 flex-1 rounded-full", i < ready ? "bg-emerald-500" : "bg-muted")} />
+          <span key={i} className={cn("h-1 flex-1 rounded-full", i < ready ? "bg-success" : "bg-muted")} />
         ))}
       </div>
     </Card>
@@ -495,7 +495,7 @@ function ConnectionCard({ model, onManage }: { model: ConnectionCardModel; onMan
             <ArrowSquareOut aria-hidden />
           </Button>
         ) : (
-          <Button type="button" className="min-w-0 flex-1" disabled={primary.disabled} aria-label={primary.ariaLabel} onClick={primary.onClick}>
+          <Button type="button" variant={primary.isTest ? "outline" : "default"} className="min-w-0 flex-1" disabled={primary.disabled} aria-label={primary.ariaLabel} onClick={primary.onClick}>
             {primary.isTest && <ArrowClockwise className={cn(primary.testing && "animate-spin")} aria-hidden />}
             <span className="truncate">{primary.label}</span>
           </Button>

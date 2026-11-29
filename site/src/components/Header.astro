@@ -1,0 +1,33 @@
+---
+import { doc, links } from "../lib/links"
+import Mark from "./Mark.astro"
+
+const nav = [
+  { href: "#how", label: "How it works" },
+  { href: "#try", label: "Try it" },
+  { href: doc("getting-started/how-it-works"), label: "Docs" },
+  { href: links.github, label: "GitHub" },
+]
+---
+
+<header class="bg-background/85 sticky top-0 z-40 backdrop-blur-md">
+  <div class="wrap flex h-16 items-center gap-6">
+    <a href="/" class="flex items-center gap-2.5 text-primary" aria-label="turbo-12f home">
+      <Mark class="h-5 w-10" />
+      <span class="text-foreground text-lg font-semibold tracking-[-0.03em]">turbo-12f</span>
+    </a>
+    <nav class="ml-auto hidden items-center gap-1 md:flex" aria-label="Primary">
+      {nav.map((n) => <a href={n.href} class="text-muted-foreground hover:text-foreground rounded-md px-3 py-2 text-sm transition-colors">{n.label}</a>)}
+    </nav>
+    <a href={links.app} class="btn btn-primary btn-sm ml-auto md:ml-2">Sign in</a>
+    <details class="relative md:hidden">
+      <summary class="text-muted-foreground hover:text-foreground flex size-9 cursor-pointer list-none items-center justify-center rounded-md border" aria-label="Menu">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 5h11M2.5 11h11"></path></svg>
+      </summary>
+      <nav class="bg-popover absolute right-0 top-11 w-52 rounded-lg border p-1.5 shadow-xl" aria-label="Menu">
+        {nav.map((n) => <a href={n.href} class="hover:bg-accent block rounded-md px-3 py-2.5 text-sm">{n.label}</a>)}
+      </nav>
+    </details>
+  </div>
+  <hr class="plum-dash" />
+</header>

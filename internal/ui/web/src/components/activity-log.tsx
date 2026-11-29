@@ -14,9 +14,9 @@ const all = "__all__"
 function eventIcon(type: string): { icon: ReactNode; status?: "error" | "running" } {
   const t = type.toLowerCase()
   if (t.includes("problem") || t.includes("blocked") || t.includes("stuck")) return { icon: <WarningOctagon weight="fill" className="text-danger" />, status: "error" }
-  if (t.includes("send") || t.includes("back")) return { icon: <ArrowUUpLeft weight="bold" className="text-amber-600 dark:text-amber-400" /> }
-  if (t.includes("done") || t.includes("merged") || t.includes("confirmed") || t.includes("pass")) return { icon: <CheckCircle weight="fill" className="text-emerald-600 dark:text-emerald-400" /> }
-  if (t.includes("start")) return { icon: <PlayCircle weight="bold" className="text-blue-600 dark:text-blue-400" /> }
+  if (t.includes("send") || t.includes("back")) return { icon: <ArrowUUpLeft weight="bold" className="text-warning" /> }
+  if (t.includes("done") || t.includes("merged") || t.includes("confirmed") || t.includes("pass")) return { icon: <CheckCircle weight="fill" className="text-success" /> }
+  if (t.includes("start")) return { icon: <PlayCircle weight="bold" className="text-info" /> }
   if (t.includes("added") || t.includes("request")) return { icon: <Flag weight="bold" /> }
   return { icon: <Circle weight="bold" className="opacity-50" /> }
 }

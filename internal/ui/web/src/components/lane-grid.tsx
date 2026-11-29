@@ -134,7 +134,7 @@ export function ModelUseTable({ roles, label = "Models and reasoning" }: { roles
                   <span className="text-muted-foreground text-xs">Cost not reported</span>
                 ) : (
                   <div className="flex items-center gap-2">
-                    <Meter value={r.use.usd} max={max} tone="bg-blue-500" className="flex-1" />
+                    <Meter value={r.use.usd} max={max} tone="bg-info" className="flex-1" />
                     <span className="w-16 text-right">{formatUsd(r.use.usd)}</span>
                   </div>
                 )}
@@ -151,14 +151,14 @@ export function FindingsList({ findings, empty = "No open findings." }: { findin
   if (findings.length === 0)
     return (
       <p className="text-muted-foreground flex items-center gap-2 text-sm">
-        <CheckCircle className="size-4 text-emerald-600" weight="fill" aria-hidden /> {empty}
+        <CheckCircle className="size-4 text-success" weight="fill" aria-hidden /> {empty}
       </p>
     )
   return (
     <ul className="divide-y">
       {findings.map((f, i) => (
         <li key={`${f.lane}-${f.role}-${i}`} className="flex gap-3 py-2.5 first:pt-0 last:pb-0">
-          <WarningCircle className={cn("mt-0.5 size-4 shrink-0", f.severity === "blocking" ? "text-danger" : "text-amber-600")} weight="fill" aria-hidden />
+          <WarningCircle className={cn("mt-0.5 size-4 shrink-0", f.severity === "blocking" ? "text-danger" : "text-warning")} weight="fill" aria-hidden />
           <div className="min-w-0 text-sm">
             <ClampText text={f.message} title="Finding" lines={3} />
             <p className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">

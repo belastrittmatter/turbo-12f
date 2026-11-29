@@ -234,7 +234,7 @@ export function DiagramInspector({
                 </p>
               )}
               {selection.lane.lane.reason && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">{selection.lane.lane.reason}</div>
+                <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">{selection.lane.lane.reason}</div>
               )}
               {detailed && selection.step.rawSteps.length === 1 && selection.step.rawSteps[0] ? (
                 <StepDetailBlock step={selection.step.rawSteps[0]} />

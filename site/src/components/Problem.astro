@@ -1,0 +1,38 @@
+---
+import Chain from "./visuals/Chain.astro"
+import Claim from "./visuals/Claim.astro"
+import Drift from "./visuals/Drift.astro"
+
+const items = [
+  {
+    title: "It says done. Nothing proves it.",
+    body: "A model's summary of its own work is a claim, not evidence. Without a pass rule that runs, a green check can hide a red test.",
+    Visual: Claim,
+  },
+  {
+    title: "One long chat loses the plan.",
+    body: "A big change in a single session drifts: tests get skipped, files sprawl, and the diff nobody asked for grows.",
+    Visual: Drift,
+  },
+  {
+    title: "Nobody can replay what happened.",
+    body: "When the record is a chat transcript, an audit means re-reading it and trusting that nothing was edited afterwards.",
+    Visual: Chain,
+  },
+]
+---
+
+<section class="section" aria-labelledby="problem-h">
+  <div class="wrap">
+    <h2 id="problem-h" class="statement max-w-[24ch] md:max-w-[28ch]">A model that writes the code should not also grade it.</h2>
+    <ul class="mt-14 grid gap-px md:grid-cols-3 md:mt-20" data-loop>
+      {items.map(({ title, body, Visual }) => (
+        <li class="border-t pt-6 md:border-t-0 md:border-l md:px-7 md:first:border-l-0 md:first:pl-0">
+          <div class="mb-6 h-44"><Visual /></div>
+          <h3 class="text-xl leading-snug font-medium tracking-[-0.015em]">{title}</h3>
+          <p class="text-muted-foreground mt-3 max-w-[40ch] text-[0.9375rem] leading-relaxed">{body}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>

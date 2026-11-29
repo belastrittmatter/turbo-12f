@@ -6,9 +6,16 @@ import { stepLabel } from "@/lib/steps"
 
 const axis = { fill: "var(--muted-foreground)", fontSize: 12 }
 const tip = { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--popover-foreground)", fontSize: 12 }
-export const chartColors = { pass: "#10b981", fail: "#ef4444", blocked: "#f59e0b", blue: "#3b82f6", violet: "#8b5cf6", zinc: "#71717a" }
+export const chartColors = {
+  pass: "var(--diagram-success)",
+  fail: "var(--danger)",
+  blocked: "var(--diagram-warning)",
+  blue: "var(--chart-3)",
+  violet: "var(--chart-2)",
+  zinc: "var(--muted-foreground)",
+}
 
-export function Gauge({ value, label, tone = "text-emerald-500" }: { value: number | null; label: string; tone?: string }) {
+export function Gauge({ value, label, tone = "text-success" }: { value: number | null; label: string; tone?: string }) {
   const pct = value === null ? 0 : Math.max(0, Math.min(1, value)) * 100
   return (
     <figure className="relative mx-auto w-full max-w-60">
@@ -37,7 +44,7 @@ export function BarList({ rows, format = formatNumber, empty = "Nothing to show.
             {r.label}
           </span>
           <span className="bg-muted h-2.5 overflow-hidden rounded-full">
-            <span className={cn("block h-full rounded-full", r.tone ?? "bg-blue-500")} style={{ width: `${(r.value / max) * 100}%` }} />
+            <span className={cn("block h-full rounded-full", r.tone ?? "bg-info")} style={{ width: `${(r.value / max) * 100}%` }} />
           </span>
           <span className="w-14 text-right tabular-nums">{format(r.value)}</span>
         </li>

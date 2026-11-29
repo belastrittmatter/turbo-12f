@@ -124,7 +124,7 @@ function MultiChipRow({ presets, value, onChange }: { presets: string[]; value: 
             onClick={() => onChange(toggleSentenceList(value, item))}
             className={cn(
               "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors",
-              active ? "bg-primary text-primary-foreground border-transparent" : "bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground",
+              active ? "bg-foreground text-background border-transparent" : "bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
             {active && <Check className="size-3" weight="bold" aria-hidden />}
@@ -221,7 +221,7 @@ function ChoiceChips<T extends string>({
       {options.map((opt) => {
         const active = value === opt.value
         return (
-          <Button key={opt.value} type="button" size="sm" variant={active ? "default" : "outline"} aria-pressed={active} onClick={() => onChange(active ? "" : opt.value)}>
+          <Button key={opt.value} type="button" size="sm" variant={active ? "selected" : "outline"} aria-pressed={active} onClick={() => onChange(active ? "" : opt.value)}>
             {opt.label}
           </Button>
         )
@@ -240,7 +240,7 @@ function PresetRow({ label, presets, value, onSelect }: { label: string; presets
           onClick={() => onSelect(preset)}
           className={cn(
             "focus-visible:ring-ring/50 rounded-full border px-2.5 py-1 text-xs transition-colors outline-none focus-visible:ring-2",
-            value === preset ? "bg-primary text-primary-foreground border-transparent" : "bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground",
+            value === preset ? "bg-foreground text-background border-transparent" : "bg-muted/40 text-muted-foreground hover:bg-accent hover:text-foreground",
           )}
         >
           {preset}
@@ -526,7 +526,7 @@ export function ProfileWizard({
           <span className="text-muted-foreground tabular-nums">{progressPct}%</span>
         </div>
         <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full" aria-hidden>
-          <div className="bg-primary h-full transition-all" style={{ width: `${progressPct}%` }} />
+          <div className="bg-foreground h-full transition-all" style={{ width: `${progressPct}%` }} />
         </div>
         <nav aria-label="Profile setup steps" className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
           {wizardSteps.map((s, idx) => {
@@ -540,11 +540,11 @@ export function ProfileWizard({
                 onClick={() => setStep(idx)}
                 className={cn(
                   "focus-visible:ring-ring/50 flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors outline-none focus-visible:ring-2",
-                  active ? "bg-primary text-primary-foreground border-transparent" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
+                  active ? "bg-foreground text-background border-transparent" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
                   hasErr && !active && "border-danger text-danger",
                 )}
               >
-                <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border text-[0.6875rem] tabular-nums", active ? "border-primary-foreground/40" : "border-border")}>
+                <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border text-[0.6875rem] tabular-nums", active ? "border-background/40" : "border-border")}>
                   {idx < step ? <Check className="size-3" weight="bold" aria-hidden /> : idx + 1}
                 </span>
                 <span className="truncate">{s.title}</span>
@@ -556,7 +556,7 @@ export function ProfileWizard({
 
       <Card className="p-5 sm:p-6">
         <div className="mb-5 space-y-1">
-          <h2 className="font-serif text-2xl tracking-tight">{current.heading}</h2>
+          <h2 className="text-xl font-semibold tracking-tight">{current.heading}</h2>
           <p className="text-muted-foreground text-sm text-pretty">{current.hint}</p>
         </div>
         <form onSubmit={(e) => void save(e)} className="grid gap-5">
@@ -583,7 +583,7 @@ export function ProfileWizard({
                         onClick={() => setText("role", rc.value)}
                         className={cn(
                           "rounded-xl border p-3 text-left transition-colors",
-                          active ? "border-primary bg-primary/5 ring-1 ring-primary/40" : "bg-muted/25 hover:bg-accent/50",
+                          active ? "border-foreground bg-secondary/60 ring-1 ring-foreground/30" : "bg-muted/25 hover:bg-accent/50",
                         )}
                       >
                         <p className="text-xs font-semibold">{rc.value}</p>
@@ -914,7 +914,7 @@ export function OnboardingPage() {
 
   return (
     <div className="bg-background flex min-h-screen w-full flex-col supports-[height:100dvh]:min-h-dvh">
-      <header className="flex items-center justify-between gap-4 border-b px-4 py-3 sm:px-8">
+      <header className="flex items-center justify-between gap-4 border-b-2 border-dashed border-plum-rule px-4 py-3 sm:px-8">
         <Brand />
         <div className="flex items-center gap-2">
           {activePhase !== "team" && (
@@ -936,7 +936,7 @@ export function OnboardingPage() {
           <p className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium tracking-wide uppercase">
             <UserCircle className="size-4" aria-hidden /> Account setup
           </p>
-          <h1 className="font-serif text-3xl leading-[1.1] tracking-tight sm:text-4xl">
+          <h1 className="text-3xl leading-[1.1] font-semibold sm:text-4xl">
             {activePhase === "team"
               ? "Set up your team"
               : activePhase === "connections"
@@ -961,7 +961,7 @@ export function OnboardingPage() {
               onClick={() => setPhase("connections")}
               className={cn(
                 "focus-visible:ring-ring/50 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors outline-none focus-visible:ring-2",
-                activePhase === "connections" ? "bg-primary text-primary-foreground border-transparent" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
+                activePhase === "connections" ? "bg-foreground text-background border-transparent" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
               )}
             >
               1. Connect tools (GitHub, agy, omp, Claude Code)
@@ -972,7 +972,7 @@ export function OnboardingPage() {
               onClick={() => setPhase("profile")}
               className={cn(
                 "focus-visible:ring-ring/50 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors outline-none focus-visible:ring-2",
-                activePhase === "profile" ? "bg-primary text-primary-foreground border-transparent" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
+                activePhase === "profile" ? "bg-foreground text-background border-transparent" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
               )}
             >
               2. Personal preferences (optional)

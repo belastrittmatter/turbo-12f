@@ -1,0 +1,92 @@
+/* Looping wireframes and step visuals: CSS only, paused offscreen, still when motion is reduced */
+.anim {
+  --p: 9s;
+}
+
+@keyframes draw {
+  0%, 6% { stroke-dashoffset: 1; }
+  22%, 84% { stroke-dashoffset: 0; }
+  96%, 100% { stroke-dashoffset: 1; }
+}
+.v-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: draw var(--p) ease-in-out infinite backwards;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes flicker {
+  0%, 30% { opacity: 0.15; }
+  38%, 46% { opacity: 1; }
+  52% { opacity: 0.35; }
+  58%, 86% { opacity: 1; }
+  96%, 100% { opacity: 0.15; }
+}
+.v-bug {
+  animation: flicker var(--p) ease-in-out infinite backwards;
+}
+
+@keyframes drift {
+  0%, 14% { transform: translate(0, 0) rotate(0deg); }
+  46%, 74% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+.v-drift {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: drift var(--p) cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+
+@keyframes snap {
+  0%, 20% { transform: translate(0, 0); opacity: 1; }
+  40%, 76% { transform: translate(var(--dx, 0), var(--dy, 0)); opacity: var(--o, 1); }
+  100% { transform: translate(0, 0); opacity: 1; }
+}
+.v-snap {
+  animation: snap var(--p) cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+
+/* Staggered reveal and state flips (period --p, offset --d) */
+@keyframes show {
+  0%, 4% { opacity: 0; transform: translateY(4px); }
+  12%, 90% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+.s-show {
+  animation: show var(--p) ease-out infinite backwards;
+  animation-delay: var(--d, 0s);
+}
+@keyframes sa {
+  0%, 12% { opacity: 1; }
+  16%, 100% { opacity: 0; }
+}
+@keyframes sm {
+  0%, 14% { opacity: 0; }
+  18%, 36% { opacity: 1; }
+  40%, 100% { opacity: 0; }
+}
+@keyframes sb {
+  0%, 38% { opacity: 0; }
+  42%, 92% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.s-a { opacity: 0; animation: sa var(--p) linear infinite backwards; animation-delay: var(--d, 0s); }
+.s-m { opacity: 0; animation: sm var(--p) linear infinite backwards; animation-delay: var(--d, 0s); }
+.s-b { opacity: 1; animation: sb var(--p) linear infinite backwards; animation-delay: var(--d, 0s); }
+
+@keyframes fillbar {
+  0% { transform: scaleX(0); }
+  62%, 92% { transform: scaleX(1); }
+  100% { transform: scaleX(0); }
+}
+.s-fill {
+  transform-origin: left center;
+  animation: fillbar var(--p) cubic-bezier(0.4, 0, 0.2, 1) infinite backwards;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes beat {
+  0%, 40% { opacity: 1; }
+  50% { opacity: 0.45; }
+  60%, 100% { opacity: 1; }
+}

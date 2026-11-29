@@ -1,0 +1,33 @@
+---
+const rows = [
+  ["Goal", "Filter bakery posts by category"],
+  ["Users", "Readers of the blog"],
+  ["Pages", "Post list, post page"],
+  ["Core journey", "A reader taps a tag and sees matching posts"],
+  ["Look", "Warm and editorial"],
+  ["Out of scope", "Accounts, comments"],
+]
+---
+
+<div class="anim" style="--p: 10s">
+  <div class="mb-3 flex items-center justify-between gap-3">
+    <p class="text-sm font-medium">Spec</p>
+    <span class="relative inline-flex h-6 w-36 justify-end">
+      <span class="chip tone-warning s-a absolute right-0" style="--d: 0s">2 open points</span>
+      <span class="chip tone-success s-b absolute right-0" style="--d: 0s">Spec gate passed</span>
+    </span>
+  </div>
+  <blockquote class="border-plum mb-3 border-l-2 pl-3">
+    <p class="font-serif text-[0.9375rem] leading-snug">Tags readers can click to filter posts</p>
+    <p class="text-muted-foreground mt-0.5 text-[0.6875rem]">Your words, quoted verbatim</p>
+  </blockquote>
+  <ul class="divide-y text-xs">
+    {rows.map(([k, v], i) => (
+      <li class="s-show flex items-center gap-3 py-1.5" style={`--d:${0.5 + i * 0.7}s`}>
+        <span class="text-muted-foreground w-20 shrink-0">{k}</span>
+        <span class="min-w-0 flex-1 sm:truncate">{v}</span>
+        <svg viewBox="0 0 16 16" class="text-success size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"></path></svg>
+      </li>
+    ))}
+  </ul>
+</div>

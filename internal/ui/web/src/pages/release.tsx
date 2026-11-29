@@ -142,7 +142,7 @@ function GateCard({ g, detailed }: { g: GateInfo; detailed: boolean }) {
             <ul className="divide-y rounded-lg border" aria-label="Reasons">
               {g.reasons.map((r) => (
                 <li key={r} className="flex items-start gap-3 px-4 py-2.5 text-sm">
-                  <HandPalm className="mt-0.5 size-4 shrink-0 text-amber-600" weight="fill" aria-hidden />
+                  <HandPalm className="mt-0.5 size-4 shrink-0 text-warning" weight="fill" aria-hidden />
                   <span className="min-w-0 flex-1 text-pretty">
                     <span className="text-muted-foreground">Not yet: </span>
                     {r}
@@ -172,7 +172,7 @@ function GateCard({ g, detailed }: { g: GateInfo; detailed: boolean }) {
                     <th scope="row" className="px-4 py-2 text-left font-normal">{c.name}</th>
                     <td className="px-4 py-2 text-right">
                       <span className="inline-flex items-center gap-1.5">
-                        {c.verdict.toLowerCase() === "pass" ? <CheckCircle className="size-4 text-emerald-600" weight="fill" aria-hidden /> : <XCircle className="text-danger size-4" weight="fill" aria-hidden />}
+                        {c.verdict.toLowerCase() === "pass" ? <CheckCircle className="size-4 text-success" weight="fill" aria-hidden /> : <XCircle className="text-danger size-4" weight="fill" aria-hidden />}
                         {c.verdict}
                       </span>
                     </td>
@@ -458,7 +458,7 @@ export function SignoffTab() {
                           <Tile id="needsok" info={tips.needsok} title="Needs your OK" icon={<HandPalm aria-hidden />}>
                             <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))]">
                               {d.needsOk.map((t) => (
-                                <li key={t.lane} className="flex flex-col justify-between gap-3 rounded-lg border border-amber-500/40 p-3">
+                                <li key={t.lane} className="flex flex-col justify-between gap-3 rounded-lg border border-warning/40 p-3">
                                   <div>
                                     <p className="text-sm font-medium text-balance">{t.title}</p>
                                     <p className="text-muted-foreground mt-1 font-mono text-[0.6875rem]">{t.lane}</p>

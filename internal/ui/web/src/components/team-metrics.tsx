@@ -9,8 +9,8 @@ import { formatDuration, formatNumber, formatPercent, formatUsd } from "@/lib/fo
 import { cn } from "@/lib/utils"
 
 function scoreTone(score: number): string {
-  if (score >= 80) return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-  if (score >= 55) return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+  if (score >= 80) return "bg-success/15 text-success border-success/30"
+  if (score >= 55) return "bg-warning/15 text-warning border-warning/30"
   return "bg-muted text-muted-foreground border-border"
 }
 
@@ -209,7 +209,7 @@ export function MilestonesTile({
                 {formatNumber(m.tasksDone)} / {formatNumber(m.tasksTotal)} done
               </Badge>
             </div>
-            <Meter value={m.tasksDone} max={Math.max(1, m.tasksTotal)} tone="bg-emerald-500" />
+            <Meter value={m.tasksDone} max={Math.max(1, m.tasksTotal)} tone="bg-success" />
             <p className="text-muted-foreground text-xs tabular-nums">
               {formatNumber(m.tasksActive)} in progress · {formatNumber(m.tasksBlocked)} blocked ·{" "}
               {formatNumber(m.requests.length)} conversation{m.requests.length === 1 ? "" : "s"}

@@ -105,7 +105,7 @@ function Waiting({
     )
   }
   return (
-    <Card className="gap-3 border-amber-500/40 p-5">
+    <Card className="gap-3 border-warning/40 p-5">
       <p className="text-sm">
         <InfoTip label="Waiting change" className="mr-1 align-middle">
           A change someone asked for. An Operator approves or rejects it, and says why.
@@ -213,7 +213,7 @@ export function ProjectPreferencesPanel({
                             One setting for this project. "Value on staging" is what the factory uses now. A setting that needs approval waits for an Operator after it is changed.
                           </InfoTip>
                           {f.safety && (
-                            <Badge variant="outline" className="gap-1 border-amber-500/50 text-amber-800 dark:text-amber-300">
+                            <Badge variant="outline" className="gap-1 border-warning/50 text-warning">
                               <ShieldWarning aria-hidden /> needs approval
                             </Badge>
                           )}

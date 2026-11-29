@@ -27,16 +27,16 @@ const modeLook: Record<ModeId, { icon: Icon; tone: ModeTone }> = {
 
 const triggerTone: Record<ModeTone | "danger", string> = {
   neutral: "bg-background text-foreground hover:bg-accent",
-  info: cn(toneClasses.info.chip, toneClasses.info.card, "hover:bg-blue-500/15"),
-  warn: cn(toneClasses.warn.chip, toneClasses.warn.card, "hover:bg-amber-500/20"),
-  danger: cn(toneClasses.danger.chip, toneClasses.danger.card, "hover:bg-red-500/15"),
+  info: cn(toneClasses.info.chip, toneClasses.info.card, "hover:bg-info/15"),
+  warn: cn(toneClasses.warn.chip, toneClasses.warn.card, "hover:bg-warning/20"),
+  danger: cn(toneClasses.danger.chip, toneClasses.danger.card, "hover:bg-danger/15"),
 }
 
 const compactTone: Record<ModeTone | "danger", string> = {
   neutral: "text-muted-foreground hover:text-foreground hover:bg-muted/70 border-transparent",
-  info: "text-blue-700 dark:text-blue-300 hover:bg-blue-500/10 border-transparent",
-  warn: "text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 border-transparent",
-  danger: "text-danger hover:bg-red-500/10 border-transparent",
+  info: "text-info hover:bg-info/10 border-transparent",
+  warn: "text-warning hover:bg-warning/10 border-transparent",
+  danger: "text-danger hover:bg-danger/10 border-transparent",
 }
 
 const turboWarning = "Commands run without anyone checking them. Only the data-loss stop remains."
@@ -116,7 +116,7 @@ export function ModeMenu({ page, compact = false, disabled = false }: { page: Mo
                 key={m.id}
                 value={m.id}
                 disabled={saving}
-                className={cn("items-start gap-2.5 py-2 pr-8", m.id === "turbo" && "focus:bg-amber-500/10")}
+                className={cn("items-start gap-2.5 py-2 pr-8", m.id === "turbo" && "focus:bg-warning/10")}
               >
                 <ModeRow id={m.id} label={m.label} description={m.description} />
               </DropdownMenuRadioItem>

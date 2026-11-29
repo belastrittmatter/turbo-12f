@@ -10,26 +10,28 @@ const buttonVariants = cva(
 		variants: {
 			variant: {
 				default:
-					"bg-radial-[at_52%_-52%] [text-shadow:0_1px_0_var(--color-primary)] border-primary bg-background from-primary/70 to-primary/95 hover:brightness-110 active:brightness-95 text-primary-foreground inset-shadow-2xs inset-shadow-white/25 border shadow-md shadow-zinc-950/30",
+					"bg-primary border-primary text-primary-foreground hover:brightness-110 active:brightness-95 shadow-xs",
 				secondary:
-					"shadow-xs bg-linear-to-t hover:brightness-[0.97] to-sidebar from-muted bg-background dark:from-muted/50 dark:border-border border border-zinc-300 shadow-zinc-950/10 text-foreground",
+					"bg-secondary border-border text-secondary-foreground hover:brightness-110 dark:hover:brightness-125 shadow-xs",
 				decorations:
-					"shadow-xs hover:bg-muted bg-background dark:border-border border border-zinc-300 shadow-zinc-950/10 text-foreground",
+					"shadow-xs hover:bg-muted bg-background border-border text-foreground",
+				selected:
+					"bg-foreground border-foreground text-background hover:bg-foreground/90",
 				muted:
-					"bg-muted hover:bg-neutral-200 dark:hover:bg-accent shadow-zinc-950/10 duration-200 text-foreground",
+					"bg-muted hover:bg-accent duration-200 text-foreground",
 				outline:
 					"border-border dark:bg-input/20 dark:bg-input/30 hover:brightness-[0.97] hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
 				ghost:
-					"hover:bg-neutral-200 dark:hover:bg-accent hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
-				info: "text-white [text-shadow:0_1px_0_var(--color-blue-800)] from-blue-600/85 to-blue-600 inset-shadow-2xs inset-shadow-white/25 bg-linear-to-b border border-zinc-950/35 shadow-md shadow-zinc-950/20 border-0 hover:brightness-110 active:brightness-95",
+					"hover:bg-accent hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
+				info: "bg-info border-info text-background hover:brightness-110 active:brightness-95 shadow-xs",
 				success:
-					"text-white [text-shadow:0_1px_0_var(--color-emerald-800)] from-emerald-600/85 to-emerald-600 inset-shadow-2xs inset-shadow-white/25 bg-linear-to-b border border-zinc-950/35 shadow-md shadow-zinc-950/20 border-0 hover:brightness-110 active:brightness-95",
+					"bg-success border-success text-background hover:brightness-110 active:brightness-95 shadow-xs",
 				warning:
-					"text-white [text-shadow:0_1px_0_var(--color-amber-800)] from-amber-600/85 to-amber-600 inset-shadow-2xs inset-shadow-white/25 bg-linear-to-b border border-zinc-950/35 shadow-md shadow-zinc-950/20 border-0 hover:brightness-110 active:brightness-95",
+					"bg-warning border-warning text-background hover:brightness-110 active:brightness-95 shadow-xs",
 				destructive:
-					"text-white from-destructive to-destructive/85 bg-linear-to-t border border-b-2 border-zinc-950/40 shadow-md shadow-zinc-950/20 border-red-800 ring-1 ring-inset ring-white/25 hover:brightness-110 active:brightness-90",
+					"bg-destructive border-destructive text-background hover:brightness-110 active:brightness-90 shadow-xs",
 				raised:
-					"[text-shadow:0_1px_0_var(--color-zinc-100)] dark:[text-shadow:0_1px_0_var(--color-zinc-900)] bg-background hover:bg-zinc-50 dark:hover:bg-neutral-900 border-input/50 relative border-b-2 shadow-sm shadow-zinc-950/15 ring-0 ring-zinc-300 dark:ring-zinc-700 text-foreground",
+					"bg-background hover:bg-muted border-border relative border-b-2 shadow-sm text-foreground",
 				link: "text-primary underline-offset-4 relative after:absolute after:bottom-0 after:left-0 after:h-[1px] after:w-0 after:bg-current hover:after:w-full after:transition-[width] after:duration-150 !px-0 !pb-0 [&_svg]:text-muted-foreground group [&_svg]:group-hover:text-foreground transition-colors",
 			},
 

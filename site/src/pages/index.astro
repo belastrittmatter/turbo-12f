@@ -1,0 +1,70 @@
+---
+import Closing from "../components/Closing.astro"
+import Demo from "../components/Demo"
+import Facts from "../components/Facts.astro"
+import Faq from "../components/Faq.astro"
+import FactoryStage from "../components/FactoryStage"
+import Footer from "../components/Footer.astro"
+import Header from "../components/Header.astro"
+import OpenSource from "../components/OpenSource.astro"
+import Problem from "../components/Problem.astro"
+import Steps from "../components/Steps.astro"
+import Base from "../layouts/Base.astro"
+import { buildChain } from "../lib/chain"
+import { doc, links } from "../lib/links"
+
+const chain = buildChain()
+---
+
+<Base
+  title="turbo-12f: AI writes the code, scripts decide if it passes"
+  description="turbo-12f turns a plain-language request into a confirmed spec, builds it in parallel caged lanes, checks it with deterministic scripts, and waits for a person to sign off the release."
+>
+  <Header />
+  <main id="main">
+    <section class="wrap pt-12 pb-14 md:pt-20 md:pb-20">
+      <a href={links.github} class="text-muted-foreground hover:text-foreground mb-7 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors">
+        <span class="bg-primary size-1.5 rounded-full"></span>
+        Open source under the MIT license
+      </a>
+      <h1 class="display"><span class="block">AI writes the code.</span> <span class="block">Scripts decide if it passes.</span></h1>
+      <p class="text-muted-foreground mt-7 max-w-[60ch] text-lg leading-relaxed md:text-xl">
+        Describe a project or a change in plain language. turbo-12f clarifies it into a confirmed spec, builds it in parallel caged lanes, runs every pass rule as a script, and stops at a release pull request for you to sign off.
+      </p>
+      <div class="mt-9 flex flex-wrap items-center gap-3">
+        <a href={links.signIn} class="btn btn-primary">Sign in with GitHub</a>
+        <a href={doc("getting-started/how-it-works")} class="btn btn-outline">Read the docs</a>
+        <code class="text-muted-foreground bg-muted hidden rounded-md px-3 py-2.5 font-mono text-[0.8125rem] sm:block">t12 ask "I want a blog for my bakery"</code>
+      </div>
+    </section>
+    <div class="wrap pb-16 md:pb-24">
+      <FactoryStage client:visible chain={chain} />
+    </div>
+    <Facts />
+    <Problem />
+    <hr class="plum-dash" />
+    <Steps chain={chain} />
+    <hr class="plum-dash" />
+    <section id="try" class="section" aria-labelledby="try-h">
+      <div class="wrap grid items-start gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+        <div class="lg:sticky lg:top-28">
+          <h2 id="try-h" class="h2">Try the first stage yourself</h2>
+          <p class="text-muted-foreground mt-5 max-w-[44ch] text-lg leading-relaxed">
+            Everything starts with a conversation. Type a request or pick an example, and the Context creator asks one question at a time before it shows the spec it would confirm.
+          </p>
+          <p class="text-muted-foreground mt-4 max-w-[44ch] text-sm leading-relaxed">
+            This is a demo with scripted questions. It runs in your browser and calls no model.
+          </p>
+        </div>
+        <Demo client:visible />
+      </div>
+    </section>
+    <hr class="plum-dash" />
+    <OpenSource />
+    <hr class="plum-dash" />
+    <Faq />
+    <hr class="plum-dash" />
+    <Closing />
+  </main>
+  <Footer />
+</Base>

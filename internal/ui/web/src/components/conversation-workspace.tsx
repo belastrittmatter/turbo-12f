@@ -66,10 +66,10 @@ export function LiveActivityCard({ d, children }: { d: ConversationPage; childre
   const recentEvents = d.recent.slice(-5)
 
   return (
-    <Card className="border-blue-500/30 bg-blue-500/[0.03] gap-2 px-3 py-2">
+    <Card className="border-info/30 bg-info/[0.03] gap-2 px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="status" className="flex min-w-0 items-center gap-2.5">
-          <Spinner size="size-4" className="shrink-0 text-blue-500" aria-hidden />
+          <Spinner size="size-4" className="shrink-0 text-info" aria-hidden />
           <div className="min-w-0">
             <p className="text-sm font-medium">{label}</p>
             {detail && detail !== label && <p className="text-muted-foreground wrap-anywhere text-xs">{detail}</p>}
@@ -130,7 +130,7 @@ export function ConfirmedPlanCard({ d }: { d: ConversationPage }) {
         className="flex w-full items-center justify-between gap-2 text-left outline-none"
       >
         <div className="flex min-w-0 items-center gap-2">
-          <Sparkle className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+          <Sparkle className="size-4 shrink-0 text-success" aria-hidden />
           <span className="font-medium text-sm">Confirmed plan</span>
           <Badge variant="outline" className="text-xs">
             Confirmed by {d.confirmed}

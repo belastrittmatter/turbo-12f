@@ -30,7 +30,7 @@ export function BoardSettings({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetPopup className="w-full overflow-y-auto sm:max-w-md" aria-label="Board settings">
         <SheetHeader className="pr-12">
-          <SheetTitle className="font-serif text-2xl font-normal">Board settings</SheetTitle>
+          <SheetTitle className="text-xl font-semibold tracking-tight">Board settings</SheetTitle>
           <SheetDescription>Choose which automations work for this project. They act as the person who triggered the sync, so only Editors can turn them on.</SheetDescription>
         </SheetHeader>
         <div className="space-y-6 px-4 pb-8">

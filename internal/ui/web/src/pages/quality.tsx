@@ -58,7 +58,7 @@ export function QualitySection({ id, detailed }: { id: string; detailed: boolean
                   <p className="text-3xl font-semibold tabular-nums">
                     {formatNumber(d.extraTries.used)} <span className="text-muted-foreground text-base font-normal">used, {formatNumber(d.extraTries.free)} free</span>
                   </p>
-                  <Meter value={d.extraTries.used} max={Math.max(1, d.extraTries.used + d.extraTries.free)} tone="bg-amber-500" className="h-2.5" />
+                  <Meter value={d.extraTries.used} max={Math.max(1, d.extraTries.used + d.extraTries.free)} tone="bg-warning" className="h-2.5" />
                   <p className="text-muted-foreground text-sm">Each extra try is another attempt after a blocking finding.</p>
                 </Tile>
 
@@ -67,14 +67,14 @@ export function QualitySection({ id, detailed }: { id: string; detailed: boolean
                     <Tile id="severity" info={tips.severity} title="Findings by severity" className="md:col-span-3 xl:col-span-4">
                       <BarList
                         rows={[
-                          { label: "Blocking", value: sev.blocking, tone: "bg-red-500" },
-                          { label: "Should fix", value: sev.shouldFix, tone: "bg-amber-500" },
-                          { label: "Note", value: sev.note, tone: "bg-zinc-400" },
+                          { label: "Blocking", value: sev.blocking, tone: "bg-danger" },
+                          { label: "Should fix", value: sev.shouldFix, tone: "bg-warning" },
+                          { label: "Note", value: sev.note, tone: "bg-muted-foreground" },
                         ]}
                       />
                     </Tile>
                     <Tile id="rework" info={tips.rework} title="Rework by step" className="md:col-span-3 xl:col-span-4">
-                      <BarList rows={d.reworkByStep.map((r) => ({ label: `${stepLabel(r.from)} (${r.kind})`, value: r.count, tone: "bg-amber-500" }))} empty="Nothing was sent back." />
+                      <BarList rows={d.reworkByStep.map((r) => ({ label: `${stepLabel(r.from)} (${r.kind})`, value: r.count, tone: "bg-warning" }))} empty="Nothing was sent back." />
                     </Tile>
                     <Tile id="open" info={tips.open} title="Open blocking findings" className="md:col-span-6 xl:col-span-4">
                       <FindingsList findings={d.openFindings} />
@@ -116,7 +116,7 @@ export function QualitySection({ id, detailed }: { id: string; detailed: boolean
                 <Tile id="escaped" info={tips.escaped} title="Bugs that reached people" className="md:col-span-6 xl:col-span-12">
                   {d.escaped.length === 0 ? (
                     <p className="flex items-center gap-2 text-sm">
-                      <SealCheck className="size-5 text-emerald-600" weight="fill" aria-hidden /> None so far.
+                      <SealCheck className="size-5 text-success" weight="fill" aria-hidden /> None so far.
                     </p>
                   ) : (
                     <ScrollRegion label="Escaped bugs" className="rounded-lg border">

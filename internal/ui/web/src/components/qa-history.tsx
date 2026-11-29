@@ -55,12 +55,12 @@ function QAHistoryRow({ row }: { row: Row }) {
                 data-picked={picked ? "true" : undefined}
                 className={cn(
                   "flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-xs",
-                  picked ? "border-primary/50 bg-primary/10 text-foreground" : "text-muted-foreground bg-transparent",
+                  picked ? "border-foreground/50 bg-secondary text-foreground" : "text-muted-foreground bg-transparent",
                 )}
               >
-                <span className={cn("grid size-4 shrink-0 place-items-center rounded text-[0.625rem] font-semibold", picked ? "bg-primary text-primary-foreground" : "bg-muted")}>{optionLetter(i)}</span>
+                <span className={cn("grid size-4 shrink-0 place-items-center rounded text-[0.625rem] font-semibold", picked ? "bg-foreground text-background" : "bg-muted")}>{optionLetter(i)}</span>
                 <span className="min-w-0 flex-1 text-pretty">{o.label}</span>
-                {picked && <CheckCircle className="text-primary size-3.5 shrink-0" weight="fill" aria-label="Chosen" />}
+                {picked && <CheckCircle className="text-foreground size-3.5 shrink-0" weight="fill" aria-label="Chosen" />}
               </li>
             )
           })}

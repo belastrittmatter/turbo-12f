@@ -143,7 +143,7 @@ export function NotificationMenu() {
             title={unreadCount > 0 ? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}` : "Notifications"}
             className={cn(
               "relative h-8 w-8 rounded-lg",
-              unreadCount > 0 && "border-amber-500/40 text-amber-700 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200",
+              unreadCount > 0 && "border-warning/40 text-warning hover:text-warning dark:hover:text-warning",
             )}
           />
         }
@@ -153,7 +153,7 @@ export function NotificationMenu() {
           <span
             aria-hidden
             data-slot="notification-unread-badge"
-            className="absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-amber-500 px-1 text-[0.625rem] leading-none font-semibold text-white tabular-nums shadow-xs"
+            className="absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-warning px-1 text-[0.625rem] leading-none font-semibold text-background tabular-nums shadow-xs"
           >
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
@@ -252,7 +252,7 @@ export function NotificationMenu() {
                     key={item.id}
                     className={cn(
                       "group flex items-center gap-1 rounded-lg pr-1 transition-colors",
-                      item.read ? "hover:bg-muted/50 opacity-75" : "bg-amber-500/[0.06] hover:bg-amber-500/10",
+                      item.read ? "hover:bg-muted/50 opacity-75" : "bg-warning/[0.06] hover:bg-warning/10",
                     )}
                   >
                     <Link
@@ -268,7 +268,7 @@ export function NotificationMenu() {
                           "relative grid size-8 shrink-0 place-items-center rounded-full",
                           isTesting
                             ? "bg-muted text-muted-foreground"
-                            : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                            : "bg-warning/15 text-warning",
                         )}
                       >
                         {isTesting ? (
@@ -279,7 +279,7 @@ export function NotificationMenu() {
                         {!item.read && (
                           <span
                             aria-label="Unread"
-                            className="ring-background absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-amber-500 ring-2"
+                            className="ring-background absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-warning ring-2"
                           />
                         )}
                       </span>

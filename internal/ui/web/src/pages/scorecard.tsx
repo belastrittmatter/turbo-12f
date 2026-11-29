@@ -60,7 +60,7 @@ function HeroMetricCard({
         <span>{label}</span>
         {icon}
       </div>
-      <p className="font-serif text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value}</p>
+      <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value}</p>
       <p className="text-muted-foreground text-xs tabular-nums">{sub}</p>
     </Card>
   )
@@ -232,7 +232,7 @@ export function ScorecardView({ project }: { project?: string }) {
                         rows={projectRows.slice(0, 6).map((p) => ({
                           label: p.project,
                           value: p.tokens,
-                          tone: "bg-blue-500",
+                          tone: "bg-info",
                         }))}
                       />
                       <ScrollRegion label="Project usage breakdown" className="rounded-lg border">
@@ -280,7 +280,7 @@ export function ScorecardView({ project }: { project?: string }) {
                         <span className="text-muted-foreground">Planned criteria progress</span>
                         <span className="font-medium tabular-nums">{formatNumber(d.criteriaMet)} / {formatNumber(d.criteriaTotal)}</span>
                       </div>
-                      <Meter value={d.criteriaMet} max={Math.max(1, d.criteriaTotal)} tone="bg-emerald-500" />
+                      <Meter value={d.criteriaMet} max={Math.max(1, d.criteriaTotal)} tone="bg-success" />
                     </div>
                   )}
                 </Tile>
@@ -328,7 +328,7 @@ export function ScorecardView({ project }: { project?: string }) {
                 {detailed && (
                   <>
                     <Tile id="causes" info={tips.causes} title="Why work was escalated" className="md:col-span-6 xl:col-span-5">
-                      <BarList rows={d.escalated.map((e) => ({ label: e.cause, value: e.count, tone: "bg-amber-500" }))} empty="Nothing was escalated." />
+                      <BarList rows={d.escalated.map((e) => ({ label: e.cause, value: e.count, tone: "bg-warning" }))} empty="Nothing was escalated." />
                     </Tile>
                     <Tile id="table" info={tips.table} title="Roles breakdown" className="md:col-span-6 xl:col-span-7">
                       <ScrollRegion label="Roles" className="rounded-lg border">

@@ -68,7 +68,7 @@ export function ClientProjectView({ project, d, onChanged }: { project: string; 
       </StatusHero>
 
       {d.inbox.length > 0 && (
-        <Tile id="client-decisions" info={tips.decisions} title="Waiting for your decision" icon={<SealCheck aria-hidden />} className="border-amber-500/40">
+        <Tile id="client-decisions" info={tips.decisions} title="Waiting for your decision" icon={<SealCheck aria-hidden />} className="border-warning/40">
           <DecisionList items={d.inbox} onAnswered={onChanged} />
         </Tile>
       )}
@@ -79,10 +79,10 @@ export function ClientProjectView({ project, d, onChanged }: { project: string; 
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Tile id="client-scope" info={tips.scope} title="Planned work finished" icon={<ListChecks aria-hidden />}>
-          <Figure big={formatNumber(d.tasksReady)} of={`of ${formatNumber(d.tasksTotal)} tasks`} hint={d.tasksTotal === 0 ? "No tasks are planned yet." : `${Math.round((d.tasksReady / d.tasksTotal) * 100)}% of the plan is done.`} value={d.tasksReady} max={d.tasksTotal} tone="bg-emerald-500" />
+          <Figure big={formatNumber(d.tasksReady)} of={`of ${formatNumber(d.tasksTotal)} tasks`} hint={d.tasksTotal === 0 ? "No tasks are planned yet." : `${Math.round((d.tasksReady / d.tasksTotal) * 100)}% of the plan is done.`} value={d.tasksReady} max={d.tasksTotal} tone="bg-success" />
         </Tile>
         <Tile id="client-requirements" info={tips.requirements} title="Requirements met" icon={<Target aria-hidden />}>
-          <Figure big={formatNumber(d.criteriaMet)} of={`of ${formatNumber(d.criteriaTotal)}`} hint={d.criteriaTotal === 0 ? "Requirements appear once a plan is confirmed." : "Each one is checked before it counts."} value={d.criteriaMet} max={d.criteriaTotal} tone="bg-blue-500" />
+          <Figure big={formatNumber(d.criteriaMet)} of={`of ${formatNumber(d.criteriaTotal)}`} hint={d.criteriaTotal === 0 ? "Requirements appear once a plan is confirmed." : "Each one is checked before it counts."} value={d.criteriaMet} max={d.criteriaTotal} tone="bg-info" />
         </Tile>
         <Tile id="client-milestone" info={tips.milestone} title="Next milestone" icon={<FlagCheckered aria-hidden />}>
           {milestone ? (
@@ -91,7 +91,7 @@ export function ClientProjectView({ project, d, onChanged }: { project: string; 
               hint={`${milestone.done} of ${milestone.total} tasks done${milestone.etaDays !== null ? `. About ${milestone.etaDays} ${milestone.etaDays === 1 ? "day" : "days"} to go at the current pace.` : "."}`}
               value={milestone.done}
               max={milestone.total}
-              tone="bg-violet-500"
+              tone="bg-chart-2"
             />
           ) : (
             <p className="text-muted-foreground mt-auto text-sm text-pretty">{d.milestones.length > 0 ? "Every planned milestone is finished." : "No milestones are planned yet."}</p>
@@ -99,9 +99,9 @@ export function ClientProjectView({ project, d, onChanged }: { project: string; 
         </Tile>
         <Tile id="client-spend" info={tips.spend} title="Spend" icon={<Coins aria-hidden />}>
           {forecast ? (
-            <Figure big={formatUsd(forecast.spent)} of={`of about ${formatUsd(forecast.expected)}`} hint={`Each finished task has cost about ${formatUsd(forecast.perTask)}. The total is an estimate from that.`} value={forecast.spent} max={forecast.expected} tone="bg-amber-500" />
+            <Figure big={formatUsd(forecast.spent)} of={`of about ${formatUsd(forecast.expected)}`} hint={`Each finished task has cost about ${formatUsd(forecast.perTask)}. The total is an estimate from that.`} value={forecast.spent} max={forecast.expected} tone="bg-warning" />
           ) : d.spend.usd <= 0 && d.costNotReported > 0 ? (
-            <Figure big="Not reported" hint="The tools that did this work do not report what it cost." value={0} max={1} tone="bg-amber-500" />
+            <Figure big="Not reported" hint="The tools that did this work do not report what it cost." value={0} max={1} tone="bg-warning" />
           ) : (
             <Figure
               big={formatUsd(d.spend.usd)}
@@ -112,7 +112,7 @@ export function ClientProjectView({ project, d, onChanged }: { project: string; 
               }
               value={0}
               max={1}
-              tone="bg-amber-500"
+              tone="bg-warning"
             />
           )}
         </Tile>
@@ -145,7 +145,7 @@ export function ClientProjectView({ project, d, onChanged }: { project: string; 
                     </Link>
                     <Badge variant="secondary">{stages[requestStage(r)]?.label}</Badge>
                   </div>
-                  <Meter value={r.lanesDone} max={Math.max(1, r.lanes)} tone="bg-emerald-500" />
+                  <Meter value={r.lanesDone} max={Math.max(1, r.lanes)} tone="bg-success" />
                   <p className="text-muted-foreground line-clamp-1 text-xs">{r.now || `${r.lanesDone} of ${r.lanes} parts finished`} · updated {formatAgo(r.updated)}</p>
                 </li>
               ))}

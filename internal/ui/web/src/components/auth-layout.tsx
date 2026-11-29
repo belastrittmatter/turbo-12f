@@ -18,9 +18,10 @@ export function AuthLayout({ title, children }: { title: string; children: React
         <Brand />
         <ThemeSwitch />
       </header>
+      <div className="turbo-plum-divider" aria-hidden />
       <main id="main" className="flex flex-1 flex-col items-center justify-center gap-10 px-4 py-8">
         <div className="bg-card w-full max-w-md rounded-2xl border p-6 shadow-sm sm:p-8">
-          <h1 className="font-serif text-4xl leading-none tracking-tight">{title}</h1>
+          <h1 className="text-3xl leading-tight font-semibold">{title}</h1>
           {children}
         </div>
         <ul className="hidden w-full max-w-4xl gap-6 sm:[@media(min-height:820px)]:grid sm:grid-cols-3">
@@ -34,6 +35,7 @@ export function AuthLayout({ title, children }: { title: string; children: React
           ))}
         </ul>
       </main>
+      <footer aria-hidden className="bg-plum-rule h-2.5 w-full" />
       <Toaster />
     </div>
   )

@@ -1,0 +1,20 @@
+---
+import { para } from "../../lib/geometry"
+const nodes = [0, 1, 2, 3, 4].map((i) => ({ x: 12 + i * 46, pts: para(12 + i * 46, 66, 34, 18) }))
+---
+
+<svg viewBox="0 0 240 150" class="anim h-full w-full" role="img" aria-label="A chain of records with one link missing, so nothing can be replayed">
+  <g fill="none" stroke="var(--muted-foreground)" stroke-width="1" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+    {nodes.map((n, i) => {
+      const gap = i === 2
+      const tail = i > 2
+      return (
+        <g class={gap ? "v-snap" : tail ? "v-snap" : undefined} style={gap ? "--dy:-18px;--o:0.25" : tail ? "--dx:10px" : undefined}>
+          <polygon points={n.pts} vector-effect="non-scaling-stroke" stroke-dasharray={gap ? "3 3" : undefined} stroke={gap ? "var(--c-danger)" : undefined}></polygon>
+          {i < 4 && <line x1={n.x + 30} y1="75" x2={n.x + 46 + 4} y2="75" vector-effect="non-scaling-stroke" stroke-dasharray={i >= 1 ? "2 3" : undefined}></line>}
+        </g>
+      )
+    })}
+  </g>
+  <text x="120" y="118" text-anchor="middle" fill="var(--muted-foreground)" font-family="var(--font-mono)" font-size="11">hash ?</text>
+</svg>

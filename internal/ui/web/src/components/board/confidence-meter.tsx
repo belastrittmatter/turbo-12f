@@ -1,7 +1,7 @@
 import { confidenceLabels } from "@/lib/board"
 import { cn } from "@/lib/utils"
 
-const tones = ["", "bg-rose-500", "bg-amber-500", "bg-yellow-500", "bg-lime-500", "bg-emerald-500"]
+const tones = ["", "bg-danger", "bg-warning", "bg-warning", "bg-success", "bg-success"]
 
 export function ConfidenceMeter({ value, className }: { value: number; className?: string }) {
   const level = Math.min(5, Math.max(0, Math.round(value)))

@@ -174,7 +174,7 @@ export function SignInPage() {
   return (
     <AuthLayout title={title}>
       {session?.environment === "staging" && (
-        <Alert className="mt-4 border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+        <Alert className="mt-4 border-warning/40 bg-warning/10 text-warning">
           <WarningCircle aria-hidden />
           <AlertDescription className="text-xs">
             <strong>STAGING SANDBOX</strong> · State branch <span className="font-mono">{session.stateBranch || "staging"}</span> (isolated from production)
@@ -210,8 +210,8 @@ export function SignInPage() {
         <p className="text-muted-foreground mt-3 text-sm text-pretty">Sign in with your email and password.</p>
       ) : sent ? (
         <div role="status" className="mt-6 space-y-3">
-          <div className="flex items-start gap-3 rounded-xl border border-emerald-600/30 bg-emerald-500/5 p-4 text-sm">
-            <EnvelopeSimple className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
+          <div className="flex items-start gap-3 rounded-xl border border-success/30 bg-success/5 p-4 text-sm">
+            <EnvelopeSimple className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
             <p className="text-pretty">If that address has an account, a sign-in link is on its way. It works once, for 15 minutes.</p>
           </div>
           {!mail && <p className="text-muted-foreground text-sm text-pretty">Email is not set up on this factory: the link is in the factory's terminal. Ask the Operator for it.</p>}

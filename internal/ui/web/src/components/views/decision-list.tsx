@@ -14,7 +14,7 @@ export function DecisionList({ items, onAnswered }: { items: InboxItem[]; onAnsw
   if (items.length === 0) {
     return (
       <p className="text-muted-foreground flex items-center gap-2 text-sm">
-        <CheckCircle className="size-4 text-emerald-500" weight="fill" aria-hidden />
+        <CheckCircle className="size-4 text-success" weight="fill" aria-hidden />
         Nothing is waiting for your decision.
       </p>
     )
@@ -25,7 +25,7 @@ export function DecisionList({ items, onAnswered }: { items: InboxItem[]; onAnsw
       {items.map((item) => (
         <li key={`${item.request}-${item.kind}-${item.lane}`} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-warning/15 text-warning">
               <HandWaving className="size-4" weight="fill" aria-hidden />
             </span>
             <div className="min-w-0">

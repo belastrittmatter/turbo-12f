@@ -1,0 +1,16 @@
+---
+import ClosingField from "./ClosingField"
+import { Github } from "./icons"
+import { links } from "../lib/links"
+---
+
+<section class="section overflow-hidden pb-16 md:pb-24" aria-labelledby="close-h">
+  <div class="wrap text-center">
+    <ClosingField client:visible />
+    <h2 id="close-h" class="statement mx-auto mt-4 max-w-[22ch]">Hand over the request. Keep the sign-off.</h2>
+    <div class="mt-9 flex flex-wrap items-center justify-center gap-3">
+      <a href={links.signIn} class="btn btn-primary">Sign in with GitHub</a>
+      <a href={links.github} class="btn btn-outline"><Github className="size-4" /> Check the repo</a>
+    </div>
+  </div>
+</section>

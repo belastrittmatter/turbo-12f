@@ -86,7 +86,7 @@ export function ProjectStoragePage() {
                           {it.blocked && <p className="text-muted-foreground mt-0.5 text-xs">{it.blocked}</p>}
                         </div>
                         <div className="space-y-1">
-                          <Meter value={it.bytes} max={largest} tone="bg-blue-500" />
+                          <Meter value={it.bytes} max={largest} tone="bg-info" />
                           <p className="text-muted-foreground text-xs tabular-nums">
                             {formatBytes(it.bytes)} · {formatNumber(it.files)} file{it.files === 1 ? "" : "s"}
                           </p>

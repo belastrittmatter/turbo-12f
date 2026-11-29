@@ -49,7 +49,7 @@ export function MockUIStudio({
 
   return (
     <>
-      <Card className="border-primary/20 flex-row flex-wrap items-center gap-4 p-3 sm:p-4" aria-label="Mock UI">
+      <Card className="flex-row flex-wrap items-center gap-4 p-3 sm:p-4" aria-label="Mock UI">
         <div
           aria-hidden
           className="relative h-24 w-44 shrink-0 overflow-hidden rounded-lg border shadow-sm"
