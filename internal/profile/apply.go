@@ -22,15 +22,15 @@ import (
 //     set one only where the profile does not.
 //   - verify_deps: a task may only narrow the profile's list, and no entry may
 //     overlap a protected path, since static checks load deps from the worker's worktree.
-//   - engineer: the task wins; the product's, then the profile's own value is the default.
+//   - engineer: the task wins; the project's, then the profile's own value is the default.
 //   - budgets (time_limit_s, op_limit, repair_cap, cycle_limit, attempt_limit) and
 //     max_lanes: the task wins.
 //   - everything else a profile holds (protected_paths, security_review_paths,
 //     roles, the test build and report settings, name): profile only.
 //
-// A profile that declares products is merged as ForTask returns it: the task's product's
+// A profile that declares projects is merged as ForTask returns it: the task's project's
 // tiers, static checks, test build command, report, patterns and timeouts stand where a profile
-// without products keeps them at the top level, and every rule above applies to them.
+// without projects keeps them at the top level, and every rule above applies to them.
 //
 // The task is JSON-shaped (as decoded with UseNumber); so is the result.
 func Apply(p Profile, task map[string]any) (map[string]any, error) {

@@ -42,11 +42,11 @@ test("rejects SVG, non-images, empty files, oversized files, and excess count", 
 
 test("buildTurnFormData preserves plain form when zero images and uses FormData when images present", () => {
   expect(buildTurnFormData({ text: "hello" }, [])).toEqual({ text: "hello" })
-  const fd = buildTurnFormData({ text: "", product: "shop" }, [{ file: makeFile("shot.png", "image/png") }])
+  const fd = buildTurnFormData({ text: "", project: "shop" }, [{ file: makeFile("shot.png", "image/png") }])
   expect(fd).toBeInstanceOf(FormData)
   if (fd instanceof FormData) {
     expect(fd.get("text")).toBe("")
-    expect(fd.get("product")).toBe("shop")
+    expect(fd.get("project")).toBe("shop")
     expect(fd.getAll("images")).toHaveLength(1)
   }
 })

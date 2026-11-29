@@ -8,7 +8,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/imginput"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
@@ -160,8 +160,8 @@ func buildPrompt(st *state, cat loadedCatalogue, thisTurn string, handedBack, ch
 	if handedBack {
 		b.WriteString("\nThey handed a decision back to the factory (\"you decide\"). Use the catalogue entry for anything that is not a must-have, and your recommended answer for pages and look; refuse for the other must-haves (and keep asking them with your recommended answer so the person can still say yes to take it). For each open point of the last round, keep the person's answer where they gave one and take your recommended answer as accepted where they did not. Ask no new open point.\n")
 	}
-	if st.Product != nil {
-		b.WriteString(st.Product.prompt())
+	if st.Project != nil {
+		b.WriteString(st.Project.prompt())
 	}
 	if len(st.Issues) > 0 {
 		b.WriteString(issuesPromptSection(st))
@@ -175,7 +175,7 @@ func buildPrompt(st *state, cat loadedCatalogue, thisTurn string, handedBack, ch
 			fmt.Fprintf(&b, "- %s: not given\n", k)
 		}
 	}
-	b.WriteString("\n## The catalogue's recommended answers (start from these; tailor them to this product)\n\n")
+	b.WriteString("\n## The catalogue's recommended answers (start from these; tailor them to this project)\n\n")
 	for _, k := range spec.MustHaveKeys {
 		if q := cat.stockQuestion(k); q.Recommended != "" {
 			fmt.Fprintf(&b, "- %s: %s\n", k, q.Recommended)
@@ -193,15 +193,15 @@ func buildPrompt(st *state, cat loadedCatalogue, thisTurn string, handedBack, ch
 	}
 	if st.Draft != nil {
 		raw, _ := json.Marshal(draftChange{
-			ID: st.Draft.ID, Title: st.Draft.Title, Product: st.Draft.Product, Why: st.Draft.Why,
+			ID: st.Draft.ID, Title: st.Draft.Title, Project: st.Draft.Project, Why: st.Draft.Why,
 			Capabilities: st.Draft.Capabilities, Glossary: st.Draft.Glossary, Design: st.Draft.Design,
 		})
 		fmt.Fprintf(&b, "\n## Your earlier draft (change it as needed; keep its ids)\n\n%s\n", raw)
 	}
 	b.WriteString(mockPrompt(st.MockUI, pinned))
 	if choosing {
-		fmt.Fprintf(&b, "\n## Kinds of product (set product_type)\n\nThis is a new product. The catalogue below is for %s; if another kind fits better, choose it and the factory shows you its catalogue.\n\n", st.ProductType)
-		for _, kind := range product.ProductTypes {
+		fmt.Fprintf(&b, "\n## Kinds of project (set project_type)\n\nThis is a new project. The catalogue below is for %s; if another kind fits better, choose it and the factory shows you its catalogue.\n\n", st.ProjectType)
+		for _, kind := range project.ProjectTypes {
 			fmt.Fprintf(&b, "- %s\n", kind)
 		}
 	}

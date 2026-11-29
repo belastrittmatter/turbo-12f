@@ -22,8 +22,9 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
+	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
@@ -40,7 +41,7 @@ type workerConfig struct {
 	T12Bin      string
 	Action      string
 	RequestID   string
-	Product     string
+	Project     string
 	Repository  string
 	Acceptor    string
 	JobKey      string
@@ -126,13 +127,14 @@ func loadConfig() (workerConfig, error) {
 		T12Bin:      absBin,
 		Action:      action,
 		RequestID:   reqID,
-		Product:     strings.TrimSpace(os.Getenv("T12_INPUT_PRODUCT")),
-		Repository:  strings.TrimSpace(os.Getenv("T12_INPUT_REPOSITORY")),
-		Acceptor:    strings.TrimSpace(os.Getenv("T12_INPUT_ACCEPTOR")),
-		JobKey:      jobKey,
-		Args:        args,
-		RunID:       runID,
-		HTMLURL:     htmlURL,
+		// T12_INPUT_PRODUCT is what a worker workflow copied before the project rename passes.
+		Project:    cmp.Or(strings.TrimSpace(os.Getenv("T12_INPUT_PROJECT")), strings.TrimSpace(os.Getenv("T12_INPUT_PRODUCT"))),
+		Repository: strings.TrimSpace(os.Getenv("T12_INPUT_REPOSITORY")),
+		Acceptor:   strings.TrimSpace(os.Getenv("T12_INPUT_ACCEPTOR")),
+		JobKey:     jobKey,
+		Args:       args,
+		RunID:      runID,
+		HTMLURL:    htmlURL,
 	}, nil
 }
 
@@ -214,17 +216,22 @@ func (c workerConfig) syncStateRepo(mu *sync.Mutex, message string) error {
 	mu.Lock()
 	defer mu.Unlock()
 	env := c.gitEnv()
-	for _, dir := range []string{"requests", "access", "cloud", "products", "release", "proposals", "decisions", "observer", "sre", "deslop", "reports"} {
+	for _, dir := range []string{"requests", "access", "cloud", "projects", "release", "proposals", "decisions", "observer", "sre", "deslop", "reports"} {
 		p := filepath.Join(c.HomeDir, dir)
 		if _, err := os.Stat(p); err == nil {
 			_, _ = runGit(env, c.HomeDir, "add", "-A", dir)
 		}
 	}
-	for _, f := range []string{".gitignore", "products.json"} {
+	for _, f := range []string{".gitignore", "projects.json", migrate.MarkerFile} {
 		p := filepath.Join(c.HomeDir, f)
 		if _, err := os.Stat(p); err == nil {
 			_, _ = runGit(env, c.HomeDir, "add", f)
 		}
+	}
+	// What the layout migration moved away is staged as a deletion; `add -A` of a path that is gone from the
+	// tree records it, and of one that never was fails harmlessly.
+	for _, gone := range migrate.LegacyPaths {
+		_, _ = runGit(env, c.HomeDir, "add", "-A", "--", gone)
 	}
 	status, err := runGit(env, c.HomeDir, "status", "--porcelain")
 	if err != nil {
@@ -248,7 +255,7 @@ func (c workerConfig) syncStateRepo(mu *sync.Mutex, message string) error {
 	return fmt.Errorf("failed to push state repo after retries")
 }
 
-func (c workerConfig) prepareProductRepo(prodDir string) error {
+func (c workerConfig) prepareProjectRepo(prodDir string) error {
 	if c.Repository == "" {
 		return nil
 	}
@@ -276,7 +283,7 @@ func (c workerConfig) prepareProductRepo(prodDir string) error {
 	return nil
 }
 
-func (c workerConfig) pushProductRepo(prodDir string) error {
+func (c workerConfig) pushProjectRepo(prodDir string) error {
 	if c.Repository == "" || prodDir == "" {
 		return nil
 	}
@@ -298,24 +305,27 @@ func (c workerConfig) pushProductRepo(prodDir string) error {
 	return err
 }
 
-func (c workerConfig) snapshotProduct(prodName, prodDir string) {
+func (c workerConfig) snapshotProject(prodName, prodDir string) {
 	if prodName == "" || prodDir == "" {
 		return
 	}
-	staging := product.StagingBranchOf(prodDir)
-	pj, _ := exec.Command("git", "-C", prodDir, "show", staging+":"+product.ProductPath).Output()
-	pr, _ := exec.Command("git", "-C", prodDir, "show", staging+":"+product.PreferencesPath).Output()
+	staging := project.StagingBranchOf(prodDir)
+	pj, _ := exec.Command("git", "-C", prodDir, "show", staging+":"+project.ConfigPath).Output()
+	if len(pj) == 0 {
+		pj, _ = exec.Command("git", "-C", prodDir, "show", staging+":"+project.LegacyConfigPath).Output()
+	}
+	pr, _ := exec.Command("git", "-C", prodDir, "show", staging+":"+project.PreferencesPath).Output()
 	treeRaw, _ := exec.Command("git", "-C", prodDir, "rev-parse", staging+"^{tree}").Output()
 	if len(pj) == 0 {
-		pj, _ = os.ReadFile(filepath.Join(prodDir, product.ProductPath))
+		pj, _ = os.ReadFile(project.ConfigPathIn(prodDir))
 	}
 	if len(pr) == 0 {
-		pr, _ = os.ReadFile(filepath.Join(prodDir, product.PreferencesPath))
+		pr, _ = os.ReadFile(filepath.Join(prodDir, project.PreferencesPath))
 	}
-	_ = backend.WriteProductSnapshot(c.HomeDir, prodName, pj, pr, strings.TrimSpace(string(treeRaw)))
+	_ = backend.WriteProjectSnapshot(c.HomeDir, prodName, pj, pr, strings.TrimSpace(string(treeRaw)))
 }
 
-func filterWorkerEnv(environ []string, homeDir, askPass, ghToken string, rm *product.RoleModel, autonomy string) []string {
+func filterWorkerEnv(environ []string, homeDir, askPass, ghToken string, rm *project.RoleModel, autonomy string) []string {
 	dropExact := map[string]bool{
 		"SSH_CONNECTION":      true,
 		"SSH_CLIENT":          true,
@@ -373,8 +383,8 @@ func (c workerConfig) workerEnv() []string {
 		Mode string `json:"mode"`
 	}
 	_ = store.LoadJSON(filepath.Join(c.HomeDir, "access", "mode.json"), &mode)
-	var rm product.RoleModel
-	var rmPtr *product.RoleModel
+	var rm project.RoleModel
+	var rmPtr *project.RoleModel
 	if store.LoadJSON(filepath.Join(c.HomeDir, "access", "agent.json"), &rm) == nil && rm.Harness != "" {
 		rmPtr = &rm
 	}
@@ -402,8 +412,8 @@ func (c workerConfig) loadAskTaskWithRetry() (backend.AskTask, error) {
 }
 
 func (c workerConfig) buildContextOptions(task backend.AskTask, prodDir string) rolecontext.Options {
-	rm := product.HostRoleModel()
-	var accessAgent product.RoleModel
+	rm := project.HostRoleModel()
+	var accessAgent project.RoleModel
 	if store.LoadJSON(filepath.Join(c.HomeDir, "access", "agent.json"), &accessAgent) == nil && accessAgent.Harness != "" {
 		rm = accessAgent
 	}
@@ -419,7 +429,7 @@ func (c workerConfig) buildContextOptions(task backend.AskTask, prodDir string) 
 			}
 		}
 	}
-	rm = product.NormalizeRoleModel(rm)
+	rm = project.NormalizeRoleModel(rm)
 	realHome, _ := os.UserHomeDir()
 	imgs := make([]string, 0, len(task.Images))
 	for _, rel := range task.Images {
@@ -429,7 +439,7 @@ func (c workerConfig) buildContextOptions(task backend.AskTask, prodDir string) 
 		Harness:       rm.Harness,
 		Model:         rm.Model,
 		Thinking:      rm.Thinking,
-		ProductType:   task.ProductType,
+		ProjectType:   task.ProjectType,
 		Repository:    task.Repository,
 		DefaultBranch: task.DefaultBranch,
 		Issues:        task.Issues,
@@ -440,8 +450,8 @@ func (c workerConfig) buildContextOptions(task backend.AskTask, prodDir string) 
 		Environ:       c.workerEnv(),
 	}
 	if prodDir != "" {
-		if _, err := product.StagingConfig(prodDir); err == nil {
-			opts.ProductDir = prodDir
+		if _, err := project.StagingConfig(prodDir); err == nil {
+			opts.ProjectDir = prodDir
 		}
 	}
 	return opts
@@ -472,6 +482,9 @@ func runMain() error {
 	if err := cfg.cloneStateRepo(); err != nil {
 		return err
 	}
+	if err := migrate.Home(cfg.HomeDir); err != nil {
+		return err
+	}
 	home, err := record.Open(cfg.HomeDir)
 	if err != nil {
 		return err
@@ -484,7 +497,7 @@ func runMain() error {
 			Key:        cfg.JobKey,
 			RequestID:  cfg.RequestID,
 			Action:     cfg.Action,
-			Product:    cfg.Product,
+			Project:    cfg.Project,
 			Repository: cfg.Repository,
 			Actor:      cfg.Acceptor,
 			StartedAt:  time.Now().Unix(),
@@ -543,8 +556,8 @@ func runMain() error {
 
 func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, tail *rollingTail) error {
 	prodDir := ""
-	if cfg.Product != "" {
-		prodDir = record.ProductDir(cfg.HomeDir, cfg.Product)
+	if cfg.Project != "" {
+		prodDir = record.ProjectDir(cfg.HomeDir, cfg.Project)
 	}
 	switch cfg.Action {
 	case "ask":
@@ -553,9 +566,9 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			return err
 		}
 		repoSlug := cmp.Or(task.Repository, cfg.Repository)
-		prodName := task.Product
+		prodName := task.Project
 		if prodName == "" && repoSlug != "" {
-			if cp, ok, perr := home.FindProductByRepo(repoSlug); perr == nil && ok {
+			if cp, ok, perr := home.FindProjectByRepo(repoSlug); perr == nil && ok {
 				prodName = cp.Name
 				if cp.RepoDir != "" {
 					prodDir = cp.RepoDir
@@ -563,11 +576,11 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			}
 		}
 		if prodDir == "" && prodName != "" {
-			prodDir = record.ProductDir(cfg.HomeDir, prodName)
+			prodDir = record.ProjectDir(cfg.HomeDir, prodName)
 		}
 		if repoSlug != "" && prodDir != "" {
 			cfg.Repository = repoSlug
-			if err := cfg.prepareProductRepo(prodDir); err != nil {
+			if err := cfg.prepareProjectRepo(prodDir); err != nil {
 				return err
 			}
 		}
@@ -584,13 +597,13 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			return err
 		}
 		if conv, verr := rolecontext.View(home, task.RequestID); verr == nil {
-			if conv.ProductDir != "" {
-				prodDir = conv.ProductDir
+			if conv.ProjectDir != "" {
+				prodDir = conv.ProjectDir
 			}
 			cfg.Repository = cmp.Or(conv.Repository, task.Repository, cfg.Repository)
 		}
 		if cfg.Repository != "" && prodDir != "" {
-			if err := cfg.prepareProductRepo(prodDir); err != nil {
+			if err := cfg.prepareProjectRepo(prodDir); err != nil {
 				return err
 			}
 		}
@@ -607,13 +620,13 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			return err
 		}
 		if conv, verr := rolecontext.View(home, task.RequestID); verr == nil {
-			if conv.ProductDir != "" {
-				prodDir = conv.ProductDir
+			if conv.ProjectDir != "" {
+				prodDir = conv.ProjectDir
 			}
 			cfg.Repository = cmp.Or(conv.Repository, task.Repository, cfg.Repository)
 		}
 		if cfg.Repository != "" && prodDir != "" {
-			if err := cfg.prepareProductRepo(prodDir); err != nil {
+			if err := cfg.prepareProjectRepo(prodDir); err != nil {
 				return err
 			}
 		}
@@ -624,48 +637,48 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 		_, _ = fmt.Fprintf(tail, "conversation: %s issues updated (turn %d)\n", res.Request, res.Turn)
 		return backend.ClearAskTask(cfg.HomeDir, cfg.JobKey)
 
-	case "init-product":
-		t := cmp.Or(cfg.Args["product_type"], "web-app")
-		if err := cfg.runT12(tail, "repo", "init", "--home", cfg.HomeDir, "--name", cfg.Product, "--type", t, "--repo", cfg.Repository, "--by", cfg.Acceptor); err != nil {
+	case "init-project", "init-product":
+		t := cmp.Or(cfg.Args["project_type"], cfg.Args["product_type"], "web-app")
+		if err := cfg.runT12(tail, "repo", "init", "--home", cfg.HomeDir, "--name", cfg.Project, "--type", t, "--repo", cfg.Repository, "--by", cfg.Acceptor); err != nil {
 			return err
 		}
 		if _, err := runGit(cfg.gitEnv(), prodDir, "remote", "add", "origin", "https://github.com/"+cfg.Repository+".git"); err != nil {
 			_, _ = runGit(cfg.gitEnv(), prodDir, "remote", "set-url", "origin", "https://github.com/"+cfg.Repository+".git")
 		}
-		if err := cfg.pushProductRepo(prodDir); err != nil {
+		if err := cfg.pushProjectRepo(prodDir); err != nil {
 			return err
 		}
-		cfg.snapshotProduct(cfg.Product, prodDir)
+		cfg.snapshotProject(cfg.Project, prodDir)
 		return nil
 
 	case "connect":
-		t := cfg.Args["product_type"]
-		args := []string{"repo", "connect", "--home", cfg.HomeDir, "--repo", cfg.Repository, "--name", cfg.Product, "--by", cfg.Acceptor}
+		t := cmp.Or(cfg.Args["project_type"], cfg.Args["product_type"])
+		args := []string{"repo", "connect", "--home", cfg.HomeDir, "--repo", cfg.Repository, "--name", cfg.Project, "--by", cfg.Acceptor}
 		if t != "" {
 			args = append(args, "--type", t)
 		}
 		if err := cfg.runT12(tail, args...); err != nil {
 			return err
 		}
-		if err := cfg.pushProductRepo(prodDir); err != nil {
+		if err := cfg.pushProjectRepo(prodDir); err != nil {
 			return err
 		}
-		cfg.snapshotProduct(cfg.Product, prodDir)
+		cfg.snapshotProject(cfg.Project, prodDir)
 		return nil
 
 	case "confirm":
-		if cfg.Repository == "" && cfg.Product != "" && os.Getenv("T12_GITHUB_OWNER") != "" {
+		if cfg.Repository == "" && cfg.Project != "" && os.Getenv("T12_GITHUB_OWNER") != "" {
 			gh := &ghapi.Client{Token: cfg.Token}
-			created, err := gh.CreateRepo(context.Background(), os.Getenv("T12_GITHUB_OWNER"), cfg.Product, true, false)
+			created, err := gh.CreateRepo(context.Background(), os.Getenv("T12_GITHUB_OWNER"), cfg.Project, true, false)
 			if err == nil {
 				cfg.Repository = created.FullName
 			}
 		} else if cfg.Repository != "" {
-			if err := cfg.prepareProductRepo(prodDir); err != nil {
+			if err := cfg.prepareProjectRepo(prodDir); err != nil {
 				return err
 			}
 		}
-		args := []string{"confirm", "--home", cfg.HomeDir, "--conversation", cfg.RequestID, "--acceptor", cfg.Acceptor, "--name", cfg.Product, "--product-dir", prodDir}
+		args := []string{"confirm", "--home", cfg.HomeDir, "--conversation", cfg.RequestID, "--acceptor", cfg.Acceptor, "--name", cfg.Project, "--project-dir", prodDir}
 		if cfg.Repository != "" {
 			args = append(args, "--github", cfg.Repository)
 		}
@@ -676,21 +689,21 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			if _, err := runGit(cfg.gitEnv(), prodDir, "remote", "get-url", "origin"); err != nil {
 				_, _ = runGit(cfg.gitEnv(), prodDir, "remote", "add", "origin", "https://github.com/"+cfg.Repository+".git")
 			}
-			if err := cfg.pushProductRepo(prodDir); err != nil {
+			if err := cfg.pushProjectRepo(prodDir); err != nil {
 				return err
 			}
 		}
-		if _, _, syncErr := backend.SyncPlanIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Product, cfg.Repository, os.Getenv("T12_GITHUB_OWNER"), cfg.Acceptor); syncErr != nil {
+		if _, _, syncErr := backend.SyncPlanIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Project, cfg.Repository, os.Getenv("T12_GITHUB_OWNER"), cfg.Acceptor); syncErr != nil {
 			_, _ = fmt.Fprintf(tail, "github sync warning: %v\n", syncErr)
 		}
-		cfg.snapshotProduct(cfg.Product, prodDir)
+		cfg.snapshotProject(cfg.Project, prodDir)
 		if cfg.Args["autostart"] == "1" {
 			rec.Action = "run"
 			runRec := backend.JobRecord{
 				Key:        "run-" + cfg.RequestID,
 				RequestID:  cfg.RequestID,
 				Action:     "run",
-				Product:    cfg.Product,
+				Project:    cfg.Project,
 				Repository: cfg.Repository,
 				Actor:      cfg.Acceptor,
 				RunID:      cfg.RunID,
@@ -714,12 +727,12 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 				runRec.Conclusion = "success"
 			}
 			_ = backend.SaveJob(cfg.HomeDir, runRec)
-			stagingBranch := product.StagingBranchOf(prodDir)
+			stagingBranch := project.StagingBranchOf(prodDir)
 			if kerr := syncKanbanAndLanePRs(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, stagingBranch, cfg.gitEnv(), tail); kerr != nil {
 				_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
 			}
-			_ = cfg.pushProductRepo(prodDir)
-			cfg.snapshotProduct(cfg.Product, prodDir)
+			_ = cfg.pushProjectRepo(prodDir)
+			cfg.snapshotProject(cfg.Project, prodDir)
 			opened, syncErr := syncNeedDecisionIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, tail)
 			if syncErr != nil {
 				_, _ = fmt.Fprintf(tail, "need-decision sync warning: %v\n", syncErr)
@@ -737,9 +750,9 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 
 	case "run":
 		if prodDir == "" && cfg.RequestID != "" {
-			prodDir, cfg.Product, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Product, cfg.Repository)
+			prodDir, cfg.Project, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Project, cfg.Repository)
 		}
-		if err := cfg.prepareProductRepo(prodDir); err != nil {
+		if err := cfg.prepareProjectRepo(prodDir); err != nil {
 			return err
 		}
 		args := []string{"run", "--home", cfg.HomeDir, "--conversation", cfg.RequestID}
@@ -756,12 +769,12 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			args = append(args, "--sprint", sprint)
 		}
 		err := cfg.runT12(tail, args...)
-		stagingBranch := product.StagingBranchOf(prodDir)
+		stagingBranch := project.StagingBranchOf(prodDir)
 		if kerr := syncKanbanAndLanePRs(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, stagingBranch, cfg.gitEnv(), tail); kerr != nil {
 			_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
 		}
-		_ = cfg.pushProductRepo(prodDir)
-		cfg.snapshotProduct(cfg.Product, prodDir)
+		_ = cfg.pushProjectRepo(prodDir)
+		cfg.snapshotProject(cfg.Project, prodDir)
 		opened, syncErr := syncNeedDecisionIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, tail)
 		if syncErr != nil {
 			_, _ = fmt.Fprintf(tail, "need-decision sync warning: %v\n", syncErr)
@@ -780,36 +793,36 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 
 	case "release-merge":
 		if prodDir == "" && cfg.RequestID != "" {
-			prodDir, cfg.Product, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Product, cfg.Repository)
+			prodDir, cfg.Project, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Project, cfg.Repository)
 		}
-		if err := cfg.prepareProductRepo(prodDir); err != nil {
+		if err := cfg.prepareProjectRepo(prodDir); err != nil {
 			return err
 		}
 		if err := cfg.runT12(tail, "release", "merge", "--home", cfg.HomeDir, "--conversation", cfg.RequestID, "--by", cfg.Acceptor); err != nil {
 			return err
 		}
-		if err := cfg.pushProductRepo(prodDir); err != nil {
+		if err := cfg.pushProjectRepo(prodDir); err != nil {
 			return err
 		}
-		cfg.snapshotProduct(cfg.Product, prodDir)
+		cfg.snapshotProject(cfg.Project, prodDir)
 		return nil
 
 	case "config-set":
-		if err := cfg.prepareProductRepo(prodDir); err != nil {
+		if err := cfg.prepareProjectRepo(prodDir); err != nil {
 			return err
 		}
 		if err := cfg.runT12(tail, "config", "set", "--repo", prodDir, "--home", cfg.HomeDir,
 			"--key", cfg.Args["key"], "--value", cfg.Args["value"], "--by", cfg.Acceptor, "--why", cfg.Args["why"]); err != nil {
 			return err
 		}
-		if err := cfg.pushProductRepo(prodDir); err != nil {
+		if err := cfg.pushProjectRepo(prodDir); err != nil {
 			return err
 		}
-		cfg.snapshotProduct(cfg.Product, prodDir)
+		cfg.snapshotProject(cfg.Project, prodDir)
 		return nil
 
 	case "config-decide":
-		if err := cfg.prepareProductRepo(prodDir); err != nil {
+		if err := cfg.prepareProjectRepo(prodDir); err != nil {
 			return err
 		}
 		verb := cfg.Args["verb"]
@@ -817,10 +830,10 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			"--proposal", cfg.Args["proposal"], "--by", cfg.Acceptor, "--why", cfg.Args["why"], "--operator-checked"); err != nil {
 			return err
 		}
-		if err := cfg.pushProductRepo(prodDir); err != nil {
+		if err := cfg.pushProjectRepo(prodDir); err != nil {
 			return err
 		}
-		cfg.snapshotProduct(cfg.Product, prodDir)
+		cfg.snapshotProject(cfg.Project, prodDir)
 		return nil
 
 	default:
@@ -831,11 +844,11 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 func resolveFromBound(home record.Home, reqID, prodName, repoSlug string) (string, string, string) {
 	evs, err := home.Events(reqID)
 	if err != nil {
-		return record.ProductDir(home.Dir, prodName), prodName, repoSlug
+		return record.ProjectDir(home.Dir, prodName), prodName, repoSlug
 	}
 	var boundRepo, boundGH string
 	for _, ev := range evs {
-		if ev.Type == record.EvProductBound {
+		if ev.Type == record.EvProjectBound {
 			boundRepo, _ = ev.Detail["repo"].(string)
 			boundGH, _ = ev.Detail["github"].(string)
 		}
@@ -847,14 +860,14 @@ func resolveFromBound(home record.Home, reqID, prodName, repoSlug string) (strin
 		repoSlug = boundGH
 	}
 	if prodName != "" {
-		return record.ProductDir(home.Dir, prodName), prodName, repoSlug
+		return record.ProjectDir(home.Dir, prodName), prodName, repoSlug
 	}
 	return boundRepo, prodName, repoSlug
 }
 
 func resolveDecisionAssignees(prodDir string) []string {
 	if prodDir != "" {
-		if cfg, err := product.StagingConfig(prodDir); err == nil && len(cfg.Preferences.Decisions.Assignees) > 0 {
+		if cfg, err := project.StagingConfig(prodDir); err == nil && len(cfg.Preferences.Decisions.Assignees) > 0 {
 			return decisions.ParseAssignees(strings.Join(cfg.Preferences.Decisions.Assignees, ","))
 		}
 	}
@@ -938,7 +951,7 @@ func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, h
 		if len(open) == 0 {
 			continue
 		}
-		prodDir, prodName, repoSlug := resolveFromBound(home, reqID, c.Product, c.Repository)
+		prodDir, prodName, repoSlug := resolveFromBound(home, reqID, c.Project, c.Repository)
 		var answeredAny bool
 		for _, iss := range open {
 			ref := iss.Ref
@@ -984,17 +997,17 @@ func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, h
 			}
 			if prodDir != "" && cmp.Or(repoSlug, iss.Repo) != "" {
 				c.Repository = cmp.Or(repoSlug, iss.Repo)
-				if err := c.prepareProductRepo(prodDir); err != nil {
+				if err := c.prepareProjectRepo(prodDir); err != nil {
 					return err
 				}
 			}
 			runErr := c.runT12(tail, "run", "--home", c.HomeDir, "--conversation", reqID, "--lane", iss.Lane, "--answer", resolved, "--by", "github:"+replyAuthor)
-			stagingBranch := product.StagingBranchOf(prodDir)
+			stagingBranch := project.StagingBranchOf(prodDir)
 			if kerr := syncKanbanAndLanePRs(ctx, client, home, reqID, cmp.Or(repoSlug, iss.Repo), prodDir, stagingBranch, c.gitEnv(), tail); kerr != nil {
 				_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
 			}
-			_ = c.pushProductRepo(prodDir)
-			c.snapshotProduct(prodName, prodDir)
+			_ = c.pushProjectRepo(prodDir)
+			c.snapshotProject(prodName, prodDir)
 			opened, syncErr := syncNeedDecisionIssues(ctx, client, home, reqID, cmp.Or(repoSlug, iss.Repo), prodDir, tail)
 			if syncErr != nil {
 				_, _ = fmt.Fprintf(tail, "need-decision sync warning: %v\n", syncErr)
@@ -1013,7 +1026,7 @@ func syncKanbanAndLanePRs(ctx context.Context, client *ghapi.Client, home record
 	if client == nil || reqID == "" || repoSlug == "" {
 		return nil
 	}
-	stagingBranch = cmp.Or(strings.TrimSpace(stagingBranch), product.DefaultStagingBranch)
+	stagingBranch = cmp.Or(strings.TrimSpace(stagingBranch), project.DefaultStagingBranch)
 	tasks, err := orchestrator.Tasks(home, reqID)
 	if err != nil || len(tasks) == 0 {
 		return err
@@ -1035,7 +1048,7 @@ func syncKanbanAndLanePRs(ctx context.Context, client *ghapi.Client, home record
 
 	for _, ev := range events {
 		switch ev.Type {
-		case record.EvProductBound:
+		case record.EvProjectBound:
 			if c, _ := ev.Detail["change"].(string); c != "" {
 				changeID = c
 			}
@@ -1301,10 +1314,10 @@ func runProgressReport(ctx context.Context, client *ghapi.Client, cfg workerConf
 	}
 	repoSlug := cfg.Repository
 	if repoSlug == "" && cfg.RequestID != "" {
-		_, _, repoSlug = resolveFromBound(home, cfg.RequestID, cfg.Product, cfg.Repository)
+		_, _, repoSlug = resolveFromBound(home, cfg.RequestID, cfg.Project, cfg.Repository)
 	}
-	if repoSlug == "" && cfg.Product != "" {
-		if cp, ok, perr := home.FindProductByName(cfg.Product); perr == nil && ok {
+	if repoSlug == "" && cfg.Project != "" {
+		if cp, ok, perr := home.FindProjectByName(cfg.Project); perr == nil && ok {
 			repoSlug = cp.Repository
 		}
 	}

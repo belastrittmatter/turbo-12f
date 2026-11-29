@@ -49,7 +49,7 @@ func (r *run) finish() error {
 	if in.Cage != nil {
 		report.Cage = in.Cage.String()
 	}
-	report.Did = append(report.Did, fmt.Sprintf("Ran product commands under the %s backend; the agent session ran under the %s harness with the factory guard hook, its commands in the lane cage %s", res.Backend, in.Harness, report.Cage))
+	report.Did = append(report.Did, fmt.Sprintf("Ran project commands under the %s backend; the agent session ran under the %s harness with the factory guard hook, its commands in the lane cage %s", res.Backend, in.Harness, report.Cage))
 	if res.Candidate != "" {
 		report.Did = append(report.Did, fmt.Sprintf("Judged candidate %.12s against base %.12s", res.Candidate, r.base))
 	}

@@ -57,13 +57,13 @@ cat >"$t/t12bin/t12" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 cmd="${1:-}"
-home="" req="" product="" name=""
+home="" req="" project="" name=""
 for ((i = 1; i <= $#; i++)); do
   next=$((i + 1))
   case "${!i}" in
     --home)        home="${!next:-}" ;;
     --request)     req="${!next:-}" ;;
-    --product-dir) product="${!next:-}" ;;
+    --project-dir) project="${!next:-}" ;;
     --name)        name="${!next:-}" ;;
   esac
 done
@@ -88,12 +88,12 @@ case "$cmd" in
     fi
     ;;
   confirm)
-    if [ -n "$product" ] && [ ! -d "$product/.git" ]; then
-      mkdir -p "$product/.t12"
-      git -C "$product" init -q -b main
-      git -C "$product" -c user.name=stub -c user.email=stub@t12.invalid commit -q --allow-empty -m base
-      git -C "$product" checkout -q -b staging
-      cat >"$product/.t12/product.json" <<JSON
+    if [ -n "$project" ] && [ ! -d "$project/.git" ]; then
+      mkdir -p "$project/.t12"
+      git -C "$project" init -q -b main
+      git -C "$project" -c user.name=stub -c user.email=stub@t12.invalid commit -q --allow-empty -m base
+      git -C "$project" checkout -q -b staging
+      cat >"$project/.t12/config.json" <<JSON
 {
   "schema": 1,
   "name": "${name:-stub-app}",
@@ -116,10 +116,10 @@ case "$cmd" in
   "globs": {"source": ["src/**"], "test": ["test/**"]}
 }
 JSON
-      echo '{"schema":1}' >"$product/.t12/preferences.json"
-      git -C "$product" add -f .t12/product.json .t12/preferences.json
-      git -C "$product" -c user.name=stub -c user.email=stub@t12.invalid -c commit.gpgsign=false commit -q -m bootstrap
-      git -C "$product" checkout -q main
+      echo '{"schema":1}' >"$project/.t12/preferences.json"
+      git -C "$project" add -f .t12/config.json .t12/preferences.json
+      git -C "$project" -c user.name=stub -c user.email=stub@t12.invalid -c commit.gpgsign=false commit -q -m bootstrap
+      git -C "$project" checkout -q main
     fi
     echo "confirmed"
     ;;
@@ -133,9 +133,9 @@ EV
     if [ "${STUB_RUN:-ok}" = "question" ]; then
       echo '{"seq":4,"type":"question","lane":"t1"}' >>"$home/requests/r-1/events.jsonl"
     fi
-    if [ "${STUB_RUN:-ok}" = "mutate_main" ] && [ -n "$home" ] && [ -d "$home/product/.git" ]; then
-      git -C "$home/product" checkout -q main
-      git -C "$home/product" -c user.name=stub -c user.email=stub@t12.invalid -c commit.gpgsign=false commit -q --allow-empty -m "bad mutation on main"
+    if [ "${STUB_RUN:-ok}" = "mutate_main" ] && [ -n "$home" ] && [ -d "$home/project/.git" ]; then
+      git -C "$home/project" checkout -q main
+      git -C "$home/project" -c user.name=stub -c user.email=stub@t12.invalid -c commit.gpgsign=false commit -q --allow-empty -m "bad mutation on main"
     fi
     [ "${STUB_RUN:-ok}" = noline ] || echo "factorybench attempt: t12-att-1"
     [ "${STUB_RUN:-ok}" != hang ] || { echo $$ >"$STUB_PIDFILE"; trap '' TERM; while :; do sleep 1; done; }
@@ -203,10 +203,10 @@ STUB_RUN=ok check claude-t12-bin 0 '"status":"completed"' "$t/tasks/bike-hours.j
 
 rm -f "$t/t12.calls"
 STUB_T12_LOG="$t/t12.calls" STUB_RUN=ok check brownfield-ok 0 '"status":"completed"' "$t/tasks/brownfield-notes-search.json"
-grep -q -- '--product-dir .*/product' "$t/t12.calls" || { echo "selftest: FAIL brownfield did not pass --product-dir"; fail=1; }
+grep -q -- '--project-dir .*/project' "$t/t12.calls" || { echo "selftest: FAIL brownfield did not pass --project-dir"; fail=1; }
 bf_home="$(sed -n 's/.*home=\([^ ]*\).*/\1/p' "$t/out" | tail -1)"
-if [ -z "$bf_home" ] || git -C "$bf_home/product" show refs/heads/main:.t12/product.json >/dev/null 2>&1; then
-  echo "selftest: FAIL brownfield main branch contains .t12/product.json"; fail=1
+if [ -z "$bf_home" ] || git -C "$bf_home/project" show refs/heads/main:.t12/config.json >/dev/null 2>&1; then
+  echo "selftest: FAIL brownfield main branch contains .t12/config.json"; fail=1
 fi
 
 STUB_RUN=mutate_main check brownfield-main-moved 1 '"status":"failed"' "$t/tasks/brownfield-tasks-status.json"

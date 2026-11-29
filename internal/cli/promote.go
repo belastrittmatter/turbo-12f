@@ -5,7 +5,7 @@ import (
 	"flag"
 	"fmt"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -18,7 +18,7 @@ func init() {
 func cmdPromote(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
 	req := conversationFlag(set, "the conversation whose release was merged")
-	ref := set.String("ref", "", "the branch production runs (default the product's main branch)")
+	ref := set.String("ref", "", "the branch production runs (default the project's main branch)")
 	if err := parse(set, args, "conversation"); err != nil {
 		return err
 	}
@@ -31,8 +31,8 @@ func cmdPromote(e env, set *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	branch := cmp.Or(*ref, b.Product.Branches.Main, product.DefaultMainBranch)
-	res, err := devops.Promote(h, devops.PromoteSpec{Request: *req, Product: b.Product.Name, RepoDir: b.Repo, Ref: branch, Deployer: devops.DryRunOnly{}})
+	branch := cmp.Or(*ref, b.Project.Branches.Main, project.DefaultMainBranch)
+	res, err := devops.Promote(h, devops.PromoteSpec{Request: *req, Project: b.Project.Name, RepoDir: b.Repo, Ref: branch, Deployer: devops.DryRunOnly{}})
 	if err != nil {
 		return err
 	}

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/codereview"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
@@ -693,7 +693,7 @@ func TestPacksAndRulesFilterByStack(t *testing.T) {
 		}
 	}
 
-	blogCat, err := product.Embedded("web-blog")
+	blogCat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -726,7 +726,7 @@ func TestPacksAndRulesFilterByStack(t *testing.T) {
 	t.Run("catalogue web-blog prose stack", func(t *testing.T) {
 		t.Parallel()
 		in := newInput(t, nil)
-		in.Stack = blogCat.Product.Stack
+		in.Stack = blogCat.Project.Stack
 		_, promptRules, schemaRules := captureRun(t, in)
 		assertRules(t, "web-blog prose", promptRules, schemaRules,
 			[]string{"ts-async", "lean-speculative", "lean-state"},

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Worker action (ask, answer, issues, confirm, run, poll-decisions, progress-report, release-merge, connect, init-product, config-set, config-decide)
+        description: Worker action (ask, answer, issues, confirm, run, poll-decisions, progress-report, release-merge, connect, init-project, config-set, config-decide)
         required: true
         type: string
       request_id:
@@ -12,8 +12,8 @@ on:
         required: false
         default: ""
         type: string
-      product:
-        description: Product slug
+      project:
+        description: Project slug
         required: false
         default: ""
         type: string
@@ -58,7 +58,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: t12-${{ inputs.environment || 'prod' }}-${{ inputs.request_id || inputs.product || github.run_id }}
+  group: t12-${{ inputs.environment || 'prod' }}-${{ inputs.request_id || inputs.project || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -139,7 +139,7 @@ jobs:
           T12_DECISION_ASSIGNEES: ${{ vars.T12_DECISION_ASSIGNEES || '' }}
           T12_INPUT_ACTION: ${{ inputs.action }}
           T12_INPUT_REQUEST_ID: ${{ inputs.request_id }}
-          T12_INPUT_PRODUCT: ${{ inputs.product }}
+          T12_INPUT_PROJECT: ${{ inputs.project }}
           T12_INPUT_REPOSITORY: ${{ inputs.repository }}
           T12_INPUT_ACCEPTOR: ${{ inputs.acceptor }}
           T12_INPUT_JOB_KEY: ${{ inputs.job_key }}

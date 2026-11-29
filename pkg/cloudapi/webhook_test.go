@@ -35,7 +35,7 @@ func TestGitHubWebhookNeedDecisionResumesAndIsIdempotent(t *testing.T) {
 	if _, err := home.Create(reqID, map[string]any{"title": "Shop"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := home.Append(reqID, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": "/tmp/shop", "github": "acme/shop"}}); err != nil {
+	if _, err := home.Append(reqID, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/tmp/shop", "github": "acme/shop"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := home.Append(reqID, record.Event{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"id": "t1", "title": "Auth"}}); err != nil {

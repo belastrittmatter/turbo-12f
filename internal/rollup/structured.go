@@ -10,7 +10,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -51,7 +51,7 @@ type ModelUse struct {
 type modelKey struct{ harness, model, thinking string }
 
 func addModelUse(m map[modelKey]*ModelUse, c record.Cost) {
-	rm := product.SplitAgyRoleModel(product.RoleModel{Harness: c.Harness, Model: c.Model, Thinking: c.Thinking})
+	rm := project.SplitAgyRoleModel(project.RoleModel{Harness: c.Harness, Model: c.Model, Thinking: c.Thinking})
 	k := modelKey{c.Harness, rm.Model, rm.Thinking}
 	u := m[k]
 	if u == nil {
@@ -415,7 +415,7 @@ func eventLine(title string, e record.Event) string {
 	case e.Type == orchestrator.EvRetried:
 		return title + ": a step could not run, so we are trying it again."
 	case e.Type == record.EvAnswer && e.Detail["by"] == "factory":
-		return title + ": we answered a question ourselves, as this product is set to."
+		return title + ": we answered a question ourselves, as this project is set to."
 	case e.Type == record.EvStepDone && e.Step == orchestrator.Merge && e.Detail["by"] == "orchestrator":
 		return title + ": ready to try on the test site."
 	case e.Type == record.EvProblem:

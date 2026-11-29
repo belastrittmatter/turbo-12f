@@ -15,7 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
@@ -33,8 +33,8 @@ const (
 
 	PromptFile = "prompts/analyzer-v2.md"
 
-	DefaultHarness        = product.DefaultHarness
-	DefaultModel          = product.DefaultModel
+	DefaultHarness        = project.DefaultHarness
+	DefaultModel          = project.DefaultModel
 	DefaultMaxTurns       = 40
 	DefaultSessionTimeout = 15 * time.Minute
 	DefaultCommandTimeout = 5 * time.Minute
@@ -121,7 +121,7 @@ func (in *Input) normalize() error {
 	if in.Harness == "" {
 		in.Harness = DefaultHarness
 	}
-	rm := product.NormalizeRoleModel(product.RoleModel{Harness: in.Harness, Model: in.Model, Thinking: in.Thinking})
+	rm := project.NormalizeRoleModel(project.RoleModel{Harness: in.Harness, Model: in.Model, Thinking: in.Thinking})
 	in.Model, in.Thinking = rm.Model, rm.Thinking
 	if in.MaxTurns <= 0 {
 		in.MaxTurns = DefaultMaxTurns
@@ -332,7 +332,7 @@ func (r *run) onCall(name string, args map[string]any) (bool, string, bool) {
 func (r *run) reproFailsOnBase(repro Repro) (string, error) {
 	in := r.in
 	if len(in.UnitFiles) == 0 {
-		return "", errors.New("the product has no unit_files command")
+		return "", errors.New("the project has no unit_files command")
 	}
 	var argv []string
 	for _, a := range in.UnitFiles {

@@ -232,17 +232,17 @@ func (e *Engine) attachments(st *State) ([]namedText, error) {
 	return out, nil
 }
 
-// frameOf reads the project frame and the living specs of the conversation's product at its trunk.
-func (e *Engine) frameOf(st *State) (frame, product, error) {
+// frameOf reads the project frame and the living specs of the conversation's project at its trunk.
+func (e *Engine) frameOf(st *State) (frame, project, error) {
 	if st.Source != nil && st.Source.Kind == SourceBench {
 		return e.benchFrame(st)
 	}
 	g := e.git(st.Repo)
 	trunk, err := g.revParse("refs/heads/" + st.Trunk)
 	if err != nil {
-		return frame{}, product{}, err
+		return frame{}, project{}, err
 	}
-	p := product{Name: st.Product, Root: st.Root, Named: st.Named}
+	p := project{Name: st.Project, Root: st.Root, Named: st.Named}
 	fr, err := frameAt(g, trunk, p)
 	return fr, p, err
 }

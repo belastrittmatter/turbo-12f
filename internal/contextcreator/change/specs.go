@@ -155,7 +155,7 @@ func SkipSpecsCriteria(id, proposal string) []string {
 		out = append(out, fmt.Sprintf("Given the change %q, when it is built, then %s", id, clause(w)))
 	}
 	if len(out) == 0 {
-		out = append(out, fmt.Sprintf("Given the change %q, when it is built, then the product behaves as before and its tests pass", id))
+		out = append(out, fmt.Sprintf("Given the change %q, when it is built, then the project behaves as before and its tests pass", id))
 	}
 	return out
 }

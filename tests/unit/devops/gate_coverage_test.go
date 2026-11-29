@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
@@ -25,7 +25,7 @@ func needLandlockPython(t *testing.T) {
 	}
 }
 
-func gateRepo(t *testing.T, cmds product.Commands) string {
+func gateRepo(t *testing.T, cmds project.Commands) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "app")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -40,20 +40,20 @@ func gateRepo(t *testing.T, cmds product.Commands) string {
 			t.Fatalf("git %v: %v", args, err)
 		}
 	}
-	prod := product.Product{
-		Schema:   product.SchemaVersion,
+	prod := project.Project{
+		Schema:   project.SchemaVersion,
 		Name:     "app",
 		Type:     "web-app",
 		Stack:    "Python",
-		Branches: product.Branches{Main: "main", Staging: "staging"},
-		Delivery: product.Delivery{Target: product.DeliveryTargets[0]},
+		Branches: project.Branches{Main: "main", Staging: "staging"},
+		Delivery: project.Delivery{Target: project.DeliveryTargets[0]},
 		Commands: cmds,
-		Globs:    product.Globs{Source: []string{"**/*.py"}, Test: []string{"**/test_*.py"}},
+		Globs:    project.Globs{Source: []string{"**/*.py"}, Test: []string{"**/test_*.py"}},
 	}
 	if err := os.WriteFile(filepath.Join(dir, "app.py"), []byte("x = 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := product.Write(dir, prod, product.DefaultPreferences()); err != nil {
+	if err := project.Write(dir, prod, project.DefaultPreferences()); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
@@ -71,13 +71,13 @@ func gateRepo(t *testing.T, cmds product.Commands) string {
 func TestProjectGateTracksCheckCoverageAndFlagsNoopUnit(t *testing.T) {
 	needLandlockPython(t)
 	home, req := newHome(t)
-	dir := gateRepo(t, product.Commands{
+	dir := gateRepo(t, project.Commands{
 		Install:      []string{"python3", "-c", "pass"},
 		Build:        []string{"python3", "-c", "pass"},
 		Lint:         []string{"sh", "-c", ":"},
 		Typecheck:    []string{"python3", "-c", "pass"},
 		Unit:         []string{"true"},
-		UnitFiles:    []string{"python3", "-c", "pass", product.FilesPlaceholder},
+		UnitFiles:    []string{"python3", "-c", "pass", project.FilesPlaceholder},
 		DeployDryRun: []string{"python3", "-c", "pass"},
 	})
 
@@ -147,13 +147,13 @@ func TestProjectGateTracksCheckCoverageAndFlagsNoopUnit(t *testing.T) {
 func TestProjectGateWithAllRealChecksHasZeroFindingsAndFullGreen(t *testing.T) {
 	needLandlockPython(t)
 	home, req := newHome(t)
-	dir := gateRepo(t, product.Commands{
+	dir := gateRepo(t, project.Commands{
 		Install:      []string{"python3", "-c", "pass"},
 		Build:        []string{"python3", "-c", "pass"},
 		Lint:         []string{"python3", "-c", "pass"},
 		Typecheck:    []string{"python3", "-c", "pass"},
 		Unit:         []string{"python3", "-c", "pass"},
-		UnitFiles:    []string{"python3", "-c", "pass", product.FilesPlaceholder},
+		UnitFiles:    []string{"python3", "-c", "pass", project.FilesPlaceholder},
 		DeployDryRun: []string{"python3", "-c", "pass"},
 	})
 

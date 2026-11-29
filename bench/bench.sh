@@ -83,7 +83,7 @@ else
     (cd "$wt/factory" && go build -o bin/ ./cmd/...)
   fi
   # An unknown T12_HARNESS silently falls back to agy: refuse before any paid session.
-  grep -q "Harnesses *= *\[\]string{.*\"$harness\"" "$wt/factory/internal/product/product.go" ||
+  grep -q "Harnesses *= *\[\]string{.*\"$harness\"" "$wt/factory/internal/project/project.go" ||
     { echo "factory $ref ($sha) has no $harness harness in the new core" >&2; exit 1; }
   echo "factory: $ref = $sha"
 fi
@@ -117,15 +117,15 @@ curl -s -o /dev/null "$FACTORYBENCH_URL/" || { echo "FactoryBench is not running
 
 home="$D/homes/$arm/$id-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$home"
-product="$home/product"
+project="$home/project"
 acceptor="$(jq -r .acceptor "$task")"
 out="$home/last.txt"
 
 pre_main_sha=""
 is_brownfield=0
 if [ -n "$fixture_path" ]; then
-  "$fixture_path" "$product"
-  pre_main_sha="$(git -C "$product" rev-parse --verify refs/heads/main)"
+  "$fixture_path" "$project"
+  pre_main_sha="$(git -C "$project" rev-parse --verify refs/heads/main)"
   is_brownfield=1
 fi
 
@@ -147,7 +147,7 @@ flow() {
   local -a ask_cmd step_cmd
   ask_cmd=(t12 ask --home "$home" --type "$(jq -r .type "$task")")
   if [ "$is_brownfield" = 1 ]; then
-    ask_cmd+=(--product-dir "$product")
+    ask_cmd+=(--project-dir "$project")
   fi
   if [ -n "$issues_file_path" ]; then
     ask_cmd+=(--issues-file "$issues_file_path")
@@ -183,7 +183,7 @@ flow() {
       continue
     fi
     if grep -q '^ready:' "$out"; then
-      say t12 confirm --home "$home" --request "$req" --acceptor "$acceptor" --product-dir "$product" --name "$id" && break
+      say t12 confirm --home "$home" --request "$req" --acceptor "$acceptor" --project-dir "$project" --name "$id" && break
       grep -q 'start gate is open' "$out" || return 1
     fi
     [ "$turn" -lt "${MAX_TURNS:-8}" ] || { echo "bench: still asking after $turn answers"; return 1; }
@@ -269,7 +269,7 @@ if [ -n "$req" ] && [ -f "$ev" ]; then
 fi
 
 if [ "$result" = pass ]; then
-  grade_cmd=("$t12_bench" grade --home "$home" --request "$req" --repo "$product" --check "$check_path")
+  grade_cmd=("$t12_bench" grade --home "$home" --request "$req" --repo "$project" --check "$check_path")
   if [ -n "$pre_main_sha" ]; then
     grade_cmd+=(--main-sha "$pre_main_sha")
   fi

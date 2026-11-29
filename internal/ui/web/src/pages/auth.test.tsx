@@ -105,7 +105,7 @@ test("App triggers POST /api/signin/tailscale when session advertises tailscaleA
     if (path === "/api/mode") return { mode: "default", by: "", at: "", canChange: false, error: "", modes: [] }
     if (path === "/api/observer") return { on: false, by: "", since: "", status: "off", current: null, log: [] }
     if (path === "/api/agent") return { harness: "agy", model: "gemini-4-neon", thinking: "medium", set: true, error: "", harnesses: ["agy"], models: { agy: ["gemini-4-neon"] }, thinkingLevels: { agy: ["low", "medium", "high", "xhigh"] } }
-    return { requests: [], products: [], seen: [], inbox: [], testing: [], productStats: [] }
+    return { requests: [], projects: [], seen: [], inbox: [], testing: [], projectStats: [] }
   })
 
   render(

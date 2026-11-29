@@ -34,7 +34,7 @@ func MergesSince(h record.Home, repo, base, tip string) ([]Merge, error) {
 		}
 		bound := slices.ContainsFunc(events, func(e record.Event) bool {
 			r, _ := e.Detail["repo"].(string)
-			return e.Type == record.EvProductBound && r == repo
+			return e.Type == record.EvProjectBound && r == repo
 		})
 		if !bound {
 			continue

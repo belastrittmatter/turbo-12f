@@ -23,12 +23,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link, useNavigate } from "react-router"
 
 import { api } from "@/api/client"
-import type { GitHubIssueSummary, GitHubIssuesResponse, ProductPage } from "@/api/types"
+import type { GitHubIssueSummary, GitHubIssuesResponse, ProjectPage } from "@/api/types"
 import { AttachMarkdown } from "@/components/attach-markdown"
 import { CommandApprovals } from "@/components/command-approvals"
 import { AttachImagesButton, DraftImageStrip, ImagePreviewDialog, type PreviewImage, useDraftImages } from "@/components/image-attachments"
 import { IssuePicker, mergeDraftIssue, type SelectedIssue } from "@/components/issue-picker"
-import { ProductShareDialog } from "@/components/product-share-dialog"
+import { ProjectShareDialog } from "@/components/project-share-dialog"
 import { MilestonesTile } from "@/components/team-metrics"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Badge } from "@/components/optics/badge"
@@ -47,7 +47,7 @@ import { DEFAULT_MAX_ISSUES, parseGitHubIssueRefInRepo, resolveSources, revalida
 import { safeGitHubRepoURL } from "@/lib/github-repo"
 import { fetchHome } from "@/lib/home"
 import { buildTurnFormData } from "@/lib/image-attach"
-import { refreshProducts } from "@/lib/products"
+import { refreshProjects } from "@/lib/projects"
 import { plainTitle } from "@/lib/text"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
@@ -62,12 +62,12 @@ const tips = {
 }
 
 function ProjectComposer({
-  product,
+  project,
   repoSlug,
   initialIssues,
   onCancel,
 }: {
-  product: string
+  project: string
   repoSlug?: string
   initialIssues?: SelectedIssue[]
   onCancel: () => void
@@ -124,7 +124,7 @@ function ProjectComposer({
     inFlight.current = true
     setSending(true)
     try {
-      const fields: Record<string, string | string[]> = { text: trimmedText, product }
+      const fields: Record<string, string | string[]> = { text: trimmedText, project }
       if (issueField !== undefined) fields.issue = issueField
       const payload = buildTurnFormData(fields, draft.images)
       const { id } = await api.post<{ id: string }>("/api/conversations", payload)
@@ -144,8 +144,8 @@ function ProjectComposer({
   return (
     <Tile
       id="project-start"
-      info={`Start a new conversation targeting ${product}.`}
-      title={`Start a conversation on ${product}`}
+      info={`Start a new conversation targeting ${project}.`}
+      title={`Start a conversation on ${project}`}
       action={
         <Button type="button" variant="ghost" size="sm" disabled={sending} onClick={onCancel}>
           Close
@@ -179,7 +179,7 @@ function ProjectComposer({
           disabled={sending}
         />
         <Label htmlFor="project-conversation-text" className="sr-only">
-          What do you want to change on {product}?
+          What do you want to change on {project}?
         </Label>
         <Textarea
           id="project-conversation-text"
@@ -196,7 +196,7 @@ function ProjectComposer({
           placeholder={
             hasIssues
               ? "Optional extra notes or constraints for the issue, or attach images"
-              : `Describe what to build or change on ${product}, or attach images`
+              : `Describe what to build or change on ${project}, or attach images`
           }
         />
         <DraftImageStrip images={draft.images} disabled={sending} onRemove={draft.removeImage} onPreview={setPreview} />
@@ -219,7 +219,7 @@ function ProjectComposer({
   )
 }
 
-function StatusRibbon({ product, d }: { product: string; d: ProductPage }) {
+function StatusRibbon({ project, d }: { project: string; d: ProjectPage }) {
   const activeConversations = d.active?.conversations ?? d.requests.filter((r) => !r.state.startsWith("done")).length
   const activeBuilding = d.active?.building ?? d.requests.filter((r) => r.building).length
   const needsYouCount = d.active?.needsYou ?? d.inbox?.length ?? 0
@@ -290,7 +290,7 @@ function StatusRibbon({ product, d }: { product: string; d: ProductPage }) {
             : release.state === "green"
               ? `${formatNumber(release.checks.length)} check(s) passing on staging.`
               : "Nothing staged for release yet."}{" "}
-          <Link to={projectPath(product, "ci")} className="text-foreground underline underline-offset-2">
+          <Link to={projectPath(project, "ci")} className="text-foreground underline underline-offset-2">
             CI
           </Link>
         </p>
@@ -309,7 +309,7 @@ function StatusRibbon({ product, d }: { product: string; d: ProductPage }) {
               {obs.current.request}
             </Link>
           </p>
-        ) : obsActive && !obs?.watchingProduct && obsConvs.length > 0 ? (
+        ) : obsActive && !obs?.watchingProject && obsConvs.length > 0 ? (
           <p className="text-muted-foreground text-xs tabular-nums">
             Watching {formatNumber(obsConvs.length)} conversation{obsConvs.length === 1 ? "" : "s"} on this project.
           </p>
@@ -428,7 +428,7 @@ function GitHubIssuesTile({
 
 type Filter = "all" | "active" | "needs" | "done"
 
-function ConversationsTile({ d, canStart, onStart }: { d: ProductPage; canStart: boolean; onStart: () => void }) {
+function ConversationsTile({ d, canStart, onStart }: { d: ProjectPage; canStart: boolean; onStart: () => void }) {
   const [q, setQ] = useState("")
   const [filter, setFilter] = useState<Filter>("all")
   const rows = useMemo(
@@ -561,8 +561,8 @@ function ConversationsTile({ d, canStart, onStart }: { d: ProductPage; canStart:
 }
 
 export function ProjectOverviewPage() {
-  const product = useProjectName()
-  const page = usePage<ProductPage>(projectApi(product), 5000)
+  const project = useProjectName()
+  const page = usePage<ProjectPage>(projectApi(project), 5000)
   const [composeOpen, setComposeOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [composeIssues, setComposeIssues] = useState<SelectedIssue[]>([])
@@ -579,10 +579,10 @@ export function ProjectOverviewPage() {
 
         return (
           <ProjectPageFrame
-            product={product}
+            project={project}
             title={
               <span className="flex flex-wrap items-center gap-2">
-                <span className="font-mono">{product}</span>
+                <span className="font-mono">{project}</span>
                 {d.team && (
                   <Badge variant="outline" render={<Link to={`/t/${encodeURIComponent(d.team.slug)}`} />} className="hover:bg-muted text-xs font-normal">
                     Team: {d.team.name}
@@ -610,9 +610,9 @@ export function ProjectOverviewPage() {
             }
           >
             <div className="space-y-4">
-              <ProductShareDialog
-                key={product}
-                product={product}
+              <ProjectShareDialog
+                key={project}
+                project={project}
                 open={shareOpen}
                 onOpenChange={setShareOpen}
                 onChanged={() => page.refetch()}
@@ -630,9 +630,9 @@ export function ProjectOverviewPage() {
                         size="sm"
                         onClick={async () => {
                           try {
-                            const res = await api.post<{ notice: string }>(`${projectApi(product)}/archive`, { archived: "0" })
+                            const res = await api.post<{ notice: string }>(`${projectApi(project)}/archive`, { archived: "0" })
                             toast.success(res.notice)
-                            await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+                            await Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
                             page.refetch()
                           } catch (err) {
                             toast.error(err instanceof Error ? err.message : "Could not restore project.")
@@ -675,7 +675,7 @@ export function ProjectOverviewPage() {
                       staging: {repo.stagingBranch}
                     </Badge>
                   )}
-                  {(repo.stack || repo.productType) && <Badge variant="secondary">{repo.stack || repo.productType}</Badge>}
+                  {(repo.stack || repo.projectType) && <Badge variant="secondary">{repo.stack || repo.projectType}</Badge>}
                   <Badge variant={repo.healthy ? "secondary" : "destructive"}>{repo.healthy ? "Repository healthy" : "Repository issue"}</Badge>
                 </div>
               )}
@@ -693,7 +693,7 @@ export function ProjectOverviewPage() {
               {composeOpen && d.canStart && !d.archived && (
                 <ProjectComposer
                   key={composeIssues.map((i) => i.ref).join(",")}
-                  product={product}
+                  project={project}
                   repoSlug={repo?.slug}
                   initialIssues={composeIssues}
                   onCancel={() => {
@@ -703,7 +703,7 @@ export function ProjectOverviewPage() {
                 />
               )}
 
-              <StatusRibbon product={product} d={d} />
+              <StatusRibbon project={project} d={d} />
 
               {(inbox.length > 0 || pendingApprovals.length > 0) && (
                 <div className={cn("grid gap-4", inbox.length > 0 && pendingApprovals.length > 0 && "lg:grid-cols-2")}>
@@ -743,7 +743,7 @@ export function ProjectOverviewPage() {
                 title="Recent deliveries"
                 icon={<Rocket aria-hidden />}
                 action={
-                  <Button render={<Link to={projectPath(product, "deployments")} />} nativeButton={false} variant="ghost" size="xs">
+                  <Button render={<Link to={projectPath(project, "deployments")} />} nativeButton={false} variant="ghost" size="xs">
                     Open deployments <ArrowRight aria-hidden />
                   </Button>
                 }

@@ -1,6 +1,6 @@
 ---
 title: Extend the factory
-description: Step-by-step recipes to add CLI verbs, UI actions, product settings, prompts, role skills, review rules, catalogues, and diagrams.
+description: Step-by-step recipes to add CLI verbs, UI actions, project settings, prompts, role skills, review rules, catalogues, and diagrams.
 mode: how-to
 ---
 
@@ -11,10 +11,10 @@ Follow these code-anchored recipes to add commands, settings, prompts, rule pack
 | What you want to add | Primary files touched | Verification test |
 | --- | --- | --- |
 | [CLI verb & UI action](#add-a-cli-verb-and-ui-action) | `internal/cli/`, `internal/ui/`, `internal/ui/web/` | `go -C factory test -short ./tests/unit/cli/... ./tests/unit/ui/...` |
-| [Product preference](#add-a-product-preference) | `internal/product/{product,schema}.go`, `internal/ui/prefs.go` | `go -C factory test ./tests/unit/product/...` |
+| [Project preference](#add-a-project-preference) | `internal/project/{project,schema}.go`, `internal/ui/prefs.go` | `go -C factory test ./tests/unit/project/...` |
 | [Prompt or role skill](#add-or-edit-a-prompt-or-role-skill) | `prompts/*.md`, `skills/*/SKILL.md`, `skills/map.json` | `go -C factory test ./tests/unit/skillmap/...` |
 | [Deslop or Code review rule](#add-a-deslop-or-code-review-rule) | `deslop/*/rules.json`, `codereview/packs/*.json` | `go -C factory test ./tests/unit/{deslop,codereview}/...` |
-| [Product catalogue](#add-a-product-catalogue) | `catalogue/<type>.json`, `catalogue/templates/`, `product.go` | `go -C factory test ./tests/unit/product/...` |
+| [Project catalogue](#add-a-project-catalogue) | `catalogue/<type>.json`, `catalogue/templates/`, `project.go` | `go -C factory test ./tests/unit/project/...` |
 | [Architecture diagram](#add-or-update-an-architecture-diagram) | `docs-site/components/mdx/diagrams/specs/` | `bun run verify:diagrams && bun run check:llms` |
 
 ## Add a CLI verb and UI action
@@ -38,7 +38,7 @@ CLI-backed UI actions shell out to `t12` with `--by <email>`, while `t12-ui` wri
 ### Add the UI handler and control
 
 1. Add a `POST` route to `Server.Handler()` in `factory/internal/ui/server.go` wrapped with `s.signedIn(...)` (plus `s.operator(...)` if Operator-only).
-2. In `factory/internal/ui/`, resolve `s.requestOf` or `s.productOf`, check `a.Editor`/`a.Acceptor`/`a.Run`, and call `s.command(...)` or `s.start(...)` with `--by` set to `v.User.Email`.
+2. In `factory/internal/ui/`, resolve `s.requestOf` or `s.projectOf`, check `a.Editor`/`a.Acceptor`/`a.Run`, and call `s.command(...)` or `s.start(...)` with `--by` set to `v.User.Email`.
 3. Update types in `factory/internal/ui/web/src/api/types.ts` and add a `<Button>` or `<Confirm>` in `src/pages/` calling `run(path, form, success)` from `useActions` (`lib/use-actions.ts`).
 
 </Step>
@@ -57,16 +57,16 @@ go -C factory test -short ./tests/unit/cli/... ./tests/unit/ui/...
 
 </Steps>
 
-## Add a product preference
+## Add a project preference
 
-1. **Add struct field:** Add the exported field and `json` tag to `Preferences` in `factory/internal/product/product.go` and set any non-zero default in `DefaultPreferences()`.
-2. **Register schema rule:** Add a `setting` entry to `preferenceSettings` in `factory/internal/product/schema.go` (`key`, `kind` in `kString`/`kSlug`/`kInt`/`kEnum`/`kArgv`/`kStrings`/`kGlobs`/`kBool`, bounds/`enum`, `help`).
+1. **Add struct field:** Add the exported field and `json` tag to `Preferences` in `factory/internal/project/project.go` and set any non-zero default in `DefaultPreferences()`.
+2. **Register schema rule:** Add a `setting` entry to `preferenceSettings` in `factory/internal/project/schema.go` (`key`, `kind` in `kString`/`kSlug`/`kInt`/`kEnum`/`kArgv`/`kStrings`/`kGlobs`/`kBool`, bounds/`enum`, `help`).
 3. **Mark safety keys:** Set `safety: true` whenever relaxing the key could hide defects (non-Operator edits write `<home>/proposals/` until approved).
 4. **Expose in UI (optional):** Add the key to `plainKeys` in `factory/internal/ui/prefs.go` to show it on the plain Preferences tab.
 5. **Test:**
 
 ```sh
-go -C factory test ./tests/unit/product/...
+go -C factory test ./tests/unit/project/...
 ```
 
 ## Add or edit a prompt or role skill
@@ -107,7 +107,7 @@ go -C factory test ./tests/unit/skillmap/...
 
 <Tab value="Deslop rules">
 
-1. Add a rule to `"rules"` in `factory/deslop/typescript/rules.json` (or `factory/deslop/<stack>/rules.json` matching `product.Stack`) with `"fixtures": { "must_catch": [...], "must_not_catch": [...] }`:
+1. Add a rule to `"rules"` in `factory/deslop/typescript/rules.json` (or `factory/deslop/<stack>/rules.json` matching `project.Stack`) with `"fixtures": { "must_catch": [...], "must_not_catch": [...] }`:
 
 | Field | Allowed values |
 | --- | --- |
@@ -138,15 +138,15 @@ go -C factory test ./tests/unit/codereview/...
 
 </Tabs>
 
-## Add a product catalogue
+## Add a project catalogue
 
-1. Create `factory/catalogue/<type>.json` (`^[a-z0-9][a-z0-9-]*$`) with `type`, `version` (`1` or higher), `title`, `template`, `product`, `defaults`, and `must_haves`.
+1. Create `factory/catalogue/<type>.json` (`^[a-z0-9][a-z0-9-]*$`) with `type`, `version` (`1` or higher), `title`, `template`, `project`, `defaults`, and `must_haves`.
 2. List `must_haves` in exact order (`goal`, `users`, `pages`, `core-journey`, `look`, `out-of-scope`), each with `question` and `why_ask` plus `recommended` on `pages` and `look`. Populate `defaults` with `id`, `topic`, `question`, `default`, `alternatives`, `reason`, and `evidence` (keeping strings compliant with `wording_test.go`).
-3. For buildable types, add `factory/catalogue/templates/<template-name>/` (`package.json`, no `node_modules/`); leave `template` empty for plan-only types like `desktop.json`. Register `<type>` in `ProductTypes` (`factory/internal/product/product.go`).
+3. For buildable types, add `factory/catalogue/templates/<template-name>/` (`package.json`, no `node_modules/`); leave `template` empty for plan-only types like `desktop.json`. Register `<type>` in `ProjectTypes` (`factory/internal/project/project.go`).
 4. Test:
 
 ```sh
-go -C factory test ./tests/unit/product/...
+go -C factory test ./tests/unit/project/...
 ```
 
 ## Add or update an architecture diagram

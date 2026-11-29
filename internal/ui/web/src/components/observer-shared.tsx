@@ -59,15 +59,15 @@ export function ObserverStatusDot({ status, className }: { status: ObserverStatu
   )
 }
 
-export function ObserverProductBadge({ product }: { product?: string }) {
-  if (!product) return null
+export function ObserverProjectBadge({ project }: { project?: string }) {
+  if (!project) return null
   return (
     <Badge
       variant="outline"
       className="px-1.5 py-0 font-mono text-[0.625rem]"
-      render={<Link to={`/p/${encodeURIComponent(product)}`} />}
+      render={<Link to={`/p/${encodeURIComponent(project)}`} />}
     >
-      {product}
+      {project}
     </Badge>
   )
 }
@@ -132,7 +132,7 @@ export function ObserverEntryCard({ entry }: { entry: ObserverEntry }) {
         <span className="shrink-0 font-medium">{kind.label}</span>
         <span className="text-muted-foreground shrink-0">in</span>
         <RequestLink id={entry.request} tab={kind.tab} className="min-w-0 truncate font-normal" />
-        <ObserverProductBadge product={entry.product} />
+        <ObserverProjectBadge project={entry.project} />
         <time dateTime={entry.at} className="text-muted-foreground ml-auto shrink-0 tabular-nums">
           {formatAgoAt(entry.at)}
         </time>

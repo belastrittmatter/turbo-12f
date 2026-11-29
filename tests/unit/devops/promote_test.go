@@ -63,7 +63,7 @@ func keep(t *testing.T, home record.Home, req, tree string) {
 	if err := os.WriteFile(filepath.Join(built, "index.js"), []byte("export default {} // "+tree), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := devops.KeepArtifact(home, devops.Artifact{Product: "bakery-blog", Tree: tree, Request: req}, built); err != nil {
+	if _, err := devops.KeepArtifact(home, devops.Artifact{Project: "bakery-blog", Tree: tree, Request: req}, built); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -73,7 +73,7 @@ func TestPromotionDeploysOnlyATreeThatRanOnStaging(t *testing.T) {
 	repo, tree, git := releaseRepo(t)
 	keep(t, home, req, tree("staging"))
 	d := &fakeDeployer{}
-	res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: d})
+	res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: d})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestPromotionDeploysOnlyATreeThatRanOnStaging(t *testing.T) {
 	}
 	git("commit", "-q", "-am", "hotfix")
 	d = &fakeDeployer{}
-	res, err = devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: d})
+	res, err = devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: d})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestAFailedPromotionIsRetriedRefusedOrAnIncidentByItsClass(t *testing.T) {
 			repo, tree, _ := releaseRepo(t)
 			keep(t, home, req, tree("staging"))
 			d := &fakeDeployer{errs: tc.errs}
-			res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: d, Wait: time.Millisecond})
+			res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: d, Wait: time.Millisecond})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,7 +135,7 @@ func TestAnUnhealthyPromotionRollsTheCodeBackToThePreviousTree(t *testing.T) {
 	repo, tree, git := releaseRepo(t)
 	v1 := tree("staging")
 	keep(t, home, req, v1)
-	if _, err := devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: &fakeDeployer{}}); err != nil {
+	if _, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: &fakeDeployer{}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(repo, "app"), []byte("v2"), 0o644); err != nil {
@@ -147,7 +147,7 @@ func TestAnUnhealthyPromotionRollsTheCodeBackToThePreviousTree(t *testing.T) {
 	git("checkout", "-q", "main")
 	git("merge", "-q", "--no-ff", "-m", "release", "staging")
 	d := &fakeDeployer{unhealthy: errors.New("GET /healthz: 500")}
-	res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: d})
+	res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: d})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestSRERollsBackOneVersionWithinADayAndNoFurther(t *testing.T) {
 	repo, tree, git := releaseRepo(t)
 	v1 := tree("staging")
 	keep(t, home, req, v1)
-	if _, err := devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: &fakeDeployer{}}); err != nil {
+	if _, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: &fakeDeployer{}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := devops.RollBack(home, "bakery-blog", &fakeDeployer{}, time.Now()); err == nil {
@@ -213,7 +213,7 @@ func TestSRERollsBackOneVersionWithinADayAndNoFurther(t *testing.T) {
 	keep(t, home, req, tree("staging"))
 	git("checkout", "-q", "main")
 	git("merge", "-q", "--no-ff", "-m", "release", "staging")
-	if _, err := devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: &fakeDeployer{}}); err != nil {
+	if _, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: &fakeDeployer{}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := devops.RollBack(home, "bakery-blog", &fakeDeployer{}, time.Now().Add(25*time.Hour)); err == nil {
@@ -235,7 +235,7 @@ func TestAPromotionAfterAnSRERollbackFallsBackToTheLiveTree(t *testing.T) {
 	repo, tree, git := releaseRepo(t)
 	promote := func(d *fakeDeployer) devops.PromoteResult {
 		t.Helper()
-		res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: d})
+		res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: d})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -283,7 +283,7 @@ func TestPromotingTheLiveTreeAfterARollbackDoesNotFallBackToTheVersionRolledAway
 	keep(t, home, req, v1)
 	promote := func(d *fakeDeployer) devops.PromoteResult {
 		t.Helper()
-		res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: d})
+		res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: d})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -355,7 +355,7 @@ func TestPromotingTheLiveTreeAgainAfterARollbackFallsBackToWhatItReplaced(t *tes
 				repo, tree, git := releaseRepo(t)
 				promote := func(d *fakeDeployer) devops.PromoteResult {
 					t.Helper()
-					res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: d})
+					res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: d})
 					if err != nil {
 						t.Fatal(err)
 					}

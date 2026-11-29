@@ -1,4 +1,4 @@
-// Package toyrepo is a small product repo, a state home bound to it and the driver of a TDD run
+// Package toyrepo is a small project repo, a state home bound to it and the driver of a TDD run
 // over `t12 act`: the tests play the model by writing the tool call, the red test file and the
 // green and refactor patches (real `git diff` output) themselves.
 //
@@ -52,13 +52,13 @@ type Options struct {
 	Profile map[string]any
 	// Task is merged over the task keys.
 	Task map[string]any
-	// Exclude lines go to .git/info/exclude of the product repo (shared by the worktrees).
+	// Exclude lines go to .git/info/exclude of the project repo (shared by the worktrees).
 	Exclude []string
 	// Criteria are the task's acceptance criteria; nil is two criteria.
 	Criteria []any
 }
 
-// Repo is a product repo with a state home.
+// Repo is a project repo with a state home.
 type Repo struct {
 	T        *testing.T
 	Root     string
@@ -70,7 +70,7 @@ type Repo struct {
 	ID   string
 	task map[string]any
 	run  Runner
-	// goModule is true when the product is a Go module, whose tasks start from a seeded build cache.
+	// goModule is true when the project is a Go module, whose tasks start from a seeded build cache.
 	goModule bool
 }
 
@@ -283,7 +283,7 @@ func (r *Repo) Verify(outcome string) Result {
 	r.T.Helper()
 	return r.CallPatch("verifier", "verification_done", map[string]any{"outcome": outcome,
 		"features": []any{map[string]any{"name": "smoke", "result": outcome, "evidence": "ran the toy and read its output"}},
-		"formal":   map[string]any{"ran": false, "result": "the product has no formal skill"},
+		"formal":   map[string]any{"ran": false, "result": "the project has no formal skill"},
 		"summary":  "drove the smoke feature"}, "")
 }
 

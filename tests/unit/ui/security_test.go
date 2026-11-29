@@ -25,7 +25,7 @@ func (a *app) signInAs(t *testing.T, email string) string {
 func TestAPostFromAnotherSiteOrWithoutTheTokenIsRefused(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
-	form := url.Values{"email": {"x@example.com"}, "product": {"bakery-blog"}, "level": {"editor"}}
+	form := url.Values{"email": {"x@example.com"}, "project": {"bakery-blog"}, "level": {"editor"}}
 	const path = "/api/access/invite"
 	token := a.csrf(op)
 	wrongToken := "0" + token[1:]
@@ -41,7 +41,7 @@ func TestAPostFromAnotherSiteOrWithoutTheTokenIsRefused(t *testing.T) {
 	} {
 		f := form
 		if strings.Contains(name, "in the form") {
-			f = url.Values{"csrf": {token}, "email": {"x@example.com"}, "product": {"bakery-blog"}, "level": {"editor"}}
+			f = url.Values{"csrf": {token}, "email": {"x@example.com"}, "project": {"bakery-blog"}, "level": {"editor"}}
 		}
 		rec := a.raw(http.MethodPost, path, f, op, header)
 		if rec.Code != http.StatusForbidden || decode[errorBody](t, rec).Error == "" {

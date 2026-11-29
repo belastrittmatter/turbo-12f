@@ -17,7 +17,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
 )
 
-// The flow product is the modules a.sh, b.sh and c.sh, each with a function fa, fb, fc that
+// The flow project is the modules a.sh, b.sh and c.sh, each with a function fa, fb, fc that
 // prints 0, and the base test tests/unit/z_pair.sh, which passes unless a.sh and b.sh both carry
 // the marker "tag=same". A unit's red test is tests/unit/<name>.sh: it wants the function to
 // print 1 and fails with "FAIL <name>.sh:3: ..." on its third line. A green that keeps the

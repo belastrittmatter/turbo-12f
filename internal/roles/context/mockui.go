@@ -104,7 +104,7 @@ var mockUISchema = func() schema.S {
 		"id":       schema.Described(schema.Pattern(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`), "the glossary screen id this mock page shows"),
 		"name":     schema.Text(),
 		"eyebrow":  schema.Described(schema.String(), "a few words above the headline"),
-		"headline": schema.Described(schema.Text(), "the big words on the page, in the product's own voice"),
+		"headline": schema.Described(schema.Text(), "the big words on the page, in the project's own voice"),
 		"tagline":  schema.String(),
 		"cta":      schema.Described(schema.String(), "the main button's words"),
 		"target": schema.Described(schema.String(),
@@ -115,7 +115,7 @@ var mockUISchema = func() schema.S {
 		"template": schema.Described(schema.Enum(MockTemplates...), "the layout family that fits the request"),
 		"mood":     schema.Described(schema.Enum(MockMoods...), "picks the decorations drawn on the page"),
 		"font":     schema.Described(schema.Enum(MockFonts...), "the type style"),
-		"brand":    schema.Described(schema.Text(), "the product's name as the page shows it"),
+		"brand":    schema.Described(schema.Text(), "the project's name as the page shows it"),
 		"theme": schema.Object(map[string]any{
 			"background": color("page background"), "surface": color("card background"), "text": color("text"), "muted": color("quiet text"),
 			"primary": color("main brand color"), "secondary": color("second brand color"), "accent": color("highlight color"),
@@ -488,7 +488,7 @@ func mockPrompt(spec *MockUISpec, pending []MockComment) string {
 			"The person opened the mock, switched on comment mode and clicked the spots below. Each pin has a number, the screen and device size it was dropped on, " +
 			"the page element (a CSS selector and its words) and where in that element the click landed (x, y from 0 to 1). " +
 			"Send a new `mock_ui` that answers every one of them (same screen ids unless a request asks for a new page), and mention in `message` what you changed per pin number. " +
-			"Change `change.design` and the requirements too when a comment changes what the product does.\n\n")
+			"Change `change.design` and the requirements too when a comment changes what the project does.\n\n")
 		for _, c := range pending {
 			label := ""
 			if c.Label != "" {

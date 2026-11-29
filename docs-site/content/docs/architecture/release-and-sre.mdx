@@ -39,7 +39,7 @@ Before entering the merge queue, `merge-policy` ([mergepolicy.go](https://github
 | `data-loss` | `migrations/**` lines dropping/renaming tables or columns, or deleting rows | Acceptor approval required, even under `turbo` |
 | `auth` | Paths matching `AuthGlobs` or `"auth"` risk tag | Operator/approver under `review`, `default`, `auto` (unless policy is `"auto"`); waived in `turbo` |
 | `licence` | New `package.json` packages with licenses outside `Allow` (`DefaultLicences`) | Operator/approver when `MatchesWait` is active; waived in `turbo` |
-| `delivery` | Edits to `delivery`, `watch`, or `credentials` in `.t12/product.json` | Operator/approver when `MatchesWait` is active; waived in `turbo` |
+| `delivery` | Edits to `delivery`, `watch`, or `credentials` in `.t12/config.json` | Operator/approver when `MatchesWait` is active; waived in `turbo` |
 | `review` | Synthetic check on every lane when resolved autonomy is `"review"` (`PartsWait`) | Acceptor approval via `t12 approve` (waits even when policy mode is `"auto"`) |
 
 <Callout type="warn" title="Approvals are bound to git patch-id">
@@ -54,7 +54,7 @@ Once all active lanes merge onto `staging`, the request-level `release` lane run
 
 | Stage | Functions | Behavior |
 | --- | --- | --- |
-| **Staging checks** | `releaseChecks` | Runs `qc`, `uicheck`, `redteam`, `deploy-dry-run`, and optional `qc.explorer` against `staging^{tree}`, writing `release/<product>/checks/<tree>.json`. |
+| **Staging checks** | `releaseChecks` | Runs `qc`, `uicheck`, `redteam`, `deploy-dry-run`, and optional `qc.explorer` against `staging^{tree}`, writing `release/<project>/checks/<tree>.json`. |
 | **Bisect & fix** | `Bisect`, `fixRelease` | Locates the culprit merge between `main` and `staging` on failure, adds `<culprit>-rf<N>` via `release.AddFixLane`, and retries `pass < 3`. |
 | **Four-part gate** | `release.Gate`, `GateFor` | Requires passing `staging^{tree}` checks, surfacing `CheckCoverage` `noop-true`/`skipped` warnings, carried `signoffs.jsonl`, no `holds.jsonl`, zero lapsed sign-offs, and zero `Sev-1`/`Sev-2` bugs. |
 | **Main promotion** | `t12 release merge` | Checks `staging^{tree}` stability, merges `--no-ff` to `main`, runs `RecordOutcomesFor` and `devops.Promote` (`DryRunOnly{}`, `H10`), and appends `EvDelivered`. |
@@ -65,7 +65,7 @@ Post-release checks run through `sre` ([sre.go](https://github.com/All-Chat-Brid
 
 - **Fingerprints (`Fingerprint`):** Normalizes hex strings (`<hex>`), ports (`:<port>`), and integers (`<n>`) before hashing with `SHA-256[:16]` so duplicate errors collapse to one ID.
 - **Thresholds:** Marks endpoints down after `DownAfter` (`3`) failures, logs responses over `SlowAfter` (`2s`) as `should-fix`, and flags gaps wider than `2 * every` as `Unwatched`.
-- **Triage & rollback (`t12 sre triage`):** Classifies failing windows into `ProductDefect` (files `"Incident found by SRE: ..."` via `cmdAsk`), `PlatformOutage` (alerts Operators at zero retry tokens), or `noise`. `--rollback` calls `devops.RollBack` inside the `24h` `RollBackWindow`.
+- **Triage & rollback (`t12 sre triage`):** Classifies failing windows into `ProjectDefect` (files `"Incident found by SRE: ..."` via `cmdAsk`), `PlatformOutage` (alerts Operators at zero retry tokens), or `noise`. `--rollback` calls `devops.RollBack` inside the `24h` `RollBackWindow`.
 
 <Takeaway>
 No change reaches `main` unverified: every lane rebases through a single merge lock, approvals bind to exact patch IDs, and failing staging trees bisect automatically before a human merges.

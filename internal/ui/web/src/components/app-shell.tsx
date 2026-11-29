@@ -24,7 +24,7 @@ import { NotificationMenu } from "@/components/notification-menu"
 import { ObserverBubble } from "@/components/observer-bubble"
 import { PageSkeleton } from "@/components/page"
 import { ProjectSwitcher } from "@/components/project-switcher"
-import { ProductSync } from "@/lib/products"
+import { ProjectSync } from "@/lib/projects"
 import { useApp } from "@/lib/store"
 import type { ThemePref } from "@/lib/theme"
 import { cn } from "@/lib/utils"
@@ -252,7 +252,7 @@ export function AppShell({ user }: { user: SignedIn }) {
       </SidebarInset>
       <CommandMenu user={user} />
       <ObserverBubble operator={user.operator} />
-      <ProductSync />
+      <ProjectSync />
       <Toaster besideBubble />
     </SidebarProvider>
   )

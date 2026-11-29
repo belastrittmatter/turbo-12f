@@ -16,13 +16,13 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 type startTarget struct {
 	repoSlug   string
-	productDir string
+	projectDir string
 	args       []string
 }
 
@@ -36,7 +36,7 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 		deny(w, http.StatusBadRequest, "say what you want, attach an image, or enter a GitHub issue")
 		return
 	}
-	var agentOverride *product.RoleModel
+	var agentOverride *project.RoleModel
 	if sub.harness != "" || sub.model != "" || sub.thinking != "" {
 		if !v.User.Operator {
 			deny(w, http.StatusForbidden, "only an Operator chooses the agent")
@@ -86,9 +86,9 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 			defer imgCleanup()
 		}
 		prodType := ""
-		if target.productDir != "" {
-			if cfg, ok, _ := s.Cloud.ReadProductConfig(s.Home, sub.product, target.repoSlug, ""); ok {
-				prodType = cfg.Product.Type
+		if target.projectDir != "" {
+			if cfg, ok, _ := s.Cloud.ReadProjectConfig(s.Home, sub.project, target.repoSlug, ""); ok {
+				prodType = cfg.Project.Type
 			}
 		}
 		defBranch := ""
@@ -102,19 +102,19 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 			Text:          sub.text,
 			First:         true,
 			By:            v.User.Email,
-			Product:       sub.product,
-			ProductType:   prodType,
+			Project:       sub.project,
+			ProjectType:   prodType,
 			Repository:    target.repoSlug,
 			DefaultBranch: defBranch,
 			Issues:        fetchedIssues,
-			MaxIssues:     s.maxIssues(target.productDir),
+			MaxIssues:     s.maxIssues(target.projectDir),
 			Images:        paths,
 			Agent:         agentOverride,
 		}); err != nil {
 			s.writeActionResult(w, badRequest(err.Error()))
 			return
 		}
-		if sub.product == "" && target.repoSlug == "" {
+		if sub.project == "" && target.repoSlug == "" {
 			suggested := suggestRepoSlug(sub.text)
 			_, _ = s.Home.Append(id, record.Event{Type: "repo-name-suggested", Detail: map[string]any{"name": suggested}})
 		}
@@ -145,7 +145,7 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 		s.writeActionResult(w, err)
 		return
 	}
-	if sub.product == "" && target.repoSlug == "" {
+	if sub.project == "" && target.repoSlug == "" {
 		suggested := suggestRepoSlug(sub.text)
 		_, _ = s.Home.Append(id, record.Event{Type: "repo-name-suggested", Detail: map[string]any{"name": suggested}})
 	}
@@ -188,7 +188,7 @@ func suggestRepoSlug(raw string) string {
 	if len(slug) > 40 {
 		slug = strings.TrimRight(slug[:40], "-")
 	}
-	if !slugRe.MatchString(slug) || record.ReservedProductNames[slug] {
+	if !slugRe.MatchString(slug) || record.ReservedProjectNames[slug] {
 		return "new-project"
 	}
 	return slug
@@ -197,29 +197,29 @@ func suggestRepoSlug(raw string) string {
 func (s *Server) resolveStartTarget(st access.State, v viewer, sub turnSubmission) (startTarget, error) {
 	switch {
 	case sub.repo != "":
-		return s.resolveStartRepoTarget(st, v, sub.repo, sub.product)
-	case sub.product == "":
+		return s.resolveStartRepoTarget(st, v, sub.repo, sub.project)
+	case sub.project == "":
 		if !v.User.Operator {
 			return startTarget{}, forbid("only an Operator starts a new project")
 		}
 		return startTarget{args: []string{"--draft"}}, nil
 	default:
-		return s.resolveStartProductTarget(st, v, sub.product)
+		return s.resolveStartProjectTarget(st, v, sub.project)
 	}
 }
 
-func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, productName string) (startTarget, error) {
+func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, projectName string) (startTarget, error) {
 	ref, err := ghrepo.ParseRepoRef(rawRepo)
 	if err != nil {
 		return startTarget{}, badRequest(err.Error())
 	}
 	checkRepoAccess := func(slug string) (string, error) {
-		cp, known, ferr := s.Home.FindProductByRepo(slug)
+		cp, known, ferr := s.Home.FindProjectByRepo(slug)
 		if ferr != nil {
 			return "", ferr
 		}
-		if productName != "" && (!known || cp.Name != productName) {
-			return "", badRequest("choose either a connected product or a GitHub repository, not both")
+		if projectName != "" && (!known || cp.Name != projectName) {
+			return "", badRequest("choose either a connected project or a GitHub repository, not both")
 		}
 		if known {
 			if cp.Archived {
@@ -235,7 +235,7 @@ func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, prod
 		}
 		return "", nil
 	}
-	productDir, err := checkRepoAccess(ref.Slug())
+	projectDir, err := checkRepoAccess(ref.Slug())
 	if err != nil {
 		return startTarget{}, err
 	}
@@ -245,7 +245,7 @@ func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, prod
 	}
 	canonicalSlug := cmp.Or(strings.TrimSpace(repoMeta.FullName), ref.Slug())
 	if !strings.EqualFold(canonicalSlug, ref.Slug()) {
-		productDir, err = checkRepoAccess(canonicalSlug)
+		projectDir, err = checkRepoAccess(canonicalSlug)
 		if err != nil {
 			return startTarget{}, err
 		}
@@ -254,39 +254,39 @@ func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, prod
 	if b := strings.TrimSpace(repoMeta.DefaultBranch); b != "" {
 		args = append(args, "--repo-branch", b)
 	}
-	return startTarget{repoSlug: canonicalSlug, productDir: productDir, args: args}, nil
+	return startTarget{repoSlug: canonicalSlug, projectDir: projectDir, args: args}, nil
 }
 
-func (s *Server) resolveStartProductTarget(st access.State, v viewer, productName string) (startTarget, error) {
-	if level, ok := st.Level(v.User, productName); !ok || level != access.Editor {
-		return startTarget{}, forbid("you are not an Editor of " + productName)
+func (s *Server) resolveStartProjectTarget(st access.State, v viewer, projectName string) (startTarget, error) {
+	if level, ok := st.Level(v.User, projectName); !ok || level != access.Editor {
+		return startTarget{}, forbid("you are not an Editor of " + projectName)
 	}
-	products, archived, err := s.allProducts()
+	projects, archived, err := s.allProjects()
 	if err != nil {
 		return startTarget{}, err
 	}
-	if _, isArchived := archived[productName]; isArchived {
+	if _, isArchived := archived[projectName]; isArchived {
 		return startTarget{}, conflictErr(errors.New("this project is archived; restore it before starting a new conversation"))
 	}
-	repo, ok := products[productName]
+	repo, ok := projects[projectName]
 	if !ok {
-		return startTarget{}, badRequest("no product " + productName)
+		return startTarget{}, badRequest("no project " + projectName)
 	}
 	var repoSlug string
-	if cp, ok, perr := s.Home.FindProductByName(productName); perr == nil && ok {
+	if cp, ok, perr := s.Home.FindProjectByName(projectName); perr == nil && ok {
 		repoSlug = cp.Repository
 	}
 	if s.Cloud != nil {
-		return startTarget{repoSlug: repoSlug, productDir: repo, args: []string{"--repo", repoSlug}}, nil
+		return startTarget{repoSlug: repoSlug, projectDir: repo, args: []string{"--repo", repoSlug}}, nil
 	}
 	if !gitio.Exec.IsRepo(repo) {
-		return startTarget{}, badRequest(fmt.Sprintf("product %s has no local Git repository; reconnect or initialize it first", productName))
+		return startTarget{}, badRequest(fmt.Sprintf("project %s has no local Git repository; reconnect or initialize it first", projectName))
 	}
-	return startTarget{repoSlug: repoSlug, productDir: repo, args: []string{"--product-dir", repo}}, nil
+	return startTarget{repoSlug: repoSlug, projectDir: repo, args: []string{"--project-dir", repo}}, nil
 }
 
 func (s *Server) fetchStartIssues(rawIssues []string, target startTarget) ([]ghissue.Issue, []byte, []byte, error) {
-	refs, rerr := ghissue.ParseRefs(rawIssues, target.repoSlug, s.maxIssues(target.productDir))
+	refs, rerr := ghissue.ParseRefs(rawIssues, target.repoSlug, s.maxIssues(target.projectDir))
 	if rerr != nil {
 		return nil, nil, nil, badRequest(rerr.Error())
 	}

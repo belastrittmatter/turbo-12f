@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -21,23 +21,23 @@ var agentModels = map[string][]string{
 
 func (s *Server) agentPath() string { return filepath.Join(s.Access.Dir, "agent.json") }
 
-func (s *Server) agentSetting() (product.RoleModel, bool, error) {
+func (s *Server) agentSetting() (project.RoleModel, bool, error) {
 	data, err := os.ReadFile(s.agentPath())
 	if errors.Is(err, os.ErrNotExist) {
-		return product.HostRoleModel(), false, nil
+		return project.HostRoleModel(), false, nil
 	}
 	if err != nil {
-		return product.RoleModel{}, false, err
+		return project.RoleModel{}, false, err
 	}
-	var rm product.RoleModel
-	if err := json.Unmarshal(data, &rm); err != nil || !slices.Contains(product.Harnesses, rm.Harness) ||
-		(strings.TrimSpace(rm.Thinking) != "" && !product.ValidThinkingFor(rm.Harness, strings.TrimSpace(rm.Thinking))) {
-		return product.RoleModel{}, false, errors.New("the agent setting " + s.agentPath() + " is unreadable; choose the agent again")
+	var rm project.RoleModel
+	if err := json.Unmarshal(data, &rm); err != nil || !slices.Contains(project.Harnesses, rm.Harness) ||
+		(strings.TrimSpace(rm.Thinking) != "" && !project.ValidThinkingFor(rm.Harness, strings.TrimSpace(rm.Thinking))) {
+		return project.RoleModel{}, false, errors.New("the agent setting " + s.agentPath() + " is unreadable; choose the agent again")
 	}
-	return product.NormalizeRoleModel(rm), true, nil
+	return project.NormalizeRoleModel(rm), true, nil
 }
 
-func applyRoleModelEnv(base []string, rm product.RoleModel) []string {
+func applyRoleModelEnv(base []string, rm project.RoleModel) []string {
 	drop := []string{"T12_HARNESS=", "T12_MODEL=", "T12_THINKING="}
 	if rm.Harness == "agy" {
 		drop = append(drop, "SSH_CONNECTION=", "SSH_CLIENT=", "SSH_TTY=")
@@ -78,7 +78,7 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	rm, set, err := s.agentSetting()
 	problem := ""
 	if err != nil {
-		rm, set, problem = product.HostRoleModel(), false, err.Error()
+		rm, set, problem = project.HostRoleModel(), false, err.Error()
 	}
 	var avail map[string]harnessAvailability
 	if s.Cloud != nil {
@@ -100,25 +100,25 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		Thinking:       rm.Thinking,
 		Set:            set,
 		Error:          problem,
-		Harnesses:      product.Harnesses,
+		Harnesses:      project.Harnesses,
 		Models:         agentModels,
-		ThinkingLevels: product.HarnessThinkingLevels,
+		ThinkingLevels: project.HarnessThinkingLevels,
 		Availability:   avail,
 	})
 }
 
-func validateRoleModel(harness, model, thinking string) (product.RoleModel, error) {
+func validateRoleModel(harness, model, thinking string) (project.RoleModel, error) {
 	model = strings.TrimSpace(model)
 	thinking = strings.TrimSpace(thinking)
-	if !slices.Contains(product.Harnesses, harness) {
-		return product.RoleModel{}, errors.New("choose one of " + strings.Join(product.Harnesses, ", "))
+	if !slices.Contains(project.Harnesses, harness) {
+		return project.RoleModel{}, errors.New("choose one of " + strings.Join(project.Harnesses, ", "))
 	}
-	if thinking != "" && !product.ValidThinkingFor(harness, thinking) {
-		return product.RoleModel{}, errors.New("choose thinking for " + harness + " from " + strings.Join(product.ThinkingLevelsFor(harness), ", "))
+	if thinking != "" && !project.ValidThinkingFor(harness, thinking) {
+		return project.RoleModel{}, errors.New("choose thinking for " + harness + " from " + strings.Join(project.ThinkingLevelsFor(harness), ", "))
 	}
-	rm := product.NormalizeRoleModel(product.RoleModel{Harness: harness, Model: model, Thinking: thinking})
+	rm := project.NormalizeRoleModel(project.RoleModel{Harness: harness, Model: model, Thinking: thinking})
 	if rm.Model == "" || strings.ContainsAny(rm.Model, " \t\n") {
-		return product.RoleModel{}, errors.New("name the model, with no spaces")
+		return project.RoleModel{}, errors.New("name the model, with no spaces")
 	}
 	return rm, nil
 }

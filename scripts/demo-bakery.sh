@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The skeleton proof (Build plan S14): one bakery request from a sentence to a release pull request.
 #   factory/scripts/demo-bakery.sh WORKDIR [OWNER/REPO]
-# WORKDIR gets a fresh state home and product repo (never /tmp on Linux: it is a small tmpfs there).
+# WORKDIR gets a fresh state home and project repo (never /tmp on Linux: it is a small tmpfs there).
 # OWNER/REPO is the GitHub repository for the release pull request; without it the PR body is stored only.
 set -euo pipefail
 WORK="${1:?usage: demo-bakery.sh WORKDIR [OWNER/REPO]}"
@@ -21,7 +21,7 @@ and reads it. Leave out online ordering, reader comments and customer accounts. 
 # The spec gate's fresh check may still find points it cannot settle; Lan leaves them to the factory, as a person
 # in a hurry would, and confirms again (at most three times).
 for attempt in 1 2 3 4; do
-  if "$T" confirm --home "$H" --request "$R" --acceptor Lan --product-dir "$P" --name bakery-blog ${GH:+--github "$GH"} \
+  if "$T" confirm --home "$H" --request "$R" --acceptor Lan --project-dir "$P" --name bakery-blog ${GH:+--github "$GH"} \
     2>&1 | tee "$WORK/confirm.txt"; then
     break
   fi
@@ -42,4 +42,4 @@ done
 # The fifth round's approvals still need a run to take effect.
 [ "$approved" = 1 ] || "$T" run --home "$H" --request "$R" | tee "$WORK/run.txt"
 "$T" request verify --home "$H" --request "$R"
-echo "request: $R  state home: $H  product: $P"
+echo "request: $R  state home: $H  project: $P"

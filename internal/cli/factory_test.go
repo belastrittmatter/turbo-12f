@@ -14,7 +14,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/analyzer"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
@@ -102,13 +102,13 @@ func TestE2EScenarioIDsNeverReturnsNil(t *testing.T) {
 
 func TestDiffCapWaiverAsksBelowTurboAndResumesAfterApprove(t *testing.T) {
 	t.Parallel()
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
 	repo := filepath.Join(t.TempDir(), "repo")
-	prefs := product.DefaultPreferences()
-	if err := product.Write(repo, cat.NewProduct("bakery-blog"), prefs); err != nil {
+	prefs := project.DefaultPreferences()
+	if err := project.Write(repo, cat.NewProject("bakery-blog"), prefs); err != nil {
 		t.Fatal(err)
 	}
 	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
@@ -120,7 +120,7 @@ func TestDiffCapWaiverAsksBelowTurboAndResumesAfterApprove(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Type: record.EvConfirmed, Detail: map[string]any{"by": "alice"}},
 	} {
 		if _, err := home.Append(req, ev); err != nil {
@@ -133,21 +133,21 @@ func TestDiffCapWaiverAsksBelowTurboAndResumesAfterApprove(t *testing.T) {
 		SizeWaiver:     "atomic editor rewrite",
 	}
 
-	for _, au := range []product.Autonomy{
-		func() product.Autonomy {
-			p := product.DefaultPreferences()
-			p.Autonomy.Level = product.AutonomyReview
+	for _, au := range []project.Autonomy{
+		func() project.Autonomy {
+			p := project.DefaultPreferences()
+			p.Autonomy.Level = project.AutonomyReview
 			return p.ResolveAutonomy("")
 		}(),
-		func() product.Autonomy {
-			p := product.DefaultPreferences()
-			p.Autonomy.Level = product.AutonomyDefault
+		func() project.Autonomy {
+			p := project.DefaultPreferences()
+			p.Autonomy.Level = project.AutonomyDefault
 			p.MergePolicy.Mode = "auto"
 			return p.ResolveAutonomy("")
 		}(),
-		func() product.Autonomy {
-			p := product.DefaultPreferences()
-			p.Autonomy.Level = product.AutonomyAuto
+		func() project.Autonomy {
+			p := project.DefaultPreferences()
+			p.Autonomy.Level = project.AutonomyAuto
 			return p.ResolveAutonomy("")
 		}(),
 	} {
@@ -196,13 +196,13 @@ func TestDiffCapWaiverAsksBelowTurboAndResumesAfterApprove(t *testing.T) {
 	if err := json.Unmarshal(raw, &reloaded); err != nil {
 		t.Fatal(err)
 	}
-	diffCap, parked, err := resolveDiffCapGate(home, req, lane, 800, &reloaded, product.DefaultPreferences().ResolveAutonomy(""))
+	diffCap, parked, err := resolveDiffCapGate(home, req, lane, 800, &reloaded, project.DefaultPreferences().ResolveAutonomy(""))
 	if err != nil || diffCap != 0 || parked != nil {
 		t.Fatalf("approved reloaded plan should lift cap without parking: diffCap=%d parked=%+v err=%v", diffCap, parked, err)
 	}
 
 	reloaded.SizeWaiver = "expanded scope"
-	diffCap, parked, err = resolveDiffCapGate(home, req, lane, 800, &reloaded, product.DefaultPreferences().ResolveAutonomy(""))
+	diffCap, parked, err = resolveDiffCapGate(home, req, lane, 800, &reloaded, project.DefaultPreferences().ResolveAutonomy(""))
 	if err != nil || diffCap != 0 || parked == nil || !parked.Parked {
 		t.Fatalf("modified plan should require fresh waiver approval: diffCap=%d parked=%+v err=%v", diffCap, parked, err)
 	}
@@ -232,8 +232,8 @@ func TestDiffCapWaiverAsksBelowTurboAndResumesAfterApprove(t *testing.T) {
 		t.Fatalf("unexpected send-back event: %+v", last)
 	}
 
-	turboPrefs := product.DefaultPreferences()
-	turboPrefs.Autonomy.Level = product.AutonomyTurbo
+	turboPrefs := project.DefaultPreferences()
+	turboPrefs.Autonomy.Level = project.AutonomyTurbo
 	diffCap, parked, err = resolveDiffCapGate(home, req, lane, 800, &reloaded, turboPrefs.ResolveAutonomy(""))
 	if err != nil || diffCap != 0 || parked != nil {
 		t.Fatalf("turbo should waive without parking: diffCap=%d parked=%+v err=%v", diffCap, parked, err)
@@ -338,14 +338,14 @@ func TestReportBugCompletesWithoutSpecGate(t *testing.T) {
 	t.Setenv("T12_HARNESS", "omp")
 	t.Setenv("T12_MODEL", "anthropic/claude-sonnet-5-5")
 
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
 	repo := filepath.Join(t.TempDir(), "repo")
-	prefs := product.DefaultPreferences()
-	prefs.Roles.Judge = product.RoleModel{Harness: "claude", Model: "claude-opus-5-5", Thinking: "high"}
-	if err := product.Write(repo, cat.NewProduct("bakery-blog"), prefs); err != nil {
+	prefs := project.DefaultPreferences()
+	prefs.Roles.Judge = project.RoleModel{Harness: "claude", Model: "claude-opus-5-5", Thinking: "high"}
+	if err := project.Write(repo, cat.NewProject("bakery-blog"), prefs); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
@@ -393,7 +393,7 @@ func TestReportBugCompletesWithoutSpecGate(t *testing.T) {
 			"change": {
 				"id": "fix-submit",
 				"title": "Fix submit button",
-				"product": "Bakery blog",
+				"project": "Bakery blog",
 				"why": "Customers can submit.",
 				"capabilities": [{
 					"name": "submit",

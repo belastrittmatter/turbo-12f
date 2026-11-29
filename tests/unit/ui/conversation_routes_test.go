@@ -20,7 +20,7 @@ func TestConversationAPIRoutesParityAndErrors(t *testing.T) {
 	op := a.operator()
 	shot := pngBytes(t, color.RGBA{R: 12, G: 34, B: 56, A: 255})
 
-	createRec := a.postMultipart("/api/conversations", map[string]string{"text": "Add sticky header", "product": "bakery-blog"}, []uploadFile{{name: "mockup.png", data: shot}}, op)
+	createRec := a.postMultipart("/api/conversations", map[string]string{"text": "Add sticky header", "project": "bakery-blog"}, []uploadFile{{name: "mockup.png", data: shot}}, op)
 	if createRec.Code != http.StatusOK {
 		t.Fatalf("POST /api/conversations = %d %s", createRec.Code, createRec.Body.String())
 	}
@@ -43,12 +43,12 @@ func TestConversationAPIRoutesParityAndErrors(t *testing.T) {
 	}
 	repo, _ := events[1].Detail["repo"].(string)
 	const seededID = "r-20261126-100000-cafe"
-	turnAns := `{"message":"Thanks","must_haves":{"goal":{"text":"Comments","quote":"Comments"}},"questions":[],"defaults_used":["rss","performance-html"],"change":{"id":"bakery-comments-v2","title":"Comments","product":"bakery-blog","why":"Readers comment","capabilities":[{"name":"comments","story":"As a reader, I want to comment, so that I react.","type":"feature","requirements":[{"id":"COM-REQ-001","title":"Add comment","priority":"must","source":"said","turn":1,"text":"The app SHALL save comments.","scenarios":[{"id":"COM-SC-001","name":"Save","given":["a post"],"when":["a reader submits"],"then":["saved"]},{"id":"COM-SC-002","name":"Empty","error":true,"given":["a post"],"when":["a reader submits empty"],"then":["rejected"]}]}]},{"name":"quality","story":"As a reader, I want pages fast, so that it works.","type":"feature","requirements":[{"id":"QUAL-REQ-001","title":"Speed","priority":"should","source":"decided for you","decision":"performance-html","text":"Pages SHALL load in 800 ms for 95 of 100 visits.","scenarios":[]}]}],"glossary":[{"term":"post","meaning":"entry"}]}}`
+	turnAns := `{"message":"Thanks","must_haves":{"goal":{"text":"Comments","quote":"Comments"}},"questions":[],"defaults_used":["rss","performance-html"],"change":{"id":"bakery-comments-v2","title":"Comments","project":"bakery-blog","why":"Readers comment","capabilities":[{"name":"comments","story":"As a reader, I want to comment, so that I react.","type":"feature","requirements":[{"id":"COM-REQ-001","title":"Add comment","priority":"must","source":"said","turn":1,"text":"The app SHALL save comments.","scenarios":[{"id":"COM-SC-001","name":"Save","given":["a post"],"when":["a reader submits"],"then":["saved"]},{"id":"COM-SC-002","name":"Empty","error":true,"given":["a post"],"when":["a reader submits empty"],"then":["rejected"]}]}]},{"name":"quality","story":"As a reader, I want pages fast, so that it works.","type":"feature","requirements":[{"id":"QUAL-REQ-001","title":"Speed","priority":"should","source":"decided for you","decision":"performance-html","text":"Pages SHALL load in 800 ms for 95 of 100 visits.","scenarios":[]}]}],"glossary":[{"term":"post","meaning":"entry"}]}}`
 	if _, err := rolecontext.Start(a.home, seededID, "Comments", rolecontext.Options{
-		Harness:      rolecontext.HarnessOmp,
-		ProductDir:   repo,
-		Images:       []string{imgPath},
-		RealHome:     t.TempDir(),
+		Harness:    rolecontext.HarnessOmp,
+		ProjectDir: repo,
+		Images:     []string{imgPath},
+		RealHome:   t.TempDir(),
 		Session: func(s omprpc.Spec) omprpc.Outcome {
 			ok, msg, _ := s.OnCall(rolecontext.ToolName, jsonMap(t, turnAns))
 			if !ok {
@@ -106,7 +106,7 @@ func TestConversationAPIRoutesParityAndErrors(t *testing.T) {
 		t.Fatalf("viewer confirm = %d %s", forbidden.Code, forbidden.Body.String())
 	}
 
-	formCreate := a.post("/api/conversations", url.Values{"text": {"Compact nav"}, "product": {"bakery-blog"}}, op)
+	formCreate := a.post("/api/conversations", url.Values{"text": {"Compact nav"}, "project": {"bakery-blog"}}, op)
 	if formCreate.Code != http.StatusOK || !strings.HasPrefix(decode[struct{ ID string }](t, formCreate).ID, "r-") {
 		t.Fatalf("POST /api/conversations form = %d %s", formCreate.Code, formCreate.Body.String())
 	}

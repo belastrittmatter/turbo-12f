@@ -8,14 +8,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 )
 
 func init() {
-	commands["rules"] = command{"list|approve|reject|judge [--home DIR] [--proposal NAME --by NAME --product-dir DIR --why TEXT] [--rule ID --verdict confirm|dismiss]", cmdRules}
+	commands["rules"] = command{"list|approve|reject|judge [--home DIR] [--proposal NAME --by NAME --project-dir DIR --why TEXT] [--rule ID --verdict confirm|dismiss]", cmdRules}
 }
 
 func cmdRules(e env, set *flag.FlagSet, args []string) error {
@@ -27,7 +27,7 @@ func cmdRules(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
 	name := set.String("proposal", "", "the proposal's file name, as `t12 rules list` shows it")
 	by := set.String("by", "", "the Operator deciding")
-	productDir := set.String("product-dir", "", "the product repository")
+	projectDir := set.String("project-dir", "", "the project repository")
 	why := set.String("why", "", "the reason, for the decision record")
 	ruleID := set.String("rule", "", "deslop rule id to judge")
 	verdict := set.String("verdict", "", "judgment verdict: confirm or dismiss")
@@ -91,8 +91,8 @@ func cmdRules(e env, set *flag.FlagSet, args []string) error {
 		return errors.New("--by and --why are required")
 	}
 	isGuardrail := strings.HasPrefix(*name, deslop.GuardrailPrefix)
-	if verb == "approve" && !isGuardrail && *productDir == "" {
-		return errors.New("--product-dir is required to approve")
+	if verb == "approve" && !isGuardrail && *projectDir == "" {
+		return errors.New("--project-dir is required to approve")
 	}
 	operator, err := user.Current()
 	if err != nil {
@@ -133,7 +133,7 @@ func cmdRules(e env, set *flag.FlagSet, args []string) error {
 		}
 		return strategist.SaveProposal(h, *name, p)
 	}
-	commit, err := commitRule(*productDir, p.Rule, *by, *why)
+	commit, err := commitRule(*projectDir, p.Rule, *by, *why)
 	if err != nil {
 		return err
 	}
@@ -144,7 +144,7 @@ func cmdRules(e env, set *flag.FlagSet, args []string) error {
 	if err := strategist.SaveProposal(h, *name, p); err != nil {
 		return err
 	}
-	fmt.Fprintf(e.stdout, "rule %s added to %s on staging at %.12s\n", p.Rule, product.PreferencesPath, commit)
+	fmt.Fprintf(e.stdout, "rule %s added to %s on staging at %.12s\n", p.Rule, project.PreferencesPath, commit)
 	return nil
 }
 
@@ -166,17 +166,17 @@ func decideRule(h record.Home, req string, p strategist.RuleProposal, choice, by
 
 func commitRule(repo, rule, by, why string) (string, error) {
 	return commitOnStaging(repo, func(dir string) error {
-		prod, prefs, err := product.Load(dir)
+		prod, prefs, err := project.Load(dir)
 		if err != nil {
 			return err
 		}
 		if slices.Contains(prefs.Strategist.Rules, rule) {
-			return fmt.Errorf("the product already has the rule %s", rule)
+			return fmt.Errorf("the project already has the rule %s", rule)
 		}
 		prefs.Strategist.Rules = append(prefs.Strategist.Rules, rule)
-		if _, err := (strategist.Rules{}).WithProduct(prefs.Strategist.Rules); err != nil {
+		if _, err := (strategist.Rules{}).WithProject(prefs.Strategist.Rules); err != nil {
 			return err
 		}
-		return product.Write(dir, prod, prefs)
-	}, fmt.Sprintf("chore(t12): add the Strategist rule %s\n\nApproved by %s: %s", rule, by, why), product.PreferencesPath)
+		return project.Write(dir, prod, prefs)
+	}, fmt.Sprintf("chore(t12): add the Strategist rule %s\n\nApproved by %s: %s", rule, by, why), project.PreferencesPath)
 }

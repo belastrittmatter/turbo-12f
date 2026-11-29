@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router"
 import type { SettingsPage } from "@/api/types"
 import { BusyBanner, FailedBanner } from "@/components/banners"
 import { Loaded, PageSkeleton } from "@/components/page"
-import { ProductPreferencesPanel } from "@/components/product-preferences"
+import { ProjectPreferencesPanel } from "@/components/project-preferences"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Input } from "@/components/optics/input"
@@ -20,7 +20,7 @@ import type { SettingsSection } from "@/lib/request-tabs"
 const tips = {
   facts: "Basic facts about this conversation.",
   actions: "Things you can do with the factory for this conversation. A button that is off says why.",
-  preferences: "Staging settings the factory follows for this product. Only an Operator can change them.",
+  preferences: "Staging settings the factory follows for this project. Only an Operator can change them.",
 }
 
 function Fact({ label, value, mono = true, copy }: { label: string; value: string; mono?: boolean; copy?: string }) {
@@ -56,7 +56,7 @@ export function SettingsTab() {
                 <Tile id="facts" info={tips.facts} title="About this conversation" className="md:col-span-6 xl:col-span-12">
                   <dl>
                     <Fact label="Conversation id" value={d.id} copy={d.id} />
-                    <Fact label="Product" value={d.product} />
+                    <Fact label="Project" value={d.project} />
                     <Fact label="Opened by" value={d.opener} mono={false} />
                     <Fact label="Created" value={d.created > 0 ? formatTime(d.created) : ""} mono={false} />
                     <Fact label="Repository" value={d.repo} copy={d.repo || undefined} />
@@ -67,9 +67,9 @@ export function SettingsTab() {
                       </dd>
                     </div>
                   </dl>
-                  {d.product && (
-                    <Link to={`/p/${encodeURIComponent(d.product)}`} className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1.5 rounded text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
-                      <ArrowSquareOut className="size-4" aria-hidden /> Open {d.product} workspace
+                  {d.project && (
+                    <Link to={`/p/${encodeURIComponent(d.project)}`} className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1.5 rounded text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
+                      <ArrowSquareOut className="size-4" aria-hidden /> Open {d.project} workspace
                     </Link>
                   )}
                 </Tile>
@@ -99,13 +99,13 @@ export function SettingsTab() {
                               </a>
                             </>
                           ) : d.preview.other ? (
-                            `A preview of ${d.preview.other} holds the port; it serves one product at a time.`
+                            `A preview of ${d.preview.other} holds the port; it serves one project at a time.`
                           ) : !d.bound ? (
                             "Available once the plan is confirmed."
                           ) : d.preview.failed ? (
                             `The last preview did not start: ${d.preview.failed}`
                           ) : (
-                            "Starts the product on this machine so you can try it."
+                            "Starts the project on this machine so you can try it."
                           )}
                         </p>
                       </div>
@@ -147,27 +147,27 @@ export function SettingsTab() {
                 </Tile>
                 )}
               </BentoGrid>
-              {active === "preferences" && (d.product ? (
+              {active === "preferences" && (d.project ? (
                 <Tile
-                  id="product-preferences"
+                  id="project-preferences"
                   info={tips.preferences}
-                  title={`Preferences for ${d.product}`}
+                  title={`Preferences for ${d.project}`}
                   icon={<GearSix aria-hidden />}
                   action={
                     <Link
-                      to={`/p/${encodeURIComponent(d.product)}/settings${detailed ? "?view=detailed" : ""}`}
+                      to={`/p/${encodeURIComponent(d.project)}/settings${detailed ? "?view=detailed" : ""}`}
                       className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 rounded text-xs underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                       <ArrowSquareOut className="size-3.5" aria-hidden /> Open full page
                     </Link>
                   }
                 >
-                  <ProductPreferencesPanel key={d.product} product={d.product} detailed={detailed} embedded />
+                  <ProjectPreferencesPanel key={d.project} project={d.project} detailed={detailed} embedded />
                 </Tile>
               ) : (
-                <Tile id="product-preferences" info={tips.preferences} title="Product preferences" icon={<GearSix aria-hidden />}>
+                <Tile id="project-preferences" info={tips.preferences} title="Project preferences" icon={<GearSix aria-hidden />}>
                   <p className="text-muted-foreground text-sm">
-                    Product preferences appear here once this conversation is bound to a product.
+                    Project preferences appear here once this conversation is bound to a project.
                   </p>
                 </Tile>
               ))}

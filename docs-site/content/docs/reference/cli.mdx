@@ -27,7 +27,7 @@ Every `v2` verb defaults `--home DIR` to `$T12_HOME` or `~/t12/home`, except `t1
 
 ```sh
 factory/bin/t12 repo init --name bakery-blog
-factory/bin/t12 ask --product-dir ~/t12/bakery-blog "I want a blog for my bakery"
+factory/bin/t12 ask --project-dir ~/t12/bakery-blog "I want a blog for my bakery"
 factory/bin/t12 confirm --conversation <id> --acceptor Lan --name bakery-blog
 factory/bin/t12 run --conversation <id>
 factory/bin/t12 watch --conversation <id>
@@ -43,6 +43,12 @@ factory/bin/t12 release merge --conversation <id> --by Lan
 - **Home guard:** Every home command refuses to run if the `t12` binary sits inside `--home`.
 </Callout>
 
+<Callout type="warn" title="Renamed flags and paths">
+- **Flags:** `--product-dir` is now `--project-dir`, `t12-cc --product` is now `--project`, and `t12-wizard --product-repo` is now `--project-repo`. The old spellings are no longer accepted.
+- **Paths:** The repo config is `.t12/config.json` (the old `.t12/product.json` is still read), and the home registry is `projects.json`. The first open of an older home renames them; see [Layout migration](/docs/reference/state-home#layout-migration).
+- **Not the profile:** `.t12/project.json` is the profile that `t12 profile-check` validates. It is a different file from `.t12/config.json`.
+</Callout>
+
 ## `v2` conversation commands
 
 <Tabs items={['Intake & run', 'Inspect, repos & UI', 'Approvals & release', 'SRE, config, rules & eval']}>
@@ -51,8 +57,8 @@ factory/bin/t12 release merge --conversation <id> --by Lan
 
 | Command | Key flags | Purpose |
 | --- | --- | --- |
-| `t12 ask` | `--home`, `--product-dir` \| `--repo`, `--type`, `--issue`, `--image`, `--conversation`, `--answer`, `--resume` | Starts or continues a repo-backed Context creator conversation with up to `5` images (`5 MiB`) or `5` (`1..20`) GitHub issues. |
-| `t12 confirm` | `--conversation ID`, `--acceptor NAME`, `--name SLUG`, `--product-dir`, `--github` | Checks start gate and toolchain, scaffolds or verifies an adopted repo, runs Project Gate, and commits OpenSpec on `staging`. |
+| `t12 ask` | `--home`, `--project-dir` \| `--repo`, `--type`, `--issue`, `--image`, `--conversation`, `--answer`, `--resume` | Starts or continues a repo-backed Context creator conversation with up to `5` images (`5 MiB`) or `5` (`1..20`) GitHub issues. |
+| `t12 confirm` | `--conversation ID`, `--acceptor NAME`, `--name SLUG`, `--project-dir`, `--github` | Checks start gate and toolchain, scaffolds or verifies an adopted repo, runs Project Gate, and commits OpenSpec on `staging`. |
 | `t12 run` | `--conversation ID`, `--skip-review`, `--answer TEXT`, `--by observer`, `--release` | Runs the orchestrator pipeline (`T12_AUTONOMY` aware) and records outcomes; `--release` runs release checks only. |
 
 <Accordions>
@@ -60,9 +66,9 @@ factory/bin/t12 release merge --conversation <id> --by Lan
 
 | Command | Full flags | Notes |
 | --- | --- | --- |
-| `t12 ask` (new) | `[--home DIR] (--product-dir DIR \| --repo OWNER/REPO\|URL) [--repo-branch BRANCH] [--type web-blog\|web-app\|desktop] [--issue OWNER/REPO#N\|URL]... [--issue-file PATH] [--issues-file PATH] [--source OWNER/REPO#N] [--image PATH]... [--by NAME] [--id ID] [--json] [TEXT]` | Requires git repo via `--product-dir` or `--repo`; `--repo` rejects `--type desktop`; `--source` records offline `factorybench` refs. |
+| `t12 ask` (new) | `[--home DIR] (--project-dir DIR \| --repo OWNER/REPO\|URL) [--repo-branch BRANCH] [--type web-blog\|web-app\|desktop] [--issue OWNER/REPO#N\|URL]... [--issue-file PATH] [--issues-file PATH] [--source OWNER/REPO#N] [--image PATH]... [--by NAME] [--id ID] [--json] [TEXT]` | Requires git repo via `--project-dir` or `--repo`; `--repo` rejects `--type desktop`; `--source` records offline `factorybench` refs. |
 | `t12 ask` (continue) | `--conversation ID [--answer TEXT] [--add-issue REF]... [--remove-issue REF]... [--set-issues REF]... [--issues-file PATH] [--by NAME] [--image PATH]... [--resume] [--json]` | Issue-edit flags never combine with `--image`. |
-| `t12 confirm` | `--conversation ID --acceptor NAME [--home DIR] [--product-dir DIR] [--name SLUG] [--github OWNER/NAME]` | Repo flags optional when already bound; defaults to `~/t12/<SLUG>`. |
+| `t12 confirm` | `--conversation ID --acceptor NAME [--home DIR] [--project-dir DIR] [--name SLUG] [--github OWNER/NAME]` | Repo flags optional when already bound; defaults to `~/t12/<SLUG>`. |
 
 </Accordion>
 </Accordions>
@@ -93,7 +99,7 @@ factory/bin/t12 release merge --conversation <id> --by Lan
 | `t12 bugbash` | `mark\|report --conversation ID [--home DIR] [--by EMAIL] [--step N --result pass\|fail] [--note TEXT] [--id NEWID]` | Records UAT step outcomes on `staging` (`--note` required on `fail`/`report`) and opens linked bug conversations. |
 | `t12 release` | `signoff\|hold\|gate\|merge --conversation ID [--home DIR] [--by NAME] [--why TEXT]` (`hold` requires `--why`) | `gate` checks readiness and coverage; `signoff`/`hold` take `LockRelease`; `merge` (`LockRelease` + `LockRunMerge`) merges `--no-ff` to `main`, records outcomes, and runs dry-run promote. |
 | `t12 promote` | `--conversation ID` (required); `[--home DIR] [--ref main]` | Runs `devops.Promote` (`DryRunOnly`) for `--ref`, exiting `1` unless `pass`. |
-| `t12 preview` | `--conversation ID` (required); `[--home DIR] [--ref <product main>] [--port 8800]` | Checks out `--ref` into `worktrees/preview-<product>-<port>` and serves inside Docker on `127.0.0.1:<port>`. |
+| `t12 preview` | `--conversation ID` (required); `[--home DIR] [--ref <project main>] [--port 8800]` | Checks out `--ref` into `worktrees/preview-<project>-<port>` and serves inside Docker on `127.0.0.1:<port>`. |
 
 </Tab>
 
@@ -102,11 +108,11 @@ factory/bin/t12 release merge --conversation <id> --by Lan
 | Command | Flags and defaults | Purpose |
 | --- | --- | --- |
 | `t12 sre watch` | `--conversation ID`, `--url URL` (required); `[--home DIR] [--target NAME] [--for 10m] [--every 30s]` | Probes `--url` via `t12-adapter sre probe`, updates fingerprints, and exits `1` on failures or new fingerprints. |
-| `t12 sre triage` | `--conversation ID` (required); `[--home DIR] [--rollback]` | Classifies latest watch failure (`ProductDefect`, `PlatformOutage`, `noise`); `--rollback` attempts `24h` rollback. |
+| `t12 sre triage` | `--conversation ID` (required); `[--home DIR] [--rollback]` | Classifies latest watch failure (`ProjectDefect`, `PlatformOutage`, `noise`); `--rollback` attempts `24h` rollback. |
 | `t12 outcomes` | `[--home DIR]` | Records decision outcomes across conversations (`rollup.RecordOutcomes`). |
 | `t12 scorecard` | `[--home DIR] [--days 30] [--json]` | Prints the rolling factory scorecard and check coverage over `--days`. |
 | `t12 config` | `check\|explain --repo DIR`; `set --repo DIR [--home DIR] --key K --value V --by NAME --why TEXT`; `list\|approve\|reject [--home DIR] [--proposal NAME --by NAME --why TEXT [--operator-checked]]` | Validates, explains, or updates `.t12/preferences.json` on `staging`/`t12-staging` (safety keys propose under `<home>/proposals/`). |
-| `t12 rules` | `list [--home DIR]`; `approve\|reject [--home DIR] --proposal NAME --by NAME --why TEXT [--product-dir DIR]`; `judge [--home DIR] --rule ID --verdict confirm\|dismiss` | Operator-only management of `strategist-rule-*` (`--product-dir`), `guardrail-*` proposals, and Deslop hit judgments (`judge`). |
+| `t12 rules` | `list [--home DIR]`; `approve\|reject [--home DIR] --proposal NAME --by NAME --why TEXT [--project-dir DIR]`; `judge [--home DIR] --rule ID --verdict confirm\|dismiss` | Operator-only management of `strategist-rule-*` (`--project-dir`), `guardrail-*` proposals, and Deslop hit judgments (`judge`). |
 | `t12 eval` | `run [--role ROLES] [--offline] [--json]`; `seams --home DIR --request ID`; `capture --home DIR --request ID --lane L --role R --out DIR` | Runs offline/live role golden evals, checks 4 `LanePlan` handoff seams, or captures redacted fixtures. |
 
 </Tab>
@@ -145,7 +151,7 @@ factory/bin/t12 release merge --conversation <id> --by Lan
 ## Legacy `v1` commands
 
 <Callout type="warn" title="Legacy v1 pipeline">
-These commands drive the older per-task `runs/<task-id>.json` flow (`model.Version = 7`) slated for removal at cutover `G1`. Direct new work to the `v2` commands above.
+These commands drive the older per-task `runs/<task-id>.json` flow (`model.Version = 8`) slated for removal at cutover `G1`. Direct new work to the `v2` commands above.
 </Callout>
 
 <Accordions>

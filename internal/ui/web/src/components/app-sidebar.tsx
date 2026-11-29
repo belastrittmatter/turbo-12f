@@ -32,7 +32,7 @@ import { Link, useLocation, useNavigate } from "react-router"
 import type { Session } from "@/api/types"
 import { useApprovals, useObserver } from "@/api/observer"
 import { Brand } from "@/components/brand"
-import { ConnectProductDialog } from "@/components/connect-product-dialog"
+import { ConnectProjectDialog } from "@/components/connect-project-dialog"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
@@ -71,7 +71,7 @@ import { toast } from "@/components/optics/sonner"
 import { fetchHome } from "@/lib/home"
 import { useConversationActions, type ConversationActions } from "@/lib/conversation-actions"
 import { useNavContext, type ConversationDrill } from "@/lib/nav-context"
-import { refreshProducts } from "@/lib/products"
+import { refreshProjects } from "@/lib/projects"
 import { chatLink, conversationPath, evidenceLink, evidenceLinks, overviewLink, projectLinks, projectPath, settingsLink, settingsLinks, signoffLink, type ConversationLink } from "@/lib/request-tabs"
 import { useApp } from "@/lib/store"
 import { useTeamScope } from "@/lib/team-scope"
@@ -156,23 +156,23 @@ function NavItem({
 }
 
 function useConversationIndex() {
-  const products = useApp((s) => s.seen)
+  const projects = useApp((s) => s.seen)
   const home = useApp((s) => s.home)
   const heads = useApp((s) => s.heads)
   return useMemo(() => {
     const map = new Map<string, Conv[]>()
     for (const r of home?.requests ?? []) {
       const head = heads[r.id]
-      const product = head?.product && products.includes(head.product) ? head.product : r.product || ""
-      const list = map.get(product) ?? []
+      const project = head?.project && projects.includes(head.project) ? head.project : r.project || ""
+      const list = map.get(project) ?? []
       list.push({ id: r.id, title: head?.title || r.title, now: head?.now ?? r.now, updated: r.updated, running: Boolean(r.running), pinned: Boolean(r.pinned) })
-      map.set(product, list)
+      map.set(project, list)
     }
     for (const list of map.values()) {
       list.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated - a.updated)
     }
     return map
-  }, [home?.requests, heads, products])
+  }, [home?.requests, heads, projects])
 }
 
 function RenameDialog({ conv, open, onOpenChange, actions }: { conv: Conv; open: boolean; onOpenChange: (open: boolean) => void; actions: ConversationActions }) {
@@ -206,11 +206,11 @@ function RenameDialog({ conv, open, onOpenChange, actions }: { conv: Conv; open:
   )
 }
 
-function DeleteDialog({ conv, product, open, onOpenChange, actions }: { conv: Conv; product: string; open: boolean; onOpenChange: (open: boolean) => void; actions: ConversationActions }) {
+function DeleteDialog({ conv, project, open, onOpenChange, actions }: { conv: Conv; project: string; open: boolean; onOpenChange: (open: boolean) => void; actions: ConversationActions }) {
   const [working, setWorking] = useState(false)
   const submit = async () => {
     setWorking(true)
-    const ok = await actions.remove(conv.id, product)
+    const ok = await actions.remove(conv.id, project)
     setWorking(false)
     if (ok) onOpenChange(false)
   }
@@ -234,7 +234,7 @@ function DeleteDialog({ conv, product, open, onOpenChange, actions }: { conv: Co
   )
 }
 
-function ProjectConversationRow({ conv, product, actions, onNavigate }: { conv: Conv; product: string; actions: ConversationActions; onNavigate: () => void }) {
+function ProjectConversationRow({ conv, project, actions, onNavigate }: { conv: Conv; project: string; actions: ConversationActions; onNavigate: () => void }) {
   const [renaming, setRenaming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -266,7 +266,7 @@ function ProjectConversationRow({ conv, product, actions, onNavigate }: { conv: 
           <Stop weight="fill" aria-hidden />
         </button>
       ) : (
-        <button type="button" aria-label={`Archive ${label}`} title="Archive" disabled={busy} onClick={() => void act(() => actions.archive(conv.id, true, product))} className={cn(rowAction, "right-7")}>
+        <button type="button" aria-label={`Archive ${label}`} title="Archive" disabled={busy} onClick={() => void act(() => actions.archive(conv.id, true, project))} className={cn(rowAction, "right-7")}>
           <Archive aria-hidden />
         </button>
       )}
@@ -288,12 +288,12 @@ function ProjectConversationRow({ conv, product, actions, onNavigate }: { conv: 
         </DropdownMenuContent>
       </DropdownMenu>
       {renaming && <RenameDialog conv={conv} open onOpenChange={setRenaming} actions={actions} />}
-      {deleting && <DeleteDialog conv={conv} product={product} open onOpenChange={setDeleting} actions={actions} />}
+      {deleting && <DeleteDialog conv={conv} project={project} open onOpenChange={setDeleting} actions={actions} />}
     </SidebarMenuItem>
   )
 }
 
-function ProjectNav({ product, collapsed, onNavigate }: { product: string; collapsed: boolean; onNavigate: () => void }) {
+function ProjectNav({ project, collapsed, onNavigate }: { project: string; collapsed: boolean; onNavigate: () => void }) {
   const { pathname } = useLocation()
   const index = useConversationIndex()
   const archived = useApp((s) => s.home?.archivedRequests)
@@ -301,20 +301,20 @@ function ProjectNav({ product, collapsed, onNavigate }: { product: string; colla
   const [listOpen, setListOpen] = useState(true)
   const [archivedOpen, setArchivedOpen] = useState(false)
   const [reloading, setReloading] = useState(false)
-  const base = projectPath(product)
-  const convs = index.get(product) ?? []
-  const archivedHere = (archived ?? []).filter((r) => r.product === product)
+  const base = projectPath(project)
+  const convs = index.get(project) ?? []
+  const archivedHere = (archived ?? []).filter((r) => r.project === project)
 
   return (
     <>
       <SidebarGroup>
         <RailGroupLabel>
-          <span className="truncate font-mono">{product}</span>
+          <span className="truncate font-mono">{project}</span>
         </RailGroupLabel>
         <SidebarGroupContent>
           <SidebarMenu>
             {projectLinks.map((l) => {
-              const to = projectPath(product, l.path)
+              const to = projectPath(project, l.path)
               const active = l.path ? pathname === to || pathname.startsWith(`${to}/`) : pathname === base || pathname === `${base}/`
               return <NavItem key={l.label} to={to} label={l.label} icon={l.icon} active={active} collapsed={collapsed} onNavigate={onNavigate} />
             })}
@@ -350,7 +350,7 @@ function ProjectNav({ product, collapsed, onNavigate }: { product: string; colla
               >
                 {listOpen ? <ArrowsInLineVertical className="size-3.5" aria-hidden /> : <ArrowsOutLineVertical className="size-3.5" aria-hidden />}
               </button>
-              <Link to={`/?project=${encodeURIComponent(product)}`} aria-label="New conversation" title="New conversation" onClick={onNavigate} className={groupButton}>
+              <Link to={`/?project=${encodeURIComponent(project)}`} aria-label="New conversation" title="New conversation" onClick={onNavigate} className={groupButton}>
                 <Plus className="size-3.5" aria-hidden />
               </Link>
             </div>
@@ -359,7 +359,7 @@ function ProjectNav({ product, collapsed, onNavigate }: { product: string; colla
                 <SidebarMenu>
                   {convs.length === 0 && <li className="text-muted-foreground px-3 py-1.5 text-xs">No conversations yet.</li>}
                   {convs.map((c) => (
-                    <ProjectConversationRow key={c.id} conv={c} product={product} actions={actions} onNavigate={onNavigate} />
+                    <ProjectConversationRow key={c.id} conv={c} project={project} actions={actions} onNavigate={onNavigate} />
                   ))}
                   {archivedHere.length > 0 && (
                     <SidebarMenuItem className="mt-1">
@@ -461,21 +461,21 @@ function ConversationNav({ id, drill, collapsed, onNavigate }: { id: string; dri
 function HomeNav({ user, collapsed, onNavigate, query, onSearchEverything }: { user: SignedIn; collapsed: boolean; onNavigate: () => void; query: string; onSearchEverything: () => void }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const products = useApp((s) => s.seen)
+  const projects = useApp((s) => s.seen)
   const home = useApp((s) => s.home)
   const scope = useTeamScope()
   const index = useConversationIndex()
   const observer = useObserver()
   const approvals = useApprovals()
   const [connectOpen, setConnectOpen] = useState(false)
-  const [openProducts, setOpenProducts] = useState<Record<string, boolean>>({})
+  const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({})
   const [archivedOpen, setArchivedOpen] = useState(false)
   const [restoring, setRestoring] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
 
   const q = query.trim().toLowerCase()
   const scoped = useMemo(() => [...scope.own.map((name) => ({ name, loose: false })), ...scope.unassigned.map((name) => ({ name, loose: scope.current !== null }))], [scope.own, scope.unassigned, scope.current])
-  const projects = useMemo(() => {
+  const projectRows = useMemo(() => {
     if (!q) return scoped.map((p) => ({ ...p, convs: index.get(p.name) ?? [] }))
     return scoped
       .map((p) => {
@@ -486,16 +486,16 @@ function HomeNav({ user, collapsed, onNavigate, query, onSearchEverything }: { u
       })
       .filter((p): p is { name: string; loose: boolean; convs: Conv[] } => p !== null)
   }, [scoped, index, q])
-  const archivedProducts = useMemo(() => (user.operator ? (home?.archivedProducts ?? []) : []), [user.operator, home?.archivedProducts])
-  const filteredArchived = useMemo(() => (q ? archivedProducts.filter((a) => a.name.toLowerCase().includes(q) || (a.repository ?? "").toLowerCase().includes(q)) : archivedProducts), [archivedProducts, q])
-  const showProjects = products.length > 0 || archivedProducts.length > 0 || user.operator
-  const hasOpen = Object.values(openProducts).some(Boolean)
+  const archivedProjects = useMemo(() => (user.operator ? (home?.archivedProjects ?? []) : []), [user.operator, home?.archivedProjects])
+  const filteredArchived = useMemo(() => (q ? archivedProjects.filter((a) => a.name.toLowerCase().includes(q) || (a.repository ?? "").toLowerCase().includes(q)) : archivedProjects), [archivedProjects, q])
+  const showProjects = projects.length > 0 || archivedProjects.length > 0 || user.operator
+  const hasOpen = Object.values(openProjects).some(Boolean)
 
   const restore = async (name: string) => {
     setRestoring(name)
     try {
       const res = await api.post<{ notice?: string }>(`/api/p/${encodeURIComponent(name)}/archive`, { archived: "0" })
-      await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+      await Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
       toast.success(res.notice ?? `Restored ${name}.`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Could not restore ${name}.`)
@@ -536,14 +536,14 @@ function HomeNav({ user, collapsed, onNavigate, query, onSearchEverything }: { u
                 disabled={refreshing}
                 onClick={() => {
                   setRefreshing(true)
-                  void refreshProducts({ syncHome: true }).finally(() => setRefreshing(false))
+                  void refreshProjects({ syncHome: true }).finally(() => setRefreshing(false))
                 }}
                 className={groupButton}
               >
                 <ArrowClockwise className={cn("size-3.5", refreshing && "animate-spin")} aria-hidden />
               </button>
-              {products.length > 0 && (
-                <button type="button" aria-label="Collapse all project conversations" title="Collapse all project conversations" disabled={!hasOpen} onClick={() => setOpenProducts({})} className={groupButton}>
+              {projects.length > 0 && (
+                <button type="button" aria-label="Collapse all project conversations" title="Collapse all project conversations" disabled={!hasOpen} onClick={() => setOpenProjects({})} className={groupButton}>
                   <ArrowsInLineVertical className="size-3.5" aria-hidden />
                 </button>
               )}
@@ -555,12 +555,12 @@ function HomeNav({ user, collapsed, onNavigate, query, onSearchEverything }: { u
             </div>
             <SidebarGroupContent>
               <SidebarMenu>
-                {products.length > 0 ? (
-                  projects.length > 0 ? (
-                    projects.map(({ name: p, convs, loose }, at) => {
-                      const firstLoose = loose && !projects[at - 1]?.loose
+                {projects.length > 0 ? (
+                  projectRows.length > 0 ? (
+                    projectRows.map(({ name: p, convs, loose }, at) => {
+                      const firstLoose = loose && !projectRows[at - 1]?.loose
                       const active = pathname === `/p/${encodeURIComponent(p)}` || pathname.startsWith(`/p/${encodeURIComponent(p)}/`)
-                      const isOpen = q ? true : Boolean(openProducts[p])
+                      const isOpen = q ? true : Boolean(openProjects[p])
                       return (
                         <Fragment key={p}>
                         {firstLoose && !collapsed && (
@@ -599,7 +599,7 @@ function HomeNav({ user, collapsed, onNavigate, query, onSearchEverything }: { u
                               type="button"
                               aria-label={isOpen ? `Collapse ${p} conversations` : `Expand ${p} conversations`}
                               aria-expanded={isOpen}
-                              onClick={() => setOpenProducts((prev) => ({ ...prev, [p]: !prev[p] }))}
+                              onClick={() => setOpenProjects((prev) => ({ ...prev, [p]: !prev[p] }))}
                             >
                               <CaretRight className={cn("size-3.5 transition-transform", isOpen && "rotate-90")} aria-hidden />
                             </SidebarMenuAction>
@@ -685,10 +685,10 @@ function HomeNav({ user, collapsed, onNavigate, query, onSearchEverything }: { u
         </>
       )}
       {user.operator && (
-        <ConnectProductDialog
+        <ConnectProjectDialog
           open={connectOpen}
           onOpenChange={setConnectOpen}
-          connectedProducts={products}
+          connectedProjects={projects}
           defaultTeam={scope.current?.slug}
           onCreated={(name) => {
             void fetchHome().catch(() => undefined)
@@ -737,7 +737,7 @@ function TeamSwitcher({ onNavigate }: { onNavigate: () => void }) {
                 <span className="flex flex-1 items-center justify-between gap-2">
                   <span className="truncate">{t.name}</span>
                   <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                    <span>{t.productCount}</span>
+                    <span>{t.projectCount}</span>
                     {current.slug === t.slug && <Check className="size-3.5" aria-hidden />}
                   </span>
                 </span>
@@ -839,7 +839,7 @@ export function AppSidebar({ user, footer }: { user: SignedIn; footer: ReactNode
       <SidebarContent className="px-0">
         <RailDivider />
         {nav.kind === "home" && <HomeNav user={user} collapsed={collapsed} onNavigate={onNavigate} query={filter} onSearchEverything={() => setCommandOpen(true)} />}
-        {nav.kind === "project" && <ProjectNav product={nav.product} collapsed={collapsed} onNavigate={onNavigate} />}
+        {nav.kind === "project" && <ProjectNav project={nav.project} collapsed={collapsed} onNavigate={onNavigate} />}
         {nav.kind === "conversation" && <ConversationNav id={nav.id} drill={nav.drill} collapsed={collapsed} onNavigate={onNavigate} />}
       </SidebarContent>
       <SidebarFooter className="gap-1 border-t p-2">

@@ -29,4 +29,4 @@ task, and the context JSON arrive in the first user message.
   relies on that API.
 - When you cannot proceed without a human decision, finish with
   `{"tool": "escalate", "args": {"question": "..."}}` naming one concrete
-  question. Never guess a product decision.
+  question. Never guess a project decision.

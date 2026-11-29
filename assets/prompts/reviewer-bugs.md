@@ -27,7 +27,7 @@ The JSON after `--- context (JSON) ---` holds:
   status, and the observation (command, exit code, commit, evidence sha256).
 - `verification`: the e2e verification result on this candidate (status
   `passed` or `skipped`, with the reason when skipped).
-- `verifier`: what the verifier found by driving the running product on this
+- `verifier`: what the verifier found by driving the running project on this
   candidate: `outcome` (`pass`), the `features` it drove with their evidence,
   whether a formal model ran, and its `summary`. A pass covers only the
   features the diff touches plus a smoke feature.
@@ -132,7 +132,7 @@ leave them to the quality reviewer.
   fix that needs no new behaviour, such as removing an unused credential
   read).
 - `human`: needs a human decision (money, auth policy, destructive schema,
-  live data, product intent).
+  live data, project intent).
 
 ### Writing findings
 

@@ -45,7 +45,7 @@ func (a *actEnv) verifierCall(outcome string, patch ...string) res {
 	}
 	return a.call("verifier", "verification_done", map[string]any{"outcome": outcome,
 		"features": []any{map[string]any{"name": "smoke", "result": result, "evidence": "ran the app and saw the greeting"}},
-		"formal":   map[string]any{"ran": false, "result": "the product has no formal skill"}, "summary": "drove the smoke feature"}, &diff)
+		"formal":   map[string]any{"ran": false, "result": "the project has no formal skill"}, "summary": "drove the smoke feature"}, &diff)
 }
 
 // qcUntilReview runs the QC steps before review: the deterministic ones through `qc`, the verifier's

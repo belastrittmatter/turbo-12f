@@ -54,7 +54,7 @@ func TestEveryRuleCatchesItsFixturesAndOnlyThem(t *testing.T) {
 	}
 }
 
-func TestResolveStackNormalizesProductProse(t *testing.T) {
+func TestResolveStackNormalizesProjectProse(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
 		"": "typescript",

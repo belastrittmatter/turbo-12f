@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"net/http"
 	"net/url"
 	"os"
@@ -282,6 +283,24 @@ func (c *cloudRuntime) ensureOperatorBootstrap(ctx context.Context) error {
 	return nil
 }
 
+// migrateState brings a freshly hydrated state tree to the current layout and commits the result: CommitDiff
+// sends only what changed since a snapshot, so the renames are taken between a snapshot and the commit, and a
+// tree that was migrated already costs one marker read.
+func (c *cloudRuntime) migrateState(ctx context.Context) error {
+	if !migrate.Needed(c.state.Dir) {
+		return nil
+	}
+	snap, err := c.state.Snapshot()
+	if err != nil {
+		return err
+	}
+	if err := migrate.Home(c.state.Dir); err != nil {
+		return err
+	}
+	_, err = c.state.CommitDiff(ctx, snap, "t12: migrate the state layout (product to project)")
+	return err
+}
+
 type responseRecorder struct {
 	header http.Header
 	code   int
@@ -333,6 +352,10 @@ func serveWithRuntime(c *cloudRuntime, w http.ResponseWriter, r *http.Request) {
 	forceHydrate := r.Method != http.MethodGet && r.Method != http.MethodHead
 	if err := c.state.Hydrate(ctx, forceHydrate); err != nil {
 		writeConfigError(w, http.StatusServiceUnavailable, "failed to sync state from GitHub: "+err.Error())
+		return
+	}
+	if err := c.migrateState(ctx); err != nil {
+		writeConfigError(w, http.StatusServiceUnavailable, "failed to migrate state: "+err.Error())
 		return
 	}
 	if err := c.ensureOperatorBootstrap(ctx); err != nil {

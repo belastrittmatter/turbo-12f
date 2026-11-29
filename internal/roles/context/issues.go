@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -102,7 +102,7 @@ func resolveMaxIssues(optsMax int, repoDir string) int {
 		return ghissue.MaxIssues(optsMax)
 	}
 	if repoDir != "" {
-		if _, prefs, err := product.LoadRepo(repoDir); err == nil && prefs.MaxIssueInputs() > 0 {
+		if _, prefs, err := project.LoadRepo(repoDir); err == nil && prefs.MaxIssueInputs() > 0 {
 			return ghissue.MaxIssues(prefs.MaxIssueInputs())
 		}
 	}
@@ -270,17 +270,17 @@ func UpdateIssues(home record.Home, req string, next []ghissue.Issue, note strin
 		if st.Confirmed != nil {
 			return Result{}, fmt.Errorf("request %s is already confirmed; a change to it is a new request", req)
 		}
-		if st.Product != nil && st.Draft != nil && onStaging(st.Product.Dir, *st.Draft) {
-			return Result{}, fmt.Errorf("request %s: its spec is already on %s, a confirm stopped before it was saved; confirm again to finish it", req, product.StagingBranchOf(st.Product.Dir))
+		if st.Project != nil && st.Draft != nil && onStaging(st.Project.Dir, *st.Draft) {
+			return Result{}, fmt.Errorf("request %s: its spec is already on %s, a confirm stopped before it was saved; confirm again to finish it", req, project.StagingBranchOf(st.Project.Dir))
 		}
 		var prodRepo, prodDir string
-		if st.Product != nil {
-			fresh, err := loadProduct(st.Product.Dir)
+		if st.Project != nil {
+			fresh, err := loadProject(st.Project.Dir)
 			if err != nil {
 				return Result{}, err
 			}
-			fresh.Paused, fresh.MustHaves = st.Product.Paused, st.Product.MustHaves
-			st.Product = fresh
+			fresh.Paused, fresh.MustHaves = st.Project.Paused, st.Project.MustHaves
+			st.Project = fresh
 			prodRepo = fresh.Repository
 			prodDir = fresh.Dir
 		} else if opts.Repository != "" {
@@ -366,7 +366,7 @@ func UpdateIssues(home record.Home, req string, next []ghissue.Issue, note strin
 		}
 		st.Issues = nextAttached
 		catOpts := opts
-		catOpts.ProductType = st.ProductType
+		catOpts.ProjectType = st.ProjectType
 		cat, err := loadCatalogue(catOpts)
 		if err != nil {
 			return Result{}, err
@@ -402,8 +402,8 @@ func issuesPromptSection(st *state) string {
 	maxN := st.MaxIssues
 	if maxN <= 0 {
 		dir := ""
-		if st.Product != nil {
-			dir = st.Product.Dir
+		if st.Project != nil {
+			dir = st.Project.Dir
 		}
 		maxN = resolveMaxIssues(0, dir)
 	}

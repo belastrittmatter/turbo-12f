@@ -277,7 +277,7 @@ describe("askDocsChat", () => {
   test("flushes a trailing SSE result frame without a closing blank line", async () => {
     const reply: DocsChatReply = {
       status: "answered",
-      answer: "Use `t12 preview` to inspect a built product.",
+      answer: "Use `t12 preview` to inspect a built project.",
       citations: [],
       model: "gemini-4-hydrogen",
       thinking: "medium",

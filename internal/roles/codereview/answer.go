@@ -9,7 +9,7 @@ import (
 
 	factory "github.com/huyle-gradion/turbo-12f/assets"
 	"github.com/huyle-gradion/turbo-12f/internal/globs"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
 )
@@ -35,7 +35,7 @@ type Pack struct {
 
 func validateStackTags(packName string, tags ...string) error {
 	for _, tok := range tags {
-		if !product.ValidStackTag(tok) {
+		if !project.ValidStackTag(tok) {
 			return fmt.Errorf("%s: unknown stack tag %q", packName, tok)
 		}
 	}
@@ -92,7 +92,7 @@ func packsFor(packs []Pack, changed []string, stack, worktree string) []Pack {
 	unscoped := strings.TrimSpace(stack) == ""
 	var tags map[string]bool
 	if !unscoped {
-		tags = product.StackTagsIn(stack, worktree)
+		tags = project.StackTagsIn(stack, worktree)
 	}
 	var out []Pack
 	for _, p := range packs {

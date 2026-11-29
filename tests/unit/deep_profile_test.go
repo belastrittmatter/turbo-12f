@@ -8,7 +8,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
 )
 
-// mergedEngineer is the engineer mode a task gets under a profile: its product's view, the merge.
+// mergedEngineer is the engineer mode a task gets under a profile: its project's view, the merge.
 func mergedEngineer(t *testing.T, profileText, task string) any {
 	t.Helper()
 	p := profParse(t, profileText)
@@ -37,13 +37,13 @@ func TestTheEngineerModeComesFromTheProfileAndTheTaskWins(t *testing.T) {
 	}
 }
 
-func TestTheEngineerModeMaySitOnAProductAndOnTheTopLevelAtOnce(t *testing.T) {
+func TestTheEngineerModeMaySitOnAProjectAndOnTheTopLevelAtOnce(t *testing.T) {
 	t.Parallel()
-	doc := `{"version": 3, "engineer": "tdd", "products": {
+	doc := `{"version": 3, "engineer": "tdd", "projects": {
 		"a": {"paths": ["a/**"], "engineer": "deep", "tiers": {` + unitTier + `}},
 		"b": {"paths": ["b/**"], "tiers": {` + unitTier + `}}}}`
-	for task, want := range map[string]any{`{"id": "t", "product": "a"}`: "deep", `{"id": "t", "product": "b"}`: "tdd",
-		`{"id": "t", "product": "a", "engineer": "tdd"}`: "tdd"} {
+	for task, want := range map[string]any{`{"id": "t", "project": "a"}`: "deep", `{"id": "t", "project": "b"}`: "tdd",
+		`{"id": "t", "project": "a", "engineer": "tdd"}`: "tdd"} {
 		if got := mergedEngineer(t, doc, task); got != want {
 			t.Errorf("%s: engineer = %v, want %v", task, got, want)
 		}
@@ -53,7 +53,7 @@ func TestTheEngineerModeMaySitOnAProductAndOnTheTopLevelAtOnce(t *testing.T) {
 func TestAnEngineerModeThatIsNeitherTddNorDeepIsRefused(t *testing.T) {
 	t.Parallel()
 	profParseRefused(t, profWithTiers(`"engineer": "fast"`), `engineer must be one of [tdd deep], got "fast"`)
-	profParseRefused(t, `{"version": 3, "products": {"a": {"paths": ["a/**"], "engineer": "fast"}}}`, `engineer must be one of [tdd deep]`)
+	profParseRefused(t, `{"version": 3, "projects": {"a": {"paths": ["a/**"], "engineer": "fast"}}}`, `engineer must be one of [tdd deep]`)
 	profApplyRefused(t, profParse(t, profWithTiers()), `{"id": "t", "engineer": "fast"}`, `engineer must be one of [tdd deep]`)
 	profApplyRefused(t, profParse(t, profWithTiers()), `{"id": "t", "engineer": 3}`, "task: engineer must be a str")
 }

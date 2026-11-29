@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -133,11 +133,11 @@ func (s *Server) startWithCleanup(slot jobSlot, note string, blockedBy jobSlot, 
 	return s.startWithOptions(slot, note, blockedBy, cleanup, nil, args...)
 }
 
-func (s *Server) startWithOptions(slot jobSlot, note string, blockedBy jobSlot, cleanup func(), agentOverride *product.RoleModel, args ...string) error {
+func (s *Server) startWithOptions(slot jobSlot, note string, blockedBy jobSlot, cleanup func(), agentOverride *project.RoleModel, args ...string) error {
 	return s.startWithCallbacks(slot, note, blockedBy, cleanup, agentOverride, nil, args...)
 }
 
-func (s *Server) startWithCallbacks(slot jobSlot, note string, blockedBy jobSlot, cleanup func(), agentOverride *product.RoleModel, onSuccess func(), args ...string) error {
+func (s *Server) startWithCallbacks(slot jobSlot, note string, blockedBy jobSlot, cleanup func(), agentOverride *project.RoleModel, onSuccess func(), args ...string) error {
 	s.jobs.mu.Lock()
 	defer s.jobs.mu.Unlock()
 	if s.drain.phase != phaseServing {

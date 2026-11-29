@@ -1,6 +1,6 @@
-# Prepare and the project profile
+# Prepare and the profile
 
-An operator binds a product repo to a state home (`t12 init`) and admits a task file (`t12 prepare`). `prepare` reads the profile from `.t12/project.json` on the trunk branch, validates the task, creates the branch `task/<id>` and a worktree in the state home, and records the run in phase `ready`. A bad profile or task is refused with a message and leaves no run behind.
+An operator binds a project repo to a state home (`t12 init`) and admits a task file (`t12 prepare`). `prepare` reads the profile from `.t12/project.json` on the trunk branch, validates the task, creates the branch `task/<id>` and a worktree in the state home, and records the run in phase `ready`. A bad profile or task is refused with a message and leaves no run behind.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ An operator binds a product repo to a state home (`t12 init`) and admits a task 
 
 ## How to get to it (user POV)
 
-- `t12 init --repo /path/to/product --home /path/to/state-home`, then `t12 prepare --home ... --task task.json` (`README.md` v1 quick start).
+- `t12 init --repo /path/to/project --home /path/to/state-home`, then `t12 prepare --home ... --task task.json` (`README.md` v1 quick start).
 - Profile and task keys: `docs-site/content/docs/reference/configuration.mdx` and `examples/task.json`.
 
 ## Driving it with t12v.sh and scratch-repo.sh

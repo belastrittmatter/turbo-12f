@@ -17,7 +17,7 @@ const sampleHome: Home = {
       id: "r-20261122-100000-aaaa",
       title: "Bakery blog: comments",
       fullTitle: "Bakery blog: reader comments",
-      product: "bakery-blog",
+      project: "bakery-blog",
       now: "Ready to review",
       state: "confirmed",
       tasksDone: 1,
@@ -25,11 +25,11 @@ const sampleHome: Home = {
       updated: 1700000000,
     },
   ],
-  products: ["bakery-blog"],
+  projects: ["bakery-blog"],
   seen: [],
   inbox: [],
   testing: [],
-  productStats: [{ name: "bakery-blog", requests: 1, active: 1, level: "operator", healthy: true }],
+  projectStats: [{ name: "bakery-blog", requests: 1, active: 1, level: "operator", healthy: true }],
 }
 
 const sampleAgent: Agent = {
@@ -156,7 +156,7 @@ test("renders cached home immediately on return navigation, keeps content on ref
   let mode: "ok" | "fail" | "recover" = "ok"
   const updated: Home = {
     ...sampleHome,
-    products: ["updated-bakery"],
+    projects: ["updated-bakery"],
     requests: [{ ...sampleHome.requests[0]!, title: "Updated bakery feature", fullTitle: "Updated bakery feature" }],
   }
   const spy = stubApi(() => {
@@ -293,7 +293,7 @@ const homeData: Home = {
       id: "r-20261125-100000-aaaa",
       title: "Add wishlist",
       fullTitle: "Add wishlist",
-      product: "shop",
+      project: "shop",
       now: "Talking it through",
       state: "asking",
       tasksDone: 0,
@@ -307,11 +307,11 @@ const homeData: Home = {
       },
     },
   ],
-  products: ["shop"],
+  projects: ["shop"],
   seen: ["shop"],
   inbox: [],
   testing: [],
-  productStats: [{ name: "shop", requests: 1, active: 1, level: "editor", healthy: true }],
+  projectStats: [{ name: "shop", requests: 1, active: 1, level: "editor", healthy: true }],
 }
 
 function mountHome(operator = true) {
@@ -359,7 +359,7 @@ test("starts a request from a GitHub issue URL without typed text and displays s
 
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
     text: "",
-    product: "shop",
+    project: "shop",
     issue: "https://github.com/acme/shop/issues/99",
   })
   expect(await screen.findByTestId("conv-route")).toBeTruthy()
@@ -387,7 +387,7 @@ test("rejects pull request URLs client-side and shows upstream auth errors inlin
 
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
     text: "Keep checkout brief",
-    product: "shop",
+    project: "shop",
     issue: "acme/shop#99",
   })
   expect(await screen.findByText(/GitHub authentication is missing or expired/)).toBeTruthy()
@@ -405,7 +405,7 @@ test("preserves existing free-text submission when GitHub issue input is blank",
 
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
     text: "A blog for my bakery",
-    product: "shop",
+    project: "shop",
   })
 })
 
@@ -508,7 +508,7 @@ test("submits FormData carrying both issue ref and attached images, and preserve
   if (sentBody instanceof FormData) {
     expect(sentBody.get("issue")).toBe("https://github.com/acme/shop/issues/99")
     expect(sentBody.get("text")).toBe("Use dark header")
-    expect(sentBody.get("product")).toBe("shop")
+    expect(sentBody.get("project")).toBe("shop")
     expect(sentBody.getAll("images")).toHaveLength(1)
   }
   expect(await screen.findByTestId("conv-route")).toBeTruthy()
@@ -549,7 +549,7 @@ test("RepoPicker selects GitHub repo from dropdown, supports paste, shows auth n
           id: "r-20261125-100001-bbbb",
           title: "Improve footer",
           fullTitle: "Improve footer",
-          product: "external-app",
+          project: "external-app",
           repository: { slug: "acme/external-app", url: "https://github.com/acme/external-app" },
           now: "Talking it through",
           state: "asking",
@@ -558,9 +558,9 @@ test("RepoPicker selects GitHub repo from dropdown, supports paste, shows auth n
           updated: 1700000100,
         },
       ],
-      productRepos: { "external-app": "acme/external-app" },
-      productStats: [
-        ...homeData.productStats,
+      projectRepos: { "external-app": "acme/external-app" },
+      projectStats: [
+        ...homeData.projectStats,
         { name: "external-app", repository: "acme/external-app", requests: 1, active: 1, level: "operator" },
       ],
     } as never
@@ -576,8 +576,8 @@ test("RepoPicker selects GitHub repo from dropdown, supports paste, shows auth n
   )
 
   const trigger = await screen.findByRole("combobox", { name: "Project" })
-  expect(screen.queryByRole("heading", { name: "Products" })).toBeNull()
-  expect(screen.queryByRole("link", { name: /Monitor product/ })).toBeNull()
+  expect(screen.queryByRole("heading", { name: "Projects" })).toBeNull()
+  expect(screen.queryByRole("link", { name: /Monitor project/ })).toBeNull()
   fireEvent.click(trigger)
   const repoOption = await screen.findByRole("option", { name: /acme\/external-app/ })
   fireEvent.click(repoOption)
@@ -588,7 +588,7 @@ test("RepoPicker selects GitHub repo from dropdown, supports paste, shows auth n
   })
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
     text: "Add billing settings",
-    product: "",
+    project: "",
     repo: "acme/external-app",
   })
 
@@ -628,7 +628,7 @@ test("RepoPicker selects GitHub repo from dropdown, supports paste, shows auth n
   })
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
     text: "Shop follow-up",
-    product: "shop",
+    project: "shop",
   })
 
   cleanup()
@@ -652,12 +652,12 @@ test("RepoPicker selects GitHub repo from dropdown, supports paste, shows auth n
   })
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
     text: "Greenfield starter",
-    product: "",
+    project: "",
   })
   expect(await screen.findByTestId("draft-started")).toBeTruthy()
 })
 
-test("connects GitHub repository and initializes local repository via ConnectProductDialog", async () => {
+test("connects GitHub repository and initializes local repository via ConnectProjectDialog", async () => {
   vi.useRealTimers()
   resetAppStore(operatorUser)
   vi.spyOn(api, "get").mockImplementation(async (path: string) => {
@@ -665,7 +665,7 @@ test("connects GitHub repository and initializes local repository via ConnectPro
     if (path === "/api/agent") return sampleAgent as never
     if (path === "/api/observer") return observerOff as never
     if (path === "/api/approvals") return { pending: [], recent: [] } as never
-    if (path === "/api/products") return { seen: [] } as never
+    if (path === "/api/projects") return { seen: [] } as never
     if (path.startsWith("/api/github/repos")) {
       return {
         authenticated: true,
@@ -678,7 +678,7 @@ test("connects GitHub repository and initializes local repository via ConnectPro
   })
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({
     ok: true,
-    product: { name: "bakery-blog", defaultBranch: "main", stagingBranch: "staging", created: true, productType: "web-app" },
+    project: { name: "bakery-blog", defaultBranch: "main", stagingBranch: "staging", created: true, projectType: "web-app" },
   } as never)
 
   render(
@@ -689,24 +689,24 @@ test("connects GitHub repository and initializes local repository via ConnectPro
 
   fireEvent.click(await screen.findByRole("combobox", { name: "Project" }))
   fireEvent.click(await screen.findByRole("button", { name: /Create new project/ }))
-  fireEvent.change(await screen.findByLabelText("Product name"), { target: { value: "bakery-blog" } })
+  fireEvent.change(await screen.findByLabelText("Project name"), { target: { value: "bakery-blog" } })
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Create repository" }))
   })
-  expect(postSpy).toHaveBeenCalledWith("/api/products", { name: "bakery-blog", type: "web-app" })
+  expect(postSpy).toHaveBeenCalledWith("/api/projects", { name: "bakery-blog", type: "web-app" })
 
   postSpy.mockResolvedValueOnce({
     ok: true,
-    product: { name: "shop", repository: "acme/storefront", defaultBranch: "main", stagingBranch: "staging", productType: "web-app" },
+    project: { name: "shop", repository: "acme/storefront", defaultBranch: "main", stagingBranch: "staging", projectType: "web-app" },
   } as never)
   fireEvent.click(await screen.findByRole("combobox", { name: "Project" }))
   fireEvent.click(await screen.findByRole("button", { name: /Connect repo/ }))
   fireEvent.change(await screen.findByLabelText("GitHub repository"), { target: { value: "acme/storefront" } })
-  fireEvent.change(screen.getByLabelText("Product name (optional)"), { target: { value: "shop" } })
+  fireEvent.change(screen.getByLabelText("Project name (optional)"), { target: { value: "shop" } })
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Connect repository" }))
   })
-  expect(postSpy).toHaveBeenCalledWith("/api/products", { repo: "acme/storefront", name: "shop" })
+  expect(postSpy).toHaveBeenCalledWith("/api/projects", { repo: "acme/storefront", name: "shop" })
 })
 
 test("supports multi-issue selection up to limit and drops mismatched issues when switching repositories", async () => {
@@ -744,7 +744,7 @@ test("supports multi-issue selection up to limit and drops mismatched issues whe
           id: "r-multi-existing",
           title: "Combined batch",
           fullTitle: "Combined batch",
-          product: "shop",
+          project: "shop",
           now: "Waiting its turn",
           state: "waiting",
           tasksDone: 0,
@@ -803,13 +803,13 @@ test("supports multi-issue selection up to limit and drops mismatched issues whe
   })
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
     text: "",
-    product: "",
+    project: "",
     repo: "acme/app-two",
     issue: ["acme/app-two#1", "acme/app-two#2", "acme/app-two#3", "acme/app-two#4"],
   })
 })
 
-test("respects per-product productMaxIssues cap above default 5 in StartRequest", async () => {
+test("respects per-project projectMaxIssues cap above default 5 in StartRequest", async () => {
   vi.useRealTimers()
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ id: "r-cap-8" } as never)
   resetAppStore({ ...operatorUser, mail: false, email: "op@example.com", operator: true })
@@ -818,8 +818,8 @@ test("respects per-product productMaxIssues cap above default 5 in StartRequest"
     return {
       ...homeData,
       maxIssues: 5,
-      productRepos: { shop: "acme/shop" },
-      productMaxIssues: { shop: 8 },
+      projectRepos: { shop: "acme/shop" },
+      projectMaxIssues: { shop: 8 },
     } as never
   })
 
@@ -845,7 +845,7 @@ test("respects per-product productMaxIssues cap above default 5 in StartRequest"
   })
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
     text: "",
-    product: "shop",
+    project: "shop",
     issue: ["acme/shop#1", "acme/shop#2", "acme/shop#3", "acme/shop#4", "acme/shop#5", "acme/shop#6"],
   })
 

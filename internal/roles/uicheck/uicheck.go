@@ -126,7 +126,7 @@ func layoutFindings(s qc.Shot, unchanged bool, counts map[string]int) []record.F
 			counts["unstyled"]++
 		}
 		out = append(out, record.Finding{ID: id("ui-unstyled", s.File), Severity: severity, Rule: "ui-unstyled", Path: s.Ref.Path,
-			Message: where + " has no stylesheet: it renders as bare HTML. Render it through the shared layout so it gets the product's styles."})
+			Message: where + " has no stylesheet: it renders as bare HTML. Render it through the shared layout so it gets the project's styles."})
 	}
 	if s.Overflow {
 		counts["overflow"]++

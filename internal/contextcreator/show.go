@@ -19,7 +19,7 @@ func (e *Engine) Status(id string) error {
 			e.printf("no conversations in %s\n", e.store.Home+"/context")
 		}
 		for _, st := range states {
-			e.printf("%s  %s  turn %d of %d  %s  %s  %s\n", st.ID, st.Status, st.Turns, st.MaxTurns, st.Product, st.Opener, dollars(st.Cost()))
+			e.printf("%s  %s  turn %d of %d  %s  %s  %s\n", st.ID, st.Status, st.Turns, st.MaxTurns, st.Project, st.Opener, dollars(st.Cost()))
 		}
 		for _, err := range errs {
 			fmt.Fprintf(e.Stderr, "unreadable: %v\n", err)
@@ -38,7 +38,7 @@ func (e *Engine) Status(id string) error {
 func (e *Engine) summary(st *State) {
 	e.printf("conversation %s\n", st.ID)
 	e.printf("  status:    %s%s\n", st.Status, waiting(st))
-	e.printf("  product:   %s (root %q, trunk %s, repo %s)\n", st.Product, st.Root, st.Trunk, st.Repo)
+	e.printf("  project:   %s (root %q, trunk %s, repo %s)\n", st.Project, st.Root, st.Trunk, st.Repo)
 	e.printf("  opener:    %s\n", st.Opener)
 	e.printf("  turns:     %d of %d; first run: %t; stage: %s\n", st.Turns, st.MaxTurns, st.FirstRun, stageText(st))
 	e.printf("  retry:     %d of %d tokens left; %d problems\n", st.RetryTokensLeft, st.RetryTokens, len(st.Problems))
@@ -196,7 +196,7 @@ func (e *Engine) Show(id string) error {
 			e.printf("    %s\n", w)
 		}
 	}
-	e.printf("\n== product map (stage: %s) ==\n%s\n", stageText(st), MapText(st.Map))
+	e.printf("\n== project map (stage: %s) ==\n%s\n", stageText(st), MapText(st.Map))
 	if len(st.Gaps) > 0 {
 		e.printf("\n== gaps ==\n%s\n", DecisionsText(st.Gaps))
 	}

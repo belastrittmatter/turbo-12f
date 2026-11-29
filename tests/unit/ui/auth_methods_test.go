@@ -155,7 +155,7 @@ func TestInviteWithPasswordAllowsImmediateSignIn(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
 	rec := a.post("/api/access/invite", url.Values{
-		"email": {"invited@example.com"}, "product": {"bakery-blog"}, "level": {"viewer"}, "password": {"initial-pw-99"},
+		"email": {"invited@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}, "password": {"initial-pw-99"},
 	}, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("invite with password: %d %s", rec.Code, rec.Body.String())
@@ -378,13 +378,13 @@ func TestTailscaleAccountAndAccessFlows(t *testing.T) {
 	if rec := a.post("/api/access/tailscale", url.Values{"email": {"lan@example.com"}, "login": {"baker-ts@github"}}, op); rec.Code != http.StatusConflict {
 		t.Fatalf("claimed tailscale on /api/access/tailscale: %d %s, want 409", rec.Code, rec.Body.String())
 	}
-	if rec := a.post("/api/access/invite", url.Values{"email": {"dup@example.com"}, "product": {"bakery-blog"}, "level": {"viewer"}, "tailscale": {"baker-ts@github"}}, op); rec.Code != http.StatusConflict {
+	if rec := a.post("/api/access/invite", url.Values{"email": {"dup@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}, "tailscale": {"baker-ts@github"}}, op); rec.Code != http.StatusConflict {
 		t.Fatalf("claimed tailscale on /api/access/invite: %d %s, want 409", rec.Code, rec.Body.String())
 	}
 
 	if rec := a.post("/api/access/invite", url.Values{
 		"email":     {"anh@example.com"},
-		"product":   {"bakery-blog"},
+		"project":   {"bakery-blog"},
 		"level":     {"editor"},
 		"tailscale": {"anh-ts@github"},
 	}, op); rec.Code != http.StatusOK {
@@ -447,7 +447,7 @@ func TestTailscaleAccountAndAccessFlows(t *testing.T) {
 	}
 }
 
-func TestConfirmRejectsReservedProductNames(t *testing.T) {
+func TestConfirmRejectsReservedProjectNames(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()

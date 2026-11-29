@@ -1,4 +1,4 @@
-// Package cagefix is the product repo and state home the cage tests run
+// Package cagefix is the project repo and state home the cage tests run
 // against: a real git repo with a linked worktree and a run record, the way
 // `prepare` leaves them.
 package cagefix
@@ -58,7 +58,7 @@ func InitRepo(t *testing.T, dir string) {
 	Git(t, dir, "commit", "-q", "-m", "init")
 }
 
-// New is a product repo, an initialised state home and a prepared run demo-1:
+// New is a project repo, an initialised state home and a prepared run demo-1:
 // a worktree on its own branch, linked from the shared .git.
 func New(t *testing.T) *Fixture {
 	t.Helper()
@@ -66,7 +66,7 @@ func New(t *testing.T) *Fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &Fixture{T: t, Root: root, Repo: filepath.Join(root, "product"), Home: filepath.Join(root, "state")}
+	f := &Fixture{T: t, Root: root, Repo: filepath.Join(root, "project"), Home: filepath.Join(root, "state")}
 	InitRepo(t, f.Repo)
 	var stderr bytes.Buffer
 	if code := cli.Main([]string{"init", "--repo", f.Repo, "--home", f.Home}, &bytes.Buffer{}, &stderr, cli.Real()); code != 0 {
@@ -81,7 +81,7 @@ func New(t *testing.T) *Fixture {
 	return f
 }
 
-// GitDir is the shared .git of the product repo.
+// GitDir is the shared .git of the project repo.
 func (f *Fixture) GitDir() string { return filepath.Join(f.Repo, ".git") }
 
 // WriteWorktree writes a file in the worktree.

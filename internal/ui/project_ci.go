@@ -76,7 +76,7 @@ type ciWorkflows struct {
 }
 
 type projectCIPage struct {
-	Product       string        `json:"product"`
+	Project       string        `json:"project"`
 	Repository    string        `json:"repository"`
 	RepositoryURL string        `json:"repositoryUrl"`
 	Candidates    []ciCandidate `json:"candidates"`
@@ -97,7 +97,7 @@ func (s *Server) projectCIPage(w http.ResponseWriter, r *http.Request, v viewer)
 	if slug == "" && pc.cp != nil {
 		slug = pc.cp.Repository
 	}
-	page := projectCIPage{Product: pc.name, Repository: slug, RepositoryURL: pc.repo.URL, Candidates: candidates,
+	page := projectCIPage{Project: pc.name, Repository: slug, RepositoryURL: pc.repo.URL, Candidates: candidates,
 		Workflows: ciWorkflows{Runs: []ciWorkflowRun{}}}
 	switch {
 	case slug == "":

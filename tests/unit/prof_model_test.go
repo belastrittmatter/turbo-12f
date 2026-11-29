@@ -248,7 +248,7 @@ func profWith(t *testing.T, members string) string {
 func TestProfANewRunHasTheTddBudgetsAndNoTddRecordYet(t *testing.T) {
 	t.Parallel()
 	run := profNewRun(t, profRunTask, model.NewRunOptions{})
-	if run["version"] != model.Version || model.Version != 7 || run["phase"] != "unadmitted" {
+	if run["version"] != model.Version || model.Version != 8 || run["phase"] != "unadmitted" {
 		t.Errorf("version %v phase %v", run["version"], run["phase"])
 	}
 	budgets := run["budgets"].(map[string]any)

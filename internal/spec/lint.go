@@ -262,7 +262,7 @@ func Lint(c Change) []Problem {
 		}
 		add(RuleTask, c.ID, "capabilities depend on each other in a cycle: %s", strings.Join(names, ", "))
 	}
-	existing := len(c.BuildsOn) > 0 || c.ExistingProduct || strings.TrimSpace(c.Repository) != ""
+	existing := len(c.BuildsOn) > 0 || c.ExistingProject || strings.TrimSpace(c.Repository) != ""
 	if q := c.Capability(QualityCapability); !existing && (q == nil || len(q.Requirements) == 0) {
 		add(RuleQuality, c.ID, "the change needs a %s capability with numbered requirements", QualityCapability)
 	}
@@ -270,7 +270,7 @@ func Lint(c Change) []Problem {
 		for _, cp := range c.Capabilities {
 			for _, r := range cp.Requirements {
 				if r.Keeps {
-					add(RuleKeeps, r.ID, "the requirement keeps existing behavior, but the product is new: a first change has nothing to keep")
+					add(RuleKeeps, r.ID, "the requirement keeps existing behavior, but the project is new: a first change has nothing to keep")
 				}
 			}
 		}

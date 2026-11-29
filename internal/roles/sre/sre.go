@@ -110,23 +110,23 @@ func (v Verdict) Findings(target string) []record.Finding {
 	return fs
 }
 
-func Known(h record.Home, product string) (map[string]bool, error) {
+func Known(h record.Home, project string) (map[string]bool, error) {
 	known := map[string]bool{}
-	err := store.LoadJSON(filepath.Join(h.Dir, "sre", product, "fingerprints.json"), &known)
+	err := store.LoadJSON(filepath.Join(h.Dir, "sre", project, "fingerprints.json"), &known)
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
 	}
 	return known, err
 }
 
-func remember(h record.Home, product string, known map[string]bool, add map[string]string) error {
+func remember(h record.Home, project string, known map[string]bool, add map[string]string) error {
 	for fp := range add {
 		known[fp] = true
 	}
-	if err := os.MkdirAll(filepath.Join(h.Dir, "sre", product), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(h.Dir, "sre", project), 0o755); err != nil {
 		return err
 	}
-	return store.SaveJSON(filepath.Join(h.Dir, "sre", product, "fingerprints.json"), known)
+	return store.SaveJSON(filepath.Join(h.Dir, "sre", project, "fingerprints.json"), known)
 }
 
 type Prober func(url string) (Probe, error)
@@ -162,7 +162,7 @@ func fileExists(p string) bool {
 
 type WatchSpec struct {
 	Home             record.Home
-	Request, Product string
+	Request, Project string
 	Lane             string
 	Target, URL      string
 	For, Every       time.Duration
@@ -200,12 +200,12 @@ func Watch(s WatchSpec) (Result, error) {
 		}
 		s.Sleep(s.Every)
 	}
-	known, err := Known(s.Home, s.Product)
+	known, err := Known(s.Home, s.Project)
 	if err != nil {
 		return Result{}, err
 	}
 	v := Judge(probes, s.Every, known)
-	if err := remember(s.Home, s.Product, known, v.New); err != nil {
+	if err := remember(s.Home, s.Project, known, v.New); err != nil {
 		return Result{}, err
 	}
 	rep := record.RoleReport{Role: Role, Request: s.Request, Lane: s.Lane, Step: "watch", Started: started, Ended: s.Now(),

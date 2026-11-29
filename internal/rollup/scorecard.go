@@ -66,7 +66,7 @@ type Scorecard struct {
 	TotalRuns        int
 	AvgTokensPerReq  int
 	AvgUSDPerReq     float64
-	Products         []ProductUsageRow
+	Projects         []ProjectUsageRow
 	Models           []ModelUse
 	Questions        int
 	CriteriaMet      int
@@ -151,7 +151,7 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 	escapedCauses := map[string][]Escaped{}
 	seenEscaped := map[string]bool{}
 	models := map[modelKey]*ModelUse{}
-	byProduct := map[string]*ProductUsageRow{}
+	byProject := map[string]*ProjectUsageRow{}
 	var allCoverageReports []record.RoleReport
 	var allWindowReports []record.RoleReport
 	for _, id := range ids {
@@ -211,11 +211,11 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 		for _, e := range events {
 			switch {
 			case e.Type == record.EvRequestOpened && reqProd == "":
-				if p, _ := e.Detail["product"].(string); strings.TrimSpace(p) != "" {
+				if p, _ := e.Detail["project"].(string); strings.TrimSpace(p) != "" {
 					reqProd = strings.TrimSpace(p)
 				}
-			case e.Type == record.EvProductBound:
-				if p, _ := e.Detail["product"].(string); strings.TrimSpace(p) != "" {
+			case e.Type == record.EvProjectBound:
+				if p, _ := e.Detail["project"].(string); strings.TrimSpace(p) != "" {
 					reqProd = strings.TrimSpace(p)
 				} else if repo, _ := e.Detail["repo"].(string); strings.TrimSpace(repo) != "" {
 					reqProd = filepath.Base(repo)
@@ -301,10 +301,10 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 		reqSeconds := busySeconds(reports)
 		sc.Seconds += reqSeconds
 		prodName := cmp.Or(reqProd, "Unassigned")
-		pu := byProduct[prodName]
+		pu := byProject[prodName]
 		if pu == nil {
-			pu = &ProductUsageRow{Product: prodName}
-			byProduct[prodName] = pu
+			pu = &ProjectUsageRow{Project: prodName}
+			byProject[prodName] = pu
 		}
 		pu.Requests++
 		if reqReleased {
@@ -322,11 +322,11 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 		sc.ByDay = append(sc.ByDay, ds)
 	}
 	sc.Models = sortedModelUse(models)
-	for _, pu := range byProduct {
-		sc.Products = append(sc.Products, *pu)
+	for _, pu := range byProject {
+		sc.Projects = append(sc.Projects, *pu)
 	}
-	slices.SortFunc(sc.Products, func(a, b ProductUsageRow) int {
-		return cmp.Or(cmp.Compare(b.Tokens, a.Tokens), cmp.Compare(b.Requests, a.Requests), cmp.Compare(a.Product, b.Product))
+	slices.SortFunc(sc.Projects, func(a, b ProjectUsageRow) int {
+		return cmp.Or(cmp.Compare(b.Tokens, a.Tokens), cmp.Compare(b.Requests, a.Requests), cmp.Compare(a.Project, b.Project))
 	})
 	if n := len(sc.Requests); n > 0 {
 		sc.AvgTokensPerReq = sc.Tokens / n

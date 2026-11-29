@@ -51,10 +51,10 @@ func TestDefaultHomeAndRoot(t *testing.T) {
 		t.Fatalf("DefaultHome() with ~/ = %q, want %q", gotTilde, wantTilde)
 	}
 
-	gotProduct := record.ProductDir("/Users/alice/t12/home/", "bakery-blog")
-	wantProduct := filepath.Join("/Users/alice/t12", "bakery-blog")
-	if gotProduct != wantProduct {
-		t.Fatalf("ProductDir() = %q, want %q", gotProduct, wantProduct)
+	gotProject := record.ProjectDir("/Users/alice/t12/home/", "bakery-blog")
+	wantProject := filepath.Join("/Users/alice/t12", "bakery-blog")
+	if gotProject != wantProject {
+		t.Fatalf("ProjectDir() = %q, want %q", gotProject, wantProject)
 	}
 
 	t.Setenv("HOME", "")

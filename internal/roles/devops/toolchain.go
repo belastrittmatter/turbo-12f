@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
@@ -81,7 +81,7 @@ func (t Toolchain) String() string {
 	}
 }
 
-func runtimeKind(prod product.Product) string {
+func runtimeKind(prod project.Project) string {
 	cmds := [][]string{
 		prod.Commands.Install,
 		prod.Commands.Build,
@@ -138,7 +138,7 @@ func (s *session) probeRuntime(dir string, argv []string) (string, string, error
 	if !r.ok() {
 		if s.adapter == "docker" {
 			return "", fmt.Sprintf("%s does not run in the docker image %s (%s); set cage_image in %s to an image with %s",
-				tool, s.image, r.failure(), product.ProductPath, tool), nil
+				tool, s.image, r.failure(), project.ConfigPath, tool), nil
 		}
 		return "", fmt.Sprintf("%s does not run inside the %s cage (%s)", tool, r.Obs.Sandbox, r.failure()), nil
 	}
@@ -149,7 +149,7 @@ func (s *session) probeRuntime(dir string, argv []string) (string, string, error
 	return cagedVer, "", nil
 }
 
-func (s *session) probe(dir string, prod product.Product) (Toolchain, string, error) {
+func (s *session) probe(dir string, prod project.Project) (Toolchain, string, error) {
 	var t Toolchain
 	r, err := s.host("probe-git", dir, []string{"git", "--version"})
 	if err != nil {
@@ -220,7 +220,7 @@ func (s *session) probe(dir string, prod product.Product) (Toolchain, string, er
 		}
 		if !r.ok() {
 			return t, fmt.Sprintf("%s does not run in the docker image %s (%s); set cage_image in %s to an image with node and npm",
-				tool.name, s.image, r.failure(), product.ProductPath), nil
+				tool.name, s.image, r.failure(), project.ConfigPath), nil
 		}
 		*tool.into = strings.TrimSpace(r.Obs.Stdout)
 	}

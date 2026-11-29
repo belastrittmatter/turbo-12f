@@ -57,7 +57,7 @@ func TestAScreenChangeReportedByALaneThatNeverMergedDoesNotLapseSignOffs(t *test
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "rejected"}},
 	} {
 		if _, err := h.Append("r-rejected", ev); err != nil {

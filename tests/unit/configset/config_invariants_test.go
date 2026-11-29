@@ -9,7 +9,7 @@ import (
 )
 
 func TestAWaitingSafetyChangeCommitsToItsOwnRepoWhateverFolderTheOperatorApprovesFrom(t *testing.T) {
-	repo := productRepo(t)
+	repo := projectRepo(t)
 	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)

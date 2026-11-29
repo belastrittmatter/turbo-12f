@@ -262,7 +262,7 @@ export function DeliveryWorkspace({
               </ul>
             )}
 
-            {(d.releaseActions.canSignOff || d.releaseActions.canRelease || d.releaseActions.canHold || d.product) && (
+            {(d.releaseActions.canSignOff || d.releaseActions.canRelease || d.releaseActions.canHold || d.project) && (
               <div className="flex flex-wrap items-center gap-2">
                 {d.releaseActions.canSignOff && (
                   <Button size="sm" disabled={pending} onClick={() => void run(`/api/c/${id}/signoff`, {}, "Signed off.")}>
@@ -284,23 +284,23 @@ export function DeliveryWorkspace({
                     onConfirm={(why) => run(`/api/c/${id}/hold`, { why }, "Held back.")}
                   />
                 )}
-                {d.product && (
+                {d.project && (
                   <Button
                     variant={d.releaseActions.canRelease ? "default" : "outline"}
                     size="sm"
                     nativeButton={false}
-                    render={<Link to={`/p/${encodeURIComponent(d.product)}#product-release`} />}
+                    render={<Link to={`/p/${encodeURIComponent(d.project)}#project-release`} />}
                   >
-                    <Rocket aria-hidden /> Manage release on {d.product}
+                    <Rocket aria-hidden /> Manage release on {d.project}
                   </Button>
                 )}
               </div>
             )}
-            {d.product && (
+            {d.project && (
               <p className="text-muted-foreground text-xs">
-                Production releases are managed at the product level in{" "}
-                <Link to={`/p/${encodeURIComponent(d.product)}#product-release`} className="font-mono underline underline-offset-2">
-                  {d.product}
+                Production releases are managed at the project level in{" "}
+                <Link to={`/p/${encodeURIComponent(d.project)}#project-release`} className="font-mono underline underline-offset-2">
+                  {d.project}
                 </Link>
                 .
               </p>

@@ -81,7 +81,7 @@ type Actor interface {
 type Item struct {
 	Kind            Kind
 	Request         string
-	Product         string
+	Project         string
 	Lane            string
 	Source          string
 	Question        string
@@ -122,7 +122,7 @@ var actions = map[Action]actionSpec{
 		func(h Hands, it Item, c Choice) error { return h.Answer(it.Request, c.Text) }},
 	ActDecideForMe: {noText, "press Decide for me: the factory chooses the open points itself",
 		func(h Hands, it Item, c Choice) error { return h.DecideForMe(it.Request) }},
-	ActConfirm: {mayText, "confirm the plan so the work starts; the text is the product name when the request has none",
+	ActConfirm: {mayText, "confirm the plan so the work starts; the text is the project name when the request has none",
 		func(h Hands, it Item, c Choice) error { return h.Confirm(it.Request, c.Text) }},
 	ActApprove: {noText, "give the OK for the part, then build on",
 		func(h Hands, it Item, c Choice) error { return h.Approve(it.Request, it.Lane, "") }},
@@ -179,7 +179,7 @@ func (k Kind) Actions() []Action { return kinds[k].actions }
 type scan struct {
 	home    record.Home
 	req     string
-	product string
+	project string
 	by      string
 	pending []approvals.Approval
 	events  []record.Event
@@ -225,10 +225,10 @@ func newScan(home record.Home, req, by string, pending []approvals.Approval) (*s
 	if s.conv, err = rolecontext.View(home, req); err != nil {
 		return nil, err
 	}
-	if prod, perr := access.ProductOf(home, req); perr == nil && prod != "" {
-		s.product = prod
+	if prod, perr := access.ProjectOf(home, req); perr == nil && prod != "" {
+		s.project = prod
 	} else {
-		s.product = s.conv.Product
+		s.project = s.conv.Project
 	}
 	return s, nil
 }
@@ -247,7 +247,7 @@ func (s *scan) releaseGate() *gateView {
 		s.gate.err = err
 		return s.gate
 	}
-	ledger := release.LedgerOf(s.home, b.Product.Name)
+	ledger := release.LedgerOf(s.home, b.Project.Name)
 	checks, ran, err := ledger.LoadChecks(g.Tree)
 	if err != nil {
 		s.gate.err = err
@@ -264,7 +264,7 @@ func (s *scan) releaseGate() *gateView {
 }
 
 func (s *scan) item(k Kind, lane, source, question string, facts map[string]any, extra ...string) Item {
-	it := Item{Kind: k, Request: s.req, Product: s.product, Lane: lane, Source: source, Question: question, Facts: facts}
+	it := Item{Kind: k, Request: s.req, Project: s.project, Lane: lane, Source: source, Question: question, Facts: facts}
 	dir := s.home.RequestDir(s.req)
 	candidates := append([]string{s.conv.PlainPath}, extra...)
 	if s.conv.PlainPath != "" {
@@ -343,7 +343,7 @@ var runEvents = []string{record.EvStepStarted, record.EvStepDone, record.EvLaneD
 
 func detectBuild(s *scan) ([]Item, error) {
 	confirmed, ok := lastEvent(s.events, "", record.EvConfirmed)
-	if !ok || !slices.ContainsFunc(s.events, func(e record.Event) bool { return e.Type == record.EvProductBound }) ||
+	if !ok || !slices.ContainsFunc(s.events, func(e record.Event) bool { return e.Type == record.EvProjectBound }) ||
 		slices.ContainsFunc(s.events, func(e record.Event) bool { return e.Seq > confirmed.Seq && slices.Contains(runEvents, e.Type) }) {
 		return nil, nil
 	}
@@ -386,11 +386,11 @@ func detectPlan(s *scan) ([]Item, error) {
 		return nil, err
 	}
 	question := "The plan is ready. Confirm it so the work starts, ask for a change, or leave it?"
-	if s.conv.ProductDir == "" {
-		question += " The request has no product yet: confirming needs a product name in lower-case letters, digits and dashes."
+	if s.conv.ProjectDir == "" {
+		question += " The request has no project yet: confirming needs a project name in lower-case letters, digits and dashes."
 	}
 	it := s.item(Confirm, "", "plan-"+sum[:12], question, map[string]any{"conversation": s.conversation()})
-	it.NeedsName = s.conv.ProductDir == ""
+	it.NeedsName = s.conv.ProjectDir == ""
 	return []Item{it}, nil
 }
 

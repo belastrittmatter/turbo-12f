@@ -4,26 +4,26 @@ description: Understand team roles, the four factory autonomy modes, two-operato
 mode: explanation
 ---
 
-`turbo-12f` separates who can **operate the factory**, **edit product conversations**, **accept deliverables**, and **test releases**. You can tune how often the factory pauses for approval, or enable the optional **Observer** to handle routine stops.
+`turbo-12f` separates who can **operate the factory**, **edit project conversations**, **accept deliverables**, and **test releases**. You can tune how often the factory pauses for approval, or enable the optional **Observer** to handle routine stops.
 
 ## People and permissions
 
 | Role | Scope | What they can do |
 | --- | --- | --- |
 | **Operator** | Entire factory host | Manage users, teams, AI models, host autonomy mode, Observer, and safety-group preference approvals |
-| **Editor** | Assigned products | Open new requests, answer Context creator questions, and file bug-bash reports |
-| **Viewer** | Assigned products | Read request progress, reports, and release status without mutating state |
+| **Editor** | Assigned projects | Open new requests, answer Context creator questions, and file bug-bash reports |
+| **Viewer** | Assigned projects | Read request progress, reports, and release status without mutating state |
 | **Acceptor** | Specific request | Confirm specs, approve `data-loss` or `review` lanes, change recorded decisions, and sign off or merge to `main` |
 | **Bug-bash tester** | Invited request only | Run the manual UAT script on `staging` and file bug reports until the release merges |
 
 ## Four autonomy levels
 
-Set **Conversation permission** in the `t12 ui` prompt composer, or configure `autonomy.level` per product in `.t12/preferences.json`.
+Set **Conversation permission** in the `t12 ui` prompt composer, or configure `autonomy.level` per project in `.t12/preferences.json`.
 
 | Mode | Best for | What pauses for a person |
 | --- | --- | --- |
 | **`review`** (`Request Review`) | Sensitive changes or first-time audits | **Every agent shell command** plus **every lane** before merging to `staging` |
-| **`default`** | Day-to-day product work | Merge policy matches (`data-loss`, `auth`, `licence`, `delivery`) and oversized split waivers |
+| **`default`** | Day-to-day project work | Merge policy matches (`data-loss`, `auth`, `licence`, `delivery`) and oversized split waivers |
 | **`auto`** | Trusted repos with higher retry limits | Same policy stops as `default` unless merge policy is set to `auto`, with higher automatic fix/retry budgets |
 | **`turbo`** | Rapid iteration on low-risk repos | Only **`data-loss`** migrations pause; all other policy matches and split waivers continue automatically |
 

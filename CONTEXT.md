@@ -14,15 +14,15 @@ See [`llms.txt`](llms.txt) and `docs-site/` for the current architecture and CLI
   (`--unit`) holds its lane's lock instead, and the integration green
   the integration lock; both take the run lock only around each event
   append. `status`, `context` and `tool-schema` take no lock. Different
-  runs share nothing but the product repo's `.git` and, for a Go
-  product, that product's build cache (see **Build cache**); they run
+  runs share nothing but the project repo's `.git` and, for a Go
+  project, that project's build cache (see **Build cache**); they run
   in parallel.
 - **Lane**: one unit of a run split by the analyzer, with its own
   record (`runs/<id>/lanes/<unit>.json`), lock, branch and worktree.
   Only `t12 tdd-step --unit` merges a lane into the run's branch.
 - **Evidence**: a stored artifact with path, SHA-256, revision,
   provenance. All evidence lives under the state home, never inside
-  the product repo.
+  the project repo.
 - **Candidate**: the commit `t12 tdd-step` pinned at the end of the tdd
   phase. A new commit is a new candidate; verification bound to the
   old one does not carry over.
@@ -55,14 +55,14 @@ See [`llms.txt`](llms.txt) and `docs-site/` for the current architecture and CLI
   test. Each static check records the commit it ran on. Declared
   `verify_deps` are the one exception: linked in read-only, and named
   in every observation.
-- **Build cache**: a Go product's one shared build cache
-  (`<state home>/go-cache/<product>`, 0700, a symlink or another
-  user's directory refused), so the second task of a product does not
-  compile the standard library again. Concurrent runs of one product
-  share it (Go's cache is safe for concurrent writers); two products
+- **Build cache**: a Go project's one shared build cache
+  (`<state home>/go-cache/<project>`, 0700, a symlink or another
+  user's directory refused), so the second task of a project does not
+  compile the standard library again. Concurrent runs of one project
+  share it (Go's cache is safe for concurrent writers); two projects
   never do. Poisoning it needs write access, and only the core's
   untimed build step has that: `go list`, `go tool -n test2json` and
-  `go test -c`, which compile and run none of the product's code, and
+  `go test -c`, which compile and run none of the project's code, and
   the profile's `test_build_command` when it only compiles (`go
   build`, `go install`, `go vet`, `go list`, `go test -c`). No worker
   is given it (an uncaged worker has the operator's file rights
@@ -77,7 +77,7 @@ See [`llms.txt`](llms.txt) and `docs-site/` for the current architecture and CLI
   compiler or cgo toolchain, is outside the claim.
 - **local-verified**: the configured evidence chain was observed and
   remains internally consistent (the static checks, the e2e tier when
-  the profile has one, and both reviews included). It is not product
+  the profile has one, and both reviews included). It is not project
   acceptance, or permission to merge.
 - **Worker**: an LLM invocation for one role on one task: one omp RPC
   session when `t12-runner` drives it. The worker
@@ -131,9 +131,9 @@ See [`llms.txt`](llms.txt) and `docs-site/` for the current architecture and CLI
   not prove the tests are the right ones, and lint is only as strong as
   `lint_command` (`null` means none ran). The reviewers, models, judge
   the rest. The verifier drives only the features the diff touches plus
-  a smoke feature, by the product's own verify skill: a pass says those
-  worked once, not that the product works. A formal model covers what
-  its coverage record names, within its bounds, when the product has one
+  a smoke feature, by the project's own verify skill: a pass says those
+  worked once, not that the project works. A formal model covers what
+  its coverage record names, within its bounds, when the project has one
   (`formal: none` in the run when it has not).
 - Red and the reviewers have a shell. A shell is a process with the
   operator's file privileges, and the guard sees tool calls, not what

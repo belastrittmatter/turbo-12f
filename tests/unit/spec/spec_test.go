@@ -16,7 +16,7 @@ func bakery() spec.Change {
 	return spec.Change{
 		ID:      "bakery-blog",
 		Title:   "A blog for the bakery",
-		Product: "Rosa's Bakery blog",
+		Project: "Rosa's Bakery blog",
 		Request: "I want a blog for my bakery",
 		Why:     "Customers can read news and recipes from the bakery.",
 		MustHaves: spec.MustHaves{
@@ -227,7 +227,7 @@ func TestRoundTripKeepsMissingMustHavesAndNoDesign(t *testing.T) {
 	}
 }
 
-// A product confirmed before pages and look were must-haves wrote its proposal under the old heading, with an
+// A project confirmed before pages and look were must-haves wrote its proposal under the old heading, with an
 // acceptor line; building on it still reads the must-haves it has.
 func TestLoadReadsAProposalWrittenUnderTheOldHeading(t *testing.T) {
 	dir := t.TempDir()

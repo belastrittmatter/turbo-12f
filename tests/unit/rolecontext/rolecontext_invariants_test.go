@@ -51,12 +51,12 @@ func TestAHandedBackMustHaveTakesTheRecommendationsOfTheQuestionsAskedAboutIt(t 
 }
 
 func TestALaterTurnContinuesFromStagingAsItIsNowNotAsItWasWhenTheConversationBegan(t *testing.T) {
-	repo := existingProduct(t)
+	repo := existingProject(t)
 	h := newHome(t)
 	for i, req := range []string{"r-2", "r-3"} {
 		f := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, comments)}}}
 		opts := f.opts("omp")
-		opts.ProductDir = repo
+		opts.ProjectDir = repo
 		if _, err := rolecontext.Start(h, req, fmt.Sprintf("Customers should be able to comment on a post (%d)", i), opts); err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +75,7 @@ func TestALaterTurnContinuesFromStagingAsItIsNowNotAsItWasWhenTheConversationBeg
 	})
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, comments), renumbered}}}
 	opts := f.opts("omp")
-	opts.ProductDir = repo
+	opts.ProjectDir = repo
 	if _, err := rolecontext.Answer(h, "r-3", "Please keep going", opts); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestConfirmCommitsOnlyTheSpecAndLeavesOtherWorksTreeAndIndexAlone(t *testin
 			t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
 			h := newHome(t)
 			completeConversation(t, h, "r-1")
-			repo := productRepo(t, checkedOut)
+			repo := projectRepo(t, checkedOut)
 			write := func(name, text string) {
 				t.Helper()
 				if err := os.WriteFile(filepath.Join(repo, name), []byte(text), 0o644); err != nil {

@@ -3,11 +3,11 @@ import { useState, type FormEvent, type ReactNode } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
 
 import { api } from "@/api/client"
-import type { PrefsPage, ProductPage } from "@/api/types"
+import type { PrefsPage, ProjectPage } from "@/api/types"
 import { Confirm } from "@/components/confirm"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
-import { ProductPreferencesPanel } from "@/components/product-preferences"
-import { ProductAccessPanel } from "@/components/product-share-dialog"
+import { ProjectPreferencesPanel } from "@/components/project-preferences"
+import { ProjectAccessPanel } from "@/components/project-share-dialog"
 import { ViewSwitch, useDetailed } from "@/components/view-switch"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
@@ -19,7 +19,7 @@ import { toast } from "@/components/optics/sonner"
 import { formatTime } from "@/lib/format"
 import { safeGitHubRepoURL } from "@/lib/github-repo"
 import { fetchHome } from "@/lib/home"
-import { refreshProducts } from "@/lib/products"
+import { refreshProjects } from "@/lib/projects"
 import { useApp } from "@/lib/store"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
@@ -27,7 +27,7 @@ import { ProjectPageFrame, projectApi, projectPath, useProjectName } from "@/pag
 
 type SettingsTab = "general" | "preferences" | "access" | "danger"
 
-function DeleteProjectDialog({ product, open, onOpenChange }: { product: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+function DeleteProjectDialog({ project, open, onOpenChange }: { project: string; open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate()
   const [confirmName, setConfirmName] = useState("")
   const [deleteConversations, setDeleteConversations] = useState(false)
@@ -45,19 +45,19 @@ function DeleteProjectDialog({ product, open, onOpenChange }: { product: string;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (confirmName.trim() !== product) {
-      setError(`Type "${product}" to confirm deletion.`)
+    if (confirmName.trim() !== project) {
+      setError(`Type "${project}" to confirm deletion.`)
       return
     }
     setBusy(true)
     setError("")
     try {
-      const res = await api.post<{ ok: boolean; notice: string }>(`${projectApi(product)}/delete`, {
+      const res = await api.post<{ ok: boolean; notice: string }>(`${projectApi(project)}/delete`, {
         confirmName: confirmName.trim(),
         deleteConversations: deleteConversations ? "1" : "0",
       })
       toast.success(res.notice)
-      await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+      await Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
       handleOpen(false)
       navigate("/", { replace: true })
     } catch (err) {
@@ -72,14 +72,14 @@ function DeleteProjectDialog({ product, open, onOpenChange }: { product: string;
       <DialogPopup containerClassName="gap-5 pb-0">
         <form onSubmit={(e) => void submit(e)} className="grid gap-4">
           <DialogHeader>
-            <DialogTitle className="text-danger">Delete {product}</DialogTitle>
+            <DialogTitle className="text-danger">Delete {project}</DialogTitle>
             <DialogDescription>
               This disconnects the project from the factory, removes its team access, Observer watches and environment variables, and deletes the local clone inside the factory home. Remote GitHub repositories are never deleted.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">
             <Label htmlFor="delete-confirm-name">
-              Type <span className="font-mono font-semibold">{product}</span> to confirm
+              Type <span className="font-mono font-semibold">{project}</span> to confirm
             </Label>
             <Input
               id="delete-confirm-name"
@@ -88,7 +88,7 @@ function DeleteProjectDialog({ product, open, onOpenChange }: { product: string;
                 setConfirmName(e.target.value)
                 setError("")
               }}
-              placeholder={product}
+              placeholder={project}
               autoComplete="off"
               className="font-mono text-sm"
             />
@@ -104,7 +104,7 @@ function DeleteProjectDialog({ product, open, onOpenChange }: { product: string;
           )}
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-            <Button type="submit" variant="destructive" disabled={busy || confirmName.trim() !== product}>
+            <Button type="submit" variant="destructive" disabled={busy || confirmName.trim() !== project}>
               {busy ? "Deleting…" : "Delete project"}
             </Button>
           </DialogFooter>
@@ -114,8 +114,8 @@ function DeleteProjectDialog({ product, open, onOpenChange }: { product: string;
   )
 }
 
-function ProjectDangerZone({ product }: { product: string }) {
-  const page = usePage<PrefsPage>(`${projectApi(product, "preferences")}`)
+function ProjectDangerZone({ project }: { project: string }) {
+  const page = usePage<PrefsPage>(`${projectApi(project, "preferences")}`)
   const [archiving, setArchiving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
@@ -124,11 +124,11 @@ function ProjectDangerZone({ product }: { product: string }) {
   const toggleArchive = async (next: boolean) => {
     setArchiving(true)
     try {
-      const res = await api.post<{ ok: boolean; archived: boolean; notice: string }>(`${projectApi(product)}/archive`, {
+      const res = await api.post<{ ok: boolean; archived: boolean; notice: string }>(`${projectApi(project)}/archive`, {
         archived: next ? "1" : "0",
       })
       toast.success(res.notice)
-      await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+      await Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
       page.refetch()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not update archive status.")
@@ -165,7 +165,7 @@ function ProjectDangerZone({ product }: { product: string }) {
                   <Archive aria-hidden /> Archive project
                 </Button>
               }
-              title={`Archive ${product}?`}
+              title={`Archive ${project}?`}
               description="It disappears from your active sidebar and project picker until restored. No conversations or repository files are deleted."
               confirmLabel="Archive project"
               onConfirm={async () => {
@@ -185,7 +185,7 @@ function ProjectDangerZone({ product }: { product: string }) {
               <h2 className="text-sm font-semibold">Delete project</h2>
             </div>
             <p className="text-muted-foreground max-w-xl text-xs">
-              Disconnects <span className="font-mono">{product}</span> from the factory, removes its team access, Observer targets and environment variables, and removes its local clone inside the factory home. Remote GitHub repositories remain untouched.
+              Disconnects <span className="font-mono">{project}</span> from the factory, removes its team access, Observer targets and environment variables, and removes its local clone inside the factory home. Remote GitHub repositories remain untouched.
             </p>
           </div>
           <Button type="button" variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
@@ -194,7 +194,7 @@ function ProjectDangerZone({ product }: { product: string }) {
         </div>
       </Card>
 
-      <DeleteProjectDialog product={product} open={deleteOpen} onOpenChange={setDeleteOpen} />
+      <DeleteProjectDialog project={project} open={deleteOpen} onOpenChange={setDeleteOpen} />
     </div>
   )
 }
@@ -208,8 +208,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function GeneralPanel({ product }: { product: string }) {
-  const page = usePage<ProductPage>(projectApi(product))
+function GeneralPanel({ project }: { project: string }) {
+  const page = usePage<ProjectPage>(projectApi(project))
   return (
     <Loaded page={page} skeleton={<PageSkeleton rows={1} />}>
       {(d) => {
@@ -221,9 +221,9 @@ function GeneralPanel({ product }: { product: string }) {
               <h2 className="mb-1 text-sm font-semibold">Project</h2>
               <dl className="divide-y">
                 <Row label="Name">
-                  <span className="font-mono">{d.product}</span>
+                  <span className="font-mono">{d.project}</span>
                 </Row>
-                <Row label="Type">{repo.stack || repo.productType ? <Badge variant="secondary">{repo.stack || repo.productType}</Badge> : <span className="text-muted-foreground">Not detected</span>}</Row>
+                <Row label="Type">{repo.stack || repo.projectType ? <Badge variant="secondary">{repo.stack || repo.projectType}</Badge> : <span className="text-muted-foreground">Not detected</span>}</Row>
                 <Row label="Repository">
                   {repo.slug ? (
                     repoUrl ? (
@@ -266,7 +266,7 @@ function GeneralPanel({ product }: { product: string }) {
               <p className="text-muted-foreground min-w-0 flex-1">
                 The name, type and branches come from the project's own configuration in its repository. Changing the branches or type goes through the factory's safety review: use the detailed view of Preferences.
               </p>
-              <Button render={<Link to={`${projectPath(product, "settings")}?tab=preferences&view=detailed`} />} variant="outline" size="xs">
+              <Button render={<Link to={`${projectPath(project, "settings")}?tab=preferences&view=detailed`} />} variant="outline" size="xs">
                 Open detailed preferences
               </Button>
             </Card>
@@ -284,7 +284,7 @@ const tabs: { id: SettingsTab; label: string; icon: typeof GearSix }[] = [
 ]
 
 export function ProjectSettingsPage() {
-  const product = useProjectName()
+  const project = useProjectName()
   const [params, setParams] = useSearchParams()
   const detailed = useDetailed()
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
@@ -314,7 +314,7 @@ export function ProjectSettingsPage() {
   return (
     <PageBody>
       <ProjectPageFrame
-        product={product}
+        project={project}
         title="Settings"
         description="General details, preferences, who has access, and archiving or deleting this project."
         actions={tab === "preferences" ? <ViewSwitch /> : undefined}
@@ -332,14 +332,14 @@ export function ProjectSettingsPage() {
           )}
         </div>
 
-        {tab === "general" && <GeneralPanel key={product} product={product} />}
-        {tab === "preferences" && <ProductPreferencesPanel key={product} product={product} detailed={detailed} />}
+        {tab === "general" && <GeneralPanel key={project} project={project} />}
+        {tab === "preferences" && <ProjectPreferencesPanel key={project} project={project} detailed={detailed} />}
         {tab === "access" && (
           <div className="max-w-3xl">
-            <ProductAccessPanel key={product} product={product} />
+            <ProjectAccessPanel key={project} project={project} />
           </div>
         )}
-        {tab === "danger" && operator && <ProjectDangerZone key={product} product={product} />}
+        {tab === "danger" && operator && <ProjectDangerZone key={project} project={project} />}
       </ProjectPageFrame>
     </PageBody>
   )

@@ -25,10 +25,10 @@ func TestSyncWithLocalRulesPullsBothAndRebasesTheTrunkOntoMain(t *testing.T) {
 	}
 	want := []string{
 		"factory: pull --ff-only",
-		"product: checkout main",
-		"product: pull --ff-only",
-		"product: checkout t12-trunk",
-		"product: rebase main",
+		"project: checkout main",
+		"project: pull --ff-only",
+		"project: checkout t12-trunk",
+		"project: rebase main",
 	}
 	if got := w.gitCalls(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("git calls = %q, want %q", got, want)
@@ -43,7 +43,7 @@ func TestSyncWithMainRulesDoesNoRebase(t *testing.T) {
 	if r.code != 0 || r.out != "synced\n" {
 		t.Fatalf("code %d: %s", r.code, r.all())
 	}
-	want := []string{"factory: pull --ff-only", "product: checkout main", "product: pull --ff-only"}
+	want := []string{"factory: pull --ff-only", "project: checkout main", "project: pull --ff-only"}
 	if got := w.gitCalls(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("git calls = %q, want %q", got, want)
 	}
@@ -60,19 +60,19 @@ func TestARebaseConflictAbortsReturnsToMainAndExplains(t *testing.T) {
 	}
 	want := []string{
 		"factory: pull --ff-only",
-		"product: checkout main",
-		"product: pull --ff-only",
-		"product: checkout t12-trunk",
-		"product: rebase main",
-		"product: rebase --abort",
-		"product: checkout main",
+		"project: checkout main",
+		"project: pull --ff-only",
+		"project: checkout t12-trunk",
+		"project: rebase main",
+		"project: rebase --abort",
+		"project: checkout main",
 	}
 	if got := w.gitCalls(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("git calls = %q, want %q", got, want)
 	}
-	for _, s := range []string{"the product changed under the profile: rebasing t12-trunk onto main conflicted.",
+	for _, s := range []string{"the project changed under the profile: rebasing t12-trunk onto main conflicted.",
 		"CONFLICT (content): Merge conflict in .t12/project.json",
-		"The rebase was aborted and the product clone is on main.",
+		"The rebase was aborted and the project clone is on main.",
 		"`git checkout t12-trunk`, `git rebase main`", "rerun `t12-wizard sync`"} {
 		if !strings.Contains(r.errOut, s) {
 			t.Fatalf("stderr lacks %q:\n%s", s, r.errOut)
@@ -84,7 +84,7 @@ func TestSyncStopsAtTheFirstPullThatFails(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ fail, want, last string }{
 		{"git pull --ff-only", "could not pull the factory clone: boom from git pull --ff-only", "factory: pull --ff-only"},
-		{"git checkout main", "could not pull the product's main branch: boom from git checkout main", "product: checkout main"},
+		{"git checkout main", "could not pull the project's main branch: boom from git checkout main", "project: checkout main"},
 	}
 	for _, tc := range cases {
 		w := newWorld(t)
@@ -101,8 +101,8 @@ func TestSyncStopsAtTheFirstPullThatFails(t *testing.T) {
 	w.env["FAKE_FAIL"] = "git checkout t12-trunk"
 	r := w.wizard("sync")
 	got := w.gitCalls()
-	if r.code != 1 || !strings.Contains(r.errOut, "the product changed under the profile") ||
-		!strings.HasSuffix(strings.Join(got, "|"), "product: rebase --abort|product: checkout main") ||
+	if r.code != 1 || !strings.Contains(r.errOut, "the project changed under the profile") ||
+		!strings.HasSuffix(strings.Join(got, "|"), "project: rebase --abort|project: checkout main") ||
 		strings.Contains(strings.Join(got, "|"), "rebase main") {
 		t.Fatalf("a trunk checkout failure must abort and return to main without rebasing: code %d, calls %q", r.code, got)
 	}

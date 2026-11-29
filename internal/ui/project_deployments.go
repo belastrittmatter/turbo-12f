@@ -30,13 +30,13 @@ type projectBuild struct {
 }
 
 type projectDeploymentsPage struct {
-	Product    string               `json:"product"`
+	Project    string               `json:"project"`
 	Target     string               `json:"target"`
 	Preview    previewView          `json:"preview"`
 	Live       *projectPromotion    `json:"live"`
 	Promotions []projectPromotion   `json:"promotions"`
 	Builds     []projectBuild       `json:"builds"`
-	Releases   []productDeliveryRow `json:"releases"`
+	Releases   []projectDeliveryRow `json:"releases"`
 }
 
 func (s *Server) projectDeploymentsPage(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -69,13 +69,13 @@ func (s *Server) projectDeploymentsPage(w http.ResponseWriter, r *http.Request, 
 	slices.Reverse(promotions)
 
 	writeJSON(w, http.StatusOK, projectDeploymentsPage{
-		Product:    pc.name,
+		Project:    pc.name,
 		Target:     productionNote,
-		Preview:    s.previewOfProduct(pc.name),
+		Preview:    s.previewOfProject(pc.name),
 		Live:       live,
 		Promotions: promotions,
 		Builds:     s.projectBuilds(pc.name),
-		Releases:   s.productDeliveredRows(pc.ids),
+		Releases:   s.projectDeliveredRows(pc.ids),
 	})
 }
 

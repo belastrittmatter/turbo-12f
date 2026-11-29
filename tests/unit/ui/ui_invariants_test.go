@@ -78,7 +78,7 @@ func TestAnInboxItemIsNotMailedToSomeoneTakenOffTheTeam(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(sent, []string{"lan@example.com"}) {
-		t.Fatalf("mails to %v: a person taken off the team no longer acts on the product", sent)
+		t.Fatalf("mails to %v: a person taken off the team no longer acts on the project", sent)
 	}
 }
 
@@ -180,7 +180,7 @@ func TestStartingARequestAnswersOnlyOnceTheFactoryHasMadeItsFolder(t *testing.T)
 		t.Fatal(err)
 	}
 	a.srv = (&ui.Server{Home: a.home, Access: a.acc, BaseURL: base, Log: a.log, T12: slow}).Handler()
-	rec := a.post("/api/requests", url.Values{"text": {"A blog"}, "product": {"bakery-blog"}}, op)
+	rec := a.post("/api/requests", url.Values{"text": {"A blog"}, "project": {"bakery-blog"}}, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 	}

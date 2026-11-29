@@ -1,10 +1,10 @@
 ---
 title: Catalogues and templates
-description: Embedded product catalogues, the must-have and default schema contracts, and the web-react starter stack.
+description: Embedded project catalogues, the must-have and default schema contracts, and the web-react starter stack.
 mode: reference
 ---
 
-Embedded product catalogues live under `factory/catalogue/` (`catalogue.Files`). `product.Embedded(type)` loads and validates each `<type>.json` file against `internal/product/catalogue.go`.
+Embedded project catalogues live under `factory/catalogue/` (`catalogue.Files`). `project.Embedded(type)` loads and validates each `<type>.json` file against `internal/project/catalogue.go`.
 
 <CompareGrid>
   <CompareCard title="Buildable (`web-blog`, `web-app`)" tone="primary">
@@ -33,11 +33,11 @@ Embedded product catalogues live under `factory/catalogue/` (`catalogue.Files`).
 
 <Tab value="Must-have order">
 
-`Catalogue.problems` requires all six IDs in exact order (`product.MustHaveIDs`), each with `id`, `question`, and `why_ask`. `pages` and `look` also require a `recommended` fallback.
+`Catalogue.problems` requires all six IDs in exact order (`project.MustHaveIDs`), each with `id`, `question`, and `why_ask`. `pages` and `look` also require a `recommended` fallback.
 
 | Order | `id` | `recommended` required | Topic |
 | --- | --- | --- | --- |
-| 1 | `goal` | No | Product purpose |
+| 1 | `goal` | No | Project purpose |
 | 2 | `users` | No | Readers, writers, or user kinds |
 | 3 | `pages` | Yes | Named pages, screens, or windows |
 | 4 | `core-journey` | No | End-to-end user journey |
@@ -48,7 +48,7 @@ Embedded product catalogues live under `factory/catalogue/` (`catalogue.Files`).
 
 <Tab value="Default schema">
 
-Each entry in `defaults` (`product.Default`) represents one decision topic offered during intake or settled automatically when skipped:
+Each entry in `defaults` (`project.Default`) represents one decision topic offered during intake or settled automatically when skipped:
 
 | Field | Type | Required | Constraint |
 | --- | --- | --- | --- |
@@ -104,8 +104,8 @@ Both `web-blog` and `web-app` scaffold React 19 + Hono + Cloudflare D1 with shar
 <Cards>
   <Card
     title="Extend the factory"
-    description="Follow step-by-step recipes to add a new product catalogue."
-    href="/docs/development/extending#add-a-product-catalogue"
+    description="Follow step-by-step recipes to add a new project catalogue."
+    href="/docs/development/extending#add-a-project-catalogue"
   />
   <Card
     title="Context and specs"

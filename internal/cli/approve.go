@@ -11,7 +11,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -157,11 +157,11 @@ func cmdApprove(e env, set *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	b, err := boundProduct(h, *req)
+	b, err := boundProject(h, *req)
 	if err != nil {
 		return err
 	}
-	_, prefs, err := product.LoadRepo(b.repo)
+	_, prefs, err := project.LoadRepo(b.repo)
 	if err != nil {
 		return err
 	}

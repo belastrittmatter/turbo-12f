@@ -8,7 +8,7 @@ import (
 )
 
 // The deep Engineer is one worker session in the run's own worktree. It writes the code and its
-// tests, runs the product's tests itself, and ends with `engineer_done`. The core then does what it
+// tests, runs the project's tests itself, and ends with `engineer_done`. The core then does what it
 // does for every Engineer: it checks the change, commits it, and the final step (the whole unit
 // tier, lint, the mutation check) pins the candidate. There is no analyzer, red, green or refactor
 // step, so none of the TDD loop's checks (a red test, a blind green) apply.

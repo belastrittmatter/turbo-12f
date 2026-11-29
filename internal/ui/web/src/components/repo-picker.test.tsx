@@ -28,10 +28,10 @@ test("non-operator hides paste box and never calls /api/github/repos", () => {
   render(
     <MemoryRouter>
       <RepoPicker
-        target={{ kind: "product", product: "shop", repo: "acme/shop" }}
+        target={{ kind: "project", project: "shop", repo: "acme/shop" }}
         onChange={vi.fn()}
-        products={["shop"]}
-        productRepos={{ shop: "acme/shop" }}
+        projects={["shop"]}
+        projectRepos={{ shop: "acme/shop" }}
         operator={false}
       />
     </MemoryRouter>,
@@ -56,7 +56,7 @@ test("operator deduplicates connected repos and refreshes list on demand", async
           defaultBranch: "main",
           htmlUrl: "https://github.com/acme/shop",
           private: false,
-          connectedProduct: "shop",
+          connectedProject: "shop",
         },
         {
           fullName: call === 1 ? "acme/first-extra" : "acme/refreshed-extra",
@@ -73,10 +73,10 @@ test("operator deduplicates connected repos and refreshes list on demand", async
   render(
     <MemoryRouter>
       <RepoPicker
-        target={{ kind: "product", product: "shop", repo: "acme/shop" }}
+        target={{ kind: "project", project: "shop", repo: "acme/shop" }}
         onChange={vi.fn()}
-        products={["shop"]}
-        productRepos={{ shop: "acme/shop" }}
+        projects={["shop"]}
+        projectRepos={{ shop: "acme/shop" }}
         operator
       />
     </MemoryRouter>,
@@ -91,7 +91,7 @@ test("operator deduplicates connected repos and refreshes list on demand", async
   expect(await screen.findByRole("option", { name: /acme\/refreshed-extra/ })).toBeTruthy()
 })
 
-test("renders empty placeholder when unselected and invokes onCreateProject / onConnectProduct for operators only", () => {
+test("renders empty placeholder when unselected and invokes onCreateProject / onConnectProject for operators only", () => {
   const onConnect = vi.fn()
   const onCreate = vi.fn()
   const view = render(
@@ -99,9 +99,9 @@ test("renders empty placeholder when unselected and invokes onCreateProject / on
       <RepoPicker
         target={{ kind: "none" }}
         onChange={vi.fn()}
-        products={[]}
+        projects={[]}
         operator
-        onConnectProduct={onConnect}
+        onConnectProject={onConnect}
         onCreateProject={onCreate}
       />
     </MemoryRouter>,
@@ -124,9 +124,9 @@ test("renders empty placeholder when unselected and invokes onCreateProject / on
       <RepoPicker
         target={{ kind: "none" }}
         onChange={vi.fn()}
-        products={["shop"]}
+        projects={["shop"]}
         operator={false}
-        onConnectProduct={onConnect}
+        onConnectProject={onConnect}
         onCreateProject={onCreate}
       />
     </MemoryRouter>,
@@ -161,7 +161,7 @@ test("repo rows show the top four languages with marks, linguist colors and a pr
 
   render(
     <MemoryRouter>
-      <RepoPicker target={{ kind: "none" }} onChange={vi.fn()} products={[]} operator />
+      <RepoPicker target={{ kind: "none" }} onChange={vi.fn()} projects={[]} operator />
     </MemoryRouter>,
   )
   fireEvent.click(screen.getByRole("combobox", { name: "On" }))

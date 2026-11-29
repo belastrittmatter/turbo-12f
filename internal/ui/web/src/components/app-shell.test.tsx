@@ -11,9 +11,9 @@ import { emptyHome, observerOff, operatorUser, setupShellTestEnv, teardownShellT
 const originalInnerWidth = window.innerWidth
 const originalMatchMedia = window.matchMedia
 
-function ProductRouteProbe() {
-  const { product } = useParams()
-  return <div data-testid="product-route">{product}</div>
+function ProjectRouteProbe() {
+  const { project } = useParams()
+  return <div data-testid="project-route">{project}</div>
 }
 
 function ConversationRouteProbe() {
@@ -21,24 +21,24 @@ function ConversationRouteProbe() {
   return <div data-testid="conv-route">{id}</div>
 }
 
-const row = { product: "", now: "Discussing", state: "draft", tasksDone: 0, tasksTotal: 0, updated: 1 }
+const row = { project: "", now: "Discussing", state: "draft", tasksDone: 0, tasksTotal: 0, updated: 1 }
 
 const richHome: Home = {
   ...emptyHome,
-  products: ["bakery-blog", "shop"],
+  projects: ["bakery-blog", "shop"],
   seen: ["bakery-blog", "shop"],
   requests: [
-    { ...row, id: "c-1", title: "Add sourdough menu", fullTitle: "Add sourdough menu", product: "bakery-blog", now: "Building", state: "building", updated: 200 },
-    { ...row, id: "c-2", title: "Fix checkout tax", fullTitle: "Fix checkout tax", product: "shop", now: "Being built", state: "building", updated: 100, running: true },
-    { ...row, id: "c-3", title: "Gift cards", fullTitle: "Gift cards", product: "shop", now: "Done", state: "done:released", updated: 50, pinned: true },
+    { ...row, id: "c-1", title: "Add sourdough menu", fullTitle: "Add sourdough menu", project: "bakery-blog", now: "Building", state: "building", updated: 200 },
+    { ...row, id: "c-2", title: "Fix checkout tax", fullTitle: "Fix checkout tax", project: "shop", now: "Being built", state: "building", updated: 100, running: true },
+    { ...row, id: "c-3", title: "Gift cards", fullTitle: "Gift cards", project: "shop", now: "Done", state: "done:released", updated: 50, pinned: true },
   ],
-  archivedRequests: [{ ...row, id: "c-4", title: "Old banner", fullTitle: "Old banner", product: "shop", updated: 10 }],
+  archivedRequests: [{ ...row, id: "c-4", title: "Old banner", fullTitle: "Old banner", project: "shop", updated: 10 }],
 }
 
 function stubApi(home: Home, seen: string[]) {
   vi.spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/home") return home as never
-    if (path === "/api/products") return { seen } as never
+    if (path === "/api/projects") return { seen } as never
     if (path === "/api/observer") return observerOff as never
     if (path === "/api/mode") return { mode: "default", by: "", at: "", canChange: true, error: "", modes: [] } as never
     if (path === "/api/approvals") return { pending: [], recent: [] } as never
@@ -47,7 +47,7 @@ function stubApi(home: Home, seen: string[]) {
   })
 }
 
-function mountShell(initialRoute: string, user: SignedIn = operatorUser, seen: string[] = ["bakery-blog", "shop"], home: Home = { ...emptyHome, products: seen, seen }) {
+function mountShell(initialRoute: string, user: SignedIn = operatorUser, seen: string[] = ["bakery-blog", "shop"], home: Home = { ...emptyHome, projects: seen, seen }) {
   useApp.setState({ session: user, home, homeAt: Date.now(), seen, seenSeq: 1 })
   stubApi(home, seen)
   return render(
@@ -57,7 +57,7 @@ function mountShell(initialRoute: string, user: SignedIn = operatorUser, seen: s
           <Route path="/" element={<div data-testid="home-route">Home</div>} />
           <Route path="/observer" element={<div data-testid="observer-route">Observer</div>} />
           <Route path="/settings" element={<div data-testid="settings-route">Settings</div>} />
-          <Route path="/p/:product/*" element={<ProductRouteProbe />} />
+          <Route path="/p/:project/*" element={<ProjectRouteProbe />} />
           <Route path="/c/:id/*" element={<ConversationRouteProbe />} />
         </Route>
       </Routes>
@@ -114,7 +114,7 @@ test("top bar names the project, has no breadcrumb, and offers New Project", asy
   expect(screen.getByRole("link", { name: "New Project" }).getAttribute("href")).toBe("/")
   fireEvent.click(screen.getByRole("button", { name: /All projects/ }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "shop" }))
-  expect((await screen.findByTestId("product-route")).textContent).toBe("shop")
+  expect((await screen.findByTestId("project-route")).textContent).toBe("shop")
   expect(screen.getByRole("button", { name: /Project: shop/ })).toBeTruthy()
   home.unmount()
 
@@ -224,7 +224,7 @@ test("home, project, conversation, Evidence > Questions and back each show their
   expect(within(nav).getByText("Workspace")).toBeTruthy()
 
   fireEvent.click(within(nav).getByRole("link", { name: "shop" }))
-  expect((await screen.findByTestId("product-route")).textContent).toBe("shop")
+  expect((await screen.findByTestId("project-route")).textContent).toBe("shop")
   expect(await within(nav).findByRole("link", { name: "Deployment" })).toBeTruthy()
 
   fireEvent.click(within(nav).getByRole("link", { name: "Fix checkout tax" }))
@@ -241,7 +241,7 @@ test("home, project, conversation, Evidence > Questions and back each show their
 })
 
 test("truncates long project names, exposes title and collapsed aria-label", async () => {
-  const longName = "very-long-enterprise-commerce-product-name"
+  const longName = "very-long-enterprise-commerce-project-name"
   const view = mountShell("/", operatorUser, [longName])
 
   const nav = mainNav(view.container)
@@ -284,7 +284,7 @@ test("navigates to /p/:project and closes mobile sidebar drawer on selection", a
   const drawerLink = await screen.findByRole("link", { name: "shop" })
   fireEvent.click(drawerLink)
 
-  expect((await screen.findByTestId("product-route")).textContent).toBe("shop")
+  expect((await screen.findByTestId("project-route")).textContent).toBe("shop")
   expect(screen.queryByRole("dialog")).toBeNull()
 })
 
@@ -336,13 +336,13 @@ test("command palette searches projects and conversations", async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }))
   })
   fireEvent.click(await screen.findByRole("option", { name: "shop" }))
-  expect((await screen.findByTestId("product-route")).textContent).toBe("shop")
+  expect((await screen.findByTestId("project-route")).textContent).toBe("shop")
 })
 
 test("renders top-right notification bell and controls inbox and bug bash notifications", async () => {
   const homeWithNotifications: Home = {
     ...emptyHome,
-    products: ["shop"],
+    projects: ["shop"],
     seen: ["shop"],
     inbox: [{ request: "c-101", title: "Add checkout", what: "Needs your OK" }],
     testing: ["c-202"],
@@ -429,9 +429,9 @@ test("account menu holds the theme switch; no factory mode switch in the top bar
 test("restores an archived project from the home sidebar", async () => {
   const archivedHome: Home = {
     ...emptyHome,
-    products: ["shop"],
+    projects: ["shop"],
     seen: ["shop"],
-    archivedProducts: [{ name: "legacy-site", repository: "acme/legacy-site", archivedAt: "2026-11-26T08:00:00Z", requests: 1 }],
+    archivedProjects: [{ name: "legacy-site", repository: "acme/legacy-site", archivedAt: "2026-11-26T08:00:00Z", requests: 1 }],
   }
   const view = mountShell("/", operatorUser, ["shop"], archivedHome)
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, archived: false, notice: "Restored." } as never)
@@ -445,17 +445,17 @@ test("restores an archived project from the home sidebar", async () => {
   expect(postSpy).toHaveBeenCalledWith("/api/p/legacy-site/archive", { archived: "0" })
 })
 
-const alpha = { slug: "alpha", name: "Alpha", role: "owner", canManage: true, memberCount: 1, productCount: 1, products: ["shop"] }
-const beta = { slug: "beta", name: "Beta", role: "member", canManage: false, memberCount: 2, productCount: 1, products: ["bakery-blog"] }
+const alpha = { slug: "alpha", name: "Alpha", role: "owner", canManage: true, memberCount: 1, projectCount: 1, projects: ["shop"] }
+const beta = { slug: "beta", name: "Beta", role: "member", canManage: false, memberCount: 2, projectCount: 1, projects: ["bakery-blog"] }
 
 test("the team switcher has no All Teams option and always has a team selected; unassigned projects stay listed under Not in a team", async () => {
   localStorage.removeItem("t12:active-team")
   const teamHome: Home = {
     ...emptyHome,
-    products: ["shop", "bakery-blog", "loose-one"],
+    projects: ["shop", "bakery-blog", "loose-one"],
     seen: ["shop", "bakery-blog", "loose-one"],
     teams: [alpha, beta],
-    productTeams: { shop: "alpha", "bakery-blog": "beta" },
+    projectTeams: { shop: "alpha", "bakery-blog": "beta" },
   }
   const view = mountShell("/", operatorUser, ["shop", "bakery-blog", "loose-one"], teamHome)
   const nav = mainNav(view.container)

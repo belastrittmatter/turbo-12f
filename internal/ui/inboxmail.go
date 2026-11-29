@@ -82,7 +82,7 @@ func (s *Server) userInbox(st access.State, u access.User) (items []InboxItem, f
 		status, err := s.Home.Status(id)
 		if err == nil {
 			var more []InboxItem
-			more, err = s.inboxOf(st, viewer{User: u}, requestRow{ID: id, Title: status.Title, Product: visible[id]}, gates)
+			more, err = s.inboxOf(st, viewer{User: u}, requestRow{ID: id, Title: status.Title, Project: visible[id]}, gates)
 			items = append(items, more...)
 		}
 		if err != nil {

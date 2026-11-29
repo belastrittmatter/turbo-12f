@@ -28,14 +28,14 @@ Every state transition, test verdict, decision, and token count under a request 
 - **Full verification (`Home.Verify`):** Replays `Seq`, `Request`, `Prev`, and `Hash`, verifies every blob digest via `VerifyRef`, and rejects symlinks or path traversal.
 
 <Accordions>
-<Accordion id="record-locks" title="Locking hierarchy and home registries (active.go, products.go)">
+<Accordion id="record-locks" title="Locking hierarchy and home registries (active.go, projects.go)">
 
 | Lock / file | Scope and ordering |
 | --- | --- |
 | `<home>/active.lock` (`Home.WithActivity`) | Shared `flock` held by mutating CLI verbs so `t12-ui --drain` waits for idle |
 | Per-request `flock` files | Typed locks (`LockContext`, `LockAsk`, `LockConfirm`, `LockRun`, `LockRunMerge`, `LockRelease`), nested `LockConfirm -> LockContext -> LockAsk` and `LockRelease -> LockRunMerge -> LockRun` |
 | `IsLocked` / `RequestLocked` | Exposes active external CLI work to `t12-ui` and Observer |
-| `<home>/products.json` (`products.lock`) | Connected GitHub repository registry managed via `Home.ConnectedProducts` ([products.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/record/products.go)) |
+| `<home>/projects.json` (`projects.lock`) | Connected GitHub repository registry managed via `Home.ConnectedProjects` ([projects.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/record/projects.go)) |
 
 </Accordion>
 </Accordions>
@@ -64,7 +64,7 @@ Every state transition, test verdict, decision, and token count under a request 
 
 ## Legacy v1 model contrast
 
-Before `internal/record` introduced request-scoped streams, turbo-12f v1 stored per-task state in `internal/model` (`Version = 7`).
+Before `internal/record` introduced request-scoped streams, turbo-12f v1 stored per-task state in `internal/model` (`Version = 8`).
 
 | Aspect | v2 (`internal/record` and `internal/rollup`) | Legacy v1 (`internal/model`) |
 | --- | --- | --- |

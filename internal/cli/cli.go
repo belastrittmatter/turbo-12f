@@ -20,6 +20,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
+	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/procgroup"
@@ -234,7 +235,10 @@ func parse(set *flag.FlagSet, args []string, required ...string) error {
 		// the flag package has already printed the problem and the usage line
 		return errUsage
 	}
-	return requireArgs(set, required...)
+	if err := requireArgs(set, required...); err != nil {
+		return err
+	}
+	return migrate.FromFlags(set)
 }
 
 func usageError(set *flag.FlagSet, format string, args ...any) error {
@@ -265,7 +269,7 @@ func absHome(home string) (string, error) {
 }
 
 func cmdInit(e env, set *flag.FlagSet, args []string) error {
-	repo := set.String("repo", "", "product repository")
+	repo := set.String("repo", "", "project repository")
 	home := set.String("home", "", "state home, outside the repository")
 	trunk := set.String("trunk", "main", "branch whose .t12/project.json every run follows")
 	if err := parse(set, args, "repo", "home"); err != nil {
@@ -283,7 +287,7 @@ func cmdInit(e env, set *flag.FlagSet, args []string) error {
 		return fmt.Errorf("not a git repository: %s", repoDir)
 	}
 	if inside(homeDir, repoDir) || inside(repoDir, homeDir) {
-		return errors.New("state home must live outside the product repo")
+		return errors.New("state home must live outside the project repo")
 	}
 	if _, err := e.Git.RevParse(repoDir, "refs/heads/"+*trunk); err != nil {
 		return err
@@ -323,7 +327,7 @@ func cmdInit(e env, set *flag.FlagSet, args []string) error {
 // cmdProfileCheck reads and validates a repo's .t12/project.json without a state home or a run, so
 // CI can refuse a broken profile before the factory ever runs on the repo.
 func cmdProfileCheck(e env, set *flag.FlagSet, args []string) error {
-	repo := set.String("repo", "", "product repository")
+	repo := set.String("repo", "", "project repository")
 	if err := parse(set, args, "repo"); err != nil {
 		return err
 	}
@@ -338,15 +342,15 @@ func cmdProfileCheck(e env, set *flag.FlagSet, args []string) error {
 	if err := checkAbsolutePrograms(text); err != nil {
 		return err
 	}
-	products := "none"
-	if names := prof.ProductNames(); len(names) > 0 {
-		products = strings.Join(names, ", ")
+	projects := "none"
+	if names := prof.ProjectNames(); len(names) > 0 {
+		projects = strings.Join(names, ", ")
 	}
 	lines, err := checkRepoVerifySkills(e.Git, *repo, prof)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(e.stdout, "profile-check: %s is valid; products: %s\n", profile.Path, products)
+	fmt.Fprintf(e.stdout, "profile-check: %s is valid; projects: %s\n", profile.Path, projects)
 	for _, line := range lines {
 		fmt.Fprintln(e.stdout, line)
 	}

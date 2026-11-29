@@ -103,7 +103,7 @@ func TestTheLanesOfOneRequestInstallInTempDirsOfTheirOwn(t *testing.T) {
 	}
 }
 
-func TestAnInstallUnderDockerRunsInTheProductsImageWithNetworkAndItsScriptsOn(t *testing.T) {
+func TestAnInstallUnderDockerRunsInTheProjectsImageWithNetworkAndItsScriptsOn(t *testing.T) {
 	fake := installFakeDocker(t)
 	if err := os.WriteFile(fake.release, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestAnInstallUnderDockerRunsInTheProductsImageWithNetworkAndItsScriptsOn(t 
 	}
 	run := runs[0]
 	if !strings.Contains(run, " node:test npm ci") {
-		t.Errorf("the install did not run in the product's image: %q", run)
+		t.Errorf("the install did not run in the project's image: %q", run)
 	}
 	if strings.Contains(run, "--network none") {
 		t.Errorf("the install, the one step with network, ran without it: %q", run)

@@ -23,7 +23,7 @@ func (s *Server) bound(id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(events, func(e record.Event) bool { return e.Type == record.EvProductBound }), nil
+	return slices.ContainsFunc(events, func(e record.Event) bool { return e.Type == record.EvProjectBound }), nil
 }
 
 func (s *Server) build(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -37,7 +37,7 @@ func (s *Server) startBuild(id, text string, observer bool) error {
 		}
 		var prodName, repoSlug string
 		if b, ok := s.cloudBound(id); ok {
-			prodName = b.Product.Name
+			prodName = b.Project.Name
 			repoSlug = b.GitHub
 		}
 		extra := map[string]string{}
@@ -69,11 +69,11 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request, v viewer) {
 		return
 	}
 	if ok, err := s.bound(a.ID); err != nil || !ok {
-		deny(w, http.StatusConflict, "the conversation has no product yet")
+		deny(w, http.StatusConflict, "the conversation has no project yet")
 		return
 	}
 	if s.Cloud != nil {
-		pv := s.cloudPreviewView(a.Product)
+		pv := s.cloudPreviewView(a.Project)
 		if pv.URL == "" {
 			done(w, errors.New(pv.Failed))
 			return
@@ -82,14 +82,14 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request, v viewer) {
 		return
 	}
 	if pv := s.jobs.get(previewKey); pv.running {
-		if pv.note == a.Product {
+		if pv.note == a.Project {
 			okJSON(w)
 			return
 		}
-		done(w, fmt.Errorf("a preview of %s is running on port %d; the machine serves one product's preview at a time", pv.note, previewPort()))
+		done(w, fmt.Errorf("a preview of %s is running on port %d; the machine serves one project's preview at a time", pv.note, previewPort()))
 		return
 	}
-	done(w, s.start(localSlot(previewKey), a.Product, jobSlot{}, "preview", "--home", s.Home.Dir, "--request", a.ID, "--port", strconv.Itoa(previewPort())))
+	done(w, s.start(localSlot(previewKey), a.Project, jobSlot{}, "preview", "--home", s.Home.Dir, "--request", a.ID, "--port", strconv.Itoa(previewPort())))
 }
 
 const previewKey = "preview"

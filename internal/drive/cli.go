@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"io"
 	"io/fs"
 	"os"
@@ -134,6 +135,9 @@ func Parse(args []string) (Config, error) {
 	}
 	if *home == "" {
 		return Config{}, usageErr("the following arguments are required: --home")
+	}
+	if err := migrate.FromFlags(set); err != nil {
+		return Config{}, err
 	}
 	if !contains(Harnesses, *harness) {
 		return Config{}, usageErr("--harness %s: %s is not one of %s", pyRepr(*harness), pyRepr(*harness),

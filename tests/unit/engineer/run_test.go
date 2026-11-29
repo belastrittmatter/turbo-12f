@@ -260,7 +260,7 @@ func TestABrokenBuildAndAChangedProtectedPathAreFindings(t *testing.T) {
 	}
 }
 
-// `.agents/` is protected even when the product's list omits it: agy runs it on the host.
+// `.agents/` is protected even when the project's list omits it: agy runs it on the host.
 func TestAChangeUnderAgentsAndAnOutwardSymlinkAreProtectedPathFindings(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{"src/slug.ts": "export const s = 1;\n", "src/slug.test.ts": slugTestNoComment}

@@ -133,7 +133,7 @@ go -C factory test -count=1 -p 2 ./tests/unit/... ./internal/... ./tests/e2e/...
   busy). `exefile.Write` holds `syscall.ForkLock` for the write, so no
   fork overlaps it.
 
-A change to how workers behave also needs a live run on a product repo.
+A change to how workers behave also needs a live run on a project repo.
 See [`docs/hosting.md`](docs/hosting.md) and [`llms.txt`](llms.txt) for setup.
 
 ### Mutation testing and pruning (local, on demand)

@@ -44,7 +44,7 @@ func setupSeamHomeWithSpec(t *testing.T, ch spec.Change) (record.Home, string, s
 	if _, err := h.Create(req, map[string]any{"title": ch.Title}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Append(req, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}); err != nil {
+	if _, err := h.Append(req, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.Append(req, record.Event{Type: record.EvSpecWritten, Detail: map[string]any{"change": ch.ID, "commit": commit, "draft": false}}); err != nil {

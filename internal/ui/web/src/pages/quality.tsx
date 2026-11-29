@@ -23,7 +23,7 @@ const tips = {
   rework: "How often work was sent back, and from which step.",
   open: "Blocking problems that are not fixed yet.",
   roles: "How each role's runs ended on this conversation.",
-  escaped: "Bugs found only after people used the product, with their cause.",
+  escaped: "Bugs found only after people used the project, with their cause.",
 }
 
 function verdictSentence(d: QualityPage): string {

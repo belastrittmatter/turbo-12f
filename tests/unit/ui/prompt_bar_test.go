@@ -23,8 +23,8 @@ func TestConversationStartAcceptsAgentOverrideWithValidation(t *testing.T) {
 		form    url.Values
 		want    int
 	}{
-		{"bad thinking", op, url.Values{"text": {"x"}, "product": {"bakery-blog"}, "harness": {"agy"}, "model": {"gemini-4-neon"}, "thinking": {"max"}}, http.StatusBadRequest},
-		{"member agent override", editor, url.Values{"text": {"x"}, "product": {"bakery-blog"}, "harness": {"claude"}, "model": {"claude-opus-5-5"}}, http.StatusForbidden},
+		{"bad thinking", op, url.Values{"text": {"x"}, "project": {"bakery-blog"}, "harness": {"agy"}, "model": {"gemini-4-neon"}, "thinking": {"max"}}, http.StatusBadRequest},
+		{"member agent override", editor, url.Values{"text": {"x"}, "project": {"bakery-blog"}, "harness": {"claude"}, "model": {"claude-opus-5-5"}}, http.StatusForbidden},
 	}
 	for _, tc := range badCases {
 		if rec := a.post("/api/conversations", tc.form, tc.session); rec.Code != tc.want {
@@ -37,7 +37,7 @@ func TestConversationStartAcceptsAgentOverrideWithValidation(t *testing.T) {
 
 	rec := a.post("/api/conversations", url.Values{
 		"text":     {"Build recipe search"},
-		"product":  {"bakery-blog"},
+		"project":  {"bakery-blog"},
 		"harness":  {"claude"},
 		"model":    {"claude-opus-5-5"},
 		"thinking": {"high"},

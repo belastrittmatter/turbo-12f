@@ -29,7 +29,7 @@ export async function decideCommand(id: string, decision: CommandDecision, reaso
 }
 
 export type ObserverScope = {
-  products?: string[]
+  projects?: string[]
   conversations?: string[]
 }
 
@@ -37,7 +37,7 @@ export async function setObserver(on: boolean, scope?: ObserverScope) {
   try {
     const form: Record<string, string | string[]> = { on: String(on) }
     if (on && scope) {
-      if (scope.products && scope.products.length > 0) form.products = scope.products
+      if (scope.projects && scope.projects.length > 0) form.projects = scope.projects
       if (scope.conversations && scope.conversations.length > 0) form.conversations = scope.conversations
     }
     await api.post(paths.observer, form)

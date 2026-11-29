@@ -158,34 +158,34 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 	if err != nil {
 		return err
 	}
-	productName, dir := c.Product, c.ProductDir
+	projectName, dir := c.Project, c.ProjectDir
 	if dir == "" {
 		if s.Cloud != nil && c.Repository != "" {
-			if cp, ok, _ := s.Home.FindProductByRepo(c.Repository); ok {
-				productName = cp.Name
+			if cp, ok, _ := s.Home.FindProjectByRepo(c.Repository); ok {
+				projectName = cp.Name
 				dir = cp.RepoDir
 			}
 		}
 		if dir == "" {
-			productName = strings.TrimSpace(name)
-			if productName == "" {
-				productName, _ = s.resolvedDraftRepoName(a.ID)
+			projectName = strings.TrimSpace(name)
+			if projectName == "" {
+				projectName, _ = s.resolvedDraftRepoName(a.ID)
 			}
-			if !slugRe.MatchString(productName) || record.ReservedProductNames[productName] {
-				return conflictErr(errors.New("name the product in lower-case letters, digits and dashes, like bakery-blog (not a reserved folder name)"))
+			if !slugRe.MatchString(projectName) || record.ReservedProjectNames[projectName] {
+				return conflictErr(errors.New("name the project in lower-case letters, digits and dashes, like bakery-blog (not a reserved folder name)"))
 			}
-			dir = record.ProductDir(s.Home.Dir, productName)
+			dir = record.ProjectDir(s.Home.Dir, projectName)
 		}
 	}
 	if s.Cloud != nil {
 		repoSlug := c.Repository
-		if repoSlug == "" && productName != "" {
-			if cp, ok, _ := s.Home.FindProductByName(productName); ok {
+		if repoSlug == "" && projectName != "" {
+			if cp, ok, _ := s.Home.FindProjectByName(projectName); ok {
 				repoSlug = cp.Repository
 			}
 		}
 		syncCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		syncedRepo, _, syncErr := s.Cloud.SyncProjectPlan(syncCtx, s.Home, a.ID, productName, repoSlug, v.User.Email)
+		syncedRepo, _, syncErr := s.Cloud.SyncBoardPlan(syncCtx, s.Home, a.ID, projectName, repoSlug, v.User.Email)
 		cancel()
 		if syncErr != nil {
 			fmt.Fprintf(s.Log, "t12 ui: sync plan to GitHub for %s: %v\n", a.ID, syncErr)
@@ -196,11 +196,11 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 		if autostart && a.Run {
 			autostartFlag = "1"
 		}
-		return conflictErr(s.Cloud.Dispatch(s.Home, a.ID, a.ID, "confirm", productName, repoSlug, v.User.Email, map[string]string{
+		return conflictErr(s.Cloud.Dispatch(s.Home, a.ID, a.ID, "confirm", projectName, repoSlug, v.User.Email, map[string]string{
 			"autostart": autostartFlag,
 		}))
 	}
-	confirmArgs := []string{"confirm", "--home", s.Home.Dir, "--request", a.ID, "--acceptor", v.User.Email, "--product-dir", dir, "--name", productName}
+	confirmArgs := []string{"confirm", "--home", s.Home.Dir, "--request", a.ID, "--acceptor", v.User.Email, "--project-dir", dir, "--name", projectName}
 	if c.Repository != "" {
 		confirmArgs = append(confirmArgs, "--github", c.Repository)
 	}
@@ -265,7 +265,7 @@ func (s *Server) setRepoName(w http.ResponseWriter, r *http.Request, v viewer) {
 		return
 	}
 	name := strings.TrimSpace(r.PostFormValue("name"))
-	if !slugRe.MatchString(name) || record.ReservedProductNames[name] {
+	if !slugRe.MatchString(name) || record.ReservedProjectNames[name] {
 		deny(w, http.StatusBadRequest, "name the repository in lower-case letters, digits and dashes, like bakery-blog (not a reserved folder name)")
 		return
 	}
@@ -306,16 +306,16 @@ func (s *Server) confirm(w http.ResponseWriter, r *http.Request, v viewer) {
 	s.writeActionResult(w, s.confirmRequest(v, r.PathValue("id"), r.PostFormValue("name"), r.PostFormValue("autostart") == "1"))
 }
 
-func (s *Server) resolveRequestGitHubTarget(a reqAccess) (productName, repoSlug string) {
-	productName = a.Product
+func (s *Server) resolveRequestGitHubTarget(a reqAccess) (projectName, repoSlug string) {
+	projectName = a.Project
 	if c, err := rolecontext.View(s.Home, a.ID); err == nil {
-		if productName == "" {
-			productName = c.Product
+		if projectName == "" {
+			projectName = c.Project
 		}
 		repoSlug = c.Repository
 	}
-	if productName == "" {
-		productName, _ = s.resolvedDraftRepoName(a.ID)
+	if projectName == "" {
+		projectName, _ = s.resolvedDraftRepoName(a.ID)
 	}
 	if repoSlug == "" {
 		if events, err := s.Home.Events(a.ID); err == nil {
@@ -325,7 +325,7 @@ func (s *Server) resolveRequestGitHubTarget(a reqAccess) (productName, repoSlug 
 					if slug, _ := ev.Detail["repo"].(string); strings.TrimSpace(slug) != "" {
 						repoSlug = strings.TrimSpace(slug)
 					}
-				case record.EvProductBound:
+				case record.EvProjectBound:
 					if gh, _ := ev.Detail["github"].(string); strings.TrimSpace(gh) != "" {
 						repoSlug = strings.TrimSpace(gh)
 					}
@@ -333,33 +333,33 @@ func (s *Server) resolveRequestGitHubTarget(a reqAccess) (productName, repoSlug 
 			}
 		}
 	}
-	if repoSlug == "" && productName != "" {
-		if cp, ok, _ := s.Home.FindProductByName(productName); ok {
+	if repoSlug == "" && projectName != "" {
+		if cp, ok, _ := s.Home.FindProjectByName(projectName); ok {
 			repoSlug = cp.Repository
 		}
 	}
-	return productName, repoSlug
+	return projectName, repoSlug
 }
 
-func (s *Server) syncGitHubProject(w http.ResponseWriter, r *http.Request, v viewer) {
+func (s *Server) syncGitHubBoard(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.requestOf(w, r, v)
 	if !ok {
 		return
 	}
 	if !a.Editor && !a.Acceptor {
-		deny(w, http.StatusForbidden, "only an Editor or Acceptor syncs this project to GitHub")
+		deny(w, http.StatusForbidden, "only an Editor or Acceptor syncs this board to GitHub")
 		return
 	}
 	if s.Cloud == nil {
-		deny(w, http.StatusBadRequest, "GitHub project sync requires cloud mode with GITHUB_TOKEN configured")
+		deny(w, http.StatusBadRequest, "GitHub board sync requires cloud mode with GITHUB_TOKEN configured")
 		return
 	}
-	productName, repoSlug := s.resolveRequestGitHubTarget(a)
-	if productName == "" && repoSlug == "" {
+	projectName, repoSlug := s.resolveRequestGitHubTarget(a)
+	if projectName == "" && repoSlug == "" {
 		deny(w, http.StatusConflict, "confirm or set a repository name before syncing to GitHub")
 		return
 	}
-	repo, issues, err := s.Cloud.SyncProjectPlan(r.Context(), s.Home, a.ID, productName, repoSlug, v.User.Email)
+	repo, issues, err := s.Cloud.SyncBoardPlan(r.Context(), s.Home, a.ID, projectName, repoSlug, v.User.Email)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -372,13 +372,13 @@ func (s *Server) syncGitHubProject(w http.ResponseWriter, r *http.Request, v vie
 	})
 }
 
-func (s *Server) createGitHubProjectIssue(w http.ResponseWriter, r *http.Request, v viewer) {
+func (s *Server) createGitHubBoardIssue(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.requestOf(w, r, v)
 	if !ok {
 		return
 	}
 	if !a.Editor && !a.Acceptor {
-		deny(w, http.StatusForbidden, "only an Editor or Acceptor creates project issues")
+		deny(w, http.StatusForbidden, "only an Editor or Acceptor creates board issues")
 		return
 	}
 	if s.Cloud == nil {
@@ -396,7 +396,7 @@ func (s *Server) createGitHubProjectIssue(w http.ResponseWriter, r *http.Request
 		deny(w, http.StatusConflict, "link or sync a GitHub repository first")
 		return
 	}
-	issue, err := s.Cloud.CreateProjectIssue(r.Context(), s.Home, a.ID, repoSlug, title, body, v.User.Email)
+	issue, err := s.Cloud.CreateBoardIssue(r.Context(), s.Home, a.ID, repoSlug, title, body, v.User.Email)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -482,15 +482,15 @@ func (s *Server) releaseRequest(v viewer, id, verb, why string) error {
 		}
 		switch verb {
 		case "signoff":
-			return conflictErr(s.Cloud.RunReleaseHoldOrSignoff(s.Home, a.ID, "signoff", v.User.Email, "", b.Product.Name, g.Tree))
+			return conflictErr(s.Cloud.RunReleaseHoldOrSignoff(s.Home, a.ID, "signoff", v.User.Email, "", b.Project.Name, g.Tree))
 		case "hold":
 			why = strings.TrimSpace(why)
 			if why == "" {
 				return conflictErr(errors.New("say why the conversation waits"))
 			}
-			return conflictErr(s.Cloud.RunReleaseHoldOrSignoff(s.Home, a.ID, "hold", v.User.Email, why, b.Product.Name, g.Tree))
+			return conflictErr(s.Cloud.RunReleaseHoldOrSignoff(s.Home, a.ID, "hold", v.User.Email, why, b.Project.Name, g.Tree))
 		case "merge":
-			signoffs, err := release.LedgerOf(s.Home, b.Product.Name).SignOffs()
+			signoffs, err := release.LedgerOf(s.Home, b.Project.Name).SignOffs()
 			if err != nil {
 				return err
 			}
@@ -500,7 +500,7 @@ func (s *Server) releaseRequest(v viewer, id, verb, why string) error {
 			if s.buildBusy(a.ID) {
 				return conflictErr(errors.New("the build of this conversation is still running; release when it has ended"))
 			}
-			return conflictErr(s.Cloud.Dispatch(s.Home, a.ID, a.ID, "release-merge", b.Product.Name, b.GitHub, v.User.Email, nil))
+			return conflictErr(s.Cloud.Dispatch(s.Home, a.ID, a.ID, "release-merge", b.Project.Name, b.GitHub, v.User.Email, nil))
 		default:
 			return badRequest("unknown release action")
 		}
@@ -519,7 +519,7 @@ func (s *Server) releaseRequest(v viewer, id, verb, why string) error {
 		if err != nil {
 			return err
 		}
-		signoffs, err := release.LedgerOf(s.Home, b.Product.Name).SignOffs()
+		signoffs, err := release.LedgerOf(s.Home, b.Project.Name).SignOffs()
 		if err != nil {
 			return err
 		}
@@ -620,8 +620,8 @@ func (s *Server) updateRequestIssues(w http.ResponseWriter, r *http.Request, v v
 	rawRefs := cleanNonEmptyStrings(form["issue"])
 	note := strings.TrimSpace(form.Get("note"))
 
-	maxN := s.maxIssues(c.ProductDir)
-	if c.ProductDir == "" && c.MaxIssues > 0 {
+	maxN := s.maxIssues(c.ProjectDir)
+	if c.ProjectDir == "" && c.MaxIssues > 0 {
 		maxN = c.MaxIssues
 	}
 	refs, rerr := ghissue.ParseRefs(rawRefs, c.Repository, maxN)
@@ -683,7 +683,7 @@ const maxMultipartBody = int64(imginput.MaxPerTurn*imginput.MaxBytes) + (1 << 20
 type turnSubmission struct {
 	text     string
 	issues   []string
-	product  string
+	project  string
 	repo     string
 	harness  string
 	model    string
@@ -703,7 +703,7 @@ func parseTurnSubmission(w http.ResponseWriter, r *http.Request) (turnSubmission
 	}
 	sub.text = strings.TrimSpace(form.Get("text"))
 	sub.issues = cleanNonEmptyStrings(form["issue"])
-	sub.product = form.Get("product")
+	sub.project = form.Get("project")
 	sub.repo = strings.TrimSpace(form.Get("repo"))
 	sub.harness = strings.TrimSpace(form.Get("harness"))
 	sub.model = strings.TrimSpace(form.Get("model"))

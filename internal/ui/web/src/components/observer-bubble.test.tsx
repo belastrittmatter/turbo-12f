@@ -41,9 +41,9 @@ const watching: ObserverPage = {
   since: new Date().toISOString(),
   status: "watching",
   current: null,
-  products: [],
+  projects: [],
   conversations: [],
-  availableProducts: [],
+  availableProjects: [],
   availableConversations: [],
   profileReady: true,
   log: [
@@ -180,13 +180,13 @@ test("Observer panel shows setup prompt when profile is missing and Edit profile
   expect(editLink.getAttribute("href")).toBe("/profile")
 })
 
-test("shows product badges and defaults to product-scoped decisions on /p/:product routes", async () => {
+test("shows project badges and defaults to project-scoped decisions on /p/:project routes", async () => {
   serve(
     {
       ...watching,
       log: [
-        { ...watching.log[0]!, request: "r-alpha", product: "alpha", reason: "Alpha rule matched." },
-        { ...watching.log[0]!, request: "r-beta", product: "beta", item: "a2", reason: "Beta rule matched." },
+        { ...watching.log[0]!, request: "r-alpha", project: "alpha", reason: "Alpha rule matched." },
+        { ...watching.log[0]!, request: "r-beta", project: "beta", item: "a2", reason: "Beta rule matched." },
       ],
     },
     { pending: [], recent: [] },
@@ -217,12 +217,12 @@ test("switching Observer on opens the scope picker, requires at least one target
       ...watching,
       on: false,
       status: "off",
-      products: [],
+      projects: [],
       conversations: [],
-      availableProducts: ["alpha", "beta"],
+      availableProjects: ["alpha", "beta"],
       availableConversations: [
-        { id: "c-new", title: "New chat", product: "alpha", state: "planning", done: false },
-        { id: "c-old", title: "Old completed", product: "beta", state: "done:released", done: true },
+        { id: "c-new", title: "New chat", project: "alpha", state: "planning", done: false },
+        { id: "c-old", title: "Old completed", project: "beta", state: "done:released", done: true },
       ],
       log: [],
     },
@@ -251,7 +251,7 @@ test("switching Observer on opens the scope picker, requires at least one target
   })
   expect(postSpy).toHaveBeenCalledWith("/api/observer", {
     on: "true",
-    products: ["alpha"],
+    projects: ["alpha"],
     conversations: ["c-new"],
   })
 })
@@ -263,10 +263,10 @@ test("scope picker pre-suggests active route target without auto-submitting and 
       ...watching,
       on: false,
       status: "off",
-      products: [],
+      projects: [],
       conversations: [],
-      availableProducts: ["alpha"],
-      availableConversations: [{ id: "c-1", title: "Current flow", product: "alpha", state: "planning", done: false }],
+      availableProjects: ["alpha"],
+      availableConversations: [{ id: "c-1", title: "Current flow", project: "alpha", state: "planning", done: false }],
       log: [],
     },
     { pending: [], recent: [] },
@@ -295,10 +295,10 @@ test("scope picker pre-suggests active route target without auto-submitting and 
       ...watching,
       on: true,
       status: "watching",
-      products: ["alpha"],
+      projects: ["alpha"],
       conversations: ["c-1"],
-      availableProducts: ["alpha"],
-      availableConversations: [{ id: "c-1", title: "Current flow", product: "alpha", state: "planning", done: false }],
+      availableProjects: ["alpha"],
+      availableConversations: [{ id: "c-1", title: "Current flow", project: "alpha", state: "planning", done: false }],
       log: [],
     },
     { pending: [], recent: [] },
@@ -321,16 +321,16 @@ test("ObserverPageView renders workspace controls, quick toggle, and open full c
       ...watching,
       on: false,
       status: "off",
-      products: [],
+      projects: [],
       conversations: [],
-      availableProducts: ["alpha"],
-      availableConversations: [{ id: "c-1", title: "Current flow", product: "alpha", state: "planning", done: false }],
+      availableProjects: ["alpha"],
+      availableConversations: [{ id: "c-1", title: "Current flow", project: "alpha", state: "planning", done: false }],
       log: [
         {
           at: "2026-11-26T10:00:00Z",
           kind: "answer",
           request: "c-1",
-          product: "alpha",
+          project: "alpha",
           item: "q1",
           options: ["Warm", "Cool"],
           text: "Answered color question",
@@ -361,5 +361,5 @@ test("ObserverPageView renders workspace controls, quick toggle, and open full c
   await act(async () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Watch all projects" })[0]!)
   })
-  expect(postSpy).toHaveBeenCalledWith("/api/observer", { on: "true", products: ["alpha"] })
+  expect(postSpy).toHaveBeenCalledWith("/api/observer", { on: "true", projects: ["alpha"] })
 })

@@ -26,12 +26,12 @@ const SourceAdapter = "context"
 const maxCriteria = 10
 
 // TaskFile is the t12 task file of one capability (docs/reference.md "Task file"). A task has no `touches`, so
-// it may change anything in its product and runs alone. Each task but the first depends on the one before it, so
+// it may change anything in its project and runs alone. Each task but the first depends on the one before it, so
 // the queue runs them in the order of the proposal, not the order of their file names.
 type TaskFile struct {
 	ID                 string     `json:"id"`
 	Title              string     `json:"title"`
-	Product            string     `json:"product,omitempty"`
+	Project            string     `json:"project,omitempty"`
 	Base               string     `json:"base"`
 	DependsOn          []string   `json:"depends_on,omitempty"`
 	AcceptanceCriteria []string   `json:"acceptance_criteria"`
@@ -53,7 +53,7 @@ func BranchOf(id string) string { return "changes/" + id }
 // capabilities (a capability with a spec the proposal does not list comes after them, by path). A capability
 // with no scenario to test gets none and is named in notes; a change with no spec delta (skip_specs) gets one
 // task with a criterion per bullet of `## What Changes`.
-func Tasks(id, productName string, named bool, folder *change.Folder) (tasks []TaskFile, notes []string, err error) {
+func Tasks(id, projectName string, named bool, folder *change.Folder) (tasks []TaskFile, notes []string, err error) {
 	proposal := folder.Files["proposal.md"]
 	byCap := map[string][]change.Requirement{}
 	var specCaps []string
@@ -99,7 +99,7 @@ func Tasks(id, productName string, named bool, folder *change.Folder) (tasks []T
 			t.DependsOn = []string{tasks[len(tasks)-1].ID}
 		}
 		if named {
-			t.Product = productName
+			t.Project = projectName
 		}
 		if len(criteria) > maxCriteria {
 			notes = append(notes, fmt.Sprintf("task %s has %d acceptance criteria; docs/spec-standard.md asks for at most %d per task", taskID, len(criteria), maxCriteria))
@@ -148,7 +148,7 @@ func title(capability, summary string) string {
 	return t
 }
 
-// Confirm is the person's go-ahead: in the product repo it makes the branch changes/<id> from base with the
+// Confirm is the person's go-ahead: in the project repo it makes the branch changes/<id> from base with the
 // change folder (and the project frame on a first run), and it writes one task file per capability into the
 // queue folder. Only a conversation that is ready can be confirmed, and only by the person who opened it
 // unless override is set. queue "" is <home>/queue and base "" is the conversation's trunk.
@@ -197,7 +197,7 @@ func (e *Engine) Confirm(id, queue, base string, override bool) error {
 	if g := change.Check(folder, st.FirstRun); !g.Passed() {
 		return fmt.Errorf("the draft no longer passes gates 1 to 3: %s", strings.Join(g.Failures, "; "))
 	}
-	tasks, notes, err := Tasks(st.ID, st.Product, st.Named, folder)
+	tasks, notes, err := Tasks(st.ID, st.Project, st.Named, folder)
 	if err != nil {
 		return err
 	}
@@ -207,7 +207,7 @@ func (e *Engine) Confirm(id, queue, base string, override bool) error {
 	if queue, err = filepath.Abs(queue); err != nil {
 		return err
 	}
-	p := product{Name: st.Product, Root: st.Root, Named: st.Named}
+	p := project{Name: st.Project, Root: st.Root, Named: st.Named}
 	branch := BranchOf(id)
 	now := e.Now()
 	paths, commit, err := e.makeChangeBranch(st, g, p, folder, branch, base, baseCommit, now)
@@ -252,7 +252,7 @@ func short(commit string) string {
 }
 
 // makeChangeBranch creates the branch of a confirmed change, or finds the one an interrupted confirm made.
-func (e *Engine) makeChangeBranch(st *State, g git, p product, folder *change.Folder, branch, base, baseCommit string, now time.Time) ([]string, string, error) {
+func (e *Engine) makeChangeBranch(st *State, g git, p project, folder *change.Folder, branch, base, baseCommit string, now time.Time) ([]string, string, error) {
 	var paths []string
 	put := map[string]string{}
 	for _, f := range folder.Paths() {
@@ -298,7 +298,7 @@ func (e *Engine) makeChangeBranch(st *State, g git, p product, folder *change.Fo
 				"start a new conversation", p.rel("specs", "project.md"), base)
 		}
 	}
-	message := fmt.Sprintf("%s\n\nConversation %s of product %s, opened by %s.\n", subject, st.ID, st.Product, st.Opener)
+	message := fmt.Sprintf("%s\n\nConversation %s of project %s, opened by %s.\n", subject, st.ID, st.Project, st.Opener)
 	commit, err := g.commit(baseCommit, tree{put: put}, message)
 	if err != nil {
 		return nil, "", err

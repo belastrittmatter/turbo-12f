@@ -56,10 +56,10 @@ func TestUIEndpointsExposeAuthorshipReviewFocusAndOutcomesWithoutWriting(t *test
 		Released, TasksTotal, CriteriaTotal, AdvisorySlop int
 	}](t, a.get("/api/p/bakery-blog", op))
 	if prod.AdvisorySlop != 0 {
-		t.Fatalf("expected clean advisory slop count on baseline product, got %+v", prod)
+		t.Fatalf("expected clean advisory slop count on baseline project, got %+v", prod)
 	}
 
 	if _, err := os.Stat(filepath.Join(a.home.Dir, "proposals")); !os.IsNotExist(err) {
-		t.Fatalf("overview/release/product reads must not create proposals dir: %v", err)
+		t.Fatalf("overview/release/project reads must not create proposals dir: %v", err)
 	}
 }

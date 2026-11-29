@@ -35,7 +35,7 @@ type laneRecord struct {
 
 func overlap(a, b laneRecord) bool { return a.Start < b.End && b.Start < a.End }
 
-// laneFixture is a product with two modules, a task with two criteria that max_lanes 2 splits into
+// laneFixture is a project with two modules, a task with two criteria that max_lanes 2 splits into
 // units U1 (a.go) and U2 (b.go), and the lane model as the fake omp's delegate.
 type laneFixture struct {
 	*runnerfix.Fixture

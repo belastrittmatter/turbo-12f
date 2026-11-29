@@ -99,7 +99,7 @@ func TestMultiIssueStartCapsValidationAndPromptAwareness(t *testing.T) {
 
 	six := makeIssues("acme/existing-app", 1, 2, 3, 4, 5, 6)
 	_, err := rolecontext.Start(h, "r-over-cap", "", rolecontext.Options{
-		ProductDir: repoDir,
+		ProjectDir: repoDir,
 		Issues:     six,
 	})
 	if err == nil || !strings.Contains(err.Error(), "maximum allowed is 5") {
@@ -114,7 +114,7 @@ func TestMultiIssueStartCapsValidationAndPromptAwareness(t *testing.T) {
 		makeIssues("other/repo", 9)[0],
 	}
 	_, err = rolecontext.Start(h, "r-cross-repo", "", rolecontext.Options{
-		ProductDir: repoDir,
+		ProjectDir: repoDir,
 		Issues:     mixed,
 	})
 	if err == nil || !strings.Contains(err.Error(), "not selected repository acme/existing-app") {
@@ -145,7 +145,7 @@ func TestMultiIssueStartCapsValidationAndPromptAwareness(t *testing.T) {
 
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{turnAskGap}}}
 	opts := f.opts("omp")
-	opts.ProductDir = repoDir
+	opts.ProjectDir = repoDir
 	opts.Issues = []ghissue.Issue{
 		makeIssues("acme/existing-app", 1)[0],
 		makeIssues("acme/existing-app", 1)[0],
@@ -217,7 +217,7 @@ func TestUpdateIssuesMidConversationAndRejectsAfterConfirm(t *testing.T) {
 
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{firstTurn}, {secondTurn}}}
 	opts := f.opts("omp")
-	opts.ProductDir = repoDir
+	opts.ProjectDir = repoDir
 	opts.Issues = makeIssues("acme/existing-app", 1, 2)
 
 	if _, err := rolecontext.Start(h, "r-update-1", "", opts); err != nil {
@@ -283,7 +283,7 @@ func TestUpdateIssuesMidConversationAndRejectsAfterConfirm(t *testing.T) {
 	}
 }
 
-func TestConfigurableMaxIssueLimitFromProductPreferencesAndEnv(t *testing.T) {
+func TestConfigurableMaxIssueLimitFromProjectPreferencesAndEnv(t *testing.T) {
 	h := newHome(t)
 	repoDir := sampleGHRepoFixture(t, "acme/existing-app")
 
@@ -332,7 +332,7 @@ func TestConfigurableMaxIssueLimitFromProductPreferencesAndEnv(t *testing.T) {
 
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{readyTurnPayload(t, "Requirement details for issue 1 feature.")}}}
 	opts := f.opts("omp")
-	opts.ProductDir = repoDir
+	opts.ProjectDir = repoDir
 	opts.Issues = makeIssues("acme/existing-app", 1, 2, 3, 4, 5, 6)
 
 	res, err := rolecontext.Start(h, "r-pref-cap", "", opts)

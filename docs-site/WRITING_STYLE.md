@@ -16,7 +16,7 @@ Write `turbo-12f` docs so a reader understands *what happens* before *how the Go
 - **Paragraphs:** 2–3 sentences (~40 words max). One idea per paragraph.
 - **Bullets:** Bold lead-in followed by 1–2 short sentences (~25 words max). Convert any bullet with 3+ clauses into a subsection or a table row.
 - **Parentheticals:** Never pack multi-clause edge cases, timeouts, or Go identifiers into `(...)` inside narrative prose. Move warnings or tips to `<Callout>`, and optional deep dives to `<Accordion>`.
-- **Placeholders & MDX safety:** Wrap angle-bracket placeholders like `` `<id>` `` or `` `<product>` `` in backticks, avoid bare `<` comparisons like `<= 2` in prose, and keep `<Accordion>`, `<Tab>`, and `<Callout>` tags flush-left so MDX never confuses closing tags with list continuations.
+- **Placeholders & MDX safety:** Wrap angle-bracket placeholders like `` `<id>` `` or `` `<project>` `` in backticks, avoid bare `<` comparisons like `<= 2` in prose, and keep `<Accordion>`, `<Tab>`, and `<Callout>` tags flush-left so MDX never confuses closing tags with list continuations.
 - **UI + CLI parity:** Keep tutorials focused on one primary flow rather than interrupting every step with alternate UI instructions; summarize UI equivalents cleanly in a callout or tab.
 
 ## Fumadocs and visual components

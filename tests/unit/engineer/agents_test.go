@@ -23,11 +23,11 @@ func TestATrackedAgentsDirIsLeftAloneAndTheLaneStopsWithTheClearRefusal(t *testi
 	w := newWorld(t)
 	write(t, w.Worktree, ".agents/hooks.json", "{}\n")
 	git(t, w.Worktree, "add", "-A")
-	git(t, w.Worktree, "commit", "-qm", "the product tracks .agents")
+	git(t, w.Worktree, "commit", "-qm", "the project tracks .agents")
 	w.Base = git(t, w.Worktree, "rev-parse", "HEAD")
 	probe := filepath.Join(t.TempDir(), "probe")
 	_, err := engineer.Run(realSessionInput(t, w, probe))
-	if err == nil || !strings.Contains(err.Error(), "remove .agents from the product or run with --harness omp") {
+	if err == nil || !strings.Contains(err.Error(), "remove .agents from the project or run with --harness omp") {
 		t.Fatalf("want the clear refusal, got %v", err)
 	}
 	if body, err := os.ReadFile(filepath.Join(w.Worktree, ".agents", "hooks.json")); err != nil || string(body) != "{}\n" {

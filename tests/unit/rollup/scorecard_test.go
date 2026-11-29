@@ -148,9 +148,9 @@ func TestExpandedOutcomesGradeStrategistSRETriageAndObserver(t *testing.T) {
 	reqSREGood := "r-20261126-000010-0001"
 	request(t, h, reqSREGood, "/p/bakery",
 		mergedLane("t1"), released, record.Event{Type: record.EvDelivered, Detail: map[string]any{"rolled_back": false}})
-	dSREKeep := decide(reqSREGood, "", "sre-triage", "product_defect")
+	dSREKeep := decide(reqSREGood, "", "sre-triage", "project_defect")
 	dSREDiff := decide(reqSREGood, "", "sre-triage", "platform_outage")
-	dSREDelivered := decide(reqSREGood, "", "sre-triage", "product_defect")
+	dSREDelivered := decide(reqSREGood, "", "sre-triage", "project_defect")
 
 	reqSRENoiseFail := "r-20261126-000011-0001"
 	request(t, h, reqSRENoiseFail, "/p/bakery",

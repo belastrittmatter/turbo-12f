@@ -83,7 +83,7 @@ func TestAdoptedExistingRepoGroundsContextCreatorAndConfirmsOnStagingBranch(t *t
 	h := newHome(t)
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{turnPayload}}}
 	opts := f.opts("omp")
-	opts.ProductDir = repo
+	opts.ProjectDir = repo
 
 	promptInput := "Add a dark mode toggle for shoppers on the storefront to toggle theme with a dark palette and no checkout redesign."
 	res, err := rolecontext.Start(h, "r-existing-1", promptInput, opts)
@@ -108,7 +108,7 @@ func TestAdoptedExistingRepoGroundsContextCreatorAndConfirmsOnStagingBranch(t *t
 	}
 
 	draft := loadDraft(t, res)
-	if !draft.ExistingProduct || draft.Repository != "acme/web-shop" || draft.Product != "web-shop" {
+	if !draft.ExistingProject || draft.Repository != "acme/web-shop" || draft.Project != "web-shop" {
 		t.Fatalf("draft missing existing repo metadata: %+v", draft)
 	}
 
@@ -150,7 +150,7 @@ func TestAdoptedExistingRepoGroundsContextCreatorAndConfirmsOnStagingBranch(t *t
 		t.Fatalf("unexpected EvRequestOpened repository metadata: %#v", evs[0].Detail)
 	}
 	sum, err := rolecontext.HomeSummary(h, "r-existing-1")
-	if err != nil || sum.Product != "web-shop" || sum.Repository != "acme/web-shop" {
+	if err != nil || sum.Project != "web-shop" || sum.Repository != "acme/web-shop" {
 		t.Fatalf("HomeSummary mismatch: %+v err=%v", sum, err)
 	}
 }
@@ -185,14 +185,14 @@ func TestExistingRepoOverviewBlocksSymlinkLeaksAndTruncatesValidUTF8(t *testing.
 			t.Fatalf("git %v: %v", args, err)
 		}
 	}
-	if _, err := devops.Adopt(repo, devops.AdoptOptions{Slug: "sym-shop", Repository: "acme/sym-shop", ProductType: "web-blog"}); err != nil {
+	if _, err := devops.Adopt(repo, devops.AdoptOptions{Slug: "sym-shop", Repository: "acme/sym-shop", ProjectType: "web-blog"}); err != nil {
 		t.Fatal(err)
 	}
 
 	h := newHome(t)
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, turn1, set("must_haves", map[string]any{}))}}}
 	opts := f.opts("omp")
-	opts.ProductDir = repo
+	opts.ProjectDir = repo
 	if _, err := rolecontext.Start(h, "r-sym-1", "Check overview safety", opts); err != nil {
 		t.Fatal(err)
 	}
@@ -223,12 +223,12 @@ func TestExistingRepoOverviewBlocksSymlinkLeaksAndTruncatesValidUTF8(t *testing.
 			t.Fatalf("git %v: %v", args, err)
 		}
 	}
-	if _, err := devops.Adopt(utfRepo, devops.AdoptOptions{Slug: "utf-shop", Repository: "acme/utf-shop", ProductType: "web-blog"}); err != nil {
+	if _, err := devops.Adopt(utfRepo, devops.AdoptOptions{Slug: "utf-shop", Repository: "acme/utf-shop", ProjectType: "web-blog"}); err != nil {
 		t.Fatal(err)
 	}
 	f2 := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, turn1, set("must_haves", map[string]any{}))}}}
 	opts2 := f2.opts("omp")
-	opts2.ProductDir = utfRepo
+	opts2.ProjectDir = utfRepo
 	if _, err := rolecontext.Start(h, "r-utf-1", "Check UTF-8 truncation", opts2); err != nil {
 		t.Fatal(err)
 	}

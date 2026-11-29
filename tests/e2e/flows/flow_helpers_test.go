@@ -1,6 +1,6 @@
 // Package flows holds the end-to-end flows that run in this process: several commands on one run
 // (prepare, red, green, final, qc, review, check, verify) through cli.Main, over real git, the
-// real sandbox and the real timed runner. The product is a few shell files so a test tier costs
+// real sandbox and the real timed runner. The project is a few shell files so a test tier costs
 // milliseconds; the built binaries and real `go test` are in the other e2e packages.
 package flows
 
@@ -18,7 +18,7 @@ import (
 )
 
 // The flow tests drive `act` through cli.Main with the real git, sandbox and timed runner. The
-// product is a few shell files so a test tier costs milliseconds; real `go test` is in e2e.
+// project is a few shell files so a test tier costs milliseconds; real `go test` is in e2e.
 
 // appV1 is the production file: greet says v1, unless an ignored override.sh says otherwise.
 const appV1 = "greet() { echo v1; }\nif [ -f ./override.sh ]; then . ./override.sh; fi\n"

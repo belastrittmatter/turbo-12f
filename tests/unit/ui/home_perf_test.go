@@ -39,10 +39,10 @@ func TestHomePageEmptyStoreReturnsEmptyLists(t *testing.T) {
 		t.Fatalf("empty GET /api/home: %d %s", rec.Code, rec.Body.String())
 	}
 	p := decode[homePayload](t, rec)
-	if len(p.Requests) != 0 || len(p.Products) != 0 || len(p.Inbox) != 0 || len(p.Testing) != 0 || len(p.Seen) != 0 {
+	if len(p.Requests) != 0 || len(p.Projects) != 0 || len(p.Inbox) != 0 || len(p.Testing) != 0 || len(p.Seen) != 0 {
 		t.Fatalf("expected empty slices for zero requests, got %+v", p)
 	}
-	if p.Requests == nil || p.Products == nil || p.Inbox == nil || p.Testing == nil || p.Seen == nil {
+	if p.Requests == nil || p.Projects == nil || p.Inbox == nil || p.Testing == nil || p.Seen == nil {
 		t.Fatalf("expected non-null JSON arrays, got %s", rec.Body.String())
 	}
 }
@@ -136,7 +136,7 @@ func TestHomePageIgnoresReportAndDecisionBlobsAndInvalidatesCache(t *testing.T) 
 	}
 }
 
-func TestHomePageDeduplicatesReleaseGateChecksPerProductAndStaysFresh(t *testing.T) {
+func TestHomePageDeduplicatesReleaseGateChecksPerProjectAndStaysFresh(t *testing.T) {
 	realGit, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +180,7 @@ func TestHomePageDeduplicatesReleaseGateChecksPerProductAndStaysFresh(t *testing
 			t.Fatal(err)
 		}
 		for _, ev := range []record.Event{
-			{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+			{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 			{Type: record.EvConfirmed},
 			{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": fmt.Sprintf("Task %d", i)}},
 			{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Analyze, Detail: map[string]any{"plan": planRef.Path, "plan_sha256": planRef.SHA256}},
@@ -200,7 +200,7 @@ func TestHomePageDeduplicatesReleaseGateChecksPerProductAndStaysFresh(t *testing
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Type: record.EvConfirmed},
 		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Shipped task"}},
 		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}},
@@ -235,7 +235,7 @@ func TestHomePageDeduplicatesReleaseGateChecksPerProductAndStaysFresh(t *testing
 
 	p1 := decode[homePayload](t, a.get("/api/home", op))
 	if calls := countRevParse(); calls != 1 {
-		t.Fatalf("git rev-parse calls for 5 active + 1 delivered on one product = %d, want 1", calls)
+		t.Fatalf("git rev-parse calls for 5 active + 1 delivered on one project = %d, want 1", calls)
 	}
 	inboxIDs := func(p homePayload) []string {
 		out := make([]string, 0, len(p.Inbox))
@@ -334,7 +334,7 @@ func TestHomePageIsolatesUsersUnderConcurrencyAndAccessChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if rec := a.post("/api/access/level", url.Values{"email": {"baker@example.com"}, "product": {"bakery-blog"}, "level": {""}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/access/level", url.Values{"email": {"baker@example.com"}, "project": {"bakery-blog"}, "level": {""}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("remove baker: %d %s", rec.Code, rec.Body.String())
 	}
 	bakerAfter := decode[homePayload](t, a.get("/api/home", baker))
@@ -392,15 +392,15 @@ func TestHomePageCacheInvalidatesOnAtomicReplacementAndChmod(t *testing.T) {
 	}
 	floristRepo, _ := events[1].Detail["repo"].(string)
 	statePath := filepath.Join(a.home.RequestDir(bakeryReq), "context", "state.json")
-	productPath := filepath.Join(floristRepo, ".t12", "product.json")
+	projectPath := filepath.Join(floristRepo, ".t12", "config.json")
 	baseMod := time.Date(2026, 11, 22, 20, 5, 0, 0, time.UTC)
 
-	requestRowFor := func(id string) (title, product string) {
+	requestRowFor := func(id string) (title, project string) {
 		t.Helper()
 		p := decode[homePayload](t, a.get("/api/home", op))
 		for _, r := range p.Requests {
 			if r.ID == id {
-				return r.Title, r.Product
+				return r.Title, r.Project
 			}
 		}
 		t.Fatalf("request %s missing from %+v", id, p.Requests)
@@ -419,23 +419,23 @@ func TestHomePageCacheInvalidatesOnAtomicReplacementAndChmod(t *testing.T) {
 
 	t.Run("atomic_replacement", func(t *testing.T) {
 		writeAt(statePath, `{"draft":{"title":"Draft Alpha"}}`, 0o600, baseMod)
-		writeAt(productPath, `{"name":"florist-a"}`, 0o644, baseMod)
+		writeAt(projectPath, `{"name":"florist-a"}`, 0o644, baseMod)
 
 		if gotTitle, _ := requestRowFor(bakeryReq); gotTitle != "Draft Alpha" {
 			t.Fatalf("initial state title = %q, want Draft Alpha", gotTitle)
 		}
-		if _, gotProduct := requestRowFor(floristReq); gotProduct != "florist-a" {
-			t.Fatalf("initial product name = %q, want florist-a", gotProduct)
+		if _, gotProject := requestRowFor(floristReq); gotProject != "florist-a" {
+			t.Fatalf("initial project name = %q, want florist-a", gotProject)
 		}
 
 		writeAt(statePath, `{"draft":{"title":"Draft Bravo"}}`, 0o600, baseMod)
-		writeAt(productPath, `{"name":"florist-b"}`, 0o644, baseMod)
+		writeAt(projectPath, `{"name":"florist-b"}`, 0o644, baseMod)
 
 		if gotTitle, _ := requestRowFor(bakeryReq); gotTitle != "Draft Bravo" {
 			t.Fatalf("after same-size same-mtime atomic replacement of state.json: title = %q, want Draft Bravo", gotTitle)
 		}
-		if _, gotProduct := requestRowFor(floristReq); gotProduct != "florist-b" {
-			t.Fatalf("after same-size same-mtime atomic replacement of product.json: product = %q, want florist-b", gotProduct)
+		if _, gotProject := requestRowFor(floristReq); gotProject != "florist-b" {
+			t.Fatalf("after same-size same-mtime atomic replacement of config.json: project = %q, want florist-b", gotProject)
 		}
 	})
 
@@ -445,43 +445,43 @@ func TestHomePageCacheInvalidatesOnAtomicReplacementAndChmod(t *testing.T) {
 		}
 		chmodMod := baseMod.Add(time.Second)
 		writeAt(statePath, `{"draft":{"title":"Draft Charlie"}}`, 0o600, chmodMod)
-		writeAt(productPath, `{"name":"florist-c"}`, 0o644, chmodMod)
+		writeAt(projectPath, `{"name":"florist-c"}`, 0o644, chmodMod)
 		if gotTitle, _ := requestRowFor(bakeryReq); gotTitle != "Draft Charlie" {
 			t.Fatalf("pre-chmod state title = %q, want Draft Charlie", gotTitle)
 		}
-		if _, gotProduct := requestRowFor(floristReq); gotProduct != "florist-c" {
-			t.Fatalf("pre-chmod product name = %q, want florist-c", gotProduct)
+		if _, gotProject := requestRowFor(floristReq); gotProject != "florist-c" {
+			t.Fatalf("pre-chmod project name = %q, want florist-c", gotProject)
 		}
 
 		t.Cleanup(func() {
 			_ = os.Chmod(statePath, 0o600)
-			_ = os.Chmod(productPath, 0o644)
+			_ = os.Chmod(projectPath, 0o644)
 		})
 		if err := os.Chmod(statePath, 0o000); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chmod(productPath, 0o000); err != nil {
+		if err := os.Chmod(projectPath, 0o000); err != nil {
 			t.Fatal(err)
 		}
 
 		if gotTitle, _ := requestRowFor(bakeryReq); gotTitle != "Bakery blog: reader comments" {
 			t.Fatalf("after chmod 000 on state.json: title = %q, want fallback Bakery blog: reader comments", gotTitle)
 		}
-		if _, gotProduct := requestRowFor(floristReq); gotProduct != "" {
-			t.Fatalf("after chmod 000 on product.json: product = %q, want empty", gotProduct)
+		if _, gotProject := requestRowFor(floristReq); gotProject != "" {
+			t.Fatalf("after chmod 000 on config.json: project = %q, want empty", gotProject)
 		}
 
 		if err := os.Chmod(statePath, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chmod(productPath, 0o644); err != nil {
+		if err := os.Chmod(projectPath, 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if gotTitle, _ := requestRowFor(bakeryReq); gotTitle != "Draft Charlie" {
 			t.Fatalf("after restoring state.json mode: title = %q, want Draft Charlie", gotTitle)
 		}
-		if _, gotProduct := requestRowFor(floristReq); gotProduct != "florist-c" {
-			t.Fatalf("after restoring product.json mode: product = %q, want florist-c", gotProduct)
+		if _, gotProject := requestRowFor(floristReq); gotProject != "florist-c" {
+			t.Fatalf("after restoring config.json mode: project = %q, want florist-c", gotProject)
 		}
 	})
 }

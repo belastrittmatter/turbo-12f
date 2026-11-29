@@ -81,7 +81,7 @@ func Evaluate(in Input) ([]Match, error) {
 		}
 	}
 	if in.EveryPart {
-		out = append(out, Match{Rule: Review, Approver: ByAcceptor, Why: "this product is set to review every part before it merges"})
+		out = append(out, Match{Rule: Review, Approver: ByAcceptor, Why: "this project is set to review every part before it merges"})
 	}
 	return out, nil
 }
@@ -189,7 +189,10 @@ func licence(in Input) (*Match, error) {
 
 func delivery(in Input) (*Match, error) {
 	fields := func(rev string) (map[string]any, error) {
-		raw, err := gitio.Exec.FileAt(in.Worktree, rev, ".t12/product.json")
+		raw, err := gitio.Exec.FileAt(in.Worktree, rev, ".t12/config.json")
+		if err == nil && raw == nil {
+			raw, err = gitio.Exec.FileAt(in.Worktree, rev, ".t12/product.json")
+		}
 		if err != nil || raw == nil {
 			return map[string]any{}, nil
 		}
@@ -216,8 +219,8 @@ func delivery(in Input) (*Match, error) {
 	if string(a) == string(b) {
 		return nil, nil
 	}
-	return &Match{Rule: Delivery, Paths: []string{".t12/product.json"}, Approver: ByOperator,
-		Why: "the delivery, watch or credential-name fields of .t12/product.json change: where and how the product ships"}, nil
+	return &Match{Rule: Delivery, Paths: []string{".t12/config.json"}, Approver: ByOperator,
+		Why: "the delivery, watch or credential-name fields of .t12/config.json change: where and how the project ships"}, nil
 }
 
 func PatchID(worktree, base, commit string) (string, error) {

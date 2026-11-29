@@ -17,7 +17,7 @@ import (
 
 const (
 	factoryURL = "https://example.invalid/factory.git"
-	productURL = "https://example.invalid/acme/shop.git"
+	projectURL = "https://example.invalid/acme/shop.git"
 )
 
 type world struct {
@@ -69,7 +69,7 @@ func (w *world) wizard(args ...string) result { return w.wizardIn(w.wd, "", args
 
 // setupFlags are all five answers as flags, so setup never asks.
 func (w *world) setupFlags(name, rules string) []string {
-	return []string{"setup", "--product-repo", productURL, "--work-dir", w.wd, "--commit-name", name,
+	return []string{"setup", "--project-repo", projectURL, "--work-dir", w.wd, "--commit-name", name,
 		"--commit-email", "ada@example.com", "--rules-branch", rules, "--factory-repo", factoryURL}
 }
 
@@ -81,7 +81,7 @@ func (w *world) setup(extra ...string) result {
 // workspace writes t12-workspace.json as a finished setup leaves it.
 func (w *world) workspace(rules string, extra map[string]any) {
 	w.t.Helper()
-	ws := map[string]any{"product_repo": "https://github.com/acme/shop.git", "work_dir": w.wd,
+	ws := map[string]any{"project_repo": "https://github.com/acme/shop.git", "work_dir": w.wd,
 		"commit_name": "Ada", "commit_email": "ada@example.com", "rules_branch": rules}
 	for k, v := range extra {
 		ws[k] = v

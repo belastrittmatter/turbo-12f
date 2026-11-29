@@ -110,7 +110,7 @@ func writeIfChanged(outDir string, task map[string]any, adapter string) (verdict
 
 // sync writes one task file per usable issue and withdraws the tasks of issues no longer
 // listed; one line each on stdout.
-func sync(env common.Env, issues []issue, adapter, repo, idPrefix, outDir, home string, dependsText bool, products []string) error {
+func sync(env common.Env, issues []issue, adapter, repo, idPrefix, outDir, home string, dependsText bool, projects []string) error {
 	if err := os.MkdirAll(outDir, 0o777); err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func sync(env common.Env, issues []issue, adapter, repo, idPrefix, outDir, home 
 	listed := map[string]bool{}
 	for _, is := range issues {
 		listed[fmt.Sprintf("%s#%d", repo, is.Number)] = true
-		taskID, task, problem, warnings := issueToTask(is, adapter, repo, idPrefix, dependsText, products)
+		taskID, task, problem, warnings := issueToTask(is, adapter, repo, idPrefix, dependsText, projects)
 		for _, w := range warnings {
 			env.Printf("warning %s: %s", taskID, w)
 		}

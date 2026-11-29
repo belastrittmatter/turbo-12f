@@ -56,7 +56,7 @@ bin/t12 deliver --home <state-home> --task-id <id> \
 
 - Uses the REST v4 API at `$GITLAB_URL/api/v4`. The token is sent
   as a bearer token.
-- The project comes from `--project`, the task's `gitlab_project`
+- The GitLab project comes from `--project`, the task's `gitlab_project`
   field, or the origin remote (only when its host is the
   `GITLAB_URL` host). Nested groups work: `group/sub/name`.
 - The branch must already be pushed. The adapter finds an open MR
@@ -124,17 +124,20 @@ one `withdrawn` line per task file it deletes.
 `github-issues` makes ids `gh-<number>`, `gitlab-issues` `gl-<iid>`,
 `asana-tasks` `as-<gid>`.
 `GITLAB_URL` defaults to `https://gitlab.com`; the GitLab `--repo` is
-the project path, subgroups included. For Asana the `intake` profile
-key reads `{"adapter": "asana-tasks", "project": GID, "tag": NAME}`;
+the GitLab project path, subgroups included. For Asana the `intake` profile
+key reads `{"adapter": "asana-tasks", "project": GID, "tag": NAME}` (the
+Asana project's GID);
 the tag on a task is the approval, the criteria are an "Acceptance
 criteria" list in its description (rich text is read as the equivalent
 markdown), each approved open sub-task is its own task, and a task with
 open sub-tasks is a parent that never runs. When the profile (read from
-`--repo-config` or `--trunk-repo`/`--trunk`) declares `products`, the
-task also needs exactly one `product:<name>` tag naming a declared
-product (case does not matter); the task file then holds `"product":
-"<name>"`, and a task with none, two or an unknown product tag is
-`skipped` with the reason. The other adapters write no product.
+`--repo-config` or `--trunk-repo`/`--trunk`) declares `projects`, the
+task also needs exactly one `project:<name>` tag naming one of the
+declared projects (case does not matter); the task file then holds
+`"project": "<name>"`, and a task with none, two or an unknown project
+tag is `skipped` with the reason. The other adapters write no project.
+A profile that still declares `products`, a `product:<name>` tag and a
+task file with `"product"` are still read.
 `t12-adapter asana complete` takes the task's GID from the run's `source`
 for these tasks.
 
@@ -268,11 +271,11 @@ skills are pinned), `--tools` or `--no-tools`, and an owned
 every session also gets one `--config` overlay in the runner's scratch
 directory (`<task>-<session>.omp.yml`) whose `disabledProviders` lists
 every omp discovery provider that reads instructions, rules, MCP
-servers, plugins, hooks or commands from the product repo or from the
+servers, plugins, hooks or commands from the project repo or from the
 user: `native`, `omp-plugins`, `claude`, `agent-plugins`, `codex`,
 `agents`, `claude-plugins`, `gemini`, `opencode`, `cursor`, `windsurf`,
 `cline`, `github`, `vscode`, `agents-md`, `claude-md`, `custom-context`
-and `mcp-json`. A product repo's `AGENTS.md`, `CLAUDE.md`,
+and `mcp-json`. A project repo's `AGENTS.md`, `CLAUDE.md`,
 `.github/copilot-instructions.md`, `.omp/mcp.json` or plugin therefore
 never reaches a worker, and neither does the user's own `~/.claude` or
 `~/.omp/agent/AGENTS.md`. The profile's models and login are not a
@@ -497,7 +500,7 @@ For a worker step whose context has skills, the runner:
    file that also carries `disabledProviders`) and drops `--no-skills`:
    `skills.customDirectories` is the mount dirs, `skills.includeSkills`
    the names, and every other skill provider (`enableAgents*`,
-   `enableClaude*`, `enablePi*`, user and project) is off, so a product
+   `enableClaude*`, `enablePi*`, user and project) is off, so the
    repo's own `.agents/skills/` cannot add one. omp's system prompt
    lists exactly the pins.
 3. adds each mount dir to the guard policy's `allow_read`, so the

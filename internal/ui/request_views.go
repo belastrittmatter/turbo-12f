@@ -41,7 +41,7 @@ type sourceView struct {
 
 type pageBase struct {
 	ID         string          `json:"id"`
-	Product    string          `json:"product"`
+	Project    string          `json:"project"`
 	Repository *repositoryView `json:"repository,omitempty"`
 	Access     accessView      `json:"access"`
 	Detailed   bool            `json:"detailed"`
@@ -61,8 +61,8 @@ type jobView struct {
 
 func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
 	var prodDir, prodRepo, prodDefaultBranch string
-	if a.Product != "" {
-		if cp, ok, perr := s.Home.FindProductByName(a.Product); perr == nil && ok {
+	if a.Project != "" {
+		if cp, ok, perr := s.Home.FindProjectByName(a.Project); perr == nil && ok {
 			prodDir = cp.RepoDir
 			prodRepo = cp.Repository
 			prodDefaultBranch = cp.DefaultBranch
@@ -70,7 +70,7 @@ func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
 	}
 	base := pageBase{
 		ID:       a.ID,
-		Product:  a.Product,
+		Project:  a.Project,
 		Access:   accessView{Editor: a.Editor, Acceptor: a.Acceptor, Run: a.Run},
 		Detailed: detailed(r),
 	}
@@ -147,7 +147,7 @@ func plainLine(text string, limit int) string {
 func boundRepoOf(events []record.Event) string {
 	repo := ""
 	for _, ev := range events {
-		if ev.Type == record.EvProductBound {
+		if ev.Type == record.EvProjectBound {
 			if r, _ := ev.Detail["repo"].(string); strings.TrimSpace(r) != "" {
 				repo = strings.TrimSpace(r)
 			}
@@ -156,7 +156,7 @@ func boundRepoOf(events []record.Event) string {
 	return repo
 }
 
-func (s *Server) requestMeta(id, productRepoSlug, productDefaultBranch, title string) (string, *sourceView, []sourceView, *repositoryView, string) {
+func (s *Server) requestMeta(id, projectRepoSlug, projectDefaultBranch, title string) (string, *sourceView, []sourceView, *repositoryView, string) {
 	events, err := s.Home.Events(id)
 	if err != nil {
 		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", id, err)
@@ -178,7 +178,7 @@ func (s *Server) requestMeta(id, productRepoSlug, productDefaultBranch, title st
 				}
 			}
 			if boundDir == "" {
-				boundDir = sum.ProductDir
+				boundDir = sum.ProjectDir
 			}
 		}
 	}
@@ -187,8 +187,8 @@ func (s *Server) requestMeta(id, productRepoSlug, productDefaultBranch, title st
 		first := sources[0]
 		srcView = &first
 	}
-	if repoView == nil && productRepoSlug != "" {
-		repoView = repositoryFromSlug(productRepoSlug, productDefaultBranch)
+	if repoView == nil && projectRepoSlug != "" {
+		repoView = repositoryFromSlug(projectRepoSlug, projectDefaultBranch)
 	}
 	return fullTitle(events, title), srcView, sources, repoView, boundDir
 }
@@ -374,7 +374,7 @@ type mockUIScenarioView struct {
 type mockUIView struct {
 	Title       string              `json:"title"`
 	Summary     string              `json:"summary"`
-	ProductType string              `json:"productType,omitempty"`
+	ProjectType string              `json:"projectType,omitempty"`
 	Look        string              `json:"look,omitempty"`
 	Design      string              `json:"design,omitempty"`
 	Template    string              `json:"template"`
@@ -403,7 +403,7 @@ type mockUIScreenView struct {
 
 type githubManagedIssue = GitHubManagedIssueExport
 
-type githubProjectView struct {
+type githubBoardView struct {
 	Repo   string               `json:"repo"`
 	URL    string               `json:"url"`
 	Issues []githubManagedIssue `json:"issues"`
@@ -425,7 +425,7 @@ type conversationPage struct {
 	SuggestedRepoName string                 `json:"suggestedRepoName,omitempty"`
 	RepoConfirmed     bool                   `json:"repoConfirmed,omitempty"`
 	GitHubOwner       string                 `json:"githubOwner,omitempty"`
-	GitHubProject     *githubProjectView     `json:"githubProject,omitempty"`
+	GitHubBoard       *githubBoardView       `json:"githubBoard,omitempty"`
 	Confirmed         string                 `json:"confirmed"`
 	Plain             *string                `json:"plain"`
 	ConfirmedPlain    *string                `json:"confirmedPlain,omitempty"`
@@ -451,7 +451,7 @@ func (s *Server) releaseActionsOf(a reqAccess, v viewer, bound bool, relState st
 	if err != nil {
 		return releaseActionsView{}
 	}
-	signoffs, err := release.LedgerOf(s.Home, b.Product.Name).SignOffs()
+	signoffs, err := release.LedgerOf(s.Home, b.Project.Name).SignOffs()
 	if err != nil {
 		return releaseActionsView{}
 	}
@@ -489,16 +489,16 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 	jb := s.cloudJob(a.ID)
 	runJb := s.cloudJob(runJob(a.ID))
 	rel := s.releaseStateOf(a.ID, events)
-	needsName := c.ProductDir == ""
+	needsName := c.ProjectDir == ""
 	if needsName && s.Cloud != nil && c.Repository != "" {
-		if _, found, _ := s.Home.FindProductByRepo(c.Repository); found {
+		if _, found, _ := s.Home.FindProjectByRepo(c.Repository); found {
 			needsName = false
 		}
 	}
 	base := s.baseOf(a, r)
 	suggestedName, repoConfirmed := s.resolvedDraftRepoName(a.ID)
 	if suggestedName == "" && needsName {
-		if slugRe.MatchString(c.ChangeID) && !record.ReservedProductNames[c.ChangeID] {
+		if slugRe.MatchString(c.ChangeID) && !record.ReservedProjectNames[c.ChangeID] {
 			suggestedName = c.ChangeID
 		} else {
 			suggestedName = suggestRepoSlug(base.Title)
@@ -524,7 +524,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 		SuggestedRepoName: suggestedName,
 		RepoConfirmed:     repoConfirmed,
 		GitHubOwner:       ghOwner,
-		GitHubProject:     buildGitHubProjectView(cmp.Or(baseRepoSlug(base.Repository), c.Repository), events),
+		GitHubBoard:       buildGitHubBoardView(cmp.Or(baseRepoSlug(base.Repository), c.Repository), events),
 		Confirmed:         c.Confirmed,
 		NeedsName:         needsName,
 		Bound:             bound,
@@ -772,7 +772,7 @@ func mockUIBase(c rolecontext.Conversation, events []record.Event) *mockUIView {
 	mv := &mockUIView{
 		Title:       c.Draft.Title,
 		Summary:     c.Draft.Why,
-		ProductType: c.ProductType,
+		ProjectType: c.ProjectType,
 		Look:        strings.TrimSpace(c.MustHaves.Look.Text),
 		Design:      strings.TrimSpace(c.Draft.Design),
 	}
@@ -877,7 +877,7 @@ func baseRepoSlug(r *repositoryView) string {
 	return strings.TrimSpace(r.Slug)
 }
 
-func buildGitHubProjectView(repoSlug string, events []record.Event) *githubProjectView {
+func buildGitHubBoardView(repoSlug string, events []record.Event) *githubBoardView {
 	repo := strings.TrimSpace(repoSlug)
 	repoURL := ""
 	if repo != "" {
@@ -928,7 +928,7 @@ func buildGitHubProjectView(repoSlug string, events []record.Event) *githubProje
 	if repo == "" && len(issues) == 0 {
 		return nil
 	}
-	return &githubProjectView{
+	return &githubBoardView{
 		Repo:   repo,
 		URL:    repoURL,
 		Issues: issues,

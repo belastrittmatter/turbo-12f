@@ -9,7 +9,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 )
@@ -35,19 +35,19 @@ func newRelease(t *testing.T, verdict string) *releaseFixture {
 		t.Fatal(err)
 	}
 	for _, e := range events {
-		if e.Type == record.EvProductBound {
+		if e.Type == record.EvProjectBound {
 			r.repo, _ = e.Detail["repo"].(string)
 		}
 	}
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := product.Write(r.repo, cat.NewProduct("bakery"), product.DefaultPreferences()); err != nil {
+	if err := project.Write(r.repo, cat.NewProject("bakery"), project.DefaultPreferences()); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"},
-		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "product"}, {"branch", "staging"}} {
+		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "project"}, {"branch", "staging"}} {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = r.repo
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -73,7 +73,7 @@ func (r *releaseFixture) addRequest(id string) {
 	if _, err := r.home.Create(id, map[string]any{"title": "Comment list"}); err != nil {
 		r.t.Fatal(err)
 	}
-	for _, e := range append([]record.Event{{Type: record.EvProductBound, Detail: map[string]any{"repo": r.repo}}}, merged...) {
+	for _, e := range append([]record.Event{{Type: record.EvProjectBound, Detail: map[string]any{"repo": r.repo}}}, merged...) {
 		if _, err := r.home.Append(id, e); err != nil {
 			r.t.Fatal(err)
 		}

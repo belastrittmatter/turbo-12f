@@ -18,7 +18,7 @@ func TestAWebAppConversationKeepsItsCatalogueOnLaterTurns(t *testing.T) {
 	h := newHome(t)
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, turn1, webApp)}, {args(t, turn1, webApp, withMustHaves(t, turn2Musts))}}}
 	opts := f.opts("omp")
-	opts.ProductType = "web-app"
+	opts.ProjectType = "web-app"
 	if _, err := rolecontext.Start(h, "r-1", request, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestAWebAppConversationKeepsItsCatalogueOnLaterTurns(t *testing.T) {
 		t.Fatalf("the second turn did not read the web-app catalogue:\n%s", f.specs[1].Prompt)
 	}
 	g, err := rolecontext.Gate(h, "r-1")
-	if err != nil || !res.Ready || g.Open || g.ProductType != "web-app" {
+	if err != nil || !res.Ready || g.Open || g.ProjectType != "web-app" {
 		t.Fatalf("result %+v, gate %+v, %v", res, g, err)
 	}
 }
@@ -42,28 +42,28 @@ func TestAResumedFirstTurnStillChoosesTheKind(t *testing.T) {
 		t.Fatal("the stopped first turn did not fail")
 	}
 	f.failWith = ""
-	chose := set("product_type", "web-app")
+	chose := set("project_type", "web-app")
 	f.turns = [][]map[string]any{nil, {args(t, turn1, webApp, chose), args(t, turn1, webApp, chose)}}
 	if _, err := rolecontext.Answer(h, "r-1", "", f.opts("omp")); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(f.specs[1].Prompt, "## Kinds of product") {
+	if !strings.Contains(f.specs[1].Prompt, "## Kinds of project") {
 		t.Fatalf("the resumed first turn is not offered the kinds:\n%s", f.specs[1].Prompt)
 	}
-	if g, err := rolecontext.Gate(h, "r-1"); err != nil || g.ProductType != "web-app" {
+	if g, err := rolecontext.Gate(h, "r-1"); err != nil || g.ProjectType != "web-app" {
 		t.Fatalf("gate %+v, %v", g, err)
 	}
 }
 
-func TestTheFirstTurnOfANewProductChoosesItsKind(t *testing.T) {
+func TestTheFirstTurnOfANewProjectChoosesItsKind(t *testing.T) {
 	h := newHome(t)
-	chose := set("product_type", "web-app")
+	chose := set("project_type", "web-app")
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, turn1, webApp, chose), args(t, turn1, webApp, chose)}}}
 	if _, err := rolecontext.Start(h, "r-1", request, f.opts("omp")); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(f.specs[0].Prompt, "## Kinds of product") {
-		t.Fatalf("the first turn of a new product is not offered the kinds:\n%s", f.specs[0].Prompt)
+	if !strings.Contains(f.specs[0].Prompt, "## Kinds of project") {
+		t.Fatalf("the first turn of a new project is not offered the kinds:\n%s", f.specs[0].Prompt)
 	}
 	if first := f.messages[0][0]; !strings.Contains(first, "You chose web-app") || !strings.Contains(first, "account-deletion |") {
 		t.Fatalf("choosing web-app did not hand over its catalogue: %q", first)
@@ -71,14 +71,14 @@ func TestTheFirstTurnOfANewProductChoosesItsKind(t *testing.T) {
 	if f.messages[0][1] != "accepted" {
 		t.Fatalf("the answer with the web-app catalogue was refused: %q", f.messages[0][1])
 	}
-	if g, err := rolecontext.Gate(h, "r-1"); err != nil || g.ProductType != "web-app" {
+	if g, err := rolecontext.Gate(h, "r-1"); err != nil || g.ProjectType != "web-app" {
 		t.Fatalf("gate %+v, %v", g, err)
 	}
 }
 
 func TestChoosingTheKindLeavesTheTurnItsUsualRefusalsOnAgy(t *testing.T) {
 	h := newHome(t)
-	chose := set("product_type", "web-app")
+	chose := set("project_type", "web-app")
 	invented := withMustHaves(t, `{"users": {"text": "Customers", "quote": "my customers love scones"}}`)
 	calls := []map[string]any{args(t, turn1, webApp, chose), args(t, turn1, webApp, chose, invented), args(t, turn1, webApp, chose, invented), args(t, turn1, webApp, chose)}
 	f := &fakeHarness{t: t}
@@ -97,7 +97,7 @@ func TestChoosingTheKindLeavesTheTurnItsUsualRefusalsOnAgy(t *testing.T) {
 	if _, err := rolecontext.Start(h, "r-1", request, opts); err != nil {
 		t.Fatalf("a first turn that chose web-app and then had 2 refused answers, as any turn may, failed: %v", err)
 	}
-	if g, err := rolecontext.Gate(h, "r-1"); err != nil || g.ProductType != "web-app" {
+	if g, err := rolecontext.Gate(h, "r-1"); err != nil || g.ProjectType != "web-app" {
 		t.Fatalf("gate %+v, %v", g, err)
 	}
 }

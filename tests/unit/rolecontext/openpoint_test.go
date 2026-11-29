@@ -46,7 +46,7 @@ func openPointConversation(t *testing.T, h record.Home, later ...[]map[string]an
 	if err != nil || !g.Open || !strings.Contains(g.Reason, "still open with the person: "+openPointText) {
 		t.Fatalf("gate %+v, %v", g, err)
 	}
-	if _, err := rolecontext.Confirm(h, "r-1", "Rosa", productRepo(t, "staging")); err == nil || !strings.Contains(err.Error(), "still open with the person") {
+	if _, err := rolecontext.Confirm(h, "r-1", "Rosa", projectRepo(t, "staging")); err == nil || !strings.Contains(err.Error(), "still open with the person") {
 		t.Fatalf("confirm while a point was open with the person: %v", err)
 	}
 	return f

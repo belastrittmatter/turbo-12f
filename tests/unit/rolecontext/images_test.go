@@ -37,7 +37,7 @@ func writeTestPNG(t *testing.T, dir, name string) string {
 func TestStartImageOnlyAnswerConfirmAndPreservedRefs(t *testing.T) {
 	t.Parallel()
 	h := newHome(t)
-	repo := productRepo(t, "main")
+	repo := projectRepo(t, "main")
 	tmp := t.TempDir()
 	imgA := writeTestPNG(t, tmp, "mockup-a.png")
 	imgB := writeTestPNG(t, tmp, "mockup-b.png")
@@ -51,10 +51,10 @@ func TestStartImageOnlyAnswerConfirmAndPreservedRefs(t *testing.T) {
 	var seenImages [][]omprpc.Image
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{turnOneNoMusts}, {turnTwoAllMusts}}}
 	opts := rolecontext.Options{
-		Harness:      rolecontext.HarnessOmp,
-		Images:       []string{imgA, imgB},
-		BunBin:       "bun",
-		RealHome:     t.TempDir(),
+		Harness:  rolecontext.HarnessOmp,
+		Images:   []string{imgA, imgB},
+		BunBin:   "bun",
+		RealHome: t.TempDir(),
 		Session: func(s omprpc.Spec) omprpc.Outcome {
 			seenImages = append(seenImages, slices.Clone(s.Images))
 			return f.session(s)

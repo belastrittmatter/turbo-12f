@@ -46,7 +46,10 @@ func TestADemotedOperatorsCopyOfTheirUserCannotChangeAccess(t *testing.T) {
 		"set-operator": s.SetOperator(staleLan, "minh@example.com", false),
 		"set-level":    s.SetLevel(staleLan, "bakery-blog", "minh@example.com", access.Viewer),
 		"transfer":     s.Transfer(staleLan, "minh@example.com"),
-		"invite":       func() error { _, err := s.Invite(staleLan, "bakery-blog", "x@example.com", access.Viewer, access.InviteOptions{}); return err }(),
+		"invite": func() error {
+			_, err := s.Invite(staleLan, "bakery-blog", "x@example.com", access.Viewer, access.InviteOptions{})
+			return err
+		}(),
 	} {
 		if !errors.Is(err, access.ErrDenied) {
 			t.Errorf("%s by a demoted Operator's open page: %v, want ErrDenied", name, err)
@@ -61,7 +64,7 @@ func TestADemotedOperatorsCopyOfTheirUserCannotChangeAccess(t *testing.T) {
 	}
 }
 
-func TestAnUnreadableProductOrRequestHidesOnlyItselfFromTheList(t *testing.T) {
+func TestAnUnreadableProjectOrRequestHidesOnlyItselfFromTheList(t *testing.T) {
 	t.Parallel()
 	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
 	if err != nil {
@@ -77,7 +80,7 @@ func TestAnUnreadableProductOrRequestHidesOnlyItselfFromTheList(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, ".t12", "product.json"), []byte(`{"name":"bakery-blog"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".t12", "config.json"), []byte(`{"name":"bakery-blog"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for id, c := range map[string]struct{ opener, repo string }{
@@ -90,7 +93,7 @@ func TestAnUnreadableProductOrRequestHidesOnlyItselfFromTheList(t *testing.T) {
 			t.Fatal(err)
 		}
 		if c.repo != "" {
-			if _, err := h.Append(id, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": c.repo}}); err != nil {
+			if _, err := h.Append(id, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": c.repo}}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -102,23 +105,23 @@ func TestAnUnreadableProductOrRequestHidesOnlyItselfFromTheList(t *testing.T) {
 	st := access.State{Teams: map[string]map[string]string{"bakery-blog": {"minh@example.com": access.Viewer}}}
 	got, err := access.Visible(h, st, minh)
 	if err != nil {
-		t.Fatalf("one unreadable product or request took down the list: %v", err)
+		t.Fatalf("one unreadable project or request took down the list: %v", err)
 	}
 	if got[granted] != "bakery-blog" {
 		t.Errorf("the team's request is missing or unnamed: %v", got)
 	}
 	if name, ok := got[moved]; !ok || name != "" {
-		t.Errorf("a request whose product folder moved must stay listed for its opener, nameless: %v", got)
+		t.Errorf("a request whose project folder moved must stay listed for its opener, nameless: %v", got)
 	}
 	if _, ok := got[corrupt]; ok {
 		t.Errorf("a request whose record cannot be read is shown to someone with no grant: %v", got)
 	}
 	if _, ok := got[strangers]; ok {
-		t.Errorf("another person's request with no product is shown: %v", got)
+		t.Errorf("another person's request with no project is shown: %v", got)
 	}
 }
 
-func TestVisibleWithWarningsReportsCorruptProductAndSkipsMisclassification(t *testing.T) {
+func TestVisibleWithWarningsReportsCorruptProjectAndSkipsMisclassification(t *testing.T) {
 	t.Parallel()
 	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
 	if err != nil {
@@ -134,14 +137,14 @@ func TestVisibleWithWarningsReportsCorruptProductAndSkipsMisclassification(t *te
 	if err := os.MkdirAll(filepath.Join(validRepo, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(validRepo, ".t12", "product.json"), []byte(`{"name":"bakery-blog"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(validRepo, ".t12", "config.json"), []byte(`{"name":"bakery-blog"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	corruptRepo := filepath.Join(t.TempDir(), "broken")
 	if err := os.MkdirAll(filepath.Join(corruptRepo, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(corruptRepo, ".t12", "product.json"), []byte("{not json"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(corruptRepo, ".t12", "config.json"), []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for id, c := range map[string]struct{ opener, repo string }{
@@ -154,7 +157,7 @@ func TestVisibleWithWarningsReportsCorruptProductAndSkipsMisclassification(t *te
 			t.Fatal(err)
 		}
 		if c.repo != "" {
-			if _, err := h.Append(id, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": c.repo}}); err != nil {
+			if _, err := h.Append(id, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": c.repo}}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -170,13 +173,13 @@ func TestVisibleWithWarningsReportsCorruptProductAndSkipsMisclassification(t *te
 		t.Fatalf("VisibleWithWarnings failed: %v", err)
 	}
 	if got[validReq] != "bakery-blog" {
-		t.Errorf("valid request missing or wrong product: %v", got)
+		t.Errorf("valid request missing or wrong project: %v", got)
 	}
 	if name, ok := got[movedReq]; !ok || name != "" {
-		t.Errorf("moved product request must remain visible to opener as nameless: %v", got)
+		t.Errorf("moved project request must remain visible to opener as nameless: %v", got)
 	}
 	if _, ok := got[corruptProdReq]; ok {
-		t.Errorf("corrupt product request was misclassified into visible list: %v", got)
+		t.Errorf("corrupt project request was misclassified into visible list: %v", got)
 	}
 	if _, ok := got[corruptEvReq]; ok {
 		t.Errorf("corrupt events request should not be visible: %v", got)
@@ -193,7 +196,7 @@ func TestVisibleWithWarningsReportsCorruptProductAndSkipsMisclassification(t *te
 		t.Errorf("warnings %q missing expected request IDs", joined)
 	}
 	if strings.Contains(joined, movedReq) {
-		t.Errorf("moved product (ErrNotExist) should not warn: %q", joined)
+		t.Errorf("moved project (ErrNotExist) should not warn: %q", joined)
 	}
 
 	gotOp, opWarnings, err := access.VisibleWithWarnings(h, st, access.User{Email: "op@example.com", Operator: true})
@@ -201,7 +204,7 @@ func TestVisibleWithWarningsReportsCorruptProductAndSkipsMisclassification(t *te
 		t.Fatalf("VisibleWithWarnings for operator failed: %v", err)
 	}
 	if name, ok := gotOp[corruptProdReq]; !ok || name != "" {
-		t.Errorf("corrupt product request missing or non-empty for operator: %v", gotOp)
+		t.Errorf("corrupt project request missing or non-empty for operator: %v", gotOp)
 	}
 	if name, ok := gotOp[corruptEvReq]; !ok || name != "" {
 		t.Errorf("corrupt events request missing or non-empty for operator: %v", gotOp)

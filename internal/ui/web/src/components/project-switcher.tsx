@@ -10,7 +10,7 @@ export function ProjectSwitcher() {
   const navigate = useNavigate()
   const nav = useNavContext()
   const scope = useTeamScope()
-  const current = nav.kind === "home" ? "" : nav.product
+  const current = nav.kind === "home" ? "" : nav.project
   const own = current && !scope.own.includes(current) && !scope.unassigned.includes(current) ? [current, ...scope.own] : scope.own
   const loose = scope.current ? scope.unassigned : []
   const listed = [...own, ...(scope.current ? [] : scope.unassigned)]

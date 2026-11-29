@@ -12,6 +12,14 @@ _Avoid_: analyzer (which plans tests inside a run)
 A piece of requested work with acceptance criteria, admitted from a task file or a tracker issue.
 _Avoid_: ticket, job
 
+**Project**:
+The thing the factory builds and keeps: one repo with its committed config (`.t12/config.json`) and its state under the state home (`projects.json`, `projects/<name>/`, requests, runs). A person describes a project in a Request; every run and conversation belongs to one.
+_Avoid_: product
+
+**Profile**:
+`.t12/project.json` in the project's repo: the rules every task of the project shares (static checks, tiers and their globs, budgets, intake, skills, delivery). A task may tighten it, never loosen it. It is not the Project config, which describes the project itself.
+_Avoid_: policy (the old name, `.t12/policy.json`), project file, config
+
 **Run**:
 One pass of the pipeline over one task, with its own record and event log.
 _Avoid_: session, job
@@ -45,7 +53,7 @@ A named group of tests with its own time limit: unit or e2e.
 _Avoid_: integration tier (dropped)
 
 **Build cache**:
-The one cache of compiled Go packages that every run of a Go product shares, so a task does not compile the standard library again.
+The one cache of compiled Go packages that every run of a Go project shares, so a task does not compile the standard library again.
 
 **Mutation check**:
 The part of final that changes the candidate's new lines on purpose and expects a test to fail for each change.
@@ -56,11 +64,11 @@ The quality-control stage of a candidate after final, ordered from cheapest to m
 _Avoid_: QC phase (QC is a stage of three steps), gates, e2e gate
 
 **Static**:
-The first QC step: the product's build and static analysis on the candidate, without running tests.
+The first QC step: the project's build and static analysis on the candidate, without running tests.
 _Avoid_: build gate, lint, vet (as step names)
 
 **Verification**:
-The second QC step: proof that the candidate behaves as intended, by running it: first the e2e tier, then the verifier, which drives the features the diff touches (plus a smoke feature) through the product's verify skill and checks the product's formal skill when the diff touches code it covers.
+The second QC step: proof that the candidate behaves as intended, by running it: first the e2e tier, then the verifier, which drives the features the diff touches (plus a smoke feature) through the project's verify skill and checks the project's formal skill when the diff touches code it covers.
 _Avoid_: e2e (as the step name), QA
 
 **Verifier**:
@@ -68,7 +76,7 @@ The worker of the verification step that follows the e2e tier. It runs in a scra
 _Avoid_: tester, QA agent
 
 **Verify skill**:
-The project skill `.claude/skills/verify/` that a product commits (under its root) and `prepare` requires. It tells the verifier how to launch, drive and observe the product, with one feature file per feature. A formal verification skill is optional: a sibling skill that holds a `model/` folder, recorded in the run as `formal` (`none` without one).
+The skill `.claude/skills/verify/` that a project commits (under its root) and `prepare` requires. It tells the verifier how to launch, drive and observe the project, with one feature file per feature. A formal verification skill is optional: a sibling skill that holds a `model/` folder, recorded in the run as `formal` (`none` without one).
 
 **Review**:
 The last QC step: two independent reviewers' verdicts on a verified candidate, one for bugs and security (`reviewer-bugs`) and one for code quality (`reviewer-quality`). Both must approve; either may request changes.
@@ -129,7 +137,7 @@ The separate omp session that writes the change folder after an accepted confirm
 _Avoid_: author, conversation agent (which talks with the person)
 
 **Map**:
-The conversation's product map in `state.json`: bullets in the sections Actors, Journeys, Data, Rules, Screens, Failures and Limits, each tagged `said`, `accepted`, `assumed` or `open`. A `said` bullet keeps the person's own quote and the turn it was said in, and the factory refuses it when the quote is not in the brief, the attachments or the replies. The conversation agent changes it with `map_delta`.
+The conversation's project map in `state.json`: bullets in the sections Actors, Journeys, Data, Rules, Screens, Failures and Limits, each tagged `said`, `accepted`, `assumed` or `open`. A `said` bullet keeps the person's own quote and the turn it was said in, and the factory refuses it when the quote is not in the brief, the attachments or the replies. The conversation agent changes it with `map_delta`.
 _Avoid_: plan, notes
 
 **Gap**:
@@ -157,7 +165,7 @@ _Avoid_: turn (which is one conversation agent session and its answer)
 _Avoid_: spec (alone), docs
 
 **Project frame**:
-`<root>/specs/project.md`: the goal, users, platforms, integrations, data and privacy rules, acceptance and hard limits of a product, written on its first run. A conversation with no frame is a first run.
+`<root>/specs/project.md`: the goal, users, platforms, integrations, data and privacy rules, acceptance and hard limits of a project, written on its first run. A conversation with no frame is a first run.
 
 **Builders**:
 The sessions of gate 4: each sees only the change folder and the living specs and writes the scenarios it would test; a comparison session marks each requirement agree or disagree. A disagreement is a builder gap the Context creator takes back to the person, and costs a retry token.
@@ -199,7 +207,7 @@ The role that decides which lanes a request needs and, whenever a later role fin
 _Avoid_: planner, router
 
 **Routing rule**:
-One row of the Strategist's table that sends a finding of a given kind, from a given role, on a given task type, to a route; a base rule ships with the factory, a product rule was approved for one product, and the most specific matching rule wins.
+One row of the Strategist's table that sends a finding of a given kind, from a given role, on a given task type, to a route; a base rule ships with the factory, a project rule was approved for one project, and the most specific matching rule wins.
 _Avoid_: policy, merge policy (which decides waits before `staging`), route (what a rule chooses)
 
 **Rule proposal**:
@@ -243,7 +251,7 @@ The deterministic core that runs lanes, assigns work items to roles and enforces
 _Avoid_: Strategist (which decides; the Orchestrator executes)
 
 **QC**:
-The checks that run the product: static (build, vet, unit, mutation and integration tests), E2E, and UI check.
+The checks that run the project: static (build, vet, unit, mutation and integration tests), E2E, and UI check.
 _Avoid_: review (a separate role)
 
 **Code review**:
@@ -263,7 +271,7 @@ The source of a decision the Context creator made because the person skipped or 
 _Avoid_: assumption, default (the catalogue value it usually comes from)
 
 **Default catalogue**:
-The versioned list of conservative choices for one product type (web blog, web app, desktop app) that the Context creator uses when it decides for the person.
+The versioned list of conservative choices for one project type (web blog, web app, desktop app) that the Context creator uses when it decides for the person.
 _Avoid_: template, preset
 
 **Readiness gate**:
@@ -299,11 +307,11 @@ The wait a merge-policy match creates: the lane parks without holding a slot unt
 _Avoid_: Needs your OK (choices made for the person, approved at the release), Problem, blocked
 
 **Release PR**:
-The one open pull request per product from `staging` to `main`, opened when the first request finishes and updated as later requests finish; a person merges it.
+The one open pull request per project from `staging` to `main`, opened when the first request finishes and updated as later requests finish; a person merges it.
 _Avoid_: delivery, release branch
 
 **Release gate**:
-The script-set check a release PR must pass before anyone can merge it: release checks green on the current `staging` tree, product CI green, every carried request signed off by its acceptor or held, and no open Sev-1 or Sev-2 bug from the bug bash.
+The script-set check a release PR must pass before anyone can merge it: release checks green on the current `staging` tree, project CI green, every carried request signed off by its acceptor or held, and no open Sev-1 or Sev-2 bug from the bug bash.
 _Avoid_: merge policy (which governs merges into `staging`), approval
 
 **Held request**:
@@ -315,7 +323,7 @@ Deploying to production the exact artifact that already ran on `staging`, chosen
 _Avoid_: release build, prod deploy
 
 **Environment drift**:
-A product CI run on a clean machine failing on a tree the factory's own checks already passed; it is a finding for the Strategist, never a fix attempt.
+A project CI run on a clean machine failing on a tree the factory's own checks already passed; it is a finding for the Strategist, never a fix attempt.
 _Avoid_: flaky CI, CI failure
 
 **Cutover**:
@@ -330,12 +338,12 @@ _Avoid_: MVP, prototype, thin slice
 The ordered list of build issues that ends the target design: the walking skeleton, one deepening slice per stub or missing role, then the cutover.
 _Avoid_: roadmap, backlog, milestones
 
-**Product profile**:
-The facts about one product the factory works on (its type, paths, build, lint and test commands, UI check, delivery and SRE watch targets), written by DevOps at bootstrap and corrected by a person.
-_Avoid_: config, project file, preferences
+**Project config**:
+`.t12/config.json`: the facts about one project the factory works on (its type, paths, build, lint and test commands, UI check, delivery and SRE watch targets), written by DevOps at bootstrap and corrected by a person. Older projects keep it as `.t12/product.json`, which is still read. It is not the Profile (`.t12/project.json`, the rules every task shares).
+_Avoid_: project profile, product profile, preferences
 
 **Preference**:
-A factory design choice a person may change for one product or for themselves, within the range the factory allows; each change is a versioned change with a decision record, and a request runs under the preferences it was confirmed with.
+A factory design choice a person may change for one project or for themselves, within the range the factory allows; each change is a versioned change with a decision record, and a request runs under the preferences it was confirmed with.
 _Avoid_: setting, option, config
 
 **Derived state**:
@@ -351,7 +359,7 @@ The factory-owned boundary every command of an agent session runs inside: it may
 _Avoid_: sandbox (the harness's own, which is not the boundary), container
 
 **Bug severity**:
-How badly a bug reported by a person hurts the product, in the Intern Evaluation Guide's words: Sev-1 blocks the main use or loses or corrupts data, Sev-2 breaks a major feature that has a workaround, Sev-3 is everything else; the Context creator proposes it and the reporter confirms it.
+How badly a bug reported by a person hurts the project, in the Intern Evaluation Guide's words: Sev-1 blocks the main use or loses or corrupts data, Sev-2 breaks a major feature that has a workaround, Sev-3 is everything else; the Context creator proposes it and the reporter confirms it.
 _Avoid_: severity alone (a finding's `blocking` / `should-fix` / `note`), priority
 
 **Cause class**:
@@ -367,11 +375,11 @@ Bugs the factory found divided by those plus escaped bugs, where a found bug is 
 _Avoid_: pass rate, detection rate
 
 **Fingerprint**:
-SRE's identity for one recurring failure on a deployed product, used to deduplicate alerts; several fingerprints can later turn out to share one root-cause hash.
+SRE's identity for one recurring failure on a deployed project, used to deduplicate alerts; several fingerprints can later turn out to share one root-cause hash.
 _Avoid_: root-cause hash (the Analyzer's, which dedupes findings), error group, alert
 
 **Screen**:
-One named view of a product that UI check captures, identified by a screen id from the spec glossary, the scenario state that reaches it and a viewport.
+One named view of a project that UI check captures, identified by a screen id from the spec glossary, the scenario state that reaches it and a viewport.
 _Avoid_: page (a route can show several screens), screenshot (one capture of a screen)
 
 **Screen baseline**:
@@ -387,19 +395,19 @@ The session at a release PR in which the acceptor and invited people run the gen
 _Avoid_: UAT (the script they follow), smoke test
 
 **Operator**:
-A person with every right on one factory host: all products, teams, settings and the factory-wide views; Operators are equal, can make or demote others, and a host always has at least one.
+A person with every right on one factory host: all projects, teams, settings and the factory-wide views; Operators are equal, can make or demote others, and a host always has at least one.
 _Avoid_: admin, owner, user
 
 **Member**:
-A person signed in to the factory who is not an Operator; they see only the products whose team they belong to.
-_Avoid_: user (the product's end users), client (the browser side), customer
+A person signed in to the factory who is not an Operator; they see only the projects whose team they belong to.
+_Avoid_: user (the project's end users), client (the browser side), customer
 
 **Team**:
-The Members an Operator has given access to one product, each at one access level for the whole product.
-_Avoid_: group, project, workspace
+The Members an Operator has given access to one project, each at one access level for the whole project.
+_Avoid_: group, workspace
 
 **Access level**:
-What a Member may do on a team's product: a Viewer reads every request; an Editor also opens requests, writes in Conversations and reports bugs.
+What a Member may do on a team's project: a Viewer reads every request; an Editor also opens requests, writes in Conversations and reports bugs.
 _Avoid_: role (one of the factory's 11), permission
 
 **Acceptor**:

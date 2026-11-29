@@ -10,22 +10,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 )
 
-func bakeryProduct(t *testing.T) product.Product {
+func bakeryProject(t *testing.T) project.Project {
 	t.Helper()
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return cat.NewProduct("bakery")
+	return cat.NewProject("bakery")
 }
 
 func TestTheCIWorkflowPinsEveryActionToACommit(t *testing.T) {
 	t.Parallel()
-	text := devops.CIWorkflow(bakeryProduct(t))
+	text := devops.CIWorkflow(bakeryProject(t))
 	uses := regexp.MustCompile(`uses: (\S+)`).FindAllStringSubmatch(text, -1)
 	if len(uses) == 0 {
 		t.Fatalf("the workflow uses no action:\n%s", text)
@@ -40,7 +40,7 @@ func TestTheCIWorkflowPinsEveryActionToACommit(t *testing.T) {
 
 func TestTheCIWorkflowNeverRunsInAnImageOnlyTheFactoryHas(t *testing.T) {
 	t.Parallel()
-	p := bakeryProduct(t)
+	p := bakeryProject(t)
 	p.CageImage = "t12-local-cage:dev"
 	text := devops.CIWorkflow(p)
 	if strings.Contains(text, p.CageImage) {
@@ -81,7 +81,7 @@ func TestAnArtifactHoldsFilesOnlyAndASymlinkKeepsNothing(t *testing.T) {
 	if err := os.Symlink(secret, filepath.Join(built, "leak")); err != nil {
 		t.Fatal(err)
 	}
-	_, err := devops.KeepArtifact(home, devops.Artifact{Product: "bakery-blog", Tree: "treeA", Request: req}, built)
+	_, err := devops.KeepArtifact(home, devops.Artifact{Project: "bakery-blog", Tree: "treeA", Request: req}, built)
 	if err == nil {
 		t.Error("an artifact with a symlink in it was kept")
 	}
@@ -107,7 +107,7 @@ func TestTwoRunsKeepingTheSameTreeBothSucceedAndLeaveOneArtifact(t *testing.T) {
 		}
 		wg.Go(func() {
 			<-start
-			_, errs[i] = devops.KeepArtifact(home, devops.Artifact{Product: "bakery-blog", Tree: "treeA", Request: req}, built)
+			_, errs[i] = devops.KeepArtifact(home, devops.Artifact{Project: "bakery-blog", Tree: "treeA", Request: req}, built)
 		})
 	}
 	close(start)
@@ -141,7 +141,7 @@ func TestSRECanRollBackAfterAPromotionRolledItselfBackFromANewerTree(t *testing.
 	repo, tree, git := releaseRepo(t)
 	promote := func(d *fakeDeployer) devops.PromoteResult {
 		t.Helper()
-		res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Product: "bakery-blog", RepoDir: repo, Deployer: d})
+		res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: d})
 		if err != nil {
 			t.Fatal(err)
 		}

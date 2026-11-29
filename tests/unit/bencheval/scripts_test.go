@@ -11,7 +11,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 )
 
 type benchTaskSpec struct {
@@ -71,21 +71,21 @@ func TestBenchTasksAndFixturesAreValidOffline(t *testing.T) {
 			if out, rerr := exec.Command("bash", fixPath, repo).CombinedOutput(); rerr != nil {
 				t.Fatalf("%s: fixture_setup failed: %v\n%s", tf, rerr, out)
 			}
-			if got, gerr := gitio.Exec.FileAt(repo, "refs/heads/main", product.ProductPath); gerr != nil || got != nil {
-				t.Errorf("%s: main branch must not contain %s (got=%q err=%v)", tf, product.ProductPath, got, gerr)
+			if got, gerr := gitio.Exec.FileAt(repo, "refs/heads/main", project.ConfigPath); gerr != nil || got != nil {
+				t.Errorf("%s: main branch must not contain %s (got=%q err=%v)", tf, project.ConfigPath, got, gerr)
 			}
-			prod, _, perr := product.LoadRepo(repo)
+			prod, _, perr := project.LoadRepo(repo)
 			if perr != nil {
 				t.Fatalf("%s: LoadRepo on staging failed: %v", tf, perr)
 			}
 			if prod.Repository != "" {
-				t.Errorf("%s: brownfield fixture staging product.json must omit repository, got %q", tf, prod.Repository)
+				t.Errorf("%s: brownfield fixture staging config.json must omit repository, got %q", tf, prod.Repository)
 			}
 			if len(prod.Commands.Serve) == 0 || prod.ServeURL == "" || prod.CageImage == "" {
 				t.Errorf("%s: brownfield fixture missing serve/serve_url/cage_image: %+v", tf, prod)
 			}
-			if probs := product.Check(repo); len(probs) > 0 {
-				t.Errorf("%s: product.Check problems: %v", tf, probs)
+			if probs := project.Check(repo); len(probs) > 0 {
+				t.Errorf("%s: project.Check problems: %v", tf, probs)
 			}
 			if out, terr := exec.Command("npm", "--prefix", repo, "test").CombinedOutput(); terr != nil {
 				t.Errorf("%s: baseline fixture tests failed: %v\n%s", tf, terr, out)

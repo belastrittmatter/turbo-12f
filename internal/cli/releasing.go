@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -65,18 +65,18 @@ func cmdRelease(e env, set *flag.FlagSet, args []string) error {
 				return fmt.Errorf("request %s is not in the release (nothing of it merged, or it is delivered)", *req)
 			}
 			now := float64(time.Now().UnixMilli()) / 1000
-			if err := release.LedgerOf(h, b.Product.Name).SignOff(release.SignOff{Request: *req, Tree: g.Tree, By: *by, At: now}); err != nil {
+			if err := release.LedgerOf(h, b.Project.Name).SignOff(release.SignOff{Request: *req, Tree: g.Tree, By: *by, At: now}); err != nil {
 				return err
 			}
 			fmt.Fprintf(e.stdout, "%s signed off on staging tree %.12s by %s\n", *req, g.Tree, *by)
 		case "hold":
 			now := float64(time.Now().UnixMilli()) / 1000
-			if err := release.LedgerOf(h, b.Product.Name).Hold(release.Hold{Request: *req, By: *by, Why: *why, At: now}); err != nil {
+			if err := release.LedgerOf(h, b.Project.Name).Hold(release.Hold{Request: *req, By: *by, Why: *why, At: now}); err != nil {
 				return err
 			}
 			fmt.Fprintf(e.stdout, "%s is held back: %s\n", *req, *why)
 		case "gate":
-			checks, ok, err := release.LedgerOf(h, b.Product.Name).LoadChecks(g.Tree)
+			checks, ok, err := release.LedgerOf(h, b.Project.Name).LoadChecks(g.Tree)
 			if err != nil {
 				return err
 			}
@@ -119,7 +119,7 @@ func withReleaseLocks(h record.Home, verb, req string, fn func() error) error {
 }
 
 func releaseMerge(e env, h record.Home, g release.GateResult, cs []release.Carried, b release.Bound, req, by string) error {
-	p := b.Product
+	p := b.Project
 	if !g.Green {
 		fmt.Fprint(e.stdout, release.GateText(g, nil))
 		return fmt.Errorf("the release gate is red; nothing is merged")
@@ -158,11 +158,11 @@ func releaseMerge(e env, h record.Home, g release.GateResult, cs []release.Carri
 			return fmt.Errorf("push %s: %v %s", p.Branches.Main, err, out)
 		}
 	}
-	res, err := devops.Promote(h, devops.PromoteSpec{Request: req, Product: p.Name, RepoDir: b.Repo, Ref: p.Branches.Main, Deployer: devops.DryRunOnly{}})
+	res, err := devops.Promote(h, devops.PromoteSpec{Request: req, Project: p.Name, RepoDir: b.Repo, Ref: p.Branches.Main, Deployer: devops.DryRunOnly{}})
 	if err != nil {
 		return err
 	}
-	prefs := sync.OnceValue(func() product.Preferences { return benchPreferences(b.Repo, p.Branches.Main) })
+	prefs := sync.OnceValue(func() project.Preferences { return benchPreferences(b.Repo, p.Branches.Main) })
 	var flush []func(time.Time)
 	defer func() {
 		deadline := time.Now().Add(benchFlushLimit)

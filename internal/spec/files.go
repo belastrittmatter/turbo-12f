@@ -80,14 +80,14 @@ var capRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 func renderProposal(c Change) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n- **Change:** %s\n", oneLine(c.Title), c.ID)
-	if c.Product != "" {
-		fmt.Fprintf(&b, "- **Product:** %s\n", oneLine(c.Product))
+	if c.Project != "" {
+		fmt.Fprintf(&b, "- **Project:** %s\n", oneLine(c.Project))
 	}
 	if c.Repository != "" {
 		fmt.Fprintf(&b, "- **Repository:** %s\n", oneLine(c.Repository))
 	}
-	if c.ExistingProduct {
-		b.WriteString("- **Existing product:** yes\n")
+	if c.ExistingProject {
+		b.WriteString("- **Existing project:** yes\n")
 	}
 	if len(c.BuildsOn) > 0 {
 		fmt.Fprintf(&b, "- **Builds on:** %s\n", strings.Join(c.BuildsOn, ", "))

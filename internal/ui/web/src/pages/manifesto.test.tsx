@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
-import type { ProductPage, ReleasePage, ScorecardPage } from "@/api/types"
+import type { ProjectPage, ReleasePage, ScorecardPage } from "@/api/types"
 import { useApp } from "@/lib/store"
 import { ProjectAnalyticsPage } from "@/pages/project/analytics"
 import { SignoffTab } from "@/pages/release"
@@ -29,7 +29,7 @@ test("SignoffTab renders AI authorship disclosure, incomplete slop warnings, and
   useApp.setState({ session: { signedIn: true, mail: false, email: "op@t12.test", operator: true, hasPassword: true, csrf: "tok" } })
   const releaseData: ReleasePage = {
     id: "r1",
-    product: "bakery",
+    project: "bakery",
     access: { editor: true, acceptor: true, run: true },
     detailed: false,
     title: "Comments",
@@ -90,7 +90,7 @@ test("SignoffTab renders AI authorship disclosure, incomplete slop warnings, and
     },
   }
   vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path.includes("bugbash")) return Promise.resolve({ id: "r1", product: "bakery", access: { editor: true, acceptor: true, run: true }, detailed: false, title: "Comments", fullTitle: "Comments", now: "", state: "", busy: false, failed: "", tester: false, canTest: false, notYet: "not started", summary: "", steps: [], backlog: [], testers: [] } as never)
+    if (path.includes("bugbash")) return Promise.resolve({ id: "r1", project: "bakery", access: { editor: true, acceptor: true, run: true }, detailed: false, title: "Comments", fullTitle: "Comments", now: "", state: "", busy: false, failed: "", tester: false, canTest: false, notYet: "not started", summary: "", steps: [], backlog: [], testers: [] } as never)
     return Promise.resolve(releaseData as never)
   })
 
@@ -118,7 +118,7 @@ test("SignoffTab renders AI authorship disclosure, incomplete slop warnings, and
   }
   const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
   vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path.includes("bugbash")) return Promise.resolve({ id: "r1", product: "bakery", access: { editor: true, acceptor: true, run: true }, detailed: false, title: "Comments", fullTitle: "Comments", now: "", state: "", busy: false, failed: "", tester: false, canTest: false, notYet: "not started", summary: "", steps: [], backlog: [], testers: [] } as never)
+    if (path.includes("bugbash")) return Promise.resolve({ id: "r1", project: "bakery", access: { editor: true, acceptor: true, run: true }, detailed: false, title: "Comments", fullTitle: "Comments", now: "", state: "", busy: false, failed: "", tester: false, canTest: false, notYet: "not started", summary: "", steps: [], backlog: [], testers: [] } as never)
     return Promise.resolve(duplicateKeyRelease as never)
   })
   render(
@@ -143,8 +143,8 @@ test("ProjectAnalyticsPage and ScorecardPageView foreground outcomes and handle 
       disconnect() {}
     },
   )
-  const productData: ProductPage = {
-    product: "fresh-blog",
+  const projectData: ProjectPage = {
+    project: "fresh-blog",
     level: "operator",
     canStart: true,
     canManageAccess: true,
@@ -154,7 +154,7 @@ test("ProjectAnalyticsPage and ScorecardPageView foreground outcomes and handle 
       url: "",
       defaultBranch: "main",
       stagingBranch: "staging",
-      productType: "web-blog",
+      projectType: "web-blog",
       stack: "",
       healthy: true,
     },
@@ -166,7 +166,7 @@ test("ProjectAnalyticsPage and ScorecardPageView foreground outcomes and handle 
     observer: {
       on: false,
       watching: false,
-      watchingProduct: false,
+      watchingProject: false,
       conversations: [],
       status: "off",
       current: null,
@@ -194,11 +194,11 @@ test("ProjectAnalyticsPage and ScorecardPageView foreground outcomes and handle 
     questions: 0,
     advisorySlop: 0,
   }
-  vi.spyOn(api, "get").mockResolvedValue(productData as never)
+  vi.spyOn(api, "get").mockResolvedValue(projectData as never)
   render(
     <MemoryRouter initialEntries={["/p/fresh-blog"]}>
       <Routes>
-        <Route path="/p/:product" element={<ProjectAnalyticsPage />} />
+        <Route path="/p/:project" element={<ProjectAnalyticsPage />} />
       </Routes>
     </MemoryRouter>,
   )

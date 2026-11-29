@@ -2,6 +2,7 @@ package reports_test
 
 import (
 	"encoding/json"
+	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ func TestRetroReportsTheMergeFailureRatePerProject(t *testing.T) {
 		event{"tdd-integration-conflict", map[string]any{"unit": "U4", "files": []any{"b.py"}}})
 	data := retro.Collect(home)
 	want := map[string]int{"scope-refused": 1, "conflict": 1}
-	got := data.Integration["/work/product"]
+	got := data.Integration["/work/project"]
 	if got == nil || got.Attempts != 4 || got.Failures != 2 || got.Rate != 0.5 || !reflect.DeepEqual(got.Routes, want) || len(data.Integration) != 1 {
 		t.Fatalf("integration = %+v, want 2 of 4 by %v", data.Integration, want)
 	}
@@ -44,7 +45,7 @@ func TestRetroReportsTheMergeFailureRatePerProject(t *testing.T) {
 			t.Errorf("a minimum of 5 still proposes %v", p)
 		}
 	}
-	if text := retro.ReportText(home, data, found); !strings.Contains(text, "Lane merges in /work/product: 2 of 4 failed (50%)") {
+	if text := retro.ReportText(home, data, found); !strings.Contains(text, "Lane merges in /work/project: 2 of 4 failed (50%)") {
 		t.Errorf("retro:\n%s", text)
 	}
 }
@@ -116,6 +117,9 @@ func TestRetroProposesACheckForEachRecurringLessonAndChangesNothing(t *testing.T
 	t.Parallel()
 	home := newHome(t)
 	lessons(t, home)
+	if err := migrate.Home(home); err != nil { // the first command on a home may write its layout marker; retro writes nothing after that
+		t.Fatal(err)
+	}
 	before := snapshot(t, home)
 	code, stdout, stderr := t12("retro", "--home", home, "--json", "--min", "2")
 	if code != 0 {

@@ -27,11 +27,11 @@ func profileCheckRepo(t *testing.T, text string) string {
 	return repo
 }
 
-func TestProfileCheckAcceptsAValidProfileAndNamesItsProducts(t *testing.T) {
+func TestProfileCheckAcceptsAValidProfileAndNamesItsProjects(t *testing.T) {
 	t.Parallel()
-	repo := profileCheckRepo(t, `{"version": 3, "products": {"web": {"paths": ["web/**"]}, "api": {"paths": ["api/**"]}}}`)
+	repo := profileCheckRepo(t, `{"version": 3, "projects": {"web": {"paths": ["web/**"]}, "api": {"paths": ["api/**"]}}}`)
 	code, out, errOut := t12deps(cli.Deps{}, "profile-check", "--repo", repo)
-	if code != 0 || !strings.Contains(out, "products: api, web") {
+	if code != 0 || !strings.Contains(out, "projects: api, web") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 }
@@ -56,7 +56,7 @@ func TestProfileCheckRefusesARepoWithoutAProfile(t *testing.T) {
 func TestProfileCheckRefusesACommandWhoseAbsoluteProgramDoesNotExist(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "bin", "node")
-	repo := profileCheckRepo(t, `{"version": 3, "products": {"web": {"paths": ["web/**"], "static": [{"name": "lint", "command": [`+strconv.Quote(missing)+`, "x"]}]}}}`)
+	repo := profileCheckRepo(t, `{"version": 3, "projects": {"web": {"paths": ["web/**"], "static": [{"name": "lint", "command": [`+strconv.Quote(missing)+`, "x"]}]}}}`)
 	code, _, errOut := t12deps(cli.Deps{}, "profile-check", "--repo", repo)
 	if code != 1 || !strings.Contains(errOut, "program "+missing+" does not exist") {
 		t.Fatalf("exit %d, stderr %q", code, errOut)

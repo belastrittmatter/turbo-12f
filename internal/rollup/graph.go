@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -504,7 +504,7 @@ func addStageCost(node *StageNode, r record.RoleReport) {
 	node.Seconds += r.Cost.Seconds
 	node.USD += r.Cost.USD
 	node.Tokens += r.Cost.Tokens
-	if rm := product.SplitAgyRoleModel(product.RoleModel{Harness: r.Cost.Harness, Model: r.Cost.Model, Thinking: r.Cost.Thinking}); rm.Model != "" {
+	if rm := project.SplitAgyRoleModel(project.RoleModel{Harness: r.Cost.Harness, Model: r.Cost.Model, Thinking: r.Cost.Thinking}); rm.Model != "" {
 		node.Model = rm.Model
 	}
 }
@@ -578,7 +578,7 @@ func (d data) flowLanes(detailed bool) []FlowLane {
 		st.Seconds += r.Cost.Seconds
 		st.USD += r.Cost.USD
 		st.Tokens += r.Cost.Tokens
-		if rm := product.SplitAgyRoleModel(product.RoleModel{Harness: r.Cost.Harness, Model: r.Cost.Model, Thinking: r.Cost.Thinking}); rm.Model != "" {
+		if rm := project.SplitAgyRoleModel(project.RoleModel{Harness: r.Cost.Harness, Model: r.Cost.Model, Thinking: r.Cost.Thinking}); rm.Model != "" {
 			st.Model = rm.Model
 		}
 		st.Verdict = string(r.Verdict)

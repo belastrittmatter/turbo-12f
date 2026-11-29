@@ -72,7 +72,7 @@ func TestTheReleaseGateIsGreenOnlyWhenEveryConditionHolds(t *testing.T) {
 		lapsed bool
 	}{
 		{"a later change of its own screen", release.ScreenChange{Screen: "home", At: later}, true},
-		{"a later change of a screen of the product it does not carry", release.ScreenChange{Screen: "settings", At: later}, false},
+		{"a later change of a screen of the project it does not carry", release.ScreenChange{Screen: "settings", At: later}, false},
 		{"a later change of a screen nobody named", release.ScreenChange{At: later}, true},
 		{"a change of its screen before the sign-off", release.ScreenChange{Screen: "home", At: earlier}, false},
 	} {

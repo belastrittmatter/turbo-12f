@@ -32,7 +32,7 @@ const pipelineSteps = [
 const sections = [
   {
     title: 'Getting started',
-    description: 'Learn how the factory works, install the toolchain, and build your first product.',
+    description: 'Learn how the factory works, install the toolchain, and build your first project.',
     href: '/docs/getting-started/how-it-works',
     icon: BookOpen,
   },
@@ -72,11 +72,11 @@ export default function HomePage() {
         </div>
 
         <h1 className="max-w-3xl font-serif text-4xl tracking-tight text-fd-foreground sm:text-6xl">
-          From a plain product request to a verified release on main.
+          From a plain project request to a verified release on main.
         </h1>
 
         <p className="max-w-2xl text-base leading-relaxed text-fd-muted-foreground sm:text-lg">
-          Turn plain-English product requests into tested, reviewed pull requests and verified
+          Turn plain-English project requests into tested, reviewed pull requests and verified
           releases on main. Explore guides for operators, conceptual fundamentals, and Go internals.
         </p>
 
@@ -92,7 +92,7 @@ export default function HomePage() {
             href="/docs/getting-started/first-request"
             className="inline-flex items-center gap-2 rounded-lg border border-fd-border bg-fd-card px-4 py-2.5 text-sm font-medium text-fd-foreground transition-colors hover:bg-fd-accent"
           >
-            <span>Build your first product</span>
+            <span>Build your first project</span>
           </Link>
           <Link
             href="/chat"

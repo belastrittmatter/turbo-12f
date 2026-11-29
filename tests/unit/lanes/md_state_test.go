@@ -318,8 +318,8 @@ func TestMdArchiveTakesTheLanesWithTheRun(t *testing.T) {
 
 func TestMdARunOfAnOlderVersionIsRefused(t *testing.T) {
 	t.Parallel()
-	if model.Version != 7 {
-		t.Fatalf("model.Version = %d: the Go factory writes run version 7", model.Version)
+	if model.Version != 8 {
+		t.Fatalf("model.Version = %d: the Go factory writes run version 8", model.Version)
 	}
 	for _, version := range []int{2, 3, 4, 5} {
 		home, run := lanestate.Home(t), lanestate.Run(t)

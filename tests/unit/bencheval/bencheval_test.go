@@ -20,8 +20,8 @@ func approxEqual(a, b, tol float64) bool {
 func TestPassAtKAndPassPowK(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name         string
-		n, c, k      int
+		name            string
+		n, c, k         int
 		wantAt, wantPow float64
 	}{
 		{"zero_n", 0, 0, 1, 0, 0},
@@ -164,9 +164,9 @@ func TestParseAndSummarizeBaselineLog(t *testing.T) {
 	}
 }
 
-func makeProductRepo(t *testing.T) (repoDir, mainSHA string) {
+func makeProjectRepo(t *testing.T) (repoDir, mainSHA string) {
 	t.Helper()
-	repoDir = filepath.Join(t.TempDir(), "product")
+	repoDir = filepath.Join(t.TempDir(), "project")
 	if err := os.MkdirAll(repoDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func makeProductRepo(t *testing.T) (repoDir, mainSHA string) {
 	if err := os.MkdirAll(filepath.Join(repoDir, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	productJSON := `{
+	projectJSON := `{
   "schema": 1,
   "name": "demo-brownfield",
   "type": "web-app",
@@ -214,13 +214,13 @@ func makeProductRepo(t *testing.T) (repoDir, mainSHA string) {
   },
   "globs": { "source": ["server.mjs"], "test": ["test/**/*.test.mjs"] }
 }`
-	if err := os.WriteFile(filepath.Join(repoDir, ".t12", "product.json"), []byte(productJSON), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repoDir, ".t12", "config.json"), []byte(projectJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(repoDir, ".t12", "preferences.json"), []byte("{\"schema\":1}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runGit("add", "-f", ".t12/product.json", ".t12/preferences.json")
+	runGit("add", "-f", ".t12/config.json", ".t12/preferences.json")
 	runGit("-c", "commit.gpgsign=false", "commit", "-q", "-m", "adopt staging")
 	runGit("checkout", "-q", "main")
 	return repoDir, mainSHA
@@ -241,7 +241,7 @@ func TestGradePreFlightAndExecution(t *testing.T) {
 		t.Fatalf("expected non-executable error, got %v", err)
 	}
 
-	repoDir, mainSHA := makeProductRepo(t)
+	repoDir, mainSHA := makeProjectRepo(t)
 	homeDir := filepath.Join(tmp, "home")
 	workRoot := filepath.Join(tmp, "evals")
 
@@ -249,8 +249,8 @@ func TestGradePreFlightAndExecution(t *testing.T) {
 	if err := os.WriteFile(inRepoCheck, []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bencheval.Grade(bencheval.GradeSpec{HomeDir: homeDir, Request: "r-1", RepoDir: repoDir, ScriptPath: inRepoCheck}); err == nil || !strings.Contains(err.Error(), "outside product repo") {
-		t.Fatalf("expected rejection for check inside product repo, got %v", err)
+	if _, err := bencheval.Grade(bencheval.GradeSpec{HomeDir: homeDir, Request: "r-1", RepoDir: repoDir, ScriptPath: inRepoCheck}); err == nil || !strings.Contains(err.Error(), "outside project repo") {
+		t.Fatalf("expected rejection for check inside project repo, got %v", err)
 	}
 	_ = os.Remove(inRepoCheck)
 
@@ -266,7 +266,10 @@ func TestGradePreFlightAndExecution(t *testing.T) {
 		RepoDir:    repoDir,
 		MainSHA:    "0000000000000000000000000000000000000000",
 		ScriptPath: checkPath,
-		Exec:       func(runner.Spec) (runner.Observation, error) { t.Fatal("must not execute when main moved"); return runner.Observation{}, nil },
+		Exec: func(runner.Spec) (runner.Observation, error) {
+			t.Fatal("must not execute when main moved")
+			return runner.Observation{}, nil
+		},
 	}); err == nil || !strings.Contains(err.Error(), "main branch main moved") {
 		t.Fatalf("expected main moved error, got %v", err)
 	}
@@ -286,8 +289,8 @@ func TestGradePreFlightAndExecution(t *testing.T) {
 			if _, statErr := os.Stat(filepath.Join(spec.Dir, "hidden-check.sh")); !errors.Is(statErr, os.ErrNotExist) {
 				t.Fatalf("hidden check script must not be copied into eval worktree %s", spec.Dir)
 			}
-			if _, statErr := os.Stat(filepath.Join(spec.Dir, ".t12", "product.json")); statErr != nil {
-				t.Fatalf("eval worktree should check out staging with .t12/product.json: %v", statErr)
+			if _, statErr := os.Stat(filepath.Join(spec.Dir, ".t12", "config.json")); statErr != nil {
+				t.Fatalf("eval worktree should check out staging with .t12/config.json: %v", statErr)
 			}
 			return runner.Observation{ExitCode: 0, Stdout: "checked ok"}, nil
 		},

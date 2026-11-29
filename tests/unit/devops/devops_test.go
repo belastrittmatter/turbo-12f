@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 )
@@ -31,8 +31,8 @@ func newHome(t *testing.T) (record.Home, string) {
 
 func bakery(t *testing.T, home record.Home, req string) (string, devops.BootstrapResult) {
 	t.Helper()
-	t.Setenv(product.DiffCapEnv, "")
-	cat, err := product.Embedded("web-blog")
+	t.Setenv(project.DiffCapEnv, "")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestBootstrapMakesTheRepoAndIsIdempotent(t *testing.T) {
 	if !res.Created || res.Verdict != record.Pass {
 		t.Fatalf("first bootstrap: %+v", res)
 	}
-	for _, f := range []string{"package.json", "package-lock.json", "wrangler.jsonc", "src/worker/index.ts", "src/client/App.tsx", ".gitignore", ".t12/product.json", ".t12/preferences.json"} {
+	for _, f := range []string{"package.json", "package-lock.json", "wrangler.jsonc", "src/worker/index.ts", "src/client/App.tsx", ".gitignore", ".t12/config.json", ".t12/preferences.json"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Errorf("missing %s", f)
 		}
@@ -106,10 +106,10 @@ func TestBootstrapMakesTheRepoAndIsIdempotent(t *testing.T) {
 	if clean, _ := gitio.Exec.IsClean(dir); !clean {
 		t.Fatal("bootstrap must leave a clean tree")
 	}
-	if problems := product.Check(dir); len(problems) != 0 {
+	if problems := project.Check(dir); len(problems) != 0 {
 		t.Fatalf("config check: %v", problems)
 	}
-	prod, prefs, err := product.Load(dir)
+	prod, prefs, err := project.Load(dir)
 	if err != nil || prod.Name != "bakery" || prefs.Roles.Default.Model != "gemini-4-neon" {
 		t.Fatalf("loaded %+v %+v %v", prod, prefs, err)
 	}
@@ -118,7 +118,7 @@ func TestBootstrapMakesTheRepoAndIsIdempotent(t *testing.T) {
 		t.Fatalf("temporary dirs left behind: %v", leftovers)
 	}
 
-	cat, _ := product.Embedded("web-blog")
+	cat, _ := project.Embedded("web-blog")
 	again, err := devops.Bootstrap(home, req, dir, cat, "bakery")
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +131,7 @@ func TestBootstrapMakesTheRepoAndIsIdempotent(t *testing.T) {
 	}
 
 	if _, err := devops.Bootstrap(home, req, dir, cat, "other-shop"); err == nil || !strings.Contains(err.Error(), "already bootstrapped") {
-		t.Fatalf("a different product name must be refused: %v", err)
+		t.Fatalf("a different project name must be refused: %v", err)
 	}
 	reports, err := home.Reports(req)
 	if err != nil || len(reports) != 2 {
@@ -157,7 +157,7 @@ func TestBootstrapMakesTheRepoAndIsIdempotent(t *testing.T) {
 
 func TestBootstrapRefusesAForeignDirectory(t *testing.T) {
 	home, req := newHome(t)
-	cat, _ := product.Embedded("web-blog")
+	cat, _ := project.Embedded("web-blog")
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
@@ -169,19 +169,19 @@ func TestBootstrapRefusesAForeignDirectory(t *testing.T) {
 		t.Fatal("a relative target must be refused")
 	}
 	if _, err := devops.Bootstrap(home, req, filepath.Join(t.TempDir(), "x"), cat, "Bad Name"); err == nil {
-		t.Fatal("an invalid product name must be refused")
+		t.Fatal("an invalid project name must be refused")
 	}
 }
 
 func TestBootstrapIntoAnEmptyDirectory(t *testing.T) {
 	home, req := newHome(t)
-	cat, _ := product.Embedded("web-blog")
+	cat, _ := project.Embedded("web-blog")
 	dir := t.TempDir()
 	res, err := devops.Bootstrap(home, req, dir, cat, "bakery")
 	if err != nil || !res.Created {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".t12", "product.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, ".t12", "config.json")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -209,7 +209,7 @@ func TestProjectGateFailsOnAnInvalidConfig(t *testing.T) {
 		}
 	}
 	git("checkout", "-q", "staging")
-	if err := os.WriteFile(filepath.Join(dir, product.PreferencesPath), []byte(`{"budgets":{"fix_attempts_per_lane":9}}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, project.PreferencesPath), []byte(`{"budgets":{"fix_attempts_per_lane":9}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	git("commit", "-qam", "bad preference")
@@ -231,7 +231,7 @@ func TestRealGateAndDryRunOnABootstrappedRepo(t *testing.T) {
 	home, req := newHome(t)
 	dir, boot := bakery(t, home, req)
 
-	gate, err := devops.ProjectGate(home, devops.GateSpec{Request: req, RepoDir: dir, Image: boot.Product.CageImage})
+	gate, err := devops.ProjectGate(home, devops.GateSpec{Request: req, RepoDir: dir, Image: boot.Project.CageImage})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,11 +267,11 @@ func TestRealGateAndDryRunOnABootstrappedRepo(t *testing.T) {
 		t.Fatalf("checkout left behind: %v", left)
 	}
 	if clean, _ := gitio.Exec.IsClean(dir); !clean {
-		t.Fatal("the gate must not touch the product repo's working tree")
+		t.Fatal("the gate must not touch the project repo's working tree")
 	}
 
 	t.Setenv("CLOUDFLARE_API_TOKEN", "")
-	deploy, err := devops.DeployDryRun(home, devops.DeploySpec{Request: req, RepoDir: dir, Commit: "staging", Image: boot.Product.CageImage})
+	deploy, err := devops.DeployDryRun(home, devops.DeploySpec{Request: req, RepoDir: dir, Commit: "staging", Image: boot.Project.CageImage})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestRealGateAndDryRunOnABootstrappedRepo(t *testing.T) {
 	if d.Kind != "deploy-target" || d.Choice != devops.DeployTargetDryRun || d.By != "factory:devops" || !strings.Contains(d.Choice, "H10") {
 		t.Fatalf("decision: %+v", d)
 	}
-	if _, err := devops.DeployDryRun(home, devops.DeploySpec{Request: req, RepoDir: dir, Image: boot.Product.CageImage}); err != nil {
+	if _, err := devops.DeployDryRun(home, devops.DeploySpec{Request: req, RepoDir: dir, Image: boot.Project.CageImage}); err != nil {
 		t.Fatal(err)
 	}
 	if again, _ := home.Decisions(req); len(again) != 1 {
@@ -314,7 +314,7 @@ func TestGateFailsWhenAUnitTestIsRedOnBase(t *testing.T) {
 	if _, err := gitio.Run(dir, "commit", "-qm", "red test"); err != nil {
 		t.Fatal(err)
 	}
-	gate, err := devops.ProjectGate(home, devops.GateSpec{Request: req, RepoDir: dir, Base: "main", Image: boot.Product.CageImage})
+	gate, err := devops.ProjectGate(home, devops.GateSpec{Request: req, RepoDir: dir, Base: "main", Image: boot.Project.CageImage})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,34 +333,34 @@ func TestGateFailsWhenAUnitTestIsRedOnBase(t *testing.T) {
 
 func TestBootstrapHonorsAndValidatesHostDiffCapEnv(t *testing.T) {
 	home, req := newHome(t)
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var existingDir string
 	for _, want := range []int{1200, 0} {
-		t.Setenv(product.DiffCapEnv, strconv.Itoa(want))
+		t.Setenv(project.DiffCapEnv, strconv.Itoa(want))
 		dir := filepath.Join(t.TempDir(), "shop")
 		if _, err := devops.Bootstrap(home, req, dir, cat, "shop"); err != nil {
 			t.Fatalf("want=%d: %v", want, err)
 		}
 		existingDir = dir
-		_, prefs, err := product.Load(dir)
+		_, prefs, err := project.Load(dir)
 		if err != nil || prefs.Budgets.DiffCapLines != want {
 			t.Fatalf("want=%d: loaded %+v (%v)", want, prefs.Budgets, err)
 		}
 	}
 	for _, bad := range []string{"-1", "abc", "10001"} {
-		t.Setenv(product.DiffCapEnv, bad)
+		t.Setenv(project.DiffCapEnv, bad)
 		dir := filepath.Join(t.TempDir(), "bad-shop")
-		if _, err := devops.Bootstrap(home, req, dir, cat, "bad-shop"); err == nil || !strings.Contains(err.Error(), product.DiffCapEnv) {
-			t.Fatalf("bad=%q: expected %s error, got %v", bad, product.DiffCapEnv, err)
+		if _, err := devops.Bootstrap(home, req, dir, cat, "bad-shop"); err == nil || !strings.Contains(err.Error(), project.DiffCapEnv) {
+			t.Fatalf("bad=%q: expected %s error, got %v", bad, project.DiffCapEnv, err)
 		}
 		if _, err := os.Stat(filepath.Join(dir, ".t12")); !os.IsNotExist(err) {
 			t.Fatalf("bad=%q: bootstrap wrote .t12 despite invalid env", bad)
 		}
 	}
-	t.Setenv(product.DiffCapEnv, "bad")
+	t.Setenv(project.DiffCapEnv, "bad")
 	res, err := devops.Bootstrap(home, req, existingDir, cat, "shop")
 	if err != nil || res.Created || res.Preferences.Budgets.DiffCapLines != 0 {
 		t.Fatalf("re-bootstrap on existing repo should ignore invalid host env: res=%+v err=%v", res, err)

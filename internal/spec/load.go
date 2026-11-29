@@ -112,10 +112,11 @@ func sections(text string) (title string, body map[string][]string) {
 func joinTrim(lines []string) string { return strings.TrimSpace(strings.Join(lines, "\n")) }
 
 var (
-	changeLine          = regexp.MustCompile("^- \\*\\*Change:\\*\\* (.+)$")
-	productLine         = regexp.MustCompile(`^- \*\*Product:\*\* (.+)$`)
+	changeLine = regexp.MustCompile("^- \\*\\*Change:\\*\\* (.+)$")
+	// Proposals written before the project rename say Product and Existing product; they live in git and are not rewritten.
+	projectLine         = regexp.MustCompile(`^- \*\*(?:Project|Product):\*\* (.+)$`)
 	repositoryLine      = regexp.MustCompile(`^- \*\*Repository:\*\* (.+)$`)
-	existingProductLine = regexp.MustCompile(`^- \*\*Existing product:\*\* (.+)$`)
+	existingProjectLine = regexp.MustCompile(`^- \*\*Existing (?:project|product):\*\* (.+)$`)
 	buildsLine          = regexp.MustCompile(`^- \*\*Builds on:\*\* (.+)$`)
 	backtickRe          = regexp.MustCompile("^- `([^`]+)`$")
 	mustHaveRe          = regexp.MustCompile(`^- \*\*(.+?):\*\*(?: (.*))?$`)
@@ -129,14 +130,14 @@ func parseProposal(text string) (Change, []string, error) {
 		if m := changeLine.FindStringSubmatch(line); m != nil {
 			c.ID = m[1]
 		}
-		if m := productLine.FindStringSubmatch(line); m != nil {
-			c.Product = m[1]
+		if m := projectLine.FindStringSubmatch(line); m != nil {
+			c.Project = m[1]
 		}
 		if m := repositoryLine.FindStringSubmatch(line); m != nil {
 			c.Repository = strings.TrimSpace(m[1])
 		}
-		if m := existingProductLine.FindStringSubmatch(line); m != nil {
-			c.ExistingProduct = strings.EqualFold(strings.TrimSpace(m[1]), "yes")
+		if m := existingProjectLine.FindStringSubmatch(line); m != nil {
+			c.ExistingProject = strings.EqualFold(strings.TrimSpace(m[1]), "yes")
 		}
 		if m := buildsLine.FindStringSubmatch(line); m != nil {
 			for id := range strings.SplitSeq(m[1], ",") {

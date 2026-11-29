@@ -54,8 +54,8 @@ func TestInitRefusesWhatWouldMisbindAStateHome(t *testing.T) {
 	}{
 		"another trunk":      {[]string{"--repo", repo, "--home", home, "--trunk", "develop"}, `already follows trunk "main", not "develop"`},
 		"another repo":       {[]string{"--repo", other, "--home", home}, "already bound to " + repo},
-		"home inside repo":   {[]string{"--repo", repo, "--home", filepath.Join(repo, "state")}, "outside the product repo"},
-		"repo inside home":   {[]string{"--repo", repo, "--home", filepath.Dir(repo)}, "outside the product repo"},
+		"home inside repo":   {[]string{"--repo", repo, "--home", filepath.Join(repo, "state")}, "outside the project repo"},
+		"repo inside home":   {[]string{"--repo", repo, "--home", filepath.Dir(repo)}, "outside the project repo"},
 		"not a repo":         {[]string{"--repo", filepath.Join(home, "x"), "--home", home}, "not a git repository"},
 		"trunk that is gone": {[]string{"--repo", other, "--home", filepath.Join(filepath.Dir(repo), "h2"), "--trunk", "nope"}, "unknown ref refs/heads/nope"},
 	}

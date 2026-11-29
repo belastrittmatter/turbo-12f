@@ -90,11 +90,11 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
     return {
       category: "permission",
       title: "You do not have permission for this action",
-      summary: message || "Your account role on this product does not permit this step.",
+      summary: message || "Your account role on this project does not permit this step.",
       steps: [
         "Check whether you need Editor, Acceptor, or Operator access for this step.",
         isOperator
-          ? "Update your product access under People and teams if needed."
+          ? "Update your project access under People and teams if needed."
           : "Ask the conversation opener or an Operator to take this step or update your access.",
       ],
       suggestedLink: isOperator ? { label: "People and teams", to: "/access" } : undefined,
@@ -136,10 +136,10 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
     return {
       category: "project-gate",
       title: "Project setup or base checks failed",
-      summary: "Before building, the factory runs DevOps setup and verifies that the product repository builds and passes its base checks.",
+      summary: "Before building, the factory runs DevOps setup and verifies that the project repository builds and passes its base checks.",
       steps: [
         "Open Technical details below to see which check failed (install, lint, build, or unit tests).",
-        "Fix the failing check or branch on the product repository's staging branch (or ask an Operator to check the repo).",
+        "Fix the failing check or branch on the project repository's staging branch (or ask an Operator to check the repo).",
         "Once fixed, click Retry below to run setup and start the build.",
       ],
       canRetry: true,
@@ -215,14 +215,14 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
     }
   }
 
-  if (/start gate is open|spec gate|confirm the conversation first|not been worked into the draft|name the product/i.test(message)) {
+  if (/start gate is open|spec gate|confirm the conversation first|not been worked into the draft|name the project/i.test(message)) {
     return {
       category: "gate-open",
       title: "The plan is not ready to confirm yet",
       summary: message || "Some required details still need your input before building can start.",
       steps: [
         "Answer any open questions in the chat box below (or click Decide for me / Accept suggestions).",
-        "If naming a new product, enter a lower-case slug with dashes like `bakery-blog`, then confirm.",
+        "If naming a new project, enter a lower-case slug with dashes like `bakery-blog`, then confirm.",
       ],
       canRetry: true,
       raw: message,

@@ -216,7 +216,7 @@ func TestCageCommitRefusesAWorktreeTheRepoDoesNotKnow(t *testing.T) {
 	w.onBranch()
 	w.point(w.gitDir)
 	code, _, stderr := w.commit("m")
-	if code != 1 || !strings.Contains(stderr, "the product repo has no worktree registered at "+w.worktree) {
+	if code != 1 || !strings.Contains(stderr, "the project repo has no worktree registered at "+w.worktree) {
 		t.Errorf("exit %d, stderr %q", code, stderr)
 	}
 }

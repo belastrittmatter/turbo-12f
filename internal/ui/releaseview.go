@@ -134,7 +134,7 @@ func (s *Server) releasePage(w http.ResponseWriter, r *http.Request, v viewer) {
 		writeJSON(w, http.StatusOK, page)
 		return
 	}
-	ledger := release.LedgerOf(s.Home, b.Product.Name)
+	ledger := release.LedgerOf(s.Home, b.Project.Name)
 	checks, has, err := ledger.LoadChecks(g.Tree)
 	if err != nil {
 		s.fail(w, err)
@@ -249,9 +249,9 @@ func (s *Server) inboxFromEntries(st access.State, v viewer, items []inboxInput)
 	return out
 }
 
-func canAcceptConversation(st access.State, u access.User, product, opener string) bool {
-	if product != "" {
-		level, granted := st.Level(u, product)
+func canAcceptConversation(st access.State, u access.User, project, opener string) bool {
+	if project != "" {
+		level, granted := st.Level(u, project)
 		return u.Operator || (granted && level == access.Editor)
 	}
 	return opener == "person:"+u.Email || (u.Operator && !strings.HasPrefix(opener, "person:"))
@@ -262,7 +262,7 @@ func (s *Server) inboxOf(st access.State, v viewer, row requestRow, gates map[st
 	if err != nil {
 		return nil, err
 	}
-	if !canAcceptConversation(st, v.User, row.Product, opener) {
+	if !canAcceptConversation(st, v.User, row.Project, opener) {
 		return nil, nil
 	}
 	tasks, err := rollup.Tasks(s.Home, row.ID)
@@ -277,7 +277,7 @@ func (s *Server) inboxOf(st access.State, v viewer, row requestRow, gates map[st
 	delivered := false
 	for _, e := range events {
 		switch e.Type {
-		case record.EvProductBound:
+		case record.EvProjectBound:
 			boundRepo, _ = e.Detail["repo"].(string)
 		case record.EvDelivered:
 			delivered = true
@@ -287,7 +287,7 @@ func (s *Server) inboxOf(st access.State, v viewer, row requestRow, gates map[st
 }
 
 func (s *Server) inboxFor(st access.State, v viewer, row requestRow, opener string, tasks []rollup.Task, boundRepo string, delivered bool, gates map[string]gateEntry) ([]InboxItem, error) {
-	if !canAcceptConversation(st, v.User, row.Product, opener) {
+	if !canAcceptConversation(st, v.User, row.Project, opener) {
 		return nil, nil
 	}
 	var out []InboxItem

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# The evaluation profile (Build plan E5) on one product, then t12 ui at a public HTTPS address.
-#   factory/scripts/evaluation-profile.sh HOME PRODUCT_DIR [PORT]
+# The evaluation profile (Build plan E5) on one project, then t12 ui at a public HTTPS address.
+#   factory/scripts/evaluation-profile.sh HOME PROJECT_DIR [PORT]
 # - merge_policy.mode = auto: a rule match is recorded, never blocks. It is a safety key; the Operator's own
 #   `config set` applies it directly and records it as a decision (no proposal).
 # - qc.explorer = true: the explorer runs at every release.
 # - t12 ui behind a Cloudflare quick tunnel (no account): a public https://*.trycloudflare.com address that lives
 #   as long as this script. Every page still needs a sign-in link; stop with Ctrl-C.
 set -euo pipefail
-H="${1:?usage: evaluation-profile.sh HOME PRODUCT_DIR [PORT]}"
-P="${2:?usage: evaluation-profile.sh HOME PRODUCT_DIR [PORT]}"
+H="${1:?usage: evaluation-profile.sh HOME PROJECT_DIR [PORT]}"
+P="${2:?usage: evaluation-profile.sh HOME PROJECT_DIR [PORT]}"
 PORT="${3:-8790}"
 BIN="${T12_BIN:-$(cd "$(dirname "$0")/.." && pwd)/bin}" # T12_BIN: another build's folder
 [ -x "$BIN/t12" ] && [ -x "$BIN/t12-ui" ] || { echo "build first: (cd factory && go build -o bin/ ./cmd/...)" >&2; exit 1; }
@@ -16,7 +16,7 @@ command -v cloudflared >/dev/null || { echo "install cloudflared for the public 
 BY="$(id -un)"
 
 # Settings live on staging; a profile already in place is left as it is.
-STAGING="$(git -C "$P" show "$(jq -r '.branches.staging // "staging"' "$P/.t12/product.json"):.t12/preferences.json")"
+STAGING="$(git -C "$P" show "$(jq -r '.branches.staging // "staging"' "$P/.t12/config.json"):.t12/preferences.json")"
 if [ "$(echo "$STAGING" | jq -r '.merge_policy.mode')" != "auto" ]; then
   "$BIN/t12" config set --repo "$P" --home "$H" --key merge_policy.mode --value auto --by "$BY" \
     --why "evaluation profile: matches are recorded, never block"

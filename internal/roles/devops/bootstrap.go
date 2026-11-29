@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -22,88 +22,88 @@ type BootstrapResult struct {
 	RepoDir     string
 	Created     bool
 	MainCommit  string
-	Product     product.Product
-	Preferences product.Preferences
+	Project     project.Project
+	Preferences project.Preferences
 	Verdict     record.Verdict
 	Report      record.Ref
 }
 
-func InitProduct(targetDir string, cat product.Catalogue, productName, repoSlug string) (BootstrapResult, error) {
+func InitProject(targetDir string, cat project.Catalogue, projectName, repoSlug string) (BootstrapResult, error) {
 	if !filepath.IsAbs(targetDir) {
 		return BootstrapResult{}, fmt.Errorf("target dir must be an absolute path, got %q", targetDir)
 	}
-	if !product.ValidSlug(productName) || record.ReservedProductNames[productName] {
-		return BootstrapResult{}, fmt.Errorf("%w: invalid product name %q", ErrBadInput, productName)
+	if !project.ValidSlug(projectName) || record.ReservedProjectNames[projectName] {
+		return BootstrapResult{}, fmt.Errorf("%w: invalid project name %q", ErrBadInput, projectName)
 	}
-	if _, err := product.ParseHostDiffCapLines(); err != nil {
+	if _, err := project.ParseHostDiffCapLines(); err != nil {
 		return BootstrapResult{}, err
 	}
-	prod := cat.NewProduct(productName)
+	prod := cat.NewProject(projectName)
 	if trimmed := strings.TrimSpace(repoSlug); trimmed != "" {
 		prod.Repository = trimmed
 	}
 	existing, err := inspectTarget(targetDir, prod)
 	if err != nil {
-		return BootstrapResult{RepoDir: targetDir, Product: prod}, err
+		return BootstrapResult{RepoDir: targetDir, Project: prod}, err
 	}
 	if existing != nil {
 		return BootstrapResult{
 			RepoDir:     targetDir,
 			MainCommit:  existing.commit,
-			Product:     existing.product,
+			Project:     existing.project,
 			Preferences: existing.preferences,
 		}, nil
 	}
-	prefs := product.DefaultPreferences()
-	if _, problems := product.Parse(mustMarshal(prod), mustMarshal(prefs)); len(problems) > 0 {
-		return BootstrapResult{}, fmt.Errorf("catalogue %s gives an invalid product profile:\n  %s", cat.Type, strings.Join(problems, "\n  "))
+	prefs := project.DefaultPreferences()
+	if _, problems := project.Parse(mustMarshal(prod), mustMarshal(prefs)); len(problems) > 0 {
+		return BootstrapResult{}, fmt.Errorf("catalogue %s gives an invalid project profile:\n  %s", cat.Type, strings.Join(problems, "\n  "))
 	}
 	files, commit, err := create(targetDir, cat, prod, prefs)
 	if err != nil {
-		return BootstrapResult{RepoDir: targetDir, Product: prod, Preferences: prefs}, err
+		return BootstrapResult{RepoDir: targetDir, Project: prod, Preferences: prefs}, err
 	}
 	_ = files
 	return BootstrapResult{
 		RepoDir:     targetDir,
 		Created:     true,
 		MainCommit:  commit,
-		Product:     prod,
+		Project:     prod,
 		Preferences: prefs,
 	}, nil
 }
 
-func Bootstrap(home record.Home, req, targetDir string, cat product.Catalogue, productName string) (BootstrapResult, error) {
+func Bootstrap(home record.Home, req, targetDir string, cat project.Catalogue, projectName string) (BootstrapResult, error) {
 	if !filepath.IsAbs(targetDir) {
 		return BootstrapResult{}, fmt.Errorf("target dir must be an absolute path, got %q", targetDir)
 	}
-	prod := cat.NewProduct(productName)
+	prod := cat.NewProject(projectName)
 	existing, err := inspectTarget(targetDir, prod)
 	if err != nil {
-		return BootstrapResult{RepoDir: targetDir, Product: prod}, err
+		return BootstrapResult{RepoDir: targetDir, Project: prod}, err
 	}
-	var prefs product.Preferences
+	var prefs project.Preferences
 	if existing == nil {
-		if _, err := product.ParseHostDiffCapLines(); err != nil {
+		if _, err := project.ParseHostDiffCapLines(); err != nil {
 			return BootstrapResult{}, err
 		}
-		prefs = product.DefaultPreferences()
-		if _, problems := product.Parse(mustMarshal(prod), mustMarshal(prefs)); len(problems) > 0 {
-			return BootstrapResult{}, fmt.Errorf("catalogue %s gives an invalid product profile:\n  %s", cat.Type, strings.Join(problems, "\n  "))
+		prefs = project.DefaultPreferences()
+		if _, problems := project.Parse(mustMarshal(prod), mustMarshal(prefs)); len(problems) > 0 {
+			return BootstrapResult{}, fmt.Errorf("catalogue %s gives an invalid project profile:\n  %s", cat.Type, strings.Join(problems, "\n  "))
 		}
 	}
-	res := BootstrapResult{RepoDir: targetDir, Product: prod, Preferences: prefs}
+	res := BootstrapResult{RepoDir: targetDir, Project: prod, Preferences: prefs}
 	s := newHostSession(home, req, "", "bootstrap", 0)
 	defer s.close()
 	if err := s.startStep(); err != nil {
 		return res, err
 	}
-	progress("setup: checking product repository...")
+	progress("setup: checking project repository...")
 	b := newBuilder(s, "bootstrap")
 	switch {
 	case existing != nil:
 		res.MainCommit = existing.commit
-		res.Product, res.Preferences = existing.product, existing.preferences
-		b.did("Found %s already bootstrapped as %q at commit %.12s", targetDir, existing.product.Name, existing.commit)
+		res.Project, res.Preferences = existing.project, existing.preferences
+		b.did("Found %s already bootstrapped as %q at commit %.12s", targetDir, existing.project.Name, existing.commit)
 		b.done("Left the repo untouched")
 	default:
 		progress("setup: creating starter repository...")
@@ -113,7 +113,7 @@ func Bootstrap(home record.Home, req, targetDir string, cat product.Catalogue, p
 		}
 		res.Created, res.MainCommit = true, commit
 		b.did("Copied the %s starter template (catalogue version %d) into %s", cat.Type, cat.Version, targetDir)
-		b.did("Wrote %s and %s", product.ProductPath, product.PreferencesPath)
+		b.did("Wrote %s and %s", project.ConfigPath, project.PreferencesPath)
 		b.did("Committed on %s and created %s at %.12s", prod.Branches.Main, prod.Branches.Staging, commit)
 		b.done("%d files committed", len(files))
 		ref, err := s.home.Evidence(req, "", role, fmt.Sprintf("devops-%s-bootstrap.txt", s.stamp), []byte(bootstrapEvidence(cat, files, commit, prod, prefs)))
@@ -131,11 +131,11 @@ func Bootstrap(home record.Home, req, targetDir string, cat product.Catalogue, p
 
 type bootstrapped struct {
 	commit      string
-	product     product.Product
-	preferences product.Preferences
+	project     project.Project
+	preferences project.Preferences
 }
 
-func inspectTarget(dir string, want product.Product) (*bootstrapped, error) {
+func inspectTarget(dir string, want project.Project) (*bootstrapped, error) {
 	entries, err := os.ReadDir(dir)
 	switch {
 	case os.IsNotExist(err):
@@ -146,11 +146,11 @@ func inspectTarget(dir string, want product.Product) (*bootstrapped, error) {
 		return nil, nil
 	}
 	if !gitio.Exec.IsRepo(dir) {
-		return nil, fmt.Errorf("%s exists, is not empty and is not a bootstrapped product repo", dir)
+		return nil, fmt.Errorf("%s exists, is not empty and is not a bootstrapped project repo", dir)
 	}
-	have, prefs, err := product.Load(dir)
+	have, prefs, err := project.Load(dir)
 	if err != nil {
-		return nil, fmt.Errorf("%s is a git repo but not a bootstrapped product: %v", dir, err)
+		return nil, fmt.Errorf("%s is a git repo but not a bootstrapped project: %v", dir, err)
 	}
 	if have.Name != want.Name || have.Type != want.Type {
 		return nil, fmt.Errorf("%s is already bootstrapped as %q (%s), not %q (%s)", dir, have.Name, have.Type, want.Name, want.Type)
@@ -164,10 +164,10 @@ func inspectTarget(dir string, want product.Product) (*bootstrapped, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &bootstrapped{commit: commit, product: have, preferences: prefs}, nil
+	return &bootstrapped{commit: commit, project: have, preferences: prefs}, nil
 }
 
-func create(targetDir string, cat product.Catalogue, prod product.Product, prefs product.Preferences) (files []string, commit string, err error) {
+func create(targetDir string, cat project.Catalogue, prod project.Project, prefs project.Preferences) (files []string, commit string, err error) {
 	parent := filepath.Dir(targetDir)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return nil, "", err
@@ -184,7 +184,7 @@ func create(targetDir string, cat product.Catalogue, prod product.Product, prefs
 	if err := copyTree(tpl, tmp); err != nil {
 		return nil, "", err
 	}
-	if err := product.Write(tmp, prod, prefs); err != nil {
+	if err := project.Write(tmp, prod, prefs); err != nil {
 		return nil, "", err
 	}
 	ci := filepath.Join(tmp, filepath.FromSlash(CIPath))
@@ -243,20 +243,20 @@ func copyTree(src fs.FS, dst string) error {
 }
 
 func mustMarshal(v any) []byte {
-	data, err := product.Marshal(v)
+	data, err := project.Marshal(v)
 	if err != nil {
 		panic(err)
 	}
 	return data
 }
 
-func bootstrapEvidence(cat product.Catalogue, files []string, commit string, prod product.Product, prefs product.Preferences) string {
+func bootstrapEvidence(cat project.Catalogue, files []string, commit string, prod project.Project, prefs project.Preferences) string {
 	slices.Sort(files)
 	var b strings.Builder
 	fmt.Fprintf(&b, "catalogue: %s v%d\ncommit: %s on %s, %s at the same commit\n\nfiles:\n", cat.Type, cat.Version, commit, prod.Branches.Main, prod.Branches.Staging)
 	for _, f := range files {
 		fmt.Fprintf(&b, "  %s\n", f)
 	}
-	fmt.Fprintf(&b, "\n%s\n%s\n%s\n%s", product.ProductPath, mustMarshal(prod), product.PreferencesPath, mustMarshal(prefs))
+	fmt.Fprintf(&b, "\n%s\n%s\n%s\n%s", project.ConfigPath, mustMarshal(prod), project.PreferencesPath, mustMarshal(prefs))
 	return b.String()
 }

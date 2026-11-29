@@ -10,7 +10,7 @@ import { OnboardingPage, ProfilePageView } from "@/pages/profile"
 
 const homeWithTeam: Home = {
   ...emptyHome,
-  teams: [{ slug: "studio", name: "Studio", role: "owner", canManage: true, memberCount: 1, productCount: 0, products: [] }],
+  teams: [{ slug: "studio", name: "Studio", role: "owner", canManage: true, memberCount: 1, projectCount: 0, projects: [] }],
 }
 
 afterEach(() => {
@@ -58,7 +58,7 @@ test("OnboardingPage walks non-operator through 5 steps without calling host set
   )
 
   fireEvent.change(await screen.findByLabelText("Display name"), { target: { value: "Lan Tran" } })
-  fireEvent.change(screen.getByLabelText("Your role"), { target: { value: "Product lead" } })
+  fireEvent.change(screen.getByLabelText("Your role"), { target: { value: "Project lead" } })
   fireEvent.click(screen.getByRole("button", { name: "Next" }))
 
   fireEvent.change(await screen.findByLabelText("Writing tone"), { target: { value: "Direct and calm" } })
@@ -88,7 +88,7 @@ test("OnboardingPage walks non-operator through 5 steps without calling host set
     "/api/account/profile",
     expect.objectContaining({
       displayName: "Lan Tran",
-      role: "Product lead",
+      role: "Project lead",
       writingTone: "Direct and calm",
       conciseness: "brief",
       tradeoffPriority: "Simplicity first",

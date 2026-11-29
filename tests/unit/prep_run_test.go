@@ -18,7 +18,7 @@ func TestPrepareSavesAReadyVersionSevenRunWithItsEvent(t *testing.T) {
 	out := e.mustPrepare()
 	run := e.run("demo-1")
 	worktree := filepath.Join(e.home, "worktrees", "demo-1")
-	if fmt.Sprint(run["version"]) != "7" || run["phase"] != "ready" || run["branch"] != "task/demo-1" || run["worktree"] != worktree {
+	if fmt.Sprint(run["version"]) != "8" || run["phase"] != "ready" || run["branch"] != "task/demo-1" || run["worktree"] != worktree {
 		t.Errorf("version %v phase %v branch %v worktree %v", run["version"], run["phase"], run["branch"], run["worktree"])
 	}
 	if run["base_commit"] != strings.Repeat("a", 40) || run["trunk"] != "main" || run["supersedes"] != nil {

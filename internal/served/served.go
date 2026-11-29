@@ -26,7 +26,7 @@ func (a App) StartScript() string {
 	return fmt.Sprintf(`rm -rf .wrangler/state
 (%s > /tmp/serve.log 2>&1 &)
 for i in $(seq 1 300); do curl -fs %s/healthz >/dev/null 2>&1 && break; sleep 1; done
-curl -fs %s/healthz >/dev/null || { echo "the product did not start in 300 s"; tail -20 /tmp/serve.log; exit 3; }
+curl -fs %s/healthz >/dev/null || { echo "the project did not start in 300 s"; tail -20 /tmp/serve.log; exit 3; }
 `, ShellJoin(a.Serve), a.URL, a.URL)
 }
 

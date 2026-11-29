@@ -13,7 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// newHome is a state home with a runs folder and a config naming the product repo. The report,
+// newHome is a state home with a runs folder and a config naming the project repo. The report,
 // board and retro commands only read it, so no git is needed.
 func newHome(t *testing.T) string {
 	t.Helper()
@@ -21,7 +21,7 @@ func newHome(t *testing.T) string {
 	if err := os.MkdirAll(filepath.Join(home, "runs"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	writeJSON(t, filepath.Join(home, "config.json"), map[string]any{"repo": "/work/product", "trunk": "main"})
+	writeJSON(t, filepath.Join(home, "config.json"), map[string]any{"repo": "/work/project", "trunk": "main"})
 	return home
 }
 

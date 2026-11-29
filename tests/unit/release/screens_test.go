@@ -25,7 +25,7 @@ func mergedLane(t *testing.T, h record.Home, id, repo string, screens ...string)
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": id}},
 		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Analyze, Detail: map[string]any{"by": "orchestrator", "plan": ref.Path, "plan_sha256": ref.SHA256}},
 		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}},
@@ -64,7 +64,7 @@ func TestALaterUnpredictedScreenChangeLapsesOnlyTheSignOffsThatCarryThatScreen(t
 		screens[c.Request] = c.Screens
 	}
 	if len(carried) != 3 || len(screens["r-home"]) != 1 || screens["r-home"][0] != "home" || len(screens["r-settings"]) != 1 || len(screens["r-nav"]) != 0 {
-		t.Fatalf("carried %+v: want the product's three requests with the screens their plans name", carried)
+		t.Fatalf("carried %+v: want the project's three requests with the screens their plans name", carried)
 	}
 	if len(changes) != 1 || changes[0].Screen != "settings" || changes[0].At.Sub(changedAt).Abs() > time.Second {
 		t.Fatalf("changes %+v: want the one unpredicted change of settings, at its report's end", changes)

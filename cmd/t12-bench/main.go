@@ -71,7 +71,7 @@ func cmdGrade(args []string, stdout, stderr io.Writer) error {
 	set.SetOutput(stderr)
 	home := set.String("home", "", "state home directory")
 	req := set.String("request", "", "request id")
-	repo := set.String("repo", "", "product repository directory")
+	repo := set.String("repo", "", "project repository directory")
 	check := set.String("check", "", "executable hidden check script path")
 	mainSHA := set.String("main-sha", "", "expected refs/heads/main SHA")
 	set.Usage = func() {

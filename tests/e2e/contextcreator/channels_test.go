@@ -73,7 +73,7 @@ func TestAConversationStartsFromAnIssueIsPolledAndConfirmedWithTheRealBinary(t *
 	hub, api := newGitHub(t)
 	p := newProject(t, "GITHUB_TOKEN=tok")
 	api = []string{"--github-api-base", api}[1]
-	start := p.cc("", "start", "--repo", p.Repo, "--product", "chatbridge", "--github", "octo/chat#7", "--github-api-base", api)
+	start := p.cc("", "start", "--repo", p.Repo, "--project", "chatbridge", "--github", "octo/chat#7", "--github-api-base", api)
 	id := p.conversation()
 	st := p.state(id)
 	src := st["source"].(map[string]any)
@@ -139,7 +139,7 @@ func TestAConversationStartsFromAnIssueIsPolledAndConfirmedWithTheRealBinary(t *
 func TestOptionsAreNumberedAtTheTerminalAndPickingYesOnAConfirmNeedsNoTurnOfTheModel(t *testing.T) {
 	t.Parallel()
 	p := newProject(t)
-	p.cc("", "start", "--repo", p.Repo, "--product", "chatbridge", "--request", "Reps want to untick chats")
+	p.cc("", "start", "--repo", p.Repo, "--project", "chatbridge", "--request", "Reps want to untick chats")
 	id := p.conversation()
 	p.cc("", "reply", "--id", id, "--text", "Tell me more.")
 	ask := p.cc("", "reply", "--id", id, "--text", "Right.")

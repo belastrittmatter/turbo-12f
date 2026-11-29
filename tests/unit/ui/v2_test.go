@@ -23,7 +23,7 @@ func (a *app) worked(t *testing.T, by string) {
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Type: record.EvConfirmed},
 		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Comment form"}},
 		{Lane: "t2", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Comment storage"}},
@@ -97,10 +97,10 @@ func TestTheProgressAndOverviewPagesCarryTheLaneGridSpendAndFindings(t *testing.
 	}
 
 	ov := decode[struct {
-		Title        string
-		Lanes        []any
-		Spend        struct{ Tokens int }
-		Models       []struct {
+		Title  string
+		Lanes  []any
+		Spend  struct{ Tokens int }
+		Models []struct {
 			Runs, Tokens int
 		}
 		OpenFindings []any
@@ -190,7 +190,7 @@ func TestTheSettingsPageStatesWhatTheViewerMayDo(t *testing.T) {
 	}
 }
 
-func TestTheHomePageCarriesProgressAndProductStats(t *testing.T) {
+func TestTheHomePageCarriesProgressAndProjectStats(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
@@ -202,7 +202,7 @@ func TestTheHomePageCarriesProgressAndProductStats(t *testing.T) {
 			TasksDone, TasksTotal int
 			Updated               int64
 		}
-		ProductStats []struct {
+		ProjectStats []struct {
 			Name             string
 			Requests, Active int
 			Level            string
@@ -222,24 +222,24 @@ func TestTheHomePageCarriesProgressAndProductStats(t *testing.T) {
 	if row.TasksTotal != 2 || row.TasksDone != 1 || row.State != "building" || row.Updated == 0 || strings.ContainsAny(row.Title, "#*`") {
 		t.Errorf("request row: %+v", row)
 	}
-	if len(h.ProductStats) != 2 || h.ProductStats[0].Name != "bakery-blog" || h.ProductStats[0].Requests != 2 || h.ProductStats[0].Active != 2 || h.ProductStats[0].Level != "operator" {
-		t.Errorf("operator's product stats: %+v", h.ProductStats)
+	if len(h.ProjectStats) != 2 || h.ProjectStats[0].Name != "bakery-blog" || h.ProjectStats[0].Requests != 2 || h.ProjectStats[0].Active != 2 || h.ProjectStats[0].Level != "operator" {
+		t.Errorf("operator's project stats: %+v", h.ProjectStats)
 	}
 	mine := decode[home](t, a.get("/api/home", viewer))
-	if len(mine.ProductStats) != 1 || mine.ProductStats[0].Level != "viewer" || mine.ProductStats[0].Requests != 2 {
-		t.Errorf("a Viewer's product stats: %+v", mine.ProductStats)
+	if len(mine.ProjectStats) != 1 || mine.ProjectStats[0].Level != "viewer" || mine.ProjectStats[0].Requests != 2 {
+		t.Errorf("a Viewer's project stats: %+v", mine.ProjectStats)
 	}
 }
 
-func TestTheProductPageSumsWhatItsRequestsCostForWhoeverMaySeeThem(t *testing.T) {
+func TestTheProjectPageSumsWhatItsRequestsCostForWhoeverMaySeeThem(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
 	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
 	outsider := a.member(op, "florist@example.com", "florist", "editor")
 	a.worked(t, "lan@example.com")
-	type product struct {
-		Product  string
+	type project struct {
+		Project  string
 		Requests []struct {
 			ID, Title string
 			Tokens    int
@@ -254,9 +254,9 @@ func TestTheProductPageSumsWhatItsRequestsCostForWhoeverMaySeeThem(t *testing.T)
 		Unreadable int
 	}
 	for who, viewerOf := range map[string]string{"operator": op, "viewer": viewer} {
-		p := decode[product](t, a.get("/api/p/bakery-blog", viewerOf))
-		if p.Product != "bakery-blog" || len(p.Requests) != 2 || p.Spend.Tokens != 1500 || p.Spend.USD != 0.75 || p.Spend.Seconds != 90 || p.Unreadable != 0 {
-			t.Errorf("%s's product page: %+v", who, p)
+		p := decode[project](t, a.get("/api/p/bakery-blog", viewerOf))
+		if p.Project != "bakery-blog" || len(p.Requests) != 2 || p.Spend.Tokens != 1500 || p.Spend.USD != 0.75 || p.Spend.Seconds != 90 || p.Unreadable != 0 {
+			t.Errorf("%s's project page: %+v", who, p)
 		}
 		if p.Waiting != max(p.Elapsed-p.Spend.Seconds, 0) {
 			t.Errorf("%s: waiting %v is not the elapsed %v less the working time %v", who, p.Waiting, p.Elapsed, p.Spend.Seconds)
@@ -268,6 +268,6 @@ func TestTheProductPageSumsWhatItsRequestsCostForWhoeverMaySeeThem(t *testing.T)
 		}
 	}
 	if rec := a.get("/api/p/bakery-blog", outsider); rec.Code != http.StatusNotFound {
-		t.Errorf("someone with no grant on the product: %d", rec.Code)
+		t.Errorf("someone with no grant on the project: %d", rec.Code)
 	}
 }

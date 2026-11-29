@@ -56,9 +56,9 @@ func TestBackendRunAskConnectAndDispatch(t *testing.T) {
 			},
 			"defaults_used": []string{},
 			"change": map[string]any{
-				"id":      "bakery-blog",
-				"title":   "Bakery blog",
-				"why":     "Share bakery stories",
+				"id":       "bakery-blog",
+				"title":    "Bakery blog",
+				"why":      "Share bakery stories",
 				"glossary": []map[string]any{{"term": "Post", "meaning": "A baked goods article"}},
 				"capabilities": []map[string]any{{
 					"name":  "blog-home",
@@ -143,9 +143,9 @@ func TestBackendRunAskConnectAndDispatch(t *testing.T) {
 		LLMConfig:    llm.Config{Provider: "gemini", Model: "gemini-2.5-pro", APIKey: "k", BaseURL: llmSrv.URL},
 	}
 
-	res, err := b.ConnectProduct(home, ghrepo.Repo{FullName: "acme/app", Owner: "acme", Name: "app", DefaultBranch: "main"}, "", "web-app", "op@example.com")
+	res, err := b.ConnectProject(home, ghrepo.Repo{FullName: "acme/app", Owner: "acme", Name: "app", DefaultBranch: "main"}, "", "web-app", "op@example.com")
 	if err != nil || res.Slug != "app" || dispatchedAction != "connect" {
-		t.Fatalf("ConnectProduct = %+v, err=%v, action=%q", res, err, dispatchedAction)
+		t.Fatalf("ConnectProject = %+v, err=%v, action=%q", res, err, dispatchedAction)
 	}
 
 	reqID := "r-20261128-090000-abcd"
@@ -334,17 +334,17 @@ func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *test
 		GitHubOwner: "huyhuyhuy8s",
 	}
 
-	repo, issues, err := b.SyncProjectPlan(context.Background(), home, reqID, "bakery-app", "", "op@example.com")
+	repo, issues, err := b.SyncBoardPlan(context.Background(), home, reqID, "bakery-app", "", "op@example.com")
 	if err != nil || !repoCreated || repo != "huyhuyhuy8s/bakery-app" || len(issues) != 1 || issues[0].Kind != "plan" {
-		t.Fatalf("first SyncProjectPlan = (%q, %+v, %v)", repo, issues, err)
+		t.Fatalf("first SyncBoardPlan = (%q, %+v, %v)", repo, issues, err)
 	}
-	repo2, issues2, err := b.SyncProjectPlan(context.Background(), home, reqID, "bakery-app", repo, "op@example.com")
+	repo2, issues2, err := b.SyncBoardPlan(context.Background(), home, reqID, "bakery-app", repo, "op@example.com")
 	if err != nil || repo2 != repo || len(issues2) != 1 || createdIssues != 1 {
-		t.Fatalf("second SyncProjectPlan not idempotent: (%q, %+v, %v) createdIssues=%d", repo2, issues2, err, createdIssues)
+		t.Fatalf("second SyncBoardPlan not idempotent: (%q, %+v, %v) createdIssues=%d", repo2, issues2, err, createdIssues)
 	}
-	custom, err := b.CreateProjectIssue(context.Background(), home, reqID, repo, "Add analytics", "Track visits", "op@example.com")
+	custom, err := b.CreateBoardIssue(context.Background(), home, reqID, repo, "Add analytics", "Track visits", "op@example.com")
 	if err != nil || custom.Number != 2 || custom.Kind != "custom" {
-		t.Fatalf("CreateProjectIssue = (%+v, %v)", custom, err)
+		t.Fatalf("CreateBoardIssue = (%+v, %v)", custom, err)
 	}
 }
 

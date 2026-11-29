@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -113,8 +114,12 @@ const (
 	EvLaneDone       = "lane-done"
 	EvProblem        = "problem"
 	EvRequestBlocked = "request-blocked"
-	EvProductBound   = "product-bound"
+	EvProjectBound   = "project-bound"
 )
+
+// legacyEvProductBound is how EvProjectBound was written before the project rename; logs are append-only and
+// hash-chained, so old lines keep it and Events maps it.
+const legacyEvProductBound = "product-bound"
 
 func genesis(req string) string { return store.SHA256([]byte("t12-request-genesis:" + req)) }
 
@@ -207,9 +212,33 @@ func (h Home) appendLocked(req string, e Event) (Event, error) {
 	return e, f.Sync()
 }
 
+// Events reads the log as the rest of the factory sees it: an event written before the project rename
+// (type `product-bound`, detail key `product`) reads as `project-bound` with `project`. The log itself is never
+// rewritten, so Verify checks the raw lines.
 func (h Home) Events(req string) ([]Event, error) {
 	events, _, err := h.readEvents(req)
+	for i := range events {
+		events[i] = legacyEvent(events[i])
+	}
 	return events, err
+}
+
+// legacyEvent maps an event written before the project rename onto the current names. It only reads: the stored
+// line, and so its hash, is untouched.
+func legacyEvent(e Event) Event {
+	if e.Type == legacyEvProductBound {
+		e.Type = EvProjectBound
+	}
+	if old, ok := e.Detail["product"]; ok {
+		detail := make(map[string]any, len(e.Detail))
+		maps.Copy(detail, e.Detail)
+		delete(detail, "product")
+		if _, has := detail["project"]; !has {
+			detail["project"] = old
+		}
+		e.Detail = detail
+	}
+	return e
 }
 
 func (h Home) readEvents(req string) ([]Event, int, error) {
@@ -237,7 +266,7 @@ func (h Home) readEvents(req string) ([]Event, int, error) {
 }
 
 func (h Home) Verify(req string) []string {
-	events, err := h.Events(req)
+	events, _, err := h.readEvents(req)
 	if err != nil {
 		return []string{err.Error()}
 	}

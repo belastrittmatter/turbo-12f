@@ -15,7 +15,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
@@ -60,27 +60,27 @@ func (a *app) waitNotBusy(t *testing.T, reqID, session string) {
 	t.Fatalf("request %s remained busy", reqID)
 }
 
-func TestGitHubIssuesEndpointFiltersAuthErrorsAndProductCap(t *testing.T) {
+func TestGitHubIssuesEndpointFiltersAuthErrorsAndProjectCap(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
 
-	bakeryRepo, err := filepath.EvalSymlinks(filepath.Join(a.home.Dir, "products"))
+	bakeryRepo, err := filepath.EvalSymlinks(filepath.Join(a.home.Dir, "projects"))
 	if err != nil {
-		bakeryRepo = filepath.Join(a.home.Dir, "products", "shop-custom")
+		bakeryRepo = filepath.Join(a.home.Dir, "projects", "shop-custom")
 	} else {
 		bakeryRepo = filepath.Join(bakeryRepo, "shop-custom")
 	}
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefs := product.DefaultPreferences()
-	prefs.Context = product.ContextPrefs{MaxIssueInputs: 8}
-	if err := product.Write(bakeryRepo, cat.NewProduct("shop-custom"), prefs); err != nil {
+	prefs := project.DefaultPreferences()
+	prefs.Context = project.ContextPrefs{MaxIssueInputs: 8}
+	if err := project.Write(bakeryRepo, cat.NewProject("shop-custom"), prefs); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.home.RegisterProduct(record.ConnectedProduct{
+	if err := a.home.RegisterProject(record.ConnectedProject{
 		Name:          "shop-custom",
 		RepoDir:       bakeryRepo,
 		Repository:    "acme/shop-custom",
@@ -138,10 +138,10 @@ func TestGitHubIssuesEndpointFiltersAuthErrorsAndProductCap(t *testing.T) {
 
 	home := decode[struct {
 		MaxIssues        int            `json:"maxIssues"`
-		ProductMaxIssues map[string]int `json:"productMaxIssues"`
+		ProjectMaxIssues map[string]int `json:"projectMaxIssues"`
 	}](t, a.get("/api/home", op))
-	if home.MaxIssues != 5 || home.ProductMaxIssues["shop-custom"] != 8 {
-		t.Fatalf("home did not expose per-product maxIssues=8: %+v", home)
+	if home.MaxIssues != 5 || home.ProjectMaxIssues["shop-custom"] != 8 {
+		t.Fatalf("home did not expose per-project maxIssues=8: %+v", home)
 	}
 
 	hookErr = &ghissue.Error{Kind: ghissue.KindAuth, Msg: "run gh auth login"}
@@ -304,9 +304,9 @@ func TestUpdateRequestIssuesReusesEvidenceClearsAndEnforcesAccess(t *testing.T) 
 		t.Fatal(err)
 	}
 	statePayload, _ := json.Marshal(map[string]any{
-		"version":     1,
-		"product_type": "web-blog",
-		"product": map[string]any{
+		"version":      1,
+		"project_type": "web-blog",
+		"project": map[string]any{
 			"name":       "bakery-blog",
 			"type":       "web-blog",
 			"dir":        a.home.Dir,
@@ -377,8 +377,8 @@ func TestUpdateRequestIssuesReusesEvidenceClearsAndEnforcesAccess(t *testing.T) 
 	}
 
 	confirmedPayload, _ := json.Marshal(map[string]any{
-		"version":     1,
-		"product_type": "web-blog",
+		"version":      1,
+		"project_type": "web-blog",
 		"confirmed": map[string]any{
 			"acceptor":          "alice@example.com",
 			"commit":            "abc123",
@@ -386,7 +386,7 @@ func TestUpdateRequestIssuesReusesEvidenceClearsAndEnforcesAccess(t *testing.T) 
 			"catalogue_version": 1,
 			"change_id":         "c1",
 		},
-		"product": map[string]any{
+		"project": map[string]any{
 			"name":       "bakery-blog",
 			"type":       "web-blog",
 			"dir":        a.home.Dir,
@@ -499,19 +499,19 @@ func TestRequestOverviewPollSkipsGitSubprocessesOnAdoptedRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	runGit("checkout", "-q", adopted.StagingBranch)
-	prod, prefs, err := product.LoadRepo(repo)
+	prod, prefs, err := project.LoadRepo(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefs.Context = product.ContextPrefs{MaxIssueInputs: 8}
-	if err := product.Write(repo, prod, prefs); err != nil {
+	prefs.Context = project.ContextPrefs{MaxIssueInputs: 8}
+	if err := project.Write(repo, prod, prefs); err != nil {
 		t.Fatal(err)
 	}
 	runGit("add", ".t12")
 	runGit("-c", "commit.gpgsign=false", "commit", "-q", "-m", "set max issues 8")
 	runGit("checkout", "-q", "main")
 
-	if err := a.home.RegisterProduct(record.ConnectedProduct{
+	if err := a.home.RegisterProject(record.ConnectedProject{
 		Name:          "adopted-cap",
 		RepoDir:       repo,
 		Repository:    "acme/adopted-cap",
@@ -529,9 +529,9 @@ func TestRequestOverviewPollSkipsGitSubprocessesOnAdoptedRepo(t *testing.T) {
 		}
 		raw, _ := json.Marshal(map[string]any{
 			"version":      1,
-			"product_type": prod.Type,
+			"project_type": prod.Type,
 			"max_issues":   5,
-			"product": map[string]any{
+			"project": map[string]any{
 				"name":           "adopted-cap",
 				"type":           prod.Type,
 				"dir":            repo,

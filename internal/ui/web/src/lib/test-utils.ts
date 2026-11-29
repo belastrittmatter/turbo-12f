@@ -27,11 +27,11 @@ export const viewerUser: SignedIn = {
 
 export const emptyHome: Home = {
   requests: [],
-  products: [],
+  projects: [],
   seen: [],
   inbox: [],
   testing: [],
-  productStats: [],
+  projectStats: [],
 }
 
 export const observerOff: ObserverPage = {
@@ -40,9 +40,9 @@ export const observerOff: ObserverPage = {
   since: "",
   status: "off",
   current: null,
-  products: [],
+  projects: [],
   conversations: [],
-  availableProducts: [],
+  availableProjects: [],
   availableConversations: [],
   profileReady: true,
   log: [],

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
 
@@ -31,8 +31,8 @@ func TestEveryScenarioOfACapabilityGetsAFeatureFileOfItsOwn(t *testing.T) {
 
 func TestTheBrowserClockOfEveryScenarioIsTheClockEachTemplateServesInE2E(t *testing.T) {
 	t.Parallel()
-	for _, productType := range []string{"web-app", "web-blog"} {
-		cat, err := product.Embedded(productType)
+	for _, projectType := range []string{"web-app", "web-blog"} {
+		cat, err := project.Embedded(projectType)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,7 +45,7 @@ func TestTheBrowserClockOfEveryScenarioIsTheClockEachTemplateServesInE2E(t *test
 			t.Fatal(err)
 		}
 		if !strings.Contains(string(pkg), "--var T12_NOW:"+e2e.FrozenTime) {
-			t.Errorf("the %s template's e2e:serve does not serve the clock %s the browser is frozen at", productType, e2e.FrozenTime)
+			t.Errorf("the %s template's e2e:serve does not serve the clock %s the browser is frozen at", projectType, e2e.FrozenTime)
 		}
 	}
 	for _, text := range e2e.Support(bakeryChange()) {

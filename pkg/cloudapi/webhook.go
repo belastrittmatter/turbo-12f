@@ -71,14 +71,14 @@ func hasLabel(labels []struct {
 	return false
 }
 
-func resolveProductForRequest(home record.Home, reqID, fallbackRepo string) (prodName, repoSlug string) {
+func resolveProjectForRequest(home record.Home, reqID, fallbackRepo string) (prodName, repoSlug string) {
 	repoSlug = strings.TrimSpace(fallbackRepo)
 	events, err := home.Events(reqID)
 	if err != nil {
 		return "", repoSlug
 	}
 	for _, ev := range events {
-		if ev.Type == record.EvProductBound {
+		if ev.Type == record.EvProjectBound {
 			if boundRepo, _ := ev.Detail["repo"].(string); boundRepo != "" {
 				prodName = filepath.Base(boundRepo)
 			}
@@ -88,7 +88,7 @@ func resolveProductForRequest(home record.Home, reqID, fallbackRepo string) (pro
 		}
 	}
 	if prodName == "" && repoSlug != "" {
-		if cp, ok, err := home.FindProductByRepo(repoSlug); err == nil && ok {
+		if cp, ok, err := home.FindProjectByRepo(repoSlug); err == nil && ok {
 			prodName = cp.Name
 		}
 	}
@@ -158,6 +158,10 @@ func (c *cloudRuntime) handleGitHubWebhook(w http.ResponseWriter, r *http.Reques
 		writeConfigError(w, http.StatusServiceUnavailable, "failed to sync state from GitHub: "+err.Error())
 		return
 	}
+	if err := c.migrateState(ctx); err != nil {
+		writeConfigError(w, http.StatusServiceUnavailable, "failed to migrate state: "+err.Error())
+		return
+	}
 
 	events, err := c.server.Home.Events(meta.RequestID)
 	if err != nil {
@@ -181,7 +185,7 @@ func (c *cloudRuntime) handleGitHubWebhook(w http.ResponseWriter, r *http.Reques
 
 	resolved := decisions.ResolveReply(payload.Issue.Body, payload.Comment.Body)
 	author := cmp.Or(strings.TrimSpace(payload.Comment.User.Login), "github-user")
-	prodName, resolvedRepo := resolveProductForRequest(c.server.Home, meta.RequestID, repoSlug)
+	prodName, resolvedRepo := resolveProjectForRequest(c.server.Home, meta.RequestID, repoSlug)
 
 	snap, err := c.state.Snapshot()
 	if err != nil {

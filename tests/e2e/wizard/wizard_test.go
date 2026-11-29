@@ -22,7 +22,7 @@ import (
 
 const (
 	factoryURL = "https://example.invalid/factory.git"
-	productURL = "https://example.invalid/acme/shop.git"
+	projectURL = "https://example.invalid/acme/shop.git"
 )
 
 var wizardBin, fakeBin string
@@ -127,7 +127,7 @@ func (m *machine) wizardIn(dir, stdin string, args ...string) result {
 func (m *machine) wizard(args ...string) result { return m.wizardIn(m.work, "", args...) }
 
 func (m *machine) setup(extra ...string) result {
-	args := []string{"setup", "--product-repo", productURL, "--work-dir", m.work, "--commit-name", "Ada Dev",
+	args := []string{"setup", "--project-repo", projectURL, "--work-dir", m.work, "--commit-name", "Ada Dev",
 		"--commit-email", "ada@example.com", "--rules-branch", "local", "--factory-repo", factoryURL}
 	return m.wizardIn(m.cwd, "", append(args, extra...)...)
 }
@@ -242,13 +242,13 @@ func TestSetupThenStatusTakeAndSyncOnABuiltWizard(t *testing.T) {
 	if r.code != 0 || r.out != "synced\n" {
 		t.Fatalf("sync: code %d: %s", r.code, r.all())
 	}
-	if rebases := m.callsOf("git", "rebase", "main"); len(rebases) != 1 || rebases[0].Cwd != filepath.Join(m.work, "product") {
+	if rebases := m.callsOf("git", "rebase", "main"); len(rebases) != 1 || rebases[0].Cwd != filepath.Join(m.work, "project") {
 		t.Fatalf("rebase calls = %v", rebases)
 	}
 
 	m.env["FAKE_CONFLICT"] = "1"
 	r = m.wizard("sync")
-	if r.code != 1 || !strings.Contains(r.errOut, "The rebase was aborted and the product clone is on main.") ||
+	if r.code != 1 || !strings.Contains(r.errOut, "The rebase was aborted and the project clone is on main.") ||
 		len(m.callsOf("git", "rebase", "--abort")) != 1 {
 		t.Fatalf("conflicting sync: code %d: %s", r.code, r.all())
 	}
@@ -260,7 +260,7 @@ func TestSetupFailureNamesTheRetryAndARerunConverges(t *testing.T) {
 	m.env["FAKE_FAIL"] = "t12 init"
 	r := m.setup()
 	if r.code != 1 || !strings.Contains(r.errOut, "setup failed at step 't12 init'") ||
-		!strings.Contains(r.errOut, "retry: t12-wizard setup --product-repo "+productURL) {
+		!strings.Contains(r.errOut, "retry: t12-wizard setup --project-repo "+projectURL) {
 		t.Fatalf("code %d: %s", r.code, r.all())
 	}
 	if _, err := os.Stat(filepath.Join(m.work, "t12-workspace.json")); err == nil {

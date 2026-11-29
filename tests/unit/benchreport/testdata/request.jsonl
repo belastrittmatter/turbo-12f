@@ -48,7 +48,7 @@
 {"seq":48,"ts":1795430093.085137,"role":"context-creator","type":"spec-written","request":"r-1"}
 {"seq":49,"ts":1795430093.214574,"role":"context-creator","type":"confirmed","request":"r-1"}
 {"seq":50,"ts":1795430093.279583,"role":"context-creator","step":"confirm","type":"role-report","request":"r-1","detail":{"verdict":"pass"}}
-{"seq":51,"ts":1795430093.305445,"type":"product-bound","request":"r-1"}
+{"seq":51,"ts":1795430093.305445,"type":"project-bound","request":"r-1"}
 {"seq":52,"ts":1795430095.365701,"type":"decision","request":"r-1"}
 {"seq":53,"ts":1795430095.410528,"role":"strategist","step":"route","type":"role-report","request":"r-1","detail":{"verdict":"pass"}}
 {"seq":54,"ts":1795430096.029101,"lane":"t1","type":"task-added","request":"r-1"}

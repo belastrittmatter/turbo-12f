@@ -25,7 +25,7 @@ func TestScorecardForegroundsOutcomesAndCreatesGuardrailOnRecurringEscapedDefect
 			t.Fatal(err)
 		}
 		for _, ev := range []record.Event{
-			{Type: record.EvProductBound, Detail: map[string]any{"repo": "/p/app"}},
+			{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/p/app"}},
 			{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{
 				"id": "t1", "title": "Fix null body", "type": "bug", "parent": "",
 				"severity": "sev-2", "criteria": []any{reqID + "-REQ-001"},
@@ -201,7 +201,7 @@ func TestScoreDoesNotOverwriteSlopPromotionOrDemotionProposalActions(t *testing.
 			t.Fatal(err)
 		}
 		for _, ev := range []record.Event{
-			{Type: record.EvProductBound, Detail: map[string]any{"repo": "/p/app"}},
+			{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/p/app"}},
 			{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"id": "t1", "title": "Fix bug", "type": "bug", "parent": "", "severity": "sev-2"}},
 		} {
 			if _, err := h.Append(reqID, ev); err != nil {
@@ -398,7 +398,7 @@ func TestScoreDataMarksUnpersistedEscapedGuardrailProposalsAsPreview(t *testing.
 			t.Fatal(err)
 		}
 		for _, ev := range []record.Event{
-			{Type: record.EvProductBound, Detail: map[string]any{"repo": "/p/app"}},
+			{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/p/app"}},
 			{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"id": "t1", "title": "Fix bug", "type": "bug", "parent": "", "severity": "sev-2"}},
 		} {
 			if _, err := h.Append(reqID, ev); err != nil {

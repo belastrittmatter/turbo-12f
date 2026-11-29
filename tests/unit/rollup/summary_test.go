@@ -20,7 +20,7 @@ func TestSummarizeEventsComputesSinglePassSummaryWithoutReadingBlobs(t *testing.
 		t.Fatal(err)
 	}
 	for _, e := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": "/tmp/shop"}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/tmp/shop"}},
 		{Type: record.EvInput, Detail: map[string]any{"text": "First prompt"}},
 		{Type: record.EvInput, Detail: map[string]any{"text": ""}},
 	} {
@@ -41,7 +41,7 @@ func TestSummarizeEventsComputesSinglePassSummaryWithoutReadingBlobs(t *testing.
 		t.Fatalf("unexpected unconfirmed header: %+v", askSum)
 	}
 	if askSum.Opener != "ada@example.com" || askSum.BoundRepo != "/tmp/shop" || askSum.Delivered {
-		t.Fatalf("unexpected opener/product/delivered: %+v", askSum)
+		t.Fatalf("unexpected opener/project/delivered: %+v", askSum)
 	}
 	if !slices.Equal(askSum.Inputs, []string{"First prompt"}) {
 		t.Fatalf("inputs = %v", askSum.Inputs)
@@ -64,7 +64,7 @@ func TestSummarizeEventsComputesSinglePassSummaryWithoutReadingBlobs(t *testing.
 	}
 
 	for _, e := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": "/tmp/bakery"}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/tmp/bakery"}},
 		{Type: record.EvRoleReport, Detail: map[string]any{"ref": map[string]any{"path": "blobs/missing-report.json", "sha256": "dead"}}},
 		{Type: record.EvDecision, Detail: map[string]any{"ref": map[string]any{"path": "blobs/missing-decision.json", "sha256": "dead"}}},
 		{Type: record.EvDelivered},
@@ -128,7 +128,7 @@ func TestQualityOfReadsEachRequestOnceAndIncludesEscapedBugs(t *testing.T) {
 		}
 	}
 
-	if _, err := h.Append("r-empty", record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": "/tmp/empty"}}); err != nil {
+	if _, err := h.Append("r-empty", record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/tmp/empty"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.Append("r-empty", record.Event{Type: record.EvConfirmed}); err != nil {
@@ -143,7 +143,7 @@ func TestQualityOfReadsEachRequestOnceAndIncludesEscapedBugs(t *testing.T) {
 	}
 
 	for _, e := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": "/tmp/prod-a"}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/tmp/prod-a"}},
 		{Type: record.EvQuestion, Detail: map[string]any{"question": "before confirm"}},
 		{Type: record.EvConfirmed},
 		{Type: record.EvQuestion, Detail: map[string]any{"question": "domain?"}},
@@ -159,7 +159,7 @@ func TestQualityOfReadsEachRequestOnceAndIncludesEscapedBugs(t *testing.T) {
 	}
 
 	for _, e := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": "/tmp/prod-a"}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/tmp/prod-a"}},
 		{Type: record.EvConfirmed},
 		{Lane: "t2", Type: orchestrator.EvSendBack, Detail: map[string]any{"kind": "retry-token", "from": "qc", "hash": "h5"}},
 		{Lane: "b1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"type": "bug", "parent": "", "title": "broken footer", "severity": "major"}},
@@ -177,7 +177,7 @@ func TestQualityOfReadsEachRequestOnceAndIncludesEscapedBugs(t *testing.T) {
 	}
 
 	for _, e := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": "/tmp/prod-b"}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": "/tmp/prod-b"}},
 		{Type: record.EvConfirmed},
 		{Lane: "t9", Type: orchestrator.EvSendBack, Detail: map[string]any{"kind": "retry-token", "from": "qc", "hash": "h9"}},
 		{Lane: "b9", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"type": "bug", "parent": "", "title": "other bug", "severity": "minor"}},

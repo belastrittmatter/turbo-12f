@@ -38,7 +38,7 @@ func TestTaskFilesHoldOneTaskPerCapabilityInProposalOrder(t *testing.T) {
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}
-	wantKeys := "acceptance_criteria,base,id,product,source,title"
+	wantKeys := "acceptance_criteria,base,id,project,source,title"
 	var keys []string
 	for k := range got {
 		keys = append(keys, k)
@@ -46,7 +46,7 @@ func TestTaskFilesHoldOneTaskPerCapabilityInProposalOrder(t *testing.T) {
 	if strings.Join(sorted(keys), ",") != wantKeys {
 		t.Errorf("task keys %v, want %s: a task file holds no touches, no static, nothing the profile controls", sorted(keys), wantKeys)
 	}
-	if got["base"] != "changes/cc-20261120T103001-untick" || got["product"] != "chatbridge" ||
+	if got["base"] != "changes/cc-20261120T103001-untick" || got["project"] != "chatbridge" ||
 		got["title"] != "chat-picker: unticking a chat stops its messages" {
 		t.Errorf("task %v", got)
 	}
@@ -95,8 +95,8 @@ func TestTaskFilesForOddChanges(t *testing.T) {
 	var ids []string
 	for _, tk := range tasks {
 		ids = append(ids, tk.ID)
-		if tk.Product != "" {
-			t.Errorf("task %s names a product although the profile has none", tk.ID)
+		if tk.Project != "" {
+			t.Errorf("task %s names a project although the profile has none", tk.ID)
 		}
 	}
 	if strings.Join(ids, ",") != "cc-1-sinks-margince,cc-1-unlisted" {
@@ -210,14 +210,14 @@ func TestConfirmForksFromTheBaseAndTheDefaultQueueIsUnderTheHome(t *testing.T) {
 	}
 }
 
-func TestAProjectFrameMeansItIsNotAFirstRunAndAProfileWithNoProductsHasTheRepoAsRoot(t *testing.T) {
+func TestAProjectFrameMeansItIsNotAFirstRunAndAProfileWithNoProjectsHasTheRepoAsRoot(t *testing.T) {
 	t.Parallel()
 	g := newRig(t, rigOptions{files: map[string]string{
 		".t12/project.json": `{"version": 3, "tiers": {"unit": {"command": ["true"], "globs": ["tests/**"]}}}`,
 		"specs/project.md":  "## Goal\nx\n",
 		"specs/a/spec.md":   "# a\n\n## Requirements\n\n### Requirement: Old\nThe app SHALL x.\n",
 	}})
-	id, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "app", Request: "x"})
+	id, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "app", Request: "x"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,27 +230,27 @@ func TestAProjectFrameMeansItIsNotAFirstRunAndAProfileWithNoProductsHasTheRepoAs
 	}
 }
 
-func TestTheProductRootIsTheFirstSegmentOfItsPathsOrTheStartIsRefused(t *testing.T) {
+func TestTheProjectRootIsTheFirstSegmentOfItsPathsOrTheStartIsRefused(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		profile, product, want string
+		profile, project, want string
 	}{
-		"unknown product": {profileJSON, "nope", `product "nope" is not declared in .t12/project.json; the products are: chatbridge, factory`},
-		"glob root":       {`{"version":3,"products":{"p":{"paths":["**/*.ts"]}}}`, "p", "does not start with a folder"},
-		"two roots":       {`{"version":3,"products":{"p":{"paths":["a/**","b/**"]}}}`, "p", "more than one top-level folder (a and b)"},
+		"unknown project": {profileJSON, "nope", `project "nope" is not declared in .t12/project.json; the projects are: chatbridge, factory`},
+		"glob root":       {`{"version":3,"projects":{"p":{"paths":["**/*.ts"]}}}`, "p", "does not start with a folder"},
+		"two roots":       {`{"version":3,"projects":{"p":{"paths":["a/**","b/**"]}}}`, "p", "more than one top-level folder (a and b)"},
 	} {
 		g := newRig(t, rigOptions{files: map[string]string{".t12/project.json": c.profile}})
-		_, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: c.product, Request: "x"})
+		_, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: c.project, Request: "x"})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
 	}
-	g := newRig(t, rigOptions{files: map[string]string{".t12/project.json": `{"version":3,"products":{"web":{"paths":["apps/web/**"]}}}`}})
-	id, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "web", Request: "x"})
+	g := newRig(t, rigOptions{files: map[string]string{".t12/project.json": `{"version":3,"projects":{"web":{"paths":["apps/web/**"]}}}`}})
+	id, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "web", Request: "x"})
 	if err != nil || g.state(id).Root != "apps" {
 		t.Errorf("root of apps/web/**: %v %q", err, g.state(id).Root)
 	}
-	if _, err := g.engine().Start(contextcreator.StartArgs{Repo: filepath.Join(g.Repo.Dir, "nowhere"), Product: "web", Request: "x"}); err == nil ||
+	if _, err := g.engine().Start(contextcreator.StartArgs{Repo: filepath.Join(g.Repo.Dir, "nowhere"), Project: "web", Request: "x"}); err == nil ||
 		!strings.Contains(err.Error(), "not a git repository") {
 		t.Errorf("not a repo: %v", err)
 	}
@@ -339,10 +339,10 @@ func TestTheCommandLineRefusesWhatItCannotRun(t *testing.T) {
 		"no command":               {nil, 2, "usage: t12-cc"},
 		"unknown command":          {[]string{"frobnicate"}, 2, `unknown command "frobnicate"`},
 		"no home":                  {[]string{"status"}, 2, "the following arguments are required: --home"},
-		"start without repo":       {[]string{"start", "--home", home, "--product", "p", "--request", "x"}, 2, "--repo"},
-		"start without request":    {[]string{"start", "--home", home, "--repo", g.Repo.Dir, "--product", "chatbridge"}, 2, "the request is missing"},
-		"both request kinds":       {[]string{"start", "--home", home, "--repo", g.Repo.Dir, "--product", "chatbridge", "--request", "x", "--request-file", "y"}, 2, "not both"},
-		"one builder":              {[]string{"start", "--home", home, "--repo", g.Repo.Dir, "--product", "chatbridge", "--request", "x", "--builders", "1"}, 1, "--builders must be at least 2"},
+		"start without repo":       {[]string{"start", "--home", home, "--project", "p", "--request", "x"}, 2, "--repo"},
+		"start without request":    {[]string{"start", "--home", home, "--repo", g.Repo.Dir, "--project", "chatbridge"}, 2, "the request is missing"},
+		"both request kinds":       {[]string{"start", "--home", home, "--repo", g.Repo.Dir, "--project", "chatbridge", "--request", "x", "--request-file", "y"}, 2, "not both"},
+		"one builder":              {[]string{"start", "--home", home, "--repo", g.Repo.Dir, "--project", "chatbridge", "--request", "x", "--builders", "1"}, 1, "--builders must be at least 2"},
 		"bad max cost":             {[]string{"status", "--home", home, "--max-cost", "free"}, 2, "--max-cost: must be a number greater than 0"},
 		"zero max cost":            {[]string{"status", "--home", home, "--max-cost", "0"}, 2, "--max-cost: must be a number greater than 0"},
 		"bad omp cmd":              {[]string{"status", "--home", home, "--omp-cmd", "'open"}, 2, "--omp-cmd: not a command line"},
@@ -350,7 +350,7 @@ func TestTheCommandLineRefusesWhatItCannotRun(t *testing.T) {
 		"archive without repo":     {[]string{"archive", "--home", home, "--id", "x"}, 2, "--repo"},
 		"stray word":               {[]string{"status", "--home", home, "extra"}, 2, "unrecognized arguments: extra"},
 		"unknown flag":             {[]string{"status", "--home", home, "--nope"}, 2, "flag provided but not defined: -nope"},
-		"chat without anything":    {[]string{"chat", "--home", home}, 2, "chat needs --id, or --repo and --product"},
+		"chat without anything":    {[]string{"chat", "--home", home}, 2, "chat needs --id, or --repo and --project"},
 		"reply to no conversation": {[]string{"reply", "--home", home, "--id", "cc-x", "--text", "hi"}, 1, "no conversation cc-x"},
 	} {
 		if code := c.run("", tc.args...); code != tc.code || !strings.Contains(c.stderr.String(), tc.want) {
@@ -369,7 +369,7 @@ func TestACommandLineRunsAConversationFromRequestFileToConfirm(t *testing.T) {
 	root := filepath.Dir(g.Repo.Dir)
 	write(t, root, "request.txt", "Reps want to untick chats\n")
 	write(t, root, "brief.md", "# Brief\n")
-	if code := c.run("", "start", "--home", g.Repo.Home, "--repo", g.Repo.Dir, "--product", "chatbridge", "--request-file", filepath.Join(root, "request.txt"),
+	if code := c.run("", "start", "--home", g.Repo.Home, "--repo", g.Repo.Dir, "--project", "chatbridge", "--request-file", filepath.Join(root, "request.txt"),
 		"--file", filepath.Join(root, "brief.md"), "--max-turns", "9", "--builders", "3", "--max-cost", "1.5", "--omp-cmd", "bunx omp", "--omp-model", "m"); code != 0 {
 		t.Fatalf("start: %d %s", code, c.stderr.String())
 	}
@@ -429,7 +429,7 @@ func TestChatReadsAnswersUntilADotAndALeftOverConversationResumes(t *testing.T) 
 	t.Parallel()
 	g := newRig(t, rigOptions{})
 	c := &cli{t: t, g: g}
-	args := []string{"chat", "--home", g.Repo.Home, "--repo", g.Repo.Dir, "--product", "chatbridge", "--request", "Reps want to untick chats"}
+	args := []string{"chat", "--home", g.Repo.Home, "--repo", g.Repo.Dir, "--project", "chatbridge", "--request", "Reps want to untick chats"}
 	// Two answers (the first over two lines), then the end of the input in the middle of a third.
 	if code := c.run("first line\nsecond line\n.\nright\n.\nhalf an ans", args...); code != 0 {
 		t.Fatalf("chat: %d %s", code, c.stderr.String())

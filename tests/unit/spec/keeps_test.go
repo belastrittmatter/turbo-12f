@@ -8,7 +8,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
 
-func TestARequirementThatKeepsExistingBehaviorIsMarkedAndOnlyOnAnExistingProduct(t *testing.T) {
+func TestARequirementThatKeepsExistingBehaviorIsMarkedAndOnlyOnAnExistingProject(t *testing.T) {
 	t.Parallel()
 	c := bakery()
 	c.Capabilities[0].Requirements[0].Keeps = true
@@ -37,6 +37,6 @@ func TestARequirementThatKeepsExistingBehaviorIsMarkedAndOnlyOnAnExistingProduct
 	}
 	got.BuildsOn = []string{"bakery-blog-v1"}
 	if slices.Contains(rules(spec.Lint(got)), spec.RuleKeeps) {
-		t.Error("a change to an existing product may keep existing behavior, but the lint refuses it")
+		t.Error("a change to an existing project may keep existing behavior, but the lint refuses it")
 	}
 }

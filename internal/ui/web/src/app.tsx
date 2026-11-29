@@ -60,12 +60,12 @@ function LegacyRequestRedirect() {
 }
 
 function ProjectPreferencesRedirect() {
-  const { product = "" } = useParams()
+  const { project = "" } = useParams()
   const [params] = useSearchParams()
   const { hash } = useLocation()
   const next = new URLSearchParams({ tab: "preferences" })
   if (params.get("view") === "detailed") next.set("view", "detailed")
-  return <Navigate replace to={`/p/${encodeURIComponent(product)}/settings?${next.toString()}${hash}`} />
+  return <Navigate replace to={`/p/${encodeURIComponent(project)}/settings?${next.toString()}${hash}`} />
 }
 
 function NotFound() {
@@ -184,20 +184,20 @@ export function App() {
           <Route path="c/:id/trace" element={<Move slug="trace" />} />
           <Route path="r/:id" element={<LegacyRequestRedirect />} />
           <Route path="r/:id/*" element={<LegacyRequestRedirect />} />
-          <Route path="p/:product" element={<ProjectOverviewPage />} />
-          <Route path="p/:product/deployments" element={<ProjectDeploymentsPage />} />
-          <Route path="p/:product/ci" element={<ProjectCIPage />} />
-          <Route path="p/:product/logs" element={<ProjectLogsPage />} />
-          <Route path="p/:product/analytics" element={<ProjectAnalyticsPage />} />
-          <Route path="p/:product/env" element={<ProjectEnvPage />} />
-          <Route path="p/:product/storage" element={<ProjectStoragePage />} />
-          <Route path="p/:product/usage" element={<ProjectUsagePage />} />
-          <Route path="p/:product/preferences" element={<ProjectPreferencesRedirect />} />
+          <Route path="p/:project" element={<ProjectOverviewPage />} />
+          <Route path="p/:project/deployments" element={<ProjectDeploymentsPage />} />
+          <Route path="p/:project/ci" element={<ProjectCIPage />} />
+          <Route path="p/:project/logs" element={<ProjectLogsPage />} />
+          <Route path="p/:project/analytics" element={<ProjectAnalyticsPage />} />
+          <Route path="p/:project/env" element={<ProjectEnvPage />} />
+          <Route path="p/:project/storage" element={<ProjectStoragePage />} />
+          <Route path="p/:project/usage" element={<ProjectUsagePage />} />
+          <Route path="p/:project/preferences" element={<ProjectPreferencesRedirect />} />
           <Route path="teams" element={<TeamsRedirect />} />
           <Route path="welcome/team" element={<TeamSetupPageView />} />
           <Route path="t/:team" element={<TeamDetailPageView />} />
           <Route path="t/:team/people" element={<TeamDetailPageView />} />
-          <Route path="p/:product/settings" element={<ProjectSettingsPage />} />
+          <Route path="p/:project/settings" element={<ProjectSettingsPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

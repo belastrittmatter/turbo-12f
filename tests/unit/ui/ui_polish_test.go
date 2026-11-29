@@ -15,8 +15,8 @@ func TestAgentListsAllHarnessesModelsAndAvailability(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
 	body := decode[struct {
-		Harnesses    []string                           `json:"harnesses"`
-		Models       map[string][]string                `json:"models"`
+		Harnesses    []string                             `json:"harnesses"`
+		Models       map[string][]string                  `json:"models"`
 		Availability map[string]setup.HarnessAvailability `json:"availability"`
 	}](t, a.get("/api/agent", op))
 
@@ -111,13 +111,13 @@ func TestNotificationsStatePersistsPerUserAcrossHomeRequests(t *testing.T) {
 	}
 }
 
-func TestArchiveRestoreAndDeleteProductLifecycle(t *testing.T) {
+func TestArchiveRestoreAndDeleteProjectLifecycle(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
 	editor := a.member(op, "ed@example.com", "bakery-blog", "editor")
 
-	// Create a local product strictly inside Home.Dir so delete cleans its repo clone.
-	initRes, err := devops.InitLocalProduct(a.home, devops.InitOptions{Slug: "temp-blog", ProductType: "web-blog"})
+	// Create a local project strictly inside Home.Dir so delete cleans its repo clone.
+	initRes, err := devops.InitLocalProject(a.home, devops.InitOptions{Slug: "temp-blog", ProjectType: "web-blog"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,26 +131,26 @@ func TestArchiveRestoreAndDeleteProductLifecycle(t *testing.T) {
 		t.Fatalf("editor delete = %d, want 403", rec.Code)
 	}
 
-	// Archive hides from /api/products, moves to archivedProducts on /api/home, blocks starting conversations.
+	// Archive hides from /api/projects, moves to archivedProjects on /api/home, blocks starting conversations.
 	if rec := a.post("/api/p/temp-blog/archive", url.Values{"archived": {"1"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("archive = %d %s", rec.Code, rec.Body.String())
 	}
-	prods := decode[productsPayload](t, a.get("/api/products", op))
+	prods := decode[projectsPayload](t, a.get("/api/projects", op))
 	for _, p := range prods.Seen {
 		if p == "temp-blog" {
-			t.Fatalf("archived temp-blog still in /api/products: %v", prods.Seen)
+			t.Fatalf("archived temp-blog still in /api/projects: %v", prods.Seen)
 		}
 	}
 	home := decode[struct {
-		Products         []string `json:"products"`
-		ArchivedProducts []struct {
+		Projects         []string `json:"projects"`
+		ArchivedProjects []struct {
 			Name string `json:"name"`
-		} `json:"archivedProducts"`
+		} `json:"archivedProjects"`
 	}](t, a.get("/api/home", op))
-	if len(home.ArchivedProducts) != 1 || home.ArchivedProducts[0].Name != "temp-blog" {
-		t.Fatalf("archivedProducts = %+v", home.ArchivedProducts)
+	if len(home.ArchivedProjects) != 1 || home.ArchivedProjects[0].Name != "temp-blog" {
+		t.Fatalf("archivedProjects = %+v", home.ArchivedProjects)
 	}
-	if rec := a.post("/api/conversations", url.Values{"product": {"temp-blog"}, "text": {"Start while archived"}}, op); rec.Code != http.StatusConflict {
+	if rec := a.post("/api/conversations", url.Values{"project": {"temp-blog"}, "text": {"Start while archived"}}, op); rec.Code != http.StatusConflict {
 		t.Fatalf("start on archived = %d %s, want 409", rec.Code, rec.Body.String())
 	}
 
@@ -158,7 +158,7 @@ func TestArchiveRestoreAndDeleteProductLifecycle(t *testing.T) {
 	if rec := a.post("/api/p/temp-blog/archive", url.Values{"archived": {"0"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("restore = %d %s", rec.Code, rec.Body.String())
 	}
-	prodsAfter := decode[productsPayload](t, a.get("/api/products", op))
+	prodsAfter := decode[projectsPayload](t, a.get("/api/projects", op))
 	var found bool
 	for _, p := range prodsAfter.Seen {
 		if p == "temp-blog" {
@@ -166,7 +166,7 @@ func TestArchiveRestoreAndDeleteProductLifecycle(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("restored temp-blog missing from /api/products: %v", prodsAfter.Seen)
+		t.Fatalf("restored temp-blog missing from /api/projects: %v", prodsAfter.Seen)
 	}
 
 	// Wrong confirmation name rejected.
@@ -174,7 +174,7 @@ func TestArchiveRestoreAndDeleteProductLifecycle(t *testing.T) {
 		t.Fatalf("wrong confirmName = %d %s, want 400", rec.Code, rec.Body.String())
 	}
 
-	// Delete removes product entry, team, and local clone inside Home.Dir.
+	// Delete removes project entry, team, and local clone inside Home.Dir.
 	if rec := a.post("/api/p/temp-blog/delete", url.Values{"confirmName": {"temp-blog"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("delete = %d %s", rec.Code, rec.Body.String())
 	}
@@ -186,31 +186,31 @@ func TestArchiveRestoreAndDeleteProductLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, exists := st.Teams["temp-blog"]; exists {
-		t.Fatalf("team for deleted product still exists in access.json")
+		t.Fatalf("team for deleted project still exists in access.json")
 	}
-	connected, err := a.home.ConnectedProducts()
+	connected, err := a.home.ConnectedProjects()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, cp := range connected {
 		if cp.Name == "temp-blog" {
-			t.Fatalf("deleted temp-blog still registered in products.json: %+v", cp)
+			t.Fatalf("deleted temp-blog still registered in projects.json: %+v", cp)
 		}
 	}
 }
 
-func TestAccessKnownContactsProductInviteTailscaleAndSelfUnlink(t *testing.T) {
+func TestAccessKnownContactsProjectInviteTailscaleAndSelfUnlink(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
 	_ = a.member(op, "ed@example.com", "bakery-blog", "editor")
 
-	// Operator invites with Tailscale handle from /api/p/{product}/access/invite.
+	// Operator invites with Tailscale handle from /api/p/{project}/access/invite.
 	if rec := a.post("/api/p/bakery-blog/access/invite", url.Values{
 		"email":     {"mate@example.com"},
 		"level":     {"viewer"},
 		"tailscale": {"mate@github"},
 	}, op); rec.Code != http.StatusOK {
-		t.Fatalf("product invite with tailscale = %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("project invite with tailscale = %d %s", rec.Code, rec.Body.String())
 	}
 
 	accessResp := decode[struct {

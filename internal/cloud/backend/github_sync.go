@@ -11,18 +11,18 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghcli"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
-func (b *Backend) SyncProjectPlan(ctx context.Context, home record.Home, reqID, productName, repoSlug, actor string) (string, []ui.GitHubManagedIssueExport, error) {
-	return SyncPlanIssues(ctx, b.Client, home, reqID, productName, repoSlug, b.GitHubOwner, actor)
+func (b *Backend) SyncBoardPlan(ctx context.Context, home record.Home, reqID, projectName, repoSlug, actor string) (string, []ui.GitHubManagedIssueExport, error) {
+	return SyncPlanIssues(ctx, b.Client, home, reqID, projectName, repoSlug, b.GitHubOwner, actor)
 }
 
-func (b *Backend) CreateProjectIssue(ctx context.Context, home record.Home, reqID, repoSlug, title, body, actor string) (ui.GitHubManagedIssueExport, error) {
+func (b *Backend) CreateBoardIssue(ctx context.Context, home record.Home, reqID, repoSlug, title, body, actor string) (ui.GitHubManagedIssueExport, error) {
 	if b.Client == nil {
 		return ui.GitHubManagedIssueExport{}, errors.New("GITHUB_TOKEN is required to create GitHub issues")
 	}
@@ -54,7 +54,7 @@ func (b *Backend) CreateProjectIssue(ctx context.Context, home record.Home, reqI
 	return out, err
 }
 
-func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home, reqID, productName, repoSlug, owner, actor string) (string, []ui.GitHubManagedIssueExport, error) {
+func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home, reqID, projectName, repoSlug, owner, actor string) (string, []ui.GitHubManagedIssueExport, error) {
 	if client == nil {
 		return repoSlug, nil, errors.New("GITHUB_TOKEN is required to sync plan and issues to GitHub")
 	}
@@ -119,12 +119,12 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 	if repoSlug == "" {
 		repoSlug = c.Repository
 	}
-	if repoSlug == "" && productName != "" {
-		if cp, ok, perr := home.FindProductByName(productName); perr == nil && ok {
+	if repoSlug == "" && projectName != "" {
+		if cp, ok, perr := home.FindProjectByName(projectName); perr == nil && ok {
 			repoSlug = cp.Repository
 		}
 	}
-	if repoSlug == "" && productName != "" {
+	if repoSlug == "" && projectName != "" {
 		resolvedOwner := strings.TrimSpace(owner)
 		if resolvedOwner == "" {
 			if st, aerr := client.CheckAuth(ctx); aerr == nil && st.Login != "" {
@@ -132,19 +132,19 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 			}
 		}
 		if resolvedOwner != "" {
-			candidate := resolvedOwner + "/" + productName
+			candidate := resolvedOwner + "/" + projectName
 			meta, gerr := client.GetRepo(ctx, candidate)
 			if gerr != nil {
 				var ge *ghcli.Error
 				if errors.As(gerr, &ge) && ge.Kind == ghcli.KindNotFound {
-					meta, gerr = client.CreateRepo(ctx, resolvedOwner, productName, true, false)
+					meta, gerr = client.CreateRepo(ctx, resolvedOwner, projectName, true, false)
 				}
 			}
 			if gerr != nil {
 				return "", out, gerr
 			}
 			repoSlug = cmp.Or(meta.FullName, candidate)
-			defaultBranch := cmp.Or(meta.DefaultBranch, product.DefaultMainBranch)
+			defaultBranch := cmp.Or(meta.DefaultBranch, project.DefaultMainBranch)
 			_, _ = home.Append(reqID, record.Event{
 				Type: "github-repo-linked",
 				Detail: map[string]any{
@@ -153,13 +153,13 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 					"by":   actor,
 				},
 			})
-			if _, ok, _ := home.FindProductByName(productName); !ok {
-				_ = home.RegisterProduct(record.ConnectedProduct{
-					Name:          productName,
-					RepoDir:       record.ProductDir(home.Dir, productName),
+			if _, ok, _ := home.FindProjectByName(projectName); !ok {
+				_ = home.RegisterProject(record.ConnectedProject{
+					Name:          projectName,
+					RepoDir:       record.ProjectDir(home.Dir, projectName),
 					Repository:    repoSlug,
 					DefaultBranch: defaultBranch,
-					StagingBranch: product.DefaultStagingBranch,
+					StagingBranch: project.DefaultStagingBranch,
 					ConnectedBy:   actor,
 				})
 			}
@@ -177,7 +177,7 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 	}
 
 	if !hasPlan {
-		planTitle := "[Plan] " + cmp.Or(draftTitle(c.Draft), productName, reqID)
+		planTitle := "[Plan] " + cmp.Or(draftTitle(c.Draft), projectName, reqID)
 		if !syncedTitles[planTitle] {
 			var b strings.Builder
 			b.WriteString(cmp.Or(plainBody, draftSummary(c)))

@@ -1,5 +1,5 @@
 // Command fakemodel is the delegate of the fake omp: a port of the Python tests/fake_model.py. It
-// reads the prompt on stdin and prints one JSON tool call for the role named by T12_ROLE. The product
+// reads the prompt on stdin and prints one JSON tool call for the role named by T12_ROLE. The project
 // is the toy Go module of tests/support/runnerfix: Greet is wrong and the roles make it right.
 //
 // Environment:
@@ -239,7 +239,7 @@ func main() {
 
 	switch {
 	case mode == "escalate" && (role == "analyzer" || role == "engineer"):
-		say("escalate", map[string]any{"question": "Which greeting does the product want?"})
+		say("escalate", map[string]any{"question": "Which greeting does the project want?"})
 	case role == "analyzer":
 		analyzer(context)
 	case role == "engineer":
@@ -390,7 +390,7 @@ func review(role, mode string) {
 
 // verifier drives nothing: it reports one passing feature, or what the mode makes it report.
 func verifier(mode string) {
-	formal := map[string]any{"ran": false, "result": "the product has no formal skill"}
+	formal := map[string]any{"ran": false, "result": "the project has no formal skill"}
 	marked := filepath.Join(os.Getenv("FAKE_STATE"), "verified-once")
 	if _, err := os.Stat(marked); mode == "verifier-fails" && err != nil {
 		write(marked, "")
@@ -401,7 +401,7 @@ func verifier(mode string) {
 	}
 	if mode == "verifier-blocked" {
 		say("verification_done", map[string]any{"outcome": "blocked", "formal": formal, "features": []any{},
-			"summary": "the product cannot be launched here"})
+			"summary": "the project cannot be launched here"})
 		return
 	}
 	say("verification_done", map[string]any{"outcome": "pass", "formal": formal,

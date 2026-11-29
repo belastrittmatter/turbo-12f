@@ -15,7 +15,7 @@ type projectEnvVar struct {
 }
 
 type projectEnvPage struct {
-	Product      string          `json:"product"`
+	Project      string          `json:"project"`
 	CanEdit      bool            `json:"canEdit"`
 	Environments []string        `json:"environments"`
 	MaxVars      int             `json:"maxVars"`
@@ -26,7 +26,7 @@ type projectEnvPage struct {
 // projectEnvPage lists a project's variables. A saved value is never sent back: the page shows
 // the name, the environments and who saved it last.
 func (s *Server) projectEnvPage(w http.ResponseWriter, r *http.Request, v viewer) {
-	name, _, st, ok := s.productWithState(w, r, v)
+	name, _, st, ok := s.projectWithState(w, r, v)
 	if !ok {
 		return
 	}
@@ -39,18 +39,18 @@ func (s *Server) projectEnvPage(w http.ResponseWriter, r *http.Request, v viewer
 	for _, e := range entries {
 		vars = append(vars, projectEnvVar{Name: e.Name, Environments: e.Environments, UpdatedAt: e.UpdatedAt, UpdatedBy: e.UpdatedBy})
 	}
-	writeJSON(w, http.StatusOK, projectEnvPage{Product: name, CanEdit: v.User.Operator || st.CanManageProduct(v.User, name), Environments: projectenv.Environments,
+	writeJSON(w, http.StatusOK, projectEnvPage{Project: name, CanEdit: v.User.Operator || st.CanManageProject(v.User, name), Environments: projectenv.Environments,
 		MaxVars: projectenv.MaxVars, MaxBytes: projectenv.MaxValueBytes, Vars: vars})
 }
 
 // projectEnvSet saves a variable: a new name, or a new value (and environments) for a name that
 // exists. Only someone who manages the project may.
 func (s *Server) projectEnvSet(w http.ResponseWriter, r *http.Request, v viewer) {
-	name, _, st, ok := s.productWithState(w, r, v)
+	name, _, st, ok := s.projectWithState(w, r, v)
 	if !ok {
 		return
 	}
-	if !v.User.Operator && !st.CanManageProduct(v.User, name) {
+	if !v.User.Operator && !st.CanManageProject(v.User, name) {
 		deny(w, http.StatusForbidden, "only an Operator or an Editor of this project can change its environment variables")
 		return
 	}
@@ -76,11 +76,11 @@ func (s *Server) projectEnvSet(w http.ResponseWriter, r *http.Request, v viewer)
 }
 
 func (s *Server) projectEnvDelete(w http.ResponseWriter, r *http.Request, v viewer) {
-	name, _, st, ok := s.productWithState(w, r, v)
+	name, _, st, ok := s.projectWithState(w, r, v)
 	if !ok {
 		return
 	}
-	if !v.User.Operator && !st.CanManageProduct(v.User, name) {
+	if !v.User.Operator && !st.CanManageProject(v.User, name) {
 		deny(w, http.StatusForbidden, "only an Operator or an Editor of this project can change its environment variables")
 		return
 	}

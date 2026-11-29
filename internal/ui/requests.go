@@ -17,7 +17,7 @@ import (
 )
 
 type reqAccess struct {
-	ID, Product      string
+	ID, Project      string
 	Editor, Acceptor bool
 	Run              bool
 }
@@ -59,17 +59,17 @@ func (s *Server) accessTo(id string, v viewer) (reqAccess, error) {
 	if err != nil {
 		return reqAccess{}, err
 	}
-	product, err := access.ProductOf(s.Home, id)
+	project, err := access.ProjectOf(s.Home, id)
 	if err != nil {
 		return reqAccess{}, err
 	}
-	if product != "" {
-		level, granted := st.Level(v.User, product)
+	if project != "" {
+		level, granted := st.Level(v.User, project)
 		if !v.User.Operator && !granted {
 			return reqAccess{}, errNoRequest
 		}
 		isEditor := v.User.Operator || level == access.Editor
-		return reqAccess{ID: id, Product: product, Editor: isEditor, Acceptor: isEditor, Run: isEditor}, nil
+		return reqAccess{ID: id, Project: project, Editor: isEditor, Acceptor: isEditor, Run: isEditor}, nil
 	}
 	opener, err := access.Opener(s.Home, id)
 	if err != nil {
@@ -81,25 +81,25 @@ func (s *Server) accessTo(id string, v viewer) (reqAccess, error) {
 		return reqAccess{}, errNoRequest
 	}
 	editor := v.User.Operator || acceptor
-	return reqAccess{ID: id, Product: product, Editor: editor, Acceptor: acceptor, Run: acceptor || v.User.Operator}, nil
+	return reqAccess{ID: id, Project: project, Editor: editor, Acceptor: acceptor, Run: acceptor || v.User.Operator}, nil
 }
 
-type productInventory struct {
+type projectInventory struct {
 	active          map[string]string
-	archived        map[string]record.ConnectedProduct
-	connectedByName map[string]record.ConnectedProduct
-	productRepos    map[string]string
+	archived        map[string]record.ConnectedProject
+	connectedByName map[string]record.ConnectedProject
+	projectRepos    map[string]string
 	repoDirToName   map[string]string
 	repoSlugToName  map[string]string
-	entryProduct    map[string]string
+	entryProject    map[string]string
 }
 
-func (s *Server) cloudSnapshotProducts() map[string]record.ConnectedProduct {
-	out := map[string]record.ConnectedProduct{}
+func (s *Server) cloudSnapshotProjects() map[string]record.ConnectedProject {
+	out := map[string]record.ConnectedProject{}
 	if s.Cloud == nil {
 		return out
 	}
-	matches, err := filepath.Glob(filepath.Join(s.Home.Dir, "products", "*", "product.json"))
+	matches, err := filepath.Glob(filepath.Join(s.Home.Dir, "projects", "*", "config.json"))
 	if err != nil {
 		return out
 	}
@@ -121,10 +121,10 @@ func (s *Server) cloudSnapshotProducts() map[string]record.ConnectedProduct {
 		}
 		name := cmp.Or(strings.TrimSpace(snap.Name), filepath.Base(filepath.Dir(p)))
 		repoSlug := strings.TrimSpace(snap.Repository)
-		if name == "" || repoSlug == "" || record.ReservedProductNames[name] {
+		if name == "" || repoSlug == "" || record.ReservedProjectNames[name] {
 			continue
 		}
-		out[name] = record.ConnectedProduct{
+		out[name] = record.ConnectedProject{
 			Name:          name,
 			RepoDir:       filepath.Dir(p),
 			Repository:    repoSlug,
@@ -141,24 +141,24 @@ func repoSlugTail(slug string) string {
 		return ""
 	}
 	tail = strings.TrimSpace(tail)
-	if tail == "" || strings.Contains(tail, "/") || record.ReservedProductNames[tail] {
+	if tail == "" || strings.Contains(tail, "/") || record.ReservedProjectNames[tail] {
 		return ""
 	}
 	return tail
 }
 
-func (s *Server) buildProductInventory(entries []*homeReqEntry, connected []record.ConnectedProduct) productInventory {
-	inv := productInventory{
+func (s *Server) buildProjectInventory(entries []*homeReqEntry, connected []record.ConnectedProject) projectInventory {
+	inv := projectInventory{
 		active:          map[string]string{},
-		archived:        map[string]record.ConnectedProduct{},
-		connectedByName: map[string]record.ConnectedProduct{},
-		productRepos:    map[string]string{},
+		archived:        map[string]record.ConnectedProject{},
+		connectedByName: map[string]record.ConnectedProject{},
+		projectRepos:    map[string]string{},
 		repoDirToName:   map[string]string{},
 		repoSlugToName:  map[string]string{},
-		entryProduct:    map[string]string{},
+		entryProject:    map[string]string{},
 	}
 	archivedRepos := map[string]struct{}{}
-	snaps := s.cloudSnapshotProducts()
+	snaps := s.cloudSnapshotProjects()
 
 	for _, cp := range connected {
 		if cp.Name == "" {
@@ -185,9 +185,9 @@ func (s *Server) buildProductInventory(entries []*homeReqEntry, connected []reco
 			}
 		}
 		inv.connectedByName[cp.Name] = cp
-		inv.active[cp.Name] = cmp.Or(cp.RepoDir, record.ProductDir(s.Home.Dir, cp.Name))
+		inv.active[cp.Name] = cmp.Or(cp.RepoDir, record.ProjectDir(s.Home.Dir, cp.Name))
 		if cp.Repository != "" {
-			inv.productRepos[cp.Name] = cp.Repository
+			inv.projectRepos[cp.Name] = cp.Repository
 			inv.repoSlugToName[strings.ToLower(cp.Repository)] = cp.Name
 		}
 	}
@@ -198,13 +198,13 @@ func (s *Server) buildProductInventory(entries []*homeReqEntry, connected []reco
 				continue
 			}
 			if _, ok := inv.active[name]; !ok {
-				inv.active[name] = cmp.Or(snap.RepoDir, record.ProductDir(s.Home.Dir, name))
+				inv.active[name] = cmp.Or(snap.RepoDir, record.ProjectDir(s.Home.Dir, name))
 			}
 			if _, ok := inv.connectedByName[name]; !ok {
 				inv.connectedByName[name] = snap
 			}
-			if inv.productRepos[name] == "" && snap.Repository != "" {
-				inv.productRepos[name] = snap.Repository
+			if inv.projectRepos[name] == "" && snap.Repository != "" {
+				inv.projectRepos[name] = snap.Repository
 				inv.repoSlugToName[strings.ToLower(snap.Repository)] = name
 			}
 		}
@@ -221,7 +221,7 @@ func (s *Server) buildProductInventory(entries []*homeReqEntry, connected []reco
 		if res, ok := repoNames[repo]; ok {
 			return res.name, res.ok
 		}
-		name, ok := s.productNameForRepo(repo)
+		name, ok := s.projectNameForRepo(repo)
 		repoNames[repo] = struct {
 			name string
 			ok   bool
@@ -243,11 +243,11 @@ func (s *Server) buildProductInventory(entries []*homeReqEntry, connected []reco
 			} else if e.repository != nil && e.repository.Slug != "" {
 				name = inv.repoSlugToName[strings.ToLower(e.repository.Slug)]
 			}
-			if name == "" && e.stateProduct != "" {
-				name = e.stateProduct
+			if name == "" && e.stateProject != "" {
+				name = e.stateProject
 			}
 			if name == "" {
-				if base := filepath.Base(cleanRepo); base != "" && base != "." && base != string(filepath.Separator) && !record.ReservedProductNames[base] {
+				if base := filepath.Base(cleanRepo); base != "" && base != "." && base != string(filepath.Separator) && !record.ReservedProjectNames[base] {
 					if _, known := inv.active[base]; known {
 						name = base
 					} else if _, isArch := inv.archived[base]; isArch {
@@ -261,32 +261,32 @@ func (s *Server) buildProductInventory(entries []*homeReqEntry, connected []reco
 			if e.repository != nil && e.repository.Slug != "" {
 				name = inv.repoSlugToName[strings.ToLower(e.repository.Slug)]
 			}
-			if name == "" && e.stateProduct != "" {
-				name = e.stateProduct
+			if name == "" && e.stateProject != "" {
+				name = e.stateProject
 			}
 			if name == "" && e.repository != nil && e.repository.Slug != "" {
 				name = repoSlugTail(e.repository.Slug)
 			}
-		} else if e.stateProduct != "" {
-			name = e.stateProduct
+		} else if e.stateProject != "" {
+			name = e.stateProject
 		} else if e.repository != nil && e.repository.Slug != "" {
 			name = inv.repoSlugToName[strings.ToLower(e.repository.Slug)]
 		}
 
 		if name != "" {
-			inv.entryProduct[e.id] = name
+			inv.entryProject[e.id] = name
 			if _, isArch := inv.archived[name]; !isArch {
-				shouldRegister := e.boundRepo != "" || (s.Cloud != nil && ((e.repository != nil && e.repository.Slug != "") || e.stateProduct != ""))
+				shouldRegister := e.boundRepo != "" || (s.Cloud != nil && ((e.repository != nil && e.repository.Slug != "") || e.stateProject != ""))
 				if shouldRegister {
-					inv.active[name] = cmp.Or(inv.active[name], e.boundRepo, record.ProductDir(s.Home.Dir, name))
+					inv.active[name] = cmp.Or(inv.active[name], e.boundRepo, record.ProjectDir(s.Home.Dir, name))
 				}
 				if e.repository != nil && e.repository.Slug != "" {
-					if inv.productRepos[name] == "" {
-						inv.productRepos[name] = e.repository.Slug
+					if inv.projectRepos[name] == "" {
+						inv.projectRepos[name] = e.repository.Slug
 						inv.repoSlugToName[strings.ToLower(e.repository.Slug)] = name
 					}
 					if _, ok := inv.connectedByName[name]; !ok && s.Cloud != nil {
-						inv.connectedByName[name] = record.ConnectedProduct{
+						inv.connectedByName[name] = record.ConnectedProject{
 							Name:          name,
 							RepoDir:       inv.active[name],
 							Repository:    e.repository.Slug,
@@ -300,21 +300,21 @@ func (s *Server) buildProductInventory(entries []*homeReqEntry, connected []reco
 	return inv
 }
 
-func (s *Server) allProducts() (active map[string]string, archived map[string]record.ConnectedProduct, err error) {
+func (s *Server) allProjects() (active map[string]string, archived map[string]record.ConnectedProject, err error) {
 	entries, err := s.homeEntries()
 	if err != nil {
 		return nil, nil, err
 	}
-	connected, err := s.Home.ConnectedProducts()
+	connected, err := s.Home.ConnectedProjects()
 	if err != nil {
 		return nil, nil, err
 	}
-	inv := s.buildProductInventory(entries, connected)
+	inv := s.buildProjectInventory(entries, connected)
 	return inv.active, inv.archived, nil
 }
 
-func (s *Server) products() (map[string]string, error) {
-	active, _, err := s.allProducts()
+func (s *Server) projects() (map[string]string, error) {
+	active, _, err := s.allProjects()
 	return active, err
 }
 

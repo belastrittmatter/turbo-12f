@@ -90,7 +90,7 @@ func newCageWorld(t *testing.T) *cageWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &cageWorld{t: t, root: root, repo: filepath.Join(root, "product"), home: filepath.Join(root, "state")}
+	w := &cageWorld{t: t, root: root, repo: filepath.Join(root, "project"), home: filepath.Join(root, "state")}
 	w.gitDir = filepath.Join(w.repo, ".git")
 	w.worktree = filepath.Join(w.home, "worktrees", "demo-1")
 	for _, dir := range []string{w.gitDir, filepath.Join(w.home, "runs"), w.worktree} {
@@ -167,9 +167,9 @@ func TestCageCommandLineRefusesWithoutACageAndNeverLaunches(t *testing.T) {
 func TestCageRefusesAWorktreeThatOverlapsTheSharedGitDir(t *testing.T) {
 	t.Parallel()
 	for name, where := range map[string][]string{
-		"inside the git dir":   {"product", ".git", "worktrees", "x"},
-		"the git dir itself":   {"product", ".git"},
-		"holding the git dir":  {"product"},
+		"inside the git dir":   {"project", ".git", "worktrees", "x"},
+		"the git dir itself":   {"project", ".git"},
+		"holding the git dir":  {"project"},
 		"holding the whole fs": {},
 	} {
 		w := newCageWorld(t)
@@ -190,9 +190,9 @@ func TestCageRefusesWritablePathsThatOverlapWhatItProtects(t *testing.T) {
 		path      []string
 		protected string
 	}{
-		"the git dir":             {[]string{"product", ".git"}, "git"},
-		"inside the git dir":      {[]string{"product", ".git", "hooks"}, "git"},
-		"a parent of the git dir": {[]string{"product"}, "git"},
+		"the git dir":             {[]string{"project", ".git"}, "git"},
+		"inside the git dir":      {[]string{"project", ".git", "hooks"}, "git"},
+		"a parent of the git dir": {[]string{"project"}, "git"},
 		"the state home":          {[]string{"state"}, "home"},
 		"inside the state home":   {[]string{"state", "verify-home"}, "home"},
 		"a parent of the home":    {[]string{}, "either"},

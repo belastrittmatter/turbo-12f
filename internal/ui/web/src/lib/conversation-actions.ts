@@ -8,11 +8,11 @@ import { fetchHome } from "@/lib/home"
 import { parseNavPath } from "@/lib/nav-context"
 
 export type ConversationActions = {
-  archive: (id: string, archived: boolean, product?: string) => Promise<boolean>
+  archive: (id: string, archived: boolean, project?: string) => Promise<boolean>
   stop: (id: string) => Promise<boolean>
   rename: (id: string, title: string) => Promise<boolean>
   pin: (id: string, pinned: boolean) => Promise<boolean>
-  remove: (id: string, product?: string) => Promise<boolean>
+  remove: (id: string, project?: string) => Promise<boolean>
   reload: () => Promise<void>
 }
 
@@ -37,26 +37,26 @@ export function useConversationActions(): ConversationActions {
   }, [])
 
   const leave = useCallback(
-    (id: string, product: string) => {
+    (id: string, project: string) => {
       const here = parseNavPath(pathname)
-      if (here.kind === "conversation" && here.id === id) navigate(product ? `/p/${encodeURIComponent(product)}` : "/")
+      if (here.kind === "conversation" && here.id === id) navigate(project ? `/p/${encodeURIComponent(project)}` : "/")
     },
     [navigate, pathname],
   )
 
   return useMemo(
     () => ({
-      archive: async (id, archived, product = "") => {
+      archive: async (id, archived, project = "") => {
         const ok = await post(`/api/c/${id}/archive`, { archived: archived ? "1" : "0" }, archived ? "Conversation archived." : "Conversation restored.")
-        if (ok && archived) leave(id, product)
+        if (ok && archived) leave(id, project)
         return ok
       },
       stop: (id) => post(`/api/c/${id}/stop`, {}, "Stopped."),
       rename: (id, title) => post(`/api/c/${id}/rename`, { title }, title.trim() ? "Conversation renamed." : "Title reset to the automatic one."),
       pin: (id, pinned) => post(`/api/c/${id}/pin`, { pinned: pinned ? "1" : "0" }, pinned ? "Conversation pinned." : "Conversation unpinned."),
-      remove: async (id, product = "") => {
+      remove: async (id, project = "") => {
         const ok = await post(`/api/c/${id}/delete`, {}, "Conversation deleted.")
-        if (ok) leave(id, product)
+        if (ok) leave(id, project)
         return ok
       },
       reload: async () => {

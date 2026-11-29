@@ -30,7 +30,7 @@ func resolve(c *Ctx, origin func(apiBase string) string) (Result, string) {
 	c.T.Helper()
 	apiBase := c.Start(forgefake.Scenario{})
 	home := MakeHome(c.T, c.T.TempDir())
-	c.H.SetOrigin(c.T, Product(home), origin(apiBase))
+	c.H.SetOrigin(c.T, Project(home), origin(apiBase))
 	return c.Run(home, forgefake.Scenario{})
 }
 
@@ -194,7 +194,7 @@ var githubForge = Forge{
 		{Name: "the_task_field_comes_before_the_origin_remote", Program: true, Run: func(c *Ctx) {
 			c.Start(forgefake.Scenario{})
 			home := c.Home(nil)
-			c.H.SetOrigin(c.T, Product(home), "https://github.com/other/thing.git")
+			c.H.SetOrigin(c.T, Project(home), "https://github.com/other/thing.git")
 			report, _ := c.Forge(home, forgefake.Scenario{})
 			c.Outcome(report, "confirmed")
 		}},
@@ -243,7 +243,7 @@ var gitlabForge = Forge{
 		{Name: "the_task_field_comes_before_the_origin_remote", Program: true, Run: func(c *Ctx) {
 			c.Start(forgefake.Scenario{})
 			home := c.Home(nil)
-			c.H.SetOrigin(c.T, Product(home), "https://other.example/not/this.git")
+			c.H.SetOrigin(c.T, Project(home), "https://other.example/not/this.git")
 			report, _ := c.Forge(home, forgefake.Scenario{})
 			c.Outcome(report, "confirmed")
 		}},
@@ -311,7 +311,7 @@ var bitbucketForge = Forge{
 		{Name: "the_task_field_comes_before_the_origin_remote", Program: true, Run: func(c *Ctx) {
 			c.Start(forgefake.Scenario{})
 			home := c.Home(nil)
-			c.H.SetOrigin(c.T, Product(home), "git@bitbucket.org:other/thing.git")
+			c.H.SetOrigin(c.T, Project(home), "git@bitbucket.org:other/thing.git")
 			report, _ := c.Forge(home, forgefake.Scenario{})
 			c.Outcome(report, "confirmed")
 		}},

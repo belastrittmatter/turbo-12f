@@ -4,28 +4,28 @@ import { useParams } from "react-router"
 import { PageHeader } from "@/components/page"
 
 export function useProjectName(): string {
-  const { product = "" } = useParams()
-  return product
+  const { project = "" } = useParams()
+  return project
 }
 
-export function projectPath(product: string, section = ""): string {
-  const base = `/p/${encodeURIComponent(product)}`
+export function projectPath(project: string, section = ""): string {
+  const base = `/p/${encodeURIComponent(project)}`
   return section ? `${base}/${section}` : base
 }
 
-export function projectApi(product: string, section = ""): string {
-  const base = `/api/p/${encodeURIComponent(product)}`
+export function projectApi(project: string, section = ""): string {
+  const base = `/api/p/${encodeURIComponent(project)}`
   return section ? `${base}/${section}` : base
 }
 
 export function ProjectPageFrame({
-  product,
+  project,
   title,
   description,
   actions,
   children,
 }: {
-  product: string
+  project: string
   title: ReactNode
   description?: ReactNode
   actions?: ReactNode

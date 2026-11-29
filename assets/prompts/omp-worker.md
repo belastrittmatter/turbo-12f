@@ -21,4 +21,4 @@ task, and the context JSON arrive in the first user message.
   recorded in your role's report. If they fail, say so where your answer
   relies on that API.
 - When you cannot proceed without a human decision, call `escalate` with
-  one concrete question. Never guess a product decision.
+  one concrete question. Never guess a project decision.

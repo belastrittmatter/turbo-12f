@@ -65,7 +65,7 @@ func (e *Engine) Archive(id, repo, trunk string) error {
 			return fmt.Errorf("branch %s already exists in %s: nothing was changed", branch, g.dir)
 		}
 	}
-	p := product{Name: st.Product, Root: st.Root, Named: st.Named}
+	p := project{Name: st.Project, Root: st.Root, Named: st.Named}
 	folderPath := p.rel("changes", id)
 	entries, err := g.filesUnder(trunkCommit, folderPath)
 	if err != nil {
@@ -122,7 +122,7 @@ func (e *Engine) Archive(id, repo, trunk string) error {
 			edit.remove = append(edit.remove, en.path)
 			edit.move[path.Join(archived, strings.TrimPrefix(en.path, folderPath+"/"))] = en
 		}
-		message := fmt.Sprintf("%s\n\nFolds %s into the living specs of %s: %s.\n", subject, folderPath, st.Product, strings.Join(caps, ", "))
+		message := fmt.Sprintf("%s\n\nFolds %s into the living specs of %s: %s.\n", subject, folderPath, st.Project, strings.Join(caps, ", "))
 		if commit, err = g.commit(trunkCommit, edit, message); err != nil {
 			return err
 		}

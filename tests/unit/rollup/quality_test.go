@@ -15,7 +15,7 @@ func request(t *testing.T, h record.Home, req, repo string, events ...record.Eve
 	if _, err := h.Create(req, map[string]any{"title": req}); err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range append([]record.Event{{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}}, events...) {
+	for _, e := range append([]record.Event{{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}}, events...) {
 		if _, err := h.Append(req, e); err != nil {
 			t.Fatal(err)
 		}
@@ -26,7 +26,7 @@ func sendBack(lane, from, kind, hash string) record.Event {
 	return record.Event{Lane: lane, Type: orchestrator.EvSendBack, Detail: map[string]any{"from": from, "kind": kind, "hash": hash}}
 }
 
-func TestTheCatchRateCountsFoundCausesAgainstReportedBugsOnTheProduct(t *testing.T) {
+func TestTheCatchRateCountsFoundCausesAgainstReportedBugsOnTheProject(t *testing.T) {
 	t.Parallel()
 	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
 	if err != nil {
@@ -67,7 +67,7 @@ func TestTheCatchRateCountsFoundCausesAgainstReportedBugsOnTheProduct(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Catch rate on this product: 75% (3 bugs the factory found, 1 reported by people)", "got through as a qc-miss", "Questions asked after confirm: 1."} {
+	for _, want := range []string{"Catch rate on this project: 75% (3 bugs the factory found, 1 reported by people)", "got through as a qc-miss", "Questions asked after confirm: 1."} {
 		if !strings.Contains(detailed, want) {
 			t.Errorf("detailed report lacks %q:\n%s", want, detailed)
 		}

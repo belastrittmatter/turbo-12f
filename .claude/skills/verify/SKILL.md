@@ -5,7 +5,7 @@ description: "Drive and prove turbo-12f (the `factory/` Go module: the offline `
 
 # Verify turbo-12f (`factory/`)
 
-Surface: a **CLI**. `t12 <verb>` links no `net/http`: its v1 verbs driven by this skill are deterministic local steps on the state home (no network, no model, no credential), while v2 verbs invoke local harnesses and subprocess adapters. `t12-ui`, `t12-runner`, `t12-adapter`, `t12-queue`, `t12-job`, `t12-cc`, `t12-wizard`, `t12-cage`, `t12-container`, and `t12-mutate` are separate programs, built from `cmd/`. There is no server for this skill: *launch* is a build, *drive* is a sequence of commands against a scratch product repo (a real git repo) and a scratch **state home** (`--home`, where runs, evidence and worktrees live). The workers are played by hand: a tool call is a JSON file given to `t12 act`, a green patch is a real `git diff`. That is the same method the repo's own e2e tests use (`tests/e2e/core`, `tests/support/toyrepo`), so what you prove here is what a runner with omp workers would hit.
+Surface: a **CLI**. `t12 <verb>` links no `net/http`: its v1 verbs driven by this skill are deterministic local steps on the state home (no network, no model, no credential), while v2 verbs invoke local harnesses and subprocess adapters. `t12-ui`, `t12-runner`, `t12-adapter`, `t12-queue`, `t12-job`, `t12-cc`, `t12-wizard`, `t12-cage`, `t12-container`, and `t12-mutate` are separate programs, built from `cmd/`. There is no server for this skill: *launch* is a build, *drive* is a sequence of commands against a scratch project repo (a real git repo) and a scratch **state home** (`--home`, where runs, evidence and worktrees live). The workers are played by hand: a tool call is a JSON file given to `t12 act`, a green patch is a real `git diff`. That is the same method the repo's own e2e tests use (`tests/e2e/core`, `tests/support/toyrepo`), so what you prove here is what a runner with omp workers would hit.
 
 Read `features/README.md` first. It lists what can be driven, what cannot (and why), and one recipe file per feature. Linux only (Landlock sandbox).
 
@@ -45,7 +45,7 @@ It makes the scratch repo `lane` (`$V/scratch-repo.sh lane`), then drives `toy-1
 For anything else, use the wrappers and the recipes in `features/`:
 
 ```sh
-eval "$($V/scratch-repo.sh <name>)"     # new product repo + state home + task file; exports T12V_REPO T12V_HOME T12V_TASK T12V_TASK_ID
+eval "$($V/scratch-repo.sh <name>)"     # new project repo + state home + task file; exports T12V_REPO T12V_HOME T12V_TASK T12V_TASK_ID
                                         # (also saved in $T12V_ROOT/work/<name>/env.sh). Optional: --profile-extra '"key": value,'
 $V/t12v.sh t12 prepare --home "$T12V_HOME" --task "$T12V_TASK"
 $V/t12v.sh t12 status  --home "$T12V_HOME" --task-id "$T12V_TASK_ID"
@@ -88,14 +88,14 @@ All in `factory/.claude/skills/verify/scripts/`, all executable:
 | `launch.sh` | `eval "$($V/launch.sh)"` | build binaries into a fresh root, print exports |
 | `doctor.sh` | `$V/doctor.sh` | read-only health check, exit 1 if not drivable |
 | `t12v.sh` | `$V/t12v.sh t12 <verb> ...` (or `git ...`) | isolated env (HOME, git config, timed lock, tokens stripped) + transcript |
-| `scratch-repo.sh` | `eval "$($V/scratch-repo.sh <name> [--profile-extra '"k": v,'])"` | shell-toy product repo on `main` with `.t12/project.json` v3, task file, `t12 init` |
+| `scratch-repo.sh` | `eval "$($V/scratch-repo.sh <name> [--profile-extra '"k": v,'])"` | shell-toy project repo on `main` with `.t12/project.json` v3, task file, `t12 init` |
 | `drive-lane.sh` | `$V/drive-lane.sh` | the full lane proof described above; leaves `work/lane` at `local-verified` |
 | `cleanup.sh` | `$V/cleanup.sh` | remove the root, keep the evidence |
 | `common.sh` | sourced only | root/marker checks |
 
 ## Isolation and limits
 
-- Two runs side by side are fine: each has its own root, home, lock and repo. The machine-wide timed-run lock is replaced by `$T12V_ROOT/timed.lock` (`T12_TIMED_LOCK`), so a real factory on this machine is neither blocked nor measured. Do not point `--home` at a real state home or `--repo` at a real product.
+- Two runs side by side are fine: each has its own root, home, lock and repo. The machine-wide timed-run lock is replaced by `$T12V_ROOT/timed.lock` (`T12_TIMED_LOCK`), so a real factory on this machine is neither blocked nor measured. Do not point `--home` at a real state home or `--repo` at a real project.
 - Never run `t12-adapter github|gitlab|bitbucket|asana|*-issues`, `t12-runner` with a `delivery` profile, or `t12-wizard` here: they reach the network or omp. Delivery is verified through the offline `t12 deliver` with a hand-written report (`features/delivery-record.md`).
-- The toy product is a few shell files, not Go, so a tier costs milliseconds. The Go-toolchain path (`go test` unit tier, `T12_TOOLCHAIN_DIRS`) is covered by `go -C factory test -p 2 ./tests/e2e/...`, not by this skill. The sandbox adapter is whatever the host gives (`landlock` here; `docker` and `none` paths are not driven).
-- Stand-ins: the worker (you play omp by hand) and the forge (a hand-written report). Everything else, including git, the Landlock sandbox and the timed runner, is real. Setup the stand-in did that a live operator run will not: `GIT_CONFIG_GLOBAL=/dev/null` and a throwaway HOME (a real run uses your git identity and HOME), a private timed-run lock, and a shell toy instead of a Go product. Those stay unverified for a real product repo.
+- The toy project is a few shell files, not Go, so a tier costs milliseconds. The Go-toolchain path (`go test` unit tier, `T12_TOOLCHAIN_DIRS`) is covered by `go -C factory test -p 2 ./tests/e2e/...`, not by this skill. The sandbox adapter is whatever the host gives (`landlock` here; `docker` and `none` paths are not driven).
+- Stand-ins: the worker (you play omp by hand) and the forge (a hand-written report). Everything else, including git, the Landlock sandbox and the timed runner, is real. Setup the stand-in did that a live operator run will not: `GIT_CONFIG_GLOBAL=/dev/null` and a throwaway HOME (a real run uses your git identity and HOME), a private timed-run lock, and a shell toy instead of a Go project. Those stay unverified for a real project repo.

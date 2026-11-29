@@ -13,7 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
-// verifySkillFile is the verify skill every fake product repo commits at its root: prepare refuses a
+// verifySkillFile is the verify skill every fake project repo commits at its root: prepare refuses a
 // repo without one.
 const (
 	verifySkillFile = ".claude/skills/verify/SKILL.md"

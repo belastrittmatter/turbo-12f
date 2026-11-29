@@ -1,13 +1,14 @@
 ---
 title: Configuration reference
-description: Schemas for .t12/product.json and .t12/preferences.json, fixed rules, env file format, and environment variables.
+description: Schemas for .t12/config.json and .t12/preferences.json, fixed rules, env file format, and environment variables.
 mode: reference
 ---
 
 <CompareGrid>
-  <CompareCard title="Product repo (`.t12/`)" tone="primary">
-    - **`.t12/product.json`:** Stack, commands, globs, and branch names (`product.Parse` rejects unknown keys).
+  <CompareCard title="Project repo (`.t12/`)" tone="primary">
+    - **`.t12/config.json`:** The project's config: stack, commands, globs, and branch names (`project.Parse` rejects unknown keys).
     - **`.t12/preferences.json`:** Autonomy, budgets, slots, and merge policy (updated via `t12 config set`).
+    - **`.t12/project.json`:** The profile, with the rules every task of the project shares (`profile.Parse`, checked by `t12 profile-check`). It is not the project's config.
   </CompareCard>
   <CompareCard title="Local host (`~/.config/t12/env`)">
     - **Host credentials & tuning:** Harness choice, Docker engine, SMTP, and API tokens.
@@ -23,37 +24,39 @@ T12_THINKING=medium
 T12_SANDBOX_ADAPTER=docker
 ```
 
-## `.t12/product.json`
+## `.t12/config.json`
+
+A repo written before the rename keeps `.t12/product.json`, which is still read when `.t12/config.json` is absent.
 
 | Key | Kind | Req | Default or constraint | Safety | Description |
 | --- | --- | --- | --- | --- | --- |
 | `schema` | `number` | No | `1` (`1..1`) | No | File layout schema version. |
-| `name` | `slug` | Yes | `^[a-z0-9][a-z0-9-]*$` | No | Product slug name. |
-| `type` | `choice` | Yes | `web-blog` or `web-app` | No | Product type selecting the default catalogue. |
-| `stack` | `text` | Yes | Non-empty string | No | Summary of the product technology stack. |
-| `repository` | `text` | No | `owner/repo` slug (`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`) | No | Connected GitHub repository for adopted/linked products. |
-| `cage_image` | `text` | No | Non-empty (`golang:1.27`, `t12-web-blog:2`, or `product.Detect` stack image) | No | Docker image for caged commands and installs. |
+| `name` | `slug` | Yes | `^[a-z0-9][a-z0-9-]*$` | No | Project slug name. |
+| `type` | `choice` | Yes | `web-blog` or `web-app` | No | Project type selecting the default catalogue. |
+| `stack` | `text` | Yes | Non-empty string | No | Summary of the project technology stack. |
+| `repository` | `text` | No | `owner/repo` slug (`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`) | No | Connected GitHub repository for adopted/linked projects. |
+| `cage_image` | `text` | No | Non-empty (`golang:1.27`, `t12-web-blog:2`, or `project.Detect` stack image) | No | Docker image for caged commands and installs. |
 | `branches.staging` | `text` | No | `"staging"` (or `"t12-staging"` on adopted repos) | No | Branch where verified lanes merge first. |
 | `branches.main` | `text` | No | `"main"` (or `"master"` / `"staging"` on adopted repos) | No | Release branch merged only after human sign-off. |
 | `delivery.target` | `choice` | No | `"cloudflare-workers"` | No | Deployment target identifier. |
 | `commands.install` | `command` | Yes | Non-empty argv list | No | Installs dependencies (runs with network access). |
-| `commands.build` | `command` | Yes | Non-empty argv list | No | Builds the product. |
+| `commands.build` | `command` | Yes | Non-empty argv list | No | Builds the project. |
 | `commands.lint` | `command` | Yes | Non-empty argv list | No | Runs static lint checks. |
 | `commands.typecheck` | `command` | Yes | Non-empty argv list | No | Runs static type checks. |
 | `commands.unit` | `command` | Yes | Non-empty argv list | No | Runs the full unit test suite. |
 | `commands.unit_files` | `command` | Yes | Argv list containing `{files}` once | No | Runs named unit test files. |
 | `commands.mutate` | `command` | No | Argv list containing `{mutate}` once | No | Runs changed-line mutation tests (`reports/mutation/mutation.json`). |
 | `commands.e2e` | `command` | No | Non-empty argv list | No | Runs browser E2E scenarios (`reports/e2e/results.json`). |
-| `commands.serve` | `command` | No | Non-empty argv list | No | Starts product against a fresh local DB in cage. |
+| `commands.serve` | `command` | No | Non-empty argv list | No | Starts project against a fresh local DB in cage. |
 | `serve_url` | `text` | No | Non-empty string | No | URL where `commands.serve` listens (expects `/healthz`). |
 | `commands.deploy_dry_run` | `command` | Yes | Non-empty argv list | No | Builds the deployable artifact and stops before upload. |
 | `globs.test` | `paths` | Yes | Non-empty list of valid globs | No | Globs identifying test files. |
-| `globs.source` | `paths` | Yes | Non-empty list of valid globs | No | Globs identifying product source files. |
+| `globs.source` | `paths` | Yes | Non-empty list of valid globs | No | Globs identifying project source files. |
 | `deslop.exclude_paths` | `paths` | No | Non-empty list of valid globs | Yes | Paths omitted from Deslop checks (Operator approval required). |
 
-`commands.*` must be argv arrays, never shell strings; `product.CheckCommand` blocks shell metacharacters in `argv[0]` and flags like `--dangerously-skip-permissions`, `--no-sandbox`, and `--bypass-sandbox`.
+`commands.*` must be argv arrays, never shell strings; `project.CheckCommand` blocks shell metacharacters in `argv[0]` and flags like `--dangerously-skip-permissions`, `--no-sandbox`, and `--bypass-sandbox`.
 
-`product.Detect` picks `node:26-bookworm`, `oven/bun:1`, `golang:1.24-bookworm`, `python:3.12-slim`, or `rust:1-bookworm`, while `StackTags` tags `effect` (`effect`/`@effect/*`), `cloudflare-workers`, `typescript`, `javascript`, `nodejs`, `go`, `python`, and `rust`.
+`project.Detect` picks `node:26-bookworm`, `oven/bun:1`, `golang:1.24-bookworm`, `python:3.12-slim`, or `rust:1-bookworm`, while `StackTags` tags `effect` (`effect`/`@effect/*`), `cloudflare-workers`, `typescript`, `javascript`, `nodejs`, `go`, `python`, and `rust`.
 
 ## `.t12/preferences.json`
 
@@ -92,7 +95,7 @@ T12_SANDBOX_ADAPTER=docker
 | `merge_policy.rules` | `list` | `["data-loss", "auth", "licence", "delivery"]` | Yes | Active merge policy rule names. |
 | `merge_policy.approvers` | `list` | `[]` | Yes | Emails/usernames allowed to approve Operator-scoped matches. |
 | `autonomy.level` | `choice` | `"default"` (`review`, `default`, `auto`, `turbo`) | Yes | Sets budget floors, automatic retries, auto-answers, and waits. |
-| `strategist.rules` | `list` | `[]` (`STEP/SEVERITY=ROUTE`) | Yes | Product routing overrides (`t12 rules approve`, Operator-only). |
+| `strategist.rules` | `list` | `[]` (`STEP/SEVERITY=ROUTE`) | Yes | Project routing overrides (`t12 rules approve`, Operator-only). |
 | `tools.docs` | `choice` | Unset (`"context7"` or `"off"`) | No | Enables Context7 docs proxy for Analyzer, Engineer, Code review. |
 | `qc.explorer` | `choice` | `false` (`false`, `true`) | No | Enables release-level Explorer agent against the running app. |
 | `context.max_issue_inputs` | `number` | `5` (`T12_MAX_ISSUE_INPUTS`, `1..20`) | No | Max GitHub issues attached to a single request. |
@@ -103,7 +106,7 @@ T12_SANDBOX_ADAPTER=docker
 
 ### `autonomy.level` resolution
 
-`Preferences.ResolveAutonomy(override)` (`internal/product/autonomy.go`) lets `T12_AUTONOMY` (injected by `t12 ui` from `<home>/access/mode.json`) override `.t12/preferences.json`, computing budgets as `max(configured, levelFloor)`.
+`Preferences.ResolveAutonomy(override)` (`internal/project/autonomy.go`) lets `T12_AUTONOMY` (injected by `t12 ui` from `<home>/access/mode.json`) override `.t12/preferences.json`, computing budgets as `max(configured, levelFloor)`.
 
 | Level | `FixAttempts` floor | `RetryTokens` floor | `StepRetries` | `AnswerQuestions` | `PartsWait` | `MatchesWait` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -112,7 +115,7 @@ T12_SANDBOX_ADAPTER=docker
 | `auto` | `4` | `3` | `2` | `1` | `false` | `merge_policy.mode != "auto"` |
 | `turbo` | `5` | `5` | `4` | `3` | `false` | `false` (`data-loss` still waits) |
 
-## Fixed rules (`product.FixedRules`)
+## Fixed rules (`project.FixedRules`)
 
 <Accordions>
 <Accordion id="fixed-rules-12" title="12 fixed rules that .t12/preferences.json cannot override">
@@ -127,7 +130,7 @@ T12_SANDBOX_ADAPTER=docker
 8. The root-cause repeat cap sends a second repeat to a different route and turns a third repeat into a Problem.
 9. Context creator trust status is derived.
 10. No code comments outside the directive allowlist.
-11. The product repo cannot add MCP servers.
+11. The project repo cannot add MCP servers.
 12. No role can be switched off.
 
 </Accordion>
@@ -164,12 +167,12 @@ T12_SANDBOX_ADAPTER=docker
 
 | Variable | Default | Used by | Description |
 | --- | --- | --- | --- |
-| `T12_HARNESS` | `"agy"` | `internal/product`, `t12-ui` | Default host harness (`agy`, `omp`, `claude`). |
-| `T12_MODEL` | `"gemini-4-neon"` | `internal/product`, `t12-ui` | Default host model string. |
-| `T12_THINKING` | `"medium"` | `internal/product`, `t12-ui` | Default reasoning effort (`agy`: `low..xhigh`, `claude`: `low..max`, `omp`: `off..max`). |
+| `T12_HARNESS` | `"agy"` | `internal/project`, `t12-ui` | Default host harness (`agy`, `omp`, `claude`). |
+| `T12_MODEL` | `"gemini-4-neon"` | `internal/project`, `t12-ui` | Default host model string. |
+| `T12_THINKING` | `"medium"` | `internal/project`, `t12-ui` | Default reasoning effort (`agy`: `low..xhigh`, `claude`: `low..max`, `omp`: `off..max`). |
 | `T12_AUTONOMY` | Empty | `t12 run`, `t12-ui`, `benchreport` | Runtime mode (`review`, `default`, `auto`, `turbo`) injected from `mode.json`. |
 | `T12_OMP_PROFILE` | `"t12-worker"` | `internal/omprpc` | Overrides `omp` profile (`"default"` omits `--profile`). |
-| `T12_SANDBOX_ADAPTER` | `"auto"` | `internal/sandbox` | Forces `auto`, `landlock`, or `docker` when unset on product/task. |
+| `T12_SANDBOX_ADAPTER` | `"auto"` | `internal/sandbox` | Forces `auto`, `landlock`, or `docker` when unset on project/task. |
 | `T12_SANDBOX_IMAGE` | `"golang:1.27"` | `internal/sandbox` | Default Docker cage image when `cage_image` is unset. |
 | `T12_IMAGE` | `"turbo-12f"` | `t12-container` | Docker image executed by `t12-container`. |
 | `T12_CONTAINER_ENGINE` | `"auto"` | `internal/sandbox`, host scripts | Container engine selector (`auto`, `docker`, `colima`). |
@@ -193,7 +196,7 @@ T12_SANDBOX_ADAPTER=docker
 | `T12_SMTP_USER` | Empty | `t12-ui` | Optional SMTP PlainAuth username. |
 | `T12_SMTP_PASSWORD` | Empty | `t12-ui` | Optional SMTP PlainAuth password. |
 | `T12_UNIT_LIMIT_S` | `10` | `internal/runner` | Overrides unit tier timeout in seconds (`1..300`). |
-| `T12_DIFF_CAP_LINES` | `800` | `internal/product`, `devops` | Default `budgets.diff_cap_lines` (`0..10000`, `0` disables). |
+| `T12_DIFF_CAP_LINES` | `800` | `internal/project`, `devops` | Default `budgets.diff_cap_lines` (`0..10000`, `0` disables). |
 | `T12_MAX_ISSUE_INPUTS` | `5` | `ghissue`, `t12`, `t12-ui` | Default max GitHub issues per request (`1..20`). |
 | `T12_WIZARD_PROGRESS_SECS` | Empty | `t12-wizard` | Progress print interval in seconds. |
 | `T12_SKILLS_URL` | Empty | `t12-adapter skills` | URL template (`{repo}`, `{rev}`) for skills sync tests. |

@@ -15,7 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 )
@@ -78,7 +78,7 @@ func (s *Server) observerDecide(it observer.Item) (observer.Choice, error) {
 		return observer.Choice{}, err
 	}
 	if b, berr := release.BoundOf(s.Home, it.Request); berr == nil && b.Repo != "" {
-		if cfg, cerr := product.StagingConfig(b.Repo); cerr == nil && cfg.Preferences.Roles.Observer != (product.RoleModel{}) {
+		if cfg, cerr := project.StagingConfig(b.Repo); cerr == nil && cfg.Preferences.Roles.Observer != (project.RoleModel{}) {
 			rm = cfg.Preferences.Roles.For("observer")
 		}
 	}
@@ -213,7 +213,7 @@ func (s *Server) waitJob(id string) string {
 type observerConversationOption struct {
 	ID      string `json:"id"`
 	Title   string `json:"title"`
-	Product string `json:"product,omitempty"`
+	Project string `json:"project,omitempty"`
 	State   string `json:"state"`
 	Done    bool   `json:"done"`
 }
@@ -223,9 +223,9 @@ type observerView struct {
 	By                     string                       `json:"by"`
 	Since                  string                       `json:"since"`
 	Status                 observer.State               `json:"status"`
-	Products               []string                     `json:"products"`
+	Projects               []string                     `json:"projects"`
 	Conversations          []string                     `json:"conversations"`
-	AvailableProducts      []string                     `json:"availableProducts"`
+	AvailableProjects      []string                     `json:"availableProjects"`
 	AvailableConversations []observerConversationOption `json:"availableConversations"`
 	Current                *observer.Current            `json:"current"`
 	Log                    []observer.Entry             `json:"log"`
@@ -264,14 +264,14 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		return
 	}
 	s.logWarnings("observer", warnings)
-	productsMap, err := s.products()
+	projectsMap, err := s.projects()
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	seenProducts, _ := visibleProducts(st, v.User, productsMap)
-	seenSet := make(map[string]struct{}, len(seenProducts))
-	for _, p := range seenProducts {
+	seenProjects, _ := visibleProjects(st, v.User, projectsMap)
+	seenSet := make(map[string]struct{}, len(seenProjects))
+	for _, p := range seenProjects {
 		seenSet[p] = struct{}{}
 	}
 	entryByID := map[string]*homeReqEntry{}
@@ -285,7 +285,7 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		opt := observerConversationOption{
 			ID:      id,
 			Title:   id,
-			Product: prod,
+			Project: prod,
 		}
 		if e := entryByID[id]; e != nil {
 			if e.title != "" {
@@ -300,10 +300,10 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		return strings.Compare(b.ID, a.ID)
 	})
 	effectiveOn := set.On && set.HasTargets()
-	activeProducts := []string{}
+	activeProjects := []string{}
 	activeConversations := []string{}
 	if effectiveOn {
-		activeProducts = filterAllowedTargets(set.Products, func(p string) bool {
+		activeProjects = filterAllowedTargets(set.Projects, func(p string) bool {
 			_, ok := seenSet[p]
 			return ok
 		})
@@ -312,16 +312,16 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 			return ok
 		})
 	}
-	productFilter := strings.TrimSpace(r.URL.Query().Get("product"))
+	projectFilter := strings.TrimSpace(r.URL.Query().Get("project"))
 	_, profileReady, _ := s.readProfile("observer profile", v.User.Email)
 	page := observerView{
 		On:                     effectiveOn,
 		By:                     set.By,
 		Since:                  set.Since,
 		Status:                 observer.Off,
-		Products:               activeProducts,
+		Projects:               activeProjects,
 		Conversations:          activeConversations,
-		AvailableProducts:      seenProducts,
+		AvailableProjects:      seenProjects,
 		AvailableConversations: availConvs,
 		Log:                    []observer.Entry{},
 		ProfileReady:           profileReady,
@@ -337,10 +337,10 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		if !ok {
 			page.Current = nil
 		} else {
-			if page.Current.Product == "" {
-				page.Current.Product = prod
+			if page.Current.Project == "" {
+				page.Current.Project = prod
 			}
-			if productFilter != "" && page.Current.Product != productFilter {
+			if projectFilter != "" && page.Current.Project != projectFilter {
 				page.Current = nil
 				if page.Status == observer.Deciding {
 					if effectiveOn {
@@ -360,10 +360,10 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		if !ok {
 			continue
 		}
-		if e.Product == "" {
-			e.Product = prod
+		if e.Project == "" {
+			e.Project = prod
 		}
-		if productFilter != "" && e.Product != productFilter {
+		if projectFilter != "" && e.Project != projectFilter {
 			continue
 		}
 		page.Log = append(page.Log, e)
@@ -396,25 +396,25 @@ func (s *Server) setObserver(w http.ResponseWriter, r *http.Request, v viewer) {
 			"on":            set.On,
 			"by":            set.By,
 			"since":         set.Since,
-			"products":      []string{},
+			"projects":      []string{},
 			"conversations": []string{},
 		})
 		return
 	}
-	rawProducts := append(slices.Clone(r.PostForm["products"]), r.PostForm["product"]...)
+	rawProjects := append(slices.Clone(r.PostForm["projects"]), r.PostForm["project"]...)
 	rawConversations := append(slices.Clone(r.PostForm["conversations"]), r.PostForm["conversation"]...)
-	products, conversations := observer.NormalizeTargets(rawProducts, rawConversations)
-	if len(products) == 0 && len(conversations) == 0 {
+	projects, conversations := observer.NormalizeTargets(rawProjects, rawConversations)
+	if len(projects) == 0 && len(conversations) == 0 {
 		deny(w, http.StatusBadRequest, "choose at least one project or conversation to observe")
 		return
 	}
-	knownProducts, err := s.products()
+	knownProjects, err := s.projects()
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	for _, p := range products {
-		if _, ok := knownProducts[p]; !ok {
+	for _, p := range projects {
+		if _, ok := knownProjects[p]; !ok {
 			deny(w, http.StatusBadRequest, fmt.Sprintf("unknown project %q", p))
 			return
 		}
@@ -438,7 +438,7 @@ func (s *Server) setObserver(w http.ResponseWriter, r *http.Request, v viewer) {
 		On:            true,
 		By:            v.User.Email,
 		Since:         now,
-		Products:      products,
+		Projects:      projects,
 		Conversations: conversations,
 	}
 	if err := observer.WriteSetting(s.Access.Dir, set); err != nil {
@@ -449,7 +449,7 @@ func (s *Server) setObserver(w http.ResponseWriter, r *http.Request, v viewer) {
 		"on":            set.On,
 		"by":            set.By,
 		"since":         set.Since,
-		"products":      nonNil(set.Products),
+		"projects":      nonNil(set.Projects),
 		"conversations": nonNil(set.Conversations),
 	})
 }

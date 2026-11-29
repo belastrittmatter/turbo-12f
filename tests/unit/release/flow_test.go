@@ -11,7 +11,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 )
@@ -45,15 +45,15 @@ func inRelease(t *testing.T) (repo string, h record.Home, tree string) {
 		t.Fatal(err)
 	}
 	git(t, repo, "init", "-q", "-b", "main")
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := product.Write(repo, cat.NewProduct("bakery-blog"), product.DefaultPreferences()); err != nil {
+	if err := project.Write(repo, cat.NewProject("bakery-blog"), project.DefaultPreferences()); err != nil {
 		t.Fatal(err)
 	}
 	git(t, repo, "add", "-A")
-	git(t, repo, "commit", "-q", "-m", "product")
+	git(t, repo, "commit", "-q", "-m", "project")
 	git(t, repo, "branch", "staging")
 	git(t, repo, "checkout", "-q", "staging")
 	if err := os.WriteFile(filepath.Join(repo, "comments.ts"), []byte("export const comments = []\n"), 0o644); err != nil {
@@ -71,7 +71,7 @@ func inRelease(t *testing.T) (repo string, h record.Home, tree string) {
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}},
 	} {
 		if _, err := h.Append(req, ev); err != nil {
@@ -95,7 +95,7 @@ func TestAnOpenSevereBugFromTheBugBashKeepsTheGateRed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Comments lose emoji", "type": "bug", "severity": "Sev-2", "parent": ""}},
 	} {
 		if _, err := h.Append(bug, ev); err != nil {

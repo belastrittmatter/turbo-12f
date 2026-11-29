@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Make a disposable product repo + state home + task file for the factory, and run `t12 init`.
+# Make a disposable project repo + state home + task file for the factory, and run `t12 init`.
 #
 #   scripts/scratch-repo.sh <name> [--profile-extra '"key": value,']     # e.g. scratch-repo.sh lane
 #
 # Prints `export` lines (eval them) and saves them to $T12V_ROOT/work/<name>/env.sh:
 # T12V_REPO, T12V_HOME, T12V_TASK, T12V_TASK_ID. A name can be used once per root.
-# The product is the same shell toy the repo's own e2e tests use (tests/e2e/core/helpers_test.go):
+# The project is the same shell toy the repo's own e2e tests use (tests/e2e/core/helpers_test.go):
 #   app.sh        greet() { echo v1; }            <- the "bug": the criterion wants v2
 #   .claude/skills/verify/SKILL.md   the verify skill prepare demands
 #   tests/unit/   the unit tier is `for f in tests/unit/*.sh; do sh $f; done`, so a tier costs ms
@@ -26,7 +26,7 @@ g() { "$T12V_SKILL_DIR/scripts/t12v.sh" git -C "$repo" "$@"; }
 "$T12V_SKILL_DIR/scripts/t12v.sh" git init -q -b main "$repo"
 g config user.name t12-verify; g config user.email t12-verify@example.invalid; g config commit.gpgsign false
 printf 'greet() { echo v1; }\n' > "$repo/app.sh"
-# prepare refuses a product with no committed verify skill (D13): the toy commits the smallest one.
+# prepare refuses a project with no committed verify skill (D13): the toy commits the smallest one.
 mkdir -p "$repo/.claude/skills/verify"
 printf -- '---\nname: verify\ndescription: Drive the toy greet() the way a user does: source app.sh and read what greet prints.\n---\n\n# Verify the toy\n\nLaunch: nothing to start. Drive: `. ./app.sh; greet`. Evidence: the printed line.\n' > "$repo/.claude/skills/verify/SKILL.md"
 mkdir -p "$repo/.t12"

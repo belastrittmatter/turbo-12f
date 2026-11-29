@@ -92,7 +92,7 @@ Region/pixel diff images (`odiff`, `looks-same`), `ui-mask` regions, and before/
 [internal/roles/codereview](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/codereview/codereview.go) pairs deterministic diff checks ([checks.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/codereview/checks.go)) with one `10m` `readonlysession.Run` session ([code-review.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/prompts/code-review.md), tool `code_review`).
 
 - **Scripted gate (`unrequested`, `invented-dependency`):** Blocks edits outside `PlanFiles`, `PlanTests`, `TestGlobs`, `e2e/`, or lockfiles, and checks manifests against `npm`, `pnpm`, `yarn`, `bun`, Python, and Rust lockfiles.
-- **Stack-filtered packs (`codereview/packs/*.json`):** Filters `lean` (`5`), `security-web` (`8`), `tests` (`4`), and `typescript` (`5`) via `product.StackTagsIn` (`effect`, `cloudflare-workers`, `typescript`, `javascript`, `nodejs`, `go`, `python`, `rust`).
+- **Stack-filtered packs (`codereview/packs/*.json`):** Filters `lean` (`5`), `security-web` (`8`), `tests` (`4`), and `typescript` (`5`) via `project.StackTagsIn` (`effect`, `cloudflare-workers`, `typescript`, `javascript`, `nodejs`, `go`, `python`, `rust`).
 - **5-step review protocol:** Adjudicates `prior_findings`, forms `2`–`4` hypotheses before reading Engineer's summary, checks `spec` and `standards`, and emits four-part findings (`what`, `problem`, `fix`, `skip`) deduplicated across `(rule, path, lines)` ranges.
 
 <Takeaway>

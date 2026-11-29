@@ -307,7 +307,7 @@ func TestMountProbeSurfacesDockerStderrOnUnexpectedExit(t *testing.T) {
 	}
 }
 
-func TestPrepareCleansUpWhenInstructionsOrProductFail(t *testing.T) {
+func TestPrepareCleansUpWhenInstructionsOrProjectFail(t *testing.T) {
 	t.Parallel()
 	w1 := newWorld(t)
 	in1 := w1.input(func(omprpc.Spec) omprpc.Outcome {

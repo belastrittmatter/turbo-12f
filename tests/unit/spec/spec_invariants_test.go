@@ -8,7 +8,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
 
-func TestAChangeToAnExistingProductMayLeaveTheQualityNumbersAsTheyAre(t *testing.T) {
+func TestAChangeToAnExistingProjectMayLeaveTheQualityNumbersAsTheyAre(t *testing.T) {
 	t.Parallel()
 	c := bakery()
 	c.Capabilities = c.Capabilities[:1]
@@ -17,7 +17,7 @@ func TestAChangeToAnExistingProductMayLeaveTheQualityNumbersAsTheyAre(t *testing
 	}
 	c.BuildsOn = []string{"bakery-blog-v1"}
 	if slices.Contains(rules(spec.Lint(c)), spec.RuleQuality) {
-		t.Errorf("a later change must not repeat the product's numbers: %v", rules(spec.Lint(c)))
+		t.Errorf("a later change must not repeat the project's numbers: %v", rules(spec.Lint(c)))
 	}
 }
 

@@ -262,7 +262,7 @@ func TestAGoTestTierThatDoesNotCompileIsABuildFailure(t *testing.T) {
 	}
 }
 
-// A product with a main package builds in a checkout whose git metadata go cannot read, as in the
+// A project with a main package builds in a checkout whose git metadata go cannot read, as in the
 // cage's fresh checkout: listing the tier's packages must not ask go to stamp version control.
 func TestAGoTestTierWithAMainPackageBuildsWhereGitMetadataIsUnreadable(t *testing.T) {
 	t.Parallel()

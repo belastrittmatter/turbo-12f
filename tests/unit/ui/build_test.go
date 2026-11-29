@@ -25,7 +25,7 @@ func TestTheAcceptorBuildsAndTheTeamOpensTheBlogFromTheRequestTab(t *testing.T) 
 	if rec := a.post("/api/r/"+req+"/build", nil, op); rec.Code != http.StatusConflict {
 		t.Errorf("build before the request is confirmed: %d", rec.Code)
 	}
-	if _, err := a.home.Append(req, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}); err != nil {
+	if _, err := a.home.Append(req, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}); err != nil {
 		t.Fatal(err)
 	}
 	if page := decode[requestPayload](t, a.get("/api/r/"+req, op)); !page.Bound || !page.Access.Acceptor || page.Lanes == nil || page.Preview.URL != "http://127.0.0.1:8800" {

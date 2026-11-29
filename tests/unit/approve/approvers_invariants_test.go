@@ -9,7 +9,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -20,17 +20,17 @@ func TestAListedApproverApprovesEveryRuleButDataLossWhichOnlyTheAcceptorApproves
 		t.Fatal(err)
 	}
 	git(t, repo, "init", "-q", "-b", "main")
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefs := product.DefaultPreferences()
+	prefs := project.DefaultPreferences()
 	prefs.MergePolicy.Approvers = []string{"pat"}
-	if err := product.Write(repo, cat.NewProduct("bakery-blog"), prefs); err != nil {
+	if err := project.Write(repo, cat.NewProject("bakery-blog"), prefs); err != nil {
 		t.Fatal(err)
 	}
 	git(t, repo, "add", "-A")
-	git(t, repo, "commit", "-q", "-m", "product")
+	git(t, repo, "commit", "-q", "-m", "project")
 	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestAListedApproverApprovesEveryRuleButDataLossWhichOnlyTheAcceptorApproves
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Type: record.EvConfirmed, Detail: map[string]any{"by": "rosa"}},
 		{Lane: lane, Type: orchestrator.EvLaneOpen, Detail: map[string]any{"worktree": repo, "base": "not-a-revision"}},
 		{Lane: lane, Step: orchestrator.Policy, Type: mergepolicy.EvMatch, Detail: map[string]any{

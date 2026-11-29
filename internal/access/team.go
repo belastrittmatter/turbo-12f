@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -21,7 +21,7 @@ type InviteOptions struct {
 	AllowCreate bool
 }
 
-type ProductMember struct {
+type ProjectMember struct {
 	Email string
 	Level string
 }
@@ -31,14 +31,14 @@ func (st State) IsOperator(email string) bool {
 	return ok && st.Users[i].Operator
 }
 
-func (st State) CanManageProduct(u User, product string) bool {
+func (st State) CanManageProject(u User, project string) bool {
 	if st.IsOperator(u.Email) {
 		return true
 	}
-	if product == "" {
+	if project == "" {
 		return false
 	}
-	lvl, ok := st.Level(u, product)
+	lvl, ok := st.Level(u, project)
 	return ok && lvl == Editor
 }
 
@@ -53,25 +53,25 @@ func (st State) Operators() []string {
 	return ops
 }
 
-func (st State) ProductMembers(product string) []ProductMember {
-	team := st.Teams[product]
-	members := make([]ProductMember, 0, len(team))
+func (st State) ProjectMembers(project string) []ProjectMember {
+	team := st.Teams[project]
+	members := make([]ProjectMember, 0, len(team))
 	for email, lvl := range team {
 		if st.IsOperator(email) {
 			continue
 		}
-		members = append(members, ProductMember{Email: email, Level: lvl})
+		members = append(members, ProjectMember{Email: email, Level: lvl})
 	}
-	slices.SortFunc(members, func(a, b ProductMember) int { return strings.Compare(a.Email, b.Email) })
+	slices.SortFunc(members, func(a, b ProjectMember) int { return strings.Compare(a.Email, b.Email) })
 	return members
 }
 
-func (s Store) canManageProduct(st *State, by User, product string) bool {
-	return st.CanManageProduct(by, product)
+func (s Store) canManageProject(st *State, by User, project string) bool {
+	return st.CanManageProject(by, project)
 }
 
-func (s Store) validateInviteInputs(product, email, level, password, tailscale string) (string, string, string, string, error) {
-	product = strings.TrimSpace(product)
+func (s Store) validateInviteInputs(project, email, level, password, tailscale string) (string, string, string, string, error) {
+	project = strings.TrimSpace(project)
 	email = Normalize(email)
 	level = strings.TrimSpace(level)
 	tailscale = Normalize(tailscale)
@@ -80,8 +80,8 @@ func (s Store) validateInviteInputs(product, email, level, password, tailscale s
 		return "", "", "", "", fmt.Errorf("%q is %w", email, ErrBadEmail)
 	case level != Viewer && level != Editor:
 		return "", "", "", "", inputError(fmt.Sprintf("level %q is not viewer or editor", level))
-	case product == "":
-		return "", "", "", "", inputError("name the product")
+	case project == "":
+		return "", "", "", "", inputError("name the project")
 	case tailscale != "" && !validTailscaleLogin(tailscale):
 		return "", "", "", "", fmt.Errorf("%q is %w", tailscale, ErrBadTailscale)
 	}
@@ -90,10 +90,10 @@ func (s Store) validateInviteInputs(product, email, level, password, tailscale s
 			return "", "", "", "", err
 		}
 	}
-	return product, email, level, tailscale, nil
+	return project, email, level, tailscale, nil
 }
 
-func (s Store) applyProductMemberLocked(st *State, by User, product, email, level, pwHash, tailscale string, mintLink bool) (link, prevLevel string, entry map[string]any, err error) {
+func (s Store) applyProjectMemberLocked(st *State, by User, project, email, level, pwHash, tailscale string, mintLink bool) (link, prevLevel string, entry map[string]any, err error) {
 	if i, ok := st.user(email); !ok {
 		if err = st.addUser(User{Email: email, Created: unix(s.now()), PasswordHash: pwHash}); err != nil {
 			return "", "", nil, err
@@ -117,28 +117,28 @@ func (s Store) applyProductMemberLocked(st *State, by User, product, email, leve
 	if mintLink {
 		delete(st.Asking, email)
 	}
-	if st.Teams[product] == nil {
-		st.Teams[product] = map[string]string{}
+	if st.Teams[project] == nil {
+		st.Teams[project] = map[string]string{}
 	}
-	prevLevel = st.Teams[product][email]
-	st.Teams[product][email] = level
+	prevLevel = st.Teams[project][email]
+	st.Teams[project][email] = level
 	if mintLink {
 		link, err = s.link(st, email, PurposeInvite)
 	}
-	entry = map[string]any{"by": by.Email, "action": "invite", "email": email, "product": product, "level": level}
+	entry = map[string]any{"by": by.Email, "action": "invite", "email": email, "project": project, "level": level}
 	if tailscale != "" {
 		entry["tailscale"] = tailscale
 	}
 	return link, prevLevel, entry, err
 }
 
-func (s Store) Invite(by User, product, email, level string, opts InviteOptions) (string, error) {
+func (s Store) Invite(by User, project, email, level string, opts InviteOptions) (string, error) {
 	if !by.Operator {
 		return "", ErrDenied
 	}
 	var err error
 	var tailscale string
-	product, email, level, tailscale, err = s.validateInviteInputs(product, email, level, opts.Password, opts.Tailscale)
+	project, email, level, tailscale, err = s.validateInviteInputs(project, email, level, opts.Password, opts.Tailscale)
 	if err != nil {
 		return "", err
 	}
@@ -161,19 +161,19 @@ func (s Store) Invite(by User, product, email, level string, opts InviteOptions)
 			return nil, ErrDenied
 		}
 		var entry map[string]any
-		link, _, entry, err = s.applyProductMemberLocked(st, by, product, email, level, pwHash, tailscale, true)
+		link, _, entry, err = s.applyProjectMemberLocked(st, by, project, email, level, pwHash, tailscale, true)
 		return []map[string]any{entry}, err
 	})
 	return link, err
 }
 
-func (s Store) ShareProduct(by User, product, email, level string) (link string, prevLevel string, err error) {
-	return s.ShareProductWithOptions(by, product, email, level, InviteOptions{})
+func (s Store) ShareProject(by User, project, email, level string) (link string, prevLevel string, err error) {
+	return s.ShareProjectWithOptions(by, project, email, level, InviteOptions{})
 }
 
-func (s Store) ShareProductWithOptions(by User, product, email, level string, opts InviteOptions) (link string, prevLevel string, err error) {
+func (s Store) ShareProjectWithOptions(by User, project, email, level string, opts InviteOptions) (link string, prevLevel string, err error) {
 	var tailscale string
-	product, email, level, tailscale, err = s.validateInviteInputs(product, email, level, opts.Password, opts.Tailscale)
+	project, email, level, tailscale, err = s.validateInviteInputs(project, email, level, opts.Password, opts.Tailscale)
 	if err != nil {
 		return "", "", err
 	}
@@ -184,7 +184,7 @@ func (s Store) ShareProductWithOptions(by User, product, email, level string, op
 		}
 	}
 	err = s.update(func(st *State) ([]map[string]any, error) {
-		if !s.canManageProduct(st, by, product) {
+		if !s.canManageProject(st, by, project) {
 			return nil, ErrDenied
 		}
 		isOp := st.IsOperator(by.Email)
@@ -193,7 +193,7 @@ func (s Store) ShareProductWithOptions(by User, product, email, level string, op
 		}
 		idx, exists := st.user(email)
 		if exists && st.Users[idx].Operator {
-			return nil, inputError(fmt.Sprintf("%s is already an Operator with access to every product", email))
+			return nil, inputError(fmt.Sprintf("%s is already an Operator with access to every project", email))
 		}
 		if !exists && !isOp {
 			if _, asking := st.Asking[email]; asking {
@@ -202,7 +202,7 @@ func (s Store) ShareProductWithOptions(by User, product, email, level string, op
 			return nil, fmt.Errorf("only an Operator can create an account for %s: %w", email, ErrDenied)
 		}
 		var entry map[string]any
-		link, prevLevel, entry, err = s.applyProductMemberLocked(st, by, product, email, level, pwHash, tailscale, !exists)
+		link, prevLevel, entry, err = s.applyProjectMemberLocked(st, by, project, email, level, pwHash, tailscale, !exists)
 		if err != nil {
 			return nil, err
 		}
@@ -214,9 +214,9 @@ func (s Store) ShareProductWithOptions(by User, product, email, level string, op
 	return link, prevLevel, err
 }
 
-func (s Store) RemoveProductTeam(by User, product string) error {
-	product = strings.TrimSpace(product)
-	if product == "" {
+func (s Store) RemoveProjectTeam(by User, project string) error {
+	project = strings.TrimSpace(project)
+	if project == "" {
 		return nil
 	}
 	return s.update(func(st *State) ([]map[string]any, error) {
@@ -224,13 +224,13 @@ func (s Store) RemoveProductTeam(by User, product string) error {
 			return nil, ErrDenied
 		}
 		removed := false
-		if _, ok := st.Teams[product]; ok {
-			delete(st.Teams, product)
+		if _, ok := st.Teams[project]; ok {
+			delete(st.Teams, project)
 			removed = true
 		}
 		for slug, wt := range st.Workspaces {
-			if slices.Contains(wt.Products, product) {
-				wt.Products = slices.DeleteFunc(wt.Products, func(p string) bool { return p == product })
+			if slices.Contains(wt.Projects, project) {
+				wt.Projects = slices.DeleteFunc(wt.Projects, func(p string) bool { return p == project })
 				st.Workspaces[slug] = wt
 				removed = true
 			}
@@ -238,17 +238,17 @@ func (s Store) RemoveProductTeam(by User, product string) error {
 		if !removed {
 			return nil, nil
 		}
-		return []map[string]any{{"by": by.Email, "action": "remove-product-team", "product": product}}, nil
+		return []map[string]any{{"by": by.Email, "action": "remove-project-team", "project": project}}, nil
 	})
 }
 
-func (s Store) setMemberLevel(by User, product, email, level string, allowProductEditor bool) error {
-	product = strings.TrimSpace(product)
+func (s Store) setMemberLevel(by User, project, email, level string, allowProjectEditor bool) error {
+	project = strings.TrimSpace(project)
 	email = Normalize(email)
 	level = strings.TrimSpace(level)
 	return s.update(func(st *State) ([]map[string]any, error) {
-		if allowProductEditor {
-			if !s.canManageProduct(st, by, product) {
+		if allowProjectEditor {
+			if !s.canManageProject(st, by, project) {
 				return nil, ErrDenied
 			}
 			if st.IsOperator(email) && !st.IsOperator(by.Email) {
@@ -257,31 +257,31 @@ func (s Store) setMemberLevel(by User, product, email, level string, allowProduc
 		} else if !s.stillOperator(st, by) {
 			return nil, ErrDenied
 		}
-		team := st.Teams[product]
+		team := st.Teams[project]
 		if _, on := team[email]; !on {
-			return nil, inputError(fmt.Sprintf("%s is not on the %s team", email, product))
+			return nil, inputError(fmt.Sprintf("%s is not on the %s team", email, project))
 		}
 		switch level {
 		case "":
 			delete(team, email)
 			if len(team) == 0 {
-				delete(st.Teams, product)
+				delete(st.Teams, project)
 			}
 		case Viewer, Editor:
 			team[email] = level
 		default:
 			return nil, inputError(fmt.Sprintf("level %q is not viewer or editor", level))
 		}
-		return []map[string]any{{"by": by.Email, "action": "set-level", "email": email, "product": product, "level": level}}, nil
+		return []map[string]any{{"by": by.Email, "action": "set-level", "email": email, "project": project, "level": level}}, nil
 	})
 }
 
-func (s Store) SetLevel(by User, product, email, level string) error {
-	return s.setMemberLevel(by, product, email, level, false)
+func (s Store) SetLevel(by User, project, email, level string) error {
+	return s.setMemberLevel(by, project, email, level, false)
 }
 
-func (s Store) SetProductMemberLevel(by User, product, email, level string) error {
-	return s.setMemberLevel(by, product, email, level, true)
+func (s Store) SetProjectMemberLevel(by User, project, email, level string) error {
+	return s.setMemberLevel(by, project, email, level, true)
 }
 
 func (s Store) SetOperator(by User, email string, operator bool) error {
@@ -318,16 +318,16 @@ func (s Store) Transfer(by User, email string) error {
 	})
 }
 
-func (st State) Level(u User, product string) (string, bool) {
+func (st State) Level(u User, project string) (string, bool) {
 	if u.Operator {
 		return Editor, true
 	}
-	directLvl, directOK := st.Teams[product][u.Email]
+	directLvl, directOK := st.Teams[project][u.Email]
 	var inheritedLvl string
 	var inheritedOK bool
-	if wt, ok := st.TeamOfProduct(product); ok {
+	if wt, ok := st.TeamOfProject(project); ok {
 		if role, onTeam := wt.Members[u.Email]; onTeam {
-			inheritedLvl, inheritedOK = teamRoleToProductLevel(role)
+			inheritedLvl, inheritedOK = teamRoleToProjectLevel(role)
 		}
 	}
 	if (directOK && directLvl == Editor) || (inheritedOK && inheritedLvl == Editor) {
@@ -343,13 +343,13 @@ func IsAcceptor(u User, opener string) bool {
 	return (u.Email != "" && opener == "person:"+u.Email) || (u.Operator && !strings.HasPrefix(opener, "person:"))
 }
 
-func (st State) CannotAct(u User, product string) bool {
-	level, granted := st.Level(u, product)
-	return !u.Operator && product != "" && (!granted || level != Editor)
+func (st State) CannotAct(u User, project string) bool {
+	level, granted := st.Level(u, project)
+	return !u.Operator && project != "" && (!granted || level != Editor)
 }
 
-func (st State) CanAccept(u User, product, opener string) bool {
-	return IsAcceptor(u, opener) && !st.CannotAct(u, product)
+func (st State) CanAccept(u User, project, opener string) bool {
+	return IsAcceptor(u, opener) && !st.CannotAct(u, project)
 }
 
 func (s Store) InviteTester(h record.Home, by User, req, email string) (string, error) {
@@ -358,7 +358,7 @@ func (s Store) InviteTester(h record.Home, by User, req, email string) (string, 
 	if err != nil {
 		return "", err
 	}
-	product, err := ProductOf(h, req)
+	project, err := ProjectOf(h, req)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
@@ -369,8 +369,8 @@ func (s Store) InviteTester(h record.Home, by User, req, email string) (string, 
 			return nil, ErrDenied
 		}
 		effective := st.Users[i]
-		allowed := (product != "" && s.canManageProduct(st, effective, product)) ||
-			(product == "" && (opener == "person:"+effective.Email || (!strings.HasPrefix(opener, "person:") && s.stillOperator(st, effective))))
+		allowed := (project != "" && s.canManageProject(st, effective, project)) ||
+			(project == "" && (opener == "person:"+effective.Email || (!strings.HasPrefix(opener, "person:") && s.stillOperator(st, effective))))
 		switch {
 		case !allowed:
 			return nil, ErrDenied
@@ -417,58 +417,58 @@ func (st State) TesterOf(u User) []string {
 	return out
 }
 
-func (st State) CanSee(u User, product, opener string) bool {
+func (st State) CanSee(u User, project, opener string) bool {
 	if u.Operator {
 		return true
 	}
-	if product != "" {
-		_, ok := st.Level(u, product)
+	if project != "" {
+		_, ok := st.Level(u, project)
 		return ok
 	}
 	return opener == "person:"+u.Email
 }
 
-func ProductNameAt(repo string) (string, error) {
-	return product.NameAt(repo)
+func ProjectNameAt(repo string) (string, error) {
+	return project.NameAt(repo)
 }
 
-func ProductOf(h record.Home, req string) (string, error) {
+func ProjectOf(h record.Home, req string) (string, error) {
 	events, err := h.Events(req)
 	if err != nil {
 		return "", err
 	}
-	return productFromEvents(h, req, events)
+	return projectFromEvents(h, req, events)
 }
 
-func productNameFromState(h record.Home, req string) (string, error) {
+func projectNameFromState(h record.Home, req string) (string, error) {
 	var conv struct {
-		Product *struct {
+		Project *struct {
 			Name string `json:"name"`
-		} `json:"product"`
+		} `json:"project"`
 	}
 	err := store.LoadJSON(filepath.Join(h.RequestDir(req), "context", "state.json"), &conv)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("request %s: context state: %w", req, err)
 	}
-	if conv.Product != nil {
-		return conv.Product.Name, nil
+	if conv.Project != nil {
+		return conv.Project.Name, nil
 	}
 	return "", nil
 }
 
-func productFromEvents(h record.Home, req string, events []record.Event) (string, error) {
+func projectFromEvents(h record.Home, req string, events []record.Event) (string, error) {
 	repo := ""
 	for _, e := range events {
-		if e.Type == record.EvProductBound {
+		if e.Type == record.EvProjectBound {
 			repo, _ = e.Detail["repo"].(string)
 		}
 	}
 	if repo == "" {
-		return productNameFromState(h, req)
+		return projectNameFromState(h, req)
 	}
-	name, err := ProductNameAt(repo)
+	name, err := ProjectNameAt(repo)
 	if err != nil {
-		if connected, cerr := h.ConnectedProducts(); cerr == nil {
+		if connected, cerr := h.ConnectedProjects(); cerr == nil {
 			cleanRepo := filepath.Clean(repo)
 			for _, cp := range connected {
 				if cp.Name != "" && cp.RepoDir != "" && filepath.Clean(cp.RepoDir) == cleanRepo {
@@ -476,10 +476,10 @@ func productFromEvents(h record.Home, req string, events []record.Event) (string
 				}
 			}
 		}
-		if stateName, serr := productNameFromState(h, req); serr == nil && stateName != "" {
+		if stateName, serr := projectNameFromState(h, req); serr == nil && stateName != "" {
 			return stateName, nil
 		}
-		return "", fmt.Errorf("request %s: product at %s: %w", req, repo, err)
+		return "", fmt.Errorf("request %s: project at %s: %w", req, repo, err)
 	}
 	return name, nil
 }
@@ -516,7 +516,7 @@ func VisibleWithWarnings(h record.Home, st State, u User) (map[string]string, []
 			}
 			continue
 		}
-		p, err := productFromEvents(h, id, events)
+		p, err := projectFromEvents(h, id, events)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			warnings = append(warnings, err)
 			if u.Operator {

@@ -189,9 +189,9 @@ func TestAProfileOrTaskThatStillSaysGatesIsRefused(t *testing.T) {
 	e.untouched("demo-1")
 
 	e = newPrep(t)
-	e.setProfile(map[string]any{"products": map[string]any{"a": map[string]any{"paths": []any{"a/**"},
+	e.setProfile(map[string]any{"projects": map[string]any{"a": map[string]any{"paths": []any{"a/**"},
 		"gates": []any{map[string]any{"name": "suite", "command": []any{"true"}}}}}, "tiers": nil})
-	e.setTask(map[string]any{"product": "a"})
+	e.setTask(map[string]any{"project": "a"})
 	e.refuses("`gates` was renamed `static`")
 	e.untouched("demo-1")
 }
@@ -297,7 +297,7 @@ func TestPrepareRefusesARepoWithUncommittedChanges(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
 	e.git.dirty = true
-	e.refuses("product repo has uncommitted changes: " + e.repo)
+	e.refuses("project repo has uncommitted changes: " + e.repo)
 	e.untouched("demo-1")
 }
 

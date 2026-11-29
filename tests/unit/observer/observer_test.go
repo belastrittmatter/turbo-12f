@@ -202,7 +202,7 @@ func TestAConfirmedRequestAfterBootstrapAndProjectGateStepsIsBuiltOnce(t *testin
 		{Step: "project-gate", Type: record.EvStepStarted},
 		{Step: "project-gate", Type: record.EvStepDone, Detail: map[string]any{"verdict": string(record.Pass)}},
 		{Type: record.EvConfirmed, Detail: map[string]any{"by": op}},
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": f.repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": f.repo}},
 	} {
 		if _, err := f.home.Append(req, ev); err != nil {
 			t.Fatal(err)
@@ -224,7 +224,7 @@ func TestAConfirmedRequestAfterBootstrapAndProjectGateStepsIsBuiltOnce(t *testin
 
 // On a request the product owner opened, the Observer stands in for her, not for the Operator who switched it on:
 // the part is approved under her name, and the log says for whom it acted and who switched it on.
-func TestTheObserverApprovesAPartForTheProductOwnerWhoOpenedTheRequest(t *testing.T) {
+func TestTheObserverApprovesAPartForTheProjectOwnerWhoOpenedTheRequest(t *testing.T) {
 	t.Parallel()
 	const chau = "chau@example.com"
 	f := newFactoryOpenedBy(t, "person:"+chau, parked)
@@ -375,7 +375,7 @@ func TestTheObserverWaitsWhileAnExternalCommandHoldsTheContextLock(t *testing.T)
 
 func readyDraft() spec.Change {
 	return spec.Change{
-		ID: "bakery-blog", Title: "A blog for the bakery", Product: "Rosa's Bakery blog", Request: "I want a blog for my bakery",
+		ID: "bakery-blog", Title: "A blog for the bakery", Project: "Rosa's Bakery blog", Request: "I want a blog for my bakery",
 		Why: "Customers can read news and recipes from the bakery.",
 		MustHaves: spec.MustHaves{
 			Goal:        spec.MustHave{Text: "A blog for the bakery", Quote: "I want a blog for my bakery"},
@@ -428,7 +428,7 @@ func writeReadyPlan(t *testing.T, home record.Home) {
 	}
 }
 
-// A plan that passed its gate is confirmed under the Acceptor's name, with the product name the Observer chose,
+// A plan that passed its gate is confirmed under the Acceptor's name, with the project name the Observer chose,
 // as the Confirm button does.
 func TestAReadyPlanIsConfirmed(t *testing.T) {
 	t.Parallel()
@@ -442,7 +442,7 @@ func TestAReadyPlanIsConfirmed(t *testing.T) {
 		t.Fatalf("the confirmation's log entry: %+v", e)
 	}
 	call := f.calledT12()[0]
-	if !strings.HasPrefix(call, "confirm|--home|"+f.home.Dir+"|--request|"+req+"|--acceptor|"+op+"|--product-dir|") ||
+	if !strings.HasPrefix(call, "confirm|--home|"+f.home.Dir+"|--request|"+req+"|--acceptor|"+op+"|--project-dir|") ||
 		!strings.HasSuffix(call, "/bakery-blog|--name|bakery-blog|") {
 		t.Errorf("the confirmation ran t12 as %q", call)
 	}
@@ -700,19 +700,19 @@ func TestAViewerSeesOnlyTheObserverLogOfRequestsTheyCanSee(t *testing.T) {
 	}
 }
 
-func (f *factory) addProductConversation(id, prodName, title string, lanes []record.Event) string {
+func (f *factory) addProjectConversation(id, prodName, title string, lanes []record.Event) string {
 	f.t.Helper()
 	repo := filepath.Join(filepath.Dir(f.repo), prodName)
 	if err := os.MkdirAll(filepath.Join(repo, ".t12"), 0o755); err != nil {
 		f.t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, ".t12", "product.json"), []byte(`{"name":"`+prodName+`"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".t12", "config.json"), []byte(`{"name":"`+prodName+`"}`), 0o644); err != nil {
 		f.t.Fatal(err)
 	}
 	if _, err := f.home.Create(id, map[string]any{"title": title}); err != nil {
 		f.t.Fatal(err)
 	}
-	events := append([]record.Event{{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}}, lanes...)
+	events := append([]record.Event{{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}}, lanes...)
 	for _, e := range events {
 		if _, err := f.home.Append(id, e); err != nil {
 			f.t.Fatal(err)
@@ -728,8 +728,8 @@ func TestObserverScopeValidationAndLegacyUnscopedSetting(t *testing.T) {
 	if rec := f.do(http.MethodPost, "/api/observer", url.Values{"on": {"true"}}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("unscoped POST /api/observer = %d %s, want 400", rec.Code, rec.Body.String())
 	}
-	if rec := f.do(http.MethodPost, "/api/observer", url.Values{"on": {"true"}, "products": {"no-such-project"}}); rec.Code != http.StatusBadRequest {
-		t.Fatalf("unknown product POST /api/observer = %d %s, want 400", rec.Code, rec.Body.String())
+	if rec := f.do(http.MethodPost, "/api/observer", url.Values{"on": {"true"}, "projects": {"no-such-project"}}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown project POST /api/observer = %d %s, want 400", rec.Code, rec.Body.String())
 	}
 	if rec := f.do(http.MethodPost, "/api/observer", url.Values{"on": {"true"}, "conversations": {"r-missing"}}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("unknown conversation POST /api/observer = %d %s, want 400", rec.Code, rec.Body.String())
@@ -754,19 +754,19 @@ func storeWriteRawSetting(accessDir, raw string) error {
 	return os.WriteFile(observer.SettingPath(accessDir), []byte(raw), 0o600)
 }
 
-func TestObserverProductScopeIgnoresOtherProjects(t *testing.T) {
+func TestObserverProjectScopeIgnoresOtherProjects(t *testing.T) {
 	t.Parallel()
 	f := newFactory(t, nil)
 	if err := approvals.Decide(f.home.Dir, f.ask, approvals.Decision{Decision: approvals.Allow, By: op}); err != nil {
 		t.Fatal(err)
 	}
 	const otherReq = "r-20261124-100001-f001"
-	f.addProductConversation(otherReq, "florist", "Bouquet page", confirmed)
+	f.addProjectConversation(otherReq, "florist", "Bouquet page", confirmed)
 	if _, err := f.home.Append(req, record.Event{Type: record.EvConfirmed, Detail: map[string]any{"acceptor": op}}); err != nil {
 		t.Fatal(err)
 	}
 
-	f.switchOnWith(url.Values{"on": {"true"}, "products": {"florist"}})
+	f.switchOnWith(url.Values{"on": {"true"}, "projects": {"florist"}})
 	f.waitFor("florist build decided", func() bool {
 		for _, e := range f.log() {
 			if e.Request == otherReq && e.Kind == observer.Build {
@@ -783,7 +783,7 @@ func TestObserverProductScopeIgnoresOtherProjects(t *testing.T) {
 	}
 }
 
-func TestObserverConversationScopeDoesNotRetriggerOlderConversationInSameProduct(t *testing.T) {
+func TestObserverConversationScopeDoesNotRetriggerOlderConversationInSameProject(t *testing.T) {
 	t.Parallel()
 	f := newFactory(t, nil)
 	if err := approvals.Decide(f.home.Dir, f.ask, approvals.Decision{Decision: approvals.Allow, By: op}); err != nil {
@@ -796,7 +796,7 @@ func TestObserverConversationScopeDoesNotRetriggerOlderConversationInSameProduct
 	if _, err := f.home.Create(secondReq, map[string]any{"title": "Menu filters"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range append([]record.Event{{Type: record.EvProductBound, Detail: map[string]any{"repo": f.repo}}}, confirmed...) {
+	for _, e := range append([]record.Event{{Type: record.EvProjectBound, Detail: map[string]any{"repo": f.repo}}}, confirmed...) {
 		if _, err := f.home.Append(secondReq, e); err != nil {
 			t.Fatal(err)
 		}
@@ -823,7 +823,7 @@ func TestUnscopingDuringDecisionSkipsCarryOutAndVisibilityFiltersAvailableTarget
 	t.Parallel()
 	f := newFactory(t, parked)
 	const hiddenReq = "r-20261124-100003-f003"
-	f.addProductConversation(hiddenReq, "florist", "Secret project", nil)
+	f.addProjectConversation(hiddenReq, "florist", "Secret project", nil)
 
 	viewer := f.member("viewer@example.com", access.Viewer)
 	started, release := make(chan struct{}), make(chan struct{})
@@ -835,7 +835,7 @@ func TestUnscopingDuringDecisionSkipsCarryOutAndVisibilityFiltersAvailableTarget
 	}
 	f.decider.mu.Unlock()
 
-	f.switchOnWith(url.Values{"on": {"true"}, "conversations": {req}, "products": {"florist"}})
+	f.switchOnWith(url.Values{"on": {"true"}, "conversations": {req}, "projects": {"florist"}})
 	select {
 	case <-started:
 	case <-time.After(20 * time.Second):
@@ -847,14 +847,14 @@ func TestUnscopingDuringDecisionSkipsCarryOutAndVisibilityFiltersAvailableTarget
 	if err := json.Unmarshal(vRec.Body.Bytes(), &vp); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(vp.AvailableProducts, []string{"bakery"}) || slices.Contains(vp.Products, "florist") {
-		t.Fatalf("viewer saw hidden products: avail=%v active=%v", vp.AvailableProducts, vp.Products)
+	if !slices.Equal(vp.AvailableProjects, []string{"bakery"}) || slices.Contains(vp.Projects, "florist") {
+		t.Fatalf("viewer saw hidden projects: avail=%v active=%v", vp.AvailableProjects, vp.Projects)
 	}
 	if len(vp.AvailableConversations) != 1 || vp.AvailableConversations[0].ID != req {
 		t.Fatalf("viewer saw hidden conversations: %+v", vp.AvailableConversations)
 	}
 
-	f.switchOnWith(url.Values{"on": {"true"}, "products": {"florist"}})
+	f.switchOnWith(url.Values{"on": {"true"}, "projects": {"florist"}})
 	close(release)
 	f.waitFor("skipped decision logged", func() bool { return len(f.log()) >= 1 })
 	time.Sleep(200 * time.Millisecond)

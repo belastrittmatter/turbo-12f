@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"slices"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -43,7 +43,7 @@ type projectLogConversation struct {
 }
 
 type projectLogsPage struct {
-	Product       string                   `json:"product"`
+	Project       string                   `json:"project"`
 	Total         int                      `json:"total"`
 	Offset        int                      `json:"offset"`
 	Limit         int                      `json:"limit"`
@@ -117,7 +117,7 @@ func (s *Server) projectLogsPage(w http.ResponseWriter, r *http.Request, v viewe
 	for _, id := range slices.Sorted(maps.Keys(convCounts)) {
 		convs = append(convs, projectLogConversation{ID: id, Title: titles[id], Count: convCounts[id]})
 	}
-	writeJSON(w, http.StatusOK, projectLogsPage{Product: pc.name, Total: total, Offset: offset, Limit: limit, Conversation: conv, Kind: kind,
+	writeJSON(w, http.StatusOK, projectLogsPage{Project: pc.name, Total: total, Offset: offset, Limit: limit, Conversation: conv, Kind: kind,
 		Rows: nonNil(page), Kinds: kinds, Conversations: convs})
 }
 

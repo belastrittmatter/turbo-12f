@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils"
 const tips = {
   days: "Daily tokens, API spend, or conversation count across the selected window. Switch metric or chart style.",
   models: "Token and spend distribution broken down by AI harness, model, and reasoning level.",
-  projects: "Usage and delivery output grouped per product or repository.",
+  projects: "Usage and delivery output grouped per project or repository.",
   proposals: "Changes to the factory's rules that the numbers suggest, with their status.",
   roles: "How each role's runs ended in this time window: passed, failed or blocked.",
   causes: "Why work had to be escalated to a person, and how often.",
@@ -65,14 +65,14 @@ function HeroMetricCard({
   )
 }
 
-export function ScorecardView({ product }: { product?: string }) {
+export function ScorecardView({ project }: { project?: string }) {
   const detailed = useDetailed()
   const [params] = useSearchParams()
   const days = Number(params.get("days")) || 30
   const query = new URLSearchParams({ days: String(days) })
   if (detailed) query.set("view", "detailed")
-  const base = product ? `/p/${encodeURIComponent(product)}/usage` : "/usage"
-  const apiBase = product ? `/api/p/${encodeURIComponent(product)}/usage` : "/api/scorecard"
+  const base = project ? `/p/${encodeURIComponent(project)}/usage` : "/usage"
+  const apiBase = project ? `/api/p/${encodeURIComponent(project)}/usage` : "/api/scorecard"
   const page = usePage<ScorecardPage>(`${apiBase}?${query.toString()}`)
   const [metric, setMetric] = useState<DayKey>("tokens")
   const [chartType, setChartType] = useState<DayChartType>("area")
@@ -106,7 +106,7 @@ export function ScorecardView({ product }: { product?: string }) {
         title="Usage"
         description={
           page.data
-            ? `${product ? `${product}: ` : ""}${formatDay(new Date(page.data.from * 1000).toISOString().slice(0, 10))} to ${formatDay(new Date(page.data.to * 1000).toISOString().slice(0, 10))}: tokens, spend, compute time, and delivery metrics.`
+            ? `${project ? `${project}: ` : ""}${formatDay(new Date(page.data.from * 1000).toISOString().slice(0, 10))} to ${formatDay(new Date(page.data.to * 1000).toISOString().slice(0, 10))}: tokens, spend, compute time, and delivery metrics.`
             : "Tokens, spend, compute time, and delivery metrics."
         }
       />
@@ -129,7 +129,7 @@ export function ScorecardView({ product }: { product?: string }) {
             runs: m.runs,
           }))
 
-          const projectRows = d.products ?? []
+          const projectRows = d.projects ?? []
           const peakDayValue = d.byDay.reduce((best, item) => Math.max(best, item[metric]), 0)
           const dailyAverage = d.byDay.length > 0 ? d.byDay.reduce((sum, item) => sum + item[metric], 0) / d.byDay.length : 0
 
@@ -221,7 +221,7 @@ export function ScorecardView({ product }: { product?: string }) {
                   <ModelShareChart rows={modelRows} />
                 </Tile>
 
-                {!product && (
+                {!project && (
                 <Tile id="projects" info={tips.projects} title="Usage by project" icon={<Folder className="size-4" aria-hidden />} className="md:col-span-6 xl:col-span-6">
                   {projectRows.length === 0 ? (
                     <p className="text-muted-foreground text-sm">No project usage recorded yet.</p>
@@ -229,7 +229,7 @@ export function ScorecardView({ product }: { product?: string }) {
                     <div className="space-y-4">
                       <BarList
                         rows={projectRows.slice(0, 6).map((p) => ({
-                          label: p.product,
+                          label: p.project,
                           value: p.tokens,
                           tone: "bg-blue-500",
                         }))}
@@ -247,14 +247,14 @@ export function ScorecardView({ product }: { product?: string }) {
                           </thead>
                           <tbody className="divide-y">
                             {projectRows.map((p) => (
-                              <tr key={p.product}>
+                              <tr key={p.project}>
                                 <th scope="row" className="px-3 py-2 text-left font-mono font-medium">
-                                  {p.product !== "Unassigned" ? (
-                                    <Link to={`/p/${encodeURIComponent(p.product)}`} className="hover:underline">
-                                      {p.product}
+                                  {p.project !== "Unassigned" ? (
+                                    <Link to={`/p/${encodeURIComponent(p.project)}`} className="hover:underline">
+                                      {p.project}
                                     </Link>
                                   ) : (
-                                    p.product
+                                    p.project
                                   )}
                                 </th>
                                 <td className="px-3 py-2 text-right">{formatNumber(p.requests)}</td>
@@ -287,7 +287,7 @@ export function ScorecardView({ product }: { product?: string }) {
                 <ContributorsTile contributors={d.contributors ?? []} className="md:col-span-6 xl:col-span-12" />
                 <TeamRolesTile roles={d.teamRoles ?? []} className="md:col-span-6 xl:col-span-12" />
 
-                {!product && (
+                {!project && (
                 <Tile id="proposals" info={tips.proposals} title="Guardrail proposals" className="md:col-span-6 xl:col-span-12">
                   {d.proposals.length === 0 ? (
                     <p className="text-muted-foreground text-sm">0 findings: no decision kind or guardrail crossed its threshold.</p>

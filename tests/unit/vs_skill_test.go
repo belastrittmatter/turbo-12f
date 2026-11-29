@@ -11,8 +11,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
 )
 
-// A product commits its verify skill before the factory runs on it (D13): prepare and profile-check
-// refuse a product without one, and a run records where the skill is and whether a formal skill exists.
+// A project commits its verify skill before the factory runs on it (D13): prepare and profile-check
+// refuse a project without one, and a run records where the skill is and whether a formal skill exists.
 
 func TestVsPrepareRefusesARepoWithoutAVerifySkillAndNamesTheFix(t *testing.T) {
 	t.Parallel()
@@ -23,10 +23,10 @@ func TestVsPrepareRefusesARepoWithoutAVerifySkillAndNamesTheFix(t *testing.T) {
 	e.untouched("demo-1")
 }
 
-func TestVsPrepareLooksForTheSkillAtTheProductsRootNotTheRepoRoot(t *testing.T) {
+func TestVsPrepareLooksForTheSkillAtTheProjectsRootNotTheRepoRoot(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
-	prepProducts(e)
+	prepProjects(e)
 	delete(e.git.files, "factory/"+verifySkillFile)
 	e.refuses("no committed verify skill at factory/.claude/skills/verify/SKILL.md")
 	e.untouched("demo-1")
@@ -37,15 +37,15 @@ func TestVsPrepareLooksForTheSkillAtTheProductsRootNotTheRepoRoot(t *testing.T) 
 	}
 }
 
-func TestVsAProductNotStartedNeedsNoVerifySkill(t *testing.T) {
+func TestVsAProjectNotStartedNeedsNoVerifySkill(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
-	prepProducts(e)
+	prepProjects(e)
 	delete(e.git.files, "web/"+verifySkillFile)
 	e.mustPrepare()
 }
 
-func TestVsAProfileKeyMovesTheSkillFolderUnderTheProductsRoot(t *testing.T) {
+func TestVsAProfileKeyMovesTheSkillFolderUnderTheProjectsRoot(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
 	e.setProfile(map[string]any{"verify_skill": "tools/drive"})
@@ -64,7 +64,7 @@ func TestVsATaskCannotMoveTheVerifySkill(t *testing.T) {
 	e.refuses("verify_skill belongs in .t12/project.json")
 }
 
-func TestVsARunRecordsThatTheProductHasNoFormalSkill(t *testing.T) {
+func TestVsARunRecordsThatTheProjectHasNoFormalSkill(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
 	e.git.files[".claude/skills/notes/model/README.md"] = "a model folder without a SKILL.md is no skill"
@@ -101,7 +101,7 @@ func TestVsTheVerifySkillItselfIsNeverItsOwnFormalSkill(t *testing.T) {
 	}
 }
 
-func TestVsVerifySkillDirIsUnderTheFolderAllTheProductsPathsShare(t *testing.T) {
+func TestVsVerifySkillDirIsUnderTheFolderAllTheProjectsPathsShare(t *testing.T) {
 	t.Parallel()
 	p := profParse(t, "")
 	for _, c := range []struct {
@@ -120,7 +120,7 @@ func TestVsVerifySkillDirIsUnderTheFolderAllTheProductsPathsShare(t *testing.T) 
 	}
 }
 
-func TestVsTheVerifySkillKeyMustStayInsideTheProduct(t *testing.T) {
+func TestVsTheVerifySkillKeyMustStayInsideTheProject(t *testing.T) {
 	t.Parallel()
 	for _, bad := range []string{`"../skills"`, `"/abs"`, `""`, `".git/skills"`} {
 		profParseRefused(t, profDoc(`"verify_skill": `+bad), "verify_skill must be a relative path")
@@ -143,7 +143,7 @@ func writeRepoFile(t *testing.T, repo, name, text string) {
 	}
 }
 
-const vsProducts = `{"version": 3, "products": {
+const vsProjects = `{"version": 3, "projects": {
   "web": {"paths": ["web/**"], "tiers": {"unit": {"command": ["true"], "globs": ["web/t/**"]}}},
   "later": {"paths": ["later/**"]}}}`
 
@@ -154,11 +154,11 @@ func committedSkills(files map[string]string) cli.Deps {
 	return cli.Deps{Git: g}
 }
 
-func TestVsProfileCheckRefusesAStartedProductWithoutASkillAndNamesIt(t *testing.T) {
+func TestVsProfileCheckRefusesAStartedProjectWithoutASkillAndNamesIt(t *testing.T) {
 	t.Parallel()
-	repo := profileCheckRepo(t, vsProducts)
+	repo := profileCheckRepo(t, vsProjects)
 	code, _, errOut := t12deps(committedSkills(nil), "profile-check", "--repo", repo)
-	if code != 1 || !strings.Contains(errOut, "web: the product has no committed verify skill at web/.claude/skills/verify/SKILL.md") ||
+	if code != 1 || !strings.Contains(errOut, "web: the project has no committed verify skill at web/.claude/skills/verify/SKILL.md") ||
 		!strings.Contains(errOut, "/create-verification-skill") {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
@@ -166,21 +166,21 @@ func TestVsProfileCheckRefusesAStartedProductWithoutASkillAndNamesIt(t *testing.
 
 func TestVsProfileCheckRefusesASkillThatIsOnDiskButNotCommitted(t *testing.T) {
 	t.Parallel()
-	repo := profileCheckRepo(t, vsProducts)
+	repo := profileCheckRepo(t, vsProjects)
 	writeRepoFile(t, repo, "web/"+verifySkillFile, verifySkillText)
 	code, _, errOut := t12deps(committedSkills(nil), "profile-check", "--repo", repo)
-	if code != 1 || !strings.Contains(errOut, "web: the product has no committed verify skill") {
+	if code != 1 || !strings.Contains(errOut, "web: the project has no committed verify skill") {
 		t.Fatalf("exit %d, stderr %q: an untracked or ignored SKILL.md is not committed", code, errOut)
 	}
 }
 
 func TestVsProfileCheckPassesOnceTheSkillIsThereAndSaysWhetherAFormalSkillExists(t *testing.T) {
 	t.Parallel()
-	repo := profileCheckRepo(t, vsProducts)
+	repo := profileCheckRepo(t, vsProjects)
 	files := map[string]string{"web/" + verifySkillFile: verifySkillText}
 	code, out, errOut := t12deps(committedSkills(files), "profile-check", "--repo", repo)
 	if code != 0 || !strings.Contains(out, "web: verify skill web/.claude/skills/verify; formal: none") || strings.Contains(out, "later:") {
-		t.Fatalf("exit %d, stdout %q, stderr %q: a product that is not started is not checked", code, out, errOut)
+		t.Fatalf("exit %d, stdout %q, stderr %q: a project that is not started is not checked", code, out, errOut)
 	}
 	files["web/.claude/skills/ui-model/SKILL.md"] = verifySkillText
 	files["web/.claude/skills/ui-model/model/Ui.tla"] = "x"
@@ -189,11 +189,11 @@ func TestVsProfileCheckPassesOnceTheSkillIsThereAndSaysWhetherAFormalSkillExists
 	}
 }
 
-func TestVsProfileCheckOfAProfileWithoutProductsWantsTheSkillAtTheRepoRoot(t *testing.T) {
+func TestVsProfileCheckOfAProfileWithoutProjectsWantsTheSkillAtTheRepoRoot(t *testing.T) {
 	t.Parallel()
 	repo := profileCheckRepo(t, `{"version": 3, "tiers": {"unit": {"command": ["true"], "globs": ["t/**"]}}}`)
 	code, _, errOut := t12deps(committedSkills(nil), "profile-check", "--repo", repo)
-	if code != 1 || !strings.Contains(errOut, "repo: the product has no committed verify skill at .claude/skills/verify/SKILL.md") {
+	if code != 1 || !strings.Contains(errOut, "repo: the project has no committed verify skill at .claude/skills/verify/SKILL.md") {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 }

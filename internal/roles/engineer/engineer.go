@@ -14,8 +14,8 @@ import (
 	factory "github.com/huyle-gradion/turbo-12f/assets"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	t12product "github.com/huyle-gradion/turbo-12f/internal/product"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	t12project "github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
@@ -27,8 +27,8 @@ const (
 	Role = "engineer"
 	Step = "engineer"
 
-	DefaultHarness        = t12product.DefaultHarness
-	DefaultModel          = t12product.DefaultModel
+	DefaultHarness        = t12project.DefaultHarness
+	DefaultModel          = t12project.DefaultModel
 	DefaultFixAttempts    = 3
 	DefaultMaxTurns       = 60
 	DefaultSessionTimeout = 20 * time.Minute
@@ -99,28 +99,28 @@ type Input struct {
 }
 
 type Result struct {
-	Verdict          record.Verdict
-	Candidate        string
-	Summary          string
-	Tests            []string
-	Requirements     []string
-	Scenarios        []string
-	Findings         []record.Finding
-	Sessions         int
-	FixAttemptsUsed  int
-	DiffLines        int
-	ExecutionFailure bool
-	SessionStatus    string
+	Verdict             record.Verdict
+	Candidate           string
+	Summary             string
+	Tests               []string
+	Requirements        []string
+	Scenarios           []string
+	Findings            []record.Finding
+	Sessions            int
+	FixAttemptsUsed     int
+	DiffLines           int
+	ExecutionFailure    bool
+	SessionStatus       string
 	RateLimited         bool
 	Question            string
 	QuestionOptions     []string
 	QuestionRecommended string
 	DiffCap             bool
-	TurnCap          bool
-	Backend          string
-	Cost             record.Cost
-	Report           record.RoleReport
-	ReportRef        record.Ref
+	TurnCap             bool
+	Backend             string
+	Cost                record.Cost
+	Report              record.RoleReport
+	ReportRef           record.Ref
 }
 
 var laneRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
@@ -154,7 +154,7 @@ func (in *Input) normalize() error {
 	default:
 		return fmt.Errorf("engineer: unknown harness %q (agy, omp or claude)", in.Harness)
 	}
-	rm := t12product.NormalizeRoleModel(t12product.RoleModel{Harness: in.Harness, Model: in.Model, Thinking: in.Thinking})
+	rm := t12project.NormalizeRoleModel(t12project.RoleModel{Harness: in.Harness, Model: in.Model, Thinking: in.Thinking})
 	in.Model, in.Thinking = rm.Model, rm.Thinking
 	switch {
 	case in.FixAttempts == 0:
@@ -178,7 +178,7 @@ func (in *Input) normalize() error {
 		in.ProtectedPaths = DefaultProtectedPaths
 	}
 	// agy loads `.agents/` (hooks, MCP servers) and runs it on the host, so no lane may write it,
-	// whatever the product protects.
+	// whatever the project protects.
 	if !slices.Contains(in.ProtectedPaths, agentsGlob) {
 		in.ProtectedPaths = append(slices.Clone(in.ProtectedPaths), agentsGlob)
 	}
@@ -219,7 +219,7 @@ type run struct {
 	scratch    string
 	context    []record.ContextItem
 	docs       []string
-	prod       *product
+	prod       *project
 	started    time.Time
 	promptTmpl *template.Template
 	promptSHA  string
@@ -275,7 +275,7 @@ func (r *run) prepare() error {
 			return fmt.Errorf("engineer: the worktree is at %.12s, not at base %.12s, and no Resume finding explains the work on it", head, base)
 		}
 	}
-	prod, err := newProduct(in)
+	prod, err := newProject(in)
 	if err != nil {
 		return err
 	}

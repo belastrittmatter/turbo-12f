@@ -11,7 +11,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
@@ -75,13 +75,13 @@ func (r *run) e2eRun() error {
 		return nil
 	}
 	if _, err := os.Stat(filepath.Join(in.Worktree, e2e.Dir)); err != nil {
-		r.skip(StepE2E, "the product has no "+e2e.Dir)
+		r.skip(StepE2E, "the project has no "+e2e.Dir)
 		return nil
 	}
-	if product.IsNoopCommand(argv) {
+	if project.IsNoopCommand(argv) {
 		return r.recordNoop(StepE2E, argv)
 	}
-	reportPath := filepath.Join(in.Worktree, filepath.FromSlash(product.E2EReport))
+	reportPath := filepath.Join(in.Worktree, filepath.FromSlash(project.E2EReport))
 	_ = os.Remove(reportPath)
 	_ = os.RemoveAll(filepath.Join(in.Worktree, filepath.FromSlash(e2e.ShotsDir)))
 	exec := in.Exec

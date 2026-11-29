@@ -6,15 +6,15 @@ import (
 	"os"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 )
 
 func commitOnStaging(repo string, edit func(dir string) error, msg string, paths ...string) (string, error) {
-	p, _, err := product.LoadRepo(repo)
+	p, _, err := project.LoadRepo(repo)
 	if err != nil {
 		return "", err
 	}
-	staging := cmp.Or(p.Branches.Staging, product.StagingBranchOf(repo))
+	staging := cmp.Or(p.Branches.Staging, project.StagingBranchOf(repo))
 	old, err := gitio.Run(repo, "rev-parse", "refs/heads/"+staging)
 	if err != nil {
 		return "", err

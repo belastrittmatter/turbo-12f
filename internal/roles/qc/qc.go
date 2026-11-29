@@ -10,7 +10,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/globs"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/engineer"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
@@ -293,7 +293,7 @@ func (r *run) command(step string, argv []string, timed bool) error {
 		r.skip(step, "no "+step+" command configured")
 		return nil
 	}
-	if product.IsNoopCommand(argv) {
+	if project.IsNoopCommand(argv) {
 		return r.recordNoop(step, argv)
 	}
 	key := CacheKey(r.tree, step, argv)
@@ -533,7 +533,7 @@ func (r *run) report(started time.Time) error {
 		Next: "Deslop and the other checks", Findings: res.Findings, Evidence: r.refs, Started: started, Ended: time.Now()}
 	rep.Did = append(rep.Did, fmt.Sprintf("Checked commit %.12s (tree %.12s) against base %.12s.", r.commit, r.tree, r.in.Base))
 	if r.sandboxN != "" {
-		rep.Did = append(rep.Did, "Ran product commands in the "+r.sandboxN+" cage.")
+		rep.Did = append(rep.Did, "Ran project commands in the "+r.sandboxN+" cage.")
 	}
 	for _, s := range res.Steps {
 		line := fmt.Sprintf("%s: %s", s.Name, s.Status)
@@ -550,7 +550,7 @@ func (r *run) report(started time.Time) error {
 			case r.in.DisableUnitLimit:
 				line += " (no unit time limit)"
 			case r.in.UnitLimit > 0:
-				line += fmt.Sprintf(" (limit %s, product preference)", r.in.UnitLimit)
+				line += fmt.Sprintf(" (limit %s, project preference)", r.in.UnitLimit)
 			default:
 				limit, _ := runner.Limit("unit")
 				line += fmt.Sprintf(" (limit %s, %s)", limit, runner.LimitSource("unit"))

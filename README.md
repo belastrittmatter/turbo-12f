@@ -5,7 +5,7 @@
 > for every step.
 
 turbo-12f is built on [12-Factor Agents](https://github.com/humanlayer/12-factor-agents).
-A person describes a product or change in `t12 ui` or with `t12 ask`. The
+A person describes a project or change in `t12 ui` or with `t12 ask`. The
 Context creator clarifies the request and writes a confirmed spec on `staging`.
 `t12 run` then drives Strategist planning, parallel Orchestrator lanes
 (Analyzer, Engineer, QC, UI check, Red team, Deslop, Code review), merges
@@ -42,7 +42,7 @@ Docker daemon to a running factory in five steps:
    library docs, `T12_SMTP_*` for email sign-in links, and `T12_UNIT_LIMIT_S=30`
    on an Intel Mac.
 4. **Open the app.** `factory/bin/t12 ui` uses `~/t12/home` by default
-   (`T12_HOME` or `--home` overrides it, and product repos and caches live under
+   (`T12_HOME` or `--home` overrides it, and project repos and caches live under
    `~/t12/`). Sign in with email and password (`t12 access set-password`),
    Tailscale auto-login (`--url https://*.ts.net` or `--trust-tailscale`), or
    the printed one-time link. Start a request from the home page or from the
@@ -67,7 +67,7 @@ factory/bin/t12 config check|explain --repo ~/t12/bakery-blog
 ```
 
 `t12 run` resumes after the last finished step. `t12 preview` serves a built
-product locally on port `8800` (`t12 ui` uses `8790`). Releases deploy as dry
+project locally on port `8800` (`t12 ui` uses `8790`). Releases deploy as dry
 runs without a Cloudflare account. `factory/scripts/demo-bakery.sh WORKDIR`
 runs the bakery proof end to end from the shell.
 
@@ -97,7 +97,7 @@ go -C factory build -o bin/ ./cmd/...
 
 - Go (the version in [`go.mod`](go.mod)) and `git`
 - One signed-in model harness: `agy` (default), `omp`, or `claude`
-- `node`, `npm`, and `bun` (for web products, the guard tests, and `docs-site/`)
+- `node`, `npm`, and `bun` (for web projects, the guard tests, and `docs-site/`)
 - A verification sandbox (see table below)
 
 ### Supported platforms
@@ -122,7 +122,7 @@ The v1 task-file flow (`t12 prepare`, `t12 act`, `t12 tdd-step`, `t12 qc`,
   time; Green and Refactor work in a blind worktree with test files removed;
   Final runs the unit tier, lint, and a mutation check.
 - **QC:** `t12 qc` runs static checks and the e2e tier in a fresh checkout; the
-  verifier runs the product's verify skill; `reviewer-bugs` and
+  verifier runs the project's verify skill; `reviewer-bugs` and
   `reviewer-quality` must both approve before `t12 check` marks the run
   `local-verified`.
 - **Standalone Context creator (`t12-cc`):** Runs a multi-turn spec conversation
@@ -138,7 +138,7 @@ The v1 task-file flow (`t12 prepare`, `t12 act`, `t12 tdd-step`, `t12 qc`,
 <summary>v1 quick start commands</summary>
 
 ```sh
-factory/bin/t12 init --repo /path/to/product --home /path/to/state-home
+factory/bin/t12 init --repo /path/to/project --home /path/to/state-home
 factory/bin/t12 prepare --home /path/to/state-home --task factory/examples/task.json
 factory/bin/t12-runner --home /path/to/state-home --queue /path/to/queue
 factory/bin/t12 board --home /path/to/state-home

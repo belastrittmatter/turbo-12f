@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
@@ -37,7 +38,7 @@ type homeReqEntry struct {
 	state        string
 	opener       string
 	boundRepo    string
-	stateProduct string
+	stateProject string
 	tasks        []rollup.Task
 	tasksDone    int
 	tasksTotal   int
@@ -45,7 +46,7 @@ type homeReqEntry struct {
 	delivered    bool
 }
 
-type productStamp struct {
+type projectStamp struct {
 	wt       fileStamp
 	wtPrefs  fileStamp
 	gitDir   string
@@ -54,17 +55,17 @@ type productStamp struct {
 	packed   fileStamp
 }
 
-func (p productStamp) cacheable() bool {
+func (p projectStamp) cacheable() bool {
 	return p.wt.exists || p.staging.exists || p.fallback.exists || p.packed.exists
 }
 
-type cachedProductName struct {
-	stamp productStamp
+type cachedProjectName struct {
+	stamp projectStamp
 	name  string
 }
 
 type cachedMaxIssues struct {
-	stamp productStamp
+	stamp projectStamp
 	max   int
 }
 
@@ -72,7 +73,7 @@ type homeCache struct {
 	mu        sync.RWMutex
 	dir       string
 	requests  map[string]*homeReqEntry
-	products  map[string]cachedProductName
+	projects  map[string]cachedProjectName
 	maxIssues map[string]cachedMaxIssues
 }
 
@@ -80,15 +81,15 @@ func (c *homeCache) ensureDirLocked(dir string) {
 	if c.dir != dir {
 		c.dir = dir
 		c.requests = map[string]*homeReqEntry{}
-		c.products = map[string]cachedProductName{}
+		c.projects = map[string]cachedProjectName{}
 		c.maxIssues = map[string]cachedMaxIssues{}
 		return
 	}
 	if c.requests == nil {
 		c.requests = map[string]*homeReqEntry{}
 	}
-	if c.products == nil {
-		c.products = map[string]cachedProductName{}
+	if c.projects == nil {
+		c.projects = map[string]cachedProjectName{}
 	}
 	if c.maxIssues == nil {
 		c.maxIssues = map[string]cachedMaxIssues{}
@@ -144,27 +145,27 @@ func (c *homeCache) pruneRequests(dir string, ids []string) {
 	}
 }
 
-func (c *homeCache) getProduct(dir, repo string, stamp productStamp) (string, bool) {
+func (c *homeCache) getProject(dir, repo string, stamp projectStamp) (string, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	if c.dir != dir || c.products == nil {
+	if c.dir != dir || c.projects == nil {
 		return "", false
 	}
-	entry, ok := c.products[repo]
+	entry, ok := c.projects[repo]
 	if !ok || entry.stamp != stamp {
 		return "", false
 	}
 	return entry.name, true
 }
 
-func (c *homeCache) putProduct(dir, repo string, stamp productStamp, name string) {
+func (c *homeCache) putProject(dir, repo string, stamp projectStamp, name string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.ensureDirLocked(dir)
-	c.products[repo] = cachedProductName{stamp: stamp, name: name}
+	c.projects[repo] = cachedProjectName{stamp: stamp, name: name}
 }
 
-func (c *homeCache) getMaxIssues(dir, repo string, stamp productStamp) (int, bool) {
+func (c *homeCache) getMaxIssues(dir, repo string, stamp projectStamp) (int, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	if c.dir != dir || c.maxIssues == nil {
@@ -177,21 +178,21 @@ func (c *homeCache) getMaxIssues(dir, repo string, stamp productStamp) (int, boo
 	return entry.max, true
 }
 
-func (c *homeCache) putMaxIssues(dir, repo string, stamp productStamp, maxN int) {
+func (c *homeCache) putMaxIssues(dir, repo string, stamp projectStamp, maxN int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.ensureDirLocked(dir)
 	c.maxIssues[repo] = cachedMaxIssues{stamp: stamp, max: maxN}
 }
 
-func (c *homeCache) deleteProduct(dir, repo string) {
+func (c *homeCache) deleteProject(dir, repo string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.dir != dir {
 		return
 	}
-	if c.products != nil {
-		delete(c.products, repo)
+	if c.projects != nil {
+		delete(c.projects, repo)
 	}
 	if c.maxIssues != nil {
 		delete(c.maxIssues, repo)
@@ -300,7 +301,7 @@ func (s *Server) loadHomeReq(id string) (*homeReqEntry, bool) {
 		state:        sum.State,
 		opener:       sum.Opener,
 		boundRepo:    sum.BoundRepo,
-		stateProduct: stateSum.Product,
+		stateProject: stateSum.Project,
 		tasks:        sum.Tasks,
 		tasksDone:    tasksDone,
 		tasksTotal:   len(sum.Tasks),
@@ -345,39 +346,39 @@ func resolveGitDir(repo string) string {
 	return filepath.Clean(gd)
 }
 
-func statProduct(repo string) (productStamp, error) {
-	wt, err := statFile(filepath.Join(repo, ".t12", "product.json"))
+func statProject(repo string) (projectStamp, error) {
+	wt, err := statFile(project.ConfigPathIn(repo))
 	if err != nil {
-		return productStamp{}, err
+		return projectStamp{}, err
 	}
 	wtPrefs, _ := statFile(filepath.Join(repo, ".t12", "preferences.json"))
 	gitDir := resolveGitDir(repo)
 	if gitDir == "" {
-		return productStamp{wt: wt, wtPrefs: wtPrefs}, nil
+		return projectStamp{wt: wt, wtPrefs: wtPrefs}, nil
 	}
 	staging, _ := statFile(filepath.Join(gitDir, "refs", "heads", "staging"))
 	fallback, _ := statFile(filepath.Join(gitDir, "refs", "heads", "t12-staging"))
 	packed, _ := statFile(filepath.Join(gitDir, "packed-refs"))
-	return productStamp{wt: wt, wtPrefs: wtPrefs, gitDir: gitDir, staging: staging, fallback: fallback, packed: packed}, nil
+	return projectStamp{wt: wt, wtPrefs: wtPrefs, gitDir: gitDir, staging: staging, fallback: fallback, packed: packed}, nil
 }
 
-func (s *Server) productNameForRepo(repo string) (string, bool) {
+func (s *Server) projectNameForRepo(repo string) (string, bool) {
 	if repo == "" {
 		return "", false
 	}
-	stamp, statErr := statProduct(repo)
+	stamp, statErr := statProject(repo)
 	if statErr == nil && stamp.cacheable() {
-		if name, ok := s.homeCache.getProduct(s.Home.Dir, repo, stamp); ok {
+		if name, ok := s.homeCache.getProject(s.Home.Dir, repo, stamp); ok {
 			return name, true
 		}
 	}
-	name, err := access.ProductNameAt(repo)
+	name, err := access.ProjectNameAt(repo)
 	if err != nil {
-		s.homeCache.deleteProduct(s.Home.Dir, repo)
+		s.homeCache.deleteProject(s.Home.Dir, repo)
 		return "", false
 	}
 	if statErr == nil && stamp.cacheable() {
-		s.homeCache.putProduct(s.Home.Dir, repo, stamp, name)
+		s.homeCache.putProject(s.Home.Dir, repo, stamp, name)
 	}
 	return name, true
 }

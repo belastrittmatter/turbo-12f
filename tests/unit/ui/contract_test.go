@@ -777,10 +777,10 @@ func seedContractApp(t *testing.T) (*app, string, string) {
 	if _, err := a.home.Create(bbReq, map[string]any{"title": "Comments bugbash", "opened_by": "person:lan@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.home.Append(bbReq, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repoDir, "change": "reader-comments"}}); err != nil {
+	if _, err := a.home.Append(bbReq, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repoDir, "change": "reader-comments"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.home.RegisterProduct(record.ConnectedProduct{
+	if err := a.home.RegisterProject(record.ConnectedProject{
 		Name:          "bakery-blog",
 		RepoDir:       repoDir,
 		Repository:    "acme/bakery",
@@ -794,7 +794,7 @@ func seedContractApp(t *testing.T) (*app, string, string) {
 	for _, u := range stAcc.Users {
 		if u.Operator {
 			_, _ = accStore.CreateTeam(u, "core-team", "Core Team", "Main web apps")
-			_ = accStore.AssignProductToTeam(u, "bakery-blog", "core-team")
+			_ = accStore.AssignProjectToTeam(u, "bakery-blog", "core-team")
 			break
 		}
 	}
@@ -930,7 +930,7 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			{"/api/account/profile", "ProfileResponse"},
 			{"/api/account/settings", "AccountSettingsPage"},
 			{"/api/home", "Home"},
-			{"/api/products", "ProductsPage"},
+			{"/api/projects", "ProjectsPage"},
 			{"/api/access", "AccessPage"},
 			{"/api/agent", "Agent"},
 			{"/api/mode", "ModePage"},
@@ -953,8 +953,8 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			{"/api/r/" + workedReq + "/release", "ReleasePage"},
 			{"/api/r/" + bbReq + "/bugbash", "BugbashPage"},
 			{"/api/scorecard", "ScorecardPage"},
-			{"/api/p/bakery-blog", "ProductPage"},
-			{"/api/p/bakery-blog/access", "ProductAccessPage"},
+			{"/api/p/bakery-blog", "ProjectPage"},
+			{"/api/p/bakery-blog/access", "ProjectAccessPage"},
 			{"/api/p/bakery-blog/preferences?view=detailed", "PrefsPage"},
 			{"/api/p/bakery-blog/deployments", "DeploymentsPage"},
 			{"/api/p/bakery-blog/ci", "CIPage"},

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"io"
 	"strings"
 )
@@ -37,6 +38,10 @@ func ParseFlags(prog string, set *flag.FlagSet, args []string, stderr io.Writer,
 	if err != nil {
 		fmt.Fprintf(stderr, "usage: %s [flags]\n%s: error: %v\n", prog, prog, err)
 		return 2, true
+	}
+	if err := migrate.FromFlags(set); err != nil {
+		fmt.Fprintf(stderr, "%s: error: %v\n", prog, err)
+		return 1, true
 	}
 	return 0, false
 }

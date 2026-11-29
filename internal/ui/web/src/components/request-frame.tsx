@@ -45,7 +45,7 @@ export function RequestFrame({
         fullTitle: fresh.fullTitle,
         now: fresh.now,
         state: fresh.state,
-        product: fresh.product,
+        project: fresh.project,
         repository: fresh.repository,
         source: fresh.source,
         sources: fresh.sources,
@@ -59,7 +59,7 @@ export function RequestFrame({
   const fullTitle = head?.fullTitle || title
   const now = head?.now || ""
   const state = head?.state || ""
-  const product = head?.product || ""
+  const project = head?.project || ""
   const repository = head?.repository
   const repoHref = safeGitHubRepoURL(repository)
   const sources = resolveSources(head?.sources, head?.source)
@@ -87,10 +87,10 @@ export function RequestFrame({
           {id}
           <CopyButton text={id} label="Copy conversation id" />
         </span>
-        {product && (
-          <Link to={projectPath(product)} className={cn(quietLink, "text-muted-foreground")}>
+        {project && (
+          <Link to={projectPath(project)} className={cn(quietLink, "text-muted-foreground")}>
             <FolderSimple className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{product}</span>
+            <span className="truncate">{project}</span>
           </Link>
         )}
         {repoHref && (

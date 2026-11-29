@@ -690,7 +690,7 @@ func TestProjectGateAndDeployDryRunReuseCachedDependencies(t *testing.T) {
 	}
 	writeNodeFiles(t, seed, string(pkgData), string(lockData))
 
-	inst, err := devops.Install(home, devops.InstallSpec{Request: req, Lane: "seed", Dir: seed, Command: boot.Product.Commands.Install, Image: boot.Product.CageImage})
+	inst, err := devops.Install(home, devops.InstallSpec{Request: req, Lane: "seed", Dir: seed, Command: boot.Project.Commands.Install, Image: boot.Project.CageImage})
 	if err != nil || inst.Verdict != record.Pass {
 		t.Fatalf("seed install: %+v %v", inst, err)
 	}
@@ -698,7 +698,7 @@ func TestProjectGateAndDeployDryRunReuseCachedDependencies(t *testing.T) {
 		t.Fatalf("seed install runs = %d, want 1", runs)
 	}
 
-	gate, err := devops.ProjectGate(home, devops.GateSpec{Request: req, RepoDir: dir, Image: boot.Product.CageImage})
+	gate, err := devops.ProjectGate(home, devops.GateSpec{Request: req, RepoDir: dir, Image: boot.Project.CageImage})
 	if err != nil || gate.Verdict != record.Pass {
 		t.Fatalf("project gate: %+v %v", gate, err)
 	}
@@ -707,7 +707,7 @@ func TestProjectGateAndDeployDryRunReuseCachedDependencies(t *testing.T) {
 		t.Fatalf("project-gate did not report cache reuse: %v", gateRep.Did)
 	}
 
-	deploy, err := devops.DeployDryRun(home, devops.DeploySpec{Request: req, RepoDir: dir, Commit: "staging", Image: boot.Product.CageImage})
+	deploy, err := devops.DeployDryRun(home, devops.DeploySpec{Request: req, RepoDir: dir, Commit: "staging", Image: boot.Project.CageImage})
 	if err != nil || deploy.Verdict != record.Pass {
 		t.Fatalf("deploy dry-run: %+v %v", deploy, err)
 	}

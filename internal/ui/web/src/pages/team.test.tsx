@@ -34,7 +34,7 @@ const sampleTeamPage: TeamPage = {
     { email: "dev@example.com", role: "member", operator: false },
     { email: "new@example.com", role: "viewer", operator: false, pending: { by: "lan@example.com", created: 1700000500 } },
   ],
-  products: [
+  projects: [
     {
       name: "api-gateway",
       repository: "acme/api-gateway",
@@ -47,7 +47,7 @@ const sampleTeamPage: TeamPage = {
       spend: { tokens: 4000, usd: 0.45, seconds: 60 },
     },
   ],
-  availableProducts: ["legacy-docs"],
+  availableProjects: ["legacy-docs"],
   teamRoles: [
     {
       role: "engineer",
@@ -98,7 +98,7 @@ const sampleAccess: AccessPage = {
   ],
   teams: [],
   pending: [{ email: "stranger@example.com", code: "ABC123", created: 1700000600, existing: false, operator: false }],
-  products: [],
+  projects: [],
 }
 
 function mockTeamApi(page: TeamPage = sampleTeamPage) {
@@ -126,7 +126,7 @@ function Where() {
 
 const homeWith = (slugs: string[]): Home => ({
   ...emptyHome,
-  teams: slugs.map((slug) => ({ slug, name: slug, role: "owner", canManage: true, memberCount: 1, productCount: 0, products: [] })),
+  teams: slugs.map((slug) => ({ slug, name: slug, role: "owner", canManage: true, memberCount: 1, projectCount: 0, projects: [] })),
 })
 
 function renderRedirect(path: string, home: Home) {

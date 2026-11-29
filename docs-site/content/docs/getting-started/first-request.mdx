@@ -1,5 +1,5 @@
 ---
-title: Build your first product
+title: Build your first project
 description: Walk through creating, confirming, building, releasing, and previewing a bakery blog request with t12.
 mode: tutorial
 ---
@@ -7,7 +7,7 @@ mode: tutorial
 Turn a plain-English request into a tested bakery blog, verify the release gate, and preview the finished site locally.
 
 <StageStrip cols={3}>
-  <StageItem step="Step 1" title="Describe the product">
+  <StageItem step="Step 1" title="Describe the project">
     Answer the Context creator's questions until the plan is clear.
   </StageItem>
   <StageItem step="Step 2" title="Confirm and build">
@@ -42,7 +42,7 @@ Initialize a local project repository first, then open a conversation by describ
 
 ```sh
 factory/bin/t12 repo init --name bakery-blog --type web-blog
-factory/bin/t12 ask --product-dir ~/t12/bakery-blog "I want a blog for my bakery"
+factory/bin/t12 ask --project-dir ~/t12/bakery-blog "I want a blog for my bakery"
 ```
 
 Within a minute, `t12 ask` prints a conversation ID, paths to draft files, and turn-1 questions about your users and scope. Save the `<id>` printed on the first line for the commands that follow.
@@ -81,7 +81,7 @@ Each turn updates the draft and lists any remaining gaps under `still needed:`. 
   Continue until `t12 ask` prints:
 
   ```text
-  ready: confirm with `t12 confirm --home ~/t12/home --conversation <id> --acceptor NAME --product-dir DIR --name SLUG`
+  ready: confirm with `t12 confirm --home ~/t12/home --conversation <id> --acceptor NAME --project-dir DIR --name SLUG`
   ```
 </Checkpoint>
 
@@ -110,7 +110,7 @@ Pass `--github <owner>/<repo>` if you want `t12 run` to push branches and open a
 
 <Checkpoint status="pass" title="Repository verified on staging">
   ```text
-  product repo: ~/t12/bakery-blog (created: false)
+  project repo: ~/t12/bakery-blog (created: false)
   project gate: pass (node ..., sandbox docker)
   confirmed by Lan: change <change-id> committed on staging at <sha>
   next: t12 run --home ~/t12/home --conversation <id>
@@ -238,7 +238,7 @@ Two helper scripts in `factory/scripts/` automate this walkthrough. Both still p
 </Accordion>
 </Accordions>
 
-<Takeaway label="Your first product">
+<Takeaway label="Your first project">
   You just took a one-sentence request through verified specs, caged parallel lanes, automated checks, and human sign-off to a live preview on `main`.
 </Takeaway>
 

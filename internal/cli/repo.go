@@ -9,7 +9,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 )
@@ -20,20 +20,20 @@ func init() {
 
 type repoListItem struct {
 	ghrepo.Repo
-	ConnectedProduct string `json:"connected_product,omitempty"`
-	ProductDir       string `json:"product_dir,omitempty"`
+	ConnectedProject string `json:"connected_project,omitempty"`
+	ProjectDir       string `json:"project_dir,omitempty"`
 }
 
 type repoConnectResult struct {
-	Slug          string `json:"product"`
-	RepoDir       string `json:"product_dir"`
+	Slug          string `json:"project"`
+	RepoDir       string `json:"project_dir"`
 	Repository    string `json:"repository"`
 	DefaultBranch string `json:"default_branch"`
 	StagingBranch string `json:"staging_branch"`
 	StagingCommit string `json:"staging_commit"`
 	Adopted       bool   `json:"adopted"`
 	Created       bool   `json:"created,omitempty"`
-	ProductType   string `json:"product_type"`
+	ProjectType   string `json:"project_type"`
 	Stack         string `json:"stack,omitempty"`
 }
 
@@ -108,13 +108,13 @@ func cmdRepoAuth(e env, set *flag.FlagSet, args []string) error {
 	return nil
 }
 
-func connectedByRepoReadOnly(home string) (map[string]record.ConnectedProduct, error) {
-	out := map[string]record.ConnectedProduct{}
+func connectedByRepoReadOnly(home string) (map[string]record.ConnectedProject, error) {
+	out := map[string]record.ConnectedProject{}
 	dir, err := resolveHomeDir(home)
 	if err != nil {
 		return nil, err
 	}
-	list, err := (record.Home{Dir: dir}).ConnectedProducts()
+	list, err := (record.Home{Dir: dir}).ConnectedProjects()
 	if err != nil {
 		return nil, err
 	}
@@ -167,8 +167,8 @@ func cmdRepoList(e env, set *flag.FlagSet, args []string) error {
 	for _, r := range repos {
 		item := repoListItem{Repo: r}
 		if cur, ok := connected[strings.ToLower(r.FullName)]; ok {
-			item.ConnectedProduct = cur.Name
-			item.ProductDir = cur.RepoDir
+			item.ConnectedProject = cur.Name
+			item.ProjectDir = cur.RepoDir
 		}
 		items = append(items, item)
 	}
@@ -188,8 +188,8 @@ func cmdRepoList(e env, set *flag.FlagSet, args []string) error {
 			vis = "private"
 		}
 		conn := ""
-		if it.ConnectedProduct != "" {
-			conn = "connected:" + it.ConnectedProduct
+		if it.ConnectedProject != "" {
+			conn = "connected:" + it.ConnectedProject
 		}
 		fmt.Fprintf(e.stdout, "%s\t%s\t%s\t%s\t%s\n", it.FullName, vis, it.Language, conn, it.Description)
 	}
@@ -199,8 +199,8 @@ func cmdRepoList(e env, set *flag.FlagSet, args []string) error {
 func cmdRepoConnect(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
 	repoFlag := set.String("repo", "", "GitHub repository (owner/repo or URL)")
-	nameFlag := set.String("name", "", "override local product slug")
-	typeFlag := set.String("type", "", "override detected product type")
+	nameFlag := set.String("name", "", "override local project slug")
+	typeFlag := set.String("type", "", "override detected project type")
 	byFlag := set.String("by", "", "who connected the repository")
 	asJSON := set.Bool("json", false, "print JSON output")
 	if err := parse(set, args, "repo"); err != nil {
@@ -236,16 +236,16 @@ func cmdRepoConnect(e env, set *flag.FlagSet, args []string) error {
 	if *asJSON {
 		return writeJSON(e, res)
 	}
-	fmt.Fprintf(e.stdout, "connected %s -> %s (product %s, branch %s)\n", res.Repository, res.RepoDir, res.Slug, res.StagingBranch)
+	fmt.Fprintf(e.stdout, "connected %s -> %s (project %s, branch %s)\n", res.Repository, res.RepoDir, res.Slug, res.StagingBranch)
 	return nil
 }
 
 func cmdRepoInit(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
-	nameFlag := set.String("name", "", "product slug (for example bakery-blog)")
-	typeFlag := set.String("type", "web-app", "product type (web-app or web-blog)")
+	nameFlag := set.String("name", "", "project slug (for example bakery-blog)")
+	typeFlag := set.String("type", "web-app", "project type (web-app or web-blog)")
 	repoFlag := set.String("repo", "", "optional GitHub repository (owner/repo or URL)")
-	byFlag := set.String("by", "", "who initialized the product")
+	byFlag := set.String("by", "", "who initialized the project")
 	asJSON := set.Bool("json", false, "print JSON output")
 	if err := parse(set, args, "name"); err != nil {
 		return err
@@ -261,9 +261,9 @@ func cmdRepoInit(e env, set *flag.FlagSet, args []string) error {
 		}
 		return err
 	}
-	res, err := devops.InitLocalProduct(h, devops.InitOptions{
+	res, err := devops.InitLocalProject(h, devops.InitOptions{
 		Slug:        *nameFlag,
-		ProductType: *typeFlag,
+		ProjectType: *typeFlag,
 		Repository:  *repoFlag,
 		Actor:       *byFlag,
 	})
@@ -282,7 +282,7 @@ func cmdRepoInit(e env, set *flag.FlagSet, args []string) error {
 	if *asJSON {
 		return writeJSON(e, out)
 	}
-	fmt.Fprintf(e.stdout, "initialized %s (product %s, branches %s, %s)\n", out.RepoDir, out.Slug, out.DefaultBranch, out.StagingBranch)
+	fmt.Fprintf(e.stdout, "initialized %s (project %s, branches %s, %s)\n", out.RepoDir, out.Slug, out.DefaultBranch, out.StagingBranch)
 	return nil
 }
 
@@ -306,34 +306,34 @@ func resolveRepoMeta(e env, ref ghrepo.RepoRef, branchOverride string) (ghrepo.R
 	if canon, perr := ghrepo.ParseRepoRef(repoSlug); perr == nil {
 		ref = canon
 	}
-	defaultBranch := cmp.Or(strings.TrimSpace(meta.DefaultBranch), product.DefaultMainBranch)
+	defaultBranch := cmp.Or(strings.TrimSpace(meta.DefaultBranch), project.DefaultMainBranch)
 	if err := ghrepo.ValidateBranchName(defaultBranch); err != nil {
 		return ghrepo.RepoRef{}, ghrepo.Repo{}, "", err
 	}
 	return ref, meta, defaultBranch, nil
 }
 
-func connectRepoRef(e env, h record.Home, ref ghrepo.RepoRef, slugOverride, productType, actor string) (repoConnectResult, error) {
+func connectRepoRef(e env, h record.Home, ref ghrepo.RepoRef, slugOverride, projectType, actor string) (repoConnectResult, error) {
 	if err := devops.ValidateOptionalSlug(slugOverride); err != nil {
 		return repoConnectResult{}, err
 	}
-	if err := devops.ValidateProductType(productType); err != nil {
+	if err := devops.ValidateProjectType(projectType); err != nil {
 		return repoConnectResult{}, err
 	}
 	resolvedRef, meta, defaultBranch, err := resolveRepoMeta(e, ref, "")
 	if err != nil {
 		return repoConnectResult{}, err
 	}
-	return connectRepoResolved(e, h, resolvedRef, meta, defaultBranch, slugOverride, productType, actor)
+	return connectRepoResolved(e, h, resolvedRef, meta, defaultBranch, slugOverride, projectType, actor)
 }
 
-func connectRepoResolved(e env, h record.Home, ref ghrepo.RepoRef, meta ghrepo.Repo, defaultBranch, slugOverride, productType, actor string) (repoConnectResult, error) {
+func connectRepoResolved(e env, h record.Home, ref ghrepo.RepoRef, meta ghrepo.Repo, defaultBranch, slugOverride, projectType, actor string) (repoConnectResult, error) {
 	res, err := devops.ConnectRepo(h, devops.ConnectOptions{
 		Ref:           ref,
 		Meta:          meta,
 		DefaultBranch: defaultBranch,
 		SlugOverride:  slugOverride,
-		ProductType:   productType,
+		ProjectType:   projectType,
 		Actor:         actor,
 		CloneOrSync:   e.cloneOrSyncRepo,
 	})
@@ -353,13 +353,13 @@ func toRepoConnectResult(res devops.ConnectResult) repoConnectResult {
 		StagingCommit: res.StagingCommit,
 		Adopted:       res.Adopted,
 		Created:       res.Created,
-		ProductType:   res.ProductType,
+		ProjectType:   res.ProjectType,
 		Stack:         res.Stack,
 	}
 }
 
 func cmdRepoIssues(e env, set *flag.FlagSet, args []string) error {
-	homeFlag := set.String("home", "", "state home (optional, reads connected product issue limits)")
+	homeFlag := set.String("home", "", "state home (optional, reads connected project issue limits)")
 	repoFlag := set.String("repo", "", "GitHub repository (owner/repo or URL)")
 	state := set.String("state", "open", "issue state filter: open, closed, or all")
 	search := set.String("search", "", "filter issues by number, title, label, or author")

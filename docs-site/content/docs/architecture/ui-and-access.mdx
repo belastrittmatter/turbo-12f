@@ -28,7 +28,7 @@ The web workbench (`cmd/t12-ui`) authenticates sessions from private JSON state,
 | **External lock sync** | `actionSlot` probes `LockContext`/`LockAsk`/`LockConfirm`/`LockRelease` via `Home.RequestLocked`; `buildSlot` probes `LockRun`; `controlOf` clears stale `Paused`/`Stopped` markers when external CLI locks run. |
 | **Graceful halt** | Pause, stop, and shutdown terminate process groups (`SIGTERM`, `5s` `haltGrace`, `SIGKILL`); `Server.Close()` closes `s.closed` and `BaseContext` so open SSE streams exit cleanly. |
 | **Permission & approvals** | `ModeMenu` inside `PromptBar` writes `<home>/access/mode.json` (`review`, `default`, `auto`, `turbo`). In `Request Review`, `CommandApprovals` posts decisions to `<home>/approvals/<YYYY-MM-DDTHH>/<id>.decision.json`. |
-| **Observer loop** | `<ObserverBubble>` drawer and `/observer` write scoped `products`/`conversations` to `<home>/access/observer.json`. Every `10s`, `SessionDecider` resolves 9 kinds via `Server` handlers and logs to `observer/log.jsonl`. |
+| **Observer loop** | `<ObserverBubble>` drawer and `/observer` write scoped `projects`/`conversations` to `<home>/access/observer.json`. Every `10s`, `SessionDecider` resolves 9 kinds via `Server` handlers and logs to `observer/log.jsonl`. |
 | **Setup & docs chat** | `setup.Manager` (`setup.go`) drives OAuth, API key, and test flows for GitHub, `agy`, `omp`, and `claude`; `docschat.Wrap` serves `/api/docs-chat` SSE answers on `t12-ui` and `--serve-dir`. |
 
 <Accordions>
@@ -65,10 +65,10 @@ Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'
 | Tailscale auto-login | `--trust-tailscale` (`T12_TRUST_TAILSCALE`, auto on `https://*.ts.net`) reads `Tailscale-User-Login` over loopback unless `t12_ts_out=1` |
 | Sessions & access asks | `t12_session` cookie (`30` days); up to `50` pending access requests (`24h` TTL) verified via 6-char code |
 | Roles | Operators (`ui.Local` first sign-up, `--bootstrap`, `set-password --operator`), Editors, Viewers, Acceptors, Bug-bash testers |
-| Product access & lifecycle | Operators or product Editors share product access (`/api/p/{product}/access/*`); Operators archive, restore, or delete projects (`/api/p/{product}/archive` and `/api/p/{product}/delete`) |
+| Project access & lifecycle | Operators or project Editors share project access (`/api/p/{project}/access/*`); Operators archive, restore, or delete projects (`/api/p/{project}/archive` and `/api/p/{project}/delete`) |
 | Profiles & notifications | Per-user Observer profiles (`access/profiles/<hash>.json`) and notification state (`access/notifications/<hash>.json`) power `/onboarding`, `/profile`, `/settings`, and the header bell |
 
-Changing a safety-group preference writes `proposals/config-<key>-<ts>.json` and requires Operator approval (`POST /api/p/{product}/preferences/decide`). With multiple Operators, authors cannot approve their own proposals; a sole Operator must pass `confirm=1`.
+Changing a safety-group preference writes `proposals/config-<key>-<ts>.json` and requires Operator approval (`POST /api/p/{project}/preferences/decide`). With multiple Operators, authors cannot approve their own proposals; a sole Operator must pass `confirm=1`.
 
 ## React 19 SPA architecture
 
@@ -79,9 +79,9 @@ The frontend under `internal/ui/web` uses React 19, React Router, Tailwind CSS v
 | Layer | Implementation and cadence |
 | --- | --- |
 | Page polling (`usePage`) | Fetches JSON and polls every `5000ms` while `data.busy` or `data.working` is true |
-| Home cache & `ProductSync` | Coalesced `fetchHome`/`ensureFreshHome` plus `GET /api/products` on confirms, unseen products, `/access` transfers, focus, and `60s` timer (`homeCache` + `product.NameAt` on server) |
+| Home cache & `ProjectSync` | Coalesced `fetchHome`/`ensureFreshHome` plus `GET /api/projects` on confirms, unseen projects, `/access` transfers, focus, and `60s` timer (`homeCache` + `project.NameAt` on server) |
 | Global controls (`useLive<T>`) | Shared timer per key (`mode` `15s`, `approvals` `3s`, `observer` `3s`), pausing when tab is hidden |
-| Navigation & workspace | Sidebar search, click-to-expand product conversation trees, centered `PromptBar` composer on `/` with `ModeMenu` permission, and unified `/c/:id` workspace (`JourneyBar`, inline `Confirm`, `LiveActivityCard`, `DeliveryWorkspace`) |
+| Navigation & workspace | Sidebar search, click-to-expand project conversation trees, centered `PromptBar` composer on `/` with `ModeMenu` permission, and unified `/c/:id` workspace (`JourneyBar`, inline `Confirm`, `LiveActivityCard`, `DeliveryWorkspace`) |
 | Intake, setup & guidance | `RepoPicker`, multi-issue `IssuePicker` (`POST /api/c/{id}/issues`), `5` images, `AgentPicker` (`availability`), `ErrorBoundary`, `classifyError` guidance, **Decide for me**, and `ViewSwitch` (`?view=detailed`) |
 | Live flow canvas & SSE (`useFlowStream`) | `#flow-preview` and `#flow` (`layoutFlowGraph`, `useDiagramCamera`) subscribe to `GET /api/c/{id}/stream` (`500ms` ticks, `15s` keepalives, `300ms` throttle) with `5000ms` `/graph` fallback |
 

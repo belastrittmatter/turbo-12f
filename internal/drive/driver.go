@@ -18,7 +18,7 @@
 //     On `green_ready` or `refactor_done` the runner exports the worktree's change as a patch
 //     and hands it to `t12 act --patch`. The blind worktree is removed after the step.
 //   - The verifier (QC, after the e2e tier) works in a scratch worktree of the candidate with every file
-//     visible. It drives the app by the product's verify skill and ends with `verification_done`;
+//     visible. It drives the app by the project's verify skill and ends with `verification_done`;
 //     the runner exports what it changed inside the skill folders as a patch, and the core keeps
 //     that as evidence, never in the candidate.
 //   - Both reviewers of a candidate run at once (two steps of one run in flight, the pool's width);

@@ -1,6 +1,7 @@
 package observer
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,7 +24,7 @@ type Setting struct {
 	On            bool     `json:"on"`
 	By            string   `json:"by"`
 	Since         string   `json:"since"`
-	Products      []string `json:"products,omitempty"`
+	Projects      []string `json:"projects,omitempty"`
 	Conversations []string `json:"conversations,omitempty"`
 }
 
@@ -51,24 +52,24 @@ func normalizeTargetList(raw []string) []string {
 	return out
 }
 
-func NormalizeTargets(products, conversations []string) ([]string, []string) {
-	return normalizeTargetList(products), normalizeTargetList(conversations)
+func NormalizeTargets(projects, conversations []string) ([]string, []string) {
+	return normalizeTargetList(projects), normalizeTargetList(conversations)
 }
 
 func (s Setting) HasTargets() bool {
-	return len(s.Products) > 0 || len(s.Conversations) > 0
+	return len(s.Projects) > 0 || len(s.Conversations) > 0
 }
 
-func (s Setting) WatchesProduct(product string) bool {
-	return s.On && product != "" && slices.Contains(s.Products, product)
+func (s Setting) WatchesProject(project string) bool {
+	return s.On && project != "" && slices.Contains(s.Projects, project)
 }
 
 func (s Setting) WatchesConversation(req string) bool {
 	return s.On && req != "" && slices.Contains(s.Conversations, req)
 }
 
-func (s Setting) Watches(product, req string) bool {
-	return s.WatchesConversation(req) || s.WatchesProduct(product)
+func (s Setting) Watches(project, req string) bool {
+	return s.WatchesConversation(req) || s.WatchesProject(project)
 }
 
 func SettingPath(accessDir string) string { return filepath.Join(accessDir, "observer.json") }
@@ -80,13 +81,13 @@ func ReadSetting(accessDir string) (Setting, error) {
 		return Setting{}, nil
 	}
 	if err == nil {
-		s.Products, s.Conversations = NormalizeTargets(s.Products, s.Conversations)
+		s.Projects, s.Conversations = NormalizeTargets(s.Projects, s.Conversations)
 	}
 	return s, err
 }
 
 func WriteSetting(accessDir string, s Setting) error {
-	s.Products, s.Conversations = NormalizeTargets(s.Products, s.Conversations)
+	s.Projects, s.Conversations = NormalizeTargets(s.Projects, s.Conversations)
 	return store.SaveJSON(SettingPath(accessDir), s)
 }
 
@@ -98,10 +99,27 @@ const (
 	Skipped Result = "skipped"
 )
 
+// UnmarshalJSON reads a log line written before the project rename, whose key was `product`. The log is
+// append-only and is not rewritten.
+func (e *Entry) UnmarshalJSON(data []byte) error {
+	type plain Entry
+	legacy := struct {
+		*plain
+		Product string `json:"product"`
+	}{plain: (*plain)(e)}
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		return err
+	}
+	if e.Project == "" {
+		e.Project = legacy.Product
+	}
+	return nil
+}
+
 type Entry struct {
 	At        string   `json:"at"`
 	Request   string   `json:"request"`
-	Product   string   `json:"product,omitempty"`
+	Project   string   `json:"project,omitempty"`
 	Kind      Kind     `json:"kind"`
 	Item      string   `json:"item"`
 	Options   []string `json:"options"`
@@ -155,9 +173,9 @@ func Check(it Item, c Choice) string {
 	case rule == noText && text != "":
 		return fmt.Sprintf("action %s takes no text; leave text empty", c.Action)
 	case c.Action == ActConfirm && it.NeedsName && text == "":
-		return "the request has no product yet: give the product name as text"
+		return "the request has no project yet: give the project name as text"
 	case c.Action == ActConfirm && !it.NeedsName && text != "":
-		return "the request already has a product: leave text empty"
+		return "the request already has a project: leave text empty"
 	}
 	if len(c.Options) < 2 {
 		return "options lists every option you considered, at least two"
@@ -196,7 +214,7 @@ const (
 
 type Current struct {
 	Request string `json:"request"`
-	Product string `json:"product,omitempty"`
+	Project string `json:"project,omitempty"`
 	Kind    Kind   `json:"kind"`
 	Item    string `json:"item"`
 }
@@ -210,9 +228,9 @@ type Loop struct {
 	Stop      <-chan struct{}
 	OnTick    func()
 
-	mu      sync.Mutex
-	current *Current
-	ticking bool
+	mu       sync.Mutex
+	current  *Current
+	ticking  bool
 	draining bool
 }
 
@@ -368,10 +386,10 @@ func (l *Loop) next(op Actor, s Setting) (Item, Actor, bool, error) {
 	rank := len(Kinds)
 	for _, req := range reqs {
 		if !s.WatchesConversation(req) {
-			if len(s.Products) == 0 {
+			if len(s.Projects) == 0 {
 				continue
 			}
-			prod, _ := access.ProductOf(l.Home, req)
+			prod, _ := access.ProjectOf(l.Home, req)
 			if !s.Watches(prod, req) {
 				continue
 			}
@@ -386,7 +404,7 @@ func (l *Loop) next(op Actor, s Setting) (Item, Actor, bool, error) {
 			continue
 		}
 		for _, it := range items {
-			if !s.Watches(it.Product, it.Request) {
+			if !s.Watches(it.Project, it.Request) {
 				continue
 			}
 			if r := slices.Index(Kinds, it.Kind); r < rank && !seen[it.Key()] {
@@ -475,7 +493,7 @@ func (l *Loop) attachUserProfile(it *Item) {
 
 func (l *Loop) handle(act Actor, it Item) error {
 	l.mu.Lock()
-	l.current = &Current{Request: it.Request, Product: it.Product, Kind: it.Kind, Item: it.Source}
+	l.current = &Current{Request: it.Request, Project: it.Project, Kind: it.Kind, Item: it.Source}
 	l.mu.Unlock()
 	defer func() {
 		l.mu.Lock()
@@ -519,7 +537,7 @@ func (l *Loop) carryOut(act Actor, it Item, c Choice) (Result, string) {
 	if do == nil {
 		return Skipped, ""
 	}
-	if s, err := ReadSetting(l.AccessDir); err != nil || !s.On || s.By != it.EnabledBy || !s.Watches(it.Product, it.Request) {
+	if s, err := ReadSetting(l.AccessDir); err != nil || !s.On || s.By != it.EnabledBy || !s.Watches(it.Project, it.Request) {
 		return Skipped, "the Observer was switched off or unscoped before it acted"
 	}
 	if ok, err := l.still(act, it); err != nil {
@@ -550,7 +568,7 @@ func chosen(c Choice) string {
 }
 
 func entryOf(it Item, c *Choice) Entry {
-	e := Entry{At: time.Now().UTC().Format(time.RFC3339), Request: it.Request, Product: it.Product, Kind: it.Kind, Item: it.Source,
+	e := Entry{At: time.Now().UTC().Format(time.RFC3339), Request: it.Request, Project: it.Project, Kind: it.Kind, Item: it.Source,
 		Options: []string{}, Evidence: []string{}, By: "observer", For: it.For, EnabledBy: it.EnabledBy}
 	if c != nil {
 		e.Options, e.Chosen, e.Text, e.Reason, e.Evidence = c.Options, c.Action, c.Text, c.Reason, c.Evidence

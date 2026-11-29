@@ -218,7 +218,7 @@ func reviewContext(e env, home string, run model.Run, role string) (map[string]a
 	}
 	return map[string]any{
 		"task_id": run["task_id"], "title": run["title"], "acceptance_criteria": run["acceptance_criteria"],
-		"base": run["base"], "touches": run["touches"], "product": run["product"], "candidate": candidate,
+		"base": run["base"], "touches": run["touches"], "project": run["project"], "candidate": candidate,
 		"static": static, "verification": verification, "verifier": verifier, "mutation": mutation,
 		"equivalent_claims":      equivalentClaims(record),
 		"tdd":                    map[string]any{"cycles": summary["cycles"], "items": items, "final": final, "lint_command": record["lint_command"]},
@@ -257,7 +257,7 @@ func engineerContext(e env, home string, run model.Run) (map[string]any, error) 
 }
 
 // verifierContext is what the verifier sees: the candidate, the files its diff changes (the live checks
-// cover the features that own them, plus a smoke feature), where the product's verify and formal skills
+// cover the features that own them, plus a smoke feature), where the project's verify and formal skills
 // are, and what the earlier QC steps found.
 func verifierContext(e env, run model.Run) (map[string]any, error) {
 	commit := candidateCommit(run)
@@ -298,7 +298,7 @@ func profileAt(e env, run model.Run) (profile.Profile, error) {
 	return profile.Parse(text)
 }
 
-// runSource is the product repo as profile.Source: the commands' git for files, the tree for paths.
+// runSource is the project repo as profile.Source: the commands' git for files, the tree for paths.
 type runSource struct {
 	e    env
 	repo string
@@ -426,7 +426,7 @@ func cmdContext(e env, set *flag.FlagSet, args []string) error {
 		carried := model.Obj(run["carried"])
 		merge(map[string]any{
 			"task_id": run["task_id"], "title": run["title"], "phase": run["phase"], "requested_phase": *phase,
-			"branch": branch, "touches": run["touches"], "product": run["product"],
+			"branch": branch, "touches": run["touches"], "project": run["project"],
 			"carried_open_questions": append([]any{}, model.List(carried["open_questions"])...), "instructions": entries,
 		})
 		if _, ok := context["criteria"]; !ok {

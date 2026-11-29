@@ -300,7 +300,7 @@ func TestAdminDrainRejectsStartRequestWith409(t *testing.T) {
 	if st, drained, err := ui.RequestAdminDrain(t.Context(), sock, false, 5*time.Second); err != nil || !drained {
 		t.Fatalf("drain = (%+v, %v, %v)", st, drained, err)
 	}
-	rec := a.post("/api/requests", url.Values{"text": {"Create a bakery site"}, "product": {"bakery-blog"}}, op)
+	rec := a.post("/api/requests", url.Values{"text": {"Create a bakery site"}, "project": {"bakery-blog"}}, op)
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "restarting for an update") {
 		t.Fatalf("POST /api/requests while draining = %d %s, want 409", rec.Code, rec.Body.String())
 	}

@@ -12,10 +12,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
-// A product's Go build cache is one folder of the state home that every run of the product shares.
+// A project's Go build cache is one folder of the state home that every run of the project shares.
 // Only the core's untimed build step may write it, so these tests look at who is given it.
 
-func TestSbxGoCacheIsPrivateStableAndPerProduct(t *testing.T) {
+func TestSbxGoCacheIsPrivateStableAndPerProject(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	web, err := sandbox.GoCache(home, "web")
@@ -44,7 +44,7 @@ func TestSbxGoCacheIsPrivateStableAndPerProduct(t *testing.T) {
 		t.Fatal(err)
 	}
 	if api == web || none == web || none == api {
-		t.Errorf("products share a cache: web %q, api %q, none %q", web, api, none)
+		t.Errorf("projects share a cache: web %q, api %q, none %q", web, api, none)
 	}
 	if again, err := sandbox.GoCache(home, "web"); err != nil || again != web {
 		t.Errorf("a second call gave %q, %v; want the same %q", again, err, web)
@@ -110,16 +110,16 @@ func TestSbxGoCacheRefusesASymlinkAtTheCacheAndAtTheGoCacheFolder(t *testing.T) 
 	}
 }
 
-func TestSbxGoCacheRefusesAProductThatIsNotAPlainFolderName(t *testing.T) {
+func TestSbxGoCacheRefusesAProjectThatIsNotAPlainFolderName(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
-	for _, product := range []string{"..", ".", "a/b", "../escape", `a\b`, "_none"} {
-		if dir, err := sandbox.GoCache(home, product); err == nil {
-			t.Errorf("product %q got the cache %q", product, dir)
+	for _, project := range []string{"..", ".", "a/b", "../escape", `a\b`, "_none"} {
+		if dir, err := sandbox.GoCache(home, project); err == nil {
+			t.Errorf("project %q got the cache %q", project, dir)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(home, "go-cache")); err == nil {
-		t.Error("a refused product left a go-cache folder")
+		t.Error("a refused project left a go-cache folder")
 	}
 }
 
@@ -153,13 +153,13 @@ func TestSbxRunGivesAGoCacheSandboxItsGOCACHEAndOthersNone(t *testing.T) {
 		return obs.Stdout
 	}
 	if got := run(&runner.Sandbox{Adapter: "none", GoCache: cache}, nil); got != cache {
-		t.Errorf("GOCACHE = %q, want the product cache %q", got, cache)
+		t.Errorf("GOCACHE = %q, want the project cache %q", got, cache)
 	}
 	if got := run(&runner.Sandbox{Adapter: "none", GoCache: cache}, map[string]string{"GOCACHE": "/elsewhere"}); got != cache {
-		t.Errorf("a caller's GOCACHE beat the product cache: %q", got)
+		t.Errorf("a caller's GOCACHE beat the project cache: %q", got)
 	}
 	if got := run(&runner.Sandbox{Adapter: "none"}, map[string]string{"HOME": "/vh"}); got == cache {
-		t.Errorf("a sandbox without a cache got the product's: %q", got)
+		t.Errorf("a sandbox without a cache got the project's: %q", got)
 	}
 }
 
@@ -264,7 +264,7 @@ func TestSbxATierWithoutAGoCacheGivesItToNoStep(t *testing.T) {
 	}
 }
 
-func TestCompilesOnlyIsACommandThatRunsNoProductCode(t *testing.T) {
+func TestCompilesOnlyIsACommandThatRunsNoProjectCode(t *testing.T) {
 	t.Parallel()
 	for command, want := range map[string]bool{
 		"go build ./...":                  true,
@@ -330,7 +330,7 @@ func TestSbxAGOFLAGSThatRunsAProgramTakesTheGoCacheFromEveryBuildStep(t *testing
 	}
 }
 
-func TestSbxABuildCommandThatRunsProductCodeDoesNotGetTheGoCacheButTheCoresBuildStepsDo(t *testing.T) {
+func TestSbxABuildCommandThatRunsProjectCodeDoesNotGetTheGoCacheButTheCoresBuildStepsDo(t *testing.T) {
 	t.Parallel()
 	cache := filepath.Join(t.TempDir(), "go-cache", "web")
 	for _, build := range [][]string{{"go", "-C", "factory", "test", "-run", "^$", "./..."}, {"make", "prepare"}, {"go", "run", "./gen"}} {

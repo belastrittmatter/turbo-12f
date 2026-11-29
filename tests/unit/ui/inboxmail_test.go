@@ -22,7 +22,7 @@ func TestTheInboxIsEmailedOnceToThePersonItWaitsFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Writer sign-in"}},
 		{Lane: "t2", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Comment moderation"}},
 		{Lane: "t1", Type: orchestrator.EvParked, Detail: map[string]any{"rule": "auth"}},
@@ -69,7 +69,7 @@ func TestAnUnreadableRequestDoesNotStopTheInboxMail(t *testing.T) {
 		if _, err := a.home.Create(req, map[string]any{"title": "Comments", "opened_by": "person:" + by}); err != nil {
 			t.Fatal(err)
 		}
-		for _, ev := range append([]record.Event{{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}}, extra...) {
+		for _, ev := range append([]record.Event{{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}}, extra...) {
 			if _, err := a.home.Append(req, ev); err != nil {
 				t.Fatal(err)
 			}

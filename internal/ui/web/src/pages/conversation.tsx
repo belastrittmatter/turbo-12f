@@ -10,7 +10,7 @@ import { FailedBanner } from "@/components/banners"
 import { BrandMark } from "@/components/brand"
 import { Confirm } from "@/components/confirm"
 import { ConfirmedPlanCard, DeliveryWorkspace, LiveActivityCard } from "@/components/conversation-workspace"
-import { GitHubProjectCard } from "@/components/github-project-card"
+import { GitHubBoardCard } from "@/components/github-board-card"
 import { InteractiveQuestionCard } from "@/components/interactive-question-card"
 import { Markdown } from "@/components/markdown"
 import { MockUIStudio } from "@/components/mock-ui-studio"
@@ -44,7 +44,7 @@ import { plainTitle } from "@/lib/text"
 import { useActions, type RunAction } from "@/lib/use-actions"
 import { useRequestPage } from "@/lib/use-request"
 import { fetchHome } from "@/lib/home"
-import { refreshProducts } from "@/lib/products"
+import { refreshProjects } from "@/lib/projects"
 import { cn } from "@/lib/utils"
 
 type Message = ConversationPage["messages"][number]
@@ -227,7 +227,7 @@ function Plan({
     if (d.access.run) form.autostart = "1"
     const notice = d.access.run ? "Confirmed. Setting up the project and starting the build." : "Confirmed. The work has started."
     if (await run(`/api/c/${id}/confirm`, form, notice)) {
-      void Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+      void Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
     }
   }
   return (
@@ -266,9 +266,9 @@ function Plan({
           <form onSubmit={submit} className="bg-muted/50 flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-end">
             {d.needsName && (
               <div className="grid flex-1 gap-1.5">
-                <Label htmlFor="product-name">Name the project (lower-case, dashes)</Label>
+                <Label htmlFor="project-name">Name the project (lower-case, dashes)</Label>
                 <Input
-                  id="product-name"
+                  id="project-name"
                   value={name}
                   onChange={(e) => onNameChange(e.target.value)}
                   required
@@ -596,10 +596,10 @@ function Conversation({
 }) {
   const [preview, setPreview] = useState<PreviewImage | null>(null)
   const [editingIssues, setEditingIssues] = useState(false)
-  const [productNameDraft, setProductNameDraft] = useState<string | null>(null)
+  const [projectNameDraft, setProjectNameDraft] = useState<string | null>(null)
   const [skipMockUI, setSkipMockUI] = useState(false)
-  const productName = productNameDraft ?? d.suggestedRepoName ?? ""
-  const setProductName = (v: string) => setProductNameDraft(v)
+  const projectName = projectNameDraft ?? d.suggestedRepoName ?? ""
+  const setProjectName = (v: string) => setProjectNameDraft(v)
   const { data: liveAgent } = useLive<Agent>("/api/agent", 15000)
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const askHalted = d.paused?.job === "ask" || d.stopped?.job === "ask"
@@ -616,7 +616,7 @@ function Conversation({
   const attachedIssues = resolveSources(d.sources, d.source)
   const issueCap = d.maxIssues && d.maxIssues > 0 ? d.maxIssues : DEFAULT_MAX_ISSUES
   const hasInlinePlan = Boolean(d.plain || d.confirmedPlain)
-  const showDraftRepoCard = !d.bound && !d.confirmed && !d.product && d.access.editor
+  const showDraftRepoCard = !d.bound && !d.confirmed && !d.project && d.access.editor
   const mockUIGatePassed = !d.mockUI || d.mockUI.approved || skipMockUI
   const showPlanCard = Boolean(d.plain) && mockUIGatePassed
   const activeQuestions = d.questions ?? []
@@ -636,11 +636,11 @@ function Conversation({
     canRetryConfirm || canRetryAnswer
       ? () => {
           if (canRetryConfirm) {
-            if (d.needsName && !productName.trim()) {
-              document.getElementById("product-name")?.focus()
+            if (d.needsName && !projectName.trim()) {
+              document.getElementById("project-name")?.focus()
               return
             }
-            const form: Form = d.needsName ? { name: productName } : {}
+            const form: Form = d.needsName ? { name: projectName } : {}
             if (d.access.run) form.autostart = "1"
             void run(`/api/c/${id}/confirm`, form, "Retrying setup and build.")
             return
@@ -675,10 +675,10 @@ function Conversation({
         <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
         <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
         <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
-        {(Boolean(d.confirmed) || Boolean(d.githubProject)) && (
-          <GitHubProjectCard
+        {(Boolean(d.confirmed) || Boolean(d.githubBoard)) && (
+          <GitHubBoardCard
             id={id}
-            project={d.githubProject}
+            board={d.githubBoard}
             canManage={d.access.acceptor || d.access.editor}
             disabled={blocked}
             run={run}
@@ -689,7 +689,7 @@ function Conversation({
           <MockUIStudio
             id={id}
             mockUI={d.mockUI}
-            repoSlug={productName || d.suggestedRepoName || "preview"}
+            repoSlug={projectName || d.suggestedRepoName || "preview"}
             canApprove={d.access.acceptor}
             disabled={blocked}
             run={run}
@@ -698,7 +698,7 @@ function Conversation({
           />
         )}
         {!d.confirmed && !d.busy && (showPlanCard ? (
-          <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={productName} onNameChange={setProductName} />
+          <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={projectName} onNameChange={setProjectName} />
         ) : (
           !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
         ))}
@@ -748,8 +748,8 @@ function Conversation({
                     suggestedName={d.suggestedRepoName || "new-project"}
                     confirmed={Boolean(d.repoConfirmed)}
                     githubOwner={d.githubOwner}
-                    value={productName}
-                    onValueChange={setProductName}
+                    value={projectName}
+                    onValueChange={setProjectName}
                     disabled={blocked}
                     saving={pendingPath === `/api/c/${id}/repo-name`}
                     run={run}
@@ -768,7 +768,7 @@ function Conversation({
                   <MockUIStudio
                     id={id}
                     mockUI={d.mockUI}
-                    repoSlug={productName || d.suggestedRepoName || "preview"}
+                    repoSlug={projectName || d.suggestedRepoName || "preview"}
                     canApprove={d.access.acceptor}
                     disabled={blocked}
                     run={run}
@@ -780,7 +780,7 @@ function Conversation({
                   <MockUIStudio
                     id={id}
                     mockUI={d.mockUI}
-                    repoSlug={productName || d.suggestedRepoName || "preview"}
+                    repoSlug={projectName || d.suggestedRepoName || "preview"}
                     canApprove={false}
                     earlyPreview
                     disabled={blocked}
@@ -791,7 +791,7 @@ function Conversation({
                 )}
                 {!d.busy &&
                   (showPlanCard ? (
-                    <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={productName} onNameChange={setProductName} />
+                    <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={projectName} onNameChange={setProjectName} />
                   ) : (
                     !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
                   ))}
@@ -838,7 +838,7 @@ function Conversation({
               mode="reply"
               operator={operator}
               agent={liveAgent}
-              lockedProduct={d.product}
+              lockedProject={d.project}
               locked={blocked}
               lockedReason={
                 d.busy

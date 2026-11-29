@@ -71,28 +71,28 @@ func TestTheAgentRecordsItsRouteAndTheSameChoiceTwiceBecomesOneRuleProposal(t *t
 	if err != nil || len(proposals) != 1 {
 		t.Fatalf("proposals %+v %v", proposals, err)
 	}
-	if _, err := rules.WithProduct([]string{second.Proposal.Rule}); err != nil {
-		t.Fatalf("the proposed rule does not parse as a product rule: %v", err)
+	if _, err := rules.WithProject([]string{second.Proposal.Rule}); err != nil {
+		t.Fatalf("the proposed rule does not parse as a project rule: %v", err)
 	}
 }
 
-func TestProductRulesWinOverTheBaseTableAndTiesAreRefused(t *testing.T) {
+func TestProjectRulesWinOverTheBaseTableAndTiesAreRefused(t *testing.T) {
 	base, err := strategist.BaseRules()
 	if err != nil {
 		t.Fatal(err)
 	}
-	rules, err := base.WithProduct([]string{"code-review/blocking=engineer"})
+	rules, err := base.WithProject([]string{"code-review/blocking=engineer"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if r, ok := rules.Match("code-review", record.Blocking); !ok || r.Route != "engineer" {
-		t.Fatalf("code-review routes to %+v, want the product's engineer", r)
+		t.Fatalf("code-review routes to %+v, want the project's engineer", r)
 	}
-	if r, _ := rules.Match("qc", record.Blocking); r.Route != "engineer" || r.Why == "product rule" {
+	if r, _ := rules.Match("qc", record.Blocking); r.Route != "engineer" || r.Why == "project rule" {
 		t.Fatalf("an unrelated base rule changed: %+v", r)
 	}
 	for _, bad := range [][]string{{"code-review/blocking=engineer", "code-review/blocking=analyzer"}, {"code-review=engineer"}, {"qc/blocking=nowhere"}} {
-		if _, err := base.WithProduct(bad); err == nil {
+		if _, err := base.WithProject(bad); err == nil {
 			t.Errorf("%v was accepted", bad)
 		}
 	}

@@ -8,7 +8,7 @@ import type { Approval, ObserverPage, ObserverStatus } from "@/api/types"
 import { CommandApprovals, RequestLink } from "@/components/command-approvals"
 import {
   ObserverEntryCard,
-  ObserverProductBadge,
+  ObserverProjectBadge,
   ObserverStatusDot,
   observerKinds,
   observerStatusLook,
@@ -48,20 +48,20 @@ function Now({
   observer,
   error,
   operator,
-  activeProduct,
+  activeProject,
   activeConversation,
   onCloseDrawer,
 }: {
   observer: ObserverPage | null
   error: ApiError | null
   operator: boolean
-  activeProduct: string
+  activeProject: string
   activeConversation: string
   onCloseDrawer: () => void
 }) {
   const [saving, setSaving] = useState(false)
   const [picking, setPicking] = useState(false)
-  const [draftProducts, setDraftProducts] = useState<string[]>([])
+  const [draftProjects, setDraftProjects] = useState<string[]>([])
   const [draftConvs, setDraftConvs] = useState<string[]>([])
   const [query, setQuery] = useState("")
   const [showCompleted, setShowCompleted] = useState(false)
@@ -72,9 +72,9 @@ function Now({
   const look = observerStatusLook[observer.status]
   const current = observer.current
   const profileReady = observer.profileReady
-  const availableProducts = observer.availableProducts ?? []
+  const availableProjects = observer.availableProjects ?? []
   const availableConvs = observer.availableConversations ?? []
-  const activeProducts = observer.products ?? []
+  const activeProjects = observer.projects ?? []
   const activeConvs = observer.conversations ?? []
   const convByID = new Map(availableConvs.map((c) => [c.id, c]))
 
@@ -92,17 +92,17 @@ function Now({
   }
 
   const openPicker = (forEdit: boolean) => {
-    let initProducts: string[] = []
+    let initProjects: string[] = []
     let initConvs: string[] = []
     if (forEdit) {
-      initProducts = activeProducts.filter((p) => availableProducts.includes(p))
+      initProjects = activeProjects.filter((p) => availableProjects.includes(p))
       initConvs = activeConvs.filter((id) => convByID.has(id))
     } else if (activeConversation && convByID.has(activeConversation)) {
       initConvs = [activeConversation]
-    } else if (activeProduct && availableProducts.includes(activeProduct)) {
-      initProducts = [activeProduct]
+    } else if (activeProject && availableProjects.includes(activeProject)) {
+      initProjects = [activeProject]
     }
-    setDraftProducts(initProducts)
+    setDraftProjects(initProjects)
     setDraftConvs(initConvs)
     setQuery("")
     setShowCompleted(initConvs.some((id) => convByID.get(id)?.done))
@@ -121,28 +121,28 @@ function Now({
     void applyScope(false)
   }
 
-  const removeProductTarget = (p: string) => {
-    const nextProducts = activeProducts.filter((item) => item !== p)
-    if (nextProducts.length === 0 && activeConvs.length === 0) {
+  const removeProjectTarget = (p: string) => {
+    const nextProjects = activeProjects.filter((item) => item !== p)
+    if (nextProjects.length === 0 && activeConvs.length === 0) {
       void applyScope(false)
       return
     }
-    void applyScope(true, { products: nextProducts, conversations: activeConvs }, `Stopped observing ${p}.`)
+    void applyScope(true, { projects: nextProjects, conversations: activeConvs }, `Stopped observing ${p}.`)
   }
 
   const removeConvTarget = (id: string) => {
     const nextConvs = activeConvs.filter((item) => item !== id)
-    if (activeProducts.length === 0 && nextConvs.length === 0) {
+    if (activeProjects.length === 0 && nextConvs.length === 0) {
       void applyScope(false)
       return
     }
-    void applyScope(true, { products: activeProducts, conversations: nextConvs }, `Stopped observing ${id}.`)
+    void applyScope(true, { projects: activeProjects, conversations: nextConvs }, `Stopped observing ${id}.`)
   }
 
   const contextIsConv = Boolean(activeConversation && convByID.has(activeConversation))
-  const contextIsProd = Boolean(!contextIsConv && activeProduct && availableProducts.includes(activeProduct))
+  const contextIsProd = Boolean(!contextIsConv && activeProject && availableProjects.includes(activeProject))
   const watchingContextConv = contextIsConv && observer.on && activeConvs.includes(activeConversation)
-  const watchingContextProd = contextIsProd && observer.on && activeProducts.includes(activeProduct)
+  const watchingContextProd = contextIsProd && observer.on && activeProjects.includes(activeProject)
 
   const quickToggleContext = () => {
     if (contextIsConv) {
@@ -150,14 +150,14 @@ function Now({
         removeConvTarget(activeConversation)
       } else {
         const nextConvs = [...new Set([...activeConvs, activeConversation])]
-        void applyScope(true, { products: activeProducts, conversations: nextConvs }, `Watching ${activeConversation}.`)
+        void applyScope(true, { projects: activeProjects, conversations: nextConvs }, `Watching ${activeConversation}.`)
       }
     } else if (contextIsProd) {
       if (watchingContextProd) {
-        removeProductTarget(activeProduct)
+        removeProjectTarget(activeProject)
       } else {
-        const nextProducts = [...new Set([...activeProducts, activeProduct])]
-        void applyScope(true, { products: nextProducts, conversations: activeConvs }, `Watching project ${activeProduct}.`)
+        const nextProjects = [...new Set([...activeProjects, activeProject])]
+        void applyScope(true, { projects: nextProjects, conversations: activeConvs }, `Watching project ${activeProject}.`)
       }
     }
   }
@@ -169,12 +169,12 @@ function Now({
     return (
       c.id.toLowerCase().includes(normalizedQuery) ||
       plainTitle(c.title).toLowerCase().includes(normalizedQuery) ||
-      (c.product ?? "").toLowerCase().includes(normalizedQuery)
+      (c.project ?? "").toLowerCase().includes(normalizedQuery)
     )
   })
   const completedCount = availableConvs.filter((c) => c.done).length
-  const totalSelected = draftProducts.length + draftConvs.length
-  const hasAnyOptions = availableProducts.length > 0 || availableConvs.length > 0
+  const totalSelected = draftProjects.length + draftConvs.length
+  const hasAnyOptions = availableProjects.length > 0 || availableConvs.length > 0
 
   return (
     <div className="grid gap-3">
@@ -194,7 +194,7 @@ function Now({
             <span>
               {observerKinds[current.kind].label} in <RequestLink id={current.request} tab={observerKinds[current.kind].tab} />
             </span>
-            <ObserverProductBadge product={current.product} />
+            <ObserverProjectBadge project={current.project} />
             {current.item && <span className="text-muted-foreground font-mono text-xs">{current.item}</span>}
           </p>
         ) : (
@@ -215,7 +215,7 @@ function Now({
               {contextIsConv ? "This conversation" : "This project"}
             </p>
             <p className="truncate font-mono text-xs font-medium">
-              {contextIsConv ? plainTitle(convByID.get(activeConversation)?.title ?? activeConversation) : activeProduct}
+              {contextIsConv ? plainTitle(convByID.get(activeConversation)?.title ?? activeConversation) : activeProject}
             </p>
           </div>
           <Button
@@ -230,17 +230,17 @@ function Now({
         </div>
       )}
 
-      {observer.on && (activeProducts.length > 0 || activeConvs.length > 0) && !picking && (
+      {observer.on && (activeProjects.length > 0 || activeConvs.length > 0) && !picking && (
         <div className="grid gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            {activeProducts.map((p) => (
+            {activeProjects.map((p) => (
               <Badge key={`prod-${p}`} variant="secondary" className="gap-1 pr-1 font-mono text-[0.6875rem]">
                 <span>Project: {p}</span>
                 {operator && (
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() => removeProductTarget(p)}
+                    onClick={() => removeProjectTarget(p)}
                     aria-label={`Remove project ${p}`}
                     className="text-muted-foreground hover:text-foreground rounded-full p-0.5"
                   >
@@ -290,19 +290,19 @@ function Now({
             <p className="text-muted-foreground text-pretty">No projects or conversations available to observe yet.</p>
           ) : (
             <div className="grid gap-3">
-              {availableProducts.length > 0 && (
+              {availableProjects.length > 0 && (
                 <div className="grid gap-1.5">
                   <p className="text-muted-foreground font-medium">Projects</p>
                   <div className="grid max-h-28 gap-1 overflow-y-auto">
-                    {availableProducts.map((p) => {
-                      const checked = draftProducts.includes(p)
+                    {availableProjects.map((p) => {
+                      const checked = draftProjects.includes(p)
                       return (
                         <label key={p} className="hover:bg-accent/60 flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1">
                           <input
                             type="checkbox"
                             checked={checked}
                             disabled={saving}
-                            onChange={() => setDraftProducts((cur) => toggleTarget(cur, p))}
+                            onChange={() => setDraftProjects((cur) => toggleTarget(cur, p))}
                             className="accent-primary size-3.5 shrink-0 rounded"
                           />
                           <span className="truncate font-mono">{p}</span>
@@ -355,7 +355,7 @@ function Now({
                               <span className="truncate font-medium">{label}</span>
                               <span className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-[0.6875rem]">
                                 <span className="font-mono">{c.id}</span>
-                                {c.product && <span>· {c.product}</span>}
+                                {c.project && <span>· {c.project}</span>}
                                 {c.done && <span>· {c.state}</span>}
                               </span>
                             </span>
@@ -379,7 +379,7 @@ function Now({
               onClick={() =>
                 void applyScope(
                   true,
-                  { products: draftProducts, conversations: draftConvs },
+                  { projects: draftProjects, conversations: draftConvs },
                   observer.on ? "Observer scope updated." : "The Observer is watching your selected targets.",
                 )
               }
@@ -435,7 +435,7 @@ function Panel({
   error,
   pending,
   operator,
-  activeProduct,
+  activeProject,
   activeConversation,
   onCloseDrawer,
 }: {
@@ -443,14 +443,14 @@ function Panel({
   error: ApiError | null
   pending: Approval[]
   operator: boolean
-  activeProduct: string
+  activeProject: string
   activeConversation: string
   onCloseDrawer: () => void
 }) {
-  const [showAllOnProduct, setShowAllOnProduct] = useState<string | null>(null)
-  const scopedProduct = activeProduct && showAllOnProduct !== activeProduct ? activeProduct : ""
+  const [showAllOnProject, setShowAllOnProject] = useState<string | null>(null)
+  const scopedProject = activeProject && showAllOnProject !== activeProject ? activeProject : ""
   const allLog = observer?.log ?? []
-  const log = scopedProduct ? allLog.filter((e) => e.product === scopedProduct) : allLog
+  const log = scopedProject ? allLog.filter((e) => e.project === scopedProject) : allLog
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b p-4 pr-11">
@@ -472,7 +472,7 @@ function Panel({
             observer={observer}
             error={error}
             operator={operator}
-            activeProduct={activeProduct}
+            activeProject={activeProject}
             activeConversation={activeConversation}
             onCloseDrawer={onCloseDrawer}
           />
@@ -486,26 +486,26 @@ function Panel({
           title="Decisions"
           action={
             <div className="flex items-center gap-2">
-              {activeProduct && allLog.length > 0 && (
+              {activeProject && allLog.length > 0 && (
                 <div role="group" aria-label="Filter decisions" className="bg-muted/60 inline-flex rounded-md border p-0.5 text-[0.6875rem]">
                   <button
                     type="button"
-                    aria-pressed={Boolean(scopedProduct)}
-                    onClick={() => setShowAllOnProduct(null)}
+                    aria-pressed={Boolean(scopedProject)}
+                    onClick={() => setShowAllOnProject(null)}
                     className={cn(
                       "rounded px-2 py-0.5 font-mono transition-colors",
-                      scopedProduct ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                      scopedProject ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    {activeProduct}
+                    {activeProject}
                   </button>
                   <button
                     type="button"
-                    aria-pressed={!scopedProduct}
-                    onClick={() => setShowAllOnProduct(activeProduct)}
+                    aria-pressed={!scopedProject}
+                    onClick={() => setShowAllOnProject(activeProject)}
                     className={cn(
                       "rounded px-2 py-0.5 transition-colors",
-                      !scopedProduct ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                      !scopedProject ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                     )}
                   >
                     All
@@ -522,8 +522,8 @@ function Panel({
         >
           {log.length === 0 ? (
             <p className="text-muted-foreground text-sm text-pretty">
-              {scopedProduct
-                ? `No Observer decisions for ${scopedProduct} yet.`
+              {scopedProject
+                ? `No Observer decisions for ${scopedProject} yet.`
                 : "No decisions yet. Each one shows here with its reasons once the Observer acts."}
             </p>
           ) : (
@@ -544,9 +544,9 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
   const approvals = useApprovals()
   const isMobile = useIsMobile()
   const { pathname } = useLocation()
-  const productMatch = /^\/p\/([^/]+)/.exec(pathname)
+  const projectMatch = /^\/p\/([^/]+)/.exec(pathname)
   const convMatch = /^\/(?:c|r)\/([^/]+)/.exec(pathname)
-  const activeProduct = productMatch?.[1] ? decodeSegment(productMatch[1]) : ""
+  const activeProject = projectMatch?.[1] ? decodeSegment(projectMatch[1]) : ""
   const activeConversation = convMatch?.[1] ? decodeSegment(convMatch[1]) : ""
   const [openOn, setOpenOn] = useState<string | null>(null)
   const open = openOn === pathname
@@ -607,7 +607,7 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
           error={observer.error}
           pending={pending}
           operator={operator}
-          activeProduct={activeProduct}
+          activeProject={activeProject}
           activeConversation={activeConversation}
           onCloseDrawer={() => setOpen(false)}
         />

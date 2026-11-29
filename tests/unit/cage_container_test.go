@@ -176,8 +176,8 @@ func TestCageContainerCreatesTheHomeAndMountsTheRepoItsConfigNames(t *testing.T)
 	for _, form := range [][]string{{"--home", "/state"}, {"--home=/state"}} {
 		h := newCageHost()
 		h.kinds["/state/config.json"] = container.File
-		h.files["/state/config.json"] = `{"version": 4, "repo": "/product/repo", "trunk": "main"}`
-		h.kinds["/product/repo"] = container.Dir
+		h.files["/state/config.json"] = `{"version": 4, "repo": "/project/repo", "trunk": "main"}`
+		h.kinds["/project/repo"] = container.Dir
 		// the home does not exist yet; the container needs it mounted
 		argv, err := container.Argv(h.deps(), append([]string{"status"}, form...))
 		if err != nil {
@@ -186,7 +186,7 @@ func TestCageContainerCreatesTheHomeAndMountsTheRepoItsConfigNames(t *testing.T)
 		if !slices.Equal(h.mkdirs, []string{"/state"}) {
 			t.Errorf("%v: created %v", form, h.mkdirs)
 		}
-		want := []string{"/opt/t12:/opt/t12:ro", "/state:/state", "/work:/work", "/product/repo:/product/repo"}
+		want := []string{"/opt/t12:/opt/t12:ro", "/state:/state", "/work:/work", "/project/repo:/project/repo"}
 		if got := cageMounts(argv); !slices.Equal(got, want) {
 			t.Errorf("%v: mounts %v, want %v", form, got, want)
 		}

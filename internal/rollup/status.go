@@ -82,7 +82,7 @@ func SummarizeEvents(req string, events []record.Event) EventSummary {
 		switch e.Type {
 		case record.EvConfirmed:
 			confirmed = true
-		case record.EvProductBound:
+		case record.EvProjectBound:
 			sum.BoundRepo, _ = e.Detail["repo"].(string)
 		case record.EvInput:
 			if text, _ := e.Detail["text"].(string); text != "" {

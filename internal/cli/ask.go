@@ -15,7 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/imginput"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
@@ -67,15 +67,15 @@ func loadIssuesSnapshotFile(path string) ([]ghissue.Issue, error) {
 	return issues, nil
 }
 
-func resolveCLIMaxIssues(homeDir, productDir, repoSlug string) int {
-	if productDir != "" {
-		if _, prefs, err := product.LoadRepo(productDir); err == nil && prefs.MaxIssueInputs() > 0 {
+func resolveCLIMaxIssues(homeDir, projectDir, repoSlug string) int {
+	if projectDir != "" {
+		if _, prefs, err := project.LoadRepo(projectDir); err == nil && prefs.MaxIssueInputs() > 0 {
 			return ghissue.MaxIssues(prefs.MaxIssueInputs())
 		}
 	}
 	if repoSlug != "" && homeDir != "" {
-		if cp, ok, err := (record.Home{Dir: homeDir}).FindProductByRepo(repoSlug); err == nil && ok {
-			if _, prefs, perr := product.LoadRepo(cp.RepoDir); perr == nil && prefs.MaxIssueInputs() > 0 {
+		if cp, ok, err := (record.Home{Dir: homeDir}).FindProjectByRepo(repoSlug); err == nil && ok {
+			if _, prefs, perr := project.LoadRepo(cp.RepoDir); perr == nil && prefs.MaxIssueInputs() > 0 {
 				return ghissue.MaxIssues(prefs.MaxIssueInputs())
 			}
 		}
@@ -272,10 +272,10 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
 	req := conversationFlag(set, "conversation to answer")
 	answer := set.String("answer", "", "the person's answer")
-	productDir := set.String("product-dir", "", "an existing product's repository: the conversation changes it")
+	projectDir := set.String("project-dir", "", "an existing project's repository: the conversation changes it")
 	repoFlag := set.String("repo", "", "GitHub repository (owner/repo or URL) to clone/adopt and improve")
 	repoBranch := set.String("repo-branch", "", "default branch of --repo when already resolved (t12 ui passes this)")
-	productType := set.String("type", "", "the kind of product: web-blog (default), web-app or desktop")
+	projectType := set.String("type", "", "the kind of project: web-blog (default), web-app or desktop")
 	by := set.String("by", "", "who writes (recorded on the input; t12 ui passes the signed-in email)")
 	id := set.String("id", "", "the new conversation's id (t12 ui picks it to show the conversation at once); empty is a fresh one")
 	issueFile := set.String("issue-file", "", "JSON snapshot of a pre-fetched GitHub issue (t12 ui passes this)")
@@ -310,8 +310,8 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	if len(issues) > 0 && *source != "" {
 		return failUsage("--issue and --source cannot be used together")
 	}
-	if *repoFlag != "" && *productDir != "" {
-		return failUsage("--repo and --product-dir cannot be used together")
+	if *repoFlag != "" && *projectDir != "" {
+		return failUsage("--repo and --project-dir cannot be used together")
 	}
 	var repoRef ghrepo.RepoRef
 	if *repoBranch != "" && *repoFlag == "" {
@@ -365,8 +365,8 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	var scopeRepo string
 	if *repoFlag != "" {
 		scopeRepo = repoRef.Slug()
-	} else if *productDir != "" {
-		if prod, _, perr := product.LoadRepo(*productDir); perr == nil {
+	} else if *projectDir != "" {
+		if prod, _, perr := project.LoadRepo(*projectDir); perr == nil {
 			scopeRepo = prod.Repository
 		}
 	}
@@ -375,7 +375,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	if err != nil {
 		return failErr(err)
 	}
-	maxCap := resolveCLIMaxIssues(homeDir, *productDir, scopeRepo)
+	maxCap := resolveCLIMaxIssues(homeDir, *projectDir, scopeRepo)
 
 	parsedIssueRefs, ierr := ghissue.ParseRefs(issues, scopeRepo, maxCap)
 	if errors.Is(ierr, ghissue.ErrTooManyIssues) {
@@ -389,22 +389,22 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	}
 	text := strings.TrimSpace(strings.Join(set.Args(), " "))
 	if *req == "" && len(parsedIssueRefs) == 0 && *issuesFile == "" && text == "" && len(images) == 0 {
-		return failUsage("say what you want or attach an image, e.g. t12 ask --home H --product-dir P \"I want a blog for my bakery\"")
+		return failUsage("say what you want or attach an image, e.g. t12 ask --home H --project-dir P \"I want a blog for my bakery\"")
 	}
 	if *req != "" && strings.TrimSpace(*answer) == "" && len(images) == 0 && !*resume && !hasIssueUpdate && *issuesFile == "" {
 		return failUsage("--answer, --image, --resume, or issue updates is required with --conversation")
 	}
 	if *req == "" {
-		if *productDir == "" && *repoFlag == "" && !*draft {
-			return failUsage("a new conversation requires a repository-backed product: pass --product-dir DIR or --repo OWNER/REPO (create a local product repo with `t12 repo init --name SLUG` or connect one with `t12 repo connect --repo OWNER/REPO`)")
+		if *projectDir == "" && *repoFlag == "" && !*draft {
+			return failUsage("a new conversation requires a repository-backed project: pass --project-dir DIR or --repo OWNER/REPO (create a local project repo with `t12 repo init --name SLUG` or connect one with `t12 repo connect --repo OWNER/REPO`)")
 		}
-		if *productDir != "" {
+		if *projectDir != "" {
 			git := e.Git
 			if git == nil {
 				git = gitio.Exec
 			}
-			if !git.IsRepo(*productDir) {
-				return failErr(fmt.Errorf("%s is not a git repository; pass a repository-backed --product-dir or --repo", *productDir))
+			if !git.IsRepo(*projectDir) {
+				return failErr(fmt.Errorf("%s is not a git repository; pass a repository-backed --project-dir or --repo", *projectDir))
 			}
 		}
 	}
@@ -478,11 +478,11 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	if err != nil {
 		return failErr(err)
 	}
-	startProductDir := *productDir
+	startProjectDir := *projectDir
 	startRepository := ""
 	if *req == "" && *repoFlag != "" {
-		if *productType != "" && !slices.Contains(product.ProductTypes, *productType) {
-			return failErr(fmt.Errorf("unknown product type %q (expected one of %s)", *productType, strings.Join(product.ProductTypes, ", ")))
+		if *projectType != "" && !slices.Contains(project.ProjectTypes, *projectType) {
+			return failErr(fmt.Errorf("unknown project type %q (expected one of %s)", *projectType, strings.Join(project.ProjectTypes, ", ")))
 		}
 		resolvedRef, meta, defaultBranch, cerr := resolveRepoMeta(e, repoRef, *repoBranch)
 		if cerr != nil {
@@ -493,13 +493,13 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 		}
 		if err := h.WithActivity(func() error {
 			return rolecontext.Open(h, newID, text, rolecontext.Options{
-				Repository: resolvedRef.Slug(), DefaultBranch: defaultBranch, ProductType: *productType,
+				Repository: resolvedRef.Slug(), DefaultBranch: defaultBranch, ProjectType: *projectType,
 				Person: *by, Source: sourceRef, Issue: issueInput, Issues: startIssues, MaxIssues: maxCap, Images: images,
 			})
 		}); err != nil {
 			return failErr(err)
 		}
-		conn, cerr := connectRepoResolved(e, h, resolvedRef, meta, defaultBranch, "", *productType, *by)
+		conn, cerr := connectRepoResolved(e, h, resolvedRef, meta, defaultBranch, "", *projectType, *by)
 		if cerr != nil {
 			_ = h.WithActivity(func() error {
 				_, aerr := h.Append(newID, record.Event{
@@ -511,7 +511,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 			})
 			return failErr(cerr)
 		}
-		startProductDir = conn.RepoDir
+		startProjectDir = conn.RepoDir
 		startRepository = conn.Repository
 	}
 	unlock, err := h.AcquireActivity()
@@ -529,7 +529,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 			}
 		}
 		res, err = rolecontext.Start(h, newID, text, rolecontext.Options{
-			ProductDir: startProductDir, Repository: startRepository, ProductType: *productType,
+			ProjectDir: startProjectDir, Repository: startRepository, ProjectType: *projectType,
 			Person: *by, Source: sourceRef, Issue: issueInput, Issues: startIssues, MaxIssues: maxCap,
 			Images: images, Session: e.AskSession,
 		})
@@ -549,7 +549,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 		fmt.Fprintf(e.stdout, "\nplain view: %s\nsrs: %s\n", res.PlainPath, res.SRSPath)
 	}
 	if res.Ready {
-		fmt.Fprintf(e.stdout, "\nready: confirm with `t12 confirm --home %s --conversation %s --acceptor NAME --product-dir DIR --name SLUG`\n", h.Dir, res.Request)
+		fmt.Fprintf(e.stdout, "\nready: confirm with `t12 confirm --home %s --conversation %s --acceptor NAME --project-dir DIR --name SLUG`\n", h.Dir, res.Request)
 	} else {
 		fmt.Fprintf(e.stdout, "\n%s\nanswer with `t12 ask --home %s --conversation %s --answer \"...\"`\n", res.Waiting, h.Dir, res.Request)
 	}
@@ -573,13 +573,13 @@ func writeAskJSON(e env, h record.Home, res rolecontext.Result, view rolecontext
 		"decisions":  res.Decisions,
 	}
 	var verr error
-	if view.Messages == nil && view.Product == "" && len(view.Issues) == 0 {
+	if view.Messages == nil && view.Project == "" && len(view.Issues) == 0 {
 		view, verr = rolecontext.View(h, res.Request)
 	}
 	if verr == nil {
 		for k, v := range map[string]string{
-			"product":        view.Product,
-			"product_dir":    view.ProductDir,
+			"project":        view.Project,
+			"project_dir":    view.ProjectDir,
 			"repository":     view.Repository,
 			"default_branch": view.DefaultBranch,
 			"staging_branch": view.StagingBranch,

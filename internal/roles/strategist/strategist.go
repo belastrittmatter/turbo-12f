@@ -380,34 +380,34 @@ func (rs Rules) Match(foundBy, severity string) (Rule, bool) {
 
 func RuleText(foundBy, severity, route string) string { return foundBy + "/" + severity + "=" + route }
 
-func ProductRule(entry string) (Rule, error) {
+func ProjectRule(entry string) (Rule, error) {
 	key, route, ok := strings.Cut(strings.TrimSpace(entry), "=")
 	foundBy, severity, ok2 := strings.Cut(key, "/")
 	if !ok || !ok2 || foundBy == "" || severity == "" {
-		return Rule{}, fmt.Errorf("product rule %q is not STEP/SEVERITY=ROUTE", entry)
+		return Rule{}, fmt.Errorf("project rule %q is not STEP/SEVERITY=ROUTE", entry)
 	}
-	r := Rule{FoundBy: foundBy, Severity: severity, Route: route, Why: "product rule"}
+	r := Rule{FoundBy: foundBy, Severity: severity, Route: route, Why: "project rule"}
 	if route == ToAnalyzer {
 		r.Tokens = 1
 	}
 	return r, Rules{Rules: []Rule{r}}.check()
 }
 
-func (rs Rules) WithProduct(entries []string) (Rules, error) {
-	var product []Rule
+func (rs Rules) WithProject(entries []string) (Rules, error) {
+	var project []Rule
 	for _, e := range entries {
-		r, err := ProductRule(e)
+		r, err := ProjectRule(e)
 		if err != nil {
 			return Rules{}, err
 		}
-		product = append(product, r)
+		project = append(project, r)
 	}
-	if err := (Rules{Rules: product}).check(); err != nil {
+	if err := (Rules{Rules: project}).check(); err != nil {
 		return Rules{}, err
 	}
-	out := Rules{Version: rs.Version, Rules: product}
+	out := Rules{Version: rs.Version, Rules: project}
 	for _, r := range rs.Rules {
-		if !slices.ContainsFunc(product, func(p Rule) bool { return p.FoundBy == r.FoundBy && p.Severity == r.Severity }) {
+		if !slices.ContainsFunc(project, func(p Rule) bool { return p.FoundBy == r.FoundBy && p.Severity == r.Severity }) {
 			out.Rules = append(out.Rules, r)
 		}
 	}

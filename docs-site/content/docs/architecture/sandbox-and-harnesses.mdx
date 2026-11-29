@@ -60,7 +60,7 @@ On Linux and macOS (`MinMacOSMajor = 26`), [sandbox.go](https://github.com/All-C
 <Accordions>
 <Accordion id="agy-auth-forwarding" title="agy model flags and credential forwarding details">
 
-- **Model, effort & token caps:** `product.SplitAgyRoleModel` splits legacy slugs, and `agyrpc.Argv` emits `--model` and `--effort`. `agyrpc.RunWorker` records `Session.ToolCalls` from `step_update` and enforces `MaxTokens` (`StatusCostCap`).
+- **Model, effort & token caps:** `project.SplitAgyRoleModel` splits legacy slugs, and `agyrpc.Argv` emits `--model` and `--effort`. `agyrpc.RunWorker` records `Session.ToolCalls` from `step_update` and enforces `MaxTokens` (`StatusCostCap`).
 - **Scratch home credentials (`PrepareSession`):** Copies `antigravity-oauth-token`, `credential-user-scope`, and conditional `application_default_credentials.json` (`0600`) into scratch homes.
 - **Conditional keys:** Forwards `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL` only when `settings.json` sets `"modelProvider": "gemini"`, and forwards `AGY_ADC_AUTH` / `GOOGLE_*` only when `AGY_ADC_AUTH` is `true` or `1`.
 

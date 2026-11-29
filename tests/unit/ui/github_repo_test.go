@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
@@ -43,9 +43,9 @@ func seedGitHubReposApp(t *testing.T) (*app, string, func(string)) {
 	t.Helper()
 	a := newApp(t)
 	op := a.operator()
-	if err := a.home.RegisterProduct(record.ConnectedProduct{
+	if err := a.home.RegisterProject(record.ConnectedProject{
 		Name:          "shop-web",
-		RepoDir:       record.ProductDir(a.home.Dir, "shop-web"),
+		RepoDir:       record.ProjectDir(a.home.Dir, "shop-web"),
 		Repository:    "acme/shop-web",
 		DefaultBranch: "main",
 		StagingBranch: "staging",
@@ -98,7 +98,7 @@ func TestGitHubReposEndpointNeverReturns401(t *testing.T) {
 		Authenticated bool `json:"authenticated"`
 		Repos         []struct {
 			FullName         string `json:"fullName"`
-			ConnectedProduct string `json:"connectedProduct"`
+			ConnectedProject string `json:"connectedProject"`
 			Languages        []struct {
 				Name  string  `json:"name"`
 				Color string  `json:"color"`
@@ -106,7 +106,7 @@ func TestGitHubReposEndpointNeverReturns401(t *testing.T) {
 			} `json:"languages"`
 		} `json:"repos"`
 	}](t, rec)
-	if !list.Authenticated || len(list.Repos) != 1 || list.Repos[0].ConnectedProduct != "shop-web" ||
+	if !list.Authenticated || len(list.Repos) != 1 || list.Repos[0].ConnectedProject != "shop-web" ||
 		len(list.Repos[0].Languages) != 1 || list.Repos[0].Languages[0].Name != "TypeScript" || list.Repos[0].Languages[0].Share != 0.8 {
 		t.Fatalf("unexpected repos response: %+v", list)
 	}
@@ -135,9 +135,9 @@ func TestStartingRequestWithRepoEnforcesPermissionsAndPassesRepoFlag(t *testing.
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	if err := a.home.RegisterProduct(record.ConnectedProduct{
+	if err := a.home.RegisterProject(record.ConnectedProject{
 		Name:          "shop-web",
-		RepoDir:       record.ProductDir(a.home.Dir, "shop-web"),
+		RepoDir:       record.ProjectDir(a.home.Dir, "shop-web"),
 		Repository:    "acme/shop-web",
 		DefaultBranch: "main",
 		StagingBranch: "staging",
@@ -167,7 +167,7 @@ func TestStartingRequestWithRepoEnforcesPermissionsAndPassesRepoFlag(t *testing.
 		want    int
 	}{
 		"invalid repo ref":               {op, url.Values{"repo": {"https://github.com/acme/shop/issues/9"}, "text": {"Fix bug"}}, http.StatusBadRequest},
-		"conflicting product and repo":   {op, url.Values{"product": {"bakery-blog"}, "repo": {"acme/shop-web"}, "text": {"Fix bug"}}, http.StatusBadRequest},
+		"conflicting project and repo":   {op, url.Values{"project": {"bakery-blog"}, "repo": {"acme/shop-web"}, "text": {"Fix bug"}}, http.StatusBadRequest},
 		"editor cannot connect new repo": {editor, url.Values{"repo": {"acme/brand-new"}, "text": {"Add page"}}, http.StatusForbidden},
 		"viewer cannot use connected":    {viewer, url.Values{"repo": {"acme/shop-web"}, "text": {"Fix bug"}}, http.StatusForbidden},
 	} {
@@ -213,10 +213,10 @@ func TestHomeConversationAndConfirmExposeRepositoryMetadata(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	productDir := record.ProductDir(a.home.Dir, "shop-web")
-	if err := a.home.RegisterProduct(record.ConnectedProduct{
+	projectDir := record.ProjectDir(a.home.Dir, "shop-web")
+	if err := a.home.RegisterProject(record.ConnectedProject{
 		Name:          "shop-web",
-		RepoDir:       productDir,
+		RepoDir:       projectDir,
 		Repository:    "acme/shop-web",
 		DefaultBranch: "main",
 		StagingBranch: "staging",
@@ -242,12 +242,12 @@ func TestHomeConversationAndConfirmExposeRepositoryMetadata(t *testing.T) {
 	}
 	stateBody, err := json.Marshal(map[string]any{
 		"version":      1,
-		"product_type": "web-app",
+		"project_type": "web-app",
 		"change_id":    "dark-mode",
 		"draft":        map[string]any{"id": "dark-mode", "title": "Add dark mode"},
-		"product": map[string]any{
+		"project": map[string]any{
 			"name":           "shop-web",
-			"dir":            productDir,
+			"dir":            projectDir,
 			"repository":     "acme/shop-web",
 			"default_branch": "main",
 			"staging_branch": "staging",
@@ -271,30 +271,30 @@ func TestHomeConversationAndConfirmExposeRepositoryMetadata(t *testing.T) {
 		t.Fatalf("conversation status=%d %s", convRec.Code, convRec.Body.String())
 	}
 	conv := decode[struct {
-		Product    string    `json:"product"`
+		Project    string    `json:"project"`
 		Repository *repoMeta `json:"repository"`
 	}](t, convRec)
-	if conv.Product != "shop-web" || conv.Repository == nil || conv.Repository.Slug != "acme/shop-web" || conv.Repository.URL != "" {
+	if conv.Project != "shop-web" || conv.Repository == nil || conv.Repository.Slug != "acme/shop-web" || conv.Repository.URL != "" {
 		t.Fatalf("unexpected conversation repo metadata (unsafe url must be stripped): %+v", conv)
 	}
 
 	home := decode[struct {
-		Products     []string          `json:"products"`
-		ProductRepos map[string]string `json:"productRepos"`
+		Projects     []string          `json:"projects"`
+		ProjectRepos map[string]string `json:"projectRepos"`
 		Requests     []struct {
 			ID         string    `json:"id"`
-			Product    string    `json:"product"`
+			Project    string    `json:"project"`
 			Repository *repoMeta `json:"repository"`
 		} `json:"requests"`
 	}](t, a.get("/api/home", op))
-	if home.ProductRepos["shop-web"] != "acme/shop-web" {
-		t.Fatalf("home missing ProductRepos for connected repo: %+v", home.ProductRepos)
+	if home.ProjectRepos["shop-web"] != "acme/shop-web" {
+		t.Fatalf("home missing ProjectRepos for connected repo: %+v", home.ProjectRepos)
 	}
 	found := false
 	for _, r := range home.Requests {
 		if r.ID == reqID {
 			found = true
-			if r.Product != "shop-web" || r.Repository == nil || r.Repository.Slug != "acme/shop-web" {
+			if r.Project != "shop-web" || r.Repository == nil || r.Repository.Slug != "acme/shop-web" {
 				t.Fatalf("home request missing repo metadata: %+v", r)
 			}
 		}
@@ -312,13 +312,13 @@ func TestHomeConversationAndConfirmExposeRepositoryMetadata(t *testing.T) {
 	}
 }
 
-func TestGitHubRoutesRequireOperatorHideProductDirAndPreventRedirectTOCTOU(t *testing.T) {
+func TestGitHubRoutesRequireOperatorHideProjectDirAndPreventRedirectTOCTOU(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	if err := a.home.RegisterProduct(record.ConnectedProduct{
+	if err := a.home.RegisterProject(record.ConnectedProject{
 		Name:          "shop-web",
-		RepoDir:       record.ProductDir(a.home.Dir, "shop-web"),
+		RepoDir:       record.ProjectDir(a.home.Dir, "shop-web"),
 		Repository:    "acme/shop-web",
 		DefaultBranch: "main",
 		StagingBranch: "staging",
@@ -352,8 +352,8 @@ func TestGitHubRoutesRequireOperatorHideProductDirAndPreventRedirectTOCTOU(t *te
 	if rec.Code != http.StatusOK {
 		t.Fatalf("operator repos: %d %s", rec.Code, rec.Body.String())
 	}
-	if strings.Contains(rec.Body.String(), "productDir") {
-		t.Fatalf("/api/github/repos exposed productDir: %s", rec.Body.String())
+	if strings.Contains(rec.Body.String(), "projectDir") {
+		t.Fatalf("/api/github/repos exposed projectDir: %s", rec.Body.String())
 	}
 
 	redirected = true
@@ -377,7 +377,7 @@ func TestGitHubRoutesRequireOperatorHideProductDirAndPreventRedirectTOCTOU(t *te
 	}
 }
 
-func TestAdoptedRepoHomeCachesProductName(t *testing.T) {
+func TestAdoptedRepoHomeCachesProjectName(t *testing.T) {
 	realGit, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git not installed")
@@ -409,7 +409,7 @@ func TestAdoptedRepoHomeCachesProductName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, cerr := exec.Command(realGit, "-C", repo, "branch", "-m", adopted.StagingBranch, product.FallbackStagingBranch).CombinedOutput(); cerr != nil {
+	if out, cerr := exec.Command(realGit, "-C", repo, "branch", "-m", adopted.StagingBranch, project.FallbackStagingBranch).CombinedOutput(); cerr != nil {
 		t.Fatalf("rename staging branch: %v\n%s", cerr, out)
 	}
 
@@ -417,7 +417,7 @@ func TestAdoptedRepoHomeCachesProductName(t *testing.T) {
 	if _, err := a.home.Create(reqID, map[string]any{"title": "Fix bug", "opened_by": "person:lan@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.home.Append(reqID, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}); err != nil {
+	if _, err := a.home.Append(reqID, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -447,7 +447,7 @@ func TestAdoptedRepoHomeCachesProductName(t *testing.T) {
 		t.Fatalf("expected second GET /api/home to hit cache without running git: calls1=%d calls2=%d\n%s", callsAfterFirst, callsAfterSecond, string(raw2))
 	}
 	if strings.Contains(string(raw1), "rev-parse") {
-		t.Fatalf("ProductNameAt must not invoke git rev-parse: %s", string(raw1))
+		t.Fatalf("ProjectNameAt must not invoke git rev-parse: %s", string(raw1))
 	}
 }
 

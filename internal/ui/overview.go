@@ -21,18 +21,18 @@ type previewView struct {
 }
 
 func (s *Server) previewOf(a reqAccess) previewView {
-	return s.previewOfProduct(a.Product)
+	return s.previewOfProject(a.Project)
 }
 
-func (s *Server) previewOfProduct(productName string) previewView {
+func (s *Server) previewOfProject(projectName string) previewView {
 	if s.Cloud != nil {
-		return s.cloudPreviewView(productName)
+		return s.cloudPreviewView(projectName)
 	}
 	pv := s.jobs.get(previewKey)
-	out := previewView{Running: pv.running && pv.note == productName, URL: "http://127.0.0.1:" + strconv.Itoa(previewPort())}
-	if pv.running && pv.note != productName {
+	out := previewView{Running: pv.running && pv.note == projectName, URL: "http://127.0.0.1:" + strconv.Itoa(previewPort())}
+	if pv.running && pv.note != projectName {
 		out.Other = pv.note
-	} else if !pv.running && pv.note == productName {
+	} else if !pv.running && pv.note == projectName {
 		out.Failed = pv.failed
 	}
 	return out
@@ -107,10 +107,10 @@ type overviewPage struct {
 	Roles        []rollup.RoleCost     `json:"roles"`
 	Models       []rollup.ModelUse     `json:"models"`
 	ExtraTries   int                   `json:"extraTries"`
-	OpenFindings []rollup.OpenFinding `json:"openFindings"`
-	Recent       []rollup.EventRow    `json:"recent"`
-	BugBash      *bugbashTally        `json:"bugbash"`
-	Release      releaseState         `json:"release"`
+	OpenFindings []rollup.OpenFinding  `json:"openFindings"`
+	Recent       []rollup.EventRow     `json:"recent"`
+	BugBash      *bugbashTally         `json:"bugbash"`
+	Release      releaseState          `json:"release"`
 	Decisions    decisionTally         `json:"decisions"`
 	Quality      qualityGlance         `json:"quality"`
 	Outcomes     rollup.OutcomeSummary `json:"outcomes"`
@@ -253,7 +253,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		page.Created = int64(events[0].TS)
 	}
 	for _, e := range events {
-		if e.Type == record.EvProductBound {
+		if e.Type == record.EvProjectBound {
 			page.Bound = true
 			page.Repo, _ = e.Detail["repo"].(string)
 		}

@@ -16,7 +16,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -93,28 +93,30 @@ func (stubCloudBackend) JobStatus(record.Home, string) (CloudJobStatus, bool) {
 	return CloudJobStatus{}, false
 }
 func (stubCloudBackend) CancelJob(record.Home, string, bool, string) error { return nil }
-func (stubCloudBackend) ConnectProduct(record.Home, ghrepo.Repo, string, string, string) (devops.ConnectResult, error) {
+func (stubCloudBackend) ConnectProject(record.Home, ghrepo.Repo, string, string, string) (devops.ConnectResult, error) {
 	return devops.ConnectResult{}, nil
 }
-func (stubCloudBackend) InitProduct(record.Home, string, string, string) (devops.ConnectResult, error) {
+func (stubCloudBackend) InitProject(record.Home, string, string, string) (devops.ConnectResult, error) {
 	return devops.ConnectResult{}, nil
 }
-func (stubCloudBackend) ReadProductConfig(record.Home, string, string, string) (product.Config, bool, error) {
-	return product.Config{}, false, nil
+func (stubCloudBackend) ReadProjectConfig(record.Home, string, string, string) (project.Config, bool, error) {
+	return project.Config{}, false, nil
 }
 func (stubCloudBackend) StagingTree(context.Context, record.Home, string, string, string) (string, error) {
 	return "", nil
 }
 func (stubCloudBackend) AgentAvailability() map[string]harnessAvailability { return nil }
-func (stubCloudBackend) SetupStatus(context.Context) setup.StatusResponse  { return setup.StatusResponse{} }
+func (stubCloudBackend) SetupStatus(context.Context) setup.StatusResponse {
+	return setup.StatusResponse{}
+}
 func (stubCloudBackend) TestProvider(context.Context, string) (setup.TestResult, error) {
 	return setup.TestResult{}, nil
 }
 func (stubCloudBackend) GitHubOwnerName() string { return "acme" }
-func (stubCloudBackend) SyncProjectPlan(context.Context, record.Home, string, string, string, string) (string, []GitHubManagedIssueExport, error) {
+func (stubCloudBackend) SyncBoardPlan(context.Context, record.Home, string, string, string, string) (string, []GitHubManagedIssueExport, error) {
 	return "", nil, nil
 }
-func (stubCloudBackend) CreateProjectIssue(context.Context, record.Home, string, string, string, string, string) (GitHubManagedIssueExport, error) {
+func (stubCloudBackend) CreateBoardIssue(context.Context, record.Home, string, string, string, string, string) (GitHubManagedIssueExport, error) {
 	return GitHubManagedIssueExport{}, nil
 }
 func (stubCloudBackend) RunConfirmState(record.Home, string, string, string, string) error {
@@ -130,20 +132,20 @@ func (stubCloudBackend) RunChange(record.Home, string, string, string, string, s
 	return nil
 }
 
-func TestCloudProductsAndHomeResolveWorkerBoundProducts(t *testing.T) {
+func TestCloudProjectsAndHomeResolveWorkerBoundProjects(t *testing.T) {
 	home, err := record.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := home.RegisterProduct(record.ConnectedProduct{
+	if err := home.RegisterProject(record.ConnectedProject{
 		Name:       "cloud-only-no-dir",
 		Repository: "acme/cloud-only-no-dir",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := home.RegisterProduct(record.ConnectedProduct{
+	if err := home.RegisterProject(record.ConnectedProject{
 		Name:       "shop",
-		RepoDir:    record.ProductDir(home.Dir, "shop"),
+		RepoDir:    record.ProjectDir(home.Dir, "shop"),
 		Repository: "acme/shop",
 	}); err != nil {
 		t.Fatal(err)
@@ -153,11 +155,11 @@ func TestCloudProductsAndHomeResolveWorkerBoundProducts(t *testing.T) {
 	if _, err := home.Create(reqID, map[string]any{"title": "Worker bound", "opened_by": "person:op@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	// Simulate worker binding a product using a temp dir that does not exist on Vercel.
+	// Simulate worker binding a project using a temp dir that does not exist on Vercel.
 	if _, err := home.Append(reqID, record.Event{
-		Type: record.EvProductBound,
+		Type: record.EvProjectBound,
 		Detail: map[string]any{
-			"repo":   filepath.Join(t.TempDir(), "missing-worker-dir", "products", "worker-app"),
+			"repo":   filepath.Join(t.TempDir(), "missing-worker-dir", "projects", "worker-app"),
 			"github": "acme/worker-app",
 			"change": "c-1",
 		},
@@ -170,9 +172,9 @@ func TestCloudProductsAndHomeResolveWorkerBoundProducts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := home.Append(shopReqID, record.Event{
-		Type: record.EvProductBound,
+		Type: record.EvProjectBound,
 		Detail: map[string]any{
-			"repo":   "/tmp/worker-999/products/shop",
+			"repo":   "/tmp/worker-999/projects/shop",
 			"github": "acme/shop",
 			"change": "c-2",
 		},
@@ -188,20 +190,20 @@ func TestCloudProductsAndHomeResolveWorkerBoundProducts(t *testing.T) {
 	}
 	v := viewer{User: access.User{Email: "op@example.com", Operator: true}}
 
-	// Note: worker-app has stateProduct="" here unless set, so let's also register worker-app without RepoDir or set state.json;
+	// Note: worker-app has stateProject="" here unless set, so let's also register worker-app without RepoDir or set state.json;
 	// here shopReqID has github="acme/shop" which should resolve to "shop" even with worker temp dir.
 	prodRec := httptest.NewRecorder()
-	srv.productsPage(prodRec, httptest.NewRequest(http.MethodGet, "/api/products", nil), v)
+	srv.projectsPage(prodRec, httptest.NewRequest(http.MethodGet, "/api/projects", nil), v)
 	if prodRec.Code != http.StatusOK {
-		t.Fatalf("productsPage = %d %s", prodRec.Code, prodRec.Body.String())
+		t.Fatalf("projectsPage = %d %s", prodRec.Code, prodRec.Body.String())
 	}
-	var pv productsView
+	var pv projectsView
 	if err := json.Unmarshal(prodRec.Body.Bytes(), &pv); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"cloud-only-no-dir", "shop"} {
 		if !slices.Contains(pv.Seen, want) {
-			t.Fatalf("productsPage seen = %v, missing %q", pv.Seen, want)
+			t.Fatalf("projectsPage seen = %v, missing %q", pv.Seen, want)
 		}
 	}
 
@@ -221,7 +223,7 @@ func TestCloudProductsAndHomeResolveWorkerBoundProducts(t *testing.T) {
 	}
 	foundShopReq := false
 	for _, row := range hp.Requests {
-		if row.ID == shopReqID && row.Product == "shop" {
+		if row.ID == shopReqID && row.Project == "shop" {
 			foundShopReq = true
 		}
 	}
@@ -240,16 +242,16 @@ func (c *capturingCloudBackend) StagingTree(context.Context, record.Home, string
 	return c.stagingTree, nil
 }
 
-func (c *capturingCloudBackend) RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, productName, tree string) error {
-	ledger := release.LedgerOf(home, productName)
+func (c *capturingCloudBackend) RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, projectName, tree string) error {
+	ledger := release.LedgerOf(home, projectName)
 	if verb == "signoff" {
 		return ledger.SignOff(release.SignOff{Request: reqID, Tree: tree, By: by, At: 1700000100})
 	}
 	return ledger.Hold(release.Hold{Request: reqID, By: by, Why: why, At: 1700000100})
 }
 
-func (c *capturingCloudBackend) Dispatch(_ record.Home, reqID, _, kind, productName, _, _ string, _ map[string]string) error {
-	c.dispatched = append(c.dispatched, kind+":"+productName+":"+reqID)
+func (c *capturingCloudBackend) Dispatch(_ record.Home, reqID, _, kind, projectName, _, _ string, _ map[string]string) error {
+	c.dispatched = append(c.dispatched, kind+":"+projectName+":"+reqID)
 	return nil
 }
 
@@ -258,19 +260,19 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Stale local-only product with empty Repository must NOT appear in cloud mode.
-	if err := home.RegisterProduct(record.ConnectedProduct{
+	// Stale local-only project with empty Repository must NOT appear in cloud mode.
+	if err := home.RegisterProject(record.ConnectedProject{
 		Name:    "stale-local",
 		RepoDir: "/Users/someone/local-only",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Cloud-synced snapshot product on SSoT home/products/<name>/product.json.
-	snapDir := filepath.Join(home.Dir, "products", "cloud-snap")
+	// Cloud-synced snapshot project on SSoT home/projects/<name>/config.json.
+	snapDir := filepath.Join(home.Dir, "projects", "cloud-snap")
 	if err := os.MkdirAll(snapDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(snapDir, "product.json"), []byte(`{"name":"cloud-snap","repository":"acme/cloud-snap","branches":{"main":"main","staging":"staging"}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(snapDir, "config.json"), []byte(`{"name":"cloud-snap","repository":"acme/cloud-snap","branches":{"main":"main","staging":"staging"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -283,7 +285,7 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := home.Append(reqID, record.Event{Type: record.EvProductBound, Detail: map[string]any{"github": "acme/cloud-snap", "change": "c-1"}}); err != nil {
+	if _, err := home.Append(reqID, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"github": "acme/cloud-snap", "change": "c-1"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := home.Append(reqID, record.Event{Type: orchestrator.EvTaskAdded, Lane: "t1", Detail: map[string]any{"title": "Dashboard tile", "sprint": 1}}); err != nil {
@@ -328,13 +330,13 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 	}
 	v := viewer{User: access.User{Email: "op@example.com", Operator: true}}
 
-	// Verify /api/products excludes stale-local and discovers cloud-snap.
+	// Verify /api/projects excludes stale-local and discovers cloud-snap.
 	prodRec := httptest.NewRecorder()
-	srv.productsPage(prodRec, httptest.NewRequest(http.MethodGet, "/api/products", nil), v)
+	srv.projectsPage(prodRec, httptest.NewRequest(http.MethodGet, "/api/projects", nil), v)
 	if prodRec.Code != http.StatusOK {
-		t.Fatalf("productsPage = %d %s", prodRec.Code, prodRec.Body.String())
+		t.Fatalf("projectsPage = %d %s", prodRec.Code, prodRec.Body.String())
 	}
-	var pv productsView
+	var pv projectsView
 	if err := json.Unmarshal(prodRec.Body.Bytes(), &pv); err != nil {
 		t.Fatal(err)
 	}
@@ -342,18 +344,18 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 		t.Fatalf("stale-local must be excluded in cloud mode, got %v", pv.Seen)
 	}
 	if !slices.Contains(pv.Seen, "cloud-snap") {
-		t.Fatalf("cloud-snap missing from cloud products seen: %v", pv.Seen)
+		t.Fatalf("cloud-snap missing from cloud projects seen: %v", pv.Seen)
 	}
 
 	// Verify /api/p/cloud-snap exposes teamRoles, contributors, milestones, and release center.
 	pReq := httptest.NewRequest(http.MethodGet, "/api/p/cloud-snap", nil)
-	pReq.SetPathValue("product", "cloud-snap")
+	pReq.SetPathValue("project", "cloud-snap")
 	pRec := httptest.NewRecorder()
-	srv.productRollupPage(pRec, pReq, v)
+	srv.projectRollupPage(pRec, pReq, v)
 	if pRec.Code != http.StatusOK {
-		t.Fatalf("productRollupPage = %d %s", pRec.Code, pRec.Body.String())
+		t.Fatalf("projectRollupPage = %d %s", pRec.Code, pRec.Body.String())
 	}
-	var pp productPage
+	var pp projectPage
 	if err := json.Unmarshal(pRec.Body.Bytes(), &pp); err != nil {
 		t.Fatal(err)
 	}
@@ -389,25 +391,25 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 		t.Fatalf("conversation pairs = %+v", cp.Pairs)
 	}
 
-	// Sign off via product-level release endpoint, then trigger merge.
+	// Sign off via project-level release endpoint, then trigger merge.
 	signForm := url.Values{"verb": {"signoff"}, "request": {reqID}}
 	signReq := httptest.NewRequest(http.MethodPost, "/api/p/cloud-snap/release", strings.NewReader(signForm.Encode()))
 	signReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	signReq.SetPathValue("product", "cloud-snap")
+	signReq.SetPathValue("project", "cloud-snap")
 	signRec := httptest.NewRecorder()
-	srv.productReleaseAction(signRec, signReq, v)
+	srv.projectReleaseAction(signRec, signReq, v)
 	if signRec.Code != http.StatusOK {
-		t.Fatalf("product signoff = %d %s", signRec.Code, signRec.Body.String())
+		t.Fatalf("project signoff = %d %s", signRec.Code, signRec.Body.String())
 	}
 
 	mergeForm := url.Values{"verb": {"merge"}}
 	mergeReq := httptest.NewRequest(http.MethodPost, "/api/p/cloud-snap/release", strings.NewReader(mergeForm.Encode()))
 	mergeReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	mergeReq.SetPathValue("product", "cloud-snap")
+	mergeReq.SetPathValue("project", "cloud-snap")
 	mergeRec := httptest.NewRecorder()
-	srv.productReleaseAction(mergeRec, mergeReq, v)
+	srv.projectReleaseAction(mergeRec, mergeReq, v)
 	if mergeRec.Code != http.StatusOK {
-		t.Fatalf("product merge = %d %s", mergeRec.Code, mergeRec.Body.String())
+		t.Fatalf("project merge = %d %s", mergeRec.Code, mergeRec.Body.String())
 	}
 	if !slices.Contains(cloud.dispatched, "release-merge:cloud-snap:"+reqID) {
 		t.Fatalf("expected release-merge dispatch, got %v", cloud.dispatched)
@@ -423,7 +425,7 @@ func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
 	if _, _, err := acc.AskAccess("op@example.com", access.AskOptions{Password: "operator-pass-123", FirstOperator: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := home.RegisterProduct(record.ConnectedProduct{
+	if err := home.RegisterProject(record.ConnectedProject{
 		Name:       "storefront",
 		Repository: "acme/storefront",
 	}); err != nil {
@@ -447,7 +449,7 @@ func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
 		t.Fatalf("unexpected session response: %d %s", sessRec.Code, sessRec.Body.String())
 	}
 
-	// Create team -> assign product -> invite member -> inspect team detail & product access inheritance.
+	// Create team -> assign project -> invite member -> inspect team detail & project access inheritance.
 	createForm := url.Values{"name": {"Commerce"}, "description": {"Storefront apps"}}
 	cReq := httptest.NewRequest(http.MethodPost, "/api/teams", strings.NewReader(createForm.Encode()))
 	cReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -457,14 +459,14 @@ func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
 		t.Fatalf("createTeam = %d %s", cRec.Code, cRec.Body.String())
 	}
 
-	assignForm := url.Values{"product": {"storefront"}, "action": {"add"}}
-	aReq := httptest.NewRequest(http.MethodPost, "/api/t/commerce/products", strings.NewReader(assignForm.Encode()))
+	assignForm := url.Values{"project": {"storefront"}, "action": {"add"}}
+	aReq := httptest.NewRequest(http.MethodPost, "/api/t/commerce/projects", strings.NewReader(assignForm.Encode()))
 	aReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	aReq.SetPathValue("team", "commerce")
 	aRec := httptest.NewRecorder()
-	srv.assignTeamProduct(aRec, aReq, v)
+	srv.assignTeamProject(aRec, aReq, v)
 	if aRec.Code != http.StatusOK {
-		t.Fatalf("assignTeamProduct = %d %s", aRec.Code, aRec.Body.String())
+		t.Fatalf("assignTeamProject = %d %s", aRec.Code, aRec.Body.String())
 	}
 
 	invForm := url.Values{"email": {"member@example.com"}, "role": {"member"}}
@@ -488,22 +490,22 @@ func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
 	if err := json.Unmarshal(tRec.Body.Bytes(), &tp); err != nil {
 		t.Fatal(err)
 	}
-	if tp.Name != "Commerce" || len(tp.Products) != 1 || tp.Products[0].Name != "storefront" || len(tp.Members) != 2 {
+	if tp.Name != "Commerce" || len(tp.Projects) != 1 || tp.Projects[0].Name != "storefront" || len(tp.Members) != 2 {
 		t.Fatalf("unexpected teamDetailPage: %+v", tp)
 	}
 
 	paReq := httptest.NewRequest(http.MethodGet, "/api/p/storefront/access", nil)
-	paReq.SetPathValue("product", "storefront")
+	paReq.SetPathValue("project", "storefront")
 	paRec := httptest.NewRecorder()
-	srv.productAccessPage(paRec, paReq, v)
+	srv.projectAccessPage(paRec, paReq, v)
 	if paRec.Code != http.StatusOK {
-		t.Fatalf("productAccessPage = %d %s", paRec.Code, paRec.Body.String())
+		t.Fatalf("projectAccessPage = %d %s", paRec.Code, paRec.Body.String())
 	}
-	var pap productAccessPage
+	var pap projectAccessPage
 	if err := json.Unmarshal(paRec.Body.Bytes(), &pap); err != nil {
 		t.Fatal(err)
 	}
 	if pap.Team == nil || pap.Team.Slug != "commerce" || len(pap.TeamMembers) != 1 || pap.TeamMembers[0].Email != "member@example.com" {
-		t.Fatalf("expected team inheritance in productAccessPage, got %+v", pap)
+		t.Fatalf("expected team inheritance in projectAccessPage, got %+v", pap)
 	}
 }

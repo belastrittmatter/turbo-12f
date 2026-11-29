@@ -153,7 +153,7 @@ type actSetup struct {
 	profile map[string]any
 	task    map[string]any
 	files   map[string]string
-	// gitFiles are files of the product repo's trunk (project prompts and skills), at every commit.
+	// gitFiles are files of the project repo's trunk (project prompts and skills), at every commit.
 	gitFiles map[string]string
 	factory  fs.FS
 }

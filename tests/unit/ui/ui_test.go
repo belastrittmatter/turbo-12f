@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
@@ -79,14 +79,14 @@ func newApp(t *testing.T) *app {
 			t.Fatal(err)
 		}
 		if p[0] == "bakery-blog" {
-			cat, err := product.Embedded("web-blog")
+			cat, err := project.Embedded("web-blog")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := product.Write(repo, cat.NewProduct(p[0]), product.DefaultPreferences()); err != nil {
+			if err := project.Write(repo, cat.NewProject(p[0]), project.DefaultPreferences()); err != nil {
 				t.Fatal(err)
 			}
-			for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, {"commit", "-q", "-m", "product"}, {"branch", "staging"}} {
+			for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, {"commit", "-q", "-m", "project"}, {"branch", "staging"}} {
 				cmd := exec.Command("git", args...)
 				cmd.Dir = repo
 				cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
@@ -94,13 +94,13 @@ func newApp(t *testing.T) *app {
 					t.Fatalf("git %v: %v\n%s", args, err, out)
 				}
 			}
-		} else if err := os.WriteFile(filepath.Join(repo, ".t12", "product.json"), []byte(`{"name":"`+p[0]+`"}`), 0o644); err != nil {
+		} else if err := os.WriteFile(filepath.Join(repo, ".t12", "config.json"), []byte(`{"name":"`+p[0]+`"}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := h.Create(id, map[string]any{"title": p[1]}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := h.Append(id, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}); err != nil {
+		if _, err := h.Append(id, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -211,11 +211,11 @@ func (a *app) operator() string {
 	return a.signIn(boot, "lan@example.com")
 }
 
-// member is an account the Operator invites onto product at level, signed in through its mailed link.
-func (a *app) member(op, email, product, level string) string {
+// member is an account the Operator invites onto project at level, signed in through its mailed link.
+func (a *app) member(op, email, project, level string) string {
 	a.t.Helper()
 	before := a.log.Len()
-	rec := a.post("/api/access/invite", url.Values{"email": {email}, "product": {product}, "level": {level}}, op)
+	rec := a.post("/api/access/invite", url.Values{"email": {email}, "project": {project}, "level": {level}}, op)
 	if rec.Code != http.StatusOK {
 		a.t.Fatalf("invite %s: %d %s", email, rec.Code, rec.Body.String())
 	}
@@ -227,8 +227,8 @@ func (a *app) member(op, email, product, level string) string {
 }
 
 type homePayload struct {
-	Requests []struct{ ID, Title, Product, Now string }
-	Products []string
+	Requests []struct{ ID, Title, Project, Now string }
+	Projects []string
 	Seen     []string
 	Inbox    []struct{ Request, Title, What string }
 	Testing  []string
@@ -245,7 +245,7 @@ func (h homePayload) ids() []string {
 type taskPayload struct{ Lane, Title, State, Reason string }
 
 type requestPayload struct {
-	ID, Product string
+	ID, Project string
 	Access      struct{ Editor, Acceptor, Run bool }
 	Detailed    bool
 	Busy        bool
@@ -276,7 +276,7 @@ type requestPayload struct {
 	}
 }
 
-func TestAMemberSeesOnlyTheirTeamsProductAndNothingOfAnother(t *testing.T) {
+func TestAMemberSeesOnlyTheirTeamsProjectAndNothingOfAnother(t *testing.T) {
 	a := newApp(t)
 	if rec := a.get("/api/home", ""); rec.Code != http.StatusUnauthorized || decode[errorBody](t, rec).Error != "sign in" {
 		t.Fatalf("signed out: %d %s", rec.Code, rec.Body.String())
@@ -303,7 +303,7 @@ func TestAMemberSeesOnlyTheirTeamsProductAndNothingOfAnother(t *testing.T) {
 		t.Fatalf("the Operator's home: %+v", home)
 	}
 
-	rec := a.post("/api/access/invite", url.Values{"email": {"baker@example.com"}, "product": {"bakery-blog"}, "level": {"viewer"}}, op)
+	rec := a.post("/api/access/invite", url.Values{"email": {"baker@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}}, op)
 	if notice := decode[struct {
 		Ok     bool
 		Notice string
@@ -319,13 +319,13 @@ func TestAMemberSeesOnlyTheirTeamsProductAndNothingOfAnother(t *testing.T) {
 	}
 	member := a.signIn(m[1], "")
 	home = decode[homePayload](t, a.get("/api/home", member))
-	if ids := home.ids(); len(ids) != 1 || ids[0] != bakeryReq || len(home.Products) != 0 || len(home.Seen) != 1 || home.Seen[0] != "bakery-blog" {
-		t.Fatalf("the Member's home shows another product or misses theirs: %+v", home)
+	if ids := home.ids(); len(ids) != 1 || ids[0] != bakeryReq || len(home.Projects) != 0 || len(home.Seen) != 1 || home.Seen[0] != "bakery-blog" {
+		t.Fatalf("the Member's home shows another project or misses theirs: %+v", home)
 	}
 	if rec := a.get("/api/access", member); rec.Code != http.StatusNotFound {
 		t.Errorf("a Member opened the access page: %d", rec.Code)
 	}
-	if rec := a.post("/api/access/invite", url.Values{"email": {"x@example.com"}, "product": {"florist"}, "level": {"editor"}}, member); rec.Code != http.StatusForbidden {
+	if rec := a.post("/api/access/invite", url.Values{"email": {"x@example.com"}, "project": {"florist"}, "level": {"editor"}}, member); rec.Code != http.StatusForbidden {
 		t.Errorf("a Member invited someone: %d", rec.Code)
 	}
 }
@@ -342,12 +342,12 @@ func TestTheAccessPageAndItsActionsAreForOperators(t *testing.T) {
 			Operator bool
 		}
 		Teams []struct {
-			Product string
+			Project string
 			Members []struct{ Email, Level string }
 		}
 	}](t, a.get("/api/access", op))
 	if len(page.Users) != 2 || page.Users[0].Email != "ed@example.com" || page.Users[0].Operator || !page.Users[1].Operator ||
-		len(page.Teams) != 1 || page.Teams[0].Product != "bakery-blog" || page.Teams[0].Members[0].Level != "editor" {
+		len(page.Teams) != 1 || page.Teams[0].Project != "bakery-blog" || page.Teams[0].Members[0].Level != "editor" {
 		t.Fatalf("access page: %+v", page)
 	}
 	notice := func(rec *httptest.ResponseRecorder) string {
@@ -357,10 +357,10 @@ func TestTheAccessPageAndItsActionsAreForOperators(t *testing.T) {
 		}
 		return decode[struct{ Notice string }](t, rec).Notice
 	}
-	if n := notice(a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "product": {"bakery-blog"}, "level": {"viewer"}}, op)); n != "ed@example.com is now viewer on bakery-blog." {
+	if n := notice(a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}}, op)); n != "ed@example.com is now viewer on bakery-blog." {
 		t.Errorf("level notice %q", n)
 	}
-	if n := notice(a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "product": {"bakery-blog"}, "level": {""}}, op)); n != "ed@example.com is off the bakery-blog team." {
+	if n := notice(a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "project": {"bakery-blog"}, "level": {""}}, op)); n != "ed@example.com is off the bakery-blog team." {
 		t.Errorf("removal notice %q", n)
 	}
 	if n := notice(a.post("/api/access/operator", url.Values{"email": {"ed@example.com"}, "operator": {"1"}}, op)); n != "ed@example.com is now an Operator." {
@@ -372,11 +372,11 @@ func TestTheAccessPageAndItsActionsAreForOperators(t *testing.T) {
 	if n := notice(a.post("/api/access/transfer", url.Values{"email": {"ed@example.com"}}, op)); n != "You handed the Operator role to ed@example.com." {
 		t.Errorf("transfer notice %q", n)
 	}
-	if rec := a.post("/api/access/invite", url.Values{"email": {"not an address"}, "product": {"bakery-blog"}, "level": {"viewer"}}, a.signInAs(t, "ed@example.com")); rec.Code != http.StatusBadRequest ||
+	if rec := a.post("/api/access/invite", url.Values{"email": {"not an address"}, "project": {"bakery-blog"}, "level": {"viewer"}}, a.signInAs(t, "ed@example.com")); rec.Code != http.StatusBadRequest ||
 		decode[errorBody](t, rec).Error == "" {
 		t.Errorf("a bad address: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := a.post("/api/access/invite", url.Values{"email": {"x@example.com"}, "product": {"bakery-blog"}, "level": {"viewer"}}, op); rec.Code != http.StatusForbidden {
+	if rec := a.post("/api/access/invite", url.Values{"email": {"x@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}}, op); rec.Code != http.StatusForbidden {
 		t.Errorf("a former Operator invited: %d", rec.Code)
 	}
 }
@@ -444,11 +444,11 @@ func TestAViewerReadsAndAnEditorsAnswerReachesTheFactoryUnderTheirName(t *testin
 		t.Errorf("a Viewer answered: %d", rec.Code)
 	}
 	if rec := a.get("/api/r/"+floristReq, viewer); rec.Code != http.StatusNotFound {
-		t.Errorf("another product's request: %d", rec.Code)
+		t.Errorf("another project's request: %d", rec.Code)
 	}
 	plain := decode[requestPayload](t, a.get("/api/r/"+bakeryReq, viewer))
 	detailed := decode[requestPayload](t, a.get("/api/r/"+bakeryReq+"?view=detailed", viewer))
-	if plain.ID != bakeryReq || plain.Product != "bakery-blog" || plain.Detailed || !detailed.Detailed || plain.Title != "Bakery blog: reader comments" ||
+	if plain.ID != bakeryReq || plain.Project != "bakery-blog" || plain.Detailed || !detailed.Detailed || plain.Title != "Bakery blog: reader comments" ||
 		plain.Now == "" || plain.State != "asking" || len(plain.Steps) != 11 || plain.Lanes == nil || plain.OpenFindings == nil || plain.Recent == nil || plain.Access.Editor {
 		t.Errorf("plain and detailed request pages:\n%+v\n---\n%+v", plain, detailed)
 	}
@@ -497,19 +497,19 @@ func TestConversationPageReportsCanDecideAndHasSuggestions(t *testing.T) {
 	}{
 		{
 			name:           "delegable open point",
-			stateJSON:      `{"version":1,"product_type":"web-app","turns":1,"must_haves":{"goal":{"text":"g","quote":"q"},"users":{"text":"u","quote":"q"},"pages":{"text":"p","quote":"q"},"core_journey":{"text":"c","quote":"q"},"look":{"text":"l","quote":"q"},"out_of_scope":{"text":"o","quote":"q"}},"questions":[{"must_have":"open_point","text":"Max items?","recommended":"50 items"}],"messages":[],"draft":{"id":"c1","title":"t","why":""}}`,
+			stateJSON:      `{"version":1,"project_type":"web-app","turns":1,"must_haves":{"goal":{"text":"g","quote":"q"},"users":{"text":"u","quote":"q"},"pages":{"text":"p","quote":"q"},"core_journey":{"text":"c","quote":"q"},"look":{"text":"l","quote":"q"},"out_of_scope":{"text":"o","quote":"q"}},"questions":[{"must_have":"open_point","text":"Max items?","recommended":"50 items"}],"messages":[],"draft":{"id":"c1","title":"t","why":""}}`,
 			wantDecide:     true,
 			wantSuggestion: true,
 		},
 		{
 			name:           "suggested non-delegable must-haves only",
-			stateJSON:      `{"version":1,"product_type":"web-app","turns":1,"must_haves":{"goal":{"text":"g","quote":"q"},"pages":{"text":"p","quote":"q"},"core_journey":{"text":"c","quote":"q"},"look":{"text":"l","quote":"q"}},"questions":[{"must_have":"users","text":"Who uses it?","recommended":"Solo builders"},{"must_have":"out_of_scope","text":"What is out?","recommended":"No billing"}],"messages":[],"draft":{"id":"c1","title":"t","why":""}}`,
+			stateJSON:      `{"version":1,"project_type":"web-app","turns":1,"must_haves":{"goal":{"text":"g","quote":"q"},"pages":{"text":"p","quote":"q"},"core_journey":{"text":"c","quote":"q"},"look":{"text":"l","quote":"q"}},"questions":[{"must_have":"users","text":"Who uses it?","recommended":"Solo builders"},{"must_have":"out_of_scope","text":"What is out?","recommended":"No billing"}],"messages":[],"draft":{"id":"c1","title":"t","why":""}}`,
 			wantDecide:     false,
 			wantSuggestion: true,
 		},
 		{
 			name:           "unsuggested non-delegable must-haves only",
-			stateJSON:      `{"version":1,"product_type":"web-app","turns":1,"must_haves":{"goal":{"text":"g","quote":"q"},"pages":{"text":"p","quote":"q"},"core_journey":{"text":"c","quote":"q"},"look":{"text":"l","quote":"q"}},"questions":[{"must_have":"users","text":"Who uses it?"}],"messages":[],"draft":{"id":"c1","title":"t","why":""}}`,
+			stateJSON:      `{"version":1,"project_type":"web-app","turns":1,"must_haves":{"goal":{"text":"g","quote":"q"},"pages":{"text":"p","quote":"q"},"core_journey":{"text":"c","quote":"q"},"look":{"text":"l","quote":"q"}},"questions":[{"must_have":"users","text":"Who uses it?"}],"messages":[],"draft":{"id":"c1","title":"t","why":""}}`,
 			wantDecide:     false,
 			wantSuggestion: false,
 		},
@@ -553,13 +553,13 @@ func TestTheConversationNamesWhoWroteAndWhatTheAcceptorStillMustSay(t *testing.T
 	}
 	if rec := a.post("/api/r/"+req+"/confirm", url.Values{"name": {"Bad Name"}}, op); rec.Code != http.StatusConflict ||
 		!strings.Contains(decode[errorBody](t, rec).Error, "lower-case letters") {
-		t.Errorf("a bad product name: %d %s", rec.Code, rec.Body.String())
+		t.Errorf("a bad project name: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := a.post("/api/r/"+req+"/confirm", url.Values{"name": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("confirm: %d %s", rec.Code, rec.Body.String())
 	}
 	calls := a.callsAfter(1, op, "/api/r/"+req+"/conversation")
-	if !strings.HasPrefix(calls[0], "confirm|--home|"+a.home.Dir+"|--request|"+req+"|--acceptor|lan@example.com|--product-dir|") || !strings.HasSuffix(calls[0], "/bakery-blog|--name|bakery-blog|") {
+	if !strings.HasPrefix(calls[0], "confirm|--home|"+a.home.Dir+"|--request|"+req+"|--acceptor|lan@example.com|--project-dir|") || !strings.HasSuffix(calls[0], "/bakery-blog|--name|bakery-blog|") {
 		t.Fatalf("confirm handed to t12: %s", calls[0])
 	}
 }
@@ -644,7 +644,7 @@ type prefField struct {
 }
 
 type prefsPayload struct {
-	Product      string
+	Project      string
 	Detailed     bool
 	Busy         bool
 	Failed       string
@@ -676,7 +676,7 @@ func TestPreferencesAreReadByTheTeamAndChangedByOperatorsThroughConfigSet(t *tes
 
 	page := a.get("/api/p/bakery-blog/preferences", viewer)
 	plain := decode[prefsPayload](t, page)
-	if page.Code != http.StatusOK || plain.Product != "bakery-blog" || !plain.has("tools.docs") || !plain.has("autonomy.level") || !plain.has("budgets.diff_cap_lines") || !plain.has("qc.unit_timeout_s") || !plain.has("roles.default.thinking") || plain.has("commands.unit") || plain.EditableFile != ".t12/preferences.json" ||
+	if page.Code != http.StatusOK || plain.Project != "bakery-blog" || !plain.has("tools.docs") || !plain.has("autonomy.level") || !plain.has("budgets.diff_cap_lines") || !plain.has("qc.unit_timeout_s") || !plain.has("roles.default.thinking") || plain.has("commands.unit") || plain.EditableFile != ".t12/preferences.json" ||
 		plain.Fixed == nil || plain.Waiting == nil {
 		t.Fatalf("the Viewer's preferences: %d\n%s", page.Code, page.Body.String())
 	}
@@ -700,7 +700,7 @@ func TestPreferencesAreReadByTheTeamAndChangedByOperatorsThroughConfigSet(t *tes
 		safety = safety || f.Safety
 	}
 	if !detailed.Detailed || !detailed.has("commands.unit") || !safety || !strings.Contains(strings.Join(detailed.Fixed, "\n"), "No role can be switched off.") || !detailed.SoleOperator {
-		t.Fatalf("the Operator's detailed page lacks product keys, the fixed rules or the safety tag: %+v", detailed)
+		t.Fatalf("the Operator's detailed page lacks project keys, the fixed rules or the safety tag: %+v", detailed)
 	}
 	if rec := a.post("/api/p/bakery-blog/preferences", url.Values{"key": {"tools.docs"}, "value": {"off"}}, op); rec.Code != http.StatusConflict {
 		t.Errorf("a save without a reason: %d", rec.Code)
@@ -734,7 +734,7 @@ func TestPreferencesAreReadByTheTeamAndChangedByOperatorsThroughConfigSet(t *tes
 		t.Fatalf("the bakery's waiting changes: %+v", w)
 	}
 	if rec := a.post("/api/p/bakery-blog/preferences/decide", url.Values{"proposal": {"config-merge_policy-mode-2.json"}, "decision": {"approve"}, "why": {"ok"}, "confirm": {"1"}}, op); rec.Code != http.StatusNotFound {
-		t.Fatalf("another product's change was decided on the bakery's page: %d", rec.Code)
+		t.Fatalf("another project's change was decided on the bakery's page: %d", rec.Code)
 	}
 	if rec := a.post("/api/p/bakery-blog/preferences/decide", url.Values{"proposal": {"x"}, "decision": {"maybe"}, "why": {"ok"}}, op); rec.Code != http.StatusBadRequest {
 		t.Errorf("a decision that is neither approve nor reject: %d", rec.Code)
@@ -772,7 +772,7 @@ func TestARequestTextThatLooksLikeAFlagStaysText(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
 	text := "--by=evil@example.com"
-	rec := a.post("/api/requests", url.Values{"text": {text}, "product": {"bakery-blog"}}, op)
+	rec := a.post("/api/requests", url.Values{"text": {text}, "project": {"bakery-blog"}}, op)
 	if id := decode[struct {
 		Ok bool
 		ID string
@@ -785,24 +785,24 @@ func TestARequestTextThatLooksLikeAFlagStaysText(t *testing.T) {
 	}
 }
 
-func TestStartingARequestChecksTheProductAndTheRole(t *testing.T) {
+func TestStartingARequestChecksTheProjectAndTheRole(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
 	viewer, editor := a.member(op, "viewer@example.com", "bakery-blog", "viewer"), a.member(op, "editor@example.com", "bakery-blog", "editor")
-	if h := decode[homePayload](t, a.get("/api/home", editor)); len(h.Products) != 1 || h.Products[0] != "bakery-blog" {
-		t.Fatalf("the Editor may start on %v", h.Products)
+	if h := decode[homePayload](t, a.get("/api/home", editor)); len(h.Projects) != 1 || h.Projects[0] != "bakery-blog" {
+		t.Fatalf("the Editor may start on %v", h.Projects)
 	}
 	for name, c := range map[string]struct {
 		session string
 		form    url.Values
 		want    int
 	}{
-		"no text":                 {op, url.Values{"text": {" "}, "product": {"bakery-blog"}}, http.StatusBadRequest},
-		"a Member, new product":   {editor, url.Values{"text": {"x"}}, http.StatusForbidden},
-		"a Viewer":               {viewer, url.Values{"text": {"x"}, "product": {"bakery-blog"}}, http.StatusForbidden},
-		"another team's product": {editor, url.Values{"text": {"x"}, "product": {"florist"}}, http.StatusForbidden},
-		"a product with no name": {op, url.Values{"text": {"x"}, "product": {"nothing"}}, http.StatusBadRequest},
+		"no text":                {op, url.Values{"text": {" "}, "project": {"bakery-blog"}}, http.StatusBadRequest},
+		"a Member, new project":  {editor, url.Values{"text": {"x"}}, http.StatusForbidden},
+		"a Viewer":               {viewer, url.Values{"text": {"x"}, "project": {"bakery-blog"}}, http.StatusForbidden},
+		"another team's project": {editor, url.Values{"text": {"x"}, "project": {"florist"}}, http.StatusForbidden},
+		"a project with no name": {op, url.Values{"text": {"x"}, "project": {"nothing"}}, http.StatusBadRequest},
 	} {
 		if rec := a.post("/api/requests", c.form, c.session); rec.Code != c.want {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
@@ -817,7 +817,7 @@ func TestStartingARequestChecksTheProductAndTheRole(t *testing.T) {
 	}
 }
 
-func TestAMissingProductFolderDoesNotTakeDownTheHomePage(t *testing.T) {
+func TestAMissingProjectFolderDoesNotTakeDownTheHomePage(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
@@ -827,6 +827,6 @@ func TestAMissingProductFolderDoesNotTakeDownTheHomePage(t *testing.T) {
 	}
 	rec := a.get("/api/home", op)
 	if h := decode[homePayload](t, rec); rec.Code != http.StatusOK || !strings.Contains(strings.Join(h.ids(), " "), bakeryReq) {
-		t.Fatalf("home with one product folder gone: %d, log %s", rec.Code, a.log.String())
+		t.Fatalf("home with one project folder gone: %d, log %s", rec.Code, a.log.String())
 	}
 }

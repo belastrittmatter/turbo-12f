@@ -125,16 +125,16 @@ func TestChangedSinceSkipsDirectoriesOfNestedModules(t *testing.T) {
 	mod := filepath.Join(repo, "factory")
 	put(t, mod, "go.mod", "module example.com/toy\n\ngo 1.22\n")
 	put(t, mod, "internal/calc/calc.go", "package calc\n\nfunc Add(a, b int) int { return a + b }\n")
-	put(t, mod, "bench/product/go.mod", "module example.com/product\n\ngo 1.22\n")
-	put(t, mod, "bench/product/ledger/ledger.go", "package ledger\n")
+	put(t, mod, "bench/project/go.mod", "module example.com/project\n\ngo 1.22\n")
+	put(t, mod, "bench/project/ledger/ledger.go", "package ledger\n")
 	gitIn(t, repo, "init", "-q", "-b", "main")
 	gitIn(t, repo, "add", ".")
 	gitIn(t, repo, "commit", "-q", "-m", "base")
 	gitIn(t, repo, "checkout", "-q", "-b", "change")
 
 	put(t, mod, "internal/calc/calc.go", "package calc\n\nfunc Add(a, b int) int { return b + a }\n")
-	put(t, mod, "bench/product/ledger/ledger.go", "package ledger\n\nvar X = 1\n")
-	put(t, mod, "bench/product/go.mod", "module example.com/product\n\ngo 1.22\n\n// changed\n")
+	put(t, mod, "bench/project/ledger/ledger.go", "package ledger\n\nvar X = 1\n")
+	put(t, mod, "bench/project/go.mod", "module example.com/project\n\ngo 1.22\n\n// changed\n")
 	gitIn(t, repo, "add", ".")
 	gitIn(t, repo, "commit", "-q", "-m", "change")
 
@@ -143,6 +143,6 @@ func TestChangedSinceSkipsDirectoriesOfNestedModules(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(got.Packages, []string{"internal/calc"}) {
-		t.Errorf("packages %v, want only [internal/calc]: bench/product is a separate module", got.Packages)
+		t.Errorf("packages %v, want only [internal/calc]: bench/project is a separate module", got.Packages)
 	}
 }

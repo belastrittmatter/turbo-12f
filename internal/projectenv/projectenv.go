@@ -67,7 +67,7 @@ type sealed struct {
 }
 
 type file struct {
-	Product string   `json:"product"`
+	Project string   `json:"project"`
 	Vars    []sealed `json:"vars"`
 }
 
@@ -82,7 +82,7 @@ func (s Store) keyPath() string      { return filepath.Join(s.dir(), "key") }
 func (s Store) lockName() string     { return "project-env" }
 func (s Store) path(p string) string { return filepath.Join(s.dir(), p+".json") }
 
-func checkProduct(p string) error {
+func checkProject(p string) error {
 	if p == "" || p == "." || p == ".." || strings.ContainsAny(p, `/\`) || strings.HasPrefix(p, ".") {
 		return fmt.Errorf("%q is not a project name", p)
 	}
@@ -170,13 +170,13 @@ func (s Store) aead(create bool) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
-func aad(product, name string) []byte { return []byte(product + "\x00" + name) }
+func aad(project, name string) []byte { return []byte(project + "\x00" + name) }
 
-func (s Store) read(product string) (file, error) {
+func (s Store) read(project string) (file, error) {
 	var f file
-	err := store.LoadJSON(s.path(product), &f)
+	err := store.LoadJSON(s.path(project), &f)
 	if errors.Is(err, fs.ErrNotExist) {
-		return file{Product: product}, nil
+		return file{Project: project}, nil
 	}
 	return f, err
 }
@@ -185,7 +185,7 @@ func (s Store) write(f file) error {
 	if err := store.MkdirPrivate(s.dir()); err != nil {
 		return err
 	}
-	return store.SaveJSON(s.path(f.Product), f)
+	return store.SaveJSON(s.path(f.Project), f)
 }
 
 func entryOf(v sealed) Entry {
@@ -193,11 +193,11 @@ func entryOf(v sealed) Entry {
 }
 
 // List is every variable of a project by name, without values.
-func (s Store) List(product string) ([]Entry, error) {
-	if err := checkProduct(product); err != nil {
+func (s Store) List(project string) ([]Entry, error) {
+	if err := checkProject(project); err != nil {
 		return nil, err
 	}
-	f, err := s.read(product)
+	f, err := s.read(project)
 	if err != nil {
 		return nil, err
 	}
@@ -211,8 +211,8 @@ func (s Store) List(product string) ([]Entry, error) {
 
 // Set saves a variable (a new one, or a new value for the name), sealed. envs empty means all
 // three environments.
-func (s Store) Set(product, name, value string, envs []string, by string) (Entry, error) {
-	if err := checkProduct(product); err != nil {
+func (s Store) Set(project, name, value string, envs []string, by string) (Entry, error) {
+	if err := checkProject(project); err != nil {
 		return Entry{}, err
 	}
 	if err := ValidName(name); err != nil {
@@ -237,7 +237,7 @@ func (s Store) Set(product, name, value string, envs []string, by string) (Entry
 		if err != nil {
 			return err
 		}
-		f, err := s.read(product)
+		f, err := s.read(project)
 		if err != nil {
 			return err
 		}
@@ -248,7 +248,7 @@ func (s Store) Set(product, name, value string, envs []string, by string) (Entry
 		v := sealed{
 			Name: name, Environments: scopes,
 			Nonce:     base64.StdEncoding.EncodeToString(nonce),
-			Cipher:    base64.StdEncoding.EncodeToString(g.Seal(nil, nonce, []byte(value), aad(product, name))),
+			Cipher:    base64.StdEncoding.EncodeToString(g.Seal(nil, nonce, []byte(value), aad(project, name))),
 			UpdatedAt: time.Now().UTC().Format(time.RFC3339), UpdatedBy: by,
 		}
 		if i := slices.IndexFunc(f.Vars, func(x sealed) bool { return x.Name == name }); i >= 0 {
@@ -259,7 +259,7 @@ func (s Store) Set(product, name, value string, envs []string, by string) (Entry
 			}
 			f.Vars = append(f.Vars, v)
 		}
-		f.Product = product
+		f.Project = project
 		out = entryOf(v)
 		return s.write(f)
 	})
@@ -267,13 +267,13 @@ func (s Store) Set(product, name, value string, envs []string, by string) (Entry
 }
 
 // Delete removes one variable; it reports whether the name existed.
-func (s Store) Delete(product, name string) (bool, error) {
-	if err := checkProduct(product); err != nil {
+func (s Store) Delete(project, name string) (bool, error) {
+	if err := checkProject(project); err != nil {
 		return false, err
 	}
 	found := false
 	err := s.Home.Lock(s.lockName(), func() error {
-		f, err := s.read(product)
+		f, err := s.read(project)
 		if err != nil {
 			return err
 		}
@@ -282,19 +282,19 @@ func (s Store) Delete(product, name string) (bool, error) {
 		if found = len(f.Vars) != before; !found {
 			return nil
 		}
-		f.Product = product
+		f.Project = project
 		return s.write(f)
 	})
 	return found, err
 }
 
 // DeleteProject drops every variable of a project (the project is being deleted).
-func (s Store) DeleteProject(product string) error {
-	if err := checkProduct(product); err != nil {
+func (s Store) DeleteProject(project string) error {
+	if err := checkProject(project); err != nil {
 		return err
 	}
 	return s.Home.Lock(s.lockName(), func() error {
-		if err := os.Remove(s.path(product)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Remove(s.path(project)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		return nil
@@ -303,11 +303,11 @@ func (s Store) DeleteProject(product string) error {
 
 // Resolve is the plaintext variables of one environment of a project, for a process the factory
 // is about to start. Nothing else reads values back.
-func (s Store) Resolve(product, environment string) (map[string]string, error) {
-	if err := checkProduct(product); err != nil {
+func (s Store) Resolve(project, environment string) (map[string]string, error) {
+	if err := checkProject(project); err != nil {
 		return nil, err
 	}
-	f, err := s.read(product)
+	f, err := s.read(project)
 	if err != nil || len(f.Vars) == 0 {
 		return nil, err
 	}
@@ -330,7 +330,7 @@ func (s Store) Resolve(product, environment string) (map[string]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("variable %s: %w", v.Name, err)
 		}
-		plain, err := g.Open(nil, nonce, sealedValue, aad(product, v.Name))
+		plain, err := g.Open(nil, nonce, sealedValue, aad(project, v.Name))
 		if err != nil {
 			return nil, fmt.Errorf("variable %s cannot be opened with this state home's key", v.Name)
 		}
@@ -343,8 +343,8 @@ func (s Store) Resolve(product, environment string) (map[string]string, error) {
 // runner scrub their values from every command output it records. It is the one seam through which a
 // stored value reaches a process. An unreadable store is an error: a run that silently lacks
 // its variables would fail in a way nobody can trace.
-func (s Store) Inject(env map[string]string, product, environment string) error {
-	vars, err := s.Resolve(product, environment)
+func (s Store) Inject(env map[string]string, project, environment string) error {
+	vars, err := s.Resolve(project, environment)
 	if err != nil {
 		return err
 	}
@@ -357,9 +357,9 @@ func (s Store) Inject(env map[string]string, product, environment string) error 
 	return nil
 }
 
-// ProductOf is the project a conversation is bound to: the name its product-bound event records,
+// ProjectOf is the project a conversation is bound to: the name its project-bound event records,
 // else the folder name of the repository it binds.
-func ProductOf(h record.Home, request string) string {
+func ProjectOf(h record.Home, request string) string {
 	events, err := h.Events(request)
 	if err != nil {
 		return ""
@@ -368,11 +368,11 @@ func ProductOf(h record.Home, request string) string {
 	for _, e := range events {
 		switch e.Type {
 		case record.EvRequestOpened:
-			if p, _ := e.Detail["product"].(string); strings.TrimSpace(p) != "" && name == "" {
+			if p, _ := e.Detail["project"].(string); strings.TrimSpace(p) != "" && name == "" {
 				name = strings.TrimSpace(p)
 			}
-		case record.EvProductBound:
-			if p, _ := e.Detail["product"].(string); strings.TrimSpace(p) != "" {
+		case record.EvProjectBound:
+			if p, _ := e.Detail["project"].(string); strings.TrimSpace(p) != "" {
 				name = strings.TrimSpace(p)
 			} else if repo, _ := e.Detail["repo"].(string); strings.TrimSpace(repo) != "" {
 				name = filepath.Base(repo)
@@ -385,9 +385,9 @@ func ProductOf(h record.Home, request string) string {
 // InjectForRequest is Inject for the project a conversation belongs to; a conversation with no
 // project has nothing to inject.
 func (s Store) InjectForRequest(env map[string]string, request, environment string) error {
-	product := ProductOf(s.Home, request)
-	if product == "" || checkProduct(product) != nil {
+	project := ProjectOf(s.Home, request)
+	if project == "" || checkProject(project) != nil {
 		return nil
 	}
-	return s.Inject(env, product, environment)
+	return s.Inject(env, project, environment)
 }

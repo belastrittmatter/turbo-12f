@@ -11,7 +11,7 @@ import (
 
 // DisabledProviders are the omp discovery providers a worker session switches off: every one that
 // reads instructions (AGENTS.md, CLAUDE.md, GEMINI.md, copilot-instructions.md, SYSTEM.md), rules,
-// MCP servers, plugins, hooks, tools or commands from the product repo or from the user's own
+// MCP servers, plugins, hooks, tools or commands from the project repo or from the user's own
 // files. omp's ids are the ones in its context-files doc; `ssh-json` (ssh hosts, no tool of a
 // worker reads them) and `builtin-defaults` (omp's own rules, neither the repo's nor the user's)
 // stay. The setting is a whole-provider switch: what a provider contributes besides context files

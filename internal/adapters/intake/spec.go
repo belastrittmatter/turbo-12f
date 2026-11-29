@@ -298,9 +298,9 @@ func relationRefusals(is issue, repo, idPrefix string) ([]string, []string) {
 }
 
 // issueToTask is the task, or the problem that stops it, for one normalised issue, with the
-// warnings found on the way. products are the products the profile declares: for an Asana
-// task, when there are any, the task's `product` comes from its tags (see productFromTags).
-func issueToTask(is issue, adapter, repo, idPrefix string, dependsText bool, products []string) (taskID string, task map[string]any, problem string, warnings []string) {
+// warnings found on the way. projects are the projects the profile declares: for an Asana
+// task, when there are any, the task's `project` comes from its tags (see projectFromTags).
+func issueToTask(is issue, adapter, repo, idPrefix string, dependsText bool, projects []string) (taskID string, task map[string]any, problem string, warnings []string) {
 	taskID = fmt.Sprintf("%s-%d", idPrefix, is.Number)
 	fields, refusals, warnings := SpecCheck(is.Body, idPrefix, dependsText)
 	native, more := relationRefusals(is, repo, idPrefix)
@@ -309,10 +309,10 @@ func issueToTask(is issue, adapter, repo, idPrefix string, dependsText bool, pro
 	if title == "" {
 		refusals = append(refusals, "the issue has no title")
 	}
-	product := ""
-	if adapter == "asana-tasks" && len(products) > 0 {
+	project := ""
+	if adapter == "asana-tasks" && len(projects) > 0 {
 		var reason string
-		if product, reason = productFromTags(is.Tags, products); reason != "" {
+		if project, reason = projectFromTags(is.Tags, projects); reason != "" {
 			refusals = append(refusals, reason)
 		}
 	}
@@ -342,8 +342,8 @@ func issueToTask(is issue, adapter, repo, idPrefix string, dependsText bool, pro
 		"source":              source,
 		"touches":             fields.Touches,
 	}
-	if product != "" {
-		task["product"] = product
+	if project != "" {
+		task["project"] = project
 	}
 	if len(depends) > 0 {
 		task["depends_on"] = sortedKeys(depends)

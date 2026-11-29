@@ -10,7 +10,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
-// The verifier is the QC step after the e2e tier: it drives the running product by the product's verify
+// The verifier is the QC step after the e2e tier: it drives the running project by the project's verify
 // skill and ends with `verification_done`. These tests play it by hand through `act`, the way the runner does.
 
 // toVerifier runs the QC steps that come before the verifier.

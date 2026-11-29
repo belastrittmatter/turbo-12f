@@ -20,7 +20,7 @@ import (
 // StartArgs are the arguments of `start`.
 type StartArgs struct {
 	Repo    string
-	Product string
+	Project string
 	// Request is the person's first message.
 	Request string
 	// Files are the documents the person hands over.
@@ -140,8 +140,8 @@ func (e *Engine) start(ctx context.Context, a StartArgs) (string, *Result, error
 	if strings.TrimSpace(a.Request) == "" {
 		return "", nil, errors.New("the request is empty: say what you want built with --request or --request-file")
 	}
-	if a.Product == "" {
-		return "", nil, errors.New("--product is required")
+	if a.Project == "" {
+		return "", nil, errors.New("--project is required")
 	}
 	g, err := resolveRepo(e.git(""), a.Repo)
 	if err != nil {
@@ -155,7 +155,7 @@ func (e *Engine) start(ctx context.Context, a StartArgs) (string, *Result, error
 	if err != nil {
 		return "", nil, err
 	}
-	p, err := productOf(g, trunkCommit, a.Product)
+	p, err := projectOf(g, trunkCommit, a.Project)
 	if err != nil {
 		return "", nil, err
 	}
@@ -198,7 +198,7 @@ func (e *Engine) start(ctx context.Context, a StartArgs) (string, *Result, error
 		return "", nil, err
 	}
 	st := &State{
-		Config: cfg, Version: Version, ID: id, Product: p.Name, Named: p.Named, Repo: g.dir, Root: p.Root, Trunk: trunk,
+		Config: cfg, Version: Version, ID: id, Project: p.Name, Named: p.Named, Repo: g.dir, Root: p.Root, Trunk: trunk,
 		Opener: g.identity(e.getenv), Status: StatusDrafting, Next: NextTurn, FirstRun: !fr.Has,
 		Request: a.Request, MaxTurns: e.MaxTurns, CreatedAt: now.UTC().Format(time.RFC3339), Stage: StageExplore,
 		RetryTokens: e.retryTokens(), RetryTokensLeft: e.retryTokens(),

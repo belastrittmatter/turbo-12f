@@ -3,12 +3,12 @@ name: pick-ui-library
 description: Pick the library for a frontend task from the curated list the starter ships: primitives, toasts, drawers, command menus, OTP, numbers, motion, charts, state, styling.
 ---
 
-> **Factory note (adapted for the Engineer).** SOURCE: the `pick-ui-library` skill of https://github.com/emilkowalski/skills (`skills/pick-ui-library/SKILL.md`, commit 64eb3deb9a5f), sha256 db10dc6b2a0c340d873f69e35140ceb3c929e15664b33fcacd1ecb25c5574df3. You work with no network: every library below is already in the product's `package.json`, and you install nothing. A task the list does not cover is built from what is installed, never from a new package.
+> **Factory note (adapted for the Engineer).** SOURCE: the `pick-ui-library` skill of https://github.com/emilkowalski/skills (`skills/pick-ui-library/SKILL.md`, commit 64eb3deb9a5f), sha256 db10dc6b2a0c340d873f69e35140ceb3c929e15664b33fcacd1ecb25c5574df3. You work with no network: every library below is already in the project's `package.json`, and you install nothing. A task the list does not cover is built from what is installed, never from a new package.
 
 ## How to use this
 
 1. Identify the task, not the widget someone named. "Show a dropdown" is a primitives task.
-2. Use the product's Optics component for it when one exists (`src/client/components/optics/`): it already wraps the right library in the product's style.
+2. Use the project's Optics component for it when one exists (`src/client/components/optics/`): it already wraps the right library in the project's style.
 3. Otherwise use the library from the list directly, styled with the theme's Tailwind classes.
 4. Use one library per task; do not build by hand what the list covers.
 

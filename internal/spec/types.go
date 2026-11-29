@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"encoding/json"
 	"strings"
 )
 
@@ -196,12 +197,31 @@ type Attachment struct {
 	Turn     int    `json:"turn,omitempty"`
 }
 
+// UnmarshalJSON reads a change stored before the project rename, which called the project `product` and
+// `existing_product`. Stored changes (evidence blobs, hash-chained events) are never rewritten.
+func (c *Change) UnmarshalJSON(data []byte) error {
+	type plain Change
+	legacy := struct {
+		*plain
+		Product         string `json:"product"`
+		ExistingProduct bool   `json:"existing_product"`
+	}{plain: (*plain)(c)}
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		return err
+	}
+	if c.Project == "" {
+		c.Project = legacy.Product
+	}
+	c.ExistingProject = c.ExistingProject || legacy.ExistingProduct
+	return nil
+}
+
 type Change struct {
 	ID              string       `json:"id"`
 	Title           string       `json:"title"`
-	Product         string       `json:"product,omitempty"`
+	Project         string       `json:"project,omitempty"`
 	Repository      string       `json:"repository,omitempty"`
-	ExistingProduct bool         `json:"existing_product,omitempty"`
+	ExistingProject bool         `json:"existing_project,omitempty"`
 	BuildsOn        []string     `json:"builds_on,omitempty"`
 	Request         string       `json:"request,omitempty"`
 	Why             string       `json:"why"`

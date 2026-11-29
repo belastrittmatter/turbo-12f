@@ -47,7 +47,7 @@ func TestTheAcceptorSignsOffApprovesAndReleasesFromTheReleaseTab(t *testing.T) {
 	events, _ := a.home.Events(bakeryReq)
 	var repo string
 	for _, e := range events {
-		if e.Type == record.EvProductBound {
+		if e.Type == record.EvProjectBound {
 			repo, _ = e.Detail["repo"].(string)
 		}
 	}
@@ -59,7 +59,7 @@ func TestTheAcceptorSignsOffApprovesAndReleasesFromTheReleaseTab(t *testing.T) {
 		t.Fatalf("a request with nothing to release: %+v", page)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Comment form"}},
 		{Lane: "t2", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Comment storage"}},
 		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}},

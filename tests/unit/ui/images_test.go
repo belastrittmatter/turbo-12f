@@ -94,7 +94,7 @@ func TestMultipartUploadStartAnswerAndValidation(t *testing.T) {
 	shot1 := pngBytes(t, color.RGBA{R: 255, A: 255})
 	shot2 := pngBytes(t, color.RGBA{G: 255, A: 255})
 
-	rec := a.postMultipart("/api/requests", map[string]string{"product": "bakery-blog"}, []uploadFile{{name: "first.png", data: shot1}}, op)
+	rec := a.postMultipart("/api/requests", map[string]string{"project": "bakery-blog"}, []uploadFile{{name: "first.png", data: shot1}}, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("image-only start = %d %s", rec.Code, rec.Body.String())
 	}
@@ -128,7 +128,7 @@ func TestMultipartUploadStartAnswerAndValidation(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	rec = a.postMultipart("/api/requests", map[string]string{"text": "Use both mockups", "product": "bakery-blog"}, []uploadFile{
+	rec = a.postMultipart("/api/requests", map[string]string{"text": "Use both mockups", "project": "bakery-blog"}, []uploadFile{
 		{name: "one.png", data: shot1},
 		{name: "two.png", data: shot2},
 	}, op)
@@ -165,7 +165,7 @@ func TestMultipartUploadStartAnswerAndValidation(t *testing.T) {
 	}
 	for _, tc := range badCases {
 		t.Run("start-"+tc.name, func(t *testing.T) {
-			r := a.postMultipart("/api/requests", map[string]string{"text": "keep my text", "product": "bakery-blog"}, tc.files, op)
+			r := a.postMultipart("/api/requests", map[string]string{"text": "keep my text", "project": "bakery-blog"}, tc.files, op)
 			if r.Code != http.StatusBadRequest || decode[errorBody](t, r).Error == "" {
 				t.Fatalf("want 400 error for %s, got %d %s", tc.name, r.Code, r.Body.String())
 			}
@@ -180,7 +180,7 @@ func TestMultipartUploadStartAnswerAndValidation(t *testing.T) {
 	if r := a.postMultipart("/api/r/"+bakeryReq+"/answer", map[string]string{"text": "  "}, nil, editor); r.Code != http.StatusConflict {
 		t.Fatalf("empty multipart answer = %d, want 409", r.Code)
 	}
-	if r := a.postMultipart("/api/requests", map[string]string{"text": "  ", "product": "bakery-blog"}, nil, op); r.Code != http.StatusBadRequest {
+	if r := a.postMultipart("/api/requests", map[string]string{"text": "  ", "project": "bakery-blog"}, nil, op); r.Code != http.StatusBadRequest {
 		t.Fatalf("empty multipart start = %d, want 400", r.Code)
 	}
 }
@@ -198,7 +198,7 @@ func TestRequestImageServingAuthAndHeaders(t *testing.T) {
 	if err := os.WriteFile(imgPath, imgData, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	turnAns := `{"message":"Thanks","must_haves":{"goal":{"text":"Comments","quote":"Comments"}},"questions":[],"defaults_used":["rss","performance-html"],"change":{"id":"bakery-comments-v2","title":"Comments","product":"bakery-blog","why":"Readers comment","capabilities":[{"name":"comments","story":"As a reader, I want to comment, so that I react.","type":"feature","requirements":[{"id":"COM-REQ-001","title":"Add comment","priority":"must","source":"said","turn":1,"text":"The app SHALL save comments.","scenarios":[{"id":"COM-SC-001","name":"Save","given":["a post"],"when":["a reader submits"],"then":["saved"]},{"id":"COM-SC-002","name":"Empty","error":true,"given":["a post"],"when":["a reader submits empty"],"then":["rejected"]}]}]},{"name":"quality","story":"As a reader, I want pages fast, so that it works.","type":"feature","requirements":[{"id":"QUAL-REQ-001","title":"Speed","priority":"should","source":"decided for you","decision":"performance-html","text":"Pages SHALL load in 800 ms for 95 of 100 visits.","scenarios":[]}]}],"glossary":[{"term":"post","meaning":"entry"}]}}`
+	turnAns := `{"message":"Thanks","must_haves":{"goal":{"text":"Comments","quote":"Comments"}},"questions":[],"defaults_used":["rss","performance-html"],"change":{"id":"bakery-comments-v2","title":"Comments","project":"bakery-blog","why":"Readers comment","capabilities":[{"name":"comments","story":"As a reader, I want to comment, so that I react.","type":"feature","requirements":[{"id":"COM-REQ-001","title":"Add comment","priority":"must","source":"said","turn":1,"text":"The app SHALL save comments.","scenarios":[{"id":"COM-SC-001","name":"Save","given":["a post"],"when":["a reader submits"],"then":["saved"]},{"id":"COM-SC-002","name":"Empty","error":true,"given":["a post"],"when":["a reader submits empty"],"then":["rejected"]}]}]},{"name":"quality","story":"As a reader, I want pages fast, so that it works.","type":"feature","requirements":[{"id":"QUAL-REQ-001","title":"Speed","priority":"should","source":"decided for you","decision":"performance-html","text":"Pages SHALL load in 800 ms for 95 of 100 visits.","scenarios":[]}]}],"glossary":[{"term":"post","meaning":"entry"}]}}`
 	events, err := a.home.Events(bakeryReq)
 	if err != nil {
 		t.Fatal(err)
@@ -206,10 +206,10 @@ func TestRequestImageServingAuthAndHeaders(t *testing.T) {
 	repo, _ := events[1].Detail["repo"].(string)
 	const reqID = "r-20261125-110000-cafe"
 	if _, err := rolecontext.Start(a.home, reqID, "Comments", rolecontext.Options{
-		Harness:      rolecontext.HarnessOmp,
-		ProductDir:   repo,
-		Images:       []string{imgPath},
-		RealHome:     t.TempDir(),
+		Harness:    rolecontext.HarnessOmp,
+		ProjectDir: repo,
+		Images:     []string{imgPath},
+		RealHome:   t.TempDir(),
 		Session: func(s omprpc.Spec) omprpc.Outcome {
 			ok, msg, _ := s.OnCall(rolecontext.ToolName, jsonMap(t, turnAns))
 			if !ok {
@@ -243,7 +243,7 @@ func TestRequestImageServingAuthAndHeaders(t *testing.T) {
 		t.Fatalf("unauthenticated GET = %d, want 401", rec.Code)
 	}
 	if rec := a.get(imgView.URL, floristViewer); rec.Code != http.StatusNotFound {
-		t.Fatalf("wrong-product viewer GET = %d, want 404", rec.Code)
+		t.Fatalf("wrong-project viewer GET = %d, want 404", rec.Code)
 	}
 	rec := a.get(imgView.URL, bakeryViewer)
 	if rec.Code != http.StatusOK {
@@ -278,13 +278,13 @@ func newUploadCaptureApp(t *testing.T) (*app, string) {
 	if err := exec.Command("git", "init", "-q", repo).Run(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, ".t12", "product.json"), []byte(`{"name":"bakery-blog"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".t12", "config.json"), []byte(`{"name":"bakery-blog"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.Create(bakeryReq, map[string]any{"title": "Bakery"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Append(bakeryReq, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}); err != nil {
+	if _, err := h.Append(bakeryReq, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}); err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
@@ -330,7 +330,7 @@ func TestMultipartUploadPreservesFilenamesAndIsolatesDuplicates(t *testing.T) {
 		{
 			name: "start-duplicate-names",
 			send: func(a *app, op string) *httptest.ResponseRecorder {
-				return a.postMultipart("/api/requests", map[string]string{"text": "Compare both mockups", "product": "bakery-blog"}, []uploadFile{
+				return a.postMultipart("/api/requests", map[string]string{"text": "Compare both mockups", "project": "bakery-blog"}, []uploadFile{
 					{name: "mockup.png", data: shot1},
 					{name: "mockup.png", data: shot2},
 				}, op)
@@ -429,7 +429,7 @@ func TestMultipartStartWithGitHubIssueAndImages(t *testing.T) {
 		}, nil
 	})
 
-	bad := a.postMultipart("/api/requests", map[string]string{"issue": "https://github.com/acme/shop/pull/42", "product": "bakery-blog"}, []uploadFile{{name: "wireframe.png", data: shot}}, op)
+	bad := a.postMultipart("/api/requests", map[string]string{"issue": "https://github.com/acme/shop/pull/42", "project": "bakery-blog"}, []uploadFile{{name: "wireframe.png", data: shot}}, op)
 	if bad.Code != http.StatusBadRequest {
 		t.Fatalf("pull URL multipart = %d %s, want 400", bad.Code, bad.Body.String())
 	}
@@ -440,7 +440,7 @@ func TestMultipartStartWithGitHubIssueAndImages(t *testing.T) {
 	rec := a.postMultipart("/api/requests", map[string]string{
 		"issue":   "acme/shop#42",
 		"text":    "Match this mockup",
-		"product": "bakery-blog",
+		"project": "bakery-blog",
 	}, []uploadFile{{name: "wireframe.png", data: shot}}, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("issue + image multipart start = %d %s", rec.Code, rec.Body.String())
@@ -497,7 +497,7 @@ func TestMultipartStartWithIssueAndImagesCleansUpOnStartError(t *testing.T) {
 	}).Handler()
 
 	shot := pngBytes(t, color.RGBA{R: 10, G: 20, B: 30, A: 255})
-	rec := a.postMultipart("/api/requests", map[string]string{"issue": "acme/shop#42", "product": "bakery-blog"}, []uploadFile{{name: "wireframe.png", data: shot}}, op)
+	rec := a.postMultipart("/api/requests", map[string]string{"issue": "acme/shop#42", "project": "bakery-blog"}, []uploadFile{{name: "wireframe.png", data: shot}}, op)
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("missing binary status = %d %s, want 500", rec.Code, rec.Body.String())
 	}

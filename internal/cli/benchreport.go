@@ -9,7 +9,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/fbreport"
 	"github.com/huyle-gradion/turbo-12f/internal/benchreport"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -23,7 +23,7 @@ const benchFlushLimit = 10 * time.Second
 // FACTORYBENCH_URL and FACTORYBENCH_TOKEN are set and the request has a source issue; the returned stop sends what is
 // left and waits for it until the deadline it is given. Nothing here fails the command. With out, a request that is
 // reported prints its attempt id there once, for the bench to finish the attempt.
-func reportToBench(h record.Home, req string, from int, preferences func() product.Preferences, out io.Writer) (stop func(deadline time.Time)) {
+func reportToBench(h record.Home, req string, from int, preferences func() project.Preferences, out io.Writer) (stop func(deadline time.Time)) {
 	nothing := func(time.Time) {}
 	if !benchreport.Enabled(os.Getenv) {
 		return nothing
@@ -68,21 +68,21 @@ func reportToBench(h record.Home, req string, from int, preferences func() produ
 }
 
 // reportRunToBench is reportToBench for a whole run of req; its stop waits at most benchFlushLimit.
-func reportRunToBench(h record.Home, req string, prefs product.Preferences, out io.Writer) (stop func()) {
-	flush := reportToBench(h, req, 0, func() product.Preferences { return prefs }, out)
+func reportRunToBench(h record.Home, req string, prefs project.Preferences, out io.Writer) (stop func()) {
+	flush := reportToBench(h, req, 0, func() project.Preferences { return prefs }, out)
 	return func() { flush(time.Now().Add(benchFlushLimit)) }
 }
 
-// benchPreferences is the product's preferences at rev in repo, the host's defaults when unreadable.
-func benchPreferences(repo, rev string) product.Preferences {
-	pj, err := gitio.Exec.FileAt(repo, rev, product.ProductPath)
+// benchPreferences is the project's preferences at rev in repo, the host's defaults when unreadable.
+func benchPreferences(repo, rev string) project.Preferences {
+	pj, err := project.ConfigAt(repo, rev)
 	if err != nil {
-		return product.DefaultPreferences()
+		return project.DefaultPreferences()
 	}
-	prefs, err := gitio.Exec.FileAt(repo, rev, product.PreferencesPath)
+	prefs, err := gitio.Exec.FileAt(repo, rev, project.PreferencesPath)
 	if err != nil {
-		return product.DefaultPreferences()
+		return project.DefaultPreferences()
 	}
-	cfg, _ := product.Parse(pj, prefs)
+	cfg, _ := project.Parse(pj, prefs)
 	return cfg.Preferences
 }

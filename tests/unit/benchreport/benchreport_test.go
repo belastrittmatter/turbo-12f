@@ -17,7 +17,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/benchreport"
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -383,7 +383,7 @@ func TestAskRefusesAnIssueForARequestThatExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errb bytes.Buffer
-	if code := cli.Main([]string{"ask", "--home", home, "--id", "r-9", "--product-dir", prodDir, "--source", "acme/shop#1", "a blog"}, &out, &errb, cli.Deps{}); code != 2 ||
+	if code := cli.Main([]string{"ask", "--home", home, "--id", "r-9", "--project-dir", prodDir, "--source", "acme/shop#1", "a blog"}, &out, &errb, cli.Deps{}); code != 2 ||
 		!strings.Contains(errb.String(), "exists") {
 		t.Fatalf("exit %d, %s", code, errb.String())
 	}
@@ -393,17 +393,17 @@ func TestTheConfigVersionSettingsNameTheModelAndTheAutonomyLevelTheEnvWinning(t 
 	t.Parallel()
 	env := func(level string) func(string) string {
 		return func(k string) string {
-			if k == product.AutonomyEnv {
+			if k == project.AutonomyEnv {
 				return level
 			}
 			return ""
 		}
 	}
-	prefs := product.Preferences{Roles: product.Roles{Default: product.RoleModel{Model: "sonnet"}}, Autonomy: product.AutonomyPrefs{Level: "auto"}}
-	prefsHigh := product.Preferences{Roles: product.Roles{Default: product.RoleModel{Model: "gemini-4-neon", Thinking: "high"}}, Autonomy: product.AutonomyPrefs{Level: "auto"}}
-	prefsMed := product.Preferences{Roles: product.Roles{Default: product.RoleModel{Model: "gemini-4-neon", Thinking: "medium"}}, Autonomy: product.AutonomyPrefs{Level: "auto"}}
+	prefs := project.Preferences{Roles: project.Roles{Default: project.RoleModel{Model: "sonnet"}}, Autonomy: project.AutonomyPrefs{Level: "auto"}}
+	prefsHigh := project.Preferences{Roles: project.Roles{Default: project.RoleModel{Model: "gemini-4-neon", Thinking: "high"}}, Autonomy: project.AutonomyPrefs{Level: "auto"}}
+	prefsMed := project.Preferences{Roles: project.Roles{Default: project.RoleModel{Model: "gemini-4-neon", Thinking: "medium"}}, Autonomy: project.AutonomyPrefs{Level: "auto"}}
 	for _, c := range []struct {
-		prefs product.Preferences
+		prefs project.Preferences
 		env   string
 		want  string
 	}{
@@ -412,15 +412,15 @@ func TestTheConfigVersionSettingsNameTheModelAndTheAutonomyLevelTheEnvWinning(t 
 		{prefs, "bogus", "[model:sonnet autonomy:auto]"},
 		{prefsHigh, "", "[model:gemini-4-neon thinking:high autonomy:auto]"},
 		{prefsMed, "", "[model:gemini-4-neon thinking:medium autonomy:auto]"},
-		{product.Preferences{}, "", "[model:default autonomy:default]"},
+		{project.Preferences{}, "", "[model:default autonomy:default]"},
 		{
-			product.Preferences{
-				Roles: product.Roles{
-					Default: product.RoleModel{Harness: "agy", Model: "gemini-4-neon", Thinking: "medium"},
-					Review:  product.RoleModel{Harness: "omp", Model: "anthropic/claude-sonnet-5-5"},
-					Judge:   product.RoleModel{Harness: "claude", Model: "claude-opus-5-5", Thinking: "high"},
+			project.Preferences{
+				Roles: project.Roles{
+					Default: project.RoleModel{Harness: "agy", Model: "gemini-4-neon", Thinking: "medium"},
+					Review:  project.RoleModel{Harness: "omp", Model: "anthropic/claude-sonnet-5-5"},
+					Judge:   project.RoleModel{Harness: "claude", Model: "claude-opus-5-5", Thinking: "high"},
 				},
-				Autonomy: product.AutonomyPrefs{Level: "auto"},
+				Autonomy: project.AutonomyPrefs{Level: "auto"},
 			},
 			"",
 			"[model:gemini-4-neon thinking:medium autonomy:auto judge:claude/claude-opus-5-5:high review:omp/anthropic/claude-sonnet-5-5]",

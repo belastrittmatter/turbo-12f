@@ -17,7 +17,7 @@ func TestTheBoardHasARowPerLane(t *testing.T) {
 	t.Parallel()
 	sim := lnStart(t)
 	home := t.TempDir()
-	if err := store.SaveJSON(filepath.Join(home, "config.json"), map[string]any{"repo": "/work/product", "trunk": "main"}); err != nil {
+	if err := store.SaveJSON(filepath.Join(home, "config.json"), map[string]any{"repo": "/work/project", "trunk": "main"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(home, "runs"), 0o700); err != nil {

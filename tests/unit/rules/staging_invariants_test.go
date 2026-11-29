@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
@@ -19,15 +19,15 @@ func TestAChangeToStagingNeverOverwritesAMergeThatLandedWhileItWasMade(t *testin
 		t.Fatal(err)
 	}
 	git(t, repo, "init", "-q", "-b", "main")
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := product.Write(repo, cat.NewProduct("bakery-blog"), product.DefaultPreferences()); err != nil {
+	if err := project.Write(repo, cat.NewProject("bakery-blog"), project.DefaultPreferences()); err != nil {
 		t.Fatal(err)
 	}
 	git(t, repo, "add", "-A")
-	git(t, repo, "commit", "-q", "-m", "product")
+	git(t, repo, "commit", "-q", "-m", "project")
 	git(t, repo, "branch", "staging")
 	before := git(t, repo, "rev-parse", "staging")
 
@@ -44,7 +44,7 @@ func TestAChangeToStagingNeverOverwritesAMergeThatLandedWhileItWasMade(t *testin
 		t.Fatal(err)
 	}
 	git(t, repo, "config", "filter.race.clean", script)
-	if err := os.WriteFile(filepath.Join(repo, ".git", "info", "attributes"), []byte(product.PreferencesPath+" filter=race\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".git", "info", "attributes"), []byte(project.PreferencesPath+" filter=race\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -68,7 +68,7 @@ func TestAChangeToStagingNeverOverwritesAMergeThatLandedWhileItWasMade(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, out := run(t, "rules", "approve", "--home", home.Dir, "--proposal", name, "--product-dir", repo, "--by", me.Username, "--why", "twice")
+	code, out := run(t, "rules", "approve", "--home", home.Dir, "--proposal", name, "--project-dir", repo, "--by", me.Username, "--why", "twice")
 	if code == 0 || !strings.Contains(out, "staging moved") {
 		t.Fatalf("the approval went through over a moved staging: %d %s", code, out)
 	}

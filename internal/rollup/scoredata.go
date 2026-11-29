@@ -54,8 +54,8 @@ type DayRow struct {
 	USD      float64 `json:"usd"`
 }
 
-type ProductUsageRow struct {
-	Product  string  `json:"product"`
+type ProjectUsageRow struct {
+	Project  string  `json:"project"`
 	Requests int     `json:"requests"`
 	Released int     `json:"released"`
 	Tokens   int     `json:"tokens"`
@@ -86,7 +86,7 @@ type ScoreData struct {
 	TotalRuns        int                   `json:"totalRuns,omitempty"`
 	AvgTokensPerReq  int                   `json:"avgTokensPerReq,omitempty"`
 	AvgUSDPerReq     float64               `json:"avgUsdPerReq,omitempty"`
-	Products         []ProductUsageRow     `json:"products,omitempty"`
+	Projects         []ProjectUsageRow     `json:"projects,omitempty"`
 	Models           []ModelUse            `json:"models,omitempty"`
 	Roles            []RoleStats           `json:"roles"`
 	TeamRoles        []TeamRoleStat        `json:"teamRoles"`
@@ -112,7 +112,7 @@ func ScoreDataFor(h record.Home, window time.Duration, now time.Time, only map[s
 		CriteriaMet: sc.CriteriaMet, CriteriaTotal: sc.CriteriaTotal, FoundDefects: sc.FoundDefects, EscapedDefects: sc.EscapedDefects, CatchRate: sc.CatchRate, AdvisorySlop: sc.AdvisorySlop,
 		CheckCoverage: sc.CheckCoverage, CoverageWarnings: sc.CoverageWarnings,
 		Tokens: sc.Tokens, USD: sc.USD, Seconds: sc.Seconds, ActiveDays: sc.ActiveDays, TotalRuns: sc.TotalRuns,
-		AvgTokensPerReq: sc.AvgTokensPerReq, AvgUSDPerReq: sc.AvgUSDPerReq, Products: sc.Products, Models: sc.Models,
+		AvgTokensPerReq: sc.AvgTokensPerReq, AvgUSDPerReq: sc.AvgUSDPerReq, Projects: sc.Projects, Models: sc.Models,
 		Roles: []RoleStats{}, TeamRoles: nonNilTeamRoles(sc.TeamRoles), Contributors: nonNilContributors(sc.Contributors),
 		Escalated: []Escalation{}, Outcomes: []OutcomeRow{},
 		Proposals: []ProposalRow{}, ProposalErrors: nonNilStrings(sc.ProposalErrors), ByDay: []DayRow{}}

@@ -95,7 +95,7 @@ func TestCaptureVerifiedLaneWithSecretsAndRefusalCases(t *testing.T) {
 		if _, err := h.Create(req, map[string]any{"title": "RSS feed host fix"}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := h.Append(req, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}); err != nil {
+		if _, err := h.Append(req, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := h.Append(req, record.Event{Type: record.EvConfirmed, Detail: map[string]any{

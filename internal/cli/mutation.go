@@ -31,7 +31,7 @@ type addedLiner interface {
 // Mutate is the mutation check of final: mutants of the production lines the run changed since its
 // base commit, each run against the unit tier in a fresh checkout, until one survives or a cap is
 // reached. The mutants named in skip, which a worker claimed equivalent, are not run; they are
-// counted apart from the killed. It is not a gate: a product that cannot be mutated (not Go) is
+// counted apart from the killed. It is not a gate: a project that cannot be mutated (not Go) is
 // recorded as skipped.
 func (h stepHost) Mutate(repo tdd.Repo, tip string, first, skip []string) (tdd.MutationResult, error) {
 	run := h.run
@@ -51,7 +51,7 @@ func (h stepHost) Mutate(repo tdd.Repo, tip string, first, skip []string) (tdd.M
 	}
 	command := model.StringList(model.Obj(model.Obj(record["tiers"])["unit"])["command"])
 	if _, isGo := runner.GoTestIndex(command); !isGo {
-		return finish(tdd.MutationNotSupported, "skipped, not supported: the unit tier of this product does not run `go test`, so nothing was mutated")
+		return finish(tdd.MutationNotSupported, "skipped, not supported: the unit tier of this project does not run `go test`, so nothing was mutated")
 	}
 	lines, ok := repo.(addedLiner)
 	if !ok {

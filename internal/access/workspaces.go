@@ -14,7 +14,7 @@ const (
 	TeamViewer = "viewer"
 )
 
-// WorkspaceTeam groups related products (repositories) and people together with Vercel-style permission inheritance.
+// WorkspaceTeam groups related projects (repositories) and people together with Vercel-style permission inheritance.
 type WorkspaceTeam struct {
 	Slug        string            `json:"slug"`
 	Name        string            `json:"name"`
@@ -22,7 +22,7 @@ type WorkspaceTeam struct {
 	Created     float64           `json:"created"`
 	CreatedBy   string            `json:"created_by,omitempty"`
 	Members     map[string]string `json:"members"`
-	Products    []string          `json:"products,omitempty"`
+	Projects    []string          `json:"projects,omitempty"`
 	// Invites marks members whose account was created by an invite and who have not signed in yet.
 	Invites map[string]TeamInvite `json:"invites,omitempty"`
 }
@@ -33,7 +33,7 @@ type TeamInvite struct {
 	Created float64 `json:"created"`
 }
 
-// TeamInheritedMember represents a team member's inherited access level on a product in the team.
+// TeamInheritedMember represents a team member's inherited access level on a project in the team.
 type TeamInheritedMember struct {
 	Email string
 	Role  string
@@ -42,7 +42,7 @@ type TeamInheritedMember struct {
 
 var teamSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,38}$`)
 
-func teamRoleToProductLevel(role string) (string, bool) {
+func teamRoleToProjectLevel(role string) (string, bool) {
 	switch role {
 	case TeamOwner, TeamMember:
 		return Editor, true
@@ -71,10 +71,10 @@ func slugifyTeamName(name string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// TeamOfProduct finds the WorkspaceTeam that owns a product, if any.
-func (st State) TeamOfProduct(product string) (WorkspaceTeam, bool) {
-	product = strings.TrimSpace(product)
-	if product == "" || len(st.Workspaces) == 0 {
+// TeamOfProject finds the WorkspaceTeam that owns a project, if any.
+func (st State) TeamOfProject(project string) (WorkspaceTeam, bool) {
+	project = strings.TrimSpace(project)
+	if project == "" || len(st.Workspaces) == 0 {
 		return WorkspaceTeam{}, false
 	}
 	slugs := make([]string, 0, len(st.Workspaces))
@@ -84,7 +84,7 @@ func (st State) TeamOfProduct(product string) (WorkspaceTeam, bool) {
 	slices.Sort(slugs)
 	for _, slug := range slugs {
 		wt := st.Workspaces[slug]
-		if slices.Contains(wt.Products, product) {
+		if slices.Contains(wt.Projects, project) {
 			return wt, true
 		}
 	}
@@ -100,7 +100,7 @@ func (st State) CanSeeTeam(u User, teamSlug string) bool {
 	return ok && wt.Members[u.Email] != ""
 }
 
-// CanManageTeam reports whether u can manage members, settings, and products of a team.
+// CanManageTeam reports whether u can manage members, settings, and projects of a team.
 func (st State) CanManageTeam(u User, teamSlug string) bool {
 	if st.IsOperator(u.Email) {
 		return true
@@ -121,9 +121,9 @@ func (st State) VisibleTeams(u User) []WorkspaceTeam {
 	return out
 }
 
-// ProductInheritedMembers returns the owning team (if any) and non-operator members inheriting access to product.
-func (st State) ProductInheritedMembers(product string) (*WorkspaceTeam, []TeamInheritedMember) {
-	wt, ok := st.TeamOfProduct(product)
+// ProjectInheritedMembers returns the owning team (if any) and non-operator members inheriting access to project.
+func (st State) ProjectInheritedMembers(project string) (*WorkspaceTeam, []TeamInheritedMember) {
+	wt, ok := st.TeamOfProject(project)
 	if !ok {
 		return nil, nil
 	}
@@ -132,7 +132,7 @@ func (st State) ProductInheritedMembers(product string) (*WorkspaceTeam, []TeamI
 		if st.IsOperator(email) {
 			continue
 		}
-		if lvl, ok := teamRoleToProductLevel(role); ok {
+		if lvl, ok := teamRoleToProjectLevel(role); ok {
 			out = append(out, TeamInheritedMember{Email: email, Role: role, Level: lvl})
 		}
 	}
@@ -179,7 +179,7 @@ func (s Store) CreateTeam(by User, slug, name, description string) (WorkspaceTea
 			Created:     unix(s.now()),
 			CreatedBy:   by.Email,
 			Members:     map[string]string{Normalize(by.Email): TeamOwner},
-			Products:    []string{},
+			Projects:    []string{},
 		}
 		if st.Workspaces == nil {
 			st.Workspaces = map[string]WorkspaceTeam{}
@@ -343,11 +343,11 @@ func (s Store) SetTeamMemberRole(by User, teamSlug, email, role string) error {
 	})
 }
 
-func (s Store) AssignProductToTeam(by User, product, teamSlug string) error {
-	product = strings.TrimSpace(product)
+func (s Store) AssignProjectToTeam(by User, project, teamSlug string) error {
+	project = strings.TrimSpace(project)
 	teamSlug = strings.TrimSpace(teamSlug)
-	if product == "" {
-		return inputError("product is required")
+	if project == "" {
+		return inputError("project is required")
 	}
 	return s.update(func(st *State) ([]map[string]any, error) {
 		if teamSlug != "" {
@@ -357,26 +357,26 @@ func (s Store) AssignProductToTeam(by User, product, teamSlug string) error {
 			if !st.CanManageTeam(by, teamSlug) {
 				return nil, ErrDenied
 			}
-		} else if prev, hasPrev := st.TeamOfProduct(product); hasPrev && !st.CanManageTeam(by, prev.Slug) && !st.IsOperator(by.Email) {
+		} else if prev, hasPrev := st.TeamOfProject(project); hasPrev && !st.CanManageTeam(by, prev.Slug) && !st.IsOperator(by.Email) {
 			return nil, ErrDenied
 		}
-		if !st.IsOperator(by.Email) && !st.CanManageProduct(by, product) {
+		if !st.IsOperator(by.Email) && !st.CanManageProject(by, project) {
 			return nil, ErrDenied
 		}
 		for slug, wt := range st.Workspaces {
-			if slices.Contains(wt.Products, product) {
-				wt.Products = slices.DeleteFunc(wt.Products, func(p string) bool { return p == product })
+			if slices.Contains(wt.Projects, project) {
+				wt.Projects = slices.DeleteFunc(wt.Projects, func(p string) bool { return p == project })
 				st.Workspaces[slug] = wt
 			}
 		}
 		if teamSlug != "" {
 			wt := st.Workspaces[teamSlug]
-			if !slices.Contains(wt.Products, product) {
-				wt.Products = append(wt.Products, product)
-				slices.Sort(wt.Products)
+			if !slices.Contains(wt.Projects, project) {
+				wt.Projects = append(wt.Projects, project)
+				slices.Sort(wt.Projects)
 			}
 			st.Workspaces[teamSlug] = wt
 		}
-		return []map[string]any{{"by": by.Email, "action": "assign-product-team", "product": product, "team": teamSlug}}, nil
+		return []map[string]any{{"by": by.Email, "action": "assign-project-team", "project": project, "team": teamSlug}}, nil
 	})
 }

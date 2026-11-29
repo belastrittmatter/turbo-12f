@@ -18,7 +18,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/fbreport"
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/analyzer"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
@@ -66,7 +66,7 @@ func Enabled(getenv func(string) string) bool {
 
 // Settings are the factory_config_version settings of a run under prefs: its default model and its autonomy level,
 // T12_AUTONOMY in getenv winning over the preference, so runs in different modes report different versions.
-func Settings(prefs product.Preferences, getenv func(string) string) []string {
+func Settings(prefs project.Preferences, getenv func(string) string) []string {
 	model := prefs.Roles.Default.Model
 	if model == "" {
 		model = "default"
@@ -75,10 +75,10 @@ func Settings(prefs product.Preferences, getenv func(string) string) []string {
 	if prefs.Roles.Default.Thinking != "" {
 		out = append(out, "thinking:"+prefs.Roles.Default.Thinking)
 	}
-	out = append(out, "autonomy:"+prefs.ResolveAutonomy(getenv(product.AutonomyEnv)).Level)
+	out = append(out, "autonomy:"+prefs.ResolveAutonomy(getenv(project.AutonomyEnv)).Level)
 	var overrides []string
-	for _, g := range product.RoleOverrideGroups {
-		if prefs.Roles.Override(g) == (product.RoleModel{}) {
+	for _, g := range project.RoleOverrideGroups {
+		if prefs.Roles.Override(g) == (project.RoleModel{}) {
 			continue
 		}
 		rm := prefs.Roles.For(g)

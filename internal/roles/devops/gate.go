@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/skillmap"
 )
@@ -45,7 +45,7 @@ type GateResult struct {
 
 func commandResult(r ran) CommandResult {
 	return CommandResult{Name: r.Name, Argv: r.Obs.Argv, ExitCode: r.Obs.ExitCode, TimedOut: r.Obs.TimedOut,
-		DurationS: r.Obs.DurationS, Sandbox: r.Obs.Sandbox, Coverage: product.CommandCoverage(r.Obs.Argv), Evidence: r.Ref}
+		DurationS: r.Obs.DurationS, Sandbox: r.Obs.Sandbox, Coverage: project.CommandCoverage(r.Obs.Argv), Evidence: r.Ref}
 }
 
 func ProjectGate(home record.Home, spec GateSpec) (GateResult, error) {
@@ -65,10 +65,10 @@ func ProjectGate(home record.Home, spec GateSpec) (GateResult, error) {
 		return res, err
 	}
 
-	progress("project-gate: checking product config and skills...")
+	progress("project-gate: checking project config and skills...")
 	base := spec.Base
 	if base == "" {
-		base = product.StagingBranchOf(spec.RepoDir)
+		base = project.StagingBranchOf(spec.RepoDir)
 	}
 	var err error
 	if res.Commit, err = gitio.Exec.RevParse(spec.RepoDir, base); err != nil {
@@ -84,7 +84,7 @@ func ProjectGate(home record.Home, spec GateSpec) (GateResult, error) {
 	if !ok {
 		return finish()
 	}
-	b.done("%s and %s are valid", product.ProductPath, product.PreferencesPath)
+	b.done("%s and %s are valid", project.ConfigPath, project.PreferencesPath)
 	skills, err := skillmap.Load()
 	if err != nil {
 		return res, err
@@ -200,7 +200,7 @@ func ProjectGate(home record.Home, spec GateSpec) (GateResult, error) {
 	return finish()
 }
 
-func commandNames(cmds []product.Named) []string {
+func commandNames(cmds []project.Named) []string {
 	names := make([]string, len(cmds))
 	for i, c := range cmds {
 		names[i] = c.Name
@@ -208,27 +208,27 @@ func commandNames(cmds []product.Named) []string {
 	return names
 }
 
-func checkConfig(b *builder, repoDir, commit string) (product.Product, bool, error) {
-	productData, err := gitio.Exec.FileAt(repoDir, commit, product.ProductPath)
+func checkConfig(b *builder, repoDir, commit string) (project.Project, bool, error) {
+	projectData, err := project.ConfigAt(repoDir, commit)
 	if err != nil {
-		return product.Product{}, false, err
+		return project.Project{}, false, err
 	}
-	prefsData, err := gitio.Exec.FileAt(repoDir, commit, product.PreferencesPath)
+	prefsData, err := gitio.Exec.FileAt(repoDir, commit, project.PreferencesPath)
 	if err != nil {
-		return product.Product{}, false, err
+		return project.Project{}, false, err
 	}
-	if productData == nil {
-		b.finding(record.Blocking, "config.product-missing", "%s is missing at %.12s", product.ProductPath, commit)
-		return product.Product{}, false, nil
+	if projectData == nil {
+		b.finding(record.Blocking, "config.project-missing", "%s is missing at %.12s", project.ConfigPath, commit)
+		return project.Project{}, false, nil
 	}
-	cfg, problems := product.Parse(productData, prefsData)
+	cfg, problems := project.Parse(projectData, prefsData)
 	for i, p := range problems {
 		b.finding(record.Blocking, fmt.Sprintf("config.check.%d", i+1), "%s", p)
 	}
 	if len(problems) > 0 {
 		b.did("Checked the config files at %.12s: %d problems", commit, len(problems))
-		return cfg.Product, false, nil
+		return cfg.Project, false, nil
 	}
 	b.did("Checked the config files at %.12s", commit)
-	return cfg.Product, true, nil
+	return cfg.Project, true, nil
 }

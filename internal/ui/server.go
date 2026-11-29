@@ -40,13 +40,13 @@ const (
 const notBuilt = "The UI is not built: run factory/scripts/build-ui.sh"
 
 type Server struct {
-	Home           record.Home
-	Access         access.Store
-	BaseURL        string
-	TrustTailscale bool
-	Mail            func(to, subject, body string) error
-	Log             io.Writer
-	T12             string
+	Home             record.Home
+	Access           access.Store
+	BaseURL          string
+	TrustTailscale   bool
+	Mail             func(to, subject, body string) error
+	Log              io.Writer
+	T12              string
 	ReadIssue        func(ref string) (ghissue.Issue, error)
 	CheckGitHubAuth  func() (ghrepo.AuthStatus, error)
 	ListGitHubIssues func(repoSlug, state, query string, limit int) ([]ghissue.IssueSummary, error)
@@ -55,28 +55,28 @@ type Server struct {
 	GetGitHubRepo    func(ref string) (ghrepo.Repo, error)
 	CloneOrSyncRepo  func(ref ghrepo.RepoRef, targetDir, defaultBranch string) error
 	Observer         Observer
-	Setup           *setup.Manager
-	Cloud           CloudBackend
-	Environment     string
-	StateBranch     string
-	StreamInterval  time.Duration
-	BuildCommit    string
-	BuildTime      string
-	StartedAt      time.Time
-	OnShutdown     func()
-	AfterFunc      func(time.Duration, func()) func() bool
-	jobs           jobs
-	drain          drainGate
-	signIns        sync.WaitGroup
-	pwMu           sync.Mutex
-	pwFails        map[string][]time.Time
-	pwIPFails      map[string][]time.Time
-	pwInFlight     map[string]int
-	homeCache      homeCache
-	setupMu        sync.Mutex
-	closeMu        sync.Mutex
-	closed         chan struct{}
-	isClosed       bool
+	Setup            *setup.Manager
+	Cloud            CloudBackend
+	Environment      string
+	StateBranch      string
+	StreamInterval   time.Duration
+	BuildCommit      string
+	BuildTime        string
+	StartedAt        time.Time
+	OnShutdown       func()
+	AfterFunc        func(time.Duration, func()) func() bool
+	jobs             jobs
+	drain            drainGate
+	signIns          sync.WaitGroup
+	pwMu             sync.Mutex
+	pwFails          map[string][]time.Time
+	pwIPFails        map[string][]time.Time
+	pwInFlight       map[string]int
+	homeCache        homeCache
+	setupMu          sync.Mutex
+	closeMu          sync.Mutex
+	closed           chan struct{}
+	isClosed         bool
 }
 
 func (s *Server) Idle() { s.signIns.Wait() }
@@ -103,8 +103,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/account/delete", s.signedIn(s.deleteAccount))
 	mux.HandleFunc("GET /api/home", s.signedIn(s.home))
 	mux.HandleFunc("POST /api/notifications/state", s.signedIn(s.updateNotificationState))
-	mux.HandleFunc("GET /api/products", s.signedIn(s.productsPage))
-	mux.HandleFunc("POST /api/products", s.signedIn(s.operator(s.createProduct)))
+	mux.HandleFunc("GET /api/projects", s.signedIn(s.projectsPage))
+	mux.HandleFunc("POST /api/projects", s.signedIn(s.operator(s.createProject)))
 	mux.HandleFunc("GET /api/access", s.signedIn(s.operator(s.accessPage)))
 	mux.HandleFunc("POST /api/access/invite", s.signedIn(s.operator(s.invite)))
 	mux.HandleFunc("POST /api/access/password", s.signedIn(s.operator(s.setUserPassword)))
@@ -145,25 +145,25 @@ func (s *Server) Handler() http.Handler {
 	s.registerConversationRoutes(mux, "/api/c/{id}")
 	s.registerConversationRoutes(mux, "/api/r/{id}")
 	mux.HandleFunc("GET /api/scorecard", s.signedIn(s.operator(s.scorecardPage)))
-	mux.HandleFunc("GET /api/p/{product}", s.signedIn(s.productRollupPage))
-	mux.HandleFunc("POST /api/p/{product}/release", s.signedIn(s.productReleaseAction))
-	mux.HandleFunc("POST /api/p/{product}/archive", s.signedIn(s.operator(s.archiveProduct)))
-	mux.HandleFunc("POST /api/p/{product}/delete", s.signedIn(s.operator(s.deleteProduct)))
-	mux.HandleFunc("GET /api/p/{product}/access", s.signedIn(s.productAccessPage))
-	mux.HandleFunc("POST /api/p/{product}/access/invite", s.signedIn(s.productShareInvite))
-	mux.HandleFunc("POST /api/p/{product}/access/level", s.signedIn(s.productSetLevel))
-	mux.HandleFunc("GET /api/p/{product}/preferences", s.signedIn(s.prefsPage))
-	mux.HandleFunc("POST /api/p/{product}/preferences", s.signedIn(s.setPref))
-	mux.HandleFunc("GET /api/p/{product}/deployments", s.signedIn(s.projectDeploymentsPage))
-	mux.HandleFunc("GET /api/p/{product}/ci", s.signedIn(s.projectCIPage))
-	mux.HandleFunc("GET /api/p/{product}/logs", s.signedIn(s.projectLogsPage))
-	mux.HandleFunc("GET /api/p/{product}/env", s.signedIn(s.projectEnvPage))
-	mux.HandleFunc("POST /api/p/{product}/env", s.signedIn(s.projectEnvSet))
-	mux.HandleFunc("POST /api/p/{product}/env/delete", s.signedIn(s.projectEnvDelete))
-	mux.HandleFunc("GET /api/p/{product}/storage", s.signedIn(s.projectStoragePage))
-	mux.HandleFunc("POST /api/p/{product}/storage/cleanup", s.signedIn(s.projectStorageCleanup))
-	mux.HandleFunc("GET /api/p/{product}/usage", s.signedIn(s.projectUsagePage))
-	mux.HandleFunc("POST /api/p/{product}/preferences/decide", s.signedIn(s.decidePref))
+	mux.HandleFunc("GET /api/p/{project}", s.signedIn(s.projectRollupPage))
+	mux.HandleFunc("POST /api/p/{project}/release", s.signedIn(s.projectReleaseAction))
+	mux.HandleFunc("POST /api/p/{project}/archive", s.signedIn(s.operator(s.archiveProject)))
+	mux.HandleFunc("POST /api/p/{project}/delete", s.signedIn(s.operator(s.deleteProject)))
+	mux.HandleFunc("GET /api/p/{project}/access", s.signedIn(s.projectAccessPage))
+	mux.HandleFunc("POST /api/p/{project}/access/invite", s.signedIn(s.projectShareInvite))
+	mux.HandleFunc("POST /api/p/{project}/access/level", s.signedIn(s.projectSetLevel))
+	mux.HandleFunc("GET /api/p/{project}/preferences", s.signedIn(s.prefsPage))
+	mux.HandleFunc("POST /api/p/{project}/preferences", s.signedIn(s.setPref))
+	mux.HandleFunc("GET /api/p/{project}/deployments", s.signedIn(s.projectDeploymentsPage))
+	mux.HandleFunc("GET /api/p/{project}/ci", s.signedIn(s.projectCIPage))
+	mux.HandleFunc("GET /api/p/{project}/logs", s.signedIn(s.projectLogsPage))
+	mux.HandleFunc("GET /api/p/{project}/env", s.signedIn(s.projectEnvPage))
+	mux.HandleFunc("POST /api/p/{project}/env", s.signedIn(s.projectEnvSet))
+	mux.HandleFunc("POST /api/p/{project}/env/delete", s.signedIn(s.projectEnvDelete))
+	mux.HandleFunc("GET /api/p/{project}/storage", s.signedIn(s.projectStoragePage))
+	mux.HandleFunc("POST /api/p/{project}/storage/cleanup", s.signedIn(s.projectStorageCleanup))
+	mux.HandleFunc("GET /api/p/{project}/usage", s.signedIn(s.projectUsagePage))
+	mux.HandleFunc("POST /api/p/{project}/preferences/decide", s.signedIn(s.decidePref))
 	mux.HandleFunc("POST /api/teams", s.signedIn(s.createTeam))
 	mux.HandleFunc("GET /api/t/{team}", s.signedIn(s.teamDetailPage))
 	mux.HandleFunc("POST /api/t/{team}", s.signedIn(s.updateTeam))
@@ -172,7 +172,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/t/{team}/members/role", s.signedIn(s.setTeamMemberRole))
 	mux.HandleFunc("POST /api/t/{team}/members/remove", s.signedIn(s.removeTeamMember))
 	mux.HandleFunc("POST /api/t/{team}/invites/revoke", s.signedIn(s.revokeTeamInvite))
-	mux.HandleFunc("POST /api/t/{team}/products", s.signedIn(s.assignTeamProduct))
+	mux.HandleFunc("POST /api/t/{team}/projects", s.signedIn(s.assignTeamProject))
 	mux.HandleFunc("GET /", s.spa())
 	return s.headers(mux)
 }
@@ -191,8 +191,8 @@ func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("POST "+prefix+"/repo-name", s.signedIn(s.setRepoName))
 	mux.HandleFunc("POST "+prefix+"/mock-ui/approve", s.signedIn(s.approveMockUI))
 	s.registerMockUIRoutes(mux, prefix)
-	mux.HandleFunc("POST "+prefix+"/github/sync", s.signedIn(s.syncGitHubProject))
-	mux.HandleFunc("POST "+prefix+"/github/issues", s.signedIn(s.createGitHubProjectIssue))
+	mux.HandleFunc("POST "+prefix+"/github/sync", s.signedIn(s.syncGitHubBoard))
+	mux.HandleFunc("POST "+prefix+"/github/issues", s.signedIn(s.createGitHubBoardIssue))
 	mux.HandleFunc("POST "+prefix+"/confirm", s.signedIn(s.confirm))
 	mux.HandleFunc("POST "+prefix+"/change", s.signedIn(s.change))
 	mux.HandleFunc("GET "+prefix+"/report", s.signedIn(s.reportPage))
@@ -889,7 +889,7 @@ type requestRow struct {
 	ID         string          `json:"id"`
 	Title      string          `json:"title"`
 	FullTitle  string          `json:"fullTitle"`
-	Product    string          `json:"product"`
+	Project    string          `json:"project"`
 	Repository *repositoryView `json:"repository,omitempty"`
 	Now        string          `json:"now"`
 	Source     *sourceView     `json:"source,omitempty"`
@@ -903,7 +903,7 @@ type requestRow struct {
 	Pinned     bool   `json:"pinned,omitempty"`
 }
 
-type productStat struct {
+type projectStat struct {
 	Name       string `json:"name"`
 	Repository string `json:"repository,omitempty"`
 	Requests   int    `json:"requests"`
@@ -913,21 +913,21 @@ type productStat struct {
 	Diagnostic string `json:"diagnostic,omitempty"`
 }
 
-func productFSHealth(repoDir string) (bool, string) {
-	if ok, diag := checkProductRepoDir(repoDir, false); !ok {
+func projectFSHealth(repoDir string) (bool, string) {
+	if ok, diag := checkProjectRepoDir(repoDir, false); !ok {
 		return false, diag
 	}
-	stamp, err := statProduct(repoDir)
+	stamp, err := statProject(repoDir)
 	if err != nil {
-		return false, "Product configuration (.t12/product.json) is missing or invalid."
+		return false, "Project configuration (.t12/config.json) is missing or invalid."
 	}
 	if !stamp.cacheable() {
-		return false, "Product configuration (.t12/product.json) is missing or invalid."
+		return false, "Project configuration (.t12/config.json) is missing or invalid."
 	}
 	return true, ""
 }
 
-type archivedProduct struct {
+type archivedProject struct {
 	Name       string `json:"name"`
 	Repository string `json:"repository,omitempty"`
 	ArchivedAt string `json:"archivedAt,omitempty"`
@@ -936,20 +936,20 @@ type archivedProduct struct {
 
 type homePage struct {
 	Requests         []requestRow       `json:"requests"`
-	Products         []string           `json:"products"`
-	ProductRepos     map[string]string  `json:"productRepos,omitempty"`
-	ProductTeams     map[string]string  `json:"productTeams,omitempty"`
-	ProductMaxIssues map[string]int     `json:"productMaxIssues,omitempty"`
+	Projects         []string           `json:"projects"`
+	ProjectRepos     map[string]string  `json:"projectRepos,omitempty"`
+	ProjectTeams     map[string]string  `json:"projectTeams,omitempty"`
+	ProjectMaxIssues map[string]int     `json:"projectMaxIssues,omitempty"`
 	MaxIssues        int                `json:"maxIssues,omitempty"`
 	Seen             []string           `json:"seen"`
 	Teams            []teamSummaryView  `json:"teams,omitempty"`
 	Inbox            []InboxItem        `json:"inbox"`
 	Testing          []string           `json:"testing"`
 	Notifications    []notificationItem `json:"notifications,omitempty"`
-	ArchivedProducts []archivedProduct  `json:"archivedProducts,omitempty"`
+	ArchivedProjects []archivedProject  `json:"archivedProjects,omitempty"`
 	ArchivedRequests []requestRow       `json:"archivedRequests,omitempty"`
 
-	ProductStats []productStat `json:"productStats"`
+	ProjectStats []projectStat `json:"projectStats"`
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -963,41 +963,41 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 		s.fail(w, err)
 		return
 	}
-	connected, err := s.Home.ConnectedProducts()
+	connected, err := s.Home.ConnectedProjects()
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	page := homePage{
 		Requests:     []requestRow{},
-		Products:     []string{},
+		Projects:     []string{},
 		MaxIssues:    s.maxIssues(""),
 		Seen:         []string{},
 		Testing:      []string{},
-		ProductStats: []productStat{},
+		ProjectStats: []projectStat{},
 	}
-	inv := s.buildProductInventory(entries, connected)
-	products := inv.active
-	productRepos := inv.productRepos
+	inv := s.buildProjectInventory(entries, connected)
+	projects := inv.active
+	projectRepos := inv.projectRepos
 	archivedMap := inv.archived
 
 	byID := make(map[string]*homeReqEntry, len(entries))
 	inboxInputs := make([]inboxInput, 0, len(entries))
 	for _, e := range entries {
 		byID[e.id] = e
-		product := inv.entryProduct[e.id]
-		if !st.CanSee(v.User, product, e.opener) {
+		project := inv.entryProject[e.id]
+		if !st.CanSee(v.User, project, e.opener) {
 			continue
 		}
 		repoView := e.repository
-		if repoView == nil && product != "" && productRepos[product] != "" {
-			repoView = repositoryFromSlug(productRepos[product], "")
+		if repoView == nil && project != "" && projectRepos[project] != "" {
+			repoView = repositoryFromSlug(projectRepos[project], "")
 		}
 		row := requestRow{
 			ID:         e.id,
 			Title:      e.title,
 			FullTitle:  e.fullTitle,
-			Product:    product,
+			Project:    project,
 			Repository: repoView,
 			Now:        e.now,
 			Source:     e.source,
@@ -1038,38 +1038,38 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 	})
 	slices.SortFunc(page.ArchivedRequests, byNewest)
 	slices.SortFunc(inboxInputs, func(a, b inboxInput) int { return strings.Compare(b.row.ID, a.row.ID) })
-	page.Seen, page.Products = visibleProducts(st, v.User, products)
+	page.Seen, page.Projects = visibleProjects(st, v.User, projects)
 	visibleRepos := map[string]string{}
 	visibleCaps := map[string]int{}
 	for _, name := range page.Seen {
-		repoSlug := productRepos[name]
+		repoSlug := projectRepos[name]
 		if repoSlug != "" {
 			visibleRepos[name] = repoSlug
 		}
-		if cap := s.maxIssues(products[name]); cap > 0 && cap != page.MaxIssues {
+		if cap := s.maxIssues(projects[name]); cap > 0 && cap != page.MaxIssues {
 			visibleCaps[name] = cap
 		}
-		healthy, diagnostic := productFSHealth(products[name])
+		healthy, diagnostic := projectFSHealth(projects[name])
 		if s.Cloud != nil {
-			var cpPtr *record.ConnectedProduct
+			var cpPtr *record.ConnectedProject
 			if cp, ok := inv.connectedByName[name]; ok {
 				cpPtr = &cp
 			}
 			healthy, diagnostic = s.cloudRequestHealth(cpPtr)
 		}
-		stat := productStat{Name: name, Repository: repoSlug, Level: "operator", Healthy: healthy, Diagnostic: diagnostic}
+		stat := projectStat{Name: name, Repository: repoSlug, Level: "operator", Healthy: healthy, Diagnostic: diagnostic}
 		if !v.User.Operator {
 			stat.Level, _ = st.Level(v.User, name)
 		}
 		for _, row := range page.Requests {
-			if row.Product == name {
+			if row.Project == name {
 				stat.Requests++
 				if !strings.HasPrefix(row.State, "done") {
 					stat.Active++
 				}
 			}
 		}
-		page.ProductStats = append(page.ProductStats, stat)
+		page.ProjectStats = append(page.ProjectStats, stat)
 	}
 	if v.User.Operator && len(archivedMap) > 0 {
 		archNames := make([]string, 0, len(archivedMap))
@@ -1079,34 +1079,34 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 		slices.Sort(archNames)
 		reqCounts := map[string]int{}
 		for _, row := range page.Requests {
-			if row.Product != "" {
-				reqCounts[row.Product]++
+			if row.Project != "" {
+				reqCounts[row.Project]++
 			}
 		}
-		archivedList := make([]archivedProduct, 0, len(archNames))
+		archivedList := make([]archivedProject, 0, len(archNames))
 		for _, name := range archNames {
 			cp := archivedMap[name]
-			archivedList = append(archivedList, archivedProduct{
+			archivedList = append(archivedList, archivedProject{
 				Name:       cp.Name,
 				Repository: cp.Repository,
 				ArchivedAt: cp.ArchivedAt,
 				Requests:   reqCounts[cp.Name],
 			})
 		}
-		page.ArchivedProducts = archivedList
+		page.ArchivedProjects = archivedList
 	}
 	if len(visibleRepos) > 0 {
-		page.ProductRepos = visibleRepos
+		page.ProjectRepos = visibleRepos
 	}
 	if len(visibleCaps) > 0 {
-		page.ProductMaxIssues = visibleCaps
+		page.ProjectMaxIssues = visibleCaps
 	}
 	teams, prodTeams := s.teamSummariesForViewer(st, v, inv)
 	if len(teams) > 0 {
 		page.Teams = teams
 	}
 	if len(prodTeams) > 0 {
-		page.ProductTeams = prodTeams
+		page.ProjectTeams = prodTeams
 	}
 	page.Inbox = nonNil(s.inboxFromEntries(st, v, inboxInputs))
 	for _, id := range st.TesterOf(v.User) {

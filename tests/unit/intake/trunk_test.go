@@ -10,7 +10,7 @@ import (
 func TestTheProfileIsReadFromTheCommittedTrunkOfARealRepo(t *testing.T) {
 	t.Parallel()
 	q := newQueue(t)
-	repo := filepath.Join(q.tmp, "product")
+	repo := filepath.Join(q.tmp, "project")
 	trunkRepo(t, repo, profileText("o/r", "factory"), profileText("x/y", "uncommitted"))
 	q.forge.Items = list(issueIO(4, goodBodyIO))
 	res := q.runAdapter("github-issues", map[string]string{"GITHUB_TOKEN": "t"},
@@ -27,7 +27,7 @@ func TestTheProfileIsReadFromTheCommittedTrunkOfARealRepo(t *testing.T) {
 func TestAMissingBranchOrProfileIsNamedByRealGit(t *testing.T) {
 	t.Parallel()
 	q := newQueue(t)
-	repo := filepath.Join(q.tmp, "product")
+	repo := filepath.Join(q.tmp, "project")
 	trunkRepo(t, repo, profileText("o/r", "factory"), "")
 	refused := func(extra ...string) string {
 		t.Helper()
@@ -51,7 +51,7 @@ func TestAMissingBranchOrProfileIsNamedByRealGit(t *testing.T) {
 func TestARepoConfigAndTrunkTogetherAreRefusedByRealGit(t *testing.T) {
 	t.Parallel()
 	q := newQueue(t)
-	repo := filepath.Join(q.tmp, "product")
+	repo := filepath.Join(q.tmp, "project")
 	trunkRepo(t, repo, profileText("o/r", "factory"), "")
 	res := q.runAdapter("github-issues", map[string]string{"GITHUB_TOKEN": "t"}, "intake", "--out-dir", q.out,
 		"--api-base", "http://127.0.0.1:9", "--repo-config", filepath.Join(repo, ".t12", "project.json"),

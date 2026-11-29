@@ -25,7 +25,7 @@ func (w *wizard) take(ws Workspace, issues []int) error {
 	} else if !ok {
 		return fail("no forge login found; run `gh auth login` and retry")
 	}
-	repo := slug(ws.ProductRepo)
+	repo := slug(ws.ProjectRepo)
 	var labelled []string
 	for _, n := range issues {
 		r, err := w.exec("", nil, "gh", "issue", "edit", strconv.Itoa(n), "-R", repo, "--add-label", Label)
@@ -327,11 +327,11 @@ func (w *wizard) deliver(ws Workspace, n int) error {
 	return nil
 }
 
-// sync pulls the factory clone and the product's main branch and, with local rules,
-// rebases the trunk branch onto main. A rebase that conflicts is aborted and the product
+// sync pulls the factory clone and the project's main branch and, with local rules,
+// rebases the trunk branch onto main. A rebase that conflicts is aborted and the project
 // clone is left on main.
 func (w *wizard) sync(ws Workspace) error {
-	product := filepath.Join(ws.WorkDir, "product")
+	project := filepath.Join(ws.WorkDir, "project")
 	git := func(dir string, args ...string) (Result, error) {
 		return w.exec(dir, nil, append([]string{"git"}, args...)...)
 	}
@@ -343,27 +343,27 @@ func (w *wizard) sync(ws Workspace) error {
 		return fail("could not pull the factory clone: %s", strings.TrimSpace(r.Out()))
 	}
 	for _, args := range [][]string{{"checkout", "main"}, {"pull", "--ff-only"}} {
-		if r, err = git(product, args...); err != nil {
+		if r, err = git(project, args...); err != nil {
 			return err
 		}
 		if r.Code != 0 {
-			return fail("could not pull the product's main branch: %s", strings.TrimSpace(r.Out()))
+			return fail("could not pull the project's main branch: %s", strings.TrimSpace(r.Out()))
 		}
 	}
 	if ws.RulesBranch == "local" {
-		if r, err = git(product, "checkout", Trunk); err != nil {
+		if r, err = git(project, "checkout", Trunk); err != nil {
 			return err
 		}
 		if r.Code == 0 {
-			if r, err = git(product, "rebase", "main"); err != nil {
+			if r, err = git(project, "rebase", "main"); err != nil {
 				return err
 			}
 		}
 		if r.Code != 0 {
-			git(product, "rebase", "--abort")
-			git(product, "checkout", "main")
-			return fail("the product changed under the profile: rebasing %s onto main conflicted.\n%s\n"+
-				"The rebase was aborted and the product clone is on main. Resolve it by hand: in the product clone run "+
+			git(project, "rebase", "--abort")
+			git(project, "checkout", "main")
+			return fail("the project changed under the profile: rebasing %s onto main conflicted.\n%s\n"+
+				"The rebase was aborted and the project clone is on main. Resolve it by hand: in the project clone run "+
 				"`git checkout %s`, `git rebase main`, fix the conflicts, then rerun `t12-wizard sync`.",
 				Trunk, strings.TrimSpace(r.Out()), Trunk)
 		}

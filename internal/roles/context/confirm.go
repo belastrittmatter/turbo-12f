@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-const StagingBranch = product.DefaultStagingBranch
+const StagingBranch = project.DefaultStagingBranch
 
 func Confirm(home record.Home, req, acceptor, repoDir string) (ConfirmResult, error) {
 	var res ConfirmResult
@@ -63,8 +63,8 @@ func confirm(home record.Home, req, acceptor, repoDir string) (ConfirmResult, er
 	sum := sha256.Sum256(digest.Bytes())
 	specHash := hex.EncodeToString(sum[:])
 
-	if st.Product != nil && !onStaging(repoDir, change) {
-		pc, err := loadProduct(repoDir)
+	if st.Project != nil && !onStaging(repoDir, change) {
+		pc, err := loadProject(repoDir)
 		if err != nil {
 			return ConfirmResult{}, err
 		}
@@ -87,7 +87,7 @@ func confirm(home record.Home, req, acceptor, repoDir string) (ConfirmResult, er
 			ID: decisionName, Request: req, Kind: "confirm",
 			Question: "Start building change " + change.ID + " as the plain view describes it?",
 			Options:  []string{"confirm", "not yet"}, Choice: "confirm",
-			Reason: fmt.Sprintf("%s read the plain view and confirmed. Spec hash %s; catalogue %s version %d (sha256 %s).", acceptor, specHash[:16], st.ProductType, st.CatalogueVersion, short16(st.CatalogueSHA256)),
+			Reason: fmt.Sprintf("%s read the plain view and confirmed. Spec hash %s; catalogue %s version %d (sha256 %s).", acceptor, specHash[:16], st.ProjectType, st.CatalogueVersion, short16(st.CatalogueSHA256)),
 			By:     "person:" + acceptor,
 		}); err != nil {
 			return ConfirmResult{}, err
@@ -95,9 +95,9 @@ func confirm(home record.Home, req, acceptor, repoDir string) (ConfirmResult, er
 	}
 
 	started := time.Now()
-	staging := product.StagingBranchOf(repoDir)
+	staging := project.StagingBranchOf(repoDir)
 	written, commit, err := commitSpec(repoDir, staging, change, fmt.Sprintf("spec(%s): %s", req, oneLineText(change.Title)),
-		fmt.Sprintf("Change: %s\nConfirmed by: %s\nCatalogue: %s version %d, sha256 %s\nSpec hash: %s", change.ID, acceptor, st.ProductType, st.CatalogueVersion, st.CatalogueSHA256, specHash))
+		fmt.Sprintf("Change: %s\nConfirmed by: %s\nCatalogue: %s version %d, sha256 %s\nSpec hash: %s", change.ID, acceptor, st.ProjectType, st.CatalogueVersion, st.CatalogueSHA256, specHash))
 	if err != nil {
 		return ConfirmResult{}, fmt.Errorf("the spec files were not committed: %v", err)
 	}
@@ -117,7 +117,7 @@ func confirm(home record.Home, req, acceptor, repoDir string) (ConfirmResult, er
 	}
 	confirmDetail := map[string]any{
 		"change": change.ID, "by": acceptor, "decision": decisionName, "commit": commit,
-		"catalogue": st.ProductType, "catalogue_version": st.CatalogueVersion, "catalogue_sha256": st.CatalogueSHA256,
+		"catalogue": st.ProjectType, "catalogue_version": st.CatalogueVersion, "catalogue_sha256": st.CatalogueSHA256,
 		"preferences_sha256": store.SHA256(prefs),
 	}
 	if len(change.Attachments) > 0 {
@@ -134,7 +134,7 @@ func confirm(home record.Home, req, acceptor, repoDir string) (ConfirmResult, er
 	if _, err := home.WriteReport(record.RoleReport{
 		Role: Role, Request: req, Step: "confirm", Verdict: record.Pass,
 		Did:     []string{"Checked the start gate: every must-have given, draft passes the spec lint", "Recorded " + acceptor + "'s confirmation as decision " + decisionName},
-		Done:    []string{fmt.Sprintf("Committed %d spec files on %s: %s", len(written), staging, commit[:min(12, len(commit))]), "Snapshotted catalogue " + st.ProductType + " version " + fmt.Sprint(st.CatalogueVersion)},
+		Done:    []string{fmt.Sprintf("Committed %d spec files on %s: %s", len(written), staging, commit[:min(12, len(commit))]), "Snapshotted catalogue " + st.ProjectType + " version " + fmt.Sprint(st.CatalogueVersion)},
 		NotDone: []string{},
 		Next:    "The Orchestrator may start the lanes",
 		Started: started, Ended: ended,
@@ -146,7 +146,7 @@ func confirm(home record.Home, req, acceptor, repoDir string) (ConfirmResult, er
 }
 
 func onStaging(repoDir string, change spec.Change) bool {
-	staging := product.StagingBranchOf(repoDir)
+	staging := project.StagingBranchOf(repoDir)
 	files := spec.Files(change)
 	for _, f := range files {
 		got, err := gitio.Exec.FileAt(repoDir, staging, path.Join(spec.ChangeDir(change.ID), f.Path))
@@ -167,7 +167,7 @@ func commitSpec(repoDir, staging string, change spec.Change, subject, body strin
 	}
 	old, err := gitio.Run(repoDir, "rev-parse", "--verify", "refs/heads/"+staging)
 	if err != nil {
-		return nil, "", fmt.Errorf("the product repo has no %s branch", staging)
+		return nil, "", fmt.Errorf("the project repo has no %s branch", staging)
 	}
 	old = strings.TrimSpace(old)
 	identity := []string{}

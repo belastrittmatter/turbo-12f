@@ -20,7 +20,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import { api } from "@/api/client"
 import type { AccessPage, KnownContact, TeamMemberView, TeamPage, TeamRole } from "@/api/types"
 import { Confirm } from "@/components/confirm"
-import { ConnectProductDialog } from "@/components/connect-product-dialog"
+import { ConnectProjectDialog } from "@/components/connect-project-dialog"
 import { EmailCombobox } from "@/components/contact-combobox"
 import { Alert, AlertDescription } from "@/components/optics/alert"
 import { Badge } from "@/components/optics/badge"
@@ -38,7 +38,7 @@ import { TeamSetupPanel, teamRoleOptions } from "@/components/team-setup-panel"
 import { BentoGrid, CopyButton, Meter, StatTile, Tile } from "@/components/ui-kit"
 import { formatAgo, formatDuration, formatNumber, formatTime, formatUsd } from "@/lib/format"
 import { fetchHome } from "@/lib/home"
-import { refreshProducts } from "@/lib/products"
+import { refreshProjects } from "@/lib/projects"
 import { useApp } from "@/lib/store"
 import { useActions, type RunAction } from "@/lib/use-actions"
 import { usePage } from "@/lib/use-page"
@@ -78,7 +78,7 @@ export function CreateTeamDialog({
       setSlug("")
       setDescription("")
       onOpenChange(false)
-      await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+      await Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
       if (res.team?.slug) onCreated?.(res.team.slug)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create team.")
@@ -244,12 +244,12 @@ function OverviewTab({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation:
   const [editDesc, setEditDesc] = useState(d.description ?? "")
   const [busy, setBusy] = useState(false)
   const team = d.slug
-  const allVisibleProjects = d.products.map((p) => p.name).concat(d.availableProducts)
+  const allVisibleProjects = d.projects.map((p) => p.name).concat(d.availableProjects)
 
   const assignProject = async (project: string, action: "add" | "remove") => {
     setBusy(true)
     try {
-      const res = await api.post<{ notice?: string }>(`/api/t/${encodeURIComponent(team)}/products`, { product: project, action })
+      const res = await api.post<{ notice?: string }>(`/api/t/${encodeURIComponent(team)}/projects`, { project: project, action })
       toast.success(res.notice ?? "Updated team projects.")
       if (action === "add") setSelectedProd("")
       await syncAfterMutation()
@@ -283,7 +283,7 @@ function OverviewTab({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation:
       const res = await api.post<{ notice?: string }>(`/api/t/${encodeURIComponent(team)}/delete`, {})
       toast.success(res.notice ?? "Deleted team.")
       setActiveTeam(null)
-      await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+      await Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
       navigate("/teams", { replace: true })
       return true
     } catch (err) {
@@ -297,7 +297,7 @@ function OverviewTab({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation:
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatTile compact label="Projects" info="Projects assigned to this team." value={d.products.length} />
+        <StatTile compact label="Projects" info="Projects assigned to this team." value={d.projects.length} />
         <StatTile compact label="Conversations" info="Total factory runs across the projects in this team." value={d.totalRequests} />
         <StatTile compact label="Released" info="Conversations shipped to production across this team." value={d.released} />
         <StatTile
@@ -355,18 +355,18 @@ function OverviewTab({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation:
 
       <Tile
         id="team-projects"
-        title={`Projects (${d.products.length})`}
+        title={`Projects (${d.projects.length})`}
         info="Projects assigned to this team. Every conversation inside a project counts toward the team's metrics."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            {d.canManage && d.availableProducts.length > 0 && (
+            {d.canManage && d.availableProjects.length > 0 && (
               <>
                 <Select value={selectedProd} onValueChange={(v) => setSelectedProd(String(v ?? ""))}>
                   <SelectTrigger aria-label="Add existing project" className="h-8 w-44 text-xs">
                     <SelectValue placeholder="Add existing project…" />
                   </SelectTrigger>
                   <SelectContent>
-                    {d.availableProducts.map((p) => (
+                    {d.availableProjects.map((p) => (
                       <SelectItem key={p} value={p}>
                         {p}
                       </SelectItem>
@@ -386,7 +386,7 @@ function OverviewTab({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation:
           </div>
         }
       >
-        {d.products.length === 0 ? (
+        {d.projects.length === 0 ? (
           <p className="text-muted-foreground text-sm">No projects in this team yet.</p>
         ) : (
           <ScrollRegion label="Team projects" className="rounded-lg border">
@@ -403,7 +403,7 @@ function OverviewTab({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation:
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {d.products.map((p) => {
+                {d.projects.map((p) => {
                   const cost = p.spend.usd > 0 ? p.spend.usd : (p.spend.estimatedUsd ?? 0)
                   return (
                     <tr key={p.name} className="hover:bg-muted/40 transition-colors">
@@ -474,10 +474,10 @@ function OverviewTab({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation:
       )}
 
       {isOperator && (
-        <ConnectProductDialog
+        <ConnectProjectDialog
           open={connectOpen}
           onOpenChange={setConnectOpen}
-          connectedProducts={allVisibleProjects}
+          connectedProjects={allVisibleProjects}
           defaultTeam={d.slug}
           onCreated={() => {
             void syncAfterMutation()
@@ -787,7 +787,7 @@ function PeopleTab({ d, access, syncAfterMutation }: { d: TeamPage; access: Oper
                         destructive
                         onConfirm={() =>
                           run("/api/access/transfer", { email: m.email }, "The Operator role is handed over.").then((ok) => {
-                            if (ok) void refreshProducts()
+                            if (ok) void refreshProjects()
                             return ok
                           })
                         }
@@ -816,7 +816,7 @@ export function TeamDetailPageView() {
   const refetch = page.refetch
 
   const syncAfterMutation = useCallback(async () => {
-    await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+    await Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
     refetch()
   }, [refetch])
 
@@ -827,7 +827,7 @@ export function TeamDetailPageView() {
           <div className="space-y-1">
             <PageHeader
               title={d.name}
-              description={d.description || `Team ${d.slug} · ${formatNumber(d.products.length)} project(s) · ${formatNumber(d.members.length)} member(s)`}
+              description={d.description || `Team ${d.slug} · ${formatNumber(d.projects.length)} project(s) · ${formatNumber(d.members.length)} member(s)`}
               actions={
                 <>
                   <Badge variant="outline" className="font-mono text-xs">

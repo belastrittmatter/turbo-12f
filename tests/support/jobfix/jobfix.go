@@ -1,4 +1,4 @@
-// Package jobfix is a product repo whose trunk carries a profile with jobs, and the state
+// Package jobfix is a project repo whose trunk carries a profile with jobs, and the state
 // home `t12 init` would have written for it, for the t12-job tests (integration and e2e).
 package jobfix
 
@@ -48,7 +48,7 @@ func New(t testing.TB, profile map[string]any) *Fix {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &Fix{T: t, Tmp: tmp, Repo: filepath.Join(tmp, "product"), Home: filepath.Join(tmp, "home")}
+	f := &Fix{T: t, Tmp: tmp, Repo: filepath.Join(tmp, "project"), Home: filepath.Join(tmp, "home")}
 	if err := os.MkdirAll(f.Repo, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func (f *Fix) SetProfile(profile map[string]any) {
 	f.Git("commit", "-qm", "profile")
 }
 
-// WriteRepo writes a file in the product repo's working tree.
+// WriteRepo writes a file in the project repo's working tree.
 func (f *Fix) WriteRepo(rel, text string) {
 	f.T.Helper()
 	path := filepath.Join(f.Repo, rel)

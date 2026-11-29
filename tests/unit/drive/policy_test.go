@@ -184,7 +184,7 @@ func TestEveryRoleWithAShellCarriesTheNoTestsRule(t *testing.T) {
 		_, noTests := guard["no_tests"]
 		_, commands := guard["test_commands"]
 		// the core runs and records every tier, so no role with a shell runs the suite itself; the deep
-		// engineer is the exception: it runs the product's tests as part of its work
+		// engineer is the exception: it runs the project's tests as part of its work
 		want := guard["bash"] != "deny" && contains(p.Tools, "bash") && kind != "engineer"
 		if noTests != want || commands != want {
 			t.Errorf("%s: no_tests %v, test_commands %v, want both %v", kind, noTests, commands, want)
@@ -368,7 +368,7 @@ func TestARoleKindComesFromTheRunsRoleMapThenTheContextThenTheRoleName(t *testin
 	}
 }
 
-func TestTheEngineerWorksInTheRunWorktreeAndMayRunTheProductsTests(t *testing.T) {
+func TestTheEngineerWorksInTheRunWorktreeAndMayRunTheProjectsTests(t *testing.T) {
 	t.Parallel()
 	p := drive.RolePolicy["engineer"]
 	if p.PatchTool != "" || p.Blind {
@@ -383,7 +383,7 @@ func TestTheEngineerWorksInTheRunWorktreeAndMayRunTheProductsTests(t *testing.T)
 		t.Errorf("guard = %v, want confine: writes stay in the worktree", guard)
 	}
 	if _, has := guard["no_tests"]; has {
-		t.Errorf("guard = %v: the engineer runs the product's tests itself", guard)
+		t.Errorf("guard = %v: the engineer runs the project's tests itself", guard)
 	}
 	if _, has := guard["hidden"]; has {
 		t.Errorf("guard = %v: the engineer reads the tests", guard)

@@ -1,6 +1,7 @@
 package devops
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,13 +12,29 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
+// UnmarshalJSON reads an artifact.json written before the project rename, whose key was `product`.
+func (a *Artifact) UnmarshalJSON(data []byte) error {
+	type plain Artifact
+	legacy := struct {
+		*plain
+		Product string `json:"product"`
+	}{plain: (*plain)(a)}
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		return err
+	}
+	if a.Project == "" {
+		a.Project = legacy.Product
+	}
+	return nil
+}
+
 type Artifact struct {
-	Product string  `json:"product"`
+	Project string  `json:"project"`
 	Tree    string  `json:"tree"`
 	Commit  string  `json:"commit"`
 	Request string  `json:"request"`
@@ -25,13 +42,13 @@ type Artifact struct {
 	Dir     string  `json:"-"`
 }
 
-func artifactsDir(home record.Home, product string) string {
-	return filepath.Join(home.Dir, "artifacts", product)
+func artifactsDir(home record.Home, project string) string {
+	return filepath.Join(home.Dir, "artifacts", project)
 }
 
 func KeepArtifact(home record.Home, a Artifact, built string) (Artifact, error) {
-	dir := filepath.Join(artifactsDir(home, a.Product), a.Tree)
-	if existing, err := LoadArtifact(home, a.Product, a.Tree); err == nil {
+	dir := filepath.Join(artifactsDir(home, a.Project), a.Tree)
+	if existing, err := LoadArtifact(home, a.Project, a.Tree); err == nil {
 		return existing, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
@@ -56,7 +73,7 @@ func KeepArtifact(home record.Home, a Artifact, built string) (Artifact, error) 
 		return a, err
 	}
 	if err := os.Rename(tmp, dir); err != nil {
-		if existing, lerr := LoadArtifact(home, a.Product, a.Tree); lerr == nil {
+		if existing, lerr := LoadArtifact(home, a.Project, a.Tree); lerr == nil {
 			return existing, nil
 		}
 		return a, err
@@ -65,8 +82,8 @@ func KeepArtifact(home record.Home, a Artifact, built string) (Artifact, error) 
 	return a, nil
 }
 
-func LoadArtifact(home record.Home, product, tree string) (Artifact, error) {
-	dir := filepath.Join(artifactsDir(home, product), tree)
+func LoadArtifact(home record.Home, project, tree string) (Artifact, error) {
+	dir := filepath.Join(artifactsDir(home, project), tree)
 	var a Artifact
 	if err := store.LoadJSON(filepath.Join(dir, "artifact.json"), &a); err != nil {
 		return a, err
@@ -147,16 +164,16 @@ type Promotion struct {
 	At       float64 `json:"at"`
 }
 
-func Promotions(home record.Home, product string) ([]Promotion, error) {
-	return store.ReadJSONLinesAs[Promotion](promotionsPath(home, product))
+func Promotions(home record.Home, project string) ([]Promotion, error) {
+	return store.ReadJSONLinesAs[Promotion](promotionsPath(home, project))
 }
 
-func promotionsPath(home record.Home, product string) string {
-	return filepath.Join(artifactsDir(home, product), "promotions.jsonl")
+func promotionsPath(home record.Home, project string) string {
+	return filepath.Join(artifactsDir(home, project), "promotions.jsonl")
 }
 
 type PromoteSpec struct {
-	Request, Product, RepoDir string
+	Request, Project, RepoDir string
 	Ref                       string
 	Deployer                  Deployer
 	Retries                   int
@@ -171,10 +188,10 @@ type PromoteResult struct {
 
 func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 	if spec.Ref == "" {
-		if prod, _, err := product.LoadRepo(spec.RepoDir); err == nil && prod.Branches.Main != "" {
+		if prod, _, err := project.LoadRepo(spec.RepoDir); err == nil && prod.Branches.Main != "" {
 			spec.Ref = prod.Branches.Main
 		} else {
-			spec.Ref = product.DefaultMainBranch
+			spec.Ref = project.DefaultMainBranch
 		}
 	}
 	if spec.Retries == 0 {
@@ -191,7 +208,7 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 	res := PromoteResult{}
 	finish := func(p Promotion, verdict record.Verdict, findings ...record.Finding) (PromoteResult, error) {
 		p.Deployer, p.At = spec.Deployer.Name(), float64(time.Now().UnixMilli())/1000
-		if err := store.AppendJSONLine(promotionsPath(home, spec.Product), p); err != nil {
+		if err := store.AppendJSONLine(promotionsPath(home, spec.Project), p); err != nil {
 			return res, err
 		}
 		rep.Verdict, rep.Findings, rep.Ended = verdict, findings, time.Now()
@@ -212,7 +229,7 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 	}
 	p := Promotion{Tree: tree, Commit: commit}
 	rep.Did = append(rep.Did, fmt.Sprintf("Read %s at %.12s: tree %.12s", spec.Ref, commit, tree))
-	art, err := LoadArtifact(home, spec.Product, tree)
+	art, err := LoadArtifact(home, spec.Project, tree)
 	if err != nil {
 		p.Outcome, p.Detail = "refused", "no staging dry-run kept an artifact of this tree"
 		return finish(p, record.Blocked, record.Finding{ID: "promote-untested-tree", Severity: record.Blocking, Rule: "promote.untested",
@@ -221,7 +238,7 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 	rep.Did = append(rep.Did, fmt.Sprintf("Found the artifact staging built for this tree at %.12s (request %s)", art.Commit, art.Request))
 
 	var previous *Promotion
-	history, err := Promotions(home, spec.Product)
+	history, err := Promotions(home, spec.Project)
 	if err != nil {
 		return res, err
 	}
@@ -273,7 +290,7 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 			return finish(p, record.Fail, record.Finding{ID: "promote-health", Severity: record.Blocking, Rule: "promote.health",
 				Message: "Production failed its health check after the promotion, and there is no earlier version to roll back to: an incident. " + err.Error()})
 		}
-		prev, err2 := LoadArtifact(home, spec.Product, previous.Tree)
+		prev, err2 := LoadArtifact(home, spec.Project, previous.Tree)
 		if err2 == nil {
 			_, err2 = spec.Deployer.Deploy("production", prev)
 		}
@@ -297,8 +314,8 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 
 const RollBackWindow = 24 * time.Hour
 
-func RollBack(home record.Home, product string, d Deployer, now time.Time) (Promotion, error) {
-	history, err := Promotions(home, product)
+func RollBack(home record.Home, project string, d Deployer, now time.Time) (Promotion, error) {
+	history, err := Promotions(home, project)
 	if err != nil {
 		return Promotion{}, err
 	}
@@ -321,7 +338,7 @@ func RollBack(home record.Home, product string, d Deployer, now time.Time) (Prom
 	case now.Sub(time.UnixMilli(int64(latest.At*1000))) > RollBackWindow:
 		return Promotion{}, fmt.Errorf("the live version was promoted more than %s ago: a person decides a rollback that late", RollBackWindow)
 	}
-	prev, err := LoadArtifact(home, product, latest.Previous)
+	prev, err := LoadArtifact(home, project, latest.Previous)
 	if err != nil {
 		return Promotion{}, err
 	}
@@ -330,5 +347,5 @@ func RollBack(home record.Home, product string, d Deployer, now time.Time) (Prom
 	}
 	p := Promotion{Tree: latest.Previous, Commit: prev.Commit, Deployer: d.Name(), Outcome: "rolled-back", Previous: latest.Tree,
 		Detail: "rolled back by SRE after an alert", At: float64(now.UnixMilli()) / 1000}
-	return p, store.AppendJSONLine(promotionsPath(home, product), p)
+	return p, store.AppendJSONLine(promotionsPath(home, project), p)
 }

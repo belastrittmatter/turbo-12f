@@ -46,7 +46,7 @@ type teamMember struct {
 }
 
 type team struct {
-	Product string       `json:"product"`
+	Project string       `json:"project"`
 	Members []teamMember `json:"members"`
 }
 
@@ -62,7 +62,7 @@ type accessPage struct {
 	Users         []accessUser    `json:"users"`
 	Teams         []team          `json:"teams"`
 	Pending       []access.Asking `json:"pending"`
-	Products      []string        `json:"products"`
+	Projects      []string        `json:"projects"`
 	KnownContacts []knownContact  `json:"knownContacts,omitempty"`
 }
 
@@ -132,7 +132,7 @@ func (s *Server) collectKnownContacts(st access.State) []knownContact {
 	return out
 }
 
-var discoverProducts = (*Server).products
+var discoverProjects = (*Server).projects
 
 func (s *Server) accessPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	st, err := s.Access.Read()
@@ -146,28 +146,28 @@ func (s *Server) accessPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		if p != "" {
 			seen[p] = struct{}{}
 		}
-		t := team{Product: p, Members: []teamMember{}}
+		t := team{Project: p, Members: []teamMember{}}
 		for e, l := range ms {
 			t.Members = append(t.Members, teamMember{e, l})
 		}
 		slices.SortFunc(t.Members, func(a, b teamMember) int { return strings.Compare(a.Email, b.Email) })
 		teams = append(teams, t)
 	}
-	slices.SortFunc(teams, func(a, b team) int { return strings.Compare(a.Product, b.Product) })
-	discovered, err := discoverProducts(s)
+	slices.SortFunc(teams, func(a, b team) int { return strings.Compare(a.Project, b.Project) })
+	discovered, err := discoverProjects(s)
 	if err != nil && s.Log != nil {
-		fmt.Fprintf(s.Log, "t12 ui: access products: %v\n", err)
+		fmt.Fprintf(s.Log, "t12 ui: access projects: %v\n", err)
 	}
 	for p := range discovered {
 		if p != "" {
 			seen[p] = struct{}{}
 		}
 	}
-	products := make([]string, 0, len(seen))
+	projects := make([]string, 0, len(seen))
 	for p := range seen {
-		products = append(products, p)
+		projects = append(projects, p)
 	}
-	slices.Sort(products)
+	slices.Sort(projects)
 	users := []accessUser{}
 	for _, u := range st.Users {
 		users = append(users, accessUser{Email: u.Email, Operator: u.Operator, HasPassword: u.HasPassword(), Tailscale: u.Tailscale})
@@ -177,50 +177,50 @@ func (s *Server) accessPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		Users:         users,
 		Teams:         teams,
 		Pending:       s.Access.Waiting(st),
-		Products:      products,
+		Projects:      projects,
 		KnownContacts: s.collectKnownContacts(st),
 	})
 }
 
-type productInheritedMemberView struct {
+type projectInheritedMemberView struct {
 	Email string `json:"email"`
 	Role  string `json:"role"`
 	Level string `json:"level"`
 }
 
-type productAccessPage struct {
-	Product       string                       `json:"product"`
-	Team          *productTeamRef              `json:"team,omitempty"`
+type projectAccessPage struct {
+	Project       string                       `json:"project"`
+	Team          *projectTeamRef              `json:"team,omitempty"`
 	CanManage     bool                         `json:"canManage"`
 	Mail          bool                         `json:"mail"`
 	Operators     []string                     `json:"operators"`
 	Members       []teamMember                 `json:"members"`
-	TeamMembers   []productInheritedMemberView `json:"teamMembers,omitempty"`
+	TeamMembers   []projectInheritedMemberView `json:"teamMembers,omitempty"`
 	KnownUsers    []string                     `json:"knownUsers,omitempty"`
 	KnownContacts []knownContact               `json:"knownContacts,omitempty"`
 }
 
-func (s *Server) productAccessPage(w http.ResponseWriter, r *http.Request, v viewer) {
-	name, _, st, ok := s.productWithState(w, r, v)
+func (s *Server) projectAccessPage(w http.ResponseWriter, r *http.Request, v viewer) {
+	name, _, st, ok := s.projectWithState(w, r, v)
 	if !ok {
 		return
 	}
 	operators := st.Operators()
-	rawMembers := st.ProductMembers(name)
+	rawMembers := st.ProjectMembers(name)
 	members := make([]teamMember, 0, len(rawMembers))
 	for _, m := range rawMembers {
 		members = append(members, teamMember{Email: m.Email, Level: m.Level})
 	}
-	var teamRef *productTeamRef
-	var teamMembers []productInheritedMemberView
-	if wt, inherited := st.ProductInheritedMembers(name); wt != nil {
-		teamRef = &productTeamRef{Slug: wt.Slug, Name: wt.Name}
+	var teamRef *projectTeamRef
+	var teamMembers []projectInheritedMemberView
+	if wt, inherited := st.ProjectInheritedMembers(name); wt != nil {
+		teamRef = &projectTeamRef{Slug: wt.Slug, Name: wt.Name}
 		for _, m := range inherited {
-			teamMembers = append(teamMembers, productInheritedMemberView{Email: m.Email, Role: m.Role, Level: m.Level})
+			teamMembers = append(teamMembers, projectInheritedMemberView{Email: m.Email, Role: m.Role, Level: m.Level})
 		}
 	}
 	isOp := st.IsOperator(v.User.Email)
-	canManage := st.CanManageProduct(v.User, name)
+	canManage := st.CanManageProject(v.User, name)
 	var knownUsers []string
 	var knownContacts []knownContact
 	if isOp {
@@ -242,8 +242,8 @@ func (s *Server) productAccessPage(w http.ResponseWriter, r *http.Request, v vie
 			knownContacts = append(knownContacts, c)
 		}
 	}
-	writeJSON(w, http.StatusOK, productAccessPage{
-		Product:       name,
+	writeJSON(w, http.StatusOK, projectAccessPage{
+		Project:       name,
 		Team:          teamRef,
 		CanManage:     canManage,
 		Mail:          s.Mail != nil,
@@ -255,38 +255,38 @@ func (s *Server) productAccessPage(w http.ResponseWriter, r *http.Request, v vie
 	})
 }
 
-func (s *Server) authorizeProductShare(w http.ResponseWriter, r *http.Request, v viewer) (string, bool) {
-	name := strings.TrimSpace(r.PathValue("product"))
+func (s *Server) authorizeProjectShare(w http.ResponseWriter, r *http.Request, v viewer) (string, bool) {
+	name := strings.TrimSpace(r.PathValue("project"))
 	st, err := s.Access.Read()
 	if err != nil {
 		s.fail(w, err)
 		return "", false
 	}
-	if !st.CanManageProduct(v.User, name) {
-		deny(w, http.StatusForbidden, "only an Operator or product Editor can manage product access")
+	if !st.CanManageProject(v.User, name) {
+		deny(w, http.StatusForbidden, "only an Operator or project Editor can manage project access")
 		return "", false
 	}
-	products, archived, err := s.allProducts()
+	projects, archived, err := s.allProjects()
 	if err != nil {
 		s.fail(w, err)
 		return "", false
 	}
-	_, inActive := products[name]
+	_, inActive := projects[name]
 	_, inArchived := archived[name]
 	if !inActive && !inArchived {
-		deny(w, http.StatusBadRequest, fmt.Sprintf("unknown product %q", name))
+		deny(w, http.StatusBadRequest, fmt.Sprintf("unknown project %q", name))
 		return "", false
 	}
 	return name, true
 }
 
-func (s *Server) productShareInvite(w http.ResponseWriter, r *http.Request, v viewer) {
+func (s *Server) projectShareInvite(w http.ResponseWriter, r *http.Request, v viewer) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
 	if err := r.ParseForm(); err != nil {
 		deny(w, http.StatusBadRequest, "could not read form")
 		return
 	}
-	name, ok := s.authorizeProductShare(w, r, v)
+	name, ok := s.authorizeProjectShare(w, r, v)
 	if !ok {
 		return
 	}
@@ -297,9 +297,9 @@ func (s *Server) productShareInvite(w http.ResponseWriter, r *http.Request, v vi
 		opts.Password = r.PostFormValue("password")
 		opts.Tailscale = r.PostFormValue("tailscale")
 	}
-	link, prevLevel, err := s.Access.ShareProductWithOptions(v.User, name, email, level, opts)
+	link, prevLevel, err := s.Access.ShareProjectWithOptions(v.User, name, email, level, opts)
 	if err != nil {
-		s.denyAccessErr(w, err, "only an Operator or product Editor can manage product access")
+		s.denyAccessErr(w, err, "only an Operator or project Editor can manage project access")
 		return
 	}
 	res := fields{
@@ -336,20 +336,20 @@ func (s *Server) productShareInvite(w http.ResponseWriter, r *http.Request, v vi
 	okJSON(w, res)
 }
 
-func (s *Server) productSetLevel(w http.ResponseWriter, r *http.Request, v viewer) {
+func (s *Server) projectSetLevel(w http.ResponseWriter, r *http.Request, v viewer) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
 	if err := r.ParseForm(); err != nil {
 		deny(w, http.StatusBadRequest, "could not read form")
 		return
 	}
-	name, ok := s.authorizeProductShare(w, r, v)
+	name, ok := s.authorizeProjectShare(w, r, v)
 	if !ok {
 		return
 	}
 	email := access.Normalize(r.PostFormValue("email"))
 	level := strings.TrimSpace(r.PostFormValue("level"))
-	if err := s.Access.SetProductMemberLevel(v.User, name, email, level); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or product Editor can manage product access")
+	if err := s.Access.SetProjectMemberLevel(v.User, name, email, level); err != nil {
+		s.denyAccessErr(w, err, "only an Operator or project Editor can manage project access")
 		return
 	}
 	notice := fmt.Sprintf("%s is now %s on %s.", email, level, name)
@@ -373,13 +373,13 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, v viewer) {
 		deny(w, http.StatusBadRequest, "could not read form")
 		return
 	}
-	email, product, level, pw, ts := access.Normalize(r.PostFormValue("email")), strings.TrimSpace(r.PostFormValue("product")), strings.TrimSpace(r.PostFormValue("level")), r.PostFormValue("password"), r.PostFormValue("tailscale")
-	link, err := s.Access.Invite(v.User, product, email, level, access.InviteOptions{Password: pw, Tailscale: ts})
+	email, project, level, pw, ts := access.Normalize(r.PostFormValue("email")), strings.TrimSpace(r.PostFormValue("project")), strings.TrimSpace(r.PostFormValue("level")), r.PostFormValue("password"), r.PostFormValue("tailscale")
+	link, err := s.Access.Invite(v.User, project, email, level, access.InviteOptions{Password: pw, Tailscale: ts})
 	if err == nil {
 		s.send(email, "You are invited to the factory", fmt.Sprintf("%s added you to the %s team as %s. Open this link within 15 minutes to sign in:\n\n%s\n",
-			v.User.Email, product, level, s.linkURL(link)))
+			v.User.Email, project, level, s.linkURL(link)))
 	}
-	s.acted(w, err, fmt.Sprintf("Invited %s to %s as %s.", email, product, level))
+	s.acted(w, err, fmt.Sprintf("Invited %s to %s as %s.", email, project, level))
 }
 
 func (s *Server) setUserPassword(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -404,11 +404,11 @@ func (s *Server) setUserTailscale(w http.ResponseWriter, r *http.Request, v view
 }
 
 func (s *Server) setLevel(w http.ResponseWriter, r *http.Request, v viewer) {
-	email, product, level := access.Normalize(r.PostFormValue("email")), r.PostFormValue("product"), r.PostFormValue("level")
-	err := s.Access.SetLevel(v.User, product, email, level)
-	notice := fmt.Sprintf("%s is now %s on %s.", email, level, product)
+	email, project, level := access.Normalize(r.PostFormValue("email")), r.PostFormValue("project"), r.PostFormValue("level")
+	err := s.Access.SetLevel(v.User, project, email, level)
+	notice := fmt.Sprintf("%s is now %s on %s.", email, level, project)
 	if level == "" {
-		notice = fmt.Sprintf("%s is off the %s team.", email, product)
+		notice = fmt.Sprintf("%s is off the %s team.", email, project)
 	}
 	s.acted(w, err, notice)
 }
@@ -432,7 +432,7 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request, v viewer) {
 func (s *Server) approveAccess(w http.ResponseWriter, r *http.Request, v viewer) {
 	email := access.Normalize(r.PostFormValue("email"))
 	err := s.Access.Approve(v.User, email, r.PostFormValue("code"))
-	s.acted(w, err, email+" can come in now. Invite them to a product to give them a level.")
+	s.acted(w, err, email+" can come in now. Invite them to a project to give them a level.")
 }
 
 func (s *Server) denyAccess(w http.ResponseWriter, r *http.Request, v viewer) {

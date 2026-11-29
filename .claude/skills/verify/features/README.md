@@ -12,10 +12,10 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 ## Driving conventions
 
-- Treat every command literally: `t12 <verb> --home "$T12V_HOME" --task-id "$T12V_TASK_ID" ...`. `--home` is the state home, never the product repo.
+- Treat every command literally: `t12 <verb> --home "$T12V_HOME" --task-id "$T12V_TASK_ID" ...`. `--home` is the state home, never the project repo.
 - Exit codes: 0 ok, 1 refused or failed, 2 usage. A refusal is a correct outcome for a negative recipe; assert the exit code **and** the message fragment given.
 - Workers are played by hand: a tool call is `{"tool": "<name>", "args": {...}}` in a file passed to `t12 act --role R --session R-session --input FILE`; green and refactor also pass `--patch FILE` (a real `git diff --cached --binary HEAD` of the worktree, then `git reset --hard; git clean -fd`). `scripts/drive-lane.sh` has working examples of every call.
-- The product worktree is `$T12V_HOME/worktrees/$T12V_TASK_ID`, branch `task/$T12V_TASK_ID`, in `$T12V_REPO`. The profile is read from `main` of the product repo only.
+- The project worktree is `$T12V_HOME/worktrees/$T12V_TASK_ID`, branch `task/$T12V_TASK_ID`, in `$T12V_REPO`. The profile is read from `main` of the project repo only.
 - Read state with `t12 status` (JSON), `t12 board [--json]`, `t12 verify`; read evidence from `$T12V_HOME/evidence/<id>/`.
 - Do not remove proof artifacts during cleanup: copy them to `$T12V_EVIDENCE/<feature-id>/` first.
 
@@ -42,7 +42,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 ## Features
 
-- [Prepare and the project profile](./prepare-and-profile.md) covers `t12 init`, `t12 prepare`, the `.t12/project.json` v3 profile and the refusals that leave nothing behind.
+- [Prepare and the profile](./prepare-and-profile.md) covers `t12 init`, `t12 prepare`, the `.t12/project.json` v3 profile and the refusals that leave nothing behind.
 - [The TDD lane](./tdd-lane.md) covers analyzer, red, green, refactor, `tdd-step`, `qc` (static, verification, verifier), `review` (`reviewer-bugs`, `reviewer-quality`), and `check` up to `local-verified`.
 - [Evidence audit](./evidence-audit.md) covers `t12 verify`, `manifest`, `probe` and tamper detection.
 - [Run control and reports](./run-control.md) covers `pause`, `escalate`, `resume --answer`, `stop`, `--supersede`, `board`, `report`, `retro`, `calibrate`.

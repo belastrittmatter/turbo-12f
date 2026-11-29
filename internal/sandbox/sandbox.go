@@ -403,27 +403,27 @@ func makePrivateDir(path, what string) error {
 	return dir.Chmod(0o700)
 }
 
-// GoCacheDir is where a product's shared Go build cache lives: `go-cache/<product>` in the state
-// home. A task that names no product (a profile without products) uses the folder `_none`, which no
-// product name can take (they start with a letter or digit). Any other name that is not a plain
+// GoCacheDir is where a project's shared Go build cache lives: `go-cache/<project>` in the state
+// home. A task that names no project (a profile without projects) uses the folder `_none`, which no
+// project name can take (they start with a letter or digit). Any other name that is not a plain
 // folder name is refused.
-func GoCacheDir(home, product string) (string, error) {
-	name := product
+func GoCacheDir(home, project string) (string, error) {
+	name := project
 	switch {
 	case name == "":
 		name = "_none"
 	case name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.HasPrefix(name, "_"):
-		return "", fmt.Errorf("product %q is not a folder name for its build cache", product)
+		return "", fmt.Errorf("project %q is not a folder name for its build cache", project)
 	}
 	return filepath.Join(home, "go-cache", name), nil
 }
 
-// GoCache creates a product's shared Go build cache, private (0700) and never a symlink or a
+// GoCache creates a project's shared Go build cache, private (0700) and never a symlink or a
 // directory of another user, and returns its path. Go's cache is safe for concurrent writers, so
-// every run of the product shares it; two products never do. Only the core's untimed build step may
+// every run of the project shares it; two projects never do. Only the core's untimed build step may
 // get it writable (runner.Sandbox.GoCache): whoever can write it can plant what a later build reads.
-func GoCache(home, product string) (string, error) {
-	dir, err := GoCacheDir(home, product)
+func GoCache(home, project string) (string, error) {
+	dir, err := GoCacheDir(home, project)
 	if err != nil {
 		return "", err
 	}
@@ -514,7 +514,7 @@ const ProcessHeadroom = 8192
 
 // DockerRunArgv is the `docker run` argv for one verification command. The
 // container gets no network (not even to the host), the worktree, the
-// verify-home and the task's temp dir (tempDir, when not empty) mounted at their host paths, and the product's
+// verify-home and the task's temp dir (tempDir, when not empty) mounted at their host paths, and the project's
 // shared Go build cache (goCache, when not empty) mounted read-write at its host path: the caller sets it only for
 // the build step, the one command that may write it. The host user's uid/gid (so files it
 // creates in the worktree are owned by the host user), and only the verification

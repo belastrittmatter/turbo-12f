@@ -24,9 +24,9 @@ type Escaped struct {
 func (q Quality) Render() string {
 	var b strings.Builder
 	if q.CatchRate >= 0 {
-		fmt.Fprintf(&b, "Catch rate on this product: %.0f%% (%d bugs the factory found, %d reported by people).\n", q.CatchRate*100, q.Found, len(q.Escaped))
+		fmt.Fprintf(&b, "Catch rate on this project: %.0f%% (%d bugs the factory found, %d reported by people).\n", q.CatchRate*100, q.Found, len(q.Escaped))
 	} else {
-		b.WriteString("Catch rate on this product: no bugs found or reported yet.\n")
+		b.WriteString("Catch rate on this project: no bugs found or reported yet.\n")
 	}
 	for _, esc := range q.Escaped {
 		fmt.Fprintf(&b, "- Reported bug %s (%s): %s", esc.Task, esc.Severity, esc.Title)
@@ -132,7 +132,7 @@ func (q *Quality) addEvents(h record.Home, req string, events []record.Event) er
 func boundRepoFromEvents(events []record.Event) string {
 	repo := ""
 	for _, e := range events {
-		if e.Type == record.EvProductBound {
+		if e.Type == record.EvProjectBound {
 			repo, _ = e.Detail["repo"].(string)
 		}
 	}

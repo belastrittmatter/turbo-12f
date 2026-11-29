@@ -16,17 +16,17 @@ export type TeamScope = {
 export function useTeamScope(): TeamScope {
   const teams = useApp((s) => s.home?.teams)
   const activeTeam = useApp((s) => s.activeTeam)
-  const productTeams = useApp((s) => s.home?.productTeams)
-  const products = useApp((s) => s.seen)
+  const projectTeams = useApp((s) => s.home?.projectTeams)
+  const projects = useApp((s) => s.seen)
   return useMemo(() => {
     const list = teams ?? []
     const current = list.find((t) => t.slug === activeTeam) ?? list[0] ?? null
-    if (!current) return { teams: list, current, own: [], unassigned: products }
+    if (!current) return { teams: list, current, own: [], unassigned: projects }
     return {
       teams: list,
       current,
-      own: products.filter((p) => productTeams?.[p] === current.slug),
-      unassigned: products.filter((p) => !productTeams?.[p]),
+      own: projects.filter((p) => projectTeams?.[p] === current.slug),
+      unassigned: projects.filter((p) => !projectTeams?.[p]),
     }
-  }, [teams, activeTeam, productTeams, products])
+  }, [teams, activeTeam, projectTeams, projects])
 }

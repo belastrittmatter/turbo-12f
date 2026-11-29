@@ -17,13 +17,13 @@ var lockedPrompts = map[string]struct {
 	version int
 	hash12  string
 }{
-	"prompts/context-creator.md":          {5, "bee19a9702e5"},
+	"prompts/context-creator.md":          {6, "4b937e59fd0b"},
 	"prompts/context-creator-turn.md":     {5, "67d3169aa7b9"},
-	"prompts/context-spec-writer.md":      {1, "63a4c8d3de91"},
+	"prompts/context-spec-writer.md":      {2, "0109df67cb5f"},
 	"prompts/context-spec-writer-turn.md": {1, "498a4e1be5ea"},
-	"prompts/context-builder.md":          {1, "c924c3643a91"},
+	"prompts/context-builder.md":          {2, "28d26047b62a"},
 	"prompts/context-builder-turn.md":     {1, "0c44f89260bc"},
-	"prompts/context-compare.md":          {1, "1afc4f2bef5c"},
+	"prompts/context-compare.md":          {2, "313fad68d7d5"},
 	"prompts/context-compare-turn.md":     {1, "5d72453c3d25"},
 }
 

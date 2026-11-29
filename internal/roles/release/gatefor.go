@@ -8,14 +8,14 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 type Bound struct {
 	Repo, GitHub, Change string
-	Product              product.Product
+	Project              project.Project
 }
 
 func BoundOf(h record.Home, req string) (Bound, error) {
@@ -25,16 +25,16 @@ func BoundOf(h record.Home, req string) (Bound, error) {
 	}
 	var b Bound
 	for _, ev := range events {
-		if ev.Type == record.EvProductBound {
+		if ev.Type == record.EvProjectBound {
 			b.Repo, _ = ev.Detail["repo"].(string)
 			b.GitHub, _ = ev.Detail["github"].(string)
 			b.Change, _ = ev.Detail["change"].(string)
 		}
 	}
 	if b.Repo == "" {
-		return b, fmt.Errorf("request %s is not confirmed yet: it has no product", req)
+		return b, fmt.Errorf("request %s is not confirmed yet: it has no project", req)
 	}
-	b.Product, _, err = product.LoadRepo(b.Repo)
+	b.Project, _, err = project.LoadRepo(b.Repo)
 	return b, err
 }
 
@@ -98,7 +98,7 @@ func carriedBy(h record.Home, repo string) ([]Carried, []ScreenChange, map[strin
 		byID[id] = events
 		bound := false
 		for _, e := range events {
-			if e.Type == record.EvProductBound {
+			if e.Type == record.EvProjectBound {
 				r, _ := e.Detail["repo"].(string)
 				bound = r == repo
 			}
@@ -168,7 +168,7 @@ func GateFor(h record.Home, req string) (GateResult, []Carried, Bound, error) {
 	if err != nil {
 		return GateResult{}, nil, b, err
 	}
-	tree, err := gitio.Exec.RevParse(b.Repo, b.Product.Branches.Staging+"^{tree}")
+	tree, err := gitio.Exec.RevParse(b.Repo, b.Project.Branches.Staging+"^{tree}")
 	if err != nil {
 		return GateResult{}, nil, b, err
 	}
@@ -218,7 +218,7 @@ func GateFor(h record.Home, req string) (GateResult, []Carried, Bound, error) {
 			severe = append(severe, fmt.Sprintf("%s %s (%s)", bug.Severity, bug.Title, bug.Request))
 		}
 	}
-	g, err := Gate(GateInput{Ledger: LedgerOf(h, b.Product.Name), Tree: tree, Carried: cs, ScreenChanges: changes, OpenSevere: severe})
+	g, err := Gate(GateInput{Ledger: LedgerOf(h, b.Project.Name), Tree: tree, Carried: cs, ScreenChanges: changes, OpenSevere: severe})
 	if err != nil {
 		return g, cs, b, err
 	}

@@ -4,7 +4,7 @@ export const contextOutputTreeDiagram: DiagramSpec = {
   id: 'context-output-tree',
   title: 'What the Context creator leaves behind',
   summary:
-    't12 ask and confirm separate the product repository spec change on staging from the immutable request log in the state home.',
+    't12 ask and confirm separate the project repository spec change on staging from the immutable request log in the state home.',
   viewBox: { width: 920, height: 430 },
   zones: [
     {
@@ -14,7 +14,7 @@ export const contextOutputTreeDiagram: DiagramSpec = {
       y: 86,
       width: 428,
       height: 326,
-      label: 'Product repo · staging branch',
+      label: 'Project repo · staging branch',
       tone: 'success',
       innerNodes: ['tr-change', 'tr-proposal', 'tr-specs', 'tr-docs', 'tr-uat', 'tr-rule-repo'],
     },
@@ -83,7 +83,7 @@ export const contextOutputTreeDiagram: DiagramSpec = {
       height: 52,
       title: 'glossary & design',
       subtitle: 'decisions · design.md',
-      description: 'Product terminology and recorded technical choices tied to requester turns.',
+      description: 'Project terminology and recorded technical choices tied to requester turns.',
     },
     {
       id: 'tr-uat',
@@ -105,7 +105,7 @@ export const contextOutputTreeDiagram: DiagramSpec = {
       title: 'Repository deliverable only',
       subtitle: 'never stores prompts or raw turns',
       tone: 'muted',
-      description: 'Agent transcripts and decision internals never pollute the product Git repository.',
+      description: 'Agent transcripts and decision internals never pollute the project Git repository.',
     },
     {
       id: 'tr-events',
@@ -147,7 +147,7 @@ export const contextOutputTreeDiagram: DiagramSpec = {
       height: 52,
       title: 'reports/ & dy-*.json',
       subtitle: 'turn-N & defaults',
-      description: 'Stores turn readiness evaluations and any product catalogue default records.',
+      description: 'Stores turn readiness evaluations and any project catalogue default records.',
     },
     {
       id: 'tr-decisions',
@@ -192,7 +192,7 @@ export const contextOutputTreeDiagram: DiagramSpec = {
         {
           id: 'sv1',
           title: 'Confirm commits clean repo tree',
-          description: 'Only openspec/changes/<id>/ lands on product staging; build roles read it exclusively.',
+          description: 'Only openspec/changes/<id>/ lands on project staging; build roles read it exclusively.',
           activeNodes: ['tr-cmd', 'tr-change', 'tr-proposal', 'tr-specs', 'tr-docs', 'tr-uat', 'tr-rule-repo'],
           activeEdges: ['t-repo', 't-r1', 't-r2', 't-r3', 't-r4'],
         },

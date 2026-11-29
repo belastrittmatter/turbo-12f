@@ -201,9 +201,9 @@ func TestProjectUsageIsTheScorecardOfOneProject(t *testing.T) {
 		Days      int   `json:"days"`
 		Requests  int   `json:"requests"`
 		Proposals []any `json:"proposals"`
-		Products  []struct {
-			Product string `json:"product"`
-		} `json:"products"`
+		Projects  []struct {
+			Project string `json:"project"`
+		} `json:"projects"`
 	}
 	for who, session := range map[string]string{"operator": op, "viewer": viewer} {
 		rec := a.get("/api/p/bakery-blog/usage?days=7", session)
@@ -214,9 +214,9 @@ func TestProjectUsageIsTheScorecardOfOneProject(t *testing.T) {
 		if page.Days != 7 || page.Requests != 1 || len(page.Proposals) != 0 {
 			t.Fatalf("%s usage = %+v", who, page)
 		}
-		for _, p := range page.Products {
-			if p.Product == "florist" {
-				t.Fatalf("%s usage includes another project: %+v", who, page.Products)
+		for _, p := range page.Projects {
+			if p.Project == "florist" {
+				t.Fatalf("%s usage includes another project: %+v", who, page.Projects)
 			}
 		}
 	}
@@ -230,7 +230,7 @@ func TestProjectDeploymentsListsPromotionsBuildsAndTheLiveOne(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "tree-live"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "tree-live", "artifact.json"), []byte(`{"product":"bakery-blog","tree":"tree-live","commit":"c1","request":"`+bakeryReq+`","at":1700000100}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "tree-live", "artifact.json"), []byte(`{"project":"bakery-blog","tree":"tree-live","commit":"c1","request":"`+bakeryReq+`","at":1700000100}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Join([]string{
@@ -311,7 +311,7 @@ func TestProjectCICombinesGateChecksWithWorkflowRunsAndSaysWhenThereIsNoRepo(t *
 	if err := os.MkdirAll(draft, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.home.RegisterProduct(record.ConnectedProduct{Name: "draft-only", RepoDir: draft}); err != nil {
+	if err := a.home.RegisterProject(record.ConnectedProject{Name: "draft-only", RepoDir: draft}); err != nil {
 		t.Fatal(err)
 	}
 	rec := a.get("/api/p/draft-only/ci", op)

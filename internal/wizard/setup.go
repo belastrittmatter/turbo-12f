@@ -11,11 +11,11 @@ import (
 
 // answers are the five things setup asks for, in the order it asks.
 var answers = []struct{ flag, prompt string }{
-	{"product-repo", "Product repo URL"},
+	{"project-repo", "Project repo URL"},
 	{"work-dir", "Work folder"},
 	{"commit-name", "Commit name"},
 	{"commit-email", "Commit email"},
-	{"rules-branch", "Rules on the product's main branch or a local-only branch (main/local)"},
+	{"rules-branch", "Rules on the project's main branch or a local-only branch (main/local)"},
 }
 
 // profilePath and profileVersion are where the profile lives on the trunk branch and the
@@ -66,7 +66,7 @@ func (w *wizard) setup(rest, args []string) error {
 		for i, a := range answers {
 			set.Var(&got[i], a.flag, a.prompt)
 		}
-		set.Var(&testCommand, "test-command", "the product's test command, for the starter profile (local rules branch only)")
+		set.Var(&testCommand, "test-command", "the project's test command, for the starter profile (local rules branch only)")
 		set.StringVar(&factoryRepo, "factory-repo", DefaultFactory, "the factory repository to clone")
 		set.BoolVar(&yes, "yes", false, "overwrite a workspace that differs without asking")
 	}); err != nil {
@@ -84,7 +84,7 @@ func (w *wizard) setup(rest, args []string) error {
 		}
 		got[i].value = v
 	}
-	ws := Workspace{ProductRepo: got[0].value, WorkDir: got[1].value, CommitName: got[2].value,
+	ws := Workspace{ProjectRepo: got[0].value, WorkDir: got[1].value, CommitName: got[2].value,
 		CommitEmail: got[3].value, RulesBranch: got[4].value, TestCommand: testCommand.value}
 	if ws.RulesBranch != "main" && ws.RulesBranch != "local" {
 		return fail("--rules-branch must be main or local")
@@ -122,7 +122,7 @@ func (w *wizard) setup(rest, args []string) error {
 		return fail("no forge login found; run `gh auth login` and retry:\n%s", retry)
 	}
 
-	factory, product := filepath.Join(ws.WorkDir, "factory"), filepath.Join(ws.WorkDir, "product")
+	factory, project := filepath.Join(ws.WorkDir, "factory"), filepath.Join(ws.WorkDir, "project")
 	if err := os.MkdirAll(ws.WorkDir, 0o777); err != nil {
 		return fail("setup failed at step 'create work folder': %v\nretry: %s", err, retry)
 	}
@@ -137,14 +137,14 @@ func (w *wizard) setup(rest, args []string) error {
 		return nil
 	}
 	for _, c := range []struct{ name, url, dest string }{
-		{"clone factory", factoryRepo, factory}, {"clone product", ws.ProductRepo, product}} {
+		{"clone factory", factoryRepo, factory}, {"clone project", ws.ProjectRepo, project}} {
 		if info, err := os.Stat(c.dest); err != nil || !info.IsDir() {
 			if err := step(c.name, w.Dir, "git", "clone", c.url, c.dest); err != nil {
 				return err
 			}
 		}
 	}
-	for _, dest := range []string{factory, product} {
+	for _, dest := range []string{factory, project} {
 		if err := step("set commit identity", dest, "git", "config", "user.name", ws.CommitName); err != nil {
 			return err
 		}
@@ -153,7 +153,7 @@ func (w *wizard) setup(rest, args []string) error {
 		}
 	}
 	if ws.RulesBranch == "local" {
-		if err := w.commitStarter(ws, product, testArgv, step); err != nil {
+		if err := w.commitStarter(ws, project, testArgv, step); err != nil {
 			return err
 		}
 	}
@@ -161,11 +161,11 @@ func (w *wizard) setup(rest, args []string) error {
 	if ws.RulesBranch == "local" {
 		trunk = Trunk
 	}
-	if err := step("t12 init", w.Dir, w.tool("t12"), "init", "--repo", product,
+	if err := step("t12 init", w.Dir, w.tool("t12"), "init", "--repo", project,
 		"--home", filepath.Join(ws.WorkDir, "state"), "--trunk", trunk); err != nil {
 		return err
 	}
-	if err := step("create intake label", w.Dir, "gh", "label", "create", Label, "--repo", slug(ws.ProductRepo), "--force"); err != nil {
+	if err := step("create intake label", w.Dir, "gh", "label", "create", Label, "--repo", slug(ws.ProjectRepo), "--force"); err != nil {
 		return err
 	}
 	if err := writeJSON(wsPath, ws); err != nil {
@@ -174,7 +174,7 @@ func (w *wizard) setup(rest, args []string) error {
 	w.printf("workspace ready: %s", wsPath)
 	if ws.RulesBranch == "local" && ws.TestCommand == "" {
 		w.printf("note: the starter profile has no unit tier, and every run needs one: add tiers.unit "+
-			"(a command and test globs) to .t12/project.json on %s in %s (or rerun setup with --test-command)", Trunk, product)
+			"(a command and test globs) to .t12/project.json on %s in %s (or rerun setup with --test-command)", Trunk, project)
 	}
 	return nil
 }
@@ -196,9 +196,9 @@ func (w *wizard) sameWorkspace(path string, ws Workspace) (bool, error) {
 	return reflect.DeepEqual(existing, values), nil
 }
 
-// commitStarter puts the starter profile on the trunk branch of the product clone.
-func (w *wizard) commitStarter(ws Workspace, product string, testArgv []string, step func(name, dir string, argv ...string) error) error {
-	exists, err := w.exec(product, nil, "git", "rev-parse", "--verify", "--quiet", "refs/heads/"+Trunk)
+// commitStarter puts the starter profile on the trunk branch of the project clone.
+func (w *wizard) commitStarter(ws Workspace, project string, testArgv []string, step func(name, dir string, argv ...string) error) error {
+	exists, err := w.exec(project, nil, "git", "rev-parse", "--verify", "--quiet", "refs/heads/"+Trunk)
 	if err != nil {
 		return err
 	}
@@ -206,30 +206,30 @@ func (w *wizard) commitStarter(ws Workspace, product string, testArgv []string, 
 	if exists.Code != 0 {
 		checkout = append(checkout, "-b")
 	}
-	if err := step("create trunk branch", product, append(checkout, Trunk)...); err != nil {
+	if err := step("create trunk branch", project, append(checkout, Trunk)...); err != nil {
 		return err
 	}
-	p := starter{Version: profileVersion, Name: filepath.Base(product), Static: []any{},
-		Intake: profileIntake{"github-issues", slug(ws.ProductRepo), Label}}
+	p := starter{Version: profileVersion, Name: filepath.Base(project), Static: []any{},
+		Intake: profileIntake{"github-issues", slug(ws.ProjectRepo), Label}}
 	if testArgv != nil {
 		p.Tiers = map[string]tier{"unit": {Command: testArgv, Globs: DefaultTestGlobs}}
 	}
-	file := filepath.Join(product, filepath.FromSlash(profilePath))
+	file := filepath.Join(project, filepath.FromSlash(profilePath))
 	if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {
 		return fail("setup failed at step 'commit starter profile': %v", err)
 	}
 	if err := writeJSON(file, p); err != nil {
 		return fail("setup failed at step 'commit starter profile': %v", err)
 	}
-	if err := step("commit starter profile", product, "git", "add", profilePath); err != nil {
+	if err := step("commit starter profile", project, "git", "add", profilePath); err != nil {
 		return err
 	}
-	staged, err := w.exec(product, nil, "git", "diff", "--cached", "--quiet")
+	staged, err := w.exec(project, nil, "git", "diff", "--cached", "--quiet")
 	if err != nil {
 		return err
 	}
 	if staged.Code != 0 {
-		return step("commit starter profile", product, "git", "commit", "-m", "chore: starter t12 profile")
+		return step("commit starter profile", project, "git", "commit", "-m", "chore: starter t12 profile")
 	}
 	return nil
 }

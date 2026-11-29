@@ -3,10 +3,10 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
-import type { ProductAccessPage, ProductPage } from "@/api/types"
+import type { ProjectAccessPage, ProjectPage } from "@/api/types"
 import { resetAppStore } from "@/lib/store"
 import { operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser } from "@/lib/test-utils"
-import { healthyProductPage } from "@/pages/project/test-fixtures"
+import { healthyProjectPage } from "@/pages/project/test-fixtures"
 import { ProjectOverviewPage } from "@/pages/project/overview"
 
 beforeEach(() => {
@@ -19,11 +19,11 @@ afterEach(() => {
   teardownShellTestEnv()
 })
 
-function renderProductPage(slug = "bakery-blog") {
+function renderProjectPage(slug = "bakery-blog") {
   return render(
     <MemoryRouter initialEntries={[`/p/${slug}`]}>
       <Routes>
-        <Route path="/p/:product" element={<ProjectOverviewPage />} />
+        <Route path="/p/:project" element={<ProjectOverviewPage />} />
         <Route path="/c/:id" element={<div data-testid="conv-route">Conversation</div>} />
       </Routes>
     </MemoryRouter>,
@@ -31,8 +31,8 @@ function renderProductPage(slug = "bakery-blog") {
 }
 
 test("renders repo metadata, monitoring cards, scoped approvals, and conversation filters", async () => {
-  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(healthyProductPage)) as typeof api.get)
-  renderProductPage()
+  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(healthyProjectPage)) as typeof api.get)
+  renderProjectPage()
 
   expect(await screen.findByText("acme/bakery-blog")).toBeTruthy()
   expect(screen.getByText("Repository healthy")).toBeTruthy()
@@ -56,9 +56,9 @@ test("renders repo metadata, monitoring cards, scoped approvals, and conversatio
   expect(screen.queryByRole("link", { name: "Initial setup" })).toBeNull()
 })
 
-test("renders zero-conversation empty state and starts an inline conversation on the product", async () => {
-  const zeroPage: ProductPage = {
-    ...healthyProductPage,
+test("renders zero-conversation empty state and starts an inline conversation on the project", async () => {
+  const zeroPage: ProjectPage = {
+    ...healthyProjectPage,
     active: { conversations: 0, building: 0, needsYou: 0, approvals: 0 },
     inbox: [],
     approvals: [],
@@ -69,7 +69,7 @@ test("renders zero-conversation empty state and starts an inline conversation on
   vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(zeroPage)) as typeof api.get)
   const postSpy = vi.spyOn(api, "post").mockImplementation((() => Promise.resolve({ id: "r-20261126-100000-new1" })) as typeof api.post)
 
-  renderProductPage()
+  renderProjectPage()
 
   expect(await screen.findByText("No conversations yet")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Start first conversation" }))
@@ -80,7 +80,7 @@ test("renders zero-conversation empty state and starts an inline conversation on
     fireEvent.click(screen.getByRole("button", { name: "Start conversation" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
-    product: "bakery-blog",
+    project: "bakery-blog",
     text: "Add sourdough pre-orders",
   })
   expect(await screen.findByTestId("conv-route")).toBeTruthy()
@@ -88,8 +88,8 @@ test("renders zero-conversation empty state and starts an inline conversation on
 
 test("shows repository unavailable alert while preserving historical conversations and hides composer for viewer", async () => {
   resetAppStore(viewerUser)
-  const brokenPage: ProductPage = {
-    ...healthyProductPage,
+  const brokenPage: ProjectPage = {
+    ...healthyProjectPage,
     level: "viewer",
     canStart: false,
     canManageAccess: false,
@@ -115,7 +115,7 @@ test("shows repository unavailable alert while preserving historical conversatio
   }
   vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(brokenPage)) as typeof api.get)
 
-  renderProductPage()
+  renderProjectPage()
 
   expect(await screen.findByText("Repository unavailable")).toBeTruthy()
   expect(screen.getByText("Repository issue")).toBeTruthy()
@@ -125,8 +125,8 @@ test("shows repository unavailable alert while preserving historical conversatio
 })
 
 test("opens Share dialog from the project header", async () => {
-  const accessPage: ProductAccessPage = {
-    product: "bakery-blog",
+  const accessPage: ProjectAccessPage = {
+    project: "bakery-blog",
     canManage: true,
     mail: false,
     operators: ["lan@example.com"],
@@ -136,25 +136,25 @@ test("opens Share dialog from the project header", async () => {
     ],
   }
   vi.spyOn(api, "get").mockImplementation(((path: string) => {
-    if (path === "/api/p/bakery-blog") return Promise.resolve(healthyProductPage)
+    if (path === "/api/p/bakery-blog") return Promise.resolve(healthyProjectPage)
     if (path === "/api/p/bakery-blog/access") return Promise.resolve(accessPage)
     return Promise.reject(new Error(`unexpected GET ${path}`))
   }) as typeof api.get)
 
-  renderProductPage()
+  renderProjectPage()
 
   fireEvent.click(await screen.findByRole("button", { name: "Share (2)" }))
   expect(await screen.findByText("alice@example.com")).toBeTruthy()
   expect(screen.getByText("bob@example.com")).toBeTruthy()
 })
 
-test("renders Not observing when Observer watches another project and shows conversation-scoped count when watching product conversations", async () => {
-  const unscopedPage: ProductPage = {
-    ...healthyProductPage,
+test("renders Not observing when Observer watches another project and shows conversation-scoped count when watching project conversations", async () => {
+  const unscopedPage: ProjectPage = {
+    ...healthyProjectPage,
     observer: {
       on: false,
       watching: false,
-      watchingProduct: false,
+      watchingProject: false,
       conversations: [],
       status: "off",
       current: null,
@@ -162,16 +162,16 @@ test("renders Not observing when Observer watches another project and shows conv
     },
   }
   vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(unscopedPage)) as typeof api.get)
-  renderProductPage()
+  renderProjectPage()
   expect(await screen.findByText("Not observing")).toBeTruthy()
   cleanup()
 
-  const convScopedPage: ProductPage = {
-    ...healthyProductPage,
+  const convScopedPage: ProjectPage = {
+    ...healthyProjectPage,
     observer: {
       on: true,
       watching: true,
-      watchingProduct: false,
+      watchingProject: false,
       conversations: ["r-20261125-100000-aa01"],
       status: "watching",
       current: null,
@@ -179,14 +179,14 @@ test("renders Not observing when Observer watches another project and shows conv
     },
   }
   vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(convScopedPage)) as typeof api.get)
-  renderProductPage()
+  renderProjectPage()
   expect(await screen.findByText("Watching 1 conversation on this project.")).toBeTruthy()
 })
 
 test("renders recent deliveries, sprint milestones and snapshot counts", async () => {
-  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(healthyProductPage)) as typeof api.get)
+  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(healthyProjectPage)) as typeof api.get)
 
-  renderProductPage()
+  renderProjectPage()
 
   expect(await screen.findByText("Recent deliveries")).toBeTruthy()
   expect(screen.getByRole("link", { name: "Initial release v1" })).toBeTruthy()

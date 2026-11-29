@@ -396,6 +396,6 @@ you read your test and stub, and the tool call has been accepted.
 Skills are present only when the factory mounted them for this task; if a
 skill below is not in your skill list, it does not apply.
 
-- **vitest** (mounted only when the product uses Vitest): use it for Vitest
+- **vitest** (mounted only when the project uses Vitest): use it for Vitest
   API, mocking and config questions. The do-confirm checklist above still
   governs; the skill never lowers the bar or changes the output contract.

@@ -3,7 +3,7 @@
 //
 // Serves three of the 12 factors. Factor 2 (own your prompts): the skill text a worker reads
 // is chosen by the project profile (repo, commit, the files to keep), never by whatever a
-// product repo or a user directory happens to contain. Factor 3 (own your context window):
+// project repo or a user directory happens to contain. Factor 3 (own your context window):
 // `include` keeps a skill's scripts, hooks and agents out of the worker's reach, and a
 // wrapped command file becomes a skill with generated frontmatter, so what the worker sees is
 // exactly what is cached here. Factor 8 (tools are structured outputs): the runner calls

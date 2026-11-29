@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
@@ -56,7 +56,7 @@ func sreWatch(e env, set *flag.FlagSet, args []string) error {
 	if *target == "" {
 		*target = *url
 	}
-	res, err := sre.Watch(sre.WatchSpec{Home: h, Request: *req, Product: b.Product.Name, Target: *target, URL: *url, For: *window, Every: *every, Probe: probe})
+	res, err := sre.Watch(sre.WatchSpec{Home: h, Request: *req, Project: b.Project.Name, Target: *target, URL: *url, For: *window, Every: *every, Probe: probe})
 	if err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func sreTriage(e env, set *flag.FlagSet, args []string) error {
 		return fmt.Errorf("request %s has no failing SRE window to triage", *req)
 	}
 	if *rollback {
-		pr, err := devops.RollBack(h, b.Product.Name, devops.DryRunOnly{}, time.Now())
+		pr, err := devops.RollBack(h, b.Project.Name, devops.DryRunOnly{}, time.Now())
 		if err != nil {
 			fmt.Fprintf(e.stdout, "no rollback: %v\n", err)
 		} else {
@@ -113,12 +113,12 @@ func sreTriage(e env, set *flag.FlagSet, args []string) error {
 		}
 	}
 	last := ""
-	if history, err := devops.Promotions(h, b.Product.Name); err == nil && len(history) > 0 {
+	if history, err := devops.Promotions(h, b.Project.Name); err == nil && len(history) > 0 {
 		l := history[len(history)-1]
 		last = fmt.Sprintf("%s of tree %.12s at %s", l.Outcome, l.Tree, time.UnixMilli(int64(l.At*1000)).UTC().Format(time.RFC3339))
 	}
 	var ro readonlysession.Options
-	if _, prefs, err := product.Load(b.Repo); err == nil {
+	if _, prefs, err := project.Load(b.Repo); err == nil {
 		ro = readonlysession.Options{
 			Harness:  prefs.Roles.Default.Harness,
 			Model:    prefs.Roles.Default.Model,
@@ -131,10 +131,10 @@ func sreTriage(e env, set *flag.FlagSet, args []string) error {
 	}
 	fmt.Fprintf(e.stdout, "%s: %s\n", t.Class, t.Reason)
 	switch t.Class {
-	case sre.ProductDefect:
+	case sre.ProjectDefect:
 		ask := flag.NewFlagSet("ask", flag.ContinueOnError)
 		ask.SetOutput(io.Discard)
-		return cmdAsk(e, ask, []string{"--home", h.Dir, "--product-dir", b.Repo, "--by", "factory:sre", "--id", record.NewRequestID(time.Now()),
+		return cmdAsk(e, ask, []string{"--home", h.Dir, "--project-dir", b.Repo, "--by", "factory:sre", "--id", record.NewRequestID(time.Now()),
 			"Incident found by SRE: " + t.Summary})
 	case sre.PlatformOutage:
 		fmt.Fprintf(e.stdout, "for the Operators, no token spent: %s\n", t.Summary)

@@ -55,10 +55,10 @@ func TestStartingRequestFromGitHubIssueEnforcesPermissionsAndPassesSnapshot(t *t
 		form    url.Values
 		want    int
 	}{
-		"editor cannot start new product":   {editor, url.Values{"issue": {"acme/shop#42"}}, http.StatusForbidden},
-		"editor cannot start new repo":      {editor, url.Values{"issue": {"acme/shop#42"}, "repo": {"acme/shop"}}, http.StatusForbidden},
-		"viewer cannot start on product":    {viewer, url.Values{"issue": {"acme/shop#42"}, "product": {"bakery-blog"}}, http.StatusForbidden},
-		"editor cannot start on florist":  {editor, url.Values{"issue": {"acme/shop#42"}, "product": {"florist"}}, http.StatusForbidden},
+		"editor cannot start new project": {editor, url.Values{"issue": {"acme/shop#42"}}, http.StatusForbidden},
+		"editor cannot start new repo":    {editor, url.Values{"issue": {"acme/shop#42"}, "repo": {"acme/shop"}}, http.StatusForbidden},
+		"viewer cannot start on project":  {viewer, url.Values{"issue": {"acme/shop#42"}, "project": {"bakery-blog"}}, http.StatusForbidden},
+		"editor cannot start on florist":  {editor, url.Values{"issue": {"acme/shop#42"}, "project": {"florist"}}, http.StatusForbidden},
 		"empty text and empty issue":      {op, url.Values{"text": {"  "}, "issue": {"  "}}, http.StatusBadRequest},
 	} {
 		if rec := a.post("/api/requests", tc.form, tc.session); rec.Code != tc.want {
@@ -69,12 +69,12 @@ func TestStartingRequestFromGitHubIssueEnforcesPermissionsAndPassesSnapshot(t *t
 		t.Fatal("ReadIssue was called on rejected permission/empty request")
 	}
 
-	rec := a.post("/api/requests", url.Values{"issue": {"https://github.com/acme/shop/issues/42"}, "product": {"bakery-blog"}}, editor)
+	rec := a.post("/api/requests", url.Values{"issue": {"https://github.com/acme/shop/issues/42"}, "project": {"bakery-blog"}}, editor)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("editor start from issue: %d %s", rec.Code, rec.Body.String())
 	}
 	calls := a.callsAfter(1, editor, "/api/home")
-	if !strings.Contains(calls[0], "|--product-dir|") || !strings.Contains(calls[0], "|--issue|acme/shop#42|--issue-file|") || strings.Contains(calls[0], "|--|") {
+	if !strings.Contains(calls[0], "|--project-dir|") || !strings.Contains(calls[0], "|--issue|acme/shop#42|--issue-file|") || strings.Contains(calls[0], "|--|") {
 		t.Fatalf("unexpected t12 args for issue-only start: %s", calls[0])
 	}
 	snapBytes, err := os.ReadFile(snapOut)
@@ -86,7 +86,7 @@ func TestStartingRequestFromGitHubIssueEnforcesPermissionsAndPassesSnapshot(t *t
 		t.Fatalf("staged snapshot mismatch: err=%v snap=%+v", err, snap)
 	}
 
-	rec = a.post("/api/requests", url.Values{"issue": {"acme/shop#42"}, "text": {"Prioritize mobile"}, "product": {"bakery-blog"}}, op)
+	rec = a.post("/api/requests", url.Values{"issue": {"acme/shop#42"}, "text": {"Prioritize mobile"}, "project": {"bakery-blog"}}, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("operator start from issue + text: %d %s", rec.Code, rec.Body.String())
 	}
@@ -108,7 +108,7 @@ func TestStartingRequestFromGitHubIssueRejectsBadRefsAndMapsUpstreamErrors(t *te
 	})
 
 	for _, bad := range []string{"#42", "acme/shop#0", "https://github.com/acme/shop/pull/42"} {
-		rec := a.post("/api/requests", url.Values{"issue": {bad}, "product": {"bakery-blog"}}, op)
+		rec := a.post("/api/requests", url.Values{"issue": {bad}, "project": {"bakery-blog"}}, op)
 		if rec.Code != http.StatusBadRequest || decode[errorBody](t, rec).Error == "" {
 			t.Errorf("bad ref %q: got %d %s", bad, rec.Code, rec.Body.String())
 		}
@@ -129,7 +129,7 @@ func TestStartingRequestFromGitHubIssueRejectsBadRefsAndMapsUpstreamErrors(t *te
 		"generic error": {&ghissue.Error{Kind: ghissue.KindUnavailable, Msg: "network down"}, http.StatusBadGateway, "network down"},
 	} {
 		nextErr = tc.err
-		rec := a.post("/api/requests", url.Values{"issue": {"acme/shop#42"}, "product": {"bakery-blog"}}, op)
+		rec := a.post("/api/requests", url.Values{"issue": {"acme/shop#42"}, "project": {"bakery-blog"}}, op)
 		body := decode[errorBody](t, rec)
 		if rec.Code != tc.wantCode || !strings.Contains(body.Error, tc.wantMsg) {
 			t.Errorf("%s: got %d %q, want %d containing %q", name, rec.Code, body.Error, tc.wantCode, tc.wantMsg)

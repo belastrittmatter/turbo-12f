@@ -12,7 +12,7 @@ afterEach(() => {
 const cases = [
   { name: "decideCommand", path: paths.approvals, hook: useApprovals, act: () => decideCommand("a1", "allow", "") },
   { name: "setMode", path: paths.mode, hook: useMode, act: () => setMode("auto") },
-  { name: "setObserver", path: paths.observer, hook: useObserver, act: () => setObserver(true, { products: ["bakery"] }) },
+  { name: "setObserver", path: paths.observer, hook: useObserver, act: () => setObserver(true, { projects: ["bakery"] }) },
 ]
 
 test.each(cases)("$name refreshes its feed when the request is refused", async ({ path, hook, act: run }) => {

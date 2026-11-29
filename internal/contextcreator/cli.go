@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"io"
 	"os"
 	"slices"
@@ -22,7 +23,7 @@ import (
 const usage = `usage: t12-cc COMMAND --home DIR [flags]
 
 commands:
-  start    --repo PATH --product NAME (--request TEXT | --request-file F | --github OWNER/REPO#N) [--file F ...] [--trunk BRANCH]
+  start    --repo PATH --project NAME (--request TEXT | --request-file F | --github OWNER/REPO#N) [--file F ...] [--trunk BRANCH]
   reply    --id ID [--text TEXT]            (the text, or stdin; none: run the step that was cut off again)
   resume   --id ID                          (run the step a paused conversation waits to run)
   chat     (the flags of start, or --id ID)  an interactive conversation; a line with only . sends your answer
@@ -109,7 +110,7 @@ func parse(set *flag.FlagSet, args []string, required ...string) error {
 	if len(missing) > 0 {
 		return &usageError{"the following arguments are required: " + strings.Join(missing, ", ")}
 	}
-	return nil
+	return migrate.FromFlags(set)
 }
 
 // Main runs one t12-cc command line and returns the exit status.
@@ -209,7 +210,7 @@ func dispatch(cmd string, args []string, env Env) error {
 		return BenchTurnMain(o, env, *state)
 	case "start":
 		a := startFlags(set)
-		if err := parse(set, args, "home", "repo", "product"); err != nil {
+		if err := parse(set, args, "home", "repo", "project"); err != nil {
 			return err
 		}
 		sa, err := a.args()
@@ -269,8 +270,8 @@ func dispatch(cmd string, args []string, env Env) error {
 		if err != nil {
 			return err
 		}
-		if sa.Repo == "" || sa.Product == "" {
-			return &usageError{"chat needs --id, or --repo and --product and a request"}
+		if sa.Repo == "" || sa.Project == "" {
+			return &usageError{"chat needs --id, or --repo and --project and a request"}
 		}
 		return e.Chat("", sa)
 	case "poll":
@@ -322,7 +323,7 @@ func dispatch(cmd string, args []string, env Env) error {
 		return e.Confirm(*id, *queue, *base, *override)
 	case "archive":
 		id := set.String("id", "", "conversation id")
-		repo := set.String("repo", "", "the product repository")
+		repo := set.String("repo", "", "the project repository")
 		trunk := set.String("trunk", "", "the branch the change was merged into (default: the conversation's trunk)")
 		if err := parse(set, args, "home", "id", "repo"); err != nil {
 			return err
@@ -338,14 +339,14 @@ func dispatch(cmd string, args []string, env Env) error {
 
 // start holds the flags that open a conversation.
 type start struct {
-	repo, product, request, requestFile, trunk, github *string
+	repo, project, request, requestFile, trunk, github *string
 	files                                              *repeated
 }
 
 func startFlags(set *flag.FlagSet) start {
 	s := start{
-		repo:        set.String("repo", "", "the product repository"),
-		product:     set.String("product", "", "the product's name in .t12/project.json"),
+		repo:        set.String("repo", "", "the project repository"),
+		project:     set.String("project", "", "the project's name in .t12/project.json"),
 		request:     set.String("request", "", "what the person wants built"),
 		requestFile: set.String("request-file", "", "a file with what the person wants built"),
 		trunk:       set.String("trunk", "", "the branch whose profile and living specs apply (default: the state home's trunk, else main)"),
@@ -357,7 +358,7 @@ func startFlags(set *flag.FlagSet) start {
 }
 
 func (s start) args() (StartArgs, error) {
-	a := StartArgs{Repo: *s.repo, Product: *s.product, Request: *s.request, Files: *s.files, Trunk: *s.trunk, GitHub: *s.github}
+	a := StartArgs{Repo: *s.repo, Project: *s.project, Request: *s.request, Files: *s.files, Trunk: *s.trunk, GitHub: *s.github}
 	if *s.requestFile != "" {
 		if a.Request != "" {
 			return a, &usageError{"give --request or --request-file, not both"}
@@ -368,7 +369,7 @@ func (s start) args() (StartArgs, error) {
 		}
 		a.Request = string(b)
 	}
-	if a.Request == "" && a.GitHub == "" && (a.Repo != "" || a.Product != "") {
+	if a.Request == "" && a.GitHub == "" && (a.Repo != "" || a.Project != "") {
 		return a, &usageError{"the request is missing: give --request TEXT, --request-file F or --github owner/repo#N"}
 	}
 	return a, nil

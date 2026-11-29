@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
@@ -36,15 +36,15 @@ func TestABugBashMarkIsAStepOfTheScriptOnStagingAndAFailSaysWhatWasSeen(t *testi
 		t.Fatal(err)
 	}
 	git(t, repo, "init", "-q", "-b", "main")
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := product.Write(repo, cat.NewProduct("bakery-blog"), product.DefaultPreferences()); err != nil {
+	if err := project.Write(repo, cat.NewProject("bakery-blog"), project.DefaultPreferences()); err != nil {
 		t.Fatal(err)
 	}
 	git(t, repo, "add", "-A")
-	git(t, repo, "commit", "-q", "-m", "product")
+	git(t, repo, "commit", "-q", "-m", "project")
 	git(t, repo, "checkout", "-q", "-b", "staging")
 	c := spec.Change{ID: "reader-comments", Title: "Reader comments", Why: "Readers talk back.",
 		Capabilities: []spec.Capability{{Name: "comments", Story: "As a reader, I want to comment.",
@@ -66,7 +66,7 @@ func TestABugBashMarkIsAStepOfTheScriptOnStagingAndAFailSaysWhatWasSeen(t *testi
 	if _, err := h.Create(req, map[string]any{"title": "Reader comments"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Append(req, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo, "change": c.ID}}); err != nil {
+	if _, err := h.Append(req, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo, "change": c.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	base := []string{"bugbash", "mark", "--home", h.Dir, "--request", req, "--by", "tess@example.com"}

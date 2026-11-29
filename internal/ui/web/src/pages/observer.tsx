@@ -8,7 +8,7 @@ import type { ObserverKind, ObserverPage } from "@/api/types"
 import { CommandApprovals, RequestLink } from "@/components/command-approvals"
 import {
   ObserverEntryCard,
-  ObserverProductBadge,
+  ObserverProjectBadge,
   ObserverStatusDot,
   observerKinds,
   observerStatusLook,
@@ -37,15 +37,15 @@ function matchesKindFilter(kind: ObserverKind, filter: KindFilter): boolean {
 }
 
 function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator: boolean }) {
-  const [draftProducts, setDraftProducts] = useState<string[] | null>(null)
+  const [draftProjects, setDraftProjects] = useState<string[] | null>(null)
   const [draftConvs, setDraftConvs] = useState<string[] | null>(null)
   const [convFilter, setConvFilter] = useState<ConvFilter>("active")
   const [convQuery, setConvQuery] = useState("")
   const [saving, setSaving] = useState(false)
 
-  const selectedProducts = draftProducts ?? observer.products ?? []
+  const selectedProjects = draftProjects ?? observer.projects ?? []
   const selectedConvs = draftConvs ?? observer.conversations ?? []
-  const availableProducts = observer.availableProducts ?? []
+  const availableProjects = observer.availableProjects ?? []
   const rawAvailableConvs = observer.availableConversations
 
   const toggleItem = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
@@ -55,12 +55,12 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
     return availableConvs.filter((c) => {
       if (convFilter === "active" && c.done) return false
       if (convFilter === "done" && !c.done) return false
-      return matches(convQuery, plainTitle(c.title), c.id, c.product ?? "", c.state)
+      return matches(convQuery, plainTitle(c.title), c.id, c.project ?? "", c.state)
     })
   }, [rawAvailableConvs, convFilter, convQuery])
 
-  const hasDraft = draftProducts !== null || draftConvs !== null
-  const totalSelected = selectedProducts.length + selectedConvs.length
+  const hasDraft = draftProjects !== null || draftConvs !== null
+  const totalSelected = selectedProjects.length + selectedConvs.length
 
   const apply = async () => {
     if (!operator) return
@@ -70,10 +70,10 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
         await setObserver(false)
         toast.success("Observer turned off.")
       } else {
-        await setObserver(true, { products: selectedProducts, conversations: selectedConvs })
+        await setObserver(true, { projects: selectedProjects, conversations: selectedConvs })
         toast.success("Observer scope updated.")
       }
-      setDraftProducts(null)
+      setDraftProjects(null)
       setDraftConvs(null)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't update observer scope.")
@@ -91,7 +91,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
             Choose which projects and conversations Observer monitors automatically.
           </p>
         </div>
-        {operator && availableProducts.length > 0 && (
+        {operator && availableProjects.length > 0 && (
           <div className="flex items-center gap-2">
             <Button
               type="button"
@@ -99,7 +99,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
               size="xs"
               disabled={saving}
               onClick={() => {
-                setDraftProducts([...availableProducts])
+                setDraftProjects([...availableProjects])
                 if (draftConvs === null) setDraftConvs([...(observer.conversations ?? [])])
               }}
             >
@@ -112,7 +112,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
                 size="xs"
                 disabled={saving}
                 onClick={() => {
-                  setDraftProducts([])
+                  setDraftProjects([])
                   setDraftConvs([])
                 }}
               >
@@ -127,15 +127,15 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
         <div className="grid content-start gap-3 p-5">
           <div className="flex items-center justify-between">
             <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
-              Projects ({selectedProducts.length}/{availableProducts.length})
+              Projects ({selectedProjects.length}/{availableProjects.length})
             </h3>
           </div>
-          {availableProducts.length === 0 ? (
+          {availableProjects.length === 0 ? (
             <p className="text-muted-foreground text-sm">No active projects available yet.</p>
           ) : (
             <ul className="grid max-h-72 gap-1.5 overflow-y-auto">
-              {availableProducts.map((p) => {
-                const checked = selectedProducts.includes(p)
+              {availableProjects.map((p) => {
+                const checked = selectedProjects.includes(p)
                 return (
                   <li key={p}>
                     <label
@@ -151,7 +151,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
                           checked={checked}
                           disabled={!operator || saving}
                           onChange={() => {
-                            setDraftProducts(toggleItem(selectedProducts, p))
+                            setDraftProjects(toggleItem(selectedProjects, p))
                             if (draftConvs === null) setDraftConvs(selectedConvs)
                           }}
                           className="accent-primary size-4 shrink-0 rounded"
@@ -159,7 +159,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
                         <Folder className="text-muted-foreground size-4 shrink-0" aria-hidden />
                         <span className="truncate font-mono text-xs font-medium">{p}</span>
                       </span>
-                      {observer.on && observer.products.includes(p) && (
+                      {observer.on && observer.projects.includes(p) && (
                         <Badge variant="secondary" className="text-[0.625rem]">
                           Active
                         </Badge>
@@ -218,7 +218,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
                           disabled={!operator || saving}
                           onChange={() => {
                             setDraftConvs(toggleItem(selectedConvs, c.id))
-                            if (draftProducts === null) setDraftProducts(selectedProducts)
+                            if (draftProjects === null) setDraftProjects(selectedProjects)
                           }}
                           className="accent-primary mt-0.5 size-4 shrink-0 rounded"
                         />
@@ -226,7 +226,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
                           <span className="truncate font-medium">{plainTitle(c.title)}</span>
                           <span className="text-muted-foreground flex flex-wrap items-center gap-1.5 font-mono text-[0.6875rem]">
                             <span>{c.id}</span>
-                            {c.product && <span>· {c.product}</span>}
+                            {c.project && <span>· {c.project}</span>}
                             {c.state && <span>· {c.state}</span>}
                           </span>
                         </span>
@@ -245,7 +245,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
           <p className="text-muted-foreground text-xs tabular-nums">
             {totalSelected === 0
               ? "No targets selected"
-              : `${selectedProducts.length} project${selectedProducts.length === 1 ? "" : "s"}, ${selectedConvs.length} conversation${selectedConvs.length === 1 ? "" : "s"} selected`}
+              : `${selectedProjects.length} project${selectedProjects.length === 1 ? "" : "s"}, ${selectedConvs.length} conversation${selectedConvs.length === 1 ? "" : "s"} selected`}
           </p>
           <div className="flex items-center gap-2">
             {hasDraft && (
@@ -255,7 +255,7 @@ function ScopeEditor({ observer, operator }: { observer: ObserverPage; operator:
                 size="sm"
                 disabled={saving}
                 onClick={() => {
-                  setDraftProducts(null)
+                  setDraftProjects(null)
                   setDraftConvs(null)
                 }}
               >
@@ -301,7 +301,7 @@ export function ObserverPageView() {
   const logProjects = useMemo(() => {
     const set = new Set<string>()
     for (const e of data?.log ?? []) {
-      if (e.product) set.add(e.product)
+      if (e.project) set.add(e.project)
     }
     return [...set].sort()
   }, [data?.log])
@@ -310,8 +310,8 @@ export function ObserverPageView() {
     const entries = data?.log ?? []
     return entries.filter((e) => {
       if (!matchesKindFilter(e.kind, kindFilter)) return false
-      if (projectFilter !== "all" && e.product !== projectFilter) return false
-      return matches(timelineQuery, e.request, e.product ?? "", e.chosen, e.text, e.reason, observerKinds[e.kind].label)
+      if (projectFilter !== "all" && e.project !== projectFilter) return false
+      return matches(timelineQuery, e.request, e.project ?? "", e.chosen, e.text, e.reason, observerKinds[e.kind].label)
     })
   }, [data?.log, kindFilter, projectFilter, timelineQuery])
 
@@ -323,10 +323,10 @@ export function ObserverPageView() {
         await setObserver(false)
         toast.success("Observer turned off.")
       } else {
-        const products = data.availableProducts ?? []
+        const projects = data.availableProjects ?? []
         const convs = (data.availableConversations ?? []).filter((c) => !c.done).slice(0, 5).map((c) => c.id)
-        if (products.length === 0 && convs.length === 0) return
-        await setObserver(true, products.length > 0 ? { products } : { conversations: convs })
+        if (projects.length === 0 && convs.length === 0) return
+        await setObserver(true, projects.length > 0 ? { projects } : { conversations: convs })
         toast.success("Observer is watching.")
       }
     } catch (err) {
@@ -347,7 +347,7 @@ export function ObserverPageView() {
               type="button"
               size="sm"
               variant={data.on ? "outline" : "default"}
-              disabled={toggling || (!data.on && (data.availableProducts?.length ?? 0) === 0 && (data.availableConversations?.length ?? 0) === 0)}
+              disabled={toggling || (!data.on && (data.availableProjects?.length ?? 0) === 0 && (data.availableConversations?.length ?? 0) === 0)}
               onClick={() => void toggleMaster()}
             >
               {data.on ? <EyeClosed aria-hidden /> : <Eye aria-hidden />}
@@ -409,7 +409,7 @@ export function ObserverPageView() {
                   <>
                     {observerKinds[data.current.kind].label} in{" "}
                     <RequestLink id={data.current.request} tab={observerKinds[data.current.kind].tab} />{" "}
-                    <ObserverProductBadge product={data.current.product} />
+                    <ObserverProjectBadge project={data.current.project} />
                   </>
                 ) : data.on && data.by ? (
                   `Acts for ${data.by} · started ${formatAgoAt(data.since)}`
@@ -425,7 +425,7 @@ export function ObserverPageView() {
                 <Folder className="size-4" aria-hidden />
               </div>
               <p className="text-lg font-semibold tabular-nums">
-                {formatNumber(data.products.length)} {data.products.length === 1 ? "project" : "projects"} ·{" "}
+                {formatNumber(data.projects.length)} {data.projects.length === 1 ? "project" : "projects"} ·{" "}
                 {formatNumber(data.conversations.length)} {data.conversations.length === 1 ? "chat" : "chats"}
               </p>
               <p className="text-muted-foreground text-xs">

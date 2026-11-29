@@ -135,7 +135,7 @@ func newFactoryWith(t *testing.T, opener string, lanes []record.Event, bindFirst
 	if err := os.MkdirAll(filepath.Join(repo, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, ".t12", "product.json"), []byte(`{"name":"bakery"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".t12", "config.json"), []byte(`{"name":"bakery"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.Create(req, map[string]any{"title": "Reader comments", "opened_by": opener}); err != nil {
@@ -143,7 +143,7 @@ func newFactoryWith(t *testing.T, opener string, lanes []record.Event, bindFirst
 	}
 	events := lanes
 	if bindFirst {
-		events = append([]record.Event{{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}}, lanes...)
+		events = append([]record.Event{{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}}, lanes...)
 	}
 	for _, e := range events {
 		if _, err := h.Append(req, e); err != nil {
@@ -245,13 +245,13 @@ type page struct {
 	On                     bool
 	By                     string
 	Status                 string
-	Products               []string
+	Projects               []string
 	Conversations          []string
-	AvailableProducts      []string
+	AvailableProjects      []string
 	AvailableConversations []struct {
 		ID      string
 		Title   string
-		Product string
+		Project string
 		State   string
 		Done    bool
 	}
@@ -270,7 +270,7 @@ func (f *factory) page() page {
 
 func (f *factory) switchOn() {
 	f.t.Helper()
-	f.switchOnWith(url.Values{"on": {"true"}, "products": {"bakery"}})
+	f.switchOnWith(url.Values{"on": {"true"}, "projects": {"bakery"}})
 }
 
 func (f *factory) switchOnWith(form url.Values) {

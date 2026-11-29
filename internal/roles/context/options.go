@@ -19,7 +19,7 @@ const (
 )
 
 const (
-	DefaultProductType = "web-blog"
+	DefaultProjectType = "web-blog"
 	DefaultTimeout     = 10 * time.Minute
 	DefaultModelTurns  = 8
 	PromptFile         = "prompts/context-creator-v2.md"
@@ -52,8 +52,8 @@ type Options struct {
 	Cmd             []string
 	Model, Thinking string
 	Profile         string
-	ProductType     string
-	ProductDir      string
+	ProjectType     string
+	ProjectDir      string
 	Repository      string
 	DefaultBranch   string
 	Source          string
@@ -126,7 +126,7 @@ type GateStatus struct {
 	Missing     []string
 	Problems    []string
 	Reason      string
-	ProductType string
+	ProjectType string
 }
 
 func (o Options) person() string {

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 )
 
 type modePage struct {
@@ -52,7 +52,7 @@ func (s *Server) setMode(w http.ResponseWriter, r *http.Request, v viewer) {
 	okJSON(w)
 }
 
-func (s *Server) jobEnv(override *product.RoleModel) ([]string, error) {
+func (s *Server) jobEnv(override *project.RoleModel) ([]string, error) {
 	var env []string
 	var err error
 	if override != nil {
@@ -70,6 +70,6 @@ func (s *Server) jobEnv(override *product.RoleModel) ([]string, error) {
 	if env == nil {
 		env = os.Environ()
 	}
-	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, product.AutonomyEnv+"=") })
-	return append(env, product.AutonomyEnv+"="+string(m.Mode)), nil
+	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, project.AutonomyEnv+"=") })
+	return append(env, project.AutonomyEnv+"="+string(m.Mode)), nil
 }

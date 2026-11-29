@@ -54,7 +54,7 @@ export const contextCreatorDiagram: DiagramSpec = {
       subtitle: 'changes/<id> + queue',
       tone: 'success',
       codeRef: 'factory/internal/cli/confirm.go',
-      description: 'Commits OpenSpec change folder to product staging and creates task queue entries.',
+      description: 'Commits OpenSpec change folder to project staging and creates task queue entries.',
     },
     {
       id: 'cc-archived',

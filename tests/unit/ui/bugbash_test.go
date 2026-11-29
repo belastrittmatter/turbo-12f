@@ -76,7 +76,7 @@ func TestTheAcceptorsTesterMarksStepsAndReportsBugsUntilTheRequestIsDelivered(t 
 	if page := decode[bugbashPayload](t, a.get("/api/r/"+req+"/bugbash", op)); page.NotYet == "" || page.Steps == nil || page.Backlog == nil || page.Testers == nil {
 		t.Fatalf("an unconfirmed request's bug bash: %+v", page)
 	}
-	if _, err := a.home.Append(req, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo, "change": "reader-comments"}}); err != nil {
+	if _, err := a.home.Append(req, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo, "change": "reader-comments"}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -184,7 +184,7 @@ func seedBugbashTitleRepo(t *testing.T, a *app) string {
 
 func bindChangeForTest(t *testing.T, a *app, req, repo, change string) {
 	t.Helper()
-	if _, err := a.home.Append(req, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo, "change": change}}); err != nil {
+	if _, err := a.home.Append(req, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo, "change": change}}); err != nil {
 		t.Fatal(err)
 	}
 }

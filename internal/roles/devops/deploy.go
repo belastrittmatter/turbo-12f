@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -59,7 +59,7 @@ func DeployDryRun(home record.Home, spec DeploySpec) (DeployResult, error) {
 
 	ref := spec.Commit
 	if ref == "" {
-		ref = product.StagingBranchOf(spec.RepoDir)
+		ref = project.StagingBranchOf(spec.RepoDir)
 	}
 	if res.Commit, err = gitio.Exec.RevParse(spec.RepoDir, ref); err != nil {
 		b.block("deploy.commit", "cannot resolve %q in %s: %v", ref, spec.RepoDir, err)
@@ -135,7 +135,7 @@ func DeployDryRun(home record.Home, spec DeploySpec) (DeployResult, error) {
 		b.notDone("The dry-run left no dist/ to keep, so tree %.12s cannot be promoted", tree)
 		return finish()
 	}
-	if _, err := KeepArtifact(s.home, Artifact{Product: prod.Name, Tree: tree, Commit: res.Commit, Request: spec.Request,
+	if _, err := KeepArtifact(s.home, Artifact{Project: prod.Name, Tree: tree, Commit: res.Commit, Request: spec.Request,
 		At: float64(time.Now().UnixMilli()) / 1000}, built); err != nil {
 		return res, err
 	}
@@ -161,7 +161,7 @@ func recordTarget(s *session, b *builder) (record.Ref, error) {
 		Request:  s.request,
 		Lane:     s.lane,
 		Kind:     deployTargetKind,
-		Question: "Where does this product deploy?",
+		Question: "Where does this project deploy?",
 		Options:  []string{"Cloudflare Workers: a real deploy to the staging Worker", DeployTargetDryRun},
 		Choice:   choice,
 		Reason:   reason,
@@ -204,7 +204,7 @@ func Install(home record.Home, spec InstallSpec) (InstallResult, error) {
 	}
 	argv := spec.Command
 	if len(argv) == 0 {
-		prod, _, err := product.LoadRepo(spec.Dir)
+		prod, _, err := project.LoadRepo(spec.Dir)
 		if err != nil {
 			b.finding(record.Blocking, "config.check", "%v", err)
 			return finish()

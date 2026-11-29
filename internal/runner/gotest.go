@@ -50,7 +50,7 @@ func RunsProgramFlag(args []string) bool {
 
 // CompilesOnly says a command only compiles Go and runs none of the code it compiles: `go build`,
 // `go install`, `go vet`, `go list` and `go test -c`. `go test` otherwise, `go run` and the like
-// execute product code (a `go test -run '^$'` still runs TestMain and every init), and any other
+// execute project code (a `go test -run '^$'` still runs TestMain and every init), and any other
 // command can do anything. A command with -toolexec, -vettool or -exec runs a program of the command
 // line while it builds, so it does not only compile. Only a command that compiles only may write the
 // shared build cache.

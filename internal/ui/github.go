@@ -11,7 +11,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghcli"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -23,7 +23,7 @@ type repositoryView struct {
 
 type githubRepoView struct {
 	ghrepo.Repo
-	ConnectedProduct string `json:"connectedProduct,omitempty"`
+	ConnectedProject string `json:"connectedProject,omitempty"`
 }
 
 type githubReposResponse struct {
@@ -143,12 +143,12 @@ func (s *Server) githubRepos(w http.ResponseWriter, r *http.Request, _ viewer) {
 		return
 	}
 
-	connected, err := s.Home.ConnectedProducts()
+	connected, err := s.Home.ConnectedProjects()
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	byRepo := make(map[string]record.ConnectedProduct, len(connected))
+	byRepo := make(map[string]record.ConnectedProject, len(connected))
 	for _, p := range connected {
 		if p.Repository != "" {
 			byRepo[strings.ToLower(p.Repository)] = p
@@ -158,7 +158,7 @@ func (s *Server) githubRepos(w http.ResponseWriter, r *http.Request, _ viewer) {
 	for _, repo := range repos {
 		view := githubRepoView{Repo: repo}
 		if cur, ok := byRepo[strings.ToLower(repo.FullName)]; ok {
-			view.ConnectedProduct = cur.Name
+			view.ConnectedProject = cur.Name
 		}
 		views = append(views, view)
 	}
@@ -175,33 +175,33 @@ func (s *Server) listGitHubIssues(repoSlug, state, query string, limit int) ([]g
 	return ghissue.ListIssues(repoSlug, state, query, limit)
 }
 
-func (s *Server) maxIssues(productDir string) int {
-	if productDir == "" {
+func (s *Server) maxIssues(projectDir string) int {
+	if projectDir == "" {
 		return ghissue.MaxIssues(0)
 	}
-	if s.Cloud != nil && productDir != "" {
-		name := filepath.Base(productDir)
+	if s.Cloud != nil && projectDir != "" {
+		name := filepath.Base(projectDir)
 		repoSlug := ""
-		if cp, ok, _ := s.Home.FindProductByName(name); ok {
+		if cp, ok, _ := s.Home.FindProjectByName(name); ok {
 			repoSlug = cp.Repository
 		}
-		if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, name, repoSlug, ""); err == nil && ok && cfg.Preferences.MaxIssueInputs() > 0 {
+		if cfg, ok, err := s.Cloud.ReadProjectConfig(s.Home, name, repoSlug, ""); err == nil && ok && cfg.Preferences.MaxIssueInputs() > 0 {
 			return ghissue.MaxIssues(cfg.Preferences.MaxIssueInputs())
 		}
 		return ghissue.MaxIssues(0)
 	}
-	stamp, statErr := statProduct(productDir)
+	stamp, statErr := statProject(projectDir)
 	if statErr == nil && stamp.cacheable() {
-		if n, ok := s.homeCache.getMaxIssues(s.Home.Dir, productDir, stamp); ok {
+		if n, ok := s.homeCache.getMaxIssues(s.Home.Dir, projectDir, stamp); ok {
 			return n
 		}
 	}
 	n := ghissue.MaxIssues(0)
-	if _, prefs, err := product.LoadRepo(productDir); err == nil && prefs.MaxIssueInputs() > 0 {
+	if _, prefs, err := project.LoadRepo(projectDir); err == nil && prefs.MaxIssueInputs() > 0 {
 		n = ghissue.MaxIssues(prefs.MaxIssueInputs())
 	}
 	if statErr == nil && stamp.cacheable() {
-		s.homeCache.putMaxIssues(s.Home.Dir, productDir, stamp, n)
+		s.homeCache.putMaxIssues(s.Home.Dir, projectDir, stamp, n)
 	}
 	return n
 }
@@ -213,7 +213,7 @@ func (s *Server) githubIssues(w http.ResponseWriter, r *http.Request, v viewer) 
 		deny(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	cp, known, perr := s.Home.FindProductByRepo(ref.Slug())
+	cp, known, perr := s.Home.FindProjectByRepo(ref.Slug())
 	if perr != nil {
 		s.fail(w, perr)
 		return
@@ -249,11 +249,11 @@ func (s *Server) githubIssues(w http.ResponseWriter, r *http.Request, v viewer) 
 		}
 	}
 
-	var productDir string
+	var projectDir string
 	if known {
-		productDir = cp.RepoDir
+		projectDir = cp.RepoDir
 	}
-	maxN := s.maxIssues(productDir)
+	maxN := s.maxIssues(projectDir)
 
 	issues, err := s.listGitHubIssues(ref.Slug(), state, query, limit)
 	if err != nil {

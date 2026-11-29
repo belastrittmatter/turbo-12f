@@ -6,13 +6,13 @@ import (
 	"testing"
 )
 
-// The core gives a tier's untimed build the product's shared Go build cache, and only a tier that
-// runs the go tool: a pytest or vitest product never sees one.
+// The core gives a tier's untimed build the project's shared Go build cache, and only a tier that
+// runs the go tool: a pytest or vitest project never sees one.
 
-func TestPrepareTimesTheUnitTierOfAGoProductWithThatProductsBuildCache(t *testing.T) {
+func TestPrepareTimesTheUnitTierOfAGoProjectWithThatProjectsBuildCache(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
-	prepProducts(e)
+	prepProjects(e)
 	e.mustPrepare()
 	want := filepath.Join(e.home, "go-cache", "factory")
 	if len(e.tiers.runs) != 1 {
@@ -27,37 +27,37 @@ func TestPrepareTimesTheUnitTierOfAGoProductWithThatProductsBuildCache(t *testin
 		}
 	}
 	if info, err := os.Stat(want); err != nil || info.Mode().Perm() != 0o700 {
-		t.Errorf("the product cache: %v, %v; want a 0700 directory", info, err)
+		t.Errorf("the project cache: %v, %v; want a 0700 directory", info, err)
 	}
 	if _, err := os.Stat(filepath.Join(e.home, "go-cache", "web")); err == nil {
-		t.Error("another product's cache was made")
+		t.Error("another project's cache was made")
 	}
 }
 
-func TestPrepareGivesNoBuildCacheToAProductThatDoesNotRunGo(t *testing.T) {
+func TestPrepareGivesNoBuildCacheToAProjectThatDoesNotRunGo(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
-	prepProducts(e)
-	e.setTask(map[string]any{"product": "web"})
+	prepProjects(e)
+	e.setTask(map[string]any{"project": "web"})
 	e.mustPrepare()
 	if len(e.tiers.runs) != 1 || e.tiers.runs[0].GoCache != "" {
 		t.Errorf("tier runs %+v; want one without a cache", e.tiers.runs)
 	}
 	if _, err := os.Stat(filepath.Join(e.home, "go-cache")); err == nil {
-		t.Error("a product that does not run go got a go-cache folder")
+		t.Error("a project that does not run go got a go-cache folder")
 	}
 }
 
-func TestPrepareOfARepoWithoutProductsUsesTheNoProductCache(t *testing.T) {
+func TestPrepareOfARepoWithoutProjectsUsesTheNoProjectCache(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
 	e.mustPrepare()
 	if len(e.tiers.runs) != 1 || e.tiers.runs[0].GoCache != filepath.Join(e.home, "go-cache", "_none") {
-		t.Errorf("tier runs %+v; want the no-product cache", e.tiers.runs)
+		t.Errorf("tier runs %+v; want the no-project cache", e.tiers.runs)
 	}
 }
 
-func TestATddStepRunsTheTierWithTheProductsBuildCacheAndNeverGivesTheSandboxOne(t *testing.T) {
+func TestATddStepRunsTheTierWithTheProjectsBuildCacheAndNeverGivesTheSandboxOne(t *testing.T) {
 	t.Parallel()
 	goTier := map[string]any{"unit": map[string]any{"command": []any{"go", "test", "./..."}, "globs": []any{"tests/**"}}}
 	a := newAct(t, actSetup{profile: map[string]any{"tiers": goTier}})
@@ -75,7 +75,7 @@ func TestATddStepRunsTheTierWithTheProductsBuildCacheAndNeverGivesTheSandboxOne(
 	}
 }
 
-func TestATddStepOfANonGoProductGetsNoBuildCache(t *testing.T) {
+func TestATddStepOfANonGoProjectGetsNoBuildCache(t *testing.T) {
 	t.Parallel()
 	a := newAct(t, actSetup{})
 	a.analyze().ok(t)

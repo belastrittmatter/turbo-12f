@@ -8,7 +8,7 @@ import (
 // The vocabulary the conversation agent's call and the state share. The same lists are the enums of the tool
 // schemas (tools.go), so the model, the validation and the state cannot drift apart.
 var (
-	// MapSections are the sections of the product map, in the order map.md has them.
+	// MapSections are the sections of the project map, in the order map.md has them.
 	MapSections = []string{"Actors", "Journeys", "Data", "Rules", "Screens", "Failures", "Limits"}
 	// Tags are the sources of a map bullet.
 	Tags = []string{TagSaid, TagAccepted, TagAssumed, TagOpen}
@@ -54,7 +54,7 @@ const (
 	ChannelBench    = "bench"
 )
 
-// Bullet is one line of the product map. ID is given by the factory when the bullet is added (`b1`, `b2` ...) and
+// Bullet is one line of the project map. ID is given by the factory when the bullet is added (`b1`, `b2` ...) and
 // names it in later updates. A `said` bullet keeps the person's own words (Quote) and the turn they were said in
 // (Turn 0 is the brief and the attachments), so the claim can be checked and later read back.
 type Bullet struct {

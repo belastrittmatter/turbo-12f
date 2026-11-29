@@ -3,8 +3,8 @@
 Run `turbo-12f` with zero local machine limits:
 
 - **Vercel (UI + API):** Serves the React SPA from `internal/ui/web/dist` and the Go serverless handler at `api/index.go`. Handles auth, read views, approvals, sign-offs, and dispatches GitHub Actions workers cleanly against the SSoT state repo.
-- **GitHub State Repo (Single Source of Truth):** Every `requests/<id>/events.jsonl`, `reports/`, `decisions/`, `evidence/`, `access/`, `release/`, and `products.json` lives in a private GitHub repository (`T12_STATE_REPO`). Vercel hydrates from GitHub and commits mutations atomically via the GitHub Git Data API.
-- **GitHub Actions Workers (`.github/workflows/t12-worker.yml`):** Runs `agy` (using your personal OAuth tokens) for Context Creator turns (`ask`, `answer`, `issues`) as well as `confirm`, `run`, `release merge`, `connect`, `init-product`, and `config`, checkpointing progress back to `T12_STATE_REPO`.
+- **GitHub State Repo (Single Source of Truth):** Every `requests/<id>/events.jsonl`, `reports/`, `decisions/`, `evidence/`, `access/`, `release/`, and `projects.json` lives in a private GitHub repository (`T12_STATE_REPO`). Vercel hydrates from GitHub and commits mutations atomically via the GitHub Git Data API.
+- **GitHub Actions Workers (`.github/workflows/t12-worker.yml`):** Runs `agy` (using your personal OAuth tokens) for Context Creator turns (`ask`, `answer`, `issues`) as well as `confirm`, `run`, `release merge`, `connect`, `init-project`, and `config`, checkpointing progress back to `T12_STATE_REPO`.
 
 ## Setup with `agy` OAuth (No API Key Needed)
 
@@ -17,7 +17,7 @@ Run `turbo-12f` with zero local machine limits:
    ./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s
    ```
    This uploads `AGY_OAUTH_TOKEN_B64` and `AGY_CREDENTIAL_USER_SCOPE_B64`. If your desktop `agy` keeps tokens in an OS keyring instead of `~/.gemini/antigravity-cli/antigravity-oauth-token`, the script launches a one-time headless `agy` OAuth prompt in a temporary directory and uploads the resulting files.
-3. Add `T12_GH_TOKEN` (GitHub PAT with `repo` and `workflow` scope for `T12_STATE_REPO` and product repos) as a GitHub Actions secret on `T12_WORKFLOW_REPO`.
+3. Add `T12_GH_TOKEN` (GitHub PAT with `repo` and `workflow` scope for `T12_STATE_REPO` and project repos) as a GitHub Actions secret on `T12_WORKFLOW_REPO`.
 4. Deploy to Vercel:
    - Import the `turbo-12f` repository in Vercel (`vercel.json` configures the Bun build and Go `api/index.go` function).
    - Set the environment variables from `.env.vercel.example`, including `T12_AGY_OAUTH=1` and `T12_CLOUD_ASK_MODE=worker`.
@@ -28,17 +28,18 @@ Run `turbo-12f` with zero local machine limits:
 - **Cold start per Context Creator turn:** With `T12_CLOUD_ASK_MODE=worker`, each `ask` / `answer` / `issues` turn runs on `ubuntu-latest` with `agy`, which takes ~15-30 seconds for runner boot before the SPA's 5-second poller displays the reply. Optional direct API mode (`GEMINI_API_KEY` / `ANTHROPIC_API_KEY` on Vercel with `T12_CLOUD_ASK_MODE=direct`) returns synchronously in a single HTTP request.
 - **Image attachments:** `agy` does not support image attachments; leave images unattached when running on `agy`.
 - **OAuth token renewal:** If Google revokes or expires the stored OAuth refresh token, re-run `./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s`.
+- **Worker workflow rename:** The workflow input `product` is now `project`, and the action `init-product` is now `init-project`. Copy `.github/workflows/t12-worker.yml` from this repository into `T12_WORKFLOW_REPO` again after you update Vercel.
 
 ## Async `need-decision` Flow (Human-in-the-Loop)
 
-When an Analyzer or Engineer escalates an ambiguous decision during a cloud run, the worker opens a GitHub Issue tagged `need-decision` on the product repository with `Option A` / `Option B` / `Option C` choices and assigns any configured BA/PM GitHub handles (`decisions.assignees` in `.t12/preferences.json`, or `T12_DECISION_ASSIGNEES`).
+When an Analyzer or Engineer escalates an ambiguous decision during a cloud run, the worker opens a GitHub Issue tagged `need-decision` on the project repository with `Option A` / `Option B` / `Option C` choices and assigns any configured BA/PM GitHub handles (`decisions.assignees` in `.t12/preferences.json`, or `T12_DECISION_ASSIGNEES`).
 
-- **Instant resume via GitHub Webhook:** Configure a GitHub webhook on the product repository pointing to `https://<your-vercel-domain>/api/webhooks/github` (`Content-Type: application/json`, `Issue comments` event, secret matching `GITHUB_WEBHOOK_SECRET` on Vercel). When a human replies (`Option B`, `A - extra notes`, or a custom decision), Vercel records the answer, closes the issue, and dispatches `t12-worker.yml` (`run --lane <lane> --answer ...`) automatically.
+- **Instant resume via GitHub Webhook:** Configure a GitHub webhook on the project repository pointing to `https://<your-vercel-domain>/api/webhooks/github` (`Content-Type: application/json`, `Issue comments` event, secret matching `GITHUB_WEBHOOK_SECRET` on Vercel). When a human replies (`Option B`, `A - extra notes`, or a custom decision), Vercel records the answer, closes the issue, and dispatches `t12-worker.yml` (`run --lane <lane> --answer ...`) automatically.
 - **Polling fallback:** You can also dispatch `t12-worker.yml` with `action: poll-decisions` to scan open `need-decision` issues for human replies and resume paused lanes.
 
 ## GitHub Kanban, Sprint Checkpoints, & Per-Lane PRs
 
 - **Sprint Checkpoints:** Strategist computes dependency-ordered Sprint waves (`Sprint 1`, `Sprint 2`, ...) automatically on routed tasks. Run a single checkpoint incrementally with `t12 run --sprint 1` (or dispatch `t12-worker.yml` with `action: run` and `args_json: {"sprint":"1"}`) so Sprint 1 lands on `staging` for verification before starting Sprint 2.
-- **GitHub Kanban & BA/PM Issue Templates:** During cloud runs, the worker syncs GitHub Milestones (`Sprint 1`, ...) and per-lane Issues with Kanban status labels (`status:backlog`, `status:in-progress`, `status:in-qc`, `status:in-review`, `status:blocked`, `status:done`). Commit `.t12/issue-template.md` in the product repo to customize the BA/PM template placeholders (`{{title}}`, `{{story}}`, `{{acceptance_criteria}}`, `{{sprint}}`, `{{lane}}`, `{{request_id}}`, `{{plan_ref}}`, `{{depends_on}}`, `{{notes}}`).
+- **GitHub Kanban & BA/PM Issue Templates:** During cloud runs, the worker syncs GitHub Milestones (`Sprint 1`, ...) and per-lane Issues with Kanban status labels (`status:backlog`, `status:in-progress`, `status:in-qc`, `status:in-review`, `status:blocked`, `status:done`). Commit `.t12/issue-template.md` in the project repo to customize the BA/PM template placeholders (`{{title}}`, `{{story}}`, `{{acceptance_criteria}}`, `{{sprint}}`, `{{lane}}`, `{{request_id}}`, `{{plan_ref}}`, `{{depends_on}}`, `{{notes}}`).
 - **Tracked Per-Lane Pull Requests:** Every active or merged lane pushes branch `t12/<request>/<lane>` and opens a PR into `staging` containing `Closes #<issue>` plus its QC and code-review verdict summary.
 - **Progress Reports:** Dispatch `t12-worker.yml` with `action: progress-report` (optionally `args_json: {"comment_issue":"<plan-issue-number>"}`) to aggregate open/merged PRs and issues by Sprint into Markdown and store the snapshot under `reports/` in `T12_STATE_REPO`.

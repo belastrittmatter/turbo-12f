@@ -33,8 +33,8 @@ type T interface {
 	Fatalf(format string, args ...any)
 }
 
-// warm is a test file that imports what the toy products' tests import, and a package the toy
-// products vet.
+// warm is a test file that imports what the toy projects' tests import, and a package the toy
+// projects vet.
 const warm = `package toy
 
 import (
@@ -65,7 +65,7 @@ var _ = []any{bufio.NewReader, bytes.NewBuffer, context.Background, json.Marshal
 func TestWarm(t *testing.T) {}
 `
 
-// builds are the commands the seed runs: the toy products' tests are built plain and with -trimpath
+// builds are the commands the seed runs: the toy projects' tests are built plain and with -trimpath
 // (which changes the compile of every package, the standard library too), and vetted.
 var builds = [][]string{
 	{"test", "-c", "-o", "toy.test", "."},

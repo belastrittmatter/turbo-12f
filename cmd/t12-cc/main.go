@@ -2,9 +2,9 @@
 // folder the rest of the factory can build without asking anyone, and on their confirmation writes the change
 // branch and the task files for t12-queue.
 //
-//	t12-cc start --home H --repo PATH --product NAME --request TEXT [--file F ...]
+//	t12-cc start --home H --repo PATH --project NAME --request TEXT [--file F ...]
 //	t12-cc reply --home H --id ID --text TEXT
-//	t12-cc chat --home H --repo PATH --product NAME --request TEXT
+//	t12-cc chat --home H --repo PATH --project NAME --request TEXT
 //	t12-cc status|show|confirm|archive --home H --id ID ...
 package main
 

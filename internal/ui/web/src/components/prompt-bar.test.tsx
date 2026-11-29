@@ -67,8 +67,8 @@ test("renders two-tier composer with project, + menu, agent picker, mode switch,
           element={
             <PromptBar
               mode="new"
-              products={["factory", "shop"]}
-              productRepos={{ factory: "acme/factory", shop: "acme/shop" }}
+              projects={["factory", "shop"]}
+              projectRepos={{ factory: "acme/factory", shop: "acme/shop" }}
               initialProject="factory"
               operator
               agent={sampleAgent}
@@ -124,7 +124,7 @@ test("renders two-tier composer with project, + menu, agent picker, mode switch,
   expect(postSpy).toHaveBeenCalledTimes(1)
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
     text: "Improve checkout speed\n\nNotes for context creator",
-    product: "shop",
+    project: "shop",
     harness: "claude",
     model: "claude-opus-5-5",
     thinking: "high",
@@ -142,8 +142,8 @@ test("renders read-only agent for non-operator and validates agent model spaces"
     <MemoryRouter>
       <PromptBar
         mode="new"
-        products={["factory"]}
-        productRepos={{ factory: "acme/factory" }}
+        projects={["factory"]}
+        projectRepos={{ factory: "acme/factory" }}
         operator={false}
         agent={sampleAgent}
       />
@@ -158,8 +158,8 @@ test("renders read-only agent for non-operator and validates agent model spaces"
     <MemoryRouter>
       <PromptBar
         mode="new"
-        products={["factory"]}
-        productRepos={{ factory: "acme/factory" }}
+        projects={["factory"]}
+        projectRepos={{ factory: "acme/factory" }}
         operator
         agent={sampleAgent}
       />
@@ -182,7 +182,7 @@ test("renders locked project context in reply mode", async () => {
         mode="reply"
         operator={false}
         agent={sampleAgent}
-        lockedProduct="bakery-blog"
+        lockedProject="bakery-blog"
         note="Only you can decide what remains."
         replyActions={<button type="button">Decide for me</button>}
         onEditIssues={vi.fn()}
@@ -211,7 +211,7 @@ test("project button reads New project until a project is chosen", () => {
   vi.spyOn(api, "get").mockResolvedValue({ ...sampleMode } as never)
   render(
     <MemoryRouter>
-      <PromptBar mode="new" products={["factory"]} productRepos={{ factory: "acme/factory" }} operator agent={sampleAgent} />
+      <PromptBar mode="new" projects={["factory"]} projectRepos={{ factory: "acme/factory" }} operator agent={sampleAgent} />
     </MemoryRouter>,
   )
   expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("New project")
@@ -227,7 +227,7 @@ test("locked composer keeps the textarea editable but disables every button and 
         mode="reply"
         operator
         agent={sampleAgent}
-        lockedProduct="bakery-blog"
+        lockedProject="bakery-blog"
         locked
         lockedReason="The factory is working on this."
         replyActions={<button type="button" disabled>Decide for me</button>}

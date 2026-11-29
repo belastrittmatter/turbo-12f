@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 )
 
@@ -59,7 +59,7 @@ func TestAdoptExistingRepoIsNonDestructiveAndIdempotent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !res.Adopted || res.MainBranch != "main" || res.StagingBranch != "staging" || res.Product.Repository != "acme/demo-app" {
+		if !res.Adopted || res.MainBranch != "main" || res.StagingBranch != "staging" || res.Project.Repository != "acme/demo-app" {
 			t.Fatalf("unexpected adopt result: %+v", res)
 		}
 		mainAfter, err := gitio.Exec.RevParse(repo, "refs/heads/main")
@@ -69,11 +69,11 @@ func TestAdoptExistingRepoIsNonDestructiveAndIdempotent(t *testing.T) {
 		if mainAfter != mainBefore {
 			t.Fatalf("main moved from %s to %s", mainBefore, mainAfter)
 		}
-		if got, err := gitio.Exec.FileAt(repo, "main", product.ProductPath); err != nil || got != nil {
+		if got, err := gitio.Exec.FileAt(repo, "main", project.ConfigPath); err != nil || got != nil {
 			t.Fatalf("main must remain untouched, got %s err=%v", got, err)
 		}
-		if got, err := gitio.Exec.FileAt(repo, "staging", product.ProductPath); err != nil || got == nil {
-			t.Fatalf("staging must hold .t12/product.json, err=%v", err)
+		if got, err := gitio.Exec.FileAt(repo, "staging", project.ConfigPath); err != nil || got == nil {
+			t.Fatalf("staging must hold .t12/config.json, err=%v", err)
 		}
 
 		again, err := devops.Adopt(repo, devops.AdoptOptions{Slug: "other", Repository: "acme/demo-app"})
@@ -142,19 +142,19 @@ func TestAdoptExistingRepoIsNonDestructiveAndIdempotent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.StagingBranch != product.FallbackStagingBranch {
-			t.Fatalf("expected %s to preserve unrelated staging, got %q", product.FallbackStagingBranch, res.StagingBranch)
+		if res.StagingBranch != project.FallbackStagingBranch {
+			t.Fatalf("expected %s to preserve unrelated staging, got %q", project.FallbackStagingBranch, res.StagingBranch)
 		}
 		unrelatedAfter, _ := gitio.Exec.RevParse(repo, "refs/heads/staging")
 		if unrelatedAfter != unrelatedBefore {
 			t.Fatalf("unrelated staging moved: %s -> %s", unrelatedBefore, unrelatedAfter)
 		}
-		if got, err := gitio.Exec.FileAt(repo, "t12-staging", product.ProductPath); err != nil || got == nil {
-			t.Fatalf("expected %s on t12-staging despite .gitignore, got=%v err=%v", product.ProductPath, len(got), err)
+		if got, err := gitio.Exec.FileAt(repo, "t12-staging", project.ConfigPath); err != nil || got == nil {
+			t.Fatalf("expected %s on t12-staging despite .gitignore, got=%v err=%v", project.ConfigPath, len(got), err)
 		}
 	})
 
-	t.Run("rejects unknown stack without leaving staging branch and accepts configured .t12/product.json", func(t *testing.T) {
+	t.Run("rejects unknown stack without leaving staging branch and accepts configured .t12/config.json", func(t *testing.T) {
 		t.Parallel()
 		plainRepo := initExistingRepo(t, "main", map[string]string{
 			"index.html": "<h1>Hello</h1>\n",
@@ -164,10 +164,10 @@ func TestAdoptExistingRepoIsNonDestructiveAndIdempotent(t *testing.T) {
 			Slug:       "plain-site",
 			Repository: "acme/plain-site",
 		})
-		if err == nil || !strings.Contains(err.Error(), product.ProductPath) {
-			t.Fatalf("expected error mentioning %s, got: %v", product.ProductPath, err)
+		if err == nil || !strings.Contains(err.Error(), project.ConfigPath) {
+			t.Fatalf("expected error mentioning %s, got: %v", project.ConfigPath, err)
 		}
-		if gitio.Exec.BranchExists(plainRepo, product.DefaultStagingBranch) || gitio.Exec.BranchExists(plainRepo, product.FallbackStagingBranch) {
+		if gitio.Exec.BranchExists(plainRepo, project.DefaultStagingBranch) || gitio.Exec.BranchExists(plainRepo, project.FallbackStagingBranch) {
 			t.Fatal("failed Adopt left an orphan staging branch behind")
 		}
 
@@ -191,17 +191,17 @@ func TestAdoptExistingRepoIsNonDestructiveAndIdempotent(t *testing.T) {
 }
 `
 		configuredRepo := initExistingRepo(t, "main", map[string]string{
-			"Gemfile":           "source 'https://rubygems.org'\n",
-			product.ProductPath: configuredJSON,
+			"Gemfile":          "source 'https://rubygems.org'\n",
+			project.ConfigPath: configuredJSON,
 		})
 		res, err := devops.Adopt(configuredRepo, devops.AdoptOptions{
 			Slug:       "ruby-site",
 			Repository: "acme/ruby-site",
 		})
 		if err != nil {
-			t.Fatalf("expected Adopt to succeed with user-configured %s: %v", product.ProductPath, err)
+			t.Fatalf("expected Adopt to succeed with user-configured %s: %v", project.ConfigPath, err)
 		}
-		if !res.Adopted || res.Product.Stack != "Ruby / Jekyll" || res.Product.Repository != "acme/ruby-site" || res.StagingBranch != "staging" {
+		if !res.Adopted || res.Project.Stack != "Ruby / Jekyll" || res.Project.Repository != "acme/ruby-site" || res.StagingBranch != "staging" {
 			t.Fatalf("unexpected adopt result for configured repo: %+v", res)
 		}
 		again, err := devops.Adopt(configuredRepo, devops.AdoptOptions{
@@ -213,14 +213,14 @@ func TestAdoptExistingRepoIsNonDestructiveAndIdempotent(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects unsafe branch and unknown product type", func(t *testing.T) {
+	t.Run("rejects unsafe branch and unknown project type", func(t *testing.T) {
 		t.Parallel()
 		repo := initExistingRepo(t, "main", map[string]string{"README.md": "hi\n"})
 		if _, err := devops.Adopt(repo, devops.AdoptOptions{Slug: "app", DefaultBranch: "--upload-pack=evil"}); err == nil || !strings.Contains(err.Error(), "branch") {
 			t.Fatalf("expected invalid branch error, got: %v", err)
 		}
-		if _, err := devops.Adopt(repo, devops.AdoptOptions{Slug: "app", ProductType: "mobile-os"}); err == nil || !strings.Contains(err.Error(), "product type") {
-			t.Fatalf("expected unknown product type error, got: %v", err)
+		if _, err := devops.Adopt(repo, devops.AdoptOptions{Slug: "app", ProjectType: "mobile-os"}); err == nil || !strings.Contains(err.Error(), "project type") {
+			t.Fatalf("expected unknown project type error, got: %v", err)
 		}
 	})
 }

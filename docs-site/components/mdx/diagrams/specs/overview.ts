@@ -51,7 +51,7 @@ export const overviewDiagram: DiagramSpec = {
       shape: 'pill',
       title: 'Person',
       subtitle: 'requester',
-      description: 'Describes a product request, answers Context creator questions, and approves release or delegates to an Operator-enabled Observer.',
+      description: 'Describes a project request, answers Context creator questions, and approves release or delegates to an Operator-enabled Observer.',
     },
     {
       id: 'app-cli',
@@ -143,7 +143,7 @@ export const overviewDiagram: DiagramSpec = {
       y: 248,
       width: 156,
       height: 58,
-      title: 'Product repo',
+      title: 'Project repo',
       subtitle: 'staging to main',
       codeRef: 'factory/internal/gitio',
       description: 'Git branches and worktrees holding confirmed OpenSpec changes, lane branches, and staging.',

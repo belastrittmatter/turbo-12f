@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
@@ -59,7 +59,7 @@ func Grade(spec GradeSpec) (GradeResult, error) {
 		return GradeResult{}, err
 	}
 	if scriptAbs, err := filepath.Abs(spec.ScriptPath); err == nil && inside(scriptAbs, repoAbs) {
-		return GradeResult{}, fmt.Errorf("hidden check script %s must stay outside product repo %s", scriptAbs, repoAbs)
+		return GradeResult{}, fmt.Errorf("hidden check script %s must stay outside project repo %s", scriptAbs, repoAbs)
 	}
 	if !gitio.Exec.IsRepo(repoAbs) {
 		return GradeResult{}, fmt.Errorf("%s is not a git repository", repoAbs)
@@ -69,18 +69,18 @@ func Grade(spec GradeSpec) (GradeResult, error) {
 		return GradeResult{}, err
 	}
 
-	prod, _, err := product.LoadRepo(repoAbs)
+	prod, _, err := project.LoadRepo(repoAbs)
 	if err != nil {
-		return GradeResult{}, fmt.Errorf("load product config from %s: %w", repoAbs, err)
+		return GradeResult{}, fmt.Errorf("load project config from %s: %w", repoAbs, err)
 	}
 	if len(prod.Commands.Serve) == 0 {
-		return GradeResult{}, fmt.Errorf("product %s has no commands.serve configured", prod.Name)
+		return GradeResult{}, fmt.Errorf("project %s has no commands.serve configured", prod.Name)
 	}
 	if strings.TrimSpace(prod.ServeURL) == "" {
-		return GradeResult{}, fmt.Errorf("product %s has no serve_url configured", prod.Name)
+		return GradeResult{}, fmt.Errorf("project %s has no serve_url configured", prod.Name)
 	}
 
-	mainBranch := cmp.Or(prod.Branches.Main, product.DefaultMainBranch)
+	mainBranch := cmp.Or(prod.Branches.Main, project.DefaultMainBranch)
 	currentMain, mainErr := gitio.Exec.RevParse(repoAbs, "refs/heads/"+mainBranch)
 	if spec.MainSHA != "" {
 		if mainErr != nil {
@@ -91,7 +91,7 @@ func Grade(spec GradeSpec) (GradeResult, error) {
 		}
 	}
 
-	branch := product.StagingBranchOf(repoAbs)
+	branch := project.StagingBranchOf(repoAbs)
 	commit, err := gitio.Exec.RevParse(repoAbs, "refs/heads/"+branch)
 	if err != nil {
 		commit, err = gitio.Exec.RevParse(repoAbs, branch)
@@ -173,7 +173,7 @@ func prepareEvalWorktree(repoAbs, commit, workdir string) (string, func(), error
 			return "", nil, err
 		}
 		if inside(wdAbs, repoAbs) {
-			return "", nil, fmt.Errorf("evaluation workdir %s must stay outside product repo %s", wdAbs, repoAbs)
+			return "", nil, fmt.Errorf("evaluation workdir %s must stay outside project repo %s", wdAbs, repoAbs)
 		}
 		if err := os.MkdirAll(wdAbs, 0o700); err != nil {
 			return "", nil, err
@@ -199,7 +199,7 @@ func prepareEvalWorktree(repoAbs, commit, workdir string) (string, func(), error
 	}, nil
 }
 
-func ensureDependencies(homeDir, req, evalDir string, prod product.Product) error {
+func ensureDependencies(homeDir, req, evalDir string, prod project.Project) error {
 	if len(prod.Commands.Install) == 0 || prod.Commands.Install[0] == "true" {
 		return nil
 	}

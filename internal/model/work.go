@@ -16,20 +16,20 @@ func Under(path string, roots []string) bool {
 }
 
 // OutsideTouches are the paths a run may not change: those outside its declared touches
-// and, when it works on a product, those outside the product's paths (a globs match, as
+// and, when it works on a project, those outside the project's paths (a globs match, as
 // the profile wrote them). A run with neither is not limited. touches limit the production
 // change: a file that matches a tier's test globs is part of every task and never outside them.
 func OutsideTouches(run Run, paths []string) []string {
 	touches := run["touches"]
-	productPaths := StringList(run["product_paths"])
-	if touches == nil && len(productPaths) == 0 {
+	projectPaths := StringList(run["project_paths"])
+	if touches == nil && len(projectPaths) == 0 {
 		return nil
 	}
 	roots := StringList(touches)
 	tests := testGlobs(run)
 	var out []string
 	for _, p := range paths {
-		if touches != nil && !Under(p, roots) && !globs.Match(p, tests) || len(productPaths) > 0 && !globs.Match(p, productPaths) {
+		if touches != nil && !Under(p, roots) && !globs.Match(p, tests) || len(projectPaths) > 0 && !globs.Match(p, projectPaths) {
 			out = append(out, p)
 		}
 	}

@@ -148,15 +148,15 @@ function WorkflowRuns({ d }: { d: CIPage }) {
 }
 
 export function ProjectCIPage() {
-  const product = useProjectName()
-  const page = usePage<CIPage>(projectApi(product, "ci"))
+  const project = useProjectName()
+  const page = usePage<CIPage>(projectApi(project, "ci"))
 
   return (
     <PageBody>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => (
           <ProjectPageFrame
-            product={product}
+            project={project}
             title="CI"
             description="Release gate checks for every candidate, and the GitHub Actions runs of this project's repository."
             actions={

@@ -57,7 +57,7 @@ function sameHead(a: RequestHead | undefined, b: RequestHead): boolean {
     a.fullTitle === b.fullTitle &&
     a.now === b.now &&
     a.state === b.state &&
-    a.product === b.product &&
+    a.project === b.project &&
     a.maxIssues === b.maxIssues &&
     sameRepository(a.repository, b.repository) &&
     sameSource(a.source, b.source) &&
@@ -65,7 +65,7 @@ function sameHead(a: RequestHead | undefined, b: RequestHead): boolean {
   )
 }
 
-export type RequestHead = Pick<PageBase, "title" | "fullTitle" | "now" | "state" | "product" | "repository" | "source" | "sources" | "maxIssues">
+export type RequestHead = Pick<PageBase, "title" | "fullTitle" | "now" | "state" | "project" | "repository" | "source" | "sources" | "maxIssues">
 type AppState = {
   session: Session | null
   setSession: (session: Session) => void

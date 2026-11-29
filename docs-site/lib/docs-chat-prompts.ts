@@ -11,7 +11,7 @@ const PAGE_LABELS: Readonly<Record<string, string>> = {
   index: "Docs overview",
   "getting-started/how-it-works": "How turbo-12f works",
   "getting-started/installation": "Install turbo-12f",
-  "getting-started/first-request": "Build your first product",
+  "getting-started/first-request": "Build your first project",
   "getting-started/hosting-ui": "Host the web app",
   "fundamentals/pipeline": "The 4-stage pipeline",
   "fundamentals/safety-and-gates": "Safety and gates",
@@ -78,7 +78,7 @@ export const WORKSPACE_PROMPT_GROUPS: readonly WorkspacePromptGroup[] = [
   {
     id: "getting-started",
     topic: "First run",
-    prompt: "Walk me through ask, confirm, run, and release sign-off for a new product.",
+    prompt: "Walk me through ask, confirm, run, and release sign-off for a new project.",
     description: "End-to-end workflow from intake questions to staging checks.",
   },
   {

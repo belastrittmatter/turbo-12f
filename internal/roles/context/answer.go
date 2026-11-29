@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
@@ -42,7 +42,7 @@ var (
 		"decision": schema.Described(schema.String(), "for source decided for you: the catalogue entry's id"),
 		"turn":     schema.Described(schema.Int(1), "for source said: the turn in which the person said it"),
 		"keeps": schema.Described(schema.Bool(),
-			"true only on a change to an existing product, when the requirement guards behavior the product already has (the change must not break it); its scenarios pass before the change"),
+			"true only on a change to an existing project, when the requirement guards behavior the project already has (the change must not break it); its scenarios pass before the change"),
 		"scenarios": schema.Array(scenarioSchema, 0),
 	}, "id", "title", "text", "priority", "source", "scenarios")
 
@@ -58,7 +58,7 @@ var (
 	changeSchema = schema.Object(map[string]any{
 		"id":           schema.Described(schema.Text(), "lower-case words joined by dashes; keep the earlier draft's id"),
 		"title":        schema.Text(),
-		"product":      schema.Described(schema.String(), "the product's name"),
+		"project":      schema.Described(schema.String(), "the project's name"),
 		"why":          schema.Described(schema.Text(), "one or two plain sentences"),
 		"capabilities": schema.NonEmptyArray(capabilitySchema),
 		"glossary": schema.NonEmptyArray(schema.Object(map[string]any{
@@ -81,9 +81,9 @@ func argsSchema() schema.S {
 			"this round's batch of questions, in the order the person answers them: one per must-have still missing and one per open_point their words leave open, up to eight; the person sees them one at a time and sends all the answers together; several may ask about pages or look, one per page"),
 		"defaults_used": schema.Described(schema.Array(schema.Text(), 0), "ids of the catalogue entries used"),
 		"change":        changeSchema,
-		"product_type":  schema.Described(schema.Enum(product.ProductTypes...), "a new product only, on its first turn: the kind of product that fits the request"),
+		"project_type":  schema.Described(schema.Enum(project.ProjectTypes...), "a new project only, on its first turn: the kind of project that fits the request"),
 		"mock_ui": schema.Described(mockUISchema,
-			"the picture of the product the person approves before building: pick the template that fits their request, give it its own palette and the words each page shows; send it every turn once pages and look are known, and send a new one when the person pinned change requests on it"),
+			"the picture of the project the person approves before building: pick the template that fits their request, give it its own palette and the words each page shows; send it every turn once pages and look are known, and send a new one when the person pinned change requests on it"),
 	}, "message", "must_haves", "questions", "defaults_used", "change")
 }
 
@@ -145,7 +145,7 @@ type askedQuestion struct {
 type draftChange struct {
 	ID           string            `json:"id"`
 	Title        string            `json:"title"`
-	Product      string            `json:"product"`
+	Project      string            `json:"project"`
 	Why          string            `json:"why"`
 	Capabilities []spec.Capability `json:"capabilities"`
 	Glossary     []spec.Term       `json:"glossary"`
@@ -208,7 +208,7 @@ func saidWord(words, word string) bool {
 	return word != "" && regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(word)+`\b`).MatchString(words)
 }
 
-func reusedID(pc *productContext, change spec.Change) error {
+func reusedID(pc *projectContext, change spec.Change) error {
 	if slices.Contains(pc.Changes, change.ID) {
 		return fmt.Errorf("change.id: %q is an earlier change of %s; give this request a new id", change.ID, pc.Name)
 	}
@@ -300,7 +300,7 @@ func check(cat loadedCatalogue, st *state, words, request string, asked []string
 	whyGiven := map[string]bool{}
 	for _, aq := range a.Questions {
 		if term := questionTechTerm(aq); term != "" && !saidWord(words, term) {
-			return merged{}, fmt.Errorf("question %q asks about technical tool %q that the person did not mention; pick technical choices from the catalogue instead and ask only plain product questions", aq.Text, term)
+			return merged{}, fmt.Errorf("question %q asks about technical tool %q that the person did not mention; pick technical choices from the catalogue instead and ask only plain project questions", aq.Text, term)
 		}
 		k := aq.MustHave
 		if k == OpenPoint {
@@ -370,15 +370,15 @@ func check(cat loadedCatalogue, st *state, words, request string, asked []string
 	}
 
 	change := spec.Change{
-		ID: a.Change.ID, Title: a.Change.Title, Product: a.Change.Product, Request: request, Why: a.Change.Why,
+		ID: a.Change.ID, Title: a.Change.Title, Project: a.Change.Project, Request: request, Why: a.Change.Why,
 		MustHaves: mh, Capabilities: a.Change.Capabilities, Glossary: a.Change.Glossary,
 		Design: strings.TrimSpace(a.Change.Design),
 	}
-	if st.ChangeID != "" && (st.Product == nil || !slices.Contains(st.Product.Changes, st.ChangeID)) {
+	if st.ChangeID != "" && (st.Project == nil || !slices.Contains(st.Project.Changes, st.ChangeID)) {
 		change.ID = st.ChangeID
 	}
-	if pc := st.Product; pc != nil {
-		change.Product, change.BuildsOn, change.ExistingProduct, change.Repository = pc.Name, pc.Changes, true, pc.Repository
+	if pc := st.Project; pc != nil {
+		change.Project, change.BuildsOn, change.ExistingProject, change.Repository = pc.Name, pc.Changes, true, pc.Repository
 		if err := reusedID(pc, change); err != nil {
 			return merged{}, err
 		}

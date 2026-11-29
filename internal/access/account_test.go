@@ -178,7 +178,7 @@ func TestDeleteAccountRemovesMembershipsAndRefusesLastOwner(t *testing.T) {
 	if _, err := s.SaveProfile(lead.Email, UserProfile{DisplayName: "Lead"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.ShareProduct(op, "billing", "dev@example.com", Viewer); err != nil {
+	if _, _, err := s.ShareProject(op, "billing", "dev@example.com", Viewer); err != nil {
 		t.Fatal(err)
 	}
 
@@ -215,7 +215,7 @@ func TestDeleteAccountRemovesMembershipsAndRefusesLastOwner(t *testing.T) {
 		t.Fatal("team membership survived deletion")
 	}
 	if _, on := st.Teams["billing"]["dev@example.com"]; on {
-		t.Fatal("product membership survived deletion")
+		t.Fatal("project membership survived deletion")
 	}
 	if _, ok, _ := s.User(devID); ok {
 		t.Fatal("session survived deletion")

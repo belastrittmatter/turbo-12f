@@ -83,7 +83,7 @@ func (c *cageContainer) dockerArgs() []string {
 func TestCageContainerRunsT12UnderDockerWithTheHomeAndRepoMounted(t *testing.T) {
 	t.Parallel()
 	c := newCageContainer(t)
-	repo := filepath.Join(filepath.Dir(c.root), "product")
+	repo := filepath.Join(filepath.Dir(c.root), "project")
 	cagefix.InitRepo(t, repo)
 	home := filepath.Join(filepath.Dir(c.root), "state")
 	code, stdout, stderr := c.run([]string{"FAKE_IMAGE=yes", "FAKE_CODE=0"}, "init", "--repo", repo, "--home", home)

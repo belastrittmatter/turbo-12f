@@ -97,7 +97,7 @@ func TestFreshBaselineHasZeroFindingsAndNoFalseProposals(t *testing.T) {
 	}
 	props, errs, err := deslop.GuardrailProposals(home)
 	if err != nil || len(errs) != 0 || len(props) != 0 {
-		t.Fatalf("expected no guardrail proposals on fresh product, got props=%+v errs=%v err=%v", props, errs, err)
+		t.Fatalf("expected no guardrail proposals on fresh project, got props=%+v errs=%v err=%v", props, errs, err)
 	}
 }
 

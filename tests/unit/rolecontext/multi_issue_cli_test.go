@@ -14,7 +14,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
@@ -237,7 +237,7 @@ func TestMultiIssueAskAndRequestIssuesUpdateCLI(t *testing.T) {
 		t.Fatalf("repo issues --home failed code=%d out=%s err=%s", code, out, errOut)
 	}
 
-	prodDir := record.ProductDir(homeDir, "docs-site")
+	prodDir := record.ProjectDir(homeDir, "docs-site")
 	code, _, errOut = runCLI(deps, "config", "set", "--home", homeDir, "--repo", prodDir, "--key", "context.max_issue_inputs", "--value", "9", "--by", "Alice", "--why", "Allow bigger issue batches")
 	if code != 0 {
 		t.Fatalf("config set failed code=%d stderr=%s", code, errOut)
@@ -247,16 +247,16 @@ func TestMultiIssueAskAndRequestIssuesUpdateCLI(t *testing.T) {
 		t.Fatalf("expected repo issues --home to reflect updated max_issues=9 after config set, code=%d out=%s err=%s", code, out, errOut)
 	}
 
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	wtProd := cat.NewProduct("docs-site")
+	wtProd := cat.NewProject("docs-site")
 	wtProd.Repository = "acme/docs-site"
-	if err := product.Write(prodDir, wtProd, product.DefaultPreferences()); err != nil {
+	if err := project.Write(prodDir, wtProd, project.DefaultPreferences()); err != nil {
 		t.Fatal(err)
 	}
-	code, out, errOut = runCLI(deps, "ask", "--home", homeDir, "--id", "r-mi-cap-split", "--product-dir", prodDir,
+	code, out, errOut = runCLI(deps, "ask", "--home", homeDir, "--id", "r-mi-cap-split", "--project-dir", prodDir,
 		"--issue", "#1", "--issue", "#2", "--issue", "#3", "--issue", "#4", "--issue", "#5", "--issue", "#6", "--json")
 	if code != 0 {
 		t.Fatalf("ask with 6 issues should honor staging max_issue_inputs=9 despite stale working-tree default: code=%d out=%s stderr=%s", code, out, errOut)

@@ -1,7 +1,7 @@
-import type { ProductPage } from "@/api/types"
+import type { ProjectPage } from "@/api/types"
 
-export const healthyProductPage: ProductPage = {
-  product: "bakery-blog",
+export const healthyProjectPage: ProjectPage = {
+  project: "bakery-blog",
   level: "operator",
   canStart: true,
   canManageAccess: true,
@@ -11,7 +11,7 @@ export const healthyProductPage: ProductPage = {
     url: "https://github.com/acme/bakery-blog",
     defaultBranch: "main",
     stagingBranch: "staging",
-    productType: "web-blog",
+    projectType: "web-blog",
     stack: "React + Vite",
     healthy: true,
   },
@@ -59,7 +59,7 @@ export const healthyProductPage: ProductPage = {
   observer: {
     on: true,
     watching: true,
-    watchingProduct: true,
+    watchingProject: true,
     conversations: [],
     status: "watching",
     current: null,

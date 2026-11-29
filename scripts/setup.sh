@@ -91,7 +91,7 @@ if [ ! -f "$ENV_FILE" ]; then
 T12_SANDBOX_ADAPTER=docker
 # The unit tier's limit on this host: on Colima with an Intel Mac, npm and vitest alone take 5-9 s.
 #T12_UNIT_LIMIT_S=30
-# The agents' harness, model and reasoning effort, for products created on this host (default: agy, gemini-4-neon, medium).
+# The agents' harness, model and reasoning effort, for projects created on this host (default: agy, gemini-4-neon, medium).
 #T12_MODEL=gemini-4-neon
 #T12_THINKING=medium
 # For Claude through omp, with the Anthropic sign-in in omp's own profile (`omp`, then /login):
@@ -103,7 +103,7 @@ T12_SANDBOX_ADAPTER=docker
 EOF
     printf '#CLAUDE_CONFIG_DIR=%s/.config/t12/claude\n' "$HOME"
     cat <<'EOF'
-# Default added production source line cap per candidate for new products (0 disables).
+# Default added production source line cap per candidate for new projects (0 disables).
 #T12_DIFF_CAP_LINES=800
 EOF
   } >"$ENV_FILE")
@@ -205,7 +205,7 @@ cat <<EOF
 
 Done. The factory is in $DIR (branch $BRANCH), binaries in factory/bin.
 Next: read docs/factory/handoff.md. Commands run caged in Docker with T12_SANDBOX_ADAPTER=docker;
-web-blog products run in $WEB_IMAGE (their cage_image), other node products in $NODE_IMAGE.
+web-blog projects run in $WEB_IMAGE (their cage_image), other node projects in $NODE_IMAGE.
 EOF
 if [ "$unit_failed" = 1 ]; then
   printf '\n%s\n' "$unit_warning" >&2

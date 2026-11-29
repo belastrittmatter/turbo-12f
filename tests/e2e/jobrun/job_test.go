@@ -234,7 +234,7 @@ func TestAnAdapterGivenAsAnAbsolutePathIsNotRunAndExits2WithNoFindingsFile(t *te
 
 func TestAnAdapterGivenAsARelativeTraversalIsNotRunAndExits2WithNoFindingsFile(t *testing.T) {
 	t.Parallel()
-	f := jobfix.New(t, map[string]any{"jobs": []any{map[string]any{"name": "fake", "adapter": "../../product/evil"}}})
+	f := jobfix.New(t, map[string]any{"jobs": []any{map[string]any{"name": "fake", "adapter": "../../project/evil"}}})
 	marker := filepath.Join(f.Tmp, "ran")
 	writeExe(t, filepath.Join(f.Repo, "evil"), adapterScript(`{"findings": []}`, "touch '"+marker+"'"))
 	if err := os.MkdirAll(filepath.Join(f.Home, "adapters"), 0o755); err != nil {

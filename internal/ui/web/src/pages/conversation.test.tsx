@@ -14,7 +14,7 @@ afterEach(() => {
 
 const conversation: ConversationPage = {
   id: "r1",
-  product: "shop",
+  project: "shop",
   access: { editor: true, acceptor: true, run: true },
   detailed: false,
   title: "Add a basket",
@@ -382,7 +382,7 @@ test("renders confirmed workspace with inline build, preview, release controls, 
   expect(postSpy).toHaveBeenCalledWith("/api/c/r1/signoff", {})
 })
 
-test("renders session visual snapshots and routes production release to product level", async () => {
+test("renders session visual snapshots and routes production release to project level", async () => {
   renderConversation({
     ...conversation,
     confirmed: "alice@example.com",
@@ -406,7 +406,7 @@ test("renders session visual snapshots and routes production release to product 
   expect(await screen.findByText("Session visual snapshots (1)")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Inspect snapshot: Home screen at 1280x720" })).toBeTruthy()
   const manageLink = screen.getByText(/Manage release on shop/i).closest("a")
-  expect(manageLink?.getAttribute("href")).toBe("/p/shop#product-release")
+  expect(manageLink?.getAttribute("href")).toBe("/p/shop#project-release")
 })
 
 test("renders live step activity lines while setup or devops is running and actionable error guidance on failure", async () => {
@@ -419,7 +419,7 @@ test("renders live step activity lines while setup or devops is running and acti
       label: "Setting up project & running checks",
       detail: "running unit (npm test)",
       startedAt: Math.floor(Date.now() / 1000) - 10,
-      lines: ["setup: checking product repository...", "project-gate: running unit (npm test)..."],
+      lines: ["setup: checking project repository...", "project-gate: running unit (npm test)..."],
     },
   })
   await act(async () => {})
@@ -450,7 +450,7 @@ test("renders live step activity lines while setup or devops is running and acti
 test("posts one repository name when the form submits twice before the response", async () => {
   const response = Promise.withResolvers<{ ok: boolean }>()
   const post = vi.spyOn(api, "post").mockReturnValueOnce(response.promise)
-  renderConversation({ ...conversation, product: "", suggestedRepoName: "bakery-orders" })
+  renderConversation({ ...conversation, project: "", suggestedRepoName: "bakery-orders" })
 
   const button = await screen.findByRole("button", { name: "Confirm repo name" })
   const form = button.closest("form")
@@ -470,7 +470,7 @@ test("renders local draft repo confirmation, one-by-one interactive question wid
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
   renderConversation({
     ...conversation,
-    product: "",
+    project: "",
     suggestedRepoName: "bakery-orders",
     repoConfirmed: false,
     githubOwner: "huyhuyhuy8s",
@@ -518,7 +518,7 @@ test("renders local draft repo confirmation, one-by-one interactive question wid
     mockUI: {
       title: "Midnight 2027",
       summary: "New Year countdown",
-      productType: "web-app",
+      projectType: "web-app",
       template: "countdown",
       brand: "Midnight 2027",
       rev: 1,
@@ -570,13 +570,13 @@ test("renders local draft repo confirmation, one-by-one interactive question wid
   expect(postSpy).toHaveBeenCalledWith("/api/c/r1/mock-ui/approve", expect.objectContaining({ tokens: expect.any(String) }))
 })
 
-test("renders GitHubProjectCard after plan confirmation and creates follow-up GitHub issues", async () => {
+test("renders GitHubBoardCard after plan confirmation and creates follow-up GitHub issues", async () => {
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
   renderConversation({
     ...conversation,
     confirmed: "lan@example.com",
     bound: true,
-    githubProject: {
+    githubBoard: {
       repo: "huyhuyhuy8s/fresh-bakery",
       url: "https://github.com/huyhuyhuy8s/fresh-bakery",
       issues: [
@@ -672,7 +672,7 @@ test("renders the early mock card while questions are open and manages comments 
     mockUI: {
       title: "Fresh Bakery",
       summary: "Daily bread and pastries",
-      productType: "web-app",
+      projectType: "web-app",
       template: "ecommerce",
       rev: 2,
       designed: true,

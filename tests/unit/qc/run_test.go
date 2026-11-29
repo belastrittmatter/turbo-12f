@@ -410,7 +410,7 @@ func TestConfigurableAndDisabledUnitLimitsAllowLongerSuites(t *testing.T) {
 		t.Fatalf("custom limit failed: err=%v res=%+v", err, res)
 	}
 	reports, _ := f.home.Reports(req)
-	if !strings.Contains(strings.Join(reports[0].Did, "\n"), "limit 1m0s, product preference") {
+	if !strings.Contains(strings.Join(reports[0].Did, "\n"), "limit 1m0s, project preference") {
 		t.Fatalf("report did missing preference note: %v", reports[0].Did)
 	}
 

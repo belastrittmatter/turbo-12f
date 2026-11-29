@@ -19,7 +19,7 @@ const selectClass =
   "bg-background focus-visible:border-ring focus-visible:ring-ring/30 h-9 min-w-0 max-w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-[2px]"
 
 export function ProjectLogsPage() {
-  const product = useProjectName()
+  const project = useProjectName()
   const [params, setParams] = useSearchParams()
   const conversation = params.get("conversation") ?? ""
   const kind = params.get("kind") ?? ""
@@ -28,7 +28,7 @@ export function ProjectLogsPage() {
   const query = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) })
   if (conversation) query.set("conversation", conversation)
   if (kind) query.set("kind", kind)
-  const page = usePage<LogsPage>(`${projectApi(product, "logs")}?${query.toString()}`)
+  const page = usePage<LogsPage>(`${projectApi(project, "logs")}?${query.toString()}`)
 
   const update = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params)
@@ -46,7 +46,7 @@ export function ProjectLogsPage() {
           const from = d.total === 0 ? 0 : d.offset + 1
           const to = d.offset + d.rows.length
           return (
-            <ProjectPageFrame product={product} title="Logs" description="Run event logs across the conversations of this project.">
+            <ProjectPageFrame project={project} title="Logs" description="Run event logs across the conversations of this project.">
               <Tile
                 id="project-logs"
                 info={tip}

@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
@@ -45,15 +45,15 @@ func TestOnlyTheOperatorApprovesARuleAndItLandsOnStagingWithADecision(t *testing
 		t.Fatal(err)
 	}
 	git(t, repo, "init", "-q", "-b", "main")
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := product.Write(repo, cat.NewProduct("bakery-blog"), product.DefaultPreferences()); err != nil {
+	if err := project.Write(repo, cat.NewProject("bakery-blog"), project.DefaultPreferences()); err != nil {
 		t.Fatal(err)
 	}
 	git(t, repo, "add", "-A")
-	git(t, repo, "commit", "-q", "-m", "product")
+	git(t, repo, "commit", "-q", "-m", "project")
 	git(t, repo, "branch", "staging")
 	before := git(t, repo, "rev-parse", "staging")
 
@@ -76,7 +76,7 @@ func TestOnlyTheOperatorApprovesARuleAndItLandsOnStagingWithADecision(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := []string{"rules", "approve", "--home", home.Dir, "--proposal", name, "--product-dir", repo, "--why", "the agent chose it twice and both merged"}
+	base := []string{"rules", "approve", "--home", home.Dir, "--proposal", name, "--project-dir", repo, "--why", "the agent chose it twice and both merged"}
 	if code, out := run(t, append(base, "--by", "someone-else")...); code == 0 || !strings.Contains(out, "only an Operator") {
 		t.Fatalf("a non-Operator approved: %d %s", code, out)
 	}
@@ -89,7 +89,7 @@ func TestOnlyTheOperatorApprovesARuleAndItLandsOnStagingWithADecision(t *testing
 		t.Fatalf("staging did not move by one commit: %s -> %s", before, after)
 	}
 	var prefs map[string]any
-	if err := json.Unmarshal([]byte(git(t, repo, "show", "staging:"+product.PreferencesPath)), &prefs); err != nil {
+	if err := json.Unmarshal([]byte(git(t, repo, "show", "staging:"+project.PreferencesPath)), &prefs); err != nil {
 		t.Fatal(err)
 	}
 	if rules := prefs["strategist"].(map[string]any)["rules"].([]any); len(rules) != 1 || rules[0] != "ui-review/blocking=engineer" {

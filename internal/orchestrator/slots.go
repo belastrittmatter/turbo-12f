@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 )
 
 type Capacity struct {
@@ -92,7 +92,7 @@ func (s *slots) emit(fn func(SlotState), states ...SlotState) {
 
 func (c Capacity) withDefaults() Capacity {
 	if c.AgentSlots < 1 {
-		c.AgentSlots = product.DefaultAgentSlots
+		c.AgentSlots = project.DefaultAgentSlots
 	}
 	if c.CheckSlots < 1 {
 		c.CheckSlots = max(1, runtime.NumCPU()/2)

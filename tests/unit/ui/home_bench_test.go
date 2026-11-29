@@ -17,7 +17,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
@@ -64,27 +64,27 @@ type homeBenchFixture struct {
 	session string
 }
 
-func newHomeBenchFixture(b *testing.B, requests, perProductOnTest int) homeBenchFixture {
+func newHomeBenchFixture(b *testing.B, requests, perProjectOnTest int) homeBenchFixture {
 	b.Helper()
 	h, err := record.Open(filepath.Join(b.TempDir(), "home"))
 	if err != nil {
 		b.Fatal(err)
 	}
-	productNames := []string{"bakery-blog", "florist", "bookshop"}
-	repos := make([]string, len(productNames))
-	cat, err := product.Embedded("web-blog")
+	projectNames := []string{"bakery-blog", "florist", "bookshop"}
+	repos := make([]string, len(projectNames))
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		b.Fatal(err)
 	}
-	for i, name := range productNames {
+	for i, name := range projectNames {
 		repo := filepath.Join(b.TempDir(), name)
 		if err := os.MkdirAll(filepath.Join(repo, ".t12"), 0o755); err != nil {
 			b.Fatal(err)
 		}
-		if err := product.Write(repo, cat.NewProduct(name), product.DefaultPreferences()); err != nil {
+		if err := project.Write(repo, cat.NewProject(name), project.DefaultPreferences()); err != nil {
 			b.Fatal(err)
 		}
-		for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, {"commit", "-q", "-m", "product"}, {"branch", "staging"}} {
+		for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, {"commit", "-q", "-m", "project"}, {"branch", "staging"}} {
 			cmd := exec.Command("git", args...)
 			cmd.Dir = repo
 			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
@@ -107,15 +107,15 @@ func newHomeBenchFixture(b *testing.B, requests, perProductOnTest int) homeBench
 
 	now := time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC)
 	for i := range requests {
-		pIdx := i % len(productNames)
-		inProduct := i / len(productNames)
+		pIdx := i % len(projectNames)
+		inProject := i / len(projectNames)
 		id := fmt.Sprintf("r-20261122-%06d-%04x", 100000+i, i+1)
-		title := fmt.Sprintf("%s request %d: build feature and tests", productNames[pIdx], i)
+		title := fmt.Sprintf("%s request %d: build feature and tests", projectNames[pIdx], i)
 		if _, err := h.Create(id, map[string]any{"title": title, "opened_by": "person:lan@example.com"}); err != nil {
 			b.Fatal(err)
 		}
 		events := []record.Event{
-			{Type: record.EvProductBound, Detail: map[string]any{"repo": repos[pIdx]}},
+			{Type: record.EvProjectBound, Detail: map[string]any{"repo": repos[pIdx]}},
 			{Type: record.EvInput, Detail: map[string]any{"text": "Build " + title + " with full coverage", "turn": float64(1), "by": "person:lan@example.com"}},
 			{Type: record.EvConfirmed},
 			{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Primary lane"}},
@@ -128,11 +128,11 @@ func newHomeBenchFixture(b *testing.B, requests, perProductOnTest int) homeBench
 			{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.QC, Detail: map[string]any{"by": "orchestrator"}},
 		}
 		switch {
-		case inProduct < perProductOnTest:
+		case inProject < perProjectOnTest:
 			events = append(events, record.Event{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}})
-		case inProduct == perProductOnTest:
+		case inProject == perProjectOnTest:
 			events = append(events, record.Event{Lane: "t2", Type: orchestrator.EvParked, Detail: map[string]any{"rule": "auth", "waiting_for": "sign-in review"}})
-		case inProduct >= perProductOnTest+1 && inProduct < perProductOnTest+4:
+		case inProject >= perProjectOnTest+1 && inProject < perProjectOnTest+4:
 			events = append(events,
 				record.Event{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}},
 				record.Event{Type: record.EvDelivered, Detail: map[string]any{"by": "lan@example.com", "promotion": "dry-run"}},
@@ -143,7 +143,7 @@ func newHomeBenchFixture(b *testing.B, requests, perProductOnTest int) homeBench
 				b.Fatal(err)
 			}
 		}
-		stateJSON := fmt.Sprintf(`{"messages":[{"from":"person","text":"hi","turn":1}],"draft":{"id":"c1","title":"%s draft %d","why":"feature"}}`, productNames[pIdx], i)
+		stateJSON := fmt.Sprintf(`{"messages":[{"from":"person","text":"hi","turn":1}],"draft":{"id":"c1","title":"%s draft %d","why":"feature"}}`, projectNames[pIdx], i)
 		if _, err := h.Blob(id, "context/state.json", []byte(stateJSON)); err != nil {
 			b.Fatal(err)
 		}
@@ -191,16 +191,16 @@ func runHomeBenchRequest(b *testing.B, hnd http.Handler, session string, wantReq
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		b.Fatal(err)
 	}
-	if len(payload.Requests) != wantReqs || len(payload.Products) != 3 || len(payload.Inbox) != wantInbox {
-		b.Fatalf("unexpected payload counts: requests=%d products=%d inbox=%d", len(payload.Requests), len(payload.Products), len(payload.Inbox))
+	if len(payload.Requests) != wantReqs || len(payload.Projects) != 3 || len(payload.Inbox) != wantInbox {
+		b.Fatalf("unexpected payload counts: requests=%d projects=%d inbox=%d", len(payload.Requests), len(payload.Projects), len(payload.Inbox))
 	}
 }
 
 func BenchmarkHomePageCold(b *testing.B) {
 	const totalReqs = 60
-	const onTestPerProduct = 5
-	const wantInbox = 3*onTestPerProduct + 3
-	fx := newHomeBenchFixture(b, totalReqs, onTestPerProduct)
+	const onTestPerProject = 5
+	const wantInbox = 3*onTestPerProject + 3
+	fx := newHomeBenchFixture(b, totalReqs, onTestPerProject)
 
 	origGit := gitio.Exec
 	cg := &countingGit{Git: origGit}
@@ -242,9 +242,9 @@ func BenchmarkHomePageCold(b *testing.B) {
 
 func BenchmarkHomePageWarm(b *testing.B) {
 	const totalReqs = 60
-	const onTestPerProduct = 5
-	const wantInbox = 3*onTestPerProduct + 3
-	fx := newHomeBenchFixture(b, totalReqs, onTestPerProduct)
+	const onTestPerProject = 5
+	const wantInbox = 3*onTestPerProject + 3
+	fx := newHomeBenchFixture(b, totalReqs, onTestPerProject)
 
 	origGit := gitio.Exec
 	cg := &countingGit{Git: origGit}

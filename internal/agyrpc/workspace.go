@@ -21,5 +21,5 @@ func CheckWorkspace(dir string) error {
 	}
 	return fmt.Errorf("%s exists: agy would load its MCP servers, hooks, plugins and skills and run "+
 		"them on the host, outside the guard; agy workspace customizations are not allowed in factory "+
-		"workers, so remove .agents from the product or run with --harness omp", path)
+		"workers, so remove .agents from the project or run with --harness omp", path)
 }

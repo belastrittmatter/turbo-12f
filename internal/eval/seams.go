@@ -12,7 +12,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/dag"
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/analyzer"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
@@ -22,10 +22,10 @@ import (
 )
 
 const (
-	SeamContextToPlan   = "context-to-plan"
-	SeamSplit           = "split"
-	SeamSendBackWaiver  = "sendback-waiver"
-	SeamReleaseBisect   = "release-bisect"
+	SeamContextToPlan  = "context-to-plan"
+	SeamSplit          = "split"
+	SeamSendBackWaiver = "sendback-waiver"
+	SeamReleaseBisect  = "release-bisect"
 )
 
 type SeamIssue struct {
@@ -114,7 +114,7 @@ func CheckContextToPlanSeam(h record.Home, req string) []SeamIssue {
 	if repo == "" || changeID == "" {
 		issues = append(issues, SeamIssue{
 			Seam:    SeamContextToPlan,
-			Rule:    "missing-product-binding",
+			Rule:    "missing-project-binding",
 			Message: fmt.Sprintf("cannot load spec change %q: repo=%q change=%q", changeID, repo, changeID),
 		})
 		return issues
@@ -478,7 +478,7 @@ func CheckSendBackAndWaiverSeam(h record.Home, req string, tokensPerTask int) []
 		return []SeamIssue{{Seam: SeamSendBackWaiver, Rule: "events-read-error", Message: err.Error()}}
 	}
 	if tokensPerTask <= 0 {
-		tokensPerTask = product.DefaultRetryTokens
+		tokensPerTask = project.DefaultRetryTokens
 	}
 
 	var issues []SeamIssue
@@ -814,10 +814,10 @@ func CheckReleaseBisectSeam(h record.Home, req string) []SeamIssue {
 	tasksByID := map[string]strategist.Task{}
 	merged := map[string]bool{}
 	type fixInfo struct {
-		lane   string
-		parent string
-		fixes  string
-		task   strategist.Task
+		lane    string
+		parent  string
+		fixes   string
+		task    strategist.Task
 		addedAt int
 	}
 	var fixLanes []fixInfo
@@ -957,7 +957,7 @@ func findSpecCoordinates(events []record.Event) (repo, changeID, commit string, 
 	var hasDraft bool
 	for _, e := range events {
 		switch e.Type {
-		case record.EvProductBound:
+		case record.EvProjectBound:
 			if r, _ := e.Detail["repo"].(string); r != "" {
 				repo = r
 			}

@@ -49,7 +49,7 @@ export function formatModelName(model: string): string {
 const harnessDefault = "__default__"
 
 const tip =
-  "The agent harness, model and reasoning effort new conversations run on: the Context creator, and every product made from here on. A product keeps the agent it was made with."
+  "The agent harness, model and reasoning effort new conversations run on: the Context creator, and every project made from here on. A project keeps the agent it was made with."
 
 export function isValidAgent(value: unknown): value is Agent {
   if (!value || typeof value !== "object") return false

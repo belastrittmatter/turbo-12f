@@ -450,7 +450,7 @@ func TestConfirmRefusesWhileTheGateIsOpen(t *testing.T) {
 	if _, err := rolecontext.Start(h, "r-1", request, f.opts("omp")); err != nil {
 		t.Fatal(err)
 	}
-	repo := productRepo(t, "staging")
+	repo := projectRepo(t, "staging")
 	_, err := rolecontext.Confirm(h, "r-1", "Rosa", repo)
 	if err == nil || !strings.Contains(err.Error(), "still needed from the person: users, pages and what each shows, core journey, how it looks, what is explicitly out") {
 		t.Fatalf("err %v", err)
@@ -482,7 +482,7 @@ func testConfirm(t *testing.T, checkedOut string) {
 	t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
 	h := newHome(t)
 	_, res := completeConversation(t, h, "r-1")
-	repo := productRepo(t, checkedOut)
+	repo := projectRepo(t, checkedOut)
 	mainBefore := git(t, repo, "rev-parse", "main")
 
 	out, err := rolecontext.Confirm(h, "r-1", "Rosa", repo)
@@ -513,7 +513,7 @@ func testConfirm(t *testing.T, checkedOut string) {
 		git(t, repo, "cat-file", "-e", "staging:openspec/changes/bakery-blog/"+f)
 	}
 	if status := git(t, repo, "status", "--porcelain"); status != "" {
-		t.Errorf("the product repo is dirty:\n%s", status)
+		t.Errorf("the project repo is dirty:\n%s", status)
 	}
 	if checkedOut == "staging" {
 		if got := git(t, repo, "diff", "--stat", "staging", "--", "openspec"); got != "" {
@@ -583,7 +583,7 @@ func TestConfirmCommitsOnStagingWhenStagingIsCheckedOut(t *testing.T) { testConf
 func TestConfirmNeedsAStagingBranch(t *testing.T) {
 	h := newHome(t)
 	completeConversation(t, h, "r-1")
-	repo := productRepo(t, "main")
+	repo := projectRepo(t, "main")
 	git(t, repo, "branch", "-D", "staging")
 	if _, err := rolecontext.Confirm(h, "r-1", "Rosa", repo); err == nil || !strings.Contains(err.Error(), "no staging branch") {
 		t.Fatalf("err %v", err)
@@ -627,7 +627,7 @@ func TestRefusingAMustHaveKeepsTheGateOpen(t *testing.T) {
 			t.Errorf("the handed-back pages and look did not take the recommendation %q:\n%s", w, plain)
 		}
 	}
-	if _, err := rolecontext.Confirm(h, "r-1", "Rosa", productRepo(t, "staging")); err == nil {
+	if _, err := rolecontext.Confirm(h, "r-1", "Rosa", projectRepo(t, "staging")); err == nil {
 		t.Fatal("confirmed after a refusal")
 	}
 	reports, _ := h.Reports("r-1")

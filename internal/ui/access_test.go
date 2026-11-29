@@ -15,9 +15,9 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-func TestAccessPageIncludesPartialProductsAlongsideError(t *testing.T) {
-	prev := discoverProducts
-	t.Cleanup(func() { discoverProducts = prev })
+func TestAccessPageIncludesPartialProjectsAlongsideError(t *testing.T) {
+	prev := discoverProjects
+	t.Cleanup(func() { discoverProjects = prev })
 
 	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
 	if err != nil {
@@ -33,16 +33,16 @@ func TestAccessPageIncludesPartialProductsAlongsideError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := acc.Invite(op, "team-product", "member@example.com", access.Viewer, access.InviteOptions{}); err != nil {
+	if _, err := acc.Invite(op, "team-project", "member@example.com", access.Viewer, access.InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
 	var log strings.Builder
 	srv := &Server{Home: h, Access: acc, BaseURL: "http://t12.test", Log: &log}
 
-	discoverProducts = func(*Server) (map[string]string, error) {
+	discoverProjects = func(*Server) (map[string]string, error) {
 		return map[string]string{
-			"partial-product": "/tmp/partial-product",
+			"partial-project": "/tmp/partial-project",
 			"":                "/tmp/empty-key",
 		}, errors.New("partial discovery failure")
 	}
@@ -55,14 +55,14 @@ func TestAccessPageIncludesPartialProductsAlongsideError(t *testing.T) {
 	}
 
 	var body struct {
-		Products []string `json:"products"`
+		Projects []string `json:"projects"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"partial-product", "team-product"}
-	if !slices.Equal(body.Products, want) {
-		t.Fatalf("products = %v, want %v", body.Products, want)
+	want := []string{"partial-project", "team-project"}
+	if !slices.Equal(body.Projects, want) {
+		t.Fatalf("projects = %v, want %v", body.Projects, want)
 	}
 	if !strings.Contains(log.String(), "partial discovery failure") {
 		t.Fatalf("log = %q, want discovery error logged", log.String())

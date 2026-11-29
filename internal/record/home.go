@@ -8,7 +8,7 @@ import (
 
 const HomeEnv = "T12_HOME"
 
-var ReservedProductNames = map[string]bool{
+var ReservedProjectNames = map[string]bool{
 	"home":     true,
 	"cache":    true,
 	"tmp":      true,
@@ -50,6 +50,6 @@ func DefaultRoot() (string, error) {
 	return filepath.Dir(h), nil
 }
 
-func ProductDir(homeDir, slug string) string {
+func ProjectDir(homeDir, slug string) string {
 	return filepath.Join(filepath.Dir(filepath.Clean(homeDir)), slug)
 }

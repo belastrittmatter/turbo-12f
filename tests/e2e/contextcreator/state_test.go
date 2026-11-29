@@ -12,7 +12,7 @@ import (
 func TestTheMapAndTheGapsAreKeptInTheStateAndTwoRuleBreakingCallsAreRepairedInTheirSessions(t *testing.T) {
 	t.Parallel()
 	p := newProject(t, "CCFAKE_BAD_CALLS=1")
-	p.cc("", "start", "--repo", p.Repo, "--product", "chatbridge", "--request", "Reps want to untick chats, so they stop reaching the CRM")
+	p.cc("", "start", "--repo", p.Repo, "--project", "chatbridge", "--request", "Reps want to untick chats, so they stop reaching the CRM")
 	id := p.conversation()
 	for _, answer := range []string{"Yes, and they should work offline.", "Right.", "Yes, drop them.", "Yes, hand it over."} {
 		p.cc("", "reply", "--id", id, "--text", answer)
@@ -46,7 +46,7 @@ func TestTheMapAndTheGapsAreKeptInTheStateAndTwoRuleBreakingCallsAreRepairedInTh
 		t.Errorf("turn costs %v", costs)
 	}
 	shown := p.cc("", "show", "--id", id).Stdout
-	for _, want := range []string{"== product map (stage: confirm) ==", "## Actors", "- [b1] [said] A sales rep who ticks chats. (turn 0: \"Reps want to untick chats, so they stop reaching the CRM\")",
+	for _, want := range []string{"== project map (stage: confirm) ==", "## Actors", "- [b1] [said] A sales rep who ticks chats. (turn 0: \"Reps want to untick chats, so they stop reaching the CRM\")",
 		"## Rules", "[accepted] Waiting messages of an unticked chat are dropped.", "== gaps ==", "settled: dropped: the person said yes"} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("show lacks %q:\n%s", want, shown)
@@ -71,7 +71,7 @@ func TestTheMapAndTheGapsAreKeptInTheStateAndTwoRuleBreakingCallsAreRepairedInTh
 func TestRetryTokensRunOutThenTheConversationPausesAndTheNextResumeShowsTheProblem(t *testing.T) {
 	t.Parallel()
 	p := newProject(t, "CCFAKE_BROKEN=1")
-	p.cc("", "start", "--repo", p.Repo, "--product", "chatbridge", "--request", "Reps want to untick chats", "--retry-tokens", "2")
+	p.cc("", "start", "--repo", p.Repo, "--project", "chatbridge", "--request", "Reps want to untick chats", "--retry-tokens", "2")
 	id := p.conversation()
 	for _, answer := range []string{"a", "b", "c"} {
 		p.cc("", "reply", "--id", id, "--text", answer)
@@ -115,7 +115,7 @@ func TestReadFileBringsInAnAttachmentInTheSameSessionAndOnlyTheLastTurnsAreInThe
 	t.Parallel()
 	p := newProject(t, "CCFAKE_READ_FILE=1", "FAKE_OMP_DELEGATE_RESULTS=1")
 	write(t, filepath.Join(p.Root, "notes.md"), "# Notes\nreps work on phones and laptops\n")
-	r := p.cc("", "start", "--repo", p.Repo, "--product", "chatbridge", "--request", "Reps want to untick chats", "--file", filepath.Join(p.Root, "notes.md"),
+	r := p.cc("", "start", "--repo", p.Repo, "--project", "chatbridge", "--request", "Reps want to untick chats", "--file", filepath.Join(p.Root, "notes.md"),
 		"--recent-turns", "2")
 	id := p.conversation()
 	if !strings.Contains(r.Stdout, "I read attachments/notes.md: # Notes.") {

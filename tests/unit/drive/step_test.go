@@ -327,7 +327,7 @@ func TestASkillThatIsMissingOrChangedRefusesTheStepWithTheSyncHint(t *testing.T)
 	t.Parallel()
 	for _, change := range []string{"missing", "changed"} {
 		r := newRig(t)
-		r.writeRun("demo-1", obj{"repo": "/work/product"})
+		r.writeRun("demo-1", obj{"repo": "/work/project"})
 		pin := makeSkill(t, r.d.Omp.SkillsCache)
 		if change == "changed" {
 			dir := filepath.Join(r.d.Omp.SkillsCache, "ponytail@"+pin["rev"].(string), "ponytail", "SKILL.md")
@@ -339,7 +339,7 @@ func TestASkillThatIsMissingOrChangedRefusesTheStepWithTheSyncHint(t *testing.T)
 		}
 		r.ctx["skills"] = []any{pin}
 		line := r.d.Step(row("red: red")).Line
-		hint := "; run t12-adapter skills sync --profile-json /work/product/.t12/project.json --cache " + r.d.Omp.SkillsCache
+		hint := "; run t12-adapter skills sync --profile-json /work/project/.t12/project.json --cache " + r.d.Omp.SkillsCache
 		if !strings.HasPrefix(line, "red step refused: skill ponytail@") || !strings.HasSuffix(line, hint) || len(r.specs) != 0 {
 			t.Errorf("%s: line %q, %d sessions", change, line, len(r.specs))
 		}

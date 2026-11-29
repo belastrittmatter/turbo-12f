@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 const (
@@ -71,7 +73,7 @@ func fail(format string, args ...any) error { return exit{1, fmt.Sprintf(format,
 
 // Workspace is t12-workspace.json. The omp keys are read by `run`; setup does not write them.
 type Workspace struct {
-	ProductRepo string `json:"product_repo"`
+	ProjectRepo string `json:"project_repo"`
 	WorkDir     string `json:"work_dir"`
 	CommitName  string `json:"commit_name"`
 	CommitEmail string `json:"commit_email"`
@@ -221,16 +223,59 @@ func (w *wizard) loadWorkspace() (Workspace, error) {
 	if err != nil {
 		return Workspace{}, fail("cannot read %s: %v", path, err)
 	}
+	data, err = migrateWorkspaceFile(path, data)
+	if err != nil {
+		return Workspace{}, fail("cannot update %s: %v", path, err)
+	}
 	var ws Workspace
 	if err := json.Unmarshal(data, &ws); err != nil {
 		return Workspace{}, fail("%s is not a valid workspace: %v", path, err)
 	}
-	for key, v := range map[string]string{"product_repo": ws.ProductRepo, "work_dir": ws.WorkDir, "rules_branch": ws.RulesBranch} {
+	if err := migrateWorkspaceClone(ws.WorkDir); err != nil {
+		return Workspace{}, fail("cannot rename the project clone in %s: %v", ws.WorkDir, err)
+	}
+	for key, v := range map[string]string{"project_repo": ws.ProjectRepo, "work_dir": ws.WorkDir, "rules_branch": ws.RulesBranch} {
 		if v == "" {
 			return Workspace{}, fail("%s has no %s; run setup again", path, key)
 		}
 	}
 	return ws, nil
+}
+
+// migrateWorkspaceFile renames the `product_repo` key a workspace file had before the project rename. It
+// rewrites only that key, so the omp keys setup never wrote stay as they are; a file without it is returned untouched.
+func migrateWorkspaceFile(path string, data []byte) ([]byte, error) {
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(data, &doc) != nil {
+		return data, nil // the caller reports a file that is not JSON
+	}
+	old, ok := doc["product_repo"]
+	if !ok {
+		return data, nil
+	}
+	if _, set := doc["project_repo"]; !set {
+		doc["project_repo"] = old
+	}
+	delete(doc, "product_repo")
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, '\n')
+	return out, store.AtomicWrite(path, out, 0o600)
+}
+
+// migrateWorkspaceClone renames the clone of the project repository from <work dir>/product to
+// <work dir>/project, unless the new one exists already.
+func migrateWorkspaceClone(workDir string) error {
+	oldDir, newDir := filepath.Join(workDir, "product"), filepath.Join(workDir, "project")
+	if _, err := os.Stat(oldDir); err != nil {
+		return nil
+	}
+	if _, err := os.Stat(newDir); err == nil {
+		return nil
+	}
+	return os.Rename(oldDir, newDir)
 }
 
 // tool is the path of a factory program beside the wizard.

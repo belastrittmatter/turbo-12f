@@ -16,15 +16,15 @@ type projectContext struct {
 	name    string
 	repoDir string
 	st      access.State
-	cp      *record.ConnectedProduct
-	repo    productRepoView
+	cp      *record.ConnectedProject
+	repo    projectRepoView
 	ids     []string
 	idsSet  map[string]bool
 	entries map[string]*homeReqEntry
 }
 
 func (s *Server) projectContext(w http.ResponseWriter, r *http.Request, v viewer) (projectContext, bool) {
-	name, repoDir, st, ok := s.productWithState(w, r, v)
+	name, repoDir, st, ok := s.projectWithState(w, r, v)
 	if !ok {
 		return projectContext{}, false
 	}
@@ -33,7 +33,7 @@ func (s *Server) projectContext(w http.ResponseWriter, r *http.Request, v viewer
 		s.fail(w, err)
 		return projectContext{}, false
 	}
-	s.logWarnings("product "+name, warnings)
+	s.logWarnings("project "+name, warnings)
 	var ids []string
 	idsSet := map[string]bool{}
 	for id, p := range visible {
@@ -44,21 +44,21 @@ func (s *Server) projectContext(w http.ResponseWriter, r *http.Request, v viewer
 	}
 	slices.Sort(ids)
 
-	var cpPtr *record.ConnectedProduct
-	if cp, found, _ := s.Home.FindProductByName(name); found && (s.Cloud == nil || cp.Repository != "" || cp.Archived) {
+	var cpPtr *record.ConnectedProject
+	if cp, found, _ := s.Home.FindProjectByName(name); found && (s.Cloud == nil || cp.Repository != "" || cp.Archived) {
 		cpPtr = &cp
 	}
 	if cpPtr == nil && s.Cloud != nil {
-		if snap, ok := s.cloudSnapshotProducts()[name]; ok {
+		if snap, ok := s.cloudSnapshotProjects()[name]; ok {
 			copySnap := snap
 			cpPtr = &copySnap
 		}
 	}
-	var repoView productRepoView
+	var repoView projectRepoView
 	if s.Cloud != nil {
-		repoView = s.inspectCloudProductRepo(cpPtr, name)
+		repoView = s.inspectCloudProjectRepo(cpPtr, name)
 	} else {
-		repoView = inspectProductRepo(cpPtr, repoDir)
+		repoView = inspectProjectRepo(cpPtr, repoDir)
 	}
 
 	entryMap := map[string]*homeReqEntry{}
@@ -71,7 +71,7 @@ func (s *Server) projectContext(w http.ResponseWriter, r *http.Request, v viewer
 					targetSlug = cpPtr.Repository
 				}
 				sameSlug := e.repository != nil && targetSlug != "" && strings.EqualFold(e.repository.Slug, targetSlug)
-				sameState := e.stateProduct == name && (e.boundRepo != "" || s.Cloud != nil)
+				sameState := e.stateProject == name && (e.boundRepo != "" || s.Cloud != nil)
 				sameBase := s.Cloud != nil && e.boundRepo != "" && filepath.Base(filepath.Clean(e.boundRepo)) == name
 				sameTail := s.Cloud != nil && e.repository != nil && repoSlugTail(e.repository.Slug) == name
 				if (sameDir || sameSlug || sameState || sameBase || sameTail) && st.CanSee(v.User, name, e.opener) {

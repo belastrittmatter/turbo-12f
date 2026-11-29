@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils"
 const tips = {
   report: "Tell us about a problem that no step covers. It becomes a fix the factory builds.",
   followup: "Bugs found in this bug bash, most serious first. Each one becomes its own conversation.",
-  testers: "People invited to try the product. A tester sees only this page until the conversation is released.",
+  testers: "People invited to try the project. A tester sees only this page until the conversation is released.",
 }
 
 type Filter = "all" | "untried" | "pass" | "fail" | "wrong"

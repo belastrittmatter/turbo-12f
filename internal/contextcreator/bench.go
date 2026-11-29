@@ -149,7 +149,7 @@ func (e *Engine) initBench(in BenchInput) error {
 		return err
 	}
 	now := e.Now()
-	st := &State{Config: cfg, Version: Version, ID: BenchID, Product: "bench", Opener: "person", Status: StatusDrafting, Next: NextTurn,
+	st := &State{Config: cfg, Version: Version, ID: BenchID, Project: "bench", Opener: "person", Status: StatusDrafting, Next: NextTurn,
 		FirstRun: strings.TrimSpace(in.Project) == "", Request: in.Brief, MaxTurns: in.Turn + in.TurnsLeft, Stage: StageExplore,
 		CreatedAt: now.UTC().Format(time.RFC3339), RetryTokens: e.retryTokens(), RetryTokensLeft: e.retryTokens(),
 		Source: &Source{Kind: SourceBench}}
@@ -191,9 +191,9 @@ func (e *Engine) initBench(in BenchInput) error {
 }
 
 // benchFrame is the project frame and the living specs the benchmark gave, kept in the state folder.
-func (e *Engine) benchFrame(st *State) (frame, product, error) {
+func (e *Engine) benchFrame(st *State) (frame, project, error) {
 	dir := filepath.Join(e.store.Dir(st.ID), "frame")
-	p := product{Name: st.Product}
+	p := project{Name: st.Project}
 	var f frame
 	if b, err := os.ReadFile(filepath.Join(dir, "project.md")); err == nil {
 		f.Project, f.Has = string(b), true

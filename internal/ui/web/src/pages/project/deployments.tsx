@@ -3,7 +3,7 @@ import { useState } from "react"
 import { Link } from "react-router"
 
 import { api } from "@/api/client"
-import type { ProductPage, DeploymentsPage, ProjectPromotion } from "@/api/types"
+import type { ProjectPage, DeploymentsPage, ProjectPromotion } from "@/api/types"
 import { Confirm } from "@/components/confirm"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
@@ -13,7 +13,7 @@ import { ScrollRegion } from "@/components/scroll-region"
 import { Tile } from "@/components/ui-kit"
 import { formatAgo, formatNumber, formatTime } from "@/lib/format"
 import { fetchHome } from "@/lib/home"
-import { refreshProducts } from "@/lib/products"
+import { refreshProjects } from "@/lib/projects"
 import { usePage } from "@/lib/use-page"
 import { ProjectPageFrame, projectApi, projectPath, shortId, useProjectName } from "@/pages/project/shared"
 
@@ -91,7 +91,7 @@ function PreviewTile({ d }: { d: DeploymentsPage }) {
   )
 }
 
-function ReleaseGate({ product, d, onRefetch }: { product: string; d: ProductPage; onRefetch: () => void }) {
+function ReleaseGate({ project, d, onRefetch }: { project: string; d: ProjectPage; onRefetch: () => void }) {
   const [busy, setBusy] = useState(false)
   const rel = d.release
 
@@ -101,9 +101,9 @@ function ReleaseGate({ product, d, onRefetch }: { product: string; d: ProductPag
       const body: Record<string, string> = { verb }
       if (request) body.request = request
       if (why) body.why = why
-      await api.post(`${projectApi(product)}/release`, body)
-      toast.success(verb === "merge" ? `Released ${product}.` : verb === "signoff" ? "Signed off." : "Held back.")
-      await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+      await api.post(`${projectApi(project)}/release`, body)
+      toast.success(verb === "merge" ? `Released ${project}.` : verb === "signoff" ? "Signed off." : "Held back.")
+      await Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
       onRefetch()
       return true
     } catch (err) {
@@ -133,7 +133,7 @@ function ReleaseGate({ product, d, onRefetch }: { product: string; d: ProductPag
                   <Rocket aria-hidden /> Release to everyone
                 </Button>
               }
-              title={`Release ${product} to everyone?`}
+              title={`Release ${project} to everyone?`}
               description="This merges the staged project branch to production and marks all carried conversations as delivered."
               confirmLabel="Release to everyone"
               disabled={busy}
@@ -226,16 +226,16 @@ function ReleaseGate({ product, d, onRefetch }: { product: string; d: ProductPag
 }
 
 export function ProjectDeploymentsPage() {
-  const product = useProjectName()
-  const page = usePage<DeploymentsPage>(projectApi(product, "deployments"))
-  const rollup = usePage<ProductPage>(projectApi(product))
+  const project = useProjectName()
+  const page = usePage<DeploymentsPage>(projectApi(project, "deployments"))
+  const rollup = usePage<ProjectPage>(projectApi(project))
 
   return (
     <PageBody>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => (
           <ProjectPageFrame
-            product={product}
+            project={project}
             title="Deployments"
             description="Previews, promotions to production and releases for this project."
           >
@@ -247,7 +247,7 @@ export function ProjectDeploymentsPage() {
 
               {rollup.data && (
                 <ReleaseGate
-                  product={product}
+                  project={project}
                   d={rollup.data}
                   onRefetch={() => {
                     rollup.refetch()
@@ -341,7 +341,7 @@ export function ProjectDeploymentsPage() {
                   )}
                   <p className="text-muted-foreground text-xs tabular-nums">
                     {formatNumber(d.releases.length)} release{d.releases.length === 1 ? "" : "s"} ·{" "}
-                    <Link to={projectPath(product, "ci")} className="underline underline-offset-2">
+                    <Link to={projectPath(project, "ci")} className="underline underline-offset-2">
                       Gate checks in CI
                     </Link>
                   </p>

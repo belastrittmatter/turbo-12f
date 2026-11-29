@@ -86,7 +86,7 @@ func githubRig(t *testing.T) (*rig, *fakeGitHub) {
 
 func (g *rig) startFromIssue() string {
 	g.t.Helper()
-	id, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "chatbridge", GitHub: "octo/chat#7"})
+	id, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "chatbridge", GitHub: "octo/chat#7"})
 	if err != nil {
 		g.t.Fatalf("start from the issue: %v\n%s", err, g.Out)
 	}
@@ -114,11 +114,11 @@ func TestAConversationStartsFromAnIssueAndTheFirstMessageIsPostedAsAComment(t *t
 		t.Errorf("events: %+v", events)
 	}
 	// The said-quote check reads the issue's words, which are the brief.
-	if _, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "chatbridge", GitHub: "octo/chat#7", Request: "x"}); err == nil ||
+	if _, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "chatbridge", GitHub: "octo/chat#7", Request: "x"}); err == nil ||
 		!strings.Contains(err.Error(), "the issue is the request") {
 		t.Errorf("both a request and an issue: %v", err)
 	}
-	if _, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "chatbridge", GitHub: "nonsense"}); err == nil || !strings.Contains(err.Error(), "owner/repo#N") {
+	if _, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "chatbridge", GitHub: "nonsense"}); err == nil || !strings.Contains(err.Error(), "owner/repo#N") {
 		t.Errorf("a bad reference: %v", err)
 	}
 }
@@ -244,7 +244,7 @@ func TestAMessageThatCouldNotBePostedIsPostedByTheNextPoll(t *testing.T) {
 	t.Parallel()
 	g, f := githubRig(t)
 	f.failPost = 1
-	_, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "chatbridge", GitHub: "octo/chat#7"})
+	_, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "chatbridge", GitHub: "octo/chat#7"})
 	if err == nil || !strings.Contains(err.Error(), "could not post to octo/chat#7") || !strings.Contains(err.Error(), "the next poll posts it again") {
 		t.Fatalf("start with a failing post: %v", err)
 	}
@@ -265,11 +265,11 @@ func TestTheGitHubChannelNeedsTheTokenAndTheAPIAnswering(t *testing.T) {
 	t.Parallel()
 	f := newFakeGitHub(t)
 	g := newRig(t, rigOptions{opts: func(o *contextcreator.Options) { o.GitHubAPI = f.srv.URL }})
-	if _, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "chatbridge", GitHub: "octo/chat#7"}); err == nil || !strings.Contains(err.Error(), "GITHUB_TOKEN is not set") {
+	if _, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "chatbridge", GitHub: "octo/chat#7"}); err == nil || !strings.Contains(err.Error(), "GITHUB_TOKEN is not set") {
 		t.Errorf("no token: %v", err)
 	}
 	g.Env.Environ = append(g.Env.Environ, "GITHUB_TOKEN=wrong")
-	if _, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "chatbridge", GitHub: "octo/chat#7"}); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("could not read issue octo/chat#7")) {
+	if _, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "chatbridge", GitHub: "octo/chat#7"}); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("could not read issue octo/chat#7")) {
 		t.Errorf("a refused token: %v", err)
 	}
 	if entries := g.conversations(); len(entries) != 0 {

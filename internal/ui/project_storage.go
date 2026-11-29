@@ -33,7 +33,7 @@ type storageConversation struct {
 }
 
 type projectStoragePage struct {
-	Product       string                `json:"product"`
+	Project       string                `json:"project"`
 	Total         int64                 `json:"total"`
 	Partial       bool                  `json:"partial"`
 	DiskFree      int64                 `json:"diskFree"`
@@ -145,7 +145,7 @@ func (s *Server) projectStoragePage(w http.ResponseWriter, r *http.Request, v vi
 		caches = dirUse(cacheDir, deadline)
 	}
 
-	canClean := v.User.Operator || pc.st.CanManageProduct(v.User, pc.name)
+	canClean := v.User.Operator || pc.st.CanManageProject(v.User, pc.name)
 	busy := s.projectBusy(pc.ids)
 	items := []storageItem{
 		{Key: "worktrees", Label: "Worktrees", Detail: "Working copies the factory builds each conversation in.", Bytes: worktrees.bytes, Files: worktrees.files},
@@ -163,7 +163,7 @@ func (s *Server) projectStoragePage(w http.ResponseWriter, r *http.Request, v vi
 	case busy != "" && caches.files > 0:
 		items[len(items)-1].Blocked = busy
 	}
-	page := projectStoragePage{Product: pc.name, CanClean: canClean, Items: items, Conversations: convs}
+	page := projectStoragePage{Project: pc.name, CanClean: canClean, Items: items, Conversations: convs}
 	for _, it := range items {
 		page.Total += it.Bytes
 	}
@@ -193,7 +193,7 @@ func (s *Server) projectStorageCleanup(w http.ResponseWriter, r *http.Request, v
 	if !ok {
 		return
 	}
-	if !v.User.Operator && !pc.st.CanManageProduct(v.User, pc.name) {
+	if !v.User.Operator && !pc.st.CanManageProject(v.User, pc.name) {
 		deny(w, http.StatusForbidden, "only an Operator or an Editor of this project can clear its cache")
 		return
 	}

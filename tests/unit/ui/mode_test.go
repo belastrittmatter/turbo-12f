@@ -65,7 +65,7 @@ func TestOnlyAnOperatorSwitchesTheFactoryModeAndNewJobsRunUnderIt(t *testing.T) 
 	if rec := a.post("/api/mode", url.Values{"mode": {"yolo"}}, op); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an unknown mode: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := a.post("/api/requests", url.Values{"text": {"A to-do app"}, "product": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/requests", url.Values{"text": {"A to-do app"}, "project": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 	}
 	a.callsAfter(1, op, "/api/home")
@@ -75,7 +75,7 @@ func TestOnlyAnOperatorSwitchesTheFactoryModeAndNewJobsRunUnderIt(t *testing.T) 
 	if got := decode[modePayload](t, a.get("/api/mode", ed)); got.Mode != "review" || got.By != "lan@example.com" {
 		t.Fatalf("after the switch: %+v", got)
 	}
-	if rec := a.post("/api/requests", url.Values{"text": {"A shop"}, "product": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/requests", url.Values{"text": {"A shop"}, "project": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 	}
 	a.callsAfter(2, op, "/api/home")
@@ -131,7 +131,7 @@ func TestACommandWaitsForItsRequestsAcceptorOrAnOperator(t *testing.T) {
 		want                  int
 	}{
 		"a Viewer":                     {viewer, bakery, "allow", http.StatusForbidden},
-		"an Editor of another product": {florist, bakery, "allow", http.StatusNotFound},
+		"an Editor of another project": {florist, bakery, "allow", http.StatusNotFound},
 		"no decision":                  {ed, bakery, "maybe", http.StatusBadRequest},
 		"an unknown command":           {op, "1-abcdef", "allow", http.StatusNotFound},
 	} {

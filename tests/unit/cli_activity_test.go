@@ -12,7 +12,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
@@ -297,11 +297,11 @@ func TestAskHoldsContextAndAskLocksAndReleaseMergeDoesNotAcquireRunLock(t *testi
 	}
 	const req = "r-20261125-212436-7ecf"
 	prodDir := filepath.Join(t.TempDir(), "bakery-blog")
-	cat, err := product.Embedded("web-app")
+	cat, err := project.Embedded("web-app")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := devops.InitProduct(prodDir, cat, "bakery-blog", ""); err != nil {
+	if _, err := devops.InitProject(prodDir, cat, "bakery-blog", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -315,7 +315,7 @@ func TestAskHoldsContextAndAskLocksAndReleaseMergeDoesNotAcquireRunLock(t *testi
 	}
 
 	for _, args := range [][]string{
-		{"ask", "--home", homeDir, "--id", req, "--product-dir", prodDir, "A bakery blog"},
+		{"ask", "--home", homeDir, "--id", req, "--project-dir", prodDir, "A bakery blog"},
 		{"ask", "--home", homeDir, "--request", req, "--answer", "Warm and calm"},
 	} {
 		sawContext, sawAsk, sawConfirm = false, false, false

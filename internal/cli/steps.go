@@ -155,7 +155,7 @@ func (h stepHost) observeTier(commit, tier string, argv []string) (runner.TierRe
 func (h stepHost) tierIn(c checkout, tier string, argv []string) (runner.TierResult, error) {
 	record := model.Obj(h.run["tdd"])
 	build := model.StringList(record["test_build_command"])
-	goCache, err := tierGoCache(h.home, model.Str(h.run["product"]), argv, build)
+	goCache, err := tierGoCache(h.home, model.Str(h.run["project"]), argv, build)
 	if err != nil {
 		return runner.TierResult{}, err
 	}
@@ -211,13 +211,13 @@ func readSource(dir, rel string) ([]byte, os.FileMode, error) {
 	return src, info.Mode().Perm(), err
 }
 
-// tierGoCache is the shared Go build cache a tier's untimed build step gets: the product's, created
+// tierGoCache is the shared Go build cache a tier's untimed build step gets: the project's, created
 // on first use, or empty when the tier does not run Go.
-func tierGoCache(home, product string, command, build []string) (string, error) {
+func tierGoCache(home, project string, command, build []string) (string, error) {
 	if !runner.RunsGo(command, build) {
 		return "", nil
 	}
-	return sandbox.GoCache(home, product)
+	return sandbox.GoCache(home, project)
 }
 
 // storeTier saves what observeTier saw as evidence `name` (the build as `<name>-build`) and says what it was.

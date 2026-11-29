@@ -49,7 +49,7 @@ type Task struct {
 
 // Host is what the pass asks of the world: git and the CLI.
 type Host interface {
-	// IsAncestor says whether commit is reachable from ref in the product repo.
+	// IsAncestor says whether commit is reachable from ref in the project repo.
 	IsAncestor(commit, ref string) bool
 	// Prepare starts the task through `t12 prepare`. ok is false when prepare refused it;
 	// stderr is then its message. err means prepare could not be started at all.

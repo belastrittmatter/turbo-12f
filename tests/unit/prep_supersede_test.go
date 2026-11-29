@@ -110,7 +110,7 @@ func TestStopThenSupersedeArchivesTheOldRunAndStartsFromScratch(t *testing.T) {
 
 func TestSupersedeReplacesARunOfAnOlderVersionInAnyPhase(t *testing.T) {
 	t.Parallel()
-	// Version 4 is the run a factory without products wrote: it has no `product`, so it is refused too.
+	// Version 4 is the run a factory without projects wrote: it has no `project`, so it is refused too.
 	for _, version := range []int{3, 4} {
 		for _, phase := range []string{"tdd", "paused", "qc", "local-verified"} {
 			e := newPrep(t)
@@ -120,7 +120,7 @@ func TestSupersedeReplacesARunOfAnOlderVersionInAnyPhase(t *testing.T) {
 			e.refuses("refusing to overwrite")
 			e.mustPrepare("--supersede")
 			run := e.run("demo-1")
-			if fmt.Sprint(run["version"]) != fmt.Sprint(model.Version) || fmt.Sprint(run["version"]) != "7" || run["phase"] != "ready" {
+			if fmt.Sprint(run["version"]) != fmt.Sprint(model.Version) || fmt.Sprint(run["version"]) != "8" || run["phase"] != "ready" {
 				t.Errorf("v%d %s: new run version %v, phase %v", version, phase, run["version"], run["phase"])
 			}
 			var archived map[string]any

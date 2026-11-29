@@ -15,7 +15,7 @@ func TestSessionInjectsTheProjectsVariablesOfItsEnvironment(t *testing.T) {
 	if _, err := home.Create("req-1", map[string]any{"text": "ship it"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := home.Append("req-1", record.Event{Type: record.EvProductBound, Detail: map[string]any{"product": "bakery", "repo": "/x/bakery"}}); err != nil {
+	if _, err := home.Append("req-1", record.Event{Type: record.EvProjectBound, Detail: map[string]any{"project": "bakery", "repo": "/x/bakery"}}); err != nil {
 		t.Fatal(err)
 	}
 	store := projectenv.Open(home)

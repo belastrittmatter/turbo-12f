@@ -10,7 +10,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
@@ -35,25 +35,25 @@ func TestConfirmPrintsExplicitWarningWhenProjectGateUsesNoopUnit(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "app.py"), []byte("x = 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	prod := product.Product{
-		Schema:   product.SchemaVersion,
+	prod := project.Project{
+		Schema:   project.SchemaVersion,
 		Name:     "py-app",
 		Type:     "web-app",
 		Stack:    "Python",
-		Branches: product.Branches{Main: "main", Staging: "staging"},
-		Delivery: product.Delivery{Target: product.DeliveryTargets[0]},
-		Commands: product.Commands{
+		Branches: project.Branches{Main: "main", Staging: "staging"},
+		Delivery: project.Delivery{Target: project.DeliveryTargets[0]},
+		Commands: project.Commands{
 			Install:      []string{"python3", "-c", "pass"},
 			Build:        []string{"python3", "-c", "pass"},
 			Lint:         []string{"sh", "-c", ":"},
 			Typecheck:    []string{"python3", "-c", "pass"},
 			Unit:         []string{"true"},
-			UnitFiles:    []string{"python3", "-c", "pass", product.FilesPlaceholder},
+			UnitFiles:    []string{"python3", "-c", "pass", project.FilesPlaceholder},
 			DeployDryRun: []string{"python3", "-c", "pass"},
 		},
-		Globs: product.Globs{Source: []string{"**/*.py"}, Test: []string{"**/test_*.py"}},
+		Globs: project.Globs{Source: []string{"**/*.py"}, Test: []string{"**/test_*.py"}},
 	}
-	if err := product.Write(repo, prod, product.DefaultPreferences()); err != nil {
+	if err := project.Write(repo, prod, project.DefaultPreferences()); err != nil {
 		t.Fatal(err)
 	}
 	for _, gargs := range [][]string{
@@ -96,7 +96,7 @@ func TestConfirmPrintsExplicitWarningWhenProjectGateUsesNoopUnit(t *testing.T) {
 	h := newHome(t)
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{turnPayload}}}
 	opts := f.opts("omp")
-	opts.ProductDir = repo
+	opts.ProjectDir = repo
 	res, err := rolecontext.Start(h, "r-confirm-cov-1", "Add CLI greeting for Operators. Keep CLI flags, run hello command, plain text output, no web server.", opts)
 	if err != nil || !res.Ready {
 		t.Fatalf("Start: err=%v res=%+v", err, res)

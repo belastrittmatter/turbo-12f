@@ -15,7 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -32,8 +32,8 @@ import (
 )
 
 func init() {
-	commands["ask"] = command{"[--home DIR] ((--product-dir DIR | --repo OWNER/REPO|URL) [--issue OWNER/REPO#N|URL]... [--source OWNER/REPO#N] [--image PATH]... [--json] [TEXT] | --conversation ID [--answer TEXT] [--add-issue REF]... [--remove-issue REF]... [--set-issues REF]... [--image PATH]... [--json])", cmdAsk}
-	commands["confirm"] = command{"[--home DIR] --conversation ID --acceptor NAME [--product-dir DIR] [--name SLUG] [--github OWNER/NAME]", cmdConfirm}
+	commands["ask"] = command{"[--home DIR] ((--project-dir DIR | --repo OWNER/REPO|URL) [--issue OWNER/REPO#N|URL]... [--source OWNER/REPO#N] [--image PATH]... [--json] [TEXT] | --conversation ID [--answer TEXT] [--add-issue REF]... [--remove-issue REF]... [--set-issues REF]... [--image PATH]... [--json])", cmdAsk}
+	commands["confirm"] = command{"[--home DIR] --conversation ID --acceptor NAME [--project-dir DIR] [--name SLUG] [--github OWNER/NAME]", cmdConfirm}
 	commands["run"] = command{"[--home DIR] --conversation ID [--skip-review]", cmdRun}
 }
 
@@ -41,10 +41,10 @@ type runSession struct {
 	e          env
 	h          record.Home
 	b          binding
-	p          product.Product
-	prefs      product.Preferences
-	au         product.Autonomy
-	cmds       product.Commands
+	p          project.Project
+	prefs      project.Preferences
+	au         project.Autonomy
+	cmds       project.Commands
 	change     spec.Change
 	rules      strategist.Rules
 	adapter    string
@@ -143,18 +143,18 @@ func (s *runSession) planOf(c orchestrator.Ctx) (*analyzer.Plan, error) {
 	return p, err
 }
 
-func (s *runSession) cfgAt(rev string) (product.Config, []byte, error) {
-	pj, err := gitio.Exec.FileAt(s.b.repo, rev, product.ProductPath)
+func (s *runSession) cfgAt(rev string) (project.Config, []byte, error) {
+	pj, err := project.ConfigAt(s.b.repo, rev)
 	if err != nil {
-		return product.Config{}, nil, err
+		return project.Config{}, nil, err
 	}
-	prefs, err := gitio.Exec.FileAt(s.b.repo, rev, product.PreferencesPath)
+	prefs, err := gitio.Exec.FileAt(s.b.repo, rev, project.PreferencesPath)
 	if err != nil {
-		return product.Config{}, nil, err
+		return project.Config{}, nil, err
 	}
-	cfg, problems := product.Parse(pj, prefs)
+	cfg, problems := project.Parse(pj, prefs)
 	if len(problems) > 0 {
-		return cfg, nil, fmt.Errorf("product config at %s: %s", rev, strings.Join(problems, "; "))
+		return cfg, nil, fmt.Errorf("project config at %s: %s", rev, strings.Join(problems, "; "))
 	}
 	return cfg, prefs, nil
 }
@@ -252,7 +252,7 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 				return err
 			}
 		}
-		b, err := boundProduct(h, *req)
+		b, err := boundProject(h, *req)
 		if err != nil {
 			return err
 		}
@@ -272,8 +272,8 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 			return err
 		}
 		s.h.Preferences = store.SHA256(prefsJSON)
-		s.p, s.prefs, s.cmds = pc.Product, pc.Preferences, pc.Product.Commands
-		s.au = s.prefs.ResolveAutonomy(os.Getenv(product.AutonomyEnv))
+		s.p, s.prefs, s.cmds = pc.Project, pc.Preferences, pc.Project.Commands
+		s.au = s.prefs.ResolveAutonomy(os.Getenv(project.AutonomyEnv))
 		defer reportRunToBench(s.h, *req, s.prefs, e.stdout)()
 		if s.adapter, s.image, err = sandbox.ResolveAdapter(sandbox.OSHost, "", s.p.CageImage); err != nil {
 			return err
@@ -319,8 +319,8 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 		if err != nil {
 			return err
 		}
-		if s.rules, err = base.WithProduct(s.prefs.Strategist.Rules); err != nil {
-			return fmt.Errorf("%s strategist.rules: %w", product.PreferencesPath, err)
+		if s.rules, err = base.WithProject(s.prefs.Strategist.Rules); err != nil {
+			return fmt.Errorf("%s strategist.rules: %w", project.PreferencesPath, err)
 		}
 		s.features = e2e.Features(s.change, nil)
 		maps.Copy(s.features, e2e.Support(s.change))

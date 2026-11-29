@@ -38,7 +38,7 @@ const moodPresets = ["Minimal editorial", "Crisp high-contrast", "Warm and tacti
 const colorPresets = ["#0F172A", "#2563EB", "#059669", "#D97706", "#E11D48", "#7C3AED"]
 
 const roleCards = [
-  { value: "Product designer & founder", desc: "Balances UX craft, copy tone, and fast product iteration" },
+  { value: "Product designer & founder", desc: "Balances UX craft, copy tone, and fast project iteration" },
   { value: "Solo builder & indie maker", desc: "Ships focused MVPs quickly with minimal complexity" },
   { value: "Engineering lead", desc: "Prioritizes clear architecture, safety, and maintainability" },
   { value: "Operations & business owner", desc: "Cares about plain language, reliability, and team workflows" },
@@ -600,7 +600,7 @@ export function ProfileWizard({
                 <PresetRow label="Audience suggestions" presets={audiencePresets} value={draft.typicalAudience} onSelect={(v) => setText("typicalAudience", v)} />
               </div>
               <div className="grid gap-2">
-                <StepField id="profile-context" label="Personal and product context" value={draft.generalContext} max={limits.long} error={fieldErrors.generalContext}>
+                <StepField id="profile-context" label="Personal and project context" value={draft.generalContext} max={limits.long} error={fieldErrors.generalContext}>
                   <Textarea
                     id="profile-context"
                     rows={3}
@@ -668,7 +668,7 @@ export function ProfileWizard({
                   rows={3}
                   value={draft.writingSample}
                   onChange={(e) => setText("writingSample", e.target.value)}
-                  placeholder="Paste a short note, product copy, or feedback example showing how you write."
+                  placeholder="Paste a short note, project copy, or feedback example showing how you write."
                 />
               </StepField>
             </div>

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/codereview"
@@ -250,21 +250,21 @@ func resolveRunModel(cfg RunConfig) (harness, model, thinking string) {
 		return harness, cfg.Model, cfg.Thinking
 	}
 	if strings.TrimSpace(cfg.Harness) != "" {
-		rm := product.NormalizeRoleModel(product.RoleModel{
+		rm := project.NormalizeRoleModel(project.RoleModel{
 			Harness:  strings.TrimSpace(cfg.Harness),
 			Model:    strings.TrimSpace(cfg.Model),
 			Thinking: strings.TrimSpace(cfg.Thinking),
 		})
 		return rm.Harness, rm.Model, rm.Thinking
 	}
-	rm := product.HostRoleModel()
+	rm := project.HostRoleModel()
 	if strings.TrimSpace(cfg.Model) != "" {
 		rm.Model = strings.TrimSpace(cfg.Model)
 	}
 	if strings.TrimSpace(cfg.Thinking) != "" {
 		rm.Thinking = strings.TrimSpace(cfg.Thinking)
 	}
-	rm = product.NormalizeRoleModel(rm)
+	rm = project.NormalizeRoleModel(rm)
 	return rm.Harness, rm.Model, rm.Thinking
 }
 
@@ -412,7 +412,7 @@ func executeRoleCase(
 			return RoleOutcome{Error: err.Error()}
 		}
 		if len(c.Rules) > 0 {
-			if rules, err = rules.WithProduct(c.Rules); err != nil {
+			if rules, err = rules.WithProject(c.Rules); err != nil {
 				return RoleOutcome{Error: err.Error()}
 			}
 		}

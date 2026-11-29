@@ -27,7 +27,7 @@ export type StepInfo = { id: string; label: string; icon: Icon; description: str
 
 const plan: StepInfo = { id: "analyze", label: "Plan", icon: Compass, description: "Reads the conversation and plans what to build and how it will be tested." }
 const build: StepInfo = { id: "engineer", label: "Build", icon: Hammer, description: "Writes the code for this part." }
-const tests: StepInfo = { id: "qc", label: "Tests", icon: TestTube, description: "Builds the product and runs every automatic test in a sealed box with no internet." }
+const tests: StepInfo = { id: "qc", label: "Tests", icon: TestTube, description: "Builds the project and runs every automatic test in a sealed box with no internet." }
 const screens: StepInfo = { id: "ui-check", label: "Screens", icon: Monitor, description: "Takes pictures of every screen and compares them with the test site." }
 const tidy: StepInfo = { id: "deslop", label: "Tidy", icon: Broom, description: "Cleans up copied, unused and over-built code." }
 const security: StepInfo = { id: "red-team", label: "Security", icon: ShieldCheck, description: "Looks for leaked secrets, unsafe packages and ways around sign-in." }
@@ -36,11 +36,11 @@ const policy: StepInfo = { id: "merge-policy", label: "Policy", icon: Scales, de
 const merge: StepInfo = { id: "merge", label: "Merge", icon: GitMerge, description: "Joins the finished part to the test site." }
 const deploy: StepInfo = { id: "deploy-dry-run", label: "Deploy check", icon: RocketLaunch, description: "Practises the release without touching the live site." }
 const watch: StepInfo = { id: "sre", label: "Watch", icon: Binoculars, description: "Checks that the test site still runs well after the change." }
-const install: StepInfo = { id: "install-deps", label: "Install", icon: Package, description: "Installs the product's dependencies so it can be built." }
+const install: StepInfo = { id: "install-deps", label: "Install", icon: Package, description: "Installs the project's dependencies so it can be built." }
 
 const roles: StepInfo[] = [
   { id: "context-creator", label: "Context", icon: Notebook, description: "Writes down what was asked and asks the open questions before work starts." },
-  { id: "devops", label: "DevOps", icon: Wrench, description: "Sets up the build and checks that the product can be delivered." },
+  { id: "devops", label: "DevOps", icon: Wrench, description: "Sets up the build and checks that the project can be delivered." },
   { id: "orchestrator", label: "Orchestrator", icon: FlowArrow, description: "Runs the steps in order. It never calls a model." },
   { id: "strategist", label: "Strategy", icon: PathIcon, description: "Splits the conversation into parts and decides their order." },
 ]
@@ -51,7 +51,7 @@ known.set("analyzer", plan)
 known.set("static", tests)
 known.set("report", { id: "report", label: "Report", icon: ClipboardText, description: "Writes the summary of what was done." })
 known.set("human", { id: "human", label: "Conversation", icon: User, description: "The person's prompt, answers and confirmation." })
-known.set("bootstrap", { id: "bootstrap", label: "Setup", icon: Wrench, description: "Sets up the product repository and checks that its baseline builds." })
+known.set("bootstrap", { id: "bootstrap", label: "Setup", icon: Wrench, description: "Sets up the project repository and checks that its baseline builds." })
 known.set("release", { id: "release", label: "Release", icon: RocketLaunch, description: "Runs release checks on staging and opens the release pull request." })
 known.set("bugbash", { id: "bugbash", label: "Bug bash", icon: Bug, description: "Manual testing steps tried on the staging site before release." })
 known.set("live", { id: "live", label: "Live", icon: CheckCircle, description: "Promotes the verified staging artifact to production." })

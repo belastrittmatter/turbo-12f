@@ -11,10 +11,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
-// A second task of a product builds on what the first left: the standard library is compiled once
-// into the product's cache, not once per task. `go build -x` prints a compile line for every
+// A second task of a project builds on what the first left: the standard library is compiled once
+// into the project's cache, not once per task. `go build -x` prints a compile line for every
 // package it actually builds, so the second task shows none for the runtime.
-func TestSbxGoTierBuildsIntoTheProductCacheAndTheNextTaskStartsWarm(t *testing.T) {
+func TestSbxGoTierBuildsIntoTheProjectCacheAndTheNextTaskStartsWarm(t *testing.T) {
 	// Not parallel: the cage reads T12_TOOLCHAIN_DIRS from the process environment.
 	if !sandbox.LandlockAvailable() {
 		t.Skip("Landlock unavailable on this kernel")
@@ -80,11 +80,11 @@ func TestSbxGoTierBuildsIntoTheProductCacheAndTheNextTaskStartsWarm(t *testing.T
 	}
 	t.Logf("build step of the first task (cold cache) %.1fs, of the second (warm cache) %.1fs", cold.Build.DurationS, warm.Build.DurationS)
 	if n := countFiles(cache); n < 100 {
-		t.Errorf("the product cache holds %d files after two tasks, want the standard library's", n)
+		t.Errorf("the project cache holds %d files after two tasks, want the standard library's", n)
 	}
 	for _, vh := range []string{coldHome, warmHome} {
 		if _, err := os.Stat(filepath.Join(vh, ".cache", "go-build")); err == nil {
-			t.Errorf("a build step used the per-task cache %s/.cache/go-build instead of the product's", vh)
+			t.Errorf("a build step used the per-task cache %s/.cache/go-build instead of the project's", vh)
 		}
 	}
 }

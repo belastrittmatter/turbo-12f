@@ -41,14 +41,14 @@ function EnvBadges({ envs }: { envs: ProjectEnvironment[] }) {
 }
 
 function EnvDialog({
-  product,
+  project,
   page,
   existing,
   open,
   onOpenChange,
   onSaved,
 }: {
-  product: string
+  project: string
   page: EnvPage
   existing: ProjectEnvVar | null
   open: boolean
@@ -73,7 +73,7 @@ function EnvDialog({
     setBusy(true)
     setError("")
     try {
-      await api.post(projectApi(product, "env"), { name: name.trim(), value, environments: envs })
+      await api.post(projectApi(project, "env"), { name: name.trim(), value, environments: envs })
       toast.success(existing ? `Updated ${name.trim()}.` : `Saved ${name.trim()}.`)
       onSaved()
       onOpenChange(false)
@@ -160,13 +160,13 @@ function EnvDialog({
 }
 
 export function ProjectEnvPage() {
-  const product = useProjectName()
-  const page = usePage<EnvPage>(projectApi(product, "env"))
+  const project = useProjectName()
+  const page = usePage<EnvPage>(projectApi(project, "env"))
   const [dialog, setDialog] = useState<{ existing: ProjectEnvVar | null } | null>(null)
 
   const remove = async (name: string): Promise<boolean> => {
     try {
-      await api.post(projectApi(product, "env/delete"), { name })
+      await api.post(projectApi(project, "env/delete"), { name })
       toast.success(`Deleted ${name}.`)
       page.refetch()
       return true
@@ -181,7 +181,7 @@ export function ProjectEnvPage() {
       <Loaded page={page} skeleton={<PageSkeleton rows={2} />}>
         {(d) => (
           <ProjectPageFrame
-            product={product}
+            project={project}
             title="Environment Variables"
             description="Encrypted settings and secrets for this project's builds, previews and deployments."
             actions={
@@ -267,7 +267,7 @@ export function ProjectEnvPage() {
             {dialog && (
               <EnvDialog
                 key={dialog.existing?.name ?? "new"}
-                product={product}
+                project={project}
                 page={d}
                 existing={dialog.existing}
                 open

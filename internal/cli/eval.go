@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/eval"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 )
 
 func init() {
@@ -112,7 +112,7 @@ func cmdEvalSeams(e env, args []string) error {
 	}
 	home := sub.String("home", "", "state home")
 	req := sub.String("request", "", "request id")
-	tokens := sub.Int("tokens", product.DefaultRetryTokens, "retry tokens per top-level task")
+	tokens := sub.Int("tokens", project.DefaultRetryTokens, "retry tokens per top-level task")
 	asJSON := sub.Bool("json", false, "print JSON output")
 	if err := parse(sub, args, "home", "request"); err != nil {
 		return err

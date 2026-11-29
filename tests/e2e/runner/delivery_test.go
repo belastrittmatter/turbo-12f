@@ -14,7 +14,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/tests/support/runnerfix"
 )
 
-// forge is a fixture that delivers: the product has an origin that does not exist, the profile says
+// forge is a fixture that delivers: the project has an origin that does not exist, the profile says
 // `delivery: gitlab`, `t12-adapter` is the fake adapter and `git` on PATH is the fake git, which
 // records pushes and runs the real git for everything else.
 type forge struct {

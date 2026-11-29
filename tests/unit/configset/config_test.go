@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
 )
@@ -39,22 +39,22 @@ func run(t *testing.T, args ...string) (int, string) {
 	return code, out.String() + errOut.String()
 }
 
-func productRepo(t *testing.T) string {
+func projectRepo(t *testing.T) string {
 	t.Helper()
 	repo, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	git(t, repo, "init", "-q", "-b", "main")
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := product.Write(repo, cat.NewProduct("bakery-blog"), product.DefaultPreferences()); err != nil {
+	if err := project.Write(repo, cat.NewProject("bakery-blog"), project.DefaultPreferences()); err != nil {
 		t.Fatal(err)
 	}
 	git(t, repo, "add", "-A")
-	git(t, repo, "commit", "-q", "-m", "product")
+	git(t, repo, "commit", "-q", "-m", "project")
 	git(t, repo, "branch", "staging")
 	return repo
 }
@@ -62,14 +62,14 @@ func productRepo(t *testing.T) string {
 func stagingPrefs(t *testing.T, repo string) map[string]any {
 	t.Helper()
 	var prefs map[string]any
-	if err := json.Unmarshal([]byte(git(t, repo, "show", "staging:"+product.PreferencesPath)), &prefs); err != nil {
+	if err := json.Unmarshal([]byte(git(t, repo, "show", "staging:"+project.PreferencesPath)), &prefs); err != nil {
 		t.Fatal(err)
 	}
 	return prefs
 }
 
 func TestAPreferenceChangeIsACommitAndASafetyKeyWaitsForTheOperator(t *testing.T) {
-	repo := productRepo(t)
+	repo := projectRepo(t)
 	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
@@ -120,23 +120,23 @@ func TestAPreferenceChangeIsACommitAndASafetyKeyWaitsForTheOperator(t *testing.T
 }
 
 func TestSetPreferenceReadsTheValueByTheKeysKind(t *testing.T) {
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	productJSON, err := product.Marshal(cat.NewProduct("bakery-blog"))
+	projectJSON, err := project.Marshal(cat.NewProject("bakery-blog"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, safety, err := product.SetPreference(productJSON, nil, "merge_policy.approvers", "lan, rosa")
+	out, safety, err := project.SetPreference(projectJSON, nil, "merge_policy.approvers", "lan, rosa")
 	if err != nil || !safety || !strings.Contains(string(out), `"approvers": [`) || !strings.Contains(string(out), `"rosa"`) {
 		t.Fatalf("%v %t %s", err, safety, out)
 	}
-	if _, safety, err := product.SetPreference(productJSON, out, "capacity.overlap", "wait"); err != nil || safety {
+	if _, safety, err := project.SetPreference(projectJSON, out, "capacity.overlap", "wait"); err != nil || safety {
 		t.Fatalf("overlap: %v %t", err, safety)
 	}
 	for _, bad := range [][2]string{{"capacity.overlap", "sometimes"}, {"no.such.key", "1"}, {"schema", "2"}, {"budgets.fix_attempts_per_lane", "0"}} {
-		if _, _, err := product.SetPreference(productJSON, nil, bad[0], bad[1]); err == nil {
+		if _, _, err := project.SetPreference(projectJSON, nil, bad[0], bad[1]); err == nil {
 			t.Errorf("%s = %s was accepted", bad[0], bad[1])
 		}
 	}
@@ -162,7 +162,7 @@ func TestEveryReportCarriesTheRequestsPreferencesSnapshot(t *testing.T) {
 }
 
 func TestConfigSetAndExplainValidateDiffCapRange(t *testing.T) {
-	repo := productRepo(t)
+	repo := projectRepo(t)
 	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)

@@ -110,9 +110,9 @@ func Run(in Input) (Result, error) {
 	}
 	rep := record.RoleReport{Role: "qc-explorer", Request: in.Request, Lane: in.Lane, Step: "explore", Started: started, Next: "The release gate"}
 	if len(in.Serve) == 0 {
-		rep.Did = []string{"Did not explore: the product has no serve command."}
+		rep.Did = []string{"Did not explore: the project has no serve command."}
 		rep.Verdict, rep.Ended = record.Blocked, time.Now()
-		f := record.Finding{ID: "explorer-no-serve", Severity: record.Blocking, Rule: "explorer", Message: "the explorer is on, but the product has no serve command to explore"}
+		f := record.Finding{ID: "explorer-no-serve", Severity: record.Blocking, Rule: "explorer", Message: "the explorer is on, but the project has no serve command to explore"}
 		rep.Findings = []record.Finding{f}
 		ref, err := in.Home.WriteReport(rep)
 		return Result{Verdict: record.Blocked, Findings: rep.Findings, Report: ref}, err

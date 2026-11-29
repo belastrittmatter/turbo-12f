@@ -27,13 +27,13 @@ func (s *Server) bugbashAccess(w http.ResponseWriter, r *http.Request, v viewer)
 			return a, false, false, false
 		}
 		if invited {
-			product, err := access.ProductOf(s.Home, id)
+			project, err := access.ProjectOf(s.Home, id)
 			if err != nil {
 				s.fail(w, err)
 				return a, false, false, false
 			}
-			if _, granted := st.Level(v.User, product); !granted {
-				return reqAccess{ID: id, Product: product}, true, true, true
+			if _, granted := st.Level(v.User, project); !granted {
+				return reqAccess{ID: id, Project: project}, true, true, true
 			}
 		}
 	}

@@ -46,7 +46,7 @@ func newTSFixture(t *testing.T) *tsFixture {
 		t.Skipf("%s names a host node_modules with vitest and typescript; unset, so the real-sandbox tests are skipped", depsEnv)
 	}
 	root := t.TempDir()
-	main := filepath.Join(root, "product")
+	main := filepath.Join(root, "project")
 	if err := os.MkdirAll(main, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestARealCageRunsVitestAndTscAndTellsGoodTestsFromTestsThatPassOnBase(t *te
 		t.Fatalf("verdict %s: %+v", res.Verdict, res.Findings)
 	}
 	if res.Backend != "landlock" && res.Backend != "docker" {
-		t.Fatalf("product commands ran under %q", res.Backend)
+		t.Fatalf("project commands ran under %q", res.Backend)
 	}
 
 	bad := newTSFixture(t)

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	ProductDefect  = "product-defect"
+	ProjectDefect  = "project-defect"
 	PlatformOutage = "platform-outage"
 	Noise          = "noise"
 )
@@ -64,7 +64,7 @@ func Triage(s TriageSpec) (Triaged, error) {
 		Home: s.Home, Request: s.Request, Worktree: s.Worktree, Role: "sre-triage", ReportRole: Role, Step: "triage", ID: time.Now().UTC().Format("20060102T150405"),
 		Prompt: b.String(), Tool: "triage", Description: "Sort the alert: its class, why, and a plain summary. Call it once.",
 		Args: schema.Object(map[string]any{
-			"class":   schema.Enum(ProductDefect, PlatformOutage, Noise),
+			"class":   schema.Enum(ProjectDefect, PlatformOutage, Noise),
 			"reason":  schema.String(),
 			"summary": schema.String(),
 		}, "class", "reason", "summary"),
@@ -85,6 +85,6 @@ func Triage(s TriageSpec) (Triaged, error) {
 		return Triaged{}, errors.New("the triage agent gave no answer; the alert stays open for an Operator")
 	}
 	answer.Decision, err = s.Home.WriteDecision(record.Decision{Request: s.Request, Kind: "sre-triage", Question: "What is this alert?",
-		Options: []string{ProductDefect, PlatformOutage, Noise}, Choice: answer.Class, Reason: answer.Reason, By: "factory:" + Role})
+		Options: []string{ProjectDefect, PlatformOutage, Noise}, Choice: answer.Class, Reason: answer.Reason, By: "factory:" + Role})
 	return answer, err
 }

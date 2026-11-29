@@ -83,7 +83,7 @@ func TestOperatorInvitesTestersOnUnclaimedRequestsOnlyWhileStillOperator(t *test
 	}
 }
 
-func TestInviteTesterEnforcesProductTeamPermissions(t *testing.T) {
+func TestInviteTesterEnforcesProjectTeamPermissions(t *testing.T) {
 	t.Parallel()
 	s, staleLan, minh := twoOperators(t)
 
@@ -91,7 +91,7 @@ func TestInviteTesterEnforcesProductTeamPermissions(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repoDir, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repoDir, ".t12", "product.json"), []byte(`{"name":"bakery-blog"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repoDir, ".t12", "config.json"), []byte(`{"name":"bakery-blog"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -106,7 +106,7 @@ func TestInviteTesterEnforcesProductTeamPermissions(t *testing.T) {
 		ghostReq: "person:ghost@example.com",
 	})
 	for _, id := range []string{edReq, lanReq, ghostReq} {
-		if _, err := h.Append(id, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repoDir}}); err != nil {
+		if _, err := h.Append(id, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repoDir}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,7 +121,7 @@ func TestInviteTesterEnforcesProductTeamPermissions(t *testing.T) {
 	ed := access.User{Email: "ed@example.com"}
 
 	if link, err := s.InviteTester(h, ed, edReq, "tess@example.com"); err != nil || link == "" {
-		t.Fatalf("product Editor inviting tester on own request: link=%q err=%v", link, err)
+		t.Fatalf("project Editor inviting tester on own request: link=%q err=%v", link, err)
 	}
 	if err := s.SetLevel(minh, "bakery-blog", "ed@example.com", access.Viewer); err != nil {
 		t.Fatal(err)

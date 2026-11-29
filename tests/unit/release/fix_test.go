@@ -38,7 +38,7 @@ func TestTheReleaseMeasuresLaneWorkFromStagingAsItStoodBeforeTheFirstLaneMerge(t
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Lane: "t1", Type: record.EvMerged, Detail: map[string]any{"commit": lane, "previous": setup}},
 		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator", "staging": lane}},
 	} {
@@ -72,7 +72,7 @@ func TestAFactoryFileCountsAsJudgedOnlyWhileNoCommitChangedItAfterTheLastLaneMer
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator", "staging": lane}},
 	} {
 		if _, err := h.Append(req, ev); err != nil {

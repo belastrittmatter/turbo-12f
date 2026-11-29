@@ -253,7 +253,7 @@ git -C "$target" -c user.name="t12 bench" -c user.email="bench@t12.invalid" -c c
 git -C "$target" checkout -q -b staging
 mkdir -p "$target/.t12"
 
-cat >"$target/.t12/product.json" <<'EOF'
+cat >"$target/.t12/config.json" <<'EOF'
 {
   "schema": 1,
   "name": "notes-vault",
@@ -291,6 +291,6 @@ cat >"$target/.t12/preferences.json" <<'EOF'
 }
 EOF
 
-git -C "$target" add -f .t12/product.json .t12/preferences.json
+git -C "$target" add -f .t12/config.json .t12/preferences.json
 git -C "$target" -c user.name="t12 bench" -c user.email="bench@t12.invalid" -c commit.gpgsign=false commit -q -m "Adopt notes-vault on staging"
 git -C "$target" checkout -q main

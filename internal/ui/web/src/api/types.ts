@@ -97,7 +97,7 @@ export type GitHubRepo = {
   archived?: boolean
   canPush?: boolean
   languages?: GitHubRepoLanguage[]
-  connectedProduct?: string
+  connectedProject?: string
 }
 
 export type GitHubReposResponse = {
@@ -136,7 +136,7 @@ export type NotificationItem = {
   read: boolean
 }
 
-export type ArchivedProduct = {
+export type ArchivedProject = {
   name: string
   repository?: string
   archivedAt?: string
@@ -151,7 +151,7 @@ export type KnownContact = {
   source?: string
 }
 
-export type ProductTeamRef = {
+export type ProjectTeamRef = {
   slug: string
   name: string
 }
@@ -165,8 +165,8 @@ export type TeamSummary = {
   role: string
   canManage: boolean
   memberCount: number
-  productCount: number
-  products: string[]
+  projectCount: number
+  projects: string[]
 }
 
 export type TeamMemberPending = { by: string; created: number }
@@ -210,7 +210,7 @@ export type AccountSettingsPage = {
   deleteBlockers: string[]
 }
 
-export type TeamProductRow = {
+export type TeamProjectRow = {
   name: string
   repository?: string
   healthy: boolean
@@ -233,8 +233,8 @@ export type TeamPage = {
   canManage: boolean
   mail: boolean
   members: TeamMemberView[]
-  products: TeamProductRow[]
-  availableProducts: string[]
+  projects: TeamProjectRow[]
+  availableProjects: string[]
   teamRoles: TeamRoleStat[]
   contributors: ContributorStat[]
   spend: Spend
@@ -245,7 +245,7 @@ export type TeamPage = {
   knownContacts?: KnownContact[]
 }
 
-export type ProductInheritedMember = {
+export type ProjectInheritedMember = {
   email: string
   role: string
   level: string
@@ -255,7 +255,7 @@ export type HomeRequest = {
   id: string
   title: string
   fullTitle: string
-  product: string
+  project: string
   repository?: RequestRepository
   now: string
   state: string
@@ -271,43 +271,43 @@ export type HomeRequest = {
 export type Home = {
   requests: HomeRequest[]
   archivedRequests?: HomeRequest[]
-  products: string[]
-  productRepos?: Record<string, string>
-  productTeams?: Record<string, string>
-  productMaxIssues?: Record<string, number>
+  projects: string[]
+  projectRepos?: Record<string, string>
+  projectTeams?: Record<string, string>
+  projectMaxIssues?: Record<string, number>
   maxIssues?: number
   seen: string[]
   teams?: TeamSummary[]
   inbox: { request: string; title: string; what: string }[]
   testing: string[]
   notifications?: NotificationItem[]
-  archivedProducts?: ArchivedProduct[]
-  productStats: { name: string; repository?: string; requests: number; active: number; level: "viewer" | "editor" | "operator"; healthy: boolean; diagnostic?: string }[]
+  archivedProjects?: ArchivedProject[]
+  projectStats: { name: string; repository?: string; requests: number; active: number; level: "viewer" | "editor" | "operator"; healthy: boolean; diagnostic?: string }[]
 }
 
-export type CreateProductResponse = {
+export type CreateProjectResponse = {
   ok: boolean
-  product: {
+  project: {
     name: string
     repository?: string
     defaultBranch: string
     stagingBranch: string
     adopted?: boolean
     created?: boolean
-    productType: string
+    projectType: string
     stack?: string
   }
 }
 
-export type ProductsPage = {
+export type ProjectsPage = {
   seen: string[]
 }
 
 export type AccessPage = {
   users: { email: string; operator: boolean; hasPassword: boolean; tailscale?: string }[]
-  teams: { product: string; members: { email: string; level: Level }[] }[]
+  teams: { project: string; members: { email: string; level: Level }[] }[]
   pending: { email: string; code: string; created: number; existing: boolean; operator: boolean; tailscale?: string }[]
-  products: string[]
+  projects: string[]
   knownContacts?: KnownContact[]
 }
 
@@ -359,7 +359,7 @@ export type LaneSummary = {
 
 export type PageBase = {
   id: string
-  product: string
+  project: string
   repository?: RequestRepository
   access: ReqAccess
   detailed: boolean
@@ -572,7 +572,7 @@ export type MockUIComment = {
 export type MockUI = {
   title: string
   summary: string
-  productType?: string
+  projectType?: string
   look?: string
   design?: string
   template: string
@@ -599,7 +599,7 @@ export type GitHubManagedIssue = {
   kind?: string
 }
 
-export type GitHubProjectView = {
+export type GitHubBoardView = {
   repo: string
   url: string
   issues: GitHubManagedIssue[]
@@ -658,7 +658,7 @@ export type ConversationPage = PageBase &
     suggestedRepoName?: string
     repoConfirmed?: boolean
     githubOwner?: string
-    githubProject?: GitHubProjectView
+    githubBoard?: GitHubBoardView
     confirmed: string
     plain: string | null
     confirmedPlain?: string
@@ -872,7 +872,7 @@ export type MilestoneStat = {
   requests: string[]
 }
 
-export type ProductDeliveryRow = {
+export type ProjectDeliveryRow = {
   request: string
   title: string
   by?: string
@@ -880,8 +880,8 @@ export type ProductDeliveryRow = {
   promotion?: string
 }
 
-export type ProductUsageRow = {
-  product: string
+export type ProjectUsageRow = {
+  project: string
   requests: number
   released: number
   tokens: number
@@ -911,7 +911,7 @@ export type ScorecardPage = {
   totalRuns?: number
   avgTokensPerReq?: number
   avgUsdPerReq?: number
-  products?: ProductUsageRow[]
+  projects?: ProjectUsageRow[]
   models?: { harness: string; model: string; thinking: string; runs: number; tokens: number; usd: number; seconds: number }[]
   roles: { role: string; runs: number; passed: number; failed: number; blocked: number; findings: number; tokens: number; seconds: number }[]
   teamRoles: TeamRoleStat[]
@@ -925,27 +925,27 @@ export type ScorecardPage = {
   byDay: { date: string; requests: number; tokens: number; usd: number }[]
 }
 
-export type ProductRepository = {
+export type ProjectRepository = {
   slug?: string
   url?: string
   defaultBranch?: string
   stagingBranch?: string
-  productType?: string
+  projectType?: string
   stack?: string
   healthy: boolean
   diagnostic?: string
 }
 
-export type ProductPage = {
-  product: string
-  team?: ProductTeamRef
+export type ProjectPage = {
+  project: string
+  team?: ProjectTeamRef
   archived?: boolean
   archivedAt?: string
   level: "viewer" | "editor" | "operator"
   canStart: boolean
   canManageAccess: boolean
   memberCount: number
-  repository: ProductRepository
+  repository: ProjectRepository
   active: {
     conversations: number
     building: number
@@ -966,15 +966,15 @@ export type ProductPage = {
     reasons: string[]
     requests: { request: string; standing: string }[]
     checks: { name: string; verdict: string }[]
-    delivered: ProductDeliveryRow[]
+    delivered: ProjectDeliveryRow[]
   }
   observer: {
     on: boolean
     watching: boolean
-    watchingProduct: boolean
+    watchingProject: boolean
     conversations: string[]
     status: ObserverStatus
-    current: { request: string; product?: string; kind: ObserverKind; item: string } | null
+    current: { request: string; project?: string; kind: ObserverKind; item: string } | null
     recent: ObserverEntry[]
   }
   requests: {
@@ -1023,19 +1023,19 @@ export type ProductPage = {
   advisorySlop: number
 }
 
-export type ProductAccessPage = {
-  product: string
-  team?: ProductTeamRef
+export type ProjectAccessPage = {
+  project: string
+  team?: ProjectTeamRef
   canManage: boolean
   mail: boolean
   operators: string[]
   members: { email: string; level: Level }[]
-  teamMembers?: ProductInheritedMember[]
+  teamMembers?: ProjectInheritedMember[]
   knownUsers?: string[]
   knownContacts?: KnownContact[]
 }
 
-export type ProductShareInviteResponse = {
+export type ProjectShareInviteResponse = {
   ok?: boolean
   notice: string
   updated?: boolean
@@ -1059,7 +1059,7 @@ export type PrefField = {
 }
 
 export type PrefsPage = Job & {
-  product: string
+  project: string
   archived?: boolean
   archivedAt?: string
   detailed: boolean
@@ -1089,13 +1089,13 @@ export type ProjectBuild = {
 }
 
 export type DeploymentsPage = {
-  product: string
+  project: string
   target: string
   preview: Preview
   live: ProjectPromotion | null
   promotions: ProjectPromotion[]
   builds: ProjectBuild[]
-  releases: ProductDeliveryRow[]
+  releases: ProjectDeliveryRow[]
 }
 
 export type CICheck = {
@@ -1131,7 +1131,7 @@ export type CIWorkflowRun = {
 }
 
 export type CIPage = {
-  product: string
+  project: string
   repository: string
   repositoryUrl: string
   candidates: CICandidate[]
@@ -1151,7 +1151,7 @@ export type ProjectLogRow = {
 }
 
 export type LogsPage = {
-  product: string
+  project: string
   total: number
   offset: number
   limit: number
@@ -1172,7 +1172,7 @@ export type ProjectEnvVar = {
 }
 
 export type EnvPage = {
-  product: string
+  project: string
   canEdit: boolean
   environments: ProjectEnvironment[]
   maxVars: number
@@ -1191,7 +1191,7 @@ export type ProjectStorageItem = {
 }
 
 export type StoragePage = {
-  product: string
+  project: string
   total: number
   partial: boolean
   diskFree: number
@@ -1256,7 +1256,7 @@ export type ObserverResult = "done" | "failed" | "skipped"
 export type ObserverEntry = {
   at: string
   request: string
-  product?: string
+  project?: string
   kind: ObserverKind
   item: string
   options: string[] | null
@@ -1274,7 +1274,7 @@ export type ObserverEntry = {
 export type ObserverConversationOption = {
   id: string
   title: string
-  product?: string
+  project?: string
   state: string
   done: boolean
 }
@@ -1284,11 +1284,11 @@ export type ObserverPage = {
   by: string
   since: string
   status: ObserverStatus
-  products: string[]
+  projects: string[]
   conversations: string[]
-  availableProducts: string[]
+  availableProjects: string[]
   availableConversations: ObserverConversationOption[]
-  current: { request: string; product?: string; kind: ObserverKind; item: string } | null
+  current: { request: string; project?: string; kind: ObserverKind; item: string } | null
   log: ObserverEntry[]
   profileReady: boolean
 }

@@ -10,7 +10,7 @@ import { SettingsTab } from "@/pages/settings"
 
 const baseSettings: SettingsPage = {
   id: "r-20261126-100000-aaaa",
-  product: "shop",
+  project: "shop",
   access: { editor: true, acceptor: true, run: true },
   detailed: false,
   title: "Add customer reviews",
@@ -34,7 +34,7 @@ const baseSettings: SettingsPage = {
 const basePrefs: PrefsPage = {
   busy: false,
   failed: "",
-  product: "shop",
+  project: "shop",
   detailed: false,
   fixed: ["All changes merge through staging first."],
   waiting: [],
@@ -90,7 +90,7 @@ afterEach(() => {
   teardownShellTestEnv()
 })
 
-test("renders product preferences on the Preferences settings page and saves edits", async () => {
+test("renders project preferences on the Preferences settings page and saves edits", async () => {
   let prefsState = structuredClone(basePrefs)
   const getSpy = vi.spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/c/r-20261126-100000-aaaa/settings") return baseSettings as never
@@ -187,7 +187,7 @@ test("fetches detailed preferences and renders fixed rules when detailed view is
       ...basePrefs.fields,
       {
         key: "commands.unit",
-        file: ".t12/product.json",
+        file: ".t12/config.json",
         kind: "string",
         help: "Unit test command",
         enum: [],
@@ -210,7 +210,7 @@ test("fetches detailed preferences and renders fixed rules when detailed view is
 
   expect(await screen.findByText("Fixed rules")).toBeTruthy()
   expect(screen.getByText("All changes merge through staging first.")).toBeTruthy()
-  expect(screen.getByText("a product fact: DevOps sets it")).toBeTruthy()
+  expect(screen.getByText("a project fact: DevOps sets it")).toBeTruthy()
   expect(getSpy).toHaveBeenCalledWith("/api/p/shop/preferences?view=detailed", expect.any(AbortSignal))
 })
 
@@ -272,16 +272,16 @@ test("General shows the conversation facts and its project link; Actions shows t
   expect(screen.queryByText("About this conversation")).toBeNull()
 })
 
-test("omits preferences editor for legacy conversations not yet bound to a product", async () => {
+test("omits preferences editor for legacy conversations not yet bound to a project", async () => {
   const getSpy = vi.spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/c/r-legacy-1/settings") {
-      return { ...baseSettings, id: "r-legacy-1", product: "", repo: "", bound: false, canBuild: false, canPreview: false } as never
+      return { ...baseSettings, id: "r-legacy-1", project: "", repo: "", bound: false, canBuild: false, canPreview: false } as never
     }
     return Promise.reject(new Error(`unexpected GET ${path}`))
   })
 
   mountSettings("/c/r-legacy-1/settings/preferences")
 
-  expect(await screen.findByText("Product preferences appear here once this conversation is bound to a product.")).toBeTruthy()
+  expect(await screen.findByText("Project preferences appear here once this conversation is bound to a project.")).toBeTruthy()
   expect(getSpy.mock.calls.filter(([p]) => p.includes("/preferences"))).toHaveLength(0)
 })

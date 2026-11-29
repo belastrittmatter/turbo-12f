@@ -63,7 +63,7 @@ func TestAnOperatorChoosesTheAgentNewWorkRunsOn(t *testing.T) {
 	if rec := a.post("/api/agent", url.Values{"harness": {"agy"}, "model": {""}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("choose agy: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := a.post("/api/requests", url.Values{"text": {"A to-do app"}, "product": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/requests", url.Values{"text": {"A to-do app"}, "project": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 	}
 	a.callsAfter(1, op, "/api/home")
@@ -80,7 +80,7 @@ func TestAnOperatorChoosesTheAgentNewWorkRunsOn(t *testing.T) {
 	if rec := a.post("/api/agent", url.Values{"harness": {"agy"}, "model": {"gemini-4-hydrogen"}, "thinking": {"high"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("choose agy with explicit thinking: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := a.post("/api/requests", url.Values{"text": {"Another app"}, "product": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/requests", url.Values{"text": {"Another app"}, "project": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("start second: %d %s", rec.Code, rec.Body.String())
 	}
 	a.callsAfter(2, op, "/api/home")
@@ -97,7 +97,7 @@ func TestClearingThinkingToHarnessDefaultExportsEmptyT12Thinking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := devops.InitLocalProduct(h, devops.InitOptions{Slug: "bakery-blog"}); err != nil {
+	if _, err := devops.InitLocalProject(h, devops.InitOptions{Slug: "bakery-blog"}); err != nil {
 		t.Fatal(err)
 	}
 	acc := access.Store{Dir: filepath.Join(h.Dir, "access"), Now: func() time.Time { return time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC) }}
@@ -112,7 +112,7 @@ func TestClearingThinkingToHarnessDefaultExportsEmptyT12Thinking(t *testing.T) {
 	if rec := a.post("/api/agent", url.Values{"harness": {"omp"}, "model": {"anthropic/claude-sonnet-5-5"}, "thinking": {""}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("set omp default thinking: %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := a.post("/api/requests", url.Values{"text": {"A to-do app"}, "product": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/requests", url.Values{"text": {"A to-do app"}, "project": {"bakery-blog"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -145,7 +145,7 @@ func TestABrokenAgentSettingIsShownAndChosenAgain(t *testing.T) {
 		}](t, a.get("/api/agent", op)); got.Set || !strings.Contains(got.Error, "choose the agent again") {
 			t.Fatalf("%s: broken setting must be reported: %+v", name, got)
 		}
-		if rec := a.post("/api/requests", url.Values{"text": {"A to-do app"}, "product": {"bakery-blog"}}, op); rec.Code == http.StatusOK {
+		if rec := a.post("/api/requests", url.Values{"text": {"A to-do app"}, "project": {"bakery-blog"}}, op); rec.Code == http.StatusOK {
 			t.Fatalf("%s: work started on a broken agent setting", name)
 		}
 	}

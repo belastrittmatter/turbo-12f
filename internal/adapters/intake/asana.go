@@ -132,27 +132,35 @@ func tagNames(tags any) []string {
 	return names
 }
 
-const productTagPrefix = "product:"
+const projectTagPrefix = "project:"
 
-// productFromTags is the product an Asana task belongs to: the name in its one
-// `product:<name>` tag (matched without regard to case, as Asana's own tag filter is),
-// which must be one of the products the profile declares. Otherwise reason says why the
+// legacyProjectTagPrefix is the tag the Asana tasks of a workspace carried before the project rename. Those
+// tags live in Asana, not in the factory's state, so they stay accepted.
+const legacyProjectTagPrefix = "product:"
+
+// projectFromTags is the project an Asana task belongs to: the name in its one
+// `project:<name>` tag (matched without regard to case, as Asana's own tag filter is),
+// which must be one of the projects the profile declares. Otherwise reason says why the
 // task is skipped.
-func productFromTags(tags, declared []string) (product, reason string) {
+func projectFromTags(tags, declared []string) (project, reason string) {
 	var named []string
 	for _, t := range tags {
-		if lower := strings.ToLower(t); strings.HasPrefix(lower, productTagPrefix) {
-			named = append(named, strings.TrimSpace(strings.TrimPrefix(lower, productTagPrefix)))
+		lower := strings.ToLower(t)
+		switch {
+		case strings.HasPrefix(lower, projectTagPrefix):
+			named = append(named, strings.TrimSpace(strings.TrimPrefix(lower, projectTagPrefix)))
+		case strings.HasPrefix(lower, legacyProjectTagPrefix):
+			named = append(named, strings.TrimSpace(strings.TrimPrefix(lower, legacyProjectTagPrefix)))
 		}
 	}
 	list := strings.Join(declared, ", ")
 	switch {
 	case len(named) == 0:
-		return "", fmt.Sprintf("the task has no %s<name> tag; the profile declares the products %s", productTagPrefix, list)
+		return "", fmt.Sprintf("the task has no %s<name> tag; the profile declares the projects %s", projectTagPrefix, list)
 	case len(named) > 1:
-		return "", fmt.Sprintf("the task has %d product tags (%s); it needs exactly one", len(named), strings.Join(named, ", "))
+		return "", fmt.Sprintf("the task has %d project tags (%s); it needs exactly one", len(named), strings.Join(named, ", "))
 	case !slices.Contains(declared, named[0]):
-		return "", fmt.Sprintf("the tag %s%s names no product the profile declares (%s)", productTagPrefix, named[0], list)
+		return "", fmt.Sprintf("the tag %s%s names no project the profile declares (%s)", projectTagPrefix, named[0], list)
 	}
 	return named[0], ""
 }

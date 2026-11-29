@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
@@ -39,7 +39,7 @@ type message struct {
 
 type state struct {
 	Version          int             `json:"version"`
-	ProductType      string          `json:"product_type"`
+	ProjectType      string          `json:"project_type"`
 	TypeGiven        bool            `json:"type_given,omitempty"`
 	CatalogueVersion int             `json:"catalogue_version"`
 	CatalogueSHA256  string          `json:"catalogue_sha256,omitempty"`
@@ -55,7 +55,7 @@ type state struct {
 	MockUI           *MockUISpec     `json:"mock_ui,omitempty"`
 	MockRev          int             `json:"mock_rev,omitempty"`
 	Confirmed        *confirmation   `json:"confirmed,omitempty"`
-	Product          *productContext `json:"product,omitempty"`
+	Project          *projectContext `json:"project,omitempty"`
 	Issues           []AttachedIssue `json:"issues,omitempty"`
 	MaxIssues        int             `json:"max_issues,omitempty"`
 }
@@ -131,7 +131,7 @@ func Gate(home record.Home, req string) (GateStatus, error) {
 }
 
 func gateOf(st *state) GateStatus {
-	g := GateStatus{Missing: st.MustHaves.Missing(), ProductType: st.ProductType}
+	g := GateStatus{Missing: st.MustHaves.Missing(), ProjectType: st.ProjectType}
 	if st.Draft == nil {
 		g.Open, g.Reason = true, "there is no draft yet"
 		return g
@@ -173,13 +173,13 @@ type Conversation struct {
 	HasSuggestions      bool
 	Confirmed           string
 	PlainPath           string
-	Product, ProductDir string
+	Project, ProjectDir string
 	Repository          string
 	DefaultBranch       string
 	StagingBranch       string
 	Issues              []AttachedIssue
 	MaxIssues           int
-	ProductType         string
+	ProjectType         string
 	ChangeID            string
 	MustHaves           spec.MustHaves
 	Questions           []Question
@@ -192,7 +192,7 @@ func conversationActions(st *state) (canDecide, hasSuggestions bool) {
 	if len(st.Questions) == 0 {
 		return false, false
 	}
-	cat, err := loadCatalogue(Options{ProductType: st.ProductType})
+	cat, err := loadCatalogue(Options{ProjectType: st.ProjectType})
 	for _, q := range st.Questions {
 		if q.MustHave != OpenPoint && st.MustHaves.Get(q.MustHave).Given() {
 			continue
@@ -202,7 +202,7 @@ func conversationActions(st *state) (canDecide, hasSuggestions bool) {
 			if err == nil {
 				delegable = cat.suggested(q.MustHave)
 			} else {
-				delegable = slices.Contains(product.SuggestedMustHaveIDs, catalogueMustHaveID(q.MustHave))
+				delegable = slices.Contains(project.SuggestedMustHaveIDs, catalogueMustHaveID(q.MustHave))
 			}
 		}
 		if delegable {
@@ -223,7 +223,7 @@ func View(home record.Home, req string) (Conversation, error) {
 	c := Conversation{
 		Pending:     st.Pending,
 		Gate:        gateOf(st),
-		ProductType: st.ProductType,
+		ProjectType: st.ProjectType,
 		ChangeID:    st.ChangeID,
 		MustHaves:   st.MustHaves,
 		Questions:   slices.Clone(st.Questions),
@@ -241,12 +241,12 @@ func View(home record.Home, req string) (Conversation, error) {
 	}
 	c.Issues = slices.Clone(st.Issues)
 	c.MaxIssues = st.MaxIssues
-	if st.Product != nil {
-		c.Product, c.ProductDir = st.Product.Name, st.Product.Dir
-		c.Repository = st.Product.Repository
-		c.DefaultBranch = st.Product.DefaultBranch
-		c.StagingBranch = st.Product.StagingBranch
-		if liveCap := resolveMaxIssues(0, st.Product.Dir); liveCap > 0 {
+	if st.Project != nil {
+		c.Project, c.ProjectDir = st.Project.Name, st.Project.Dir
+		c.Repository = st.Project.Repository
+		c.DefaultBranch = st.Project.DefaultBranch
+		c.StagingBranch = st.Project.StagingBranch
+		if liveCap := resolveMaxIssues(0, st.Project.Dir); liveCap > 0 {
 			c.MaxIssues = liveCap
 		}
 	}
@@ -258,8 +258,8 @@ func View(home record.Home, req string) (Conversation, error) {
 
 type StateSummary struct {
 	DraftTitle    string
-	Product       string
-	ProductDir    string
+	Project       string
+	ProjectDir    string
 	Repository    string
 	DefaultBranch string
 	Issues        []AttachedIssue
@@ -277,12 +277,12 @@ func HomeSummary(home record.Home, req string) (StateSummary, error) {
 		Draft *struct {
 			Title string `json:"title"`
 		} `json:"draft"`
-		Product *struct {
+		Project *struct {
 			Name          string `json:"name"`
 			Dir           string `json:"dir"`
 			Repository    string `json:"repository"`
 			DefaultBranch string `json:"default_branch"`
-		} `json:"product"`
+		} `json:"project"`
 		Issues []AttachedIssue `json:"issues"`
 	}
 	if err := store.Decode(data, &raw); err != nil {
@@ -292,11 +292,11 @@ func HomeSummary(home record.Home, req string) (StateSummary, error) {
 	if raw.Draft != nil {
 		out.DraftTitle = raw.Draft.Title
 	}
-	if raw.Product != nil {
-		out.Product = raw.Product.Name
-		out.ProductDir = raw.Product.Dir
-		out.Repository = raw.Product.Repository
-		out.DefaultBranch = raw.Product.DefaultBranch
+	if raw.Project != nil {
+		out.Project = raw.Project.Name
+		out.ProjectDir = raw.Project.Dir
+		out.Repository = raw.Project.Repository
+		out.DefaultBranch = raw.Project.DefaultBranch
 	}
 	out.Issues = raw.Issues
 	return out, nil

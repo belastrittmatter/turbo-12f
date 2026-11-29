@@ -16,7 +16,7 @@ import (
 // plainHeader is the rest of a `diff --git a/<path> b/<path>` line whose paths git did not quote.
 var plainHeader = regexp.MustCompile(`^a/(.+) b/(.+)$`)
 
-// skillFolders are the folders the verifier may fix: the product's verify skill and, when it has
+// skillFolders are the folders the verifier may fix: the project's verify skill and, when it has
 // one, its formal verification skill.
 func skillFolders(run model.Run) []string {
 	record := model.Obj(run["verify_skill"])

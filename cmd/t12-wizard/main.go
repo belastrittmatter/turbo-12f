@@ -1,6 +1,6 @@
 // Command t12-wizard is guided setup and the everyday commands of a turbo-12f workspace.
 //
-//	t12-wizard setup [--product-repo URL] [--work-dir DIR] [--commit-name N] [--commit-email E]
+//	t12-wizard setup [--project-repo URL] [--work-dir DIR] [--commit-name N] [--commit-email E]
 //	                 [--rules-branch main|local] [--test-command CMD] [--factory-repo URL] [--yes]
 //	t12-wizard take ISSUE...
 //	t12-wizard status | run | sync

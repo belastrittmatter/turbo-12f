@@ -14,7 +14,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
@@ -23,9 +23,9 @@ import (
 )
 
 const (
-	DefaultHarness    = product.DefaultHarness
-	DefaultModel      = product.DefaultModel
-	DefaultThinking   = product.DefaultThinking
+	DefaultHarness    = project.DefaultHarness
+	DefaultModel      = project.DefaultModel
+	DefaultThinking   = project.DefaultThinking
 	DefaultMaxTurns   = 30
 	DefaultMaxCostUSD = 0.25
 	DefaultTimeout    = 10 * time.Minute
@@ -57,7 +57,7 @@ func (o Options) WithDefaults() Options {
 	if len(o.OmpCmd) == 0 {
 		o.OmpCmd = []string{"omp"}
 	}
-	rm := product.NormalizeRoleModel(product.RoleModel{Harness: o.Harness, Model: o.Model, Thinking: o.Thinking})
+	rm := project.NormalizeRoleModel(project.RoleModel{Harness: o.Harness, Model: o.Model, Thinking: o.Thinking})
 	o.Model, o.Thinking = rm.Model, rm.Thinking
 	if o.Profile == "" {
 		o.Profile = omprpc.HostProfile()
@@ -332,7 +332,7 @@ func Cost(o Options, out omprpc.Outcome, started time.Time) record.Cost {
 		c.Tokens += u.Input + u.Output + u.CacheRead + u.CacheWrite
 		c.USD += u.CostUSD
 	}
-	rm := product.SplitAgyRoleModel(product.RoleModel{Harness: c.Harness, Model: c.Model, Thinking: c.Thinking})
+	rm := project.SplitAgyRoleModel(project.RoleModel{Harness: c.Harness, Model: c.Model, Thinking: c.Thinking})
 	c.Model, c.Thinking = rm.Model, rm.Thinking
 	return c
 }

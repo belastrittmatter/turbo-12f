@@ -111,7 +111,7 @@ func main() {
 		say("refactor_done", map[string]any{"summary": "nothing to tidy", "changed": false})
 	case "verifier":
 		record()
-		say("verification_done", map[string]any{"outcome": "pass", "formal": map[string]any{"ran": false, "result": "the product has no formal skill"},
+		say("verification_done", map[string]any{"outcome": "pass", "formal": map[string]any{"ran": false, "result": "the project has no formal skill"},
 			"features": []any{map[string]any{"name": "smoke", "result": "pass", "evidence": "ran the lanes' functions"}},
 			"summary":  "smoke passes"})
 	default:

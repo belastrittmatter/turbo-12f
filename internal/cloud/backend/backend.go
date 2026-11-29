@@ -15,7 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
@@ -88,7 +88,7 @@ func (b *Backend) agyOAuthEnabled() bool {
 	return b.AgyOAuth || strings.EqualFold(strings.TrimSpace(b.AskMode), "worker")
 }
 
-func (b *Backend) useWorkerForAsk(agent *product.RoleModel) bool {
+func (b *Backend) useWorkerForAsk(agent *project.RoleModel) bool {
 	mode := strings.TrimSpace(b.AskMode)
 	if strings.EqualFold(mode, "worker") {
 		return true
@@ -106,14 +106,14 @@ func (b *Backend) useWorkerForAsk(agent *product.RoleModel) bool {
 	return false
 }
 
-func resolveAskHarness(agent *product.RoleModel) string {
+func resolveAskHarness(agent *project.RoleModel) string {
 	if agent != nil && strings.TrimSpace(agent.Harness) != "" {
 		return strings.TrimSpace(agent.Harness)
 	}
-	return product.HostRoleModel().Harness
+	return project.HostRoleModel().Harness
 }
 
-func (b *Backend) llmConfig(agent *product.RoleModel) llm.Config {
+func (b *Backend) llmConfig(agent *project.RoleModel) llm.Config {
 	cfg := b.LLMConfig
 	if agent != nil {
 		switch agent.Harness {
@@ -146,7 +146,7 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 		if in.First {
 			openOpts := rolecontext.Options{
 				Person:        in.By,
-				ProductType:   in.ProductType,
+				ProjectType:   in.ProjectType,
 				Repository:    in.Repository,
 				DefaultBranch: in.DefaultBranch,
 				Issues:        in.Issues,
@@ -162,8 +162,8 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 				RequestID:     in.RequestID,
 				Text:          in.Text,
 				By:            in.By,
-				Product:       in.Product,
-				ProductType:   in.ProductType,
+				Project:       in.Project,
+				ProjectType:   in.ProjectType,
 				Repository:    in.Repository,
 				DefaultBranch: in.DefaultBranch,
 				Issues:        in.Issues,
@@ -174,14 +174,14 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 			if err := SaveAskTask(home.Dir, in.RequestID, task); err != nil {
 				return err
 			}
-			return b.Dispatch(home, in.RequestID, in.RequestID, "ask", in.Product, in.Repository, in.By, nil)
+			return b.Dispatch(home, in.RequestID, in.RequestID, "ask", in.Project, in.Repository, in.By, nil)
 		}
 		task := AskTask{
 			Kind:       "answer",
 			RequestID:  in.RequestID,
 			Text:       in.Text,
 			By:         in.By,
-			Product:    in.Product,
+			Project:    in.Project,
 			Repository: in.Repository,
 			Images:     relImgs,
 			Agent:      in.Agent,
@@ -189,12 +189,12 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 		if err := SaveAskTask(home.Dir, in.RequestID, task); err != nil {
 			return err
 		}
-		return b.Dispatch(home, in.RequestID, in.RequestID, "answer", in.Product, in.Repository, in.By, nil)
+		return b.Dispatch(home, in.RequestID, in.RequestID, "answer", in.Project, in.Repository, in.By, nil)
 	}
 	cfg := b.llmConfig(in.Agent)
 	opts := rolecontext.Options{
 		Person:        in.By,
-		ProductType:   in.ProductType,
+		ProjectType:   in.ProjectType,
 		Repository:    in.Repository,
 		DefaultBranch: in.DefaultBranch,
 		Issues:        in.Issues,
@@ -253,7 +253,7 @@ func (b *Backend) UpdateIssues(home record.Home, reqID string, issues []ghissue.
 	return err
 }
 
-func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, productName, repoSlug, actor string, extra map[string]string) error {
+func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, projectName, repoSlug, actor string, extra map[string]string) error {
 	if b.Client == nil || strings.TrimSpace(b.WorkflowRepo) == "" {
 		return errors.New("T12_WORKFLOW_REPO and GITHUB_TOKEN must be configured to dispatch cloud worker runs")
 	}
@@ -268,7 +268,7 @@ func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, productName
 		Key:        slotKey,
 		RequestID:  reqID,
 		Action:     action,
-		Product:    productName,
+		Project:    projectName,
 		Repository: repoSlug,
 		Actor:      actor,
 		Status:     "queued",
@@ -282,7 +282,7 @@ func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, productName
 	inputs := map[string]string{
 		"action":       action,
 		"request_id":   reqID,
-		"product":      productName,
+		"project":      projectName,
 		"repository":   repoSlug,
 		"acceptor":     actor,
 		"job_key":      slotKey,
@@ -355,22 +355,22 @@ func (b *Backend) CancelJob(home record.Home, slotKey string, paused bool, by st
 	return SaveJob(home.Dir, rec)
 }
 
-func productCacheDir(homeDir, slug string) string {
-	return filepath.Join(homeDir, "products", slug)
+func projectCacheDir(homeDir, slug string) string {
+	return filepath.Join(homeDir, "projects", slug)
 }
 
-type productMetaCache struct {
+type projectMetaCache struct {
 	StagingTree string `json:"staging_tree,omitempty"`
 	UpdatedAt   int64  `json:"updated_at,omitempty"`
 }
 
-func WriteProductSnapshot(homeDir, slug string, prodJSON, prefsJSON []byte, stagingTree string) error {
-	dir := productCacheDir(homeDir, slug)
+func WriteProjectSnapshot(homeDir, slug string, prodJSON, prefsJSON []byte, stagingTree string) error {
+	dir := projectCacheDir(homeDir, slug)
 	if err := store.MkdirPrivate(dir); err != nil {
 		return err
 	}
 	if len(prodJSON) > 0 {
-		if err := store.AtomicWrite(filepath.Join(dir, "product.json"), prodJSON, 0o600); err != nil {
+		if err := store.AtomicWrite(filepath.Join(dir, "config.json"), prodJSON, 0o600); err != nil {
 			return err
 		}
 	}
@@ -380,7 +380,7 @@ func WriteProductSnapshot(homeDir, slug string, prodJSON, prefsJSON []byte, stag
 		}
 	}
 	if stagingTree != "" {
-		if err := store.SaveJSON(filepath.Join(dir, "meta.json"), productMetaCache{
+		if err := store.SaveJSON(filepath.Join(dir, "meta.json"), projectMetaCache{
 			StagingTree: stagingTree,
 			UpdatedAt:   time.Now().Unix(),
 		}); err != nil {
@@ -390,62 +390,71 @@ func WriteProductSnapshot(homeDir, slug string, prodJSON, prefsJSON []byte, stag
 	return nil
 }
 
-func (b *Backend) ReadProductConfig(home record.Home, productName, repoSlug, branch string) (product.Config, bool, error) {
-	dir := productCacheDir(home.Dir, productName)
-	pj, err1 := os.ReadFile(filepath.Join(dir, "product.json"))
+// configAt reads the project config of a GitHub repository at ref: ConfigPath, else the legacy path.
+func (b *Backend) configAt(ctx context.Context, repoSlug, ref string) ([]byte, bool, error) {
+	data, ok, err := b.Client.GetFileContent(ctx, repoSlug, project.ConfigPath, ref)
+	if err != nil || ok {
+		return data, ok, err
+	}
+	return b.Client.GetFileContent(ctx, repoSlug, project.LegacyConfigPath, ref)
+}
+
+func (b *Backend) ReadProjectConfig(home record.Home, projectName, repoSlug, branch string) (project.Config, bool, error) {
+	dir := projectCacheDir(home.Dir, projectName)
+	pj, err1 := os.ReadFile(filepath.Join(dir, "config.json"))
 	pr, err2 := os.ReadFile(filepath.Join(dir, "preferences.json"))
 	if err1 == nil && err2 == nil {
-		cfg, problems := product.Parse(pj, pr)
+		cfg, problems := project.Parse(pj, pr)
 		if len(problems) == 0 {
 			return cfg, true, nil
 		}
 	}
 	if b.Client == nil || repoSlug == "" {
-		return product.Config{}, false, nil
+		return project.Config{}, false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	ref := cmp.Or(branch, product.DefaultStagingBranch)
-	pj, ok1, err := b.Client.GetFileContent(ctx, repoSlug, product.ProductPath, ref)
+	ref := cmp.Or(branch, project.DefaultStagingBranch)
+	pj, ok1, err := b.configAt(ctx, repoSlug, ref)
 	if err != nil {
-		return product.Config{}, false, err
+		return project.Config{}, false, err
 	}
-	if !ok1 && ref != product.DefaultMainBranch {
-		pj, ok1, err = b.Client.GetFileContent(ctx, repoSlug, product.ProductPath, product.DefaultMainBranch)
+	if !ok1 && ref != project.DefaultMainBranch {
+		pj, ok1, err = b.configAt(ctx, repoSlug, project.DefaultMainBranch)
 		if err != nil {
-			return product.Config{}, false, err
+			return project.Config{}, false, err
 		}
 		if ok1 {
-			ref = product.DefaultMainBranch
+			ref = project.DefaultMainBranch
 		}
 	}
 	if !ok1 {
-		return product.Config{}, false, nil
+		return project.Config{}, false, nil
 	}
-	pr, ok2, err := b.Client.GetFileContent(ctx, repoSlug, product.PreferencesPath, ref)
+	pr, ok2, err := b.Client.GetFileContent(ctx, repoSlug, project.PreferencesPath, ref)
 	if err != nil {
-		return product.Config{}, false, err
+		return project.Config{}, false, err
 	}
 	if !ok2 {
-		return product.Config{}, false, nil
+		return project.Config{}, false, nil
 	}
-	cfg, problems := product.Parse(pj, pr)
+	cfg, problems := project.Parse(pj, pr)
 	if len(problems) > 0 {
-		return product.Config{}, false, fmt.Errorf("product config invalid: %s", strings.Join(problems, "; "))
+		return project.Config{}, false, fmt.Errorf("project config invalid: %s", strings.Join(problems, "; "))
 	}
-	_ = WriteProductSnapshot(home.Dir, productName, pj, pr, "")
+	_ = WriteProjectSnapshot(home.Dir, projectName, pj, pr, "")
 	return cfg, true, nil
 }
 
-func (b *Backend) StagingTree(ctx context.Context, home record.Home, productName, repoSlug, branch string) (string, error) {
-	var meta productMetaCache
-	if err := store.LoadJSON(filepath.Join(productCacheDir(home.Dir, productName), "meta.json"), &meta); err == nil && meta.StagingTree != "" {
+func (b *Backend) StagingTree(ctx context.Context, home record.Home, projectName, repoSlug, branch string) (string, error) {
+	var meta projectMetaCache
+	if err := store.LoadJSON(filepath.Join(projectCacheDir(home.Dir, projectName), "meta.json"), &meta); err == nil && meta.StagingTree != "" {
 		return meta.StagingTree, nil
 	}
 	if b.Client == nil || repoSlug == "" {
 		return "", nil
 	}
-	sha, ok, err := b.Client.GetRef(ctx, repoSlug, cmp.Or(branch, product.DefaultStagingBranch))
+	sha, ok, err := b.Client.GetRef(ctx, repoSlug, cmp.Or(branch, project.DefaultStagingBranch))
 	if err != nil || !ok {
 		return "", err
 	}
@@ -453,15 +462,15 @@ func (b *Backend) StagingTree(ctx context.Context, home record.Home, productName
 	if err != nil {
 		return "", err
 	}
-	_ = WriteProductSnapshot(home.Dir, productName, nil, nil, tree)
+	_ = WriteProjectSnapshot(home.Dir, projectName, nil, nil, tree)
 	return tree, nil
 }
 
-func (b *Backend) ConnectProduct(home record.Home, meta ghrepo.Repo, slug, productType, actor string) (devops.ConnectResult, error) {
+func (b *Backend) ConnectProject(home record.Home, meta ghrepo.Repo, slug, projectType, actor string) (devops.ConnectResult, error) {
 	if err := devops.ValidateOptionalSlug(slug); err != nil {
 		return devops.ConnectResult{}, err
 	}
-	if err := devops.ValidateProductType(productType); err != nil {
+	if err := devops.ValidateProjectType(projectType); err != nil {
 		return devops.ConnectResult{}, err
 	}
 	repoSlug := cmp.Or(strings.TrimSpace(meta.FullName), slug)
@@ -470,30 +479,30 @@ func (b *Backend) ConnectProduct(home record.Home, meta ghrepo.Repo, slug, produ
 	}
 	if slug == "" {
 		existing := map[string]string{}
-		if list, err := home.ConnectedProducts(); err == nil {
+		if list, err := home.ConnectedProjects(); err == nil {
 			for _, cp := range list {
 				if cp.Name != "" {
 					existing[cp.Name] = cp.Repository
 				}
 			}
 		}
-		slug = product.SlugForRepo(meta.Owner, meta.Name, existing, record.ReservedProductNames)
+		slug = project.SlugForRepo(meta.Owner, meta.Name, existing, record.ReservedProjectNames)
 	}
-	defaultBranch := cmp.Or(meta.DefaultBranch, product.DefaultMainBranch)
-	stagingBranch := product.DefaultStagingBranch
-	pType := cmp.Or(productType, "web-app")
+	defaultBranch := cmp.Or(meta.DefaultBranch, project.DefaultMainBranch)
+	stagingBranch := project.DefaultStagingBranch
+	pType := cmp.Or(projectType, "web-app")
 	var stack string
 	adopted := false
 
-	if cfg, ok, err := b.ReadProductConfig(home, slug, repoSlug, stagingBranch); err == nil && ok {
+	if cfg, ok, err := b.ReadProjectConfig(home, slug, repoSlug, stagingBranch); err == nil && ok {
 		adopted = true
-		pType = cmp.Or(cfg.Product.Type, pType)
-		stack = cfg.Product.Stack
-		stagingBranch = cmp.Or(cfg.Product.Branches.Staging, stagingBranch)
-		defaultBranch = cmp.Or(cfg.Product.Branches.Main, defaultBranch)
+		pType = cmp.Or(cfg.Project.Type, pType)
+		stack = cfg.Project.Stack
+		stagingBranch = cmp.Or(cfg.Project.Branches.Staging, stagingBranch)
+		defaultBranch = cmp.Or(cfg.Project.Branches.Main, defaultBranch)
 	}
-	repoDir := record.ProductDir(home.Dir, slug)
-	cp := record.ConnectedProduct{
+	repoDir := record.ProjectDir(home.Dir, slug)
+	cp := record.ConnectedProject{
 		Name:          slug,
 		RepoDir:       repoDir,
 		Repository:    repoSlug,
@@ -501,12 +510,12 @@ func (b *Backend) ConnectProduct(home record.Home, meta ghrepo.Repo, slug, produ
 		StagingBranch: stagingBranch,
 		ConnectedBy:   actor,
 	}
-	if err := home.RegisterProduct(cp); err != nil {
+	if err := home.RegisterProject(cp); err != nil {
 		return devops.ConnectResult{}, err
 	}
 	if !adopted {
 		_ = b.Dispatch(home, "p:"+slug, "", "connect", slug, repoSlug, actor, map[string]string{
-			"product_type":   pType,
+			"project_type":   pType,
 			"default_branch": defaultBranch,
 		})
 	}
@@ -517,24 +526,24 @@ func (b *Backend) ConnectProduct(home record.Home, meta ghrepo.Repo, slug, produ
 		DefaultBranch: defaultBranch,
 		StagingBranch: stagingBranch,
 		Adopted:       adopted,
-		ProductType:   pType,
+		ProjectType:   pType,
 		Stack:         stack,
 	}, nil
 }
 
-func (b *Backend) InitProduct(home record.Home, slug, productType, actor string) (devops.ConnectResult, error) {
+func (b *Backend) InitProject(home record.Home, slug, projectType, actor string) (devops.ConnectResult, error) {
 	if err := devops.ValidateSlug(slug); err != nil {
 		return devops.ConnectResult{}, err
 	}
-	pType := cmp.Or(strings.TrimSpace(productType), "web-app")
-	if err := devops.ValidateProductType(pType); err != nil {
+	pType := cmp.Or(strings.TrimSpace(projectType), "web-app")
+	if err := devops.ValidateProjectType(pType); err != nil {
 		return devops.ConnectResult{}, err
 	}
-	if _, ok, err := home.FindProductByName(slug); err == nil && ok {
-		return devops.ConnectResult{}, fmt.Errorf("%w: product %q is already registered", devops.ErrProductExists, slug)
+	if _, ok, err := home.FindProjectByName(slug); err == nil && ok {
+		return devops.ConnectResult{}, fmt.Errorf("%w: project %q is already registered", devops.ErrProjectExists, slug)
 	}
 	if b.Client == nil {
-		return devops.ConnectResult{}, errors.New("GITHUB_TOKEN is required to create a product repository")
+		return devops.ConnectResult{}, errors.New("GITHUB_TOKEN is required to create a project repository")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -548,20 +557,20 @@ func (b *Backend) InitProduct(home record.Home, slug, productType, actor string)
 	if err != nil {
 		return devops.ConnectResult{}, err
 	}
-	repoDir := record.ProductDir(home.Dir, slug)
-	cp := record.ConnectedProduct{
+	repoDir := record.ProjectDir(home.Dir, slug)
+	cp := record.ConnectedProject{
 		Name:          slug,
 		RepoDir:       repoDir,
 		Repository:    created.FullName,
-		DefaultBranch: cmp.Or(created.DefaultBranch, product.DefaultMainBranch),
-		StagingBranch: product.DefaultStagingBranch,
+		DefaultBranch: cmp.Or(created.DefaultBranch, project.DefaultMainBranch),
+		StagingBranch: project.DefaultStagingBranch,
 		ConnectedBy:   actor,
 	}
-	if err := home.RegisterProduct(cp); err != nil {
+	if err := home.RegisterProject(cp); err != nil {
 		return devops.ConnectResult{}, err
 	}
-	if err := b.Dispatch(home, "p:"+slug, "", "init-product", slug, created.FullName, actor, map[string]string{
-		"product_type": pType,
+	if err := b.Dispatch(home, "p:"+slug, "", "init-project", slug, created.FullName, actor, map[string]string{
+		"project_type": pType,
 	}); err != nil {
 		return devops.ConnectResult{}, err
 	}
@@ -572,7 +581,7 @@ func (b *Backend) InitProduct(home record.Home, slug, productType, actor string)
 		DefaultBranch: cp.DefaultBranch,
 		StagingBranch: cp.StagingBranch,
 		Created:       true,
-		ProductType:   pType,
+		ProjectType:   pType,
 	}, nil
 }
 
@@ -730,7 +739,7 @@ func (b *Backend) GetFileContent(ctx context.Context, repoSlug, path, ref string
 	return b.Client.GetFileContent(ctx, repoSlug, path, ref)
 }
 
-func (b *Backend) RunConfirmState(home record.Home, reqID, acceptor, productName, repoSlug string) error {
+func (b *Backend) RunConfirmState(home record.Home, reqID, acceptor, projectName, repoSlug string) error {
 	return nil
 }
 
@@ -793,8 +802,8 @@ func (b *Backend) RunApprove(home record.Home, reqID, lane, by, rule, sendBack s
 	return nil
 }
 
-func (b *Backend) RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, productName, tree string) error {
-	ledger := release.LedgerOf(home, productName)
+func (b *Backend) RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, projectName, tree string) error {
+	ledger := release.LedgerOf(home, projectName)
 	now := float64(time.Now().UnixMicro()) / 1e6
 	switch verb {
 	case "signoff":

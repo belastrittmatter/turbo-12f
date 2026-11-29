@@ -193,7 +193,7 @@ func TestBadArgumentsExitTwoBeforeAnythingRuns(t *testing.T) {
 func TestHelpExitsZero(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	if r := w.wizard("setup", "-h"); r.code != 0 || !strings.Contains(r.out, "product-repo") {
+	if r := w.wizard("setup", "-h"); r.code != 0 || !strings.Contains(r.out, "project-repo") {
 		t.Fatalf("code %d: %s", r.code, r.all())
 	}
 }

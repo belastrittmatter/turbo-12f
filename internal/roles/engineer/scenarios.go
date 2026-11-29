@@ -9,7 +9,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	profile "github.com/huyle-gradion/turbo-12f/internal/product"
+	profile "github.com/huyle-gradion/turbo-12f/internal/project"
 )
 
 func (r *run) scenariosFailOnBase(candidate, label string, features []string) ([]Failure, error) {

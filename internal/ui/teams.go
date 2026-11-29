@@ -13,7 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
-type productTeamRef struct {
+type projectTeamRef struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`
 }
@@ -25,8 +25,8 @@ type teamSummaryView struct {
 	Role         string   `json:"role"`
 	CanManage    bool     `json:"canManage"`
 	MemberCount  int      `json:"memberCount"`
-	ProductCount int      `json:"productCount"`
-	Products     []string `json:"products"`
+	ProjectCount int      `json:"projectCount"`
+	Projects     []string `json:"projects"`
 }
 
 type teamPendingView struct {
@@ -43,7 +43,7 @@ type teamMemberView struct {
 	Pending  *teamPendingView `json:"pending,omitempty"`
 }
 
-type teamProductRow struct {
+type teamProjectRow struct {
 	Name          string       `json:"name"`
 	Repository    string       `json:"repository,omitempty"`
 	Healthy       bool         `json:"healthy"`
@@ -66,8 +66,8 @@ type teamDetailPage struct {
 	CanManage         bool                     `json:"canManage"`
 	Mail              bool                     `json:"mail"`
 	Members           []teamMemberView         `json:"members"`
-	Products          []teamProductRow         `json:"products"`
-	AvailableProducts []string                 `json:"availableProducts"`
+	Projects          []teamProjectRow         `json:"projects"`
+	AvailableProjects []string                 `json:"availableProjects"`
 	TeamRoles         []rollup.TeamRoleStat    `json:"teamRoles"`
 	Contributors      []rollup.ContributorStat `json:"contributors"`
 	Spend             rollup.Spend             `json:"spend"`
@@ -78,9 +78,9 @@ type teamDetailPage struct {
 	KnownContacts     []knownContact           `json:"knownContacts,omitempty"`
 }
 
-func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv productInventory) ([]teamSummaryView, map[string]string) {
+func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv projectInventory) ([]teamSummaryView, map[string]string) {
 	visibleProdSet := map[string]bool{}
-	seenProds, _ := visibleProducts(st, v.User, inv.active)
+	seenProds, _ := visibleProjects(st, v.User, inv.active)
 	for _, p := range seenProds {
 		visibleProdSet[p] = true
 	}
@@ -89,8 +89,8 @@ func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv productIn
 	prodToTeam := map[string]string{}
 
 	for _, wt := range teams {
-		prods := make([]string, 0, len(wt.Products))
-		for _, p := range wt.Products {
+		prods := make([]string, 0, len(wt.Projects))
+		for _, p := range wt.Projects {
 			if _, isArch := inv.archived[p]; isArch {
 				continue
 			}
@@ -112,8 +112,8 @@ func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv productIn
 			Role:         cmp.Or(role, access.TeamViewer),
 			CanManage:    st.CanManageTeam(v.User, wt.Slug),
 			MemberCount:  len(wt.Members),
-			ProductCount: len(prods),
-			Products:     prods,
+			ProjectCount: len(prods),
+			Projects:     prods,
 		})
 	}
 	return summaries, prodToTeam
@@ -142,7 +142,7 @@ func (s *Server) createTeam(w http.ResponseWriter, r *http.Request, v viewer) {
 			Role:        access.TeamOwner,
 			CanManage:   true,
 			MemberCount: len(wt.Members),
-			Products:    []string{},
+			Projects:    []string{},
 		},
 	})
 }
@@ -164,16 +164,16 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 		s.fail(w, err)
 		return
 	}
-	connected, err := s.Home.ConnectedProducts()
+	connected, err := s.Home.ConnectedProjects()
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	inv := s.buildProductInventory(entries, connected)
+	inv := s.buildProjectInventory(entries, connected)
 	canManage := st.CanManageTeam(v.User, slug)
 
 	teamProdSet := map[string]bool{}
-	for _, p := range wt.Products {
+	for _, p := range wt.Projects {
 		if _, isArch := inv.archived[p]; isArch {
 			continue
 		}
@@ -182,11 +182,11 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 		}
 	}
 
-	seenProds, _ := visibleProducts(st, v.User, inv.active)
+	seenProds, _ := visibleProjects(st, v.User, inv.active)
 	available := make([]string, 0)
 	if canManage {
 		for _, p := range seenProds {
-			if !teamProdSet[p] && st.CanManageProduct(v.User, p) {
+			if !teamProdSet[p] && st.CanManageProject(v.User, p) {
 				available = append(available, p)
 			}
 		}
@@ -196,7 +196,7 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 	prodIDs := map[string][]string{}
 	var allTeamReqIDs []string
 	for _, e := range entries {
-		pName := inv.entryProduct[e.id]
+		pName := inv.entryProject[e.id]
 		if !teamProdSet[pName] {
 			continue
 		}
@@ -213,22 +213,22 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 	}
 	slices.Sort(prodNames)
 
-	productRows := make([]teamProductRow, 0, len(prodNames))
+	projectRows := make([]teamProjectRow, 0, len(prodNames))
 	var totalSpend rollup.Spend
 	var totalReqs, totalReleased, totalCMet, totalCTotal int
 	var allReports []record.RoleReport
 
 	for _, pName := range prodNames {
 		ids := prodIDs[pName]
-		roll := rollup.OfProduct(s.Home, ids)
+		roll := rollup.OfProject(s.Home, ids)
 		for _, id := range ids {
 			if reps, rerr := s.Home.Reports(id); rerr == nil {
 				allReports = append(allReports, reps...)
 			}
 		}
-		healthy, diag := productFSHealth(inv.active[pName])
+		healthy, diag := projectFSHealth(inv.active[pName])
 		if s.Cloud != nil {
-			var cpPtr *record.ConnectedProduct
+			var cpPtr *record.ConnectedProject
 			if cp, found := inv.connectedByName[pName]; found {
 				cpPtr = &cp
 			}
@@ -240,9 +240,9 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 				activeCount++
 			}
 		}
-		productRows = append(productRows, teamProductRow{
+		projectRows = append(projectRows, teamProjectRow{
 			Name:          pName,
-			Repository:    inv.productRepos[pName],
+			Repository:    inv.projectRepos[pName],
 			Healthy:       healthy,
 			Diagnostic:    diag,
 			Requests:      len(roll.Requests),
@@ -304,8 +304,8 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 		CanManage:         canManage,
 		Mail:              s.Mail != nil,
 		Members:           members,
-		Products:          productRows,
-		AvailableProducts: available,
+		Projects:          projectRows,
+		AvailableProjects: available,
 		TeamRoles:         rollup.AggregateTeamRoles(allReports),
 		Contributors:      rollup.AggregateContributors(s.Home, allTeamReqIDs),
 		Spend:             totalSpend,
@@ -458,37 +458,37 @@ func resolveInvitee(st access.State, raw string) (string, error) {
 	return email, nil
 }
 
-func (s *Server) assignTeamProduct(w http.ResponseWriter, r *http.Request, v viewer) {
+func (s *Server) assignTeamProject(w http.ResponseWriter, r *http.Request, v viewer) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
 	if err := r.ParseForm(); err != nil {
 		deny(w, http.StatusBadRequest, "could not read form")
 		return
 	}
 	slug := strings.TrimSpace(r.PathValue("team"))
-	product := strings.TrimSpace(r.PostFormValue("product"))
+	project := strings.TrimSpace(r.PostFormValue("project"))
 	action := cmp.Or(strings.TrimSpace(r.PostFormValue("action")), "add")
 	targetTeam := slug
 	if action == "remove" {
 		targetTeam = ""
 	}
-	products, archived, err := s.allProducts()
+	projects, archived, err := s.allProjects()
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if _, ok := products[product]; !ok {
-		if _, isArch := archived[product]; !isArch {
-			deny(w, http.StatusBadRequest, fmt.Sprintf("unknown product %q", product))
+	if _, ok := projects[project]; !ok {
+		if _, isArch := archived[project]; !isArch {
+			deny(w, http.StatusBadRequest, fmt.Sprintf("unknown project %q", project))
 			return
 		}
 	}
-	if err := s.Access.AssignProductToTeam(v.User, product, targetTeam); err != nil {
-		s.denyAccessErr(w, err, "only an Operator or team Owner can assign products to this team")
+	if err := s.Access.AssignProjectToTeam(v.User, project, targetTeam); err != nil {
+		s.denyAccessErr(w, err, "only an Operator or team Owner can assign projects to this team")
 		return
 	}
-	notice := fmt.Sprintf("Added %s to team %s.", product, slug)
+	notice := fmt.Sprintf("Added %s to team %s.", project, slug)
 	if targetTeam == "" {
-		notice = fmt.Sprintf("Removed %s from team %s.", product, slug)
+		notice = fmt.Sprintf("Removed %s from team %s.", project, slug)
 	}
 	okJSON(w, fields{"notice": notice})
 }

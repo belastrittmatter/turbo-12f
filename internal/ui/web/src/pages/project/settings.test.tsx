@@ -18,7 +18,7 @@ test("ProjectSettingsPage renders Harness default and formatted reasoning labels
   vi.spyOn(api, "get").mockResolvedValue({
     busy: false,
     failed: "",
-    product: "shop",
+    project: "shop",
     detailed: false,
     fixed: [],
     waiting: [],
@@ -45,7 +45,7 @@ test("ProjectSettingsPage renders Harness default and formatted reasoning labels
   render(
     <MemoryRouter initialEntries={["/p/shop/settings?tab=preferences"]}>
       <Routes>
-        <Route path="/p/:product/settings" element={<ProjectSettingsPage />} />
+        <Route path="/p/:project/settings" element={<ProjectSettingsPage />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -83,7 +83,7 @@ test("ProjectSettingsPage renders Access & sharing and Archive & delete tabs wit
       return {
         busy: false,
         failed: "",
-        product: "shop",
+        project: "shop",
         archived: false,
         detailed: false,
         fixed: [],
@@ -95,7 +95,7 @@ test("ProjectSettingsPage renders Access & sharing and Archive & delete tabs wit
     }
     if (path === "/api/p/shop/access") {
       return {
-        product: "shop",
+        project: "shop",
         canManage: true,
         mail: false,
         operators: ["op@example.com"],
@@ -103,7 +103,7 @@ test("ProjectSettingsPage renders Access & sharing and Archive & delete tabs wit
         knownUsers: ["alice@example.com"],
       }
     }
-    if (path === "/api/products") return { seen: [] }
+    if (path === "/api/projects") return { seen: [] }
     return {}
   }) as typeof api.get)
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, archived: true, notice: "Done." } as never)
@@ -112,7 +112,7 @@ test("ProjectSettingsPage renders Access & sharing and Archive & delete tabs wit
     <MemoryRouter initialEntries={["/p/shop/settings?tab=access"]}>
       <Routes>
         <Route path="/" element={<div data-testid="home-landed">Home</div>} />
-        <Route path="/p/:product/settings" element={<ProjectSettingsPage />} />
+        <Route path="/p/:project/settings" element={<ProjectSettingsPage />} />
       </Routes>
     </MemoryRouter>,
   )

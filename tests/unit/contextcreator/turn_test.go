@@ -375,7 +375,7 @@ func TestGateFourGivesBuildersOnlyTheFolderAndTheLivingSpecs(t *testing.T) {
 		"chatbridge/specs/outbox/spec.md":    "# outbox\n\n## Requirements\n\n### Requirement: Existing outbox rule\nThe app SHALL x.\n",
 		"chatbridge/specs/sinks/crm/spec.md": "# sinks/crm\n\n## Requirements\n\n### Requirement: Nested rule\nThe app SHALL y.\n",
 		"chatbridge/specs/outbox/notes.md":   "not a spec\n",
-		"factory/specs/outbox/spec.md":       "# another product\n",
+		"factory/specs/outbox/spec.md":       "# another project\n",
 	}})
 	id := g.start()
 	for _, a := range []string{"one", "two", "three", "four"} {
@@ -392,7 +392,7 @@ func TestGateFourGivesBuildersOnlyTheFolderAndTheLivingSpecs(t *testing.T) {
 			t.Errorf("the Context creator's input lacks %q:\n%s", want, first)
 		}
 	}
-	for _, bad := range []string{"not a spec", "another product", "Existing outbox rule", "## Goal\nx"} {
+	for _, bad := range []string{"not a spec", "another project", "Existing outbox rule", "## Goal\nx"} {
 		if strings.Contains(first, bad) {
 			t.Errorf("the Context creator's input has %q", bad)
 		}

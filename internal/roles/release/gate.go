@@ -51,8 +51,8 @@ type Ledger struct {
 	Dir string
 }
 
-func LedgerOf(h record.Home, product string) Ledger {
-	return Ledger{Dir: filepath.Join(h.Dir, "release", product)}
+func LedgerOf(h record.Home, project string) Ledger {
+	return Ledger{Dir: filepath.Join(h.Dir, "release", project)}
 }
 
 func (l Ledger) LoadChecks(tree string) (Checks, bool, error) {

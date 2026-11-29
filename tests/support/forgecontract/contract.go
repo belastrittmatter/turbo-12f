@@ -85,14 +85,14 @@ func Run(t *testing.T, newHarness NewHarness, programOnly bool) {
 
 // Home is a state home with a local-verified run of the task demo-1, whose target field
 // (the forge's repo or project) is set unless fields says otherwise. Its checkout is the
-// folder `product` next to the home.
+// folder `project` next to the home.
 func (c *Ctx) Home(fields map[string]any) string {
 	c.T.Helper()
 	return MakeHome(c.T, c.T.TempDir(), map[string]any{c.F.TaskField: c.F.TaskTarget}, fields)
 }
 
-// Product is the checkout of the run whose home is home.
-func Product(home string) string { return filepath.Join(filepath.Dir(home), "product") }
+// Project is the checkout of the run whose home is home.
+func Project(home string) string { return filepath.Join(filepath.Dir(home), "project") }
 
 // MakeHome writes the run record and manifest of the task demo-1 under dir/state.
 func MakeHome(t *testing.T, dir string, layers ...map[string]any) string {
@@ -104,7 +104,7 @@ func MakeHome(t *testing.T, dir string, layers ...map[string]any) string {
 		"acceptance_criteria": []any{"greet('Ana') returns 'Hello, Ana!'"},
 		"base":                "main",
 		"branch":              "factory/demo-1",
-		"repo":                filepath.Join(dir, "product"),
+		"repo":                filepath.Join(dir, "project"),
 		"candidate":           map[string]any{"commit": forgefake.Candidate},
 		"phase":               "local-verified",
 	}

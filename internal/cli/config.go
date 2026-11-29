@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -30,7 +30,7 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 		return errUsage
 	}
 	verb := args[0]
-	repo := set.String("repo", "", "check, explain, set: the product repository")
+	repo := set.String("repo", "", "check, explain, set: the project repository")
 	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
 	key := set.String("key", "", "set: the preference, for example capacity.agent_slots")
 	value := set.String("value", "", "set: the new value; a list as JSON or comma-separated")
@@ -52,21 +52,21 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 			return err
 		}
 		if verb == "explain" {
-			text, err := product.Explain(dir)
+			text, err := project.Explain(dir)
 			if err != nil {
 				return err
 			}
 			fmt.Fprint(e.stdout, text)
 			return nil
 		}
-		problems := product.Check(dir)
+		problems := project.Check(dir)
 		for _, p := range problems {
 			fmt.Fprintln(e.stdout, p)
 		}
 		if len(problems) > 0 {
 			return errFailed
 		}
-		fmt.Fprintln(e.stdout, "product profile and preferences are sound")
+		fmt.Fprintln(e.stdout, "project profile and preferences are sound")
 		return nil
 	case "set", "list", "approve", "reject":
 	default:
@@ -86,7 +86,7 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 	defer unlock()
 	dir := filepath.Join(h.Dir, "proposals")
 	if verb == "list" {
-		changes, err := product.ConfigChanges(dir)
+		changes, err := project.ConfigChanges(dir)
 		if err != nil {
 			return err
 		}
@@ -115,9 +115,9 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 			if err != nil {
 				return err
 			}
-			c := product.ConfigChange{Repo: abs, Key: *key, Value: *value, By: *by, Why: *why, Status: "proposed", Written: time.Now().UTC()}
+			c := project.ConfigChange{Repo: abs, Key: *key, Value: *value, By: *by, Why: *why, Status: "proposed", Written: time.Now().UTC()}
 			n := fmt.Sprintf("config-%s-%d.json", strings.ReplaceAll(*key, ".", "-"), c.Written.Unix())
-			if err := product.SaveConfigChange(dir, n, c); err != nil {
+			if err := project.SaveConfigChange(dir, n, c); err != nil {
 				return err
 			}
 			fmt.Fprintf(e.stdout, "%s is in the safety group: the change waits for an Operator (%s): t12 config approve --proposal %s\n", *key, operator.Username, n)
@@ -130,7 +130,7 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 		fmt.Fprintf(e.stdout, "%s set to %s on staging at %.12s\n", *key, *value, commit)
 		return nil
 	}
-	changes, err := product.ConfigChanges(dir)
+	changes, err := project.ConfigChanges(dir)
 	if err != nil {
 		return err
 	}
@@ -149,17 +149,17 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 		if err := writeConfigDecision(h, c, "reject", *by, *why); err != nil {
 			return err
 		}
-		return product.SaveConfigChange(dir, *name, c)
+		return project.SaveConfigChange(dir, *name, c)
 	}
 	if c.Repo == "" {
-		return fmt.Errorf("change %s names no product repository (it predates that); reject it and set the value again", *name)
+		return fmt.Errorf("change %s names no project repository (it predates that); reject it and set the value again", *name)
 	}
 	commit, err := applyPreference(h, c.Repo, c.Key, c.Value, c.By, c.Why, *by+": "+*why)
 	if err != nil {
 		return err
 	}
 	c.Status, c.Commit = "approved", commit
-	if err := product.SaveConfigChange(dir, *name, c); err != nil {
+	if err := project.SaveConfigChange(dir, *name, c); err != nil {
 		return err
 	}
 	fmt.Fprintf(e.stdout, "%s set to %s on staging at %.12s\n", c.Key, c.Value, commit)
@@ -167,20 +167,20 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 }
 
 func checkPreference(repo, key, value string) (bool, error) {
-	p, _, err := product.LoadRepo(repo)
+	p, _, err := project.LoadRepo(repo)
 	if err != nil {
 		return false, err
 	}
-	staging := cmp.Or(p.Branches.Staging, product.StagingBranchOf(repo))
-	productJSON, err := gitio.Exec.FileAt(repo, "refs/heads/"+staging, product.ProductPath)
+	staging := cmp.Or(p.Branches.Staging, project.StagingBranchOf(repo))
+	projectJSON, err := project.ConfigAt(repo, "refs/heads/"+staging)
 	if err != nil {
 		return false, err
 	}
-	prefsJSON, err := gitio.Exec.FileAt(repo, "refs/heads/"+staging, product.PreferencesPath)
+	prefsJSON, err := gitio.Exec.FileAt(repo, "refs/heads/"+staging, project.PreferencesPath)
 	if err != nil {
 		return false, err
 	}
-	_, safety, err := product.SetPreference(productJSON, prefsJSON, key, value)
+	_, safety, err := project.SetPreference(projectJSON, prefsJSON, key, value)
 	return safety, err
 }
 
@@ -190,20 +190,20 @@ func applyPreference(h record.Home, repo, key, value, by, why, approval string) 
 		msg += "\nApproved by " + approval
 	}
 	commit, err := commitOnStaging(repo, func(dir string) error {
-		productJSON, err := os.ReadFile(filepath.Join(dir, product.ProductPath))
+		projectJSON, err := os.ReadFile(project.ConfigPathIn(dir))
 		if err != nil {
 			return err
 		}
-		prefsJSON, err := os.ReadFile(filepath.Join(dir, product.PreferencesPath))
+		prefsJSON, err := os.ReadFile(filepath.Join(dir, project.PreferencesPath))
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		out, _, err := product.SetPreference(productJSON, prefsJSON, key, value)
+		out, _, err := project.SetPreference(projectJSON, prefsJSON, key, value)
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(filepath.Join(dir, product.PreferencesPath), out, 0o644)
-	}, msg, product.PreferencesPath)
+		return os.WriteFile(filepath.Join(dir, project.PreferencesPath), out, 0o644)
+	}, msg, project.PreferencesPath)
 	if err != nil {
 		return "", err
 	}
@@ -211,10 +211,10 @@ func applyPreference(h record.Home, repo, key, value, by, why, approval string) 
 	if approval != "" {
 		choice = "approve"
 	}
-	return commit, writeConfigDecision(h, product.ConfigChange{Key: key, Value: value, By: by, Why: why, Commit: commit}, choice, by, why)
+	return commit, writeConfigDecision(h, project.ConfigChange{Key: key, Value: value, By: by, Why: why, Commit: commit}, choice, by, why)
 }
 
-func writeConfigDecision(h record.Home, c product.ConfigChange, choice, by, why string) error {
+func writeConfigDecision(h record.Home, c project.ConfigChange, choice, by, why string) error {
 	dir := filepath.Join(h.Dir, "decisions")
 	if err := store.MkdirPrivate(dir); err != nil {
 		return err

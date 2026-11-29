@@ -1,6 +1,6 @@
 // Package cage is the builder's cage. `Run` starts a builder command under
 // Landlock: the command can write the run's worktree and a private temp dir,
-// never the shared product `.git` or the state home, where a hook, a filter, a
+// never the shared project `.git` or the state home, where a hook, a filter, a
 // replace ref or a `.pth` file would run code in the factory's later commands.
 //
 // A caged builder cannot commit, because a linked worktree's index and refs
@@ -276,7 +276,7 @@ func PreparedGitDir(commonDir, worktree string) (string, error) {
 			return filepath.Join(admin, entry.Name()), nil
 		}
 	}
-	return "", fmt.Errorf("the product repo has no worktree registered at %s", worktree)
+	return "", fmt.Errorf("the project repo has no worktree registered at %s", worktree)
 }
 
 // CheckPointer refuses a worktree whose `.git` is not the pointer file

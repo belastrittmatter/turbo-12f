@@ -3,7 +3,7 @@
   "version": 2,
   "title": "Web app",
   "template": "templates/web-react",
-  "product": {
+  "project": {
     "stack": "React with Optics components (Base UI) and Tailwind CSS, built by Vite; a Hono API with accounts on Cloudflare Workers, data in D1, TypeScript strict, Vitest",
     "cage_image": "t12-web-blog:2",
     "serve_url": "http://127.0.0.1:8787",

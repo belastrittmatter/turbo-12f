@@ -30,7 +30,7 @@ The Context creator LLM never decides when a project is ready ([context-creator-
 
 | Key | Purpose | Hand-back allowed |
 | --- | --- | --- |
-| `goal` | Core outcome the product exists to deliver | Refused (`refusalRe` check) |
+| `goal` | Core outcome the project exists to deliver | Refused (`refusalRe` check) |
 | `users` | Target audience and operator roles | Refused |
 | `pages` | Every page or screen, content, and actions | Allowed (`catalogue/<type>.json` default) |
 | `core_journey` | Main step-by-step user flow in requester's words | Refused |
@@ -63,8 +63,8 @@ Context creator validates multimodal, multi-issue, and repository inputs on `t12
 
 <Tab value="Existing GitHub repos">
 
-- **Adoption (`internal/adapters/ghrepo`, `product.Detect`, `devops.Adopt`):** `--repo owner/repo` on `t12 ask` or `t12 repo connect` (and `RepoPicker`) clones via `gh`, detects Node.js/Go/Python/Rust, creates `staging` (or `t12-staging`), and registers `<home>/products.json`.
-- **Context & lint:** `rolecontext.loadProduct` injects a bounded overview (`maxOverviewBytes = 8 KiB`, `maxTreeEntries = 80`, `maxReadmeBytes = 1800`); `spec.Lint` treats `ExistingProduct` or `Repository` like `BuildsOn` for `RuleKeeps` and optional `quality`.
+- **Adoption (`internal/adapters/ghrepo`, `project.Detect`, `devops.Adopt`):** `--repo owner/repo` on `t12 ask` or `t12 repo connect` (and `RepoPicker`) clones via `gh`, detects Node.js/Go/Python/Rust, creates `staging` (or `t12-staging`), and registers `<home>/projects.json`.
+- **Context & lint:** `rolecontext.loadProject` injects a bounded overview (`maxOverviewBytes = 8 KiB`, `maxTreeEntries = 80`, `maxReadmeBytes = 1800`); `spec.Lint` treats `ExistingProject` or `Repository` like `BuildsOn` for `RuleKeeps` and optional `quality`.
 
 </Tab>
 
@@ -89,7 +89,7 @@ Across [context-creator-v2.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoR
 | --- | --- | --- |
 | Change and DAG | `change`, `capability`, `story`, `task` | Lower-case dashed IDs, `title`/`why`, user story, `TaskTypes`, bug-only `Severities`, `depends_on`, `dag.Order` |
 | Identifiers & wording | `id`, `duplicate-id`, `title`, `shall`, `priority`, `vague`, `tbd`, `prose-filler` | Unique `<PREFIX>-REQ-NNN` / `<PREFIX>-SC-NNN`, unique titles, `SHALL`, priority, zero banned terms |
-| Provenance | `source`, `source-turn`, `decision`, `keeps` | `source` in `said`/`accepted`/`decided for you`; positive `turn`; decision ID; `keeps` requires `BuildsOn`, `ExistingProduct`, or `Repository` |
+| Provenance | `source`, `source-turn`, `decision`, `keeps` | `source` in `said`/`accepted`/`decided for you`; positive `turn`; decision ID; `keeps` requires `BuildsOn`, `ExistingProject`, or `Repository` |
 | Scenarios | `scenario`, `gwt`, `readonly`, `error-scenario` | Scenarios on `must`; `Given`/`When`/`Then`; no mutating verbs in read-only; `error` scenario on `feature`/`change` |
 | Quality & glossary | `quality`, `quality-number`, `glossary`, `glossary-used`, `screen` | `quality` on first change with digits; non-empty glossary with every term and `screen` ID used in scenarios |
 
@@ -102,7 +102,7 @@ Context writes canonical **OpenSpec** source files plus three read-only views (`
 
 | File | Kind | Purpose |
 | --- | --- | --- |
-| `proposal.md` | Canonical | Change ID, Product, `Builds on`, `# Request` quotes, `Why`, `What Changes`, `Capabilities`, `"Your words"` |
+| `proposal.md` | Canonical | Change ID, Project, `Builds on`, `# Request` quotes, `Why`, `What Changes`, `Capabilities`, `"Your words"` |
 | `specs/<capability>/spec.md` | Canonical | Delta markdown (`## ADDED Requirements`), user story, metadata, and Gherkin scenarios |
 | `glossary.md` | Canonical | Domain terms and UI `screen` IDs (`home`, `post-page`) used by `e2e/t12/capture.ts` and `ui-check` |
 | `decisions.md` | Canonical | Decision log (`Question`, `Source`, `Options`, `Choice`, `Reason`, `Changeable`) |

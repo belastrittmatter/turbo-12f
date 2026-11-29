@@ -81,8 +81,8 @@ func TestEachRuleMatchesWhatItGuardsAndNothingElse(t *testing.T) {
 			"package-lock.json": `{"packages":{"node_modules/hono":{"license":"MIT"},"node_modules/gplthing":{"license":"GPL-3.0"}}}`}, nil, "licence/operator or listed approver"},
 		"MIT dependency": {pkg, map[string]string{"package.json": `{"dependencies":{"hono":"4","ok":"1"}}`,
 			"package-lock.json": `{"packages":{"node_modules/hono":{"license":"MIT"},"node_modules/ok":{"license":"MIT"}}}`}, nil, ""},
-		"delivery target": {map[string]string{".t12/product.json": `{"delivery":{"target":"cloudflare-workers"}}`},
-			map[string]string{".t12/product.json": `{"delivery":{"target":"somewhere-else"}}`}, nil, "delivery/operator or listed approver"},
+		"delivery target": {map[string]string{".t12/config.json": `{"delivery":{"target":"cloudflare-workers"}}`},
+			map[string]string{".t12/config.json": `{"delivery":{"target":"somewhere-else"}}`}, nil, "delivery/operator or listed approver"},
 	} {
 		if got := strings.Join(rules(t, c.base, c.changed, c.tags...), ","); got != c.want {
 			t.Errorf("%s: matched %q, want %q", name, got, c.want)
@@ -113,7 +113,7 @@ func TestThePatchIDSurvivesARebaseOntoAnotherBase(t *testing.T) {
 	}
 }
 
-func TestEveryPartWaitsForTheAcceptorWhenTheProductReviewsEveryPart(t *testing.T) {
+func TestEveryPartWaitsForTheAcceptorWhenTheProjectReviewsEveryPart(t *testing.T) {
 	t.Parallel()
 	dir, b, c := change(t, map[string]string{"src/page.ts": "a"}, map[string]string{"src/page.ts": "b"})
 	for _, every := range []bool{false, true} {

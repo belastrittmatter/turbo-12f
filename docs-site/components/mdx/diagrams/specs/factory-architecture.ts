@@ -79,7 +79,7 @@ export const factoryArchitectureDiagram: DiagramSpec = {
       width: 596,
       height: 58,
       title: 'Foundation',
-      subtitle: 'store · schema · gitio · dag · envfile · access · product',
+      subtitle: 'store · schema · gitio · dag · envfile · access · project',
       badge: 'Layer 1',
       codeRef: 'factory/internal/store',
       description: 'Atomic JSON writes, git helpers, dependency graph ordering, .t12/ config parsing, auth store, and SHA-256 helpers.',
@@ -167,7 +167,7 @@ export const factoryArchitectureDiagram: DiagramSpec = {
         {
           id: 'i3',
           title: 'Record, approvals, and Foundation',
-          description: 'Event logs, approvals, specs, git helpers, DAG ordering, and product config sit at the bottom two layers.',
+          description: 'Event logs, approvals, specs, git helpers, DAG ordering, and project config sit at the bottom two layers.',
           codeRef: 'factory/internal/record',
           activeNodes: ['layer-sandbox', 'layer-record', 'layer-base', 'rule-state'],
           activeEdges: ['d4', 'd5', 'r-store'],

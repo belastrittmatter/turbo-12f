@@ -67,7 +67,7 @@ env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY factory/bin/t12 run --home <HOME>
 
 - **Symptom:** A lane stops during `install-deps`, or later steps fail on missing packages even though `node_modules` exists.
 - **Cause:** `npm ci` timed out or was interrupted mid-extract (or a Linux `/tmp` `tmpfs` filled up, causing `TAR_ENTRY_ERROR` `-122`).
-- **Fix:** Keep state homes and product repos off `tmpfs`, clear incomplete `node_modules` if needed, reinstall inside the cage image, and resume:
+- **Fix:** Keep state homes and project repos off `tmpfs`, clear incomplete `node_modules` if needed, reinstall inside the cage image, and resume:
 
 ```sh
 docker run --rm -v <WORKTREE>:/work -w /work <CAGE_IMAGE> npm ci

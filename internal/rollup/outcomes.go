@@ -53,7 +53,7 @@ func loadOutcomeReq(h record.Home, id string) (outcomeReq, error) {
 	}
 	for _, e := range r.events {
 		switch {
-		case e.Type == record.EvProductBound:
+		case e.Type == record.EvProjectBound:
 			r.repo, _ = e.Detail["repo"].(string)
 		case e.Type == record.EvStepDone && e.Step == orchestrator.Release:
 			r.released = true

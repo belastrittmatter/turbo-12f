@@ -163,7 +163,7 @@ func Run(in Input) (Result, error) {
 	}
 
 	if len(in.Serve) == 0 {
-		rep.NotDone = append(rep.NotDone, "The origin check: the product has no serve command.")
+		rep.NotDone = append(rep.NotDone, "The origin check: the project has no serve command.")
 	} else {
 		origin, out, err := originCheck(in, commit)
 		fmt.Fprintf(&evidence, "== origin check\n%s\n", out)

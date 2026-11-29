@@ -27,7 +27,7 @@ When an option risks losing data or weakens safety settings, choose the conserva
 Fill the answer:
 
 - `action`: one of the item's `actions`.
-- `text`: what the action takes (the answer, the note, the hint, the reason for a hold, the product name); empty when the action takes none.
+- `text`: what the action takes (the answer, the note, the hint, the reason for a hold, the project name); empty when the action takes none.
 - `options`: every option you considered, the chosen one included, each in a few words.
 - `reason`: why this option and not the others, in one or two sentences, naming the evidence and citing the user profile when personal style, thinking, or visual preferences guided the choice.
 - `evidence`: the full paths of the files you read for this decision (include `user_profile_path` whenever `user_profile` informed it).

@@ -26,13 +26,13 @@ func setupObserverProfileHome(t *testing.T, opener string) (record.Home, access.
 	if err := os.MkdirAll(filepath.Join(repo, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, ".t12", "product.json"), []byte(`{"name":"bakery"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".t12", "config.json"), []byte(`{"name":"bakery"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.Create(req, map[string]any{"title": "Reader comments", "opened_by": opener}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Append(req, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}); err != nil {
+	if _, err := h.Append(req, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}); err != nil {
 		t.Fatal(err)
 	}
 	writeConversation(t, h, map[string]any{
@@ -53,7 +53,7 @@ func setupObserverProfileHome(t *testing.T, opener string) (record.Home, access.
 	if err := os.WriteFile(filepath.Join(acc.Dir, "agent.json"), []byte(`{"harness":"omp","model":"fake/model"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := observer.WriteSetting(acc.Dir, observer.Setting{On: true, By: op, Products: []string{"bakery"}}); err != nil {
+	if err := observer.WriteSetting(acc.Dir, observer.Setting{On: true, By: op, Projects: []string{"bakery"}}); err != nil {
 		t.Fatal(err)
 	}
 	return h, acc

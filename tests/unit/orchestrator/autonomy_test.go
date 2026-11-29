@@ -25,7 +25,7 @@ func eventsOf(t *testing.T, home record.Home, kind string) []record.Event {
 	return out
 }
 
-func TestAStepThatCouldNotRunRunsAgainWhenTheProductAllowsRetriesAndStopsTheLaneOtherwise(t *testing.T) {
+func TestAStepThatCouldNotRunRunsAgainWhenTheProjectAllowsRetriesAndStopsTheLaneOtherwise(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		retries int
@@ -67,7 +67,7 @@ func TestAStepThatCouldNotRunRunsAgainWhenTheProductAllowsRetriesAndStopsTheLane
 	}
 }
 
-func TestAQuestionIsNeverRetriedAndGoesToAPersonWhenTheProductAnswersNone(t *testing.T) {
+func TestAQuestionIsNeverRetriedAndGoesToAPersonWhenTheProjectAnswersNone(t *testing.T) {
 	cfg, home := setup(t)
 	cfg.StepRetries = 3
 	var asked []string

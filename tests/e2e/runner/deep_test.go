@@ -38,7 +38,7 @@ func TestADeepTaskReachesLocalVerifiedThroughOneEngineerSessionInTheRunWorktree(
 		}
 	}
 	if _, has := c.Guard["no_tests"]; has {
-		t.Errorf("the engineer's guard %v refuses test runs; it runs the product's tests itself", c.Guard)
+		t.Errorf("the engineer's guard %v refuses test runs; it runs the project's tests itself", c.Guard)
 	}
 	if c.Guard["confine"] != true {
 		t.Errorf("the engineer's guard %v does not confine writes to the worktree", c.Guard)

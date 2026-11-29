@@ -69,7 +69,7 @@ func (p *prepProject) commitProfile(tiers map[string]any) {
 }
 
 // commitVerifySkills writes the verify skill prepare demands where the profile needs one: at the
-// repo's root, and at the root of every product that has tiers (a product not started needs none).
+// repo's root, and at the root of every project that has tiers (a project not started needs none).
 func (p *prepProject) commitVerifySkills(data []byte) {
 	p.t.Helper()
 	prepWriteIn(p.t, filepath.Join(p.repo, filepath.FromSlash(verifyskill.Path)), verifyskill.Text)
@@ -77,8 +77,8 @@ func (p *prepProject) commitVerifySkills(data []byte) {
 	if err != nil {
 		return
 	}
-	for _, name := range prof.ProductNames() {
-		if pr := prof.Products[name]; len(pr.Tiers) > 0 {
+	for _, name := range prof.ProjectNames() {
+		if pr := prof.Projects[name]; len(pr.Tiers) > 0 {
 			prepWriteIn(p.t, filepath.Join(p.repo, filepath.FromSlash(prof.VerifySkillDir(pr.Paths)), "SKILL.md"), verifyskill.Text)
 		}
 	}

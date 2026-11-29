@@ -62,11 +62,11 @@ type Ctx struct {
 }
 
 type Outcome struct {
-	Verdict  record.Verdict
-	Findings []record.Finding
-	Conflict bool
-	Detail   map[string]any
-	Split    []strategist.Task
+	Verdict     record.Verdict
+	Findings    []record.Finding
+	Conflict    bool
+	Detail      map[string]any
+	Split       []strategist.Task
 	Parked      bool
 	Question    string
 	Options     []string
@@ -723,7 +723,7 @@ func summary(fs []record.Finding, fallback string) string {
 
 const answeredByFactory = "factory"
 
-const AnswerForYou = "No person is answering questions on this product, so the factory answers: keep what already works, " +
+const AnswerForYou = "No person is answering questions on this project, so the factory answers: keep what already works, " +
 	"follow the spec's own words, and where the spec says nothing take the smallest change that makes its scenarios pass. " +
 	"Say in your report which option you took and why."
 
@@ -741,7 +741,7 @@ func couldNotRunReason(out Outcome, err error) string {
 func answerForYou(cfg Config, lane, step string, out Outcome) error {
 	if _, err := cfg.Home.WriteDecision(record.Decision{Request: cfg.Request, Lane: lane, Kind: "answered-for-you", Question: out.Question,
 		Choice: "Left to the " + out.Asker + ": keep what works and follow the spec's words", By: "factory:orchestrator", DecidedForYou: true, Changeable: true,
-		Reason: "The product's autonomy level makes the factory answer a part's first questions instead of asking a person."}); err != nil {
+		Reason: "The project's autonomy level makes the factory answer a part's first questions instead of asking a person."}); err != nil {
 		return err
 	}
 	_, err := cfg.Home.Append(cfg.Request, record.Event{Lane: lane, Step: step, Type: record.EvAnswer, Detail: map[string]any{"text": AnswerForYou, "by": answeredByFactory}})

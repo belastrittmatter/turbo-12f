@@ -10,7 +10,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/analyzer"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/qc"
@@ -91,7 +91,7 @@ func planWaiverKey(plan *analyzer.Plan) (string, error) {
 	return store.SHA256(raw), nil
 }
 
-func resolveDiffCapGate(h record.Home, req, lane string, configuredCap int, plan *analyzer.Plan, au product.Autonomy) (int, *orchestrator.Outcome, error) {
+func resolveDiffCapGate(h record.Home, req, lane string, configuredCap int, plan *analyzer.Plan, au project.Autonomy) (int, *orchestrator.Outcome, error) {
 	if configuredCap <= 0 {
 		return 0, nil, nil
 	}

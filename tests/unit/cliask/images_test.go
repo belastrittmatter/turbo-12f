@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 )
@@ -56,11 +56,11 @@ func TestAskImageFlagUsageAndValidationErrors(t *testing.T) {
 		wantCode int
 	}{
 		{"empty-start", []string{"ask", "--home", home}, 2},
-		{"missing-product-dir", []string{"ask", "--home", home, "build"}, 2},
+		{"missing-project-dir", []string{"ask", "--home", home, "build"}, 2},
 		{"empty-answer", []string{"ask", "--home", home, "--request", "r-1"}, 2},
 		{"resume-with-image", []string{"ask", "--home", home, "--request", "r-1", "--resume", "--image", pngPath}, 2},
-		{"invalid-svg-image", []string{"ask", "--home", home, "--product-dir", prodDir, "--image", svg, "build"}, 1},
-		{"too-many-images", []string{"ask", "--home", home, "--product-dir", prodDir, "--image", pngPath, "--image", pngPath, "--image", pngPath, "--image", pngPath, "--image", pngPath, "--image", pngPath}, 1},
+		{"invalid-svg-image", []string{"ask", "--home", home, "--project-dir", prodDir, "--image", svg, "build"}, 1},
+		{"too-many-images", []string{"ask", "--home", home, "--project-dir", prodDir, "--image", pngPath, "--image", pngPath, "--image", pngPath, "--image", pngPath, "--image", pngPath, "--image", pngPath}, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,17 +83,17 @@ func TestAskImageOnlyStartAndAnswerFlowViaCLI(t *testing.T) {
 	imgDir := t.TempDir()
 	shot := makePNGFile(t, imgDir, "wireframe.png")
 	prodDir := filepath.Join(t.TempDir(), "repo")
-	cat, err := product.Embedded("web-app")
+	cat, err := project.Embedded("web-app")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := devops.InitProduct(prodDir, cat, "bakery-blog", ""); err != nil {
+	if _, err := devops.InitProject(prodDir, cat, "bakery-blog", ""); err != nil {
 		t.Fatal(err)
 	}
 
 	var out, errb bytes.Buffer
 	const reqID = "r-20261125-120000-aa11"
-	code := cli.Main([]string{"ask", "--home", homeDir, "--id", reqID, "--product-dir", prodDir, "--image", shot}, &out, &errb, cli.Deps{})
+	code := cli.Main([]string{"ask", "--home", homeDir, "--id", reqID, "--project-dir", prodDir, "--image", shot}, &out, &errb, cli.Deps{})
 	if code == 0 {
 		t.Fatal("expected agy harness to error explicitly when image is attached")
 	}

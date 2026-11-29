@@ -31,7 +31,7 @@ Test a component through what a person sees: render it with `@testing-library/re
 
 ## Restraint
 
-Spend boldness in one place the look asks for and keep everything around it quiet. Avoid the defaults that make a page look generated: an indigo or purple accent nobody asked for, the same card and shadow on everything, gradient washes as decoration, an all-caps label over every heading, an arrow appended to every link, an effect on every section. Words are design too: plain verbs, sentence case, the product's own words from the glossary.
+Spend boldness in one place the look asks for and keep everything around it quiet. Avoid the defaults that make a page look generated: an indigo or purple accent nobody asked for, the same card and shadow on everything, gradient washes as decoration, an all-caps label over every heading, an arrow appended to every link, an effect on every section. Words are design too: plain verbs, sentence case, the project's own words from the glossary.
 
 ## Before you finish
 

@@ -139,7 +139,7 @@ func TestAToyTaskGoesThroughQCAndCheckToDeliveryAndVerifies(t *testing.T) {
 	if res := r.T12(append([]string{"qc"}, r.Flags()...)...); res.Code != 1 || !strings.Contains(res.Stderr, "QC is at its verifier step") {
 		t.Errorf("qc at the verifier step: exit %d, %q", res.Code, res.Stderr)
 	}
-	// the verifier drives the product and passes; only then do the reviews open
+	// the verifier drives the project and passes; only then do the reviews open
 	if res := review(t, r, "reviewer-bugs", "approve"); res.Code != 1 || !strings.Contains(res.Stderr, "review requires the QC step 'review'") {
 		t.Errorf("a review at the verifier step: exit %d, %q", res.Code, res.Stderr)
 	}

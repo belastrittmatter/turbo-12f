@@ -92,11 +92,11 @@ func TestInjectForRequestFindsTheProjectOfTheConversation(t *testing.T) {
 	if _, err := h.Create("req-1", map[string]any{"text": "go"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Append("req-1", record.Event{Type: record.EvProductBound, Detail: map[string]any{"product": "bakery", "repo": "/x/bakery"}}); err != nil {
+	if _, err := h.Append("req-1", record.Event{Type: record.EvProjectBound, Detail: map[string]any{"project": "bakery", "repo": "/x/bakery"}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := projectenv.ProductOf(h, "req-1"); got != "bakery" {
-		t.Fatalf("ProductOf = %q", got)
+	if got := projectenv.ProjectOf(h, "req-1"); got != "bakery" {
+		t.Fatalf("ProjectOf = %q", got)
 	}
 	s := projectenv.Open(h)
 	if _, err := s.Set("bakery", "FEATURE_FLAG", "enabled-for-run", nil, "ada"); err != nil {

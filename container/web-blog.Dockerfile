@@ -1,4 +1,4 @@
-# The cage image of web products (web-blog, web-app): node 26 and Playwright's Chromium for QC E2E, so a browser runs
+# The cage image of web projects (web-blog, web-app): node 26 and Playwright's Chromium for QC E2E, so a browser runs
 # with no network. The Playwright version must equal the one the web template pins (catalogue/templates/web-react).
 #   docker build -t t12-web-blog:2 -f factory/container/web-blog.Dockerfile factory/container
 # DEBIAN_MIRROR replaces deb.debian.org/debian (not debian-security) when it is slow from the Docker VM (for

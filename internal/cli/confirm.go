@@ -7,25 +7,25 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 )
 
-func loadProductOnStaging(repoDir string) (prod product.Product, stagingBranch string, ok bool) {
-	cfg, err := product.StagingConfig(repoDir)
+func loadProjectOnStaging(repoDir string) (prod project.Project, stagingBranch string, ok bool) {
+	cfg, err := project.StagingConfig(repoDir)
 	if err != nil {
-		return product.Product{}, "", false
+		return project.Project{}, "", false
 	}
-	return cfg.Product, cfg.Product.Branches.Staging, true
+	return cfg.Project, cfg.Project.Branches.Staging, true
 }
 
-func isAdoptedExistingRepo(repoDir string, prod product.Product) bool {
+func isAdoptedExistingRepo(repoDir string, prod project.Project) bool {
 	if prod.Repository != "" {
 		return true
 	}
-	_, err := os.Stat(filepath.Join(repoDir, product.ProductPath))
+	_, err := os.Stat(project.ConfigPathIn(repoDir))
 	return os.IsNotExist(err)
 }
 
@@ -33,8 +33,8 @@ func cmdConfirm(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
 	req := conversationFlag(set, "conversation id")
 	acceptor := set.String("acceptor", "", "the person who accepts the conversation")
-	dir := set.String("product-dir", "", "where the product repository lives (default ~/t12/SLUG)")
-	name := set.String("name", "", "product name (slug)")
+	dir := set.String("project-dir", "", "where the project repository lives (default ~/t12/SLUG)")
+	name := set.String("name", "", "project name (slug)")
 	slug := set.String("github", "", "owner/name of the GitHub repository for the release pull request")
 	if err := parse(set, args, "conversation", "acceptor"); err != nil {
 		return err
@@ -45,26 +45,26 @@ func cmdConfirm(e env, set *flag.FlagSet, args []string) error {
 	}
 	defer unlock()
 	conv, convErr := rolecontext.View(h, *req)
-	productName := *name
-	if productName == "" && convErr == nil {
-		productName = conv.Product
+	projectName := *name
+	if projectName == "" && convErr == nil {
+		projectName = conv.Project
 	}
-	if productName == "" {
+	if projectName == "" {
 		fmt.Fprintln(e.stderr, "t12: --name is required")
 		set.Usage()
 		return errUsage
 	}
-	productPath := *dir
-	if productPath == "" && convErr == nil && conv.ProductDir != "" {
-		productPath = conv.ProductDir
+	projectPath := *dir
+	if projectPath == "" && convErr == nil && conv.ProjectDir != "" {
+		projectPath = conv.ProjectDir
 	}
-	if productPath == "" {
-		if productName == "." || productName == ".." || strings.ContainsAny(productName, "/\\") || record.ReservedProductNames[productName] {
-			return fmt.Errorf("product name %q cannot be used as a directory under %s", productName, filepath.Dir(h.Dir))
+	if projectPath == "" {
+		if projectName == "." || projectName == ".." || strings.ContainsAny(projectName, "/\\") || record.ReservedProjectNames[projectName] {
+			return fmt.Errorf("project name %q cannot be used as a directory under %s", projectName, filepath.Dir(h.Dir))
 		}
-		productPath = record.ProductDir(h.Dir, productName)
+		projectPath = record.ProjectDir(h.Dir, projectName)
 	}
-	repo, err := filepath.Abs(productPath)
+	repo, err := filepath.Abs(projectPath)
 	if err != nil {
 		return err
 	}
@@ -85,15 +85,15 @@ func cmdConfirm(e env, set *flag.FlagSet, args []string) error {
 		}
 
 		var gateBase, gateImage string
-		if adoptedProd, adoptedStaging, ok := loadProductOnStaging(repo); ok && isAdoptedExistingRepo(repo, adoptedProd) {
+		if adoptedProd, adoptedStaging, ok := loadProjectOnStaging(repo); ok && isAdoptedExistingRepo(repo, adoptedProd) {
 			gateBase = adoptedStaging
 			gateImage = adoptedProd.CageImage
 			if githubSlug == "" {
 				githubSlug = adoptedProd.Repository
 			}
-			fmt.Fprintf(e.stdout, "product repo: %s (adopted, branch %s)\n", repo, gateBase)
+			fmt.Fprintf(e.stdout, "project repo: %s (adopted, branch %s)\n", repo, gateBase)
 		} else {
-			cat, err := product.Embedded(gate.ProductType)
+			cat, err := project.Embedded(gate.ProjectType)
 			if err != nil {
 				return err
 			}
@@ -101,14 +101,14 @@ func cmdConfirm(e env, set *flag.FlagSet, args []string) error {
 				return err
 			}
 			if os.Getenv("T12_UI_PROGRESS") == "1" {
-				fmt.Fprintln(e.stdout, "setup: setting up product repository...")
+				fmt.Fprintln(e.stdout, "setup: setting up project repository...")
 			}
-			boot, err := devops.Bootstrap(h, *req, repo, cat, productName)
+			boot, err := devops.Bootstrap(h, *req, repo, cat, projectName)
 			if err != nil {
 				return err
 			}
-			gateImage = boot.Product.CageImage
-			fmt.Fprintf(e.stdout, "product repo: %s (created: %v)\n", boot.RepoDir, boot.Created)
+			gateImage = boot.Project.CageImage
+			fmt.Fprintf(e.stdout, "project repo: %s (created: %v)\n", boot.RepoDir, boot.Created)
 		}
 
 		if os.Getenv("T12_UI_PROGRESS") == "1" {
@@ -149,7 +149,7 @@ func cmdConfirm(e env, set *flag.FlagSet, args []string) error {
 		detail := map[string]any{
 			"repo": repo, "github": githubSlug, "change": c.ChangeID,
 		}
-		if _, err := h.Append(*req, record.Event{Type: record.EvProductBound, Detail: detail}); err != nil {
+		if _, err := h.Append(*req, record.Event{Type: record.EvProjectBound, Detail: detail}); err != nil {
 			return err
 		}
 		fmt.Fprintf(e.stdout, "confirmed by %s: change %s committed on staging at %s\nnext: t12 run --home %s --conversation %s\n", *acceptor, c.ChangeID, short(c.Commit), h.Dir, *req)
@@ -197,14 +197,14 @@ func projectGateFailure(homeDir, req string, g devops.GateResult) error {
 
 type binding struct{ repo, github, change, confirmed string }
 
-func boundProduct(h record.Home, req string) (binding, error) {
+func boundProject(h record.Home, req string) (binding, error) {
 	events, err := h.Events(req)
 	if err != nil {
 		return binding{}, err
 	}
 	var b binding
 	for _, ev := range events {
-		if ev.Type == record.EvProductBound {
+		if ev.Type == record.EvProjectBound {
 			b.repo, _ = ev.Detail["repo"].(string)
 			b.github, _ = ev.Detail["github"].(string)
 			b.change, _ = ev.Detail["change"].(string)

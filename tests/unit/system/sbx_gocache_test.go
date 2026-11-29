@@ -10,8 +10,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
-// The product's Go build cache is written by the core's untimed build step and by nothing else:
-// not the timed test process, not a gate, not another product's build.
+// The project's Go build cache is written by the core's untimed build step and by nothing else:
+// not the timed test process, not a gate, not another project's build.
 func TestSbxCageGoCacheIsWritableInTheBuildStepAndDeniedEverywhereElse(t *testing.T) {
 	t.Parallel()
 	c := newSbxCage(t)
@@ -30,7 +30,7 @@ func TestSbxCageGoCacheIsWritableInTheBuildStepAndDeniedEverywhereElse(t *testin
 	built, planted, read := filepath.Join(cache, "from-build"), filepath.Join(cache, "from-test"), filepath.Join(cache, "entry")
 
 	// A stand-in `go` the cage can run: it reports its GOCACHE, then writes the cache, reads it and
-	// writes another product's, as the build step and the timed run of a tier may or may not.
+	// writes another project's, as the build step and the timed run of a tier may or may not.
 	bin := filepath.Join(c.root, "bin")
 	if err := os.Mkdir(bin, 0o755); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestSbxCageGoCacheIsWritableInTheBuildStepAndDeniedEverywhereElse(t *testin
 	}
 
 	// The build step (a compile-only command) ran in the cage with the cache as GOCACHE and wrote it; it
-	// could not write another product's, so this build fails and the tests do not run.
+	// could not write another project's, so this build fails and the tests do not run.
 	res := tier(goBin, "build", "./...")
 	if res.Build == nil || res.Build.Sandbox != "landlock" || !strings.HasPrefix(res.Build.Stdout, cache+"\n") {
 		t.Fatalf("build: %+v", res.Build)
@@ -66,16 +66,16 @@ func TestSbxCageGoCacheIsWritableInTheBuildStepAndDeniedEverywhereElse(t *testin
 		t.Errorf("the build step did not write the cache: %q, %v", data, err)
 	}
 	if !res.BuildFailed() || !strings.Contains(res.Build.Stderr, "ermission denied") {
-		t.Errorf("the build step wrote another product's cache (or failed otherwise): %+v", res.Build)
+		t.Errorf("the build step wrote another project's cache (or failed otherwise): %+v", res.Build)
 	}
 	if _, err := os.Stat(filepath.Join(other, "from-build")); err == nil {
-		t.Error("the build step of one product wrote the cache of another")
+		t.Error("the build step of one project wrote the cache of another")
 	}
 	if res.Test.Argv != nil {
 		t.Fatalf("the failed build still ran the tests: %+v", res.Test)
 	}
 
-	// A build command that runs product code (`go test -run '^$'` runs TestMain) is not given the cache.
+	// A build command that runs project code (`go test -run '^$'` runs TestMain) is not given the cache.
 	if err := os.Remove(built); err != nil {
 		t.Fatal(err)
 	}

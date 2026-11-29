@@ -243,7 +243,7 @@ func mocks(r Rule, added []Added, tree map[string]string) []Hit {
 	counted := map[string]bool{}
 	for _, a := range added {
 		if relMockRe.MatchString(a.Text) {
-			out = append(out, Hit{Rule: r.ID, Path: a.Path, Line: a.Line, Text: a.Text, Detail: "mocks a module of the product itself"})
+			out = append(out, Hit{Rule: r.ID, Path: a.Path, Line: a.Line, Text: a.Text, Detail: "mocks a module of the project itself"})
 		}
 		if !counted[a.Path] {
 			counted[a.Path] = true

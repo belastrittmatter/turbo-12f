@@ -1,6 +1,6 @@
 # turbo-12f
 
-> Local Go software factory under `factory/` that turns plain-language product requests into verified commits on staging and main.
+> Local Go software factory under `factory/` that turns plain-language project requests into verified commits on staging and main.
 
 When working directly in the checkout, read the source MDX files linked below under `docs-site/content/docs/`. When reading the hosted documentation site, fetch `/llms.txt` for this index, `/llms.mdx/docs/<slug>.md` (or `/llms.mdx/docs.md`) for individual Markdown pages, or `/llms-full.txt` for the complete single-file corpus.
 
@@ -8,14 +8,14 @@ Before modifying code under `factory/`, follow these invariants:
 
 - `factory/go.mod` has no `require` lines, no `go.sum`, and `ignore ./docs-site`; compile offline with the Go standard library only.
 - Keep `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` free of `net/http` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCode`); `v2` `t12` invokes local harnesses and subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`), while HTTP servers, API clients, and standalone offline tools live in `cmd/t12-ui`, `cmd/t12-adapter`, `cmd/t12-bench`, and the remaining `cmd/t12-*` binaries.
-- Current `v2` conversation pipelines (`requests/<id>/`, driven by `t12 conversation` / `--conversation` and repo-backed `products.json`) coexist with legacy `v1` runs (`runs/<task-id>.json`, `model.Version = 7`) until cutover `G1`; direct new work to `v2`.
+- Current `v2` conversation pipelines (`requests/<id>/`, driven by `t12 conversation` / `--conversation` and repo-backed `projects.json`) coexist with legacy `v1` runs (`runs/<task-id>.json`, `model.Version = 8`) until cutover `G1`; direct new work to `v2`.
 - Check `pgrep -fl factory/bin/t12` before rebuilding `factory/bin/`; build into `/tmp/t12d/` if a request is running.
 - Keep neutral verification wording under `prompts/`, `skills/`, and `catalogue/*.json` (`go -C factory test ./tests/unit/skillmap/...`).
 - Add one `factory/CHANGELOG.md` bullet under `## Unreleased` (at most 2 lines of 120 characters ending in the PR number), and keep code out of comments (`AGENTS.md`: "Comments are liability", machine directives only).
 
 ## Start here by task
 
-- Learn how the factory works, set up the toolchain, initialize a repo and run a first conversation, or host `t12 ui` with live SSE and `/api/docs-chat`: [How turbo-12f works](docs-site/content/docs/getting-started/how-it-works.mdx), [Install turbo-12f](docs-site/content/docs/getting-started/installation.mdx), [Build your first product](docs-site/content/docs/getting-started/first-request.mdx), [Host and share the web app](docs-site/content/docs/getting-started/hosting-ui.mdx)
+- Learn how the factory works, set up the toolchain, initialize a repo and run a first conversation, or host `t12 ui` with live SSE and `/api/docs-chat`: [How turbo-12f works](docs-site/content/docs/getting-started/how-it-works.mdx), [Install turbo-12f](docs-site/content/docs/getting-started/installation.mdx), [Build your first project](docs-site/content/docs/getting-started/first-request.mdx), [Host and share the web app](docs-site/content/docs/getting-started/hosting-ui.mdx)
 - Understand how turbo-12f works, its deterministic gates, autonomy modes, and human roles: [The factory pipeline](docs-site/content/docs/fundamentals/pipeline.mdx), [Safety, cages, and gates](docs-site/content/docs/fundamentals/safety-and-gates.mdx), [Autonomy, people, and Observer](docs-site/content/docs/fundamentals/autonomy-and-people.mdx)
 - Trace intake specs, conversation execution, Strategist DAG lanes, release gates, SRE triage, or blocked runs: [Context and specs](docs-site/content/docs/architecture/context-and-specs.mdx), [Request lifecycle and orchestration](docs-site/content/docs/architecture/request-lifecycle.mdx), [Release and SRE](docs-site/content/docs/architecture/release-and-sre.mdx), [Troubleshoot host and run issues](docs-site/content/docs/development/troubleshooting.mdx)
 - Inspect package boundaries, role internals (planning, QC/security, delivery, Observer), per-command approvals, cages, or logs: [System overview](docs-site/content/docs/architecture/overview.mdx), [Agent roles](docs-site/content/docs/architecture/roles.mdx), [Planning and build roles](docs-site/content/docs/architecture/roles-planning-and-build.mdx), [Quality, hygiene, and review roles](docs-site/content/docs/architecture/roles-quality-and-security.mdx), [Delivery, operations, and Observer](docs-site/content/docs/architecture/roles-delivery-and-observer.mdx), [Sandbox and harnesses](docs-site/content/docs/architecture/sandbox-and-harnesses.mdx), [Record and evidence](docs-site/content/docs/architecture/record-and-evidence.mdx), [UI and access](docs-site/content/docs/architecture/ui-and-access.mdx)
@@ -25,13 +25,13 @@ Before modifying code under `factory/`, follow these invariants:
 
 ## Overview
 
-- [Introduction](docs-site/content/docs/index.mdx): Turn plain-English product requests into tested, reviewed pull requests and verified releases on main.
+- [Introduction](docs-site/content/docs/index.mdx): Turn plain-English project requests into tested, reviewed pull requests and verified releases on main.
 
 ## Getting started
 
 - [How turbo-12f works](docs-site/content/docs/getting-started/how-it-works.mdx): Follow how a plain-English request moves through intake, parallel lanes, automated checks, and human sign-off.
 - [Install turbo-12f](docs-site/content/docs/getting-started/installation.mdx): Set up the pinned toolchain, Docker cages, credentials file, and factory binaries on macOS or Linux.
-- [Build your first product](docs-site/content/docs/getting-started/first-request.mdx): Walk through creating, confirming, building, releasing, and previewing a bakery blog request with t12.
+- [Build your first project](docs-site/content/docs/getting-started/first-request.mdx): Walk through creating, confirming, building, releasing, and previewing a bakery blog request with t12.
 - [Host and share the web app](docs-site/content/docs/getting-started/hosting-ui.mdx): Run t12 ui locally, on an always-on Linux or macOS host with idle-safe auto-updates, or in Docker Compose behind Tailscale and HTTPS tunnels.
 
 ## Factory fundamentals
@@ -57,9 +57,9 @@ Before modifying code under `factory/`, follow these invariants:
 ## Reference
 
 - [CLI reference](docs-site/content/docs/reference/cli.mdx): Every binary under cmd/, exit codes, signal handling, v2 t12 subcommands, and legacy v1 commands.
-- [Configuration reference](docs-site/content/docs/reference/configuration.mdx): Schemas for .t12/product.json and .t12/preferences.json, fixed rules, env file format, and environment variables.
-- [State home layout](docs-site/content/docs/reference/state-home.mdx): Directory trees and lock files inside the v2 request state home, host paths outside --home, and legacy v1 state layout.
-- [Catalogues and templates](docs-site/content/docs/reference/catalogues.mdx): Embedded product catalogues, the must-have and default schema contracts, and the web-react starter stack.
+- [Configuration reference](docs-site/content/docs/reference/configuration.mdx): Schemas for .t12/config.json and .t12/preferences.json, fixed rules, env file format, and environment variables.
+- [State home layout](docs-site/content/docs/reference/state-home.mdx): Directory trees and lock files inside the v2 request state home, host paths outside --home, the one-time layout migration, and legacy v1 state layout.
+- [Catalogues and templates](docs-site/content/docs/reference/catalogues.mdx): Embedded project catalogues, the must-have and default schema contracts, and the web-react starter stack.
 - [UI HTTP API and SPA routes](docs-site/content/docs/reference/ui-api.mdx): Complete t12-ui HTTP, SSE flow graph, factory mode, command approval, and Observer endpoint reference plus React SPA routes.
 - [Glossary and truth boundaries](docs-site/content/docs/reference/glossary.mdx): Authoritative v2 domain vocabulary with avoided synonyms and explicit system truth boundaries.
 - [LLMs and agents (llms.txt & AGENTS.md)](docs-site/content/docs/reference/llms-and-agents.mdx): Machine-readable docs endpoints (/llms.txt, /llms-full.txt, /llms.mdx/*, /agents.md) and coding-agent setup for turbo-12f.
@@ -67,7 +67,7 @@ Before modifying code under `factory/`, follow these invariants:
 ## Development
 
 - [Contributing and testing](docs-site/content/docs/development/contributing.mdx): Build turbo-12f binaries safely, run and author Go and TypeScript tests, and follow repository rules.
-- [Extend the factory](docs-site/content/docs/development/extending.mdx): Step-by-step recipes to add CLI verbs, UI actions, product settings, prompts, role skills, review rules, catalogues, and diagrams.
+- [Extend the factory](docs-site/content/docs/development/extending.mdx): Step-by-step recipes to add CLI verbs, UI actions, project settings, prompts, role skills, review rules, catalogues, and diagrams.
 - [Architecture decisions and status](docs-site/content/docs/development/adrs.mdx): Why turbo-12f keeps host tools, replaces the v1 QC stage, gates features on FactoryBench, budgets per-test CPU, and what remains open.
 - [Troubleshoot host and run issues](docs-site/content/docs/development/troubleshooting.mdx): Diagnose and fix macOS, Colima cage, SSH auth, mode.json, Request Review approval, merge sync, verification, mail, and Operator lockout issues.
 

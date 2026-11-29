@@ -13,7 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/imginput"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
@@ -28,7 +28,7 @@ func Open(home record.Home, req, text string, opts Options) error {
 		return err
 	}
 	repoSlug := strings.TrimSpace(opts.Repository)
-	maxIssues := resolveMaxIssues(opts.MaxIssues, opts.ProductDir)
+	maxIssues := resolveMaxIssues(opts.MaxIssues, opts.ProjectDir)
 	startIssues, legacySnap, err := normalizeStartIssues(opts, repoSlug, maxIssues)
 	if err != nil {
 		return err
@@ -48,7 +48,7 @@ func Open(home record.Home, req, text string, opts Options) error {
 	return err
 }
 
-func openRequest(home record.Home, req, openedTitle string, imgs []imginput.Input, prodCtx *productContext, opts Options, repoSlug string, startIssues []ghissue.Issue, legacySnap []byte, stamp string) ([]AttachedIssue, error) {
+func openRequest(home record.Home, req, openedTitle string, imgs []imginput.Input, prodCtx *projectContext, opts Options, repoSlug string, startIssues []ghissue.Issue, legacySnap []byte, stamp string) ([]AttachedIssue, error) {
 	title := snippet(openedTitle, 80)
 	if title == "" && len(imgs) > 0 {
 		title = imageFallbackTitle(imgs)
@@ -114,12 +114,12 @@ func runTurn(home record.Home, req, text string, opts Options, first bool) (Resu
 	var st *state
 	turnText := clean
 	if first {
-		var prodCtx *productContext
-		if opts.ProductDir != "" {
-			if prodCtx, err = loadProduct(opts.ProductDir); err != nil {
+		var prodCtx *projectContext
+		if opts.ProjectDir != "" {
+			if prodCtx, err = loadProject(opts.ProjectDir); err != nil {
 				return Result{}, err
 			}
-			if prodCtx.Paused, err = pausedOnProduct(home, prodCtx.Dir); err != nil {
+			if prodCtx.Paused, err = pausedOnProject(home, prodCtx.Dir); err != nil {
 				return Result{}, err
 			}
 		}
@@ -161,16 +161,16 @@ func runTurn(home record.Home, req, text string, opts Options, first bool) (Resu
 		} else if prev != nil {
 			return Result{}, fmt.Errorf("request %s already has a conversation: answer it instead", req)
 		}
-		typ := opts.ProductType
+		typ := opts.ProjectType
 		if typ == "" {
-			typ = DefaultProductType
+			typ = DefaultProjectType
 		}
-		st = &state{Version: 1, ProductType: typ, TypeGiven: opts.ProductType != "", Issues: attached, MaxIssues: maxIssues}
+		st = &state{Version: 1, ProjectType: typ, TypeGiven: opts.ProjectType != "", Issues: attached, MaxIssues: maxIssues}
 		if prodCtx != nil {
-			st.Product = prodCtx
-			st.MustHaves = st.Product.MustHaves
-			if opts.ProductType == "" && st.Product.Type != "" {
-				st.ProductType = st.Product.Type
+			st.Project = prodCtx
+			st.MustHaves = st.Project.MustHaves
+			if opts.ProjectType == "" && st.Project.Type != "" {
+				st.ProjectType = st.Project.Type
 			}
 		}
 	} else {
@@ -183,20 +183,20 @@ func runTurn(home record.Home, req, text string, opts Options, first bool) (Resu
 		if st.Confirmed != nil {
 			return Result{}, fmt.Errorf("request %s is already confirmed; a change to it is a new request", req)
 		}
-		if st.Product != nil && st.Draft != nil && onStaging(st.Product.Dir, *st.Draft) {
-			return Result{}, fmt.Errorf("request %s: its spec is already on %s, a confirm stopped before it was saved; confirm again to finish it", req, product.StagingBranchOf(st.Product.Dir))
+		if st.Project != nil && st.Draft != nil && onStaging(st.Project.Dir, *st.Draft) {
+			return Result{}, fmt.Errorf("request %s: its spec is already on %s, a confirm stopped before it was saved; confirm again to finish it", req, project.StagingBranchOf(st.Project.Dir))
 		}
-		if st.Product != nil {
-			fresh, err := loadProduct(st.Product.Dir)
+		if st.Project != nil {
+			fresh, err := loadProject(st.Project.Dir)
 			if err != nil {
 				return Result{}, err
 			}
-			fresh.Paused, fresh.MustHaves = st.Product.Paused, st.Product.MustHaves
-			st.Product = fresh
+			fresh.Paused, fresh.MustHaves = st.Project.Paused, st.Project.MustHaves
+			st.Project = fresh
 		}
 	}
 	catOpts := opts
-	catOpts.ProductType = st.ProductType
+	catOpts.ProjectType = st.ProjectType
 	cat, err := loadCatalogue(catOpts)
 	if err != nil {
 		return Result{}, err
@@ -249,7 +249,7 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 	handBack := handBackPhrase(thisTurn)
 	handedBack := handBack != ""
 	asked := questionKeys(st.Questions)
-	choosing := st.Turns == 1 && st.Product == nil && !st.TypeGiven && st.Draft == nil
+	choosing := st.Turns == 1 && st.Project == nil && !st.TypeGiven && st.Draft == nil
 	events, err := home.Events(req)
 	if err != nil {
 		return Result{}, err
@@ -263,13 +263,13 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 			lastRefusal = fmt.Sprintf("the only tool is %s, not %q", ToolName, tool)
 			return false, lastRefusal, false
 		}
-		if kind, _ := args["product_type"].(string); choosing && kind != "" && kind != st.ProductType && slices.Contains(product.ProductTypes, kind) {
-			next, err := loadCatalogue(Options{ProductType: kind, Catalogue: opts.Catalogue})
+		if kind, _ := args["project_type"].(string); choosing && kind != "" && kind != st.ProjectType && slices.Contains(project.ProjectTypes, kind) {
+			next, err := loadCatalogue(Options{ProjectType: kind, Catalogue: opts.Catalogue})
 			if err != nil {
 				lastRefusal = err.Error()
 				return false, lastRefusal, false
 			}
-			cat, st.ProductType, st.CatalogueVersion, st.CatalogueSHA256 = next, kind, next.Version, next.SHA256
+			cat, st.ProjectType, st.CatalogueVersion, st.CatalogueSHA256 = next, kind, next.Version, next.SHA256
 			if err := saveState(home, req, st); err != nil {
 				lastRefusal = err.Error()
 				return false, lastRefusal, false
@@ -496,7 +496,7 @@ func costOf(opts Options, outcome omprpc.Outcome, started, ended time.Time) reco
 			c.Model = u.Model
 		}
 	}
-	norm := product.SplitAgyRoleModel(product.RoleModel{Harness: c.Harness, Model: c.Model, Thinking: c.Thinking})
+	norm := project.SplitAgyRoleModel(project.RoleModel{Harness: c.Harness, Model: c.Model, Thinking: c.Thinking})
 	c.Model, c.Thinking = norm.Model, norm.Thinking
 	return c
 }

@@ -68,7 +68,7 @@ func read(t *testing.T, path string) string {
 	return string(b)
 }
 
-// project is a product repo of the product chatbridge (paths chatbridge/**), a state home bound to it with
+// project is a project repo of the project chatbridge (paths chatbridge/**), a state home bound to it with
 // `t12 init`, and a fake omp whose model is tests/support/ccfake.
 type project struct {
 	t     *testing.T
@@ -95,7 +95,7 @@ func newProject(t *testing.T, knobs ...string) *project {
 	git(t, root, "init", "-q", "-b", "main", p.Repo)
 	git(t, p.Repo, "config", "user.name", "Opener")
 	git(t, p.Repo, "config", "user.email", "opener@example.com")
-	profileJSON, _ := json.Marshal(map[string]any{"version": 3, "name": "toy", "products": map[string]any{
+	profileJSON, _ := json.Marshal(map[string]any{"version": 3, "name": "toy", "projects": map[string]any{
 		"chatbridge": map[string]any{"paths": []any{"chatbridge/**"},
 			"tiers":  map[string]any{"unit": map[string]any{"command": []any{"true"}, "globs": []any{"chatbridge/tests/**"}}},
 			"static": []any{map[string]any{"name": "ok", "command": []any{"true"}}}},
@@ -107,7 +107,7 @@ func newProject(t *testing.T, knobs ...string) *project {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(p.Repo, filepath.FromSlash(verifyskill.Path)), verifyskill.Text)
-	write(t, filepath.Join(p.Repo, filepath.FromSlash(prof.VerifySkillDir(prof.Products["chatbridge"].Paths)), "SKILL.md"), verifyskill.Text)
+	write(t, filepath.Join(p.Repo, filepath.FromSlash(prof.VerifySkillDir(prof.Projects["chatbridge"].Paths)), "SKILL.md"), verifyskill.Text)
 	git(t, p.Repo, "add", ".")
 	git(t, p.Repo, "commit", "-qm", "base")
 	p.env = append(os.Environ(), "FAKE_OMP_DELEGATE="+bins.delegate, "FAKE_OMP_LOG="+p.Log, "FAKE_OMP_COST=0.01", "CCFAKE_DIR="+p.Fake,

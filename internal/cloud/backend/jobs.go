@@ -13,7 +13,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -24,14 +24,14 @@ type AskTask struct {
 	Text          string             `json:"text,omitempty"`
 	Note          string             `json:"note,omitempty"`
 	By            string             `json:"by,omitempty"`
-	Product       string             `json:"product,omitempty"`
-	ProductType   string             `json:"product_type,omitempty"`
+	Project       string             `json:"project,omitempty"`
+	ProjectType   string             `json:"project_type,omitempty"`
 	Repository    string             `json:"repository,omitempty"`
 	DefaultBranch string             `json:"default_branch,omitempty"`
 	Issues        []ghissue.Issue    `json:"issues,omitempty"`
 	MaxIssues     int                `json:"max_issues,omitempty"`
 	Images        []string           `json:"images,omitempty"`
-	Agent         *product.RoleModel `json:"agent,omitempty"`
+	Agent         *project.RoleModel `json:"agent,omitempty"`
 }
 
 type HaltRecord struct {
@@ -44,7 +44,7 @@ type JobRecord struct {
 	Key        string      `json:"key"`
 	RequestID  string      `json:"request_id,omitempty"`
 	Action     string      `json:"action"`
-	Product    string      `json:"product,omitempty"`
+	Project    string      `json:"project,omitempty"`
 	Repository string      `json:"repository,omitempty"`
 	Actor      string      `json:"actor,omitempty"`
 	RunID      int64       `json:"run_id,omitempty"`

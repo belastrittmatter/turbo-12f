@@ -1,6 +1,6 @@
 import { ChartBar, Clock, SealCheck } from "@phosphor-icons/react"
 
-import type { ProductPage } from "@/api/types"
+import type { ProjectPage } from "@/api/types"
 import { formatModelName, harnessLabel } from "@/components/agent-tile"
 import { BarList, Gauge } from "@/components/charts"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
@@ -24,8 +24,8 @@ function modelLabel(m: { harness: string; model: string; thinking: string }): st
 }
 
 export function ProjectAnalyticsPage() {
-  const product = useProjectName()
-  const page = usePage<ProductPage>(projectApi(product))
+  const project = useProjectName()
+  const page = usePage<ProjectPage>(projectApi(project))
 
   return (
     <PageBody>
@@ -35,7 +35,7 @@ export function ProjectAnalyticsPage() {
           const workPct = Math.round((d.spend.seconds / totalTime) * 100)
           const waitPct = 100 - workPct
           return (
-            <ProjectPageFrame product={product} title="Analytics" description="Quality, delivery, time split, spend and model share for this project.">
+            <ProjectPageFrame project={project} title="Analytics" description="Quality, delivery, time split, spend and model share for this project.">
               <div className="space-y-4">
                 <BentoGrid>
                   <Tile id="project-quality" info={tips.quality} title="Quality & catch rate" icon={<SealCheck aria-hidden />} className="md:col-span-3 xl:col-span-4">

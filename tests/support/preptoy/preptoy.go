@@ -1,4 +1,4 @@
-// Package preptoy builds the product repo the prepare tests run against: a real git repo whose
+// Package preptoy builds the project repo the prepare tests run against: a real git repo whose
 // main carries a profile and a state home bound to it, driven through cli.Main in this process
 // with the real git, sandbox and timed runner.
 package preptoy
@@ -21,7 +21,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/tests/support/verifyskill"
 )
 
-// Toy is a real product repo whose main carries a profile and a state home bound to it.
+// Toy is a real project repo whose main carries a profile and a state home bound to it.
 type Toy struct {
 	T        *testing.T
 	Repo     string

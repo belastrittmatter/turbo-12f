@@ -27,7 +27,7 @@ const turn1 = `{
   "change": {
     "id": "bakery-blog",
     "title": "A blog for the bakery",
-    "product": "Bakery blog",
+    "project": "Bakery blog",
     "why": "Customers can read the bakery's news and recipes.",
     "capabilities": [
       {
@@ -227,7 +227,7 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func productRepo(t *testing.T, checkedOut string) string {
+func projectRepo(t *testing.T, checkedOut string) string {
 	t.Helper()
 	dir := t.TempDir()
 	git(t, dir, "init", "-q", "-b", "main")

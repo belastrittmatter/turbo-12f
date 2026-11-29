@@ -153,7 +153,7 @@ func TestAConversationGoesFromDraftingToReadyToConfirmedToArchived(t *testing.T)
 	if err := json.Unmarshal([]byte(read(t, g.Repo.Home, "queue/"+id+"-chat-picker.json")), &task); err != nil {
 		t.Fatal(err)
 	}
-	if task.Base != branch || task.Product != "chatbridge" || task.Source != (contextcreator.TaskSource{Adapter: "context", Ref: id}) {
+	if task.Base != branch || task.Project != "chatbridge" || task.Source != (contextcreator.TaskSource{Adapter: "context", Ref: id}) {
 		t.Errorf("task %+v", task)
 	}
 
@@ -297,7 +297,7 @@ func TestATurnThatFailsLeavesTheConversationAndReplyWithNoTextRunsItAgain(t *tes
 		}
 		return ok(spec)
 	}
-	_, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "chatbridge", Request: "Reps want to untick chats"})
+	_, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "chatbridge", Request: "Reps want to untick chats"})
 	if err == nil || !strings.Contains(err.Error(), "rate-limited") || !strings.Contains(err.Error(), "429 slow down") ||
 		!strings.Contains(err.Error(), "t12-cc resume --home") {
 		t.Fatalf("start with a failing session: %v", err)

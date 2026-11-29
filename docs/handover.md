@@ -7,7 +7,7 @@ target design every part follows.
 ## What it does
 
 A person asks for something in plain words. The factory turns it into a confirmed spec, builds it in lanes on
-the product's repository, checks every lane, merges what passes into `staging`, and assembles one release that a
+the project's repository, checks every lane, merges what passes into `staging`, and assembles one release that a
 person signs off and merges into `main`. Nothing a model says counts by itself: every pass rule is a script, and
 every step leaves a record in the state home.
 
@@ -29,7 +29,7 @@ flowchart LR
 | You want to | Command (or the app) |
 |---|---|
 | Start a request | `t12 ask --home H "..."`, then `--request R --answer "..."` until it is ready; or the app's home page |
-| Confirm it | `t12 confirm --home H --request R --acceptor NAME --product-dir DIR --name SLUG` |
+| Confirm it | `t12 confirm --home H --request R --acceptor NAME --project-dir DIR --name SLUG` |
 | Build it | `t12 run --home H --request R`; it resumes after the last finished step, `--answer` replies to the Engineer |
 | See where it stands | `t12 status`, `t12 report [--detailed]`, `t12 decisions`, `t12 watch` (all `--home H --request R`) |
 | Check the record | `t12 request verify --home H --request R` (the hash chain and every referenced file) |
@@ -44,7 +44,7 @@ flowchart LR
 
 ## Where things are on disk
 
-The state home (`--home`) holds everything the factory knows; the product repository holds only the product and
+The state home (`--home`) holds everything the factory knows; the project repository holds only the project and
 its spec.
 
 | Path | What |
@@ -53,8 +53,8 @@ its spec.
 | `requests/<id>/reports/`, `evidence/`, `decisions/` | Role reports, the files they cite (screen shots, logs), decision records |
 | `requests/<id>/context/` | The Context creator's conversation |
 | `worktrees/<id>@<lane>` | Each lane's checkout; `@release` is the release checks' |
-| `artifacts/<product>/<tree>/` | What a staging dry-run built, kept by git tree hash for promotion |
-| `release/<product>/` | Release checks by tree, sign-offs and holds |
+| `artifacts/<project>/<tree>/` | What a staging dry-run built, kept by git tree hash for promotion |
+| `release/<project>/` | Release checks by tree, sign-offs and holds |
 | `access/` | People, teams, testers, sessions and the access log (mode 600) |
 | `proposals/` | Setting changes waiting for an Operator, and the decided ones |
 | `ui-baselines/`, `qc-cache/`, `deslop/`, `sre/` | UI check baselines, cached test results, Deslop statistics, SRE incidents |
@@ -70,7 +70,7 @@ Secrets live only in `~/.config/t12/env` (mode 600, refused otherwise). Agent se
 | Roles | `internal/roles/<role>`: `context`, `strategist`, `analyzer`, `engineer`, `qc`, `uicheck`, `redteam`, `deslop`, `codereview`, `devops`, `release`, `sre`, `explorer` |
 | The record | `internal/record` (events, reports, evidence), `internal/rollup` (every view of it) |
 | Specs | `internal/spec` (OpenSpec files, the SRS, plain and UAT views, the spec-gate lint) |
-| Product settings | `internal/product` (the schema in `schema.go`, `t12 config set` in `set.go`) |
+| Project settings | `internal/project` (the schema in `schema.go`, `t12 config set` in `set.go`) |
 | Agent sessions | `internal/readonlysession`, `internal/agyrpc`, `internal/omprpc`; prompts in `prompts/`, skills in `skills/` |
 | The cage | `internal/sandbox`, `internal/runner`, `internal/served` (a build served fresh) |
 | The app | `internal/ui` (React SPA in `internal/ui/web/`, embedded into `t12-ui`), `internal/access` |
@@ -81,7 +81,7 @@ Secrets live only in `~/.config/t12/env` (mode 600, refused otherwise). Agent se
 - **A pass rule is a script.** When a role's judgment matters (Code review, Red team, the explorer), its answer is
   schema-checked and, where it claims a bug, replayed on a fresh app; only what replays counts.
 - **The app writes no evidence.** Every button runs `t12 ... --by <email>`; add a verb first, then the button.
-- **A new setting** is one line in `preferenceSettings` (`internal/product/schema.go`) plus its field on
+- **A new setting** is one line in `preferenceSettings` (`internal/project/schema.go`) plus its field on
   `Preferences`. Mark it `safety: true` when changing it could hide a problem; the Preferences page picks it up.
 - **A new prompt** goes in `prompts/` with a `Version:` line; the factory embeds the folder.
 - **Describe checking work as verification.** Models' safety filters refuse sessions whose text reads as
@@ -115,7 +115,7 @@ takes about 10 minutes on its own on an Intel Mac, since it runs the Docker cage
 ## What is not done
 
 - **No cloud account (decision H10):** deploys and promotion are dry runs; SRE reports that nothing is deployed.
-- **No product repository on GitHub:** the GitHub mirror (D32), its privacy warning (E4), CI drift reading and
+- **No project repository on GitHub:** the GitHub mirror (D32), its privacy warning (E4), CI drift reading and
   branch protection wait for one.
 - **The benchmark (D38 to D41, E9, E10):** needs the FactoryBench tasks and a judge from a different model family.
 

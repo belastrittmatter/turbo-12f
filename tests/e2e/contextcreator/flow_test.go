@@ -18,7 +18,7 @@ func TestARequestGoesFromStartToArchiveAndItsTaskFilesArePrepared(t *testing.T) 
 	p := newProject(t, "CCFAKE_BAD_FIRST=1", "CCFAKE_DISAGREE_ONCE=1")
 	write(t, filepath.Join(p.Root, "notes.md"), "# Notes\nreps work on phones and laptops\n")
 
-	r := p.cc("", "start", "--repo", p.Repo, "--product", "chatbridge", "--request", "Reps want to untick chats, so they stop reaching the CRM",
+	r := p.cc("", "start", "--repo", p.Repo, "--project", "chatbridge", "--request", "Reps want to untick chats, so they stop reaching the CRM",
 		"--file", filepath.Join(p.Root, "notes.md"), "--max-turns", "12")
 	id := p.conversation()
 	if !strings.HasPrefix(id, "cc-") || !strings.HasSuffix(id, "-reps-want-to-untick-chats-so-they-stop") {
@@ -123,7 +123,7 @@ func TestARequestGoesFromStartToArchiveAndItsTaskFilesArePrepared(t *testing.T) 
 		}
 	}
 	if status := git(t, p.Repo, "status", "--porcelain"); status != "" {
-		t.Errorf("the product repo is dirty after confirm:\n%s", status)
+		t.Errorf("the project repo is dirty after confirm:\n%s", status)
 	}
 	files := git(t, p.Repo, "ls-tree", "-r", "--name-only", "changes/"+id)
 	for _, want := range []string{"chatbridge/changes/" + id + "/map.md", "chatbridge/changes/" + id + "/decisions.md",
@@ -149,7 +149,7 @@ func TestARequestGoesFromStartToArchiveAndItsTaskFilesArePrepared(t *testing.T) 
 	if err := json.Unmarshal([]byte(read(t, filepath.Join(p.Queue, ids[0]+".json"))), &task); err != nil {
 		t.Fatal(err)
 	}
-	if task["base"] != "changes/"+id || task["product"] != "chatbridge" || len(task["acceptance_criteria"].([]any)) != 2 || task["touches"] != nil {
+	if task["base"] != "changes/"+id || task["project"] != "chatbridge" || len(task["acceptance_criteria"].([]any)) != 2 || task["touches"] != nil {
 		t.Errorf("task %v", task)
 	}
 	for _, taskID := range ids {
@@ -162,9 +162,9 @@ func TestARequestGoesFromStartToArchiveAndItsTaskFilesArePrepared(t *testing.T) 
 			t.Fatal(err)
 		}
 		src := run["source"].(map[string]any)
-		if run["product"] != "chatbridge" || run["base"] != "changes/"+id || src["adapter"] != "context" || src["ref"] != id ||
+		if run["project"] != "chatbridge" || run["base"] != "changes/"+id || src["adapter"] != "context" || src["ref"] != id ||
 			len(run["acceptance_criteria"].([]any)) == 0 {
-			t.Errorf("run record of %s: product %v base %v source %v", taskID, run["product"], run["base"], run["source"])
+			t.Errorf("run record of %s: project %v base %v source %v", taskID, run["project"], run["base"], run["source"])
 		}
 	}
 
@@ -194,7 +194,7 @@ func TestChatRunsAConversationFromTheTerminalAndLeavesItResumable(t *testing.T) 
 	t.Parallel()
 	p := newProject(t)
 	// Three answers, the second over two lines; then the input ends.
-	r := p.cc("Tell me more.\n.\nIt matters\nfor the reps.\n.\nYes.\n", "chat", "--repo", p.Repo, "--product", "chatbridge", "--request", "Reps want to untick chats")
+	r := p.cc("Tell me more.\n.\nIt matters\nfor the reps.\n.\nYes.\n", "chat", "--repo", p.Repo, "--project", "chatbridge", "--request", "Reps want to untick chats")
 	id := p.conversation()
 	for _, want := range []string{"Thanks, I read your request", "So unticking a chat stops its new messages.", "should messages that are already waiting be dropped?",
 		"The conversation is saved. Continue with: t12-cc chat --home " + p.Home + " --id " + id} {
@@ -229,7 +229,7 @@ func TestChatRunsAConversationFromTheTerminalAndLeavesItResumable(t *testing.T) 
 func TestAMissingOmpIsAClearErrorAndTheConversationCanBeRetried(t *testing.T) {
 	t.Parallel()
 	p := newProject(t)
-	r := p.exec(bins.cc, "", "start", "--home", p.Home, "--repo", p.Repo, "--product", "chatbridge", "--request", "Reps want to untick chats",
+	r := p.exec(bins.cc, "", "start", "--home", p.Home, "--repo", p.Repo, "--project", "chatbridge", "--request", "Reps want to untick chats",
 		"--omp-cmd", filepath.Join(p.Root, "no-such-omp"))
 	if r.Code != 1 || !strings.Contains(r.Stderr, "cannot start omp") || !strings.Contains(r.Stderr, "t12-cc resume --home") {
 		t.Fatalf("start with no omp: %d\n%s", r.Code, r.out())
@@ -239,7 +239,7 @@ func TestAMissingOmpIsAClearErrorAndTheConversationCanBeRetried(t *testing.T) {
 	if !strings.Contains(retry.Stdout, "Thanks, I read your request") {
 		t.Errorf("retry:\n%s", retry.out())
 	}
-	unsupported := p.exec(bins.cc, "", "start", "--home", filepath.Join(p.Root, "home2"), "--repo", p.Repo, "--product", "chatbridge", "--request", "x",
+	unsupported := p.exec(bins.cc, "", "start", "--home", filepath.Join(p.Root, "home2"), "--repo", p.Repo, "--project", "chatbridge", "--request", "x",
 		"--file", filepath.Join(p.Root, "photo.png"))
 	if unsupported.Code != 1 || !strings.Contains(unsupported.Stderr, "the type .png is not supported") {
 		t.Errorf("unsupported input: %d\n%s", unsupported.Code, unsupported.out())
@@ -249,7 +249,7 @@ func TestAMissingOmpIsAClearErrorAndTheConversationCanBeRetried(t *testing.T) {
 func TestResumeMayFollowItsFlagsLikeEveryOtherCommand(t *testing.T) {
 	t.Parallel()
 	p := newProject(t)
-	p.cc("", "start", "--repo", p.Repo, "--product", "chatbridge", "--request", "Reps want to untick chats")
+	p.cc("", "start", "--repo", p.Repo, "--project", "chatbridge", "--request", "Reps want to untick chats")
 	id := p.conversation()
 	r := p.exec(bins.cc, "", "--home", p.Home, "--omp-cmd", bins.fakeomp, "resume", "--id", id)
 	if r.Code != 1 || !strings.Contains(r.Stderr, "waits for the person's answer") {

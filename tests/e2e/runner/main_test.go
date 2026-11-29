@@ -1,6 +1,6 @@
 // Package runner holds the end-to-end tests of the omp runner: the built t12-runner drives queued
 // tasks through the built t12 with the fake omp and the fake model (tests/support/bin) in a toy Go
-// product repo (tests/support/runnerfix). TestMain builds every program once, into one folder.
+// project repo (tests/support/runnerfix). TestMain builds every program once, into one folder.
 package runner
 
 import (

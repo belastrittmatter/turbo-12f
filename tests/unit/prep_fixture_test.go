@@ -14,7 +14,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
-// prepEnv is an initialised state home over a fake product repo whose trunk
+// prepEnv is an initialised state home over a fake project repo whose trunk
 // carries a version-2 profile, a task file, and fake tier runs.
 type prepEnv struct {
 	t        *testing.T
@@ -81,7 +81,7 @@ func (e *prepEnv) setProfile(over map[string]any) {
 	e.commitVerifySkills()
 }
 
-// commitVerifySkills gives every started product of the committed profile the verify skill prepare
+// commitVerifySkills gives every started project of the committed profile the verify skill prepare
 // demands at its root (the repo root already has one).
 func (e *prepEnv) commitVerifySkills() {
 	e.t.Helper()
@@ -89,8 +89,8 @@ func (e *prepEnv) commitVerifySkills() {
 	if err != nil {
 		return
 	}
-	for _, name := range prof.ProductNames() {
-		if pr := prof.Products[name]; len(pr.Tiers) > 0 {
+	for _, name := range prof.ProjectNames() {
+		if pr := prof.Projects[name]; len(pr.Tiers) > 0 {
 			e.git.files[prof.VerifySkillDir(pr.Paths)+"/SKILL.md"] = verifySkillText
 		}
 	}

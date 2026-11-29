@@ -20,7 +20,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -41,7 +41,7 @@ func TestRollingTailAndResolveFromBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := home.Append(reqID, record.Event{
-		Type:   record.EvProductBound,
+		Type:   record.EvProjectBound,
 		Detail: map[string]any{"repo": "/tmp/t12/bakery-blog", "github": "acme/bakery-blog"},
 	}); err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestFilterWorkerEnvStripsSSHAndEmptyKeys(t *testing.T) {
 		"ANTHROPIC_API_KEY=  ",
 		"T12_HARNESS=claude",
 	}
-	rm := &product.RoleModel{Harness: "agy", Model: "gemini-4-neon", Thinking: "medium"}
+	rm := &project.RoleModel{Harness: "agy", Model: "gemini-4-neon", Thinking: "medium"}
 	env := filterWorkerEnv(base, "/tmp/h", "", "", rm, "full")
 	for _, kv := range env {
 		if strings.HasPrefix(kv, "SSH_") || strings.HasPrefix(kv, "GEMINI_API_KEY=") || strings.HasPrefix(kv, "ANTHROPIC_API_KEY=") {

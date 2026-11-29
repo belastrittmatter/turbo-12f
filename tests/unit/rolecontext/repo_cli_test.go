@@ -70,9 +70,9 @@ func TestRepoCLIAuthAndListJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.RegisterProduct(record.ConnectedProduct{
+	if err := h.RegisterProject(record.ConnectedProject{
 		Name:          "shop-web",
-		RepoDir:       record.ProductDir(homeDir, "shop-web"),
+		RepoDir:       record.ProjectDir(homeDir, "shop-web"),
 		Repository:    "acme/shop-web",
 		DefaultBranch: "main",
 		StagingBranch: "staging",
@@ -87,7 +87,7 @@ func TestRepoCLIAuthAndListJSON(t *testing.T) {
 		ListGitHubRepos: func(query string, limit int) ([]ghrepo.Repo, error) {
 			return []ghrepo.Repo{
 				{FullName: "acme/shop-web", Owner: "acme", Name: "shop-web", DefaultBranch: "main", Language: "TypeScript"},
-				{FullName: "acme/docs", Owner: "acme", Name: "docs", DefaultBranch: "main", Private: true, Description: "Product docs"},
+				{FullName: "acme/docs", Owner: "acme", Name: "docs", DefaultBranch: "main", Private: true, Description: "Project docs"},
 			}, nil
 		},
 	}
@@ -112,7 +112,7 @@ func TestRepoCLIAuthAndListJSON(t *testing.T) {
 		Authenticated bool `json:"authenticated"`
 		Repos         []struct {
 			FullName         string `json:"fullName"`
-			ConnectedProduct string `json:"connected_product"`
+			ConnectedProject string `json:"connected_project"`
 			Private          bool   `json:"private"`
 		} `json:"repos"`
 	}
@@ -122,8 +122,8 @@ func TestRepoCLIAuthAndListJSON(t *testing.T) {
 	if !listRes.Authenticated || len(listRes.Repos) != 2 {
 		t.Fatalf("unexpected list response: %+v", listRes)
 	}
-	if listRes.Repos[0].ConnectedProduct != "shop-web" {
-		t.Fatalf("expected connected_product=shop-web, got %+v", listRes.Repos[0])
+	if listRes.Repos[0].ConnectedProject != "shop-web" {
+		t.Fatalf("expected connected_project=shop-web, got %+v", listRes.Repos[0])
 	}
 
 	unauthedDeps := cli.Deps{
@@ -236,8 +236,8 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 		t.Fatalf("repo connect failed code=%d stderr=%s", code, errOut)
 	}
 	var connRes struct {
-		Product       string `json:"product"`
-		ProductDir    string `json:"product_dir"`
+		Project       string `json:"project"`
+		ProjectDir    string `json:"project_dir"`
 		Repository    string `json:"repository"`
 		DefaultBranch string `json:"default_branch"`
 		StagingBranch string `json:"staging_branch"`
@@ -246,10 +246,10 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &connRes); err != nil {
 		t.Fatalf("decode connect json: %v\n%s", err, out)
 	}
-	if connRes.Product != "docs-site" || connRes.Repository != "acme/docs-site" || !connRes.Adopted || connRes.StagingBranch != "staging" {
+	if connRes.Project != "docs-site" || connRes.Repository != "acme/docs-site" || !connRes.Adopted || connRes.StagingBranch != "staging" {
 		t.Fatalf("unexpected connect result: %+v", connRes)
 	}
-	if gotMain, _ := gitio.Exec.RevParse(connRes.ProductDir, "refs/heads/main"); gotMain != mainCommit {
+	if gotMain, _ := gitio.Exec.RevParse(connRes.ProjectDir, "refs/heads/main"); gotMain != mainCommit {
 		t.Fatalf("main moved during connect: got %s want %s", gotMain, mainCommit)
 	}
 
@@ -266,9 +266,9 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 		t.Fatalf("expected exit 1 renaming connected repo, got %d", code)
 	}
 
-	code, _, _ = runCLI(deps, "ask", "--home", homeDir, "--repo", "acme/docs-site", "--product-dir", connRes.ProductDir, "Add search")
+	code, _, _ = runCLI(deps, "ask", "--home", homeDir, "--repo", "acme/docs-site", "--project-dir", connRes.ProjectDir, "Add search")
 	if code != 2 {
-		t.Fatalf("expected exit 2 for --repo + --product-dir, got %d", code)
+		t.Fatalf("expected exit 2 for --repo + --project-dir, got %d", code)
 	}
 	code, _, _ = runCLI(deps, "ask", "--home", homeDir, "--request", "r-existing", "--repo", "acme/docs-site", "--answer", "hi")
 	if code != 2 {
@@ -294,8 +294,8 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 	var askRes struct {
 		Request       string `json:"request"`
 		Ready         bool   `json:"ready"`
-		Product       string `json:"product"`
-		ProductDir    string `json:"product_dir"`
+		Project       string `json:"project"`
+		ProjectDir    string `json:"project_dir"`
 		Repository    string `json:"repository"`
 		DefaultBranch string `json:"default_branch"`
 		StagingBranch string `json:"staging_branch"`
@@ -303,7 +303,7 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &askRes); err != nil {
 		t.Fatalf("decode ask json: %v\n%s", err, out)
 	}
-	if askRes.Request != "r-cli-repo-1" || !askRes.Ready || askRes.Product != "docs-site" || askRes.Repository != "acme/docs-site" || askRes.StagingBranch != "staging" {
+	if askRes.Request != "r-cli-repo-1" || !askRes.Ready || askRes.Project != "docs-site" || askRes.Repository != "acme/docs-site" || askRes.StagingBranch != "staging" {
 		t.Fatalf("unexpected ask json: %+v", askRes)
 	}
 
@@ -317,7 +317,7 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 	if !strings.Contains(out, "(adopted, branch staging)") || !strings.Contains(out, "committed on staging") {
 		t.Fatalf("unexpected confirm output:\n%s", out)
 	}
-	if gotMain, _ := gitio.Exec.RevParse(connRes.ProductDir, "refs/heads/main"); gotMain != mainCommit {
+	if gotMain, _ := gitio.Exec.RevParse(connRes.ProjectDir, "refs/heads/main"); gotMain != mainCommit {
 		t.Fatalf("main moved during confirm: got %s want %s", gotMain, mainCommit)
 	}
 	h, err := record.Open(homeDir)
@@ -330,12 +330,12 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 	}
 	var boundGithub string
 	for _, ev := range events {
-		if ev.Type == record.EvProductBound {
+		if ev.Type == record.EvProjectBound {
 			boundGithub, _ = ev.Detail["github"].(string)
 		}
 	}
 	if boundGithub != "acme/docs-site" {
-		t.Fatalf("expected EvProductBound github=acme/docs-site, got %q", boundGithub)
+		t.Fatalf("expected EvProjectBound github=acme/docs-site, got %q", boundGithub)
 	}
 
 	for _, tc := range []struct {

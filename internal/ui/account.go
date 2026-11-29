@@ -23,7 +23,7 @@ type accountProjectView struct {
 	Name  string          `json:"name"`
 	Level string          `json:"level"`
 	Via   string          `json:"via"`
-	Team  *productTeamRef `json:"team,omitempty"`
+	Team  *projectTeamRef `json:"team,omitempty"`
 }
 
 type accountSettingsPage struct {
@@ -52,12 +52,12 @@ func (s *Server) accountSettingsPage(w http.ResponseWriter, r *http.Request, v v
 		s.fail(w, err)
 		return
 	}
-	connected, err := s.Home.ConnectedProducts()
+	connected, err := s.Home.ConnectedProjects()
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	inv := s.buildProductInventory(entries, connected)
+	inv := s.buildProjectInventory(entries, connected)
 	email := v.User.Email
 
 	teams := []accountTeamView{}
@@ -76,14 +76,14 @@ func (s *Server) accountSettingsPage(w http.ResponseWriter, r *http.Request, v v
 	}
 	slices.SortFunc(teams, func(a, b accountTeamView) int { return strings.Compare(a.Slug, b.Slug) })
 
-	seen, _ := visibleProducts(st, v.User, inv.active)
+	seen, _ := visibleProjects(st, v.User, inv.active)
 	slices.Sort(seen)
 	projects := make([]accountProjectView, 0, len(seen))
 	for _, name := range seen {
 		level, _ := st.Level(v.User, name)
 		p := accountProjectView{Name: name, Level: level, Via: "direct"}
-		if wt, ok := st.TeamOfProduct(name); ok {
-			p.Team = &productTeamRef{Slug: wt.Slug, Name: wt.Name}
+		if wt, ok := st.TeamOfProject(name); ok {
+			p.Team = &projectTeamRef{Slug: wt.Slug, Name: wt.Name}
 		}
 		switch {
 		case v.User.Operator:

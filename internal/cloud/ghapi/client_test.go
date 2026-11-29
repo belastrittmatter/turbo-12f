@@ -161,7 +161,7 @@ func TestGetFileContentAndWorkflowDispatch(t *testing.T) {
 	var cancelled bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/app/contents/.t12/product.json":
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/app/contents/.t12/config.json":
 			_, _ = w.Write([]byte(`{"encoding":"base64","content":"eyJuYW1lIjoiYXBwIn0="}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/factory/actions/workflows/t12-worker.yml/dispatches":
 			raw, _ := io.ReadAll(r.Body)
@@ -179,7 +179,7 @@ func TestGetFileContentAndWorkflowDispatch(t *testing.T) {
 	defer srv.Close()
 
 	c := &Client{Token: "tok", BaseURL: srv.URL}
-	data, ok, err := c.GetFileContent(context.Background(), "acme/app", ".t12/product.json", "staging")
+	data, ok, err := c.GetFileContent(context.Background(), "acme/app", ".t12/config.json", "staging")
 	if err != nil || !ok || string(data) != `{"name":"app"}` {
 		t.Fatalf("GetFileContent = %q, %v, %v", string(data), ok, err)
 	}

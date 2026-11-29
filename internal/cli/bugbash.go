@@ -66,7 +66,7 @@ func cmdBugbash(e env, set *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	change, err := spec.LoadAt(b.Repo, b.Product.Branches.Staging, b.Change)
+	change, err := spec.LoadAt(b.Repo, b.Project.Branches.Staging, b.Change)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func reportBug(e env, h record.Home, b release.Bound, req, by, id, text string) 
 		id = record.NewRequestID(time.Now())
 	}
 	res, err := rolecontext.Start(h, id, text, rolecontext.Options{
-		ProductDir: b.Repo,
+		ProjectDir: b.Repo,
 		Person:     by,
 		Session:    e.AskSession,
 	})

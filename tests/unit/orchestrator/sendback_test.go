@@ -76,7 +76,7 @@ func TestRepeatedDiffCapIgnoresReroutesAndStopsWithCapGuidance(t *testing.T) {
 	cfg, home := setup(t)
 	cfg.Tokens = 3
 	var err error
-	cfg.Rules, err = cfg.Rules.WithProduct([]string{"engineer/blocking=engineer"})
+	cfg.Rules, err = cfg.Rules.WithProject([]string{"engineer/blocking=engineer"})
 	if err != nil {
 		t.Fatal(err)
 	}

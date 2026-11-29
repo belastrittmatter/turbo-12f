@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 )
 
 var plainKeys = []string{"autonomy.level", "tools.docs", "capacity.agent_slots", "budgets.diff_cap_lines", "qc.unit_timeout_s", "merge_policy.mode", "budgets.retry_tokens_per_task", "roles.default.model", "roles.default.thinking"}
@@ -22,14 +22,14 @@ type waiting struct {
 	Why   string `json:"why"`
 }
 
-func (s *Server) productWithState(w http.ResponseWriter, r *http.Request, v viewer) (string, string, access.State, bool) {
-	name := r.PathValue("product")
-	products, archived, err := s.allProducts()
+func (s *Server) projectWithState(w http.ResponseWriter, r *http.Request, v viewer) (string, string, access.State, bool) {
+	name := r.PathValue("project")
+	projects, archived, err := s.allProjects()
 	if err != nil {
 		s.fail(w, err)
 		return "", "", access.State{}, false
 	}
-	repo, ok := products[name]
+	repo, ok := projects[name]
 	if !ok {
 		if cp, isArch := archived[name]; isArch {
 			repo = cp.RepoDir
@@ -48,16 +48,16 @@ func (s *Server) productWithState(w http.ResponseWriter, r *http.Request, v view
 	return name, repo, st, true
 }
 
-func (s *Server) productOf(w http.ResponseWriter, r *http.Request, v viewer) (string, string, bool) {
-	name, repo, _, ok := s.productWithState(w, r, v)
+func (s *Server) projectOf(w http.ResponseWriter, r *http.Request, v viewer) (string, string, bool) {
+	name, repo, _, ok := s.projectWithState(w, r, v)
 	return name, repo, ok
 }
 
-func stagingConfig(repo string) (product.Config, error) {
-	cfg, err := product.StagingConfig(repo)
+func stagingConfig(repo string) (project.Config, error) {
+	cfg, err := project.StagingConfig(repo)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return product.Config{}, errors.New(product.ProductPath + " missing on staging")
+			return project.Config{}, errors.New(project.ConfigPath + " missing on staging")
 		}
 		return cfg, errors.New("staging's settings fail their check: " + err.Error())
 	}
@@ -65,7 +65,7 @@ func stagingConfig(repo string) (product.Config, error) {
 }
 
 func (s *Server) waitingChanges(repo string) ([]waiting, error) {
-	changes, err := product.ConfigChanges(filepath.Join(s.Home.Dir, "proposals"))
+	changes, err := project.ConfigChanges(filepath.Join(s.Home.Dir, "proposals"))
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ type fieldView struct {
 
 type prefsPage struct {
 	jobView
-	Product      string      `json:"product"`
+	Project      string      `json:"project"`
 	Archived     bool        `json:"archived,omitempty"`
 	ArchivedAt   string      `json:"archivedAt,omitempty"`
 	Detailed     bool        `json:"detailed"`
@@ -111,22 +111,22 @@ type prefsPage struct {
 }
 
 func (s *Server) prefsPage(w http.ResponseWriter, r *http.Request, v viewer) {
-	name, repo, ok := s.productOf(w, r, v)
+	name, repo, ok := s.projectOf(w, r, v)
 	if !ok {
 		return
 	}
-	var cfg product.Config
+	var cfg project.Config
 	var err error
 	if s.Cloud != nil {
 		var repoSlug, branch string
-		if cp, found, _ := s.Home.FindProductByName(name); found {
+		if cp, found, _ := s.Home.FindProjectByName(name); found {
 			repoSlug = cp.Repository
 			branch = cp.StagingBranch
 		}
 		var hasCfg bool
-		cfg, hasCfg, err = s.Cloud.ReadProductConfig(s.Home, name, repoSlug, branch)
+		cfg, hasCfg, err = s.Cloud.ReadProjectConfig(s.Home, name, repoSlug, branch)
 		if err == nil && !hasCfg {
-			err = errors.New(product.ProductPath + " missing on staging")
+			err = errors.New(project.ConfigPath + " missing on staging")
 		}
 	} else {
 		cfg, err = stagingConfig(repo)
@@ -141,8 +141,8 @@ func (s *Server) prefsPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		return
 	}
 	if !detailed(r) {
-		fields = slices.DeleteFunc(fields, func(f product.Field) bool {
-			return f.File != product.PreferencesPath || !slices.Contains(plainKeys, f.Key)
+		fields = slices.DeleteFunc(fields, func(f project.Field) bool {
+			return f.File != project.PreferencesPath || !slices.Contains(plainKeys, f.Key)
 		})
 	}
 	changes, err := s.waitingChanges(repo)
@@ -162,10 +162,10 @@ func (s *Server) prefsPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		}
 	}
 	jb := s.cloudJob("p:" + name)
-	page := prefsPage{jobView: jobView{Busy: jb.running, Failed: jb.failed}, Product: name, Detailed: detailed(r),
-		Fields: make([]fieldView, 0, len(fields)), Fixed: product.FixedRules, Waiting: []waiting{},
-		SoleOperator: operators == 1, EditableFile: product.PreferencesPath}
-	if cp, found, _ := s.Home.FindProductByName(name); found && cp.Archived {
+	page := prefsPage{jobView: jobView{Busy: jb.running, Failed: jb.failed}, Project: name, Detailed: detailed(r),
+		Fields: make([]fieldView, 0, len(fields)), Fixed: project.FixedRules, Waiting: []waiting{},
+		SoleOperator: operators == 1, EditableFile: project.PreferencesPath}
+	if cp, found, _ := s.Home.FindProjectByName(name); found && cp.Archived {
 		page.Archived = true
 		page.ArchivedAt = cp.ArchivedAt
 	}
@@ -183,12 +183,12 @@ func (s *Server) prefsPage(w http.ResponseWriter, r *http.Request, v viewer) {
 }
 
 func (s *Server) setPref(w http.ResponseWriter, r *http.Request, v viewer) {
-	name, repo, ok := s.productOf(w, r, v)
+	name, repo, ok := s.projectOf(w, r, v)
 	if !ok {
 		return
 	}
 	if !v.User.Operator {
-		deny(w, http.StatusForbidden, "only an Operator changes a product's settings")
+		deny(w, http.StatusForbidden, "only an Operator changes a project's settings")
 		return
 	}
 	key, value, why := r.PostFormValue("key"), strings.TrimSpace(r.PostFormValue("value")), strings.TrimSpace(r.PostFormValue("why"))
@@ -198,7 +198,7 @@ func (s *Server) setPref(w http.ResponseWriter, r *http.Request, v viewer) {
 	}
 	if s.Cloud != nil {
 		repoSlug := ""
-		if cp, found, _ := s.Home.FindProductByName(name); found {
+		if cp, found, _ := s.Home.FindProjectByName(name); found {
 			repoSlug = cp.Repository
 		}
 		done(w, s.Cloud.Dispatch(s.Home, "p:"+name, "", "config-set", name, repoSlug, v.User.Email, map[string]string{
@@ -211,7 +211,7 @@ func (s *Server) setPref(w http.ResponseWriter, r *http.Request, v viewer) {
 }
 
 func (s *Server) decidePref(w http.ResponseWriter, r *http.Request, v viewer) {
-	name, repo, ok := s.productOf(w, r, v)
+	name, repo, ok := s.projectOf(w, r, v)
 	if !ok {
 		return
 	}
@@ -256,7 +256,7 @@ func (s *Server) decidePref(w http.ResponseWriter, r *http.Request, v viewer) {
 	}
 	if s.Cloud != nil {
 		repoSlug := ""
-		if cp, found, _ := s.Home.FindProductByName(name); found {
+		if cp, found, _ := s.Home.FindProjectByName(name); found {
 			repoSlug = cp.Repository
 		}
 		done(w, s.Cloud.Dispatch(s.Home, "p:"+name, "", "config-decide", name, repoSlug, v.User.Email, map[string]string{

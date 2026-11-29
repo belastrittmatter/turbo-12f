@@ -10,7 +10,7 @@ import (
 
 	factory "github.com/huyle-gradion/turbo-12f/assets"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/skillmap"
 	"github.com/huyle-gradion/turbo-12f/internal/workersession"
@@ -18,7 +18,7 @@ import (
 
 func (o Options) harness() string {
 	if o.Harness == "" {
-		return product.HostRoleModel().Harness
+		return project.HostRoleModel().Harness
 	}
 	return o.Harness
 }
@@ -58,13 +58,13 @@ func (o Options) modelTurns() int {
 	return DefaultModelTurns
 }
 
-func (o Options) resolvedRole() product.RoleModel {
-	host := product.HostRoleModel()
+func (o Options) resolvedRole() project.RoleModel {
+	host := project.HostRoleModel()
 	h := o.Harness
 	if h == "" {
 		h = host.Harness
 	}
-	rm := product.SplitAgyRoleModel(product.RoleModel{Harness: h, Model: o.Model, Thinking: o.Thinking})
+	rm := project.SplitAgyRoleModel(project.RoleModel{Harness: h, Model: o.Model, Thinking: o.Thinking})
 	if host.Harness == rm.Harness {
 		if rm.Model == "" {
 			rm.Model = host.Model
@@ -73,7 +73,7 @@ func (o Options) resolvedRole() product.RoleModel {
 			rm.Thinking = host.Thinking
 		}
 	}
-	return product.NormalizeRoleModel(rm)
+	return project.NormalizeRoleModel(rm)
 }
 
 func (o Options) validate() error {

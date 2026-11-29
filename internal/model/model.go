@@ -23,8 +23,10 @@ import (
 // replaced the `gates` list and the gates and review phases with `static` and the QC record
 // (static, verification, review in order); a run of version 5 is refused and superseded. Version 7
 // added the verifier step between verification and review, the built-in `verifier` role, and the
-// run's `verify_skill` and `skill_patches`; a run of version 6 is refused and superseded.
-const Version = 7
+// run's `verify_skill` and `skill_patches`; a run of version 6 is refused and superseded. Version 8
+// renamed `product` and `product_paths` to `project` and `project_paths`; a run of version 7 is not
+// refused: the startup migration (UpgradeRuns) moves it to 8.
+const Version = 8
 
 const lockBusyTimeout = 2 * time.Second
 

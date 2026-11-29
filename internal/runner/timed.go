@@ -18,7 +18,7 @@ const UnitLimit = 10 * time.Second
 
 // UnitLimitEnv is the one way to change the unit limit: an Operator's setting for the host, for a machine where
 // starting the test runner alone takes most of the 10 s (Colima on an Intel Mac: npm and vitest start in 5-9 s,
-// the tests in under one). It is read from the factory's own environment, never from a product, and the QC report
+// the tests in under one). It is read from the factory's own environment, never from a project, and the QC report
 // names the limit it applied.
 const UnitLimitEnv = "T12_UNIT_LIMIT_S"
 
@@ -103,12 +103,12 @@ type TierSpec struct {
 	Timeout time.Duration
 	// GoJSON is Spec.GoJSON for the test process (not for the build).
 	GoJSON bool
-	// GoCache is the product's shared Go build cache (sandbox.GoCache), or empty for none. Only the
+	// GoCache is the project's shared Go build cache (sandbox.GoCache), or empty for none. Only the
 	// untimed build steps get it, writable and as GOCACHE: `go list`, `go tool -n test2json` and
-	// `go test -c`, which compile and run nothing of the product, and the build_command when it too
-	// only compiles (CompilesOnly). A build_command that runs product code (`go test -run '^$'` runs
+	// `go test -c`, which compile and run nothing of the project, and the build_command when it too
+	// only compiles (CompilesOnly). A build_command that runs project code (`go test -run '^$'` runs
 	// TestMain and every init, `make` anything), the timed test process and every command the factory
-	// runs outside RunTier never see it, so product code cannot plant an entry a later build reads.
+	// runs outside RunTier never see it, so project code cannot plant an entry a later build reads.
 	// It needs a Sandbox.
 	GoCache string
 }
@@ -171,8 +171,8 @@ type Tiers struct {
 // observation reads like the output of the command; the build observation holds what the extra steps
 // printed when one failed. Any other command is run as it is.
 //
-// With spec.GoCache the build steps share the product's Go build cache and the timed run does not
-// see it: the core's build is the only writer, so a cold cache (the first task of a product) costs
+// With spec.GoCache the build steps share the project's Go build cache and the timed run does not
+// see it: the core's build is the only writer, so a cold cache (the first task of a project) costs
 // a full build once and the next task starts warm.
 func (t Tiers) RunTier(spec TierSpec) (TierResult, error) {
 	limit, ok := Limit(spec.Tier)

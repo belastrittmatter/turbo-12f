@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"io"
 	"net"
 	"net/http"
@@ -149,6 +150,10 @@ func runWithContext(baseCtx context.Context, args []string, stdout, stderr io.Wr
 		} else {
 			trustTailscale = isTailscaleURL(*base)
 		}
+	}
+	if err := migrate.Home(*home); err != nil {
+		fmt.Fprintf(stderr, "t12 ui: %v\n", err)
+		return 1
 	}
 	h, err := record.Open(*home)
 	if err != nil {

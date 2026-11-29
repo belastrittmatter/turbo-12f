@@ -77,7 +77,7 @@ func Main(adapter string, args []string, env common.Env) int {
 		env.Errorf("error: %s is not set", f.tokenEnv)
 		return 2
 	}
-	profile, products, err := intakeProfile(env, adapter, *repoConfig, *trunkRepo, *trunk)
+	profile, projects, err := intakeProfile(env, adapter, *repoConfig, *trunkRepo, *trunk)
 	if err != nil {
 		env.Errorf("error: %v", err)
 		return 2
@@ -96,7 +96,7 @@ func Main(adapter string, args []string, env common.Env) int {
 	}
 	abs, err := filepath.Abs(*outDir)
 	if err == nil {
-		err = sync(env, issues, adapter, scope, f.idPrefix, abs, *home, f.dependsText, products)
+		err = sync(env, issues, adapter, scope, f.idPrefix, abs, *home, f.dependsText, projects)
 	}
 	return env.Exit(err)
 }
@@ -113,7 +113,7 @@ func firstSet(flagValue string, profileValue any) string {
 }
 
 // intakeProfile is the `intake` object of the profile named by --repo-config, or of the
-// profile committed on --trunk, and the names of the products the profile declares (none
+// profile committed on --trunk, and the names of the projects the profile declares (none
 // when it declares none). Only those two keys are read, as raw JSON; the profile is not
 // validated here.
 func intakeProfile(env common.Env, adapter, repoConfig, trunkRepo, trunk string) (map[string]any, []string, error) {
@@ -145,26 +145,30 @@ func intakeProfile(env common.Env, adapter, repoConfig, trunkRepo, trunk string)
 	if !ok {
 		return nil, nil, fmt.Errorf("cannot read %s: not a JSON object", source)
 	}
-	var products []string
-	if raw, set := whole["products"]; set {
-		declared, isObject := raw.(map[string]any)
+	var projects []string
+	declaredRaw, set := whole["projects"]
+	if !set {
+		declaredRaw, set = whole["products"] // the key before the project rename; profiles live in git and are not rewritten
+	}
+	if set {
+		declared, isObject := declaredRaw.(map[string]any)
 		if !isObject {
-			return nil, nil, fmt.Errorf("cannot read %s: products is not an object", source)
+			return nil, nil, fmt.Errorf("cannot read %s: projects is not an object", source)
 		}
 		for name := range declared {
-			products = append(products, name)
+			projects = append(projects, name)
 		}
-		slices.Sort(products)
+		slices.Sort(projects)
 	}
 	raw := whole["intake"]
 	if !common.Truthy(raw) {
-		return map[string]any{}, products, nil
+		return map[string]any{}, projects, nil
 	}
 	intake, isObject := raw.(map[string]any)
 	if adapterName, named := intake["adapter"]; !isObject || (named && adapterName != nil && adapterName != any(adapter)) {
 		return nil, nil, fmt.Errorf("%s does not name %s as its intake adapter", source, common.PyRepr(adapter))
 	}
-	return intake, products, nil
+	return intake, projects, nil
 }
 
 // committedProfile is .t12/project.json as committed on a local branch, not the working tree.

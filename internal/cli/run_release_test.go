@@ -11,7 +11,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
@@ -50,13 +50,13 @@ func setupReleaseFixture(t *testing.T, withWorktree bool) (session *runSession, 
 	}
 
 	runGitTest(t, repo, "init", "-q", "-b", "main")
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	prod := cat.NewProduct("bakery-blog")
-	prefs := product.DefaultPreferences()
-	if err := product.Write(repo, prod, prefs); err != nil {
+	prod := cat.NewProject("bakery-blog")
+	prefs := project.DefaultPreferences()
+	if err := project.Write(repo, prod, prefs); err != nil {
 		t.Fatal(err)
 	}
 	runGitTest(t, repo, "add", "-A")
@@ -77,7 +77,7 @@ func setupReleaseFixture(t *testing.T, withWorktree bool) (session *runSession, 
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}},
 		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{
 			"id": "t1", "title": "First", "type": "feature", "severity": "Sev-2",
 			"capabilities": []any{"posts"}, "criteria": []any{"R1"}, "parent": "",

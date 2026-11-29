@@ -13,7 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
@@ -139,11 +139,11 @@ func TestStartWithGitHubIssueSnapshotsImmutableEvidenceAndAllowsQuotingIssueWord
 func initSourceTestRepo(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "repo")
-	cat, err := product.Embedded("web-blog")
+	cat, err := project.Embedded("web-blog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := devops.InitProduct(dir, cat, "shop", ""); err != nil {
+	if _, err := devops.InitProject(dir, cat, "shop", ""); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -184,7 +184,7 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 					return f.session(s)
 				},
 			}
-			cmdArgs := append([]string{"ask", "--home", home, "--id", "r-cli-1", "--product-dir", initSourceTestRepo(t)}, tc.args...)
+			cmdArgs := append([]string{"ask", "--home", home, "--id", "r-cli-1", "--project-dir", initSourceTestRepo(t)}, tc.args...)
 			if code := cli.Main(cmdArgs, &out, &errb, deps); code != 0 {
 				t.Fatalf("%s: exit %d, stdout=%s stderr=%s", tc.name, code, out.String(), errb.String())
 			}
@@ -210,7 +210,7 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 				return ghissue.Issue{}, errors.New("GitHub authentication is missing or expired; run `gh auth login`")
 			},
 		}
-		code := cli.Main([]string{"ask", "--home", home, "--product-dir", initSourceTestRepo(t), "--issue", "acme/shop#9"}, &out, &errb, deps)
+		code := cli.Main([]string{"ask", "--home", home, "--project-dir", initSourceTestRepo(t), "--issue", "acme/shop#9"}, &out, &errb, deps)
 		if code != 1 || !strings.Contains(errb.String(), "gh auth login") {
 			t.Fatalf("got exit=%d stderr=%q", code, errb.String())
 		}
@@ -245,7 +245,7 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 				return f.session(s)
 			},
 		}
-		code := cli.Main([]string{"ask", "--home", home, "--id", "r-cli-file", "--product-dir", initSourceTestRepo(t), "--issue", "acme/shop#9", "--issue-file", snapPath}, &out, &errb, deps)
+		code := cli.Main([]string{"ask", "--home", home, "--id", "r-cli-file", "--project-dir", initSourceTestRepo(t), "--issue", "acme/shop#9", "--issue-file", snapPath}, &out, &errb, deps)
 		if code != 0 {
 			t.Fatalf("exit %d, stderr=%s", code, errb.String())
 		}
@@ -266,7 +266,7 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 					return ghissue.Issue{}, errors.New("unexpected ReadIssue call")
 				},
 			}
-			if code := cli.Main([]string{"ask", "--home", home, "--product-dir", initSourceTestRepo(t), "--issue", bad, "a blog"}, &out, &errb, deps); code != 2 ||
+			if code := cli.Main([]string{"ask", "--home", home, "--project-dir", initSourceTestRepo(t), "--issue", bad, "a blog"}, &out, &errb, deps); code != 2 ||
 				!strings.Contains(errb.String(), "--issue must be owner/repo#N or https://github.com/owner/repo/issues/N") {
 				t.Fatalf("%s: exit %d, stderr=%s", bad, code, errb.String())
 			}
@@ -294,7 +294,7 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 				return ghissue.Issue{}, errors.New("unexpected ReadIssue call")
 			},
 		}
-		if code := cli.Main([]string{"ask", "--home", home, "--id", "r-existing", "--product-dir", initSourceTestRepo(t), "--issue", "acme/shop#1", "a blog"}, &out, &errb, deps); code != 2 ||
+		if code := cli.Main([]string{"ask", "--home", home, "--id", "r-existing", "--project-dir", initSourceTestRepo(t), "--issue", "acme/shop#1", "a blog"}, &out, &errb, deps); code != 2 ||
 			!strings.Contains(errb.String(), "exists") {
 			t.Fatalf("existing request: exit %d, stderr=%s", code, errb.String())
 		}
@@ -321,7 +321,7 @@ func TestAskCLISourceRecordsMetadataOfflineWithoutGitHub(t *testing.T) {
 				return f.session(s)
 			},
 		}
-		code := cli.Main([]string{"ask", "--home", home, "--id", "r-src-1", "--product-dir", initSourceTestRepo(t), "--source", "t12-bench/bench#1", "I want a blog for my bakery"}, &out, &errb, deps)
+		code := cli.Main([]string{"ask", "--home", home, "--id", "r-src-1", "--project-dir", initSourceTestRepo(t), "--source", "t12-bench/bench#1", "I want a blog for my bakery"}, &out, &errb, deps)
 		if code != 0 {
 			t.Fatalf("exit %d, stdout=%s stderr=%s", code, out.String(), errb.String())
 		}
@@ -352,9 +352,9 @@ func TestAskCLISourceRecordsMetadataOfflineWithoutGitHub(t *testing.T) {
 	t.Run("rejects --source without text, with --issue, or with --request", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
-			name     string
-			args     []string
-			wantErr  string
+			name    string
+			args    []string
+			wantErr string
 		}{
 			{"missing text", []string{"--source", "t12-bench/bench#1"}, "say what you want"},
 			{"combined with --issue", []string{"--source", "t12-bench/bench#1", "--issue", "acme/shop#1", "a blog"}, "cannot be used together"},

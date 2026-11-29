@@ -30,7 +30,7 @@ import { attachAccept, readAttachment, withAttachment } from "@/lib/attach"
 import { buildTurnFormData, formatImageBytes, IMAGE_ACCEPT, IMAGE_MAX_PER_TURN, type DraftImage } from "@/lib/image-attach"
 import { DEFAULT_MAX_ISSUES, parseGitHubIssueRefInRepo, revalidateIssueDraft } from "@/lib/github-issue"
 import { fetchHome } from "@/lib/home"
-import { refreshProducts } from "@/lib/products"
+import { refreshProjects } from "@/lib/projects"
 import { cn } from "@/lib/utils"
 
 type DraftTextFile = {
@@ -55,20 +55,20 @@ type PromptBarSharedProps = {
 
 type PromptBarNewProps = PromptBarSharedProps & {
   mode: "new"
-  products: string[]
-  productRepos?: Record<string, string>
-  productMaxIssues?: Record<string, number>
+  projects: string[]
+  projectRepos?: Record<string, string>
+  projectMaxIssues?: Record<string, number>
   maxIssues?: number
   targetOverride?: RepoTarget | null
   onTargetOverrideConsumed?: () => void
-  onConnectProduct?: () => void
+  onConnectProject?: () => void
   onCreateProject?: () => void
   initialProject?: string
 }
 
 type PromptBarReplyProps = PromptBarSharedProps & {
   mode: "reply"
-  lockedProduct?: string
+  lockedProject?: string
   replyActions?: ReactNode
   onEditIssues?: () => void
   issueCount?: number
@@ -123,38 +123,38 @@ export function PromptBar(props: PromptBarProps) {
   const [localPreview, setLocalPreview] = useState<PreviewImage | null>(null)
   const [agentSelection, setAgentSelection] = useState<AgentSelection | null>(null)
 
-  const newTargetProducts = props.mode === "new" ? props.products : []
-  const newProductRepos = props.mode === "new" ? props.productRepos : undefined
+  const newTargetProjects = props.mode === "new" ? props.projects : []
+  const newProjectRepos = props.mode === "new" ? props.projectRepos : undefined
   const initialProject = props.mode === "new" ? props.initialProject : undefined
   const defaultTarget: RepoTarget =
-    initialProject && newTargetProducts.includes(initialProject)
-      ? { kind: "product", product: initialProject, repo: newProductRepos?.[initialProject] }
+    initialProject && newTargetProjects.includes(initialProject)
+      ? { kind: "project", project: initialProject, repo: newProjectRepos?.[initialProject] }
       : { kind: "none" }
   const [target, setTarget] = useState<RepoTarget>(defaultTarget)
   const currentTarget = props.mode === "new" ? (props.targetOverride ?? target) : { kind: "none" as const }
   const effectiveTarget: RepoTarget =
     props.mode !== "new"
       ? { kind: "none" }
-      : currentTarget.kind === "product"
-        ? newTargetProducts.includes(currentTarget.product)
-          ? { ...currentTarget, repo: newProductRepos?.[currentTarget.product] ?? currentTarget.repo }
+      : currentTarget.kind === "project"
+        ? newTargetProjects.includes(currentTarget.project)
+          ? { ...currentTarget, repo: newProjectRepos?.[currentTarget.project] ?? currentTarget.repo }
           : defaultTarget
         : currentTarget
 
   const activeRepo =
     effectiveTarget.kind === "repo"
       ? effectiveTarget.repo
-      : effectiveTarget.kind === "product"
+      : effectiveTarget.kind === "project"
         ? effectiveTarget.repo
         : undefined
-  const activeProduct =
-    effectiveTarget.kind === "product" || effectiveTarget.kind === "repo" ? effectiveTarget.product : undefined
+  const activeProject =
+    effectiveTarget.kind === "project" || effectiveTarget.kind === "repo" ? effectiveTarget.project : undefined
 
   const maxIssuesProp = props.mode === "new" ? (props.maxIssues ?? DEFAULT_MAX_ISSUES) : DEFAULT_MAX_ISSUES
-  const productMaxIssues = props.mode === "new" ? props.productMaxIssues : undefined
+  const projectMaxIssues = props.mode === "new" ? props.projectMaxIssues : undefined
   const cap =
     (activeRepo ? repoCaps[activeRepo.toLowerCase()] : undefined) ??
-    (activeProduct ? productMaxIssues?.[activeProduct] : undefined) ??
+    (activeProject ? projectMaxIssues?.[activeProject] : undefined) ??
     (maxIssuesProp > 0 ? maxIssuesProp : DEFAULT_MAX_ISSUES)
 
   const blocked = disabled || sending || locked
@@ -228,7 +228,7 @@ export function PromptBar(props: PromptBarProps) {
     setTarget(next)
     setSubmitError(null)
     setIssueError(null)
-    const nextRepo = next.kind === "repo" ? next.repo : next.kind === "product" ? next.repo : undefined
+    const nextRepo = next.kind === "repo" ? next.repo : next.kind === "project" ? next.repo : undefined
     if (nextRepo && issues.length > 0) {
       const kept = issues.filter((item) => parseGitHubIssueRefInRepo(item.ref, nextRepo).error === null)
       if (kept.length !== issues.length) {
@@ -270,7 +270,7 @@ export function PromptBar(props: PromptBarProps) {
     const submitRepo =
       effectiveTarget.kind === "repo"
         ? effectiveTarget.repo
-        : effectiveTarget.kind === "product"
+        : effectiveTarget.kind === "project"
           ? effectiveTarget.repo
           : undefined
 
@@ -325,7 +325,7 @@ export function PromptBar(props: PromptBarProps) {
     try {
       const fields: Record<string, string | string[]> = {
         text: mergedAttachmentText,
-        product: effectiveTarget.kind === "product" ? effectiveTarget.product : "",
+        project: effectiveTarget.kind === "project" ? effectiveTarget.project : "",
       }
       if (effectiveTarget.kind === "repo") fields.repo = effectiveTarget.repo
       if (issueField !== undefined) fields.issue = issueField
@@ -346,7 +346,7 @@ export function PromptBar(props: PromptBarProps) {
       draft.clearImages()
       setFiles([])
       setText("")
-      void Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+      void Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
       toast.success("Your conversation is started.")
       navigate(`/c/${id}`)
     } catch (err) {
@@ -366,7 +366,7 @@ export function PromptBar(props: PromptBarProps) {
 
   const hasChips = files.length > 0 || draft.images.length > 0 || (props.mode === "new" && !issueTrayOpen && issues.length > 0)
   const submitLabel = props.mode === "new" ? "Start" : "Send"
-  const topVisible = props.mode === "new" || Boolean(props.lockedProduct)
+  const topVisible = props.mode === "new" || Boolean(props.lockedProject)
 
   return (
     <>
@@ -416,21 +416,21 @@ export function PromptBar(props: PromptBarProps) {
                 variant="inline"
                 target={effectiveTarget}
                 onChange={handleTargetChange}
-                products={props.products}
-                productRepos={props.productRepos}
+                projects={props.projects}
+                projectRepos={props.projectRepos}
                 operator={operator}
                 disabled={blocked}
-                onConnectProduct={props.onConnectProduct}
+                onConnectProject={props.onConnectProject}
                 onCreateProject={props.onCreateProject}
               />
             ) : (
-              props.lockedProduct && (
+              props.lockedProject && (
                 <span
-                  title={props.lockedProduct}
+                  title={props.lockedProject}
                   className="text-muted-foreground inline-flex h-6 max-w-44 items-center gap-1.5 px-1.5 font-mono text-xs"
                 >
                   <Folder className="size-3.5 shrink-0" aria-hidden />
-                  <span className="truncate">{props.lockedProduct}</span>
+                  <span className="truncate">{props.lockedProject}</span>
                 </span>
               )
             )}

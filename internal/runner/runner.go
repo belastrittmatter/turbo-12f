@@ -41,7 +41,7 @@ type Observation struct {
 // Sandbox says how a verification command is isolated. Adapter "" means
 // landlock where the kernel can, else none; Image is for docker. Worktree,
 // VerifyHome and TempDir (when not empty) are what the command may write.
-// GoCache is the product's shared Go build cache (sandbox.GoCache). When set it is writable too
+// GoCache is the project's shared Go build cache (sandbox.GoCache). When set it is writable too
 // and is the command's GOCACHE; when empty the command cannot see the shared cache at all (a
 // read-only Go cache does not work: Go opens its entries for writing to mark them used). The
 // caller sets it only for the core's untimed build step: anything that can write the cache can

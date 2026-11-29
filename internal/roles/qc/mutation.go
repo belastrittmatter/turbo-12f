@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/globs"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
@@ -86,15 +86,15 @@ func (r *run) mutation(added []AddedLine) error {
 	}
 	var argv []string
 	for _, a := range in.Commands.Mutate {
-		if a == product.MutatePlaceholder {
+		if a == project.MutatePlaceholder {
 			a = strings.Join(ranges, ",")
 		}
 		argv = append(argv, a)
 	}
-	if product.IsNoopCommand(argv) {
+	if project.IsNoopCommand(argv) {
 		return r.recordNoop(StepMutation, argv)
 	}
-	reportPath := filepath.Join(in.Worktree, filepath.FromSlash(product.MutationReport))
+	reportPath := filepath.Join(in.Worktree, filepath.FromSlash(project.MutationReport))
 	_ = os.Remove(reportPath)
 	exec := in.Exec
 	if exec == nil {

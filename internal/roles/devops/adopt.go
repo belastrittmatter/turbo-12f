@@ -11,14 +11,14 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 )
 
 type AdoptOptions struct {
 	Slug          string
 	Repository    string
 	DefaultBranch string
-	ProductType   string
+	ProjectType   string
 }
 
 type AdoptResult struct {
@@ -29,8 +29,8 @@ type AdoptResult struct {
 	StagingBranch string
 	StagingCommit string
 	Adopted       bool
-	Product       product.Product
-	Preferences   product.Preferences
+	Project       project.Project
+	Preferences   project.Preferences
 }
 
 func Adopt(repoDir string, opts AdoptOptions) (AdoptResult, error) {
@@ -42,8 +42,8 @@ func Adopt(repoDir string, opts AdoptOptions) (AdoptResult, error) {
 			return AdoptResult{}, err
 		}
 	}
-	if opts.ProductType != "" && !slices.Contains(product.ProductTypes, opts.ProductType) {
-		return AdoptResult{}, fmt.Errorf("unknown product type %q (expected one of %s)", opts.ProductType, strings.Join(product.ProductTypes, ", "))
+	if opts.ProjectType != "" && !slices.Contains(project.ProjectTypes, opts.ProjectType) {
+		return AdoptResult{}, fmt.Errorf("unknown project type %q (expected one of %s)", opts.ProjectType, strings.Join(project.ProjectTypes, ", "))
 	}
 	if !gitio.Exec.IsRepo(repoDir) {
 		return AdoptResult{}, fmt.Errorf("%s is not a git repository", repoDir)
@@ -57,21 +57,24 @@ func Adopt(repoDir string, opts AdoptOptions) (AdoptResult, error) {
 		return AdoptResult{}, err
 	}
 	if existing != nil {
-		if existing.product.Repository != "" && opts.Repository != "" && !strings.EqualFold(existing.product.Repository, opts.Repository) {
-			return AdoptResult{}, fmt.Errorf("existing staging config binds %s to %q, not %q", repoDir, existing.product.Repository, opts.Repository)
+		if err := migrateLegacyConfig(repoDir, stagingBranch, existing); err != nil {
+			return AdoptResult{}, err
 		}
-		if existing.product.Repository == "" && opts.Repository != "" {
-			existing.product.Repository = opts.Repository
+		if existing.project.Repository != "" && opts.Repository != "" && !strings.EqualFold(existing.project.Repository, opts.Repository) {
+			return AdoptResult{}, fmt.Errorf("existing staging config binds %s to %q, not %q", repoDir, existing.project.Repository, opts.Repository)
+		}
+		if existing.project.Repository == "" && opts.Repository != "" {
+			existing.project.Repository = opts.Repository
 		}
 		return AdoptResult{
 			RepoDir:       repoDir,
-			Slug:          existing.product.Name,
-			Repository:    existing.product.Repository,
-			MainBranch:    existing.product.Branches.Main,
-			StagingBranch: existing.product.Branches.Staging,
+			Slug:          existing.project.Name,
+			Repository:    existing.project.Repository,
+			MainBranch:    existing.project.Branches.Main,
+			StagingBranch: existing.project.Branches.Staging,
 			StagingCommit: existing.commit,
 			Adopted:       false,
-			Product:       existing.product,
+			Project:       existing.project,
 			Preferences:   existing.preferences,
 		}, nil
 	}
@@ -92,9 +95,58 @@ func Adopt(repoDir string, opts AdoptOptions) (AdoptResult, error) {
 		StagingBranch: prod.Branches.Staging,
 		StagingCommit: commit,
 		Adopted:       true,
-		Product:       prod,
+		Project:       prod,
 		Preferences:   prefs,
 	}, nil
+}
+
+// migrateLegacyConfig moves .t12/product.json to .t12/config.json on the staging branch in one commit: the
+// project rename's migration for a repository that was opened before it. It does nothing when the branch has
+// the new file already or no legacy one, and when the branch is checked out in repoDir (a commit under the
+// person's working tree would leave it dirty; the readers fall back to the legacy path meanwhile).
+func migrateLegacyConfig(repoDir, stagingBranch string, existing *bootstrapped) error {
+	rev := "refs/heads/" + stagingBranch
+	if cur, err := gitio.Exec.FileAt(repoDir, rev, project.ConfigPath); err != nil || cur != nil {
+		return err
+	}
+	if legacy, err := gitio.Exec.FileAt(repoDir, rev, project.LegacyConfigPath); err != nil || legacy == nil {
+		return err
+	}
+	if cur, err := gitio.Exec.CurrentBranch(repoDir); err == nil && cur == stagingBranch {
+		return nil
+	}
+	tmp, err := os.MkdirTemp("", "t12-config-migrate-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	tree := filepath.Join(tmp, "tree")
+	remove, err := gitio.Exec.DetachedCheckout(repoDir, tree, existing.commit)
+	if err != nil {
+		return err
+	}
+	defer remove()
+	if _, err := gitio.Run(tree, "mv", "--", project.LegacyConfigPath, project.ConfigPath); err != nil {
+		return err
+	}
+	identity := []string{}
+	if _, err := gitio.Run(repoDir, "config", "user.email"); err != nil {
+		identity = []string{"-c", "user.name=" + gitName, "-c", "user.email=" + gitEmail}
+	}
+	args := append(append([]string{"-c", "commit.gpgsign=false"}, identity...), "commit", "-q", "-m",
+		"chore(t12): rename "+project.LegacyConfigPath+" to "+project.ConfigPath)
+	if _, err := gitio.Run(tree, args...); err != nil {
+		return err
+	}
+	commit, err := gitio.Exec.RevParse(tree, "HEAD")
+	if err != nil {
+		return err
+	}
+	if _, err := gitio.Run(repoDir, "update-ref", rev, commit, existing.commit); err != nil {
+		return err
+	}
+	existing.commit = commit
+	return nil
 }
 
 func resolveMainBranch(repoDir, requested string) (string, error) {
@@ -113,39 +165,39 @@ func resolveMainBranch(repoDir, requested string) (string, error) {
 	if cur, err := gitio.Exec.CurrentBranch(repoDir); err == nil && cur != "" {
 		return cur, nil
 	}
-	for _, candidate := range []string{product.DefaultMainBranch, "master"} {
+	for _, candidate := range []string{project.DefaultMainBranch, "master"} {
 		if gitio.Exec.BranchExists(repoDir, candidate) {
 			return candidate, nil
 		}
 	}
-	return "", fmt.Errorf("repository %s has no %s or master branch", repoDir, product.DefaultMainBranch)
+	return "", fmt.Errorf("repository %s has no %s or master branch", repoDir, project.DefaultMainBranch)
 }
 
 func loadConfigAt(repoDir, rev string) (*bootstrapped, error) {
-	pj, err := gitio.Exec.FileAt(repoDir, rev, product.ProductPath)
+	pj, err := project.ConfigAt(repoDir, rev)
 	if err != nil {
 		return nil, err
 	}
 	if pj == nil {
 		return nil, nil
 	}
-	prefs, err := gitio.Exec.FileAt(repoDir, rev, product.PreferencesPath)
+	prefs, err := gitio.Exec.FileAt(repoDir, rev, project.PreferencesPath)
 	if err != nil {
 		return nil, err
 	}
-	cfg, problems := product.Parse(pj, prefs)
+	cfg, problems := project.Parse(pj, prefs)
 	if len(problems) > 0 {
-		return nil, fmt.Errorf("%s at %s: %s", product.ProductPath, rev, strings.Join(problems, "; "))
+		return nil, fmt.Errorf("%s at %s: %s", project.ConfigPath, rev, strings.Join(problems, "; "))
 	}
 	commit, err := gitio.Exec.RevParse(repoDir, rev)
 	if err != nil {
 		return nil, err
 	}
-	return &bootstrapped{commit: commit, product: cfg.Product, preferences: cfg.Preferences}, nil
+	return &bootstrapped{commit: commit, project: cfg.Project, preferences: cfg.Preferences}, nil
 }
 
 func resolveStagingBranch(repoDir, mainBranch string) (string, *bootstrapped, error) {
-	candidates := []string{product.DefaultStagingBranch, product.FallbackStagingBranch}
+	candidates := []string{project.DefaultStagingBranch, project.FallbackStagingBranch}
 	for _, candidate := range candidates {
 		if gitio.Exec.BranchExists(repoDir, candidate) {
 			existing, err := loadConfigAt(repoDir, "refs/heads/"+candidate)
@@ -153,8 +205,8 @@ func resolveStagingBranch(repoDir, mainBranch string) (string, *bootstrapped, er
 				return "", nil, err
 			}
 			if existing != nil {
-				if existing.product.Branches.Staging == "" {
-					existing.product.Branches.Staging = candidate
+				if existing.project.Branches.Staging == "" {
+					existing.project.Branches.Staging = candidate
 				}
 				return candidate, existing, nil
 			}
@@ -169,91 +221,98 @@ func resolveStagingBranch(repoDir, mainBranch string) (string, *bootstrapped, er
 				if _, berr := gitio.Run(repoDir, "branch", "--", candidate, "refs/remotes/origin/"+candidate); berr != nil {
 					return "", nil, fmt.Errorf("create %s branch from origin/%s: %w", candidate, candidate, berr)
 				}
-				if existing.product.Branches.Staging == "" {
-					existing.product.Branches.Staging = candidate
+				if existing.project.Branches.Staging == "" {
+					existing.project.Branches.Staging = candidate
 				}
 				return candidate, existing, nil
 			}
 		}
 	}
-	stagingBranch := product.DefaultStagingBranch
-	_, originStagingErr := gitio.Exec.RevParse(repoDir, "refs/remotes/origin/"+product.DefaultStagingBranch)
-	if mainBranch == product.DefaultStagingBranch ||
-		gitio.Exec.BranchExists(repoDir, product.DefaultStagingBranch) ||
+	stagingBranch := project.DefaultStagingBranch
+	_, originStagingErr := gitio.Exec.RevParse(repoDir, "refs/remotes/origin/"+project.DefaultStagingBranch)
+	if mainBranch == project.DefaultStagingBranch ||
+		gitio.Exec.BranchExists(repoDir, project.DefaultStagingBranch) ||
 		originStagingErr == nil {
-		stagingBranch = product.FallbackStagingBranch
+		stagingBranch = project.FallbackStagingBranch
 	}
 	if gitio.Exec.BranchExists(repoDir, stagingBranch) {
-		return "", nil, fmt.Errorf("branch %s already exists in %s without %s", stagingBranch, repoDir, product.ProductPath)
+		return "", nil, fmt.Errorf("branch %s already exists in %s without %s", stagingBranch, repoDir, project.ConfigPath)
 	}
 	return stagingBranch, nil, nil
 }
 
-func commitAdoptedConfig(repoDir, mainBranch, stagingBranch, baseCommit string, opts AdoptOptions) (string, product.Product, product.Preferences, error) {
+func commitAdoptedConfig(repoDir, mainBranch, stagingBranch, baseCommit string, opts AdoptOptions) (string, project.Project, project.Preferences, error) {
 	tmp, err := os.MkdirTemp("", "t12-adopt-")
 	if err != nil {
-		return "", product.Product{}, product.Preferences{}, err
+		return "", project.Project{}, project.Preferences{}, err
 	}
 	defer os.RemoveAll(tmp)
 	tree := filepath.Join(tmp, "tree")
 	remove, err := gitio.Exec.DetachedCheckout(repoDir, tree, baseCommit)
 	if err != nil {
-		return "", product.Product{}, product.Preferences{}, err
+		return "", project.Project{}, project.Preferences{}, err
 	}
 	defer remove()
 	commit, prod, prefs, err := adoptInTree(repoDir, tree, mainBranch, stagingBranch, baseCommit, opts)
 	if err != nil {
-		return "", product.Product{}, product.Preferences{}, err
+		return "", project.Project{}, project.Preferences{}, err
 	}
 	if _, err := gitio.Run(repoDir, "update-ref", "refs/heads/"+stagingBranch, commit, "0000000000000000000000000000000000000000"); err != nil {
-		return "", product.Product{}, product.Preferences{}, fmt.Errorf("create %s branch for %s: %w", stagingBranch, prod.Name, err)
+		return "", project.Project{}, project.Preferences{}, fmt.Errorf("create %s branch for %s: %w", stagingBranch, prod.Name, err)
 	}
 	return commit, prod, prefs, nil
 }
 
-func adoptInTree(repoDir, tree, mainBranch, stagingBranch, baseCommit string, opts AdoptOptions) (string, product.Product, product.Preferences, error) {
-	var prod product.Product
-	var prefs product.Preferences
-	_, statErr := os.Lstat(filepath.Join(tree, product.ProductPath))
+func adoptInTree(repoDir, tree, mainBranch, stagingBranch, baseCommit string, opts AdoptOptions) (string, project.Project, project.Preferences, error) {
+	var prod project.Project
+	var prefs project.Preferences
+	_, statErr := os.Lstat(project.ConfigPathIn(tree))
 	switch {
 	case statErr == nil:
 		var err error
-		prod, prefs, err = product.Load(tree)
+		prod, prefs, err = project.Load(tree)
 		if err != nil {
-			return "", product.Product{}, product.Preferences{}, err
+			return "", project.Project{}, project.Preferences{}, err
 		}
 		if prod.Repository != "" && opts.Repository != "" && !strings.EqualFold(prod.Repository, opts.Repository) {
-			return "", product.Product{}, product.Preferences{}, fmt.Errorf("existing %s binds %s to %q, not %q", product.ProductPath, repoDir, prod.Repository, opts.Repository)
+			return "", project.Project{}, project.Preferences{}, fmt.Errorf("existing %s binds %s to %q, not %q", project.ConfigPath, repoDir, prod.Repository, opts.Repository)
 		}
 		if prod.Repository == "" && opts.Repository != "" {
 			prod.Repository = opts.Repository
 		}
-		prod.Branches = product.Branches{Main: mainBranch, Staging: stagingBranch}
-		if opts.ProductType != "" {
-			prod.Type = opts.ProductType
+		prod.Branches = project.Branches{Main: mainBranch, Staging: stagingBranch}
+		if opts.ProjectType != "" {
+			prod.Type = opts.ProjectType
 		}
 	case errors.Is(statErr, os.ErrNotExist):
 		var err error
-		prod, err = product.Detect(tree, opts.Slug, cmp.Or(opts.Repository), mainBranch, stagingBranch)
+		prod, err = project.Detect(tree, opts.Slug, cmp.Or(opts.Repository), mainBranch, stagingBranch)
 		if err != nil {
-			return "", product.Product{}, product.Preferences{}, err
+			return "", project.Project{}, project.Preferences{}, err
 		}
-		if opts.ProductType != "" {
-			prod.Type = opts.ProductType
+		if opts.ProjectType != "" {
+			prod.Type = opts.ProjectType
 		}
-		prefs = product.DefaultPreferences()
+		prefs = project.DefaultPreferences()
 	default:
-		return "", product.Product{}, product.Preferences{}, statErr
+		return "", project.Project{}, project.Preferences{}, statErr
 	}
-	if err := product.Write(tree, prod, prefs); err != nil {
-		return "", product.Product{}, product.Preferences{}, err
+	if err := project.Write(tree, prod, prefs); err != nil {
+		return "", project.Project{}, project.Preferences{}, err
 	}
-	if _, err := gitio.Run(tree, "add", "-f", "--", product.ProductPath, product.PreferencesPath); err != nil {
-		return "", product.Product{}, product.Preferences{}, err
+	paths := []string{project.ConfigPath, project.PreferencesPath}
+	if _, err := os.Lstat(filepath.Join(tree, project.LegacyConfigPath)); err == nil {
+		if _, err := gitio.Run(tree, "rm", "-q", "-f", "--", project.LegacyConfigPath); err != nil {
+			return "", project.Project{}, project.Preferences{}, err
+		}
+		paths = append(paths, project.LegacyConfigPath)
 	}
-	diffOut, err := gitio.Run(tree, "diff", "--cached", "--name-only", "--", product.ProductPath, product.PreferencesPath)
+	if _, err := gitio.Run(tree, append([]string{"add", "-f", "--"}, paths...)...); err != nil {
+		return "", project.Project{}, project.Preferences{}, err
+	}
+	diffOut, err := gitio.Run(tree, append([]string{"diff", "--cached", "--name-only", "--"}, paths...)...)
 	if err != nil {
-		return "", product.Product{}, product.Preferences{}, err
+		return "", project.Project{}, project.Preferences{}, err
 	}
 	if strings.TrimSpace(diffOut) == "" {
 		return baseCommit, prod, prefs, nil
@@ -266,13 +325,14 @@ func adoptInTree(repoDir, tree, mainBranch, stagingBranch, baseCommit string, op
 	if prod.Repository != "" {
 		msg = fmt.Sprintf("Adopt %s (%s) into turbo-12f", prod.Name, prod.Repository)
 	}
-	args := append(append([]string{"-c", "commit.gpgsign=false"}, identity...), "commit", "-q", "-m", msg, "--", product.ProductPath, product.PreferencesPath)
+	args := append(append([]string{"-c", "commit.gpgsign=false"}, identity...), "commit", "-q", "-m", msg, "--")
+	args = append(args, paths...)
 	if _, err := gitio.Run(tree, args...); err != nil {
-		return "", product.Product{}, product.Preferences{}, err
+		return "", project.Project{}, project.Preferences{}, err
 	}
 	commit, err := gitio.Exec.RevParse(tree, "HEAD")
 	if err != nil {
-		return "", product.Product{}, product.Preferences{}, err
+		return "", project.Project{}, project.Preferences{}, err
 	}
 	return commit, prod, prefs, nil
 }

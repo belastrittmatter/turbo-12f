@@ -1,5 +1,5 @@
 // The flow tests of this package drive the core in this process (cli.Main) over real git, the
-// real sandbox and the real timed runner. The product is a few shell files so a test tier costs
+// real sandbox and the real timed runner. The project is a few shell files so a test tier costs
 // milliseconds; the built binary and real `go test` are the other files of this package.
 
 package core

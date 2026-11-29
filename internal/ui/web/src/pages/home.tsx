@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router"
 
 import type { Home } from "@/api/types"
 import { type Agent } from "@/components/agent-tile"
-import { ConnectProductDialog } from "@/components/connect-product-dialog"
+import { ConnectProjectDialog } from "@/components/connect-project-dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { PromptBar } from "@/components/prompt-bar"
@@ -39,7 +39,7 @@ export function HomePage() {
               </p>
             </header>
 
-            {!operator && d.seen.length === 0 && d.products.length === 0 && d.productStats.length === 0 && (
+            {!operator && d.seen.length === 0 && d.projects.length === 0 && d.projectStats.length === 0 && (
               <Empty className="border">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
@@ -51,13 +51,13 @@ export function HomePage() {
               </Empty>
             )}
 
-            {(d.products.length > 0 || operator) && (
+            {(d.projects.length > 0 || operator) && (
               <PromptBar
                 key={initialProject ?? ""}
                 mode="new"
-                products={d.products}
-                productRepos={d.productRepos}
-                productMaxIssues={d.productMaxIssues}
+                projects={d.projects}
+                projectRepos={d.projectRepos}
+                projectMaxIssues={d.projectMaxIssues}
                 maxIssues={d.maxIssues}
                 operator={operator}
                 agent={agent.data}
@@ -65,7 +65,7 @@ export function HomePage() {
                 initialProject={initialProject}
                 targetOverride={createdTarget}
                 onTargetOverrideConsumed={() => setCreatedTarget(null)}
-                onConnectProduct={
+                onConnectProject={
                   operator
                     ? () => {
                         setConnectMode("github")
@@ -85,13 +85,13 @@ export function HomePage() {
             )}
 
             {operator && (
-              <ConnectProductDialog
+              <ConnectProjectDialog
                 open={connectOpen}
                 onOpenChange={setConnectOpen}
                 initialMode={connectMode}
-                connectedProducts={d.seen.length > 0 ? d.seen : d.products}
+                connectedProjects={d.seen.length > 0 ? d.seen : d.projects}
                 onCreated={(name) => {
-                  setCreatedTarget({ kind: "product", product: name })
+                  setCreatedTarget({ kind: "project", project: name })
                   page.refetch()
                 }}
               />

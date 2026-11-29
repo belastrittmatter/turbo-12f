@@ -18,8 +18,8 @@ import { cn } from "@/lib/utils"
 
 export type RepoTarget =
   | { kind: "none" }
-  | { kind: "product"; product: string; repo?: string }
-  | { kind: "repo"; repo: string; product?: string }
+  | { kind: "project"; project: string; repo?: string }
+  | { kind: "repo"; repo: string; project?: string }
 
 export function repoTargetLabel(target: RepoTarget): string {
   switch (target.kind) {
@@ -27,16 +27,16 @@ export function repoTargetLabel(target: RepoTarget): string {
       return "New project"
     case "repo":
       return target.repo
-    case "product":
-      return target.product || "Select project"
+    case "project":
+      return target.project || "Select project"
   }
 }
 
 export function RepoPicker({
   target,
   onChange,
-  products,
-  productRepos,
+  projects,
+  projectRepos,
   operator,
   disabled = false,
   variant = "field",
@@ -44,13 +44,13 @@ export function RepoPicker({
   onPasteTextChange,
   pasteError: pasteErrorProp,
   onPasteErrorChange,
-  onConnectProduct,
+  onConnectProject,
   onCreateProject,
 }: {
   target: RepoTarget
   onChange: (next: RepoTarget) => void
-  products: string[]
-  productRepos?: Record<string, string>
+  projects: string[]
+  projectRepos?: Record<string, string>
   operator: boolean
   disabled?: boolean
   variant?: "field" | "inline"
@@ -58,7 +58,7 @@ export function RepoPicker({
   onPasteTextChange?: (next: string) => void
   pasteError?: string | null
   onPasteErrorChange?: (next: string | null) => void
-  onConnectProduct?: () => void
+  onConnectProject?: () => void
   onCreateProject?: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -153,15 +153,15 @@ export function RepoPicker({
   }
 
   const fallbackTarget = (): RepoTarget => {
-    const first = products[0]
-    if (first) return { kind: "product", product: first, repo: productRepos?.[first] }
+    const first = projects[0]
+    if (first) return { kind: "project", project: first, repo: projectRepos?.[first] }
     return { kind: "none" }
   }
 
-  const findConnectedProduct = (slug: string): string | undefined => {
+  const findConnectedProject = (slug: string): string | undefined => {
     const lower = slug.toLowerCase()
-    for (const name of products) {
-      if (productRepos?.[name]?.toLowerCase() === lower) return name
+    for (const name of projects) {
+      if (projectRepos?.[name]?.toLowerCase() === lower) return name
     }
     return undefined
   }
@@ -174,7 +174,7 @@ export function RepoPicker({
     }
     try {
       const parsed = parseGitHubRepoRef(trimmed)
-      onChange({ kind: "repo", repo: parsed.slug, product: findConnectedProduct(parsed.slug) })
+      onChange({ kind: "repo", repo: parsed.slug, project: findConnectedProject(parsed.slug) })
       setPasteText("")
       setPasteError(null)
       return true
@@ -184,12 +184,12 @@ export function RepoPicker({
     }
   }
 
-  const connectedSet = new Set(products)
+  const connectedSet = new Set(projects)
   const visibleGitHubRepos = operator
-    ? repos.filter((r) => !(r.connectedProduct && connectedSet.has(r.connectedProduct)))
+    ? repos.filter((r) => !(r.connectedProject && connectedSet.has(r.connectedProject)))
     : []
 
-  const targetHasGitHub = target.kind === "repo" || (target.kind === "product" && Boolean(target.repo))
+  const targetHasGitHub = target.kind === "repo" || (target.kind === "project" && Boolean(target.repo))
 
   const inline = variant === "inline"
 
@@ -268,7 +268,7 @@ export function RepoPicker({
               variant="outline"
               role="combobox"
               aria-expanded={open}
-              aria-labelledby="product-label"
+              aria-labelledby="project-label"
               disabled={disabled}
               className="w-full justify-between font-mono text-xs sm:w-64 sm:text-sm"
             />
@@ -357,7 +357,7 @@ export function RepoPicker({
               </div>
             )}
             {!loading && !authNotice && !fetchError && <CommandEmpty>No matching project or repository.</CommandEmpty>}
-            {(products.length > 0 || operator) && (
+            {(projects.length > 0 || operator) && (
               <CommandGroup heading="New">
                 <CommandItem
                   value="new project auto suggested name"
@@ -376,18 +376,18 @@ export function RepoPicker({
                 </CommandItem>
               </CommandGroup>
             )}
-            {products.length > 0 && (
+            {projects.length > 0 && (
               <CommandGroup heading="Your projects">
-                {products.map((p) => {
-                  const repoSlug = productRepos?.[p]
-                  const selected = target.kind === "product" && target.product === p
+                {projects.map((p) => {
+                  const repoSlug = projectRepos?.[p]
+                  const selected = target.kind === "project" && target.project === p
                   return (
                     <CommandItem
                       key={`prod:${p}`}
-                      value={`product ${p} ${repoSlug ?? ""}`}
+                      value={`project ${p} ${repoSlug ?? ""}`}
                       className="gap-2 py-1"
                       onSelect={() => {
-                        onChange({ kind: "product", product: p, repo: repoSlug })
+                        onChange({ kind: "project", project: p, repo: repoSlug })
                         setPasteError(null)
                         setOpen(false)
                       }}
@@ -423,7 +423,7 @@ export function RepoPicker({
                       value={`repo ${r.fullName} ${r.description ?? ""} ${languages.map((l) => l.name).join(" ")}`}
                       className="gap-2 py-1"
                       onSelect={() => {
-                        onChange({ kind: "repo", repo: r.fullName, product: r.connectedProduct })
+                        onChange({ kind: "repo", repo: r.fullName, project: r.connectedProject })
                         setPasteError(null)
                         setOpen(false)
                       }}
@@ -464,8 +464,8 @@ export function RepoPicker({
             )}
           </CommandList>
         </Command>
-        {operator && (onCreateProject || onConnectProduct) && (
-          <div className={cn("bg-muted/25 grid gap-2 border-t p-2.5", onCreateProject && onConnectProduct ? "grid-cols-2" : "grid-cols-1")}>
+        {operator && (onCreateProject || onConnectProject) && (
+          <div className={cn("bg-muted/25 grid gap-2 border-t p-2.5", onCreateProject && onConnectProject ? "grid-cols-2" : "grid-cols-1")}>
             {onCreateProject && (
               <Button
                 type="button"
@@ -482,7 +482,7 @@ export function RepoPicker({
                 Create new project
               </Button>
             )}
-            {onConnectProduct && (
+            {onConnectProject && (
               <Button
                 type="button"
                 variant="outline"
@@ -491,7 +491,7 @@ export function RepoPicker({
                 onClick={() => {
                   setPasteError(null)
                   setOpen(false)
-                  onConnectProduct()
+                  onConnectProject()
                 }}
               >
                 <GithubLogo className="size-3.5" aria-hidden />
@@ -522,7 +522,7 @@ export function RepoPicker({
     <div className="grid w-full gap-2">
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid w-full gap-1.5 sm:w-auto">
-          <Label id="product-label">On</Label>
+          <Label id="project-label">On</Label>
           {popover}
         </div>
         {pasteControls}
@@ -539,7 +539,7 @@ export function RepoPicker({
           <Badge variant="outline" className="gap-1.5 font-mono">
             <GithubLogo className="size-3" aria-hidden />
             <span>{target.repo}</span>
-            {target.product && <span className="text-muted-foreground">({target.product})</span>}
+            {target.project && <span className="text-muted-foreground">({target.project})</span>}
           </Badge>
           <button
             type="button"

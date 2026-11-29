@@ -16,7 +16,7 @@ func (a *app) openedBy(t *testing.T, req, by string) {
 	if _, err := a.home.Create(req, map[string]any{"title": "Comments", "opened_by": by}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.home.Append(req, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}); err != nil {
+	if _, err := a.home.Append(req, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -33,10 +33,10 @@ func TestAnOperatorActsOnARequestStartedFromTheCommandLine(t *testing.T) {
 		t.Fatalf("the Operator's access: %+v", page.Access)
 	}
 	if page := decode[requestPayload](t, a.get("/api/r/"+req, ed)); !page.Access.Acceptor || !page.Access.Run {
-		t.Fatalf("product Editor access: %+v", page.Access)
+		t.Fatalf("project Editor access: %+v", page.Access)
 	}
 	if page := decode[requestPayload](t, a.get("/api/r/"+req, viewer)); page.Access.Acceptor || page.Access.Run {
-		t.Fatalf("product Viewer access: %+v", page.Access)
+		t.Fatalf("project Viewer access: %+v", page.Access)
 	}
 	if rec := a.post("/api/r/"+req+"/build", nil, viewer); rec.Code != http.StatusForbidden {
 		t.Errorf("a Viewer built: %d", rec.Code)
@@ -74,15 +74,15 @@ func TestAnOperatorBuildsAnotherPersonsRequestAndTellsTheFactoryWhatHelps(t *tes
 		t.Fatalf("the Operator's access to another person's request: %+v", page.Access)
 	}
 	if rec := a.post("/api/r/"+req+"/approve", url.Values{"lane": {"t1"}}, op); rec.Code != http.StatusOK {
-		t.Errorf("Operator approve on product conversation = %d, want 200", rec.Code)
+		t.Errorf("Operator approve on project conversation = %d, want 200", rec.Code)
 	}
 	a.callsAfter(1, op, "/api/r/"+req)
 	if rec := a.post("/api/r/"+req+"/build", url.Values{"text": {"  "}}, op); rec.Code != http.StatusOK {
-		t.Fatalf("Operator blank build on product conversation = %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("Operator blank build on project conversation = %d %s", rec.Code, rec.Body.String())
 	}
 	a.callsAfter(2, op, "/api/r/"+req)
 	if rec := a.post("/api/r/"+req+"/build", url.Values{"text": {" use the 10 newest "}}, op); rec.Code != http.StatusOK {
-		t.Fatalf("Operator build with note on product conversation = %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("Operator build with note on project conversation = %d %s", rec.Code, rec.Body.String())
 	}
 	calls := a.callsAfter(3, op, "/api/r/"+req)
 	at := "|--home|" + a.home.Dir + "|--request|" + req + "|"

@@ -77,12 +77,12 @@ export function CommandMenu({ user }: { user: SignedIn }) {
         {conversations.length > 0 && (
           <CommandGroup heading="Conversations">
             {conversations.slice(0, 200).map((r) => (
-              <CommandItem key={r.id} value={`${plainTitle(r.title)} ${r.id} ${r.product}`} onSelect={() => go(`/c/${r.id}`)}>
+              <CommandItem key={r.id} value={`${plainTitle(r.title)} ${r.id} ${r.project}`} onSelect={() => go(`/c/${r.id}`)}>
                 <TitleTip shown={r.title} full={r.fullTitle} focusable={false} className="min-w-0 flex-1 truncate">
                   {plainTitle(r.title)}
                 </TitleTip>
                 {archivedIds.has(r.id) && <span className="text-muted-foreground text-[0.6875rem]">archived</span>}
-                {r.product && <span className="text-muted-foreground font-mono text-[0.6875rem]">{r.product}</span>}
+                {r.project && <span className="text-muted-foreground font-mono text-[0.6875rem]">{r.project}</span>}
               </CommandItem>
             ))}
           </CommandGroup>
@@ -97,9 +97,9 @@ export function CommandMenu({ user }: { user: SignedIn }) {
           </CommandGroup>
         )}
         {here.kind === "project" && (
-          <CommandGroup heading={`This project: ${here.product}`}>
+          <CommandGroup heading={`This project: ${here.project}`}>
             {projectLinks.map((t) => (
-              <Item key={t.path} icon={<t.icon />} value={`${t.label} of this project`} onSelect={() => go(projectPath(here.product, t.path))}>
+              <Item key={t.path} icon={<t.icon />} value={`${t.label} of this project`} onSelect={() => go(projectPath(here.project, t.path))}>
                 {t.label}
               </Item>
             ))}

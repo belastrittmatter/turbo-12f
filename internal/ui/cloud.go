@@ -13,7 +13,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -27,14 +27,14 @@ type CloudAskInput struct {
 	Text          string
 	First         bool
 	By            string
-	Product       string
-	ProductType   string
+	Project       string
+	ProjectType   string
 	Repository    string
 	DefaultBranch string
 	Issues        []ghissue.Issue
 	MaxIssues     int
 	Images        []string
-	Agent         *product.RoleModel
+	Agent         *project.RoleModel
 }
 
 type CloudJobStatus struct {
@@ -60,22 +60,22 @@ type GitHubManagedIssueExport struct {
 type CloudBackend interface {
 	RunAsk(home record.Home, in CloudAskInput) error
 	UpdateIssues(home record.Home, reqID string, issues []ghissue.Issue, note, by, repoSlug string, maxIssues int) error
-	Dispatch(home record.Home, slotKey, reqID, action, productName, repoSlug, actor string, extra map[string]string) error
+	Dispatch(home record.Home, slotKey, reqID, action, projectName, repoSlug, actor string, extra map[string]string) error
 	JobStatus(home record.Home, slotKey string) (CloudJobStatus, bool)
 	CancelJob(home record.Home, slotKey string, paused bool, by string) error
-	ConnectProduct(home record.Home, meta ghrepo.Repo, slug, productType, actor string) (devops.ConnectResult, error)
-	InitProduct(home record.Home, slug, productType, actor string) (devops.ConnectResult, error)
-	ReadProductConfig(home record.Home, productName, repoSlug, branch string) (product.Config, bool, error)
-	StagingTree(ctx context.Context, home record.Home, productName, repoSlug, branch string) (string, error)
+	ConnectProject(home record.Home, meta ghrepo.Repo, slug, projectType, actor string) (devops.ConnectResult, error)
+	InitProject(home record.Home, slug, projectType, actor string) (devops.ConnectResult, error)
+	ReadProjectConfig(home record.Home, projectName, repoSlug, branch string) (project.Config, bool, error)
+	StagingTree(ctx context.Context, home record.Home, projectName, repoSlug, branch string) (string, error)
 	AgentAvailability() map[string]harnessAvailability
 	SetupStatus(ctx context.Context) setup.StatusResponse
 	TestProvider(ctx context.Context, provider string) (setup.TestResult, error)
 	GitHubOwnerName() string
-	SyncProjectPlan(ctx context.Context, home record.Home, reqID, productName, repoSlug, actor string) (string, []GitHubManagedIssueExport, error)
-	CreateProjectIssue(ctx context.Context, home record.Home, reqID, repoSlug, title, body, actor string) (GitHubManagedIssueExport, error)
-	RunConfirmState(home record.Home, reqID, acceptor, productName, repoSlug string) error
+	SyncBoardPlan(ctx context.Context, home record.Home, reqID, projectName, repoSlug, actor string) (string, []GitHubManagedIssueExport, error)
+	CreateBoardIssue(ctx context.Context, home record.Home, reqID, repoSlug, title, body, actor string) (GitHubManagedIssueExport, error)
+	RunConfirmState(home record.Home, reqID, acceptor, projectName, repoSlug string) error
 	RunApprove(home record.Home, reqID, lane, by, rule, sendBack string, byObserver bool) error
-	RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, productName, tree string) error
+	RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, projectName, tree string) error
 	RunChange(home record.Home, reqID, decision, by, to, newID string) error
 }
 
@@ -115,7 +115,7 @@ func (s *Server) cloudBound(id string) (release.Bound, bool) {
 	}
 	var b release.Bound
 	for _, ev := range events {
-		if ev.Type == record.EvProductBound {
+		if ev.Type == record.EvProjectBound {
 			b.Repo, _ = ev.Detail["repo"].(string)
 			b.GitHub, _ = ev.Detail["github"].(string)
 			b.Change, _ = ev.Detail["change"].(string)
@@ -128,17 +128,17 @@ func (s *Server) cloudBound(id string) (release.Bound, bool) {
 	if b.Repo != "" {
 		prodName = filepath.Base(filepath.Clean(b.Repo))
 	}
-	if cp, ok, err := s.Home.FindProductByRepo(b.GitHub); err == nil && ok {
+	if cp, ok, err := s.Home.FindProjectByRepo(b.GitHub); err == nil && ok {
 		prodName = cp.Name
 		if b.GitHub == "" {
 			b.GitHub = cp.Repository
 		}
-	} else if cp, ok, err := s.Home.FindProductByName(prodName); err == nil && ok {
+	} else if cp, ok, err := s.Home.FindProjectByName(prodName); err == nil && ok {
 		if b.GitHub == "" {
 			b.GitHub = cp.Repository
 		}
 	} else if s.Cloud != nil {
-		for name, snap := range s.cloudSnapshotProducts() {
+		for name, snap := range s.cloudSnapshotProjects() {
 			if (b.GitHub != "" && strings.EqualFold(snap.Repository, b.GitHub)) || (prodName != "" && name == prodName) {
 				prodName = name
 				if b.GitHub == "" {
@@ -152,14 +152,14 @@ func (s *Server) cloudBound(id string) (release.Bound, bool) {
 		prodName = repoSlugTail(b.GitHub)
 	}
 	if s.Cloud != nil {
-		if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, prodName, b.GitHub, ""); err == nil && ok {
-			b.Product = cfg.Product
+		if cfg, ok, err := s.Cloud.ReadProjectConfig(s.Home, prodName, b.GitHub, ""); err == nil && ok {
+			b.Project = cfg.Project
 		}
 	}
-	if b.Product.Name == "" {
-		b.Product.Name = prodName
-		b.Product.Repository = b.GitHub
-		b.Product.Branches = product.Branches{Main: product.DefaultMainBranch, Staging: product.DefaultStagingBranch}
+	if b.Project.Name == "" {
+		b.Project.Name = prodName
+		b.Project.Repository = b.GitHub
+		b.Project.Branches = project.Branches{Main: project.DefaultMainBranch, Staging: project.DefaultStagingBranch}
 	}
 	return b, true
 }
@@ -170,7 +170,7 @@ func (s *Server) loadBoundChange(id string) (spec.Change, release.Bound, error) 
 		if err != nil {
 			return spec.Change{}, b, err
 		}
-		change, err := spec.LoadAt(b.Repo, b.Product.Branches.Staging, b.Change)
+		change, err := spec.LoadAt(b.Repo, b.Project.Branches.Staging, b.Change)
 		return change, b, err
 	}
 	b, ok := s.cloudBound(id)
@@ -190,7 +190,7 @@ func (s *Server) releaseGateFor(ctx context.Context, id string) (release.GateRes
 	if !ok {
 		return release.GateResult{}, nil, b, errNoRequest
 	}
-	tree, err := s.Cloud.StagingTree(ctx, s.Home, b.Product.Name, b.GitHub, cmp.Or(b.Product.Branches.Staging, product.DefaultStagingBranch))
+	tree, err := s.Cloud.StagingTree(ctx, s.Home, b.Project.Name, b.GitHub, cmp.Or(b.Project.Branches.Staging, project.DefaultStagingBranch))
 	if err != nil || tree == "" {
 		return release.GateResult{}, nil, b, errNoRequest
 	}
@@ -209,7 +209,7 @@ func (s *Server) releaseGateFor(ctx context.Context, id string) (release.GateRes
 		delivered := false
 		for _, e := range events {
 			switch e.Type {
-			case record.EvProductBound:
+			case record.EvProjectBound:
 				r, _ := e.Detail["repo"].(string)
 				g, _ := e.Detail["github"].(string)
 				boundMatch = (b.Repo != "" && r == b.Repo) || (b.GitHub != "" && strings.EqualFold(g, b.GitHub))
@@ -242,7 +242,7 @@ func (s *Server) releaseGateFor(ctx context.Context, id string) (release.GateRes
 		carried = append(carried, c)
 	}
 	g, err := release.Gate(release.GateInput{
-		Ledger:  release.LedgerOf(s.Home, b.Product.Name),
+		Ledger:  release.LedgerOf(s.Home, b.Project.Name),
 		Tree:    tree,
 		Carried: carried,
 	})
@@ -258,16 +258,16 @@ func (s *Server) releaseGateFor(ctx context.Context, id string) (release.GateRes
 	return g, carried, b, nil
 }
 
-func (s *Server) cloudRequestHealth(cp *record.ConnectedProduct) (bool, string) {
+func (s *Server) cloudRequestHealth(cp *record.ConnectedProject) (bool, string) {
 	if cp == nil || cp.Repository == "" {
-		return false, "No GitHub repository is connected for this product."
+		return false, "No GitHub repository is connected for this project."
 	}
 	return true, ""
 }
 
-func (s *Server) cloudPreviewView(productName string) previewView {
-	msg := "Local preview port is unavailable in cloud mode; view the product via its GitHub repository."
-	if cp, ok, err := s.Home.FindProductByName(productName); err == nil && ok && cp.Repository != "" {
+func (s *Server) cloudPreviewView(projectName string) previewView {
+	msg := "Local preview port is unavailable in cloud mode; view the project via its GitHub repository."
+	if cp, ok, err := s.Home.FindProjectByName(projectName); err == nil && ok && cp.Repository != "" {
 		return previewView{URL: "https://github.com/" + cp.Repository, Failed: ""}
 	}
 	return previewView{Failed: msg}
@@ -275,10 +275,10 @@ func (s *Server) cloudPreviewView(productName string) previewView {
 
 func (s *Server) isCloud() bool { return s.Cloud != nil }
 
-func (s *Server) inspectCloudProductRepo(cp *record.ConnectedProduct, name string) productRepoView {
-	view := productRepoView{}
+func (s *Server) inspectCloudProjectRepo(cp *record.ConnectedProject, name string) projectRepoView {
+	view := projectRepoView{}
 	if (cp == nil || cp.Repository == "") && s.Cloud != nil {
-		if snap, ok := s.cloudSnapshotProducts()[name]; ok {
+		if snap, ok := s.cloudSnapshotProjects()[name]; ok {
 			copySnap := snap
 			cp = &copySnap
 		}
@@ -292,28 +292,28 @@ func (s *Server) inspectCloudProductRepo(cp *record.ConnectedProduct, name strin
 		view.URL = rv.URL
 	}
 	if cp == nil || cp.Repository == "" {
-		if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, name, "", ""); err == nil && ok && cfg.Product.Repository != "" {
+		if cfg, ok, err := s.Cloud.ReadProjectConfig(s.Home, name, "", ""); err == nil && ok && cfg.Project.Repository != "" {
 			view.Healthy = true
-			view.Slug = cfg.Product.Repository
-			view.DefaultBranch = cmp.Or(cfg.Product.Branches.Main, view.DefaultBranch)
-			view.StagingBranch = cmp.Or(cfg.Product.Branches.Staging, view.StagingBranch)
-			view.ProductType = cfg.Product.Type
-			view.Stack = cfg.Product.Stack
+			view.Slug = cfg.Project.Repository
+			view.DefaultBranch = cmp.Or(cfg.Project.Branches.Main, view.DefaultBranch)
+			view.StagingBranch = cmp.Or(cfg.Project.Branches.Staging, view.StagingBranch)
+			view.ProjectType = cfg.Project.Type
+			view.Stack = cfg.Project.Stack
 			if rv := repositoryFromSlug(view.Slug, view.DefaultBranch); rv != nil {
 				view.URL = rv.URL
 			}
 			return view
 		}
-		view.Diagnostic = "No GitHub repository is connected for this product."
+		view.Diagnostic = "No GitHub repository is connected for this project."
 		return view
 	}
 	view.Healthy = true
-	if cfg, ok, err := s.Cloud.ReadProductConfig(s.Home, name, cp.Repository, cmp.Or(cp.StagingBranch, cp.DefaultBranch)); err == nil && ok {
-		view.Slug = cmp.Or(cfg.Product.Repository, view.Slug)
-		view.DefaultBranch = cmp.Or(cfg.Product.Branches.Main, view.DefaultBranch)
-		view.StagingBranch = cmp.Or(cfg.Product.Branches.Staging, view.StagingBranch)
-		view.ProductType = cfg.Product.Type
-		view.Stack = cfg.Product.Stack
+	if cfg, ok, err := s.Cloud.ReadProjectConfig(s.Home, name, cp.Repository, cmp.Or(cp.StagingBranch, cp.DefaultBranch)); err == nil && ok {
+		view.Slug = cmp.Or(cfg.Project.Repository, view.Slug)
+		view.DefaultBranch = cmp.Or(cfg.Project.Branches.Main, view.DefaultBranch)
+		view.StagingBranch = cmp.Or(cfg.Project.Branches.Staging, view.StagingBranch)
+		view.ProjectType = cfg.Project.Type
+		view.Stack = cfg.Project.Stack
 		if rv := repositoryFromSlug(view.Slug, view.DefaultBranch); rv != nil {
 			view.URL = rv.URL
 		}
@@ -337,7 +337,7 @@ func (s *Server) cloudBugbashAction(reqID, verb, stepRaw, result, note, by strin
 			Text:       text,
 			First:      true,
 			By:         by,
-			Product:    b.Product.Name,
+			Project:    b.Project.Name,
 			Repository: b.GitHub,
 		}); err != nil {
 			return err

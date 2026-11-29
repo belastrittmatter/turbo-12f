@@ -8,7 +8,7 @@ export const stat: Record<string, string> = {
   Failing: "Checks whose test failed.",
   "Not checked yet": "Checks that have not run yet.",
   "Found by the factory": "Problems the factory's own checks found before release.",
-  "Reached people": "Problems that were only found after people used the product.",
+  "Reached people": "Problems that were only found after people used the project.",
   Conversations: "Conversations started in this time window.",
   Released: "Conversations released to everyone in this time window.",
   "Parts merged": "Parts that joined the test site in this time window.",

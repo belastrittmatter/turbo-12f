@@ -72,7 +72,7 @@ func (a admission) admit() error {
 		return err
 	}
 	if !clean {
-		return fmt.Errorf("product repo has uncommitted changes: %s", a.repo)
+		return fmt.Errorf("project repo has uncommitted changes: %s", a.repo)
 	}
 	// A task names no base when it comes from intake: it forks from the trunk this home follows.
 	if _, ok := a.task["base"]; !ok {
@@ -103,8 +103,8 @@ func (a admission) admit() error {
 	if err != nil {
 		return err
 	}
-	// From here on prof is the profile as the task's product sees it: its tiers, static checks, test
-	// build and report settings, and nothing of the other products.
+	// From here on prof is the profile as the task's project sees it: its tiers, static checks, test
+	// build and report settings, and nothing of the other projects.
 	if prof, err = prof.ForTask(a.task); err != nil {
 		return err
 	}
@@ -156,8 +156,8 @@ func (a admission) admit() error {
 	run["verify_skill"] = verifySkill
 	run["protected_paths"] = prof.ProtectedPaths
 	run["security_review_paths"] = prof.SecurityReviewPaths
-	if prof.Product != "" {
-		run["product"], run["product_paths"] = prof.Product, model.Anys(prof.ProductPaths)
+	if prof.Project != "" {
+		run["project"], run["project_paths"] = prof.Project, model.Anys(prof.ProjectPaths)
 	}
 	if prof.Delivery != nil {
 		run["delivery_adapter"] = prof.Delivery.Adapter
@@ -239,14 +239,14 @@ func (a admission) checkProjectPrompts(prof profile.Profile, trunkCommit string)
 	return nil
 }
 
-// checkVerifySkill refuses a product that has not committed its verify skill on the base commit, and
+// checkVerifySkill refuses a project that has not committed its verify skill on the base commit, and
 // returns what the run records of it: the skill's folder and its formal skill folder ("none" without one).
 func (a admission) checkVerifySkill(prof profile.Profile, baseCommit string) (map[string]any, error) {
-	tracked, err := a.Git.Files(a.repo, baseCommit, path.Dir(prof.VerifySkillDir(prof.ProductPaths)))
+	tracked, err := a.Git.Files(a.repo, baseCommit, path.Dir(prof.VerifySkillDir(prof.ProjectPaths)))
 	if err != nil {
 		return nil, err
 	}
-	verify, formal, err := verifySkills(prof, prof.ProductPaths, tracked)
+	verify, formal, err := verifySkills(prof, prof.ProjectPaths, tracked)
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +413,7 @@ func (a admission) checkTierTimes(prof profile.Profile, merged map[string]any, r
 		}
 		limit, _ := runner.Limit(name)
 		command := model.Strings(tier["command"])
-		goCache, err := tierGoCache(a.home, prof.Product, command, prof.TestBuildCommand)
+		goCache, err := tierGoCache(a.home, prof.Project, command, prof.TestBuildCommand)
 		if err != nil {
 			return nil, err
 		}

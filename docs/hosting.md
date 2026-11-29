@@ -13,7 +13,7 @@ factory/bin/t12 ui
 ```
 
 By default `t12 ui` and the new-flow `t12` commands store state in `~/t12/home` (override with `--home` or `T12_HOME`),
-with product repositories, logs, and caches unified under `~/t12/`.
+with project repositories, logs, and caches unified under `~/t12/`.
 
 Open `http://127.0.0.1:8790` on the same machine and sign up: the first person to sign up becomes the Operator, but
 only when the page is opened on the machine itself (`127.0.0.1` or `localhost`), never through a tunnel or another
@@ -78,7 +78,7 @@ shared use.
 
 ## The evaluation profile
 
-For an evaluation, one product runs the way a reviewer needs to see it:
+For an evaluation, one project runs the way a reviewer needs to see it:
 
 ```sh
 factory/scripts/evaluation-profile.sh ~/t12/home ~/t12/bakery-blog
@@ -103,15 +103,15 @@ All in the app, on the machine that runs the factory (the blog opens at `127.0.0
 2. **Start the app:** `factory/bin/t12 ui --home ~/t12-demo/live/home`. Open the link it prints to become the
    Operator.
 3. **Ask:** on the home page, type "Create a web blog for my bakery", plus what matters ("customers read it, I
-   write posts with a photo, no online orders"). Choose a new product and press Start.
+   write posts with a photo, no online orders"). Choose a new project and press Start.
 4. **Answer:** in the conversation, answer the questions. "You decide" is a fine answer.
-5. **Confirm:** when the plan is ready, read the plain view, name the product (`bakery-blog`) and confirm.
+5. **Confirm:** when the plan is ready, read the plain view, name the project (`bakery-blog`) and confirm.
 6. **Build:** press Build it on the Request tab. The page refreshes while the factory works (about 1–2 hours on
    a laptop). A part that touches sign-in or data waits for an OK on the Sign-off page.
 7. **Release:** on the Sign-off page, when the gate is green, sign off, then Release to everyone.
 8. **See it:** press Open the blog on the Request tab and open the address it shows (`http://127.0.0.1:8800`).
 
-**Warm start:** to show the result without waiting, open an already built product's request and press Open
+**Warm start:** to show the result without waiting, open an already built project's request and press Open
 the blog. On this Mac that is run6's bakery blog: `t12 ui --home ~/t12-demo/run6/home`.
 
 ## Keep it running (Linux)

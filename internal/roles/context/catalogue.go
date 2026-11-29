@@ -36,9 +36,9 @@ type loadedCatalogue struct {
 }
 
 func loadCatalogue(opts Options) (loadedCatalogue, error) {
-	typ := opts.ProductType
+	typ := opts.ProjectType
 	if typ == "" {
-		typ = DefaultProductType
+		typ = DefaultProjectType
 	}
 	var fsys fs.FS = catalogue.Files
 	if opts.Catalogue != nil {
@@ -46,7 +46,7 @@ func loadCatalogue(opts Options) (loadedCatalogue, error) {
 	}
 	data, err := fs.ReadFile(fsys, typ+".json")
 	if err != nil {
-		return loadedCatalogue{}, fmt.Errorf("no catalogue for product type %q: %v", typ, err)
+		return loadedCatalogue{}, fmt.Errorf("no catalogue for project type %q: %v", typ, err)
 	}
 	var c loadedCatalogue
 	if err := json.Unmarshal(data, &c); err != nil {

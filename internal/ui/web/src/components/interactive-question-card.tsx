@@ -33,7 +33,7 @@ function fallbackOptionsFor(q: ContextQuestion): { kind: NonNullable<ContextQues
       }
       base.push(
         { label: "Warm & Editorial", value: "Warm cream paper surface (#FCF8F2), dark espresso ink (#292524), terracotta accent (#D97706), generous serif headings", description: "Calm serif headings and warm paper tones", colors: ["#D97706", "#FCF8F2", "#292524"] },
-        { label: "Crisp SaaS Minimal", value: "Clean white surface (#FFFFFF), slate ink (#0F172A), cobalt accent (#2563EB), sans-serif UI", description: "High-contrast modern product clarity", colors: ["#2563EB", "#FFFFFF", "#0F172A"] },
+        { label: "Crisp SaaS Minimal", value: "Clean white surface (#FFFFFF), slate ink (#0F172A), cobalt accent (#2563EB), sans-serif UI", description: "High-contrast modern project clarity", colors: ["#2563EB", "#FFFFFF", "#0F172A"] },
         { label: "Bold Dark Studio", value: "Deep charcoal surface (#09090B), crisp white text (#FAFAFA), emerald accent (#10B981)", description: "High-contrast dark aesthetic", colors: ["#10B981", "#09090B", "#FAFAFA"] },
       )
       return { kind: q.kind ?? "style_palette", options: base.slice(0, 4) }

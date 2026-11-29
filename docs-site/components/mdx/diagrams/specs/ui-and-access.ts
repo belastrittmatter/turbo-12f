@@ -41,7 +41,7 @@ export const uiAndAccessDiagram: DiagramSpec = {
       subtitle: '0600 · mode · observer',
       tone: 'muted',
       codeRef: 'factory/internal/access',
-      description: 'Stores authorized users, profiles, notifications, product grants, mode.json, and scoped observer.json.',
+      description: 'Stores authorized users, profiles, notifications, project grants, mode.json, and scoped observer.json.',
     },
     {
       id: 'ua-guards',
@@ -65,7 +65,7 @@ export const uiAndAccessDiagram: DiagramSpec = {
       subtitle: '1 slot · SSE · Observer',
       tone: 'primary',
       codeRef: 'factory/cmd/t12-ui',
-      description: 'Checks in-memory slots and external request flock files, streams Graph SSE, serves /api/products, and runs the 10s Observer loop.',
+      description: 'Checks in-memory slots and external request flock files, streams Graph SSE, serves /api/projects, and runs the 10s Observer loop.',
     },
     {
       id: 'ua-rollup',

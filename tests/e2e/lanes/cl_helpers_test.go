@@ -1,5 +1,5 @@
 // The cl_ and md_flow files are the command-level lane flows: `cli.Main` in this process with the
-// real git, sandbox and timed runner on a shell product (a few files, a unit tier that runs
+// real git, sandbox and timed runner on a shell project (a few files, a unit tier that runs
 // tests/unit/*.sh). Every test brings a few seconds of real processes, which is why they are in
 // this tier. The toy Go module and the built t12 of the other files are not used here.
 
@@ -24,7 +24,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
 )
 
-// The product is three modules a.sh, b.sh and c.sh, each with a function fa, fb, fc that prints 0.
+// The project is three modules a.sh, b.sh and c.sh, each with a function fa, fb, fc that prints 0.
 // A unit's red test is tests/unit/<name>.sh, which wants the function to print 1; it fails with
 // "FAIL <name>.sh:3: ..." at its third line. Green changes <name>.sh.
 

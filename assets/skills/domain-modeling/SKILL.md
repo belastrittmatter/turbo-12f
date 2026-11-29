@@ -1,19 +1,19 @@
 ---
 name: domain-modeling
-description: Build and sharpen a product's domain model, glossary terms, screens, and scenarios inside structured Context creator answers.
+description: Build and sharpen a project's domain model, glossary terms, screens, and scenarios inside structured Context creator answers.
 ---
 
 > **Factory note (adapted for the Context creator).** SOURCE: the `domain-modeling` skill, sha256 7b925d7b1e341a2eeae33ad68a8a8c0ab889a38ddd22a7598e4c240e5a7556a3. The glossary is the change's `glossary` field: every term used in a requirement or scenario, and every page a person sees as a screen with an id. The factory writes the decision records; you edit no file.
 
 # Domain Modeling
 
-Actively build and sharpen the product's domain language in every turn using only the conversation context, catalogue, and confirmed product changes provided to you. Edit no files.
+Actively build and sharpen the project's domain language in every turn using only the conversation context, catalogue, and confirmed project changes provided to you. Edit no files.
 
 ## During the session
 
 ### Challenge against existing domain terms
 
-Compare new user phrasing against terms already settled in earlier turns or confirmed changes provided for the product. When a word is used with a second conflicting meaning, raise an open question naming both meanings so the person chooses one canonical definition.
+Compare new user phrasing against terms already settled in earlier turns or confirmed changes provided for the project. When a word is used with a second conflicting meaning, raise an open question naming both meanings so the person chooses one canonical definition.
 
 ### Sharpen fuzzy language
 

@@ -101,7 +101,7 @@ run t12 check "${H[@]}"; expect "check exits 0" $?
 [ "$(phase)" = local-verified ]; expect "phase is local-verified" $?
 run t12 manifest "${H[@]}"; expect "manifest written (evidence/manifest.txt, hashed into the event log)" $?
 
-# 9. the audit, and a side-effect check: the product repo's trunk was never touched.
+# 9. the audit, and a side-effect check: the project repo's trunk was never touched.
 run t12 verify "${H[@]}" | tee "$out/verify.txt"; expect "t12 verify passes on the untouched run" ${PIPESTATUS[0]}
 grep -q '^PASS event-chain' "$out/verify.txt"; expect "verify reports PASS event-chain" $?
 run t12 probe "${H[@]}" > "$out/probe.txt"; expect "safety probes pass (credential access and external effects are denied in the sandbox)" $?

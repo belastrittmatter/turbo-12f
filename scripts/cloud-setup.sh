@@ -112,7 +112,7 @@ cat <<EOF
 Done. Next steps:
 1. Upload your agy OAuth credentials to GitHub Actions secrets on ${WORKFLOW_REPO}:
    ./scripts/cloud-setup.sh --agy-oauth ${OWNER}
-   Also add T12_GH_TOKEN (PAT with repo + workflow scope for ${STATE_REPO} and product repos).
+   Also add T12_GH_TOKEN (PAT with repo + workflow scope for ${STATE_REPO} and project repos).
 2. Import ${WORKFLOW_REPO} into Vercel and set the environment variables in .env.vercel.example
    (including T12_AGY_OAUTH=1 and T12_CLOUD_ASK_MODE=worker for OAuth-only mode).
 EOF

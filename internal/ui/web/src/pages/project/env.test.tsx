@@ -19,7 +19,7 @@ afterEach(() => {
 })
 
 const page: EnvPage = {
-  product: "bakery-blog",
+  project: "bakery-blog",
   canEdit: true,
   environments: ["development", "preview", "production"],
   maxVars: 100,
@@ -31,7 +31,7 @@ function renderPage() {
   return render(
     <MemoryRouter initialEntries={["/p/bakery-blog/env"]}>
       <Routes>
-        <Route path="/p/:product/env" element={<ProjectEnvPage />} />
+        <Route path="/p/:project/env" element={<ProjectEnvPage />} />
       </Routes>
     </MemoryRouter>,
   )

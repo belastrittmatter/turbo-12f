@@ -185,11 +185,11 @@ func cmdChange(e env, set *flag.FlagSet, args []string) error {
 	if !slices.ContainsFunc(events, func(e record.Event) bool { return e.Type == record.EvConfirmed }) {
 		return cmdAsk(e, ask, []string{"--home", h.Dir, "--request", *req, "--by", *by, "--answer", text})
 	}
-	b, err := boundProduct(h, *req)
+	b, err := boundProject(h, *req)
 	if err != nil {
 		return err
 	}
-	return cmdAsk(e, ask, []string{"--home", h.Dir, "--product-dir", b.repo, "--by", *by, "--id", *newID, text})
+	return cmdAsk(e, ask, []string{"--home", h.Dir, "--project-dir", b.repo, "--by", *by, "--id", *newID, text})
 }
 
 func cmdWatch(e env, set *flag.FlagSet, args []string) error {

@@ -156,7 +156,7 @@ var RolePolicy = map[string]Policy{
 	"green":    {Tools: editorTools, MaxTurns: 20, Guard: blindGuard, PatchTool: "green_ready", Blind: true},
 	"refactor": {Tools: editorTools, MaxTurns: 15, Guard: blindGuard, PatchTool: "refactor_done", Blind: true},
 	// The deep Engineer works in the run's own worktree with every file visible and may run the
-	// product's tests itself: no `no_tests`. Protected paths stay read-only and writes stay in the worktree.
+	// project's tests itself: no `no_tests`. Protected paths stay read-only and writes stay in the worktree.
 	"engineer": {Tools: append(append([]string{}, editorTools...), "bash"), MaxTurns: 60,
 		Guard: func(ctx Context) Guard { return Guard{"read_only": protected(ctx), "confine": true} }},
 	"verifier": {Tools: append(append([]string{}, editorTools...), "bash"), MaxTurns: 40, PatchTool: "verification_done",

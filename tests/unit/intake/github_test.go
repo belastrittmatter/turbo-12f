@@ -403,7 +403,7 @@ func TestTheProfileIsReadFromTheCommittedTrunk(t *testing.T) {
 	c := newGitHub(t)
 	c.git = fakeGit(map[string]string{"main": `{"version": 3, "intake": {"adapter": "github-issues", "repo": "o/r", "label": "factory"}}`})
 	c.forge.Items = list(goodIssue(4))
-	res := c.run("github-issues", "intake", "--out-dir", c.out, "--api-base", "http://forge.test", "--trunk-repo", "/product", "--trunk", "main")
+	res := c.run("github-issues", "intake", "--out-dir", c.out, "--api-base", "http://forge.test", "--trunk-repo", "/project", "--trunk", "main")
 	if res.code != 0 {
 		t.Fatalf("exit %d: %s%s", res.code, res.stdout, res.stderr)
 	}
@@ -428,8 +428,8 @@ func TestAMissingBranchOrProfileIsNamed(t *testing.T) {
 		}
 		return res.stderr
 	}
-	mustContain(t, refused("--trunk-repo", "/product", "--trunk", "no-such-branch"), "no-such-branch")
-	stderr := refused("--trunk-repo", "/product", "--trunk", "bare")
+	mustContain(t, refused("--trunk-repo", "/project", "--trunk", "no-such-branch"), "no-such-branch")
+	stderr := refused("--trunk-repo", "/project", "--trunk", "bare")
 	mustContain(t, stderr, "bare")
 	mustContain(t, stderr, ".t12/project.json")
 	mustContain(t, refused("--trunk", "main"), "--trunk-repo and --trunk go together")
@@ -444,7 +444,7 @@ func TestRepoConfigAndTrunkTogetherAreRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := c.run("github-issues", "intake", "--out-dir", c.out, "--api-base", "http://forge.test",
-		"--repo-config", config, "--trunk-repo", "/product", "--trunk", "main")
+		"--repo-config", config, "--trunk-repo", "/project", "--trunk", "main")
 	if res.code == 0 {
 		t.Fatalf("exit 0: %s", res.stdout)
 	}

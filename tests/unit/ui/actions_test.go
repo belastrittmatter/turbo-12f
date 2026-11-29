@@ -55,7 +55,7 @@ func (a *app) openedOnBakery(t *testing.T, req, by string) {
 	if _, err := a.home.Create(req, map[string]any{"title": "Comments", "opened_by": "person:" + by}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.home.Append(req, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}); err != nil {
+	if _, err := a.home.Append(req, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -71,7 +71,7 @@ func TestAMemberTakenOffTheTeamCannotActOnTheirOwnRequest(t *testing.T) {
 		t.Fatalf("the Editor's Request tab: %+v", page)
 	}
 
-	if rec := a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "product": {"bakery-blog"}, "level": {"viewer"}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "project": {"bakery-blog"}, "level": {"viewer"}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("downgrade to viewer: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := a.post("/api/r/"+req+"/build", nil, ed); rec.Code != http.StatusForbidden {
@@ -83,7 +83,7 @@ func TestAMemberTakenOffTheTeamCannotActOnTheirOwnRequest(t *testing.T) {
 	if page := decode[requestPayload](t, a.get("/api/r/"+req, ed)); page.Access.Acceptor || page.Access.Editor {
 		t.Errorf("a downgraded viewer's Request tab still offers actions: %+v", page.Access)
 	}
-	if rec := a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "product": {"bakery-blog"}, "level": {""}}, op); rec.Code != http.StatusOK {
+	if rec := a.post("/api/access/level", url.Values{"email": {"ed@example.com"}, "project": {"bakery-blog"}, "level": {""}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("remove member: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := a.get("/api/r/"+req, ed); rec.Code != http.StatusNotFound {
@@ -118,7 +118,7 @@ func TestAViewerInvitedToTestMarksAndReports(t *testing.T) {
 }
 
 // A build goes on for hours; the acceptor's OK for a part that waits goes through meanwhile. The preview takes
-// one port: another product's page says so instead of starting a second one, and a preview that fails says why.
+// one port: another project's page says so instead of starting a second one, and a preview that fails says why.
 func TestABuildDoesNotBlockTheOKAndOnePreviewRunsAtATime(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
@@ -150,7 +150,7 @@ func TestABuildDoesNotBlockTheOKAndOnePreviewRunsAtATime(t *testing.T) {
 		t.Errorf("asking again for the running preview: %d", rec.Code)
 	}
 	if other := decode[requestPayload](t, a.get("/api/r/"+floristReq, op)); other.Preview.Running || other.Preview.Other != "bakery-blog" {
-		t.Errorf("another product's Request tab: %+v", other.Preview)
+		t.Errorf("another project's Request tab: %+v", other.Preview)
 	}
 	if rec := a.post("/api/r/"+floristReq+"/preview", nil, op); rec.Code != http.StatusConflict {
 		t.Errorf("a second preview: %d", rec.Code)
@@ -192,7 +192,7 @@ func TestOneBrokenRequestDoesNotTakeDownTheHomePage(t *testing.T) {
 	}
 }
 
-// Confirm and Release share the request's job with the product's repository; a build, which has its own job,
+// Confirm and Release share the request's job with the project's repository; a build, which has its own job,
 // must wait for that action to end instead of starting beside it, and the Request tab must say it is busy meanwhile.
 func TestABuildWaitsForTheRequestsOwnActionToEnd(t *testing.T) {
 	t.Parallel()
@@ -349,7 +349,7 @@ func (a *app) prepareConfirmedAndGreenRelease(t *testing.T, req, by string) {
 		t.Fatal(err)
 	}
 	for _, ev := range []record.Event{
-		{Type: record.EvProductBound, Detail: map[string]any{"repo": repo, "change": "reader-comments"}},
+		{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo, "change": "reader-comments"}},
 		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Comment form"}},
 		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}},
 	} {
@@ -707,7 +707,7 @@ func TestRequestActionStatusMappingsAndObserverRightsErrorLog(t *testing.T) {
 		t.Errorf("invalid lane approve status = %d, want %d", rec.Code, http.StatusBadRequest)
 	}
 	const unboundReq = "r-20261122-100000-efef"
-	if _, err := a.home.Create(unboundReq, map[string]any{"title": "Unbound product", "opened_by": "person:lan@example.com"}); err != nil {
+	if _, err := a.home.Create(unboundReq, map[string]any{"title": "Unbound project", "opened_by": "person:lan@example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	if rec := a.post("/api/r/"+unboundReq+"/confirm", url.Values{"name": {"Bad/Slug"}}, op); rec.Code != http.StatusConflict {
@@ -719,13 +719,13 @@ func TestRequestActionStatusMappingsAndObserverRightsErrorLog(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(corruptRepo, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(corruptRepo, ".t12", "product.json"), []byte("{not json"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(corruptRepo, ".t12", "config.json"), []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.home.Create(corruptReq, map[string]any{"title": "Broken", "opened_by": "person:lan@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.home.Append(corruptReq, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": corruptRepo}}); err != nil {
+	if _, err := a.home.Append(corruptReq, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": corruptRepo}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := observer.WriteSetting(a.acc.Dir, observer.Setting{On: true, By: "lan@example.com", Conversations: []string{corruptReq}}); err != nil {
@@ -745,9 +745,9 @@ func TestRequestActionStatusMappingsAndObserverRightsErrorLog(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(a.log.String(), "t12 ui: request "+corruptReq+": product at ") {
+	for !strings.Contains(a.log.String(), "t12 ui: request "+corruptReq+": project at ") {
 		if time.Now().After(deadline) {
-			t.Fatalf("observer Rights did not log corrupt product error; log = %q", a.log.String())
+			t.Fatalf("observer Rights did not log corrupt project error; log = %q", a.log.String())
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -788,7 +788,7 @@ func TestDemotedOperatorAndBadEmailOnBugbashInvite(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rec := a.post("/api/r/"+req+"/bugbash/invite", url.Values{"email": {"tess@example.com"}}, op); rec.Code != http.StatusOK {
-		t.Fatalf("demoted Operator restored to product Editor invite status = %d %s, want 200", rec.Code, rec.Body.String())
+		t.Fatalf("demoted Operator restored to project Editor invite status = %d %s, want 200", rec.Code, rec.Body.String())
 	}
 	_ = op2Sess
 }
@@ -800,7 +800,7 @@ func TestConfirmAutostartChainsBuildAndConversationIncludesLiveActivity(t *testi
 	dir := t.TempDir()
 	callsPath := filepath.Join(dir, "calls")
 	fake := filepath.Join(dir, "t12")
-	script := "#!/bin/sh\nfor x in \"$@\"; do printf '%s|' \"$x\"; done >> '" + callsPath + "'\necho >> '" + callsPath + "'\nif [ \"$1\" = \"confirm\" ]; then\n  echo 'setup: setting up product repository...'\n  echo 'project-gate: running unit'\n  sleep 0.2\n  exit 0\nfi\necho 'build: planning lanes'\nwhile [ -d '" + dir + "' ]; do sleep 0.05; done\n"
+	script := "#!/bin/sh\nfor x in \"$@\"; do printf '%s|' \"$x\"; done >> '" + callsPath + "'\necho >> '" + callsPath + "'\nif [ \"$1\" = \"confirm\" ]; then\n  echo 'setup: setting up project repository...'\n  echo 'project-gate: running unit'\n  sleep 0.2\n  exit 0\nfi\necho 'build: planning lanes'\nwhile [ -d '" + dir + "' ]; do sleep 0.05; done\n"
 	if err := exefile.Write(fake, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

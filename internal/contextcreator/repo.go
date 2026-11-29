@@ -15,7 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
 )
 
-// git runs git in a product repo. Its commits and branches are made with plumbing and a private index file,
+// git runs git in a project repo. Its commits and branches are made with plumbing and a private index file,
 // so the person's checkout, index and branch are never touched.
 type git struct {
 	dir     string
@@ -217,61 +217,61 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
-// product is where a product lives in the repo.
-type product struct {
+// project is where a project lives in the repo.
+type project struct {
 	Name string
-	// Root is the folder the product's paths start in, "chatbridge" for `chatbridge/**`; "" when the profile
-	// declares no products and the repo is the product.
+	// Root is the folder the project's paths start in, "chatbridge" for `chatbridge/**`; "" when the profile
+	// declares no projects and the repo is the project.
 	Root string
-	// Named is true when the profile declares products, so task files name the product.
+	// Named is true when the profile declares projects, so task files name the project.
 	Named bool
 }
 
 // specsDir is the folder of the living specs and the project frame.
-func (p product) rel(parts ...string) string {
+func (p project) rel(parts ...string) string {
 	return path.Join(append([]string{p.Root}, parts...)...)
 }
 
-// productOf reads .t12/project.json at the trunk commit, as `t12 prepare` does, and finds the product's root:
+// projectOf reads .t12/project.json at the trunk commit, as `t12 prepare` does, and finds the project's root:
 // the first path segment of its `paths`.
-func productOf(g git, trunkCommit, name string) (product, error) {
+func projectOf(g git, trunkCommit, name string) (project, error) {
 	text, ok, err := g.fileAt(trunkCommit, profile.Path)
 	if err != nil {
-		return product{}, err
+		return project{}, err
 	}
 	if !ok {
-		return product{}, fmt.Errorf("no %s on the trunk of %s", profile.Path, g.dir)
+		return project{}, fmt.Errorf("no %s on the trunk of %s", profile.Path, g.dir)
 	}
 	prof, err := profile.Parse([]byte(text))
 	if err != nil {
-		return product{}, fmt.Errorf("%s on the trunk: %v", profile.Path, err)
+		return project{}, fmt.Errorf("%s on the trunk: %v", profile.Path, err)
 	}
-	names := prof.ProductNames()
+	names := prof.ProjectNames()
 	if len(names) == 0 {
-		return product{Name: name}, nil
+		return project{Name: name}, nil
 	}
-	p, ok := prof.Products[name]
+	p, ok := prof.Projects[name]
 	if !ok {
-		return product{}, fmt.Errorf("product %q is not declared in %s; the products are: %s", name, profile.Path, strings.Join(names, ", "))
+		return project{}, fmt.Errorf("project %q is not declared in %s; the projects are: %s", name, profile.Path, strings.Join(names, ", "))
 	}
 	root := ""
 	for _, glob := range p.Paths {
 		first, _, _ := strings.Cut(strings.TrimPrefix(glob, "./"), "/")
 		if first == "" || strings.ContainsAny(first, "*?[{") {
-			return product{}, fmt.Errorf("cannot find the root of product %s: its path %q does not start with a folder", name, glob)
+			return project{}, fmt.Errorf("cannot find the root of project %s: its path %q does not start with a folder", name, glob)
 		}
 		if root != "" && first != root {
-			return product{}, fmt.Errorf("product %s has paths in more than one top-level folder (%s and %s); the Context creator needs one root", name, root, first)
+			return project{}, fmt.Errorf("project %s has paths in more than one top-level folder (%s and %s); the Context creator needs one root", name, root, first)
 		}
 		root = first
 	}
 	if root == "" {
-		return product{}, fmt.Errorf("product %s has no paths", name)
+		return project{}, fmt.Errorf("project %s has no paths", name)
 	}
-	return product{Name: name, Root: root, Named: true}, nil
+	return project{Name: name, Root: root, Named: true}, nil
 }
 
-// frame is the project frame and the living specs of a product at a commit.
+// frame is the project frame and the living specs of a project at a commit.
 type frame struct {
 	Project string
 	Has     bool
@@ -286,7 +286,7 @@ type spec struct {
 }
 
 // frameAt reads `<root>/specs/project.md` and every `<root>/specs/**/spec.md` at a commit.
-func frameAt(g git, commit string, p product) (frame, error) {
+func frameAt(g git, commit string, p project) (frame, error) {
 	var f frame
 	text, ok, err := g.fileAt(commit, p.rel("specs", "project.md"))
 	if err != nil {

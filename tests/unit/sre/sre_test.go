@@ -76,7 +76,7 @@ func TestANewFingerprintIsAnIncidentOnceAndThenKnown(t *testing.T) {
 	watch := func() sre.Result {
 		now := t0
 		n := 0
-		res, err := sre.Watch(sre.WatchSpec{Home: h, Request: "r-1", Product: "bakery-blog", Target: "staging", URL: "https://s.example/healthz",
+		res, err := sre.Watch(sre.WatchSpec{Home: h, Request: "r-1", Project: "bakery-blog", Target: "staging", URL: "https://s.example/healthz",
 			For: 2 * time.Minute, Every: 30 * time.Second,
 			Probe: func(url string) (sre.Probe, error) {
 				n++
@@ -110,7 +110,7 @@ func TestANewFingerprintIsAnIncidentOnceAndThenKnown(t *testing.T) {
 func TestAProbeThatCannotRunStopsTheWindow(t *testing.T) {
 	h, _ := record.Open(filepath.Join(t.TempDir(), "home"))
 	h.Create("r-1", map[string]any{"title": "t"})
-	_, err := sre.Watch(sre.WatchSpec{Home: h, Request: "r-1", Product: "p", URL: "u", For: time.Minute, Every: time.Second,
+	_, err := sre.Watch(sre.WatchSpec{Home: h, Request: "r-1", Project: "p", URL: "u", For: time.Minute, Every: time.Second,
 		Probe: func(string) (sre.Probe, error) { return sre.Probe{}, errors.New("t12-adapter missing") }})
 	if err == nil {
 		t.Fatal("a window with no probe passed")
@@ -129,8 +129,8 @@ func TestTriageRecordsTheAgentsClassAsADecision(t *testing.T) {
 	var refusal string
 	session := func(spec omprpc.Spec) omprpc.Outcome {
 		prompt = spec.Prompt
-		_, refusal, _ = spec.OnCall("triage", map[string]any{"class": "product-defect", "reason": "", "summary": "x"})
-		ok, _, _ := spec.OnCall("triage", map[string]any{"class": "product-defect", "reason": "The 500s began right after the 21:00 promotion.",
+		_, refusal, _ = spec.OnCall("triage", map[string]any{"class": "project-defect", "reason": "", "summary": "x"})
+		ok, _, _ := spec.OnCall("triage", map[string]any{"class": "project-defect", "reason": "The 500s began right after the 21:00 promotion.",
 			"summary": "Every post page shows an error since 21:00."})
 		if !ok {
 			return omprpc.Outcome{Status: "rejected"}
@@ -145,11 +145,11 @@ func TestTriageRecordsTheAgentsClassAsADecision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if refusal == "" || got.Class != sre.ProductDefect || !strings.Contains(prompt, "production is down") || !strings.Contains(prompt, "promoted at 21:00") {
+	if refusal == "" || got.Class != sre.ProjectDefect || !strings.Contains(prompt, "production is down") || !strings.Contains(prompt, "promoted at 21:00") {
 		t.Fatalf("triage %+v, refusal %q, prompt has the alert: %v", got, refusal, strings.Contains(prompt, "production is down"))
 	}
 	ds, err := h.Decisions("r-1")
-	if err != nil || len(ds) != 1 || ds[0].Kind != "sre-triage" || ds[0].Choice != sre.ProductDefect || len(ds[0].Options) != 3 || ds[0].By != "factory:sre" {
+	if err != nil || len(ds) != 1 || ds[0].Kind != "sre-triage" || ds[0].Choice != sre.ProjectDefect || len(ds[0].Options) != 3 || ds[0].By != "factory:sre" {
 		t.Fatalf("decisions %+v %v", ds, err)
 	}
 }

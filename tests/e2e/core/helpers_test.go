@@ -25,7 +25,7 @@ func goRoot(t testing.TB) string {
 	return strings.TrimSpace(string(out))
 }
 
-// A scenario is a toy product and the one change that takes it from red to green.
+// A scenario is a toy project and the one change that takes it from red to green.
 type scenario struct {
 	options  toyrepo.Options
 	item     string // the analyzer's one test-list item
@@ -53,7 +53,7 @@ var goAdd = scenario{
 	fixText:  "package toy\n\n// Add returns the sum of a and b.\nfunc Add(a, b int) int {\n\treturn a + b\n}\n",
 }
 
-// shGreet is a shell product whose greet says v1, tested by a script: it needs nothing but `sh`.
+// shGreet is a shell project whose greet says v1, tested by a script: it needs nothing but `sh`.
 var shGreet = scenario{
 	options: toyrepo.Options{
 		Files:   map[string]string{"app.sh": "greet() { echo v1; }\n"},

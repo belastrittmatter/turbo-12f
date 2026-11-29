@@ -167,7 +167,7 @@ type Contact struct {
 type State struct {
 	Version int     `json:"version"`
 	ID      string  `json:"id"`
-	Product string  `json:"product"`
+	Project string  `json:"project"`
 	Named   bool    `json:"named"`
 	Repo    string  `json:"repo"`
 	Root    string  `json:"root"`
@@ -185,7 +185,7 @@ type State struct {
 	Turns     int     `json:"turns"`
 	// Stage is where the agent says the conversation stands.
 	Stage string `json:"stage"`
-	// Map is the product map, Gaps what is not yet settled; MapSeq and GapSeq number their ids.
+	// Map is the project map, Gaps what is not yet settled; MapSeq and GapSeq number their ids.
 	Map    []Bullet `json:"map"`
 	MapSeq int      `json:"map_seq"`
 	Gaps   []Gap    `json:"gaps"`

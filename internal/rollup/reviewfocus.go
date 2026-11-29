@@ -9,7 +9,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/manifesto"
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
 )
@@ -418,7 +418,7 @@ func collectModelNames(reports []record.RoleReport) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, r := range reports {
-		rm := product.SplitAgyRoleModel(product.RoleModel{Harness: r.Cost.Harness, Model: r.Cost.Model, Thinking: r.Cost.Thinking})
+		rm := project.SplitAgyRoleModel(project.RoleModel{Harness: r.Cost.Harness, Model: r.Cost.Model, Thinking: r.Cost.Thinking})
 		m := rm.Model
 		if m != "" && !seen[m] {
 			seen[m] = true

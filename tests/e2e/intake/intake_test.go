@@ -140,7 +140,7 @@ func TestTheProfileDecidesWhatToListByTheCommittedTrunk(t *testing.T) {
 	t.Parallel()
 	base := serve(t, newIssues(issue(4, goodBody)))
 	tmp := t.TempDir()
-	repo := filepath.Join(tmp, "product")
+	repo := filepath.Join(tmp, "project")
 	if err := os.MkdirAll(filepath.Join(repo, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
 	}

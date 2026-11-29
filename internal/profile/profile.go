@@ -9,9 +9,9 @@
 //
 // Keys that belong to later steps are refused as unknown until the step that enforces
 // them adds them. Step 8 added intake, skills, delivery and jobs (adapters.go): the
-// profile checks their shape, the host-side adapters act on them. Version 3 added products
-// (products.go): one repo, several products, each with its own paths and test settings; a
-// task names its product and ForTask hands the rest of the core that product's view of the
+// profile checks their shape, the host-side adapters act on them. Version 3 added projects
+// (projects.go): one repo, several projects, each with its own paths and test settings; a
+// task names its project and ForTask hands the rest of the core that project's view of the
 // profile.
 package profile
 
@@ -100,17 +100,17 @@ type Profile struct {
 	Roles               map[string]Role `json:"roles"`
 	// Engineer is the Engineer mode: "" when the profile does not set it (tdd), else one of EngineerModes.
 	Engineer string `json:"engineer,omitempty"`
-	// VerifySkill is the folder of the product's verify skill, relative to the product's root
-	// (the repo root when the profile declares no products); see VerifySkillDir.
+	// VerifySkill is the folder of the project's verify skill, relative to the project's root
+	// (the repo root when the profile declares no projects); see VerifySkillDir.
 	VerifySkill string `json:"verify_skill,omitempty"`
 
-	// Products are the products the profile declares, empty when it declares none. A profile
-	// with products keeps each product's test settings inside the product (see Product); the
+	// Projects are the projects the profile declares, empty when it declares none. A profile
+	// with projects keeps each project's test settings inside the project (see Project); the
 	// top-level Tiers, Static, TestBuildCommand and the rest of those keys then stay empty.
-	Products map[string]Product `json:"products,omitempty"`
-	// Product and ProductPaths are set by ForTask: the product a task works on and its paths.
-	Product      string   `json:"-"`
-	ProductPaths []string `json:"-"`
+	Projects map[string]Project `json:"projects,omitempty"`
+	// Project and ProjectPaths are set by ForTask: the project a task works on and its paths.
+	Project      string   `json:"-"`
+	ProjectPaths []string `json:"-"`
 
 	// Intake, Skills, Delivery and Jobs are profile only and nil when the profile has no such key.
 	Intake   *Intake          `json:"intake,omitempty"`
@@ -149,6 +149,13 @@ func Parse(data []byte) (Profile, error) {
 	if _, old := raw["gates"]; old {
 		return p, fmt.Errorf("%s: %s", Path, GatesRenamed)
 	}
+	if legacy, ok := raw["products"]; ok { // the key before the project rename; profiles live in git and are not rewritten
+		if _, both := raw["projects"]; both {
+			return p, fmt.Errorf("%s: set `projects` or its old name `products`, not both", Path)
+		}
+		raw["projects"] = legacy
+		delete(raw, "products")
+	}
 	var unknown []string
 	for key := range raw {
 		if !slices.Contains(keys, key) {
@@ -162,17 +169,17 @@ func Parse(data []byte) (Profile, error) {
 	var version int
 	if err := json.Unmarshal(raw["version"], &version); err != nil || version != Version {
 		if err == nil && version == 2 {
-			return p, fmt.Errorf("%s: version 2 is no longer read; set \"version\" to %d (version 3 adds `products`: "+
+			return p, fmt.Errorf("%s: version 2 is no longer read; set \"version\" to %d (version 3 adds `projects`: "+
 				"a profile that declares them keeps tiers, static, test_build_command, test_report, the three "+
-				"patterns and the two timeouts inside each product)", Path, Version)
+				"patterns and the two timeouts inside each project)", Path, Version)
 		}
 		return p, fmt.Errorf("%s: version must be %d, got %s", Path, Version, raw["version"])
 	}
-	products, err := parseProducts(raw)
+	projects, err := parseProjects(raw)
 	if err != nil {
 		return p, err
 	}
-	p.Products = products
+	p.Projects = projects
 	for _, f := range fields(&p) {
 		if v, ok := raw[f.key]; ok {
 			if err := checkShape(f.key, v); err != nil {
@@ -270,7 +277,7 @@ func checkShape(key string, raw json.RawMessage) error {
 	return nil
 }
 
-var keys = append([]string{"version", "name", "products", "tiers", "test_build_command", "build_timeout_s",
+var keys = append([]string{"version", "name", "projects", "tiers", "test_build_command", "build_timeout_s",
 	"qc_timeout_s", "test_report", "assertion_pattern", "failure_count_pattern", "not_red_pattern",
 	"static", "required_reviews", "require_probes", "sandbox_adapter", "sandbox_image",
 	"lint_command", "red_stub_max_lines", "refactor_skip_max_lines", "verify_deps",
@@ -358,9 +365,9 @@ func (p Profile) check() error {
 		return err
 	}
 	if !IsRelative(p.VerifySkill) {
-		return fmt.Errorf("%s: verify_skill must be a relative path inside the product: %q", Path, p.VerifySkill)
+		return fmt.Errorf("%s: verify_skill must be a relative path inside the project: %q", Path, p.VerifySkill)
 	}
-	if err := p.checkProducts(); err != nil {
+	if err := p.checkProjects(); err != nil {
 		return err
 	}
 	reviewers := ReviewRoles(p.Roles)

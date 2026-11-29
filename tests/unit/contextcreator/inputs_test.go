@@ -168,7 +168,7 @@ func TestStartRefusesAnUnsupportedFileBeforeCreatingAnything(t *testing.T) {
 	t.Parallel()
 	g := newRig(t, rigOptions{})
 	write(t, filepath.Dir(g.Repo.Dir), "shot.png", "x")
-	_, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "chatbridge", Request: "x",
+	_, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "chatbridge", Request: "x",
 		Files: []string{filepath.Join(filepath.Dir(g.Repo.Dir), "shot.png")}})
 	if err == nil || !strings.Contains(err.Error(), "the type .png is not supported") {
 		t.Fatalf("start: %v", err)

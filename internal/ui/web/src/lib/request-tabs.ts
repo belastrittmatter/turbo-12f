@@ -92,7 +92,7 @@ export const conversationLinks: ConversationLink[] = [
   ...settingsLinks,
 ]
 
-/** The sections of a project, in sidebar order; `path` is under /p/:product. */
+/** The sections of a project, in sidebar order; `path` is under /p/:project. */
 export const projectLinks: ConversationLink[] = [
   { label: "Overview", icon: SquaresFour, path: "" },
   { label: "Deployment", icon: RocketLaunch, path: "deployments" },
@@ -105,8 +105,8 @@ export const projectLinks: ConversationLink[] = [
   { label: "Settings", icon: GearSix, path: "settings" },
 ]
 
-export function projectPath(product: string, path = ""): string {
-  const base = `/p/${encodeURIComponent(product)}`
+export function projectPath(project: string, path = ""): string {
+  const base = `/p/${encodeURIComponent(project)}`
   return path === "" ? base : `${base}/${path}`
 }
 

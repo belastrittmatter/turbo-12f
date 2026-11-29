@@ -11,9 +11,9 @@ T="${T12_BIN:-$(cd "$(dirname "$0")/.." && pwd)/bin}/t12" # T12_BIN: another bui
 [ -x "$T" ] || { echo "build first: (cd factory && go build -o bin/ ./cmd/...)" >&2; exit 1; }
 H="$WORK/home"
 P="$WORK/bakery-blog"
-[ -d "$P/.git" ] || { echo "no product at $P: run demo-bakery.sh $WORK first" >&2; exit 1; }
+[ -d "$P/.git" ] || { echo "no project at $P: run demo-bakery.sh $WORK first" >&2; exit 1; }
 
-"$T" ask --home "$H" --product-dir "$P" "Customers should be able to leave a short comment under a post, \
+"$T" ask --home "$H" --project-dir "$P" "Customers should be able to leave a short comment under a post, \
 and I approve each comment before anyone else sees it. Reader comments are now wanted; online ordering and customer \
 accounts stay out. Also a bug: $BUG" | tee "$WORK/ask-2.txt"
 R="$(sed -n 's/^request: \([^ ]*\).*/\1/p' "$WORK/ask-2.txt")"
@@ -22,7 +22,7 @@ if ! grep -q '^ready:' "$WORK/ask-2.txt"; then
 A customer opens a post, writes a comment and sends it; I approve it and it shows under the post. I review it before it goes live." \
     | tee "$WORK/ask-2b.txt"
 fi
-"$T" confirm --home "$H" --request "$R" --acceptor Lan --product-dir "$P" --name bakery-blog ${GH:+--github "$GH"}
+"$T" confirm --home "$H" --request "$R" --acceptor Lan --project-dir "$P" --name bakery-blog ${GH:+--github "$GH"}
 # merge_policy parks a lane for a person's OK: the Operator ($USER) and the acceptor (Lan) give theirs, and
 # the run goes on, at most five times.
 approved=0
@@ -37,4 +37,4 @@ done
 # The fifth round's approvals still need a run to take effect.
 [ "$approved" = 1 ] || "$T" run --home "$H" --request "$R" | tee "$WORK/run-2.txt"
 "$T" request verify --home "$H" --request "$R"
-echo "request: $R  state home: $H  product: $P"
+echo "request: $R  state home: $H  project: $P"

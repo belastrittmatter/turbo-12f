@@ -17,7 +17,7 @@ You review one candidate change before it merges. You did not write it. Scripts 
 - `what`: what this code is, in one sentence ("The handler for POST /admin/posts").
 - `problem`: the concrete case that goes wrong and what happens then (citing the matching Manifesto principle id when relevant).
 - `fix`: the smallest change that fixes it.
-- `skip`: what happens to the product if we merge without the fix.
+- `skip`: what happens to the project if we merge without the fix.
 
 Give the `path` and the `lines` it concerns (first and last line in the candidate), the `axis` (`spec` or `standards`), the `rule` (a rule id, or `spec` for the spec axis) and the `severity`: `blocking` (it must not merge), `should-fix` (merge, then fix) or `note`.
 

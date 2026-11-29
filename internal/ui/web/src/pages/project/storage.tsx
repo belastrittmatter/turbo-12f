@@ -20,12 +20,12 @@ const tips = {
 }
 
 export function ProjectStoragePage() {
-  const product = useProjectName()
-  const page = usePage<StoragePage>(projectApi(product, "storage"))
+  const project = useProjectName()
+  const page = usePage<StoragePage>(projectApi(project, "storage"))
 
   const clearCache = async (): Promise<boolean> => {
     try {
-      const res = await api.post<{ notice: string }>(projectApi(product, "storage/cleanup"), { target: "caches" })
+      const res = await api.post<{ notice: string }>(projectApi(project, "storage/cleanup"), { target: "caches" })
       toast.success(res.notice || "Cleared the build cache.")
       page.refetch()
       return true
@@ -42,7 +42,7 @@ export function ProjectStoragePage() {
           const largest = Math.max(1, ...d.items.map((i) => i.bytes))
           return (
             <ProjectPageFrame
-              product={product}
+              project={project}
               title="Storage"
               description="Disk space this project takes in the factory's state home."
               actions={

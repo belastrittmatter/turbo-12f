@@ -75,7 +75,7 @@ export const releaseAndSreDiagram: DiagramSpec = {
       title: '6. Promote',
       subtitle: 'dry-run · 3x retry',
       tone: 'success',
-      description: 'Promotes approved tree and records promotion rows under artifacts/<product>.',
+      description: 'Promotes approved tree and records promotion rows under artifacts/<project>.',
     },
     {
       id: 're-watch',
@@ -98,7 +98,7 @@ export const releaseAndSreDiagram: DiagramSpec = {
       title: '8. SRE triage',
       subtitle: 'read-only agent',
       tone: 'warning',
-      description: 'Inspects deployment logs and classifies outages versus follow-up product defects.',
+      description: 'Inspects deployment logs and classifies outages versus follow-up project defects.',
     },
     {
       id: 're-rollback',

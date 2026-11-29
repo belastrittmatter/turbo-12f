@@ -1,9 +1,9 @@
-// Package runnerfix is the harness of the omp runner's end-to-end tests: a toy Go product repo, a
+// Package runnerfix is the harness of the omp runner's end-to-end tests: a toy Go project repo, a
 // state home, a queue folder with one task file, a folder of hard links to the built programs
 // (the runner finds t12, t12-queue and t12-adapter beside its own executable), and the logs the
 // fake omp and the fake model write. Drive runs the built t12-runner against them.
 //
-// The product is the module `toy`: Greet is wrong ("Hello!") and the fake model's roles make it
+// The project is the module `toy`: Greet is wrong ("Hello!") and the fake model's roles make it
 // right. The unit tier is `go test` with go-json reports; the task is demo-1.
 package runnerfix
 
@@ -67,13 +67,13 @@ type Options struct {
 	Tier []string
 	// Adapter is a program linked as t12-adapter instead of the built one.
 	Adapter string
-	// Remote gives the product an origin that does not exist.
+	// Remote gives the project an origin that does not exist.
 	Remote bool
 	// ToolDirs are folders the cage may read besides the Go toolchain.
 	ToolDirs []string
 }
 
-// Fixture is one product repo with its state home and logs, in Root.
+// Fixture is one project repo with its state home and logs, in Root.
 type Fixture struct {
 	t                              T
 	Root, Repo, Home, Queue, Bin   string
@@ -92,7 +92,7 @@ type Fixture struct {
 // same sources, and the cache then compiles them once.
 var goTest = []string{"go", "test", "-count=1", "-trimpath", "-ldflags=-s -w", "./..."}
 
-// Greeter is the product: Greet is wrong until a green fixes it.
+// Greeter is the project: Greet is wrong until a green fixes it.
 const Greeter = "package toy\n\nfunc Greet(name string) string {\n\treturn \"Hello!\"\n}\n"
 
 // Warm is a test file the base commit already has, so the unit tier has a test package at prepare.
@@ -152,7 +152,7 @@ func New(t T, root, bins string, o Options) *Fixture {
 		t.Fatalf("%v", err)
 	}
 	join := func(p ...string) string { return filepath.Join(append([]string{root}, p...)...) }
-	f := &Fixture{t: t, Root: root, Repo: join("product"), Home: join("state"), Queue: join("queue"), Bin: join("bin"),
+	f := &Fixture{t: t, Root: root, Repo: join("project"), Home: join("state"), Queue: join("queue"), Bin: join("bin"),
 		Notes: join("notes.log"), ModelLog: join("model.log"), OmpLog: join("omp.log"), State: join("fake-state"),
 		TimedLock: join("timed.lock"), Snapshots: join("snapshots"), bins: bins,
 		toolDirs: append([]string{goRoot(t)}, o.ToolDirs...)}

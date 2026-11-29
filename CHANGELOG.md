@@ -10,6 +10,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Breaking
 
+- `product` is now `project`: flags (`--project-dir`), `/api/projects`, JSON keys, `.t12/product.json` to `config.json`.
+  Entry points migrate old state homes once (run records to `Version` 8); re-copy `t12-worker.yml` for the cloud worker.
 - Must-haves are goal, users, pages, core journey, look and what is out; `acceptor` is gone (the opener accepts).
   Catalogues: `web-blog` 3 (no `pages` default), `web-app` 2, `desktop` 2; `pages` and `look` need a `recommended`.
 - An automatic `rolled-back` row in `<home>/artifacts/<product>/promotions.jsonl` had `tree` and `previous` swapped. In

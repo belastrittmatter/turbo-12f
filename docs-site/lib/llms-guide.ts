@@ -40,7 +40,7 @@ const SECTION_METAS: Readonly<Record<string, SectionMeta>> = {
 export const LLMS_INVARIANTS: readonly string[] = [
   '`factory/go.mod` has no `require` lines, no `go.sum`, and `ignore ./docs-site`; compile offline with the Go standard library only.',
   'Keep `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` free of `net/http` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCode`); `v2` `t12` invokes local harnesses and subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`), while HTTP servers, API clients, and standalone offline tools live in `cmd/t12-ui`, `cmd/t12-adapter`, `cmd/t12-bench`, and the remaining `cmd/t12-*` binaries.',
-  'Current `v2` conversation pipelines (`requests/<id>/`, driven by `t12 conversation` / `--conversation` and repo-backed `products.json`) coexist with legacy `v1` runs (`runs/<task-id>.json`, `model.Version = 7`) until cutover `G1`; direct new work to `v2`.',
+  'Current `v2` conversation pipelines (`requests/<id>/`, driven by `t12 conversation` / `--conversation` and repo-backed `projects.json`) coexist with legacy `v1` runs (`runs/<task-id>.json`, `model.Version = 8`) until cutover `G1`; direct new work to `v2`.',
   'Check `pgrep -fl factory/bin/t12` before rebuilding `factory/bin/`; build into `/tmp/t12d/` if a request is running.',
   'Keep neutral verification wording under `prompts/`, `skills/`, and `catalogue/*.json` (`go -C factory test ./tests/unit/skillmap/...`).',
   'Add one `factory/CHANGELOG.md` bullet under `## Unreleased` (at most 2 lines of 120 characters ending in the PR number), and keep code out of comments (`AGENTS.md`: "Comments are liability", machine directives only).',
@@ -203,7 +203,7 @@ export function renderLlmsTxt(options: {
   const lines: string[] = [
     '# turbo-12f',
     '',
-    '> Local Go software factory under `factory/` that turns plain-language product requests into verified commits on staging and main.',
+    '> Local Go software factory under `factory/` that turns plain-language project requests into verified commits on staging and main.',
     '',
     intro,
     '',

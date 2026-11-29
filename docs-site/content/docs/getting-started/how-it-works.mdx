@@ -4,7 +4,7 @@ description: Follow how a plain-English request moves through intake, parallel l
 mode: explanation
 ---
 
-`turbo-12f` connects your product ideas, AI coding harnesses, automated test cages, and human approvals into one local workflow. You steer what gets built and when it ships; the factory handles planning, execution, and verification in between.
+`turbo-12f` connects your project ideas, AI coding harnesses, automated test cages, and human approvals into one local workflow. You steer what gets built and when it ships; the factory handles planning, execution, and verification in between.
 
 ## Four stages from request to release
 
@@ -23,7 +23,7 @@ The normal path asks for your input twice: once to confirm the specification bef
 
 <CompareGrid>
   <CompareCard title="What you decide">
-    - **Product scope:** Define users, pages, visual look, and what stays out of scope.
+    - **Project scope:** Define users, pages, visual look, and what stays out of scope.
     - **Risky changes:** Approve lanes flagged for data loss, auth changes, new licenses, or delivery config.
     - **Bug bash & release:** Walk through acceptance steps on `staging` and sign off the merge to `main`.
   </CompareCard>
@@ -45,10 +45,10 @@ Suppose you ask for *"a bakery blog with a public post list, post detail pages, 
 
 ## Key terms
 
-- **Request:** One confirmed product or feature conversation, tracked with its own event log and retry budget.
+- **Request:** One confirmed project or feature conversation, tracked with its own event log and retry budget.
 - **Lane:** An isolated worktree pipeline taking a single task from analysis through tests, review, and merge into `staging`.
 - **Cage:** An offline Landlock or Docker boundary that confines agent commands and blocks network access and host secrets.
-- **`staging`:** The integration branch where verified lanes land and run full-product checks before release.
+- **`staging`:** The integration branch where verified lanes land and run full-project checks before release.
 - **Release gate:** The final script check ensuring all tests, sign-offs, and bug-bash items are green before merging to `main`.
 
 See the [Glossary](/docs/reference/glossary) for every domain term and system guarantee.
@@ -66,7 +66,7 @@ See the [Glossary](/docs/reference/glossary) for every domain term and system gu
     href="/docs/getting-started/installation"
   />
   <Card
-    title="Build your first product"
+    title="Build your first project"
     description="Run the bakery blog walkthrough end to end."
     href="/docs/getting-started/first-request"
   />

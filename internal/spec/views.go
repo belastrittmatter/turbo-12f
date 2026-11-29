@@ -68,8 +68,8 @@ func SRS(c Change) string {
 
 	b.WriteString("## 2. Scope\n\n")
 	fmt.Fprintf(&b, "- **In scope:** the capabilities in section 5")
-	if c.Product != "" {
-		fmt.Fprintf(&b, " for %s", oneLine(c.Product))
+	if c.Project != "" {
+		fmt.Fprintf(&b, " for %s", oneLine(c.Project))
 	}
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "- **Explicitly out:** %s\n", given(c.MustHaves.OutOfScope))
@@ -151,7 +151,7 @@ func writeDeliverables(b *strings.Builder, c Change) {
 		scenarios += len(l.Requirement.Scenarios)
 	}
 	b.WriteString("\n## 9. Deliverables\n\n")
-	b.WriteString("Where a mentor finds each layer of the Intern Evaluation Guide for this change. Files are in the product repository; views are the request's tabs in `t12 ui`.\n\n")
+	b.WriteString("Where a mentor finds each layer of the Intern Evaluation Guide for this change. Files are in the project repository; views are the request's tabs in `t12 ui`.\n\n")
 	b.WriteString("| Layer | What this change delivers | Where it lives |\n|---|---|---|\n")
 	rows := [][3]string{
 		{"G1 Acceptance criteria", fmt.Sprintf("%d requirements with %d scenarios, each traced to its test and live result", len(reqs), scenarios),

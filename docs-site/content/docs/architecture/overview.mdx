@@ -29,7 +29,7 @@ The target v2 design in [design.md](https://github.com/All-Chat-Bridge-for-CRM/C
 
 | Layer | Packages | Responsibility |
 | --- | --- | --- |
-| Foundation | `internal/store`, `internal/schema`, `internal/gitio`, `internal/dag`, `internal/envfile`, `internal/access`, `internal/product` | Atomic JSON, tool schemas, git helpers, DAG ordering, configs, auth store |
+| Foundation | `internal/store`, `internal/schema`, `internal/gitio`, `internal/dag`, `internal/envfile`, `internal/access`, `internal/project` | Atomic JSON, tool schemas, git helpers, DAG ordering, configs, auth store |
 | Record & specs | `internal/record`, `internal/spec`, `internal/rollup`, `internal/approvals`, v1 `internal/model` | Hash-chained logs, OpenSpec views, lint rules, rollups, approvals |
 | Containment | `internal/sandbox`, `internal/cage`, `internal/container`, `internal/readonlysession`, `*rpc`, `internal/docs`, `internal/served`, `internal/skillmap`, `internal/runner`, `internal/eval`, `internal/bencheval` | Landlock/Docker cages, revert guards, harness RPCs, Context7 socket, skill checks, role evals & bench grading |
 | Roles & merge | `internal/roles/*`, `internal/mergequeue`, `internal/mergepolicy`, `internal/adapters/*` | Thirteen role packages, staging rebase queue, policy rules, external adapters |
@@ -49,9 +49,9 @@ While the v1-to-v2 transition finishes, `go list` shows five places where packag
 
 | Package | Temporary imports | Why it exists today |
 | --- | --- | --- |
-| `internal/roles/context` | `orchestrator`, `schema`, `*rpc`, `product`, `spec`, `record`, `skillmap`, `gitio`, `store`, `catalogue`, root | Drives conversation turns, readiness checks, and harness runners |
-| `internal/roles/release` | `orchestrator`, `rollup`, `product`, `record`, `served`, `gitio`, `store` | Coordinates release checks, bisection, and fix-lane additions |
-| `internal/ui` | `roles/context`, `roles/release`, `omprpc`, `readonlysession`, `observer`, `access`, `approvals`, `record`, `rollup`, `product`, `spec`, `gitio`, `store`, `net/http` | Serves dashboard views, access controls, and embedded Observer controls |
+| `internal/roles/context` | `orchestrator`, `schema`, `*rpc`, `project`, `spec`, `record`, `skillmap`, `gitio`, `store`, `catalogue`, root | Drives conversation turns, readiness checks, and harness runners |
+| `internal/roles/release` | `orchestrator`, `rollup`, `project`, `record`, `served`, `gitio`, `store` | Coordinates release checks, bisection, and fix-lane additions |
+| `internal/ui` | `roles/context`, `roles/release`, `omprpc`, `readonlysession`, `observer`, `access`, `approvals`, `record`, `rollup`, `project`, `spec`, `gitio`, `store`, `net/http` | Serves dashboard views, access controls, and embedded Observer controls |
 | `internal/observer` | `roles/context`, `roles/release`, `schema`, `orchestrator`, `approvals`, `access`, `record`, `rollup`, `readonlysession`, `store`, root | Scans waiting work and runs `session.go` via `Actor` and `Hands` without importing `internal/ui` |
 | Sibling roles & rollup | `qc` ← `uicheck`/`deslop`; `engineer` ← `qc`; `strategist` ← `orchestrator`; `orchestrator`/`analyzer` ← `rollup` | Shares helper functions and `Plan` schemas across adjacent stages |
 

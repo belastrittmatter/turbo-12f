@@ -109,7 +109,7 @@ func TestAnAdapterNameMustBeAPlainName(t *testing.T) {
 	t.Parallel()
 	for name, v := range map[string]any{
 		"absolute path": "/tmp/evil",
-		"traversal":     "../../product/evil",
+		"traversal":     "../../project/evil",
 		"dot dot":       "..",
 		"inside a name": "a..b",
 		"a subfolder":   "sub/adapter",

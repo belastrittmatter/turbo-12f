@@ -39,7 +39,7 @@ func TestSetupWithAllFlagsAndNoTerminalClonesConfiguresCommitsAndRecordsTheWorks
 	for _, c := range callsOf(calls, "git", "clone") {
 		clones = append(clones, c.Args[1]+" -> "+c.Args[2])
 	}
-	want := []string{factoryURL + " -> " + filepath.Join(w.wd, "factory"), productURL + " -> " + filepath.Join(w.wd, "product")}
+	want := []string{factoryURL + " -> " + filepath.Join(w.wd, "factory"), projectURL + " -> " + filepath.Join(w.wd, "project")}
 	if !reflect.DeepEqual(clones, want) {
 		t.Fatalf("clones = %v, want %v", clones, want)
 	}
@@ -48,7 +48,7 @@ func TestSetupWithAllFlagsAndNoTerminalClonesConfiguresCommitsAndRecordsTheWorks
 	for _, c := range callsOf(calls, "git", "config") {
 		identity[c.Cwd] = append(identity[c.Cwd], strings.Join(c.Args, " "))
 	}
-	for _, dir := range []string{filepath.Join(w.wd, "factory"), filepath.Join(w.wd, "product")} {
+	for _, dir := range []string{filepath.Join(w.wd, "factory"), filepath.Join(w.wd, "project")} {
 		if !reflect.DeepEqual(identity[dir], []string{"config user.name Ada Dev", "config user.email ada@example.com"}) {
 			t.Fatalf("identity in %s = %v (it must be set in the clone, never --global)", dir, identity[dir])
 		}
@@ -73,7 +73,7 @@ func TestSetupWithAllFlagsAndNoTerminalClonesConfiguresCommitsAndRecordsTheWorks
 	if calls[init].Exe != w.tool("t12") {
 		t.Fatalf("t12 init ran %q, want the t12 beside the wizard", calls[init].Exe)
 	}
-	wantInit := []string{"init", "--repo", filepath.Join(w.wd, "product"), "--home", filepath.Join(w.wd, "state"), "--trunk", "t12-trunk"}
+	wantInit := []string{"init", "--repo", filepath.Join(w.wd, "project"), "--home", filepath.Join(w.wd, "state"), "--trunk", "t12-trunk"}
 	if !reflect.DeepEqual(calls[init].Args, wantInit) {
 		t.Fatalf("t12 init args = %v, want %v", calls[init].Args, wantInit)
 	}
@@ -87,7 +87,7 @@ func TestSetupWithAllFlagsAndNoTerminalClonesConfiguresCommitsAndRecordsTheWorks
 	if err := json.Unmarshal([]byte(raw), &got); err != nil {
 		t.Fatal(err)
 	}
-	wantWS := map[string]any{"product_repo": productURL, "work_dir": w.wd, "commit_name": "Ada Dev",
+	wantWS := map[string]any{"project_repo": projectURL, "work_dir": w.wd, "commit_name": "Ada Dev",
 		"commit_email": "ada@example.com", "rules_branch": "local"}
 	if !reflect.DeepEqual(got, wantWS) {
 		t.Fatalf("workspace = %v, want %v", got, wantWS)
@@ -105,12 +105,12 @@ func TestSetupWithAllFlagsAndNoTerminalClonesConfiguresCommitsAndRecordsTheWorks
 func TestSetupAsksForWhatIsNotGivenAndStopsWhenThereIsNoTerminal(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	stdin := strings.Join([]string{productURL, w.wd, "Ada Dev", "ada@example.com", "main"}, "\n") + "\n"
+	stdin := strings.Join([]string{projectURL, w.wd, "Ada Dev", "ada@example.com", "main"}, "\n") + "\n"
 	r := w.wizardIn(w.cwd, stdin, "setup", "--factory-repo", factoryURL)
 	if r.code != 0 {
 		t.Fatal(r.all())
 	}
-	for _, p := range []string{"Product repo URL: ", "Work folder: ", "Commit name: ", "Commit email: ", "Rules on the product's main branch or a local-only branch (main/local): "} {
+	for _, p := range []string{"Project repo URL: ", "Work folder: ", "Commit name: ", "Commit email: ", "Rules on the project's main branch or a local-only branch (main/local): "} {
 		if !strings.Contains(r.out, p) {
 			t.Fatalf("no prompt %q in %q", p, r.out)
 		}
@@ -119,7 +119,7 @@ func TestSetupAsksForWhatIsNotGivenAndStopsWhenThereIsNoTerminal(t *testing.T) {
 	if len(init) != 1 || flagValue(init[0].Args, "--trunk") != "main" {
 		t.Fatalf("main rules: t12 init = %v", init)
 	}
-	if exists(filepath.Join(w.wd, "product", ".t12")) || len(callsOf(w.log(), "git", "commit")) != 0 {
+	if exists(filepath.Join(w.wd, "project", ".t12")) || len(callsOf(w.log(), "git", "commit")) != 0 {
 		t.Fatal("main rules wrote or committed a starter profile")
 	}
 	if strings.Contains(r.out, "note:") {
@@ -127,7 +127,7 @@ func TestSetupAsksForWhatIsNotGivenAndStopsWhenThereIsNoTerminal(t *testing.T) {
 	}
 
 	w2 := newWorld(t)
-	r = w2.wizardIn(w2.cwd, productURL+"\n"+w2.wd+"\nAda\n", "setup")
+	r = w2.wizardIn(w2.cwd, projectURL+"\n"+w2.wd+"\nAda\n", "setup")
 	if r.code != 1 || !strings.Contains(r.errOut, "missing --commit-email; give it as a flag or run in a terminal") {
 		t.Fatalf("code %d: %s", r.code, r.all())
 	}
@@ -159,7 +159,7 @@ func TestAFailedSetupStepStopsNamesItsRetryAndARerunConverges(t *testing.T) {
 	}{
 		{name: "t12 init", fail: "t12 init", step: "t12 init", clones: 0, commits: 0, trunks: 0, labelSkipped: true},
 		{name: "label", fail: "label create", step: "create intake label", clones: 0, commits: 0, trunks: 0},
-		{name: "second clone", fail: "git clone " + productURL, step: "clone product", clones: 1, commits: 1, trunks: 1, labelSkipped: true},
+		{name: "second clone", fail: "git clone " + projectURL, step: "clone project", clones: 1, commits: 1, trunks: 1, labelSkipped: true},
 		{name: "commit", fail: "git commit", step: "commit starter profile", clones: 0, commits: 1, trunks: 0, labelSkipped: true},
 	}
 	for _, tc := range cases {
@@ -172,7 +172,7 @@ func TestAFailedSetupStepStopsNamesItsRetryAndARerunConverges(t *testing.T) {
 				t.Fatalf("code %d: %s", r.code, r.all())
 			}
 			for _, want := range []string{"setup failed at step '" + tc.step + "'", "boom from " + tc.fail,
-				"retry: t12-wizard setup --product-repo " + productURL, "--commit-name 'Ada Dev'"} {
+				"retry: t12-wizard setup --project-repo " + projectURL, "--commit-name 'Ada Dev'"} {
 				if !strings.Contains(r.errOut, want) {
 					t.Fatalf("stderr lacks %q:\n%s", want, r.errOut)
 				}
@@ -216,7 +216,7 @@ func TestNoForgeLoginSaysGhAuthLoginAndStoresNoToken(t *testing.T) {
 	if r.code != 1 {
 		t.Fatalf("code %d", r.code)
 	}
-	if !strings.Contains(r.errOut, "no forge login found; run `gh auth login` and retry:\nt12-wizard setup --product-repo") {
+	if !strings.Contains(r.errOut, "no forge login found; run `gh auth login` and retry:\nt12-wizard setup --project-repo") {
 		t.Fatalf("stderr = %q", r.errOut)
 	}
 	if strings.Contains(r.all(), "sekret-token-123") || strings.Contains(strings.ToLower(r.all()), "token:") {
@@ -307,11 +307,11 @@ func TestTheStarterProfileCarriesTheTestCommandOrSaysWhatIsMissing(t *testing.T)
 	if r.code != 0 {
 		t.Fatal(r.all())
 	}
-	product := filepath.Join(w.wd, "product")
+	project := filepath.Join(w.wd, "project")
 	if !strings.Contains(r.out, "note: the starter profile has no unit tier") || !strings.Contains(r.out, "tiers.unit") {
 		t.Fatalf("no note about the missing unit tier: %s", r.out)
 	}
-	starterText := read(t, filepath.Join(product, ".t12", "project.json"))
+	starterText := read(t, filepath.Join(project, ".t12", "project.json"))
 	p, err := profile.Parse([]byte(starterText))
 	if err != nil {
 		t.Fatalf("the starter profile is refused by the profile reader: %v", err)
@@ -322,10 +322,10 @@ func TestTheStarterProfileCarriesTheTestCommandOrSaysWhatIsMissing(t *testing.T)
 	if len(p.Tiers) != 0 {
 		t.Fatalf("no --test-command, but tiers = %v", p.Tiers)
 	}
-	if p.Name != "product" || p.Intake == nil || *p.Intake != (profile.Intake{Adapter: "github-issues", Repo: "acme/shop", Label: "factory"}) {
+	if p.Name != "project" || p.Intake == nil || *p.Intake != (profile.Intake{Adapter: "github-issues", Repo: "acme/shop", Label: "factory"}) {
 		t.Fatalf("starter profile = name %q, intake %+v", p.Name, p.Intake)
 	}
-	if commits := callsOf(w.log(), "git", "commit", "-m", "chore: starter t12 profile"); len(commits) != 1 || commits[0].Cwd != product {
+	if commits := callsOf(w.log(), "git", "commit", "-m", "chore: starter t12 profile"); len(commits) != 1 || commits[0].Cwd != project {
 		t.Fatalf("starter commit = %v", commits)
 	}
 
@@ -334,7 +334,7 @@ func TestTheStarterProfileCarriesTheTestCommandOrSaysWhatIsMissing(t *testing.T)
 	if r.code != 0 || strings.Contains(r.out, "note:") {
 		t.Fatalf("code %d: %s", r.code, r.all())
 	}
-	data := read(t, filepath.Join(w2.wd, "product", ".t12", "project.json"))
+	data := read(t, filepath.Join(w2.wd, "project", ".t12", "project.json"))
 	if !strings.Contains(data, `"version": 3`) {
 		t.Fatalf("the starter profile is not version 2: %s", data)
 	}
@@ -360,7 +360,7 @@ func TestTheTestCommandIsSplitLikeAShell(t *testing.T) {
 	if r := w.setup("--test-command", `go test -run 'A B' "./a b/..." x\ y`); r.code != 0 {
 		t.Fatal(r.all())
 	}
-	p, err := profile.Parse([]byte(read(t, filepath.Join(w.wd, "product", ".t12", "project.json"))))
+	p, err := profile.Parse([]byte(read(t, filepath.Join(w.wd, "project", ".t12", "project.json"))))
 	if err != nil {
 		t.Fatal(err)
 	}

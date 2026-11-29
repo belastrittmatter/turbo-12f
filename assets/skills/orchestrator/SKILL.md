@@ -124,7 +124,7 @@ refactor the test source, the acceptance criteria or the test list.
 - `local-verified` is the end of the factory's authority. A human merges.
   Child merges without human approval are not a default here; enabling them
   is a delivery decision for the maintainer.
-- Human gates (money, auth, destructive schema, live DB, product decisions)
+- Human gates (money, auth, destructive schema, live DB, project decisions)
   pause the run via `escalate`. Never guess them.
 
 ## Stop conditions

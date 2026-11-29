@@ -8,7 +8,7 @@ import { resetAppStore } from "@/lib/store"
 import { operatorUser, setupShellTestEnv, teardownShellTestEnv } from "@/lib/test-utils"
 import { ProjectAnalyticsPage } from "@/pages/project/analytics"
 import { ProjectDeploymentsPage } from "@/pages/project/deployments"
-import { healthyProductPage } from "@/pages/project/test-fixtures"
+import { healthyProjectPage } from "@/pages/project/test-fixtures"
 
 beforeEach(() => {
   setupShellTestEnv("2026-11-22T20:00:00Z")
@@ -21,7 +21,7 @@ afterEach(() => {
 })
 
 const deployments: DeploymentsPage = {
-  product: "bakery-blog",
+  project: "bakery-blog",
   target: "no cloud account, so a merge promotes as a dry run (decision H10)",
   preview: { running: true, url: "http://127.0.0.1:8800", other: "", failed: "" },
   live: { tree: "aaaa1111bbbb", commit: "cccc2222dddd", deployer: "dry-run only", outcome: "promoted", at: 1699995000 },
@@ -36,7 +36,7 @@ const deployments: DeploymentsPage = {
 test("ProjectDeploymentsPage shows production, preview, promotion history and releases the project's release gate", async () => {
   vi.spyOn(api, "get").mockImplementation(((path: string) => {
     if (path === "/api/p/bakery-blog/deployments") return Promise.resolve(deployments)
-    if (path === "/api/p/bakery-blog") return Promise.resolve(healthyProductPage)
+    if (path === "/api/p/bakery-blog") return Promise.resolve(healthyProjectPage)
     return Promise.reject(new Error(`unexpected GET ${path}`))
   }) as typeof api.get)
   const postSpy = vi.spyOn(api, "post").mockImplementation((() => Promise.resolve({ ok: true })) as typeof api.post)
@@ -44,7 +44,7 @@ test("ProjectDeploymentsPage shows production, preview, promotion history and re
   render(
     <MemoryRouter initialEntries={["/p/bakery-blog/deployments"]}>
       <Routes>
-        <Route path="/p/:product/deployments" element={<ProjectDeploymentsPage />} />
+        <Route path="/p/:project/deployments" element={<ProjectDeploymentsPage />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -68,13 +68,13 @@ test("ProjectDeploymentsPage says plainly when nothing has been promoted", async
     if (path === "/api/p/bakery-blog/deployments") {
       return Promise.resolve({ ...deployments, live: null, promotions: [], builds: [], releases: [], preview: { running: false, url: "", other: "", failed: "" } })
     }
-    return Promise.resolve(healthyProductPage)
+    return Promise.resolve(healthyProjectPage)
   }) as typeof api.get)
 
   render(
     <MemoryRouter initialEntries={["/p/bakery-blog/deployments"]}>
       <Routes>
-        <Route path="/p/:product/deployments" element={<ProjectDeploymentsPage />} />
+        <Route path="/p/:project/deployments" element={<ProjectDeploymentsPage />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -85,12 +85,12 @@ test("ProjectDeploymentsPage says plainly when nothing has been promoted", async
 })
 
 test("ProjectAnalyticsPage shows quality, time split, spend, and team effectiveness", async () => {
-  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(healthyProductPage)) as typeof api.get)
+  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(healthyProjectPage)) as typeof api.get)
 
   render(
     <MemoryRouter initialEntries={["/p/bakery-blog/analytics"]}>
       <Routes>
-        <Route path="/p/:product/analytics" element={<ProjectAnalyticsPage />} />
+        <Route path="/p/:project/analytics" element={<ProjectAnalyticsPage />} />
       </Routes>
     </MemoryRouter>,
   )

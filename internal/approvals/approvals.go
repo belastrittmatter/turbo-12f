@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	eventlog "github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -23,10 +23,10 @@ import (
 type Mode string
 
 const (
-	Review  Mode = product.AutonomyReview
-	Default Mode = product.AutonomyDefault
-	Auto    Mode = product.AutonomyAuto
-	Turbo   Mode = product.AutonomyTurbo
+	Review  Mode = project.AutonomyReview
+	Default Mode = project.AutonomyDefault
+	Auto    Mode = project.AutonomyAuto
+	Turbo   Mode = project.AutonomyTurbo
 )
 
 type ModeInfo struct {

@@ -43,13 +43,13 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 	if err := exec.Command("git", "init", "-q", repo).Run(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, ".t12", "product.json"), []byte(`{"name":"bakery-blog"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".t12", "config.json"), []byte(`{"name":"bakery-blog"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.Create(bakeryReq, map[string]any{"title": "Bakery blog"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Append(bakeryReq, record.Event{Type: record.EvProductBound, Detail: map[string]any{"repo": repo}}); err != nil {
+	if _, err := h.Append(bakeryReq, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": repo}}); err != nil {
 		t.Fatal(err)
 	}
 	realHome := filepath.Join(dir, "real-home")
@@ -218,7 +218,7 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 		t.Fatalf("save claude key = %d %s", saveClaude.Code, saveClaude.Body.String())
 	}
 
-	if conv := a.post("/api/conversations", url.Values{"text": {"Build a status page"}, "product": {"bakery-blog"}}, op); conv.Code != http.StatusOK {
+	if conv := a.post("/api/conversations", url.Values{"text": {"Build a status page"}, "project": {"bakery-blog"}}, op); conv.Code != http.StatusOK {
 		t.Fatalf("start conversation after credential update = %d %s", conv.Code, conv.Body.String())
 	}
 	deadline := time.Now().Add(5 * time.Second)

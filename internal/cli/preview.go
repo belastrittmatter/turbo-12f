@@ -15,7 +15,7 @@ import (
 	"syscall"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
@@ -29,15 +29,15 @@ func init() {
 	commands["preview"] = command{"[--home DIR] --conversation ID [--ref main] [--port 8800]", cmdPreview}
 }
 
-// The product's server listens on the container's localhost, which a published port cannot reach: a few lines of
+// The project's server listens on the container's localhost, which a published port cannot reach: a few lines of
 // Node, already in the image, forward from every address.
 const previewForward = `node -e 'const n=require("net");n.createServer(c=>{const s=n.connect(%d,"127.0.0.1");` +
 	`s.on("error",()=>c.destroy());c.on("error",()=>s.destroy());c.pipe(s).pipe(c)}).listen(%d,"0.0.0.0")' &` + "\n"
 
 func cmdPreview(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
-	req := conversationFlag(set, "a conversation of the product to preview")
-	ref := set.String("ref", "", "the branch to serve (default the product's main, what was released)")
+	req := conversationFlag(set, "a conversation of the project to preview")
+	ref := set.String("ref", "", "the branch to serve (default the project's main, what was released)")
 	port := set.Int("port", 8800, "the local port to open in the browser (8790 is t12 ui's)")
 	if err := parse(set, args, "conversation"); err != nil {
 		return err
@@ -50,12 +50,12 @@ func cmdPreview(e env, set *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	p := b.Product
+	p := b.Project
 	if *ref == "" {
-		*ref = cmp.Or(p.Branches.Main, product.DefaultMainBranch)
+		*ref = cmp.Or(p.Branches.Main, project.DefaultMainBranch)
 	}
 	if len(p.Commands.Serve) == 0 || p.ServeURL == "" {
-		return fmt.Errorf("product %s has no serve command to preview", p.Name)
+		return fmt.Errorf("project %s has no serve command to preview", p.Name)
 	}
 	appPort, err := urlPort(p.ServeURL)
 	if err != nil {

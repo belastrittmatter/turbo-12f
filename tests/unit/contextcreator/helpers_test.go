@@ -48,9 +48,9 @@ func read(t *testing.T, dir, rel string) string {
 	return string(b)
 }
 
-const profileJSON = `{"version": 3, "name": "toy", "products": {"chatbridge": {"paths": ["chatbridge/**"]}, "factory": {"paths": ["factory/**"]}}}`
+const profileJSON = `{"version": 3, "name": "toy", "projects": {"chatbridge": {"paths": ["chatbridge/**"]}, "factory": {"paths": ["factory/**"]}}}`
 
-// repo is a product repo whose main carries .t12/project.json with the product chatbridge.
+// repo is a project repo whose main carries .t12/project.json with the project chatbridge.
 type repo struct {
 	t    *testing.T
 	Dir  string
@@ -156,7 +156,7 @@ func (g *rig) engine() *contextcreator.Engine { return contextcreator.NewEngine(
 // start opens a conversation about the chat picker and returns its id.
 func (g *rig) start(files ...string) string {
 	g.t.Helper()
-	id, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "chatbridge",
+	id, err := g.engine().Start(contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "chatbridge",
 		Request: "Reps want to untick chats", Files: files})
 	if err != nil {
 		g.t.Fatalf("start: %v\n%s", err, g.Out)
@@ -195,7 +195,7 @@ type (
 )
 
 func startArgs(g *rig) contextcreator.StartArgs {
-	return contextcreator.StartArgs{Repo: g.Repo.Dir, Product: "chatbridge", Request: "Reps want to untick chats"}
+	return contextcreator.StartArgs{Repo: g.Repo.Dir, Project: "chatbridge", Request: "Reps want to untick chats"}
 }
 
 // conversations are the ids of the conversations in the state home.
