@@ -1,7 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
+  "framework": null,
   "installCommand": "bun install",
   "buildCommand": "bun run build",
-  "outputDirectory": "out"
+  "outputDirectory": "out",
+  "trailingSlash": true
 }
