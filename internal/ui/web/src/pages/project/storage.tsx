@@ -3,24 +3,23 @@ import { Link } from "react-router"
 
 import { api } from "@/api/client"
 import type { StoragePage } from "@/api/types"
+import { TopBarActions } from "@/components/app-shell"
 import { Confirm } from "@/components/confirm"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
 import { toast } from "@/components/optics/sonner"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
-import { ScrollRegion } from "@/components/scroll-region"
-import { Meter, Tile } from "@/components/ui-kit"
+import { DataTable } from "@/components/telemetry/tables"
+import { Headline, plural } from "@/components/telemetry/section"
+import { Meter } from "@/components/ui-kit"
+import { ViewSwitch, useDetailed } from "@/components/view-switch"
 import { formatNumber } from "@/lib/format"
 import { usePage } from "@/lib/use-page"
 import { formatBytes, ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
 
-const tips = {
-  breakdown: "What this project occupies in the factory's state home, by kind. Sizes are disk blocks actually allocated.",
-  conversations: "Records, evidence and verification checkouts per conversation, largest first.",
-}
-
 export function ProjectStoragePage() {
   const project = useProjectName()
+  const detailed = useDetailed()
   const page = usePage<StoragePage>(projectApi(project, "storage"))
 
   const clearCache = async (): Promise<boolean> => {
@@ -37,65 +36,66 @@ export function ProjectStoragePage() {
 
   return (
     <PageBody>
-      <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
-        {(d) => {
-          const largest = Math.max(1, ...d.items.map((i) => i.bytes))
-          return (
-            <ProjectPageFrame
-              project={project}
-              title="Storage"
-              description="Disk space this project takes in the factory's state home."
-              actions={
-                <Button type="button" variant="outline" size="sm" onClick={page.refetch}>
-                  <ArrowClockwise aria-hidden /> Recalculate
-                </Button>
-              }
-            >
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="bg-card rounded-xl border p-4 shadow-xs">
-                    <p className="text-muted-foreground text-sm">Used by this project</p>
-                    <p className="mt-1 text-2xl font-semibold tabular-nums">{formatBytes(d.total)}</p>
-                  </div>
-                  <div className="bg-card rounded-xl border p-4 shadow-xs">
-                    <p className="text-muted-foreground text-sm">Free on this disk</p>
-                    <p className="mt-1 text-2xl font-semibold tabular-nums">{d.diskTotal > 0 ? formatBytes(d.diskFree) : "unknown"}</p>
-                    {d.diskTotal > 0 && <p className="text-muted-foreground text-xs">of {formatBytes(d.diskTotal)}</p>}
-                  </div>
-                  <div className="bg-card rounded-xl border p-4 shadow-xs">
-                    <p className="text-muted-foreground text-sm">Conversations</p>
-                    <p className="mt-1 text-2xl font-semibold tabular-nums">{formatNumber(d.conversations.length)}</p>
-                  </div>
-                </div>
+      <TopBarActions>
+        <ViewSwitch />
+      </TopBarActions>
+      <ProjectPageFrame
+        project={project}
+        title="Storage"
+        description="Disk space this project takes in the factory's state home."
+        actions={
+          <Button type="button" variant="outline" onClick={page.refetch}>
+            <ArrowClockwise aria-hidden /> Measure again
+          </Button>
+        }
+      >
+        <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
+          {(d) => {
+            const largest = Math.max(1, ...d.items.map((i) => i.bytes))
+            const rows = d.items.filter((i) => detailed || i.bytes > 0 || i.key === "caches").sort((a, b) => b.bytes - a.bytes)
+            return (
+              <div className="max-w-5xl">
+                <Headline>
+                  This project uses <strong>{formatBytes(d.total)}</strong>
+                  {d.diskTotal > 0 && (
+                    <>
+                      . The disk has <strong>{formatBytes(d.diskFree)}</strong> free of {formatBytes(d.diskTotal)}
+                    </>
+                  )}
+                  .
+                </Headline>
 
                 {d.partial && (
-                  <Alert>
+                  <Alert className="mb-6">
                     <HardDrives aria-hidden />
-                    <AlertTitle>Sizes are partial</AlertTitle>
-                    <AlertDescription>Measuring took longer than the time allowed, so some folders are undercounted. Recalculate to try again.</AlertDescription>
+                    <AlertTitle>These sizes are partial</AlertTitle>
+                    <AlertDescription>Measuring took longer than allowed, so some folders are undercounted. Press Measure again to retry.</AlertDescription>
                   </Alert>
                 )}
 
-                <Tile id="storage-breakdown" info={tips.breakdown} title="Breakdown" icon={<HardDrives aria-hidden />}>
-                  <ul className="divide-y rounded-lg border">
-                    {d.items.map((it) => (
-                      <li key={it.key} className="grid gap-2 px-3.5 py-3 sm:grid-cols-[minmax(0,1fr)_14rem_auto] sm:items-center">
+                <section aria-labelledby="storage-breakdown" className="mb-10">
+                  <h2 id="storage-breakdown" className="mb-3 text-lg font-semibold">
+                    What takes the space
+                  </h2>
+                  <ul className="divide-y border-y">
+                    {rows.map((it) => (
+                      <li key={it.key} className="grid gap-x-6 gap-y-2 py-3.5 sm:grid-cols-[minmax(0,1fr)_14rem_8rem] sm:items-center">
                         <div className="min-w-0">
                           <p className="text-sm font-medium">{it.label}</p>
-                          <p className="text-muted-foreground text-xs">{it.detail}</p>
+                          <p className="text-muted-foreground text-sm text-pretty">{it.detail}</p>
                           {it.blocked && <p className="text-muted-foreground mt-0.5 text-xs">{it.blocked}</p>}
                         </div>
                         <div className="space-y-1">
                           <Meter value={it.bytes} max={largest} tone="bg-info" />
                           <p className="text-muted-foreground text-xs tabular-nums">
-                            {formatBytes(it.bytes)} · {formatNumber(it.files)} file{it.files === 1 ? "" : "s"}
+                            {formatBytes(it.bytes)}, {plural(it.files, "file")}
                           </p>
                         </div>
-                        <div className="sm:w-32 sm:text-right">
+                        <div className="sm:text-right">
                           {it.key === "caches" && (
                             <Confirm
                               trigger={
-                                <Button type="button" variant="outline" size="xs" disabled={!it.cleanable}>
+                                <Button type="button" variant="outline" size="sm" disabled={!it.cleanable}>
                                   <Broom aria-hidden /> Clear cache
                                 </Button>
                               }
@@ -109,45 +109,49 @@ export function ProjectStoragePage() {
                       </li>
                     ))}
                   </ul>
-                  <p className="text-muted-foreground text-xs">
-                    Worktrees, evidence and records are the factory's proof of what it did, so they are not cleared here. Deleting a project removes them.
+                  <p className="text-muted-foreground mt-3 max-w-2xl text-sm text-pretty">
+                    Worktrees, evidence and records are the factory's proof of what it did, so they are not cleared here. Deleting the project removes them.
                   </p>
-                </Tile>
+                </section>
 
-                <Tile id="storage-conversations" info={tips.conversations} title="By conversation">
-                  {d.conversations.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">No conversations on this project yet.</p>
-                  ) : (
-                    <ScrollRegion label="Storage by conversation" className="max-h-96 overflow-y-auto rounded-lg border">
-                      <table className="w-full text-sm tabular-nums">
-                        <thead>
-                          <tr className="bg-muted/50 text-muted-foreground sticky top-0 text-left text-xs">
-                            <th scope="col" className="px-3 py-2 font-medium">Conversation</th>
-                            <th scope="col" className="px-3 py-2 text-right font-medium">Size</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                          {d.conversations.map((c) => (
-                            <tr key={c.id}>
-                              <td className="px-3 py-2">
-                                <Link to={`/c/${c.id}`} className="line-clamp-1 text-xs font-medium hover:underline">
+                {detailed && (
+                  <section aria-labelledby="storage-conversations" className="space-y-3">
+                    <h2 id="storage-conversations" className="text-lg font-semibold">
+                      By conversation
+                    </h2>
+                    {d.conversations.length === 0 ? (
+                      <p className="text-muted-foreground text-sm">No conversations in this project yet.</p>
+                    ) : (
+                      <DataTable
+                        label="Storage by conversation"
+                        rows={d.conversations}
+                        rowKey={(c) => c.id}
+                        columns={[
+                          {
+                            head: "Conversation",
+                            cell: (c) => (
+                              <span className="block min-w-0">
+                                <Link to={`/c/${c.id}`} className="hover:underline">
                                   {c.title}
                                 </Link>
-                                <span className="text-muted-foreground font-mono text-[0.6875rem]">{c.id}</span>
-                              </td>
-                              <td className="px-3 py-2 text-right text-xs">{formatBytes(c.bytes)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </ScrollRegion>
-                  )}
-                </Tile>
+                                <span className="text-muted-foreground block font-mono text-xs font-normal">{c.id}</span>
+                              </span>
+                            ),
+                          },
+                          { head: "Size", align: "right", cell: (c) => formatBytes(c.bytes) },
+                        ]}
+                      />
+                    )}
+                    <p className="text-muted-foreground text-sm tabular-nums">
+                      {formatNumber(d.conversations.length)} {d.conversations.length === 1 ? "conversation" : "conversations"} in total.
+                    </p>
+                  </section>
+                )}
               </div>
-            </ProjectPageFrame>
-          )
-        }}
-      </Loaded>
+            )
+          }}
+        </Loaded>
+      </ProjectPageFrame>
     </PageBody>
   )
 }

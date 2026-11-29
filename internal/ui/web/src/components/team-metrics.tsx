@@ -26,7 +26,7 @@ export function TeamRolesTile({
   return (
     <Tile
       id={id}
-      title="Factory development team"
+      title="Roles in the factory team"
       info="Multi-role engineering team (Product Analyst, Tech Lead, Architect, Engineer, QA, Security, Reviewer, Release Manager) scored quantitatively by pass rate, reliability, and findings."
       icon={<UsersThree className="size-4" aria-hidden />}
       className={className}
@@ -34,7 +34,7 @@ export function TeamRolesTile({
       {roles.length === 0 ? (
         <p className="text-muted-foreground text-sm">No role runs recorded yet.</p>
       ) : (
-        <ScrollRegion label="Factory development team" className="rounded-lg border">
+        <ScrollRegion label="Roles in the factory team" className="rounded-lg border">
           <table className="w-full text-sm tabular-nums">
             <thead>
               <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
@@ -106,7 +106,7 @@ export function ContributorsTile({
   return (
     <Tile
       id={id}
-      title="People & operator contributions"
+      title="Contributions by person"
       info="Quantitative evaluation of operators running the factory: score combines delivery output (45%), ship rate (35%), and review/decision activity (20%)."
       icon={<Trophy className="size-4" aria-hidden />}
       className={className}
@@ -114,13 +114,13 @@ export function ContributorsTile({
       {contributors.length === 0 ? (
         <p className="text-muted-foreground text-sm">No operator activity recorded yet.</p>
       ) : (
-        <ScrollRegion label="People and operator contributions" className="rounded-lg border">
+        <ScrollRegion label="Contributions by person" className="rounded-lg border">
           <table className="w-full text-sm tabular-nums">
             <thead>
               <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
                 <th scope="col" className="px-3.5 py-2 font-medium">Person</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Score</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Chats</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Conversations</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Released</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Ship rate</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Criteria</th>

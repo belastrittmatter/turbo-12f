@@ -50,11 +50,14 @@
 
 ## 4. Typography & Surface Hierarchy
 
-- **One type family on every surface:** [Geist](https://vercel.com/geist/brands) in three cuts, loaded from the `geist` npm package — **Geist Sans** for UI, headings, and body; **Geist Serif** for editorial statements and narrative prose; **Geist Mono** for code. Factory Web UI (`internal/ui/web/`), Docs Site (`docs-site/`), and the marketing site (`site/`) all use it. No other typefaces.
+- **Two families on every surface** (Factory Web UI `internal/ui/web/`, Docs Site `docs-site/`, marketing site `site/`), from the `geist` npm package ([Geist](https://vercel.com/geist/brands)):
+  - **Geist Sans** for UI, headings, body and statements. **Noto Sans** sits behind it for scripts Geist lacks: Vietnamese, Cyrillic, Greek and Devanagari ship as unicode-range subsets; CJK, Thai, Arabic and Hebrew fall back to the system's Noto families named in the stack.
+  - **Geist Mono** for code, with **Symbols Nerd Font Mono** (`design/fonts/`, MIT) for Nerd Font icons in agent output and logs (loaded only when a private-use glyph appears) and Noto Sans Mono behind it.
+  - No serif face. Emphasis comes from size, weight and colour.
 - **Factory Web UI:** fluid scale `text-72` down to `text-20`, squircle radii via `corner-shape: superellipse(1.333)` (`--radius: 0.625rem`), `20px` dot `.flow-grid`.
 - **Docs Site:** `68ch` calm reading column framed by `#0c0c0c` canvas and `#131014` elevated code containers.
 - **Go CLI (`cmd/t12`, `internal/cli/`):** `design/tokens/tokens.go` provides matching TrueColor (`24-bit`) and ANSI `256` escape sequences (`RGBOrchid` / `ANSI256Orchid` for highlights, `RGBPlum` / `ANSI256Plum` for rules).
-- **Rules:** Headings are Geist Sans (`-0.03em` tracking on `h1`); Geist Serif sets whole statements, never a single accented word inside a sans headline; reserve monospace strictly for code, CLI commands, flags, IDs, and `tabular-nums` data tables.
+- **Rules:** Headings are Geist Sans (`-0.03em` tracking on `h1`); reserve monospace strictly for code, CLI commands, flags, IDs, and `tabular-nums` data tables. The footer wordmark is outlined Geist Sans 600 at `-0.035em`, stroke `rgba(255, 150, 255, 0.16)`, with the mark as a superscript after the "f".
 
 ---
 
@@ -63,6 +66,12 @@
 1. **Plum Dashed Divider (`.turbo-plum-divider`):** `border-top: 2px dashed var(--plum-rule)` divides mastheads and page headers from content.
 2. **Anchored Bottom Plum Bar:** `10px` solid `#543554` trim band at the footer / card bottom edge.
 3. **Orchid Exclusivity:** Reserve `#ff96ff` / `#9e219e` exclusively for the `R1C2` mark, primary CTAs, active indicators, and interactive links—keep surrounding chrome neutral obsidian & plum.
+4. **Racing motif.** The `R1C2` mark reads as a racing livery, so a few track devices carry status in the factory UI. Each has one meaning (utilities in `internal/ui/web/src/index.css`):
+   - `kerb` — striped orchid edge: something needs a person now (`kerb-danger` when a failed gate needs action).
+   - `racing-line` — the path already driven, ending at the current position.
+   - `track-dots` — sectors not reached yet.
+   - `chequered` — finished: merged or released.
+   Copy stays plain language; the motif is visual only.
 
 ---
 

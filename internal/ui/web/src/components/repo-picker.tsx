@@ -344,7 +344,7 @@ export function RepoPicker({
               </div>
             )}
             {fetchError && (
-              <div className="bg-destructive/10 text-destructive mx-2 my-1.5 flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs">
+              <div className="bg-danger/10 text-danger mx-2 my-1.5 flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs">
                 <span>{fetchError}</span>
                 <button
                   type="button"
@@ -371,7 +371,7 @@ export function RepoPicker({
                   <Check className={cn("size-3.5 shrink-0", target.kind === "none" ? "opacity-100" : "opacity-0")} aria-hidden />
                   <div className="flex min-w-0 flex-1 items-baseline gap-2">
                     <span className="truncate text-xs font-medium">New project</span>
-                    <span className="text-muted-foreground truncate text-[0.6875rem]">Created automatically; name its GitHub repo later</span>
+                    <span className="text-muted-foreground truncate text-xs">Created automatically; name its GitHub repo later</span>
                   </div>
                 </CommandItem>
               </CommandGroup>
@@ -395,7 +395,7 @@ export function RepoPicker({
                       <Check className={cn("size-3.5 shrink-0", selected ? "opacity-100" : "opacity-0")} aria-hidden />
                       <div className="flex min-w-0 flex-1 items-baseline gap-2">
                         <span className="truncate font-mono text-xs font-medium">{p}</span>
-                        {repoSlug && <span className="text-muted-foreground truncate font-mono text-[0.6875rem]">{repoSlug}</span>}
+                        {repoSlug && <span className="text-muted-foreground truncate font-mono text-xs">{repoSlug}</span>}
                       </div>
                     </CommandItem>
                   )
@@ -437,12 +437,12 @@ export function RepoPicker({
                           </span>
                           {r.private && <Lock className="size-3 shrink-0" aria-label="Private" />}
                           {r.archived && (
-                            <Badge variant="outline" className="px-1 py-0 font-sans text-[0.625rem]">
+                            <Badge variant="outline" className="px-1 py-0 font-sans text-xs">
                               archived
                             </Badge>
                           )}
                         </div>
-                        <div className="text-muted-foreground flex min-w-0 items-center gap-1 text-[0.6875rem]">
+                        <div className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs">
                           <span className="shrink-0">{r.private ? "Private" : "Public"}</span>
                           {updated && <span className="truncate">· updated {updated}</span>}
                         </div>

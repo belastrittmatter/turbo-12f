@@ -14,6 +14,7 @@ import { useBoardDnd } from "@/components/board/use-board-dnd"
 import { Button } from "@/components/optics/button"
 import { toast } from "@/components/optics/sonner"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
+import { ViewSwitch, useDetailed } from "@/components/view-switch"
 import { applyMove, filterColumns, noFilters, type BoardFilters, type BoardMutation, type BoardScope } from "@/lib/board"
 import { useBoard } from "@/lib/use-board"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
@@ -33,6 +34,7 @@ export function ProjectBoardPage() {
   const [busyAutomation, setBusyAutomation] = useState("")
   const boardRef = useRef<HTMLDivElement>(null)
   const openId = params.get("issue")
+  const detailed = useDetailed()
 
   const data = board.data
   const viewer = data?.viewer ?? ""
@@ -91,6 +93,7 @@ export function ProjectBoardPage() {
 
   const knownLabels = data?.labels ?? []
   const assignees = data?.assignees ?? []
+  const furthest = dnd.shown.reduce((at, c, i) => (c.cards.length > 0 ? i : at), -1)
   const draggingId = dnd.drag?.drop.id
   const dragMode = dnd.drag?.mode
 
@@ -101,17 +104,18 @@ export function ProjectBoardPage() {
           <ProjectPageFrame
             project={project}
             title="Board"
-            description="Issues move from Backlog through Implement and Verify to Done as the factory plans, builds and checks them. They stay in step with the project's GitHub issues."
+            description="Issues move from Backlog to Done as the factory plans, builds and checks them."
             actions={
               <>
-                <Button type="button" variant="outline" onClick={() => setSettings(true)}>
+                <Button type="button" variant="outline" size="sm" onClick={() => setSettings(true)}>
                   <GearSix aria-hidden /> Settings
                 </Button>
                 {d.canEdit && (
-                  <Button type="button" onClick={() => setCreating(true)}>
+                  <Button type="button" size="sm" onClick={() => setCreating(true)}>
                     <Plus weight="bold" aria-hidden /> New issue
                   </Button>
                 )}
+                <ViewSwitch className="max-sm:order-first max-sm:w-full" />
               </>
             }
           >
@@ -136,12 +140,16 @@ export function ProjectBoardPage() {
             </div>
             <div
               ref={boardRef}
-              className="grid auto-cols-[minmax(17rem,82%)] grid-flow-col gap-3 overflow-x-auto pb-4 sm:auto-cols-[minmax(17rem,46%)] lg:auto-cols-auto lg:grid-flow-row lg:grid-cols-4 lg:overflow-visible"
+              className="grid auto-cols-[minmax(17rem,82%)] grid-flow-col gap-3 overflow-x-auto pr-3 pb-4 sm:auto-cols-[minmax(17rem,46%)] lg:auto-cols-auto lg:grid-flow-row lg:grid-cols-4 lg:overflow-visible"
             >
-              {dnd.shown.map((c) => (
+              {dnd.shown.map((c, index) => (
                 <BoardColumnView
                   key={c.id}
                   column={c}
+                  index={index}
+                  furthest={furthest}
+                  last={index === dnd.shown.length - 1}
+                  detailed={detailed}
                   assignees={assignees}
                   canEdit={d.canEdit}
                   filtered={filtered}
@@ -159,7 +167,7 @@ export function ProjectBoardPage() {
             </div>
             {dnd.drag?.ghost && (
               <ul className="pointer-events-none fixed top-0 left-0 z-50 rotate-1" style={{ width: dnd.drag.ghost.width, transform: `translate(${dnd.drag.ghost.x - dnd.drag.ghost.offsetX}px, ${dnd.drag.ghost.y - dnd.drag.ghost.offsetY}px)` }}>
-                <BoardCardItem card={dnd.drag.ghost.card} assignees={assignees} mode="lifted" draggable={false} onOpen={() => undefined} onPointerDown={() => undefined} onKeyDown={() => undefined} consumeClick={() => false} />
+                <BoardCardItem card={dnd.drag.ghost.card} assignees={assignees} mode="lifted" draggable={false} detailed={detailed} onOpen={() => undefined} onPointerDown={() => undefined} onKeyDown={() => undefined} consumeClick={() => false} />
               </ul>
             )}
             <CreateIssueDialog

@@ -261,6 +261,8 @@ export type HomeRequest = {
   title: string
   fullTitle: string
   project: string
+  /** Temporary project name while `project` is empty: the conversation starts a new project that is not created yet. */
+  draftProject?: string
   repository?: RequestRepository
   now: string
   state: string
@@ -332,6 +334,8 @@ export type EventRow = {
   step: string
   text: string
   detail: string
+  hash?: string
+  prev?: string
 }
 export type InboxItem = { request: string; title: string; what: string; kind: "part" | "signoff"; lane: string }
 export type Task = { lane: string; title: string; state: string; reason: string; resumable: boolean }
@@ -366,6 +370,7 @@ export type LaneSummary = {
 export type PageBase = {
   id: string
   project: string
+  draftProject?: string
   repository?: RequestRepository
   access: ReqAccess
   detailed: boolean

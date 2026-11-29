@@ -6,16 +6,32 @@ import { api } from "@/api/client"
 import { useApp } from "@/lib/store"
 import { ProjectSettingsPage } from "@/pages/project/settings"
 
+const shopPage = {
+  project: "shop",
+  level: "operator",
+  archived: false,
+  started: 1700000000,
+  memberCount: 1,
+  canStart: true,
+  canManageAccess: true,
+  repository: { slug: "acme/shop", stagingBranch: "staging", defaultBranch: "main", stack: "Hono on Cloudflare Workers", healthy: true },
+}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
 })
 
-test("ProjectSettingsPage renders Harness default and formatted reasoning labels for roles.default.thinking", async () => {
+test("ProjectSettingsPage lets an Operator change a setting, showing Harness default and formatted reasoning labels for roles.default.thinking", async () => {
   useApp.setState({
     session: { signedIn: true, mail: false, email: "op@example.com", operator: true, hasPassword: false, csrf: "tok" },
   })
-  vi.spyOn(api, "get").mockResolvedValue({
+  vi.spyOn(api, "get").mockImplementation((async (path: string) => {
+    if (path === "/api/p/shop") return shopPage
+    if (path === "/api/p/shop/access") return { project: "shop", canManage: true, mail: false, operators: [], members: [] }
+    return prefsPage
+  }) as typeof api.get)
+  const prefsPage = {
     busy: false,
     failed: "",
     project: "shop",
@@ -39,7 +55,7 @@ test("ProjectSettingsPage renders Harness default and formatted reasoning labels
         set: false,
       },
     ],
-  })
+  }
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({})
 
   render(
@@ -50,6 +66,7 @@ test("ProjectSettingsPage renders Harness default and formatted reasoning labels
     </MemoryRouter>,
   )
 
+  fireEvent.click(await screen.findByRole("button", { name: "Change Every step: reasoning effort" }))
   const trigger = await screen.findByRole("combobox", { name: "New value" })
   expect(trigger.textContent).toContain("Harness default")
 
@@ -74,7 +91,7 @@ test("ProjectSettingsPage renders Harness default and formatted reasoning labels
   })
 })
 
-test("ProjectSettingsPage renders Access & sharing and Archive & delete tabs with archive and delete project actions", async () => {
+test("ProjectSettingsPage lists who has access and keeps archive and delete last, with both actions", async () => {
   useApp.setState({
     session: { signedIn: true, mail: false, email: "op@example.com", operator: true, hasPassword: false, csrf: "tok" },
   })
@@ -104,6 +121,7 @@ test("ProjectSettingsPage renders Access & sharing and Archive & delete tabs wit
       }
     }
     if (path === "/api/projects") return { seen: [] }
+    if (path === "/api/p/shop") return shopPage
     return {}
   }) as typeof api.get)
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, archived: true, notice: "Done." } as never)
@@ -119,7 +137,6 @@ test("ProjectSettingsPage renders Access & sharing and Archive & delete tabs wit
 
   expect(await screen.findByText("member@example.com")).toBeTruthy()
 
-  fireEvent.click(screen.getByRole("tab", { name: "Archive & delete" }))
   fireEvent.click(await screen.findByRole("button", { name: "Archive project" }))
   await act(async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Archive project" }))

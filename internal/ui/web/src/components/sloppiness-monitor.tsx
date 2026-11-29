@@ -58,7 +58,7 @@ function MetricCard({ metric, fromMs, toMs, range }: { metric: SloppinessMetric;
   const over = breachedNow(metric)
   const limitText = `${metric.direction === "higher" ? "at least" : "at most"} ${formatValue(metric.unit, metric.limit)}`
   return (
-    <li className="bg-card flex min-w-0 flex-col gap-2 rounded-xl border p-3.5">
+    <li className="flex min-w-0 flex-col gap-2 border-t pt-4">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1">
           <h3 className="truncate text-sm font-medium">{metric.title}</h3>
@@ -90,14 +90,14 @@ function MetricCard({ metric, fromMs, toMs, range }: { metric: SloppinessMetric;
 function Offenders({ offenders }: { offenders: SloppinessOffender[] }) {
   if (offenders.length === 0) return <p className="text-muted-foreground text-sm">Nothing is past its limit in this range.</p>
   return (
-    <ol className="divide-y rounded-lg border">
+    <ol className="divide-y border-y">
       {offenders.map((o) => (
-        <li key={o.conversation} className="grid gap-1.5 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-4">
+        <li key={o.conversation} className="grid gap-1.5 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-4">
           <div className="min-w-0">
             <Link to={conversationPath(o.conversation, "overview")} className="hover:underline focus-visible:ring-ring/50 rounded text-sm font-medium outline-none focus-visible:ring-2">
               {o.title || o.conversation}
             </Link>
-            <p className="text-muted-foreground truncate text-xs">{o.project ? `${o.project} · ${o.conversation}` : o.conversation}</p>
+            <p className="text-muted-foreground truncate text-xs">{o.project ? `${o.project}, ${o.conversation}` : o.conversation}</p>
             <ul className="mt-1.5 flex flex-wrap gap-1.5">
               {o.offences.map((f) => (
                 <li key={f.metric}>
@@ -152,7 +152,7 @@ export function SloppinessMonitor({ project, id = "sloppiness", className }: { p
         )
       ) : (
         <div className="space-y-5">
-          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label={`${scopes.find((s) => s.value === scope)?.label} metrics`}>
+          <ul className="grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-3" aria-label={`${scopes.find((s) => s.value === scope)?.label} metrics`}>
             {d.metrics.map((m) => (
               <MetricCard key={m.metric} metric={m} fromMs={d.fromMs} toMs={d.toMs} range={d.range} />
             ))}

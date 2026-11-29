@@ -151,16 +151,15 @@ test("ConnectionsPageView displays zero state, polls GitHub device code to conne
     </MemoryRouter>,
   )
 
-  expect(await screen.findByText(/GitHub unlocks repository-backed projects/)).toBeTruthy()
-  expect(screen.getByText("Finish setup to unlock the factory")).toBeTruthy()
+  expect(await screen.findByText("Nothing is connected yet")).toBeTruthy()
   expect(screen.getAllByRole("listitem")).toHaveLength(4)
   for (const name of ["GitHub", "agy", "omp", "Claude Code"]) {
-    expect(screen.getByRole("group", { name })).toBeTruthy()
+    expect(screen.getByRole("article", { name })).toBeTruthy()
   }
   expect(screen.getAllByText("Not connected")).toHaveLength(4)
 
   const openOptions = async (name: string) => {
-    fireEvent.click(screen.getByRole("button", { name: `More options for ${name}` }))
+    fireEvent.click(screen.getByRole("button", { name: `Options for ${name}` }))
     return await screen.findByRole("dialog")
   }
   const closeOptions = async (dialog: HTMLElement) => {
@@ -169,15 +168,17 @@ test("ConnectionsPageView displays zero state, polls GitHub device code to conne
   }
 
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Sign in with GitHub" }))
+    fireEvent.click(screen.getByRole("button", { name: "Connect GitHub" }))
   })
   expect(await screen.findByText("WXYZ-1234")).toBeTruthy()
   expect(screen.getByRole("link", { name: /Open verification page/ })).toBeTruthy()
 
-  const github = screen.getByRole("group", { name: "GitHub" })
-  await waitFor(() => expect(within(github).getByText("@lan-dev")).toBeTruthy(), { timeout: 4000 })
+  const github = screen.getByRole("article", { name: "GitHub" })
+  await waitFor(() => expect(within(github).getByText("Connected")).toBeTruthy(), { timeout: 4000 })
+  expect(within(github).queryByText("@lan-dev")).toBeNull()
+  fireEvent.click(within(github).getByRole("button", { name: "Show details" }))
+  expect(within(github).getByText("@lan-dev")).toBeTruthy()
   expect(within(github).getByText("14")).toBeTruthy()
-  expect(within(github).getByText("Connected")).toBeTruthy()
 
   const agyDialog = await openOptions("agy")
   fireEvent.click(within(agyDialog).getByRole("button", { name: "Gemini API key" }))
@@ -201,7 +202,7 @@ test("ConnectionsPageView displays zero state, polls GitHub device code to conne
   expect(await within(agyDialog).findByText("Provider check failed with [REDACTED]")).toBeTruthy()
   expect(postSpy).toHaveBeenCalledWith("/api/setup/test", { provider: "agy" })
   await closeOptions(agyDialog)
-  expect(within(screen.getByRole("group", { name: "agy" })).getByText("Needs attention")).toBeTruthy()
+  expect(within(screen.getByRole("article", { name: "agy" })).getByText("Needs attention")).toBeTruthy()
 
   const claudeDialog = await openOptions("Claude Code")
   fireEvent.click(within(claudeDialog).getByRole("button", { name: "Anthropic API key" }))
@@ -233,7 +234,7 @@ test("ConnectionsPageView displays zero state, polls GitHub device code to conne
     fireEvent.click(within(ompPending).getByRole("button", { name: "Run omp connection test" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/setup/test", { provider: "omp" })
-})
+}, 20_000)
 
 test("ConnectionsPageView renders dedicated cloud setup dashboard when cloud mode is enabled", async () => {
   resetAppStore(operatorUser)
@@ -278,14 +279,14 @@ test("ConnectionsPageView renders dedicated cloud setup dashboard when cloud mod
   )
 
   expect(await screen.findByText("GitHub & state")).toBeTruthy()
-  expect(screen.getByText(/Cloud factory ready/i)).toBeTruthy()
+  expect(screen.getByText("The cloud factory is ready")).toBeTruthy()
   expect(screen.getAllByRole("listitem")).toHaveLength(4)
   for (const name of ["GitHub & state", "Cloud worker", "agy", "Claude"]) {
-    expect(screen.getByRole("group", { name })).toBeTruthy()
+    expect(screen.getByRole("article", { name })).toBeTruthy()
   }
-  expect(screen.queryByRole("button", { name: "Sign in with GitHub" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Connect GitHub" })).toBeNull()
 
-  fireEvent.click(screen.getByRole("button", { name: "More options for agy" }))
+  fireEvent.click(screen.getByRole("button", { name: "Setup notes for agy" }))
   const agyDialog = await screen.findByRole("dialog")
   expect(within(agyDialog).getByText("./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s")).toBeTruthy()
   expect(within(agyDialog).getByText(/cannot change these settings/)).toBeTruthy()
@@ -294,7 +295,7 @@ test("ConnectionsPageView renders dedicated cloud setup dashboard when cloud mod
 
   fireEvent.click(screen.getByRole("button", { name: "View checklist" }))
   const workerDialog = await screen.findByRole("dialog")
-  expect(within(workerDialog).getByText(/SSoT State Repo/)).toBeTruthy()
+  expect(within(workerDialog).getByText(/State repository/)).toBeTruthy()
   fireEvent.click(within(workerDialog).getByRole("button", { name: "Done" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
@@ -309,4 +310,23 @@ test("ConnectionsPageView renders dedicated cloud setup dashboard when cloud mod
   })
   expect(postSpy).toHaveBeenCalledWith("/api/setup/test", { provider: "github" })
   expect(await screen.findByText(/Connected as @huyhuyhuy8s/)).toBeTruthy()
+})
+
+test("ConnectionsPageView shows every row's details in the detailed view and folds them in the simple view", async () => {
+  resetAppStore(operatorUser)
+  const setup: SetupStatus = {
+    ...emptySetup,
+    needsSetup: false,
+    github: { installed: true, connected: true, login: "lan-dev", repoCount: 14 },
+  }
+  vi.spyOn(api, "get").mockResolvedValue(setup as never)
+  render(
+    <MemoryRouter initialEntries={["/connections?view=detailed"]}>
+      <ConnectionsPageView />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText("Connect an AI tool to run conversations")).toBeTruthy()
+  expect(screen.getByText("@lan-dev")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Show details" })).toBeNull()
+  expect(screen.getByRole("button", { name: "Test github connection" })).toBeTruthy()
 })

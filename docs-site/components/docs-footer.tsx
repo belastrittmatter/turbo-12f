@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { TURBO_MARK_OUTLINE_PATH, TurboMark } from '@/components/turbo-mark';
+import { TURBO_MARK_PATH, TurboMark } from '@/components/turbo-mark';
 
 const DOCS_LINKS = [
   { label: 'Introduction', href: '/', external: false },
@@ -11,7 +11,7 @@ const DOCS_LINKS = [
 ] as const;
 
 const PLATFORM_LINKS = [
-  { label: 'Factory App', href: 'https://www.cone-orgs.ggff.net', external: true },
+  { label: 'Factory App', href: 'https://app.cone-orgs.ggff.net', external: true },
   { label: 'Staging Sandbox', href: 'https://staging.cone-orgs.ggff.net', external: true },
   { label: 'Ask AI', href: '/chat', external: false },
   { label: 'Cloud Hosting', href: '/docs/getting-started/hosting-ui', external: false },
@@ -36,7 +36,7 @@ function FooterLink({
   external: boolean;
 }) {
   const cls =
-    'text-[13px] leading-6 text-[#C2C2C2] transition-colors hover:text-[#FF96FF]';
+    'text-[15px] leading-7 text-[#C2C2C2] transition-colors hover:text-[#FF96FF]';
   if (external) {
     return (
       <a
@@ -59,7 +59,7 @@ function FooterLink({
 export function DocsFooter() {
   return (
     <footer className="relative z-30 border-t border-[#543554] bg-[#0C0C0C] text-[#C2C2C2]">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-6 pt-14 pb-10 sm:px-10">
+      <div className="mx-auto flex w-full max-w-[80rem] flex-col gap-12 px-5 pt-14 pb-24 md:px-8">
         <div className="flex flex-col justify-between gap-10 md:flex-row">
           <div className="shrink-0">
             <Link
@@ -67,16 +67,16 @@ export function DocsFooter() {
               aria-label="turbo-12f home"
               className="inline-flex items-center gap-2.5 text-[#FF96FF] transition-opacity hover:opacity-85"
             >
-              <TurboMark className="h-5 w-10 text-[#FF96FF]" />
+              <TurboMark className="h-8 w-16 text-[#FF96FF]" />
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 sm:gap-16 md:gap-20">
-            <div className="flex flex-col gap-3">
-              <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-[#FFFFFF] uppercase">
+          <div className="grid grid-cols-2 gap-x-10 gap-y-10 sm:grid-cols-3 sm:gap-x-16 md:gap-x-20">
+            <div className="flex flex-col gap-4">
+              <p className="text-[15px] font-semibold text-[#FFFFFF]">
                 Docs
               </p>
-              <ul className="flex flex-col gap-1">
+              <ul className="flex flex-col gap-1.5">
                 {DOCS_LINKS.map((item) => (
                   <li key={item.href}>
                     <FooterLink {...item} />
@@ -85,11 +85,11 @@ export function DocsFooter() {
               </ul>
             </div>
 
-            <div className="flex flex-col gap-3">
-              <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-[#FFFFFF] uppercase">
+            <div className="flex flex-col gap-4">
+              <p className="text-[15px] font-semibold text-[#FFFFFF]">
                 Platform
               </p>
-              <ul className="flex flex-col gap-1">
+              <ul className="flex flex-col gap-1.5">
                 {PLATFORM_LINKS.map((item) => (
                   <li key={item.href}>
                     <FooterLink {...item} />
@@ -98,11 +98,11 @@ export function DocsFooter() {
               </ul>
             </div>
 
-            <div className="flex flex-col gap-3">
-              <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-[#FFFFFF] uppercase">
+            <div className="flex flex-col gap-4">
+              <p className="text-[15px] font-semibold text-[#FFFFFF]">
                 Resources
               </p>
-              <ul className="flex flex-col gap-1">
+              <ul className="flex flex-col gap-1.5">
                 {RESOURCE_LINKS.map((item) => (
                   <li key={item.href}>
                     <FooterLink {...item} />
@@ -113,47 +113,35 @@ export function DocsFooter() {
           </div>
         </div>
 
-        <div className="select-none overflow-hidden py-2" aria-hidden="true">
-          <svg
-            viewBox="0 0 1200 190"
-            className="h-auto w-full"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <text
-              x="560"
-              y="152"
-              textAnchor="middle"
-              fill="none"
-              stroke="rgba(255,150,255,0.16)"
-              strokeWidth="1.25"
-              fontFamily="var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif"
-              fontSize="162"
-              fontWeight="600"
-              letterSpacing="-0.035em"
+        <div className="select-none" style={{ containerType: 'inline-size' }} aria-hidden="true">
+          <div className="flex items-start gap-[0.07em]" style={{ fontSize: '21.2cqw' }}>
+            <p
+              className="whitespace-nowrap font-semibold leading-[0.85] tracking-[-0.05em] text-[#0C0C0C]"
+              style={{ WebkitTextStroke: '3px #543554', paintOrder: 'stroke fill' }}
             >
               turbo-12f
-            </text>
-            <g
-              transform="translate(914 16) scale(0.38)"
-              stroke="rgba(255,150,255,0.28)"
-              strokeWidth="3.2"
-              strokeLinejoin="round"
-            >
-              <path d={TURBO_MARK_OUTLINE_PATH} />
-            </g>
-          </svg>
+            </p>
+            <svg viewBox="0 0 240 120" className="mt-[0.06em] h-[0.3em] w-[0.6em] shrink-0" fill="none">
+              <path
+                d={TURBO_MARK_PATH}
+                stroke="#543554"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+          </div>
         </div>
 
-        <div className="flex flex-col items-start justify-between gap-4 border-t border-[#543554]/60 pt-6 text-xs text-[#C2C2C2]/75 sm:flex-row sm:items-center">
+        <div className="grid items-end gap-4 border-t border-[#543554]/60 pt-6 text-sm text-[#C2C2C2]/75 sm:grid-cols-3">
           <div className="leading-relaxed">
             <p className="text-[#FFFFFF]">CONE Orgs</p>
-            <p>Cloud &amp; Local Software Factory</p>
+            <p>Cloud Software Factory</p>
           </div>
 
-          <p className="text-[#C2C2C2]">© 2026 turbo-12f</p>
+          <p className="text-[#C2C2C2] sm:justify-self-center">© 2026 turbo-12f</p>
 
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-5 sm:justify-self-end">
             <Link href="/docs" className="transition-colors hover:text-[#FF96FF]">
               Docs
             </Link>

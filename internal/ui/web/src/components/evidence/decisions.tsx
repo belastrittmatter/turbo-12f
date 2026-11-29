@@ -1,0 +1,205 @@
+import { MagicWand, User } from "@phosphor-icons/react"
+import { useState } from "react"
+import { Link } from "react-router"
+
+import { useAnchor, proofPath, useCapped } from "@/components/evidence/anchor"
+import { Brief, EvidenceHeadline, MoreButton, ProofLink, Row, Rows } from "@/components/evidence/frame"
+import { decider, decisionKind, decisionsForShortList, decisionsHeadline, type Decision } from "@/components/evidence/summary"
+import { Button } from "@/components/optics/button"
+import { Input } from "@/components/optics/input"
+import { Label } from "@/components/optics/label"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/optics/table"
+import { ScrollRegion } from "@/components/scroll-region"
+import { StepLabel } from "@/components/step-name"
+import { SearchInput } from "@/components/ui-kit"
+import { matches } from "@/lib/format"
+import { conversationPath } from "@/lib/request-tabs"
+import type { RunAction } from "@/lib/use-actions"
+import { cn } from "@/lib/utils"
+
+type Actions = { acceptor: boolean; pending: boolean; run: RunAction; conversation: string }
+
+function ChangeForm({ d, a, onDone }: { d: Decision; a: Actions; onDone: () => void }) {
+  const [to, setTo] = useState("")
+  const inputId = `change-${d.id}`
+  return (
+    <form
+      className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void a.run(`/api/c/${a.conversation}/change`, { decision: d.id, to }, "Change requested.").then((ok) => {
+          if (ok) {
+            setTo("")
+            onDone()
+          }
+        })
+      }}
+    >
+      <div className="grid flex-1 gap-1.5">
+        <Label htmlFor={inputId}>Change this to</Label>
+        <Input id={inputId} value={to} onChange={(e) => setTo(e.target.value)} required autoComplete="off" list={`${inputId}-options`} autoFocus />
+        <datalist id={`${inputId}-options`}>
+          {d.options.map((o) => (
+            <option key={o} value={o} />
+          ))}
+        </datalist>
+      </div>
+      <Button type="submit" variant="secondary" disabled={a.pending}>
+        Change it
+      </Button>
+      <Button type="button" variant="ghost" onClick={onDone}>
+        Cancel
+      </Button>
+    </form>
+  )
+}
+
+/** Who decided: a person (you, when it is your own address), a role of the factory with its icon, or the observer. */
+function Decider({ by, me }: { by: string; me: string }) {
+  const who = decider(by)
+  if (who.kind === "role") return <StepLabel id={who.name} className="text-xs" />
+  if (who.kind === "person")
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs">
+        <User className="size-4" aria-hidden />
+        {who.name === me ? "You" : who.name.split("@")[0]}
+      </span>
+    )
+  return <span className="text-xs capitalize">{who.name}</span>
+}
+
+function DecisionLine({ d, a }: { d: Decision; a: Actions }) {
+  const [changing, setChanging] = useState(false)
+  const mine = decisionKind(d) === "by-you"
+  return (
+    <Row
+      icon={mine ? <User className="size-4" aria-label="You decided" /> : <MagicWand className="text-muted-foreground size-4" aria-label="Chosen for you" />}
+      trailing={
+        <>
+          {a.acceptor && d.changeable && !changing && (
+            <Button variant="outline" size="sm" onClick={() => setChanging(true)}>
+              Change
+            </Button>
+          )}
+          <ProofLink to={proofPath(a.conversation, "decisions", `d-${d.id}`)} />
+        </>
+      }
+    >
+      <Brief text={d.question} className="text-muted-foreground text-xs" />
+      <Brief text={d.choice} className="mt-0.5 text-sm leading-snug font-medium" />
+      {changing && <ChangeForm d={d} a={a} onDone={() => setChanging(false)} />}
+    </Row>
+  )
+}
+
+/** The short version: what was chosen for you, with the ones you can still change first. */
+export function DecisionsSimple({ decisions, a, team }: { decisions: Decision[]; a: Actions; team: number }) {
+  const head = decisionsHeadline(decisions)
+  const { visible, hidden, open, toggle } = useCapped(decisionsForShortList(decisions), 5)
+  return (
+    <div className="max-w-4xl space-y-4">
+      <EvidenceHeadline
+        {...head}
+        action={
+          team > 0 && (
+            <Button render={<Link to={conversationPath(a.conversation, "evidence/decisions", true)} />} variant="outline">
+              All {decisions.length.toLocaleString("en-US")} decisions
+            </Button>
+          )
+        }
+      />
+      {visible.length > 0 && (
+        <>
+          <Rows label="Decisions">
+            {visible.map((d) => (
+              <DecisionLine key={d.id} d={d} a={a} />
+            ))}
+          </Rows>
+          <MoreButton hidden={hidden} open={open} noun={hidden === 1 ? "decision" : "decisions"} onClick={toggle} />
+        </>
+      )}
+    </div>
+  )
+}
+
+function DecisionRow({ d, a, me, active }: { d: Decision; a: Actions; me: string; active: boolean }) {
+  const [changing, setChanging] = useState(false)
+  const kind = decisionKind(d)
+  return (
+    <TableRow id={`d-${d.id}`} className={cn("scroll-mt-4", active && "bg-accent/50")}>
+        <TableCell className="min-w-56 align-top whitespace-normal">
+          <p className="text-sm leading-snug">{d.question}</p>
+          {d.options.length > 0 && (
+            <details className="text-muted-foreground mt-1.5 text-xs">
+              <summary className="hover:text-foreground cursor-pointer select-none">{d.options.length} options</summary>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {d.options.map((o) => (
+                  <li key={o} className={cn("break-words", o === d.choice && "text-foreground font-medium")}>
+                    {o}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </TableCell>
+        <TableCell className="min-w-56 align-top font-medium whitespace-normal">
+          <p className="break-words">{d.choice}</p>
+          {a.acceptor && d.changeable && !changing && (
+            <Button variant="outline" size="sm" className="mt-2" onClick={() => setChanging(true)}>
+              Change
+            </Button>
+          )}
+          {changing && <ChangeForm d={d} a={a} onDone={() => setChanging(false)} />}
+        </TableCell>
+        <TableCell className="text-muted-foreground min-w-56 align-top text-sm whitespace-normal">{d.reason}</TableCell>
+        <TableCell className="min-w-40 align-top whitespace-normal">
+          <Decider by={d.by} me={me} />
+          {kind === "for-you" && <p className="text-muted-foreground mt-1 text-xs">Chosen for you</p>}
+        </TableCell>
+      </TableRow>
+  )
+}
+
+/** The long version: every decision in a table, including the ones the factory's own roles made, with the options and the reason. */
+export function DecisionsDetailed({ decisions, a, me }: { decisions: Decision[]; a: Actions; me: string }) {
+  const head = decisionsHeadline(decisions)
+  const [text, setText] = useState("")
+  const active = useAnchor(true)
+  const rows = decisions.filter((d) => matches(text, d.question, d.choice, d.reason, d.by, ...d.options))
+  return (
+    <div className="space-y-4">
+      <EvidenceHeadline {...head} />
+      {decisions.length > 0 && (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <SearchInput value={text} onChange={setText} label="Search decisions" placeholder="Search decisions" className="w-full sm:w-72" />
+            <span className="text-muted-foreground text-sm tabular-nums" aria-live="polite">
+              {rows.length.toLocaleString("en-US")} of {decisions.length.toLocaleString("en-US")}
+            </span>
+          </div>
+          {rows.length === 0 ? (
+            <p className="text-muted-foreground py-8 text-center text-sm">No decision matches.</p>
+          ) : (
+            <ScrollRegion label="Decisions" className="rounded-xl border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Question</TableHead>
+                    <TableHead>Chosen</TableHead>
+                    <TableHead>Why</TableHead>
+                    <TableHead>Decided by</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((d) => (
+                    <DecisionRow key={d.id} d={d} a={a} me={me} active={active === `d-${d.id}`} />
+                  ))}
+                </TableBody>
+              </Table>
+            </ScrollRegion>
+          )}
+        </>
+      )}
+    </div>
+  )
+}

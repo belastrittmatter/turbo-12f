@@ -64,7 +64,25 @@ export function CommandMenu({ user }: { user: SignedIn }) {
     <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Jump to a project, a conversation or a page">
       <CommandInput placeholder="Search projects and conversations…" />
       <CommandList>
-        <CommandEmpty>Nothing matches.</CommandEmpty>
+        <CommandEmpty>Nothing matches. Try a project or conversation name.</CommandEmpty>
+        {here.kind === "conversation" && (
+          <CommandGroup heading="This conversation">
+            {conversationLinks.map((t) => (
+              <Item key={t.path} icon={<t.icon />} value={`${t.label} of this conversation`} onSelect={() => go(conversationPath(here.id, t.path, detailed))}>
+                {t.label}
+              </Item>
+            ))}
+          </CommandGroup>
+        )}
+        {here.kind === "project" && (
+          <CommandGroup heading="This project">
+            {projectLinks.map((t) => (
+              <Item key={t.path} icon={<t.icon />} value={`${t.label} of this project`} onSelect={() => go(projectPath(here.project, t.path))}>
+                {t.label}
+              </Item>
+            ))}
+          </CommandGroup>
+        )}
         {seen.length > 0 && (
           <CommandGroup heading="Projects">
             {seen.map((p) => (
@@ -77,31 +95,13 @@ export function CommandMenu({ user }: { user: SignedIn }) {
         {conversations.length > 0 && (
           <CommandGroup heading="Conversations">
             {conversations.slice(0, 200).map((r) => (
-              <CommandItem key={r.id} value={`${plainTitle(r.title)} ${r.id} ${r.project}`} onSelect={() => go(`/c/${r.id}`)}>
+              <CommandItem key={r.id} value={`${plainTitle(r.title)} ${r.id} ${r.project}`} onSelect={() => go(`/c/${r.id}`)} className={itemClass}>
                 <TitleTip shown={r.title} full={r.fullTitle} focusable={false} className="min-w-0 flex-1 truncate">
                   {plainTitle(r.title)}
                 </TitleTip>
                 {archivedIds.has(r.id) && <span className="text-muted-foreground text-[0.6875rem]">archived</span>}
                 {r.project && <span className="text-muted-foreground font-mono text-[0.6875rem]">{r.project}</span>}
               </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
-        {here.kind === "conversation" && (
-          <CommandGroup heading={`This conversation: ${here.id}`}>
-            {conversationLinks.map((t) => (
-              <Item key={t.path} icon={<t.icon />} value={`${t.label} of this conversation`} onSelect={() => go(conversationPath(here.id, t.path, detailed))}>
-                {t.label}
-              </Item>
-            ))}
-          </CommandGroup>
-        )}
-        {here.kind === "project" && (
-          <CommandGroup heading={`This project: ${here.project}`}>
-            {projectLinks.map((t) => (
-              <Item key={t.path} icon={<t.icon />} value={`${t.label} of this project`} onSelect={() => go(projectPath(here.project, t.path))}>
-                {t.label}
-              </Item>
             ))}
           </CommandGroup>
         )}
@@ -141,15 +141,33 @@ export function CommandMenu({ user }: { user: SignedIn }) {
           </Item>
         </CommandGroup>
       </CommandList>
+      <p aria-hidden className="text-muted-foreground flex items-center gap-4 border-t px-4 py-2 text-xs">
+        <span>
+          <Key>↑</Key> <Key>↓</Key> to move
+        </span>
+        <span>
+          <Key>Enter</Key> to open
+        </span>
+        <span>
+          <Key>Esc</Key> to close
+        </span>
+      </p>
     </CommandDialog>
   )
 }
 
 function Item({ icon, value, onSelect, children }: { icon: ReactNode; value: string; onSelect: () => void; children: ReactNode }) {
   return (
-    <CommandItem value={value} onSelect={onSelect}>
+    <CommandItem value={value} onSelect={onSelect} className={itemClass}>
       {icon}
       {children}
     </CommandItem>
   )
+}
+
+/** The selected row gets a bar on its left edge as well as a fill, so the keyboard position survives low-contrast themes. */
+const itemClass = "before:bg-primary relative before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:opacity-0 data-[selected=true]:before:opacity-100"
+
+function Key({ children }: { children: ReactNode }) {
+  return <kbd className="bg-muted text-foreground rounded border px-1 py-px font-mono text-[0.6875rem]">{children}</kbd>
 }

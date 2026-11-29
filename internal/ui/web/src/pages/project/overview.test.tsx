@@ -40,9 +40,9 @@ function serve(page: ProjectPage) {
   }) as typeof api.get
 }
 
-function renderProjectPage(slug = "bakery-blog") {
+function renderProjectPage(view: "simple" | "detailed" = "simple", slug = "bakery-blog") {
   return render(
-    <MemoryRouter initialEntries={[`/p/${slug}`]}>
+    <MemoryRouter initialEntries={[`/p/${slug}${view === "detailed" ? "?view=detailed" : ""}`]}>
       <Routes>
         <Route path="/p/:project" element={<ProjectOverviewPage />} />
         <Route path="/c/:id" element={<div data-testid="conv-route">Conversation</div>} />
@@ -51,19 +51,77 @@ function renderProjectPage(slug = "bakery-blog") {
   )
 }
 
-test("renders repo metadata, monitoring cards, scoped approvals, and conversation filters", async () => {
-  vi.spyOn(api, "get").mockImplementation(serve(healthyProjectPage))
+const openWork: ProjectPage["requests"][number] = {
+  id: "r-20261125-110000-bb02",
+  title: "Order confirmation email",
+  now: "Building the email template.",
+  state: "building",
+  building: true,
+  busy: true,
+  needsYou: false,
+  started: 1700000100,
+  updated: 1700000900,
+  lanes: 4,
+  lanesDone: 1,
+  criteriaMet: 0,
+  criteriaTotal: 2,
+  advisorySlop: 0,
+  tokens: 100,
+  usd: 0.1,
+  seconds: 10,
+}
+
+test("the pit wall puts what needs you first, with its action, then work in progress, the latest release and the checks", async () => {
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, requests: [openWork, ...healthyProjectPage.requests] }))
+  const post = vi.spyOn(api, "post").mockImplementation((() => Promise.resolve({ ok: true })) as typeof api.post)
   renderProjectPage()
 
+  const needs = within(await screen.findByRole("region", { name: /Needs you/ }))
+  expect(needs.getByText("Confirm release notes")).toBeTruthy()
+  expect(needs.getByText("npm run build")).toBeTruthy()
+  await act(async () => {
+    fireEvent.click(needs.getAllByRole("button", { name: "Approve" })[0]!)
+  })
+  expect(post).toHaveBeenCalledWith("/api/c/r-20261125-100000-aa01/approve", { lane: "L1" })
+
+  const progress = within(screen.getByRole("region", { name: /In progress/ }))
+  expect(progress.getByRole("link", { name: "Order confirmation email" }).getAttribute("href")).toBe("/c/r-20261125-110000-bb02")
+  expect(progress.queryByRole("link", { name: "Menu filter" })).toBeNull()
+
+  expect(screen.getByRole("link", { name: "Initial release v1" })).toBeTruthy()
+  expect(screen.getByText("The check passes")).toBeTruthy()
+  expect(screen.getByRole("button", { name: /Open checks/ }).getAttribute("href")).toBe("/p/bakery-blog/ci")
+  expect(screen.getByRole("button", { name: "Open the preview" })).toBeTruthy()
+  expect(screen.queryByRole("table")).toBeNull()
+  expect(screen.queryByText("acme/bakery-blog")).toBeNull()
+})
+
+test("a conversation that stopped on its own is listed under needs you with the way to it", async () => {
+  const stopped = { ...openWork, state: "blocked", building: false, now: "Order confirmation email is stuck and needs you." }
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, inbox: [], approvals: [], requests: [stopped] }))
+  renderProjectPage()
+
+  const needs = within(await screen.findByRole("region", { name: /Needs you/ }))
+  expect(needs.getByText("Order confirmation email is stuck and needs you.")).toBeTruthy()
+  expect(needs.getByRole("button", { name: "See what stopped" }).getAttribute("href")).toBe("/c/r-20261125-110000-bb02")
+})
+
+test("nothing waiting for you says so plainly", async () => {
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, inbox: [], approvals: [], requests: [openWork] }))
+  renderProjectPage()
+
+  expect(await screen.findByText(/Nothing is waiting for you/)).toBeTruthy()
+})
+
+test("Detailed adds the repository, the conversation table with its filters, and milestones", async () => {
+  vi.spyOn(api, "get").mockImplementation(serve(healthyProjectPage))
+  renderProjectPage("detailed")
+
   expect(await screen.findByText("acme/bakery-blog")).toBeTruthy()
-  expect(screen.getByText("Repository healthy")).toBeTruthy()
+  expect(screen.getByText("Healthy")).toBeTruthy()
   expect(screen.getByText("React + Vite")).toBeTruthy()
-  expect(screen.getByText("1 active")).toBeTruthy()
-  expect(screen.getByText("Running locally")).toBeTruthy()
-  expect(screen.getByText("Ready to release")).toBeTruthy()
-  expect(screen.getByText("watching")).toBeTruthy()
-  expect(screen.getByText("Confirm release notes")).toBeTruthy()
-  expect(screen.getByText("npm run build")).toBeTruthy()
+  expect(screen.getByText("Sprint 1")).toBeTruthy()
+  expect(screen.getByText(/2 snapshots/)).toBeTruthy()
   const table = within(screen.getByRole("table"))
   expect(table.getByRole("link", { name: "Menu filter" })).toBeTruthy()
   expect(table.getByRole("link", { name: "Initial setup" })).toBeTruthy()
@@ -72,7 +130,7 @@ test("renders repo metadata, monitoring cards, scoped approvals, and conversatio
   expect(table.queryByRole("link", { name: "Menu filter" })).toBeNull()
   expect(table.getByRole("link", { name: "Initial setup" })).toBeTruthy()
 
-  fireEvent.click(screen.getByRole("button", { name: /^All/ }))
+  fireEvent.click(screen.getByRole("button", { name: /^All\s*\d/ }))
   fireEvent.change(screen.getByLabelText("Search project conversations"), { target: { value: "Menu" } })
   expect(table.getByRole("link", { name: "Menu filter" })).toBeTruthy()
   expect(table.queryByRole("link", { name: "Initial setup" })).toBeNull()
@@ -140,7 +198,6 @@ test("shows repository unavailable alert while preserving historical conversatio
   renderProjectPage()
 
   expect(await screen.findByText("Repository unavailable")).toBeTruthy()
-  expect(screen.getByText("Repository issue")).toBeTruthy()
   expect(screen.getAllByRole("link", { name: "Menu filter" }).length).toBeGreaterThan(0)
   expect(screen.getByRole("button", { name: "Access" })).toBeTruthy()
   expect(screen.queryByRole("button", { name: "New conversation" })).toBeNull()
@@ -170,48 +227,21 @@ test("opens Share dialog from the project header", async () => {
   expect(screen.getByText("bob@example.com")).toBeTruthy()
 })
 
-test("renders Not observing when Observer watches another project and shows conversation-scoped count when watching project conversations", async () => {
+test("Detailed says whether the observer is watching this project", async () => {
   const unscopedPage: ProjectPage = {
     ...healthyProjectPage,
-    observer: {
-      on: false,
-      watching: false,
-      watchingProject: false,
-      conversations: [],
-      status: "off",
-      current: null,
-      recent: [],
-    },
+    observer: { on: false, watching: false, watchingProject: false, conversations: [], status: "off", current: null, recent: [] },
   }
   vi.spyOn(api, "get").mockImplementation(serve(unscopedPage))
-  renderProjectPage()
+  renderProjectPage("detailed")
   expect(await screen.findByText("Not observing")).toBeTruthy()
   cleanup()
 
   const convScopedPage: ProjectPage = {
     ...healthyProjectPage,
-    observer: {
-      on: true,
-      watching: true,
-      watchingProject: false,
-      conversations: ["r-20261125-100000-aa01"],
-      status: "watching",
-      current: null,
-      recent: [],
-    },
+    observer: { on: true, watching: true, watchingProject: false, conversations: ["r-20261125-100000-aa01"], status: "watching", current: null, recent: [] },
   }
   vi.spyOn(api, "get").mockImplementation(serve(convScopedPage))
-  renderProjectPage()
+  renderProjectPage("detailed")
   expect(await screen.findByText("Watching 1 conversation on this project.")).toBeTruthy()
-})
-
-test("renders recent deliveries, sprint milestones and snapshot counts", async () => {
-  vi.spyOn(api, "get").mockImplementation(serve(healthyProjectPage))
-
-  renderProjectPage()
-
-  expect(await screen.findByText("Recent deliveries")).toBeTruthy()
-  expect(screen.getByRole("link", { name: "Initial release v1" })).toBeTruthy()
-  expect(screen.getByText("Sprint 1")).toBeTruthy()
-  expect(screen.getByText(/2 snapshots/)).toBeTruthy()
 })

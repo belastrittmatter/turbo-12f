@@ -25,6 +25,46 @@ type EventSummary struct {
 	Tasks      []Task
 	Updated    int64
 	Delivered  bool
+	// RepoName is the name of the project this conversation would create: the person's, once confirmed, else
+	// the factory's first suggestion. "" when none was recorded.
+	RepoName          string
+	RepoNameConfirmed bool
+}
+
+// FirstInput is the first thing a person wrote in a conversation: the request that started it.
+func FirstInput(events []record.Event) string {
+	for _, e := range events {
+		if e.Type != record.EvInput {
+			continue
+		}
+		if text, _ := e.Detail["text"].(string); strings.TrimSpace(text) != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+// RepoName reads the name a conversation proposes for its new project from its events: the last name a person
+// confirmed wins over the last one the factory suggested.
+func RepoName(events []record.Event) (name string, confirmed bool) {
+	var suggested string
+	for _, e := range events {
+		n, _ := e.Detail["name"].(string)
+		n = strings.TrimSpace(n)
+		if n == "" {
+			continue
+		}
+		switch e.Type {
+		case record.EvRepoNameSuggested:
+			suggested = n
+		case record.EvRepoNameConfirmed:
+			name, confirmed = n, true
+		}
+	}
+	if confirmed {
+		return name, true
+	}
+	return suggested, false
 }
 
 func extractSources(raw any) []map[string]any {
@@ -101,6 +141,7 @@ func SummarizeEvents(req string, events []record.Event) EventSummary {
 			sum.Delivered = true
 		}
 	}
+	sum.RepoName, sum.RepoNameConfirmed = RepoName(events)
 	sum.Title = st.Status.Title
 	sum.State = st.Status.State
 	sum.Updated = int64(st.Status.LastEvent.TS)

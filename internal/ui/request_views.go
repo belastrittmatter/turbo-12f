@@ -42,18 +42,19 @@ type sourceView struct {
 }
 
 type pageBase struct {
-	ID         string          `json:"id"`
-	Project    string          `json:"project"`
-	Repository *repositoryView `json:"repository,omitempty"`
-	Access     accessView      `json:"access"`
-	Detailed   bool            `json:"detailed"`
-	Title      string          `json:"title"`
-	FullTitle  string          `json:"fullTitle"`
-	Now        string          `json:"now"`
-	State      string          `json:"state"`
-	Source     *sourceView     `json:"source,omitempty"`
-	Sources    []sourceView    `json:"sources,omitempty"`
-	MaxIssues  int             `json:"maxIssues,omitempty"`
+	ID           string          `json:"id"`
+	Project      string          `json:"project"`
+	DraftProject string          `json:"draftProject,omitempty"`
+	Repository   *repositoryView `json:"repository,omitempty"`
+	Access       accessView      `json:"access"`
+	Detailed     bool            `json:"detailed"`
+	Title        string          `json:"title"`
+	FullTitle    string          `json:"fullTitle"`
+	Now          string          `json:"now"`
+	State        string          `json:"state"`
+	Source       *sourceView     `json:"source,omitempty"`
+	Sources      []sourceView    `json:"sources,omitempty"`
+	MaxIssues    int             `json:"maxIssues,omitempty"`
 }
 
 type jobView struct {
@@ -117,9 +118,15 @@ func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
 		base.Title, base.FullTitle = meta.Title, meta.Title
 	}
 	base.MaxIssues = s.maxIssues(prodDir)
-	var err error
-	if base.Now, err = rollup.Now(s.Home, a.ID); err != nil {
+	events, err := s.Home.Events(a.ID)
+	if err != nil {
 		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", a.ID, err)
+		return base
+	}
+	base.Now = rollup.NowFromEvents(events)
+	if base.Project == "" {
+		repoName, _ := rollup.RepoName(events)
+		base.DraftProject = draftProjectName(repoName, stateSum.ChangeID, rollup.FirstInput(events), status.Title)
 	}
 	return base
 }
@@ -526,11 +533,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 	base := s.baseOf(a, r)
 	suggestedName, repoConfirmed := s.resolvedDraftRepoName(a.ID)
 	if suggestedName == "" && needsName {
-		if slugRe.MatchString(c.ChangeID) && !record.ReservedProjectNames[c.ChangeID] {
-			suggestedName = c.ChangeID
-		} else {
-			suggestedName = suggestRepoSlug(base.Title)
-		}
+		suggestedName = draftProjectName("", c.ChangeID, rollup.FirstInput(events), base.Title)
 	}
 	ghOwner := strings.TrimSpace(os.Getenv("T12_GITHUB_OWNER"))
 	if s.Cloud != nil {

@@ -19,9 +19,13 @@ import type { MockUI, MockUIComment } from "@/api/types"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Input } from "@/components/optics/input"
+import { Spinner } from "@/components/optics/spinner"
 import { Textarea } from "@/components/optics/textarea"
 import { formatTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+
+/** How long a page may take to say it is drawn before the viewer admits it is not answering. */
+const FRAME_PATIENCE_MS = 6000
 
 export type Device = "desktop" | "tablet" | "mobile"
 
@@ -89,15 +93,7 @@ function useBox<T extends HTMLElement>() {
   return [ref, box] as const
 }
 
-function DeviceFrame({
-  device,
-  box,
-  children,
-}: {
-  device: (typeof devices)[number]
-  box: { w: number; h: number }
-  children: React.ReactNode
-}) {
+function DeviceFrame({ device, box, children }: { device: (typeof devices)[number]; box: { w: number; h: number }; children: React.ReactNode }) {
   const outerW = device.w + device.pad * 2
   const outerH = device.h + device.pad * 2 + device.top
   const scale = Math.max(0.1, Math.min(1, (box.w - 32) / outerW, (box.h - 32) / outerH))
@@ -121,7 +117,9 @@ function DeviceFrame({
           </div>
         )}
         <div style={{ padding: device.pad }}>
-          <div className={cn("overflow-hidden bg-white", device.id === "tablet" && "rounded-[1.4rem]", device.id === "mobile" && "rounded-[2rem]")}>{children}</div>
+          <div className={cn("overflow-hidden bg-white", device.id === "tablet" && "rounded-[1.4rem]", device.id === "mobile" && "rounded-[2rem]")}>
+            {children}
+          </div>
         </div>
       </div>
     </div>
@@ -171,6 +169,8 @@ export function MockUIViewer({
   const [activeId, setActiveId] = useState("")
   const [note, setNote] = useState("")
   const [loadedKey, setLoadedKey] = useState("")
+  const [stalledKey, setStalledKey] = useState("")
+  const [reloads, setReloads] = useState(0)
   const [focusTick, setFocusTick] = useState(0)
   const frame = useRef<HTMLIFrameElement | null>(null)
   const scrolledTick = useRef(0)
@@ -178,8 +178,19 @@ export function MockUIViewer({
   const [canvas, box] = useBox<HTMLDivElement>()
 
   const activeScreen = screens.find((s) => s.id === screenId) ?? screens[0]!
-  const key = `${mockUI.rev}-${activeScreen.id}-${device}`
+  const key = `${mockUI.rev}-${activeScreen.id}-${device}-${reloads}`
   const loaded = loadedKey === key
+  const stalled = stalledKey === key && !loaded
+  const loadedNow = useRef(loadedKey)
+  useEffect(() => {
+    loadedNow.current = loadedKey
+  })
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (loadedNow.current !== key) setStalledKey(key)
+    }, FRAME_PATIENCE_MS)
+    return () => window.clearTimeout(t)
+  }, [key])
   const spec = devices.find((d) => d.id === device)!
   const comments = mockUI.comments
   const here = useMemo(() => comments.filter((c) => c.screen === activeScreen.id), [comments, activeScreen.id])
@@ -197,16 +208,18 @@ export function MockUIViewer({
 
   useEffect(() => {
     if (!loaded) return
-    const pins: { id: string; n: number | string; selector: string; x: number; y: number; pageX: number; pageY: number; resolved: boolean }[] = here.map((c) => ({
-      id: c.id,
-      n: c.n,
-      selector: c.selector,
-      x: c.x,
-      y: c.y,
-      pageX: c.pageX,
-      pageY: c.pageY,
-      resolved: Boolean(c.resolved),
-    }))
+    const pins: { id: string; n: number | string; selector: string; x: number; y: number; pageX: number; pageY: number; resolved: boolean }[] = here.map(
+      (c) => ({
+        id: c.id,
+        n: c.n,
+        selector: c.selector,
+        x: c.x,
+        y: c.y,
+        pageX: c.pageX,
+        pageY: c.pageY,
+        resolved: Boolean(c.resolved),
+      }),
+    )
     if (draft) {
       pins.push({ id: "draft", n: "+", selector: draft.selector, x: draft.x, y: draft.y, pageX: draft.pageX, pageY: draft.pageY, resolved: false })
     }
@@ -308,13 +321,7 @@ export function MockUIViewer({
   }
 
   return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Mock UI viewer"
-      onKeyDown={onKeyDown}
-      className="bg-background fixed inset-0 z-50 flex flex-col"
-    >
+    <div role="dialog" aria-modal="true" aria-label="Mock UI viewer" onKeyDown={onKeyDown} className="bg-background fixed inset-0 z-50 flex flex-col">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2.5">
         <div className="min-w-0">
           <h2 className="truncate text-sm font-semibold">{mockUI.brand || mockUI.title}</h2>
@@ -346,7 +353,14 @@ export function MockUIViewer({
           {devices.map((d) => {
             const Icon = d.icon
             return (
-              <Button key={d.id} type="button" size="sm" variant={device === d.id ? "selected" : "ghost"} aria-pressed={device === d.id} onClick={() => switchDevice(d.id)}>
+              <Button
+                key={d.id}
+                type="button"
+                size="sm"
+                variant={device === d.id ? "selected" : "ghost"}
+                aria-pressed={device === d.id}
+                onClick={() => switchDevice(d.id)}
+              >
                 <Icon aria-hidden /> {d.label}
               </Button>
             )
@@ -378,22 +392,53 @@ export function MockUIViewer({
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div ref={canvas} className="bg-muted/50 relative min-h-[50vh] min-w-0 flex-1 overflow-auto p-4">
           {commentMode && (
-            <p role="status" className="bg-foreground text-background absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-xs shadow-lg">
+            <p
+              role="status"
+              className="bg-foreground text-background absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-xs shadow-lg"
+            >
               Click anywhere on the page to drop a pin
             </p>
           )}
+          {stalled && (
+            <div
+              role="alert"
+              className="bg-card absolute bottom-3 left-1/2 z-10 flex w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border p-3 text-sm shadow-lg"
+            >
+              <p className="min-w-0 flex-1 text-pretty">This page has not answered, so comments cannot be placed on it yet.</p>
+              <Button type="button" size="sm" variant="outline" onClick={() => setReloads((n) => n + 1)}>
+                <ArrowCounterClockwise aria-hidden /> Reload
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                render={<a href={mockFrameUrl(id, activeScreen.id, device, mockUI.rev)} target="_blank" rel="noopener noreferrer" />}
+                nativeButton={false}
+              >
+                Open on its own
+              </Button>
+            </div>
+          )}
           <DeviceFrame device={spec} box={box}>
-            <iframe
-              key={key}
-              ref={frame}
-              title={`${mockUI.brand || mockUI.title}: ${activeScreen.name} (${device})`}
-              src={mockFrameUrl(id, activeScreen.id, device, mockUI.rev)}
-              sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
-              onLoad={() => setLoadedKey(key)}
-              className={cn("block border-0 bg-white", commentMode && "cursor-crosshair")}
-              style={{ width: spec.w, height: spec.h }}
-            />
+            <div className="relative">
+              <iframe
+                key={key}
+                ref={frame}
+                title={`${mockUI.brand || mockUI.title}: ${activeScreen.name} (${device})`}
+                src={mockFrameUrl(id, activeScreen.id, device, mockUI.rev)}
+                sandbox="allow-scripts"
+                referrerPolicy="no-referrer"
+                onLoad={() => setLoadedKey(key)}
+                className={cn("block border-0 bg-white", commentMode && "cursor-crosshair")}
+                style={{ width: spec.w, height: spec.h }}
+              />
+              {!loaded && !stalled && (
+                <div role="status" className="absolute inset-0 grid place-items-center bg-white text-sm text-slate-500">
+                  <span className="flex items-center gap-2">
+                    <Spinner size="size-4" aria-hidden /> Drawing the page…
+                  </span>
+                </div>
+              )}
+            </div>
           </DeviceFrame>
         </div>
 
@@ -462,7 +507,8 @@ export function MockUIViewer({
 
             {comments.length === 0 && !draft && (
               <p className="text-muted-foreground text-sm text-pretty">
-                No comments yet. Switch on <strong className="text-foreground">Comment mode</strong>, click the spot you want changed and say what you want. Send them to the factory when you are done and it redraws the mock.
+                No comments yet. Switch on <strong className="text-foreground">Comment mode</strong>, click the spot you want changed and say what you want.
+                Send them to the factory when you are done and it redraws the mock.
               </p>
             )}
 
@@ -473,10 +519,27 @@ export function MockUIViewer({
                   <li
                     key={c.id}
                     id={`mock-comment-${c.id}`}
-                    className={cn("bg-card rounded-lg border p-3 text-sm", activeId === c.id && "ring-foreground ring-2", c.resolved && "opacity-60", c.screen !== activeScreen.id && "border-dashed")}
+                    className={cn(
+                      "bg-card rounded-lg border p-3 text-sm",
+                      activeId === c.id && "ring-foreground ring-2",
+                      c.resolved && "opacity-60",
+                      c.screen !== activeScreen.id && "border-dashed",
+                    )}
                   >
-                    <button type="button" className="flex w-full items-start gap-2.5 text-left" onClick={() => focusComment(c)} aria-label={`Show comment ${c.n}`}>
-                      <span className={cn("grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold text-background", c.resolved ? "bg-muted-foreground" : "bg-danger")}>{c.n}</span>
+                    <button
+                      type="button"
+                      className="flex w-full items-start gap-2.5 text-left"
+                      onClick={() => focusComment(c)}
+                      aria-label={`Show comment ${c.n}`}
+                    >
+                      <span
+                        className={cn(
+                          "grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold text-background",
+                          c.resolved ? "bg-muted-foreground" : "bg-danger",
+                        )}
+                      >
+                        {c.n}
+                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-pretty whitespace-pre-wrap break-words">{c.note}</span>
                         <span className="text-muted-foreground mt-1 block text-xs">
@@ -524,7 +587,14 @@ export function MockUIViewer({
               setNote("")
             }}
           >
-            <Input value={note} onChange={(e) => setNote(e.target.value)} disabled={disabled} placeholder="Or describe a change for the whole mock…" aria-label="Change for the whole mock" className="h-8 flex-1 text-xs" />
+            <Input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              disabled={disabled}
+              placeholder="Or describe a change for the whole mock…"
+              aria-label="Change for the whole mock"
+              className="h-8 flex-1 text-xs"
+            />
             <Button type="submit" size="sm" variant="outline" disabled={disabled || !note.trim()}>
               Send
             </Button>

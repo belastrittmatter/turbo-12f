@@ -1,48 +1,81 @@
 ---
+import { MARK_PATH, MARK_VIEWBOX } from "../lib/mark"
 import { doc, links } from "../lib/links"
 import Mark from "./Mark.astro"
 
+const ask = `${links.docs}/chat`
+
 const cols = [
-  { title: "Factory", items: [{ label: "Sign in with GitHub", href: links.signIn }, { label: "Open the factory", href: links.app }] },
   {
-    title: "Learn",
+    title: "Docs",
     items: [
+      { label: "Introduction", href: links.docs },
       { label: "How it works", href: doc("getting-started/how-it-works") },
       { label: "The pipeline", href: doc("fundamentals/pipeline") },
       { label: "Safety, cages and gates", href: doc("fundamentals/safety-and-gates") },
       { label: "Agent roles", href: doc("architecture/roles") },
+      { label: "CLI reference", href: doc("reference/cli") },
     ],
   },
-  { title: "Reference", items: [{ label: "CLI reference", href: doc("reference/cli") }, { label: "Documentation", href: links.docs }, { label: "llms.txt", href: links.llms }] },
-  { title: "Source", items: [{ label: "GitHub", href: links.github }, { label: "Issues", href: links.issues }, { label: "MIT license", href: links.license }] },
+  {
+    title: "Platform",
+    items: [
+      { label: "Open the factory", href: links.app },
+      { label: "Sign in with GitHub", href: links.signIn },
+      { label: "Ask AI", href: ask },
+    ],
+  },
+  {
+    title: "Resources",
+    items: [
+      { label: "GitHub", href: links.github },
+      { label: "Issues", href: links.issues },
+      { label: "MIT license", href: links.license },
+      { label: "llms.txt", href: links.llms },
+    ],
+  },
 ]
 ---
 
 <footer class="mt-12">
   <hr class="plum-dash" />
-  <div class="wrap pt-14">
-    <div class="flex flex-col gap-12 lg:flex-row lg:justify-between">
-      <div class="max-w-xs">
-        <Mark class="text-primary h-8 w-16" />
-        <p class="text-muted-foreground mt-5 font-serif text-lg leading-snug">Models propose. Scripts decide. A person merges to main.</p>
-      </div>
-      <div class="grid grid-cols-2 gap-x-10 gap-y-10 sm:grid-cols-4">
+  <div class="wrap flex flex-col gap-12 pt-14 pb-10">
+    <div class="flex flex-col justify-between gap-10 md:flex-row">
+      <a href="/" aria-label="turbo-12f home" class="text-primary inline-flex shrink-0 self-start transition-opacity hover:opacity-85">
+        <Mark class="h-8 w-16" />
+      </a>
+      <div class="grid grid-cols-2 gap-x-10 gap-y-10 sm:grid-cols-3 sm:gap-x-16 md:gap-x-20">
         {cols.map((c) => (
-          <nav aria-label={c.title}>
-            <h2 class="mb-4 text-sm font-semibold tracking-normal">{c.title}</h2>
-            <ul class="space-y-2.5">
-              {c.items.map((i) => <li><a href={i.href} class="text-muted-foreground hover:text-foreground text-sm transition-colors">{i.label}</a></li>)}
+          <nav aria-label={c.title} class="flex flex-col gap-4">
+            <h2 class="text-foreground text-[15px] font-semibold tracking-normal">{c.title}</h2>
+            <ul class="flex flex-col gap-1.5">
+              {c.items.map((i) => <li><a href={i.href} class="text-muted-foreground hover:text-primary text-[15px] leading-7 transition-colors">{i.label}</a></li>)}
             </ul>
           </nav>
         ))}
       </div>
     </div>
-    <div class="relative mt-16 select-none" style="container-type: inline-size" aria-hidden="true">
-      <p class="outline-text outline-ghost whitespace-nowrap font-semibold leading-[0.85] tracking-[-0.05em]" data-text="turbo-12f" style="font-size: 24.5cqw;"></p>
+
+    <div class="select-none" style="container-type: inline-size" aria-hidden="true">
+      <div class="flex items-start gap-[0.07em]" style="font-size: 21.2cqw;">
+        <p class="outline-text whitespace-nowrap font-semibold leading-[0.85] tracking-[-0.05em]">turbo-12f</p>
+        <svg viewBox={`0 0 ${MARK_VIEWBOX.w} ${MARK_VIEWBOX.h}`} class="mt-[0.06em] h-[0.3em] w-[0.6em] shrink-0" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d={MARK_PATH} stroke="var(--plum-rule)" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+        </svg>
+      </div>
     </div>
-    <div class="text-muted-foreground flex flex-wrap items-center justify-between gap-3 py-6 text-xs">
-      <p>Copyright 2026 Le Minh Huy. Released under the MIT license.</p>
-      <a href={links.github} class="hover:text-foreground">github.com/cone-labs/turbo-12f</a>
+
+    <div class="border-plum text-muted-foreground grid items-end gap-4 border-t pt-6 text-sm sm:grid-cols-3">
+      <div class="leading-relaxed">
+        <p class="text-foreground">CONE Orgs</p>
+        <p>Cloud Software Factory</p>
+      </div>
+      <p class="text-foreground/80 sm:justify-self-center">© 2026 turbo-12f</p>
+      <div class="flex items-center gap-5 sm:justify-self-end">
+        <a href={links.docs} class="hover:text-primary transition-colors">Docs</a>
+        <a href={ask} class="hover:text-primary transition-colors">Ask AI</a>
+        <a href={links.github} class="hover:text-primary transition-colors">GitHub</a>
+      </div>
     </div>
   </div>
   <div class="plum-trim"></div>

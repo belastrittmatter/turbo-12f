@@ -1,9 +1,20 @@
 import { GeistMono } from 'geist/font/mono';
 import { GeistSans } from 'geist/font/sans';
-import { GeistSerif } from 'geist/font/serif';
 import type { Metadata } from 'next';
+import { Noto_Sans, Noto_Sans_Mono } from 'next/font/google';
 import { Provider } from '@/components/provider';
 import './global.css';
+
+const notoSans = Noto_Sans({
+  subsets: ['latin', 'latin-ext', 'vietnamese', 'cyrillic', 'greek'],
+  variable: '--font-noto-sans',
+  display: 'swap',
+});
+const notoSansMono = Noto_Sans_Mono({
+  subsets: ['latin', 'latin-ext', 'vietnamese', 'cyrillic', 'greek'],
+  variable: '--font-noto-sans-mono',
+  display: 'swap',
+});
 
 const siteOrigin =
   process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
@@ -35,7 +46,7 @@ export default function Layout({ children }: LayoutProps<'/'>) {
   return (
     <html
       lang="en"
-      className={`${GeistSans.variable} ${GeistSerif.variable} ${GeistMono.variable}`}
+      className={`${GeistSans.variable} ${GeistMono.variable} ${notoSans.variable} ${notoSansMono.variable}`}
       suppressHydrationWarning
     >
       <body className="flex flex-col min-h-screen font-sans antialiased">

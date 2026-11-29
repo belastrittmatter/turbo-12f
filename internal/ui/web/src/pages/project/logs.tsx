@@ -1,25 +1,70 @@
-import { ArrowLeft, ArrowRight, ListBullets, X } from "@phosphor-icons/react"
+import { ArrowLeft, ArrowRight, X } from "@phosphor-icons/react"
 import { Link, useSearchParams } from "react-router"
 
-import type { LogsPage } from "@/api/types"
-import { Badge } from "@/components/optics/badge"
+import type { LogsPage, ProjectLogRow } from "@/api/types"
 import { Button } from "@/components/optics/button"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
-import { ScrollRegion } from "@/components/scroll-region"
-import { Tile } from "@/components/ui-kit"
-import { formatNumber, formatTime } from "@/lib/format"
+import { Outcome, type OutcomeTone } from "@/components/project/outcome"
+import { Chips } from "@/components/ui-kit"
+import { ViewSwitch, useDetailed } from "@/components/view-switch"
+import { formatAgo, formatNumber, formatTime } from "@/lib/format"
+import { plainTitle } from "@/lib/text"
 import { usePage } from "@/lib/use-page"
+import { cn } from "@/lib/utils"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
 
 const PAGE_SIZE = 50
 
-const tip = "The factory's event log across every conversation on this project, newest first. Filter by conversation or by kind of event."
-
 const selectClass =
   "bg-background focus-visible:border-ring focus-visible:ring-ring/30 h-9 min-w-0 max-w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-[2px]"
 
+/** The event kinds that mean something went wrong or stopped, so they come first as filters and carry the kerb. */
+const trouble: Record<string, { tone: OutcomeTone; label: string }> = {
+  problem: { tone: "danger", label: "Problem" },
+  "request-blocked": { tone: "danger", label: "Blocked" },
+  "lane-parked": { tone: "warning", label: "Part parked" },
+  "send-back": { tone: "warning", label: "Sent back" },
+}
+
+const done: Record<string, string> = { delivered: "Delivered", merged: "Merged", "lane-done": "Part finished" }
+
+function kindLook(kind: string): { tone: OutcomeTone; label: string } {
+  const bad = trouble[kind]
+  if (bad) return bad
+  const ok = done[kind]
+  if (ok) return { tone: "success", label: ok }
+  const words = kind.replace(/-/g, " ")
+  return { tone: "neutral", label: words.charAt(0).toUpperCase() + words.slice(1) }
+}
+
+function EventRow({ r, detailed }: { r: ProjectLogRow; detailed: boolean }) {
+  const look = kindLook(r.kind)
+  const where = [r.lane, r.role, r.step].filter(Boolean).join(" · ")
+  return (
+    <li className="relative grid items-start gap-x-6 gap-y-1 py-3 pr-1 pl-1 sm:grid-cols-[6.5rem_9rem_minmax(0,1fr)_auto]">
+      {look.tone === "danger" && <span aria-hidden className="kerb-danger absolute inset-y-0 left-0 w-1" />}
+      <time dateTime={new Date(r.ts * 1000).toISOString()} title={formatTime(r.ts)} className={cn("text-muted-foreground text-sm tabular-nums", look.tone === "danger" && "pl-4")}>
+        {formatAgo(r.ts)}
+      </time>
+      {look.tone === "neutral" ? <span className="text-muted-foreground text-sm">{look.label}</span> : <Outcome tone={look.tone}>{look.label}</Outcome>}
+      <div className="min-w-0">
+        <p className="text-sm break-words text-pretty">{r.summary || "No details recorded."}</p>
+        <p className="text-muted-foreground text-xs">
+          {plainTitle(r.title)}
+          {detailed && where ? ` · ${where}` : ""}
+          {detailed && <span className="font-mono"> · {r.request}</span>}
+        </p>
+      </div>
+      <Link to={`/c/${r.request}/evidence/logs`} className="text-primary inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">
+        View logs <ArrowRight className="size-4" aria-hidden />
+      </Link>
+    </li>
+  )
+}
+
 export function ProjectLogsPage() {
   const project = useProjectName()
+  const detailed = useDetailed()
   const [params, setParams] = useSearchParams()
   const conversation = params.get("conversation") ?? ""
   const kind = params.get("kind") ?? ""
@@ -45,92 +90,63 @@ export function ProjectLogsPage() {
         {(d) => {
           const from = d.total === 0 ? 0 : d.offset + 1
           const to = d.offset + d.rows.length
+          const problemKinds = d.kinds.filter((k) => trouble[k.kind])
           return (
-            <ProjectPageFrame project={project} title="Logs" description="Run event logs across the conversations of this project.">
-              <Tile
-                id="project-logs"
-                info={tip}
-                title="Events"
-                icon={<ListBullets aria-hidden />}
-                action={
-                  <span className="text-muted-foreground text-xs tabular-nums" aria-live="polite">
-                    {d.total === 0 ? "No events" : `${formatNumber(from)}–${formatNumber(to)} of ${formatNumber(d.total)}`}
-                  </span>
-                }
-              >
+            <ProjectPageFrame project={project} title="Logs" description="What the factory did on this project, newest first." actions={<ViewSwitch />}>
+              <div className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-2 text-xs">
+                  {problemKinds.length > 0 && (
+                    <Chips
+                      label="Show"
+                      value={kind}
+                      onChange={(v) => update({ kind: v, offset: "" })}
+                      options={[{ value: "", label: "Everything", count: undefined }, ...problemKinds.map((k) => ({ value: k.kind, label: trouble[k.kind]!.label, count: k.count }))]}
+                    />
+                  )}
+                  <label className="flex items-center gap-2 text-sm">
                     <span className="text-muted-foreground">Conversation</span>
-                    <select
-                      className={selectClass}
-                      value={conversation}
-                      onChange={(e) => update({ conversation: e.target.value, offset: "" })}
-                      aria-label="Filter by conversation"
-                    >
+                    <select className={selectClass} value={conversation} onChange={(e) => update({ conversation: e.target.value, offset: "" })} aria-label="Filter by conversation">
                       <option value="">All conversations</option>
                       {d.conversations.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.title} ({formatNumber(c.count)})
+                          {plainTitle(c.title)} ({formatNumber(c.count)})
                         </option>
                       ))}
                     </select>
                   </label>
-                  <label className="flex items-center gap-2 text-xs">
-                    <span className="text-muted-foreground">Kind</span>
-                    <select className={selectClass} value={kind} onChange={(e) => update({ kind: e.target.value, offset: "" })} aria-label="Filter by kind of event">
-                      <option value="">All kinds</option>
-                      {d.kinds.map((k) => (
-                        <option key={k.kind} value={k.kind}>
-                          {k.kind} ({formatNumber(k.count)})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {detailed && (
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="text-muted-foreground">Kind</span>
+                      <select className={selectClass} value={kind} onChange={(e) => update({ kind: e.target.value, offset: "" })} aria-label="Filter by kind of event">
+                        <option value="">All kinds</option>
+                        {d.kinds.map((k) => (
+                          <option key={k.kind} value={k.kind}>
+                            {kindLook(k.kind).label} ({formatNumber(k.count)})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {(conversation || kind) && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => update({ conversation: "", kind: "", offset: "" })}>
                       <X aria-hidden /> Clear filters
                     </Button>
                   )}
+                  <span className="text-muted-foreground ml-auto text-sm tabular-nums" aria-live="polite">
+                    {d.total === 0 ? "No events" : `${formatNumber(from)}–${formatNumber(to)} of ${formatNumber(d.total)}`}
+                  </span>
                 </div>
 
                 {d.rows.length === 0 ? (
-                  <p className="text-muted-foreground py-6 text-center text-sm">
-                    {d.conversations.length === 0 ? "This project has no conversations yet, so there is nothing to log." : "No events match these filters."}
+                  <p className="text-muted-foreground py-8 text-center text-sm text-pretty">
+                    {d.conversations.length === 0 ? "This project has no conversations yet, so there is nothing to log. Start a conversation to see events here." : "No events match these filters. Clear the filters to see everything."}
                   </p>
                 ) : (
-                  <ScrollRegion label="Event log" className="rounded-lg border">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
-                          <th scope="col" className="px-3 py-2 font-medium">When</th>
-                          <th scope="col" className="px-3 py-2 font-medium">Conversation</th>
-                          <th scope="col" className="px-3 py-2 font-medium">Event</th>
-                          <th scope="col" className="px-3 py-2 font-medium">Where</th>
-                          <th scope="col" className="px-3 py-2 font-medium">What</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {d.rows.map((r) => (
-                          <tr key={`${r.request}-${r.seq}`} className="align-top">
-                            <td className="px-3 py-2 text-xs whitespace-nowrap tabular-nums">{formatTime(r.ts)}</td>
-                            <td className="max-w-56 px-3 py-2">
-                              <Link to={`/c/${r.request}/evidence/logs`} className="line-clamp-1 text-xs font-medium hover:underline">
-                                {r.title}
-                              </Link>
-                              <span className="text-muted-foreground font-mono text-[0.6875rem]">{r.request}</span>
-                            </td>
-                            <td className="px-3 py-2">
-                              <Badge variant="outline" className="font-mono text-[0.6875rem]">
-                                {r.kind}
-                              </Badge>
-                            </td>
-                            <td className="text-muted-foreground px-3 py-2 text-xs">{[r.lane, r.role, r.step].filter(Boolean).join(" · ")}</td>
-                            <td className="max-w-xl px-3 py-2 text-xs break-words">{r.summary}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </ScrollRegion>
+                  <ul className="divide-y border-y" aria-label="Events">
+                    {d.rows.map((r) => (
+                      <EventRow key={`${r.request}-${r.seq}`} r={r} detailed={detailed} />
+                    ))}
+                  </ul>
                 )}
 
                 {d.total > PAGE_SIZE && (
@@ -143,7 +159,7 @@ export function ProjectLogsPage() {
                     </Button>
                   </div>
                 )}
-              </Tile>
+              </div>
             </ProjectPageFrame>
           )
         }}

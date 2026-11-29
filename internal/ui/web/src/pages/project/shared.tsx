@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { useParams } from "react-router"
+import { Link, useParams } from "react-router"
 
 import { PageHeader } from "@/components/page"
 
@@ -18,22 +18,36 @@ export function projectApi(project: string, section = ""): string {
   return section ? `${base}/${section}` : base
 }
 
+/**
+ * The frame every project page shares. Pages other than the project's own overview say which project they belong to
+ * with a link back to it above the title; the overview passes `eyebrow={null}` because its title is the project.
+ */
 export function ProjectPageFrame({
   project,
   title,
   description,
   actions,
+  eyebrow,
   children,
 }: {
   project: string
   title: ReactNode
   description?: ReactNode
   actions?: ReactNode
+  eyebrow?: ReactNode | null
   children: ReactNode
 }) {
+  const home =
+    eyebrow === undefined ? (
+      <Link to={projectPath(project)} className="hover:text-foreground underline-offset-4 hover:underline">
+        {project}
+      </Link>
+    ) : (
+      eyebrow
+    )
   return (
     <>
-      <PageHeader title={title} description={description} actions={actions} />
+      <PageHeader title={title} description={description} actions={actions} eyebrow={home} />
       {children}
     </>
   )

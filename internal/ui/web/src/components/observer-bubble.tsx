@@ -1,18 +1,14 @@
 import { ArrowRight, Eye, EyeSlash, PencilSimple, Sparkle, X } from "@phosphor-icons/react"
 import { useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { Link, useLocation } from "react-router"
 
 import type { ApiError } from "@/api/client"
 import { setObserver, useApprovals, useObserver, type ObserverScope } from "@/api/observer"
 import type { Approval, ObserverPage, ObserverStatus } from "@/api/types"
 import { CommandApprovals, RequestLink } from "@/components/command-approvals"
-import {
-  ObserverEntryCard,
-  ObserverProjectBadge,
-  ObserverStatusDot,
-  observerKinds,
-  observerStatusLook,
-} from "@/components/observer-shared"
+import { useObserverSlot } from "@/components/conversation/observer-slot"
+import { ObserverEntryCard, ObserverProjectBadge, ObserverStatusDot, observerKinds, observerStatusLook } from "@/components/observer-shared"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Input } from "@/components/optics/input"
@@ -419,9 +415,7 @@ function Section({ title, count, action, children }: { title: string; count?: nu
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-medium">
           {title}
-          {count !== undefined && count > 0 && (
-            <span className={cn("rounded-full px-1.5 text-xs tabular-nums", toneClasses.warn.chip)}>{count}</span>
-          )}
+          {count !== undefined && count > 0 && <span className={cn("rounded-full px-1.5 text-xs tabular-nums", toneClasses.warn.chip)}>{count}</span>}
         </h3>
         {action}
       </div>
@@ -456,11 +450,7 @@ function Panel({
       <div className="border-b p-4 pr-11">
         <div className="flex items-center justify-between gap-2">
           <SheetTitle className="text-base font-semibold">Observer</SheetTitle>
-          <Link
-            to="/observer"
-            onClick={onCloseDrawer}
-            className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline"
-          >
+          <Link to="/observer" onClick={onCloseDrawer} className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline">
             Full view <ArrowRight className="size-3" aria-hidden />
           </Link>
         </div>
@@ -555,53 +545,82 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
   const on = observer.data?.on ?? false
   const pending = approvals.data?.pending ?? []
   const Glyph = on ? Eye : EyeSlash
-  const aboveComposer = /^\/(?:c|r)\/[^/]+\/?$/.test(pathname)
+  const slot = useObserverSlot()
+  const label = bubbleLabel(status, pending.length)
+  const docked = slot !== null
+
+  const dot = (
+    <span
+      aria-hidden
+      data-slot="observer-dot"
+      className={cn(
+        "ring-background absolute right-0.5 bottom-0.5 size-3 rounded-full ring-2",
+        on ? "bg-success" : "bg-muted-foreground",
+        status === "deciding" && "animate-pulse motion-reduce:animate-none",
+      )}
+    />
+  )
+  const count = pending.length > 0 && (
+    <span
+      aria-hidden
+      data-slot="observer-count"
+      className={cn(
+        "absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.6875rem] font-semibold text-warning tabular-nums",
+        toneClasses.warn.dot,
+      )}
+    >
+      {pending.length > 99 ? "99+" : pending.length}
+    </span>
+  )
+  const eye = (
+    <span className={cn("relative grid shrink-0 place-items-center rounded-full", docked ? "bg-muted size-9" : "size-full")}>
+      <Glyph className="size-5" weight={on ? "fill" : "regular"} aria-hidden />
+      {dot}
+      {count}
+    </span>
+  )
+
+  const trigger = docked ? (
+    <SheetTrigger
+      render={
+        <button
+          type="button"
+          aria-label={label}
+          data-on={on ? "true" : "false"}
+          className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/50 flex items-center gap-2.5 rounded-xl border p-1.5 text-left @4xl:pr-3 outline-none transition-colors focus-visible:ring-2 @4xl:w-full"
+        />
+      }
+    >
+      {eye}
+      <span className="hidden min-w-0 leading-tight @4xl:grid">
+        <span className="text-foreground text-sm font-medium">Observer</span>
+        <span className="truncate text-xs">{pending.length > 0 ? `${pending.length} waiting for an OK` : observerStatusLook[status].label}</span>
+      </span>
+    </SheetTrigger>
+  ) : (
+    <SheetTrigger
+      render={
+        <button
+          type="button"
+          aria-label={label}
+          data-on={on ? "true" : "false"}
+          className={cn(
+            "focus-visible:ring-ring/50 fixed right-4 bottom-5 z-40 grid size-11 place-items-center rounded-full border shadow-lg outline-none transition-[transform,background-color] focus-visible:ring-4 active:scale-95 motion-reduce:transition-none",
+            on
+              ? "border-border bg-white text-muted-foreground hover:bg-muted-foreground"
+              : "bg-background/95 text-muted-foreground hover:bg-accent hover:text-foreground backdrop-blur",
+          )}
+        />
+      }
+    >
+      {eye}
+    </SheetTrigger>
+  )
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger
-        render={
-          <button
-            type="button"
-            aria-label={bubbleLabel(status, pending.length)}
-            data-on={on ? "true" : "false"}
-            className={cn(
-              "focus-visible:ring-ring/50 fixed right-4 z-40 grid size-11 place-items-center rounded-full border shadow-lg outline-none transition-[transform,background-color] focus-visible:ring-4 active:scale-95 motion-reduce:transition-none",
-              aboveComposer ? "bottom-56" : "bottom-5",
-              on
-                ? "border-border bg-white text-muted-foreground hover:bg-muted-foreground"
-                : "bg-background/95 text-muted-foreground hover:bg-accent hover:text-foreground backdrop-blur",
-            )}
-          />
-        }
-      >
-        <Glyph className="size-5" weight={on ? "fill" : "regular"} aria-hidden />
-        <span
-          aria-hidden
-          data-slot="observer-dot"
-          className={cn(
-            "ring-background absolute right-0.5 bottom-0.5 size-3 rounded-full ring-2",
-            on ? "bg-success" : "bg-muted-foreground",
-            status === "deciding" && "animate-pulse motion-reduce:animate-none",
-          )}
-        />
-        {pending.length > 0 && (
-          <span
-            aria-hidden
-            data-slot="observer-count"
-            className={cn(
-              "absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.6875rem] font-semibold text-warning tabular-nums",
-              toneClasses.warn.dot,
-            )}
-          >
-            {pending.length > 99 ? "99+" : pending.length}
-          </span>
-        )}
-      </SheetTrigger>
-      <SheetPopup
-        side={isMobile ? "bottom" : "right"}
-        className={isMobile ? "max-h-[85dvh] gap-0 rounded-t-2xl p-0" : "h-dvh w-full gap-0 p-0 sm:max-w-md"}
-      >
+      {slot ? createPortal(trigger, slot) : trigger}
+      <SheetPopup side={isMobile ? "bottom" : "right"} className={isMobile ? "max-h-[85dvh] gap-0 rounded-t-2xl p-0" : "h-dvh w-full gap-0 p-0 sm:max-w-md"}>
         <Panel
           observer={observer.data}
           error={observer.error}

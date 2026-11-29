@@ -120,7 +120,7 @@ func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmis
 		}
 		if sub.project == "" && target.repoSlug == "" {
 			suggested := suggestRepoSlug(sub.text)
-			_, _ = s.Home.Append(id, record.Event{Type: "repo-name-suggested", Detail: map[string]any{"name": suggested}})
+			_, _ = s.Home.Append(id, record.Event{Type: record.EvRepoNameSuggested, Detail: map[string]any{"name": suggested}})
 		}
 		return id, nil
 	}
@@ -143,7 +143,7 @@ func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmis
 	}
 	if sub.project == "" && target.repoSlug == "" {
 		suggested := suggestRepoSlug(sub.text)
-		_, _ = s.Home.Append(id, record.Event{Type: "repo-name-suggested", Detail: map[string]any{"name": suggested}})
+		_, _ = s.Home.Append(id, record.Event{Type: record.EvRepoNameSuggested, Detail: map[string]any{"name": suggested}})
 	}
 	return id, nil
 }

@@ -99,10 +99,11 @@ export function ModeMenu({ page, compact = false, disabled = false }: { page: Mo
         <CaretDown className="size-3 opacity-60" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80 p-1.5">
-        <div className="px-2 py-1.5">
-          <p className="text-foreground text-xs font-medium">Conversation permission</p>
-          <p className="text-muted-foreground mt-0.5 text-xs">Controls when commands ask for approval during builds.</p>
+        <div className="px-2 pt-1.5 pb-2">
+          <p className="text-foreground text-sm font-semibold">Conversation permission</p>
+          <p className="text-muted-foreground mt-0.5 text-xs text-pretty">Controls when commands ask for approval during builds.</p>
         </div>
+        <DropdownMenuSeparator className="mx-0 mt-0 mb-1" />
         {unread && (
           <p className={cn("mx-1 mb-1 flex items-start gap-2 rounded-md px-2 py-1.5 text-xs break-words", toneClasses.danger.chip)}>
             <WarningOctagon className="mt-0.5 size-3.5 shrink-0" weight="fill" aria-hidden />
@@ -116,7 +117,7 @@ export function ModeMenu({ page, compact = false, disabled = false }: { page: Mo
                 key={m.id}
                 value={m.id}
                 disabled={saving}
-                className={cn("items-start gap-2.5 py-2 pr-8", m.id === "turbo" && "focus:bg-warning/10")}
+                className={cn("data-[checked]:bg-accent/60 items-start gap-2.5 py-2 pr-8", m.id === "turbo" && "focus:bg-warning/10")}
               >
                 <ModeRow id={m.id} label={m.label} description={m.description} />
               </DropdownMenuRadioItem>
@@ -125,7 +126,7 @@ export function ModeMenu({ page, compact = false, disabled = false }: { page: Mo
         ) : (
           <ul className="grid">
             {page.modes.map((m) => (
-              <li key={m.id} className={cn("flex items-start gap-2.5 rounded-md px-2 py-2", !unread && m.id !== page.mode && "opacity-60")}>
+              <li key={m.id} className={cn("flex items-start gap-2.5 rounded-md px-2 py-2", unread ? undefined : m.id === page.mode ? "bg-accent/60" : "opacity-60")}>
                 <ModeRow id={m.id} label={m.label} description={m.description} current={!unread && m.id === page.mode} />
               </li>
             ))}

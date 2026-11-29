@@ -141,6 +141,11 @@ const (
 	EvProblem        = "problem"
 	EvRequestBlocked = "request-blocked"
 	EvProjectBound   = "project-bound"
+
+	// EvRepoNameSuggested is the repository name the factory proposed for a new project when the conversation began;
+	// EvRepoNameConfirmed is the name a person chose for it. Detail["name"] holds the name.
+	EvRepoNameSuggested = "repo-name-suggested"
+	EvRepoNameConfirmed = "repo-name-confirmed"
 )
 
 // legacyEvProductBound is how EvProjectBound was written before the project rename; logs are append-only and

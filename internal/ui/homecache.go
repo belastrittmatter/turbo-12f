@@ -41,6 +41,7 @@ type homeReqEntry struct {
 	opener       string
 	boundRepo    string
 	stateProject string
+	draft        string
 	tasks        []rollup.Task
 	tasksDone    int
 	tasksTotal   int
@@ -221,6 +222,15 @@ func statFile(path string) (fileStamp, error) {
 	return stamp, nil
 }
 
+func firstInputOf(texts []string) string {
+	for _, t := range texts {
+		if strings.TrimSpace(t) != "" {
+			return t
+		}
+	}
+	return ""
+}
+
 func fullTitleFromInputs(inputs []string, fallback string) string {
 	for _, text := range inputs {
 		if p := plainLine(text, fullTitleRunes); p != "" {
@@ -382,6 +392,7 @@ func (s *Server) loadHomeReqOf(c uistate.Conversation) (*homeReqEntry, bool) {
 		opener:       sum.Opener,
 		boundRepo:    sum.BoundRepo,
 		stateProject: stateSum.Project,
+		draft:        draftProjectName(sum.RepoName, stateSum.ChangeID, firstInputOf(sum.Inputs), sum.Title),
 		tasks:        sum.Tasks,
 		tasksDone:    tasksDone,
 		tasksTotal:   len(sum.Tasks),

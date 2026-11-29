@@ -119,37 +119,61 @@ function mount(initial = "/p/bakery-blog/board") {
   )
 }
 
-test("the board shows four columns with their automations and the cards with age, assignee and confidence", async () => {
+test("the board reads as a track of four lanes, and each card shows what it is, who has it and where it stands", async () => {
   mockApi()
   mount()
 
   expect(await screen.findByRole("heading", { name: "Board" })).toBeTruthy()
   for (const name of ["Backlog", "Implement", "Verify", "Done"]) expect(screen.getByRole("heading", { name })).toBeTruthy()
+  expect(screen.getByText("Runs the Implement agent")).toBeTruthy()
+  expect(screen.queryByRole("switch")).toBeNull()
+
+  const backlog = screen.getByRole("list", { name: "Backlog cards" })
+  const wish = within(backlog).getByText("Add wish list").closest("li")
+  if (!wish) throw new Error("no card")
+  expect(within(wish).getByRole("link", { name: "Open GitHub issue #41" }).getAttribute("href")).toBe("https://github.com/acme/bakery/issues/41")
+  expect(within(wish).getByText("3 d ago")).toBeTruthy()
+  expect(within(wish).getByText("Waiting to start")).toBeTruthy()
+  expect(within(wish).getByRole("img", { name: "Assigned to lan@example.com" })).toBeTruthy()
+  expect(within(wish).queryByRole("meter")).toBeNull()
+  const dark = screen.getByText("Dark mode").closest("li")
+  expect(within(dark as HTMLElement).getByRole("img", { name: "Assigned to Implement agent" })).toBeTruthy()
+  expect(within(dark as HTMLElement).getByText("Being built")).toBeTruthy()
+  expect(screen.getAllByText("Nothing here yet. Drag a card in.", { exact: false })).toHaveLength(2)
+})
+
+test("a card with a conversation links to it", async () => {
+  mockApi({
+    board: () => {
+      const p = page()
+      return { ...p, columns: p.columns.map((c) => (c.id === "implement" ? { ...c, cards: c.cards.map((x) => ({ ...x, requestId: "r-20261129-000001-aa00" })) } : c)) }
+    },
+  })
+  mount()
+  const dark = (await screen.findByText("Dark mode")).closest("li")
+  expect(within(dark as HTMLElement).getByRole("link", { name: "Open conversation" }).getAttribute("href")).toBe("/c/r-20261129-000001-aa00")
+})
+
+test("Detailed shows every lane's automations with their switches, last runs and each card's confidence", async () => {
+  mockApi()
+  mount("/p/bakery-blog/board?view=detailed")
+  await screen.findByRole("heading", { name: "Board" })
   for (const label of ["Listens to GitHub issues", "Plans new tasks", "Runs the Implement agent", "Addresses pull request comments", "Fixes failing status checks", "Closes tasks when pull requests merge"]) {
     expect(screen.getByText(label)).toBeTruthy()
   }
   expect(screen.getByRole("switch", { name: "Plans new tasks: off" })).toBeTruthy()
   expect(screen.getByRole("switch", { name: "Runs the Implement agent: on" })).toBeTruthy()
   expect(screen.getByText(/Closed #9: pull request #5 merged/)).toBeTruthy()
-
-  const backlog = screen.getByRole("list", { name: "Backlog cards" })
-  const wish = within(backlog).getByText("Add wish list").closest("li")
-  if (!wish) throw new Error("no card")
-  expect(within(wish).getByRole("meter").getAttribute("aria-valuenow")).toBe("3")
-  expect(within(wish).getByRole("link", { name: "Open GitHub issue #41" }).getAttribute("href")).toBe("https://github.com/acme/bakery/issues/41")
-  expect(within(wish).getByText("3 d ago")).toBeTruthy()
-  expect(within(wish).getByRole("img", { name: "Assigned to lan@example.com" })).toBeTruthy()
-  const dark = screen.getByText("Dark mode").closest("li")
-  expect(within(dark as HTMLElement).getByRole("img", { name: "Assigned to Implement agent" })).toBeTruthy()
-  expect(screen.getAllByText("Nothing here yet. Drag a card in.", { exact: false })).toHaveLength(2)
+  const wish = screen.getByText("Add wish list").closest("li")
+  expect(within(wish as HTMLElement).getByRole("meter").getAttribute("aria-valuenow")).toBe("3")
 })
 
-test("My, Unassigned and search narrow the cards", async () => {
+test("Mine, Unassigned and search narrow the cards", async () => {
   mockApi()
   mount()
   await screen.findByText("Add wish list")
 
-  fireEvent.click(screen.getByRole("button", { name: /^My/ }))
+  fireEvent.click(screen.getByRole("button", { name: /^Mine/ }))
   expect(screen.getByText("Add wish list")).toBeTruthy()
   expect(screen.queryByText("Fix footer links")).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: /^Unassigned/ }))
@@ -215,7 +239,7 @@ test("a card moves with the pointer", async () => {
 
 test("a viewer can read the board but not change it", async () => {
   mockApi({ board: () => ({ ...page(), canEdit: false }) })
-  mount()
+  mount("/p/bakery-blog/board?view=detailed")
   await screen.findByText("Add wish list")
   expect(screen.queryByRole("button", { name: "New issue" })).toBeNull()
   expect(screen.getByRole("switch", { name: "Plans new tasks: off" }).hasAttribute("data-disabled")).toBe(true)
@@ -252,7 +276,7 @@ test("an empty title is refused before anything is sent", async () => {
 
 test("turning an automation on posts it and shows the new state", async () => {
   const { post } = mockApi()
-  mount()
+  mount("/p/bakery-blog/board?view=detailed")
   const toggle = await screen.findByRole("switch", { name: "Plans new tasks: off" })
   await act(async () => {
     fireEvent.click(toggle)

@@ -3,11 +3,10 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import { api, ApiError } from "@/api/client"
-import type { ProjectPage, ReleasePage, ScorecardPage } from "@/api/types"
+import type { ProjectPage, ReleasePage } from "@/api/types"
 import { useApp } from "@/lib/store"
 import { ProjectAnalyticsPage } from "@/pages/project/analytics"
 import { SignoffTab } from "@/pages/release"
-import { ScorecardPageView } from "@/pages/scorecard"
 
 afterEach(() => {
   cleanup()
@@ -91,11 +90,13 @@ test("SignoffTab renders AI authorship disclosure, incomplete slop warnings, and
   }
   vi.spyOn(api, "get").mockImplementation((path: string) => {
     if (path.includes("bugbash")) return Promise.resolve({ id: "r1", project: "bakery", access: { editor: true, acceptor: true, run: true }, detailed: false, title: "Comments", fullTitle: "Comments", now: "", state: "", busy: false, failed: "", tester: false, canTest: false, notYet: "not started", summary: "", steps: [], backlog: [], testers: [] } as never)
+    if (path.includes("acceptance")) return Promise.resolve({ rows: [] } as never)
+    if (path.includes("settings")) return Promise.resolve({ canPreview: false, preview: { running: false, url: "", other: "", failed: "" } } as never)
     return Promise.resolve(releaseData as never)
   })
 
   render(
-    <MemoryRouter initialEntries={["/c/r1/signoff"]}>
+    <MemoryRouter initialEntries={["/c/r1/signoff?view=detailed"]}>
       <Routes>
         <Route path="/c/:id/signoff" element={<SignoffTab />} />
       </Routes>
@@ -119,10 +120,12 @@ test("SignoffTab renders AI authorship disclosure, incomplete slop warnings, and
   const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
   vi.spyOn(api, "get").mockImplementation((path: string) => {
     if (path.includes("bugbash")) return Promise.resolve({ id: "r1", project: "bakery", access: { editor: true, acceptor: true, run: true }, detailed: false, title: "Comments", fullTitle: "Comments", now: "", state: "", busy: false, failed: "", tester: false, canTest: false, notYet: "not started", summary: "", steps: [], backlog: [], testers: [] } as never)
+    if (path.includes("acceptance")) return Promise.resolve({ rows: [] } as never)
+    if (path.includes("settings")) return Promise.resolve({ canPreview: false, preview: { running: false, url: "", other: "", failed: "" } } as never)
     return Promise.resolve(duplicateKeyRelease as never)
   })
   render(
-    <MemoryRouter initialEntries={["/c/r1/signoff"]}>
+    <MemoryRouter initialEntries={["/c/r1/signoff?view=detailed"]}>
       <Routes>
         <Route path="/c/:id/signoff" element={<SignoffTab />} />
       </Routes>
@@ -134,7 +137,7 @@ test("SignoffTab renders AI authorship disclosure, incomplete slop warnings, and
   expect(keyErrors).toHaveLength(0)
 })
 
-test("ProjectAnalyticsPage and ScorecardPageView foreground outcomes and handle zero baselines and guardrail warnings cleanly", async () => {
+test("ProjectAnalyticsPage handles a project with no conversations cleanly", async () => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -204,73 +207,8 @@ test("ProjectAnalyticsPage and ScorecardPageView foreground outcomes and handle 
     </MemoryRouter>,
   )
   await act(async () => {})
-  expect(await screen.findByText("Criteria shipped")).toBeTruthy()
-  expect(screen.getByText("0 findings")).toBeTruthy()
+  expect(await screen.findByText("100% of problems were caught before release.")).toBeTruthy()
+  expect(screen.getByText("Nothing has been asked for yet.")).toBeTruthy()
+  expect(screen.getByText(/No advisory findings\./)).toBeTruthy()
   cleanup()
-
-  const scorecardData: ScorecardPage = {
-    days: 30,
-    detailed: false,
-    from: 1700000000,
-    to: 1702592000,
-    requests: 3,
-    released: 2,
-    merged: 3,
-    questions: 1,
-    criteriaMet: 5,
-    criteriaTotal: 6,
-    foundDefects: 3,
-    escapedDefects: 1,
-    catchRate: 0.75,
-    advisorySlop: 0,
-    tokens: 50000,
-    usd: 0.25,
-    seconds: 120,
-    roles: [],
-    teamRoles: [],
-    contributors: [],
-    escalated: [],
-    outcomes: [],
-    proposals: [
-      {
-        kind: "guardrail-slop",
-        window: "2026-11-26",
-        count: 3,
-        bad: 4,
-        ratio: 1,
-        propose: "Promote DS-A3-swallowed-error across 3 runs",
-        status: "proposed",
-        name: "guardrail-recurring-ds-a3-swallowed-error.json",
-        rule: "DS-A3-swallowed-error",
-        manifesto: ["#21", "#6"],
-      },
-      {
-        kind: "guardrail-escaped-defect",
-        window: "2026-11-26",
-        count: 2,
-        bad: 2,
-        ratio: 1,
-        propose: 'Add a pre-merge guardrail for escaped defect class "missing-validation" (2 bug(s))',
-        status: "proposed",
-        name: "guardrail-escaped-missing-validation.json",
-        rule: "escaped:missing-validation",
-        manifesto: ["#21", "#6"],
-        preview: true,
-      },
-    ],
-    proposalErrors: ["parse guardrail-broken.json: unexpected EOF"],
-    byDay: [],
-  }
-  vi.spyOn(api, "get").mockImplementation((path: string) => (path.startsWith("/api/metrics/sloppiness") ? Promise.reject(new ApiError(404, "not found")) : Promise.resolve(scorecardData as never)))
-  render(
-    <MemoryRouter initialEntries={["/scorecard"]}>
-      <ScorecardPageView />
-    </MemoryRouter>,
-  )
-  await act(async () => {})
-  expect(await screen.findByText("Guardrail proposal load or save warnings")).toBeTruthy()
-  expect(screen.getByText(/Promote DS-A3-swallowed-error/)).toBeTruthy()
-  expect(screen.getByText(/t12 rules approve --proposal guardrail-recurring-ds-a3-swallowed-error.json/)).toBeTruthy()
-  expect(screen.queryByText(/t12 rules approve --proposal guardrail-escaped-missing-validation\.json/)).toBeNull()
-  expect(screen.getByText(/Preview only:/)).toBeTruthy()
 })

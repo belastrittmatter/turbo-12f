@@ -60,7 +60,7 @@ function serve(page: ProjectPage) {
 
 function renderProject() {
   return render(
-    <MemoryRouter initialEntries={["/p/bakery-blog"]}>
+    <MemoryRouter initialEntries={["/p/bakery-blog?view=detailed"]}>
       <AudienceSwitch />
       <Routes>
         <Route path="/p/:project" element={<ProjectOverviewPage />} />
@@ -82,15 +82,14 @@ afterEach(() => {
   forgetSavedViews()
 })
 
-test("a project viewer opens the client view: a plain verdict, the journey, numbers, and decisions they can answer", async () => {
+test("a project viewer opens the client view: the decisions they can answer, then plain numbers and charts in Detailed", async () => {
   resetAppStore(viewerUser)
   vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "viewer", canStart: false }))
   const post = vi.spyOn(api, "post").mockResolvedValue({ notice: "Approved." })
   renderProject()
 
-  expect(await screen.findByText("Needs you", {}, { timeout: 4000 })).toBeTruthy()
-  expect(screen.getByText("Confirm release notes.")).toBeTruthy()
-  expect(screen.getByRole("list", { name: "Stages from first conversation to going live" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: /Needs you/ }, { timeout: 4000 })).toBeTruthy()
+  expect(screen.getByText("Confirm release notes")).toBeTruthy()
   expect(screen.getByText("Planned work finished")).toBeTruthy()
   expect(screen.getByText("Next milestone")).toBeTruthy()
   expect(screen.getByText("Delivery over time")).toBeTruthy()
@@ -132,11 +131,11 @@ test("flipping the switch changes the layout and the choice survives a reload fo
   vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "viewer", canStart: false }))
   renderProject()
 
-  expect(await screen.findByText("Where the work is")).toBeTruthy()
+  expect(await screen.findByText("Delivery over time")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Factory view" }))
   expect(await screen.findByText("Checks on the staged work")).toBeTruthy()
   expect(screen.getByText("Bugs found and missed")).toBeTruthy()
-  expect(screen.queryByText("Where the work is")).toBeNull()
+  expect(screen.queryByText("Delivery over time")).toBeNull()
   expect(localStorage.getItem("t12-audience:viewer@example.com")).toBe("factory")
 
   cleanup()
@@ -144,7 +143,7 @@ test("flipping the switch changes the layout and the choice survives a reload fo
   expect(await screen.findByText("Checks on the staged work")).toBeTruthy()
 
   fireEvent.click(screen.getByRole("button", { name: "Client view" }))
-  expect(await screen.findByText("Where the work is")).toBeTruthy()
+  expect(await screen.findByText("Delivery over time")).toBeTruthy()
   expect(localStorage.getItem("t12-audience:viewer@example.com")).toBe("client")
 })
 
@@ -153,14 +152,14 @@ test("each user keeps their own choice", async () => {
   resetAppStore(operatorUser)
   vi.spyOn(api, "get").mockImplementation(serve(healthyProjectPage))
   renderProject()
-  expect(await screen.findByText("Where the work is")).toBeTruthy()
+  expect(await screen.findByText("Delivery over time")).toBeTruthy()
   expect(screen.queryByText("Harness and model health")).toBeNull()
 
   cleanup()
   resetAppStore(viewerUser)
   vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "viewer", canStart: false }))
   renderProject()
-  expect(await screen.findByText("Where the work is")).toBeTruthy()
+  expect(await screen.findByText("Delivery over time")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Client view" }).getAttribute("aria-pressed")).toBe("true")
 })
 
@@ -176,7 +175,7 @@ test("the view the server saved for the user wins over a stale one in this brows
   vi.spyOn(api, "get").mockImplementation(serve(healthyProjectPage))
   renderProject()
 
-  expect(await screen.findByText("Where the work is")).toBeTruthy()
+  expect(await screen.findByText("Delivery over time")).toBeTruthy()
   expect(screen.queryByText("Harness and model health")).toBeNull()
   expect(localStorage.getItem("t12-audience:lan@example.com")).toBe("client")
 })
@@ -187,7 +186,7 @@ test("choosing a view is saved on the server, and a failed save keeps the choice
   const post = vi.spyOn(api, "post").mockRejectedValue(new ApiError(500, "down"))
   renderProject()
 
-  expect(await screen.findByText("Where the work is")).toBeTruthy()
+  expect(await screen.findByText("Delivery over time")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Factory view" }))
   await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/account/audience", { view: "factory" }))
   expect(await screen.findByText("Checks on the staged work")).toBeTruthy()

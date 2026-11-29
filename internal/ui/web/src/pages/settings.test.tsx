@@ -114,6 +114,7 @@ test("renders project preferences on the Preferences settings page and saves edi
   expect(screen.queryByText("About this conversation")).toBeNull()
   expect(screen.getByRole("link", { name: /Open full page/ }).getAttribute("href")).toBe("/p/shop/settings")
 
+  fireEvent.click(await screen.findByRole("button", { name: "Change Extra tries after a blocking finding" }))
   const retryInput = (await screen.findByLabelText("New value", { selector: "input" })) as HTMLInputElement
   const retryWhy = retryInput.closest("form")!.querySelector("input[id$='-why']") as HTMLInputElement
   fireEvent.change(retryInput, { target: { value: "8000" } })
@@ -208,9 +209,9 @@ test("fetches detailed preferences and renders fixed rules when detailed view is
 
   mountSettings("/c/r-20261126-100000-aaaa/settings/preferences?view=detailed")
 
-  expect(await screen.findByText("Fixed rules")).toBeTruthy()
+  expect(await screen.findByText("Rules nobody can change")).toBeTruthy()
   expect(screen.getByText("All changes merge through staging first.")).toBeTruthy()
-  expect(screen.getByText("a project fact: DevOps sets it")).toBeTruthy()
+  expect(screen.getByText("Set in the project's own configuration by DevOps")).toBeTruthy()
   expect(getSpy).toHaveBeenCalledWith("/api/p/shop/preferences?view=detailed", expect.any(AbortSignal))
 })
 

@@ -185,7 +185,7 @@ export function DeliveryWorkspace({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <p className="text-muted-foreground text-xs font-medium">Current status</p>
-            <p className="font-serif text-xl leading-snug text-balance sm:text-2xl">{d.now || "Setting up the build."}</p>
+            <p className="text-xl font-medium leading-snug text-balance sm:text-2xl">{d.now || "Setting up the build."}</p>
           </div>
           <Badge variant="secondary" className="h-6 px-2.5 text-xs capitalize">
             {d.state}

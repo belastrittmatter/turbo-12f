@@ -293,7 +293,7 @@ function ConnectProjectDialogForm({
           )}
 
           {fetchError && (
-            <div className="bg-destructive/10 text-destructive flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
+            <div className="bg-danger/10 text-danger flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
               <span>{fetchError}</span>
               <button
                 type="button"
@@ -354,9 +354,9 @@ function ConnectProjectDialogForm({
                           <div className="flex items-center gap-1.5">
                             <span className="truncate font-mono text-xs font-medium">{r.fullName}</span>
                             {r.private && <Lock className="text-muted-foreground size-3 shrink-0" aria-label="Private" />}
-                            {r.language && <Badge variant="outline" className="px-1 py-0 text-[0.625rem]">{r.language}</Badge>}
+                            {r.language && <Badge variant="outline" className="px-1 py-0 text-xs">{r.language}</Badge>}
                           </div>
-                          {r.description && <p className="text-muted-foreground truncate text-[0.6875rem]">{r.description}</p>}
+                          {r.description && <p className="text-muted-foreground truncate text-xs">{r.description}</p>}
                         </div>
                       </button>
                     )

@@ -221,7 +221,7 @@ export function InteractiveQuestionCard({
     <Card className="border-border bg-card gap-4 p-4 sm:p-5" aria-label="Interactive question">
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-muted-foreground flex items-center gap-2 text-xs font-medium uppercase tracking-wider">
+          <span className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
             <Sparkle className="size-3.5" aria-hidden />
             {reviewing ? "Review your answers" : `Q${at + 1}`}
             {!reviewing && (

@@ -21,6 +21,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 type actionError struct {
@@ -225,24 +226,7 @@ func (s *Server) resolvedDraftRepoName(id string) (name string, confirmed bool) 
 	if err != nil {
 		return "", false
 	}
-	var suggested string
-	for _, ev := range events {
-		switch ev.Type {
-		case "repo-name-suggested":
-			if n, _ := ev.Detail["name"].(string); strings.TrimSpace(n) != "" {
-				suggested = strings.TrimSpace(n)
-			}
-		case "repo-name-confirmed":
-			if n, _ := ev.Detail["name"].(string); strings.TrimSpace(n) != "" {
-				name = strings.TrimSpace(n)
-				confirmed = true
-			}
-		}
-	}
-	if confirmed {
-		return name, true
-	}
-	return suggested, false
+	return rollup.RepoName(events)
 }
 
 func (s *Server) setRepoName(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -269,7 +253,7 @@ func (s *Server) setRepoName(w http.ResponseWriter, r *http.Request, v viewer) {
 		return
 	}
 	if _, err := s.Home.Append(a.ID, record.Event{
-		Type:   "repo-name-confirmed",
+		Type:   record.EvRepoNameConfirmed,
 		Detail: map[string]any{"name": name, "by": v.User.Email},
 	}); err != nil {
 		s.fail(w, err)

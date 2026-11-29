@@ -919,14 +919,15 @@ func (s *Server) linkOwnTailscale(w http.ResponseWriter, r *http.Request, v view
 }
 
 type requestRow struct {
-	ID         string          `json:"id"`
-	Title      string          `json:"title"`
-	FullTitle  string          `json:"fullTitle"`
-	Project    string          `json:"project"`
-	Repository *repositoryView `json:"repository,omitempty"`
-	Now        string          `json:"now"`
-	Source     *sourceView     `json:"source,omitempty"`
-	Sources    []sourceView    `json:"sources,omitempty"`
+	ID           string          `json:"id"`
+	Title        string          `json:"title"`
+	FullTitle    string          `json:"fullTitle"`
+	Project      string          `json:"project"`
+	DraftProject string          `json:"draftProject,omitempty"`
+	Repository   *repositoryView `json:"repository,omitempty"`
+	Now          string          `json:"now"`
+	Source       *sourceView     `json:"source,omitempty"`
+	Sources      []sourceView    `json:"sources,omitempty"`
 
 	State      string `json:"state"`
 	TasksDone  int    `json:"tasksDone"`
@@ -1068,6 +1069,9 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			TasksDone:  e.tasksDone,
 			TasksTotal: e.tasksTotal,
 			Updated:    e.updated,
+		}
+		if project == "" {
+			row.DraftProject = e.draft
 		}
 		meta := e.meta
 		if meta.Title != "" {

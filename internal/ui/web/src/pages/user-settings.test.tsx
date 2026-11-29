@@ -52,7 +52,7 @@ function mockSettings(page: AccountSettingsPage = settings) {
   }) as typeof api.get)
 }
 
-test("general tab saves name and handle through /api/account/general", async () => {
+test("you group saves name and handle through /api/account/general", async () => {
   resetAppStore({ ...operatorUser, displayName: "Alice", handle: "alice" })
   mockSettings()
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Account details saved.", displayName: "Alice B", handle: "alice-b" } as never)
@@ -62,7 +62,7 @@ test("general tab saves name and handle through /api/account/general", async () 
 
   expect(await screen.findByLabelText("Email")).toBeTruthy()
   expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("lan@example.com")
-  expect(screen.getByRole("link", { name: "Connections" })).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Open connections" })).toBeTruthy()
   expect(screen.queryByRole("link", { name: /People/ })).toBeNull()
 
   const save = screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement
@@ -75,10 +75,10 @@ test("general tab saves name and handle through /api/account/general", async () 
   expect(postSpy).toHaveBeenCalledWith("/api/account/general", { displayName: "Alice B", handle: "alice-b" })
 })
 
-test("teams and projects tab lists memberships with roles and levels", async () => {
+test("teams and projects groups list memberships with roles and levels", async () => {
   resetAppStore(operatorUser)
   mockSettings()
-  renderSettings("/settings?tab=teams")
+  renderSettings("/settings")
 
   const teams = await screen.findByRole("list", { name: "Your teams" })
   expect(teams.textContent).toContain("Studio")
@@ -93,7 +93,7 @@ test("teams and projects tab lists memberships with roles and levels", async () 
   expect(projects.textContent).toContain("Shared with you directly")
 })
 
-test("security tab manages password, Tailscale and other sessions", async () => {
+test("signing-in group manages password, Tailscale and other sessions", async () => {
   const richOp = { ...operatorUser, hasPassword: false, tailscale: "", currentTailscale: "alice@github", displayName: "Alice" }
   resetAppStore(richOp)
   mockSettings({ ...settings, hasPassword: false })
@@ -103,8 +103,9 @@ test("security tab manages password, Tailscale and other sessions", async () => 
     .mockResolvedValueOnce({ ...richOp, hasPassword: true, tailscale: "alice@github" })
     .mockResolvedValueOnce({ ...richOp, hasPassword: true, tailscale: "" })
 
-  renderSettings("/settings?tab=security")
+  renderSettings()
 
+  fireEvent.click(await screen.findByRole("button", { name: "Set a password" }))
   fireEvent.change(await screen.findByLabelText("New password (8+ characters)"), { target: { value: "secret1234" } })
   fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "secret1234" } })
   await act(async () => {
@@ -137,7 +138,7 @@ test("delete account asks for the handle and posts the confirmation", async () =
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Your account was deleted." } as never)
   vi.spyOn(api, "session").mockResolvedValue({ signedIn: false, mail: false })
 
-  renderSettings("/settings?tab=danger")
+  renderSettings("/settings")
 
   fireEvent.click(await screen.findByRole("button", { name: "Delete account" }))
   fireEvent.change(await screen.findByLabelText("Type @alice to confirm"), { target: { value: "@alice" } })
@@ -153,7 +154,7 @@ test("delete account is blocked with a clear message while the user is the last 
   mockSettings({ ...settings, deleteBlockers: [message] })
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
 
-  renderSettings("/settings?tab=danger")
+  renderSettings("/settings")
 
   expect(await screen.findByText(message)).toBeTruthy()
   const trigger = screen.getByRole("button", { name: "Delete account" }) as HTMLButtonElement
@@ -192,10 +193,10 @@ test("ObserverPageView handles Observer profile tab cleanly", async () => {
   expect(await screen.findByLabelText("Display name")).toBeTruthy()
 })
 
-test("security tab offers Connect GitHub only when the factory has GitHub sign-in", async () => {
+test("signing-in group offers Connect GitHub only when the factory has GitHub sign-in", async () => {
   resetAppStore(operatorUser)
   mockSettings({ ...settings, githubEnabled: true })
-  const { unmount } = renderSettings("/settings?tab=security")
+  const { unmount } = renderSettings("/settings")
   const connect = await screen.findByRole("link", { name: /Connect GitHub/ })
   expect(connect.getAttribute("href")).toBe("/api/signin/github?intent=link")
   expect(screen.queryByRole("button", { name: "Disconnect GitHub" })).toBeNull()
@@ -203,18 +204,18 @@ test("security tab offers Connect GitHub only when the factory has GitHub sign-i
 
   vi.restoreAllMocks()
   mockSettings(settings)
-  renderSettings("/settings?tab=security")
+  renderSettings("/settings")
   expect(await screen.findByText("Change password")).toBeTruthy()
   expect(screen.queryByRole("link", { name: /Connect GitHub/ })).toBeNull()
 })
 
-test("security tab disconnects GitHub through the CSRF-protected POST", async () => {
+test("signing-in group disconnects GitHub through the CSRF-protected POST", async () => {
   resetAppStore(operatorUser)
   mockSettings({ ...settings, githubEnabled: true, githubLogin: "octo", githubLinked: 1700000000 })
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Disconnected GitHub from lan@example.com." } as never)
   const success = vi.spyOn(toast, "success").mockImplementation((() => "") as never)
 
-  renderSettings("/settings?tab=security")
+  renderSettings("/settings")
 
   expect(await screen.findByText("@octo")).toBeTruthy()
   expect(screen.queryByRole("link", { name: /Connect GitHub/ })).toBeNull()
@@ -226,14 +227,14 @@ test("security tab disconnects GitHub through the CSRF-protected POST", async ()
   expect(success).toHaveBeenCalledWith("Disconnected GitHub from lan@example.com.")
 })
 
-test("security tab shows the refusal when GitHub is the last way to sign in", async () => {
+test("signing-in group shows the refusal when GitHub is the last way to sign in", async () => {
   resetAppStore(operatorUser)
   mockSettings({ ...settings, hasPassword: false, githubEnabled: true, githubLogin: "octo" })
   const message = "GitHub is the only way this account can sign in; set a password or link Tailscale first"
   vi.spyOn(api, "post").mockRejectedValue(new Error(message))
   const error = vi.spyOn(toast, "error").mockImplementation((() => "") as never)
 
-  renderSettings("/settings?tab=security")
+  renderSettings("/settings")
 
   fireEvent.click(await screen.findByRole("button", { name: "Disconnect GitHub" }))
   await act(async () => {
@@ -248,12 +249,12 @@ test("coming back from GitHub reports the outcome in plain words", async () => {
   const success = vi.spyOn(toast, "success").mockImplementation((() => "") as never)
   const error = vi.spyOn(toast, "error").mockImplementation((() => "") as never)
 
-  const { unmount } = renderSettings("/settings?tab=security&github=linked")
+  const { unmount } = renderSettings("/settings?github=linked")
   await screen.findByText("@octo")
   expect(success).toHaveBeenCalledWith("GitHub is connected. You can now sign in with it.")
   unmount()
 
-  renderSettings("/settings?tab=security&github=claimed")
+  renderSettings("/settings?github=claimed")
   await screen.findByText("@octo")
   expect(error).toHaveBeenCalledWith("That GitHub account is already linked to another account here.")
 })

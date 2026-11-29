@@ -36,7 +36,7 @@ function RequestCard() {
   return (
     <m.div layoutId="req" layout="position" transition={{ type: "spring", stiffness: 140, damping: 22 }} className="req-card">
       <p className="text-muted-foreground text-[0.6875rem]">Your request</p>
-      <p className="font-serif text-[0.9375rem] leading-snug">{REQUEST}</p>
+      <p className="text-[0.9375rem] leading-snug">{REQUEST}</p>
     </m.div>
   )
 }

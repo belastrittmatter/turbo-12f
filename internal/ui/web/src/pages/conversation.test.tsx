@@ -592,7 +592,7 @@ test("renders GitHubBoardCard after plan confirmation and creates follow-up GitH
     },
   })
 
-  expect(await screen.findByText("GitHub Repository & Issues")).toBeTruthy()
+  expect(await screen.findByText("GitHub repository and issues")).toBeTruthy()
   expect(screen.getByText("[Plan] Fresh Bakery")).toBeTruthy()
 
   await act(async () => {
@@ -795,7 +795,7 @@ test("a custom answer replaces the picked option and moves on", async () => {
   expect((screen.getByLabelText("Or write your own answer") as HTMLTextAreaElement).value).toBe("Neighbours on my street")
 })
 
-test("answered questions are a Q&A block with the chosen option highlighted, and legacy answers read the same", async () => {
+test("answered questions fold to one line that opens to each question with its answer", async () => {
   renderConversation({
     ...conversation,
     messages: [
@@ -827,11 +827,17 @@ test("answered questions are a Q&A block with the chosen option highlighted, and
   })
   await act(async () => {})
   const block = (await screen.findByRole("region", { name: "Questions and answers" })) as HTMLElement
-  expect(within(block).getByText("Answered by You", { exact: false })).toBeTruthy()
-  const picked = block.querySelectorAll('[data-picked="true"]')
-  expect(picked).toHaveLength(1)
-  expect(picked[0]?.textContent).toContain("Tourists")
-  expect(within(block).getByText("Only a calendar page")).toBeTruthy()
+  const summary = within(block).getByRole("button", { name: /2 questions answered/ })
+  expect(summary.textContent).toContain("You")
+  expect(within(block).queryByText("Only a calendar page")).toBeNull()
+  await act(async () => {
+    fireEvent.click(summary)
+  })
+  const answers = within(block).getByRole("list", { name: "Answers" })
+  expect(within(answers).getByText("Who uses it?")).toBeTruthy()
+  expect(within(answers).getByText("Tourists")).toBeTruthy()
+  expect(within(answers).getByText("Only a calendar page")).toBeTruthy()
+  expect(within(block).queryByText(/Not chosen/)).toBeNull()
   expect(screen.queryByText(/To start, I still need/)).toBeNull()
   expect(screen.queryByText(/Answer: Tourists/)).toBeNull()
 })

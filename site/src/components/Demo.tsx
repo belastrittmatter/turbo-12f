@@ -11,7 +11,7 @@ type Stage = "compose" | "asking" | "spec" | "running"
 function Bubble({ who, children }: { who: "you" | "factory"; children: React.ReactNode }) {
   return (
     <div className={`flex ${who === "you" ? "justify-end" : ""}`}>
-      <div className={`max-w-[92%] rounded-lg px-3.5 py-2.5 text-sm leading-relaxed ${who === "you" ? "bg-secondary font-serif text-base" : "text-foreground"}`}>{children}</div>
+      <div className={`max-w-[92%] rounded-lg px-3.5 py-2.5 text-sm leading-relaxed ${who === "you" ? "bg-secondary text-base" : "text-foreground"}`}>{children}</div>
     </div>
   )
 }
@@ -229,7 +229,7 @@ export default function Demo() {
                 onKeyDown={onKey}
                 rows={3}
                 placeholder="I want a blog for my bakery"
-                className="bg-input/20 placeholder:text-muted-foreground w-full resize-none rounded-lg border px-3.5 py-3 font-serif text-base leading-snug"
+                className="bg-input/20 placeholder:text-muted-foreground w-full resize-none rounded-lg border px-3.5 py-3 text-base leading-snug"
               />
               {hint && <p className="text-danger text-sm">{hint}</p>}
               <div className="flex flex-wrap items-center gap-2">
@@ -257,7 +257,7 @@ export default function Demo() {
                 {flow.questions.slice(0, at).map((q, i) => (
                   <div key={q.must}>
                     <dt className="text-muted-foreground text-xs">{q.text}</dt>
-                    <dd className="font-serif text-base leading-snug">{answers[i]}</dd>
+                    <dd className="text-base leading-snug">{answers[i]}</dd>
                   </div>
                 ))}
               </dl>
@@ -281,7 +281,7 @@ export default function Demo() {
                 <span className="chip tone-success">No open points</span>
               </div>
             </div>
-            <blockquote className="border-plum mb-3 border-l-2 pl-3 font-serif text-base leading-snug">{flow.request}</blockquote>
+            <blockquote className="border-plum mb-3 border-l-2 pl-3 text-base leading-snug">{flow.request}</blockquote>
             <dl className="divide-y text-sm">
               {rows.map((r) => (
                 <div key={r.label} className="grid gap-0.5 py-2 sm:grid-cols-[7.5rem_1fr] sm:gap-3">

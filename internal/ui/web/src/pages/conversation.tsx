@@ -9,6 +9,7 @@ import { type Agent } from "@/components/agent-tile"
 import { FailedBanner } from "@/components/banners"
 import { BrandMark } from "@/components/brand"
 import { Confirm } from "@/components/confirm"
+import { ConversationColumns } from "@/components/conversation/columns"
 import { ConfirmedPlanCard, DeliveryWorkspace, LiveActivityCard } from "@/components/conversation-workspace"
 import { GitHubBoardCard } from "@/components/github-board-card"
 import { InteractiveQuestionCard } from "@/components/interactive-question-card"
@@ -69,7 +70,9 @@ function Clamped({ children, fade }: { children: string; fade: string }) {
   return (
     <div>
       <div ref={ref} className={cn("relative", long && !open && "max-h-80 overflow-hidden")}>
-        <Markdown className="text-sm [&_p]:my-1.5 [&_p]:leading-6 [&_li]:leading-6 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_h1]:text-2xl [&_h2]:text-base">{children}</Markdown>
+        <Markdown className="text-sm [&_p]:my-1.5 [&_p]:leading-6 [&_li]:leading-6 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_h1]:text-2xl [&_h2]:text-base">
+          {children}
+        </Markdown>
         {long && !open && <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t to-transparent", fade)} />}
       </div>
       {long && (
@@ -131,6 +134,7 @@ function Turn({
   stripQuestions = false,
   questionsById,
   showAsked = false,
+  detailed = false,
   onPreview,
 }: {
   m: Message
@@ -138,6 +142,7 @@ function Turn({
   stripQuestions?: boolean
   questionsById: QuestionIndex
   showAsked?: boolean
+  detailed?: boolean
   onPreview: (img: PreviewImage) => void
 }) {
   if (m.from === "person") {
@@ -145,7 +150,7 @@ function Turn({
     if (m.answers && m.answers.length > 0) {
       return (
         <div className="grid min-w-0 gap-2">
-          <QABlock answers={m.answers} byId={questionsById} writer={m.writer} ts={m.ts} />
+          <QABlock answers={m.answers} byId={questionsById} writer={m.writer} ts={m.ts} detailed={detailed} />
           {hasImages && m.images && <MessageImages images={m.images} hasText={false} onPreview={onPreview} />}
         </div>
       )
@@ -183,7 +188,7 @@ function Turn({
           </Bubble>
         </AIMessageContent>
       </AIMessage>
-      {showAsked && asked.length > 0 && <QABlock questions={asked} byId={questionsById} />}
+      {showAsked && asked.length > 0 && <QABlock questions={asked} byId={questionsById} detailed={detailed} />}
     </div>
   )
 }
@@ -281,12 +286,21 @@ function Plan({
             )}
             <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
               {d.access.editor && (
-                <Button type="button" variant="outline" size="lg" className="h-10 px-4 text-sm" disabled={pending} aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-10 px-4 text-sm"
+                  disabled={pending}
+                  aria-expanded={changing}
+                  onClick={() => setChanging((v) => !v)}
+                >
                   <PencilSimple aria-hidden /> Request a change
                 </Button>
               )}
               <Button type="submit" size="lg" className="h-10 px-5 text-sm" disabled={pending} aria-busy={confirming}>
-                {confirming ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />} {d.access.run ? "Confirm & start build" : "This is right: start"}
+                {confirming ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />}{" "}
+                {d.access.run ? "Confirm & start build" : "This is right: start"}
               </Button>
             </div>
           </form>
@@ -336,7 +350,10 @@ function MessageNav({ messages }: { messages: Message[] }) {
   })
 
   return (
-    <nav aria-label="Your messages" className="absolute top-1/2 left-0 z-10 flex max-h-full -translate-y-1/2 flex-col items-center gap-0.5 overflow-y-auto py-2 [scrollbar-width:none]">
+    <nav
+      aria-label="Your messages"
+      className="absolute top-1/2 left-0 z-10 flex max-h-full -translate-y-1/2 flex-col items-center gap-0.5 overflow-y-auto py-2 [scrollbar-width:none]"
+    >
       {people.map(({ m, i }, n) => {
         const reply = messages.slice(i + 1, people[n + 1]?.i ?? messages.length).find((r) => r.from === "factory")
         const current = lit[n] === true
@@ -378,7 +395,19 @@ function MessageNav({ messages }: { messages: Message[] }) {
   )
 }
 
-function WorkControls({ d, id, interrupted, pendingPath, run }: { d: ConversationPage; id: string; interrupted: boolean; pendingPath: string | null; run: RunAction }) {
+function WorkControls({
+  d,
+  id,
+  interrupted,
+  pendingPath,
+  run,
+}: {
+  d: ConversationPage
+  id: string
+  interrupted: boolean
+  pendingPath: string | null
+  run: RunAction
+}) {
   const pending = pendingPath !== null
   const pausing = pendingPath === `/api/c/${id}/pause`
   const resuming = pendingPath === `/api/c/${id}/resume`
@@ -389,7 +418,14 @@ function WorkControls({ d, id, interrupted, pendingPath, run }: { d: Conversatio
     if (!allowed) return null
     return (
       <div className="flex gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={pending} aria-busy={pausing} onClick={() => void run(`/api/c/${id}/pause`, {}, "Paused. Resume goes on from here.")}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          aria-busy={pausing}
+          onClick={() => void run(`/api/c/${id}/pause`, {}, "Paused. Resume goes on from here.")}
+        >
           {pausing ? <Spinner size="size-4" aria-hidden /> : <Pause aria-hidden />} Pause
         </Button>
         <Confirm
@@ -456,11 +492,7 @@ function WorkControls({ d, id, interrupted, pendingPath, run }: { d: Conversatio
   return null
 }
 
-type ComposerAction =
-  | { kind: "decide" }
-  | { kind: "accept" }
-  | { kind: "human"; hint: string }
-  | { kind: "none" }
+type ComposerAction = { kind: "decide" } | { kind: "accept" } | { kind: "human"; hint: string } | { kind: "none" }
 
 function composerAction(d: ConversationPage): ComposerAction {
   if (d.canDecide) return { kind: "decide" }
@@ -653,236 +685,247 @@ function Conversation({
 
   if (!composer) {
     return (
-      <div className="w-full min-w-0 space-y-4 pb-18">
-        {!d.job && workControls}
-        <FailedBanner
-          failed={d.failed}
-          phase={d.confirmed ? "confirm" : d.plain ? "confirm" : "ask"}
-          details={d.activity?.lines}
-          onRetry={onRetryFailed}
-          retryLabel={retryLabel}
-          retryDisabled={blocked}
-        />
-        <FailedBanner
-          failed={d.buildFailed ?? ""}
-          lead="The build stopped with an error"
-          phase="build"
-          details={d.activity?.lines}
-          onRetry={d.access.run && d.bound && !anyWorking ? () => void run(`/api/c/${id}/build`, {}, "The build has started.") : undefined}
-          retryLabel="Retry build"
-          retryDisabled={pending}
-        />
-        <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
-        <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
-        <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
-        {(Boolean(d.confirmed) || Boolean(d.githubBoard)) && (
-          <GitHubBoardCard
-            id={id}
-            board={d.githubBoard}
-            canManage={d.access.acceptor || d.access.editor}
-            disabled={blocked}
-            run={run}
-          />
-        )}
-        <ConfirmedPlanCard d={d} />
-        {!d.confirmed && !d.busy && d.plain && d.mockUI && (
-          <MockUIStudio
-            id={id}
-            mockUI={d.mockUI}
-            repoSlug={projectName || d.suggestedRepoName || "preview"}
-            canApprove={d.access.acceptor}
-            disabled={blocked}
-            run={run}
-            onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
-            onSkipToPlan={() => setSkipMockUI(true)}
-          />
-        )}
-        {!d.confirmed && !d.busy && (showPlanCard ? (
-          <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={projectName} onNameChange={setProjectName} />
-        ) : (
-          !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
-        ))}
-        {d.messages.length > 0 && (
-          <Card className="gap-4 p-4 sm:p-5">
-            <h2 className="text-muted-foreground text-xs font-medium uppercase tracking-wider">Conversation transcript</h2>
-            <div className="space-y-4">
-              {d.messages.map((m, i) => (
-                <Turn key={`${m.turn}-${i}`} m={m} hasInlinePlan={hasInlinePlan} questionsById={questionsById} showAsked={askedUnanswered(d.messages, i)} onPreview={setPreview} />
+      <div className="@container w-full min-w-0 pb-18">
+        <ConversationColumns>
+          <div className="w-full min-w-0 space-y-4">
+            {!d.job && workControls}
+            <FailedBanner
+              failed={d.failed}
+              phase={d.confirmed ? "confirm" : d.plain ? "confirm" : "ask"}
+              details={d.activity?.lines}
+              onRetry={onRetryFailed}
+              retryLabel={retryLabel}
+              retryDisabled={blocked}
+            />
+            <FailedBanner
+              failed={d.buildFailed ?? ""}
+              lead="The build stopped with an error"
+              phase="build"
+              details={d.activity?.lines}
+              onRetry={d.access.run && d.bound && !anyWorking ? () => void run(`/api/c/${id}/build`, {}, "The build has started.") : undefined}
+              retryLabel="Retry build"
+              retryDisabled={pending}
+            />
+            <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
+            <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
+            <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
+            {(Boolean(d.confirmed) || Boolean(d.githubBoard)) && (
+              <GitHubBoardCard id={id} board={d.githubBoard} canManage={d.access.acceptor || d.access.editor} disabled={blocked} run={run} />
+            )}
+            <ConfirmedPlanCard d={d} />
+            {!d.confirmed && !d.busy && d.plain && d.mockUI && (
+              <MockUIStudio
+                id={id}
+                mockUI={d.mockUI}
+                repoSlug={projectName || d.suggestedRepoName || "preview"}
+                canApprove={d.access.acceptor}
+                disabled={blocked}
+                run={run}
+                onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
+                onSkipToPlan={() => setSkipMockUI(true)}
+              />
+            )}
+            {!d.confirmed &&
+              !d.busy &&
+              (showPlanCard ? (
+                <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={projectName} onNameChange={setProjectName} />
+              ) : (
+                !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
               ))}
-            </div>
-          </Card>
-        )}
-        {detailed && d.draft && (
-          <p className="text-muted-foreground text-sm">
-            The draft's files (srs.md, the change folder): <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{d.draft}</code>
-          </p>
-        )}
-        <ImagePreviewDialog image={preview} onClose={() => setPreview(null)} />
+            {d.messages.length > 0 && (
+              <Card className="gap-4 p-4 sm:p-5">
+                <h2 className="text-muted-foreground text-xs font-medium">Conversation transcript</h2>
+                <div className="space-y-4">
+                  {d.messages.map((m, i) => (
+                    <Turn
+                      key={`${m.turn}-${i}`}
+                      m={m}
+                      hasInlinePlan={hasInlinePlan}
+                      questionsById={questionsById}
+                      showAsked={askedUnanswered(d.messages, i)}
+                      detailed={detailed}
+                      onPreview={setPreview}
+                    />
+                  ))}
+                </div>
+              </Card>
+            )}
+            {detailed && d.draft && (
+              <p className="text-muted-foreground text-sm">
+                The draft's files (srs.md, the change folder): <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{d.draft}</code>
+              </p>
+            )}
+            <ImagePreviewDialog image={preview} onClose={() => setPreview(null)} />
+          </div>
+        </ConversationColumns>
       </div>
     )
   }
 
   return (
     <div className="@container flex min-h-0 w-full flex-1 flex-col">
-      <Chat className="min-w-0 flex-1">
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <MessageNav messages={d.messages} />
-          <ChatViewport aria-label="Conversation">
-            <ChatContent className={cn("py-4 pr-1 pl-0", navShown && "pl-7")}>
-              {d.messages.map((m, i) => (
-                <ChatTurn key={`${m.turn}-${i}`} messageId={`${turnPrefix}${i}`} scrollAnchor={m.from === "person"}>
-                  <Turn
-                    m={m}
-                    hasInlinePlan={hasInlinePlan}
-                    stripQuestions={stripActiveQuestionWall && i === lastFactoryIdx}
-                    questionsById={questionsById}
-                    showAsked={askedUnanswered(d.messages, i)}
-                    onPreview={setPreview}
+      <ConversationColumns fill>
+        <Chat className="min-w-0 flex-1">
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <MessageNav messages={d.messages} />
+            <ChatViewport aria-label="Conversation">
+              <ChatContent className={cn("py-4 pr-1 pl-0", navShown && "pl-7")}>
+                {d.messages.map((m, i) => (
+                  <ChatTurn key={`${m.turn}-${i}`} messageId={`${turnPrefix}${i}`} scrollAnchor={m.from === "person"}>
+                    <Turn
+                      m={m}
+                      hasInlinePlan={hasInlinePlan}
+                      stripQuestions={stripActiveQuestionWall && i === lastFactoryIdx}
+                      questionsById={questionsById}
+                      showAsked={askedUnanswered(d.messages, i)}
+                      detailed={detailed}
+                      onPreview={setPreview}
+                    />
+                  </ChatTurn>
+                ))}
+                <ChatTurn messageId="last" className="space-y-4 empty:hidden">
+                  {showDraftRepoCard && (
+                    <RepoNameCard
+                      id={id}
+                      suggestedName={d.suggestedRepoName || "new-project"}
+                      confirmed={Boolean(d.repoConfirmed)}
+                      githubOwner={d.githubOwner}
+                      value={projectName}
+                      onValueChange={setProjectName}
+                      disabled={blocked}
+                      saving={pendingPath === `/api/c/${id}/repo-name`}
+                      run={run}
+                    />
+                  )}
+                  <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
+                  <FailedBanner
+                    failed={d.failed}
+                    phase={d.plain ? "confirm" : "ask"}
+                    details={d.activity?.lines}
+                    onRetry={onRetryFailed}
+                    retryLabel={retryLabel}
+                    retryDisabled={blocked}
                   />
+                  {!d.busy && d.plain && d.mockUI && (
+                    <MockUIStudio
+                      id={id}
+                      mockUI={d.mockUI}
+                      repoSlug={projectName || d.suggestedRepoName || "preview"}
+                      canApprove={d.access.acceptor}
+                      disabled={blocked}
+                      run={run}
+                      onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
+                      onSkipToPlan={() => setSkipMockUI(true)}
+                    />
+                  )}
+                  {!d.busy && !d.plain && d.mockUI && d.mockUI.screens.length > 0 && (
+                    <MockUIStudio
+                      id={id}
+                      mockUI={d.mockUI}
+                      repoSlug={projectName || d.suggestedRepoName || "preview"}
+                      canApprove={false}
+                      earlyPreview
+                      disabled={blocked}
+                      run={run}
+                      onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
+                      onSkipToPlan={() => setSkipMockUI(true)}
+                    />
+                  )}
+                  {!d.busy &&
+                    (showPlanCard ? (
+                      <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={projectName} onNameChange={setProjectName} />
+                    ) : (
+                      !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
+                    ))}
+                  {!d.busy && !working && !d.plain && activeQuestions.length > 0 && (
+                    <InteractiveQuestionCard
+                      key={`${d.messages.length}-${activeQuestions.map((q) => q.id ?? q.text).join("|")}`}
+                      questions={activeQuestions}
+                      canDecide={d.canDecide}
+                      hasSuggestions={d.hasSuggestions}
+                      disabled={blocked}
+                      sending={answering}
+                      onSubmitAnswer={(txt) => sendQuick({ text: txt }, "Answer sent.")}
+                      onDecideForMe={() => sendQuick({ text: "", decide: "1" }, "The factory will decide.")}
+                      onAcceptAll={() => sendQuick({ text: "yes" }, "Sent.")}
+                    />
+                  )}
+                  <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
+                  <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
+                  {detailed && d.draft && (
+                    <p className="text-muted-foreground text-sm">
+                      The draft's files (srs.md, the change folder): <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{d.draft}</code>
+                    </p>
+                  )}
                 </ChatTurn>
-              ))}
-              <ChatTurn messageId="last" className="space-y-4 empty:hidden">
-                {showDraftRepoCard && (
-                  <RepoNameCard
-                    id={id}
-                    suggestedName={d.suggestedRepoName || "new-project"}
-                    confirmed={Boolean(d.repoConfirmed)}
-                    githubOwner={d.githubOwner}
-                    value={projectName}
-                    onValueChange={setProjectName}
-                    disabled={blocked}
-                    saving={pendingPath === `/api/c/${id}/repo-name`}
-                    run={run}
-                  />
-                )}
-                <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
-                <FailedBanner
-                  failed={d.failed}
-                  phase={d.plain ? "confirm" : "ask"}
-                  details={d.activity?.lines}
-                  onRetry={onRetryFailed}
-                  retryLabel={retryLabel}
-                  retryDisabled={blocked}
+              </ChatContent>
+            </ChatViewport>
+          </div>
+          <ChatScrollButton />
+          <ChatFooter className={cn("px-0 pb-3", navShown && "pl-7")}>
+            {!d.job && workControls}
+            <>
+              {editingIssues && (
+                <IssueEditor
+                  key={attachedIssues.map((i) => i.ref).join(",")}
+                  d={d}
+                  id={id}
+                  pending={pending}
+                  run={run}
+                  cap={issueCap}
+                  onClose={() => setEditingIssues(false)}
                 />
-                {!d.busy && d.plain && d.mockUI && (
-                  <MockUIStudio
-                    id={id}
-                    mockUI={d.mockUI}
-                    repoSlug={projectName || d.suggestedRepoName || "preview"}
-                    canApprove={d.access.acceptor}
-                    disabled={blocked}
-                    run={run}
-                    onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
-                    onSkipToPlan={() => setSkipMockUI(true)}
-                  />
-                )}
-                {!d.busy && !d.plain && d.mockUI && d.mockUI.screens.length > 0 && (
-                  <MockUIStudio
-                    id={id}
-                    mockUI={d.mockUI}
-                    repoSlug={projectName || d.suggestedRepoName || "preview"}
-                    canApprove={false}
-                    earlyPreview
-                    disabled={blocked}
-                    run={run}
-                    onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
-                    onSkipToPlan={() => setSkipMockUI(true)}
-                  />
-                )}
-                {!d.busy &&
-                  (showPlanCard ? (
-                    <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={projectName} onNameChange={setProjectName} />
-                  ) : (
-                    !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
-                  ))}
-                {!d.busy && !working && !d.plain && activeQuestions.length > 0 && (
-                  <InteractiveQuestionCard
-                    key={`${d.messages.length}-${activeQuestions.map((q) => q.id ?? q.text).join("|")}`}
-                    questions={activeQuestions}
-                    canDecide={d.canDecide}
-                    hasSuggestions={d.hasSuggestions}
-                    disabled={blocked}
-                    sending={answering}
-                    onSubmitAnswer={(txt) => sendQuick({ text: txt }, "Answer sent.")}
-                    onDecideForMe={() => sendQuick({ text: "", decide: "1" }, "The factory will decide.")}
-                    onAcceptAll={() => sendQuick({ text: "yes" }, "Sent.")}
-                  />
-                )}
-                <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
-                <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
-                {detailed && d.draft && (
-                  <p className="text-muted-foreground text-sm">
-                    The draft's files (srs.md, the change folder): <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{d.draft}</code>
-                  </p>
-                )}
-              </ChatTurn>
-            </ChatContent>
-          </ChatViewport>
-        </div>
-        <ChatScrollButton />
-        <ChatFooter className="px-0 pb-3">
-          {!d.job && workControls}
-          <>
-            {editingIssues && (
-              <IssueEditor
-                key={attachedIssues.map((i) => i.ref).join(",")}
-                d={d}
-                id={id}
-                pending={pending}
-                run={run}
-                cap={issueCap}
-                onClose={() => setEditingIssues(false)}
+              )}
+              <PromptBar
+                mode="reply"
+                operator={operator}
+                agent={liveAgent}
+                lockedProject={d.project}
+                locked={blocked}
+                lockedReason={
+                  d.busy
+                    ? "The factory is working on this. Buttons unlock when it finishes; you can keep typing."
+                    : "Sending your last message. Buttons unlock in a moment; you can keep typing."
+                }
+                onPreview={setPreview}
+                note={action.kind === "human" ? action.hint : null}
+                onEditIssues={() => setEditingIssues((o) => !o)}
+                issueCount={attachedIssues.length}
+                issueCap={issueCap}
+                replyActions={
+                  <>
+                    {action.kind === "decide" && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={blocked}
+                        aria-busy={answering}
+                        onClick={() => sendQuick({ text: "", decide: "1" }, "The factory will decide.")}
+                      >
+                        {answering ? <Spinner size="size-4" aria-hidden /> : <MagicWand aria-hidden />} Decide for me
+                      </Button>
+                    )}
+                    {action.kind === "accept" && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={blocked}
+                        aria-busy={answering}
+                        onClick={() => sendQuick({ text: "yes" }, "Sent.")}
+                      >
+                        {answering ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />} Accept suggestions
+                      </Button>
+                    )}
+                  </>
+                }
+                onSubmitReply={({ text, images }) => run(`/api/c/${id}/answer`, buildTurnFormData({ text }, images), "Sent.")}
               />
-            )}
-            <PromptBar
-              mode="reply"
-              operator={operator}
-              agent={liveAgent}
-              lockedProject={d.project}
-              locked={blocked}
-              lockedReason={
-                d.busy
-                  ? "The factory is working on this. Buttons unlock when it finishes; you can keep typing."
-                  : "Sending your last message. Buttons unlock in a moment; you can keep typing."
-              }
-              onPreview={setPreview}
-              note={action.kind === "human" ? action.hint : null}
-              onEditIssues={() => setEditingIssues((o) => !o)}
-              issueCount={attachedIssues.length}
-              issueCap={issueCap}
-              replyActions={
-                <>
-                  {action.kind === "decide" && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={blocked}
-                      aria-busy={answering}
-                      onClick={() => sendQuick({ text: "", decide: "1" }, "The factory will decide.")}
-                    >
-                      {answering ? <Spinner size="size-4" aria-hidden /> : <MagicWand aria-hidden />} Decide for me
-                    </Button>
-                  )}
-                  {action.kind === "accept" && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={blocked}
-                      aria-busy={answering}
-                      onClick={() => sendQuick({ text: "yes" }, "Sent.")}
-                    >
-                      {answering ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />} Accept suggestions
-                    </Button>
-                  )}
-                </>
-              }
-              onSubmitReply={({ text, images }) => run(`/api/c/${id}/answer`, buildTurnFormData({ text }, images), "Sent.")}
-            />
-          </>
-        </ChatFooter>
-      </Chat>
+            </>
+          </ChatFooter>
+        </Chat>
+      </ConversationColumns>
       <ImagePreviewDialog image={preview} onClose={() => setPreview(null)} />
     </div>
   )

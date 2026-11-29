@@ -1,7 +1,6 @@
 ---
 import Analytics from "@vercel/analytics/astro"
 import sansUrl from "../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2?url"
-import serifUrl from "../../node_modules/geist/dist/fonts/geist-serif/GeistSerifVF.woff2?url"
 import { links } from "../lib/links"
 import "../styles/global.css"
 
@@ -26,7 +25,6 @@ const image = `${links.site}/og.png`
     <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href={sansUrl} as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href={serifUrl} as="font" type="font/woff2" crossorigin />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="turbo-12f" />
     <meta property="og:title" content={title} />

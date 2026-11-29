@@ -55,12 +55,12 @@ export function GitHubBoardCard({
   }
 
   return (
-    <Card className="gap-4 p-5" aria-label="GitHub board management">
+    <Card className="gap-4 p-5 shadow-none" aria-label="GitHub board management">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <GithubLogo className="size-5 shrink-0" aria-hidden />
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold">GitHub Repository &amp; Issues</h3>
+            <h3 className="text-sm font-semibold">GitHub repository and issues</h3>
             {repoSlug ? (
               repoURL ? (
                 <a
@@ -84,10 +84,10 @@ export function GitHubBoardCard({
           {repoURL && (
             <>
               <Button render={<a href={`${repoURL}/issues`} target="_blank" rel="noopener noreferrer" />} nativeButton={false} variant="outline" size="xs">
-                <ListChecks aria-hidden /> Issues
+                <ListChecks aria-hidden /> Issues on GitHub
               </Button>
               <Button render={<a href={`${repoURL}/pulls`} target="_blank" rel="noopener noreferrer" />} nativeButton={false} variant="outline" size="xs">
-                <GitPullRequest aria-hidden /> PRs
+                <GitPullRequest aria-hidden /> Pull requests
               </Button>
             </>
           )}
@@ -107,7 +107,7 @@ export function GitHubBoardCard({
       </div>
 
       {creating && (
-        <form onSubmit={(e) => void submitIssue(e)} className="bg-muted/30 grid gap-3 rounded-lg border p-3.5">
+        <form onSubmit={(e) => void submitIssue(e)} className="grid gap-3 border-t pt-4">
           <div className="grid gap-1">
             <Label htmlFor={`gh-issue-title-${id}`}>Issue title</Label>
             <Input
@@ -139,9 +139,9 @@ export function GitHubBoardCard({
       )}
 
       {issues.length > 0 ? (
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y">
           {issues.map((iss) => (
-            <li key={`${iss.number}-${iss.title}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+            <li key={`${iss.number}-${iss.title}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
               <div className="flex min-w-0 items-center gap-2">
                 {iss.kind && (
                   <Badge variant="outline" className="shrink-0 text-[0.625rem]">
@@ -170,7 +170,7 @@ export function GitHubBoardCard({
         </ul>
       ) : (
         <p className="text-muted-foreground text-xs">
-          No synced issues recorded yet. Accepting the plan automatically creates the tracked plan and feature issues on GitHub when a GitHub token is configured.
+          No issues are synced yet. Once the plan is accepted and GitHub is connected, its plan and feature issues appear here.
         </p>
       )}
     </Card>

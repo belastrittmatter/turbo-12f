@@ -78,12 +78,12 @@ export function RepoNameCard({
         <span className="text-muted-foreground font-mono text-xs">{fullSlug}</span>
       </div>
       <p className="text-muted-foreground text-xs text-pretty">
-        No project was selected, so a new project was started automatically. Confirm the suggested GitHub repository name or customize it below.
+        No project was picked, so the factory starts a new one. Confirm the GitHub repository name below or change it.
       </p>
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="grid flex-1 gap-1">
           <Label htmlFor="draft-repo-name" className="text-xs">
-            Suggested GitHub repository name (lower-case, dashes)
+            Suggested GitHub repository name (lower-case letters, digits and dashes)
           </Label>
           <Input
             id="draft-repo-name"

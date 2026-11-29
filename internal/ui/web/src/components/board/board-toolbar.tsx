@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 
 const scopes: { value: BoardScope; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "mine", label: "My" },
+  { value: "mine", label: "Mine" },
   { value: "unassigned", label: "Unassigned" },
 ]
 

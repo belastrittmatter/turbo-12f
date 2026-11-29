@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check, Palette, Plus, Sparkle, UserCircle, WarningCircle, X } from "@phosphor-icons/react"
+import { ArrowLeft, ArrowRight, Check, Palette, Plus, Sparkle, WarningCircle, X } from "@phosphor-icons/react"
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
@@ -6,11 +6,11 @@ import { ApiError, api } from "@/api/client"
 import type { ProfileResponse, UserProfile } from "@/api/types"
 import { ThemeSwitch } from "@/components/app-shell"
 import { Brand } from "@/components/brand"
+import { StepsTrack } from "@/components/onboarding/steps-track"
 import { ErrorState, PageBody, PageHeader, PageSkeleton } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
-import { Card } from "@/components/optics/card"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Toaster, toast } from "@/components/optics/sonner"
@@ -25,7 +25,12 @@ const defaultLimits = { short: 120, long: 600, sample: 1200, colors: 8 }
 const hexRe = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/
 
 const steps = [
-  { id: "identity", title: "Identity", heading: "Who you are and what you are building", hint: "Give the Observer basic context so it frames plans and answers for the right person." },
+  {
+    id: "identity",
+    title: "Identity",
+    heading: "Who you are and what you are building",
+    hint: "Give the Observer basic context so it frames plans and answers for the right person.",
+  },
   { id: "writing", title: "Writing", heading: "Your writing voice", hint: "Teach the Observer how concise, formal, and structured your replies should sound." },
   { id: "thinking", title: "Thinking", heading: "How you weigh decisions", hint: "Share how you prioritize tradeoffs and what you never compromise on." },
   { id: "visual", title: "Visual taste", heading: "Colors and aesthetic direction", hint: "Pick colors and a visual mood so UI questions get concrete answers in your taste." },
@@ -44,13 +49,7 @@ const roleCards = [
   { value: "Operations & business owner", desc: "Cares about plain language, reliability, and team workflows" },
 ]
 
-const audiencePresets = [
-  "Small business customers",
-  "Busy SaaS teams",
-  "Internal operations staff",
-  "Design-conscious consumers",
-  "Technical developers",
-]
+const audiencePresets = ["Small business customers", "Busy SaaS teams", "Internal operations staff", "Design-conscious consumers", "Technical developers"]
 
 const contextStarterPresets = [
   "Keep onboarding fast with zero jargon",
@@ -59,12 +58,7 @@ const contextStarterPresets = [
   "Every screen needs helpful empty and error states",
 ]
 
-const formattingPresets = [
-  "Short scannable sentences",
-  "Concrete labels on every number",
-  "Actionable bullet lists",
-  "Plain words with zero jargon",
-]
+const formattingPresets = ["Short scannable sentences", "Concrete labels on every number", "Actionable bullet lists", "Plain words with zero jargon"]
 
 const heuristicPresets = [
   "Prefer fewer screens with clear empty states",
@@ -80,19 +74,9 @@ const nonNegotiablePresets = [
   "Preserve existing features when editing",
 ]
 
-const mayAnswerPresets = [
-  "Visual layout and spacing",
-  "Button copy and empty-state text",
-  "Color palette & typography pairing",
-  "Standard pagination and error messages",
-]
+const mayAnswerPresets = ["Visual layout and spacing", "Button copy and empty-state text", "Color palette & typography pairing", "Standard pagination and error messages"]
 
-const mustWaitPresets = [
-  "Pricing, billing, or plan copy",
-  "Deleting or exporting user data",
-  "External third-party integrations",
-  "Major scope or core journey changes",
-]
+const mustWaitPresets = ["Pricing, billing, or plan copy", "Deleting or exporting user data", "External third-party integrations", "Major scope or core journey changes"]
 
 const palettePacks = [
   { name: "Nordic Ink", colors: ["#0F172A", "#2563EB", "#F8FAFC"], mood: "Crisp high-contrast" },
@@ -250,21 +234,7 @@ function PresetRow({ label, presets, value, onSelect }: { label: string; presets
   )
 }
 
-function StepField({
-  id,
-  label,
-  value,
-  max,
-  error,
-  children,
-}: {
-  id: string
-  label: string
-  value: string
-  max: number
-  error?: string
-  children: ReactNode
-}) {
+function StepField({ id, label, value, max, error, children }: { id: string; label: string; value: string; max: number; error?: string; children: ReactNode }) {
   const count = [...value.trim()].length
   return (
     <div className="grid gap-1.5">
@@ -457,7 +427,6 @@ export function ProfileWizard({
   if (loadError) return <ErrorState error={loadError} onRetry={retryLoad} />
 
   const current = wizardSteps[step]!
-  const progressPct = Math.round(((step + 1) / wizardSteps.length) * 100)
   const wizardFooter = (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
       <div className="flex items-center gap-2">
@@ -519,48 +488,23 @@ export function ProfileWizard({
       )}
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-muted-foreground font-medium">
-            Step {step + 1} of {wizardSteps.length}
-          </span>
-          <span className="text-muted-foreground tabular-nums">{progressPct}%</span>
-        </div>
-        <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full" aria-hidden>
-          <div className="bg-foreground h-full transition-all" style={{ width: `${progressPct}%` }} />
-        </div>
-        <nav aria-label="Profile setup steps" className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-          {wizardSteps.map((s, idx) => {
-            const active = idx === step
-            const hasErr = Object.keys(fieldErrors).some((k) => fieldStep[k] === idx)
-            return (
-              <button
-                key={s.id}
-                type="button"
-                aria-current={active ? "step" : undefined}
-                onClick={() => setStep(idx)}
-                className={cn(
-                  "focus-visible:ring-ring/50 flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors outline-none focus-visible:ring-2",
-                  active ? "bg-foreground text-background border-transparent" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
-                  hasErr && !active && "border-danger text-danger",
-                )}
-              >
-                <span className={cn("grid size-5 shrink-0 place-items-center rounded-full border text-[0.6875rem] tabular-nums", active ? "border-background/40" : "border-border")}>
-                  {idx < step ? <Check className="size-3" weight="bold" aria-hidden /> : idx + 1}
-                </span>
-                <span className="truncate">{s.title}</span>
-              </button>
-            )
-          })}
-        </nav>
+        <StepsTrack
+          label="Profile setup steps"
+          steps={wizardSteps.map((s, idx) => ({ id: s.id, title: s.title, problem: Object.keys(fieldErrors).some((k) => fieldStep[k] === idx) }))}
+          current={step}
+          onSelect={setStep}
+        />
+        <p className="text-muted-foreground text-xs">
+          Step {step + 1} of {wizardSteps.length}
+        </p>
       </div>
 
-      <Card className="p-5 sm:p-6">
+      <section>
         <div className="mb-5 space-y-1">
           <h2 className="text-xl font-semibold tracking-tight">{current.heading}</h2>
           <p className="text-muted-foreground text-sm text-pretty">{current.hint}</p>
         </div>
         <form onSubmit={(e) => void save(e)} className="grid gap-5">
-
           {step === 0 && (
             <div className="grid gap-4">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -595,7 +539,12 @@ export function ProfileWizard({
               </div>
               <div className="grid gap-2">
                 <StepField id="profile-audience" label="Typical audience" value={draft.typicalAudience} max={limits.short} error={fieldErrors.typicalAudience}>
-                  <Input id="profile-audience" value={draft.typicalAudience} onChange={(e) => setText("typicalAudience", e.target.value)} placeholder="Small shop owners and repeat customers" />
+                  <Input
+                    id="profile-audience"
+                    value={draft.typicalAudience}
+                    onChange={(e) => setText("typicalAudience", e.target.value)}
+                    placeholder="Small shop owners and repeat customers"
+                  />
                 </StepField>
                 <PresetRow label="Audience suggestions" presets={audiencePresets} value={draft.typicalAudience} onSelect={(v) => setText("typicalAudience", v)} />
               </div>
@@ -678,13 +627,24 @@ export function ProfileWizard({
             <div className="grid gap-4">
               <div className="grid gap-2">
                 <StepField id="profile-tradeoff" label="Default tradeoff priority" value={draft.tradeoffPriority} max={limits.short} error={fieldErrors.tradeoffPriority}>
-                  <Input id="profile-tradeoff" value={draft.tradeoffPriority} onChange={(e) => setText("tradeoffPriority", e.target.value)} placeholder="Simplicity and polish first" />
+                  <Input
+                    id="profile-tradeoff"
+                    value={draft.tradeoffPriority}
+                    onChange={(e) => setText("tradeoffPriority", e.target.value)}
+                    placeholder="Simplicity and polish first"
+                  />
                 </StepField>
                 <PresetRow label="Tradeoff priority presets" presets={tradeoffPresets} value={draft.tradeoffPriority} onSelect={(v) => setText("tradeoffPriority", v)} />
               </div>
 
               <div className="grid gap-2">
-                <StepField id="profile-heuristics" label="Way of thinking and decision habits" value={draft.decisionHeuristics} max={limits.long} error={fieldErrors.decisionHeuristics}>
+                <StepField
+                  id="profile-heuristics"
+                  label="Way of thinking and decision habits"
+                  value={draft.decisionHeuristics}
+                  max={limits.long}
+                  error={fieldErrors.decisionHeuristics}
+                >
                   <Textarea
                     id="profile-heuristics"
                     rows={2}
@@ -827,7 +787,13 @@ export function ProfileWizard({
           {step === 4 && (
             <div className="grid gap-4">
               <div className="grid gap-2">
-                <StepField id="profile-may-answer" label="Questions Observer may answer for you" value={draft.observerMayAnswer} max={limits.long} error={fieldErrors.observerMayAnswer}>
+                <StepField
+                  id="profile-may-answer"
+                  label="Questions Observer may answer for you"
+                  value={draft.observerMayAnswer}
+                  max={limits.long}
+                  error={fieldErrors.observerMayAnswer}
+                >
                   <Textarea
                     id="profile-may-answer"
                     rows={2}
@@ -840,7 +806,13 @@ export function ProfileWizard({
               </div>
 
               <div className="grid gap-2">
-                <StepField id="profile-must-wait" label="Topics that should always wait for a person" value={draft.observerMustWait} max={limits.long} error={fieldErrors.observerMustWait}>
+                <StepField
+                  id="profile-must-wait"
+                  label="Topics that should always wait for a person"
+                  value={draft.observerMustWait}
+                  max={limits.long}
+                  error={fieldErrors.observerMustWait}
+                >
                   <Textarea
                     id="profile-must-wait"
                     rows={2}
@@ -877,7 +849,7 @@ export function ProfileWizard({
 
           {wizardFooter}
         </form>
-      </Card>
+      </section>
     </div>
   )
 }
@@ -914,7 +886,7 @@ export function OnboardingPage() {
 
   return (
     <div className="bg-background flex min-h-screen w-full flex-col supports-[height:100dvh]:min-h-dvh">
-      <header className="flex items-center justify-between gap-4 border-b-2 border-dashed border-plum-rule px-4 py-3 sm:px-8">
+      <header className="flex items-center justify-between gap-4 px-4 py-3 sm:px-8">
         <Brand />
         <div className="flex items-center gap-2">
           {activePhase !== "team" && (
@@ -931,11 +903,9 @@ export function OnboardingPage() {
           <ThemeSwitch />
         </div>
       </header>
-      <main id="main" className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-6 space-y-2">
-          <p className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium tracking-wide uppercase">
-            <UserCircle className="size-4" aria-hidden /> Account setup
-          </p>
+      <div className="turbo-plum-divider" aria-hidden />
+      <main id="main" className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
+        <div className="mb-8 space-y-2">
           <h1 className="text-3xl leading-[1.1] font-semibold sm:text-4xl">
             {activePhase === "team"
               ? "Set up your team"
@@ -949,35 +919,22 @@ export function OnboardingPage() {
             {activePhase === "team"
               ? "Your account is ready. A team keeps your projects and the people who work on them together. Skip it and set one up later from the team switcher."
               : activePhase === "connections"
-                ? "Verify your cloud GitHub SSoT & agy OAuth connections (or local host tools) so your workspace is ready to run, then personalize your preferences."
-                : "Share your writing voice, thinking habits, visual taste, and boundaries. Every field is optional and editable later from Observer profile."}
+                ? "Check that GitHub and the coding agents are connected so work can start, then set your preferences."
+                : "Tell the Observer how you write and decide. Every field is optional, and you can change it later from the Observer profile."}
           </p>
         </div>
-        {operator && activePhase !== "team" && (
-          <nav aria-label="Sign-up setup steps" className="mb-5 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              aria-current={activePhase === "connections" ? "step" : undefined}
-              onClick={() => setPhase("connections")}
-              className={cn(
-                "focus-visible:ring-ring/50 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors outline-none focus-visible:ring-2",
-                activePhase === "connections" ? "bg-foreground text-background border-transparent" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-            >
-              1. Connect tools (GitHub, agy, omp, Claude Code)
-            </button>
-            <button
-              type="button"
-              aria-current={activePhase === "profile" ? "step" : undefined}
-              onClick={() => setPhase("profile")}
-              className={cn(
-                "focus-visible:ring-ring/50 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors outline-none focus-visible:ring-2",
-                activePhase === "profile" ? "bg-foreground text-background border-transparent" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-            >
-              2. Personal preferences (optional)
-            </button>
-          </nav>
+        {operator && activePhase === "connections" && (
+          <div className="mb-8">
+            <StepsTrack
+              label="Sign-up setup steps"
+              steps={[
+                { id: "connections", title: "Connect your tools" },
+                { id: "profile", title: "Your preferences" },
+              ]}
+              current={0}
+              onSelect={(i) => setPhase(i === 0 ? "connections" : "profile")}
+            />
+          </div>
         )}
         {activePhase === "team" ? (
           <TeamSetupPanel
@@ -990,16 +947,11 @@ export function OnboardingPage() {
           <div className="space-y-5">
             <ConnectionsPanel compact />
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={skipping}
-                onClick={() => void completeOnboarding("Workspace setup finished.")}
-              >
+              <Button type="button" variant="outline" disabled={skipping} onClick={() => void completeOnboarding("Workspace setup finished.")}>
                 <Check aria-hidden /> Finish setup
               </Button>
               <Button type="button" disabled={skipping} onClick={() => setPhase("profile")}>
-                Next: Personal preferences <ArrowRight aria-hidden />
+                Next: Your preferences <ArrowRight aria-hidden />
               </Button>
             </div>
           </div>
@@ -1013,6 +965,7 @@ export function OnboardingPage() {
           />
         )}
       </main>
+      <footer aria-hidden className="bg-plum-rule h-2.5 w-full" />
       <Toaster />
     </div>
   )

@@ -1,0 +1,113 @@
+import { GearSix, LinkSimple, SignOut } from "@phosphor-icons/react"
+import { useState } from "react"
+import { useNavigate } from "react-router"
+
+import { api } from "@/api/client"
+import type { Session } from "@/api/types"
+import { Badge } from "@/components/optics/badge"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
+import { toast } from "@/components/optics/sonner"
+import { themeIcons, themeLabels, themeOrder } from "@/components/shell/theme-options"
+import { useApp } from "@/lib/store"
+import { cn } from "@/lib/utils"
+
+type SignedIn = Extract<Session, { signedIn: true }>
+
+function useSignOut() {
+  const navigate = useNavigate()
+  const setSession = useApp((s) => s.setSession)
+  return async () => {
+    try {
+      await api.post("/api/signout")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Sign out did not go through.")
+      return
+    }
+    setSession(await api.session())
+    navigate("/signin")
+  }
+}
+
+/** The account: who you are, theme, settings, sign out. It sits at the end of the top bar. */
+export function UserMenu({ user }: { user: SignedIn }) {
+  const navigate = useNavigate()
+  const signOut = useSignOut()
+  const pref = useApp((s) => s.themePref)
+  const setPref = useApp((s) => s.setThemePref)
+  const setSession = useApp((s) => s.setSession)
+  const [linkingTS, setLinkingTS] = useState(false)
+  const shownName = user.displayName?.trim() || user.email
+
+  const linkTailscale = async () => {
+    setLinkingTS(true)
+    try {
+      const res = await api.post<{ notice?: string }>("/api/account/tailscale")
+      setSession(await api.session())
+      toast.success(res.notice ?? "Tailscale account linked.")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not link Tailscale account.")
+    } finally {
+      setLinkingTS(false)
+    }
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label="Account menu"
+            title={shownName}
+            className="bg-secondary text-secondary-foreground hover:bg-accent focus-visible:ring-ring/50 data-popup-open:bg-accent grid size-8 shrink-0 place-items-center rounded-full border text-xs font-semibold uppercase outline-none focus-visible:ring-2"
+          >
+            {shownName.slice(0, 1)}
+          </button>
+        }
+      />
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuLabel>
+          <span className="text-foreground block truncate text-sm">{shownName}</span>
+          {shownName !== user.email && <span className="text-muted-foreground block truncate text-xs font-normal">{user.email}</span>}
+          {user.operator && <Badge variant="secondary" className="mt-1">Operator</Badge>}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <div className="px-2 py-1.5">
+          <div role="group" aria-label="Theme" className="bg-muted/60 grid grid-cols-3 rounded-lg border p-0.5">
+            {themeOrder.map((key) => {
+              const Glyph = themeIcons[key]
+              const active = pref === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setPref(key)}
+                  className={cn(
+                    "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2",
+                    active && "bg-background text-foreground shadow-sm ring-1 ring-black/5 dark:ring-white/10",
+                  )}
+                >
+                  <Glyph className="size-3.5 shrink-0" aria-hidden />
+                  <span>{themeLabels[key]}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => navigate("/settings")}>
+          <GearSix aria-hidden /> Settings
+        </DropdownMenuItem>
+        {user.currentTailscale && (
+          <DropdownMenuItem disabled={linkingTS} onClick={() => void linkTailscale()}>
+            <LinkSimple aria-hidden /> Link Tailscale ({user.currentTailscale})
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={() => void signOut()}>
+          <SignOut aria-hidden /> Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

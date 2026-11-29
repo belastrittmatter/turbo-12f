@@ -5,6 +5,8 @@ import { useSearchParams } from "react-router"
 import type { Home } from "@/api/types"
 import { type Agent } from "@/components/agent-tile"
 import { ConnectProjectDialog } from "@/components/connect-project-dialog"
+import { FinishedList, NeedsList, RunningList } from "@/components/home/lists"
+import { readHome } from "@/components/home/model"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { PromptBar } from "@/components/prompt-bar"
@@ -29,78 +31,83 @@ export function HomePage() {
   const [createdTarget, setCreatedTarget] = useState<RepoTarget | null>(null)
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-3xl flex-col justify-center px-4 py-8 md:px-6">
+    <div className="mx-auto w-full max-w-3xl px-4 py-8 md:px-6 md:py-14">
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
-        {(d) => (
-          <div className="w-full space-y-6">
-            <header className="space-y-2 text-center">
-              <h1 className="text-4xl leading-tight font-semibold text-balance md:text-5xl">
-                What would you like to build?
-              </h1>
-              <p className="text-muted-foreground text-sm text-pretty">
-                Start a conversation, attach files or issues, and let the factory plan and build it.
-              </p>
-            </header>
+        {(d) => {
+          const lists = readHome(d)
+          return (
+            <div className="w-full space-y-6">
+              <header className="space-y-2">
+                <h1 className="text-3xl leading-tight font-semibold text-balance md:text-4xl">What would you like to build?</h1>
+                <p className="text-muted-foreground text-sm text-pretty">Start a conversation, attach files or issues, and let the factory plan and build it.</p>
+              </header>
 
-            {!operator && d.seen.length === 0 && d.projects.length === 0 && d.projectStats.length === 0 && (
-              <Empty className="border">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <FolderPlus />
-                  </EmptyMedia>
-                  <EmptyTitle>No project access yet</EmptyTitle>
-                  <EmptyDescription>Every conversation belongs to a project. Ask an Operator to create or connect one and grant you access.</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            )}
+              {!operator && d.seen.length === 0 && d.projects.length === 0 && d.projectStats.length === 0 && (
+                <Empty className="border">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <FolderPlus />
+                    </EmptyMedia>
+                    <EmptyTitle>No project access yet</EmptyTitle>
+                    <EmptyDescription>Every conversation belongs to a project. Ask an Operator to create or connect one and grant you access.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
 
-            {(d.projects.length > 0 || operator) && (
-              <PromptBar
-                key={initialProject ?? ""}
-                mode="new"
-                projects={d.projects}
-                projectRepos={d.projectRepos}
-                projectMaxIssues={d.projectMaxIssues}
-                maxIssues={d.maxIssues}
-                operator={operator}
-                agent={agent.data}
-                onAgentSaved={() => agent.refetch()}
-                initialProject={initialProject}
-                targetOverride={createdTarget}
-                onTargetOverrideConsumed={() => setCreatedTarget(null)}
-                onConnectProject={
-                  operator
-                    ? () => {
-                        setConnectMode("github")
-                        setConnectOpen(true)
-                      }
-                    : undefined
-                }
-                onCreateProject={
-                  operator
-                    ? () => {
-                        setConnectMode("init")
-                        setConnectOpen(true)
-                      }
-                    : undefined
-                }
-              />
-            )}
+              {(d.projects.length > 0 || operator) && (
+                <PromptBar
+                  key={initialProject ?? ""}
+                  mode="new"
+                  projects={d.projects}
+                  projectRepos={d.projectRepos}
+                  projectMaxIssues={d.projectMaxIssues}
+                  maxIssues={d.maxIssues}
+                  operator={operator}
+                  agent={agent.data}
+                  onAgentSaved={() => agent.refetch()}
+                  initialProject={initialProject}
+                  targetOverride={createdTarget}
+                  onTargetOverrideConsumed={() => setCreatedTarget(null)}
+                  onConnectProject={
+                    operator
+                      ? () => {
+                          setConnectMode("github")
+                          setConnectOpen(true)
+                        }
+                      : undefined
+                  }
+                  onCreateProject={
+                    operator
+                      ? () => {
+                          setConnectMode("init")
+                          setConnectOpen(true)
+                        }
+                      : undefined
+                  }
+                />
+              )}
 
-            {operator && (
-              <ConnectProjectDialog
-                open={connectOpen}
-                onOpenChange={setConnectOpen}
-                initialMode={connectMode}
-                connectedProjects={d.seen.length > 0 ? d.seen : d.projects}
-                onCreated={(name) => {
-                  setCreatedTarget({ kind: "project", project: name })
-                  page.refetch()
-                }}
-              />
-            )}
-          </div>
-        )}
+              <div className="space-y-9 pt-6">
+                <NeedsList rows={lists.needs} />
+                <RunningList rows={lists.running} />
+                <FinishedList rows={lists.finished} />
+              </div>
+
+              {operator && (
+                <ConnectProjectDialog
+                  open={connectOpen}
+                  onOpenChange={setConnectOpen}
+                  initialMode={connectMode}
+                  connectedProjects={d.seen.length > 0 ? d.seen : d.projects}
+                  onCreated={(name) => {
+                    setCreatedTarget({ kind: "project", project: name })
+                    page.refetch()
+                  }}
+                />
+              )}
+            </div>
+          )
+        }}
       </Loaded>
     </div>
   )

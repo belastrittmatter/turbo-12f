@@ -3,7 +3,7 @@ import { CheckCircle, WarningCircle } from "@phosphor-icons/react"
 import type { Lane, ModelUse, OpenFinding, RoleCost, Spend, StepCell } from "@/api/types"
 import { Badge } from "@/components/optics/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
-import { CellIcon, StateChip, cellMeta, stateInfo, toneClasses } from "@/components/status"
+import { CellIcon, StateChip, cellMeta } from "@/components/status"
 import { ClampText, Meter, StatTile } from "@/components/ui-kit"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
 import { formatReasoning } from "@/lib/reasoning"
@@ -170,34 +170,5 @@ export function FindingsList({ findings, empty = "No open findings." }: { findin
         </li>
       ))}
     </ul>
-  )
-}
-
-export function PipelineSummary({ lanes }: { lanes: Lane[] }) {
-  const by = new Map<string, number>()
-  for (const l of lanes) by.set(l.state, (by.get(l.state) ?? 0) + 1)
-  const groups = [...by.entries()].sort((a, b) => stateInfo(a[0]).rank - stateInfo(b[0]).rank)
-  const total = lanes.length
-  if (total === 0) return <p className="text-muted-foreground text-sm">The plan has no parts yet.</p>
-  return (
-    <div className="space-y-3">
-      <div role="img" aria-label={groups.map(([s, n]) => `${n} ${s}`).join(", ")} className="bg-muted flex h-3 w-full overflow-hidden rounded-full">
-        {groups.map(([s, n]) => (
-          <div key={s} className={cn("border-background h-full border-r last:border-r-0", toneClasses[stateInfo(s).tone].bar)} style={{ width: `${(n / total) * 100}%` }} />
-        ))}
-      </div>
-      <ul className="grid gap-1.5 text-sm">
-        {groups.map(([s, n]) => {
-          const info = stateInfo(s)
-          return (
-            <li key={s} className="flex items-center gap-2">
-              <info.icon className={cn("size-4", toneClasses[info.tone].text)} weight="bold" aria-hidden />
-              <span className="flex-1">{s}</span>
-              <span className="font-medium tabular-nums">{formatNumber(n)}</span>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
   )
 }

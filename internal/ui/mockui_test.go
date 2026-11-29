@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -179,6 +180,10 @@ func TestTheFrameIsItsOwnSandboxedDocumentWithItsOwnPolicy(t *testing.T) {
 
 	spec := sampleMock(rolecontext.TemplateCountdown, "festive")
 	doc := renderMockUI(spec, "home", "mobile", "abc", time.Now())
+	if body := rec.Body.String(); !strings.Contains(body, "There is no mock to show yet") || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("a frame with no mock must say so in the page, not answer JSON or nothing: %q", body)
+	}
+
 	rec = httptest.NewRecorder()
 	h := rec.Header()
 	h.Set("Content-Security-Policy", "x")
@@ -194,5 +199,45 @@ func TestTheFrameIsItsOwnSandboxedDocumentWithItsOwnPolicy(t *testing.T) {
 	}
 	if rec.Header().Get("X-Frame-Options") != "SAMEORIGIN" || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
 		t.Errorf("frame headers %v", rec.Header())
+	}
+}
+
+func TestNoFrameIsEverABlankPage(t *testing.T) {
+	spec := sampleMock(rolecontext.TemplateDashboard, "calm")
+	spec.Screens = nil
+	for _, device := range []string{"desktop", "tablet", "mobile"} {
+		doc := renderMockUI(spec, "", device, "n", time.Now())
+		if !strings.Contains(doc, "no screens to show yet") {
+			t.Errorf("%s: a mock without screens drew %q instead of saying why", device, doc)
+		}
+	}
+	spec = sampleMock(rolecontext.TemplateDashboard, "calm")
+	spec.Screens = []rolecontext.MockScreen{{ID: "home", Name: "Home"}}
+	doc := renderMockUI(spec, "an-id-that-was-removed", "desktop", "n", time.Now())
+	if !strings.Contains(doc, "<h1>") || !strings.Contains(doc, "Home") {
+		t.Errorf("an unknown screen must draw the first screen: %q", doc)
+	}
+}
+
+func TestEveryShapeOfMockDrawsAPageThatIsNotBlank(t *testing.T) {
+	for _, tpl := range append(append([]string{}, rolecontext.MockTemplates...), "an-unknown-template") {
+		for _, mood := range []string{"calm", "an-unknown-mood"} {
+			for _, items := range []int{0, 3, 13} {
+				for _, screens := range []int{1, 6} {
+					spec := rolecontext.MockUISpec{Template: tpl, Mood: mood, Font: "an-unknown-font"}
+					for s := 0; s < screens; s++ {
+						sc := rolecontext.MockScreen{ID: "s" + strconv.Itoa(s)}
+						for i := 0; i < items; i++ {
+							sc.Items = append(sc.Items, rolecontext.MockItem{Title: "item", Meta: "1"})
+						}
+						spec.Screens = append(spec.Screens, sc)
+					}
+					doc := renderMockUI(spec, "s0", "desktop", "n", time.Now())
+					if !strings.Contains(doc, "<body") || !strings.Contains(doc, "<svg") && !strings.Contains(doc, "<p>") {
+						t.Fatalf("%s/%s items=%d screens=%d drew no page: %.200q", tpl, mood, items, screens, doc)
+					}
+				}
+			}
+		}
 	}
 }

@@ -272,7 +272,11 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 ### Changed
 
 - `t12 ui` uses `design/tokens/tokens.css` (Obsidian + Plum + Orchid), dark by default; status colors use the
-  `--info/--success/--warning/--danger` tokens. Factory UI, docs and `site/` share Geist Sans, Serif and Mono.
+  `--info/--success/--warning/--danger` tokens. Every surface uses Geist Sans and Mono with Noto and Nerd fallbacks.
+- `t12 ui` redesign: every page leads with what needs you and its action; Simple shows essentials, Detailed the rest.
+  Racing cues carry status: kerb = needs you, racing line = progress, chequered = released.
+- The sidebar is one tree (workspace, project, conversation); a new-project conversation shows under a draft project
+  name in the sidebar and top bar until its repo exists. Answered questions fold into "N questions answered".
 - The Context creator asks a batch of questions at once; the page shows a `Q1 (1 / 6)` stepper with back/forward and one
   submit, and history shows each batch as a Q&A block.
 - The plan to confirm shows summary, scope table, timeline, risks and acceptance; the phase bar is gone; the Observer
@@ -351,6 +355,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- Mock UI previews were blank on Vercel: `vercel.json` now allows same-origin frames and leaves `/api/` headers to the
+  server.
 - Install `jq`, `node`, and `npm` in the `factory.Dockerfile` `go-test` stage so container auto-updates pass
   `tests/unit/bencheval`. (#462)
 - Remove root `.agents`/`.claude`/`skills-lock.json` and `factory/.github`, ignore `node_modules` in `go.mod`, run

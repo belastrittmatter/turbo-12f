@@ -11,10 +11,11 @@ import { Label } from "@/components/optics/label"
 import { Spinner } from "@/components/optics/spinner"
 import { githubOutcome, githubSignInUrl } from "@/lib/github-signin"
 import { useApp } from "@/lib/store"
+import { cn } from "@/lib/utils"
 
 function Problem({ message }: { message: string }) {
   return (
-    <Alert variant="destructive" className="mt-6">
+    <Alert variant="destructive" className="mt-5">
       <WarningCircle aria-hidden />
       <AlertDescription>{message}</AlertDescription>
     </Alert>
@@ -64,18 +65,18 @@ function Waiting({ email, code, notice, onEnded }: { email: string; code: string
           {notice}
         </p>
       )}
-      <p className="text-muted-foreground mt-3 text-sm text-pretty">
+      <p className="text-muted-foreground mt-2 text-sm text-pretty">
         You asked for access as <span className="text-foreground font-medium break-all">{email}</span>. An Operator lets you in here in the app.
       </p>
-      <div className="bg-muted/40 mt-6 rounded-xl border p-5 text-center">
-        <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Your check code</p>
-        <p className="mt-2 font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums">{code}</p>
+      <div className="mt-8 border-y py-5">
+        <p className="text-muted-foreground text-sm">Your check code</p>
+        <p className="mt-1 font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums">{code}</p>
+        <p className="mt-3 text-sm text-pretty">Tell an Operator this code. They check that it matches before they let you in.</p>
       </div>
-      <p className="mt-4 text-sm text-pretty">Tell an Operator this code. They check that it matches before they let you in.</p>
-      <p role="status" className="text-muted-foreground mt-2 flex items-center gap-2 text-sm">
+      <p role="status" className="text-muted-foreground mt-5 flex items-center gap-2 text-sm">
         <Spinner size="size-4" /> This page opens the factory as soon as you are let in.
       </p>
-      <Button variant="outline" size="lg" className="mt-6 h-10 w-full text-sm" disabled={working} onClick={() => void cancel()}>
+      <Button variant="ghost" size="lg" className="mt-6 -ml-4 h-9 text-sm" disabled={working} onClick={() => void cancel()}>
         <ArrowLeft aria-hidden /> Cancel and use another email
       </Button>
     </AuthLayout>
@@ -136,15 +137,7 @@ export function SignInPage() {
         setSent(true)
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : asking
-            ? "The request could not be sent."
-            : mode === "password"
-              ? "Sign in failed."
-              : "The link could not be sent.",
-      )
+      setError(err instanceof Error ? err.message : asking ? "The request could not be sent." : mode === "password" ? "Sign in failed." : "The link could not be sent.")
     } finally {
       setWorking(false)
     }
@@ -170,61 +163,69 @@ export function SignInPage() {
   }
 
   const title = bootstrap ? "Become the Operator" : asking ? "Ask for access" : mode === "link" ? "One-time link" : "Sign in"
+  const showTailscale = Boolean(tailscale) && !bootstrap
+  const showGithub = session?.github === true && !bootstrap
+  const providers = showTailscale || showGithub
+  const formPrimary = !providers
+  const intro = bootstrap
+    ? "This factory has no Operator yet. You will be the Operator, with every right on this factory."
+    : asking
+      ? `An Operator approves your request here in the app. You can choose a password now or sign in with a link later.${tailscale ? ` Your Tailscale login (${tailscale}) will be linked automatically once approved.` : ""}`
+      : mode === "password"
+        ? "Use your email and password."
+        : mail
+          ? "We send you a one-time link by email."
+          : "Email is not set up on this factory: the link appears in the factory's terminal."
+  const submitLabel = bootstrap ? "Become the Operator" : asking ? "Ask for access" : mode === "password" ? "Sign in" : sent ? "Send another link" : "Send me a link"
 
   return (
-    <AuthLayout title={title}>
+    <AuthLayout title={title} lights>
+      <p className="text-muted-foreground mt-2 text-sm text-pretty">{intro}</p>
       {session?.environment === "staging" && (
-        <Alert className="mt-4 border-warning/40 bg-warning/10 text-warning">
-          <WarningCircle aria-hidden />
-          <AlertDescription className="text-xs">
-            <strong>STAGING SANDBOX</strong> · State branch <span className="font-mono">{session.stateBranch || "staging"}</span> (isolated from production)
-          </AlertDescription>
-        </Alert>
+        <p className="text-warning mt-4 flex items-start gap-2 text-xs text-pretty">
+          <WarningCircle className="mt-px size-4 shrink-0" weight="fill" aria-hidden />
+          <span>
+            <strong>Staging sandbox.</strong> State branch <span className="font-mono">{session.stateBranch || "staging"}</span>, isolated from production.
+          </span>
+        </p>
       )}
       {error && <Problem message={error} />}
       {github && !github.ok && <Problem message={github.message} />}
       {ended && <Problem message="Your request is no longer waiting: an Operator did not let you in, or it expired. You can ask again." />}
-      {tailscale && !bootstrap && (
-        <div className="bg-muted/40 mt-5 space-y-3 rounded-xl border p-4">
-          <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Tailscale</p>
-          <Button type="button" size="lg" className="h-10 w-full text-sm" disabled={working} onClick={() => void signInWithTailscale()}>
-            <ShieldCheck aria-hidden />
-            Continue with Tailscale ({tailscale})
-          </Button>
+      {providers && (
+        <div className="mt-6 grid gap-2">
+          {showTailscale && (
+            <Button type="button" size="lg" className="h-10 w-full text-sm" disabled={working} onClick={() => void signInWithTailscale()}>
+              <ShieldCheck aria-hidden />
+              Continue with Tailscale ({tailscale})
+            </Button>
+          )}
+          {showGithub && (
+            <a href={githubSignInUrl} className={buttonVariants({ variant: showTailscale ? "outline" : "default", size: "lg", className: "h-10 w-full text-sm" })}>
+              <GithubLogo weight="fill" aria-hidden />
+              Continue with GitHub
+            </a>
+          )}
+          <p className="text-muted-foreground mt-3 flex items-center gap-3 text-xs" aria-hidden>
+            <span className="bg-border h-px flex-1" />
+            or use your email
+            <span className="bg-border h-px flex-1" />
+          </p>
         </div>
       )}
-      {session?.github && !bootstrap && (
-        <a href={githubSignInUrl} className={buttonVariants({ variant: "outline", size: "lg", className: "mt-5 h-10 w-full text-sm" })}>
-          <GithubLogo weight="fill" aria-hidden />
-          Continue with GitHub
-        </a>
-      )}
-      {bootstrap ? (
-        <p className="text-muted-foreground mt-3 text-sm text-pretty">This factory has no Operator yet. You will be the Operator, with every right on this factory.</p>
-      ) : asking ? (
-        <p className="text-muted-foreground mt-3 text-sm text-pretty">
-          An Operator approves your request here in the app. You can choose a password now or sign in with a link later.
-          {tailscale && ` Your Tailscale login (${tailscale}) will be linked automatically once approved.`}
-        </p>
-      ) : mode === "password" ? (
-        <p className="text-muted-foreground mt-3 text-sm text-pretty">Sign in with your email and password.</p>
-      ) : sent ? (
-        <div role="status" className="mt-6 space-y-3">
-          <div className="flex items-start gap-3 rounded-xl border border-success/30 bg-success/5 p-4 text-sm">
-            <EnvelopeSimple className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-            <p className="text-pretty">If that address has an account, a sign-in link is on its way. It works once, for 15 minutes.</p>
-          </div>
-          {!mail && <p className="text-muted-foreground text-sm text-pretty">Email is not set up on this factory: the link is in the factory's terminal. Ask the Operator for it.</p>}
+      {mode === "link" && sent && !asking && (
+        <div role="status" className="border-success mt-6 space-y-2 border-l-2 pl-4 text-sm">
+          <p className="flex items-start gap-2 text-pretty">
+            <EnvelopeSimple className="text-success mt-0.5 size-4 shrink-0" aria-hidden />
+            If that address has an account, a sign-in link is on its way. It works once, for 15 minutes.
+          </p>
+          {!mail && <p className="text-muted-foreground text-pretty">Email is not set up on this factory: the link is in the factory's terminal. Ask the Operator for it.</p>}
         </div>
-      ) : (
-        <p className="text-muted-foreground mt-3 text-sm text-pretty">
-          {mail ? "We send you a one-time link by email." : "Email is not set up on this factory: the link appears in the factory's terminal."}
-        </p>
       )}
-      <form onSubmit={(e) => void submit(e)} className="mt-6 grid gap-4">
+      <form onSubmit={(e) => void submit(e)} className={cn("grid gap-4", providers ? "mt-4" : "mt-6")}>
         <div className="grid gap-1.5">
           <Label htmlFor="email">Your email</Label>
-          <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" autoFocus className="h-10 text-sm" />
+          <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" autoFocus={!providers} className="h-10 text-sm" />
         </div>
         {(asking || mode === "password") && (
           <div className="grid gap-1.5">
@@ -241,30 +242,36 @@ export function SignInPage() {
             />
           </div>
         )}
-        <Button type="submit" size="lg" className="h-10 text-sm" disabled={working || !email.trim() || (mode === "password" && !asking && !password)}>
+        <Button
+          type="submit"
+          variant={formPrimary ? "default" : "outline"}
+          size="lg"
+          className="h-10 text-sm"
+          disabled={working || !email.trim() || (mode === "password" && !asking && !password)}
+        >
           {bootstrap ? <Crown aria-hidden /> : asking ? <UserPlus aria-hidden /> : mode === "password" ? <Key aria-hidden /> : <PaperPlaneTilt aria-hidden />}
-          {bootstrap ? "Become the Operator" : asking ? "Ask for access" : mode === "password" ? "Sign in" : sent ? "Send another link" : "Send me a link"}
+          {submitLabel}
         </Button>
-        {!bootstrap && (
-          <div className="grid gap-1 pt-1">
-            {mode !== "password" && (
-              <Button type="button" variant="ghost" size="lg" className="h-9 text-sm" onClick={() => switchMode("password")}>
-                Sign in with email and password
-              </Button>
-            )}
-            {mode !== "ask" && (
-              <Button type="button" variant="ghost" size="lg" className="h-9 text-sm" onClick={() => switchMode("ask")}>
-                No account? Ask for access
-              </Button>
-            )}
-            {mode !== "link" && (
-              <Button type="button" variant="ghost" size="lg" className="h-9 text-sm" onClick={() => switchMode("link")}>
-                {mail ? "Email me a one-time link instead" : "Use a one-time link from the terminal"}
-              </Button>
-            )}
-          </div>
-        )}
       </form>
+      {!bootstrap && (
+        <div className="mt-4 flex flex-col items-start">
+          {mode !== "password" && (
+            <Button type="button" variant="ghost" size="lg" className="text-muted-foreground -ml-4 h-9 text-sm" onClick={() => switchMode("password")}>
+              Sign in with email and password
+            </Button>
+          )}
+          {mode !== "ask" && (
+            <Button type="button" variant="ghost" size="lg" className="text-muted-foreground -ml-4 h-9 text-sm" onClick={() => switchMode("ask")}>
+              No account? Ask for access
+            </Button>
+          )}
+          {mode !== "link" && (
+            <Button type="button" variant="ghost" size="lg" className="text-muted-foreground -ml-4 h-9 text-sm" onClick={() => switchMode("link")}>
+              {mail ? "Email me a one-time link instead" : "Use a one-time link from the terminal"}
+            </Button>
+          )}
+        </div>
+      )}
     </AuthLayout>
   )
 }
@@ -300,18 +307,18 @@ export function LinkPage() {
 
   return (
     <AuthLayout title={title}>
+      <p className="text-muted-foreground mt-2 text-sm text-pretty">
+        {bootstrap
+          ? "This link comes from the factory's terminal. Whoever uses it becomes an Operator, with every right on this factory."
+          : "This link works once. Confirm to sign in on this device."}
+      </p>
       {error && <Problem message={error} />}
       <form onSubmit={(e) => void submit(e)} className="mt-6 grid gap-4">
         {bootstrap && (
-          <>
-            <p className="text-muted-foreground text-sm text-pretty">
-              This link comes from the factory's terminal. Whoever uses it becomes an Operator, with every right on this factory.
-            </p>
-            <div className="grid gap-1.5">
-              <Label htmlFor="email">Your email</Label>
-              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" autoFocus className="h-10 text-sm" />
-            </div>
-          </>
+          <div className="grid gap-1.5">
+            <Label htmlFor="email">Your email</Label>
+            <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" autoFocus className="h-10 text-sm" />
+          </div>
         )}
         <div className="grid gap-1.5">
           <Label htmlFor="link-password">Set a password (optional, 8+ characters)</Label>

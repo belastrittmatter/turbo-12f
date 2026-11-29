@@ -274,6 +274,7 @@ func View(home record.Home, req string) (Conversation, error) {
 
 type StateSummary struct {
 	DraftTitle    string
+	ChangeID      string
 	Project       string
 	ProjectDir    string
 	Repository    string
@@ -290,7 +291,8 @@ func HomeSummary(home record.Home, req string) (StateSummary, error) {
 		return StateSummary{}, err
 	}
 	var raw struct {
-		Draft *struct {
+		ChangeID string `json:"change_id"`
+		Draft    *struct {
 			Title string `json:"title"`
 		} `json:"draft"`
 		Project *struct {
@@ -304,7 +306,7 @@ func HomeSummary(home record.Home, req string) (StateSummary, error) {
 	if err := store.Decode(doc.Data, &raw); err != nil {
 		return StateSummary{}, fmt.Errorf("request %s: the conversation state is unreadable: %v", req, err)
 	}
-	var out StateSummary
+	out := StateSummary{ChangeID: raw.ChangeID}
 	if raw.Draft != nil {
 		out.DraftTitle = raw.Draft.Title
 	}

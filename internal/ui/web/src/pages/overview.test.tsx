@@ -88,41 +88,87 @@ afterEach(() => {
   forgetSavedViews()
 })
 
-test("the person who opened a personal conversation sees the client view with one-click answers", async () => {
+function renderAt(page: OverviewPage, path: string) {
+  vi.spyOn(api, "get").mockImplementation(((p: string) => {
+    if (p.startsWith("/api/c/r1/overview")) return Promise.resolve(page)
+    if (p.startsWith("/api/c/r1/timeline")) return Promise.resolve(timeline)
+    return Promise.reject(new ApiError(404, "not found"))
+  }) as typeof api.get)
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AudienceSwitch />
+      <Routes>
+        <Route path="/c/:id/overview" element={<OverviewTab />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+test("the track comes first, then the one part that waits for you with its buttons", async () => {
   resetAppStore(viewerUser)
   const post = vi.spyOn(api, "post").mockResolvedValue({ notice: "Approved." })
   renderOverview()
 
-  expect(await screen.findByText("Where this work stands")).toBeTruthy()
-  expect(screen.getByText("Needs you")).toBeTruthy()
-  expect(screen.getByRole("list", { name: "Stages from first conversation to going live" })).toBeTruthy()
-  expect(screen.getByText("Progress over time")).toBeTruthy()
-  expect(screen.getAllByText("Open the preview").length).toBeGreaterThan(0)
+  const track = await screen.findByRole("list", { name: "Progress" })
+  expect(track.textContent).toContain("Run")
+  expect(screen.getByText("Waiting for you")).toBeTruthy()
+  const needs = screen.getByRole("region", { name: "Needs you" })
+  expect(needs.compareDocumentPosition(track) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
   expect(screen.queryByText("Harness and model health")).toBeNull()
 
   fireEvent.click(screen.getByRole("button", { name: "Approve" }))
   await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/approve", { lane: "L1" }), { timeout: 4000 })
 })
 
-test("an operator sees the factory view of the conversation with health, cost and failures from the recorded runs", async () => {
-  resetAppStore(operatorUser)
+test("when nothing waits for a person the page says so and what comes next", async () => {
+  resetAppStore(viewerUser)
   renderOverview({ ...overview, lanes: [lane("Being built")] })
 
-  expect(await screen.findByText("Harness and model health")).toBeTruthy()
-  expect(screen.queryByText("Cost burn")).toBeNull()
-  expect(screen.queryByRole("heading", { name: /Waiting on people/ })).toBeNull()
-  expect(await screen.findByText("2 of 4 tool calls failed.")).toBeTruthy()
-  expect(screen.queryByText("Where this work stands")).toBeNull()
+  expect(await screen.findByText("Nothing needed from you")).toBeTruthy()
+  expect(screen.getByText(/Next: every part is tested/)).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
 })
 
-test("flipping to the client view hides the factory panels", async () => {
+test("a stuck part is named with its reason and a Try again button", async () => {
+  resetAppStore(viewerUser)
+  const post = vi.spyOn(api, "post").mockResolvedValue({ notice: "ok" })
+  renderOverview({ ...overview, lanes: [{ ...lane("Stuck: needs you"), reason: "tests keep failing" }] })
+
+  expect(await screen.findByText("tests keep failing")).toBeTruthy()
+  expect(screen.getByText(/Stuck · 1 part/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /Try again/ }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "" }), { timeout: 4000 })
+})
+
+test("a released conversation ends the track with the flag and nothing left to do", async () => {
+  resetAppStore(viewerUser)
+  renderOverview({ ...overview, lanes: [lane("Live")], release: { state: "delivered", standing: "", reasons: [] } })
+
+  expect(await screen.findByText("Released. Nothing is left to do.")).toBeTruthy()
+  expect(screen.getAllByLabelText("Released").length).toBeGreaterThan(0)
+})
+
+test("the simple view leaves the health, models and per-step grid to the detailed view", async () => {
   resetAppStore(operatorUser)
   renderOverview({ ...overview, lanes: [lane("Being built")] })
+  expect(await screen.findByRole("list", { name: "Progress" })).toBeTruthy()
+  expect(screen.queryByText("Harness and model health")).toBeNull()
+  expect(screen.queryByText("Parts by step")).toBeNull()
+  cleanup()
+
+  renderAt({ ...overview, lanes: [lane("Being built")] }, "/c/r1/overview?view=detailed")
+  expect(await screen.findByText("Harness and model health")).toBeTruthy()
+  expect(await screen.findByText("2 of 4 tool calls failed.")).toBeTruthy()
+  expect(screen.getByText("Parts by step")).toBeTruthy()
+})
+
+test("flipping to the client view drops the factory panels", async () => {
+  resetAppStore(operatorUser)
+  renderAt({ ...overview, lanes: [lane("Being built")] }, "/c/r1/overview?view=detailed")
 
   expect(await screen.findByText("Harness and model health")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Client view" }))
-  expect(await screen.findByText("Where this work stands")).toBeTruthy()
-  expect(screen.queryByText("Harness and model health")).toBeNull()
+  await vi.waitFor(() => expect(screen.queryByText("Harness and model health")).toBeNull())
   expect(localStorage.getItem("t12-audience:lan@example.com")).toBe("client")
 })
 

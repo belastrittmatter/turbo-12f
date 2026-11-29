@@ -1,514 +1,40 @@
-import {
-  ArrowClockwise,
-  Buildings,
-  ArrowSquareOut,
-  CheckCircle,
-  CloudCheck,
-  DotsThree,
-  GithubLogo,
-  Key,
-  PlugsConnected,
-  ShieldSlash,
-  Sparkle,
-  TerminalWindow,
-  WarningCircle,
-  X,
-} from "@phosphor-icons/react"
+import { ArrowClockwise, Buildings, CheckCircle, CloudCheck, GithubLogo, PlugsConnected, ShieldSlash, Sparkle, TerminalWindow, WarningCircle } from "@phosphor-icons/react"
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { Link } from "react-router"
 
 import { ApiError, api } from "@/api/client"
-import type { SetupFlow, SetupStatus, SetupTestResult } from "@/api/types"
+import type { SetupStatus, SetupTestResult } from "@/api/types"
+import { AuthManageBody, CommandCopyBar, FlowNotice, TestFeedback } from "@/components/account/connections/flow"
+import { cloudHeadline, localHeadline } from "@/components/account/connections/headline"
+import {
+  flowOrTestSummary,
+  isFlowFailed,
+  pickPrimary,
+  resolveStatus,
+  type AuthTab,
+  type CardKey,
+  type ConnectionModel,
+  type PrimaryAction,
+  type ProviderName,
+} from "@/components/account/connections/model"
+import { ConnectionRow } from "@/components/account/connections/row"
+import { EvidenceHeadline, Rows } from "@/components/evidence/frame"
 import { ErrorState, PageBody, PageHeader, PageSkeleton } from "@/components/page"
-import { CopyButton } from "@/components/ui-kit"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
-import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
-import { Card } from "@/components/optics/card"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
+import { ViewSwitch, useDetailed } from "@/components/view-switch"
 import { readCache, writeCache } from "@/lib/cache"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
-type AuthTab = "oauth" | "api_key"
-type ProviderName = "github" | "agy" | "omp" | "claude"
-type CardKey = ProviderName | "worker"
-type CardTone = "connected" | "attention" | "idle" | "checking"
-
-type DetailRow = { label: string; value: ReactNode; mono?: boolean; title?: string }
-
-type PrimaryAction = {
-  label: string
-  ariaLabel?: string
-  onClick?: () => void
-  href?: string
-  disabled?: boolean
-  isTest?: boolean
-  testing?: boolean
-}
-
-type ConnectionCardModel = {
-  key: CardKey
-  name: string
-  icon: ReactNode
-  tone: CardTone
-  statusLabel: string
-  summary: string
-  details: DetailRow[]
-  primary: PrimaryAction
-  manageTitle: string
-  manageDescription: string
-  manage: ReactNode
-  actions: ReactNode
-}
-
-function isFlowFailed(flow?: SetupFlow): boolean {
-  return flow?.state === "expired" || flow?.state === "failed"
-}
-
-function resolveStatus({
-  connected,
-  flow,
-  test,
-  checking,
-  degraded = false,
-}: {
-  connected: boolean
-  flow?: SetupFlow
-  test?: SetupTestResult
-  checking: boolean
-  degraded?: boolean
-}): { tone: CardTone; label: string } {
-  if (flow?.state === "pending") return { tone: "checking", label: "Waiting for sign-in" }
-  if (checking) return { tone: "checking", label: "Checking" }
-  if (isFlowFailed(flow) || test?.ok === false || degraded) return { tone: "attention", label: "Needs attention" }
-  if (connected) return { tone: "connected", label: "Connected" }
-  return { tone: "idle", label: "Not connected" }
-}
-
-function flowOrTestSummary(flow?: SetupFlow, test?: SetupTestResult): string | undefined {
-  if (flow?.state === "pending") return flow.message || "Finish sign-in to connect."
-  if (isFlowFailed(flow)) return flow?.error || "Sign-in did not finish. Try again."
-  if (test?.ok === false) return test.error || "Connection check failed."
-  if (test?.ok) return test.message || "Connection verified."
-  return undefined
-}
-
-function codeRows(flow?: SetupFlow, copyLabel = "Copy sign-in code"): DetailRow[] {
-  if (flow?.state !== "pending") return []
-  if (flow.userCode) {
-    return [
-      {
-        label: "Code",
-        value: (
-          <span className="inline-flex items-center gap-1">
-            <span className="font-mono font-semibold tracking-wider">{flow.userCode}</span>
-            <CopyButton text={flow.userCode} label={copyLabel} />
-          </span>
-        ),
-      },
-    ]
-  }
-  if (flow.command) return [{ label: "Command", value: flow.command, mono: true, title: flow.command }]
-  return []
-}
-
-function pickPrimary({
-  provider,
-  flow,
-  connected,
-  testFailed,
-  connectLabel,
-  reconnectLabel,
-  onConnect,
-  connectDisabled,
-  onTest,
-  testing,
-  onManage,
-  busy,
-}: {
-  provider: string
-  flow?: SetupFlow
-  connected: boolean
-  testFailed: boolean
-  connectLabel: string
-  reconnectLabel: string
-  onConnect: () => void
-  connectDisabled: boolean
-  onTest: () => void
-  testing: boolean
-  onManage: () => void
-  busy: boolean
-}): PrimaryAction {
-  if (flow?.state === "pending") {
-    return flow.verificationUrl
-      ? { label: "Open verification page", href: flow.verificationUrl }
-      : { label: "Finish sign-in", onClick: onManage }
-  }
-  if (isFlowFailed(flow)) return { label: "Retry sign-in", onClick: onConnect, disabled: connectDisabled || busy }
-  if (!connected) return { label: connectLabel, onClick: onConnect, disabled: connectDisabled || busy }
-  if (testFailed) return { label: reconnectLabel, onClick: onConnect, disabled: connectDisabled || busy }
-  return { label: "Test connection", ariaLabel: `Test ${provider} connection`, onClick: onTest, disabled: busy, isTest: true, testing }
-}
-
-function StatusBadge({ tone, label }: { tone: CardTone; label: string }) {
-  if (tone === "connected") {
-    return (
-      <Badge variant="secondary" className="bg-success/15 text-success gap-1">
-        <CheckCircle className="size-3" weight="fill" aria-hidden />
-        {label}
-      </Badge>
-    )
-  }
-  if (tone === "attention") {
-    return (
-      <Badge variant="destructive" className="gap-1">
-        <WarningCircle className="size-3" aria-hidden />
-        {label}
-      </Badge>
-    )
-  }
-  if (tone === "checking") {
-    return (
-      <Badge variant="secondary" className="gap-1">
-        <ArrowClockwise className="size-3 animate-spin" aria-hidden />
-        {label}
-      </Badge>
-    )
-  }
-  return <Badge variant="outline">{label}</Badge>
-}
-
-function CommandCopyBar({ command, className }: { command?: string; className?: string }) {
-  if (!command) return null
-  return (
-    <div className={cn("flex items-center justify-between gap-2 rounded-md border px-2 py-1 font-mono text-[0.75rem]", className)}>
-      <span className="min-w-0 truncate">{command}</span>
-      <CopyButton text={command} label="Copy sign-in command" />
-    </div>
-  )
-}
-
-function FlowNotice({ flow, onCancel }: { flow?: SetupFlow; onCancel: () => void }) {
-  if (!flow || flow.state === "idle") return null
-  if (flow.state === "pending") {
-    return (
-      <Alert>
-        <TerminalWindow aria-hidden />
-        <AlertTitle>Complete sign-in</AlertTitle>
-        <AlertDescription className="grid gap-2">
-          {flow.message && <p className="text-pretty">{flow.message}</p>}
-          {flow.userCode && (
-            <div className="bg-muted/60 flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5">
-              <span className="font-mono text-sm font-semibold tracking-wider">{flow.userCode}</span>
-              <CopyButton text={flow.userCode} label="Copy GitHub device code" />
-            </div>
-          )}
-          {flow.verificationUrl && (
-            <a
-              href={flow.verificationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-foreground inline-flex w-fit items-center gap-1 text-xs font-medium underline underline-offset-4"
-            >
-              Open verification page <ArrowSquareOut className="size-3.5" aria-hidden />
-            </a>
-          )}
-          <CommandCopyBar command={flow.command} className="bg-muted/40" />
-          <div>
-            <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-              <X aria-hidden /> Cancel sign-in
-            </Button>
-          </div>
-        </AlertDescription>
-      </Alert>
-    )
-  }
-  if (flow.state === "expired" || flow.state === "failed") {
-    return (
-      <Alert variant="destructive">
-        <WarningCircle aria-hidden />
-        <AlertTitle>{flow.state === "expired" ? "Sign-in expired" : "Sign-in did not finish"}</AlertTitle>
-        <AlertDescription className="grid gap-2">
-          <p className="text-pretty">{flow.error || "Sign-in did not finish. Try again."}</p>
-          <CommandCopyBar command={flow.command} className="bg-background/60" />
-        </AlertDescription>
-      </Alert>
-    )
-  }
-  return null
-}
-
-function TestFeedback({ result }: { result?: SetupTestResult }) {
-  if (!result) return null
-  if (result.ok) {
-    return (
-      <p className="text-success flex items-center gap-1.5 text-xs">
-        <CheckCircle className="size-3.5 shrink-0" weight="fill" aria-hidden />
-        <span>{result.message || "Connection verified."}</span>
-      </p>
-    )
-  }
-  return (
-    <p role="alert" className="text-danger flex items-start gap-1.5 text-xs text-pretty">
-      <WarningCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      <span>{result.error || "Connection check failed."}</span>
-    </p>
-  )
-}
-
-function ModeSwitcher({
-  label,
-  value,
-  onChange,
-  oauthLabel,
-  apiKeyLabel,
-}: {
-  label: string
-  value: AuthTab
-  onChange: (next: AuthTab) => void
-  oauthLabel: string
-  apiKeyLabel: string
-}) {
-  return (
-    <div role="group" aria-label={label} className="bg-muted/60 grid grid-cols-2 rounded-lg border p-0.5">
-      <button
-        type="button"
-        aria-pressed={value === "oauth"}
-        onClick={() => onChange("oauth")}
-        className={cn(
-          "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-          value === "oauth" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-        )}
-      >
-        {oauthLabel}
-      </button>
-      <button
-        type="button"
-        aria-pressed={value === "api_key"}
-        onClick={() => onChange("api_key")}
-        className={cn(
-          "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-          value === "api_key" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-        )}
-      >
-        {apiKeyLabel}
-      </button>
-    </div>
-  )
-}
-
-function AuthManageBody({
-  title,
-  mode,
-  apiKeySet,
-  apiKeyMask,
-  error,
-  flow,
-  tab,
-  onTabChange,
-  oauthLabel,
-  apiKeyLabel,
-  oauthDescription,
-  oauthMeta,
-  switchOAuthLabel,
-  keyInputId,
-  keyInputLabel,
-  keyPlaceholder,
-  keyValue,
-  onKeyChange,
-  extraFields,
-  onCancelOAuth,
-  onSwitchOAuth,
-  onSaveKey,
-  disabled,
-  testResult,
-}: {
-  title: string
-  mode: string
-  apiKeySet: boolean
-  apiKeyMask?: string
-  error?: string
-  flow?: SetupFlow
-  tab: AuthTab
-  onTabChange: (next: AuthTab) => void
-  oauthLabel: string
-  apiKeyLabel: string
-  oauthDescription: string
-  oauthMeta?: ReactNode
-  switchOAuthLabel: string
-  keyInputId: string
-  keyInputLabel: string
-  keyPlaceholder: string
-  keyValue: string
-  onKeyChange: (next: string) => void
-  extraFields?: ReactNode
-  onCancelOAuth: () => void
-  onSwitchOAuth: () => void
-  onSaveKey: (e: FormEvent) => void
-  disabled: boolean
-  testResult?: SetupTestResult
-}) {
-  return (
-    <>
-      <ModeSwitcher label={`${title} authentication mode`} value={tab} onChange={onTabChange} oauthLabel={oauthLabel} apiKeyLabel={apiKeyLabel} />
-
-      {tab === "oauth" ? (
-        <div className="space-y-2.5 text-xs">
-          <p className="text-muted-foreground text-pretty">{oauthDescription}</p>
-          {oauthMeta}
-          {mode === "api_key" && (
-            <Button type="button" size="sm" variant="secondary" disabled={disabled} onClick={onSwitchOAuth}>
-              {switchOAuthLabel}
-            </Button>
-          )}
-          <FlowNotice flow={flow} onCancel={onCancelOAuth} />
-        </div>
-      ) : (
-        <form onSubmit={onSaveKey} className="grid gap-2.5">
-          {apiKeySet && (
-            <div className="flex items-center gap-1.5 text-xs">
-              <Key className="size-3.5" aria-hidden />
-              <span>Configured key:</span>
-              <Badge variant="secondary" className="font-mono">
-                {apiKeyMask || "••••"}
-              </Badge>
-            </div>
-          )}
-          <div className="grid gap-1">
-            <Label htmlFor={keyInputId}>{keyInputLabel}</Label>
-            <Input
-              id={keyInputId}
-              type="password"
-              autoComplete="off"
-              value={keyValue}
-              onChange={(e) => onKeyChange(e.target.value)}
-              placeholder={apiKeySet ? "Enter new key to replace saved key" : keyPlaceholder}
-              required
-            />
-          </div>
-          {extraFields}
-          <div>
-            <Button type="submit" size="sm" disabled={disabled}>
-              Save API key
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {error && <p className="text-muted-foreground text-xs text-pretty">{error}</p>}
-      <TestFeedback result={testResult} />
-    </>
-  )
-}
-
-function ReadinessHeader({
-  icon,
-  title,
-  description,
-  ready,
-  total,
-  countLabel,
-  allReady,
-  action,
-}: {
-  icon: ReactNode
-  title: string
-  description: ReactNode
-  ready: number
-  total: number
-  countLabel: string
-  allReady: boolean
-  action?: ReactNode
-}) {
-  return (
-    <Card className={cn("gap-3 p-4 sm:p-5", allReady ? "border-success/30 bg-success/[0.03]" : "border-warning/40 bg-warning/[0.04]")}>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-3">
-          <div
-            className={cn(
-              "grid size-10 shrink-0 place-items-center rounded-xl border",
-              allReady
-                ? "border-success/30 bg-success/10 text-success"
-                : "border-warning/30 bg-warning/10 text-warning",
-            )}
-          >
-            {icon}
-          </div>
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold">{title}</h2>
-              <Badge variant={allReady ? "default" : "secondary"}>{countLabel}</Badge>
-            </div>
-            <p className="text-muted-foreground max-w-3xl text-xs text-pretty">{description}</p>
-          </div>
-        </div>
-        {action}
-      </div>
-      <div className="flex gap-1" role="presentation">
-        {Array.from({ length: total }, (_, i) => (
-          <span key={i} className={cn("h-1 flex-1 rounded-full", i < ready ? "bg-success" : "bg-muted")} />
-        ))}
-      </div>
-    </Card>
-  )
-}
-
-function ConnectionCard({ model, onManage }: { model: ConnectionCardModel; onManage: () => void }) {
-  const { primary } = model
-  return (
-    <Card role="group" aria-label={model.name} className="h-full gap-0 py-0">
-      <div className="flex items-center gap-3 px-4 pt-4">
-        <div className="bg-muted text-foreground grid size-10 shrink-0 place-items-center rounded-xl border">{model.icon}</div>
-        <div className="min-w-0 space-y-1">
-          <h3 className="truncate text-sm font-semibold">{model.name}</h3>
-          <StatusBadge tone={model.tone} label={model.statusLabel} />
-        </div>
-      </div>
-
-      <p className="text-muted-foreground mt-3 truncate px-4 text-xs" title={model.summary}>
-        {model.summary}
-      </p>
-
-      <dl className="bg-muted/30 mx-4 mt-3 mb-4 min-h-[7rem] rounded-lg border px-3 py-1 text-xs">
-        {model.details.map((row) => (
-          <div key={row.label} className="flex items-center justify-between gap-3 border-b py-1.5 last:border-0">
-            <dt className="text-muted-foreground shrink-0">{row.label}</dt>
-            <dd
-              className={cn("min-w-0 truncate text-right font-medium", row.mono && "font-mono text-[0.6875rem]")}
-              title={row.title ?? (typeof row.value === "string" ? row.value : undefined)}
-            >
-              {row.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-
-      <div className="mt-auto flex items-center gap-2 border-t px-4 py-3">
-        {primary.href ? (
-          <Button className="min-w-0 flex-1" render={<a href={primary.href} target="_blank" rel="noopener noreferrer" />}>
-            {primary.label}
-            <ArrowSquareOut aria-hidden />
-          </Button>
-        ) : (
-          <Button type="button" variant={primary.isTest ? "outline" : "default"} className="min-w-0 flex-1" disabled={primary.disabled} aria-label={primary.ariaLabel} onClick={primary.onClick}>
-            {primary.isTest && <ArrowClockwise className={cn(primary.testing && "animate-spin")} aria-hidden />}
-            <span className="truncate">{primary.label}</span>
-          </Button>
-        )}
-        <Button type="button" variant="outline" size="icon" aria-label={`More options for ${model.name}`} title="More options" onClick={onManage}>
-          <DotsThree weight="bold" aria-hidden />
-        </Button>
-      </div>
-    </Card>
-  )
-}
-
+/** `compact` is the onboarding embed: it keeps every row folded, whatever the page's level of detail. */
 export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
+  const detailed = useDetailed() && !compact
   const [status, setStatus] = useState<SetupStatus | null>(() => readCache<SetupStatus>("/api/setup/status"))
   const [loadError, setLoadError] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -631,7 +157,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
 
   const testAction = (p: ProviderName, name: string) => (
     <Button type="button" variant="outline" disabled={anyBusy} onClick={() => void runTest(p)} aria-label={`Run ${name} connection test`}>
-      <ArrowClockwise className={cn(busy === `test:${p}` && "animate-spin")} aria-hidden />
+      <ArrowClockwise className={cn(busy === `test:${p}` && "motion-safe:animate-spin")} aria-hidden />
       Test connection
     </Button>
   )
@@ -659,7 +185,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
     }
   }
 
-  let models: ConnectionCardModel[]
+  let models: ConnectionModel[]
   let header: ReactNode
   let footnote: ReactNode = null
 
@@ -668,10 +194,10 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
     const owner = cloud.githubOwner || status.github.login || "cone-labs"
     const oauthRefreshCmd = `./scripts/cloud-setup.sh --agy-oauth ${owner}`
     const checklist = [
-      { label: "GitHub Token (GITHUB_TOKEN / T12_GH_TOKEN)", ready: status.github.connected },
-      { label: `SSoT State Repo (${cloud.stateRepo || "unset"} · ${cloud.stateBranch || "main"})`, ready: Boolean(cloud.stateRepo) },
-      { label: `Actions Worker (${cloud.workflowRepo || "unset"} · ${cloud.workflowFile || "t12-worker.yml"})`, ready: cloud.workerReady },
-      { label: `agy OAuth / Key (${status.agy.mode === "oauth" ? "AGY_OAUTH_TOKEN_B64" : status.agy.mode})`, ready: status.agy.connected },
+      { label: "GitHub token (GITHUB_TOKEN or T12_GH_TOKEN)", ready: status.github.connected },
+      { label: `State repository: ${cloud.stateRepo || "not set"} on ${cloud.stateBranch || "main"}`, ready: Boolean(cloud.stateRepo) },
+      { label: `Actions worker: ${cloud.workflowRepo || "not set"}/${cloud.workflowFile || "t12-worker.yml"}`, ready: cloud.workerReady },
+      { label: `agy sign-in: ${status.agy.mode === "oauth" ? "AGY_OAUTH_TOKEN_B64" : status.agy.mode === "api_key" ? "GEMINI_API_KEY" : "not set"}`, ready: status.agy.connected },
     ]
     const readyCount = checklist.filter((c) => c.ready).length
     const allReady = !status.needsSetup && readyCount === checklist.length
@@ -716,10 +242,12 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           },
           { label: "State repo", value: `${cloud.stateRepo || "unset"} (${cloud.stateBranch || "main"})`, mono: true },
         ],
+        required: true,
+        optionsLabel: "Setup notes",
         primary: cloudTest("github"),
-        manageTitle: "GitHub & state",
-        manageDescription: "Repository access and the state repository used by the cloud factory.",
-        manage: (
+        optionsTitle: "GitHub & state",
+        optionsDescription: "Repository access and the state repository used by the cloud factory.",
+        options: (
           <>
             {readOnlyNote}
             {!status.github.connected && (
@@ -730,7 +258,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             <TestFeedback result={tests.github} />
           </>
         ),
-        actions: testAction("github", "GitHub"),
+        optionsActions: testAction("github", "GitHub"),
       },
       {
         key: "worker",
@@ -743,12 +271,13 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           { label: "Workflow", value: `${cloud.workflowRepo || "unset"}/${cloud.workflowFile || "t12-worker.yml"}`, mono: true },
           { label: "Ask routing", value: cloud.askMode || "worker", mono: true },
           { label: "Environment", value: status.envFile },
-          { label: "Checks", value: `${readyCount} of ${checklist.length} ready` },
         ],
+        required: true,
+        optionsLabel: null,
         primary: { label: "View checklist", onClick: openManage("worker") },
-        manageTitle: "Cloud worker",
-        manageDescription: "GitHub Actions execution and environment health.",
-        manage: (
+        optionsTitle: "Cloud worker",
+        optionsDescription: "GitHub Actions execution and environment health.",
+        options: (
           <>
             {readOnlyNote}
             <div className="rounded-lg border">
@@ -770,7 +299,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             </div>
           </>
         ),
-        actions: null,
+        optionsActions: null,
       },
       {
         key: "agy",
@@ -791,10 +320,12 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           { label: "Routing", value: cloud.askMode || "worker", mono: true },
           { label: "Secret", value: status.agy.mode === "oauth" ? "AGY_OAUTH_TOKEN_B64" : status.agy.mode === "api_key" ? "GEMINI_API_KEY" : "—", mono: true },
         ],
+        required: !status.agy.connected,
+        optionsLabel: "Setup notes",
         primary: cloudTest("agy"),
-        manageTitle: "agy",
-        manageDescription: "Google OAuth on GitHub Actions or a Gemini API key.",
-        manage: (
+        optionsTitle: "agy",
+        optionsDescription: "Google OAuth on GitHub Actions or a Gemini API key.",
+        options: (
           <>
             {readOnlyNote}
             <p className="text-muted-foreground text-xs text-pretty">
@@ -812,7 +343,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             <TestFeedback result={tests.agy} />
           </>
         ),
-        actions: testAction("agy", "agy"),
+        optionsActions: testAction("agy", "agy"),
       },
       {
         key: "claude",
@@ -828,10 +359,12 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           { label: "Secret", value: status.claude.connected ? "ANTHROPIC_API_KEY" : "—", mono: true },
           { label: "Role", value: "Optional" },
         ],
+        required: false,
+        optionsLabel: "Setup notes",
         primary: cloudTest("claude"),
-        manageTitle: "Claude",
-        manageDescription: "Anthropic API key for builds and fallback models.",
-        manage: (
+        optionsTitle: "Claude",
+        optionsDescription: "Anthropic API key for builds and fallback models.",
+        options: (
           <>
             {readOnlyNote}
             <p className="text-muted-foreground text-xs text-pretty">
@@ -842,27 +375,16 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             <TestFeedback result={tests.claude} />
           </>
         ),
-        actions: testAction("claude", "Claude"),
+        optionsActions: testAction("claude", "Claude"),
       },
     ]
 
     header = (
-      <ReadinessHeader
-        icon={<CloudCheck className="size-5" aria-hidden />}
-        title={status.needsSetup ? "Finish cloud setup to unlock the factory" : "Cloud factory ready"}
-        description={
-          <>
-            Serverless app with GitHub as the source of truth (<span className="font-mono">{cloud.stateRepo || "state repo"}</span>) and GitHub Actions workers.
-            Settings are managed in the cloud and shown here read-only.
-          </>
-        }
-        ready={readyCount}
-        total={checklist.length}
-        countLabel={`${readyCount}/${checklist.length} checks ready`}
-        allReady={allReady}
+      <EvidenceHeadline
+        {...cloudHeadline({ ready: readyCount, total: checklist.length, allReady })}
         action={
-          <Button type="button" size="sm" variant="outline" disabled={anyBusy} onClick={() => void runAllTests()}>
-            <ArrowClockwise className={cn(busy === "test:all" && "animate-spin")} aria-hidden />
+          <Button type="button" variant="outline" disabled={anyBusy} onClick={() => void runAllTests()}>
+            <ArrowClockwise className={cn(busy === "test:all" && "motion-safe:animate-spin")} aria-hidden />
             Test all connections
           </Button>
         }
@@ -879,6 +401,8 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
     const agyStatus = resolveStatus({ connected: agy.connected, flow: agy.flow, test: tests.agy, checking: isChecking("agy") })
     const ompStatus = resolveStatus({ connected: omp.connected, flow: omp.flow, test: tests.omp, checking: isChecking("omp") })
     const claudeStatus = resolveStatus({ connected: claude.connected, flow: claude.flow, test: tests.claude, checking: isChecking("claude") })
+
+    const noAi = !agy.connected && !omp.connected && !claude.connected
 
     const startGitHub = () => void runAction("gh:start", "/api/setup/github/start")
     const startAgy = () => void runAction("agy:start", "/api/setup/agy/oauth/start")
@@ -914,17 +438,18 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             ? "Repositories, issues and branches are ready for projects."
             : gh.error || (gh.installed ? "Sign in so projects can use your repositories." : "GitHub CLI is not installed on this host.")),
         details: [
-          ...codeRows(gh.flow, "Copy GitHub device code"),
           { label: "Account", value: gh.connected && gh.login ? `@${gh.login}` : "Not signed in", mono: gh.connected },
           { label: "Repositories", value: gh.connected ? `${gh.repoCount ?? 0}${gh.repoCountTruncated ? "+" : ""}` : "—" },
           { label: "GitHub CLI", value: gh.installed ? "Installed" : "Not found" },
         ],
+        signIn: gh.flow,
+        required: true,
         primary: pickPrimary({
           provider: "github",
           flow: gh.flow,
           connected: gh.connected,
           testFailed: tests.github?.ok === false,
-          connectLabel: "Sign in with GitHub",
+          connectLabel: "Connect GitHub",
           reconnectLabel: "Reconnect GitHub",
           onConnect: startGitHub,
           connectDisabled: !gh.installed,
@@ -933,9 +458,9 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           onManage: openManage("github"),
           busy: anyBusy,
         }),
-        manageTitle: "GitHub",
-        manageDescription: "Sign in so projects can use your repositories, issues and branches.",
-        manage: (
+        optionsTitle: "GitHub",
+        optionsDescription: "Sign in so projects can use your repositories, issues and branches.",
+        options: (
           <>
             {gh.connected ? (
               <div className="bg-muted/40 rounded-lg border px-3 py-2 text-xs">
@@ -956,11 +481,11 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             <TestFeedback result={tests.github} />
           </>
         ),
-        actions: (
+        optionsActions: (
           <>
             {testAction("github", "GitHub")}
             {inline(
-              isFlowFailed(gh.flow) ? "Retry sign-in" : gh.connected ? "Reconnect GitHub" : "Sign in with GitHub",
+              isFlowFailed(gh.flow) ? "Retry sign-in" : gh.connected ? "Reconnect GitHub" : "Connect GitHub",
               startGitHub,
               !gh.installed || anyBusy,
             )}
@@ -981,12 +506,13 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
               : "Signed in with Google."
             : agy.error || (agy.installed ? "Sign in with Google or add a Gemini API key." : "agy is not installed on this host.")),
         details: [
-          ...codeRows(agy.flow),
           { label: "Mode", value: agyKeyMode ? "API key" : agy.mode === "oauth" ? "Google OAuth" : "Not set" },
           { label: "Credentials", value: agy.apiKeySet ? agy.apiKeyMask || "Saved" : agy.oauthPresent ? "Token files found" : "None", mono: agy.apiKeySet },
           { label: "Endpoint", value: agy.baseUrl || "Default", mono: Boolean(agy.baseUrl) },
           { label: "agy CLI", value: agy.installed ? "Installed" : "Not found" },
-        ].slice(0, 4),
+        ],
+        signIn: agy.flow,
+        required: noAi,
         primary: pickPrimary({
           provider: "agy",
           flow: agy.flow,
@@ -1006,9 +532,9 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           onManage: openManage("agy"),
           busy: anyBusy,
         }),
-        manageTitle: "agy",
-        manageDescription: "Choose how agy signs in: Google OAuth or a Gemini API key.",
-        manage: (
+        optionsTitle: "agy",
+        optionsDescription: "Choose how agy signs in: Google OAuth or a Gemini API key.",
+        options: (
           <AuthManageBody
             title="agy"
             mode={agy.mode}
@@ -1051,7 +577,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             testResult={tests.agy}
           />
         ),
-        actions: (
+        optionsActions: (
           <>
             {testAction("agy", "agy")}
             {agyTab === "oauth" && inline(isFlowFailed(agy.flow) ? "Retry sign-in" : agyReconnectLabel, startAgy, !agy.installed || anyBusy)}
@@ -1070,11 +596,12 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             ? `Profile ${omp.profile} is signed in.`
             : omp.error || (omp.installed ? "Sign in to omp to use it for builds." : "omp is not installed on this host.")),
         details: [
-          ...codeRows(omp.flow),
           { label: "Profile", value: omp.profile, mono: true },
           { label: "Credentials", value: omp.authPresent || omp.connected ? "Found" : "Missing" },
           { label: "omp CLI", value: omp.installed ? "Installed" : "Not found" },
         ],
+        signIn: omp.flow,
+        required: noAi,
         primary: pickPrimary({
           provider: "omp",
           flow: omp.flow,
@@ -1089,9 +616,9 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           onManage: openManage("omp"),
           busy: anyBusy,
         }),
-        manageTitle: "omp",
-        manageDescription: "Pick the omp profile and sign in on this host.",
-        manage: (
+        optionsTitle: "omp",
+        optionsDescription: "Pick the omp profile and sign in on this host.",
+        options: (
           <>
             <div className="grid gap-1.5">
               <span className="text-muted-foreground text-xs font-medium">omp profile</span>
@@ -1145,7 +672,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             <TestFeedback result={tests.omp} />
           </>
         ),
-        actions: (
+        optionsActions: (
           <>
             {testAction("omp", "omp")}
             {inline(isFlowFailed(omp.flow) ? "Retry sign-in" : ompStartLabel, startOmp, !omp.installed || anyBusy)}
@@ -1165,12 +692,13 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             : claude.error ||
               (claude.claudeInstalled ? "Sign in with Claude or add an Anthropic API key." : "Claude Code is not installed on this host.")),
         details: [
-          ...codeRows(claude.flow),
           { label: "Mode", value: claudeModeLabel },
           { label: "Account", value: claude.account || "—" },
           { label: "Credentials", value: claude.apiKeySet ? claude.apiKeyMask || "Saved" : claude.oauthPresent ? "Signed in" : claude.ompPresent ? "omp session" : "None", mono: claude.apiKeySet },
           { label: "Claude CLI", value: claude.claudeInstalled ? "Installed" : "Not found" },
-        ].slice(0, 4),
+        ],
+        signIn: claude.flow,
+        required: noAi,
         primary: pickPrimary({
           provider: "claude",
           flow: claude.flow,
@@ -1190,9 +718,9 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           onManage: openManage("claude"),
           busy: anyBusy,
         }),
-        manageTitle: "Claude Code",
-        manageDescription: "Choose how Claude Code signs in: Claude OAuth or an Anthropic API key.",
-        manage: (
+        optionsTitle: "Claude Code",
+        optionsDescription: "Choose how Claude Code signs in: Claude OAuth or an Anthropic API key.",
+        options: (
           <AuthManageBody
             title="Claude Code"
             mode={claude.mode}
@@ -1231,7 +759,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             testResult={tests.claude}
           />
         ),
-        actions: (
+        optionsActions: (
           <>
             {testAction("claude", "Claude")}
             {claudeTab === "oauth" &&
@@ -1241,23 +769,20 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
       },
     ]
 
-    const connectedCount = models.filter((m) => m.tone === "connected").length
-    header = (
-      <ReadinessHeader
-        icon={<PlugsConnected className="size-5" aria-hidden />}
-        title={status.needsSetup ? "Finish setup to unlock the factory" : "Your connections are ready"}
-        description="GitHub unlocks repository-backed projects and issue imports. Connect at least one AI tool (agy, omp, or Claude Code) to run conversations and builds. Existing terminal logins are detected automatically."
-        ready={connectedCount}
-        total={models.length}
-        countLabel={`${connectedCount} of ${models.length} connected`}
-        allReady={!status.needsSetup}
-      />
-    )
-    footnote = status.envFile ? (
-      <p className="text-muted-foreground text-xs">
-        Host credentials save privately at <code className="font-mono">{status.envFile}</code> (mode 0600) outside worker cages and apply to new conversations immediately.
+    const broken = models.filter((m) => m.tone === "attention").map((m) => m.name)
+    const tools = models.filter((m) => m.key !== "github" && m.tone === "connected").map((m) => m.name)
+    header = <EvidenceHeadline {...localHeadline({ github: gh.connected, tools, broken })} />
+    footnote = (
+      <p className="text-muted-foreground text-xs text-pretty">
+        Sign-ins already done in a terminal on this host are detected automatically.
+        {status.envFile && (
+          <>
+            {" "}
+            Credentials you save here are kept privately in <code className="font-mono">{status.envFile}</code> (mode 0600), outside worker cages, and apply to new conversations immediately.
+          </>
+        )}
       </p>
-    ) : null
+    )
   }
 
   const active = models.find((m) => m.key === manage)
@@ -1266,13 +791,11 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
     <div className="space-y-4">
       {header}
 
-      <ul className={cn("grid gap-4", compact ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4")}>
+      <Rows label="Connections">
         {models.map((model) => (
-          <li key={model.key} className="min-w-0">
-            <ConnectionCard model={model} onManage={openManage(model.key)} />
-          </li>
+          <ConnectionRow key={model.key} model={model} detailed={detailed} onOptions={openManage(model.key)} />
         ))}
-      </ul>
+      </Rows>
 
       {footnote}
 
@@ -1286,12 +809,12 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           {active && (
             <>
               <DialogHeader>
-                <DialogTitle>{active.manageTitle}</DialogTitle>
-                <DialogDescription>{active.manageDescription}</DialogDescription>
+                <DialogTitle>{active.optionsTitle}</DialogTitle>
+                <DialogDescription>{active.optionsDescription}</DialogDescription>
               </DialogHeader>
-              <div className="grid max-h-[60vh] gap-4 overflow-y-auto pb-1">{active.manage}</div>
+              <div className="grid max-h-[60vh] gap-4 overflow-y-auto pb-1">{active.options}</div>
               <DialogFooter>
-                {active.actions}
+                {active.optionsActions}
                 <DialogClose render={<Button type="button" variant="outline" />}>Done</DialogClose>
               </DialogFooter>
             </>
@@ -1306,7 +829,7 @@ function TeamPrompt() {
   const home = useApp((s) => s.home)
   if (!home || (home.teams?.length ?? 0) > 0) return null
   return (
-    <Alert className="mb-4">
+    <Alert className="mt-6">
       <Buildings aria-hidden />
       <AlertTitle>Next: set up your team</AlertTitle>
       <AlertDescription>
@@ -1345,14 +868,10 @@ export function ConnectionsPageView() {
       <PageHeader
         title="Connections"
         description="Everything your projects connect to, in one place."
-        actions={
-          <Link to="/" className="text-muted-foreground hover:text-foreground text-sm underline-offset-4 hover:underline">
-            Back to conversations
-          </Link>
-        }
+        actions={<ViewSwitch />}
       />
-      <TeamPrompt />
       <ConnectionsPanel />
+      <TeamPrompt />
     </PageBody>
   )
 }

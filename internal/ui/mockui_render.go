@@ -278,10 +278,18 @@ if(m.type==='pins'){pins=m.pins||[];active=m.active||'';draw();if(m.scroll){var 
 post({type:'ready',h:document.documentElement.scrollHeight});
 })();`
 
+// mockNote is a page that says in words why there is no mock to show, so a frame that cannot draw one is never
+// a blank white rectangle.
+func mockNote(msg string) string {
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mock UI</title>` +
+		`<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafc;color:#0f172a;font-family:` + fontStacks["sans"] +
+		`}p{max-width:28rem;padding:2rem;text-align:center;line-height:1.5}</style></head><body><p>` + esc(msg) + `</p></body></html>`
+}
+
 // renderMockUI builds one screen of the mock as a complete HTML document.
 func renderMockUI(spec rolecontext.MockUISpec, screenID, device, nonce string, now time.Time) string {
 	if len(spec.Screens) == 0 {
-		return ""
+		return mockNote("This mock has no screens to show yet.")
 	}
 	idx := 0
 	for i, s := range spec.Screens {

@@ -116,12 +116,12 @@ test("Operator sign-up opens straight on GitHub, agy, omp, and Claude Code conne
   )
 
   expect(await screen.findByRole("heading", { name: "Set up your factory" })).toBeTruthy()
-  expect(await screen.findByRole("button", { name: "Sign in with GitHub" })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Connect GitHub" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Connect omp" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Sign in with Claude" })).toBeTruthy()
 
-  fireEvent.click(screen.getByRole("button", { name: /Next: Personal preferences/ }))
+  fireEvent.click(screen.getByRole("button", { name: /Next: Your preferences/ }))
   expect(await screen.findByRole("heading", { name: "Personalize your preferences" })).toBeTruthy()
   expect(screen.getByText("Step 1 of 5")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Back to connections" })).toBeTruthy()

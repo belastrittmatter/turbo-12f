@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test"
 import { api } from "@/api/client"
 import type { Approval, ApprovalsPage, ObserverPage } from "@/api/types"
 import { ObserverBubble } from "@/components/observer-bubble"
+import { setObserverSlot } from "@/components/conversation/observer-slot"
 import { resetAppStore } from "@/lib/store"
 import { operatorUser } from "@/lib/test-utils"
 import { ObserverPageView } from "@/pages/observer"
@@ -362,4 +363,23 @@ test("ObserverPageView renders workspace controls, quick toggle, and open full c
     fireEvent.click(screen.getAllByRole("button", { name: "Watch all projects" })[0]!)
   })
   expect(postSpy).toHaveBeenCalledWith("/api/observer", { on: "true", projects: ["alpha"] })
+})
+
+test("where a page offers a side slot the eye docks there instead of floating, and opens the same panel", async () => {
+  serve(watching, { pending: [approval("a")], recent: [] })
+  const slot = document.createElement("div")
+  document.body.appendChild(slot)
+  setObserverSlot(slot)
+  try {
+    await mount()
+    const button = screen.getByRole("button", { name: /^Observer: Watching/ })
+    expect(slot.contains(button)).toBe(true)
+    expect(button.className).not.toContain("fixed")
+    expect(button.textContent).toContain("1 waiting for an OK")
+    fireEvent.click(button)
+    expect(await screen.findByText("Decisions")).toBeTruthy()
+  } finally {
+    setObserverSlot(null)
+    slot.remove()
+  }
 })

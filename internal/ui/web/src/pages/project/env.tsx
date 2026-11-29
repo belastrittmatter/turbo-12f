@@ -4,9 +4,9 @@ import { useState, type FormEvent } from "react"
 import { api } from "@/api/client"
 import type { EnvPage, ProjectEnvVar, ProjectEnvironment } from "@/api/types"
 import { Confirm } from "@/components/confirm"
-import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
@@ -14,7 +14,7 @@ import { toast } from "@/components/optics/sonner"
 import { Textarea } from "@/components/optics/textarea"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { ScrollRegion } from "@/components/scroll-region"
-import { Tile } from "@/components/ui-kit"
+import { CopyButton, InfoTip } from "@/components/ui-kit"
 import { formatAgoAt, formatNumber } from "@/lib/format"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
@@ -22,17 +22,18 @@ import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/sh
 
 const environmentInfo: Record<ProjectEnvironment, { label: string; hint: string }> = {
   development: { label: "Development", hint: "The factory's own runs: building, checking and verifying the project." },
-  preview: { label: "Preview", hint: "The project's preview server." },
-  production: { label: "Production", hint: "The deploy step." },
+  preview: { label: "Preview", hint: "The preview you open to try the project." },
+  production: { label: "Production", hint: "The deploy step, when the project goes live." },
 }
 
-const tip = "Variables handed to the processes the factory starts for this project. A saved value is never shown again, and it is scrubbed from the logs and evidence the factory records."
+const howValuesAreKept =
+  "Each value is encrypted on this machine and handed only to the processes of the environments you pick. Nobody can read it back here: to change a value, replace it. The factory scrubs saved values from the command output it records as evidence and logs."
 
 function EnvBadges({ envs }: { envs: ProjectEnvironment[] }) {
   return (
     <div className="flex flex-wrap gap-1">
       {envs.map((e) => (
-        <Badge key={e} variant={e === "production" ? "destructive" : e === "preview" ? "secondary" : "outline"} className="text-[0.6875rem]">
+        <Badge key={e} variant="outline" className="text-xs">
           {environmentInfo[e]?.label ?? e}
         </Badge>
       ))}
@@ -67,7 +68,7 @@ function EnvDialog({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (envs.length === 0) {
-      setError("Pick at least one environment.")
+      setError("Pick at least one place to use it.")
       return
     }
     setBusy(true)
@@ -89,11 +90,11 @@ function EnvDialog({
       <DialogPopup containerClassName="gap-5 pb-0">
         <form onSubmit={(e) => void submit(e)} className="grid gap-4" autoComplete="off">
           <DialogHeader>
-            <DialogTitle>{existing ? `Replace ${existing.name}` : "Add an environment variable"}</DialogTitle>
+            <DialogTitle>{existing ? `Replace ${existing.name}` : "Add a variable"}</DialogTitle>
             <DialogDescription>
               {existing
                 ? "The saved value cannot be shown. Enter the new value to replace it and choose where it applies."
-                : "The value is encrypted when you save it and cannot be read back."}
+                : "The value is encrypted when you save it. You cannot read it back later, only replace it."}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">
@@ -114,7 +115,7 @@ function EnvDialog({
           <div className="grid gap-1.5">
             <div className="flex items-center justify-between">
               <Label htmlFor="env-value">Value</Label>
-              <Button type="button" variant="ghost" size="xs" onClick={() => setReveal((r) => !r)} aria-pressed={reveal}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setReveal((r) => !r)} aria-pressed={reveal}>
                 {reveal ? <EyeSlash aria-hidden /> : <Eye aria-hidden />} {reveal ? "Hide" : "Show"} what I type
               </Button>
             </div>
@@ -131,7 +132,7 @@ function EnvDialog({
             />
           </div>
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">Applies to</legend>
+            <legend className="mb-1 text-sm font-medium">Use it in</legend>
             {page.environments.map((env) => (
               <label key={env} className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5 rounded" checked={envs.includes(env)} onChange={(e) => toggle(env, e.target.checked)} />
@@ -179,106 +180,141 @@ export function ProjectEnvPage() {
   return (
     <PageBody>
       <Loaded page={page} skeleton={<PageSkeleton rows={2} />}>
-        {(d) => (
-          <ProjectPageFrame
-            project={project}
-            title="Environment Variables"
-            description="Encrypted settings and secrets for this project's builds, previews and deployments."
-            actions={
-              d.canEdit && (
-                <Button type="button" size="sm" onClick={() => setDialog({ existing: null })} disabled={d.vars.length >= d.maxVars}>
-                  <Plus aria-hidden /> Add variable
-                </Button>
-              )
-            }
-          >
-            <div className="space-y-4">
-              <Alert>
-                <LockKey aria-hidden />
-                <AlertTitle>Values are write-only</AlertTitle>
-                <AlertDescription>
-                  Each value is encrypted on this machine and handed only to the processes of the environments you pick. Nobody can read it back here: to change a value, replace it. The factory scrubs saved values from the command output it records as evidence and logs.
-                </AlertDescription>
-              </Alert>
-
-              <Tile id="project-env" info={tip} title="Variables" icon={<LockKey aria-hidden />} action={<span className="text-muted-foreground text-xs tabular-nums">{formatNumber(d.vars.length)} of {formatNumber(d.maxVars)}</span>}>
+        {(d) => {
+          const full = d.vars.length >= d.maxVars
+          return (
+            <>
+              <ProjectPageFrame
+                project={project}
+                title="Environment variables"
+                description={
+                  <span className="inline-flex flex-wrap items-center gap-x-1">
+                    Secrets and settings for this project's builds, previews and deployments. Values are write-only.
+                    <InfoTip label="How values are kept">{howValuesAreKept}</InfoTip>
+                  </span>
+                }
+                actions={
+                  d.canEdit &&
+                  d.vars.length > 0 && (
+                    <Button type="button" onClick={() => setDialog({ existing: null })} disabled={full} title={full ? `The limit is ${formatNumber(d.maxVars)} variables.` : undefined}>
+                      <Plus aria-hidden /> Add variable
+                    </Button>
+                  )
+                }
+              >
                 {d.vars.length === 0 ? (
-                  <p className="text-muted-foreground text-sm">
-                    No variables yet.{d.canEdit ? " Add one and it reaches the next run, preview or deployment of this project." : " Only an Operator or an Editor of this project can add them."}
-                  </p>
+                  <Empty className="border border-dashed">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <LockKey />
+                      </EmptyMedia>
+                      <EmptyTitle>No variables yet</EmptyTitle>
+                      <EmptyDescription>
+                        {d.canEdit ? "Add one and it reaches the next run, preview or deployment of this project." : "Only an Operator or an Editor of this project can add them."}
+                      </EmptyDescription>
+                    </EmptyHeader>
+                    {d.canEdit && (
+                      <EmptyContent>
+                        <Button type="button" onClick={() => setDialog({ existing: null })}>
+                          <Plus aria-hidden /> Add variable
+                        </Button>
+                      </EmptyContent>
+                    )}
+                  </Empty>
                 ) : (
-                  <ScrollRegion label="Environment variables" className="rounded-lg border">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
-                          <th scope="col" className="px-3 py-2 font-medium">Name</th>
-                          <th scope="col" className="px-3 py-2 font-medium">Value</th>
-                          <th scope="col" className="px-3 py-2 font-medium">Environments</th>
-                          <th scope="col" className="px-3 py-2 font-medium">Last saved</th>
-                          {d.canEdit && (
-                            <th scope="col" className="px-3 py-2 text-right font-medium">
-                              <span className="sr-only">Actions</span>
+                  <section aria-label="Variables" className="max-w-6xl">
+                    <p className="text-muted-foreground mb-2 text-sm tabular-nums">
+                      {formatNumber(d.vars.length)} {d.vars.length === 1 ? "variable" : "variables"}
+                      {full ? ", the limit" : ""}
+                    </p>
+                    <ScrollRegion label="Environment variables">
+                      <table className="w-full text-sm">
+                        <thead className="max-md:hidden">
+                          <tr className="text-muted-foreground border-b text-left text-xs">
+                            <th scope="col" className="py-2 pr-3 font-medium">
+                              Name
                             </th>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {d.vars.map((v) => (
-                          <tr key={v.name} className="align-middle">
-                            <th scope="row" className="px-3 py-2 text-left font-mono text-xs font-medium">{v.name}</th>
-                            <td className="text-muted-foreground px-3 py-2 font-mono text-xs tracking-widest" aria-label="Value hidden">••••••••••••</td>
-                            <td className="px-3 py-2">
-                              <EnvBadges envs={v.environments} />
-                            </td>
-                            <td className="text-muted-foreground px-3 py-2 text-xs">
-                              {formatAgoAt(v.updatedAt)}
-                              {v.updatedBy ? ` by ${v.updatedBy}` : ""}
-                            </td>
+                            <th scope="col" className="px-3 py-2 font-medium">
+                              Value
+                            </th>
+                            <th scope="col" className="px-3 py-2 font-medium">
+                              Used in
+                            </th>
+                            <th scope="col" className="px-3 py-2 font-medium">
+                              Last changed
+                            </th>
                             {d.canEdit && (
-                              <td className="px-3 py-2">
-                                <div className="flex items-center justify-end gap-1">
-                                  <Button type="button" variant="ghost" size="xs" onClick={() => setDialog({ existing: v })}>
-                                    <PencilSimple aria-hidden /> Replace
-                                  </Button>
-                                  <Confirm
-                                    trigger={
-                                      <Button type="button" variant="ghost" size="xs" aria-label={`Delete ${v.name}`}>
-                                        <Trash aria-hidden /> Delete
-                                      </Button>
-                                    }
-                                    title={`Delete ${v.name}?`}
-                                    description="The next run, preview or deployment of this project no longer receives it. This cannot be undone."
-                                    confirmLabel="Delete variable"
-                                    destructive
-                                    onConfirm={() => remove(v.name)}
-                                  />
-                                </div>
-                              </td>
+                              <th scope="col" className="py-2 pl-3 text-right font-medium">
+                                <span className="sr-only">Actions</span>
+                              </th>
                             )}
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </ScrollRegion>
+                        </thead>
+                        <tbody className="divide-y">
+                          {d.vars.map((v) => (
+                            <tr key={v.name} className="align-middle max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-1.5 max-md:py-3">
+                              <th scope="row" className="py-2.5 pr-3 text-left max-md:order-1 max-md:p-0">
+                                <span className="inline-flex items-center gap-0.5">
+                                  <span className="font-mono text-[0.8125rem] font-medium break-all">{v.name}</span>
+                                  <CopyButton text={v.name} label={`Copy the name ${v.name}`} />
+                                </span>
+                              </th>
+                              <td className="text-muted-foreground px-3 py-2.5 font-mono text-xs tracking-widest max-md:hidden" aria-label="Value hidden">
+                                ••••••••••••
+                              </td>
+                              <td className="px-3 py-2.5 max-md:order-3 max-md:col-span-2 max-md:p-0">
+                                <EnvBadges envs={v.environments} />
+                              </td>
+                              <td className="text-muted-foreground px-3 py-2.5 text-xs max-md:order-4 max-md:col-span-2 max-md:p-0">
+                                {formatAgoAt(v.updatedAt)}
+                                {v.updatedBy ? ` by ${v.updatedBy}` : ""}
+                              </td>
+                              {d.canEdit && (
+                                <td className="py-2.5 pl-3 max-md:order-2 max-md:p-0">
+                                  <div className="flex items-center justify-end gap-1">
+                                    <Button type="button" variant="ghost" size="sm" onClick={() => setDialog({ existing: v })} aria-label={`Replace ${v.name}`}>
+                                      <PencilSimple aria-hidden /> Replace
+                                    </Button>
+                                    <Confirm
+                                      trigger={
+                                        <Button type="button" variant="ghost" size="sm" className="text-danger hover:text-danger" aria-label={`Delete ${v.name}`}>
+                                          <Trash aria-hidden /> Delete
+                                        </Button>
+                                      }
+                                      title={`Delete ${v.name}?`}
+                                      description="The next run, preview or deployment of this project no longer receives it. This cannot be undone."
+                                      confirmLabel="Delete variable"
+                                      destructive
+                                      onConfirm={() => remove(v.name)}
+                                    />
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </ScrollRegion>
+                  </section>
                 )}
-              </Tile>
-            </div>
 
-            {dialog && (
-              <EnvDialog
-                key={dialog.existing?.name ?? "new"}
-                project={project}
-                page={d}
-                existing={dialog.existing}
-                open
-                onOpenChange={(open) => {
-                  if (!open) setDialog(null)
-                }}
-                onSaved={() => page.refetch()}
-              />
-            )}
-          </ProjectPageFrame>
-        )}
+                {dialog && (
+                  <EnvDialog
+                    key={dialog.existing?.name ?? "new"}
+                    project={project}
+                    page={d}
+                    existing={dialog.existing}
+                    open
+                    onOpenChange={(open) => {
+                      if (!open) setDialog(null)
+                    }}
+                    onSaved={() => page.refetch()}
+                  />
+                )}
+              </ProjectPageFrame>
+            </>
+          )
+        }}
       </Loaded>
     </PageBody>
   )

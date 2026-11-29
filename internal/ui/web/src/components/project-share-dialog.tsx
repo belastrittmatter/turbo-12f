@@ -179,7 +179,7 @@ export function ProjectAccessPanel({
 
   if (loading) {
     return (
-      <div className="text-muted-foreground flex items-center gap-2 rounded-lg border px-3 py-4 text-sm">
+      <div className="text-muted-foreground flex items-center gap-2 py-4 text-sm">
         <SpinnerGap className="size-4 animate-spin" aria-hidden />
         <span>Loading project access…</span>
       </div>
@@ -198,9 +198,10 @@ export function ProjectAccessPanel({
   if (!data) return null
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-8">
       {data.canManage && (
-        <form onSubmit={(e) => void invite(e)} className="grid gap-3 rounded-lg border p-3.5">
+        <form onSubmit={(e) => void invite(e)} className="grid gap-3" aria-label="Invite someone">
+          <h3 className="text-base font-semibold">Invite someone</h3>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
             <div className="grid gap-1.5">
               <Label htmlFor={emailId}>Email</Label>
@@ -305,9 +306,9 @@ export function ProjectAccessPanel({
       {data.team && (
         <div className="grid gap-2">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+            <h3 className="text-base font-semibold">
               Inherited from team{" "}
-              <Link to={`/t/${encodeURIComponent(data.team.slug)}`} onClick={onClose} className="text-foreground font-mono underline underline-offset-2">
+              <Link to={`/t/${encodeURIComponent(data.team.slug)}`} onClick={onClose} className="text-foreground underline underline-offset-2">
                 {data.team.name}
               </Link>
             </h3>
@@ -316,7 +317,7 @@ export function ProjectAccessPanel({
             </span>
           </div>
           {(data.teamMembers ?? []).length === 0 ? (
-            <p className="text-muted-foreground rounded-lg border px-3 py-2 text-xs">
+            <p className="text-muted-foreground border-y py-2.5 text-sm">
               No non-operator team members yet. Add members at{" "}
               <Link to={`/t/${encodeURIComponent(data.team.slug)}`} onClick={onClose} className="underline">
                 team settings
@@ -324,9 +325,9 @@ export function ProjectAccessPanel({
               .
             </p>
           ) : (
-            <ul className="divide-y rounded-lg border">
+            <ul className="divide-y border-y">
               {(data.teamMembers ?? []).map((tm) => (
-                <li key={tm.email} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                <li key={tm.email} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                   <span className="truncate font-medium">{tm.email}</span>
                   <div className="flex items-center gap-1.5">
                     <Badge variant="outline" className="capitalize">team {tm.role}</Badge>
@@ -343,13 +344,13 @@ export function ProjectAccessPanel({
 
       <div className="grid gap-2">
         <div className="flex items-center justify-between">
-          <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">Project team</h3>
-          <span className="text-muted-foreground text-xs tabular-nums">
+          <h3 className="text-base font-semibold">People with access</h3>
+          <span className="text-muted-foreground text-sm tabular-nums">
             {data.members.length} {data.members.length === 1 ? "member" : "members"}
           </span>
         </div>
         {data.members.length === 0 ? (
-          <Empty className="border py-6">
+          <Empty className="border border-dashed py-6">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <UsersThree />
@@ -361,11 +362,11 @@ export function ProjectAccessPanel({
             </EmptyHeader>
           </Empty>
         ) : (
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y border-y">
             {data.members.map((m) => {
               const other: Level = m.level === "viewer" ? "editor" : "viewer"
               return (
-                <li key={m.email} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                <li key={m.email} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-sm">{m.email}</span>
                     <Badge variant={m.level === "editor" ? "default" : "secondary"} className="capitalize">
@@ -407,7 +408,7 @@ export function ProjectAccessPanel({
 
       <div className="grid gap-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">Operators (global access)</h3>
+          <h3 className="text-base font-semibold">Operators</h3>
           {isOperator && (
             <Link
               to="/access"
@@ -418,9 +419,9 @@ export function ProjectAccessPanel({
             </Link>
           )}
         </div>
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y border-y">
           {data.operators.map((opEmail) => (
-            <li key={opEmail} className="flex items-center justify-between gap-2 px-3 py-2">
+            <li key={opEmail} className="flex items-center justify-between gap-2 py-2.5">
               <span className="truncate text-sm">{opEmail}</span>
               <Badge variant="outline" className="gap-1">
                 <ShieldCheck className="size-3" aria-hidden /> Operator

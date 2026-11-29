@@ -6,6 +6,7 @@ import {
   Checks,
   EnvelopeOpen,
   EnvelopeSimple,
+  HandPalm,
   Trash,
   X,
 } from "@phosphor-icons/react"
@@ -14,7 +15,6 @@ import { Link } from "react-router"
 
 import { api } from "@/api/client"
 import type { NotificationItem } from "@/api/types"
-import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/optics/popover"
 import { toast } from "@/components/optics/sonner"
@@ -65,12 +65,15 @@ export function NotificationMenu() {
         ? "all"
         : filter
 
-  const filtered = items.filter((i) => {
-    if (activeFilter === "unread") return !i.read
-    if (activeFilter === "needs") return i.kind === "needs"
-    if (activeFilter === "testing") return i.kind === "testing"
-    return true
-  })
+  const urgency = (i: NotificationItem) => (i.kind === "needs" ? 0 : 2) + (i.read ? 1 : 0)
+  const filtered = items
+    .filter((i) => {
+      if (activeFilter === "unread") return !i.read
+      if (activeFilter === "needs") return i.kind === "needs"
+      if (activeFilter === "testing") return i.kind === "testing"
+      return true
+    })
+    .sort((a, b) => urgency(a) - urgency(b))
 
   const refresh = async () => {
     setRefreshing(true)
@@ -161,14 +164,7 @@ export function NotificationMenu() {
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="w-80 gap-0 p-0 sm:w-[26rem]">
         <div className="flex items-center justify-between gap-2 border-b px-3.5 py-2.5">
-          <PopoverTitle className="flex items-center gap-2 text-sm font-medium">
-            Notifications
-            {unreadCount > 0 && (
-              <Badge variant="secondary" className="tabular-nums">
-                {unreadCount} unread
-              </Badge>
-            )}
-          </PopoverTitle>
+          <PopoverTitle className="text-sm font-semibold">Notifications</PopoverTitle>
           <div className="flex items-center gap-1">
             {unreadCount > 0 && (
               <Button
@@ -206,7 +202,7 @@ export function NotificationMenu() {
               disabled={refreshing}
               onClick={() => void refresh()}
             >
-              <ArrowsClockwise className={cn("size-3.5", refreshing && "animate-spin")} aria-hidden />
+              <ArrowsClockwise className={cn("size-3.5", refreshing && "motion-safe:animate-spin")} aria-hidden />
             </Button>
           </div>
         </div>
@@ -231,65 +227,51 @@ export function NotificationMenu() {
           </div>
         )}
 
-        <div className="max-h-96 overflow-y-auto p-2">
+        <div className="max-h-96 overflow-y-auto">
           {total === 0 ? (
-            <p className="text-muted-foreground py-8 text-center text-sm">Nothing is waiting for you.</p>
+            <p className="text-muted-foreground px-4 py-8 text-center text-sm">Nothing is waiting for you.</p>
           ) : filtered.length === 0 ? (
-            <p className="text-muted-foreground py-8 text-center text-sm">No {activeFilter} notifications.</p>
+            <p className="text-muted-foreground px-4 py-8 text-center text-sm">No {activeFilter} notifications.</p>
           ) : (
-            <ul className="space-y-1">
+            <ul className="divide-y">
               {filtered.map((item) => {
                 const isTesting = item.kind === "testing"
                 const href = isTesting ? `/c/${item.request}/bugbash` : `/c/${item.request}/signoff`
                 const heading = isTesting ? `Help test ${item.request}` : item.what
                 const subtitle = isTesting
                   ? item.title && item.title !== item.request
-                    ? `${plainTitle(item.title)} · Bug bash`
+                    ? `${plainTitle(item.title)}, bug bash`
                     : "Bug bash invitation"
                   : plainTitle(item.title)
                 return (
-                  <li
-                    key={item.id}
-                    className={cn(
-                      "group flex items-center gap-1 rounded-lg pr-1 transition-colors",
-                      item.read ? "hover:bg-muted/50 opacity-75" : "bg-warning/[0.06] hover:bg-warning/10",
-                    )}
-                  >
+                  <li key={item.id} className="group hover:bg-accent/40 focus-within:bg-accent/40 relative flex items-center gap-1 pr-2 transition-colors">
+                    {!isTesting && <span aria-hidden className="kerb absolute inset-y-0 left-0 w-1" />}
                     <Link
                       to={href}
                       onClick={() => {
                         if (!item.read) void mutate("read", [item.id])
                         setOpen(false)
                       }}
-                      className="focus-visible:ring-ring/50 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 outline-none focus-visible:ring-2"
+                      className="focus-visible:ring-ring/50 flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-1 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-inset"
                     >
-                      <span
-                        className={cn(
-                          "relative grid size-8 shrink-0 place-items-center rounded-full",
-                          isTesting
-                            ? "bg-muted text-muted-foreground"
-                            : "bg-warning/15 text-warning",
-                        )}
-                      >
-                        {isTesting ? (
-                          <Bug className="size-4" aria-hidden />
-                        ) : (
-                          <Bell className="size-4" weight={item.read ? "regular" : "fill"} aria-hidden />
-                        )}
-                        {!item.read && (
-                          <span
-                            aria-label="Unread"
-                            className="ring-background absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-warning ring-2"
-                          />
-                        )}
-                      </span>
+                      {isTesting ? (
+                        <Bug className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                      ) : (
+                        <HandPalm className="text-warning size-4 shrink-0" weight="fill" aria-hidden />
+                      )}
                       <div className="min-w-0 flex-1">
-                        <p className={cn("truncate text-sm", item.read ? "font-normal" : "font-semibold")}>{heading}</p>
+                        <p className={cn("line-clamp-2 text-sm text-pretty", item.read ? "text-muted-foreground font-normal" : "font-semibold")}>
+                          {!item.read && <span aria-label="Unread" role="img" className="bg-warning mr-1.5 inline-block size-1.5 rounded-full align-middle" />}
+                          {heading}
+                        </p>
                         <p className="text-muted-foreground truncate text-xs">{subtitle}</p>
                       </div>
-                      <ArrowRight className="text-muted-foreground size-3.5 shrink-0 opacity-60 group-hover:opacity-100" aria-hidden />
+                      <span className="text-foreground inline-flex shrink-0 items-center gap-1 text-xs font-medium">
+                        Open
+                        <ArrowRight className="size-3" aria-hidden />
+                      </span>
                     </Link>
-                    <div className="flex shrink-0 items-center gap-0.5">
+                    <div className="flex shrink-0 items-center gap-0.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
                       <Button
                         type="button"
                         variant="ghost"

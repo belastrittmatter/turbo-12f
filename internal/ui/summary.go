@@ -18,7 +18,7 @@ import (
 // (uistate.DropSummaries); the pages then build them again.
 
 // summaryVersion changes when the stored shapes change.
-const summaryVersion = 1
+const summaryVersion = 2
 
 func (s *Server) summaryBuild() string { return fmt.Sprintf("%d/%s", summaryVersion, s.BuildCommit) }
 
@@ -64,6 +64,7 @@ type entryDoc struct {
 	Opener       string          `json:"opener"`
 	BoundRepo    string          `json:"boundRepo"`
 	StateProject string          `json:"stateProject"`
+	Draft        string          `json:"draft,omitempty"`
 	Tasks        []rollup.Task   `json:"tasks"`
 	TasksDone    int             `json:"tasksDone"`
 	TasksTotal   int             `json:"tasksTotal"`
@@ -74,7 +75,7 @@ type entryDoc struct {
 func (s *Server) entryDocOf(e *homeReqEntry) entryDoc {
 	return entryDoc{Build: s.summaryBuild(), Stamp: e.stamp, Title: e.title, FullTitle: e.fullTitle, Now: e.now,
 		Source: e.source, Sources: e.sources, Repository: e.repository, State: e.state, Opener: e.opener,
-		BoundRepo: e.boundRepo, StateProject: e.stateProject, Tasks: e.tasks, TasksDone: e.tasksDone,
+		BoundRepo: e.boundRepo, StateProject: e.stateProject, Draft: e.draft, Tasks: e.tasks, TasksDone: e.tasksDone,
 		TasksTotal: e.tasksTotal, Updated: e.updated, Delivered: e.delivered}
 }
 
@@ -90,7 +91,7 @@ func (s *Server) savedEntry(saved map[string]json.RawMessage, c uistate.Conversa
 	}
 	return &homeReqEntry{id: c.ID, stamp: d.Stamp, meta: c.Meta, title: d.Title, fullTitle: d.FullTitle, now: d.Now,
 		source: d.Source, sources: d.Sources, repository: d.Repository, state: d.State, opener: d.Opener,
-		boundRepo: d.BoundRepo, stateProject: d.StateProject, tasks: d.Tasks, tasksDone: d.TasksDone,
+		boundRepo: d.BoundRepo, stateProject: d.StateProject, draft: d.Draft, tasks: d.Tasks, tasksDone: d.TasksDone,
 		tasksTotal: d.TasksTotal, updated: d.Updated, delivered: d.Delivered}, true
 }
 

@@ -2,6 +2,8 @@
 @import "../../../design/tokens/tokens.css";
 @import "./factory.css";
 @import "./visuals.css";
+@import "@fontsource-variable/noto-sans/wght.css";
+@import "@fontsource-variable/noto-sans-mono/wght.css";
 
 @font-face {
   font-family: "Geist";
@@ -11,18 +13,20 @@
   font-display: swap;
 }
 @font-face {
-  font-family: "Geist Serif";
-  src: url("../../node_modules/geist/dist/fonts/geist-serif/GeistSerifVF.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
   font-family: "Geist Mono";
   src: url("../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2") format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
+}
+/* Nerd Font icons; only fetched when a private-use glyph appears. */
+@font-face {
+  font-family: "Symbols Nerd Font Mono";
+  src: url("/fonts/SymbolsNerdFontMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+23FB-23FE, U+2B58, U+E000-F8FF, U+F0000-FFFFD;
 }
 
 :root {
@@ -39,9 +43,11 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Geist Serif", ui-serif, Georgia, serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Geist", "Noto Sans Variable", "Noto Sans", "Symbols Nerd Font Mono", "Noto Sans CJK SC", "Noto Sans CJK JP",
+    "Noto Sans CJK KR", "Noto Sans Thai", "Noto Sans Arabic", "Noto Sans Hebrew", ui-sans-serif, system-ui, sans-serif,
+    "Noto Color Emoji";
+  --font-mono: "Geist Mono", "Symbols Nerd Font Mono", "Noto Sans Mono Variable", "Noto Sans Mono CJK SC",
+    ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -87,7 +93,6 @@
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-feature-settings: "ss01", "cv11";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
@@ -150,14 +155,12 @@
   line-height: 1.04;
 }
 .statement {
-  font-family: var(--font-serif);
-  font-weight: 400;
-  letter-spacing: -0.012em;
-  line-height: 1.22;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
   font-size: clamp(1.75rem, 3.6vw, 3rem);
 }
-.prose-serif {
-  font-family: var(--font-serif);
+.prose-lead {
   font-weight: 400;
   line-height: 1.6;
   font-size: 1.125rem;
@@ -340,7 +343,4 @@
   color: var(--background);
   -webkit-text-stroke: 3px var(--stroke, var(--plum-rule));
   paint-order: stroke fill;
-}
-.outline-ghost::before {
-  content: attr(data-text);
 }

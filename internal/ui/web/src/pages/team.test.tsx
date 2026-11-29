@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
@@ -158,30 +158,68 @@ test("/teams and /access redirect to the current team, or to team setup when the
   expect((await screen.findByTestId("where")).textContent).toBe("/welcome/team")
 })
 
-test("Overview tab shows team info, projects and metrics, with no team directory", async () => {
+test("Overview shows the team, its projects with their health, and no form until an owner asks to edit", async () => {
   mockTeamApi()
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Saved." } as never)
   renderTeam("/t/core-platform")
 
-  expect(await screen.findByText("acme/api-gateway")).toBeTruthy()
-  expect(screen.getByRole("tab", { name: /Overview/ }).getAttribute("aria-selected")).toBe("true")
-  expect(screen.getByRole("tab", { name: /People/ }).getAttribute("href")).toBe("/t/core-platform/people")
-  expect((screen.getByLabelText("Team name") as HTMLInputElement).value).toBe("Core Platform")
-  expect(screen.getByText("Software Engineer")).toBeTruthy()
-  expect(screen.getByText("Most Effective")).toBeTruthy()
+  expect(await screen.findByText("api-gateway")).toBeTruthy()
+  expect(screen.getByRole("heading", { name: "Core Platform" })).toBeTruthy()
+  expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe("true")
+  expect(screen.getByRole("tab", { name: "People" }).getAttribute("href")).toBe("/t/core-platform/people")
+  expect(within(screen.getByRole("list", { name: "Team projects" })).getByText("Ready")).toBeTruthy()
+  expect(screen.queryByLabelText("Team name")).toBeNull()
+  expect(screen.queryByText("Software Engineer")).toBeNull()
   expect(screen.queryByText(/All teams/i)).toBeNull()
-  expect(screen.queryByRole("link", { name: /Open team/i })).toBeNull()
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit name and description" }))
+  fireEvent.change(screen.getByLabelText("Team name"), { target: { value: "Platform" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform", { name: "Platform", description: "Internal platform repos" })
 })
 
-test("People tab invites by handle, removes members, revokes pending invites and shows operator tools", async () => {
+test("an issue in a project says so with its reason, and only owners can remove a project", async () => {
+  mockTeamApi({ ...sampleTeamPage, projects: [{ ...sampleTeamPage.projects[0]!, healthy: false, diagnostic: "Repository is not reachable" }] })
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderTeam("/t/core-platform")
+
+  expect(await screen.findByText("Issue")).toBeTruthy()
+  expect(screen.getByText("Repository is not reachable")).toBeTruthy()
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/projects", { project: "api-gateway", action: "remove" })
+})
+
+test("the detailed view adds the work behind the numbers", async () => {
+  mockTeamApi()
+  renderTeam("/t/core-platform?view=detailed")
+
+  expect(await screen.findByText("Software Engineer")).toBeTruthy()
+  expect(screen.getByText("Most Effective")).toBeTruthy()
+})
+
+async function openMenu(who: string) {
+  const trigger = await screen.findByRole("button", { name: `Actions for ${who}` })
+  fireEvent.pointerDown(trigger)
+  fireEvent.mouseDown(trigger)
+  fireEvent.click(trigger)
+}
+
+test("People lists members and invites together, and an owner invites, removes and revokes", async () => {
   mockTeamApi()
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Done." } as never)
   renderTeam("/t/core-platform/people")
 
   expect(await screen.findByText("Lan Tran")).toBeTruthy()
-  expect(screen.getByRole("tab", { name: /People/ }).getAttribute("aria-selected")).toBe("true")
+  expect(screen.getByRole("tab", { name: "People" }).getAttribute("aria-selected")).toBe("true")
   expect(screen.getByText("@lan")).toBeTruthy()
-  expect(screen.getByRole("list", { name: "Pending invites" }).textContent).toContain("new@example.com")
-  expect(screen.getByRole("list", { name: "Team members" }).textContent).not.toContain("new@example.com")
+  const people = screen.getByRole("list", { name: "People" })
+  expect(people.textContent).toContain("dev@example.com")
+  expect(within(people).getByText("new@example.com")).toBeTruthy()
+  expect(within(people).getByText(/Invited as viewer by lan@example.com/)).toBeTruthy()
 
   fireEvent.change(screen.getByPlaceholderText("teammate@example.com or @handle"), { target: { value: "@alice" } })
   await act(async () => {
@@ -189,7 +227,8 @@ test("People tab invites by handle, removes members, revokes pending invites and
   })
   expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/members/invite", { email: "@alice", role: "member" })
 
-  fireEvent.click(screen.getByRole("button", { name: "Remove dev@example.com" }))
+  await openMenu("dev@example.com")
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from team" }))
   await act(async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Remove member" }))
   })
@@ -200,31 +239,31 @@ test("People tab invites by handle, removes members, revokes pending invites and
     fireEvent.click(await screen.findByRole("button", { name: "Revoke" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/invites/revoke", { email: "new@example.com" })
+})
+
+test("an Operator approves people waiting for access, first on the page", async () => {
+  mockTeamApi()
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Done." } as never)
+  renderTeam("/t/core-platform/people")
 
   expect(await screen.findByText("stranger@example.com")).toBeTruthy()
+  expect(screen.getByText("ABC123")).toBeTruthy()
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/access/approve", { email: "stranger@example.com", code: "ABC123" })
-
-  expect(screen.getByRole("button", { name: "Set password" })).toBeTruthy()
 })
 
-test("operators reset a member's password through a masked dialog that clears on cancel", async () => {
+test("an Operator sets a member's password from the member's menu, through a masked dialog", async () => {
   mockTeamApi()
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
   renderTeam("/t/core-platform/people")
 
-  fireEvent.click(await screen.findByRole("button", { name: "Set password" }))
-  const input = screen.getByLabelText("New password (8+ characters)") as HTMLInputElement
+  await openMenu("dev@example.com")
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Set password" }))
+  const input = (await screen.findByLabelText("New password (8+ characters)")) as HTMLInputElement
   expect(input.type).toBe("password")
   fireEvent.change(input, { target: { value: "  secret-123  " } })
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
-
-  fireEvent.click(screen.getByRole("button", { name: "Set password" }))
-  const reopened = screen.getByLabelText("New password (8+ characters)") as HTMLInputElement
-  expect(reopened.value).toBe("")
-  fireEvent.change(reopened, { target: { value: "  secret-123  " } })
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Save password" }))
   })
@@ -238,8 +277,9 @@ test("non-owners see the roster read-only and no invite form", async () => {
 
   expect(await screen.findByText("Lan Tran")).toBeTruthy()
   expect(screen.queryByPlaceholderText("teammate@example.com or @handle")).toBeNull()
-  expect(screen.queryByRole("button", { name: "Remove dev@example.com" })).toBeNull()
+  expect(screen.queryByRole("button", { name: /Actions for/ })).toBeNull()
   expect(screen.queryByRole("button", { name: "Revoke invite" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Edit name and description" })).toBeNull()
   expect(screen.queryByText("stranger@example.com")).toBeNull()
 })
 

@@ -103,6 +103,9 @@ type EventRow struct {
 	Step      string  `json:"step"`
 	Text      string  `json:"text"`
 	Detail    string  `json:"detail"`
+	// Hash seals this event; Prev is the hash of the event it follows. Together they are the log's hash chain.
+	Hash string `json:"hash,omitempty"`
+	Prev string `json:"prev,omitempty"`
 }
 
 type Lane struct {
@@ -455,7 +458,7 @@ func (d data) eventRows(lane string, after int) []EventRow {
 			continue
 		}
 		out = append(out, EventRow{Seq: e.Seq, TS: e.TS, Type: e.Type, Lane: e.Lane, LaneTitle: titles[e.Lane], Role: e.Role, Step: e.Step,
-			Text: eventLine(titles[e.Lane], e), Detail: detailText(e.Detail)})
+			Text: eventLine(titles[e.Lane], e), Detail: detailText(e.Detail), Hash: e.Hash, Prev: e.Prev})
 	}
 	return out
 }

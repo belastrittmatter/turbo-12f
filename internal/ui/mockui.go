@@ -80,12 +80,13 @@ func (s *Server) mockUIFrame(w http.ResponseWriter, r *http.Request, v viewer) {
 	}
 	c, err := rolecontext.View(s.Home, a.ID)
 	if err != nil {
-		s.fail(w, err)
+		fmt.Fprintf(s.Log, "t12 ui: mock frame of %s: %v\n", a.ID, err)
+		s.writeMockNote(w, http.StatusInternalServerError, "The mock could not be read. Reload the page, or ask the factory to redraw it.")
 		return
 	}
 	spec, _ := mockSpecOf(c)
 	if spec == nil {
-		notFound(w)
+		s.writeMockNote(w, http.StatusNotFound, "There is no mock to show yet. It appears once the factory has drafted the plan.")
 		return
 	}
 	var raw [18]byte
@@ -107,6 +108,17 @@ func (s *Server) writeMockFrame(w http.ResponseWriter, doc, nonce string) {
 	h.Set("X-Frame-Options", "SAMEORIGIN")
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(doc))
+}
+
+// writeMockNote answers a frame request that has no mock with a readable page: the frame shows it where the mock
+// would be, instead of raw JSON or nothing.
+func (s *Server) writeMockNote(w http.ResponseWriter, status int, msg string) {
+	h := w.Header()
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+	h.Set("X-Frame-Options", "SAMEORIGIN")
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = w.Write([]byte(mockNote(msg)))
 }
 
 func (s *Server) mockEditor(w http.ResponseWriter, r *http.Request, v viewer) (reqAccess, bool) {
