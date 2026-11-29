@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/drive"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
@@ -245,23 +246,57 @@ func TestARestartedRunnerCarriesOnFromTheRunRecord(t *testing.T) {
 }
 
 // supersedeHook is what the fake omp runs just before its first call: it stops the run and prepares
-// it again with --supersede, then copies the new run's record and events to snap.
-func supersedeHook(t *testing.T, f *runnerfix.Fixture, snap string) string {
+// it again with --supersede, then holds the call until the test has read the new run's record and events
+// (it creates `ready`, then waits for `proceed`).
+func supersedeHook(t *testing.T, f *runnerfix.Fixture, ready, proceed string) string {
 	t.Helper()
 	script := filepath.Join(f.Root, "supersede.sh")
-	runnerfix.WriteFile(t, f.Root, "supersede.sh", "set -e\n"+
+	// A worker's environment has no DATABASE_URL (the factory withholds it); the hook plays the person who
+	// stops and prepares the run, so it takes the test database from the test's own variable.
+	runnerfix.WriteFile(t, f.Root, "supersede.sh", "set -e\nexport DATABASE_URL=\"$T12_TEST_DATABASE_URL\"\n"+
 		f.Bin+"/t12 stop --home "+f.Home+" --task-id demo-1 --reason x\n"+
 		f.Bin+"/t12 prepare --home "+f.Home+" --task "+f.TaskPath("demo-1")+" --supersede\n"+
-		"mkdir "+snap+"\n"+
-		"cp "+f.Home+"/runs/demo-1.json "+f.Home+"/runs/demo-1.events.jsonl "+snap+"/\n")
+		": > "+ready+"\n"+
+		"n=0\nwhile [ ! -e "+proceed+" ] && [ $n -lt 1200 ]; do sleep 0.05; n=$((n+1)); done\n")
 	return "sh " + script
+}
+
+// superseded is the new run's record and events as the test read them between the supersede and the call.
+type superseded struct {
+	run    model.Run
+	events []model.Event
+	err    error
+}
+
+// readSuperseded waits for the hook's ready file, reads the new run and releases the hook.
+func readSuperseded(f *runnerfix.Fixture, ready, proceed string) <-chan superseded {
+	out := make(chan superseded, 1)
+	go func() {
+		var got superseded
+		defer func() {
+			_ = os.WriteFile(proceed, nil, 0o644)
+			out <- got
+		}()
+		for range 1200 {
+			if _, err := os.Stat(ready); err == nil {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if got.run, got.err = model.LoadRun(f.H, "demo-1"); got.err != nil {
+			return
+		}
+		got.events, got.err = model.ReadEvents(f.H, "demo-1")
+	}()
+	return out
 }
 
 func TestASupersededRunsInFlightOutputIsRefusedAndLoggedOnTheOldRun(t *testing.T) {
 	t.Parallel()
 	f := fixture(t, runnerfix.Options{})
-	snap := filepath.Join(f.Root, "snap")
-	f.Drive(runnerfix.Drive{OmpMode: "supersede", Env: map[string]string{"FAKE_OMP_BEFORE_CALL": supersedeHook(t, f, snap)}})
+	ready, proceed := filepath.Join(f.Root, "ready"), filepath.Join(f.Root, "proceed")
+	snapshot := readSuperseded(f, ready, proceed)
+	f.Drive(runnerfix.Drive{OmpMode: "supersede", Env: map[string]string{"FAKE_OMP_BEFORE_CALL": supersedeHook(t, f, ready, proceed)}})
 	out := f.Last.Stdout
 	if !strings.Contains(out, "superseded") {
 		t.Errorf("stdout does not say the run was superseded:\n%s", out)
@@ -269,28 +304,36 @@ func TestASupersededRunsInFlightOutputIsRefusedAndLoggedOnTheOldRun(t *testing.T
 	if n := len(f.Sessions()); n != 1 {
 		t.Errorf("%d sessions, want 1", n)
 	}
-	var before map[string]any
-	if err := store.LoadJSON(filepath.Join(snap, "demo-1.json"), &before); err != nil {
-		t.Fatal(err)
+	before := <-snapshot
+	if before.err != nil {
+		t.Fatal(before.err)
 	}
 	now := f.Run("demo-1")
 	for _, key := range []string{"phase", "escalations", "budgets", "tdd"} {
-		if !reflect.DeepEqual(now[key], before[key]) {
-			t.Errorf("%s changed after the refused call: %v, was %v", key, now[key], before[key])
+		if !reflect.DeepEqual(now[key], before.run[key]) {
+			t.Errorf("%s changed after the refused call: %v, was %v", key, now[key], before.run[key])
 		}
 	}
 	if now["phase"] != "ready" {
 		t.Errorf("phase = %v, want ready", now["phase"])
 	}
-	runs := filepath.Join(f.Home, "runs")
-	if got, was := runnerfix.Lines(t, filepath.Join(runs, "demo-1.events.jsonl")), runnerfix.Lines(t, filepath.Join(snap, "demo-1.events.jsonl")); !slices.Equal(got, was) {
+	if got := f.Events("demo-1"); !reflect.DeepEqual(got, before.events) {
 		t.Errorf("the refused call wrote to the new run's events")
 	}
-	archives, _ := filepath.Glob(filepath.Join(runs, "demo-1.superseded-*.events.jsonl"))
+	logs, err := model.LogNames(f.H)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var archives []string
+	for _, name := range logs {
+		if strings.HasPrefix(name, "demo-1.superseded-") {
+			archives = append(archives, name)
+		}
+	}
 	if len(archives) != 1 {
 		t.Fatalf("archived logs: %v, want one", archives)
 	}
-	events, err := model.ReadEvents(archives[0], "demo-1")
+	events, err := model.ReadEvents(f.H, archives[0])
 	if err != nil || len(events) == 0 {
 		t.Fatalf("archived events: %v (%d)", err, len(events))
 	}

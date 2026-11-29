@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 	"unicode"
@@ -32,20 +31,31 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 		deny(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if sub.text == "" && len(sub.issues) == 0 && len(sub.images) == 0 {
-		deny(w, http.StatusBadRequest, "say what you want, attach an image, or enter a GitHub issue")
+	id, err := s.startConversation(r.Context(), v, sub)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return
+		}
+		s.writeActionResult(w, err)
 		return
+	}
+	okJSON(w, fields{"id": id})
+}
+
+// startConversation is the factory's start path: it checks what the viewer may start, resolves the project and
+// issues, and opens the conversation. The conversation page and the project board both start work through it.
+func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmission) (string, error) {
+	if sub.text == "" && len(sub.issues) == 0 && len(sub.images) == 0 {
+		return "", badRequest("say what you want, attach an image, or enter a GitHub issue")
 	}
 	var agentOverride *project.RoleModel
 	if sub.harness != "" || sub.model != "" || sub.thinking != "" {
 		if !v.User.Operator {
-			deny(w, http.StatusForbidden, "only an Operator chooses the agent")
-			return
+			return "", forbid("only an Operator chooses the agent")
 		}
 		curAgent, _, err := s.agentSetting()
 		if err != nil {
-			s.fail(w, err)
-			return
+			return "", err
 		}
 		harness := cmp.Or(sub.harness, curAgent.Harness)
 		model := sub.model
@@ -54,33 +64,28 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 		}
 		rm, aerr := validateRoleModel(harness, model, sub.thinking)
 		if aerr != nil {
-			deny(w, http.StatusBadRequest, aerr.Error())
-			return
+			return "", badRequest(aerr.Error())
 		}
 		agentOverride = &rm
 	}
 	st, err := s.Access.Read()
 	if err != nil {
-		s.fail(w, err)
-		return
+		return "", err
 	}
 	target, err := s.resolveStartTarget(st, v, sub)
 	if err != nil {
-		s.writeActionResult(w, err)
-		return
+		return "", err
 	}
 	fetchedIssues, singleIssueSnap, multiIssuesSnap, err := s.fetchStartIssues(sub.issues, target)
 	if err != nil {
-		s.writeActionResult(w, err)
-		return
+		return "", err
 	}
 
 	id := record.NewRequestID(time.Now())
 	if s.Cloud != nil {
 		paths, imgCleanup, err := stageUploadImages(sub.images)
 		if err != nil {
-			s.fail(w, err)
-			return
+			return "", err
 		}
 		if imgCleanup != nil {
 			defer imgCleanup()
@@ -111,45 +116,36 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 			Images:        paths,
 			Agent:         agentOverride,
 		}); err != nil {
-			s.writeActionResult(w, badRequest(err.Error()))
-			return
+			return "", badRequest(err.Error())
 		}
 		if sub.project == "" && target.repoSlug == "" {
 			suggested := suggestRepoSlug(sub.text)
 			_, _ = s.Home.Append(id, record.Event{Type: "repo-name-suggested", Detail: map[string]any{"name": suggested}})
 		}
-		okJSON(w, fields{"id": id})
-		return
+		return id, nil
 	}
 	args := append([]string{"ask", "--home", s.Home.Dir, "--by", v.User.Email}, target.args...)
 	args, cleanup, err := s.stageStartInputs(id, sub, fetchedIssues, singleIssueSnap, multiIssuesSnap, args)
 	if err != nil {
-		s.fail(w, err)
-		return
+		return "", err
 	}
 	if err := s.startWithOptions(actionSlot(id), "", jobSlot{}, cleanup, agentOverride, args...); err != nil {
 		if cleanup != nil {
 			cleanup()
 		}
 		if errors.Is(err, errDraining) || errors.Is(err, errBlocked) {
-			deny(w, http.StatusConflict, err.Error())
-			return
+			return "", conflictErr(err)
 		}
-		s.fail(w, err)
-		return
+		return "", err
 	}
-	if err := s.waitForRequestStart(r.Context(), id); err != nil {
-		if errors.Is(err, context.Canceled) {
-			return
-		}
-		s.writeActionResult(w, err)
-		return
+	if err := s.waitForRequestStart(ctx, id); err != nil {
+		return "", err
 	}
 	if sub.project == "" && target.repoSlug == "" {
 		suggested := suggestRepoSlug(sub.text)
 		_, _ = s.Home.Append(id, record.Event{Type: "repo-name-suggested", Detail: map[string]any{"name": suggested}})
 	}
-	okJSON(w, fields{"id": id})
+	return id, nil
 }
 
 var slugStopWords = map[string]bool{
@@ -327,7 +323,7 @@ func (s *Server) stageStartInputs(id string, sub turnSubmission, fetched []ghiss
 		cleanups = append(cleanups, imgCleanup)
 	}
 	if len(fetched) == 1 {
-		stagedPath, cleanStaged, serr := stageCommandBytes(s.Access.Dir, id+".issue.json", singleSnap)
+		stagedPath, cleanStaged, serr := stageCommandBytes(s.stagingDir(), id+".issue.json", singleSnap)
 		if serr != nil {
 			runCleanups()
 			return nil, nil, serr
@@ -335,7 +331,7 @@ func (s *Server) stageStartInputs(id string, sub turnSubmission, fetched []ghiss
 		cleanups = append(cleanups, cleanStaged)
 		args = append(args, "--issue", fetched[0].Ref, "--issue-file", stagedPath)
 	} else if len(fetched) >= 2 {
-		stagedPath, cleanStaged, serr := stageCommandBytes(s.Access.Dir, id+".issues.json", multiSnap)
+		stagedPath, cleanStaged, serr := stageCommandBytes(s.stagingDir(), id+".issues.json", multiSnap)
 		if serr != nil {
 			runCleanups()
 			return nil, nil, serr
@@ -370,7 +366,7 @@ func (s *Server) waitForRequestStart(ctx context.Context, id string) error {
 			return nil
 		}
 		if jb := s.jobs.get(id); !jb.running {
-			if _, err := os.Stat(s.Home.RequestDir(id)); err == nil {
+			if s.Home.RequestExists(id) {
 				return nil
 			}
 			if jb.failed != "" {
@@ -382,7 +378,7 @@ func (s *Server) waitForRequestStart(ctx context.Context, id string) error {
 		case <-ctx.Done():
 			return context.Canceled
 		case <-deadline.C:
-			return &actionError{status: http.StatusGatewayTimeout, err: errors.New("timed out waiting for the conversation directory to start")}
+			return &actionError{status: http.StatusGatewayTimeout, err: errors.New("timed out waiting for the conversation to start")}
 		case <-ticker.C:
 		}
 	}

@@ -15,7 +15,7 @@ func TestMdAHeldLaneLockFailsAsBusyAndNamesTheLane(t *testing.T) {
 	t.Parallel()
 	home, run := lanestate.Home(t), lanestate.Run(t)
 	lanestate.Save(t, home, lanestate.Lane(home, run, "U1", "active", nil))
-	lanestate.Hold(t, model.LaneLockPath(home, lanestate.Task, "U1"))
+	lanestate.Hold(t, home, model.LaneLease(lanestate.Task, "U1"))
 	if !model.IsLaneBusy(home, lanestate.Task, "U1") {
 		t.Error("IsLaneBusy is false while another holder has the lock")
 	}
@@ -33,7 +33,7 @@ func TestMdAHeldIntegrationLockFailsAsBusyButLeavesTheLanesAndTheRunFree(t *test
 	t.Parallel()
 	home, run := lanestate.Home(t), lanestate.Run(t)
 	lanestate.Save(t, home, lanestate.Lane(home, run, "U1", "active", nil))
-	lanestate.Hold(t, model.IntegrationLockPath(home, lanestate.Task))
+	lanestate.Hold(t, home, model.IntegrationLease(lanestate.Task))
 	err := model.WithIntegrationLock(home, lanestate.Task, func() error { return nil })
 	if err == nil || !strings.Contains(err.Error(), "integrating") {
 		t.Errorf("a held integration lock gave %v, want an error that says the run is integrating", err)

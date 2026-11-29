@@ -2,6 +2,7 @@ package configset_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
 )
 
@@ -32,10 +34,12 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func run(t *testing.T, args ...string) (int, string) {
+func run(t *testing.T, h record.Home, args ...string) (int, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code := cli.Main(args, &out, &errOut, cli.Real())
+	deps := cli.Real()
+	deps.DB = h.DB
+	code := cli.Main(args, &out, &errOut, deps)
 	return code, out.String() + errOut.String()
 }
 
@@ -70,16 +74,13 @@ func stagingPrefs(t *testing.T, repo string) map[string]any {
 
 func TestAPreferenceChangeIsACommitAndASafetyKeyWaitsForTheOperator(t *testing.T) {
 	repo := projectRepo(t)
-	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
 	}
 	set := func(by, key, value string) (int, string) {
-		return run(t, "config", "set", "--repo", repo, "--home", home.Dir, "--key", key, "--value", value, "--by", by, "--why", "busy week")
+		return run(t, home, "config", "set", "--repo", repo, "--home", home.Dir, "--key", key, "--value", value, "--by", by, "--why", "busy week")
 	}
 	if code, out := set("lan", "capacity.agent_slots", "99"); code == 0 || !strings.Contains(out, "between 1 and 16") {
 		t.Fatalf("an out-of-range value was set: %d %s", code, out)
@@ -98,10 +99,10 @@ func TestAPreferenceChangeIsACommitAndASafetyKeyWaitsForTheOperator(t *testing.T
 		t.Fatalf("a safety key someone else set went through: %d %s", code, out)
 	}
 	name := strings.Fields(out[strings.Index(out, "--proposal "):])[1]
-	if code, out := run(t, "config", "approve", "--home", home.Dir, "--proposal", name, "--by", "lan", "--why", "ok"); code == 0 || !strings.Contains(out, "only an Operator") {
+	if code, out := run(t, home, "config", "approve", "--home", home.Dir, "--proposal", name, "--by", "lan", "--why", "ok"); code == 0 || !strings.Contains(out, "only an Operator") {
 		t.Fatalf("a non-Operator approved: %d %s", code, out)
 	}
-	if code, out := run(t, "config", "approve", "--home", home.Dir, "--proposal", name, "--by", me.Username, "--why", "a busy week"); code != 0 {
+	if code, out := run(t, home, "config", "approve", "--home", home.Dir, "--proposal", name, "--by", me.Username, "--why", "a busy week"); code != 0 {
 		t.Fatalf("approve: %d %s", code, out)
 	}
 	if v := stagingPrefs(t, repo)["budgets"].(map[string]any)["retry_tokens_per_task"]; v != 4.0 {
@@ -110,9 +111,13 @@ func TestAPreferenceChangeIsACommitAndASafetyKeyWaitsForTheOperator(t *testing.T
 	if msg := git(t, repo, "log", "-1", "--format=%B", "staging"); !strings.Contains(msg, "By lan: busy week") || !strings.Contains(msg, "Approved by "+me.Username) {
 		t.Fatalf("commit message %q", msg)
 	}
-	decisions, err := os.ReadDir(filepath.Join(home.Dir, "decisions"))
-	if err != nil || len(decisions) != 2 {
-		t.Fatalf("decision records %v %v: one per change that landed", decisions, err)
+	var decisions int
+	row, err := home.DB.QueryRow(context.Background(), `SELECT count(*) FROM decisions WHERE scope = ''`)
+	if err == nil {
+		err = row.Scan(&decisions)
+	}
+	if err != nil || decisions != 2 {
+		t.Fatalf("decision records %d %v: one per change that landed", decisions, err)
 	}
 	if code, out := set(me.Username, "merge_policy.mode", "auto"); code != 0 || !strings.Contains(out, "set to auto") {
 		t.Fatalf("the Operator's own safety change: %d %s", code, out)
@@ -143,10 +148,7 @@ func TestSetPreferenceReadsTheValueByTheKeysKind(t *testing.T) {
 }
 
 func TestEveryReportCarriesTheRequestsPreferencesSnapshot(t *testing.T) {
-	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -163,24 +165,21 @@ func TestEveryReportCarriesTheRequestsPreferencesSnapshot(t *testing.T) {
 
 func TestConfigSetAndExplainValidateDiffCapRange(t *testing.T) {
 	repo := projectRepo(t)
-	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	for _, okVal := range []string{"0", "1200"} {
-		if code, out := run(t, "config", "set", "--repo", repo, "--home", home.Dir, "--key", "budgets.diff_cap_lines", "--value", okVal, "--by", "lan", "--why", "tune diff cap"); code != 0 {
+		if code, out := run(t, home, "config", "set", "--repo", repo, "--home", home.Dir, "--key", "budgets.diff_cap_lines", "--value", okVal, "--by", "lan", "--why", "tune diff cap"); code != 0 {
 			t.Fatalf("set %s failed: %d %s", okVal, code, out)
 		}
 	}
 	for _, badVal := range []string{"-1", "10001"} {
-		if code, out := run(t, "config", "set", "--repo", repo, "--home", home.Dir, "--key", "budgets.diff_cap_lines", "--value", badVal, "--by", "lan", "--why", "bad"); code == 0 || !strings.Contains(out, "between 0 and 10000") {
+		if code, out := run(t, home, "config", "set", "--repo", repo, "--home", home.Dir, "--key", "budgets.diff_cap_lines", "--value", badVal, "--by", "lan", "--why", "bad"); code == 0 || !strings.Contains(out, "between 0 and 10000") {
 			t.Fatalf("set %s should fail with range error: %d %s", badVal, code, out)
 		}
 	}
-	if code, out := run(t, "config", "set", "--repo", repo, "--home", home.Dir, "--key", "budgets.diff_cap_lines", "--value", "abc", "--by", "lan", "--why", "bad"); code == 0 || !strings.Contains(out, "whole number") {
+	if code, out := run(t, home, "config", "set", "--repo", repo, "--home", home.Dir, "--key", "budgets.diff_cap_lines", "--value", "abc", "--by", "lan", "--why", "bad"); code == 0 || !strings.Contains(out, "whole number") {
 		t.Fatalf("set abc should fail: %d %s", code, out)
 	}
-	code, explain := run(t, "config", "explain", "--repo", repo)
+	code, explain := run(t, home, "config", "explain", "--repo", repo)
 	if code != 0 || !strings.Contains(explain, "budgets.diff_cap_lines") || !strings.Contains(explain, "0 disables") {
 		t.Fatalf("explain missing diff cap help: %d %s", code, explain)
 	}

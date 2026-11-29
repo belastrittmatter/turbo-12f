@@ -11,6 +11,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/explorer"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
@@ -33,10 +34,7 @@ func setup(t *testing.T) (record.Home, string) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +95,7 @@ func TestOnlyAProblemTheExplorerProvesOnAFreshAppBlocksAndItsScreenShotIsKept(t 
 	if proved.Severity != record.Blocking || !strings.Contains(proved.Message, "Open a post → Write a comment with 🍰 → Send it") || shot == nil {
 		t.Fatalf("the proved finding: %+v", proved)
 	}
-	if data, err := os.ReadFile(filepath.Join(home.RequestDir(req), shot[1])); err != nil || string(data) != "\x89PNG lost" {
+	if data, err := home.ReadFile(record.RequestScope(req), shot[1]); err != nil || string(data) != "\x89PNG lost" {
 		t.Fatalf("its screen shot: %q, %v", data, err)
 	}
 	if claimed.Severity != record.Note {

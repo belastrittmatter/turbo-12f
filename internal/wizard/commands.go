@@ -208,15 +208,16 @@ func (w *wizard) run(ws Workspace) error {
 }
 
 // loadRun reads the run record of an issue.
-func loadRun(ws Workspace, n int) (map[string]any, error) {
-	path := filepath.Join(stateDir(ws), "runs", fmt.Sprintf("gh-%d.json", n))
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fail("no run for issue %d; start one with `t12-wizard take %d`", n, n)
+func (w *wizard) loadRun(ws Workspace, n int) (map[string]any, error) {
+	if w.LoadRun == nil {
+		return nil, fail("no way to read run records is configured")
 	}
-	var run map[string]any
-	if err := json.Unmarshal(data, &run); err != nil || run == nil {
-		return nil, fail("the run record %s is not a JSON object", path)
+	run, err := w.LoadRun(stateDir(ws), fmt.Sprintf("gh-%d", n))
+	if err != nil {
+		return nil, fail("could not read the run of issue %d: %v", n, err)
+	}
+	if run == nil {
+		return nil, fail("no run for issue %d; start one with `t12-wizard take %d`", n, n)
 	}
 	return run, nil
 }
@@ -229,7 +230,7 @@ func text(v any) string {
 // answer shows the open question of a run and records the answer through `t12 resume`.
 // It never answers by itself: without an answer from the person nothing is recorded.
 func (w *wizard) answer(ws Workspace, n int, given optString) error {
-	run, err := loadRun(ws, n)
+	run, err := w.loadRun(ws, n)
 	if err != nil {
 		return err
 	}
@@ -264,7 +265,7 @@ func (w *wizard) answer(ws Workspace, n int, given optString) error {
 // It never merges.
 func (w *wizard) deliver(ws Workspace, n int) error {
 	state, task := stateDir(ws), fmt.Sprintf("gh-%d", n)
-	run, err := loadRun(ws, n)
+	run, err := w.loadRun(ws, n)
 	if err != nil {
 		return err
 	}

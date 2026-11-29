@@ -13,15 +13,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-func hasRun(home, taskID string) bool {
-	if home == "" {
-		return false
+// hasRun says the state home holds a run of the task. A nil home has none: intake without --home checks nothing.
+func hasRun(home *record.Home, taskID string) (bool, error) {
+	if home == nil {
+		return false, nil
 	}
-	_, err := os.Stat(filepath.Join(home, "runs", taskID+".json"))
-	return err == nil
+	return model.RunExists(*home, taskID)
 }
 
 // render is json.dumps(task, indent=2, sort_keys=True) + "\n" of Python, byte for byte.
@@ -110,7 +112,7 @@ func writeIfChanged(outDir string, task map[string]any, adapter string) (verdict
 
 // sync writes one task file per usable issue and withdraws the tasks of issues no longer
 // listed; one line each on stdout.
-func sync(env common.Env, issues []issue, adapter, repo, idPrefix, outDir, home string, dependsText bool, projects []string) error {
+func sync(env common.Env, issues []issue, adapter, repo, idPrefix, outDir string, home *record.Home, dependsText bool, projects []string) error {
 	if err := os.MkdirAll(outDir, 0o777); err != nil {
 		return err
 	}
@@ -122,11 +124,15 @@ func sync(env common.Env, issues []issue, adapter, repo, idPrefix, outDir, home 
 		for _, w := range warnings {
 			env.Printf("warning %s: %s", taskID, w)
 		}
+		exists, err := hasRun(home, taskID)
+		if err != nil {
+			return err
+		}
 		switch {
 		case problem != "":
 			env.Printf("skipped %s: %s", taskID, problem)
-		case hasRun(home, taskID):
-			env.Printf("has-run %s: left alone, a run exists in %s", taskID, home)
+		case exists:
+			env.Printf("has-run %s: left alone, a run exists in %s", taskID, home.Dir)
 		default:
 			verdict, detail, err := writeIfChanged(outDir, task, adapter)
 			if err != nil {
@@ -140,7 +146,7 @@ func sync(env common.Env, issues []issue, adapter, repo, idPrefix, outDir, home 
 
 // withdraw removes the task files this adapter wrote for this repo whose issue is no
 // longer listed, unless a run exists. A link or any file it did not write is left alone.
-func withdraw(env common.Env, listed map[string]bool, adapter, repo, outDir, home string) error {
+func withdraw(env common.Env, listed map[string]bool, adapter, repo, outDir string, home *record.Home) error {
 	entries, err := os.ReadDir(outDir)
 	if err != nil {
 		return err
@@ -172,8 +178,12 @@ func withdraw(env common.Env, listed map[string]bool, adapter, repo, outDir, hom
 		if owner != adapter || task["id"] != taskID || prefix != repo || listed[ref] {
 			continue
 		}
-		if hasRun(home, taskID) {
-			env.Printf("has-run %s: no longer listed, left alone, a run exists in %s", taskID, home)
+		exists, err := hasRun(home, taskID)
+		if err != nil {
+			return err
+		}
+		if exists {
+			env.Printf("has-run %s: no longer listed, left alone, a run exists in %s", taskID, home.Dir)
 			continue
 		}
 		if err := os.Remove(path); err != nil {

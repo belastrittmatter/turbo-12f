@@ -261,7 +261,12 @@ func withApprovals(t *testing.T, r *rig, role string, guard, got obj) obj {
 	if session == "" || timeoutS < 1 || timeoutS > approvals.WaitTimeout.Seconds() || err != nil {
 		t.Fatalf("%s: the written approvals %v name no session, wait, or end", role, written)
 	}
-	data, err := json.Marshal(approvals.GuardFor(r.home, "", "demo-1", role, ends))
+	ask0, err := approvals.GuardFor(r.h, "", "demo-1", role, ends)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = approvals.EndSession(r.h, ask0) })
+	data, err := json.Marshal(ask0)
 	var ask obj
 	if err == nil {
 		err = json.Unmarshal(data, &ask)

@@ -19,9 +19,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/board"
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
 //go:embed all:web/dist
@@ -55,34 +58,44 @@ type Server struct {
 	GetGitHubRepo    func(ref string) (ghrepo.Repo, error)
 	CloneOrSyncRepo  func(ref ghrepo.RepoRef, targetDir, defaultBranch string) error
 	Observer         Observer
-	Setup            *setup.Manager
-	Cloud            CloudBackend
-	Environment      string
-	StateBranch      string
-	StreamInterval   time.Duration
-	BuildCommit      string
-	BuildTime        string
-	StartedAt        time.Time
-	OnShutdown       func()
-	AfterFunc        func(time.Duration, func()) func() bool
-	jobs             jobs
-	drain            drainGate
-	signIns          sync.WaitGroup
-	pwMu             sync.Mutex
-	pwFails          map[string][]time.Time
-	pwIPFails        map[string][]time.Time
-	pwInFlight       map[string]int
-	homeCache        homeCache
-	setupMu          sync.Mutex
-	closeMu          sync.Mutex
-	closed           chan struct{}
-	isClosed         bool
+	Board            *board.Service
+	// BoardSyncEvery is how often a self-hosted server syncs every project's board with GitHub: 0 means 2 minutes, negative turns it off.
+	BoardSyncEvery time.Duration
+	boardLoop      boardLoop
+	Metrics        *metrics.Store
+	Setup          *setup.Manager
+	Cloud          CloudBackend
+	Environment    string
+	StateBranch    string
+	StreamInterval time.Duration
+	// NoSummaryStore turns off the stored home summaries (see summary.go): every page computes them.
+	NoSummaryStore bool
+	BuildCommit    string
+	BuildTime      string
+	StartedAt      time.Time
+	OnShutdown     func()
+	AfterFunc      func(time.Duration, func()) func() bool
+	jobs           jobs
+	drain          drainGate
+	signIns        sync.WaitGroup
+	pwMu           sync.Mutex
+	pwFails        map[string][]time.Time
+	pwIPFails      map[string][]time.Time
+	pwInFlight     map[string]int
+	homeCache      homeCache
+	gates          gateCache
+	setupMu        sync.Mutex
+	closeMu        sync.Mutex
+	closed         chan struct{}
+	isClosed       bool
 }
 
 func (s *Server) Idle() { s.signIns.Wait() }
 
 func (s *Server) Handler() http.Handler {
+	s.Home = s.Home.WithEventCache()
 	s.startObserver()
+	s.startBoardSync()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/session", s.session)
 	mux.HandleFunc("POST /api/signin", s.signIn)
@@ -97,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/account/profile", s.signedIn(s.accountProfile))
 	mux.HandleFunc("POST /api/account/profile", s.signedIn(s.saveAccountProfile))
 	mux.HandleFunc("POST /api/account/onboarding/skip", s.signedIn(s.skipOnboarding))
+	mux.HandleFunc("POST /api/account/audience", s.signedIn(s.saveAudience))
 	mux.HandleFunc("GET /api/account/settings", s.signedIn(s.accountSettingsPage))
 	mux.HandleFunc("POST /api/account/general", s.signedIn(s.saveAccountGeneral))
 	mux.HandleFunc("POST /api/account/sessions/revoke", s.signedIn(s.signOutOtherSessions))
@@ -145,6 +159,8 @@ func (s *Server) Handler() http.Handler {
 	s.registerConversationRoutes(mux, "/api/c/{id}")
 	s.registerConversationRoutes(mux, "/api/r/{id}")
 	mux.HandleFunc("GET /api/scorecard", s.signedIn(s.operator(s.scorecardPage)))
+	mux.HandleFunc("GET /api/metrics/sloppiness", s.signedIn(s.sloppinessPage))
+	mux.HandleFunc("GET /api/p/{project}/metrics", s.signedIn(s.projectMetricsPage))
 	mux.HandleFunc("GET /api/p/{project}", s.signedIn(s.projectRollupPage))
 	mux.HandleFunc("POST /api/p/{project}/release", s.signedIn(s.projectReleaseAction))
 	mux.HandleFunc("POST /api/p/{project}/archive", s.signedIn(s.operator(s.archiveProject)))
@@ -164,6 +180,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/p/{project}/storage/cleanup", s.signedIn(s.projectStorageCleanup))
 	mux.HandleFunc("GET /api/p/{project}/usage", s.signedIn(s.projectUsagePage))
 	mux.HandleFunc("POST /api/p/{project}/preferences/decide", s.signedIn(s.decidePref))
+	mux.HandleFunc("GET /api/p/{project}/board", s.signedIn(s.boardPage))
+	mux.HandleFunc("GET /api/p/{project}/board/issues/{issue}", s.signedIn(s.boardIssuePage))
+	mux.HandleFunc("POST /api/p/{project}/board/issues", s.signedIn(s.boardCreate))
+	mux.HandleFunc("POST /api/p/{project}/board/issues/{issue}", s.signedIn(s.boardUpdate))
+	mux.HandleFunc("POST /api/p/{project}/board/automations", s.signedIn(s.boardSetAutomation))
+	mux.HandleFunc("POST /api/p/{project}/board/sync", s.signedIn(s.boardSync))
 	mux.HandleFunc("POST /api/teams", s.signedIn(s.createTeam))
 	mux.HandleFunc("GET /api/t/{team}", s.signedIn(s.teamDetailPage))
 	mux.HandleFunc("POST /api/t/{team}", s.signedIn(s.updateTeam))
@@ -199,6 +221,7 @@ func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("GET "+prefix+"/acceptance", s.signedIn(s.acceptancePage))
 	mux.HandleFunc("GET "+prefix+"/trace", s.signedIn(s.tracePage))
 	mux.HandleFunc("GET "+prefix+"/quality", s.signedIn(s.qualityPage))
+	mux.HandleFunc("GET "+prefix+"/timeline", s.signedIn(s.timelinePage))
 	mux.HandleFunc("GET "+prefix+"/release", s.signedIn(s.releasePage))
 	mux.HandleFunc("POST "+prefix+"/signoff", s.signedIn(s.releaseAction("signoff")))
 	mux.HandleFunc("POST "+prefix+"/hold", s.signedIn(s.releaseAction("hold")))
@@ -592,6 +615,7 @@ type signedInSession struct {
 	Handle           string `json:"handle,omitempty"`
 	Tailscale        string `json:"tailscale,omitempty"`
 	CurrentTailscale string `json:"currentTailscale,omitempty"`
+	AudienceView     string `json:"audienceView,omitempty"`
 	CSRF             string `json:"csrf"`
 }
 
@@ -648,6 +672,9 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 				if prof.DisplayName != "" {
 					res.DisplayName = prof.DisplayName
 				}
+			}
+			if view, aerr := s.state().Audience(s.ctx(), u.Email); aerr == nil {
+				res.AudienceView = string(view)
 			}
 			if tsLogin, hasTS := s.tailscaleLogin(r); hasTS && tsLogin != u.Email && tsLogin != u.Tailscale {
 				res.CurrentTailscale = tsLogin
@@ -952,18 +979,47 @@ type homePage struct {
 	ProjectStats []projectStat `json:"projectStats"`
 }
 
+// homeInputs is what the home page reads before it computes anything. The reads do not depend on each other, so they
+// are made side by side: the page then costs one round trip of waiting for them, not one per read.
+type homeInputs struct {
+	st        access.State
+	convs     []uistate.Conversation
+	connected []record.ConnectedProject
+	locked    func(record.RequestLock, string) bool
+	notes     access.NotificationState
+	gates     gateInputs
+	saved     map[string]json.RawMessage
+}
+
+func (s *Server) readHomeInputs(email string) (homeInputs, error) {
+	var in homeInputs
+	var errs [3]error
+	var wg sync.WaitGroup
+	wg.Go(func() { in.st, errs[0] = s.Access.Read() })
+	wg.Go(func() { in.convs, errs[1] = s.state().Conversations(s.ctx()) })
+	wg.Go(func() { in.connected, errs[2] = s.Home.ConnectedProjects() })
+	wg.Go(func() { in.locked = s.Home.RequestLockProbe() })
+	wg.Go(func() {
+		var err error
+		if in.notes, err = s.Access.ReadNotifications(email); err != nil {
+			in.notes = access.NotificationState{}
+		}
+	})
+	wg.Go(func() { in.gates.ledger = s.ledgerStamp() })
+	wg.Go(func() { in.saved = s.savedSummaries() })
+	wg.Wait()
+	in.gates.convs, in.gates.saved, in.gates.list = convsStamp(in.convs), in.saved, in.convs
+	return in, errors.Join(errs[:]...)
+}
+
 func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
-	st, err := s.Access.Read()
+	in, err := s.readHomeInputs(v.User.Email)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	entries, err := s.homeEntries()
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	connected, err := s.Home.ConnectedProjects()
+	st, connected, locked := in.st, in.connected, in.locked
+	entries, err := s.entriesWith(in.convs, in.saved)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1007,7 +1063,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			TasksTotal: e.tasksTotal,
 			Updated:    e.updated,
 		}
-		meta := s.readConvMeta(e.id)
+		meta := e.meta
 		if meta.Title != "" {
 			row.Title, row.FullTitle = meta.Title, meta.Title
 		}
@@ -1016,7 +1072,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			page.ArchivedRequests = append(page.ArchivedRequests, row)
 			continue
 		}
-		row.Running = !strings.HasPrefix(e.state, "done") && s.controlOf(e.id).Job != ""
+		row.Running = !strings.HasPrefix(e.state, "done") && s.controlWith(e.id, locked).Job != ""
 		page.Requests = append(page.Requests, row)
 		inboxInputs = append(inboxInputs, inboxInput{
 			row:       row,
@@ -1108,7 +1164,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 	if len(prodTeams) > 0 {
 		page.ProjectTeams = prodTeams
 	}
-	page.Inbox = nonNil(s.inboxFromEntries(st, v, inboxInputs))
+	page.Inbox = nonNil(s.inboxFromEntries(st, v, inboxInputs, in.gates))
 	for _, id := range st.TesterOf(v.User) {
 		if e, ok := byID[id]; ok {
 			if !e.delivered {
@@ -1131,6 +1187,6 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			titleByID[id] = e.title
 		}
 	}
-	page.Notifications = s.buildNotifications(v.User.Email, page.Inbox, page.Testing, titleByID)
+	page.Notifications = s.buildNotifications(in.notes, page.Inbox, page.Testing, titleByID)
 	writeJSON(w, http.StatusOK, page)
 }

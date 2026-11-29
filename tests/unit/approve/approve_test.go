@@ -13,6 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
 )
 
@@ -48,10 +49,7 @@ func TestApprovalCarriesThePatchIdPolicyRecordedAfterTheBaseMovedForward(t *test
 	}
 	git(t, repo, "add", "-A")
 	git(t, repo, "commit", "-q", "-m", "project")
-	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	const req, lane, advancedPatch = "r-1", "L1", "patch-on-the-advanced-base"
 	if _, err := home.Create(req, map[string]any{"title": "Comments", "opened_by": "person:rosa"}); err != nil {
 		t.Fatal(err)
@@ -69,7 +67,7 @@ func TestApprovalCarriesThePatchIdPolicyRecordedAfterTheBaseMovedForward(t *test
 		}
 	}
 	var out, errOut bytes.Buffer
-	if code := cli.Main([]string{"approve", "--home", home.Dir, "--request", req, "--lane", lane, "--by", "rosa"}, &out, &errOut, cli.Real()); code != 0 {
+	if code := cli.Main([]string{"approve", "--home", home.Dir, "--request", req, "--lane", lane, "--by", "rosa"}, &out, &errOut, realDeps(home)); code != 0 {
 		t.Fatalf("approve: %d %s%s", code, out.String(), errOut.String())
 	}
 	events, err := home.Events(req)
@@ -91,10 +89,7 @@ func TestApprovalCarriesThePatchIdPolicyRecordedAfterTheBaseMovedForward(t *test
 func TestASendBackByTheObserverSaysSo(t *testing.T) {
 	t.Parallel()
 	for flags, want := range map[string]any{"": nil, "--observer": "observer"} {
-		home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		home := recordtest.New(t)
 		if _, err := home.Create("r-1", map[string]any{"title": "Comments"}); err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +101,7 @@ func TestASendBackByTheObserverSaysSo(t *testing.T) {
 			args = append(args, flags)
 		}
 		var out, errOut bytes.Buffer
-		if code := cli.Main(args, &out, &errOut, cli.Real()); code != 0 {
+		if code := cli.Main(args, &out, &errOut, realDeps(home)); code != 0 {
 			t.Fatalf("approve %s: %d %s%s", flags, code, out.String(), errOut.String())
 		}
 		events, err := home.Events("r-1")
@@ -117,4 +112,11 @@ func TestASendBackByTheObserverSaysSo(t *testing.T) {
 			t.Errorf("approve %q: %s %v, want by %v", flags, last.Type, last.Detail, want)
 		}
 	}
+}
+
+// realDeps is the real machine on the test home's database.
+func realDeps(h record.Home) cli.Deps {
+	d := cli.Real()
+	d.DB = h.DB
+	return d
 }

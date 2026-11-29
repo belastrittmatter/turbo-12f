@@ -19,7 +19,7 @@ import (
 )
 
 type GradeSpec struct {
-	HomeDir    string
+	Home       record.Home
 	Request    string
 	RepoDir    string
 	MainSHA    string
@@ -41,18 +41,14 @@ func Grade(spec GradeSpec) (GradeResult, error) {
 	if err := validateCheckScript(spec.ScriptPath); err != nil {
 		return GradeResult{}, err
 	}
-	if strings.TrimSpace(spec.HomeDir) == "" {
-		return GradeResult{}, errors.New("home directory is required")
+	if spec.Home.DB == nil || strings.TrimSpace(spec.Home.Dir) == "" {
+		return GradeResult{}, errors.New("a state home (database and scratch directory) is required")
 	}
 	if strings.TrimSpace(spec.Request) == "" {
 		return GradeResult{}, errors.New("request id is required")
 	}
 	if strings.TrimSpace(spec.RepoDir) == "" {
 		return GradeResult{}, errors.New("repository directory is required")
-	}
-	homeAbs, err := filepath.Abs(spec.HomeDir)
-	if err != nil {
-		return GradeResult{}, err
 	}
 	repoAbs, err := filepath.Abs(spec.RepoDir)
 	if err != nil {
@@ -64,10 +60,7 @@ func Grade(spec GradeSpec) (GradeResult, error) {
 	if !gitio.Exec.IsRepo(repoAbs) {
 		return GradeResult{}, fmt.Errorf("%s is not a git repository", repoAbs)
 	}
-	h, err := record.Open(homeAbs)
-	if err != nil {
-		return GradeResult{}, err
-	}
+	h := spec.Home
 
 	prod, _, err := project.LoadRepo(repoAbs)
 	if err != nil {
@@ -112,7 +105,7 @@ func Grade(spec GradeSpec) (GradeResult, error) {
 	defer cleanup()
 
 	if spec.Exec == nil {
-		if err := ensureDependencies(homeAbs, spec.Request, evalDir, prod); err != nil {
+		if err := ensureDependencies(h.Dir, spec.Request, evalDir, prod); err != nil {
 			return GradeResult{}, err
 		}
 	}

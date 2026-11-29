@@ -1,25 +1,24 @@
 package rollup_test
 
 import (
+	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 func TestScorecardForegroundsOutcomesAndCreatesGuardrailOnRecurringEscapedDefects(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	for i, reqID := range []string{"r-esc-1", "r-esc-2"} {
 		if _, err := h.Create(reqID, map[string]any{"title": "Bug fix " + reqID}); err != nil {
 			t.Fatal(err)
@@ -52,8 +51,8 @@ func TestScorecardForegroundsOutcomesAndCreatesGuardrailOnRecurringEscapedDefect
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(h.Dir, "proposals")); !os.IsNotExist(err) {
-		t.Fatalf("ScoreView must remain read-only, proposals err=%v", err)
+	if docs, err := h.DB.ListDocs(context.Background(), project.ProposalKind, ""); err != nil || len(docs) != 0 {
+		t.Fatalf("ScoreView must remain read-only, proposals %d err=%v", len(docs), err)
 	}
 	if view.EscapedDefects != 2 || len(view.Proposals) != 1 || view.Proposals[0].Kind != "guardrail-escaped-defect" {
 		t.Fatalf("expected 1 in-memory escaped defect proposal from ScoreView, got %+v", view)
@@ -75,7 +74,7 @@ func TestScorecardForegroundsOutcomesAndCreatesGuardrailOnRecurringEscapedDefect
 		t.Fatalf("expected persisted escaped-defect guardrail proposal, got props=%+v errs=%v err=%v", gProps, gErrs, err)
 	}
 
-	if err := os.WriteFile(filepath.Join(h.Dir, "proposals", "guardrail-bad.json"), []byte("{bad"), 0o600); err != nil {
+	if _, err := h.DB.PutDoc(context.Background(), project.ProposalKind, "guardrail-bad.json", "{bad", db.Any); err != nil {
 		t.Fatal(err)
 	}
 	data, err := rollup.ScoreDataOf(h, 30*24*time.Hour, now)
@@ -86,10 +85,7 @@ func TestScorecardForegroundsOutcomesAndCreatesGuardrailOnRecurringEscapedDefect
 
 func TestBriefAndScorecardPreserveCodeReviewOverMergePolicyAndExcludeSplitLanes(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const reqID = "r-f1"
 	if _, err := h.Create(reqID, map[string]any{"title": "Policy vs code review"}); err != nil {
 		t.Fatal(err)
@@ -174,10 +170,7 @@ func TestBriefAndScorecardPreserveCodeReviewOverMergePolicyAndExcludeSplitLanes(
 
 func TestScoreDoesNotOverwriteSlopPromotionOrDemotionProposalActions(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	now := time.Now().UTC()
 	promoteName := deslop.GuardrailName("recurring", "DS-A3-swallowed-error")
 	demoteName := deslop.GuardrailName(deslop.ActionDemote, "DS-A1-placeholder")
@@ -283,10 +276,7 @@ func TestPlainChecksAllActiveLanesForDeslopCompletionAndOpenFindings(t *testing.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			h := recordtest.New(t)
 			const reqID = "r-plain"
 			if _, err := h.Create(reqID, map[string]any{"title": "Multi lane"}); err != nil {
 				t.Fatal(err)
@@ -322,10 +312,7 @@ func TestPlainChecksAllActiveLanesForDeslopCompletionAndOpenFindings(t *testing.
 
 func TestBriefAndScorecardClearSupersededWarningsAndSeparateProposalErrors(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const reqID = "r-f7"
 	if _, err := h.Create(reqID, map[string]any{"title": "Warnings"}); err != nil {
 		t.Fatal(err)
@@ -389,10 +376,7 @@ func TestBriefAndScorecardClearSupersededWarningsAndSeparateProposalErrors(t *te
 
 func TestScoreDataMarksUnpersistedEscapedGuardrailProposalsAsPreview(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	for _, reqID := range []string{"r-prev-1", "r-prev-2"} {
 		if _, err := h.Create(reqID, map[string]any{"title": "Bug " + reqID}); err != nil {
 			t.Fatal(err)

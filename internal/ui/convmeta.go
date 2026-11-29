@@ -1,77 +1,21 @@
 package ui
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"os"
-	"path/filepath"
-	"sync"
+
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
-// convMeta is what a person decides about a conversation without touching the factory's record: a title of their own,
-// a pin that lifts it to the top of its list, and an archive flag that tucks it away. It lives next to the
-// conversation's record, so it travels and disappears with it.
-type convMeta struct {
-	Title    string `json:"title,omitempty"`
-	Pinned   bool   `json:"pinned,omitempty"`
-	Archived bool   `json:"archived,omitempty"`
-}
+const convTitleRunes = 120
 
-const (
-	convMetaFile   = "ui-meta.json"
-	convTitleRunes = 120
-)
-
-var convMetaMu sync.Mutex
-
-func (s *Server) convMetaPath(id string) string {
-	return filepath.Join(s.Home.RequestDir(id), convMetaFile)
-}
-
-func (s *Server) readConvMeta(id string) convMeta {
-	data, err := os.ReadFile(s.convMetaPath(id))
+func (s *Server) readConvMeta(id string) uistate.ConvMeta {
+	m, err := s.state().Meta(s.ctx(), id)
 	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			fmt.Fprintf(s.Log, "t12 ui: conversation %s: %v\n", id, err)
-		}
-		return convMeta{}
-	}
-	var m convMeta
-	if err := json.Unmarshal(data, &m); err != nil {
-		fmt.Fprintf(s.Log, "t12 ui: conversation %s: %s: %v\n", id, convMetaFile, err)
-		return convMeta{}
+		fmt.Fprintf(s.Log, "t12 ui: conversation %s: %v\n", id, err)
 	}
 	return m
-}
-
-func (s *Server) updateConvMeta(id string, change func(*convMeta)) error {
-	convMetaMu.Lock()
-	defer convMetaMu.Unlock()
-	m := s.readConvMeta(id)
-	change(&m)
-	path := s.convMetaPath(id)
-	if m == (convMeta{}) {
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
-	data, err := json.Marshal(m)
-	if err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
 }
 
 func (s *Server) renameRequest(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -84,7 +28,7 @@ func (s *Server) renameRequest(w http.ResponseWriter, r *http.Request, v viewer)
 		return
 	}
 	title := plainLine(r.PostFormValue("title"), convTitleRunes)
-	if err := s.updateConvMeta(a.ID, func(m *convMeta) { m.Title = title }); err != nil {
+	if err := s.state().SetTitle(s.ctx(), a.ID, title); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -101,7 +45,7 @@ func (s *Server) pinRequest(w http.ResponseWriter, r *http.Request, v viewer) {
 		return
 	}
 	pinned := r.PostFormValue("pinned") != "0"
-	if err := s.updateConvMeta(a.ID, func(m *convMeta) { m.Pinned = pinned }); err != nil {
+	if err := s.state().SetPinned(s.ctx(), a.ID, pinned); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -122,7 +66,7 @@ func (s *Server) archiveRequest(w http.ResponseWriter, r *http.Request, v viewer
 		deny(w, http.StatusConflict, "the factory is working on this conversation; stop it before archiving")
 		return
 	}
-	if err := s.updateConvMeta(a.ID, func(m *convMeta) { m.Archived = archived }); err != nil {
+	if err := s.state().SetArchived(s.ctx(), a.ID, archived); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -146,13 +90,11 @@ func (s *Server) deleteRequest(w http.ResponseWriter, r *http.Request, v viewer)
 		deny(w, http.StatusConflict, "a released conversation is part of the project's history; archive it instead")
 		return
 	}
-	convMetaMu.Lock()
-	err := os.RemoveAll(s.Home.RequestDir(a.ID))
-	convMetaMu.Unlock()
-	if err != nil {
+	if err := s.Home.DeleteRequest(a.ID); err != nil {
 		s.fail(w, err)
 		return
 	}
+	_ = os.RemoveAll(s.Home.RequestDir(a.ID))
 	s.homeCache.deleteRequest(s.Home.Dir, a.ID)
 	okJSON(w)
 }

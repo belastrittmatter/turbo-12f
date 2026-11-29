@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/tests/support/preptoy"
 )
@@ -54,7 +55,7 @@ func TestSupersedeCarryRealGitKeepsTheWorkOutsideTheTestFiles(t *testing.T) {
 	preptoy.WriteFile(t, worktree, "new.txt", "brand new\n")
 	preptoy.WriteFile(t, worktree, "tests/unit/old_test.txt", "old defective test\n")
 	old["phase"] = "stopped"
-	if err := model.SaveRun(p.Home, old); err != nil {
+	if err := model.SaveRun(p.H, old); err != nil {
 		t.Fatal(err)
 	}
 	oldBranchTip := preptoy.Git(t, p.Repo, "rev-parse", "task/demo-1")
@@ -64,7 +65,7 @@ func TestSupersedeCarryRealGitKeepsTheWorkOutsideTheTestFiles(t *testing.T) {
 	}
 	run := p.Run()
 	patchRef := run["carried"].(map[string]any)["patch"].(map[string]any)
-	patch, err := os.ReadFile(patchRef["path"].(string))
+	patch, err := evidence.Read(p.H, "demo-1", evidence.Ref(patchRef))
 	if err != nil {
 		t.Fatal(err)
 	}

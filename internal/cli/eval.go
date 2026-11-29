@@ -86,6 +86,7 @@ func cmdEvalRun(e env, args []string) error {
 		Model:    *model,
 		Thinking: *thinking,
 		Session:  session,
+		DB:       e.DB,
 	})
 	if err != nil {
 		return err
@@ -118,7 +119,7 @@ func cmdEvalSeams(e env, args []string) error {
 		return err
 	}
 
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
@@ -165,7 +166,7 @@ func cmdEvalCapture(e env, args []string) error {
 	if err != nil {
 		return err
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}

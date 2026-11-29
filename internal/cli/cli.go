@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -18,9 +19,10 @@ import (
 	factory "github.com/huyle-gradion/turbo-12f/assets"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/procgroup"
@@ -39,6 +41,8 @@ type TierRunner interface {
 
 // Deps are the boundaries the commands cross; a test passes in-memory fakes.
 type Deps struct {
+	// DB is the database every record lives in; nil opens DATABASE_URL (and migrates) when a command starts.
+	DB    *db.Client
 	Git   gitio.Git
 	Host  sandbox.Host
 	Tiers TierRunner
@@ -188,6 +192,14 @@ func Main(args []string, stdout, stderr io.Writer, deps Deps) int {
 	set := flag.NewFlagSet("t12 "+args[0], flag.ContinueOnError)
 	set.SetOutput(stderr)
 	set.Usage = func() { fmt.Fprintf(stderr, "usage: t12 %s %s\n", args[0], cmd.usage) }
+	if deps.DB == nil && !noDatabase[args[0]] {
+		c, err := schema.Open(context.Background())
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		deps.DB = c
+	}
 	if err := cmd.run(env{stdout, stderr, deps}, set, args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) || errors.Is(err, errUsage) {
 			return 2
@@ -208,19 +220,19 @@ type exitCodeError struct{ code int }
 
 func (e exitCodeError) Error() string { return fmt.Sprintf("exit status %d", e.code) }
 
-func withHomeActivity(homeDir string, fn func() error) error {
-	return (record.Home{Dir: homeDir}).WithActivity(fn)
+func withHomeActivity(h record.Home, fn func() error) error {
+	return h.WithActivity(fn)
 }
 
-func withRunActivity(homeDir, taskID string, fn func() error) error {
-	return withHomeActivity(homeDir, func() error {
-		return model.WithRunLock(homeDir, taskID, fn)
+func withRunActivity(h record.Home, taskID string, fn func() error) error {
+	return withHomeActivity(h, func() error {
+		return model.WithRunLock(h, taskID, fn)
 	})
 }
 
-func withLaneActivity(homeDir, taskID, unit string, fn func() error) error {
-	return withHomeActivity(homeDir, func() error {
-		return model.WithLaneLock(homeDir, taskID, unit, fn)
+func withLaneActivity(h record.Home, taskID, unit string, fn func() error) error {
+	return withHomeActivity(h, func() error {
+		return model.WithLaneLock(h, taskID, unit, fn)
 	})
 }
 
@@ -238,7 +250,7 @@ func parse(set *flag.FlagSet, args []string, required ...string) error {
 	if err := requireArgs(set, required...); err != nil {
 		return err
 	}
-	return migrate.FromFlags(set)
+	return nil
 }
 
 func usageError(set *flag.FlagSet, format string, args ...any) error {
@@ -256,16 +268,21 @@ func requireArgs(set *flag.FlagSet, required ...string) error {
 	return nil
 }
 
-func absHome(home string) (string, error) {
-	home, err := filepath.Abs(home)
+// noDatabase are the commands that never touch the database.
+var noDatabase = map[string]bool{"profile-check": true, "_probe": true, "db": true}
+
+// openHome binds the database to the scratch root the --home flag names. A candidate never certifies itself:
+// a t12 that runs from inside the scratch root is refused.
+func (e env) openHome(raw string) (record.Home, error) {
+	resolved, err := record.ResolveHome(raw)
 	if err != nil {
-		return "", err
+		return record.Home{}, err
 	}
-	// A candidate never certifies itself: refuse a t12 that runs from inside the state home.
-	if exe, err := os.Executable(); err == nil && inside(exe, home) {
-		return "", fmt.Errorf("refusing: this t12 (%s) runs from inside the state home; run the installed factory instead", exe)
+	dir := filepath.Clean(resolved)
+	if exe, err := os.Executable(); err == nil && inside(exe, dir) {
+		return record.Home{}, fmt.Errorf("refusing: this t12 (%s) runs from inside the state home; run the installed factory instead", exe)
 	}
-	return home, nil
+	return record.Open(e.DB, dir)
 }
 
 func cmdInit(e env, set *flag.FlagSet, args []string) error {
@@ -279,10 +296,11 @@ func cmdInit(e env, set *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	homeDir, err := absHome(*home)
+	home2, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
+	homeDir := home2.Dir
 	if !e.Git.IsRepo(repoDir) {
 		return fmt.Errorf("not a git repository: %s", repoDir)
 	}
@@ -292,31 +310,25 @@ func cmdInit(e env, set *flag.FlagSet, args []string) error {
 	if _, err := e.Git.RevParse(repoDir, "refs/heads/"+*trunk); err != nil {
 		return err
 	}
-	if err := store.MkdirPrivate(homeDir); err != nil {
-		return err
-	}
-	return withHomeActivity(homeDir, func() error {
-		configPath := filepath.Join(homeDir, "config.json")
-		var existing map[string]any
-		switch err := store.LoadJSON(configPath, &existing); {
-		case err == nil:
+	return withHomeActivity(home2, func() error {
+		existing, bound, err := home2.Config()
+		if err != nil {
+			return err
+		}
+		if bound {
 			if existing["repo"] != repoDir {
 				return fmt.Errorf("state home already bound to %v, not %s", existing["repo"], repoDir)
 			}
 			if t, ok := existing["trunk"]; ok && t != *trunk {
 				return fmt.Errorf("state home already follows trunk %q, not %q; use a new state home to change it", t, *trunk)
 			}
-		case !errors.Is(err, fs.ErrNotExist):
-			return err
 		}
-		for _, sub := range []string{"", "runs", "evidence", "worktrees"} {
-			if err := store.MkdirPrivate(filepath.Join(homeDir, sub)); err != nil {
-				return err
-			}
+		if err := store.MkdirPrivate(filepath.Join(homeDir, "worktrees")); err != nil {
+			return err
 		}
 		config := map[string]any{"version": model.Version, "repo": repoDir, "trunk": *trunk,
 			"created_at": float64(time.Now().UnixMicro()) / 1e6}
-		if err := store.SaveJSON(configPath, config); err != nil {
+		if err := home2.SaveConfig(config); err != nil {
 			return err
 		}
 		fmt.Fprintf(e.stdout, "init: repo=%s trunk=%s home=%s\n", repoDir, *trunk, homeDir)
@@ -400,17 +412,17 @@ func inside(child, parent string) bool {
 
 // runFlags defines and reads --home and --task-id, which every run command takes; the flags a
 // command defined before calling it are required too when named.
-func runFlags(set *flag.FlagSet, args []string, required ...string) (home, taskID string, err error) {
+func runFlags(e env, set *flag.FlagSet, args []string, required ...string) (home record.Home, taskID string, err error) {
 	h := set.String("home", "", "state home")
 	id := set.String("task-id", "", "task id")
 	if err := parse(set, args, append([]string{"home", "task-id"}, required...)...); err != nil {
-		return "", "", err
+		return record.Home{}, "", err
 	}
-	home, err = absHome(*h)
+	home, err = e.openHome(*h)
 	return home, *id, err
 }
 
-func runTaskStatus(e env, home, taskID, unit string) error {
+func runTaskStatus(e env, home record.Home, taskID, unit string) error {
 	run, err := model.LoadRun(home, taskID)
 	if err != nil {
 		return err

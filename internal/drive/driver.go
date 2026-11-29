@@ -61,6 +61,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/fbreport"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/internal/workspace"
 )
@@ -166,7 +167,8 @@ func (osWorktrees) Remove(dest string) error { return workspace.Remove(dest) }
 // Driver is one runner invocation. New fills the parts that are the same everywhere; a test
 // replaces Cmd, Worktrees, Session, FB, Sleep, Now and NewSessionID.
 type Driver struct {
-	Home string
+	// Home is the factory's state: its database, and the scratch root the runner's subprocesses get as --home.
+	Home record.Home
 	// Queue is the directory of task files admitted each pass; "" admits none.
 	Queue     string
 	MaxActive int
@@ -209,7 +211,7 @@ type Driver struct {
 }
 
 // New is a Driver with the real command runner, worktrees, omp session, clock and environment.
-func New(home string, omp OmpConfig, binDir, scratch string) *Driver {
+func New(home record.Home, omp OmpConfig, binDir, scratch string) *Driver {
 	return &Driver{
 		Home: home, Harness: "omp", AgyCmd: []string{"agy"}, Omp: omp, BinDir: binDir, Scratch: scratch,
 		MaxActive: 1, LaneCap: LaneCap, BackoffBase: BackoffBaseS, BackoffMax: BackoffMaxS,
@@ -242,7 +244,7 @@ func (d *Driver) t12(args ...string) Result {
 
 // Rows is `t12 board --json`.
 func (d *Driver) Rows() ([]Row, error) {
-	res := d.t12("board", "--home", d.Home, "--json")
+	res := d.t12("board", "--home", d.Home.Dir, "--json")
 	if res.Code != 0 {
 		return nil, fmt.Errorf("board failed: %s", strings.TrimSpace(res.Stderr))
 	}
@@ -265,7 +267,7 @@ func (d *Driver) step(row Row) StepResult {
 	head, _, _ := strings.Cut(row.Action(), ": ")
 	for _, name := range Deterministic {
 		if head == name {
-			res := d.t12(append([]string{head, "--home", d.Home, "--task-id", row.TaskID}, row.UnitArgs()...)...)
+			res := d.t12(append([]string{head, "--home", d.Home.Dir, "--task-id", row.TaskID}, row.UnitArgs()...)...)
 			if res.Stdout != "" {
 				return StepResult{Line: strings.TrimSpace(res.Stdout)}
 			}

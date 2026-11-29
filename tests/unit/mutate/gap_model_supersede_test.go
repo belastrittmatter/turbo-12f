@@ -1,48 +1,45 @@
 package mutate_test
 
 import (
-	"os"
-	"path/filepath"
+	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	gapModelBProfile "github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-const gapModelBSuperseded = "run t was superseded; its output is not accepted"
-
-// gapModelBHome is a state home with a runs directory.
-func gapModelBHome(t *testing.T) (home, runs string) {
+// gapModelBArchive stores the archived run record called name (a superseded run keeps its task_id and its run_id).
+func gapModelBArchive(t *testing.T, h record.Home, name, runID string) {
 	t.Helper()
-	home = t.TempDir()
-	runs = filepath.Join(home, "runs")
-	if err := os.MkdirAll(runs, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return home, runs
+	gapModelBArchiveDoc(t, h, name, model.Run{"task_id": "t", "run_id": runID, "phase": "stopped"})
 }
 
-func gapModelBArchive(t *testing.T, runs, name, runID string) string {
+func gapModelBArchiveDoc(t *testing.T, h record.Home, name string, doc any) {
 	t.Helper()
-	record := model.Run{"task_id": "t", "run_id": runID, "phase": "stopped"}
-	if err := store.SaveJSON(filepath.Join(runs, name+".json"), record); err != nil {
+	raw, err := store.Canonical(doc)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(runs, name+".events.jsonl")
+	if _, err := h.DB.Exec(context.Background(), `INSERT INTO runs (id, doc) VALUES ($1, $2::jsonb)`, name, json.RawMessage(raw)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestRejectSupersededLogsTheRejectionOnTheArchivedLogOfThatRun(t *testing.T) {
 	t.Parallel()
-	home, runs := gapModelBHome(t)
-	mine := gapModelBArchive(t, runs, "t.superseded-100", "r1")
-	theirs := gapModelBArchive(t, runs, "t.superseded-200", "r2")
-	err := model.RejectSuperseded(home, "t", "r1")
+	h := recordtest.New(t)
+	gapModelBArchive(t, h, "t.superseded-100", "r1")
+	gapModelBArchive(t, h, "t.superseded-200", "r2")
+	err := model.RejectSuperseded(h, "t", "r1")
 	if err == nil || err.Error() != "run r1 was superseded; its output is not accepted" {
 		t.Fatalf("got %v", err)
 	}
-	events, readErr := model.ReadEvents(mine, "t")
+	events, readErr := model.ReadEvents(h, "t.superseded-100")
 	if readErr != nil || len(events) != 1 {
 		t.Fatalf("got %v, %v; want one event on the matching archive", events, readErr)
 	}
@@ -50,44 +47,42 @@ func TestRejectSupersededLogsTheRejectionOnTheArchivedLogOfThatRun(t *testing.T)
 	if events[0]["type"] != "worker-output-rejected" || detail["run_id"] != "r1" || detail["error"] != "run r1 was superseded; its output is not accepted" {
 		t.Errorf("event: %v", events[0])
 	}
-	if _, statErr := os.Stat(theirs); statErr == nil {
+	if _, err := model.ReadEvents(h, "t.superseded-200"); err == nil {
 		t.Error("another run's archived log took the rejection")
 	}
-	if _, statErr := os.Stat(model.EventsPath(home, "t")); statErr == nil {
+	if _, err := model.ReadEvents(h, "t"); err == nil {
 		t.Error("the live run's log took the rejection")
 	}
 }
 
 func TestRejectSupersededRejectsEvenWhenNoArchiveMatches(t *testing.T) {
 	t.Parallel()
-	home, runs := gapModelBHome(t)
-	other := gapModelBArchive(t, runs, "t.superseded-100", "r2")
-	err := model.RejectSuperseded(home, "t", "r9")
+	h := recordtest.New(t)
+	gapModelBArchive(t, h, "t.superseded-100", "r2")
+	err := model.RejectSuperseded(h, "t", "r9")
 	if err == nil || err.Error() != "run r9 was superseded; its output is not accepted" {
 		t.Errorf("got %v", err)
 	}
-	if _, statErr := os.Stat(other); statErr == nil {
+	if _, err := model.ReadEvents(h, "t.superseded-100"); err == nil {
 		t.Error("a non-matching archive took a rejection")
 	}
 }
 
-func TestRejectSupersededReportsAStateHomeWithoutRuns(t *testing.T) {
+func TestRejectSupersededRejectsAHomeWithoutRuns(t *testing.T) {
 	t.Parallel()
-	err := model.RejectSuperseded(t.TempDir(), "t", "r1")
-	if err == nil || strings.Contains(err.Error(), "was superseded") {
-		t.Errorf("got %v, want the directory read error", err)
+	err := model.RejectSuperseded(recordtest.New(t), "t", "r1")
+	if err == nil || err.Error() != "run r1 was superseded; its output is not accepted" {
+		t.Errorf("got %v, want only the superseded message", err)
 	}
 }
 
-func TestRejectSupersededSkipsFilesThatAreNotThisTasksArchivedRunRecords(t *testing.T) {
+func TestRejectSupersededSkipsRunsThatAreNotThisTasksArchivedRunRecords(t *testing.T) {
 	t.Parallel()
-	home, runs := gapModelBHome(t)
-	for _, name := range []string{"t.superseded-100.events.jsonl", "other.superseded-100.json", "t.json"} {
-		if err := os.WriteFile(filepath.Join(runs, name), []byte("not json"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	h := recordtest.New(t)
+	for _, name := range []string{"other.superseded-100", "t", "tt.superseded-100", "u"} {
+		gapModelBArchiveDoc(t, h, name, []any{"not a run"})
 	}
-	err := model.RejectSuperseded(home, "t", "r1")
+	err := model.RejectSuperseded(h, "t", "r1")
 	if err == nil || err.Error() != "run r1 was superseded; its output is not accepted" {
 		t.Errorf("got %v, want only the superseded message", err)
 	}
@@ -95,11 +90,9 @@ func TestRejectSupersededSkipsFilesThatAreNotThisTasksArchivedRunRecords(t *test
 
 func TestRejectSupersededReportsAnArchivedRunRecordItCannotRead(t *testing.T) {
 	t.Parallel()
-	home, runs := gapModelBHome(t)
-	if err := os.WriteFile(filepath.Join(runs, "t.superseded-100.json"), []byte("not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	err := model.RejectSuperseded(home, "t", "r1")
+	h := recordtest.New(t)
+	gapModelBArchiveDoc(t, h, "t.superseded-100", []any{"not a run"})
+	err := model.RejectSuperseded(h, "t", "r1")
 	if err == nil || strings.Contains(err.Error(), "was superseded") {
 		t.Errorf("got %v, want the decode error", err)
 	}
@@ -107,14 +100,14 @@ func TestRejectSupersededReportsAnArchivedRunRecordItCannotRead(t *testing.T) {
 
 func TestRejectSupersededReportsAnArchivedLogItCannotAppendTo(t *testing.T) {
 	t.Parallel()
-	home, runs := gapModelBHome(t)
-	log := gapModelBArchive(t, runs, "t.superseded-100", "r1")
-	if err := os.WriteFile(log, []byte("garbage\n"), 0o600); err != nil {
+	h := recordtest.New(t)
+	gapModelBArchive(t, h, "t.superseded-100", "r1")
+	if _, err := h.DB.Exec(context.Background(), `DROP TABLE events`); err != nil {
 		t.Fatal(err)
 	}
-	err := model.RejectSuperseded(home, "t", "r1")
-	if err == nil || err.Error() != "event log line 1 is not a JSON object" {
-		t.Errorf("got %v, want the log's own error", err)
+	err := model.RejectSuperseded(h, "t", "r1")
+	if err == nil || strings.Contains(err.Error(), "was superseded") {
+		t.Errorf("got %v, want the database's own error", err)
 	}
 }
 

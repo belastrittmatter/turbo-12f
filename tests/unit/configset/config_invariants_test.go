@@ -5,17 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestAWaitingSafetyChangeCommitsToItsOwnRepoWhateverFolderTheOperatorApprovesFrom(t *testing.T) {
 	repo := projectRepo(t)
-	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	t.Chdir(filepath.Dir(repo))
-	code, out := run(t, "config", "set", "--repo", filepath.Base(repo), "--home", home.Dir,
+	code, out := run(t, home, "config", "set", "--repo", filepath.Base(repo), "--home", home.Dir,
 		"--key", "budgets.retry_tokens_per_task", "--value", "4", "--by", "lan", "--why", "busy week")
 	if code != 0 || !strings.Contains(out, "waits for an Operator") {
 		t.Fatalf("set: %d %s", code, out)
@@ -24,7 +21,7 @@ func TestAWaitingSafetyChangeCommitsToItsOwnRepoWhateverFolderTheOperatorApprove
 	before := git(t, repo, "rev-parse", "staging")
 
 	t.Chdir(t.TempDir())
-	if code, out := run(t, "config", "approve", "--home", home.Dir, "--proposal", name, "--by", "lan", "--operator-checked", "--why", "ok"); code != 0 {
+	if code, out := run(t, home, "config", "approve", "--home", home.Dir, "--proposal", name, "--by", "lan", "--operator-checked", "--why", "ok"); code != 0 {
 		t.Fatalf("approve from another folder: %d %s", code, out)
 	}
 	if git(t, repo, "rev-parse", "staging~1") != before || stagingPrefs(t, repo)["budgets"].(map[string]any)["retry_tokens_per_task"] != 4.0 {

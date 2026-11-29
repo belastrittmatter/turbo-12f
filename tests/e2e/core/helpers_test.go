@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
 )
 
@@ -80,7 +81,11 @@ func newRepo(t *testing.T, sc scenario, task map[string]any, env ...string) *toy
 // newRepoWith is newRepo with another t12 binary.
 func newRepoWith(t *testing.T, bin string, sc scenario, task map[string]any, env ...string) *toyrepo.Repo {
 	t.Helper()
-	environ := append(os.Environ(), "T12_TIMED_LOCK="+filepath.Join(t.TempDir(), "timed.lock"), "T12_TOOLCHAIN_DIRS="+goRoot(t))
+	o := sc.options
+	if o.Home.DB == nil {
+		o.Home = recordtest.New(t)
+	}
+	environ := append(append(os.Environ(), recordtest.Env(o.Home)...), "T12_TIMED_LOCK="+filepath.Join(t.TempDir(), "timed.lock"), "T12_TOOLCHAIN_DIRS="+goRoot(t))
 	environ = append(environ, env...)
 	run := func(args ...string) (int, string, string) {
 		cmd := exec.Command(bin, args...)
@@ -97,7 +102,6 @@ func newRepoWith(t *testing.T, bin string, sc scenario, task map[string]any, env
 		}
 		return code, stdout.String(), stderr.String()
 	}
-	o := sc.options
 	o.Task = task
 	return toyrepo.New(t, run, o)
 }
@@ -165,4 +169,12 @@ func toVerified(r *toyrepo.Repo, sc scenario) error {
 		return fmt.Errorf("%s: the run ended in phase %s", r.ID, phase)
 	}
 	return nil
+}
+
+// leftNoRun fails the test when the repo's task has a run record in the home's database.
+func leftNoRun(t *testing.T, r *toyrepo.Repo, msg string) {
+	t.Helper()
+	if _, err := model.ReadRun(r.H, r.ID); err == nil {
+		t.Error(msg)
+	}
 }

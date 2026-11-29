@@ -8,12 +8,13 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 func seedInviteTesterHome(t *testing.T, openers map[string]string) record.Home {
 	t.Helper()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
 	}

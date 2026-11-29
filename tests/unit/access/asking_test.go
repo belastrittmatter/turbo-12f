@@ -1,16 +1,13 @@
 package access_test
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 )
 
 func ask(t *testing.T, s access.Store, email string) (string, access.Asking) {
@@ -113,7 +110,7 @@ func TestAskingAgainReplacesTheEarlierAskAndTheListIsCapped(t *testing.T) {
 func TestAnAskExpires(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)
-	s := access.Store{Dir: filepath.Join(t.TempDir(), "access"), Now: func() time.Time { return now }}
+	s := access.Store{DB: dbtest.New(t), Now: func() time.Time { return now }}
 	id, _ := ask(t, s, "hoa@example.com")
 	now = now.Add(access.AskTTL + time.Minute)
 	if _, waiting, _ := s.Asked(id); waiting {
@@ -133,7 +130,7 @@ func TestAnAskExpires(t *testing.T) {
 
 func TestTheFirstAskOnAFactoryWithoutOperatorMakesTheOperatorWhenAllowed(t *testing.T) {
 	t.Parallel()
-	s := access.Store{Dir: filepath.Join(t.TempDir(), "access")}
+	s := access.Open(dbtest.New(t))
 	if id, signedIn, err := s.AskAccess("hoa@example.com", access.AskOptions{}); err != nil || signedIn {
 		t.Fatalf("not allowed: signed in %v, %v", signedIn, err)
 	} else if _, waiting, _ := s.Asked(id); !waiting {
@@ -181,21 +178,15 @@ func TestTheOperatorSeesWhenAnAskIsForAnExistingAccount(t *testing.T) {
 	if err := s.Approve(lan, a.Email, a.Code); err != nil {
 		t.Fatal(err)
 	}
-	log, err := os.ReadFile(filepath.Join(s.Dir, "log.jsonl"))
+	entries, err := s.ReadLog()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var approvals []string
-	for _, line := range strings.Split(strings.TrimSpace(string(log)), "\n") {
-		var e struct {
-			Action, Email string
-			Existing      bool
-		}
-		if err := json.Unmarshal([]byte(line), &e); err != nil {
-			t.Fatal(err)
-		}
-		if e.Action == "approve-access" {
-			approvals = append(approvals, fmt.Sprintf("%s:%v", e.Email, e.Existing))
+	for _, e := range entries {
+		if e["action"] == "approve-access" {
+			existing, _ := e["existing"].(bool)
+			approvals = append(approvals, fmt.Sprintf("%v:%v", e["email"], existing))
 		}
 	}
 	if want := []string{b.Email + ":true", a.Email + ":false"}; fmt.Sprint(approvals) != fmt.Sprint(want) {

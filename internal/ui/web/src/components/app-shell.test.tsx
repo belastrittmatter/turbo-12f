@@ -128,6 +128,7 @@ test("project sidebar shows the project sections and a Conversations list with r
 
   const sections: [string, string][] = [
     ["Overview", "/p/shop"],
+    ["Board", "/p/shop/board"],
     ["Deployment", "/p/shop/deployments"],
     ["CI", "/p/shop/ci"],
     ["Logs", "/p/shop/logs"],
@@ -344,7 +345,7 @@ test("renders top-right notification bell and controls inbox and bug bash notifi
     ...emptyHome,
     projects: ["shop"],
     seen: ["shop"],
-    inbox: [{ request: "c-101", title: "Add checkout", what: "Needs your OK" }],
+    inbox: [{ request: "c-101", title: "Add checkout", what: "Needs your OK", kind: "part", lane: "L1" }],
     testing: ["c-202"],
   }
   useApp.setState({

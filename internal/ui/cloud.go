@@ -3,8 +3,10 @@ package ui
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -15,6 +17,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
@@ -177,8 +180,13 @@ func (s *Server) loadBoundChange(id string) (spec.Change, release.Bound, error) 
 	if !ok {
 		return spec.Change{}, release.Bound{}, errNoRequest
 	}
-	draftDir := filepath.Join(s.Home.RequestDir(id), "context", "draft")
-	change, err := spec.LoadDir(draftDir, b.Change)
+	change, err := spec.LoadFrom(func(name string) (string, error) {
+		data, err := s.Home.ReadFile(record.RequestScope(id), rolecontext.DraftPrefix+"/"+name)
+		if errors.Is(err, record.ErrNoFile) {
+			return "", os.ErrNotExist
+		}
+		return string(data), err
+	}, b.Change)
 	return change, b, err
 }
 

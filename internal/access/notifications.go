@@ -1,12 +1,10 @@
 package access
 
 import (
+	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
-	"syscall"
 
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
 type NotificationState struct {
@@ -14,58 +12,44 @@ type NotificationState struct {
 	Dismissed map[string]int64 `json:"dismissed,omitempty"`
 }
 
-func NotificationsPath(accessDir, email string) string {
-	return filepath.Join(accessDir, "notifications", hash(Normalize(email))+".json")
-}
-
-func (s Store) notificationsPath(email string) string {
-	return NotificationsPath(s.Dir, email)
-}
-
 func (s Store) ReadNotifications(email string) (NotificationState, error) {
 	email = Normalize(email)
 	if email == "" {
 		return NotificationState{}, nil
 	}
-	var st NotificationState
-	err := store.LoadJSON(s.notificationsPath(email), &st)
-	if errors.Is(err, os.ErrNotExist) {
+	doc, err := s.DB.GetDoc(bg(), docNotifications, email)
+	if errors.Is(err, db.ErrNotFound) {
 		return NotificationState{}, nil
 	}
 	if err != nil {
 		return NotificationState{}, err
 	}
-	return st, nil
+	var st NotificationState
+	return st, doc.Decode(&st)
 }
 
+// UpdateNotifications applies fn to the account's read and dismissed marks. fn may run again when another writer
+// got in between, so it must derive its change from its argument.
 func (s Store) UpdateNotifications(email string, fn func(*NotificationState)) error {
 	email = Normalize(email)
 	if email == "" {
 		return ErrBadEmail
 	}
-	path := s.notificationsPath(email)
-	if err := store.MkdirPrivate(filepath.Dir(path)); err != nil {
-		return err
-	}
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		return err
-	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-	st, err := s.ReadNotifications(email)
-	if err != nil {
-		return err
-	}
-	if st.Read == nil {
-		st.Read = map[string]int64{}
-	}
-	if st.Dismissed == nil {
-		st.Dismissed = map[string]int64{}
-	}
-	fn(&st)
-	return store.SaveJSON(path, st)
+	_, err := s.DB.UpdateDoc(bg(), docNotifications, email, func(cur json.RawMessage, exists bool) (any, error) {
+		var st NotificationState
+		if exists {
+			if err := json.Unmarshal(cur, &st); err != nil {
+				return nil, err
+			}
+		}
+		if st.Read == nil {
+			st.Read = map[string]int64{}
+		}
+		if st.Dismissed == nil {
+			st.Dismissed = map[string]int64{}
+		}
+		fn(&st)
+		return st, nil
+	})
+	return err
 }

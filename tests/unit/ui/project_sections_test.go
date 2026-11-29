@@ -8,8 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv/projectenvtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 )
 
@@ -23,7 +26,7 @@ type envPageResp struct {
 }
 
 func TestProjectEnvEndpointsStoreSealedValuesAndNeverReturnThem(t *testing.T) {
-	t.Parallel()
+	projectenvtest.UseKey(t) // the master key is an environment variable, so this test cannot be parallel
 	a := newApp(t)
 	op := a.operator()
 	viewer := a.member(op, "view@example.com", "bakery-blog", "viewer")
@@ -226,20 +229,18 @@ func TestProjectDeploymentsListsPromotionsBuildsAndTheLiveOne(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
-	dir := filepath.Join(a.home.Dir, "artifacts", "bakery-blog")
-	if err := os.MkdirAll(filepath.Join(dir, "tree-live"), 0o755); err != nil {
+	if _, err := a.home.DB.PutDoc(t.Context(), devops.ArtifactKind, "bakery-blog/tree-live",
+		devops.Artifact{Project: "bakery-blog", Tree: "tree-live", Commit: "c1", Request: bakeryReq, At: 1700000100}, db.Absent); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "tree-live", "artifact.json"), []byte(`{"project":"bakery-blog","tree":"tree-live","commit":"c1","request":"`+bakeryReq+`","at":1700000100}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Join([]string{
-		`{"tree":"tree-old","commit":"c0","deployer":"dry-run only","outcome":"promoted","at":1700000000}`,
-		`{"tree":"tree-live","commit":"c1","deployer":"dry-run only","outcome":"promoted","at":1700000200}`,
-		`{"tree":"tree-bad","commit":"c2","deployer":"dry-run only","outcome":"failed","class":"transient","detail":"exit 1","at":1700000300}`,
-	}, "\n")
-	if err := os.WriteFile(filepath.Join(dir, "promotions.jsonl"), []byte(lines+"\n"), 0o644); err != nil {
-		t.Fatal(err)
+	for _, p := range []devops.Promotion{
+		{Tree: "tree-old", Commit: "c0", Deployer: "dry-run only", Outcome: "promoted", At: 1700000000},
+		{Tree: "tree-live", Commit: "c1", Deployer: "dry-run only", Outcome: "promoted", At: 1700000200},
+		{Tree: "tree-bad", Commit: "c2", Deployer: "dry-run only", Outcome: "failed", Class: "transient", Detail: "exit 1", At: 1700000300},
+	} {
+		if _, err := a.home.DB.AppendLog(t.Context(), "promotions:bakery-blog", p); err != nil {
+			t.Fatal(err)
+		}
 	}
 	type deploymentsResp struct {
 		Live *struct {

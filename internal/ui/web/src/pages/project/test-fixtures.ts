@@ -22,7 +22,7 @@ export const healthyProjectPage: ProjectPage = {
     approvals: 1,
   },
   inbox: [
-    { request: "r-20261125-100000-aa01", title: "Menu filter", what: "Confirm release notes" },
+    { request: "r-20261125-100000-aa01", title: "Menu filter", what: "Confirm release notes", kind: "part", lane: "L1" },
   ],
   approvals: [
     {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
@@ -66,7 +67,7 @@ type homeBenchFixture struct {
 
 func newHomeBenchFixture(b *testing.B, requests, perProjectOnTest int) homeBenchFixture {
 	b.Helper()
-	h, err := record.Open(filepath.Join(b.TempDir(), "home"))
+	h, err := record.Open(dbtest.New(b), filepath.Join(b.TempDir(), "home"))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -144,9 +145,7 @@ func newHomeBenchFixture(b *testing.B, requests, perProjectOnTest int) homeBench
 			}
 		}
 		stateJSON := fmt.Sprintf(`{"messages":[{"from":"person","text":"hi","turn":1}],"draft":{"id":"c1","title":"%s draft %d","why":"feature"}}`, projectNames[pIdx], i)
-		if _, err := h.Blob(id, "context/state.json", []byte(stateJSON)); err != nil {
-			b.Fatal(err)
-		}
+		putState(b, h, id, []byte(stateJSON))
 		for _, role := range []string{"qc", "deslop", "red-team", "code-review"} {
 			if _, err := h.WriteReport(record.RoleReport{
 				Role: role, Request: id, Lane: "t1", Step: role, Verdict: record.Pass,
@@ -166,7 +165,7 @@ func newHomeBenchFixture(b *testing.B, requests, perProjectOnTest int) homeBench
 		}
 	}
 
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access"), Now: func() time.Time { return now }}
+	acc := access.Store{DB: h.DB, Now: func() time.Time { return now }}
 	boot, err := acc.Bootstrap()
 	if err != nil {
 		b.Fatal(err)

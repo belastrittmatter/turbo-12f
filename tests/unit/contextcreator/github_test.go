@@ -143,7 +143,7 @@ func TestPollReadsOnlyTheOpenersNewCommentsOnceAndPostsTheAnswer(t *testing.T) {
 	if st.Turns != 2 || st.PausedFor != contextcreator.PausedPerson {
 		t.Fatalf("state after the poll: turns %d paused %s", st.Turns, st.PausedFor)
 	}
-	turns, _ := contextcreator.Store{Home: g.Repo.Home}.Transcript(id)
+	turns, _ := g.store().Transcript(id)
 	var replies []string
 	for _, turn := range turns {
 		if turn.Speaker == contextcreator.SpeakerPerson && turn.N > 0 {

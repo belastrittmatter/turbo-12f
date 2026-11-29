@@ -11,6 +11,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 var verdicts = []string{"approve", "changes-requested", "human-gated"}
@@ -35,7 +36,7 @@ func cmdReview(e env, set *flag.FlagSet, args []string) error {
 		set.Usage()
 		return errUsage
 	}
-	homeDir, err := absHome(*home)
+	homeDir, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
@@ -46,7 +47,7 @@ func cmdReview(e env, set *flag.FlagSet, args []string) error {
 
 // recordReview is the review command under the run lock the caller holds (`act` calls it for a
 // reviewer's `review` tool call).
-func recordReview(e env, home, taskID, role, session, verdict, reportPath string) error {
+func recordReview(e env, home record.Home, taskID, role, session, verdict, reportPath string) error {
 	run, err := model.LoadRun(home, taskID)
 	if err != nil {
 		return err

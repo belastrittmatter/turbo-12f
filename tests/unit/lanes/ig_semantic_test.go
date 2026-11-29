@@ -107,7 +107,7 @@ func TestOnlyTheMergingLanesTestsFailingReopensThatLaneAtGreen(t *testing.T) {
 	igEq(t, "event merge commit", detail["merge_commit"], mergeCommit)
 	igEq(t, "event repairs", detail["repairs_used"], 1)
 
-	context, err := tdd.GreenContext(sim.Run, lane)
+	context, err := tdd.GreenContext(sim.Home(), sim.Run, lane)
 	igMust(t, "", err)
 	igEq(t, "context unit", context["unit"], "U2")
 	shown, _ = json.Marshal(context["failure"])
@@ -161,7 +161,7 @@ func TestAMergedLanesTestFailingGoesToTheIntegrationGreen(t *testing.T) {
 	igEq(t, "failure failed lanes", failure["failed"], "[U1]")
 	igEq(t, "lane U2 stays", str(sim.Lane("U2")["status"])+" "+str(sim.Lane("U2")["step"]), "done final")
 
-	context, err := tdd.GreenContext(sim.Run, nil)
+	context, err := tdd.GreenContext(sim.Home(), sim.Run, nil)
 	igMust(t, "", err)
 	igEq(t, "context integration", context["integration"], true)
 	igEq(t, "context writable", context["writable"], "[a.py b.py]")

@@ -2,14 +2,17 @@ package drive_test
 
 import (
 	"bytes"
+	"context"
 	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"testing/fstest"
+	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/drive"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func envFor(stdout, stderr *bytes.Buffer) drive.Env {
@@ -17,20 +20,31 @@ func envFor(stdout, stderr *bytes.Buffer) drive.Env {
 		Files: fstest.MapFS{"adapters/omp/guard.ts": {Data: []byte("//")}, "prompts/omp-worker.md": {Data: []byte("#")}}}
 }
 
-// A second runner on one state home is refused while the first holds runner.lock, and the lock
-// is the real file lock: it is free again the moment its holder lets go.
+// useHome points the runner this process starts at h's database schema: drive.Main opens the database named by
+// the environment, as the installed t12-runner does. Tests that call it cannot run in parallel.
+func useHome(t *testing.T, h record.Home) {
+	t.Helper()
+	for _, kv := range recordtest.Env(h) {
+		k, v, _ := strings.Cut(kv, "=")
+		t.Setenv(k, v)
+	}
+}
+
+// A second runner on one host is refused while the first holds its runner lease, and the lease is the database's:
+// it is free again the moment its holder lets go.
 func TestASecondRunnerOnTheSameHomeIsRefused(t *testing.T) {
-	home := t.TempDir()
-	holder, err := os.OpenFile(filepath.Join(home, "runner.lock"), os.O_WRONLY|os.O_CREATE, 0o644)
+	h := recordtest.New(t)
+	useHome(t, h)
+	host, err := os.Hostname()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer holder.Close()
-	if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_EX); err != nil {
+	holder, err := h.DB.AcquireLease(context.Background(), drive.RunnerLease(host), db.NewOwner("other-runner"), time.Minute)
+	if err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	if code := drive.Main([]string{"--home", home}, envFor(&stdout, &stderr)); code != 1 {
+	if code := drive.Main([]string{"--home", h.Dir}, envFor(&stdout, &stderr)); code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
 	}
 	if got := stderr.String(); got != "error: another runner is driving this state home\n" {
@@ -40,38 +54,35 @@ func TestASecondRunnerOnTheSameHomeIsRefused(t *testing.T) {
 		t.Errorf("a refused runner printed %q", stdout.String())
 	}
 
-	if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_UN); err != nil {
+	if err := holder.Release(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := drive.Main([]string{"--home", home}, envFor(&stdout, &stderr)); code != 1 {
+	if code := drive.Main([]string{"--home", h.Dir}, envFor(&stdout, &stderr)); code != 1 {
 		t.Errorf("exit code = %d, want 1 (no board: nothing is installed)", code)
 	}
 	if !strings.HasPrefix(stdout.String(), "worker: omp profile t12-worker; the final answer is a host tool call\n") ||
 		!strings.Contains(stderr.String(), "error: board failed:") {
-		t.Errorf("a runner that holds the lock goes on: stdout %q stderr %q", stdout.String(), stderr.String())
+		t.Errorf("a runner that holds the lease goes on: stdout %q stderr %q", stdout.String(), stderr.String())
 	}
-	holder2, err := os.OpenFile(filepath.Join(home, "runner.lock"), os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer holder2.Close()
-	if err := syscall.Flock(int(holder2.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Errorf("the runner kept its lock after it ended: %v", err)
+	if h.LeaseHeld(drive.RunnerLease(host)) {
+		t.Error("the runner kept its lease after it ended")
 	}
 }
 
-func TestAUsageErrorExitsTwoBeforeTheLockIsTaken(t *testing.T) {
-	home := t.TempDir()
+func TestAUsageErrorExitsTwoBeforeTheLeaseIsTaken(t *testing.T) {
+	h := recordtest.New(t)
+	useHome(t, h)
 	var stdout, stderr bytes.Buffer
-	if code := drive.Main([]string{"--home", home, "--role-model", "reviewer"}, envFor(&stdout, &stderr)); code != 2 {
+	if code := drive.Main([]string{"--home", h.Dir, "--role-model", "reviewer"}, envFor(&stdout, &stderr)); code != 2 {
 		t.Errorf("exit code = %d, want 2", code)
 	}
 	if !strings.Contains(stderr.String(), "t12-runner: error: --role-model 'reviewer': expected ROLE=VALUE") {
 		t.Errorf("stderr = %q", stderr.String())
 	}
-	if _, err := os.Stat(filepath.Join(home, "runner.lock")); err == nil || stdout.Len() != 0 {
-		t.Errorf("a refused command line took the lock (%v) or printed %q", err, stdout.String())
+	host, _ := os.Hostname()
+	if stdout.Len() != 0 || h.LeaseHeld(drive.RunnerLease(host)) {
+		t.Errorf("a refused command line printed %q or left the runner lease held", stdout.String())
 	}
 }

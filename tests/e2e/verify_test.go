@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -8,7 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
 )
 
@@ -28,9 +32,11 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func t12(t *testing.T, want int, args ...string) string {
+// t12 runs the built binary against h's database.
+func t12(t *testing.T, h record.Home, want int, args ...string) string {
 	t.Helper()
 	cmd := exec.Command(t12Bin, args...)
+	cmd.Env = append(os.Environ(), recordtest.Env(h)...)
 	out, err := cmd.CombinedOutput()
 	code := 0
 	if exit, ok := err.(*exec.ExitError); ok {
@@ -49,7 +55,8 @@ func t12(t *testing.T, want int, args ...string) string {
 func TestVerifyCatchesAHandEditedEvent(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	repo, home := filepath.Join(root, "repo"), filepath.Join(root, "home")
+	h := recordtest.New(t)
+	repo, home := filepath.Join(root, "repo"), h.Dir
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main", repo},
 		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"},
@@ -58,42 +65,38 @@ func TestVerifyCatchesAHandEditedEvent(t *testing.T) {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
-	t12(t, 0, "init", "--repo", repo, "--home", home)
+	t12(t, h, 0, "init", "--repo", repo, "--home", home)
 
 	// a stopped run: no worktree is pinned, so verify has only the record and the log to check
 	run := model.Run{"version": model.Version, "task_id": "demo-1", "phase": "stopped"}
-	if err := model.SaveRun(home, run); err != nil {
+	if err := model.SaveRun(h, run); err != nil {
 		t.Fatal(err)
 	}
 	for _, typ := range []string{"prepared", "tdd-red"} {
-		if _, err := model.AppendEvent(home, run, typ, map[string]any{"commit": "abc"}); err != nil {
+		if _, err := model.AppendEvent(h, run, typ, map[string]any{"commit": "abc"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if out := t12(t, 0, "verify", "--home", home, "--task-id", "demo-1"); !strings.Contains(out, "PASS event-chain") {
+	if out := t12(t, h, 0, "verify", "--home", home, "--task-id", "demo-1"); !strings.Contains(out, "PASS event-chain") {
 		t.Fatalf("intact run: %s", out)
 	}
-	if out := t12(t, 0, "status", "--home", home, "--task-id", "demo-1"); !strings.Contains(out, `"phase": "stopped"`) {
+	if out := t12(t, h, 0, "status", "--home", home, "--task-id", "demo-1"); !strings.Contains(out, `"phase": "stopped"`) {
 		t.Fatalf("status: %s", out)
 	}
 
-	path := model.EventsPath(home, "demo-1")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	rows, err := h.DB.ReadEvents(context.Background(), model.RunStream("demo-1"), 0, 0)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("read the run's events: %v (%d rows)", err, len(rows))
 	}
-	lines := strings.SplitN(string(data), "\n", 2)
 	var first map[string]any
-	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil {
+	if err := json.Unmarshal(rows[0].Line, &first); err != nil {
 		t.Fatal(err)
 	}
 	first["detail"] = map[string]any{"commit": "evil"}
 	edited, _ := json.Marshal(first)
-	if err := os.WriteFile(path, append(append(edited, '\n'), lines[1]...), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	dbtest.RewriteEvents(t, h.DB, model.RunStream("demo-1"), [][]byte{edited, rows[1].Line})
 
-	out := t12(t, 1, "verify", "--home", home, "--task-id", "demo-1")
+	out := t12(t, h, 1, "verify", "--home", home, "--task-id", "demo-1")
 	if !strings.Contains(out, "FAIL event-chain: event 1: hash mismatch (edited?)") {
 		t.Errorf("edited event not reported:\n%s", out)
 	}

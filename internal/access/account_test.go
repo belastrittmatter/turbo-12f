@@ -2,21 +2,16 @@ package access
 
 import (
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 )
 
 func newAccountStore(t *testing.T) (Store, User) {
 	t.Helper()
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := Open(home)
+	s := Open(dbtest.New(t))
 	if _, _, err := s.AskAccess("op@example.com", AskOptions{Password: "operator-pass-123", FirstOperator: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -228,8 +223,8 @@ func TestDeleteAccountRemovesMembershipsAndRefusesLastOwner(t *testing.T) {
 	if _, found := st.Workspaces[wt.Slug]; found {
 		t.Fatal("a team with no members left should be deleted")
 	}
-	if _, err := os.Stat(s.ProfilePath("lead@example.com")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("profile file survived deletion: %v", err)
+	if _, ok, err := s.ReadProfile("lead@example.com"); err != nil || ok {
+		t.Fatalf("profile survived deletion: ok=%v err=%v", ok, err)
 	}
 }
 
@@ -286,7 +281,7 @@ func TestSignOutOthersKeepsCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := s.OtherSessions(mustRead(t, s), op.Email, keep); n < 2 {
+	if n, err := s.OtherSessions(op.Email, keep); err != nil || n < 2 {
 		t.Fatalf("other sessions = %d, want at least 2", n)
 	}
 	ended, err := s.SignOutOthers(op, keep)

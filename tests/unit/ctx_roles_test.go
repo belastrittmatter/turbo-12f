@@ -335,7 +335,7 @@ func TestContextOfARunWithoutTddStateIsRefused(t *testing.T) {
 	a := newAct(t, actSetup{})
 	run := a.record()
 	delete(run, "tdd")
-	if err := model.SaveRun(a.home, run); err != nil {
+	if err := model.SaveRun(a.h, run); err != nil {
 		t.Fatal(err)
 	}
 	a.t12(a.base("context", "--role", "analyzer", "--phase", "ready")...).refused(t, "this run has no tdd state")

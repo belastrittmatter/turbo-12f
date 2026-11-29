@@ -10,7 +10,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
@@ -19,7 +20,8 @@ import (
 type prepEnv struct {
 	t        *testing.T
 	repo     string
-	home     string
+	h        record.Home
+	home     string // the scratch root of h
 	taskPath string
 	git      *fakeGit
 	tiers    *fakeTiers
@@ -33,7 +35,8 @@ type prepEnv struct {
 func newPrep(t *testing.T) *prepEnv {
 	t.Helper()
 	root := t.TempDir()
-	e := &prepEnv{t: t, repo: filepath.Join(root, "repo"), home: filepath.Join(root, "home"), taskPath: filepath.Join(root, "task.json")}
+	h := recordtest.New(t)
+	e := &prepEnv{t: t, repo: filepath.Join(root, "repo"), h: h, home: h.Dir, taskPath: filepath.Join(root, "task.json")}
 	e.git = newFakeGit(e.repo, "main")
 	e.tree = newBaseWorld(map[string]string{"app.py": "def greet():\n    return 'Hello!'\n"})
 	e.tiers = &fakeTiers{duration: map[string]float64{"unit": 0.2}, exit: map[string]int{}, timedOut: map[string]bool{}}
@@ -51,7 +54,7 @@ func newPrep(t *testing.T) *prepEnv {
 }
 
 func (e *prepEnv) deps() cli.Deps {
-	return cli.Deps{Git: e.git, Host: e.host, Tiers: e.tiers, Trees: func(string) tdd.Repo { return e.tree }}
+	return cli.Deps{DB: e.h.DB, Git: e.git, Host: e.host, Tiers: e.tiers, Trees: func(string) tdd.Repo { return e.tree }}
 }
 
 // newBaseWorld is a repo with one commit, the one the fake git answers for every ref.
@@ -147,7 +150,7 @@ func (e *prepEnv) refuses(want string, extra ...string) {
 
 func (e *prepEnv) run(id string) model.Run {
 	e.t.Helper()
-	run, err := model.ReadRun(e.home, id)
+	run, err := model.ReadRun(e.h, id)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -155,8 +158,11 @@ func (e *prepEnv) run(id string) model.Run {
 }
 
 func (e *prepEnv) hasRun(id string) bool {
-	_, err := os.Stat(model.RunPath(e.home, id))
-	return err == nil
+	ok, err := model.RunExists(e.h, id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return ok
 }
 
 // setPhase rewrites the saved run's phase, as a command of a later step would.
@@ -164,16 +170,22 @@ func (e *prepEnv) setPhase(id, phase string) {
 	e.t.Helper()
 	run := e.run(id)
 	run["phase"] = phase
-	if err := model.SaveRun(e.home, run); err != nil {
+	if err := model.SaveRun(e.h, run); err != nil {
 		e.t.Fatal(err)
 	}
 }
 
 func (e *prepEnv) archives() []string {
 	e.t.Helper()
-	found, err := filepath.Glob(filepath.Join(e.home, "runs", "*.superseded-*.json"))
+	names, err := model.RunNames(e.h, true)
 	if err != nil {
 		e.t.Fatal(err)
+	}
+	var found []string
+	for _, name := range names {
+		if strings.Contains(name, ".superseded-") {
+			found = append(found, name)
+		}
 	}
 	return found
 }
@@ -198,9 +210,9 @@ func prepStrings(v any) []string {
 	return out
 }
 
-func prepSaveRaw(t *testing.T, e *prepEnv, id string, record map[string]any) {
+func prepSaveRaw(t *testing.T, e *prepEnv, id string, rec map[string]any) {
 	t.Helper()
-	if err := store.SaveJSON(model.RunPath(e.home, id), record); err != nil {
+	if err := model.SaveRun(e.h, rec); err != nil {
 		t.Fatal(err)
 	}
 }

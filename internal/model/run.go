@@ -6,15 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/limits"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -118,101 +119,70 @@ func ArchiveDirName(taskID string, ts int64) string {
 	return fmt.Sprintf("%s.superseded-%d", taskID, ts)
 }
 
-// ArchiveRun is supersession, not reset: the old run record and its event log
-// move aside under a timestamped name. Nothing is overwritten or deleted; the
-// archived record keeps every SHA and evidence ref. The lanes go with the run, and so does the
-// evidence the record and the log refer to: it moves to evidence/<archive name>, because the
-// new run's first outputs reuse the old names. The record moves last, so a kill part-way leaves
-// the run live (never a fresh run chained onto the old log) and a retry finishes under the same name.
-// A live record with no log then is such a run: `verify` and `repair` name `prepare --supersede` as the retry.
-func ArchiveRun(home string, run Run) (string, error) {
+// ArchiveRun is supersession, not reset: the old run record, its lanes, its evidence and its event log move
+// aside under a timestamped name, in one transaction, so a kill leaves either the old run or the archive and
+// never a mix. Nothing is overwritten or deleted; the archived record keeps every SHA and evidence ref, and the
+// archived log is the same chain (only its stream name changes: the lines and hashes are copied as they are).
+func ArchiveRun(h record.Home, run Run) (string, error) {
 	taskID := TaskID(run)
-	base := pendingArchive(home, taskID)
-	runs := filepath.Join(home, "runs")
-	if err := archiveEvidence(home, taskID, base, run); err != nil {
-		return "", err
-	}
-	if err := os.Rename(EventsPath(home, taskID), filepath.Join(runs, base+".events.jsonl")); err != nil && !os.IsNotExist(err) {
-		return "", err
-	}
-	lanes := filepath.Join(runs, taskID)
-	if info, err := os.Stat(lanes); err == nil && info.IsDir() {
-		if err := os.Rename(lanes, filepath.Join(runs, base)); err != nil {
-			return "", err
+	if _, err := h.DB.QueryRow(ctx(), `SELECT 1 FROM runs WHERE id = $1`, taskID); err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return "", fmt.Errorf("no run for task %q in %s", taskID, h.Dir)
 		}
-	}
-	if err := os.Rename(RunPath(home, taskID), filepath.Join(runs, base+".json")); err != nil {
 		return "", err
+	}
+	base := ArchiveDirName(taskID, time.Now().Unix())
+	// events is append-only; its trigger lets a transaction that sets t12.purge delete (db.PurgeEvents does the same).
+	_, err := h.DB.Batch(ctx(),
+		db.S(`SELECT set_config('t12.purge', 'on', true)`),
+		db.S(`INSERT INTO events (stream, seq, prev_hash, hash, line, doc, created_at)
+SELECT $2, seq, prev_hash, hash, line, doc, created_at FROM events WHERE stream = $1`, RunStream(taskID), RunStream(base)),
+		db.S(`DELETE FROM events WHERE stream = $1`, RunStream(taskID)),
+		db.S(`UPDATE files SET scope = $2 WHERE scope = $1 AND path = ANY($3::text[])`, RunScope(taskID), RunScope(base), db.TextArray(archivedEvidence(h, taskID, run))),
+		db.S(`UPDATE lanes SET owner = $2 WHERE owner = $1`, taskID, base),
+		db.S(`UPDATE runs SET id = $2 WHERE id = $1`, taskID, base))
+	if err != nil {
+		return "", fmt.Errorf("archive run %s: %w", taskID, err)
 	}
 	return base, nil
 }
 
-// pendingArchive is the name an interrupted archive of this task already started under, else a new one.
-func pendingArchive(home, taskID string) string {
-	if name, ok := interruptedArchive(home, taskID); ok {
-		return name
-	}
-	return ArchiveDirName(taskID, time.Now().Unix())
-}
-
-// interruptedArchive finds the archive a killed ArchiveRun started: a piece of it exists, its
-// record has not moved.
-func interruptedArchive(home, taskID string) (string, bool) {
-	for _, dir := range []string{"runs", "evidence"} {
-		entries, _ := os.ReadDir(filepath.Join(home, dir))
-		for _, e := range entries {
-			name := strings.TrimSuffix(e.Name(), ".events.jsonl")
-			if !strings.HasPrefix(name, taskID+".superseded-") || strings.HasSuffix(name, ".json") {
-				continue
-			}
-			if _, err := os.Stat(filepath.Join(home, "runs", name+".json")); errors.Is(err, os.ErrNotExist) {
-				return name, true
-			}
-		}
-	}
-	return "", false
-}
-
-// archiveEvidence moves the evidence files that the run record and its event log refer to into
-// the archive's evidence dir. shortcut: files nothing refers to stay under the task, and the refs'
-// stored absolute paths go stale (readers resolve name under the archive's dir); upgrade when a
-// consumer needs unreferenced files archived.
-func archiveEvidence(home, taskID, base string, run Run) error {
-	dir := EvidenceDir(home, taskID)
+// archivedEvidence is the evidence files (names under the run's scope) that the run record and its event log refer
+// to. Only those move with the archive: `prepare` writes the new run's first outputs under the same scope before it
+// archives the old run, and they must stay where they are.
+func archivedEvidence(h record.Home, taskID string, run Run) []string {
+	prefix := "evidence/" + taskID + "/"
 	rels := map[string]bool{}
-	collectEvidenceRefs(run, dir, rels)
-	events, _ := store.ReadJSONLines(EventsPath(home, taskID))
-	for _, event := range events {
-		collectEvidenceRefs(event, dir, rels)
+	collectEvidenceRefs(run, prefix, rels)
+	if events, err := ReadEvents(h, taskID); err == nil {
+		for _, event := range events {
+			collectEvidenceRefs(event, prefix, rels)
+		}
 	}
+	out := make([]string, 0, len(rels))
 	for rel := range rels {
-		dst := filepath.Join(EvidenceDir(home, base), rel)
-		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-			return err
-		}
-		if err := os.Rename(filepath.Join(dir, rel), dst); err != nil && !os.IsNotExist(err) {
-			return err
-		}
+		out = append(out, rel)
 	}
-	return nil
+	slices.Sort(out)
+	return out
 }
 
-// collectEvidenceRefs adds the path, relative to dir, of every evidence ref (a map with a path
-// and a sha256) under dir found anywhere in v.
-func collectEvidenceRefs(v any, dir string, into map[string]bool) {
+// collectEvidenceRefs adds the name, relative to the run's evidence scope, of every evidence ref (a map with a path
+// under prefix and a sha256) found anywhere in v.
+func collectEvidenceRefs(v any, prefix string, into map[string]bool) {
 	switch t := v.(type) {
 	case map[string]any:
 		if p, ok := t["path"].(string); ok && t["sha256"] != nil {
-			if rel, err := filepath.Rel(dir, p); err == nil && filepath.IsLocal(rel) {
+			if rel, found := strings.CutPrefix(p, prefix); found && filepath.IsLocal(rel) {
 				into[rel] = true
 			}
 		}
 		for _, child := range t {
-			collectEvidenceRefs(child, dir, into)
+			collectEvidenceRefs(child, prefix, into)
 		}
 	case []any:
 		for _, child := range t {
-			collectEvidenceRefs(child, dir, into)
+			collectEvidenceRefs(child, prefix, into)
 		}
 	}
 }

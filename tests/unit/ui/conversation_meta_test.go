@@ -3,7 +3,6 @@ package ui_test
 import (
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"testing"
 )
@@ -108,8 +107,8 @@ func TestOnlyEditorsChangeAConversationAndDeleteRemovesIt(t *testing.T) {
 	if rec := a.post("/api/r/"+req+"/delete", nil, op); rec.Code != http.StatusOK {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())
 	}
-	if _, err := os.Stat(a.home.RequestDir(req)); !os.IsNotExist(err) {
-		t.Fatalf("the conversation's record is still on disk: %v", err)
+	if a.home.RequestExists(req) {
+		t.Fatalf("the conversation's record is still in the database")
 	}
 	if rec := a.get("/api/r/"+req, op); rec.Code != http.StatusNotFound {
 		t.Fatalf("a deleted conversation is still served: %d", rec.Code)

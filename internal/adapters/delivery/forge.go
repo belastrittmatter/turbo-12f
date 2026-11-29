@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 // Verdicts of comparing the head a forge reports with the reviewed candidate.
@@ -45,11 +46,12 @@ type forge struct {
 
 // input is one create-request run.
 type input struct {
-	home, taskID, token string
-	run                 map[string]any
-	candidate, target   string
-	apiBase             string
-	flags               flags
+	home              record.Home
+	taskID, token     string
+	run               map[string]any
+	candidate, target string
+	apiBase           string
+	flags             flags
 }
 
 func (f *forge) main(args []string, env common.Env) int {
@@ -62,7 +64,7 @@ func (f *forge) main(args []string, env common.Env) int {
 		env.Errorf("error: %s is not set", f.tokenEnv)
 		return 2
 	}
-	run, err := common.ReadRun(fl.home, fl.taskID)
+	run, err := common.ReadRun(fl.rec, fl.taskID)
 	if err != nil {
 		return env.Exit(err)
 	}
@@ -82,7 +84,7 @@ func (f *forge) main(args []string, env common.Env) int {
 	if err != nil {
 		return env.Exit(err)
 	}
-	data, err := f.deliver(env, input{home: fl.home, taskID: fl.taskID, token: token, run: run,
+	data, err := f.deliver(env, input{home: fl.rec, taskID: fl.taskID, token: token, run: run,
 		candidate: candidate, target: target, apiBase: apiBase, flags: fl})
 	if err != nil {
 		return env.Exit(err)
@@ -105,7 +107,9 @@ func (f *forge) deliver(env common.Env, in input) (common.Report, error) {
 	if in.flags.body != nil {
 		body = *in.flags.body
 	} else {
-		body = common.ChangeRequestBody(in.home, in.taskID, in.run, in.candidate, f.issueAdapter, in.target)
+		if body, err = common.ChangeRequestBody(in.home, in.taskID, in.run, in.candidate, f.issueAdapter, in.target); err != nil {
+			return common.Report{}, err
+		}
 	}
 	title := ""
 	if in.flags.title != nil {

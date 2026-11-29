@@ -6,6 +6,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/envfile"
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 )
 
 func main() {
@@ -13,5 +14,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "t12:", err)
 		os.Exit(1)
 	}
-	os.Exit(cli.Main(os.Args[1:], os.Stdout, os.Stderr, cli.Real()))
+	stop := metrics.StartFromEnv()
+	code := cli.Main(os.Args[1:], os.Stdout, os.Stderr, cli.Real())
+	stop()
+	os.Exit(code)
 }

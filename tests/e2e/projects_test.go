@@ -3,10 +3,11 @@ package e2e
 import (
 	"encoding/json"
 	"maps"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
 // projectsProject is a toy repo with two projects: alpha, which has a unit tier, and beta,
@@ -40,12 +41,8 @@ func (p *prepProject) setTask(extra map[string]any) {
 
 func (p *prepProject) runRecord() map[string]any {
 	p.t.Helper()
-	data, err := os.ReadFile(filepath.Join(p.home, "runs", "demo-1.json"))
+	run, err := model.ReadRun(p.h, "demo-1")
 	if err != nil {
-		p.t.Fatal(err)
-	}
-	var run map[string]any
-	if err := json.Unmarshal(data, &run); err != nil {
 		p.t.Fatal(err)
 	}
 	return run
@@ -60,7 +57,7 @@ func TestATaskOfAProjectWithTiersIsPreparedAndTheRunRecordsTheProject(t *testing
 		t.Fatalf("prepare:\n%s", out)
 	}
 	run := p.runRecord()
-	if run["project"] != "alpha" || run["version"] != float64(8) {
+	if run["project"] != "alpha" || model.Int(run["version"]) != 8 {
 		t.Errorf("project %v version %v", run["project"], run["version"])
 	}
 	if paths, _ := run["project_paths"].([]any); len(paths) != 1 || paths[0] != "alpha/**" {
@@ -105,12 +102,10 @@ func TestARunOfAnOlderVersionIsRefusedAndSupersededByPrepare(t *testing.T) {
 	p := projectsProject(t)
 	p.setTask(map[string]any{"project": "alpha"})
 	p.prepare(0)
-	path := filepath.Join(p.home, "runs", "demo-1.json")
 	run := p.runRecord()
 	run["version"] = 4
 	delete(run, "project")
-	data, _ := json.Marshal(run)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := model.SaveRun(p.h, run); err != nil {
 		t.Fatal(err)
 	}
 	out := p.t12(1, "status", "--home", p.home, "--task-id", "demo-1")
@@ -122,7 +117,7 @@ func TestARunOfAnOlderVersionIsRefusedAndSupersededByPrepare(t *testing.T) {
 	if !strings.Contains(out, "ready: task=demo-1") {
 		t.Fatalf("supersede:\n%s", out)
 	}
-	if run := p.runRecord(); run["version"] != float64(8) || run["project"] != "alpha" {
+	if run := p.runRecord(); model.Int(run["version"]) != 8 || run["project"] != "alpha" {
 		t.Errorf("version %v project %v", run["version"], run["project"])
 	}
 }

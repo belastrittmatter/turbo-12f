@@ -15,7 +15,8 @@ type cageHost struct {
 	image    bool
 	kinds    map[string]container.Kind
 	links    map[string]string // folder -> its physical path
-	files    map[string]string
+	repos    map[string]string // state home -> the repository its config binds it to
+	homeErr  error
 	git      map[string]string
 	cwd      string
 	mkdirs   []string
@@ -44,12 +45,7 @@ func (h *cageHost) Physical(dir string) (string, bool) {
 	return dir, true
 }
 
-func (h *cageHost) ReadFile(p string) ([]byte, error) {
-	if text, ok := h.files[p]; ok {
-		return []byte(text), nil
-	}
-	return nil, errors.New("no such file")
-}
+func (h *cageHost) HomeRepo(dir string) (string, error) { return h.repos[dir], h.homeErr }
 
 func (h *cageHost) GitConfig(key string) string { return h.git[key] }
 func (h *cageHost) Cwd() string                 { return h.cwd }
@@ -57,7 +53,7 @@ func (h *cageHost) Cwd() string                 { return h.cwd }
 func newCageHost() *cageHost {
 	return &cageHost{image: true, cwd: "/work", git: map[string]string{},
 		kinds: map[string]container.Kind{"/work": container.Dir, "/opt/t12": container.Dir},
-		links: map[string]string{}, files: map[string]string{}}
+		links: map[string]string{}, repos: map[string]string{}}
 }
 
 func (h *cageHost) deps() container.Deps {
@@ -110,7 +106,7 @@ func TestCageContainerRefusesAnImageThatIsNotPresentLocally(t *testing.T) {
 	var stderr bytes.Buffer
 	pulled := false
 	d := h.deps()
-	d.Docker = func([]string) error { pulled = true; return nil }
+	d.Docker = func([]string) (int, error) { pulled = true; return 0, nil }
 	code := container.Main([]string{"status"}, &stderr, d)
 	want := "t12-container: image turbo-12f is not present locally; build it with: docker build -t turbo-12f /opt/t12/container (or set T12_IMAGE; no implicit pulls)\n"
 	if code != 1 || stderr.String() != want || pulled {
@@ -123,7 +119,7 @@ func TestCageContainerHandsOverToDockerWithTheArgv(t *testing.T) {
 	h := newCageHost()
 	var got []string
 	d := h.deps()
-	d.Docker = func(argv []string) error { got = argv; return errors.New("docker: not found") }
+	d.Docker = func(argv []string) (int, error) { got = argv; return 0, errors.New("docker: not found") }
 	var stderr bytes.Buffer
 	code := container.Main([]string{"status"}, &stderr, d)
 	if code != 1 || !strings.Contains(stderr.String(), "t12-container: docker: not found") || got == nil || got[0] != "run" {
@@ -175,8 +171,7 @@ func TestCageContainerCreatesTheHomeAndMountsTheRepoItsConfigNames(t *testing.T)
 	t.Parallel()
 	for _, form := range [][]string{{"--home", "/state"}, {"--home=/state"}} {
 		h := newCageHost()
-		h.kinds["/state/config.json"] = container.File
-		h.files["/state/config.json"] = `{"version": 4, "repo": "/project/repo", "trunk": "main"}`
+		h.repos["/state"] = "/project/repo"
 		h.kinds["/project/repo"] = container.Dir
 		// the home does not exist yet; the container needs it mounted
 		argv, err := container.Argv(h.deps(), append([]string{"status"}, form...))
@@ -202,6 +197,15 @@ func TestCageContainerFailsWhenTheHomeCannotBeCreated(t *testing.T) {
 	}
 }
 
+func TestCageContainerRefusesWhenTheHomesConfigCannotBeRead(t *testing.T) {
+	t.Parallel()
+	h := newCageHost()
+	h.homeErr = errors.New("database unreachable")
+	if _, err := container.Argv(h.deps(), []string{"status", "--home", "/state"}); err == nil || !strings.Contains(err.Error(), "database unreachable") {
+		t.Errorf("err %v", err)
+	}
+}
+
 func TestCageContainerPassesTheGitIdentityToAuthorAndCommitter(t *testing.T) {
 	t.Parallel()
 	h := newCageHost()
@@ -219,5 +223,53 @@ func TestCageContainerPassesTheGitIdentityToAuthorAndCommitter(t *testing.T) {
 	argv, _ = container.Argv(h.deps(), []string{"status"})
 	if got := cageEnvFlags(argv); !slices.Equal(got, []string{"HOME=/tmp"}) {
 		t.Errorf("no git identity, yet env %v", got)
+	}
+}
+
+func TestCageContainerRunsTheDatabaseBrokerForTheContainerAndReturnsDockersExit(t *testing.T) {
+	t.Parallel()
+	h := newCageHost()
+	var got []string
+	stopped := false
+	d := h.deps()
+	d.Broker = func() (string, func(), error) { return "/run/t12-broker-x", func() { stopped = true }, nil }
+	d.Docker = func(argv []string) (int, error) {
+		if stopped {
+			t.Error("the broker was stopped before docker ended")
+		}
+		got = argv
+		return 7, nil
+	}
+	var stderr bytes.Buffer
+	if code := container.Main([]string{"status"}, &stderr, d); code != 7 || stderr.Len() != 0 {
+		t.Fatalf("exit %d, stderr %q, want docker's exit 7", code, stderr.String())
+	}
+	if !stopped {
+		t.Error("the broker is still running after docker ended")
+	}
+	mounts, env := cageMounts(got), cageEnvFlags(got)
+	if !slices.Contains(mounts, "/run/t12-broker-x:/run/t12-broker-x") || !slices.Contains(env, "T12_DB_BROKER=/run/t12-broker-x/db.sock") {
+		t.Errorf("mounts %v, env %v: want the broker folder mounted and T12_DB_BROKER pointing into it", mounts, env)
+	}
+	for _, e := range env {
+		if strings.HasPrefix(e, "DATABASE_URL") {
+			t.Errorf("the container got %q: the connection string must stay on the host", e)
+		}
+	}
+	if !slices.Contains(got, "none") {
+		t.Errorf("argv %v lost --network none", got)
+	}
+}
+
+func TestCageContainerStopsWhenTheBrokerCannotStart(t *testing.T) {
+	t.Parallel()
+	h := newCageHost()
+	d := h.deps()
+	ran := false
+	d.Broker = func() (string, func(), error) { return "", nil, errors.New("DATABASE_URL is not set") }
+	d.Docker = func([]string) (int, error) { ran = true; return 0, nil }
+	var stderr bytes.Buffer
+	if code := container.Main([]string{"status"}, &stderr, d); code != 1 || ran || !strings.Contains(stderr.String(), "t12-container: DATABASE_URL is not set") {
+		t.Errorf("exit %d, stderr %q, docker ran %t", code, stderr.String(), ran)
 	}
 }

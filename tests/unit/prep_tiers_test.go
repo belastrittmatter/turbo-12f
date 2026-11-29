@@ -85,12 +85,12 @@ func TestPrepareBuildsNoTestImpactMapAndKeepsOnlyPrepareEvidence(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
 	e.mustPrepare()
-	files, _ := filepath.Glob(filepath.Join(e.home, "evidence", "demo-1", "*"))
+	files := evidenceNames(t, e.h, "demo-1")
 	if len(files) == 0 {
 		t.Fatal("prepare left no evidence")
 	}
 	for _, f := range files {
-		if !strings.HasPrefix(filepath.Base(f), "prepare-unit-") {
+		if !strings.HasPrefix(f, "prepare-unit-") {
 			t.Errorf("evidence file %s is not the unit tier's prepare evidence", f)
 		}
 	}
@@ -159,13 +159,13 @@ func TestAFailingBuildRefusesTheProfileAndTheTestsAreNotTimed(t *testing.T) {
 	e.setProfile(map[string]any{"test_build_command": []any{"go", "build"}})
 	e.tiers.build = failedBuild()
 	e.tiers.duration["unit"] = 50 // would be refused as slow if the tests had been timed
-	e.refuses("profile refused: test_build_command failed on the base commit (exit 2, timed_out false), so the unit tier cannot be timed; see " + filepath.Join(e.home, "evidence", "demo-1"))
+	e.refuses("profile refused: test_build_command failed on the base commit (exit 2, timed_out false), so the unit tier cannot be timed; see the run's evidence prepare-unit-build-")
 	e.untouched("demo-1")
-	files, _ := filepath.Glob(filepath.Join(e.home, "evidence", "demo-1", "prepare-*"))
+	files := evidenceGlob(t, e.h, "demo-1", "prepare-*")
 	if len(files) != 1 || !strings.Contains(files[0], "prepare-unit-build-") {
-		t.Errorf("evidence files %v, want only the build observation", files)
+		t.Fatalf("evidence files %v, want only the build observation", files)
 	}
-	data, _ := os.ReadFile(files[0])
+	data, _ := evidenceFile(t, e.h, "demo-1", files[0])
 	if !strings.Contains(string(data), "undefined: Greet") {
 		t.Errorf("the build output was not kept: %q", data)
 	}
@@ -188,7 +188,7 @@ func TestABuildThatSucceedsLeavesItsObservationAsEvidence(t *testing.T) {
 	e := newPrep(t)
 	e.setProfile(map[string]any{"test_build_command": []any{"go", "build"}})
 	e.mustPrepare()
-	files, _ := filepath.Glob(filepath.Join(e.home, "evidence", "demo-1", "prepare-unit-build-*"))
+	files := evidenceGlob(t, e.h, "demo-1", "prepare-unit-build-*")
 	if len(files) != 1 {
 		t.Errorf("build evidence: %v", files)
 	}
@@ -230,8 +230,7 @@ func TestPrepareKeepsEachTiersObservationAsEvidenceThatVerifyChecks(t *testing.T
 	e.tiers.duration["unit"] = 4.5
 	e.mustPrepare()
 	var run map[string]any
-	data, _ := os.ReadFile(model.RunPath(e.home, "demo-1"))
-	if err := json.Unmarshal(data, &run); err != nil {
+	if err := json.Unmarshal([]byte(toJSON(t, e.run("demo-1"))), &run); err != nil {
 		t.Fatal(err)
 	}
 	unit := prepGet(run, "prepare", "unit").(map[string]any)
@@ -242,7 +241,7 @@ func TestPrepareKeepsEachTiersObservationAsEvidenceThatVerifyChecks(t *testing.T
 	if code, out, stderr := t12deps(e.deps(), "verify", "--home", e.home, "--task-id", "demo-1"); code != 0 || !strings.Contains(out, "PASS evidence-refs") {
 		t.Fatalf("verify: exit %d %s %s", code, out, stderr)
 	}
-	if err := os.WriteFile(unit["path"].(string), []byte("exit=0 duration_s=0.1\n"), 0o600); err != nil {
+	if _, err := e.h.WriteFile(model.RunScope("demo-1"), unit["name"].(string), []byte("exit=0 duration_s=0.1\n")); err != nil {
 		t.Fatal(err)
 	}
 	if code, out, _ := t12deps(e.deps(), "verify", "--home", e.home, "--task-id", "demo-1"); code != 1 || !strings.Contains(out, "FAIL evidence-refs: prepare.unit: evidence changed") {

@@ -1,23 +1,21 @@
 package rollup_test
 
 import (
-	"os"
-	"path/filepath"
+	"context"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 func TestModelsAreGroupedPerRoleAndOverallWithTheirSums(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create("r-1", map[string]any{"title": "Blog"}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,10 +60,7 @@ func TestModelsAreGroupedPerRoleAndOverallWithTheirSums(t *testing.T) {
 
 func TestLegacyCombinedAgyModelsMergeWithNormalizedReports(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create("r-1", map[string]any{"title": "Blog"}); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +92,15 @@ func TestLegacyCombinedAgyModelsMergeWithNormalizedReports(t *testing.T) {
 		t.Errorf("non-agy model must stay unchanged: %+v", omp)
 	}
 
-	_ = os.RemoveAll(filepath.Join(h.Dir, "proposals"))
+	if docs, err := h.DB.ListDocs(context.Background(), project.ProposalKind, ""); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, d := range docs {
+			if err := h.DB.DeleteDoc(context.Background(), project.ProposalKind, d.Key); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	brief, err := rollup.BriefOf(h, "r-1")
 	if err != nil {
 		t.Fatal(err)

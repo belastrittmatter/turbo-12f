@@ -1,7 +1,6 @@
 package strategist_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -9,14 +8,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 )
 
 func TestTheAgentRecordsItsRouteAndTheSameChoiceTwiceBecomesOneRuleProposal(t *testing.T) {
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	rules, err := strategist.BaseRules()
 	if err != nil {
 		t.Fatal(err)

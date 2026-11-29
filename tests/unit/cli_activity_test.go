@@ -2,6 +2,7 @@ package unit
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -11,9 +12,11 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 )
@@ -26,7 +29,7 @@ func TestUIPropagatesExitCode3(t *testing.T) {
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	var out, errOut bytes.Buffer
-	code := cli.Main([]string{"ui", "--drain"}, &out, &errOut, cli.Real())
+	code := cli.Main([]string{"ui", "--drain"}, &out, &errOut, realDeps(recordtest.New(t)))
 	if code != 3 {
 		t.Fatalf("t12 ui --drain exit = %d, want 3 (out=%q err=%q)", code, out.String(), errOut.String())
 	}
@@ -37,11 +40,8 @@ func TestUIPropagatesExitCode3(t *testing.T) {
 
 func TestMutatingCommandsWaitForExclusiveActivityLock(t *testing.T) {
 	t.Parallel()
-	homeDir := t.TempDir()
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
+	homeDir := h.Dir
 	rel, busy, err := h.TryExclusiveActivity()
 	if err != nil || busy || rel == nil {
 		t.Fatalf("TryExclusiveActivity = (%v, %v, %v)", rel != nil, busy, err)
@@ -50,13 +50,13 @@ func TestMutatingCommandsWaitForExclusiveActivityLock(t *testing.T) {
 	done := make(chan int, 1)
 	var out, errOut bytes.Buffer
 	go func() {
-		done <- cli.Main([]string{"access", "set-password", "--home", homeDir, "--email", "op@example.com", "--password", "cli-secret-123", "--operator"}, &out, &errOut, cli.Real())
+		done <- cli.Main([]string{"access", "set-password", "--home", homeDir, "--email", "op@example.com", "--password", "cli-secret-123", "--operator"}, &out, &errOut, realDeps(h))
 	}()
 
 	select {
 	case code := <-done:
 		rel()
-		t.Fatalf("access set-password finished with %d while exclusive active.lock was held", code)
+		t.Fatalf("access set-password finished with %d while the exclusive activity lease was held", code)
 	case <-time.After(50 * time.Millisecond):
 	}
 
@@ -68,11 +68,8 @@ func TestMutatingCommandsWaitForExclusiveActivityLock(t *testing.T) {
 
 func TestPauseWithDashHReasonWaitsForExclusiveActivityLock(t *testing.T) {
 	t.Parallel()
-	homeDir := t.TempDir()
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
+	homeDir := h.Dir
 	rel, busy, err := h.TryExclusiveActivity()
 	if err != nil || busy || rel == nil {
 		t.Fatalf("TryExclusiveActivity = (%v, %v, %v)", rel != nil, busy, err)
@@ -81,13 +78,13 @@ func TestPauseWithDashHReasonWaitsForExclusiveActivityLock(t *testing.T) {
 	done := make(chan int, 1)
 	var out, errOut bytes.Buffer
 	go func() {
-		done <- cli.Main([]string{"pause", "--home", homeDir, "--task-id", "t12-missing", "--reason", "-h"}, &out, &errOut, cli.Real())
+		done <- cli.Main([]string{"pause", "--home", homeDir, "--task-id", "t12-missing", "--reason", "-h"}, &out, &errOut, realDeps(h))
 	}()
 
 	select {
 	case code := <-done:
 		rel()
-		t.Fatalf("pause with --reason -h finished with %d while exclusive active.lock was held", code)
+		t.Fatalf("pause with --reason -h finished with %d while the exclusive activity lease was held", code)
 	case <-time.After(50 * time.Millisecond):
 	}
 
@@ -99,11 +96,8 @@ func TestPauseWithDashHReasonWaitsForExclusiveActivityLock(t *testing.T) {
 
 func TestAccessSetPasswordInvalidUsageDoesNotBlockOnExclusiveActivityLock(t *testing.T) {
 	t.Parallel()
-	homeDir := t.TempDir()
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
+	homeDir := h.Dir
 	rel, busy, err := h.TryExclusiveActivity()
 	if err != nil || busy || rel == nil {
 		t.Fatalf("TryExclusiveActivity = (%v, %v, %v)", rel != nil, busy, err)
@@ -113,7 +107,7 @@ func TestAccessSetPasswordInvalidUsageDoesNotBlockOnExclusiveActivityLock(t *tes
 	done := make(chan int, 1)
 	var out, errOut bytes.Buffer
 	go func() {
-		done <- cli.Main([]string{"access", "set-password", "--home", homeDir}, &out, &errOut, cli.Real())
+		done <- cli.Main([]string{"access", "set-password", "--home", homeDir}, &out, &errOut, realDeps(h))
 	}()
 
 	select {
@@ -122,7 +116,7 @@ func TestAccessSetPasswordInvalidUsageDoesNotBlockOnExclusiveActivityLock(t *tes
 			t.Fatalf("invalid set-password exit = %d, want 2 (%s)", code, errOut.String())
 		}
 	case <-time.After(time.Second):
-		t.Fatal("invalid set-password blocked on exclusive active.lock")
+		t.Fatal("invalid set-password blocked on the exclusive activity lease")
 	}
 }
 
@@ -139,15 +133,12 @@ func (s *signalingReader) Read(p []byte) (int, error) {
 
 func TestAccessSetPasswordStdinPromptDoesNotHoldActivityLockWhileReading(t *testing.T) {
 	t.Parallel()
-	homeDir := t.TempDir()
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
+	homeDir := h.Dir
 
 	pr, pw := io.Pipe()
 	reading := make(chan struct{})
-	deps := cli.Real()
+	deps := realDeps(h)
 	deps.Stdin = &signalingReader{r: pr, ch: reading}
 
 	done := make(chan int, 1)
@@ -179,42 +170,29 @@ func TestAccessSetPasswordStdinPromptDoesNotHoldActivityLockWhileReading(t *test
 	}
 }
 
-func holdHomeLock(t *testing.T, h record.Home, name string) func() {
+// realDeps is cli.Real over the home's database.
+func realDeps(h record.Home) cli.Deps {
+	deps := cli.Real()
+	deps.DB = h.DB
+	return deps
+}
+
+// requestLease is the lease a request lock of the kind is held under.
+func requestLease(kind record.RequestLock, req string) string {
+	return "req:" + string(kind) + ":" + req
+}
+
+// holdLease takes the lease as another command would hold it, until release (or the end of the test).
+func holdLease(t *testing.T, h record.Home, name string) func() {
 	t.Helper()
-	locked := make(chan struct{})
-	release := make(chan struct{})
-	done := make(chan struct{})
-	var lockErr error
+	l, err := h.DB.AcquireLease(context.Background(), name, db.NewOwner("other"), time.Minute)
+	if err != nil {
+		t.Fatalf("lease %s: %v", name, err)
+	}
 	var once sync.Once
-	unlock := func() {
-		once.Do(func() { close(release) })
-		<-done
-	}
-	go func() {
-		defer close(done)
-		lockErr = h.Lock(name, func() error {
-			close(locked)
-			<-release
-			return nil
-		})
-	}()
-	t.Cleanup(func() {
-		unlock()
-		if lockErr != nil {
-			t.Errorf("lock %s: %v", name, lockErr)
-		}
-	})
-	select {
-	case <-locked:
-	case <-done:
-		t.Fatalf("lock %s failed before acquiring: %v", name, lockErr)
-	}
-	return func() {
-		unlock()
-		if lockErr != nil {
-			t.Fatal(lockErr)
-		}
-	}
+	release := func() { once.Do(func() { _ = l.Release(context.Background()) }) }
+	t.Cleanup(release)
+	return release
 }
 
 func TestConfirmAndRunAcquirePerRequestLocks(t *testing.T) {
@@ -254,20 +232,17 @@ func TestConfirmAndRunAcquirePerRequestLocks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			homeDir := t.TempDir()
-			h, err := record.Open(homeDir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			h := recordtest.New(t)
+			homeDir := h.Dir
 			const req = "r-20261125-212436-7ecd"
-			unlock := holdHomeLock(t, h, tc.lockKind.Name(req))
+			unlock := holdLease(t, h, requestLease(tc.lockKind, req))
 
 			done := make(chan int, 1)
 			cliDone := make(chan struct{})
 			var out, errOut bytes.Buffer
 			go func() {
 				defer close(cliDone)
-				done <- cli.Main(tc.args(homeDir, req), &out, &errOut, cli.Real())
+				done <- cli.Main(tc.args(homeDir, req), &out, &errOut, realDeps(h))
 			}()
 			t.Cleanup(func() {
 				unlock()
@@ -290,11 +265,8 @@ func TestConfirmAndRunAcquirePerRequestLocks(t *testing.T) {
 
 func TestAskHoldsContextAndAskLocksAndReleaseMergeDoesNotAcquireRunLock(t *testing.T) {
 	t.Parallel()
-	homeDir := t.TempDir()
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
+	homeDir := h.Dir
 	const req = "r-20261125-212436-7ecf"
 	prodDir := filepath.Join(t.TempDir(), "bakery-blog")
 	cat, err := project.Embedded("web-app")
@@ -306,7 +278,7 @@ func TestAskHoldsContextAndAskLocksAndReleaseMergeDoesNotAcquireRunLock(t *testi
 	}
 
 	var sawContext, sawAsk, sawConfirm bool
-	deps := cli.Real()
+	deps := realDeps(h)
 	deps.AskSession = func(omprpc.Spec) omprpc.Outcome {
 		sawContext = h.RequestLocked(record.LockContext, req)
 		sawAsk = h.RequestLocked(record.LockAsk, req)
@@ -331,14 +303,14 @@ func TestAskHoldsContextAndAskLocksAndReleaseMergeDoesNotAcquireRunLock(t *testi
 		}
 	}
 
-	unlockRun := holdHomeLock(t, h, record.LockRun.Name(req))
+	unlockRun := holdLease(t, h, requestLease(record.LockRun, req))
 	defer unlockRun()
 	done := make(chan int, 1)
 	cliDone := make(chan struct{})
 	var out, errOut bytes.Buffer
 	go func() {
 		defer close(cliDone)
-		done <- cli.Main([]string{"release", "merge", "--home", homeDir, "--request", req}, &out, &errOut, cli.Real())
+		done <- cli.Main([]string{"release", "merge", "--home", homeDir, "--request", req}, &out, &errOut, realDeps(h))
 	}()
 	t.Cleanup(func() {
 		<-cliDone
@@ -355,11 +327,8 @@ func TestAskHoldsContextAndAskLocksAndReleaseMergeDoesNotAcquireRunLock(t *testi
 
 func TestReleaseGateDoesNotAcquireLocks(t *testing.T) {
 	t.Parallel()
-	homeDir := t.TempDir()
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
+	homeDir := h.Dir
 	rel, busy, err := h.TryExclusiveActivity()
 	if err != nil || busy || rel == nil {
 		t.Fatalf("TryExclusiveActivity = (%v, %v, %v)", rel != nil, busy, err)
@@ -367,9 +336,9 @@ func TestReleaseGateDoesNotAcquireLocks(t *testing.T) {
 	defer rel()
 
 	const req = "r-20261125-212436-7ecd"
-	unlockRelease := holdHomeLock(t, h, record.LockRelease.Name(req))
-	unlockRunMerge := holdHomeLock(t, h, record.LockRunMerge.Name(req))
-	unlockRun := holdHomeLock(t, h, record.LockRun.Name(req))
+	unlockRelease := holdLease(t, h, requestLease(record.LockRelease, req))
+	unlockRunMerge := holdLease(t, h, requestLease(record.LockRunMerge, req))
+	unlockRun := holdLease(t, h, requestLease(record.LockRun, req))
 	defer unlockRun()
 	defer unlockRunMerge()
 	defer unlockRelease()
@@ -379,7 +348,7 @@ func TestReleaseGateDoesNotAcquireLocks(t *testing.T) {
 	var out, errOut bytes.Buffer
 	go func() {
 		defer close(cliDone)
-		done <- cli.Main([]string{"release", "gate", "--home", homeDir, "--request", req}, &out, &errOut, cli.Real())
+		done <- cli.Main([]string{"release", "gate", "--home", homeDir, "--request", req}, &out, &errOut, realDeps(h))
 	}()
 	t.Cleanup(func() {
 		<-cliDone

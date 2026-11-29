@@ -10,6 +10,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/engineer"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
@@ -75,10 +76,7 @@ func newWorld(t *testing.T) *world {
 	git(t, main, "commit", "-qm", "base")
 	wt := filepath.Join(root, "lane")
 	git(t, main, "worktree", "add", "-q", "-b", "lane/one", wt, "main")
-	home, err := record.Open(filepath.Join(root, "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	req := "r-test-0001"
 	if _, err := home.Create(req, map[string]any{"title": "bakery"}); err != nil {
 		t.Fatal(err)

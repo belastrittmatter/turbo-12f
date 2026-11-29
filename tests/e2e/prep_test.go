@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -9,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/verifyskill"
 )
 
@@ -17,6 +21,7 @@ import (
 // bound to it with `t12 init`, and a task file. The timed-run lock is the project's own.
 type prepProject struct {
 	t        *testing.T
+	h        record.Home
 	repo     string
 	home     string
 	taskPath string
@@ -47,7 +52,8 @@ func prepWriteIn(t *testing.T, path, text string) {
 func newPrepProject(t *testing.T, tiers map[string]any) *prepProject {
 	t.Helper()
 	root := t.TempDir()
-	p := &prepProject{t: t, repo: filepath.Join(root, "repo"), home: filepath.Join(root, "home"),
+	h := recordtest.New(t)
+	p := &prepProject{t: t, h: h, repo: filepath.Join(root, "repo"), home: h.Dir,
 		taskPath: filepath.Join(root, "task.json"), lock: filepath.Join(root, "timed.lock")}
 	prepGitIn(t, root, "init", "-q", "-b", "main", p.repo)
 	prepWriteIn(t, filepath.Join(p.repo, "app.txt"), "v1\n")
@@ -92,8 +98,14 @@ func (p *prepProject) t12(want int, args ...string) string {
 
 func (p *prepProject) timedT12(want int, args ...string) (string, time.Duration) {
 	p.t.Helper()
+	return p.timedT12In(p.h, want, args...)
+}
+
+// timedT12In is timedT12 against the database of h, which is another home than the project's.
+func (p *prepProject) timedT12In(h record.Home, want int, args ...string) (string, time.Duration) {
+	p.t.Helper()
 	cmd := exec.Command(t12Bin, args...)
-	cmd.Env = append(os.Environ(), "T12_TIMED_LOCK="+p.lock)
+	cmd.Env = append(append(os.Environ(), recordtest.Env(h)...), "T12_TIMED_LOCK="+p.lock)
 	start := time.Now()
 	out, err := cmd.CombinedOutput()
 	took := time.Since(start)
@@ -115,13 +127,16 @@ func (p *prepProject) prepare(want int, extra ...string) (string, time.Duration)
 
 func (p *prepProject) leftNothing() {
 	p.t.Helper()
-	for _, path := range []string{
-		filepath.Join(p.home, "worktrees", "demo-1"), filepath.Join(p.home, "verify", "demo-1"),
-		filepath.Join(p.home, "runs", "demo-1.json"), filepath.Join(p.home, "runs", "demo-1.events.jsonl"),
-	} {
+	for _, path := range []string{filepath.Join(p.home, "worktrees", "demo-1"), filepath.Join(p.home, "verify", "demo-1")} {
 		if _, err := os.Stat(path); err == nil {
 			p.t.Errorf("%s exists after a refused prepare", path)
 		}
+	}
+	if _, err := model.ReadRun(p.h, "demo-1"); err == nil {
+		p.t.Error("a run record exists after a refused prepare")
+	}
+	if rows, err := p.h.DB.ReadEvents(context.Background(), model.RunStream("demo-1"), 0, 0); err != nil || len(rows) != 0 {
+		p.t.Errorf("the run's event log after a refused prepare: %d rows, %v", len(rows), err)
 	}
 	if out := prepGitIn(p.t, p.repo, "branch", "--list", "task/*"); out != "" {
 		p.t.Errorf("branches after a refused prepare: %s", out)
@@ -187,7 +202,9 @@ func TestPrepareUsageErrorsExitTwoAndRefusalsExitOneFromTheBinary(t *testing.T) 
 	if out := p.t12(1, "prepare", "--home", p.home, "--task", p.taskPath, "--carry"); !strings.Contains(out, "--carry only applies with --supersede") {
 		t.Errorf("carry alone:\n%s", out)
 	}
-	if out := p.t12(1, "prepare", "--home", filepath.Join(filepath.Dir(p.home), "nowhere"), "--task", p.taskPath); !strings.Contains(out, "run `init` first") {
+	// a home whose database never saw `init`
+	bare := recordtest.New(t)
+	if out, _ := p.timedT12In(bare, 1, "prepare", "--home", bare.Dir, "--task", p.taskPath); !strings.Contains(out, "run `init` first") {
 		t.Errorf("uninitialised home:\n%s", out)
 	}
 }

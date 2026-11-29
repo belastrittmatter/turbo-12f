@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -20,58 +22,52 @@ const IntegrationGreen = "integration-green"
 // LaneStatuses are the states a lane is in.
 var LaneStatuses = []string{"waiting", "active", "done", "paused", "merged"}
 
-func LanesDir(home, taskID string) string { return filepath.Join(home, "runs", taskID, "lanes") }
-
-func LanePath(home, taskID, unit string) string {
-	return filepath.Join(LanesDir(home, taskID), unit+".json")
-}
-
-func LaneLockPath(home, taskID, unit string) string {
-	return filepath.Join(LanesDir(home, taskID), unit+".lock")
-}
-
-func IntegrationLockPath(home, taskID string) string {
-	return filepath.Join(home, "runs", taskID, "integration.lock")
-}
-
 // LaneCheckoutDir is where a lane's detached checkouts for test runs live; the run's own are in
 // VerifyCheckoutDir. The lanes share the task's verify home (and so its build cache).
 func LaneCheckoutDir(home, taskID, unit string) string {
 	return filepath.Join(home, "verify", taskID+"@"+unit)
 }
 
+func laneLease(taskID, unit string) string { return "lane:" + taskID + ":" + unit }
+
+func integrationLease(taskID string) string { return "integration:" + taskID }
+
 // IsLaneBusy is true while another command holds the lane's lock.
-func IsLaneBusy(home, taskID, unit string) bool {
-	return lockHeld(LaneLockPath(home, taskID, unit))
+func IsLaneBusy(h record.Home, taskID, unit string) bool {
+	return h.LeaseHeld(laneLease(taskID, unit))
 }
 
 // WithLaneLock holds one lane's lock for a whole lane command, its test runs included. It is
 // taken before the integration and run locks, never after.
-func WithLaneLock(home, taskID, unit string, fn func() error) error {
+func WithLaneLock(h record.Home, taskID, unit string, fn func() error) error {
 	if err := CheckID("task", taskID); err != nil {
 		return err
 	}
 	if err := CheckID("unit", unit); err != nil {
 		return err
 	}
-	if info, err := os.Stat(LanePath(home, taskID, unit)); err != nil || info.IsDir() {
-		return fmt.Errorf("run %q has no lane %q", taskID, unit)
+	if _, err := h.DB.QueryRow(ctx(), `SELECT 1 FROM lanes WHERE owner = $1 AND unit = $2`, taskID, unit); err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return fmt.Errorf("run %q has no lane %q", taskID, unit)
+		}
+		return err
 	}
-	path := LaneLockPath(home, taskID, unit)
-	return withFlock(path, fmt.Sprintf("lane %q of run %q is busy: another t12 command holds %s; retry when it finishes", unit, taskID, path), fn)
+	return withLease(h, laneLease(taskID, unit), 120*time.Second, fmt.Sprintf("lane %q of run %q is busy", unit, taskID), fn)
 }
 
 // WithIntegrationLock is held only by integrate, for the whole merge and its test runs. It is
 // taken after a lane lock and before the run lock.
-func WithIntegrationLock(home, taskID string, fn func() error) error {
+func WithIntegrationLock(h record.Home, taskID string, fn func() error) error {
 	if err := CheckID("task", taskID); err != nil {
 		return err
 	}
-	path := IntegrationLockPath(home, taskID)
-	if info, err := os.Stat(filepath.Dir(path)); err != nil || !info.IsDir() {
-		return fmt.Errorf("run %q has no lanes", taskID)
+	if _, err := h.DB.QueryRow(ctx(), `SELECT 1 FROM lanes WHERE owner = $1 LIMIT 1`, taskID); err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return fmt.Errorf("run %q has no lanes", taskID)
+		}
+		return err
 	}
-	return withFlock(path, fmt.Sprintf("run %q is integrating: another t12 command holds %s; retry when it finishes", taskID, path), fn)
+	return withLease(h, integrationLease(taskID), 120*time.Second, fmt.Sprintf("run %q is integrating", taskID), fn)
 }
 
 // Clone is a deep copy of a stored value, made through its JSON form so a loaded record and a
@@ -163,51 +159,44 @@ func SyncLaneRow(run Run, lane map[string]any) {
 }
 
 // LoadLane reads one lane record.
-func LoadLane(home, taskID, unit string) (map[string]any, error) {
-	path := LanePath(home, taskID, unit)
-	if info, err := os.Stat(path); err != nil || info.IsDir() {
+func LoadLane(h record.Home, taskID, unit string) (map[string]any, error) {
+	row, err := h.DB.QueryRow(ctx(), `SELECT doc FROM lanes WHERE owner = $1 AND unit = $2`, taskID, unit)
+	if errors.Is(err, db.ErrNotFound) {
 		return nil, fmt.Errorf("run %q has no lane %q", taskID, unit)
-	}
-	var lane map[string]any
-	return lane, store.LoadJSON(path, &lane)
-}
-
-// SaveLane writes one lane record atomically.
-func SaveLane(home, taskID string, lane map[string]any) error {
-	if err := store.MkdirPrivate(LanesDir(home, taskID)); err != nil {
-		return err
-	}
-	return store.SaveJSON(LanePath(home, taskID, Str(lane["unit"])), lane)
-}
-
-// ListLanes is every lane record of a run, in unit-id order; none when the run has no lanes. A
-// reader needs no lock: the store writes each record atomically.
-func ListLanes(home, taskID string) ([]Run, error) {
-	entries, err := os.ReadDir(LanesDir(home, taskID))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var lanes []Run
-	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		var lane Run
-		if err := store.LoadJSON(filepath.Join(LanesDir(home, taskID), entry.Name()), &lane); err != nil {
-			return nil, err
-		}
-		lanes = append(lanes, lane)
+	return decodeDoc(row)
+}
+
+// SaveLane stores one lane record.
+func SaveLane(h record.Home, taskID string, lane map[string]any) error {
+	doc, err := store.Canonical(lane)
+	if err != nil {
+		return err
 	}
-	return lanes, nil
+	_, err = h.DB.ExecIdem(ctx(), `
+INSERT INTO lanes (owner, unit, doc) VALUES ($1, $2, $3::jsonb)
+ON CONFLICT (owner, unit) DO UPDATE SET doc = EXCLUDED.doc, rev = lanes.rev + 1, updated_at = now()`,
+		taskID, Str(lane["unit"]), json.RawMessage(doc))
+	return err
+}
+
+// ListLanes is every lane record of a run, in unit-id order; none when the run has no lanes. A
+// reader needs no lock: each record is one row.
+func ListLanes(h record.Home, taskID string) ([]Run, error) {
+	res, err := h.DB.Query(ctx(), `SELECT doc FROM lanes WHERE owner = $1 ORDER BY (unit || '.json') COLLATE "C"`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	return db.Collect(res, decodeDoc)
 }
 
 // LaneOpsUsed is the operations the run's unmerged lanes have spent, each counted in its own
 // record. A merged lane's are in the run's own count: integrate adds them.
-func LaneOpsUsed(home, taskID string) int {
-	lanes, _ := ListLanes(home, taskID)
+func LaneOpsUsed(h record.Home, taskID string) int {
+	lanes, _ := ListLanes(h, taskID)
 	total := 0
 	for _, lane := range lanes {
 		if lane["status"] != "merged" {
@@ -301,3 +290,11 @@ func PathsOverlap(a, b string) bool { return pathsOverlap(a, b) }
 
 // IsWorktreePath says a path stays inside a worktree: relative, not `.`, `..` or under `.git`.
 func IsWorktreePath(p string) bool { return profile.IsRelative(p) }
+
+// RunLease, LaneLease and IntegrationLease are the lease names of a run's locks, for a test that plays another
+// holder.
+func RunLease(taskID string) string { return "run:" + taskID }
+
+func LaneLease(taskID, unit string) string { return laneLease(taskID, unit) }
+
+func IntegrationLease(taskID string) string { return integrationLease(taskID) }

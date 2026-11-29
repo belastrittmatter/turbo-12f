@@ -50,9 +50,8 @@ func Capture(in CaptureInput) (EvalCase, string, error) {
 		return EvalCase{}, "", fmt.Errorf("capture: invalid expect %q (want must-catch or must-not-catch)", in.Expect)
 	}
 
-	reqDir := in.Home.RequestDir(in.Request)
-	if info, err := os.Stat(reqDir); err != nil || !info.IsDir() {
-		return EvalCase{}, "", fmt.Errorf("capture: request %s does not exist under %s", in.Request, in.Home.Dir)
+	if !in.Home.RequestExists(in.Request) {
+		return EvalCase{}, "", fmt.Errorf("capture: request %s does not exist", in.Request)
 	}
 	if problems := in.Home.Verify(in.Request); len(problems) > 0 {
 		return EvalCase{}, "", fmt.Errorf("capture: request %s failed integrity verification: %s", in.Request, strings.Join(problems, "; "))

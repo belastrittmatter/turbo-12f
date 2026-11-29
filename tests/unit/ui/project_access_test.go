@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 )
@@ -104,7 +104,7 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 		t.Fatalf("non-operator cleared pending signup: %+v", stAfterPend.Asking)
 	}
 
-	tokensBefore := len(stAfterPend.Tokens)
+	tokensBefore := rowCount(t, a.acc, "auth_tokens")
 	existRec := a.post("/api/p/bakery-blog/access/invite", url.Values{
 		"email": {"out@example.com"},
 		"level": {"viewer"},
@@ -115,9 +115,8 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 	if strings.Contains(existRec.Body.String(), "inviteLink") {
 		t.Fatalf("inviting existing user leaked inviteLink in JSON: %s", existRec.Body.String())
 	}
-	stAfterExist, _ := a.acc.Read()
-	if len(stAfterExist.Tokens) != tokensBefore {
-		t.Fatalf("inviting existing user minted sign-in token: before=%d after=%d", tokensBefore, len(stAfterExist.Tokens))
+	if after := rowCount(t, a.acc, "auth_tokens"); after != tokensBefore {
+		t.Fatalf("inviting existing user minted sign-in token: before=%d after=%d", tokensBefore, after)
 	}
 	if rec := a.post("/api/p/bakery-blog/access/level", url.Values{"email": {"out@example.com"}, "level": {""}}, op); rec.Code != http.StatusOK {
 		t.Fatalf("remove existing test user: %d", rec.Code)
@@ -133,10 +132,10 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 	if strings.Contains(deniedNewRec.Body.String(), "inviteLink") {
 		t.Fatalf("denied invite leaked inviteLink: %s", deniedNewRec.Body.String())
 	}
-	stAfterDenied, _ := a.acc.Read()
-	if len(stAfterDenied.Tokens) != tokensBefore {
-		t.Fatalf("denied invite minted sign-in token: before=%d after=%d", tokensBefore, len(stAfterDenied.Tokens))
+	if after := rowCount(t, a.acc, "auth_tokens"); after != tokensBefore {
+		t.Fatalf("denied invite minted sign-in token: before=%d after=%d", tokensBefore, after)
 	}
+	stAfterDenied, _ := a.acc.Read()
 	if _, created := stAfterDenied.Teams["bakery-blog"]["alice@example.com"]; created {
 		t.Fatalf("denied invite added alice to team: %+v", stAfterDenied.Teams["bakery-blog"])
 	}
@@ -230,7 +229,7 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 func TestProjectShareOmitsInviteLinkWhenSMTPConfiguredAndEnforcesValidationAndAuth(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	h, err := record.Open(filepath.Join(dir, "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(dir, "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +250,7 @@ func TestProjectShareOmitsInviteLinkWhenSMTPConfiguredAndEnforcesValidationAndAu
 	if err := exefile.Write(fake, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access")}
+	acc := access.Open(h.DB)
 	log := &syncLog{}
 	var mailed []string
 	var mailMu sync.Mutex
@@ -435,7 +434,7 @@ func TestConcurrentProjectShareEditsSerializeAndAuditActor(t *testing.T) {
 		}
 	}
 
-	auditEntries, err := store.ReadJSONLinesAs[map[string]any](filepath.Join(a.acc.Dir, "log.jsonl"))
+	auditEntries, err := a.acc.ReadLog()
 	if err != nil {
 		t.Fatal(err)
 	}

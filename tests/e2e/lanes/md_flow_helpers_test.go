@@ -12,6 +12,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
@@ -28,8 +30,8 @@ const mdUnitCommand = `for f in tests/unit/*.sh; do [ -e "$f" ] || continue; sh 
 
 const mdPairTest = "n=$(cat a.sh b.sh | grep -c 'tag=same')\n[ \"$n\" -lt 2 ] && exit 0\necho \"FAIL z_pair.sh:3: the tags clash\" >&2\nexit 1\n"
 
-func mdDeps(lock string) cli.Deps {
-	return cli.Deps{Git: gitio.Exec, Host: sandbox.OSHost, Tiers: runner.Tiers{Lock: runner.TimedLock{Path: lock}},
+func mdDeps(lock string, h record.Home) cli.Deps {
+	return cli.Deps{DB: h.DB, Git: gitio.Exec, Host: sandbox.OSHost, Tiers: runner.Tiers{Lock: runner.TimedLock{Path: lock}},
 		Run: runner.Run, Trees: cli.TreeOf}
 }
 
@@ -41,7 +43,8 @@ type mdFix struct {
 
 func mdNewFix(t *testing.T) *mdFix {
 	t.Helper()
-	deps := mdDeps(filepath.Join(t.TempDir(), "timed.lock"))
+	h := recordtest.New(t)
+	deps := mdDeps(filepath.Join(t.TempDir(), "timed.lock"), h)
 	run := func(args ...string) (int, string, string) {
 		var stdout, stderr bytes.Buffer
 		code := cli.Main(args, &stdout, &stderr, deps)
@@ -52,9 +55,9 @@ func mdNewFix(t *testing.T) *mdFix {
 		files[n+".sh"] = fmt.Sprintf("f%s() { echo 0; }\n", n)
 	}
 	r := toyrepo.New(t, run, toyrepo.Options{Files: files,
-		Tiers:    map[string]any{"unit": toyrepo.Tier([]string{"tests/unit/**"}, "sh", "-c", mdUnitCommand)},
-		Profile:  map[string]any{"assertion_pattern": "FAIL"},
-		Task:     map[string]any{"op_limit": 200, "attempt_limit": 20, "refactor_skip_max_lines": 100},
+		Tiers:   map[string]any{"unit": toyrepo.Tier([]string{"tests/unit/**"}, "sh", "-c", mdUnitCommand)},
+		Profile: map[string]any{"assertion_pattern": "FAIL"},
+		Task:    map[string]any{"op_limit": 200, "attempt_limit": 20, "refactor_skip_max_lines": 100}, Home: h,
 		Criteria: []any{"fa returns 1", "fb returns 1", "fc returns 1"}})
 	if res := r.Prepare(); res.Code != 0 {
 		t.Fatalf("prepare exited %d:\n%s", res.Code, res.Out())
@@ -179,7 +182,7 @@ func (f *mdFix) mdIntegrate(unit string) toyrepo.Result {
 
 func (f *mdFix) mdLane(unit string) map[string]any {
 	f.t.Helper()
-	lane, err := model.LoadLane(f.Home, f.ID, unit)
+	lane, err := model.LoadLane(f.H, f.ID, unit)
 	if err != nil {
 		f.t.Fatal(err)
 	}

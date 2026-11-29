@@ -1,17 +1,19 @@
 package unit
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-func newRun(t *testing.T) (string, model.Run) {
+func newRun(t *testing.T) (record.Home, model.Run) {
 	t.Helper()
-	home := t.TempDir()
+	home := recordtest.New(t)
 	run := model.Run{"version": model.Version, "task_id": "chain-1", "phase": "ready",
 		"budgets": map[string]any{"started_at": 1763300000.25, "op_limit": 100}}
 	if err := model.SaveRun(home, run); err != nil {
@@ -20,7 +22,7 @@ func newRun(t *testing.T) (string, model.Run) {
 	return home, run
 }
 
-func appendEvents(t *testing.T, home string, run model.Run, types ...string) {
+func appendEvents(t *testing.T, home record.Home, run model.Run, types ...string) {
 	t.Helper()
 	for _, typ := range types {
 		if _, err := model.AppendEvent(home, run, typ, map[string]any{"a": 1}); err != nil {
@@ -29,27 +31,24 @@ func appendEvents(t *testing.T, home string, run model.Run, types ...string) {
 	}
 }
 
-func rewriteEvents(t *testing.T, home string, edit func([]model.Event) []model.Event) {
+func rewriteEvents(t *testing.T, home record.Home, edit func([]model.Event) []model.Event) {
 	t.Helper()
-	path := model.EventsPath(home, "chain-1")
-	events, err := model.ReadEvents(path, "chain-1")
+	events, err := model.ReadEvents(home, "chain-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []string
+	var lines [][]byte
 	for _, e := range edit(events) {
 		b, err := store.Canonical(e)
 		if err != nil {
 			t.Fatal(err)
 		}
-		lines = append(lines, string(b))
+		lines = append(lines, b)
 	}
-	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	dbtest.RewriteEvents(t, home.DB, model.RunStream("chain-1"), lines)
 }
 
-func loadedProblems(t *testing.T, home string) []string {
+func loadedProblems(t *testing.T, home record.Home) []string {
 	t.Helper()
 	run, err := model.LoadRun(home, "chain-1")
 	if err != nil {
@@ -122,12 +121,11 @@ func TestARelinkedEventIsCaught(t *testing.T) {
 
 func TestAMissingOrEmptyLogFailsVerification(t *testing.T) {
 	t.Parallel()
-	home, _ := newRun(t)
+	home, run := newRun(t)
 	wantProblem(t, loadedProblems(t, home), `no event log for task "chain-1"`)
-	if err := os.WriteFile(model.EventsPath(home, "chain-1"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	wantProblem(t, loadedProblems(t, home), "event log is empty")
+	appendEvents(t, home, run, "prepared")
+	dbtest.ClearEvents(t, home.DB, model.RunStream("chain-1"))
+	wantProblem(t, loadedProblems(t, home), `no event log for task "chain-1"`)
 }
 
 func TestARunWrittenByThePythonFactoryIsRefused(t *testing.T) {
@@ -145,8 +143,9 @@ func TestARunWrittenByThePythonFactoryIsRefused(t *testing.T) {
 
 func TestATaskIDThatCouldLeaveRunsIsRefused(t *testing.T) {
 	t.Parallel()
+	home := recordtest.New(t)
 	for _, id := range []string{"../x", "", "-x", "a/b"} {
-		if _, err := model.LoadRun(t.TempDir(), id); err == nil || !strings.Contains(err.Error(), "task id must match") {
+		if _, err := model.LoadRun(home, id); err == nil || !strings.Contains(err.Error(), "task id must match") {
 			t.Errorf("task id %q: got %v", id, err)
 		}
 	}

@@ -1,17 +1,19 @@
 // Package lanestate builds the state-layer fixtures of the lane tests: a state home, a run at the
-// lanes step, lane records and a lock another holder takes. They are real files under a temporary
-// home, driven through internal/model.
+// lanes step, lane records and a lock another holder takes. They live in a test schema of the database, driven
+// through internal/model.
 package lanestate
 
 import (
+	"context"
 	"maps"
-	"os"
-	"path/filepath"
-	"syscall"
 	"testing"
+	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -30,14 +32,10 @@ func ItemSpec() map[string]any {
 		"criteria": []any{0}}
 }
 
-// Home is a state home with its runs folder.
-func Home(t *testing.T) string {
+// Home is a state home on a fresh test schema.
+func Home(t *testing.T) record.Home {
 	t.Helper()
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, "runs"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return home
+	return recordtest.New(t)
 }
 
 // Run is a run in phase tdd at the lanes step, its tdd record built by model.NewTDD from a
@@ -70,30 +68,26 @@ func Run(t *testing.T) model.Run {
 }
 
 // Lane is a lane record of the run with the fields set.
-func Lane(home string, run model.Run, unit, status string, fields map[string]any) map[string]any {
-	lane := model.NewLane(home, run, Spec(unit), status)
+func Lane(home record.Home, run model.Run, unit, status string, fields map[string]any) map[string]any {
+	lane := model.NewLane(home.Dir, run, Spec(unit), status)
 	maps.Copy(lane, fields)
 	return lane
 }
 
 // Save writes the lane record of the Task run.
-func Save(t *testing.T, home string, lane map[string]any) {
+func Save(t *testing.T, home record.Home, lane map[string]any) {
 	t.Helper()
 	if err := model.SaveLane(home, Task, lane); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// Hold takes an exclusive lock on path through a file of its own, as another process would
-// hold it, and releases it when the test ends.
-func Hold(t *testing.T, path string) {
+// Hold takes the lease name as another command would hold it, and frees it when the test ends.
+func Hold(t *testing.T, home record.Home, name string) {
 	t.Helper()
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	l, err := home.DB.AcquireLease(context.Background(), name, db.NewOwner("other"), time.Minute)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("lease %s: %v", name, err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatalf("flock %s: %v", path, err)
-	}
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = l.Release(context.Background()) })
 }

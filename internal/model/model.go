@@ -1,20 +1,20 @@
-// Package model is the run record and its hash-chained event log.
+// Package model is the run record and its hash-chained event log. Both live in Postgres: the record is a row of
+// `runs`, the log a stream of `events`, the locks are leases. record.Home carries the database; Home.Dir is only the
+// scratch root for worktrees and checkouts.
 package model
 
 import (
-	"bufio"
-	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -25,7 +25,7 @@ import (
 // added the verifier step between verification and review, the built-in `verifier` role, and the
 // run's `verify_skill` and `skill_patches`; a run of version 6 is refused and superseded. Version 8
 // renamed `product` and `product_paths` to `project` and `project_paths`; a run of version 7 is not
-// refused: the startup migration (UpgradeRuns) moves it to 8.
+// refused: UpgradeRuns (run by the importer) moves it to 8.
 const Version = 8
 
 const lockBusyTimeout = 2 * time.Second
@@ -37,22 +37,11 @@ type Run = map[string]any
 
 type Event = map[string]any
 
-func RunPath(home, taskID string) string {
-	return filepath.Join(home, "runs", taskID+".json")
-}
+// RunStream is the event stream of a run (or of an archived run, by its archive name).
+func RunStream(name string) string { return "run:" + name }
 
-func EventsPath(home, taskID string) string {
-	return filepath.Join(home, "runs", taskID+".events.jsonl")
-}
-
-func LockPath(home, taskID string) string {
-	return filepath.Join(home, "runs", taskID+".lock")
-}
-
-// EvidenceDir is where a task's evidence lives; a superseded run's evidence moves to the dir of its archive name.
-func EvidenceDir(home, name string) string {
-	return filepath.Join(home, "evidence", name)
-}
+// RunScope is the scope of a run's evidence files (or of an archived run's, by its archive name).
+func RunScope(name string) string { return "run:" + name }
 
 func CheckID(kind, value string) error {
 	if !taskIDRe.MatchString(value) {
@@ -66,8 +55,10 @@ func TaskID(run Run) string {
 	return id
 }
 
-func LoadRun(home, taskID string) (Run, error) {
-	run, err := ReadRun(home, taskID)
+func ctx() context.Context { return context.Background() }
+
+func LoadRun(h record.Home, taskID string) (Run, error) {
+	run, err := ReadRun(h, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -78,60 +69,92 @@ func LoadRun(home, taskID string) (Run, error) {
 }
 
 // ReadRun loads a run record of any version, for the one command that may replace an old-version run.
-func ReadRun(home, taskID string) (Run, error) {
-	if err := CheckID("task", taskID); err != nil {
+func ReadRun(h record.Home, name string) (Run, error) {
+	if err := CheckRunName(name); err != nil {
 		return nil, err
 	}
-	var run Run
-	if err := store.LoadJSON(RunPath(home, taskID), &run); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("no run for task %q in %s", taskID, home)
-		}
+	row, err := h.DB.QueryRow(ctx(), `SELECT doc FROM runs WHERE id = $1`, name)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil, fmt.Errorf("no run for task %q in %s", name, h.Dir)
+	}
+	if err != nil {
 		return nil, err
 	}
-	return run, nil
+	return decodeDoc(row)
 }
 
-func SaveRun(home string, run Run) error {
-	return store.SaveJSON(RunPath(home, TaskID(run)), run)
+func decodeDoc(row db.Row) (map[string]any, error) {
+	var raw json.RawMessage
+	if err := row.Scan(&raw); err != nil {
+		return nil, err
+	}
+	return decodeRaw(raw)
+}
+
+func decodeRaw(raw []byte) (map[string]any, error) {
+	var doc map[string]any
+	if err := store.Decode(raw, &doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+// CheckRunName accepts a task id and the archive name of a superseded run (<task>.superseded-<unix>).
+func CheckRunName(name string) error {
+	if task, _, ok := strings.Cut(name, ".superseded-"); ok {
+		return CheckID("task", task)
+	}
+	return CheckID("task", name)
+}
+
+// SaveRun stores the run record. Callers hold the run's lease, so this is a plain upsert; the revision grows
+// with every save.
+func SaveRun(h record.Home, run Run) error {
+	return saveRunAs(h, TaskID(run), run)
+}
+
+func saveRunAs(h record.Home, name string, run Run) error {
+	doc, err := store.Canonical(run)
+	if err != nil {
+		return err
+	}
+	phase, _ := run["phase"].(string)
+	project, _ := run["project"].(string)
+	_, err = h.DB.ExecIdem(ctx(), `
+INSERT INTO runs (id, version, phase, project, doc) VALUES ($1, $2, $3, $4, $5::jsonb)
+ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, phase = EXCLUDED.phase, project = EXCLUDED.project,
+  doc = EXCLUDED.doc, rev = runs.rev + 1, updated_at = now()`, name, Int(run["version"]), phase, project, json.RawMessage(doc))
+	return err
 }
 
 func GenesisPrev(taskID string) string {
 	return store.SHA256([]byte("t12-genesis:" + taskID))
 }
 
-// ReadEvents fails on a missing or malformed log: a log that cannot be read cannot be trusted. A
-// last line with no newline is a write cut short by a kill: it is refused until `t12 repair`.
-func ReadEvents(path, taskID string) ([]Event, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("no event log for task %q", taskID)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if tornTail(data) > 0 {
-		return nil, fmt.Errorf("event log ends in a partial line (a write cut short by a kill); run `t12 repair --task-id %s` to drop it", taskID)
-	}
-	return parseEvents(data)
+// ReadEvents fails on a missing log: a log that cannot be read cannot be trusted. name is the task id, or the
+// archive name of a superseded run.
+func ReadEvents(h record.Home, name string) ([]Event, error) {
+	events, _, err := readRows(h, name)
+	return events, err
 }
 
-func parseEvents(data []byte) ([]Event, error) {
-	var events []Event
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(nil, 64<<20)
-	for lineno := 1; sc.Scan(); lineno++ {
-		line := bytes.TrimSpace(sc.Bytes())
-		if len(line) == 0 {
-			continue
-		}
+func readRows(h record.Home, name string) ([]Event, []db.EventRow, error) {
+	rows, err := h.DB.ReadEvents(ctx(), RunStream(name), 0, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil, fmt.Errorf("no event log for task %q", name)
+	}
+	events := make([]Event, 0, len(rows))
+	for _, r := range rows {
 		var event Event
-		if err := store.Decode(line, &event); err != nil || event == nil {
-			return nil, fmt.Errorf("event log line %d is not a JSON object", lineno)
+		if err := store.Decode(r.Line, &event); err != nil || event == nil {
+			return nil, nil, fmt.Errorf("event %d of %s is not a JSON object", r.Seq, name)
 		}
 		events = append(events, event)
 	}
-	return events, sc.Err()
+	return events, rows, nil
 }
 
 func eventHash(event Event) (string, error) {
@@ -145,34 +168,52 @@ func eventHash(event Event) (string, error) {
 	return store.SHA256(data), err
 }
 
+// stateSHA is the digest of the run record. The record is read back from Postgres as jsonb, which writes a number
+// in plain decimal and orders keys itself, so the digest is taken over the record's JSON form with its numbers
+// in plain decimal: the in-memory record and the stored one then agree.
 func stateSHA(run Run) (string, error) {
-	data, err := store.Canonical(run)
+	raw, err := store.Canonical(run)
+	if err != nil {
+		return "", err
+	}
+	var generic any
+	if err := store.Decode(raw, &generic); err != nil {
+		return "", err
+	}
+	data, err := store.Canonical(plainNumbers(generic))
 	return store.SHA256(data), err
+}
+
+func plainNumbers(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, e := range t {
+			t[k] = plainNumbers(e)
+		}
+	case []any:
+		for i, e := range t {
+			t[i] = plainNumbers(e)
+		}
+	case json.Number:
+		if strings.ContainsAny(string(t), "eE") {
+			if f, err := t.Float64(); err == nil {
+				return json.Number(strconv.FormatFloat(f, 'f', -1, 64))
+			}
+		}
+	}
+	return v
 }
 
 // AppendEvent links one event to the previous event's hash and records the
 // digest of the run record as saved. Editing, deleting or reordering an event
 // breaks the chain; editing the run record after the last event breaks the digest.
-func AppendEvent(home string, run Run, eventType string, detail map[string]any) (Event, error) {
-	return AppendEventTo(EventsPath(home, TaskID(run)), run, eventType, detail)
+func AppendEvent(h record.Home, run Run, eventType string, detail map[string]any) (Event, error) {
+	return AppendEventTo(h, TaskID(run), run, eventType, detail)
 }
 
 // AppendEventTo is AppendEvent on a named log: a superseded run's archived log takes a rejection that way.
-func AppendEventTo(path string, run Run, eventType string, detail map[string]any) (Event, error) {
+func AppendEventTo(h record.Home, name string, run Run, eventType string, detail map[string]any) (Event, error) {
 	taskID := TaskID(run)
-	prev := GenesisPrev(taskID)
-	var events []Event
-	if _, err := dropTornTail(path); err != nil {
-		return nil, err
-	}
-	if _, err := os.Stat(path); err == nil {
-		if events, err = ReadEvents(path, taskID); err != nil {
-			return nil, err
-		}
-		if len(events) > 0 {
-			prev, _ = events[len(events)-1]["hash"].(string)
-		}
-	}
 	if detail == nil {
 		detail = map[string]any{}
 	}
@@ -180,58 +221,30 @@ func AppendEventTo(path string, run Run, eventType string, detail map[string]any
 	if err != nil {
 		return nil, err
 	}
-	event := Event{
-		"seq":       len(events) + 1,
-		"ts":        float64(time.Now().UnixMicro()) / 1e6,
-		"task_id":   taskID,
-		"phase":     run["phase"],
-		"type":      eventType,
-		"detail":    detail,
-		"prev":      prev,
-		"state_sha": state,
-	}
-	if event["hash"], err = eventHash(event); err != nil {
-		return nil, err
-	}
-	line, err := store.Canonical(event)
+	var event Event
+	_, err = h.DB.AppendChained(ctx(), RunStream(name), GenesisPrev(taskID), func(seq int64, prev string) (db.EventRow, error) {
+		event = Event{
+			"seq":       int(seq),
+			"ts":        float64(time.Now().UnixMicro()) / 1e6,
+			"task_id":   taskID,
+			"phase":     run["phase"],
+			"type":      eventType,
+			"detail":    detail,
+			"prev":      prev,
+			"state_sha": state,
+		}
+		hash, err := eventHash(event)
+		if err != nil {
+			return db.EventRow{}, err
+		}
+		event["hash"] = hash
+		line, err := store.Canonical(event)
+		return db.EventRow{Hash: hash, Line: line}, err
+	})
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	if _, err := f.Write(append(line, '\n')); err != nil {
-		return nil, err
-	}
-	return event, f.Sync()
-}
-
-// tornTail is the length of a last line that has no newline. Every event is written with its
-// newline in one write, so such a line was never a whole event.
-func tornTail(data []byte) int {
-	return len(data) - (bytes.LastIndexByte(data, '\n') + 1)
-}
-
-// dropTornTail removes a last line that has no newline: a write cut short by a kill. It returns
-// the number of bytes removed.
-func dropTornTail(path string) (int, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	torn := tornTail(data)
-	if torn == 0 {
-		return 0, nil
-	}
-	return torn, os.Truncate(path, int64(len(data)-torn))
+	return event, nil
 }
 
 // linkProblems lists what is wrong with the events themselves: seq, task_id, prev link and hash.
@@ -260,16 +273,18 @@ func linkProblems(events []Event, taskID string) []string {
 
 // VerifyChain lists every problem with the log; none means the log is intact
 // and the run record is exactly what the last event recorded.
-func VerifyChain(home string, run Run) []string {
+func VerifyChain(h record.Home, run Run) []string {
 	taskID := TaskID(run)
-	events, err := ReadEvents(EventsPath(home, taskID), taskID)
+	events, rows, err := readRows(h, taskID)
 	if err != nil {
-		return []string{err.Error() + logLost(home, taskID)}
-	}
-	if len(events) == 0 {
-		return []string{"event log is empty"}
+		return []string{err.Error()}
 	}
 	problems := linkProblems(events, taskID)
+	for i, row := range rows {
+		if recorded, _ := events[i]["hash"].(string); row.Hash != recorded {
+			problems = append(problems, fmt.Sprintf("event %d: the stored line and its hash column disagree", i+1))
+		}
+	}
 	if state, err := stateSHA(run); err != nil || events[len(events)-1]["state_sha"] != state {
 		problems = append(problems, fmt.Sprintf("run record changed since the last event (state digest mismatch); if nobody edited it "+
 			"(a kill fell between a save and its event), `t12 repair --task-id %s` records the gap", taskID))
@@ -277,48 +292,22 @@ func VerifyChain(home string, run Run) []string {
 	return problems
 }
 
-// logLost is the rest of the message for a live run whose log is gone: a prepare --supersede moved
-// the log and was killed before it moved the record. It is empty when that is not the cause.
-func logLost(home, taskID string) string {
-	if _, err := os.Stat(EventsPath(home, taskID)); !errors.Is(err, fs.ErrNotExist) {
-		return ""
-	}
-	if _, ok := interruptedArchive(home, taskID); !ok {
-		return ""
-	}
-	return "; a prepare --supersede was interrupted after it moved the log: run prepare --supersede again to finish it"
-}
-
-// Repaired says what Repair changed: the bytes of a partial last line it dropped, and the
-// `recovered` event it appended (nil when the record already matched the log).
+// Repaired says what Repair changed: the `recovered` event it appended (nil when the record already matched the
+// log).
 type Repaired struct {
-	TornBytes int
-	Event     Event
+	Event Event
 }
 
 // Repair is the operator's recovery from a kill, never an automatic one: a record edited by hand
-// would be blessed by it. The caller holds the run lock. It drops a partial last line, and when the
-// only thing wrong is that the record's digest is not the last event's state_sha (the kill fell
-// between SaveRun and AppendEvent) it appends a `recovered` event naming both digests and the last
-// seq, so the log shows the gap. A broken link, a seq gap, an edited event or an unreadable line is
-// refused with the log untouched.
-func Repair(home string, run Run) (Repaired, error) {
+// would be blessed by it. The caller holds the run lock. When the only thing wrong is that the record's digest
+// is not the last event's state_sha (the kill fell between SaveRun and AppendEvent) it appends a `recovered`
+// event naming both digests and the last seq, so the log shows the gap. A broken link, a seq gap, an edited event
+// or an unreadable line is refused with the log untouched.
+func Repair(h record.Home, run Run) (Repaired, error) {
 	taskID := TaskID(run)
-	path := EventsPath(home, taskID)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return Repaired{}, fmt.Errorf("no event log for task %q%s", taskID, logLost(home, taskID))
-	}
+	events, _, err := readRows(h, taskID)
 	if err != nil {
 		return Repaired{}, err
-	}
-	torn := tornTail(data)
-	events, err := parseEvents(data[:len(data)-torn])
-	if err != nil {
-		return Repaired{}, err
-	}
-	if len(events) == 0 {
-		return Repaired{}, errors.New("event log is empty: nothing to repair from; stop the run and prepare --supersede")
 	}
 	if problems := linkProblems(events, taskID); len(problems) > 0 {
 		return Repaired{}, fmt.Errorf("not repaired: the event chain is broken beyond what a kill does: %s", strings.Join(problems[:min(3, len(problems))], "; "))
@@ -329,51 +318,67 @@ func Repair(home string, run Run) (Repaired, error) {
 		return Repaired{}, err
 	}
 	if last["state_sha"] == state {
-		_, err := dropTornTail(path)
-		return Repaired{TornBytes: torn}, err
+		return Repaired{}, nil
 	}
-	event, err := AppendEventTo(path, run, "recovered", map[string]any{
-		"previous_state_sha": last["state_sha"], "state_sha": state, "last_seq": last["seq"], "torn_bytes": torn})
-	return Repaired{TornBytes: torn, Event: event}, err
+	event, err := AppendEventTo(h, taskID, run, "recovered", map[string]any{
+		"previous_state_sha": last["state_sha"], "state_sha": state, "last_seq": last["seq"]})
+	return Repaired{Event: event}, err
 }
 
-// WithRunLock holds the run's lock around fn, waiting up to two seconds for another command.
-// A command that holds it for its whole length is a serial run's; a lane command takes it only
-// around an event append and a lane-table write, and nothing runs tests under it.
-func WithRunLock(home, taskID string, fn func() error) error {
+// withLease holds the lease around fn, waiting up to two seconds for another command, and reports busy as
+// the command's refusal. A command that holds a run lease for its whole length is a serial run's; a lane
+// command takes it only around an event append and a lane-table write, and nothing runs tests under it.
+func withLease(h record.Home, name string, ttl time.Duration, busy string, fn func() error) error {
+	err := h.WithLease(name, ttl, lockBusyTimeout, func(context.Context) error { return fn() })
+	if errors.Is(err, record.ErrBusy) {
+		return fmt.Errorf("%s: another t12 command holds %s; retry when it finishes", busy, name)
+	}
+	return err
+}
+
+// WithRunLock holds the run's lease around fn, waiting up to two seconds for another command.
+func WithRunLock(h record.Home, taskID string, fn func() error) error {
 	if err := CheckID("task", taskID); err != nil {
 		return err
 	}
-	path := LockPath(home, taskID)
-	if info, err := os.Stat(filepath.Dir(path)); err != nil || !info.IsDir() {
-		return fmt.Errorf("no turbo-12f state home at %s; run `init` first", home)
-	}
-	return withFlock(path, fmt.Sprintf("run %q is busy: another t12 command holds %s; retry when it finishes", taskID, path), fn)
+	return withLease(h, "run:"+taskID, 60*time.Second, fmt.Sprintf("run %q is busy", taskID), fn)
 }
 
-// withFlock runs fn under an exclusive lock on path (created when missing), waiting up to two
-// seconds; busy is the error text when another process still holds it.
-func withFlock(path, busy string, fn func() error) error {
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+// RunNames lists the names of the run records, sorted: task ids, and with archived the archive names
+// (<task>.superseded-<unix>) of superseded runs too.
+func RunNames(h record.Home, archived bool) ([]string, error) {
+	q := `SELECT id FROM runs`
+	if !archived {
+		q += ` WHERE position('.superseded-' in id) = 0`
+	}
+	res, err := h.DB.Query(ctx(), q+` ORDER BY id COLLATE "C"`)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer f.Close()
-	deadline := time.Now().Add(lockBusyTimeout)
-	for {
-		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) {
-			return err
-		}
-		if time.Now().After(deadline) {
-			return errors.New(busy)
-		}
-		time.Sleep(50 * time.Millisecond)
+	return db.Collect(res, func(r db.Row) (string, error) {
+		var id string
+		return id, r.Scan(&id)
+	})
+}
+
+// LogNames lists the names of the run event logs, sorted: task ids and archive names.
+func LogNames(h record.Home) ([]string, error) {
+	streams, err := h.DB.EventStreams(ctx(), RunStream(""))
+	if err != nil {
+		return nil, err
 	}
-	// A child forked meanwhile holds a copy of f until it execs; closing f alone would leave it locked.
-	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-	return fn()
+	names := make([]string, len(streams))
+	for i, s := range streams {
+		names[i] = strings.TrimPrefix(s, RunStream(""))
+	}
+	return names, nil
+}
+
+// RunExists says a run record of that name is stored.
+func RunExists(h record.Home, name string) (bool, error) {
+	_, err := h.DB.QueryRow(ctx(), `SELECT 1 FROM runs WHERE id = $1`, name)
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }

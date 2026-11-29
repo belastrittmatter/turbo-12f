@@ -241,7 +241,7 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args, "conversation"); err != nil {
 		return err
 	}
-	h, unlock, err := openActiveHome(*home)
+	h, unlock, err := e.openActiveHome(*home)
 	if err != nil {
 		return err
 	}

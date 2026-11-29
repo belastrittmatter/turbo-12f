@@ -1,6 +1,7 @@
 package observer_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +20,9 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 )
 
@@ -127,10 +130,7 @@ func newFactoryOpenedBy(t *testing.T, opener string, lanes []record.Event) *fact
 
 func newFactoryWith(t *testing.T, opener string, lanes []record.Event, bindFirst bool) *factory {
 	t.Helper()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	repo := filepath.Join(t.TempDir(), "bakery")
 	if err := os.MkdirAll(filepath.Join(repo, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func newFactoryWith(t *testing.T, opener string, lanes []record.Event, bindFirst
 		}
 	}
 	dir := t.TempDir()
-	f := &factory{t: t, home: h, repo: repo, acc: access.Store{Dir: filepath.Join(h.Dir, "access")}, calls: filepath.Join(dir, "calls"),
+	f := &factory{t: t, home: h, repo: repo, acc: access.Open(h.DB), calls: filepath.Join(dir, "calls"),
 		t12: filepath.Join(dir, "t12"), decider: &decider{}}
 	script := "#!/bin/sh\nline=\"\"\nfor a in \"$@\"; do line=\"${line}${a}|\"; done\nprintf '%s\\n' \"$line\" >> '" + f.calls + "'\n"
 	if err := exefile.Write(f.t12, []byte(script), 0o755); err != nil {
@@ -164,10 +164,10 @@ func newFactoryWith(t *testing.T, opener string, lanes []record.Event, bindFirst
 	if f.session, _, err = f.acc.Redeem(boot, op, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(f.acc.Dir, "agent.json"), []byte(`{"harness":"omp","model":"fake/model"}`), 0o600); err != nil {
+	if err := uistate.Open(h.DB).SetAgent(context.Background(), map[string]string{"harness": "omp", "model": "fake/model"}); err != nil {
 		t.Fatal(err)
 	}
-	if f.ask, err = approvals.Ask(h.Dir, approvals.Approval{Request: req, Lane: "t1", Role: "engineer", Harness: "omp",
+	if f.ask, err = approvals.Ask(h, approvals.Approval{Request: req, Lane: "t1", Role: "engineer", Harness: "omp",
 		Command: "npm test", Cwd: "/work"}); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func newFactoryWith(t *testing.T, opener string, lanes []record.Event, bindFirst
 		if f.ui != nil {
 			f.ui.Close()
 		}
-		_ = observer.WriteSetting(f.acc.Dir, observer.Setting{})
+		_ = observer.WriteSetting(f.home, observer.Setting{})
 	})
 	return f
 }

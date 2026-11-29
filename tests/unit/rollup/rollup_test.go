@@ -1,22 +1,19 @@
 package rollup_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 func bakeryRequest(t *testing.T) record.Home {
 	t.Helper()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create("r-1", map[string]any{"title": "Bakery blog"}); err != nil {
 		t.Fatal(err)
 	}
@@ -141,10 +138,7 @@ func TestTheLaneSummaryShowsEachStepsLatestResultAndWhatSentItBack(t *testing.T)
 
 func TestWorkTimeCountsOnlyTheTimeAStepWasRunning(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create("r-1", map[string]any{"title": "Bakery blog"}); err != nil {
 		t.Fatal(err)
 	}
@@ -172,10 +166,7 @@ func TestWorkTimeCountsOnlyTheTimeAStepWasRunning(t *testing.T) {
 
 func TestAStuckPartSaysWhetherAnotherTryHelpsAndTheReasonEndsWhenItMovesOn(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create("r-2", map[string]any{"title": "Bakery blog"}); err != nil {
 		t.Fatal(err)
 	}
@@ -236,10 +227,7 @@ func TestAStuckPartSaysWhetherAnotherTryHelpsAndTheReasonEndsWhenItMovesOn(t *te
 
 func TestEstimatedCostPerTaskAndProgressFromAgySessions(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create("r-cost", map[string]any{"title": "Cost baseline"}); err != nil {
 		t.Fatal(err)
 	}

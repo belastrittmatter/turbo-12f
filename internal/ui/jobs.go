@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -152,14 +151,8 @@ func (s *Server) startWithCallbacks(slot jobSlot, note string, blockedBy jobSlot
 	if blockedBy.key != "" && s.slotBusyLocked(blockedBy) {
 		return errBlocked
 	}
-	dir := filepath.Join(s.Access.Dir, "commands")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	logFile, err := os.OpenFile(filepath.Join(dir, slot.key+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
+	logFile := s.state().NewLogWriter(slot.key, func(err error) { fmt.Fprintf(s.Log, "t12 ui: job log %s: %v\n", slot.key, err) })
+	var err error
 	fmt.Fprintf(logFile, "\n== %s t12 %s\n", time.Now().UTC().Format(time.RFC3339), strings.Join(args, " "))
 	var tail bytes.Buffer
 	live := newLiveBuffer(80)
@@ -233,12 +226,7 @@ func jobFailureMessage(stderr string, err error) string {
 func runJob(id string) string { return "run-" + id }
 
 func (s *Server) slotExternallyLocked(slot jobSlot) bool {
-	for _, kind := range slot.locks {
-		if s.Home.RequestLocked(kind, slot.req) {
-			return true
-		}
-	}
-	return false
+	return s.Home.RequestLockedAny(slot.locks, slot.req)
 }
 
 func (s *Server) slotBusyLocked(slot jobSlot) bool {

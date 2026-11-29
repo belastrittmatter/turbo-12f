@@ -16,7 +16,7 @@ import (
 
 // PromptInfo identifies one prompt file as a session used it: the file, the `Version: N` line it carries
 // right after its title, and the SHA-256 of its bytes. The version is for people (bump it when you change the
-// file; a test holds the table), the hash is what the benchmark and state.json record.
+// file; a test holds the table), the hash is what the benchmark and the state record.
 type PromptInfo struct {
 	File    string `json:"file"`
 	Version int    `json:"version"`

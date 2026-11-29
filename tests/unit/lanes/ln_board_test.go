@@ -2,12 +2,11 @@ package lanes
 
 import (
 	"bytes"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -16,11 +15,8 @@ import (
 func TestTheBoardHasARowPerLane(t *testing.T) {
 	t.Parallel()
 	sim := lnStart(t)
-	home := t.TempDir()
-	if err := store.SaveJSON(filepath.Join(home, "config.json"), map[string]any{"repo": "/work/project", "trunk": "main"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(home, "runs"), 0o700); err != nil {
+	home := recordtest.New(t)
+	if err := home.SaveConfig(map[string]any{"repo": "/work/project", "trunk": "main"}); err != nil {
 		t.Fatal(err)
 	}
 	sim.Run["version"] = model.Version
@@ -33,7 +29,7 @@ func TestTheBoardHasARowPerLane(t *testing.T) {
 		}
 	}
 	var out, errOut bytes.Buffer
-	if code := cli.Main([]string{"board", "--home", home, "--json"}, &out, &errOut, cli.Deps{}); code != 0 {
+	if code := cli.Main([]string{"board", "--home", home.Dir, "--json"}, &out, &errOut, cli.Deps{DB: home.DB}); code != 0 {
 		t.Fatalf("board exited %d: %s", code, errOut.String())
 	}
 	var rows []map[string]any

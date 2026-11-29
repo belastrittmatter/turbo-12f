@@ -17,27 +17,30 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghcli"
+	"github.com/huyle-gradion/turbo-12f/internal/approvals"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/backend"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/decisions"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
-	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
-	"github.com/huyle-gradion/turbo-12f/internal/migrate"
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
+// workerConfig is one worker run. HomeDir is the scratch root of the run (project checkouts, worktrees, caches,
+// staged images); everything durable is in the database State reads and writes.
 type workerConfig struct {
 	Token       string
 	Environment string
-	StateRepo   string
-	StateBranch string
 	HomeDir     string
+	State       cloudstate.Store
 	T12Bin      string
 	Action      string
 	RequestID   string
@@ -92,9 +95,8 @@ func main() {
 
 func loadConfig() (workerConfig, error) {
 	token := strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
-	stateRepo := strings.TrimSpace(os.Getenv("T12_STATE_REPO"))
-	if token == "" || stateRepo == "" {
-		return workerConfig{}, fmt.Errorf("GITHUB_TOKEN and T12_STATE_REPO are required")
+	if token == "" {
+		return workerConfig{}, fmt.Errorf("GITHUB_TOKEN is required")
 	}
 	homeDir := cmp.Or(strings.TrimSpace(os.Getenv("T12_HOME")), filepath.Join(os.TempDir(), "t12-worker-home"))
 	absHome, err := filepath.Abs(homeDir)
@@ -121,8 +123,6 @@ func loadConfig() (workerConfig, error) {
 	return workerConfig{
 		Token:       token,
 		Environment: cmp.Or(strings.TrimSpace(os.Getenv("T12_ENV")), "production"),
-		StateRepo:   stateRepo,
-		StateBranch: cmp.Or(strings.TrimSpace(os.Getenv("T12_STATE_BRANCH")), "main"),
 		HomeDir:     absHome,
 		T12Bin:      absBin,
 		Action:      action,
@@ -181,78 +181,6 @@ func runGit(env []string, dir string, args ...string) (string, error) {
 		return out.String(), fmt.Errorf("git %s: %w\n%s", strings.Join(args, " "), err, strings.TrimSpace(out.String()))
 	}
 	return strings.TrimSpace(out.String()), nil
-}
-
-func (c workerConfig) cloneStateRepo() error {
-	env := c.gitEnv()
-	url := "https://github.com/" + c.StateRepo + ".git"
-	if err := os.RemoveAll(c.HomeDir); err != nil {
-		return err
-	}
-	_, err := runGit(env, "", "clone", "--branch", c.StateBranch, "--single-branch", url, c.HomeDir)
-	if err != nil {
-		if err := os.MkdirAll(c.HomeDir, 0o700); err != nil {
-			return err
-		}
-		if _, ierr := runGit(env, c.HomeDir, "init", "-b", c.StateBranch); ierr != nil {
-			return ierr
-		}
-		if _, rerr := runGit(env, c.HomeDir, "remote", "add", "origin", url); rerr != nil {
-			return rerr
-		}
-	}
-	_, _ = runGit(env, c.HomeDir, "config", "user.name", "t12-cloud-worker")
-	_, _ = runGit(env, c.HomeDir, "config", "user.email", "t12-cloud-worker@users.noreply.github.com")
-	gi := filepath.Join(c.HomeDir, ".gitignore")
-	if _, err := os.Stat(gi); os.IsNotExist(err) {
-		if err := os.WriteFile(gi, []byte(ghstate.DefaultGitignore), 0o600); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (c workerConfig) syncStateRepo(mu *sync.Mutex, message string) error {
-	mu.Lock()
-	defer mu.Unlock()
-	env := c.gitEnv()
-	for _, dir := range []string{"requests", "access", "cloud", "projects", "release", "proposals", "decisions", "observer", "sre", "deslop", "reports"} {
-		p := filepath.Join(c.HomeDir, dir)
-		if _, err := os.Stat(p); err == nil {
-			_, _ = runGit(env, c.HomeDir, "add", "-A", dir)
-		}
-	}
-	for _, f := range []string{".gitignore", "projects.json", migrate.MarkerFile} {
-		p := filepath.Join(c.HomeDir, f)
-		if _, err := os.Stat(p); err == nil {
-			_, _ = runGit(env, c.HomeDir, "add", f)
-		}
-	}
-	// What the layout migration moved away is staged as a deletion; `add -A` of a path that is gone from the
-	// tree records it, and of one that never was fails harmlessly.
-	for _, gone := range migrate.LegacyPaths {
-		_, _ = runGit(env, c.HomeDir, "add", "-A", "--", gone)
-	}
-	status, err := runGit(env, c.HomeDir, "status", "--porcelain")
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(status) == "" {
-		return nil
-	}
-	if _, err := runGit(env, c.HomeDir, "commit", "-m", message); err != nil {
-		return err
-	}
-	for attempt := 0; attempt < 4; attempt++ {
-		if _, err := runGit(env, c.HomeDir, "push", "origin", c.StateBranch); err == nil {
-			return nil
-		}
-		if _, err := runGit(env, c.HomeDir, "pull", "--rebase", "-X", "ours", "origin", c.StateBranch); err != nil {
-			_, _ = runGit(env, c.HomeDir, "rebase", "--abort")
-			return err
-		}
-	}
-	return fmt.Errorf("failed to push state repo after retries")
 }
 
 func (c workerConfig) prepareProjectRepo(prodDir string) error {
@@ -322,7 +250,7 @@ func (c workerConfig) snapshotProject(prodName, prodDir string) {
 	if len(pr) == 0 {
 		pr, _ = os.ReadFile(filepath.Join(prodDir, project.PreferencesPath))
 	}
-	_ = backend.WriteProjectSnapshot(c.HomeDir, prodName, pj, pr, strings.TrimSpace(string(treeRaw)))
+	_ = c.State.WriteSnapshot(prodName, cloudstate.Snapshot{Config: pj, Preferences: pr, StagingTree: strings.TrimSpace(string(treeRaw))})
 }
 
 func filterWorkerEnv(environ []string, homeDir, askPass, ghToken string, rm *project.RoleModel, autonomy string) []string {
@@ -378,43 +306,74 @@ func filterWorkerEnv(environ []string, homeDir, askPass, ghToken string, rm *pro
 	return out
 }
 
-func (c workerConfig) workerEnv() []string {
-	var mode struct {
-		Mode string `json:"mode"`
+// approvalMode and agentSetting are the settings the Vercel function stores for the factory as a whole, read here
+// so a worker runs with the autonomy and agent the operator chose.
+func (c workerConfig) approvalMode() string {
+	mode, err := approvals.ReadMode(c.State.Home)
+	if err != nil {
+		return ""
 	}
-	_ = store.LoadJSON(filepath.Join(c.HomeDir, "access", "mode.json"), &mode)
-	var rm project.RoleModel
-	var rmPtr *project.RoleModel
-	if store.LoadJSON(filepath.Join(c.HomeDir, "access", "agent.json"), &rm) == nil && rm.Harness != "" {
-		rmPtr = &rm
-	}
-	return filterWorkerEnv(os.Environ(), c.HomeDir, c.AskPass, c.Token, rmPtr, mode.Mode)
+	return string(mode.Mode)
 }
 
-func (c workerConfig) loadAskTaskWithRetry() (backend.AskTask, error) {
-	task, ok, err := backend.LoadAskTask(c.HomeDir, c.JobKey)
-	if err != nil {
-		return backend.AskTask{}, err
+func (c workerConfig) agentSetting() (project.RoleModel, bool) {
+	raw, ok, err := uistate.Open(c.State.Home.DB).Agent(context.Background())
+	if err != nil || !ok {
+		return project.RoleModel{}, false
 	}
-	if ok {
-		return task, nil
+	var rm project.RoleModel
+	if json.Unmarshal(raw, &rm) != nil || rm.Harness == "" {
+		return project.RoleModel{}, false
 	}
-	time.Sleep(2 * time.Second)
-	_, _ = runGit(c.gitEnv(), c.HomeDir, "pull", "--rebase", "origin", c.StateBranch)
-	task, ok, err = backend.LoadAskTask(c.HomeDir, c.JobKey)
+	return rm, true
+}
+
+func (c workerConfig) workerEnv() []string {
+	var rmPtr *project.RoleModel
+	if rm, ok := c.agentSetting(); ok {
+		rmPtr = &rm
+	}
+	return filterWorkerEnv(os.Environ(), c.HomeDir, c.AskPass, c.Token, rmPtr, c.approvalMode())
+}
+
+// loadAskTask is the task the Vercel function stored for this job before it dispatched the workflow.
+func (c workerConfig) loadAskTask() (cloudstate.AskTask, error) {
+	task, ok, err := c.State.LoadTask(c.JobKey)
 	if err != nil {
-		return backend.AskTask{}, err
+		return cloudstate.AskTask{}, err
 	}
 	if !ok {
-		return backend.AskTask{}, fmt.Errorf("missing cloud ask task %s", c.JobKey)
+		return cloudstate.AskTask{}, fmt.Errorf("missing cloud ask task %s", c.JobKey)
 	}
 	return task, nil
 }
 
-func (c workerConfig) buildContextOptions(task backend.AskTask, prodDir string) rolecontext.Options {
+// stageImages writes the images of a task into the scratch directory and returns their paths.
+func (c workerConfig) stageImages(task cloudstate.AskTask) ([]string, error) {
+	if len(task.Images) == 0 {
+		return nil, nil
+	}
+	got, err := c.State.ReadImages(c.JobKey, task.Images)
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, 0, len(task.Images))
+	for _, rel := range task.Images {
+		dst := filepath.Join(c.HomeDir, "cloud", "tasks", filepath.Base(c.JobKey)+"-images", filepath.FromSlash(strings.TrimPrefix(rel, "images/")))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(dst, got[rel], 0o600); err != nil {
+			return nil, err
+		}
+		paths = append(paths, dst)
+	}
+	return paths, nil
+}
+
+func (c workerConfig) buildContextOptions(task cloudstate.AskTask, prodDir string) (rolecontext.Options, error) {
 	rm := project.HostRoleModel()
-	var accessAgent project.RoleModel
-	if store.LoadJSON(filepath.Join(c.HomeDir, "access", "agent.json"), &accessAgent) == nil && accessAgent.Harness != "" {
+	if accessAgent, ok := c.agentSetting(); ok {
 		rm = accessAgent
 	}
 	if task.Agent != nil && task.Agent.Harness != "" {
@@ -431,9 +390,9 @@ func (c workerConfig) buildContextOptions(task backend.AskTask, prodDir string) 
 	}
 	rm = project.NormalizeRoleModel(rm)
 	realHome, _ := os.UserHomeDir()
-	imgs := make([]string, 0, len(task.Images))
-	for _, rel := range task.Images {
-		imgs = append(imgs, filepath.Join(c.HomeDir, filepath.FromSlash(rel)))
+	imgs, err := c.stageImages(task)
+	if err != nil {
+		return rolecontext.Options{}, err
 	}
 	opts := rolecontext.Options{
 		Harness:       rm.Harness,
@@ -454,7 +413,7 @@ func (c workerConfig) buildContextOptions(task backend.AskTask, prodDir string) 
 			opts.ProjectDir = prodDir
 		}
 	}
-	return opts
+	return opts, nil
 }
 
 func (c workerConfig) runT12(tail *rollingTail, args ...string) error {
@@ -479,21 +438,25 @@ func runMain() error {
 	defer cleanup()
 	cfg.AskPass = askpass
 
-	if err := cfg.cloneStateRepo(); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	c, err := schema.Open(ctx)
+	cancel()
+	if err != nil {
+		return fmt.Errorf("database: %w", err)
+	}
+	defer metrics.StartFromEnv()()
+	if err := os.MkdirAll(cfg.HomeDir, 0o700); err != nil {
 		return err
 	}
-	if err := migrate.Home(cfg.HomeDir); err != nil {
-		return err
-	}
-	home, err := record.Open(cfg.HomeDir)
+	home, err := record.Open(c, cfg.HomeDir)
 	if err != nil {
 		return err
 	}
+	cfg.State = cloudstate.Open(home)
 
-	var syncMu sync.Mutex
-	rec, ok, _ := backend.LoadJob(cfg.HomeDir, cfg.JobKey)
+	rec, ok, _ := cfg.State.LoadJob(cfg.JobKey)
 	if !ok {
-		rec = backend.JobRecord{
+		rec = cloudstate.JobRecord{
 			Key:        cfg.JobKey,
 			RequestID:  cfg.RequestID,
 			Action:     cfg.Action,
@@ -510,8 +473,7 @@ func runMain() error {
 	if cfg.HTMLURL != "" {
 		rec.HTMLURL = cfg.HTMLURL
 	}
-	_ = backend.SaveJob(cfg.HomeDir, rec)
-	_ = cfg.syncStateRepo(&syncMu, "t12-worker: start "+cfg.Action)
+	_ = cfg.State.SaveJob(rec)
 
 	tail := &rollingTail{}
 	stopTicker := make(chan struct{})
@@ -527,8 +489,7 @@ func runMain() error {
 				return
 			case <-tk.C:
 				rec.Lines = tail.snapshot()
-				_ = backend.SaveJob(cfg.HomeDir, rec)
-				_ = cfg.syncStateRepo(&syncMu, "t12-worker: checkpoint "+cfg.Action)
+				_ = cfg.State.SaveJob(rec)
 			}
 		}
 	}()
@@ -547,21 +508,20 @@ func runMain() error {
 		rec.Conclusion = "success"
 		rec.Error = ""
 	}
-	_ = backend.SaveJob(cfg.HomeDir, rec)
-	if serr := cfg.syncStateRepo(&syncMu, "t12-worker: finish "+cfg.Action); serr != nil && execErr == nil {
+	if serr := cfg.State.SaveJob(rec); serr != nil && execErr == nil {
 		return serr
 	}
 	return execErr
 }
 
-func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, tail *rollingTail) error {
+func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord, tail *rollingTail) error {
 	prodDir := ""
 	if cfg.Project != "" {
 		prodDir = record.ProjectDir(cfg.HomeDir, cfg.Project)
 	}
 	switch cfg.Action {
 	case "ask":
-		task, err := cfg.loadAskTaskWithRetry()
+		task, err := cfg.loadAskTask()
 		if err != nil {
 			return err
 		}
@@ -584,15 +544,19 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 				return err
 			}
 		}
-		res, err := rolecontext.Start(home, task.RequestID, task.Text, cfg.buildContextOptions(task, prodDir))
+		opts, err := cfg.buildContextOptions(task, prodDir)
+		if err != nil {
+			return err
+		}
+		res, err := rolecontext.Start(home, task.RequestID, task.Text, opts)
 		if err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintf(tail, "conversation: %s (turn %d)\n", res.Request, res.Turn)
-		return backend.ClearAskTask(cfg.HomeDir, cfg.JobKey)
+		return cfg.State.ClearTask(cfg.JobKey)
 
 	case "answer":
-		task, err := cfg.loadAskTaskWithRetry()
+		task, err := cfg.loadAskTask()
 		if err != nil {
 			return err
 		}
@@ -607,15 +571,19 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 				return err
 			}
 		}
-		res, err := rolecontext.Answer(home, task.RequestID, task.Text, cfg.buildContextOptions(task, prodDir))
+		opts, err := cfg.buildContextOptions(task, prodDir)
+		if err != nil {
+			return err
+		}
+		res, err := rolecontext.Answer(home, task.RequestID, task.Text, opts)
 		if err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintf(tail, "conversation: %s (turn %d)\n", res.Request, res.Turn)
-		return backend.ClearAskTask(cfg.HomeDir, cfg.JobKey)
+		return cfg.State.ClearTask(cfg.JobKey)
 
 	case "issues":
-		task, err := cfg.loadAskTaskWithRetry()
+		task, err := cfg.loadAskTask()
 		if err != nil {
 			return err
 		}
@@ -630,12 +598,16 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 				return err
 			}
 		}
-		res, err := rolecontext.UpdateIssues(home, task.RequestID, task.Issues, task.Note, cfg.buildContextOptions(task, prodDir))
+		opts, err := cfg.buildContextOptions(task, prodDir)
+		if err != nil {
+			return err
+		}
+		res, err := rolecontext.UpdateIssues(home, task.RequestID, task.Issues, task.Note, opts)
 		if err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintf(tail, "conversation: %s issues updated (turn %d)\n", res.Request, res.Turn)
-		return backend.ClearAskTask(cfg.HomeDir, cfg.JobKey)
+		return cfg.State.ClearTask(cfg.JobKey)
 
 	case "init-project", "init-product":
 		t := cmp.Or(cfg.Args["project_type"], cfg.Args["product_type"], "web-app")
@@ -699,7 +671,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 		cfg.snapshotProject(cfg.Project, prodDir)
 		if cfg.Args["autostart"] == "1" {
 			rec.Action = "run"
-			runRec := backend.JobRecord{
+			runRec := cloudstate.JobRecord{
 				Key:        "run-" + cfg.RequestID,
 				RequestID:  cfg.RequestID,
 				Action:     "run",
@@ -711,7 +683,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 				Status:     "in_progress",
 				StartedAt:  time.Now().Unix(),
 			}
-			_ = backend.SaveJob(cfg.HomeDir, runRec)
+			_ = cfg.State.SaveJob(runRec)
 			runArgs := []string{"run", "--home", cfg.HomeDir, "--conversation", cfg.RequestID}
 			if sprint := strings.TrimSpace(cfg.Args["sprint"]); sprint != "" {
 				runArgs = append(runArgs, "--sprint", sprint)
@@ -726,7 +698,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			} else {
 				runRec.Conclusion = "success"
 			}
-			_ = backend.SaveJob(cfg.HomeDir, runRec)
+			_ = cfg.State.SaveJob(runRec)
 			stagingBranch := project.StagingBranchOf(prodDir)
 			if kerr := syncKanbanAndLanePRs(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, stagingBranch, cfg.gitEnv(), tail); kerr != nil {
 				_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
@@ -740,7 +712,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *backend.JobRecord, t
 			if err != nil && opened > 0 {
 				runRec.Conclusion = "success"
 				runRec.Error = ""
-				_ = backend.SaveJob(cfg.HomeDir, runRec)
+				_ = cfg.State.SaveJob(runRec)
 				_, _ = fmt.Fprintf(tail, "waiting for human decision on %d GitHub issue(s)\n", opened)
 				return nil
 			}
@@ -1336,13 +1308,9 @@ func runProgressReport(ctx context.Context, client *ghapi.Client, cfg workerConf
 	if tail != nil {
 		_, _ = fmt.Fprint(tail, md)
 	}
-	reportsDir := filepath.Join(cfg.HomeDir, "reports")
-	if err := os.MkdirAll(reportsDir, 0o700); err != nil {
-		return err
-	}
 	safeRepo := strings.ReplaceAll(strings.TrimSpace(repoSlug), "/", "-")
 	name := cmp.Or(cfg.RequestID, safeRepo, "latest") + ".md"
-	if err := os.WriteFile(filepath.Join(reportsDir, name), []byte(md), 0o600); err != nil {
+	if _, err := home.WriteFile("reports", name, []byte(md)); err != nil {
 		return err
 	}
 	if numStr := strings.TrimSpace(cfg.Args["comment_issue"]); numStr != "" {

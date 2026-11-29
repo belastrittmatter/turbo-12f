@@ -12,6 +12,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 type benchTaskSpec struct {
@@ -155,7 +156,9 @@ func TestBenchScriptPreFlightAndOfflineSelftest(t *testing.T) {
 	if testing.Short() {
 		return
 	}
-	selfOut, selfErr := exec.Command("bash", filepath.Join(benchDir, "selftest.sh")).CombinedOutput()
+	self := exec.Command("bash", filepath.Join(benchDir, "selftest.sh"))
+	self.Env = append(os.Environ(), recordtest.Env(recordtest.New(t))...) // the real t12-bench grade opens a database
+	selfOut, selfErr := self.CombinedOutput()
 	if selfErr != nil || !strings.Contains(string(selfOut), "selftest: ok") {
 		t.Fatalf("selftest.sh failed: %v\n%s", selfErr, selfOut)
 	}

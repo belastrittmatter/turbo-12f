@@ -18,7 +18,7 @@ func cmdOutcomes(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args); err != nil {
 		return err
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
@@ -37,7 +37,7 @@ func cmdScorecard(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args); err != nil {
 		return err
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}

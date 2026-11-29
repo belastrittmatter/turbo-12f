@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/eval"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
@@ -23,10 +24,19 @@ func runCLI(deps cli.Deps, args ...string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
+// realDeps is the real machine on a test schema of its own.
+func realDeps(t *testing.T) cli.Deps {
+	t.Helper()
+	d := cli.Real()
+	d.DB = dbtest.New(t)
+	return d
+}
+
 func TestCLIEvalRunOfflineAndFailures(t *testing.T) {
 	t.Parallel()
+	deps := realDeps(t)
 
-	code, stdout, stderr := runCLI(cli.Real(), "eval", "run", "--offline", "--json")
+	code, stdout, stderr := runCLI(deps, "eval", "run", "--offline", "--json")
 	if code != 0 {
 		t.Fatalf("eval run --offline exited %d: stderr=%s\nstdout=%s", code, stderr, stdout)
 	}
@@ -38,17 +48,17 @@ func TestCLIEvalRunOfflineAndFailures(t *testing.T) {
 		t.Fatalf("summary = %+v, want all passed", sum)
 	}
 
-	code, stdout, stderr = runCLI(cli.Real(), "eval", "run", "--role", "code-review", "--offline")
+	code, stdout, stderr = runCLI(deps, "eval", "run", "--role", "code-review", "--offline")
 	if code != 0 || !strings.Contains(stdout, "2/2 passed") {
 		t.Fatalf("role filter exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 
-	code, _, stderr = runCLI(cli.Real(), "eval", "run", "--case", "no-such-case", "--offline")
+	code, _, stderr = runCLI(deps, "eval", "run", "--case", "no-such-case", "--offline")
 	if code == 0 || !strings.Contains(stderr, "no cases matched filter") {
 		t.Fatalf("empty filter exit=%d stderr=%q, want non-zero ErrEmptySuite", code, stderr)
 	}
 
-	failDeps := cli.Real()
+	failDeps := deps
 	failDeps.EvalSession = func(sp omprpc.Spec) omprpc.Outcome {
 		ok, msg, _ := sp.OnCall(codereview.ToolName, map[string]any{
 			"hypotheses": []any{"H1", "H2"},
@@ -71,6 +81,8 @@ func TestCLIEvalSeamsAndCapture(t *testing.T) {
 	t.Parallel()
 	ch := twoReqChange()
 	h, req, _, _ := setupSeamHomeWithSpec(t, ch)
+	deps := cli.Real()
+	deps.DB = h.DB
 	_, _ = h.Append(req, record.Event{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{
 		"id": "t1", "criteria": []string{"REQ-1", "SCN-1", "SCN-2"},
 	}})
@@ -78,7 +90,7 @@ func TestCLIEvalSeamsAndCapture(t *testing.T) {
 		"id": "t2", "criteria": []string{"REQ-2", "SCN-3"},
 	}})
 
-	code, stdout, stderr := runCLI(cli.Real(), "eval", "seams", "--home", h.Dir, "--request", req, "--json")
+	code, stdout, stderr := runCLI(deps, "eval", "seams", "--home", h.Dir, "--request", req, "--json")
 	if code != 0 {
 		t.Fatalf("eval seams clean exit=%d stderr=%s stdout=%s", code, stderr, stdout)
 	}
@@ -99,7 +111,7 @@ func TestCLIEvalSeamsAndCapture(t *testing.T) {
 	}
 
 	outDir := filepath.Join(t.TempDir(), "captured")
-	code, stdout, stderr = runCLI(cli.Real(), "eval", "capture",
+	code, stdout, stderr = runCLI(deps, "eval", "capture",
 		"--home", h.Dir, "--request", req, "--lane", "t1", "--role", "code-review",
 		"--out", outDir, "--id", "cli-captured-cr")
 	if code != 0 {
@@ -116,11 +128,11 @@ func TestCLIEvalSeamsAndCapture(t *testing.T) {
 	_, _ = h.Append(req, record.Event{Lane: "t1", Type: orchestrator.EvSendBack, Detail: map[string]any{
 		"from": "code-review", "to": orchestrator.Engineer, "kind": "retry-token", "hash": "bad",
 	}})
-	code, stdout, _ = runCLI(cli.Real(), "eval", "seams", "--home", h.Dir, "--request", req, "--json")
+	code, stdout, _ = runCLI(deps, "eval", "seams", "--home", h.Dir, "--request", req, "--json")
 	if code != 1 {
 		t.Fatalf("eval seams broken exit=%d, want 1\nstdout=%s", code, stdout)
 	}
-	code, stdout, _ = runCLI(cli.Real(), "eval", "seams", "--home", h.Dir, "--request", "does-not-exist", "--json")
+	code, stdout, _ = runCLI(deps, "eval", "seams", "--home", h.Dir, "--request", "does-not-exist", "--json")
 	if code != 1 || !strings.Contains(stdout, "request-not-found") {
 		t.Fatalf("eval seams missing request exit=%d stdout=%s, want exit 1 request-not-found", code, stdout)
 	}

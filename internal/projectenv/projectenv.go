@@ -1,16 +1,19 @@
 // Package projectenv is the per-project environment-variable store: values are sealed with
-// AES-256-GCM under a key file in the state home, never returned in plaintext after they are
-// saved, and handed only to the processes a run, a preview or a deploy starts.
+// AES-256-GCM, never returned in plaintext after they are saved, and handed only to the processes a run,
+// a preview or a deploy starts. The ciphertexts are rows of project_env_vars in Postgres; the master key is
+// never stored there: it comes from the environment variable T12_PROJECT_ENV_KEY (a Vercel secret on the
+// cloud, ~/.config/t12/env on a host).
 package projectenv
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,10 +21,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
+
+// KeyEnv names the environment variable holding the master key: the base64 (or 64 hex digits) of 32 random bytes.
+const KeyEnv = "T12_PROJECT_ENV_KEY"
+
+// ErrNoKey is what a store reports when it needs the master key and the environment has none.
+var ErrNoKey = errors.New(KeyEnv + " is not set: the project variables key lives in the environment (a Vercel secret, or ~/.config/t12/env), never in the database")
 
 // Environments a variable can be scoped to. Development is the factory's own runs (build, check,
 // verify); Preview is the served preview of the project; Production is the deploy step.
@@ -57,30 +66,38 @@ type Entry struct {
 	UpdatedBy    string   `json:"updatedBy,omitempty"`
 }
 
+// sealed is one row of project_env_vars.
 type sealed struct {
-	Name         string   `json:"name"`
-	Environments []string `json:"environments"`
-	Nonce        string   `json:"nonce"`
-	Cipher       string   `json:"cipher"`
-	UpdatedAt    string   `json:"updated_at"`
-	UpdatedBy    string   `json:"updated_by,omitempty"`
+	Name         string
+	Environments []string
+	Nonce        string
+	Cipher       string
+	UpdatedAt    time.Time
+	UpdatedBy    string
 }
 
-type file struct {
-	Project string   `json:"project"`
-	Vars    []sealed `json:"vars"`
-}
-
+// Store reads and writes a project's variables through h's database. Its key is the environment's unless
+// WithKey gave it one.
 type Store struct {
 	Home record.Home
+	key  string
 }
 
 func Open(h record.Home) Store { return Store{Home: h} }
 
-func (s Store) dir() string          { return filepath.Join(s.Home.Dir, "project-env") }
-func (s Store) keyPath() string      { return filepath.Join(s.dir(), "key") }
-func (s Store) lockName() string     { return "project-env" }
-func (s Store) path(p string) string { return filepath.Join(s.dir(), p+".json") }
+// WithKey is the store using key (in the format of KeyEnv) instead of the environment's.
+func (s Store) WithKey(key string) Store { s.key = key; return s }
+
+// GenerateKey is a new master key in the format KeyEnv takes.
+func GenerateKey() string {
+	fresh := make([]byte, keyBytes)
+	if _, err := rand.Read(fresh); err != nil {
+		panic(err)
+	}
+	return base64.StdEncoding.EncodeToString(fresh)
+}
+
+func (s Store) ctx() context.Context { return context.Background() }
 
 func checkProject(p string) error {
 	if p == "" || p == "." || p == ".." || strings.ContainsAny(p, `/\`) || strings.HasPrefix(p, ".") {
@@ -124,44 +141,31 @@ func normalizeEnvs(envs []string) ([]string, error) {
 	return out, nil
 }
 
-// aead loads the key, creating it (0600, never overwritten) when create is set.
-func (s Store) aead(create bool) (cipher.AEAD, error) {
-	key, err := os.ReadFile(s.keyPath())
-	if errors.Is(err, fs.ErrNotExist) {
-		if !create {
-			return nil, err
+// ParseKey decodes a master key as KeyEnv gives it: base64 (standard, URL or unpadded) or 64 hex digits of 32 bytes.
+func ParseKey(raw string) ([]byte, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, ErrNoKey
+	}
+	if b, err := hex.DecodeString(raw); err == nil && len(b) == keyBytes {
+		return b, nil
+	}
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		if b, err := enc.DecodeString(raw); err == nil && len(b) == keyBytes {
+			return b, nil
 		}
-		if err := store.MkdirPrivate(s.dir()); err != nil {
-			return nil, err
-		}
-		fresh := make([]byte, keyBytes)
-		if _, err := rand.Read(fresh); err != nil {
-			return nil, err
-		}
-		f, err := os.OpenFile(s.keyPath(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if errors.Is(err, fs.ErrExist) {
-			return s.aead(false)
-		}
-		if err != nil {
-			return nil, err
-		}
-		if _, err := f.Write(fresh); err != nil {
-			f.Close()
-			os.Remove(s.keyPath())
-			return nil, err
-		}
-		if err := f.Close(); err != nil {
-			return nil, err
-		}
-		key = fresh
-	} else if err != nil {
+	}
+	return nil, fmt.Errorf("%s is not a %d-byte key (base64 or hex)", KeyEnv, keyBytes)
+}
+
+func (s Store) aead() (cipher.AEAD, error) {
+	raw := s.key
+	if raw == "" {
+		raw = os.Getenv(KeyEnv)
+	}
+	key, err := ParseKey(raw)
+	if err != nil {
 		return nil, err
-	}
-	if len(key) != keyBytes {
-		return nil, fmt.Errorf("%s is not a %d-byte key", s.keyPath(), keyBytes)
-	}
-	if info, err := os.Stat(s.keyPath()); err == nil && info.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("%s holds the project secrets key but others can read it (mode %v): chmod 600 it", s.keyPath(), info.Mode().Perm())
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -172,24 +176,23 @@ func (s Store) aead(create bool) (cipher.AEAD, error) {
 
 func aad(project, name string) []byte { return []byte(project + "\x00" + name) }
 
-func (s Store) read(project string) (file, error) {
-	var f file
-	err := store.LoadJSON(s.path(project), &f)
-	if errors.Is(err, fs.ErrNotExist) {
-		return file{Project: project}, nil
-	}
-	return f, err
+const selectVars = `SELECT name, environments, nonce, cipher, updated_at, updated_by FROM project_env_vars`
+
+func scanSealed(r db.Row) (sealed, error) {
+	var v sealed
+	return v, r.Scan(&v.Name, &v.Environments, &v.Nonce, &v.Cipher, &v.UpdatedAt, &v.UpdatedBy)
 }
 
-func (s Store) write(f file) error {
-	if err := store.MkdirPrivate(s.dir()); err != nil {
-		return err
+func (s Store) read(project string) ([]sealed, error) {
+	res, err := s.Home.DB.Query(s.ctx(), selectVars+` WHERE project = $1 ORDER BY name`, project)
+	if err != nil {
+		return nil, err
 	}
-	return store.SaveJSON(s.path(f.Project), f)
+	return db.Collect(res, scanSealed)
 }
 
 func entryOf(v sealed) Entry {
-	return Entry{Name: v.Name, Environments: slices.Clone(v.Environments), UpdatedAt: v.UpdatedAt, UpdatedBy: v.UpdatedBy}
+	return Entry{Name: v.Name, Environments: slices.Clone(v.Environments), UpdatedAt: v.UpdatedAt.UTC().Format(time.RFC3339), UpdatedBy: v.UpdatedBy}
 }
 
 // List is every variable of a project by name, without values.
@@ -197,15 +200,14 @@ func (s Store) List(project string) ([]Entry, error) {
 	if err := checkProject(project); err != nil {
 		return nil, err
 	}
-	f, err := s.read(project)
+	vars, err := s.read(project)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Entry, 0, len(f.Vars))
-	for _, v := range f.Vars {
+	out := make([]Entry, 0, len(vars))
+	for _, v := range vars {
 		out = append(out, entryOf(v))
 	}
-	slices.SortFunc(out, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
 }
 
@@ -231,39 +233,36 @@ func (s Store) Set(project, name, value string, envs []string, by string) (Entry
 	if err != nil {
 		return Entry{}, err
 	}
-	var out Entry
-	err = s.Home.Lock(s.lockName(), func() error {
-		g, err := s.aead(true)
-		if err != nil {
-			return err
-		}
-		f, err := s.read(project)
-		if err != nil {
-			return err
-		}
-		nonce := make([]byte, g.NonceSize())
-		if _, err := rand.Read(nonce); err != nil {
-			return err
-		}
-		v := sealed{
-			Name: name, Environments: scopes,
-			Nonce:     base64.StdEncoding.EncodeToString(nonce),
-			Cipher:    base64.StdEncoding.EncodeToString(g.Seal(nil, nonce, []byte(value), aad(project, name))),
-			UpdatedAt: time.Now().UTC().Format(time.RFC3339), UpdatedBy: by,
-		}
-		if i := slices.IndexFunc(f.Vars, func(x sealed) bool { return x.Name == name }); i >= 0 {
-			f.Vars[i] = v
-		} else {
-			if len(f.Vars) >= MaxVars {
-				return fmt.Errorf("a project holds at most %d variables", MaxVars)
-			}
-			f.Vars = append(f.Vars, v)
-		}
-		f.Project = project
-		out = entryOf(v)
-		return s.write(f)
-	})
-	return out, err
+	g, err := s.aead()
+	if err != nil {
+		return Entry{}, err
+	}
+	nonce := make([]byte, g.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return Entry{}, err
+	}
+	v := sealed{
+		Name: name, Environments: scopes,
+		Nonce:     base64.StdEncoding.EncodeToString(nonce),
+		Cipher:    base64.StdEncoding.EncodeToString(g.Seal(nil, nonce, []byte(value), aad(project, name))),
+		UpdatedAt: time.Now().UTC().Truncate(time.Second), UpdatedBy: by,
+	}
+	// The limit is checked in the statement itself, so two writers cannot both take the last slot.
+	res, err := s.Home.DB.ExecIdem(s.ctx(), `
+INSERT INTO project_env_vars (project, name, environments, nonce, cipher, updated_at, updated_by)
+SELECT $1::text, $2::text, $3::jsonb, $4::text, $5::text, $6::timestamptz, $7::text
+WHERE EXISTS (SELECT 1 FROM project_env_vars WHERE project = $1 AND name = $2)
+   OR (SELECT count(*) FROM project_env_vars WHERE project = $1) < $8::bigint
+ON CONFLICT (project, name) DO UPDATE SET environments = EXCLUDED.environments, nonce = EXCLUDED.nonce,
+    cipher = EXCLUDED.cipher, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
+		project, name, db.JSONValue{V: v.Environments}, v.Nonce, v.Cipher, v.UpdatedAt, by, int64(MaxVars))
+	if err != nil {
+		return Entry{}, err
+	}
+	if res.Affected == 0 {
+		return Entry{}, fmt.Errorf("a project holds at most %d variables", MaxVars)
+	}
+	return entryOf(v), nil
 }
 
 // Delete removes one variable; it reports whether the name existed.
@@ -271,21 +270,11 @@ func (s Store) Delete(project, name string) (bool, error) {
 	if err := checkProject(project); err != nil {
 		return false, err
 	}
-	found := false
-	err := s.Home.Lock(s.lockName(), func() error {
-		f, err := s.read(project)
-		if err != nil {
-			return err
-		}
-		before := len(f.Vars)
-		f.Vars = slices.DeleteFunc(f.Vars, func(v sealed) bool { return v.Name == name })
-		if found = len(f.Vars) != before; !found {
-			return nil
-		}
-		f.Project = project
-		return s.write(f)
-	})
-	return found, err
+	res, err := s.Home.DB.ExecIdem(s.ctx(), `DELETE FROM project_env_vars WHERE project = $1 AND name = $2`, project, name)
+	if err != nil {
+		return false, err
+	}
+	return res.Affected > 0, nil
 }
 
 // DeleteProject drops every variable of a project (the project is being deleted).
@@ -293,12 +282,8 @@ func (s Store) DeleteProject(project string) error {
 	if err := checkProject(project); err != nil {
 		return err
 	}
-	return s.Home.Lock(s.lockName(), func() error {
-		if err := os.Remove(s.path(project)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		return nil
-	})
+	_, err := s.Home.DB.ExecIdem(s.ctx(), `DELETE FROM project_env_vars WHERE project = $1`, project)
+	return err
 }
 
 // Resolve is the plaintext variables of one environment of a project, for a process the factory
@@ -307,41 +292,50 @@ func (s Store) Resolve(project, environment string) (map[string]string, error) {
 	if err := checkProject(project); err != nil {
 		return nil, err
 	}
-	f, err := s.read(project)
-	if err != nil || len(f.Vars) == 0 {
+	res, err := s.Home.DB.Query(s.ctx(), selectVars+` WHERE project = $1 AND environments @> $2::jsonb ORDER BY name`,
+		project, db.JSONValue{V: []string{environment}})
+	if err != nil {
+		return nil, err
+	}
+	vars, err := db.Collect(res, scanSealed)
+	if err != nil || len(vars) == 0 {
+		return nil, err
+	}
+	g, err := s.aead()
+	if err != nil {
 		return nil, err
 	}
 	out := map[string]string{}
-	var g cipher.AEAD
-	for _, v := range f.Vars {
-		if !slices.Contains(v.Environments, environment) {
-			continue
-		}
-		if g == nil {
-			if g, err = s.aead(false); err != nil {
-				return nil, err
-			}
-		}
-		nonce, err := base64.StdEncoding.DecodeString(v.Nonce)
+	for _, v := range vars {
+		plain, err := open(g, project, v)
 		if err != nil {
-			return nil, fmt.Errorf("variable %s: %w", v.Name, err)
+			return nil, err
 		}
-		sealedValue, err := base64.StdEncoding.DecodeString(v.Cipher)
-		if err != nil {
-			return nil, fmt.Errorf("variable %s: %w", v.Name, err)
-		}
-		plain, err := g.Open(nil, nonce, sealedValue, aad(project, v.Name))
-		if err != nil {
-			return nil, fmt.Errorf("variable %s cannot be opened with this state home's key", v.Name)
-		}
-		out[v.Name] = string(plain)
+		out[v.Name] = plain
 	}
 	return out, nil
 }
 
+// open decrypts one stored variable.
+func open(g cipher.AEAD, project string, v sealed) (string, error) {
+	nonce, err := base64.StdEncoding.DecodeString(v.Nonce)
+	if err != nil {
+		return "", fmt.Errorf("variable %s: %w", v.Name, err)
+	}
+	sealedValue, err := base64.StdEncoding.DecodeString(v.Cipher)
+	if err != nil {
+		return "", fmt.Errorf("variable %s: %w", v.Name, err)
+	}
+	plain, err := g.Open(nil, nonce, sealedValue, aad(project, v.Name))
+	if err != nil {
+		return "", fmt.Errorf("variable %s cannot be opened with the key in %s", v.Name, KeyEnv)
+	}
+	return string(plain), nil
+}
+
 // Inject adds a project's variables of one environment to a process environment and has the
 // runner scrub their values from every command output it records. It is the one seam through which a
-// stored value reaches a process. An unreadable store is an error: a run that silently lacks
+// stored value reaches a process. An unreadable store, or a missing key, is an error: a run that silently lacks
 // its variables would fail in a way nobody can trace.
 func (s Store) Inject(env map[string]string, project, environment string) error {
 	vars, err := s.Resolve(project, environment)

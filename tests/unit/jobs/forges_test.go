@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -231,11 +232,8 @@ func TestAttemptReportsThroughTheFactorybenchBinaryAndConfigVersionReadsGitAndOm
 	if version != "turbo-12f@"+short+"+omp@9.9.9" {
 		t.Fatalf("version %q", version)
 	}
-	events := filepath.Join(root, "events.jsonl")
-	if err := os.WriteFile(events, []byte("opened https://github.com/acme/web/pull/3"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	send := fbreport.NewSender(fbreport.OSExec{})
+	events := func() [][]byte { return [][]byte{[]byte("opened https://github.com/acme/web/pull/3")} }
+	send := fbreport.NewSender(fbreport.OSExec{}, dbtest.New(t))
 	a := fbreport.NewAttempt(map[string]any{"source": map[string]any{"ref": "acme/web#8"}}, version, events, send)
 	a.Start()
 	a.Finish("done", "")

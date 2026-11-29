@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
 )
 
@@ -42,9 +43,13 @@ func flowRepo(t *testing.T, o toyrepo.Options) *toyrepo.Repo {
 	t.Helper()
 	lock := filepath.Join(t.TempDir(), "timed.lock")
 	toolchain := toolchainDir(t)
+	if o.Home.DB == nil {
+		o.Home = recordtest.New(t)
+	}
+	dbEnv := recordtest.Env(o.Home)
 	run := func(args ...string) (int, string, string) {
 		cmd := exec.Command(t12Bin, args...)
-		cmd.Env = append(os.Environ(), "T12_TIMED_LOCK="+lock, "T12_TOOLCHAIN_DIRS="+toolchain)
+		cmd.Env = append(append(os.Environ(), dbEnv...), "T12_TIMED_LOCK="+lock, "T12_TOOLCHAIN_DIRS="+toolchain)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		code := 0

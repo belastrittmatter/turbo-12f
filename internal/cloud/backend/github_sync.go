@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghcli"
@@ -169,12 +168,7 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 		return "", out, nil
 	}
 
-	plainBody := ""
-	if c.PlainPath != "" {
-		if raw, rerr := os.ReadFile(c.PlainPath); rerr == nil {
-			plainBody = strings.TrimSpace(string(raw))
-		}
-	}
+	plainBody := strings.TrimSpace(c.Plain)
 
 	if !hasPlan {
 		planTitle := "[Plan] " + cmp.Or(draftTitle(c.Draft), projectName, reqID)

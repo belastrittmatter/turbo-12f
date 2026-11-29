@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 )
 
 type cliRoutingCase struct {
@@ -19,13 +20,15 @@ type cliRoutingCase struct {
 
 func runCLIRoutingCases(t *testing.T, homeDir string, cases []cliRoutingCase) {
 	t.Helper()
+	deps := cli.Real()
+	deps.DB = dbtest.New(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.chdirHome {
 				t.Chdir(homeDir)
 			}
 			var out, errOut bytes.Buffer
-			code := cli.Main(tc.args, &out, &errOut, cli.Real())
+			code := cli.Main(tc.args, &out, &errOut, deps)
 			if code != tc.wantCode {
 				t.Errorf("%v: exit %d, want %d (stdout=%q stderr=%q)", tc.args, code, tc.wantCode, out.String(), errOut.String())
 			}

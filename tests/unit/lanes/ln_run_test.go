@@ -323,7 +323,7 @@ func TestContextsForALaneAreTheLanes(t *testing.T) {
 	if _, err := red(sim, "U2", "b"); err != nil {
 		t.Fatal(err)
 	}
-	shown, err := tdd.GreenContext(sim.Run, sim.Lane("U2"))
+	shown, err := tdd.GreenContext(sim.Home(), sim.Run, sim.Lane("U2"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,7 @@ func TestContextsForALaneAreTheLanes(t *testing.T) {
 	if strings.Contains(string(data), "test_b") {
 		t.Fatalf("the green role is shown a test name: %s", data)
 	}
-	if serial, _ := tdd.GreenContext(sim.Run, nil); serial["unit"] != nil {
+	if serial, _ := tdd.GreenContext(sim.Home(), sim.Run, nil); serial["unit"] != nil {
 		t.Fatalf("the serial green context names the unit %v", serial["unit"])
 	}
 	if _, err := green(sim, "U2", greenPatch("b")); err != nil {

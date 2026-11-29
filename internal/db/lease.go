@@ -91,6 +91,10 @@ func (c *Client) WaitLease(ctx context.Context, name, owner string, ttl, poll ti
 	}
 	for {
 		l, err := c.AcquireLease(ctx, name, owner, ttl)
+		if err != nil && ctx.Err() != nil && !errors.Is(err, ErrLeaseHeld) {
+			// the deadline hit while a request was in flight: we waited and never got the lease
+			return nil, fmt.Errorf("%w: %s (waited: %v)", ErrLeaseHeld, name, ctx.Err())
+		}
 		if !errors.Is(err, ErrLeaseHeld) {
 			return l, err
 		}

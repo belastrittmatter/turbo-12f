@@ -168,7 +168,7 @@ func (s *runSession) releaseChecks(c orchestrator.Ctx) (release.Checks, error) {
 		return checks, err
 	}
 	checks.Checks = append(checks.Checks, release.Check{Name: "red team", Verdict: string(rt.Verdict), Findings: len(blockingOnly(rt.Findings))})
-	if _, err := devops.LoadArtifact(s.h, s.p.Name, tree); err != nil {
+	if art, err := devops.LoadArtifact(s.h, s.p.Name, tree); err != nil || art.Dir == "" {
 		d, err := devops.DeployDryRun(s.h, devops.DeploySpec{Request: c.Request, Lane: rc.Lane, RepoDir: s.b.repo, Commit: commit, Image: s.p.CageImage})
 		if err != nil {
 			return checks, err

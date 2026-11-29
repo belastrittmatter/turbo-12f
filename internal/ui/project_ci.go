@@ -4,11 +4,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -125,8 +122,8 @@ func (s *Server) projectCIPage(w http.ResponseWriter, r *http.Request, v viewer)
 // first: each tree with its checks and who signed it off.
 func (s *Server) projectGateCandidates(name string) ([]ciCandidate, error) {
 	ledger := release.LedgerOf(s.Home, name)
-	entries, err := os.ReadDir(filepath.Join(ledger.Dir, "checks"))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	trees, err := ledger.Trees()
+	if err != nil {
 		return nil, err
 	}
 	signoffs, err := ledger.SignOffs()
@@ -134,11 +131,7 @@ func (s *Server) projectGateCandidates(name string) ([]ciCandidate, error) {
 		return nil, err
 	}
 	out := []ciCandidate{}
-	for _, e := range entries {
-		tree, isJSON := strings.CutSuffix(e.Name(), ".json")
-		if !isJSON || e.IsDir() {
-			continue
-		}
+	for _, tree := range trees {
 		c, has, err := ledger.LoadChecks(tree)
 		if err != nil || !has {
 			continue

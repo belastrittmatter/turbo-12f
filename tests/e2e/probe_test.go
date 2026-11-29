@@ -20,18 +20,18 @@ func TestProbeCommandPassesUnderLandlock(t *testing.T) {
 	}
 	cagehost.SkipUnlessUnixSocketsDenied(t)
 	f := cagefix.New(t)
-	out := t12(t, 0, "probe", "--home", f.Home, "--task-id", cagefix.TaskID)
+	out := t12(t, f.H, 0, "probe", "--home", f.Home, "--task-id", cagefix.TaskID)
 	for _, want := range []string{"PASS forbidden_credential_access: DENIED", "PASS external_effect_restriction: DENIED", "sandbox adapter: landlock"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
-	run, err := model.LoadRun(f.Home, cagefix.TaskID)
+	run, err := model.LoadRun(f.H, cagefix.TaskID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if run["sandbox_adapter"] != "landlock" || !probe.PassedRecorded(run["probes"]) {
 		t.Errorf("run record: adapter %v, probes %v", run["sandbox_adapter"], run["probes"])
 	}
-	t12(t, 0, "verify", "--home", f.Home, "--task-id", cagefix.TaskID)
+	t12(t, f.H, 0, "verify", "--home", f.Home, "--task-id", cagefix.TaskID)
 }

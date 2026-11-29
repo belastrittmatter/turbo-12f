@@ -1,5 +1,5 @@
 import { FolderPlus } from "@phosphor-icons/react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 
 import type { Home } from "@/api/types"
@@ -16,7 +16,10 @@ import { usePage } from "@/lib/use-page"
 export function HomePage() {
   const cachedHome = useApp((s) => s.home)
   const fetched = usePage<Home>("/api/home", 15000, { initial: cachedHome, load: fetchHome })
-  const page = { ...fetched, data: cachedHome ?? fetched.data }
+  const seen = useApp((s) => s.seen)
+  // /api/home can take seconds on a large workspace; the light project list lets the composer appear meanwhile.
+  const early = useMemo<Home | null>(() => (seen.length > 0 ? { requests: [], projects: seen, seen, inbox: [], testing: [], projectStats: [] } : null), [seen])
+  const page = { ...fetched, data: cachedHome ?? fetched.data ?? early }
   const agent = usePage<Agent>("/api/agent")
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const [params] = useSearchParams()

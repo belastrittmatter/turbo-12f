@@ -1,6 +1,7 @@
 package access_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -8,12 +9,13 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 func twoOperators(t *testing.T) (s access.Store, staleLan, minh access.User) {
 	t.Helper()
-	s = access.Store{Dir: filepath.Join(t.TempDir(), "access")}
+	s = access.Open(dbtest.New(t))
 	boot, err := s.Bootstrap()
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +68,7 @@ func TestADemotedOperatorsCopyOfTheirUserCannotChangeAccess(t *testing.T) {
 
 func TestAnUnreadableProjectOrRequestHidesOnlyItselfFromTheList(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,9 +100,7 @@ func TestAnUnreadableProjectOrRequestHidesOnlyItselfFromTheList(t *testing.T) {
 			}
 		}
 	}
-	if err := os.WriteFile(filepath.Join(h.RequestDir(corrupt), "events.jsonl"), []byte("not json\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	corruptEvents(t, h, corrupt)
 	minh := access.User{Email: "minh@example.com"}
 	st := access.State{Teams: map[string]map[string]string{"bakery-blog": {"minh@example.com": access.Viewer}}}
 	got, err := access.Visible(h, st, minh)
@@ -123,7 +123,7 @@ func TestAnUnreadableProjectOrRequestHidesOnlyItselfFromTheList(t *testing.T) {
 
 func TestVisibleWithWarningsReportsCorruptProjectAndSkipsMisclassification(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,9 +162,7 @@ func TestVisibleWithWarningsReportsCorruptProjectAndSkipsMisclassification(t *te
 			}
 		}
 	}
-	if err := os.WriteFile(filepath.Join(h.RequestDir(corruptEvReq), "events.jsonl"), []byte("not json\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	corruptEvents(t, h, corruptEvReq)
 
 	minh := access.User{Email: "minh@example.com"}
 	st := access.State{Teams: map[string]map[string]string{"bakery-blog": {"minh@example.com": access.Viewer}}}
@@ -214,13 +212,28 @@ func TestVisibleWithWarningsReportsCorruptProjectAndSkipsMisclassification(t *te
 	}
 }
 
-func TestStoreUpdatePropagatesAuditLogError(t *testing.T) {
+func TestStoreUpdateWritesTheAuditLogWithTheChange(t *testing.T) {
 	t.Parallel()
-	s := access.Store{Dir: filepath.Join(t.TempDir(), "access")}
-	if err := os.MkdirAll(filepath.Join(s.Dir, "log.jsonl"), 0o700); err != nil {
+	s := access.Open(dbtest.New(t))
+	if _, err := s.Bootstrap(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Bootstrap(); err == nil {
-		t.Fatal("Bootstrap succeeded even though audit log path is a directory")
+	entries, err := s.ReadLog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0]["action"] != "bootstrap-link" || entries[0]["by"] != "shell" {
+		t.Fatalf("audit log after Bootstrap = %v, want one bootstrap-link entry", entries)
+	}
+}
+
+// corruptEvents appends a row to a request's event stream that is not a valid event line.
+func corruptEvents(t *testing.T, h record.Home, id string) {
+	t.Helper()
+	_, err := h.DB.Exec(context.Background(),
+		`INSERT INTO events (stream, seq, prev_hash, hash, line, doc) VALUES ($1, 1000, 'bad', 'bad', $2, '{}'::jsonb)`,
+		"request:"+id, []byte("not json\n"))
+	if err != nil {
+		t.Fatal(err)
 	}
 }

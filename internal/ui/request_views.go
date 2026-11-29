@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
 func detailed(r *http.Request) bool { return r.URL.Query().Get("view") == "detailed" }
@@ -60,13 +62,35 @@ type jobView struct {
 }
 
 func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
-	var prodDir, prodRepo, prodDefaultBranch string
+	// What the page starts from is read side by side: the project, the log's status, the context state and the
+	// person's own title do not depend on each other.
+	var (
+		cp        record.ConnectedProject
+		cpOK      bool
+		status    record.Status
+		statusErr error
+		stateSum  rolecontext.StateSummary
+		stateErr  error
+		meta      uistate.ConvMeta
+		wg        sync.WaitGroup
+	)
 	if a.Project != "" {
-		if cp, ok, perr := s.Home.FindProjectByName(a.Project); perr == nil && ok {
-			prodDir = cp.RepoDir
-			prodRepo = cp.Repository
-			prodDefaultBranch = cp.DefaultBranch
-		}
+		wg.Go(func() {
+			var perr error
+			if cp, cpOK, perr = s.Home.FindProjectByName(a.Project); perr != nil {
+				cpOK = false
+			}
+		})
+	}
+	wg.Go(func() { status, statusErr = s.Home.Status(a.ID) })
+	wg.Go(func() { stateSum, stateErr = rolecontext.HomeSummary(s.Home, a.ID) })
+	wg.Go(func() { meta = s.readConvMeta(a.ID) })
+	wg.Wait()
+	var prodDir, prodRepo, prodDefaultBranch string
+	if cpOK {
+		prodDir = cp.RepoDir
+		prodRepo = cp.Repository
+		prodDefaultBranch = cp.DefaultBranch
 	}
 	base := pageBase{
 		ID:       a.ID,
@@ -74,22 +98,26 @@ func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
 		Access:   accessView{Editor: a.Editor, Acceptor: a.Acceptor, Run: a.Run},
 		Detailed: detailed(r),
 	}
-	status, err := s.Home.Status(a.ID)
-	if err != nil {
-		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", a.ID, err)
+	if statusErr != nil {
+		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", a.ID, statusErr)
 		base.MaxIssues = s.maxIssues(prodDir)
 		return base
 	}
+	if stateErr != nil {
+		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", a.ID, stateErr)
+	}
 	base.State = status.State
-	full, source, sources, repoView, boundDir := s.requestMeta(a.ID, prodRepo, prodDefaultBranch, plainLine(status.Title, fullTitleRunes))
+	full, source, sources, repoView, boundDir := s.requestMeta(a.ID, prodRepo, prodDefaultBranch, plainLine(status.Title, fullTitleRunes), stateSum, stateErr)
 	if prodDir == "" {
 		prodDir = boundDir
 	}
-	base.Title, base.FullTitle, base.Source, base.Sources, base.Repository = s.title(a.ID, status.Title), full, source, sources, repoView
-	if custom := s.readConvMeta(a.ID).Title; custom != "" {
-		base.Title, base.FullTitle = custom, custom
+	base.Title = cmp.Or(plainLine(stateSum.DraftTitle, titleRunes), shortTitle(status.Title))
+	base.FullTitle, base.Source, base.Sources, base.Repository = full, source, sources, repoView
+	if meta.Title != "" {
+		base.Title, base.FullTitle = meta.Title, meta.Title
 	}
 	base.MaxIssues = s.maxIssues(prodDir)
+	var err error
 	if base.Now, err = rollup.Now(s.Home, a.ID); err != nil {
 		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", a.ID, err)
 	}
@@ -156,7 +184,7 @@ func boundRepoOf(events []record.Event) string {
 	return repo
 }
 
-func (s *Server) requestMeta(id, projectRepoSlug, projectDefaultBranch, title string) (string, *sourceView, []sourceView, *repositoryView, string) {
+func (s *Server) requestMeta(id, projectRepoSlug, projectDefaultBranch, title string, sum rolecontext.StateSummary, serr error) (string, *sourceView, []sourceView, *repositoryView, string) {
 	events, err := s.Home.Events(id)
 	if err != nil {
 		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", id, err)
@@ -166,7 +194,7 @@ func (s *Server) requestMeta(id, projectRepoSlug, projectDefaultBranch, title st
 	sources, updated := sourcesOf(events)
 	boundDir := boundRepoOf(events)
 	if repoView == nil || (!updated && len(sources) == 0) {
-		if sum, serr := rolecontext.HomeSummary(s.Home, id); serr == nil {
+		if serr == nil {
 			if repoView == nil && sum.Repository != "" {
 				repoView = repositoryFromSlug(sum.Repository, sum.DefaultBranch)
 			}
@@ -544,23 +572,16 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 	if pairs, perr := s.pairs(a.ID); perr == nil && len(pairs) > 0 {
 		page.Pairs = pairs
 	}
-	if c.PlainPath != "" && !c.Gate.Open && c.Confirmed == "" {
-		plain, err := os.ReadFile(c.PlainPath)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		text := string(plain)
+	if c.Plain != "" && !c.Gate.Open && c.Confirmed == "" {
+		text := c.Plain
 		page.Plain = &text
 	}
-	if c.PlainPath != "" && c.Confirmed != "" {
-		if plain, err := os.ReadFile(c.PlainPath); err == nil {
-			text := string(plain)
-			page.ConfirmedPlain = &text
-		}
+	if c.Plain != "" && c.Confirmed != "" {
+		text := c.Plain
+		page.ConfirmedPlain = &text
 	}
-	if detailed(r) && c.PlainPath != "" {
-		draft := filepath.Dir(c.PlainPath)
+	if detailed(r) && c.Plain != "" {
+		draft := record.RequestScope(a.ID) + "/" + rolecontext.DraftPrefix
 		page.Draft = &draft
 	}
 	if page.Failed == "" && len(c.Messages) == 0 {
@@ -712,7 +733,7 @@ func openQuestionsOf(c rolecontext.Conversation) []rolecontext.Question {
 }
 
 func planOf(c rolecontext.Conversation) *planView {
-	if c.Draft == nil || c.PlainPath == "" || c.Gate.Open || c.Confirmed != "" {
+	if c.Draft == nil || c.Plain == "" || c.Gate.Open || c.Confirmed != "" {
 		return nil
 	}
 	return planViewOf(*c.Draft)

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
 // THE PROOF: a request goes through the whole of version 0 with the real binaries and the fake omp: start,
@@ -157,8 +159,8 @@ func TestARequestGoesFromStartToArchiveAndItsTaskFilesArePrepared(t *testing.T) 
 		if !strings.Contains(out, "ready: task="+taskID) {
 			t.Errorf("prepare of %s:\n%s", taskID, out)
 		}
-		var run map[string]any
-		if err := json.Unmarshal([]byte(read(t, filepath.Join(p.Home, "runs", taskID+".json"))), &run); err != nil {
+		run, err := model.ReadRun(p.H, taskID)
+		if err != nil {
 			t.Fatal(err)
 		}
 		src := run["source"].(map[string]any)

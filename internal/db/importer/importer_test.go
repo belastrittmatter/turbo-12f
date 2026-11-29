@@ -3,6 +3,7 @@ package importer_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,8 +14,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/db/importer"
-	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 func ctx(t *testing.T) context.Context {
@@ -24,53 +25,94 @@ func ctx(t *testing.T) context.Context {
 	return c
 }
 
-// buildHome writes a state home with the real stores: two requests (one with evidence), a run with a lane and
-// its own chained log, and a plain JSON-lines log.
-func buildHome(t *testing.T) (string, record.Home) {
+// writeChain appends one event to the hash-chained JSON-lines log at path as the old file stores wrote it: the
+// line is the event with its hash (db.ChainHash) in it. It returns the finished event.
+func writeChain(t *testing.T, path, genesis string, ev map[string]any) map[string]any {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "home")
-	h, err := record.Open(dir)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	seq, prev := 1, genesis
+	if lines := bytes.Split(bytes.TrimSpace(data), []byte("\n")); len(bytes.TrimSpace(data)) > 0 {
+		var last map[string]any
+		if err := json.Unmarshal(lines[len(lines)-1], &last); err != nil {
+			t.Fatal(err)
+		}
+		seq, prev = len(lines)+1, last["hash"].(string)
+	}
+	ev["seq"], ev["prev"], ev["ts"] = seq, prev, float64(1767225600+seq)
+	line, err := store.Canonical(ev)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if ev["hash"], err = db.ChainHash(line); err != nil {
+		t.Fatal(err)
+	}
+	if line, err = store.Canonical(ev); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.Write(append(line, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+func writeFile(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func requestEvent(req, typ string, detail map[string]any) map[string]any {
+	ev := map[string]any{"request": req, "type": typ}
+	if detail != nil {
+		ev["detail"] = detail
+	}
+	return ev
+}
+
+// buildHome writes a state home in the old file layout, by hand: two requests (one with evidence), a run with a
+// lane and its own chained log, and a plain JSON-lines log.
+func buildHome(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "home")
 	for _, req := range []string{"r-20260101-000000-aaaa", "r-20260101-000001-bbbb"} {
-		if _, err := h.Create(req, map[string]any{"title": "x"}); err != nil {
-			t.Fatal(err)
-		}
+		log := filepath.Join(dir, "requests", req, "events.jsonl")
+		genesis := importer.RequestGenesis(req)
+		writeChain(t, log, genesis, requestEvent(req, record.EvRequestOpened, map[string]any{"title": "x"}))
 		for i := range 3 {
-			if _, err := h.Append(req, record.Event{Type: record.EvInput, Detail: map[string]any{"i": i, "text": "héllo\n\"quoted\" <tag>"}}); err != nil {
-				t.Fatal(err)
-			}
+			writeChain(t, log, genesis, requestEvent(req, record.EvInput, map[string]any{"i": i, "text": "héllo\n\"quoted\" <tag>"}))
 		}
 	}
-	if _, err := h.Evidence("r-20260101-000000-aaaa", "u1", "engineer", "log.txt", []byte("evidence bytes")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.Blob("r-20260101-000000-aaaa", "reports/engineer-green.json", []byte(`{"role":"engineer"}`)); err != nil {
-		t.Fatal(err)
-	}
-	run := model.Run{"task_id": "t-1", "version": 8, "phase": "static", "project": "demo", "lanes": []any{}}
-	if err := model.SaveRun(dir, run); err != nil {
-		t.Fatal(err)
-	}
+	aaaa := "r-20260101-000000-aaaa"
+	evidence := []byte("evidence bytes")
+	writeFile(t, filepath.Join(dir, "requests", aaaa, "evidence", "0005-log.txt"), evidence)
+	writeChain(t, filepath.Join(dir, "requests", aaaa, "events.jsonl"), importer.RequestGenesis(aaaa), map[string]any{
+		"request": aaaa, "lane": "u1", "role": "engineer", "type": record.EvEvidence,
+		"detail": map[string]any{"name": "log.txt", "ref": map[string]any{"path": "evidence/0005-log.txt", "sha256": store.SHA256(evidence), "bytes": len(evidence)}}})
+	writeFile(t, filepath.Join(dir, "requests", aaaa, "reports", "engineer-green.json"), []byte(`{"role":"engineer"}`))
+
+	run := map[string]any{"task_id": "t-1", "version": 8, "phase": "static", "project": "demo", "lanes": []any{}}
+	runJSON, _ := store.Canonical(run)
+	writeFile(t, filepath.Join(dir, "runs", "t-1.json"), runJSON)
 	for _, typ := range []string{"prepared", "static-ok"} {
-		if _, err := model.AppendEvent(dir, run, typ, map[string]any{"k": "v"}); err != nil {
-			t.Fatal(err)
-		}
+		writeChain(t, filepath.Join(dir, "runs", "t-1.events.jsonl"), importer.RunGenesis("t-1"), map[string]any{
+			"task_id": "t-1", "phase": "static", "type": typ, "detail": map[string]any{"k": "v"}, "state_sha": "0"})
 	}
-	if err := model.SaveLane(dir, "t-1", map[string]any{"unit": "u1", "state": "red"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, "evidence", "t-1"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "evidence", "t-1", "out.txt"), []byte("run evidence"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"repo":"/x","trunk":"main","version":8}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return dir, h
+	writeFile(t, filepath.Join(dir, "runs", "t-1", "lanes", "u1.json"), []byte(`{"unit":"u1","state":"red"}`))
+	writeFile(t, filepath.Join(dir, "evidence", "t-1", "out.txt"), []byte("run evidence"))
+	writeFile(t, filepath.Join(dir, "config.json"), []byte(`{"repo":"/x","trunk":"main","version":8}`))
+	return dir
 }
 
 func run(t *testing.T, c *db.Client, home string, opts importer.Options) importer.Report {
@@ -93,7 +135,7 @@ func counts(rep importer.Report, step, what string) int {
 
 func TestImportCopiesEverythingByteExactAndIsIdempotent(t *testing.T) {
 	c := dbtest.New(t)
-	home, h := buildHome(t)
+	home := buildHome(t)
 	req := "r-20260101-000000-aaaa"
 
 	rep := run(t, c, home, importer.Options{})
@@ -123,8 +165,10 @@ func TestImportCopiesEverythingByteExactAndIsIdempotent(t *testing.T) {
 	if p := db.VerifyChain(rows, importer.RequestGenesis(req)); len(p) != 0 {
 		t.Fatalf("db chain check: %v", p)
 	}
+	// the record package verifies what came back: hash chain, and every evidence ref against its file
+	h := record.Home{DB: c, Dir: t.TempDir()}
 	if p := h.Verify(req); len(p) != 0 {
-		t.Fatalf("record.Verify on the source: %v", p)
+		t.Fatalf("record.Verify on the imported request: %v", p)
 	}
 	runRows, err := c.ReadEvents(ctx(t), importer.RunStream("t-1"), 0, 0)
 	if err != nil || len(runRows) != 2 || len(db.VerifyChain(runRows, importer.RunGenesis("t-1"))) != 0 {
@@ -193,9 +237,7 @@ func TestImportCopiesEverythingByteExactAndIsIdempotent(t *testing.T) {
 	}
 
 	// the log grows on disk: only the new events are imported
-	if _, err := h.Append(req, record.Event{Type: record.EvAnswer}); err != nil {
-		t.Fatal(err)
-	}
+	writeChain(t, filepath.Join(home, "requests", req, "events.jsonl"), importer.RequestGenesis(req), requestEvent(req, record.EvAnswer, nil))
 	rep = run(t, c, home, importer.Options{Only: []string{"events"}})
 	if counts(rep, "events", "events") != 1 {
 		t.Fatalf("incremental import: %d", counts(rep, "events", "events"))
@@ -204,7 +246,7 @@ func TestImportCopiesEverythingByteExactAndIsIdempotent(t *testing.T) {
 
 func TestImportRefusesTamperedAndDivergedLogs(t *testing.T) {
 	c := dbtest.New(t)
-	home, _ := buildHome(t)
+	home := buildHome(t)
 	req := "r-20260101-000001-bbbb"
 	path := filepath.Join(home, "requests", req, "events.jsonl")
 	good, _ := os.ReadFile(path)
@@ -244,7 +286,7 @@ func TestImportRefusesTamperedAndDivergedLogs(t *testing.T) {
 
 func TestDryRunWritesNothing(t *testing.T) {
 	c := dbtest.New(t)
-	home, _ := buildHome(t)
+	home := buildHome(t)
 	rep := run(t, c, home, importer.Options{DryRun: true})
 	if rep.Failed() || counts(rep, "events", "events") != 11 {
 		t.Fatalf("dry run: %+v", rep.Steps)
@@ -260,7 +302,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 
 func TestHooksRunInOrderAndReportErrors(t *testing.T) {
 	c := dbtest.New(t)
-	home, _ := buildHome(t)
+	home := buildHome(t)
 	var order []string
 	importer.Register("test-late", importer.OrderBoard+1, func(ctx context.Context, e *importer.Env) error {
 		order = append(order, "late")
@@ -340,7 +382,7 @@ func TestImportLogIsIdempotent(t *testing.T) {
 
 func TestOnlyOneImportAtATime(t *testing.T) {
 	c := dbtest.New(t)
-	home, _ := buildHome(t)
+	home := buildHome(t)
 	hold, err := c.AcquireLease(ctx(t), "db-import", db.NewOwner("other"), time.Minute)
 	if err != nil {
 		t.Fatal(err)

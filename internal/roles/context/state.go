@@ -1,15 +1,14 @@
 package rolecontext
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
@@ -17,9 +16,11 @@ import (
 )
 
 const (
-	stateRel  = "context/state.json"
-	draftRel  = "context/draft"
-	factoryBy = "factory:" + Role
+	// StateKind is the documents kind of a conversation's state; the key is the request id.
+	StateKind = "context-state"
+	// DraftPrefix is where the draft's files (plain.md, srs.md, specs/...) are stored, as files of the request.
+	DraftPrefix = "context/draft"
+	factoryBy   = "factory:" + Role
 )
 
 type ImageAttachment struct {
@@ -38,6 +39,10 @@ type message struct {
 }
 
 type state struct {
+	// rev is the document revision this state was read at (0: not stored yet); a save is refused if the
+	// stored document moved on.
+	rev int64
+
 	Version          int             `json:"version"`
 	ProjectType      string          `json:"project_type"`
 	TypeGiven        bool            `json:"type_given,omitempty"`
@@ -69,27 +74,36 @@ type confirmation struct {
 }
 
 func loadState(home record.Home, req string) (*state, error) {
-	data, err := os.ReadFile(filepath.Join(home.RequestDir(req), stateRel))
-	if errors.Is(err, os.ErrNotExist) {
+	doc, err := home.DB.GetDoc(context.Background(), StateKind, req)
+	if errors.Is(err, db.ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	var st state
-	if err := store.Decode(data, &st); err != nil {
-		return nil, fmt.Errorf("request %s: %s: %v", req, stateRel, err)
+	if err := store.Decode(doc.Data, &st); err != nil {
+		return nil, fmt.Errorf("request %s: the conversation state is unreadable: %v", req, err)
 	}
+	st.rev = doc.Rev
 	return &st, nil
 }
 
+// saveState stores the state if no one saved it since it was read. The request's context and ask leases keep
+// two commands from working on one conversation, so a refusal means a command ran without them.
 func saveState(home record.Home, req string, st *state) error {
-	data, err := json.MarshalIndent(st, "", "  ")
+	doc, err := home.DB.PutDoc(context.Background(), StateKind, req, st, st.rev)
+	if errors.Is(err, db.ErrRevMismatch) {
+		return fmt.Errorf("request %s: its conversation changed while this command worked; run the command again", req)
+	}
 	if err != nil {
 		return err
 	}
-	_, err = home.Blob(req, stateRel, data)
-	return err
+	st.rev = doc.Rev
+	if st.Project != nil {
+		return home.SetProject(req, st.Project.Name)
+	}
+	return nil
 }
 
 func locked(home record.Home, req string, fn func() (Result, error)) (Result, error) {
@@ -105,11 +119,12 @@ func locked(home record.Home, req string, fn func() (Result, error)) (Result, er
 }
 
 func resultOf(home record.Home, req string, st *state, message string, report record.Ref) Result {
-	draftDir := filepath.Join(home.RequestDir(req), filepath.FromSlash(draftRel))
 	r := Result{
 		Request: req, Turn: st.Turns, Message: message, Questions: st.Questions, Missing: st.MustHaves.Missing(),
-		Refused: st.Refused, ChangeID: st.ChangeID, DraftDir: draftDir,
-		PlainPath: filepath.Join(draftDir, "plain.md"), SRSPath: filepath.Join(draftDir, "srs.md"), Report: report,
+		Refused: st.Refused, ChangeID: st.ChangeID, Report: report,
+	}
+	if st.Draft != nil {
+		r.Plain, r.SRS = draftText(*st.Draft, "plain.md"), draftText(*st.Draft, "srs.md")
 	}
 	g := gateOf(st)
 	r.Ready, r.Waiting = !g.Open, g.Reason
@@ -166,13 +181,14 @@ type Message struct {
 }
 
 type Conversation struct {
-	Messages            []Message
-	Pending             bool
-	Gate                GateStatus
-	CanDecide           bool
-	HasSuggestions      bool
-	Confirmed           string
-	PlainPath           string
+	Messages       []Message
+	Pending        bool
+	Gate           GateStatus
+	CanDecide      bool
+	HasSuggestions bool
+	Confirmed      string
+	// Plain is the draft's plain-words view (plain.md); empty while there is no draft.
+	Plain               string
 	Project, ProjectDir string
 	Repository          string
 	DefaultBranch       string
@@ -237,7 +253,7 @@ func View(home record.Home, req string) (Conversation, error) {
 		c.Confirmed = st.Confirmed.Acceptor
 	}
 	if st.Draft != nil {
-		c.PlainPath = resultOf(home, req, st, "", record.Ref{}).PlainPath
+		c.Plain = draftText(*st.Draft, "plain.md")
 	}
 	c.Issues = slices.Clone(st.Issues)
 	c.MaxIssues = st.MaxIssues
@@ -266,8 +282,8 @@ type StateSummary struct {
 }
 
 func HomeSummary(home record.Home, req string) (StateSummary, error) {
-	data, err := os.ReadFile(filepath.Join(home.RequestDir(req), stateRel))
-	if errors.Is(err, os.ErrNotExist) {
+	doc, err := home.DB.GetDoc(context.Background(), StateKind, req)
+	if errors.Is(err, db.ErrNotFound) {
 		return StateSummary{}, nil
 	}
 	if err != nil {
@@ -285,8 +301,8 @@ func HomeSummary(home record.Home, req string) (StateSummary, error) {
 		} `json:"project"`
 		Issues []AttachedIssue `json:"issues"`
 	}
-	if err := store.Decode(data, &raw); err != nil {
-		return StateSummary{}, fmt.Errorf("request %s: %s: %v", req, stateRel, err)
+	if err := store.Decode(doc.Data, &raw); err != nil {
+		return StateSummary{}, fmt.Errorf("request %s: the conversation state is unreadable: %v", req, err)
 	}
 	var out StateSummary
 	if raw.Draft != nil {
@@ -305,4 +321,14 @@ func HomeSummary(home record.Home, req string) (StateSummary, error) {
 func DraftTitle(home record.Home, req string) (string, error) {
 	s, err := HomeSummary(home, req)
 	return s.DraftTitle, err
+}
+
+// draftText is the text of one of the draft's files, "" when the draft has no such file.
+func draftText(c spec.Change, name string) string {
+	for _, f := range spec.Files(c) {
+		if f.Path == name {
+			return f.Content
+		}
+	}
+	return ""
 }

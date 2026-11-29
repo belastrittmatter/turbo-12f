@@ -1,45 +1,65 @@
+// Package record is the factory's request log: a request's hash-chained events, its blobs and evidence, its role
+// reports and decisions, the connected projects, and the locks that keep two commands off one record. All of it
+// lives in Postgres (internal/db); Home.Dir is only the scratch root for worktrees, checkouts and caches.
 package record
 
 import (
-	"bytes"
-	"crypto/rand"
+	"context"
+	crand "crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
+	"math/rand/v2"
+	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
-	"strings"
-	"sync"
-	"syscall"
+	"strconv"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
+// Home is the factory's state: the database every record lives in, and Dir, a scratch root on local disk
+// for what can be rebuilt (worktrees, checkouts, caches, agent scratch). Nothing durable is written under Dir.
 type Home struct {
+	DB          *db.Client
 	Dir         string
 	Preferences string
+	cacheEvents bool
+}
+
+// WithEventCache is a Home whose reads of request logs are served from the process's incremental event cache
+// (eventcache.go) instead of reading the whole log each time. The web server uses it, where a page reads the same
+// logs many times; a command that verifies or repairs a log reads the database directly.
+func (h Home) WithEventCache() Home {
+	h.cacheEvents = true
+	return h
 }
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
-func Open(dir string) (Home, error) {
+// Open binds the database and the scratch root dir (absolute; created when missing).
+func Open(c *db.Client, dir string) (Home, error) {
+	if c == nil {
+		return Home{}, db.ErrNoDatabaseURL
+	}
 	if dir == "" || !filepath.IsAbs(dir) {
 		return Home{}, fmt.Errorf("state home must be an absolute path, got %q", dir)
 	}
-	if err := store.MkdirPrivate(filepath.Join(dir, "requests")); err != nil {
+	if err := store.MkdirPrivate(dir); err != nil {
 		return Home{}, err
 	}
-	return Home{Dir: dir}, nil
+	return Home{DB: c, Dir: dir}, nil
 }
+
+func (h Home) ctx() context.Context { return context.Background() }
 
 func NewRequestID(now time.Time) string {
 	b := make([]byte, 2)
-	_, _ = rand.Read(b)
+	_, _ = crand.Read(b)
 	return "r-" + now.UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b)
 }
 
@@ -50,35 +70,41 @@ func checkID(kind, id string) error {
 	return nil
 }
 
+// RequestStream is the event stream of a request, and RequestScope the scope of its files.
+func RequestStream(req string) string { return "request:" + req }
+func RequestScope(req string) string  { return "request:" + req }
+
+// RequestDir is a scratch folder for a request's local files; durable state is in the database.
 func (h Home) RequestDir(req string) string { return filepath.Join(h.Dir, "requests", req) }
-func (h Home) eventsPath(req string) string { return filepath.Join(h.RequestDir(req), "events.jsonl") }
-func (h Home) lockPath(req string) string   { return filepath.Join(h.RequestDir(req), "events.lock") }
 
-func (h Home) EventsStat(req string) (size, modNano int64, ok bool) {
-	info, err := os.Stat(h.eventsPath(req))
-	if err != nil {
-		return 0, 0, false
-	}
-	return info.Size(), info.ModTime().UnixNano(), true
-}
-
+// LaneDir is a scratch folder for a lane's agent sessions.
 func (h Home) LaneDir(req, lane string) string {
 	return filepath.Join(h.RequestDir(req), "lanes", lane)
 }
 
+// EventsStat is a cache key for a request's log: its last seq and the time of its last event (Unix ns). ok is
+// false when the request does not exist.
+func (h Home) EventsStat(req string) (seq, modNano int64, ok bool) {
+	row, err := h.DB.QueryRow(h.ctx(), `SELECT last_seq, coalesce(extract(epoch FROM last_event_at) * 1e9, 0)::bigint FROM conversations WHERE request_id = $1`, req)
+	if err != nil {
+		return 0, 0, false
+	}
+	if row.Scan(&seq, &modNano) != nil {
+		return 0, 0, false
+	}
+	return seq, modNano, true
+}
+
+// Requests lists every request id, sorted.
 func (h Home) Requests() ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(h.Dir, "requests"))
+	res, err := h.DB.Query(h.ctx(), `SELECT request_id FROM conversations ORDER BY request_id`)
 	if err != nil {
 		return nil, err
 	}
-	var ids []string
-	for _, e := range entries {
-		if e.IsDir() && idPattern.MatchString(e.Name()) {
-			ids = append(ids, e.Name())
-		}
-	}
-	slices.Sort(ids)
-	return ids, nil
+	return db.Collect(res, func(r db.Row) (string, error) {
+		var id string
+		return id, r.Scan(&id)
+	})
 }
 
 type Event struct {
@@ -121,7 +147,8 @@ const (
 // hash-chained, so old lines keep it and Events maps it.
 const legacyEvProductBound = "product-bound"
 
-func genesis(req string) string { return store.SHA256([]byte("t12-request-genesis:" + req)) }
+// Genesis is the prev hash of a request log's first event.
+func Genesis(req string) string { return store.SHA256([]byte("t12-request-genesis:" + req)) }
 
 func eventHash(e Event) (string, error) {
 	e.Hash = ""
@@ -138,79 +165,169 @@ func eventHash(e Event) (string, error) {
 	return store.SHA256(data), err
 }
 
+// Create opens a request: its conversation row and its first event. A request that exists is refused.
 func (h Home) Create(req string, detail map[string]any) (Event, error) {
 	if err := checkID("request", req); err != nil {
 		return Event{}, err
 	}
-	dir := h.RequestDir(req)
-	if _, err := os.Stat(dir); err == nil {
-		return Event{}, fmt.Errorf("request %s already exists", req)
-	}
-	if err := store.MkdirPrivate(dir); err != nil {
+	head, err := h.DB.EventHead(h.ctx(), RequestStream(req))
+	if err != nil {
 		return Event{}, err
 	}
-	return h.Append(req, Event{Type: EvRequestOpened, Detail: detail})
-}
-
-// locked: a caller that picks a blob name from the event count writes the blob and appends its event
-// inside one call, so two lanes never pick the same name.
-func (h Home) locked(req string, fn func() error) error {
-	if err := checkID("request", req); err != nil {
-		return err
+	if head.Seq > 0 {
+		return Event{}, fmt.Errorf("request %s already exists", req)
 	}
-	if _, err := os.Stat(h.RequestDir(req)); err != nil {
-		return fmt.Errorf("no request %s in %s", req, h.Dir)
+	str := func(k string) string { s, _ := detail[k].(string); return s }
+	if _, err := h.DB.ExecIdem(h.ctx(), `
+INSERT INTO conversations (request_id, project, team, created_by, title) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (request_id) DO NOTHING`, req, str("project"), str("team"), str("created_by"), str("title")); err != nil {
+		return Event{}, err
 	}
-	return withFlock(h.lockPath(req), false, fn)
+	return h.appendEvent(appendSpec{req: req, build: func(int64) (Event, []blobWrite, error) {
+		return Event{Type: EvRequestOpened, Detail: detail}, nil, nil
+	}})
 }
 
 func (h Home) Append(req string, e Event) (Event, error) {
-	var out Event
-	err := h.locked(req, func() (err error) {
-		out, err = h.appendLocked(req, e)
-		return err
-	})
-	return out, err
-}
-
-func (h Home) appendLocked(req string, e Event) (Event, error) {
-	events, torn, err := h.readEvents(req)
-	if err != nil {
+	if err := checkID("request", req); err != nil {
 		return Event{}, err
 	}
-	if torn > 0 {
-		info, err := os.Stat(h.eventsPath(req))
+	return h.appendEvent(appendSpec{req: req, build: func(int64) (Event, []blobWrite, error) { return e, nil, nil }})
+}
+
+// blobWrite is a file an event refers to; it is written to the request's scope in the same statement as the event.
+type blobWrite struct {
+	Path string
+	Data []byte
+}
+
+// appendSpec describes one append. build runs once per attempt with the seq the event will take, so a file
+// name derived from the seq is right even after a lost race; it must be pure. guard, if set, sees the log head
+// before each attempt and may refuse (errStale lets the caller start over with fresh reads).
+type appendSpec struct {
+	req   string
+	guard func(head db.EventHead) error
+	build func(seq int64) (Event, []blobWrite, error)
+}
+
+var errStale = errors.New("record: the log moved")
+
+const maxAppendAttempts = 100
+
+// appendEvent appends to the request's hash chain. The event, its files and the conversation's last_seq are one
+// statement, so a crash leaves all of them or none.
+func (h Home) appendEvent(s appendSpec) (Event, error) {
+	ctx, stream, genesis := h.ctx(), RequestStream(s.req), Genesis(s.req)
+	put := map[string]string{}
+	var lease *db.Lease
+	defer func() {
+		if lease != nil {
+			rel, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			_ = lease.Release(rel)
+		}
+	}()
+	for attempt := 0; ; attempt++ {
+		head, err := h.DB.EventHead(ctx, stream)
 		if err != nil {
 			return Event{}, err
 		}
-		if err := os.Truncate(h.eventsPath(req), info.Size()-int64(torn)); err != nil {
+		if s.guard != nil {
+			if err := s.guard(head); err != nil {
+				return Event{}, err
+			}
+		}
+		e, writes, err := s.build(head.Seq + 1)
+		if err != nil {
 			return Event{}, err
 		}
+		if head.Seq == 0 && e.Type != EvRequestOpened {
+			return Event{}, fmt.Errorf("no request %s", s.req)
+		}
+		prev := head.Hash
+		if head.Seq == 0 {
+			prev = genesis
+		}
+		e.Seq, e.TS, e.Request, e.Prev = int(head.Seq+1), float64(time.Now().UnixMicro())/1e6, s.req, prev
+		if e.Hash, err = eventHash(e); err != nil {
+			return Event{}, err
+		}
+		line, err := json.Marshal(e)
+		if err != nil {
+			return Event{}, err
+		}
+		var paths, sums, sizes db.TextArray
+		for _, w := range writes {
+			sum, ok := put[string(w.Data)]
+			if !ok {
+				if sum, err = h.DB.PutBlob(ctx, w.Data); err != nil {
+					return Event{}, err
+				}
+				put[string(w.Data)] = sum
+			}
+			paths, sums, sizes = append(paths, w.Path), append(sums, sum), append(sizes, strconv.Itoa(len(w.Data)))
+		}
+		res, err := h.DB.Exec(ctx, appendSQL, stream, int64(e.Seq), prev, e.Hash, line, genesis, RequestScope(s.req), paths, sums, sizes, s.req)
+		if err == nil && res.Affected > 0 {
+			h.eventCache().stale(s.req)
+			h.observe(s.req, e)
+			return e, nil
+		}
+		if err != nil && !db.IsUnique(err, "") {
+			return Event{}, err
+		}
+		if attempt+1 >= maxAppendAttempts {
+			return Event{}, fmt.Errorf("append to request %s: %w after %d attempts", s.req, db.ErrChainConflict, attempt+1)
+		}
+		// Lost a race. Retrying in the open starves under fan-in (every loser retries at once), so the writers that
+		// lose take a short lease on the stream and append one at a time; the chain check still guards the insert.
+		if lease == nil {
+			if lease, err = h.serializeAppends(ctx, stream); err != nil {
+				return Event{}, err
+			}
+		}
 	}
-	e.Seq = len(events) + 1
-	e.TS = float64(time.Now().UnixMicro()) / 1e6
-	e.Request = req
-	e.Prev = genesis(req)
-	if len(events) > 0 {
-		e.Prev = events[len(events)-1].Hash
-	}
-	if e.Hash, err = eventHash(e); err != nil {
-		return Event{}, err
-	}
-	line, err := json.Marshal(e)
-	if err != nil {
-		return Event{}, err
-	}
-	f, err := os.OpenFile(h.eventsPath(req), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return Event{}, err
-	}
-	defer f.Close()
-	if _, err := f.Write(append(line, '\n')); err != nil {
-		return Event{}, err
-	}
-	return e, f.Sync()
 }
+
+// serializeAppends takes the lease that orders the appends to one stream, waiting for the writer that holds it.
+func (h Home) serializeAppends(ctx context.Context, stream string) (*db.Lease, error) {
+	owner := db.NewOwner("append")
+	for {
+		l, err := h.DB.AcquireLease(ctx, "append:"+stream, owner, 30*time.Second)
+		if !errors.Is(err, db.ErrLeaseHeld) {
+			return l, err
+		}
+		t := time.NewTimer(time.Duration(10+rand.IntN(30)) * time.Millisecond)
+		select {
+		case <-t.C:
+		case <-ctx.Done():
+			t.Stop()
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// appendSQL inserts the event if (and only if) it extends the chain, then its files and the conversation's
+// last_seq in the same statement. $1 stream, $2 seq, $3 prev, $4 hash, $5 line, $6 genesis, $7 file scope,
+// $8..$10 file paths, sums and sizes, $11 request id.
+const appendSQL = `
+WITH ins AS (
+  INSERT INTO events (stream, seq, prev_hash, hash, line, doc)
+  SELECT $1::text, $2::bigint, $3::text, $4::text, $5::bytea, convert_from($5::bytea, 'UTF8')::jsonb
+  WHERE CASE WHEN $2::bigint = 1 THEN $3::text = $6::text
+             ELSE EXISTS (SELECT 1 FROM events WHERE stream = $1::text AND seq = $2::bigint - 1 AND hash = $3::text) END
+  RETURNING seq),
+f AS (
+  INSERT INTO files (scope, path, sha256, bytes)
+  SELECT $7::text, t.p, t.s, t.b::bigint FROM ins, unnest($8::text[], $9::text[], $10::text[]) AS t(p, s, b)
+  ON CONFLICT (scope, path) DO UPDATE SET sha256 = EXCLUDED.sha256, bytes = EXCLUDED.bytes, rev = files.rev + 1, updated_at = now()
+  WHERE files.sha256 <> EXCLUDED.sha256
+  RETURNING 1),
+c AS (
+  UPDATE conversations SET last_seq = $2::bigint, last_event_at = now()
+  WHERE request_id = $11::text AND last_seq < $2::bigint AND EXISTS (SELECT 1 FROM ins)
+  RETURNING 1)
+SELECT seq FROM ins`
 
 // Events reads the log as the rest of the factory sees it: an event written before the project rename
 // (type `product-bound`, detail key `product`) reads as `project-bound` with `project`. The log itself is never
@@ -241,40 +358,31 @@ func legacyEvent(e Event) Event {
 	return e
 }
 
-func (h Home) readEvents(req string) ([]Event, int, error) {
-	data, err := os.ReadFile(h.eventsPath(req))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, 0, nil
+// readEvents is the request's stored log, decoded. Without the event cache it also returns the stored rows, for Verify
+// to compare the columns with the line; a Home made WithEventCache serves it from the incremental event cache and has
+// no rows, so Verify reads through uncachedEvents.
+func (h Home) readEvents(req string) ([]Event, []db.EventRow, error) {
+	if h.cacheEvents {
+		events, err := h.cachedEvents(req)
+		return events, nil, err
 	}
-	if err != nil {
-		return nil, 0, err
-	}
-	torn := len(data) - (bytes.LastIndexByte(data, '\n') + 1)
-	var events []Event
-	for i, line := range bytes.Split(data[:len(data)-torn], []byte("\n")) {
-		line = bytes.TrimSpace(line)
-		if len(line) == 0 {
-			continue
-		}
-		var e Event
-		if err := json.Unmarshal(line, &e); err != nil {
-			return nil, 0, fmt.Errorf("%s line %d: %v", h.eventsPath(req), i+1, err)
-		}
-		events = append(events, e)
-	}
-	return events, torn, nil
+	return h.uncachedEvents(req)
 }
 
 func (h Home) Verify(req string) []string {
-	events, _, err := h.readEvents(req)
+	events, rows, err := h.uncachedEvents(req)
 	if err != nil {
 		return []string{err.Error()}
 	}
 	if len(events) == 0 {
 		return []string{"request " + req + " has no events"}
 	}
+	sums, err := h.fileSums(req)
+	if err != nil {
+		return []string{err.Error()}
+	}
 	var problems []string
-	prev := genesis(req)
+	prev := Genesis(req)
 	for i, e := range events {
 		if e.Seq != i+1 {
 			problems = append(problems, fmt.Sprintf("event %d has seq %d", i+1, e.Seq))
@@ -288,9 +396,12 @@ func (h Home) Verify(req string) []string {
 		if want, _ := eventHash(e); want != e.Hash {
 			problems = append(problems, fmt.Sprintf("event %d was edited (hash mismatch)", e.Seq))
 		}
+		if rows[i].Hash != e.Hash || rows[i].Prev != e.Prev {
+			problems = append(problems, fmt.Sprintf("event %d: the stored line and its hash columns disagree", e.Seq))
+		}
 		prev = e.Hash
 		if ref, ok := refOf(e.Detail); ok {
-			if err := h.VerifyRef(req, ref); err != nil {
+			if err := checkRef(sums, ref); err != nil {
 				problems = append(problems, fmt.Sprintf("event %d: %v", e.Seq, err))
 			}
 		}
@@ -318,18 +429,41 @@ func (r Ref) detail() map[string]any {
 	return map[string]any{"path": r.Path, "sha256": r.SHA256, "bytes": r.Bytes}
 }
 
-func (h Home) VerifyRef(req string, r Ref) error {
-	dir := h.RequestDir(req)
-	p := filepath.Join(dir, r.Path)
-	if rel, err := filepath.Rel(dir, p); err != nil || strings.HasPrefix(rel, "..") {
-		return fmt.Errorf("blob %q leaves the request folder", r.Path)
+// blobPath checks that rel names a file inside the request and returns its stored form.
+func blobPath(rel string) (string, error) {
+	clean := path.Clean(filepath.ToSlash(rel))
+	if rel == "" || clean == "." || !filepath.IsLocal(clean) {
+		return "", fmt.Errorf("blob %q leaves the request folder", rel)
 	}
-	if info, err := os.Lstat(p); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("blob %q is a symlink", r.Path)
-	}
-	got, err := store.SHA256File(p)
+	return clean, nil
+}
+
+// fileSums is the sha256 of every file of the request, by path.
+func (h Home) fileSums(req string) (map[string]string, error) {
+	res, err := h.DB.Query(h.ctx(), `SELECT path, sha256 FROM files WHERE scope = $1`, RequestScope(req))
 	if err != nil {
-		return fmt.Errorf("blob %q: %v", r.Path, err)
+		return nil, err
+	}
+	sums := make(map[string]string, res.Len())
+	err = res.Each(func(r db.Row) error {
+		var p, s string
+		if err := r.Scan(&p, &s); err != nil {
+			return err
+		}
+		sums[p] = s
+		return nil
+	})
+	return sums, err
+}
+
+func checkRef(sums map[string]string, r Ref) error {
+	p, err := blobPath(r.Path)
+	if err != nil {
+		return err
+	}
+	got, ok := sums[p]
+	if !ok {
+		return fmt.Errorf("blob %q: not found", r.Path)
 	}
 	if got != r.SHA256 {
 		return fmt.Errorf("blob %q was changed", r.Path)
@@ -337,169 +471,91 @@ func (h Home) VerifyRef(req string, r Ref) error {
 	return nil
 }
 
-func (h Home) Blob(req, rel string, data []byte) (Ref, error) {
-	dir := h.RequestDir(req)
-	p := filepath.Join(dir, rel)
-	if r, err := filepath.Rel(dir, p); err != nil || r == "." || strings.HasPrefix(r, "..") {
-		return Ref{}, fmt.Errorf("blob %q leaves the request folder", rel)
+func (h Home) VerifyRef(req string, r Ref) error {
+	p, err := blobPath(r.Path)
+	if err != nil {
+		return err
 	}
-	if err := store.MkdirPrivate(filepath.Dir(p)); err != nil {
-		return Ref{}, err
+	sum, err := h.FileSum(RequestScope(req), p)
+	if errors.Is(err, ErrNoFile) {
+		return fmt.Errorf("blob %q: not found", r.Path)
 	}
-	if err := store.AtomicWrite(p, data, 0o600); err != nil {
-		return Ref{}, err
+	if err != nil {
+		return err
 	}
-	return Ref{Path: filepath.ToSlash(rel), SHA256: store.SHA256(data), Bytes: len(data)}, nil
+	return checkRef(map[string]string{p: sum}, r)
 }
 
+// Blob stores data as the request's file rel; writing the same name again replaces it.
+func (h Home) Blob(req, rel string, data []byte) (Ref, error) {
+	p, err := blobPath(rel)
+	if err != nil {
+		return Ref{}, err
+	}
+	sum, err := h.WriteFile(RequestScope(req), p, data)
+	if err != nil {
+		return Ref{}, err
+	}
+	return Ref{Path: p, SHA256: sum, Bytes: len(data)}, nil
+}
+
+// Evidence stores data as the request's next evidence file and logs the event that names it, together.
 func (h Home) Evidence(req, lane, role, name string, data []byte) (Ref, error) {
 	var ref Ref
-	err := h.locked(req, func() error {
-		rel, err := h.freshName(req, filepath.Join("evidence", name))
-		if err != nil {
-			return err
-		}
-		if ref, err = h.Blob(req, rel, data); err != nil {
-			return err
-		}
-		_, err = h.appendLocked(req, Event{Lane: lane, Role: role, Type: EvEvidence, Detail: map[string]any{"name": name, "ref": ref.detail()}})
-		return err
-	})
+	_, err := h.appendEvent(appendSpec{req: req, build: func(seq int64) (Event, []blobWrite, error) {
+		rel := freshName(seq, path.Join("evidence", name))
+		ref = Ref{Path: rel, SHA256: db.BlobHash(data), Bytes: len(data)}
+		return Event{Lane: lane, Role: role, Type: EvEvidence, Detail: map[string]any{"name": name, "ref": ref.detail()}},
+			[]blobWrite{{rel, data}}, nil
+	}})
 	return ref, err
 }
 
-func (h Home) freshName(req, rel string) (string, error) {
-	events, err := h.Events(req)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(filepath.Dir(rel), fmt.Sprintf("%04d-%s", len(events)+1, filepath.Base(rel))), nil
+// freshName puts the event's seq in front of a file name, so two writes of one name never collide.
+func freshName(seq int64, rel string) string {
+	return path.Join(path.Dir(rel), fmt.Sprintf("%04d-%s", seq, path.Base(rel)))
 }
 
+// ReadBlob returns the bytes of a ref after checking them against its hash.
 func (h Home) ReadBlob(req string, r Ref) ([]byte, error) {
-	if err := h.VerifyRef(req, r); err != nil {
+	p, err := blobPath(r.Path)
+	if err != nil {
 		return nil, err
 	}
-	return os.ReadFile(filepath.Join(h.RequestDir(req), r.Path))
-}
-
-func flockRetry(fd, mode int) error {
-	for {
-		err := syscall.Flock(fd, mode)
-		if !errors.Is(err, syscall.EINTR) {
-			return err
-		}
+	if data, ok := h.cachedBlob(r.SHA256); ok {
+		return data, nil
 	}
-}
-
-func unlockFlock(f *os.File) func() {
-	return sync.OnceFunc(func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-		_ = f.Close()
-	})
-}
-
-func tryFlock(path string, mode int) (func(), bool, error) {
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	data, err := h.ReadFile(RequestScope(req), p)
+	if errors.Is(err, ErrNoFile) {
+		return nil, fmt.Errorf("blob %q: not found", r.Path)
+	}
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	if err := flockRetry(int(f.Fd()), mode|syscall.LOCK_NB); err != nil {
-		_ = f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, true, nil
-		}
-		return nil, false, err
+	if db.BlobHash(data) != r.SHA256 {
+		return nil, fmt.Errorf("blob %q was changed", r.Path)
 	}
-	return unlockFlock(f), false, nil
+	h.keepBlob(r.SHA256, data)
+	return data, nil
 }
 
-func acquireFlock(path string, mode int, blocking bool) (func(), error) {
-	if blocking {
-		f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
-		if err != nil {
-			return nil, err
-		}
-		if err := flockRetry(int(f.Fd()), mode); err != nil {
-			_ = f.Close()
-			return nil, err
-		}
-		return unlockFlock(f), nil
-	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		release, busy, err := tryFlock(path, mode)
-		if err != nil {
-			return nil, err
-		}
-		if !busy {
-			return release, nil
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("%s is held by another t12 command", path)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+// ListBlobs lists the request's file paths under prefix (a folder name such as "evidence"), sorted.
+func (h Home) ListBlobs(req, prefix string) ([]string, error) {
+	return h.ListFiles(RequestScope(req), prefix)
 }
 
-func withFlock(path string, wait bool, fn func() error) error {
-	release, err := acquireFlock(path, syscall.LOCK_EX, wait)
-	if err != nil {
-		return err
+// RequestExists says the request was opened (it has a conversation row).
+func (h Home) RequestExists(req string) bool {
+	_, _, ok := h.EventsStat(req)
+	return ok
+}
+
+// SetProject records which project a conversation belongs to (conversations.project), for the board, the metrics
+// and the filters. An empty name changes nothing.
+func (h Home) SetProject(req, project string) error {
+	if project == "" {
+		return nil
 	}
-	defer release()
-	return fn()
-}
-
-func (h Home) Lock(name string, fn func() error) error {
-	return h.lock(name, false, fn)
-}
-
-// LockWait has no deadline, for a lock that serializes long work.
-func (h Home) LockWait(name string, fn func() error) error {
-	return h.lock(name, true, fn)
-}
-
-func (h Home) IsLocked(name string) bool {
-	if h.Dir == "" || checkID("lock", name) != nil {
-		return false
-	}
-	f, err := os.OpenFile(filepath.Join(h.Dir, name+".lock"), os.O_RDWR, 0)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	if err := flockRetry(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
-		return errors.Is(err, syscall.EWOULDBLOCK)
-	}
-	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-	return false
-}
-
-func (h Home) lock(name string, wait bool, fn func() error) error {
-	if err := checkID("lock", name); err != nil {
-		return err
-	}
-	return withFlock(filepath.Join(h.Dir, name+".lock"), wait, fn)
-}
-
-type RequestLock string
-
-const (
-	LockContext  RequestLock = "context"
-	LockAsk      RequestLock = "ask"
-	LockConfirm  RequestLock = "confirm"
-	LockRun      RequestLock = "run"
-	LockRunMerge RequestLock = "run-merge"
-	LockRelease  RequestLock = "release"
-)
-
-func (l RequestLock) Name(req string) string { return string(l) + "-" + req }
-
-func (h Home) LockRequest(kind RequestLock, req string, fn func() error) error {
-	return h.Lock(kind.Name(req), fn)
-}
-
-func (h Home) RequestLocked(kind RequestLock, req string) bool {
-	return h.IsLocked(kind.Name(req))
+	_, err := h.DB.ExecIdem(h.ctx(), `UPDATE conversations SET project = $2 WHERE request_id = $1 AND project <> $2`, req, project)
+	return err
 }

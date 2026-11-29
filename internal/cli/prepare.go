@@ -4,10 +4,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/limits"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
@@ -30,16 +29,16 @@ func cmdPrepare(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args, "home", "task"); err != nil {
 		return err
 	}
-	homeDir, err := absHome(*home)
+	homeDir, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
-	var config map[string]any
-	if err := store.LoadJSON(filepath.Join(homeDir, "config.json"), &config); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("no turbo-12f state home at %s; run `init` first", homeDir)
-		}
+	config, bound, err := homeDir.Config()
+	if err != nil {
 		return err
+	}
+	if !bound {
+		return fmt.Errorf("no turbo-12f state home at %s; run `init` first", homeDir.Dir)
 	}
 	if *carry && !*supersede {
 		return errors.New("--carry only applies with --supersede")
@@ -60,10 +59,11 @@ func cmdPrepare(e env, set *flag.FlagSet, args []string) error {
 
 type admission struct {
 	env
-	home, repo, trunk string
-	task              map[string]any
-	taskID            string
-	supersede, carry  bool
+	home             record.Home
+	repo, trunk      string
+	task             map[string]any
+	taskID           string
+	supersede, carry bool
 }
 
 func (a admission) admit() error {
@@ -148,7 +148,7 @@ func (a admission) admit() error {
 	if calibrated != nil {
 		source = "calibrated"
 	}
-	run, err := model.NewRun(merged, a.repo, a.home, baseCommit, prof.Roles, model.NewRunOptions{
+	run, err := model.NewRun(merged, a.repo, a.home.Dir, baseCommit, prof.Roles, model.NewRunOptions{
 		Defaults: calibrated, DefaultsSource: source, SandboxAdapter: adapter, SandboxImage: image})
 	if err != nil {
 		return err
@@ -286,10 +286,10 @@ func checkCommands(merged map[string]any, prof profile.Profile) error {
 // supersededRun is the stopped run this prepare replaces, nil when there is none. A run record
 // of an older version cannot be continued by this factory, so it may be replaced in any phase.
 func (a admission) supersededRun() (model.Run, error) {
-	if _, err := os.Stat(model.RunPath(a.home, a.taskID)); errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	} else if err != nil {
+	if exists, err := model.RunExists(a.home, a.taskID); err != nil {
 		return nil, err
+	} else if !exists {
+		return nil, nil
 	}
 	if !a.supersede {
 		return nil, fmt.Errorf("run already exists for task %q; refusing to overwrite — stop it, then re-run prepare with --supersede", a.taskID)
@@ -322,7 +322,7 @@ func (a admission) removeOldRun(old model.Run) error {
 	for _, r := range rows {
 		row, _ := r.(map[string]any)
 		unit := str(row["unit"])
-		if err := a.Git.RemoveWorktreeForce(a.repo, model.LaneWorktree(a.home, a.taskID, unit)); err != nil {
+		if err := a.Git.RemoveWorktreeForce(a.repo, model.LaneWorktree(a.home.Dir, a.taskID, unit)); err != nil {
 			return err
 		}
 		if branch := str(row["branch"]); a.Git.BranchExists(a.repo, branch) {
@@ -331,8 +331,8 @@ func (a admission) removeOldRun(old model.Run) error {
 			}
 		}
 	}
-	if err := sandbox.RemoveTempDir(a.home, a.taskID); err != nil {
-		fmt.Fprintf(a.stdout, "warning: could not remove %s: %v\n", sandbox.TempDir(a.home, a.taskID), err)
+	if err := sandbox.RemoveTempDir(a.home.Dir, a.taskID); err != nil {
+		fmt.Fprintf(a.stdout, "warning: could not remove %s: %v\n", sandbox.TempDir(a.home.Dir, a.taskID), err)
 	}
 	return nil
 }
@@ -394,11 +394,11 @@ func oldTestGlobs(old model.Run) []string {
 // overruns its limit. The run builds untimed first; only the test process is timed. The
 // observation is kept as evidence.
 func (a admission) checkTierTimes(prof profile.Profile, merged map[string]any, run model.Run, baseCommit, adapter, image string) (map[string]any, error) {
-	verifyEnv, err := sandbox.VerificationEnv(a.home, a.taskID)
+	verifyEnv, err := sandbox.VerificationEnv(a.home.Dir, a.taskID)
 	if err != nil {
 		return nil, err
 	}
-	checkout := model.VerifyCheckoutDir(a.home, a.taskID)
+	checkout := model.VerifyCheckoutDir(a.home.Dir, a.taskID)
 	remove, err := a.Git.DetachedCheckout(a.repo, checkout, baseCommit)
 	if err != nil {
 		return nil, err
@@ -413,7 +413,7 @@ func (a admission) checkTierTimes(prof profile.Profile, merged map[string]any, r
 		}
 		limit, _ := runner.Limit(name)
 		command := model.Strings(tier["command"])
-		goCache, err := tierGoCache(a.home, prof.Project, command, prof.TestBuildCommand)
+		goCache, err := tierGoCache(a.home.Dir, prof.Project, command, prof.TestBuildCommand)
 		if err != nil {
 			return nil, err
 		}
@@ -433,8 +433,8 @@ func (a admission) checkTierTimes(prof profile.Profile, merged map[string]any, r
 			}
 		}
 		if result.BuildFailed() {
-			return nil, fmt.Errorf("profile refused: test_build_command failed on the base commit (exit %d, timed_out %t), so the %s tier cannot be timed; see %s",
-				result.Build.ExitCode, result.Build.TimedOut, name, evidence.Dir(a.home, a.taskID))
+			return nil, fmt.Errorf("profile refused: test_build_command failed on the base commit (exit %d, timed_out %t), so the %s tier cannot be timed; see the run's evidence prepare-%s-build-%s.txt",
+				result.Build.ExitCode, result.Build.TimedOut, name, name, runID)
 		}
 		ref, err := evidence.WriteObservation(a.home, a.taskID, "prepare-"+name+"-"+runID+".txt", result.Test, nil)
 		if err != nil {

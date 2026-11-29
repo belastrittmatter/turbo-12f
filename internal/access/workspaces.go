@@ -256,6 +256,7 @@ func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts Invi
 		}
 	}
 	err = s.update(func(st *State) ([]map[string]any, error) {
+		link, prevRole = "", ""
 		if !st.CanManageTeam(by, teamSlug) {
 			return nil, ErrDenied
 		}

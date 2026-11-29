@@ -1,0 +1,154 @@
+import type { BoardAssignee, BoardCard, BoardColumn, BoardColumnId } from "@/api/types"
+
+export const columnOrder: BoardColumnId[] = ["backlog", "implement", "verify", "done"]
+
+export type BoardScope = "all" | "mine" | "unassigned"
+
+export type BoardFilters = {
+  scope: BoardScope
+  labels: string[]
+  assignee: string
+  minConfidence: number
+  query: string
+}
+
+export const noFilters: BoardFilters = { scope: "all", labels: [], assignee: "", minConfidence: 0, query: "" }
+
+export function activeFilterCount(f: BoardFilters): number {
+  return f.labels.length + (f.assignee ? 1 : 0) + (f.minConfidence > 0 ? 1 : 0)
+}
+
+export function cardMatches(card: BoardCard, f: BoardFilters, viewer: string): boolean {
+  if (f.scope === "mine" && card.assignee !== viewer) return false
+  if (f.scope === "unassigned" && card.assignee !== "") return false
+  if (f.assignee && card.assignee !== f.assignee) return false
+  if (f.labels.length > 0 && !f.labels.every((l) => card.labels.includes(l))) return false
+  if (card.confidence < f.minConfidence) return false
+  const q = f.query.trim().toLowerCase()
+  if (q === "") return true
+  const hay = [card.title, card.excerpt, `#${card.number}`, card.labels.join(" "), card.github ? `#${card.github.number}` : ""].join(" ").toLowerCase()
+  return hay.includes(q)
+}
+
+export function filterColumns(columns: BoardColumn[], f: BoardFilters, viewer: string): BoardColumn[] {
+  return columns.map((c) => ({ ...c, cards: c.cards.filter((card) => cardMatches(card, f, viewer)) }))
+}
+
+export type DropTarget = { id: string; column: BoardColumnId; index: number }
+
+export function findCard(columns: BoardColumn[], id: string): { card: BoardCard; column: BoardColumnId; index: number } | null {
+  for (const c of columns) {
+    const index = c.cards.findIndex((card) => card.id === id)
+    const card = c.cards[index]
+    if (card) return { card, column: c.id, index }
+  }
+  return null
+}
+
+export function startDrop(columns: BoardColumn[], id: string): DropTarget | null {
+  const at = findCard(columns, id)
+  return at ? { id, column: at.column, index: at.index } : null
+}
+
+export function withDrop(columns: BoardColumn[], drop: DropTarget | null): BoardColumn[] {
+  if (!drop) return columns
+  const at = findCard(columns, drop.id)
+  if (!at) return columns
+  const moved: BoardCard = { ...at.card, column: drop.column }
+  return columns.map((c) => {
+    const rest = c.cards.filter((card) => card.id !== drop.id)
+    if (c.id !== drop.column) return rest.length === c.cards.length ? c : { ...c, cards: rest }
+    const index = Math.min(Math.max(drop.index, 0), rest.length)
+    return { ...c, cards: [...rest.slice(0, index), moved, ...rest.slice(index)] }
+  })
+}
+
+export function beforeOf(columns: BoardColumn[], drop: DropTarget): string {
+  const col = columns.find((c) => c.id === drop.column)
+  if (!col) return ""
+  const rest = col.cards.filter((card) => card.id !== drop.id)
+  return rest[drop.index]?.id ?? ""
+}
+
+export function applyMove(columns: BoardColumn[], id: string, column: BoardColumnId, before: string): BoardColumn[] {
+  const col = columns.find((c) => c.id === column)
+  if (!col) return columns
+  const rest = col.cards.filter((card) => card.id !== id)
+  const at = before ? rest.findIndex((card) => card.id === before) : -1
+  return withDrop(columns, { id, column, index: at >= 0 ? at : rest.length })
+}
+
+export function sameSpot(columns: BoardColumn[], drop: DropTarget): boolean {
+  const at = findCard(columns, drop.id)
+  return at !== null && at.column === drop.column && at.index === drop.index
+}
+
+export type DropStep = "left" | "right" | "up" | "down"
+
+export function stepDrop(columns: BoardColumn[], drop: DropTarget, step: DropStep): DropTarget {
+  const ci = columnOrder.indexOf(drop.column)
+  const size = (id: BoardColumnId, without: string) => (columns.find((c) => c.id === id)?.cards.filter((card) => card.id !== without).length ?? 0)
+  switch (step) {
+    case "up":
+      return { ...drop, index: Math.max(0, drop.index - 1) }
+    case "down":
+      return { ...drop, index: Math.min(size(drop.column, drop.id), drop.index + 1) }
+    case "left":
+    case "right": {
+      const next = columnOrder[Math.min(columnOrder.length - 1, Math.max(0, ci + (step === "left" ? -1 : 1)))] ?? drop.column
+      return { ...drop, column: next, index: Math.min(drop.index, size(next, drop.id)) }
+    }
+  }
+}
+
+export function columnName(columns: BoardColumn[], id: BoardColumnId): string {
+  return columns.find((c) => c.id === id)?.name ?? id
+}
+
+export type AssigneeView = { id: string; name: string; kind: "person" | "agent" | "none" }
+
+export function assigneeView(id: string, assignees: BoardAssignee[]): AssigneeView {
+  if (id === "") return { id, name: "Unassigned", kind: "none" }
+  const known = assignees.find((a) => a.id === id)
+  if (known) return known
+  if (id.startsWith("agent:")) return { id, name: `${id.slice(6)} agent`, kind: "agent" }
+  if (id.startsWith("gh:")) return { id, name: `${id.slice(3)} (GitHub)`, kind: "person" }
+  return { id, name: id, kind: "person" }
+}
+
+export function initials(name: string): string {
+  const base = name.replace(/\(GitHub\)/, "").trim().split("@")[0] ?? ""
+  const parts = base.split(/[\s._-]+/).filter(Boolean)
+  const head = parts[0]
+  if (!head) return "?"
+  const first = head[0] ?? "?"
+  const second = parts[1]?.[0] ?? head[1] ?? ""
+  return (first + second).toUpperCase()
+}
+
+const githubHost = /^https:\/\/github\.com\//
+
+export function safeGitHubURL(url: string | undefined): string | undefined {
+  return url && githubHost.test(url) ? url : undefined
+}
+
+export type BoardMutation = {
+  ok: true
+  issue: BoardCard
+  notes: string[]
+  warnings: string[]
+}
+
+export type BoardSyncResult = {
+  ok: true
+  imported: number
+  updated: number
+  pushed: number
+  conflicts: number
+  moved: number
+  skipped: string
+  notes: string[]
+  warnings: string[]
+}
+
+export const confidenceLabels = ["No evidence yet", "Early signs", "Partly proven", "Mostly proven", "Well proven", "Fully proven"]

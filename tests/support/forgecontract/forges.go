@@ -107,8 +107,7 @@ var githubForge = Forge{
 				"acceptance_criteria": []any{"closes #42", "fixes owner/other#7", "<!-- the rest is hidden",
 					"a ```` run cannot end the block"},
 				"source": map[string]any{"adapter": "github-issues", "ref": "o/r#12", "url": link}})
-			write(c.T, home+"/evidence/demo-1/manifest.txt",
-				"turbo-12f manifest — task demo-1: Fixes #41\n  - <!-- hide\n")
+			WriteManifest(c.T, home, "turbo-12f manifest — task demo-1: Fixes #41\n  - <!-- hide\n")
 			c.Forge(home, forgefake.Scenario{})
 			sent := c.Posts()[0].Payload
 			body, _ := sent["body"].(string)

@@ -3,12 +3,11 @@ package unit
 import (
 	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/tools"
 )
@@ -51,7 +50,7 @@ func TestActEscalateByABlindRolePausesTheRunWithAnOpenQuestion(t *testing.T) {
 	answered := a.record()
 	model.Obj(model.List(answered["escalations"])[0])["answer"] = "plain"
 	answered["phase"] = "tdd"
-	if err := model.SaveRun(a.home, answered); err != nil {
+	if err := model.SaveRun(a.h, answered); err != nil {
 		t.Fatal(err)
 	}
 	if a.step() != "green" {
@@ -74,7 +73,7 @@ func TestActEscalateInTheReadyPhaseKeepsTheAnalyzerWaiting(t *testing.T) {
 	}
 	run["phase"] = "ready"
 	model.Obj(model.List(run["escalations"])[0])["answer"] = "No, keep it as given."
-	if err := model.SaveRun(a.home, run); err != nil {
+	if err := model.SaveRun(a.h, run); err != nil {
 		t.Fatal(err)
 	}
 	_, context := a.context("analyzer")
@@ -115,8 +114,8 @@ func TestActAReviewCallInTheQCStepReviewRecordsAReviewWithTheMappedVerdict(t *te
 			if len(reviews) != 1 || reviews[0]["verdict"] != c.verdict || reviews[0]["commit"] != a.candidate() || reviews[0]["session"] != "sess-reviewer-bugs" {
 				t.Fatalf("reviews %v, want one %s review of the candidate", reviews, c.verdict)
 			}
-			if report := reviews[0]["report"]; model.Obj(report)["name"] != "review-reviewer-bugs-1.md" || rvReadEvidence(t, report) != call {
-				t.Errorf("report %v holds %q, want the act input", report, rvReadEvidence(t, report))
+			if report := reviews[0]["report"]; model.Obj(report)["name"] != "review-reviewer-bugs-1.md" || rvReadEvidence(t, a.h, report) != call {
+				t.Errorf("report %v holds %q, want the act input", report, rvReadEvidence(t, a.h, report))
 			}
 			if a.phase() != c.phase {
 				t.Errorf("phase %s, want %s", a.phase(), c.phase)
@@ -155,7 +154,7 @@ func TestActStoresTheWholeReplyAndHowTheOutputWasTaken(t *testing.T) {
 		refused(t, "not valid JSON")
 	detail := model.Obj(a.lastEvent("worker-output-rejected")["detail"])
 	raw := model.Obj(detail["raw"])
-	if data, err := os.ReadFile(model.Str(raw["path"])); err != nil || string(data) != reply {
+	if data, err := evidence.Read(a.h, actTaskID, raw); err != nil || string(data) != reply {
 		t.Errorf("stored reply %q, %v", data, err)
 	}
 	if !strings.HasPrefix(model.Str(raw["name"]), "worker-raw-") || !strings.HasSuffix(model.Str(raw["name"]), ".txt") {
@@ -238,8 +237,7 @@ func TestActRejectsTheOutputOfASupersededRunAndLogsItOnTheArchivedLog(t *testing
 	if len(archives) != 1 {
 		t.Fatalf("archives %v", archives)
 	}
-	log := strings.TrimSuffix(archives[0], ".json") + ".events.jsonl"
-	events, err := model.ReadEvents(log, actTaskID)
+	events, err := model.ReadEvents(a.h, archives[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +284,7 @@ func TestToolSchemaOfAnUnknownRunIsAnError(t *testing.T) {
 	if r.code != 1 || r.out != "" || r.err == "" {
 		t.Errorf("exit %d stdout %q stderr %q", r.code, r.out, r.err)
 	}
-	if _, err := os.Stat(filepath.Join(a.home, "runs", "nope-1.json")); err == nil {
+	if ok, err := model.RunExists(a.h, "nope-1"); err != nil || ok {
 		t.Error("tool-schema created a run")
 	}
 }

@@ -2,8 +2,8 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,9 +48,7 @@ func TestTouchesAndDependsOnAreCheckedAtAdmission(t *testing.T) {
 		if res.Code != 1 || !strings.Contains(res.Stderr, c.want) {
 			t.Errorf("%s %v: exit %d, stderr %q; want exit 1 naming %s", c.field, c.bad, res.Code, res.Stderr, c.want)
 		}
-		if _, err := os.Stat(filepath.Join(r.Home, "runs", r.ID+".json")); err == nil {
-			t.Errorf("%s %v: a refused task left a run record", c.field, c.bad)
-		}
+		leftNoRun(t, r, fmt.Sprintf("%s %v: a refused task left a run record", c.field, c.bad))
 		if _, err := os.Stat(r.Worktree); err == nil {
 			t.Errorf("%s %v: a refused task left a worktree", c.field, c.bad)
 		}

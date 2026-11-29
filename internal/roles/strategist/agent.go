@@ -1,16 +1,18 @@
 package strategist
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	factory "github.com/huyle-gradion/turbo-12f/assets"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
@@ -164,8 +166,6 @@ type RuleProposal struct {
 	Commit     string    `json:"commit,omitempty"`
 }
 
-func ProposalDir(home record.Home) string { return filepath.Join(home.Dir, "proposals") }
-
 func ProposalName(rule string) string {
 	return "strategist-rule-" + strings.NewReplacer("/", "-", "=", "-").Replace(rule) + ".json"
 }
@@ -196,44 +196,32 @@ func propose(h record.Home, step, route string, rules Rules, now time.Time) (*Ru
 	}
 	rule := RuleText(step, record.Blocking, route)
 	window := now.Add(-ProposalWindow).UTC().Format("2006-01-02")
-	path := filepath.Join(ProposalDir(h), ProposalName(rule))
-	if _, err := os.Stat(path); err == nil {
-		return nil, nil
-	}
 	p := RuleProposal{Kind: "strategist-rule", Rule: rule, Window: window, Count: len(evidence), Status: "proposed", Written: now, Evidence: evidence,
 		Propose: fmt.Sprintf("Route a blocking %s finding to the %s by rule: the agent chose that %d times in 30 days.", step, route, len(evidence))}
-	if err := store.MkdirPrivate(ProposalDir(h)); err != nil {
+	if _, err := h.DB.PutDoc(context.Background(), project.ProposalKind, ProposalName(rule), p, db.Absent); err != nil {
+		if errors.Is(err, db.ErrRevMismatch) {
+			return nil, nil
+		}
 		return nil, err
 	}
-	data, err := json.MarshalIndent(p, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return &p, store.AtomicWrite(path, append(data, '\n'), 0o600)
+	return &p, nil
 }
 
 func Proposals(h record.Home) (map[string]RuleProposal, error) {
-	entries, err := os.ReadDir(ProposalDir(h))
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
+	docs, err := h.DB.ListDocs(context.Background(), project.ProposalKind, "strategist-rule-")
 	if err != nil {
 		return nil, err
 	}
+	if len(docs) == 0 {
+		return nil, nil
+	}
 	out := map[string]RuleProposal{}
-	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), "strategist-rule-") {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(ProposalDir(h), e.Name()))
-		if err != nil {
-			return nil, err
-		}
+	for _, d := range docs {
 		var p RuleProposal
-		if err := json.Unmarshal(data, &p); err != nil {
-			return nil, fmt.Errorf("%s: %w", e.Name(), err)
+		if err := d.Decode(&p); err != nil {
+			return nil, fmt.Errorf("%s: %w", d.Key, err)
 		}
-		out[e.Name()] = p
+		out[d.Key] = p
 	}
 	return out, nil
 }
@@ -242,9 +230,6 @@ func SaveProposal(h record.Home, name string, p RuleProposal) error {
 	if !slices.Contains([]string{"proposed", "approved", "rejected"}, p.Status) {
 		return fmt.Errorf("proposal status %q", p.Status)
 	}
-	data, err := json.MarshalIndent(p, "", "  ")
-	if err != nil {
-		return err
-	}
-	return store.AtomicWrite(filepath.Join(ProposalDir(h), name), append(data, '\n'), 0o600)
+	_, err := h.DB.PutDoc(context.Background(), project.ProposalKind, name, p, db.Any)
+	return err
 }

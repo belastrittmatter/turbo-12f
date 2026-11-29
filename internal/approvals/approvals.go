@@ -2,12 +2,12 @@ package approvals
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
-	eventlog "github.com/huyle-gradion/turbo-12f/internal/record"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 type Mode string
@@ -58,34 +58,40 @@ type ModeSetting struct {
 
 func (s ModeSetting) Chosen() bool { return s.At != "" }
 
-func ModePath(home string) string { return filepath.Join(home, "access", "mode.json") }
+// ModeKind is the documents kind that holds the approval mode (key "").
+const ModeKind = "approval-mode"
 
-func Dir(home string) string { return filepath.Join(home, "approvals") }
+// Dir is the spool the guard hook of a sandboxed session writes its asks to and reads decisions from. It is
+// scratch on the host that runs the session: the hook cannot reach the database, so the session's bridge (see
+// GuardFor) copies asks into the approvals table and decisions back.
+func Dir(h record.Home) string { return filepath.Join(h.Dir, "approvals") }
 
-func ReadMode(home string) (ModeSetting, error) {
-	path := ModePath(home)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
+func modeFile(h record.Home) string { return filepath.Join(Dir(h), "mode.json") }
+
+func ReadMode(h record.Home) (ModeSetting, error) {
+	doc, err := h.DB.GetDoc(context.Background(), ModeKind, "")
+	if errors.Is(err, db.ErrNotFound) {
 		return ModeSetting{Mode: Default}, nil
 	}
 	if err != nil {
 		return ModeSetting{}, err
 	}
 	var s ModeSetting
-	if err := json.Unmarshal(data, &s); err != nil {
-		return ModeSetting{}, fmt.Errorf("the mode setting %s is unreadable; choose the mode again", path)
+	if err := doc.Decode(&s); err != nil {
+		return ModeSetting{}, errors.New("the mode setting is unreadable; choose the mode again")
 	}
 	if _, ok := ParseMode(string(s.Mode)); !ok {
-		return ModeSetting{}, fmt.Errorf("the mode setting %s names no mode; choose the mode again", path)
+		return ModeSetting{}, errors.New("the mode setting names no mode; choose the mode again")
 	}
 	return s, nil
 }
 
-func WriteMode(home string, mode Mode, by string) error {
+func WriteMode(h record.Home, mode Mode, by string) error {
 	if _, ok := ParseMode(string(mode)); !ok {
 		return fmt.Errorf("no mode %q", mode)
 	}
-	return writeJSON(ModePath(home), ModeSetting{Mode: mode, By: by, At: now()})
+	_, err := h.DB.PutDoc(context.Background(), ModeKind, "", ModeSetting{Mode: mode, By: by, At: now()}, db.Any)
+	return err
 }
 
 type Verdict string
@@ -156,12 +162,6 @@ type Guard struct {
 	started   time.Time
 }
 
-func GuardFor(home, request, lane, role string, ends time.Time) Guard {
-	return Guard{Dir: Dir(home), ModeFile: ModePath(home), Request: request, Lane: lane, Role: role, Session: rand.Text(),
-		TimeoutS: max(1, int(min(WaitTimeout, time.Until(ends))/time.Second)), ExpiresAt: ends.UTC().Format(time.RFC3339),
-		started: time.Now()}
-}
-
 var (
 	ErrUnknown = errors.New("no command waits for approval under that id")
 	ErrDecided = errors.New("this command was already decided")
@@ -181,13 +181,51 @@ const (
 
 func hourOf(id string) string { return time.Unix(0, askedNanos(id)).UTC().Format(hourLayout) }
 
-func askPath(home, id string) string { return filepath.Join(Dir(home), hourOf(id), id+".json") }
-
-func decisionPath(home, id string) string {
-	return filepath.Join(Dir(home), hourOf(id), id+decisionSuffix)
+func askedNanos(id string) int64 {
+	prefix, _, _ := strings.Cut(id, "-")
+	n, _ := strconv.ParseInt(prefix, 10, 64)
+	return n
 }
 
-func Ask(home string, a Approval) (string, error) {
+const cols = `id, doc, decision`
+
+func ctx() context.Context { return context.Background() }
+
+func decode(r db.Row) (Approval, error) {
+	var id string
+	var doc, dec json.RawMessage
+	if err := r.Scan(&id, &doc, &dec); err != nil {
+		return Approval{}, err
+	}
+	var a Approval
+	if err := json.Unmarshal(doc, &a); err != nil {
+		return Approval{}, fmt.Errorf("approval %s is unreadable: %w", id, err)
+	}
+	a.ID, a.Decision = id, nil
+	if len(dec) > 0 && string(dec) != "null" {
+		var d Decision
+		if err := json.Unmarshal(dec, &d); err != nil {
+			return Approval{}, fmt.Errorf("the decision on approval %s is unreadable: %w", id, err)
+		}
+		a.Decision = &d
+	}
+	return a, nil
+}
+
+func insertAsk(a Approval) db.Stmt {
+	doc, _ := json.Marshal(a)
+	asked, err := time.Parse(time.RFC3339, a.AskedAt)
+	if err != nil {
+		asked = time.Now()
+	}
+	return db.Idem(`
+INSERT INTO approvals (id, request_id, lane, role, doc, asked_at) VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+ON CONFLICT (id) DO NOTHING`, a.ID, a.Request, a.Lane, a.Role, json.RawMessage(doc), asked.UTC())
+}
+
+// Ask records a command that waits for a person and returns its id. (A sandboxed guard hook asks through the
+// spool and its session's bridge records it; Ask is for the process that is not sandboxed.)
+func Ask(h record.Home, a Approval) (string, error) {
 	suffix := make([]byte, 3)
 	if _, err := rand.Read(suffix); err != nil {
 		return "", err
@@ -195,117 +233,82 @@ func Ask(home string, a Approval) (string, error) {
 	a.ID = fmt.Sprintf("%d-%s", time.Now().UnixNano(), hex.EncodeToString(suffix))
 	a.AskedAt = cmp.Or(a.AskedAt, now())
 	a.Decision = nil
-	if err := writeJSON(askPath(home, a.ID), a); err != nil {
+	if _, err := h.DB.Do(ctx(), insertAsk(a)); err != nil {
 		return "", err
 	}
+	noteAsked(a)
 	return a.ID, nil
 }
 
-func Get(home, id string) (Approval, error) {
+func Get(h record.Home, id string) (Approval, error) {
 	if !validID(id) {
 		return Approval{}, ErrUnknown
 	}
-	d, err := decisionOf(home, id)
+	row, err := h.DB.QueryRow(ctx(), `SELECT `+cols+` FROM approvals WHERE id = $1`, id)
+	if errors.Is(err, db.ErrNotFound) {
+		return Approval{}, ErrUnknown
+	}
 	if err != nil {
 		return Approval{}, err
 	}
-	return readAsk(home, id, d)
+	return decode(row)
 }
 
-func readAsk(home, id string, d *Decision) (Approval, error) {
-	var a Approval
-	if err := readJSON(askPath(home, id), &a); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return Approval{}, ErrUnknown
-		}
-		return Approval{}, err
-	}
-	a.ID, a.Decision = id, d
-	return a, nil
-}
+const order = ` ORDER BY asked_at, length(id), id`
 
-func Pending(home string) ([]Approval, error) {
+// Pending are the asks nobody decided yet whose session is still within its wait.
+func Pending(h record.Home) ([]Approval, error) {
 	at := time.Now()
+	if err := pruneIfDue(h, at); err != nil {
+		return nil, err
+	}
+	res, err := h.DB.Query(ctx(), `SELECT `+cols+` FROM approvals WHERE decided_at IS NULL AND asked_at >= $1`+order, at.Add(-WaitTimeout).UTC())
+	if err != nil {
+		return nil, err
+	}
+	all, err := db.Collect(res, decode)
+	if err != nil {
+		return nil, err
+	}
 	var pending []Approval
-	err := undecided(home, at, func(a Approval) error {
+	for _, a := range all {
 		if !a.ended(at) {
 			pending = append(pending, a)
 		}
-		return nil
-	})
-	return pending, err
-}
-
-func undecided(home string, at time.Time, each func(Approval) error) error {
-	since := at.Add(-WaitTimeout)
-	hours, err := hoursFrom(home, since.UTC().Format(hourLayout))
-	if err != nil {
-		return err
 	}
-	for _, hour := range hours {
-		ids, err := idsIn(home, hour)
-		if err != nil {
-			return err
-		}
-		for _, id := range ids {
-			if askedNanos(id) < since.UnixNano() {
-				continue
-			}
-			d, err := decisionOf(home, id)
-			if err != nil {
-				return err
-			}
-			if d != nil {
-				continue
-			}
-			a, err := readAsk(home, id, nil)
-			if err != nil {
-				return err
-			}
-			if err := each(a); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return pending, nil
 }
 
-func askedNanos(id string) int64 {
-	prefix, _, _ := strings.Cut(id, "-")
-	n, _ := strconv.ParseInt(prefix, 10, 64)
-	return n
-}
-
+// RecentScan is how many of the newest decided asks Recent looks at.
 const RecentScan = 500
 
-func Recent(home string, n int, keep func(Approval) (bool, error)) ([]Approval, error) {
-	hours, err := hoursFrom(home, "")
+func Recent(h record.Home, n int, keep func(Approval) (bool, error)) ([]Approval, error) {
+	if err := pruneIfDue(h, time.Now()); err != nil {
+		return nil, err
+	}
+	res, err := h.DB.Query(ctx(), `SELECT `+cols+` FROM approvals WHERE decided_at IS NOT NULL ORDER BY asked_at DESC, length(id) DESC, id DESC LIMIT $1`, RecentScan)
+	if err != nil {
+		return nil, err
+	}
+	all, err := db.Collect(res, decode)
 	if err != nil {
 		return nil, err
 	}
 	recent := []Approval{}
-	scanned := 0
-	for _, hour := range slices.Backward(hours) {
-		if len(recent) >= n || scanned >= RecentScan {
+	for _, a := range all {
+		if len(recent) >= n {
 			break
 		}
-		ids, err := idsIn(home, hour)
-		if err != nil {
-			return nil, err
-		}
-		for _, id := range slices.Backward(ids) {
-			if len(recent) >= n || scanned >= RecentScan {
-				break
-			}
-			scanned++
-			a, ok, err := decidedAsk(home, id, keep)
+		if keep != nil {
+			ok, err := keep(a)
 			if err != nil {
 				return nil, err
 			}
-			if ok {
-				recent = append(recent, a)
+			if !ok {
+				continue
 			}
 		}
+		recent = append(recent, a)
 	}
 	slices.SortFunc(recent, func(a, b Approval) int {
 		return cmp.Or(strings.Compare(b.Decision.At, a.Decision.At), compareIDs(b.ID, a.ID))
@@ -313,50 +316,18 @@ func Recent(home string, n int, keep func(Approval) (bool, error)) ([]Approval, 
 	return recent, nil
 }
 
-func decidedAsk(home, id string, keep func(Approval) (bool, error)) (Approval, bool, error) {
-	d, err := decisionOf(home, id)
-	if err != nil || d == nil {
-		return Approval{}, false, err
-	}
-	a, err := readAsk(home, id, d)
-	if err != nil {
-		return Approval{}, false, err
-	}
-	if keep == nil {
-		return a, true, nil
-	}
-	ok, err := keep(a)
-	return a, ok, err
-}
-
-func Decide(home, id string, d Decision) error {
+func Decide(h record.Home, id string, d Decision) error {
 	if _, ok := verdictPast[d.Decision]; !ok {
 		return fmt.Errorf("decide allow or deny, not %q", d.Decision)
 	}
-	a, err := Get(home, id)
+	a, err := Get(h, id)
 	if err != nil {
 		return err
 	}
 	if a.Decision == nil && a.ended(time.Now()) {
 		return ErrEnded
 	}
-	return record(home, id, d)
-}
-
-func EndSession(home string, g Guard) error {
-	err := undecided(home, time.Now(), func(a Approval) error {
-		if a.Session == "" || a.Session != g.Session {
-			return nil
-		}
-		if err := record(home, a.ID, Decision{Decision: Deny, Reason: SessionEnded}); err != nil && !errors.Is(err, ErrDecided) {
-			return err
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	return logSession(home, g)
+	return decideRow(h, id, d)
 }
 
 const (
@@ -364,98 +335,42 @@ const (
 	EvDecided = "approval-decided"
 )
 
-// logSession appends the session's decided asks to the request's log: the guard that writes them runs in the
-// sandbox, which cannot append, so they reach the log when the session ends.
-func logSession(home string, g Guard) error {
-	if g.Request == "" || g.Session == "" {
-		return nil
-	}
-	hours, err := hoursFrom(home, g.started.UTC().Format(hourLayout))
-	if err != nil {
-		return err
-	}
-	h := eventlog.Home{Dir: home}
-	for _, hour := range hours {
-		ids, err := idsIn(home, hour)
-		if err != nil {
-			return err
-		}
-		for _, id := range ids {
-			if askedNanos(id) < g.started.UnixNano() {
-				continue
-			}
-			a, err := Get(home, id)
-			if err != nil {
-				return err
-			}
-			if a.Session != g.Session || a.Decision == nil {
-				continue
-			}
-			command, _, _ := strings.Cut(strings.TrimSpace(a.Command), "\n")
-			if r := []rune(command); len(r) > 120 {
-				command = string(r[:120])
-			}
-			d := a.Decision
-			outcome := map[string]string{SessionEnded: "session-ended", TimedOut: "timed-out"}[d.Reason]
-			decided := map[string]any{"ask": id, "outcome": cmp.Or(outcome, verdictPast[d.Decision]), "at": d.At, "observer": d.Observer}
-			if d.By != "" {
-				decided["by"] = d.By
-			}
-			for _, e := range []eventlog.Event{
-				{Lane: a.Lane, Role: a.Role, Type: EvAsked, Detail: map[string]any{"ask": id, "command": command, "at": a.AskedAt}},
-				{Lane: a.Lane, Role: a.Role, Type: EvDecided, Detail: decided},
-			} {
-				if _, err := h.Append(a.Request, e); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return nil
-}
-
-func record(home, id string, d Decision) error {
+// decideRow writes the decision once: the first decision stays, a later one gets ErrDecided.
+func decideRow(h record.Home, id string, d Decision) error {
 	d.At = cmp.Or(d.At, now())
 	data, err := json.Marshal(d)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(decisionPath(home, id)), ".decide-")
+	res, err := h.DB.Do(ctx(), db.Idem(`
+UPDATE approvals SET state = $2, decision = $3::jsonb, decided_at = now()
+WHERE id = $1 AND decided_at IS NULL RETURNING id`, id, string(d.Decision), json.RawMessage(data)))
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(data)
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	if err := os.Link(tmp.Name(), decisionPath(home, id)); err != nil {
-		if !errors.Is(err, os.ErrExist) {
-			return err
+	if res.Len() == 0 {
+		prior, err := Get(h, id)
+		if err != nil || prior.Decision == nil {
+			return cmp.Or(err, ErrDecided)
 		}
-		prior, readErr := decisionOf(home, id)
-		if readErr != nil || prior == nil {
-			return ErrDecided
-		}
-		return fmt.Errorf("%w: %s by %s", ErrDecided, verdictPast[prior.Decision], cmp.Or(prior.By, "the factory"))
+		return fmt.Errorf("%w: %s by %s", ErrDecided, verdictPast[prior.Decision.Decision], cmp.Or(prior.Decision.By, "the factory"))
 	}
+	noteDecided(h, id, d)
 	return nil
 }
 
 const pollEvery = 500 * time.Millisecond
 
-func Wait(home, id string, timeout time.Duration) (Decision, error) {
+// Wait blocks until the ask is decided or the timeout passes.
+func Wait(h record.Home, id string, timeout time.Duration) (Decision, error) {
 	deadline := time.Now().Add(timeout)
 	for {
-		d, err := decisionOf(home, id)
+		a, err := Get(h, id)
 		if err != nil {
 			return Decision{}, err
 		}
-		if d != nil {
-			return *d, nil
+		if a.Decision != nil {
+			return *a.Decision, nil
 		}
 		if !time.Now().Before(deadline) {
 			return Decision{}, ErrTimeout
@@ -464,108 +379,28 @@ func Wait(home, id string, timeout time.Duration) (Decision, error) {
 	}
 }
 
-func decisionOf(home, id string) (*Decision, error) {
-	var d Decision
-	err := readJSON(decisionPath(home, id), &d)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &d, nil
-}
-
 var pruned = struct {
 	sync.Mutex
 	at map[string]time.Time
 }{at: map[string]time.Time{}}
 
-func pruneDue(home string, at time.Time) bool {
+func pruneDue(key string, at time.Time) bool {
 	pruned.Lock()
 	defer pruned.Unlock()
-	if at.Sub(pruned.at[home]) < pruneEvery {
+	if at.Sub(pruned.at[key]) < pruneEvery {
 		return false
 	}
-	pruned.at[home] = at
+	pruned.at[key] = at
 	return true
 }
 
-func hoursFrom(home, from string) ([]string, error) {
-	entries, err := names(Dir(home))
-	if err != nil {
-		return nil, err
+// pruneIfDue deletes asks older than the retention, at most once an hour per process and schema.
+func pruneIfDue(h record.Home, at time.Time) error {
+	if !pruneDue(h.DB.Schema(), at) {
+		return nil
 	}
-	at := time.Now()
-	if pruneDue(home, at) {
-		if entries, err = prune(Dir(home), entries, at.Add(-Retention)); err != nil {
-			return nil, err
-		}
-	}
-	hours := slices.DeleteFunc(entries, func(name string) bool {
-		_, err := time.Parse(hourLayout, name)
-		return err != nil || name < from
-	})
-	slices.Sort(hours)
-	return hours, nil
-}
-
-func prune(dir string, entries []string, cutoff time.Time) ([]string, error) {
-	kept := entries[:0]
-	for _, name := range entries {
-		if ends, ok := entryEnds(name); ok && ends.Before(cutoff) {
-			if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		kept = append(kept, name)
-	}
-	return kept, nil
-}
-
-func entryEnds(name string) (time.Time, bool) {
-	if hour, err := time.Parse(hourLayout, name); err == nil {
-		return hour.Add(time.Hour), true
-	}
-	id, ok := strings.CutSuffix(name, decisionSuffix)
-	if !ok {
-		id, ok = strings.CutSuffix(name, ".json")
-	}
-	if !ok || !validID(id) {
-		return time.Time{}, false
-	}
-	return time.Unix(0, askedNanos(id)), true
-}
-
-func idsIn(home, hour string) ([]string, error) {
-	entries, err := names(filepath.Join(Dir(home), hour))
-	if err != nil {
-		return nil, err
-	}
-	var ids []string
-	for _, name := range entries {
-		if id, ok := strings.CutSuffix(name, ".json"); ok && validID(id) {
-			ids = append(ids, id)
-		}
-	}
-	slices.SortFunc(ids, compareIDs)
-	return ids, nil
-}
-
-func names(dir string) ([]string, error) {
-	f, err := os.Open(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	entries, err := f.Readdirnames(-1)
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	return entries, err
+	_, err := h.DB.ExecIdem(ctx(), `DELETE FROM approvals WHERE asked_at < $1`, at.Add(-Retention).UTC())
+	return err
 }
 
 func compareIDs(a, b string) int {
@@ -573,25 +408,3 @@ func compareIDs(a, b string) int {
 }
 
 func now() string { return time.Now().UTC().Format(time.RFC3339) }
-
-func writeJSON(path string, v any) error {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return store.AtomicWrite(path, data, 0o600)
-}
-
-func readJSON(path string, v any) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	if err := json.Unmarshal(data, v); err != nil {
-		return fmt.Errorf("%s is unreadable: %w", path, err)
-	}
-	return nil
-}

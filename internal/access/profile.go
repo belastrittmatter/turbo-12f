@@ -3,15 +3,13 @@ package access
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
 const (
@@ -70,14 +68,6 @@ func (e *ProfileValidationError) Error() string {
 }
 
 func (e *ProfileValidationError) Unwrap() error { return ErrBadInput }
-
-func ProfilePath(accessDir, email string) string {
-	return filepath.Join(accessDir, "profiles", hash(Normalize(email))+".json")
-}
-
-func (s Store) ProfilePath(email string) string {
-	return ProfilePath(s.Dir, email)
-}
 
 func cleanColors(raw []string, clamp bool) ([]string, string) {
 	var clean []string
@@ -177,12 +167,15 @@ func (s Store) ReadProfile(email string) (UserProfile, bool, error) {
 	if email == "" {
 		return UserProfile{}, false, nil
 	}
-	var p UserProfile
-	err := store.LoadJSON(s.ProfilePath(email), &p)
-	if errors.Is(err, os.ErrNotExist) {
+	doc, err := s.DB.GetDoc(bg(), docProfile, email)
+	if errors.Is(err, db.ErrNotFound) {
 		return UserProfile{}, false, nil
 	}
 	if err != nil {
+		return UserProfile{}, false, err
+	}
+	var p UserProfile
+	if err := doc.Decode(&p); err != nil {
 		return UserProfile{}, false, err
 	}
 	return p, true, nil
@@ -198,11 +191,7 @@ func (s Store) SaveProfile(email string, p UserProfile, completeOnboarding bool)
 		return UserProfile{}, err
 	}
 	clean.UpdatedAt = s.now().UTC().Format(time.RFC3339)
-	path := s.ProfilePath(email)
-	if err := store.MkdirPrivate(filepath.Dir(path)); err != nil {
-		return UserProfile{}, err
-	}
-	if err := store.SaveJSON(path, clean); err != nil {
+	if _, err := s.DB.PutDoc(bg(), docProfile, email, clean, db.Any); err != nil {
 		return UserProfile{}, err
 	}
 	if completeOnboarding {

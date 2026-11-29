@@ -38,12 +38,11 @@ func (s Store) Bootstrap() (string, error) {
 // answer the same either way so the page does not reveal who has an account.
 func (s Store) SignInLink(email string) (link string, ok bool, err error) {
 	email = Normalize(email)
-	if st, err := s.Read(); err != nil {
+	if _, found, err := s.userByEmail(email); err != nil || !found {
 		return "", false, err
-	} else if _, found := st.user(email); !found {
-		return "", false, nil
 	}
 	err = s.update(func(st *State) ([]map[string]any, error) {
+		link, ok = "", false
 		if _, found := st.user(email); !found || s.linkedWithin(st, email, SignInEvery) {
 			return nil, nil
 		}
@@ -56,16 +55,19 @@ func (s Store) SignInLink(email string) (link string, ok bool, err error) {
 }
 
 func (s Store) Redeem(link, email, password string) (sessionID string, u User, err error) {
-	st, err := s.Read()
+	key := hash(link)
+	res, err := s.DB.Query(bg(), `SELECT purpose FROM auth_tokens WHERE token = $1 AND expires_at >= to_timestamp($2::float8)`, key, unix(s.now()))
 	if err != nil {
 		return "", User{}, err
 	}
-	key := hash(link)
-	t, found := st.Tokens[key]
-	if !found || t.Expires < unix(s.now()) {
+	if res.Len() == 0 {
 		return "", User{}, ErrLink
 	}
-	if t.Purpose == PurposeBootstrap {
+	var purpose string
+	if err := res.Row(0).Scan(&purpose); err != nil {
+		return "", User{}, err
+	}
+	if purpose == PurposeBootstrap {
 		norm := Normalize(email)
 		if !validEmail(norm) {
 			return "", User{}, fmt.Errorf("%q is %w", email, ErrBadEmail)
@@ -121,13 +123,11 @@ func (s Store) SignInPassword(email, password string) (sessionID string, u User,
 	if len(password) > MaxPasswordBytes {
 		return "", User{}, ErrCredentials
 	}
-	st, err := s.Read()
-	if err != nil {
-		return "", User{}, err
-	}
 	storedHash := ""
-	if i, found := st.user(email); found {
-		storedHash = st.Users[i].PasswordHash
+	if found, ok, err := s.userByEmail(email); err != nil {
+		return "", User{}, err
+	} else if ok {
+		storedHash = found.PasswordHash
 	}
 	if !VerifyPassword(storedHash, password) {
 		return "", User{}, ErrCredentials
@@ -155,12 +155,8 @@ func (s Store) CanSignInTailscale(login string) (bool, error) {
 	if !validTailscaleLogin(login) {
 		return false, nil
 	}
-	st, err := s.Read()
-	if err != nil {
-		return false, err
-	}
-	_, found := st.userByTailscale(login)
-	return found, nil
+	_, found, err := s.userByTailscaleLogin(login)
+	return found, err
 }
 
 func (s Store) SignInTailscale(login string) (sessionID string, u User, ok bool, err error) {
@@ -168,14 +164,11 @@ func (s Store) SignInTailscale(login string) (sessionID string, u User, ok bool,
 	if !validTailscaleLogin(login) {
 		return "", User{}, false, nil
 	}
-	st, err := s.Read()
-	if err != nil {
+	if _, found, err := s.userByTailscaleLogin(login); err != nil || !found {
 		return "", User{}, false, err
 	}
-	if _, found := st.userByTailscale(login); !found {
-		return "", User{}, false, nil
-	}
 	err = s.update(func(st *State) ([]map[string]any, error) {
+		sessionID, u, ok = "", User{}, false
 		i, found := st.userByTailscale(login)
 		if !found {
 			return nil, nil
@@ -336,29 +329,6 @@ func (s Store) SetTailscaleFromShell(email, login string) error {
 			return nil, err
 		}
 		return []map[string]any{{"by": "shell", "action": "set-tailscale", "email": email, "login": login}}, nil
-	})
-}
-
-func (s Store) User(sessionID string) (User, bool, error) {
-	st, err := s.Read()
-	if err != nil || sessionID == "" {
-		return User{}, false, err
-	}
-	ss, found := st.Sessions[hash(sessionID)]
-	if !found || ss.Expires < unix(s.now()) {
-		return User{}, false, nil
-	}
-	i, ok := st.user(ss.Email)
-	if !ok {
-		return User{}, false, nil
-	}
-	return st.Users[i], true, nil
-}
-
-func (s Store) SignOut(sessionID string) error {
-	return s.update(func(st *State) ([]map[string]any, error) {
-		delete(st.Sessions, hash(sessionID))
-		return nil, nil
 	})
 }
 

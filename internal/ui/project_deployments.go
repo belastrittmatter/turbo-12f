@@ -1,10 +1,8 @@
 package ui
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -82,21 +80,13 @@ func (s *Server) projectDeploymentsPage(w http.ResponseWriter, r *http.Request, 
 // projectBuilds lists the deployables kept from a passing deploy dry-run: one per source tree.
 func (s *Server) projectBuilds(name string) []projectBuild {
 	out := []projectBuild{}
-	dir := filepath.Join(s.Home.Dir, "artifacts", name)
-	entries, err := os.ReadDir(dir)
+	artifacts, err := devops.Artifacts(s.Home, name)
 	if err != nil {
+		fmt.Fprintf(s.Log, "t12 ui: builds of %s: %v\n", name, err)
 		return out
 	}
-	for _, e := range entries {
-		if !e.IsDir() || strings.Contains(e.Name(), ".tmp-") {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join(dir, e.Name(), "artifact.json"))
-		if err != nil {
-			continue
-		}
-		var a devops.Artifact
-		if json.Unmarshal(raw, &a) != nil || a.Tree == "" {
+	for _, a := range artifacts {
+		if a.Tree == "" {
 			continue
 		}
 		out = append(out, projectBuild{Tree: a.Tree, Commit: a.Commit, Request: a.Request, At: int64(a.At)})

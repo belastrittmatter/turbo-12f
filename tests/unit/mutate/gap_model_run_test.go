@@ -1,13 +1,15 @@
 package mutate_test
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestTransitionListsTheAllowedPhasesInAlphabeticalOrder(t *testing.T) {
@@ -102,57 +104,56 @@ func TestTransitionFromARunningPhaseIgnoresAStalePauseStamp(t *testing.T) {
 	}
 }
 
-// gapModelBBlockArchiveTargets makes every archive name the next few seconds could pick
-// a non-empty directory under the given suffix, so a rename onto it fails.
-func gapModelBBlockArchiveTargets(t *testing.T, runs, taskID, suffix string) {
+// gapModelBBlockArchiveTargets makes every archive name the next few seconds could pick a run that already
+// exists, so the archive's rename of the run record collides and its transaction fails.
+func gapModelBBlockArchiveTargets(t *testing.T, h record.Home, taskID string) {
 	t.Helper()
 	now := time.Now().Unix()
 	for ts := now - 1; ts <= now+10; ts++ {
-		dir := filepath.Join(runs, model.ArchiveDirName(taskID, ts)+suffix)
-		if err := os.MkdirAll(filepath.Join(dir, "keep"), 0o700); err != nil {
+		if _, err := h.DB.Exec(context.Background(), `INSERT INTO runs (id, doc) VALUES ($1, '{}'::jsonb)`, model.ArchiveDirName(taskID, ts)); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
-func TestArchiveRunKeepsTheRunRecordWhenTheEventLogCannotMove(t *testing.T) {
+func TestArchiveRunKeepsTheRunRecordTheLogAndTheLanesWhenTheArchiveCannotBeMade(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	runs := filepath.Join(home, "runs")
-	if err := os.MkdirAll(runs, 0o700); err != nil {
+	h := recordtest.New(t)
+	run := model.Run{"task_id": "t", "phase": "tdd"}
+	if err := model.SaveRun(h, run); err != nil {
 		t.Fatal(err)
 	}
-	run := model.Run{"task_id": "t", "phase": "tdd"}
-	for _, p := range []string{model.RunPath(home, "t"), model.EventsPath(home, "t")} {
-		if err := os.WriteFile(p, []byte("{}\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := model.AppendEvent(h, run, "x", nil); err != nil {
+		t.Fatal(err)
 	}
-	gapModelBBlockArchiveTargets(t, runs, "t", ".events.jsonl")
-	base, err := model.ArchiveRun(home, run)
+	if err := model.SaveLane(h, "t", map[string]any{"unit": "u1"}); err != nil {
+		t.Fatal(err)
+	}
+	gapModelBBlockArchiveTargets(t, h, "t")
+	base, err := model.ArchiveRun(h, run)
 	if err == nil {
-		t.Fatalf("an event log that could not move was archived as %q", base)
+		t.Fatalf("a run whose archive name was taken was archived as %q", base)
 	}
 	if base != "" {
 		t.Errorf("got archive name %q with the error", base)
 	}
+	if events, err := model.ReadEvents(h, "t"); err != nil || len(events) != 1 {
+		t.Errorf("the live log after the failed archive: %v, %v", events, err)
+	}
+	if _, err := model.LoadLane(h, "t", "u1"); err != nil {
+		t.Errorf("the lane moved with a failed archive: %v", err)
+	}
+	if got, err := model.ReadRun(h, "t"); err != nil || got["phase"] != "tdd" {
+		t.Errorf("the run record after the failed archive: %v, %v", got, err)
+	}
 }
 
-func TestArchiveRunReportsALaneDirectoryThatCannotMove(t *testing.T) {
+func TestArchiveRunReportsARunThatHasNoRecord(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	runs := filepath.Join(home, "runs")
-	if err := os.MkdirAll(filepath.Join(runs, "t"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	run := model.Run{"task_id": "t", "phase": "tdd"}
-	if err := os.WriteFile(model.RunPath(home, "t"), []byte("{}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	gapModelBBlockArchiveTargets(t, runs, "t", "")
-	base, err := model.ArchiveRun(home, run)
-	if err == nil {
-		t.Fatalf("a lane directory that could not move was archived as %q", base)
+	h := recordtest.New(t)
+	base, err := model.ArchiveRun(h, model.Run{"task_id": "t", "phase": "tdd"})
+	if err == nil || !strings.Contains(err.Error(), "no run for task") {
+		t.Fatalf("got %q, %v, want the no-run error", base, err)
 	}
 	if base != "" {
 		t.Errorf("got archive name %q with the error", base)

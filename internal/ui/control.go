@@ -52,6 +52,7 @@ func (s *Server) Close() {
 	}
 	s.closeMu.Unlock()
 	s.stopObserver()
+	s.stopBoardSync()
 	s.closeSetup()
 	var wg sync.WaitGroup
 	s.jobs.mu.Lock()
@@ -70,7 +71,11 @@ func (s *Server) Close() {
 	}
 }
 
-func (s *Server) controlOf(id string) controlView {
+func (s *Server) controlOf(id string) controlView { return s.controlWith(id, s.Home.RequestLocked) }
+
+// controlWith is controlOf with the answer to "does a command outside this server hold the request's lock" given, so a
+// page of many requests asks the database once (RequestLockProbe) instead of once per request.
+func (s *Server) controlWith(id string, locked func(kind record.RequestLock, req string) bool) controlView {
 	if s.Cloud != nil {
 		run, act := s.cloudJob(runJob(id)), s.cloudJob(id)
 		var c controlView
@@ -112,8 +117,8 @@ func (s *Server) controlOf(id string) controlView {
 		active bool
 		job    string
 	}{
-		{!run.running && s.Home.RequestLocked(record.LockRun, id), "run"},
-		{!act.running && s.Home.RequestLocked(record.LockAsk, id), "ask"},
+		{!run.running && locked(record.LockRun, id), "run"},
+		{!act.running && locked(record.LockAsk, id), "ask"},
 	} {
 		if !ext.active {
 			continue

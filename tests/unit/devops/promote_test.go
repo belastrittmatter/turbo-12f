@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +98,45 @@ func TestPromotionDeploysOnlyATreeThatRanOnStaging(t *testing.T) {
 	history, err := devops.Promotions(home, "bakery-blog")
 	if err != nil || len(history) != 2 || history[1].Outcome != "refused" {
 		t.Fatalf("promotions %+v %v", history, err)
+	}
+}
+
+func TestAnArtifactWhoseBuiltFilesAreNotOnThisHostIsKeptButRefusedByPromote(t *testing.T) {
+	home, req := newHome(t)
+	repo, tree, _ := releaseRepo(t)
+	staged := tree("staging")
+	keep(t, home, req, staged)
+	art, err := devops.LoadArtifact(home, "bakery-blog", staged)
+	if err != nil || art.Dir == "" {
+		t.Fatalf("a kept artifact has its built files here: %+v %v", art, err)
+	}
+	if err := os.RemoveAll(filepath.Dir(art.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	art, err = devops.LoadArtifact(home, "bakery-blog", staged)
+	if err != nil || art.Dir != "" || art.Tree != staged || art.Request != req {
+		t.Fatalf("the record outlives its cached dist, with no Dir: %+v %v", art, err)
+	}
+	d := &fakeDeployer{}
+	res, err := devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Verdict != record.Blocked || res.Promotion.Outcome != "refused" || len(d.deployed) != 0 {
+		t.Fatalf("promoting a tree whose build is not here: %+v, deployed %v", res, d.deployed)
+	}
+	report := lastReport(t, home, req, "promote")
+	if !slices.ContainsFunc(report.Findings, func(f record.Finding) bool { return f.Rule == "promote.no-build" }) {
+		t.Fatalf("no promote.no-build finding: %+v", report.Findings)
+	}
+
+	keep(t, home, req, staged)
+	if art, err = devops.LoadArtifact(home, "bakery-blog", staged); err != nil || art.Dir == "" {
+		t.Fatalf("keeping the tree again restores its built files: %+v %v", art, err)
+	}
+	res, err = devops.Promote(home, devops.PromoteSpec{Request: req, Project: "bakery-blog", RepoDir: repo, Deployer: d})
+	if err != nil || res.Verdict != record.Pass || len(d.deployed) != 1 {
+		t.Fatalf("promotion once the build is back: %+v %v, deployed %v", res, err, d.deployed)
 	}
 }
 

@@ -14,7 +14,10 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/drive"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 const bin = "/install/bin"
@@ -136,7 +139,8 @@ func (f *fakeTrees) Remove(dest string) error {
 // rig is a Driver wired to fakes: no process, no git, no clock.
 type rig struct {
 	t        *testing.T
-	home     string
+	home     string // the scratch root of h
+	h        record.Home
 	worktree string
 	d        *drive.Driver
 	cmd      *fakeCmd
@@ -159,12 +163,11 @@ type rig struct {
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	dir := t.TempDir()
-	r := &rig{t: t, home: filepath.Join(dir, "home"), worktree: filepath.Join(dir, "worktree"),
+	h := recordtest.New(t)
+	r := &rig{t: t, h: h, home: h.Dir, worktree: filepath.Join(dir, "worktree"),
 		trees: &fakeTrees{}, out: &lockedBuf{}, err: &lockedBuf{}, env: map[string]string{}}
-	for _, d := range []string{filepath.Join(r.home, "runs"), r.worktree} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.MkdirAll(r.worktree, 0o755); err != nil {
+		t.Fatal(err)
 	}
 	r.ctx = obj{"worktree": r.worktree}
 	r.act = func([]string) drive.Result { return drive.Result{Stdout: "accepted\n"} }
@@ -173,7 +176,7 @@ func newRig(t *testing.T) *rig {
 	}
 	r.cmd = &fakeCmd{handle: r.defaultHandle}
 	omp := drive.OmpConfig{Cmd: []string{"omp"}, Profile: "t12-worker", SkillsCache: filepath.Join(r.home, "skills")}
-	r.d = drive.New(r.home, omp, bin, filepath.Join(dir, "scratch"))
+	r.d = drive.New(r.h, omp, bin, filepath.Join(dir, "scratch"))
 	if err := os.MkdirAll(r.d.Scratch, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -222,18 +225,18 @@ func (r *rig) writeRun(task string, extra obj) {
 	for k, v := range extra {
 		run[k] = v
 	}
-	data, err := json.Marshal(run)
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(r.home, "runs", task+".json"), data, 0o644); err != nil {
+	if err := model.SaveRun(r.h, run); err != nil {
 		r.t.Fatal(err)
 	}
 }
 
 func (r *rig) readRun(task string) obj {
 	r.t.Helper()
-	data, err := os.ReadFile(filepath.Join(r.home, "runs", task+".json"))
+	stored, err := model.ReadRun(r.h, task)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	data, err := json.Marshal(stored)
 	if err != nil {
 		r.t.Fatal(err)
 	}

@@ -192,18 +192,17 @@ func TestTheMultiplexerOnPathIsTheLastResortAndNoProgramIsAnError(t *testing.T) 
 
 func TestAHomeConfigTheJobCannotUseIsRefusedWithAMessage(t *testing.T) {
 	t.Parallel()
-	for name, c := range map[string]struct{ data, want string }{
-		"not valid json":     {"{not json", "is not valid JSON"},
-		"empty":              {"", "is not valid JSON"},
-		"not a json object":  {"null", "is not an object"},
-		"a list":             {"[]", "is not an object"},
-		"no repo key":        {`{"trunk": "main"}`, "has no repo"},
-		"repo not a string":  {`{"repo": 5}`, "has no repo"},
-		"repo null":          {`{"repo": null}`, "has no repo"},
-		"trunk not a string": {`{"repo": "/r", "trunk": 5}`, "trunk that is not a string"},
-		"trunk null":         {`{"repo": "/r", "trunk": null}`, "trunk that is not a string"},
+	for name, c := range map[string]struct {
+		doc  map[string]any
+		want string
+	}{
+		"no repo key":        {map[string]any{"trunk": "main"}, "has no repo"},
+		"repo not a string":  {map[string]any{"repo": 5.0}, "has no repo"},
+		"repo null":          {map[string]any{"repo": nil}, "has no repo"},
+		"trunk not a string": {map[string]any{"repo": "/r", "trunk": 5.0}, "trunk that is not a string"},
+		"trunk null":         {map[string]any{"repo": "/r", "trunk": nil}, "trunk that is not a string"},
 	} {
-		_, err := jobrun.ParseConfig("/h", []byte(c.data))
+		_, err := jobrun.ParseConfig("/h", c.doc)
 		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "/h") {
 			t.Errorf("%s: error %v, want one saying %q", name, err, c.want)
 		}
@@ -212,11 +211,11 @@ func TestAHomeConfigTheJobCannotUseIsRefusedWithAMessage(t *testing.T) {
 
 func TestAHomeConfigNamesTheRepoAndDefaultsTheTrunkToMain(t *testing.T) {
 	t.Parallel()
-	got, err := jobrun.ParseConfig("/h", []byte(`{"version": 4, "repo": "/r"}`))
+	got, err := jobrun.ParseConfig("/h", map[string]any{"version": 4.0, "repo": "/r"})
 	if err != nil || got != (jobrun.Config{Repo: "/r", Trunk: "main"}) {
 		t.Errorf("ParseConfig = %+v, %v", got, err)
 	}
-	got, err = jobrun.ParseConfig("/h", []byte(`{"repo": "/r", "trunk": "develop"}`))
+	got, err = jobrun.ParseConfig("/h", map[string]any{"repo": "/r", "trunk": "develop"})
 	if err != nil || got.Trunk != "develop" {
 		t.Errorf("ParseConfig = %+v, %v", got, err)
 	}

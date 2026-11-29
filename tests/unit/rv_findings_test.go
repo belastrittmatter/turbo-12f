@@ -143,7 +143,7 @@ func TestRvFinishingWithoutANewCommitPausesWithTheReportInTheQuestion(t *testing
 	if record["phase"] != "paused" {
 		t.Fatalf("phase %v", record["phase"])
 	}
-	text := rvReadEvidence(t, a.rvReviews()[0]["report"])
+	text := rvReadEvidence(t, a.h, a.rvReviews()[0]["report"])
 	if !strings.Contains(text, rvFinding) {
 		t.Fatalf("the report does not hold the finding: %q", text)
 	}

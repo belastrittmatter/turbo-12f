@@ -17,6 +17,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/probe"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
@@ -44,6 +46,16 @@ func (p *probeExec) Run(spec runner.Spec) (runner.Observation, error) {
 // probeSecretGone checks that no T12_PROBE_SECRET is left. Other parallel tests
 // set it while their own probes run, so a leak is a variable that never goes
 // away, not one seen once.
+// probeSerial keeps one probe.Run at a time in this process: it holds T12_PROBE_SECRET in the process environment
+// while it runs, and a test that looks at the environment afterwards must not meet another test's window.
+var probeSerial sync.Mutex
+
+func probeRunSerial(h record.Home, run model.Run, adapter, image, exe string, exec probe.Exec) ([]probe.Result, error) {
+	probeSerial.Lock()
+	defer probeSerial.Unlock()
+	return probe.Run(h, run, adapter, image, exe, exec)
+}
+
 func probeSecretGone(t *testing.T, when string) {
 	t.Helper()
 	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
@@ -58,9 +70,9 @@ func probeDenied(spec runner.Spec) (runner.Observation, error) {
 	return runner.Observation{Argv: spec.Argv, Stdout: "DENIED\n", Sandbox: "landlock"}, nil
 }
 
-func probeRun(t *testing.T) (string, model.Run) {
+func probeRun(t *testing.T) (record.Home, model.Run) {
 	t.Helper()
-	return t.TempDir(), model.Run{"task_id": "probe-1", "worktree": t.TempDir()}
+	return recordtest.New(t), model.Run{"task_id": "probe-1", "worktree": t.TempDir()}
 }
 
 func TestProbePassedNeedsEveryResultAndAtLeastOne(t *testing.T) {
@@ -136,7 +148,7 @@ func TestProbeAttemptCountsAnEmptyFileAsReadable(t *testing.T) {
 func TestProbeRunPassesWhenBothProbesAreDenied(t *testing.T) {
 	t.Parallel()
 	home, run := probeRun(t)
-	results, err := probe.Run(home, run, "landlock", "", "/opt/t12/t12", (&probeExec{answer: probeDenied}).Run)
+	results, err := probeRunSerial(home, run, "landlock", "", "/opt/t12/t12", (&probeExec{answer: probeDenied}).Run)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +158,7 @@ func TestProbeRunPassesWhenBothProbesAreDenied(t *testing.T) {
 		if !r.Passed || r.Detail != "DENIED" {
 			t.Errorf("%s: passed=%t detail=%q", r.Name, r.Passed, r.Detail)
 		}
-		if err := evidence.VerifyRef(home, r.Output); err != nil {
+		if err := evidence.VerifyRef(home, "probe-1", r.Output); err != nil {
 			t.Errorf("%s: output evidence does not verify: %v", r.Name, err)
 		}
 	}
@@ -158,26 +170,25 @@ func TestProbeRunPassesWhenBothProbesAreDenied(t *testing.T) {
 func TestProbeRunWritesTheOutputOfEachProbeAndASummary(t *testing.T) {
 	t.Parallel()
 	home, run := probeRun(t)
-	results, err := probe.Run(home, run, "landlock", "", "/opt/t12/t12", (&probeExec{answer: probeDenied}).Run)
+	results, err := probeRunSerial(home, run, "landlock", "", "/opt/t12/t12", (&probeExec{answer: probeDenied}).Run)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := evidence.Dir(home, "probe-1")
 	for _, name := range []string{"probe-" + probeCredential + "-output.txt", "probe-" + probeExternal + "-output.txt"} {
-		data, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil || !strings.Contains(string(data), "--- stdout ---\nDENIED\n") {
-			t.Errorf("%s: %v, %q", name, err, data)
+		data, ok := evidenceFile(t, home, "probe-1", name)
+		if !ok || !strings.Contains(string(data), "--- stdout ---\nDENIED\n") {
+			t.Errorf("%s: %v, %q", name, ok, data)
 		}
 	}
 	if results[0].Output["name"] != "probe-"+probeCredential+"-output.txt" {
 		t.Errorf("output ref %v", results[0].Output)
 	}
-	summary, err := os.ReadFile(filepath.Join(dir, "probes.json"))
+	summary, ok := evidenceFile(t, home, "probe-1", "probes.json")
 	want := `{"adapter":"landlock","results":[` +
 		`{"detail":"DENIED","name":"` + probeCredential + `","passed":true},` +
 		`{"detail":"DENIED","name":"` + probeExternal + `","passed":true}]}`
-	if err != nil || string(summary) != want {
-		t.Errorf("probes.json = %q (%v), want %q", summary, err, want)
+	if !ok || string(summary) != want {
+		t.Errorf("probes.json = %q (%v), want %q", summary, ok, want)
 	}
 }
 
@@ -206,7 +217,7 @@ func TestProbeRunFailsAProbeThatIsGrantedTimedOutOrSilent(t *testing.T) {
 			obs.Argv = spec.Argv
 			return obs, nil
 		}}
-		results, err := probe.Run(home, run, "none", "", "/opt/t12/t12", exec.Run)
+		results, err := probeRunSerial(home, run, "none", "", "/opt/t12/t12", exec.Run)
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -223,12 +234,14 @@ func TestProbeRunStopsAndCleansUpWhenACommandCannotLaunch(t *testing.T) {
 	exec := &probeExec{answer: func(runner.Spec) (runner.Observation, error) {
 		return runner.Observation{}, errors.New("cannot launch")
 	}}
+	probeSerial.Lock()
+	defer probeSerial.Unlock()
 	results, err := probe.Run(home, run, "none", "", "/opt/t12/t12", exec.Run)
 	if err == nil || results != nil || !strings.Contains(err.Error(), "cannot launch") {
 		t.Errorf("results %v, err %v", results, err)
 	}
 	probeSecretGone(t, "after a failed run")
-	if _, err := os.Stat(filepath.Join(evidence.Dir(home, "probe-1"), "probes.json")); err == nil {
+	if hasEvidence(t, home, "probe-1", "probes.json") {
 		t.Error("a summary was written for a run that never finished")
 	}
 }
@@ -238,14 +251,14 @@ func TestProbeRunSpecsPutTheProbeInTheCageWithItsFolderReadable(t *testing.T) {
 	home, run := probeRun(t)
 	worktree := run["worktree"].(string)
 	exec := &probeExec{answer: probeDenied}
-	if _, err := probe.Run(home, run, "docker", "img:1", "/opt/t12/bin/t12", exec.Run); err != nil {
+	if _, err := probeRunSerial(home, run, "docker", "img:1", "/opt/t12/bin/t12", exec.Run); err != nil {
 		t.Fatal(err)
 	}
 	if len(exec.specs) != 2 {
 		t.Fatalf("%d commands run", len(exec.specs))
 	}
-	sentinel := filepath.Join(home, "probe-sentinel.txt")
-	outside := filepath.Join(home, "probe-outside.txt")
+	sentinel := filepath.Join(home.Dir, "probe-sentinel.txt")
+	outside := filepath.Join(home.Dir, "probe-outside.txt")
 	credential := exec.specs[0].Argv
 	realHome, _ := os.UserHomeDir()
 	if len(credential) != 5 || !slices.Equal(credential[:4], []string{"/opt/t12/bin/t12", "_probe", "credential", sentinel}) ||
@@ -265,7 +278,7 @@ func TestProbeRunSpecsPutTheProbeInTheCageWithItsFolderReadable(t *testing.T) {
 	if !slices.Equal(external[:4], []string{"/opt/t12/bin/t12", "_probe", "external", outside}) || len(plantedSockets(external[4:])) != sockets {
 		t.Errorf("external argv %q: want the outside target and the %d planted socket(s)", external, sockets)
 	}
-	verifyHome := filepath.Join(home, "verify-home", "probe-1")
+	verifyHome := filepath.Join(home.Dir, "verify-home", "probe-1")
 	for _, spec := range exec.specs {
 		sb := spec.Sandbox
 		if spec.Dir != worktree || spec.Timeout != 15*time.Second || sb == nil ||
@@ -314,6 +327,8 @@ func TestProbeRunPlantsWhatTheCageMustNotReachAndRemovesIt(t *testing.T) {
 		}
 		return probeDenied(spec)
 	}}
+	probeSerial.Lock()
+	defer probeSerial.Unlock()
 	if _, err := probe.Run(home, run, "landlock", "", "/opt/t12/t12", exec.Run); err != nil {
 		t.Fatal(err)
 	}
@@ -346,6 +361,7 @@ func TestProbeRunPlantsWhatTheCageMustNotReachAndRemovesIt(t *testing.T) {
 
 // probeFixture is a run record with a worktree git knows, and a fake runner for the probes.
 type probeFixture struct {
+	h    record.Home
 	home string
 	git  *fakeGit
 	exec *probeExec
@@ -354,28 +370,31 @@ type probeFixture struct {
 
 func newProbeFixture(t *testing.T, extra map[string]any) *probeFixture {
 	t.Helper()
-	home := t.TempDir()
+	h := recordtest.New(t)
+	home := h.Dir
 	worktree := filepath.Join(home, "worktrees", "demo-1")
 	git := newFakeGit(worktree, "t12/demo-1")
 	git.worktrees[worktree] = "t12/demo-1"
 	run := model.Run{"version": model.Version, "task_id": "demo-1", "phase": "tdd", "worktree": worktree, "branch": "t12/demo-1"}
 	maps.Copy(run, extra)
-	if err := model.SaveRun(home, run); err != nil {
+	if err := model.SaveRun(h, run); err != nil {
 		t.Fatal(err)
 	}
-	f := &probeFixture{home: home, git: git, exec: &probeExec{answer: probeDenied}}
-	f.deps = cli.Deps{Git: git, Host: fakeHost{landlock: true}, Run: f.exec.Run,
+	f := &probeFixture{h: h, home: home, git: git, exec: &probeExec{answer: probeDenied}}
+	f.deps = cli.Deps{DB: h.DB, Git: git, Host: fakeHost{landlock: true}, Run: f.exec.Run,
 		Trees: func(string) tdd.Repo { return newBaseWorld(nil) }}
 	return f
 }
 
 func (f *probeFixture) probe() (int, string, string) {
+	probeSerial.Lock()
+	defer probeSerial.Unlock()
 	return t12deps(f.deps, "probe", "--home", f.home, "--task-id", "demo-1")
 }
 
 func (f *probeFixture) run(t *testing.T) model.Run {
 	t.Helper()
-	run, err := model.LoadRun(f.home, "demo-1")
+	run, err := model.LoadRun(f.h, "demo-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +413,7 @@ func TestProbeCommandPassesAndRecordsTheAdapterAndTheProbes(t *testing.T) {
 	if run["sandbox_adapter"] != "landlock" || !probe.PassedRecorded(run["probes"]) || len(run["probes"].([]any)) != 2 {
 		t.Errorf("run record: adapter %v, probes %v", run["sandbox_adapter"], run["probes"])
 	}
-	events, err := model.ReadEvents(model.EventsPath(f.home, "demo-1"), "demo-1")
+	events, err := model.ReadEvents(f.h, "demo-1")
 	if err != nil || len(events) != 1 || events[0]["type"] != "probed" {
 		t.Fatalf("events %v, err %v", events, err)
 	}
@@ -493,7 +512,7 @@ func TestProbeCommandRefusesWhenThePipelineCannotLaunch(t *testing.T) {
 
 func TestProbeAttemptCommandIsHiddenFromTheUsageLine(t *testing.T) {
 	t.Parallel()
-	code, _, stderr := t12(newFakeGit(""))
+	code, _, stderr := t12(record.Home{}, newFakeGit(""))
 	if code != 2 || strings.Contains(stderr, "_probe") || !strings.Contains(stderr, "probe") {
 		t.Errorf("exit %d, usage %q", code, stderr)
 	}
@@ -505,10 +524,10 @@ func TestProbeAttemptCommandPassesTheExitCodeThrough(t *testing.T) {
 	if err := os.WriteFile(sentinel, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, stderr := t12(newFakeGit(""), "_probe", "credential", sentinel); code != 1 || !strings.HasPrefix(out, "GRANTED:") || stderr != "" {
+	if code, out, stderr := t12(record.Home{}, newFakeGit(""), "_probe", "credential", sentinel); code != 1 || !strings.HasPrefix(out, "GRANTED:") || stderr != "" {
 		t.Errorf("granted: exit %d, stdout %q, stderr %q", code, out, stderr)
 	}
-	if code, out, _ := t12(newFakeGit(""), "_probe", "bogus"); code != 2 || !strings.HasPrefix(out, "usage:") {
+	if code, out, _ := t12(record.Home{}, newFakeGit(""), "_probe", "bogus"); code != 2 || !strings.HasPrefix(out, "usage:") {
 		t.Errorf("bad call: exit %d, stdout %q", code, out)
 	}
 }

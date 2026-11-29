@@ -86,7 +86,7 @@ func TestABrokenPackageJSONAtTheBaseRefusesTheContext(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"not json", "[]"} {
 		w := newWorld(t, skillsProfile(), map[string]string{"package.json": text})
-		code, _, stderr := w.t12("context", "--home", w.home, "--task-id", "demo-1", "--role", "reviewer-bugs", "--phase", "ready")
+		code, _, stderr := w.t12("context", "--home", w.h.Dir, "--task-id", "demo-1", "--role", "reviewer-bugs", "--phase", "ready")
 		if code != 1 || !strings.Contains(stderr, "package.json at "+baseCommit[:12]) {
 			t.Errorf("package.json %q: exit %d, %q", text, code, stderr)
 		}
@@ -99,7 +99,7 @@ func (w *world) carry(patch string, answers []any, open []any) {
 	w.t.Helper()
 	carried := map[string]any{"from": "demo-1.superseded-1", "answers": answers, "open_questions": open, "patch": nil}
 	if patch != "" {
-		ref, err := evidence.Write(w.home, "demo-1", "carried-demo-1.superseded-1.patch", []byte(patch))
+		ref, err := evidence.Write(w.h, "demo-1", "carried-demo-1.superseded-1.patch", []byte(patch))
 		if err != nil {
 			w.t.Fatal(err)
 		}

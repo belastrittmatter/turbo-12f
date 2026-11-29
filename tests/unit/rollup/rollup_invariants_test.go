@@ -3,7 +3,6 @@ package rollup_test
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,16 +10,14 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/analyzer"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 func openHome(t *testing.T) record.Home {
 	t.Helper()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	return h
 }
 

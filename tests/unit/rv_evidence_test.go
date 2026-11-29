@@ -1,13 +1,13 @@
 package unit
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
@@ -16,7 +16,7 @@ import (
 
 type rvChain struct {
 	t    *testing.T
-	home string
+	home record.Home
 	run  model.Run
 }
 
@@ -36,11 +36,7 @@ var rvC = strings.Repeat("c", 40)
 // passed, a final run on the candidate, no static checks, verification skipped and a verifier run that passed on the candidate.
 func rvChainOf(t *testing.T) *rvChain {
 	t.Helper()
-	home := filepath.Join(t.TempDir(), "home")
-	if err := os.Mkdir(home, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	c := &rvChain{t: t, home: home}
+	c := &rvChain{t: t, home: recordtest.New(t)}
 	entry := map[string]any{"kind": "cycle", "cycle": 1, "red": c.ref("red.txt", 1, false), "green_tests": c.ref("green.txt", 0, false),
 		"green_lint": nil, "refactor_tests": nil, "refactor_lint": nil}
 	c.run = model.Run{"task_id": "demo-1", "phase": "qc", "candidate": map[string]any{"commit": rvC},
@@ -104,7 +100,7 @@ func TestRvAFinalRunOnAnotherCommitIsRefused(t *testing.T) {
 func TestRvAChangedArtifactIsRefused(t *testing.T) {
 	t.Parallel()
 	c := rvChainOf(t)
-	rvAppend(t, model.Str(model.Obj(c.final()["tests"])["path"]), "tampered")
+	rvAppend(t, c.home, "demo-1", model.Obj(c.final()["tests"]), "tampered")
 	wantRefused(t, evidence.VerifyTDD(c.home, c.run), "evidence changed: final.txt")
 	wantRefused(t, evidence.VerifyCheck(c.home, c.run), "evidence changed: final.txt")
 }
@@ -170,7 +166,7 @@ func TestRvACheckReadsTheVerificationObservationItself(t *testing.T) {
 	wantRefused(t, evidence.VerifyCheck(c.home, c.run), "the verification observation failed or timed out")
 	ref := c.ref("verification-output.txt", 0, false)
 	c.verification(ref)
-	rvAppend(t, model.Str(ref["path"]), "tampered")
+	rvAppend(t, c.home, "demo-1", ref, "tampered")
 	wantRefused(t, evidence.VerifyCheck(c.home, c.run), "evidence changed: verification-output.txt")
 }
 
@@ -193,6 +189,6 @@ func TestRvACheckRereadsTheMutationEvidence(t *testing.T) {
 	if err := evidence.VerifyCheck(c.home, c.run); err != nil {
 		t.Fatalf("VerifyCheck: %v", err)
 	}
-	rvAppend(t, model.Str(ref["path"]), "tampered")
+	rvAppend(t, c.home, "demo-1", ref, "tampered")
 	wantRefused(t, evidence.VerifyCheck(c.home, c.run), "evidence changed: mutation-output.txt")
 }

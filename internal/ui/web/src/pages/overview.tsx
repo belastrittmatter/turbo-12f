@@ -16,14 +16,19 @@ import { Button } from "@/components/optics/button"
 import { RequestFrame } from "@/components/request-frame"
 import { toneClasses } from "@/components/status"
 import { PartRow } from "@/components/part-row"
+import { TimelineTile } from "@/components/timeline-tile"
 import { BentoGrid, Meter, Tile } from "@/components/ui-kit"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
 import { conversationPath } from "@/lib/request-tabs"
 import { stepLabel } from "@/lib/steps"
 import { useApp } from "@/lib/store"
-import { useActions } from "@/lib/use-actions"
+import { useActions, type RunAction } from "@/lib/use-actions"
 import { useRequestPage } from "@/lib/use-request"
 import { cn } from "@/lib/utils"
+import { ClientConversationView } from "@/components/views/client-conversation"
+import { FactoryConversationPanels } from "@/components/views/factory-conversation"
+import { useAudience } from "@/lib/audience"
+import { factoryLayout } from "@/lib/persona"
 
 const tips = {
   status: "What the factory is doing now, the current conversation state, and release readiness.",
@@ -57,12 +62,29 @@ const releaseText: Record<OverviewPage["release"]["state"], string> = {
 export function OverviewTab() {
   const { id, detailed, page } = useRequestPage<OverviewPage>("overview")
   const { pending, run } = useActions(page.refetch)
-  const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
+
+  const refetch = page.refetch
 
   return (
     <RequestFrame id={id} page={page}>
       <Loaded page={page} skeleton={<PageSkeleton rows={4} />}>
-        {(d) => {
+        {(d) => <OverviewBody id={id} detailed={detailed} d={d} pending={pending} run={run} refetch={refetch} />}
+      </Loaded>
+    </RequestFrame>
+  )
+}
+
+function OverviewBody({ id, detailed, d, pending, run, refetch }: { id: string; detailed: boolean; d: OverviewPage; pending: boolean; run: RunAction; refetch: () => void }) {
+  const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
+  const testing = useApp((s) => s.home?.testing.includes(id) ?? false)
+  const audience = useAudience({ operator, access: d.access, inProject: d.project !== "", testing })
+  const layout = factoryLayout(audience.persona)
+  const ops = layout === "operator"
+  const lead = layout === "lead"
+  const checks = layout === "checks"
+
+  if (audience.view === "client") return <ClientConversationView id={id} d={d} detailed={detailed} pending={pending} run={run} />
+
           const working = d.busy || d.building
           const factory = conversationPath(id, "evidence/factory", detailed)
           const signoff = conversationPath(id, "signoff", detailed)
@@ -86,6 +108,7 @@ export function OverviewTab() {
               {working && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
               <FailedBanner failed={d.failed} />
               <NeedsYou id={id} lanes={d.lanes} access={d.access} working={working} pending={pending} run={run} />
+              <FactoryConversationPanels layout={layout} id={id} d={d} />
               <BentoGrid>
                 <Tile id="status" info={tips.status} title="Status" icon={<Pulse aria-hidden />} action={<More to="#flow">Live map</More>} className="md:col-span-6 xl:col-span-7">
                   <p className="font-serif text-2xl leading-snug text-balance md:text-3xl">{d.now || "Waiting for the first update."}</p>
@@ -165,11 +188,15 @@ export function OverviewTab() {
                   </Alert>
                 )}
 
+                {!checks && (
                 <Tile id="flow" info={tips.flow} title="Live pipeline" icon={<FlowArrow aria-hidden />} action={<More to={factory}>Open full map</More>} className="md:col-span-6 xl:col-span-12">
-                  <FactoryDiagram id={id} detailed={false} variant="preview" onSeqAdvance={page.refetch} />
+                  <FactoryDiagram id={id} detailed={false} variant="preview" onSeqAdvance={refetch} />
                 </Tile>
+                )}
 
-                {d.lanes.length > 0 && (
+                <TimelineTile id={id} className="md:col-span-6 xl:col-span-12" />
+
+                {!checks && d.lanes.length > 0 && (
                   <Tile id="parts" info={tips.parts} title="Part by part" icon={<Rows aria-hidden />} className="md:col-span-6 xl:col-span-12">
                     <ul className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(20rem,1fr))]">
                       {d.lanes.map((l) => (
@@ -235,6 +262,7 @@ export function OverviewTab() {
                   </div>
                 </Tile>
 
+                {ops && (
                 <Tile id="spend" info={tips.spend} title="Spend & role effort" icon={<ChartBar aria-hidden />} className="md:col-span-6 xl:col-span-4">
                   <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border p-3 text-xs tabular-nums">
                     <div>
@@ -256,19 +284,24 @@ export function OverviewTab() {
                   </div>
                   <BarList rows={roleSpend} empty="No spend yet." />
                 </Tile>
+                )}
 
+                {!lead && (
                 <Tile id="findings" info={tips.findings} title="Open blocking findings" icon={<ShieldWarning aria-hidden />} action={<More to={factory}>Details</More>} className="md:col-span-3 xl:col-span-5">
                   <FindingsList findings={d.openFindings.slice(0, 4)} />
                   {d.openFindings.length > 4 && <p className="text-muted-foreground text-xs">and {(d.openFindings.length - 4).toLocaleString("en-US")} more</p>}
                 </Tile>
+                )}
 
                 <Tile id="recent" info={tips.recent} title="Recent activity" icon={<Pulse aria-hidden />} action={<More to={conversationPath(id, "evidence/logs", detailed)}>All activity</More>} className="md:col-span-3 xl:col-span-7">
                   {d.recent.length === 0 ? <p className="text-muted-foreground text-sm">Nothing has happened yet.</p> : <ActivityLog events={d.recent} filters={false} pageSize={8} />}
                 </Tile>
 
+                {ops && (
                 <Tile id="models" info={tips.models} title="Models and reasoning" icon={<Brain aria-hidden />} action={<More to={factory}>Inside the factory</More>} className="md:col-span-6 xl:col-span-12">
                   <ModelUseTable roles={d.roles} />
                 </Tile>
+                )}
               </BentoGrid>
 
               {detailed && (
@@ -280,8 +313,4 @@ export function OverviewTab() {
               )}
             </div>
           )
-        }}
-      </Loaded>
-    </RequestFrame>
-  )
 }

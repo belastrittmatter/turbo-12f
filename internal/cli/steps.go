@@ -15,6 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/probe"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
@@ -32,7 +33,7 @@ func TreeOf(dir string) tdd.Repo { return gitio.Tree{Dir: dir} }
 // lanes into the run: it saves through a fresh copy of the run and follows phase.
 type stepHost struct {
 	env
-	home string
+	home record.Home
 	run  model.Run
 	lane map[string]any
 	// integrating hosts (base set) save the lane records they name and refuse to record once the run left the phase they started in.
@@ -59,15 +60,15 @@ func (h stepHost) checkout(commit string) (checkout, error) {
 	}
 	taskID := model.TaskID(h.run)
 	worktree := model.Str(h.run["worktree"])
-	repoDir, dir := worktree, model.VerifyCheckoutDir(h.home, taskID)
+	repoDir, dir := worktree, model.VerifyCheckoutDir(h.home.Dir, taskID)
 	if h.lane != nil {
-		repoDir, dir = model.Str(h.lane["worktree"]), model.LaneCheckoutDir(h.home, taskID, model.Str(h.lane["unit"]))
+		repoDir, dir = model.Str(h.lane["worktree"]), model.LaneCheckoutDir(h.home.Dir, taskID, model.Str(h.lane["unit"]))
 	}
 	remove, err := h.Git.DetachedCheckout(repoDir, dir, commit)
 	if err != nil {
 		return checkout{}, err
 	}
-	env, err := sandbox.VerificationEnv(h.home, taskID)
+	env, err := sandbox.VerificationEnv(h.home.Dir, taskID)
 	if err != nil {
 		remove()
 		return checkout{}, err
@@ -85,8 +86,8 @@ func (h stepHost) checkout(commit string) (checkout, error) {
 // dropTempDir removes the task's temp dir once its run can run no more verification commands.
 // What is in it is scratch; failing to remove it is worth a warning, not a refusal.
 func (h stepHost) dropTempDir(taskID string) {
-	if err := sandbox.RemoveTempDir(h.home, taskID); err != nil {
-		fmt.Fprintf(h.stderr, "warning: could not remove %s: %v\n", sandbox.TempDir(h.home, taskID), err)
+	if err := sandbox.RemoveTempDir(h.home.Dir, taskID); err != nil {
+		fmt.Fprintf(h.stderr, "warning: could not remove %s: %v\n", sandbox.TempDir(h.home.Dir, taskID), err)
 	}
 }
 
@@ -155,7 +156,7 @@ func (h stepHost) observeTier(commit, tier string, argv []string) (runner.TierRe
 func (h stepHost) tierIn(c checkout, tier string, argv []string) (runner.TierResult, error) {
 	record := model.Obj(h.run["tdd"])
 	build := model.StringList(record["test_build_command"])
-	goCache, err := tierGoCache(h.home, model.Str(h.run["project"]), argv, build)
+	goCache, err := tierGoCache(h.home.Dir, model.Str(h.run["project"]), argv, build)
 	if err != nil {
 		return runner.TierResult{}, err
 	}

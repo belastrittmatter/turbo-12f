@@ -28,7 +28,7 @@ func TestAContactOffersARecommendedAnswerAndNumberedOptionsAndANumberPicksOne(t 
 	// A number picks the option: the person's words are the option's text, and the event says which.
 	g.Out.Reset()
 	g.reply(id, "1")
-	turns, err := contextcreator.Store{Home: g.Repo.Home}.Transcript(id)
+	turns, err := g.store().Transcript(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestAContactOffersARecommendedAnswerAndNumberedOptionsAndANumberPicksOne(t 
 		t.Fatalf("pending after the pick: %+v", st.Pending)
 	}
 	g.reply(id, "7")
-	turns, _ = contextcreator.Store{Home: g.Repo.Home}.Transcript(id)
+	turns, _ = g.store().Transcript(id)
 	var lastPerson contextcreator.Turn
 	for _, turn := range turns {
 		if turn.Speaker == contextcreator.SpeakerPerson {
@@ -129,7 +129,7 @@ func TestPickingTheOtherOptionOfAConfirmGoesBackToTalkingAndFreeTextNeedsTheMode
 	if st.Accepted && st.AcceptedBy != "octocat" {
 		t.Errorf("accepted by %q", st.AcceptedBy)
 	}
-	turns, _ := contextcreator.Store{Home: g2.Repo.Home}.Transcript(id2)
+	turns, _ := g2.store().Transcript(id2)
 	if got := turns[len(turns)-2]; got.Speaker != contextcreator.SpeakerPerson || got.Message != "1" {
 		t.Errorf("the words on a free-text channel: %+v", turns[len(turns)-2:])
 	}

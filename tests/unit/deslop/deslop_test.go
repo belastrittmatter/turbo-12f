@@ -12,6 +12,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
 )
 
@@ -125,10 +126,7 @@ func TestARunReportsAdvisoryFindingsAndFixesDocDashesOnTheLane(t *testing.T) {
 	write("src/save.ts", "export async function save() {\n  try { await put() } catch (e) {}\n}\n")
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -182,10 +180,7 @@ func TestTheAgentPassJudgesTestLiteralsAndAddsShouldFixFindings(t *testing.T) {
 	}
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -259,10 +254,7 @@ func TestACloneInTwoOtherFilesIsOneStableHitCountedOnce(t *testing.T) {
 	write("src/a.ts", body)
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -315,10 +307,7 @@ func TestMultiStackDeslopRunAndVerdictsAcrossAllScriptedRules(t *testing.T) {
 	write("app/test_helpers.py", "def test_helper():\n    except Exception: pass\n")
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-py", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}

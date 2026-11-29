@@ -1,6 +1,8 @@
 package eval_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -9,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/eval"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/analyzer"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
@@ -87,10 +91,7 @@ func TestCaptureVerifiedLaneWithSecretsAndRefusalCases(t *testing.T) {
 		headSHA := gitCommitFiles(t, repo, "rss host change", map[string]string{
 			"src/rss.ts": "export const token = \"sk-proj-secret1234567890abcdef\";\nexport function rss(host: string) { return host; }\n",
 		})
-		h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := recordtest.New(t)
 		req := "req-capture-1"
 		if _, err := h.Create(req, map[string]any{"title": "RSS feed host fix"}); err != nil {
 			t.Fatal(err)
@@ -179,7 +180,7 @@ func TestCaptureVerifiedLaneWithSecretsAndRefusalCases(t *testing.T) {
 		if err != nil || len(loaded) != 1 {
 			t.Fatalf("LoadFixturesDir = %+v, err=%v", loaded, err)
 		}
-		tr := eval.RunCase(loaded[0], eval.RunConfig{Session: eval.OfflineSession(loaded)})
+		tr := eval.RunCase(loaded[0], eval.RunConfig{DB: dbtest.New(t), Session: eval.OfflineSession(loaded)})
 		if !tr.Passed {
 			t.Fatalf("captured fixture failed offline replay: %+v", tr)
 		}
@@ -187,10 +188,7 @@ func TestCaptureVerifiedLaneWithSecretsAndRefusalCases(t *testing.T) {
 
 	t.Run("refuses missing, tampered, and incomplete requests without writing", func(t *testing.T) {
 		t.Parallel()
-		h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := recordtest.New(t)
 		outDir := filepath.Join(t.TempDir(), "out")
 
 		if _, _, err := eval.Capture(eval.CaptureInput{
@@ -221,15 +219,15 @@ func TestCaptureVerifiedLaneWithSecretsAndRefusalCases(t *testing.T) {
 			t.Fatalf("err = %v, want missing lane report refusal", err)
 		}
 
-		evPath := filepath.Join(h.RequestDir(req), "events.jsonl")
-		data, err := os.ReadFile(evPath)
+		rows, err := h.DB.ReadEvents(context.Background(), record.RequestStream(req), 0, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		tampered := strings.Replace(string(data), "Tamper test", "Tampered!", 1)
-		if err := os.WriteFile(evPath, []byte(tampered), 0o600); err != nil {
-			t.Fatal(err)
+		var lines [][]byte
+		for _, row := range rows {
+			lines = append(lines, bytes.Replace(row.Line, []byte("Tamper test"), []byte("Tampered!"), 1))
 		}
+		dbtest.RewriteEvents(t, h.DB, record.RequestStream(req), lines)
 		if _, _, err := eval.Capture(eval.CaptureInput{
 			Home: h, Request: req, Lane: "t1", Role: eval.RoleCodeReview, OutDir: outDir,
 		}); err == nil || !strings.Contains(err.Error(), "verification") {

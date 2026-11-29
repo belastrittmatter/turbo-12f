@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
 )
@@ -32,6 +33,7 @@ func TestAFactoryInsideTheStateHomeRefusesToRun(t *testing.T) {
 	for _, args := range [][]string{{"status", "--home", r.Home, "--task-id", r.ID}, {"prepare", "--home", r.Home, "--task", r.TaskFile}} {
 		cmd := exec.Command(planted, args...)
 		cmd.Dir = t.TempDir()
+		cmd.Env = append(os.Environ(), recordtest.Env(r.H)...)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()
@@ -40,9 +42,7 @@ func TestAFactoryInsideTheStateHomeRefusesToRun(t *testing.T) {
 			t.Errorf("%s from inside the state home: %v, stdout %q, stderr %q", args[0], err, stdout.String(), stderr.String())
 		}
 	}
-	if _, err := os.Stat(filepath.Join(r.Home, "runs", r.ID+".json")); err == nil {
-		t.Error("the planted t12 admitted a run")
-	}
+	leftNoRun(t, r, "the planted t12 admitted a run")
 	if res := r.T12("status", "--home", r.Home, "--task-id", r.ID); !strings.Contains(res.Stderr, "no run for task") {
 		t.Errorf("the installed t12 on the same home: exit %d, %q", res.Code, res.Out())
 	}

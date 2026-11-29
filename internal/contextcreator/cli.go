@@ -10,13 +10,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"io"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/drive"
 )
 
@@ -57,7 +57,7 @@ type flags struct {
 
 func commonFlags(set *flag.FlagSet) flags {
 	return flags{
-		home:        set.String("home", "", "state home (conversations live in <home>/context)"),
+		home:        set.String("home", "", "state home (scratch folder; conversations live in the database)"),
 		ompCmd:      set.String("omp-cmd", "omp", "the omp command"),
 		profile:     set.String("omp-profile", DefaultProfile, "omp profile the sessions run under"),
 		model:       set.String("omp-model", "", "omp --model"),
@@ -80,6 +80,9 @@ func (f flags) options() (Options, error) {
 		MaxTurns: *f.maxTurns, Builders: *f.builders, RetryTokens: *f.retryTokens, RecentTurns: *f.recentTurns, GitHubAPI: *f.githubAPI}
 	if o.Home == "" {
 		return o, &usageError{"the following arguments are required: --home"}
+	}
+	if o.DB, err = schema.Open(context.Background()); err != nil {
+		return o, err
 	}
 	if *f.maxCost != "" {
 		cost, err := strconv.ParseFloat(*f.maxCost, 64)
@@ -110,7 +113,7 @@ func parse(set *flag.FlagSet, args []string, required ...string) error {
 	if len(missing) > 0 {
 		return &usageError{"the following arguments are required: " + strings.Join(missing, ", ")}
 	}
-	return migrate.FromFlags(set)
+	return nil
 }
 
 // Main runs one t12-cc command line and returns the exit status.

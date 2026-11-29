@@ -1,6 +1,7 @@
 package bencheval_test
 
 import (
+	"bytes"
 	"errors"
 	"math"
 	"os"
@@ -10,6 +11,9 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/bencheval"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
@@ -68,20 +72,23 @@ func TestSpread(t *testing.T) {
 	}
 }
 
+// putLog replaces the request's event log with the lines of data, as a log that predates hash chaining.
+func putLog(t *testing.T, h record.Home, req string, data []byte) {
+	t.Helper()
+	dbtest.RewriteEvents(t, h.DB, record.RequestStream(req), bytes.Split(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")))
+}
+
 func TestSumRequestTokens(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	evPath := filepath.Join(dir, "events.jsonl")
+	h := recordtest.New(t)
 	lines := strings.Join([]string{
 		`{"seq":1,"type":"request-opened","detail":{"title":"x"}}`,
 		`{"seq":2,"type":"session","detail":{"id":"s1","usage":[{"model":"m","input":100,"output":50,"cache_read":200,"cache_write":30,"reasoning":40}]}}`,
 		`{"seq":3,"type":"merged","lane":"t1"}`,
 		`{"seq":4,"type":"session","detail":{"id":"s2","usage":[{"model":"m","input":10,"output":20},{"model":"m","cache_read":5,"cache_write":15,"reasoning":99}]}}`,
 	}, "\n") + "\n"
-	if err := os.WriteFile(evPath, []byte(lines), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got, err := bencheval.SumRequestTokens(evPath)
+	putLog(t, h, "r-1", []byte(lines))
+	got, err := bencheval.SumRequestTokens(h, "r-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,21 +96,19 @@ func TestSumRequestTokens(t *testing.T) {
 	if got != want {
 		t.Fatalf("SumRequestTokens = %d, want %d (must not double-count reasoning)", got, want)
 	}
-	if _, err := bencheval.SumRequestTokens(filepath.Join(dir, "missing.jsonl")); err == nil {
-		t.Fatal("expected error for missing events file")
-	}
-	badPath := filepath.Join(dir, "bad.jsonl")
-	if err := os.WriteFile(badPath, []byte("{not-json\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := bencheval.SumRequestTokens(badPath); err == nil {
-		t.Fatal("expected error for invalid JSON line")
+	putLog(t, h, "r-bad", []byte(`{"seq":1,"type":"session","detail":{"usage":"not-a-list"}}`+"\n"))
+	if _, err := bencheval.SumRequestTokens(h, "r-bad"); err == nil {
+		t.Fatal("expected error for a session event whose usage is malformed")
 	}
 
-	realLog := filepath.Join("..", "benchreport", "testdata", "request.jsonl")
-	realTokens, err := bencheval.SumRequestTokens(realLog)
+	real, err := os.ReadFile(filepath.Join("..", "benchreport", "testdata", "request.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	putLog(t, h, "r-real", real)
+	realTokens, err := bencheval.SumRequestTokens(h, "r-real")
 	if err != nil || realTokens <= 0 {
-		t.Fatalf("SumRequestTokens(%s) = %d, %v", realLog, realTokens, err)
+		t.Fatalf("SumRequestTokens(real log) = %d, %v", realTokens, err)
 	}
 }
 
@@ -242,14 +247,14 @@ func TestGradePreFlightAndExecution(t *testing.T) {
 	}
 
 	repoDir, mainSHA := makeProjectRepo(t)
-	homeDir := filepath.Join(tmp, "home")
+	h := recordtest.New(t)
 	workRoot := filepath.Join(tmp, "evals")
 
 	inRepoCheck := filepath.Join(repoDir, "leak.sh")
 	if err := os.WriteFile(inRepoCheck, []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bencheval.Grade(bencheval.GradeSpec{HomeDir: homeDir, Request: "r-1", RepoDir: repoDir, ScriptPath: inRepoCheck}); err == nil || !strings.Contains(err.Error(), "outside project repo") {
+	if _, err := bencheval.Grade(bencheval.GradeSpec{Home: h, Request: "r-1", RepoDir: repoDir, ScriptPath: inRepoCheck}); err == nil || !strings.Contains(err.Error(), "outside project repo") {
 		t.Fatalf("expected rejection for check inside project repo, got %v", err)
 	}
 	_ = os.Remove(inRepoCheck)
@@ -261,7 +266,7 @@ func TestGradePreFlightAndExecution(t *testing.T) {
 	}
 
 	if _, err := bencheval.Grade(bencheval.GradeSpec{
-		HomeDir:    homeDir,
+		Home:       h,
 		Request:    "r-1",
 		RepoDir:    repoDir,
 		MainSHA:    "0000000000000000000000000000000000000000",
@@ -277,7 +282,7 @@ func TestGradePreFlightAndExecution(t *testing.T) {
 	var capturedDir string
 	var capturedSpec runner.Spec
 	res, err := bencheval.Grade(bencheval.GradeSpec{
-		HomeDir:    homeDir,
+		Home:       h,
 		Request:    "r-1",
 		RepoDir:    repoDir,
 		MainSHA:    mainSHA,
@@ -317,7 +322,7 @@ func TestGradePreFlightAndExecution(t *testing.T) {
 
 	longFailure := "ASSERTION_FAIL: " + strings.Repeat("x", 450) + " expected Gartenweg 5, 10115 Berlin"
 	failRes, failErr := bencheval.Grade(bencheval.GradeSpec{
-		HomeDir:    homeDir,
+		Home:       h,
 		Request:    "r-1",
 		RepoDir:    repoDir,
 		MainSHA:    mainSHA,

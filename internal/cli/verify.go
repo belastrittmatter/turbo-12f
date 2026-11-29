@@ -1,22 +1,21 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 // cmdVerify re-checks a run from its record alone: the event chain, every evidence ref, that the
 // recorded exit codes agree with the recorded statuses, that the worktree is where the phase says
 // it is, and that an issued manifest is unchanged. It changes nothing.
 func cmdVerify(e env, set *flag.FlagSet, args []string) error {
-	home, taskID, err := runFlags(set, args)
+	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
 		return err
 	}
@@ -30,7 +29,7 @@ func cmdVerify(e env, set *flag.FlagSet, args []string) error {
 		checks = append(checks, check{"event-chain", len(problems) == 0, firstThree(problems)})
 		var refProblems []string
 		walkRefs("", run, func(label string, ref evidence.Ref) {
-			if err := evidence.VerifyRef(home, ref); err != nil {
+			if err := evidence.VerifyRef(home, taskID, ref); err != nil {
 				refProblems = append(refProblems, label+": "+err.Error())
 			}
 		})
@@ -68,7 +67,7 @@ func cmdVerify(e env, set *flag.FlagSet, args []string) error {
 // event short. It is a command a person runs, never a step another command takes: it records the
 // gap in a `recovered` event, and refuses every other break in the chain. See model.Repair.
 func cmdRepair(e env, set *flag.FlagSet, args []string) error {
-	home, taskID, err := runFlags(set, args)
+	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
 		return err
 	}
@@ -83,10 +82,8 @@ func cmdRepair(e env, set *flag.FlagSet, args []string) error {
 		}
 		switch {
 		case got.Event != nil:
-			fmt.Fprintf(e.stdout, "repaired: task=%s recovered event %v after event %v (partial line dropped: %d bytes)\n",
-				taskID, got.Event["seq"], model.Obj(got.Event["detail"])["last_seq"], got.TornBytes)
-		case got.TornBytes > 0:
-			fmt.Fprintf(e.stdout, "repaired: task=%s partial last line dropped (%d bytes)\n", taskID, got.TornBytes)
+			fmt.Fprintf(e.stdout, "repaired: task=%s recovered event %v after event %v\n",
+				taskID, got.Event["seq"], model.Obj(got.Event["detail"])["last_seq"])
 		default:
 			fmt.Fprintf(e.stdout, "nothing to repair: task=%s\n", taskID)
 		}
@@ -187,9 +184,9 @@ func worktreeCheck(e env, run model.Run) check {
 	return check{"worktree", detail == "", detail}
 }
 
-func manifestCheck(home string, run model.Run) check {
+func manifestCheck(home record.Home, run model.Run) check {
 	taskID := model.TaskID(run)
-	events, err := model.ReadEvents(model.EventsPath(home, taskID), taskID)
+	events, err := model.ReadEvents(home, taskID)
 	if err != nil {
 		return check{"manifest", false, err.Error()}
 	}
@@ -214,10 +211,9 @@ func manifestCheck(home string, run model.Run) check {
 	if recorded == "" {
 		return check{"manifest", false, "issued event has no sha256"}
 	}
-	path := filepath.Join(evidence.Dir(home, taskID), "manifest.txt")
-	actual, err := store.SHA256File(path)
+	actual, err := home.FileSum(model.RunScope(taskID), "manifest.txt")
 	switch {
-	case os.IsNotExist(err):
+	case errors.Is(err, record.ErrNoFile):
 		return check{"manifest", false, "manifest.txt missing"}
 	case err != nil:
 		return check{"manifest", false, err.Error()}

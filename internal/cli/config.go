@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,7 +15,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 func init() {
@@ -79,14 +77,13 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 	if (verb == "approve" || verb == "reject") && *why == "" {
 		return errors.New("--why is required")
 	}
-	h, unlock, err := openHomeMode(*home, verb != "list")
+	h, unlock, err := e.openHomeMode(*home, verb != "list")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	dir := filepath.Join(h.Dir, "proposals")
 	if verb == "list" {
-		changes, err := project.ConfigChanges(dir)
+		changes, err := project.ConfigChanges(h)
 		if err != nil {
 			return err
 		}
@@ -117,7 +114,7 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 			}
 			c := project.ConfigChange{Repo: abs, Key: *key, Value: *value, By: *by, Why: *why, Status: "proposed", Written: time.Now().UTC()}
 			n := fmt.Sprintf("config-%s-%d.json", strings.ReplaceAll(*key, ".", "-"), c.Written.Unix())
-			if err := project.SaveConfigChange(dir, n, c); err != nil {
+			if err := project.SaveConfigChange(h, n, c); err != nil {
 				return err
 			}
 			fmt.Fprintf(e.stdout, "%s is in the safety group: the change waits for an Operator (%s): t12 config approve --proposal %s\n", *key, operator.Username, n)
@@ -130,7 +127,7 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 		fmt.Fprintf(e.stdout, "%s set to %s on staging at %.12s\n", *key, *value, commit)
 		return nil
 	}
-	changes, err := project.ConfigChanges(dir)
+	changes, err := project.ConfigChanges(h)
 	if err != nil {
 		return err
 	}
@@ -149,7 +146,7 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 		if err := writeConfigDecision(h, c, "reject", *by, *why); err != nil {
 			return err
 		}
-		return project.SaveConfigChange(dir, *name, c)
+		return project.SaveConfigChange(h, *name, c)
 	}
 	if c.Repo == "" {
 		return fmt.Errorf("change %s names no project repository (it predates that); reject it and set the value again", *name)
@@ -159,7 +156,7 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 		return err
 	}
 	c.Status, c.Commit = "approved", commit
-	if err := project.SaveConfigChange(dir, *name, c); err != nil {
+	if err := project.SaveConfigChange(h, *name, c); err != nil {
 		return err
 	}
 	fmt.Fprintf(e.stdout, "%s set to %s on staging at %.12s\n", c.Key, c.Value, commit)
@@ -215,10 +212,6 @@ func applyPreference(h record.Home, repo, key, value, by, why, approval string) 
 }
 
 func writeConfigDecision(h record.Home, c project.ConfigChange, choice, by, why string) error {
-	dir := filepath.Join(h.Dir, "decisions")
-	if err := store.MkdirPrivate(dir); err != nil {
-		return err
-	}
 	now := time.Now().UTC()
 	d := record.Decision{ID: fmt.Sprintf("config-%d-%s", now.UnixNano(), strings.ReplaceAll(c.Key, ".", "-")), Kind: "config",
 		Question: fmt.Sprintf("Set %s to %s?", c.Key, c.Value), Options: []string{"set", "keep the current value"},
@@ -226,9 +219,5 @@ func writeConfigDecision(h record.Home, c project.ConfigChange, choice, by, why 
 	if c.Commit != "" {
 		d.Reason += " (commit " + c.Commit + ")"
 	}
-	data, err := json.MarshalIndent(d, "", "  ")
-	if err != nil {
-		return err
-	}
-	return store.AtomicWrite(filepath.Join(dir, d.ID+".json"), append(data, '\n'), 0o600)
+	return h.WriteHomeDecision(d)
 }

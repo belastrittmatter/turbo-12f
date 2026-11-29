@@ -224,8 +224,6 @@ func TestPrepareRefusesDockerWhenTheDaemonIsDownOrTheImageIsMissing(t *testing.T
 		if res.Code != 1 || !strings.Contains(res.Stderr, c.want) {
 			t.Errorf("%s: exit %d, %q; want a refusal saying %q", name, res.Code, res.Stderr, c.want)
 		}
-		if _, err := os.Stat(filepath.Join(r.Home, "runs", r.ID+".json")); err == nil {
-			t.Errorf("%s: a refused task left a run record", name)
-		}
+		leftNoRun(t, r, name+": a refused task left a run record")
 	}
 }

@@ -12,9 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 )
@@ -213,12 +215,7 @@ func TestAdminDrainBlocksOnActiveObserverTurn(t *testing.T) {
 	if _, err := a.home.Append(bakeryReq, record.Event{Type: record.EvConfirmed, Detail: map[string]any{"acceptor": "lan@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(a.acc.Dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(a.acc.Dir, "agent.json"), []byte(`{"harness":"omp","model":"fake/model"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	a.putAgent(`{"harness":"omp","model":"fake/model"}`)
 	fakeT12 := filepath.Join(t.TempDir(), "t12")
 	if err := exefile.Write(fakeT12, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -407,7 +404,7 @@ func TestAdminSocketPathShortensLongHome(t *testing.T) {
 func TestAdminStartCreatesPrivateSocket(t *testing.T) {
 	t.Parallel()
 	sock := filepath.Join(filepath.Dir(shortAdminSocket(t)), "sub", "admin.sock")
-	srv := &ui.Server{T12: filepath.Join(t.TempDir(), "missing")}
+	srv := &ui.Server{Home: recordtest.New(t), T12: filepath.Join(t.TempDir(), "missing")}
 	srv.Handler()
 	stop, err := srv.StartAdmin(sock)
 	if err != nil {
@@ -482,7 +479,7 @@ func TestAdminStatusNotIdleWhileClosingAndClosed(t *testing.T) {
 
 func TestAdminStatusAndDrainConcurrentNoSpuriousExternalBusy(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(t.TempDir())
+	h, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

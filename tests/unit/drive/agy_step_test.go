@@ -190,7 +190,7 @@ func TestAgyDriveWorkerForwardsAuthEnvOnlyWhenConfigured(t *testing.T) {
 	if gotEnv["HOME"] == "" || gotEnv["HOME"] == realHome {
 		t.Fatalf("expected isolated HOME (step=%q), got %q", res.Line, gotEnv["HOME"])
 	}
-	if strings.HasPrefix(gotEnv["HOME"], r.d.Scratch) || strings.HasPrefix(gotEnv["HOME"], r.d.Home) {
+	if strings.HasPrefix(gotEnv["HOME"], r.d.Scratch) || strings.HasPrefix(gotEnv["HOME"], r.d.Home.Dir) {
 		t.Fatalf("expected temp HOME outside scratch/home, got %q", gotEnv["HOME"])
 	}
 	if _, err := os.Lstat(gotEnv["HOME"]); !os.IsNotExist(err) {

@@ -10,7 +10,7 @@ import (
 
 func eventsOf(t *testing.T, g *rig, id string) []contextcreator.LogEvent {
 	t.Helper()
-	events, err := contextcreator.Store{Home: g.Repo.Home}.Events(id)
+	events, err := g.store().Events(id)
 	if err != nil {
 		t.Fatal(err)
 	}

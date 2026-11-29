@@ -198,7 +198,7 @@ var shared = []Case{
 		}
 	}},
 	{Name: "no_run_record_exits_1_without_report", Program: true, Run: func(c *Ctx) {
-		res, out := c.Run(c.T.TempDir(), forgefake.Scenario{})
+		res, out := c.Run(c.EmptyHome(), forgefake.Scenario{})
 		c.Equal("exit code", res.Code, 1)
 		if !strings.Contains(res.Stderr, "no run record for demo-1") {
 			c.T.Errorf("stderr %q", res.Stderr)
@@ -220,17 +220,17 @@ var shared = []Case{
 		c.Start(forgefake.Scenario{})
 		c.started = false
 		env := map[string]string{c.F.TokenEnv: "fake-token"}
-		base := []string{c.F.Command, "--home", home, "--task-id", "demo-1"}
+		base := []string{c.F.Command, "--home", home.Dir, "--task-id", "demo-1"}
 		for name, args := range map[string][]string{
 			"no arguments":         nil,
-			"unknown command":      {"bogus", "--home", home},
+			"unknown command":      {"bogus", "--home", home.Dir},
 			"no --out":             base,
 			"no --home":            {c.F.Command, "--task-id", "demo-1", "--out", c.Dir + "/r.json"},
 			"timeout not a number": append(append([]string(nil), base...), "--out", c.Dir+"/r.json", "--timeout", "soon"),
 			"stray argument":       append(append([]string(nil), base...), "--out", c.Dir+"/r.json", "extra"),
 			"unknown flag":         append(append([]string(nil), base...), "--out", c.Dir+"/r.json", "--merge"),
 		} {
-			if res := c.H.Run(c.T, c.F.Adapter, args, env); res.Code != 2 {
+			if res := c.H.Run(c.T, c.F.Adapter, args, withDB(env, home), home); res.Code != 2 {
 				c.T.Errorf("%s: exit %d, want 2 (stderr %q)", name, res.Code, res.Stderr)
 			}
 		}

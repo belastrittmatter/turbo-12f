@@ -20,7 +20,7 @@ type modePage struct {
 }
 
 func (s *Server) modePage(w http.ResponseWriter, r *http.Request, v viewer) {
-	m, err := approvals.ReadMode(s.Home.Dir)
+	m, err := approvals.ReadMode(s.Home)
 	problem := ""
 	if err != nil {
 		m, problem = approvals.ModeSetting{Mode: approvals.Default}, err.Error()
@@ -45,7 +45,7 @@ func (s *Server) setMode(w http.ResponseWriter, r *http.Request, v viewer) {
 		deny(w, http.StatusBadRequest, "choose one of "+strings.Join(ids, ", "))
 		return
 	}
-	if err := approvals.WriteMode(s.Home.Dir, mode, v.User.Email); err != nil {
+	if err := approvals.WriteMode(s.Home, mode, v.User.Email); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -63,7 +63,7 @@ func (s *Server) jobEnv(override *project.RoleModel) ([]string, error) {
 			return nil, err
 		}
 	}
-	m, err := approvals.ReadMode(s.Home.Dir)
+	m, err := approvals.ReadMode(s.Home)
 	if err != nil || !m.Chosen() {
 		return env, err
 	}

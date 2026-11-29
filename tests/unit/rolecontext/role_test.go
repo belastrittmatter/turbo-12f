@@ -12,27 +12,30 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
 
-func loadDraft(t *testing.T, res rolecontext.Result) spec.Change {
+func loadDraft(t *testing.T, h record.Home, res rolecontext.Result) spec.Change {
 	t.Helper()
 	root := t.TempDir()
 	dst := filepath.Join(root, filepath.FromSlash(spec.ChangeDir(res.ChangeID)))
-	err := filepath.Walk(res.DraftDir, func(p string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(res.DraftDir, p)
-		target := filepath.Join(dst, rel)
-		if info.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(target, b, 0o644)
-	})
+	scope := record.RequestScope(res.Request)
+	names, err := h.ListFiles(scope, rolecontext.DraftPrefix)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(names) == 0 {
+		t.Fatalf("request %s has no draft files", res.Request)
+	}
+	files, err := h.ReadFiles(scope, names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		target := filepath.Join(dst, filepath.FromSlash(strings.TrimPrefix(name, rolecontext.DraftPrefix+"/")))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, files[name], 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	c, err := spec.Load(root, res.ChangeID)
 	if err != nil {
@@ -71,9 +74,12 @@ func TestStartAsksOnlyForMissingMustHaves(t *testing.T) {
 	if res.ChangeID != "bakery-blog" || res.Turn != 1 {
 		t.Fatalf("result %+v", res)
 	}
-	for _, p := range []string{res.PlainPath, res.SRSPath, filepath.Join(res.DraftDir, "specs", "posts", "spec.md")} {
-		if _, err := os.Stat(p); err != nil {
-			t.Errorf("draft file missing: %v", err)
+	if res.Plain == "" || res.SRS == "" {
+		t.Errorf("the result lacks the plain view (%d bytes) or the SRS (%d bytes)", len(res.Plain), len(res.SRS))
+	}
+	for _, name := range []string{"plain.md", "srs.md", "specs/posts/spec.md"} {
+		if data, err := h.ReadFile(record.RequestScope("r-1"), rolecontext.DraftPrefix+"/"+name); err != nil || len(data) == 0 {
+			t.Errorf("draft file %s missing: %v", name, err)
 		}
 	}
 	gate, err := rolecontext.Gate(h, "r-1")
@@ -83,7 +89,7 @@ func TestStartAsksOnlyForMissingMustHaves(t *testing.T) {
 	if problems := h.Verify("r-1"); len(problems) != 0 {
 		t.Fatalf("verify: %v", problems)
 	}
-	if ls := spec.Lint(loadDraft(t, res)); len(ls) != 0 {
+	if ls := spec.Lint(loadDraft(t, h, res)); len(ls) != 0 {
 		t.Fatalf("lint: %v", ls)
 	}
 }
@@ -244,12 +250,11 @@ func TestAgyContextCreatorForwardsAuthEnvOnlyWhenConfigured(t *testing.T) {
 	if _, err := os.Lstat(got["HOME"]); !os.IsNotExist(err) {
 		t.Errorf("expected temp HOME %q to be deleted after Start, got err=%v", got["HOME"], err)
 	}
-	_ = filepath.WalkDir(h.RequestDir("r-1"), func(path string, d os.DirEntry, err error) error {
-		if err == nil && d.Name() == "agy-home" {
-			t.Errorf("unexpected agy-home inside request dir: %s", path)
+	for _, path := range requestFilePaths(t, h, "r-1") {
+		if strings.Contains(path, "agy-home") {
+			t.Errorf("unexpected agy-home among the request's files: %s", path)
 		}
-		return nil
-	})
+	}
 	for _, stripped := range []string{"GITHUB_TOKEN", "SSH_CONNECTION"} {
 		if _, leaked := got[stripped]; leaked {
 			t.Errorf("%s leaked into context agy env", stripped)
@@ -438,7 +443,7 @@ func TestAnswerClosesTheGate(t *testing.T) {
 	if problems := h.Verify("r-1"); len(problems) != 0 {
 		t.Fatalf("verify: %v", problems)
 	}
-	draft := loadDraft(t, res)
+	draft := loadDraft(t, h, res)
 	if len(draft.MustHaves.Missing()) != 0 || len(draft.Decisions) != 2 {
 		t.Fatalf("draft %+v", draft)
 	}
@@ -618,10 +623,7 @@ func TestRefusingAMustHaveKeepsTheGateOpen(t *testing.T) {
 			t.Errorf("message lacks %q:\n%s", w, res.Message)
 		}
 	}
-	plain, err := os.ReadFile(res.PlainPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plain := res.Plain
 	for _, w := range []string{"A home page with the newest posts first", "Calm and editorial"} {
 		if !strings.Contains(string(plain), w) {
 			t.Errorf("the handed-back pages and look did not take the recommendation %q:\n%s", w, plain)
@@ -680,10 +682,7 @@ func TestDecideItAndDecideThemForMeHandBackLikeDecideForMe(t *testing.T) {
 			if res.Ready || strings.Join(res.Refused, ",") != "users" {
 				t.Fatalf("refused = %v, ready = %v", res.Refused, res.Ready)
 			}
-			plain, err := os.ReadFile(res.PlainPath)
-			if err != nil {
-				t.Fatal(err)
-			}
+			plain := res.Plain
 			if !strings.Contains(string(plain), "Home page with tasks") {
 				t.Fatalf("pages suggestion was not accepted on %q:\n%s", phrase, plain)
 			}
@@ -1003,12 +1002,11 @@ func TestAgyContextCreatorCleansTempHomeOnPrepareError(t *testing.T) {
 	if len(entries) != 0 {
 		t.Fatalf("left temp dirs behind on error: %v", entries)
 	}
-	_ = filepath.WalkDir(h.RequestDir("r-err"), func(path string, d os.DirEntry, err error) error {
-		if err == nil && d.Name() == "agy-home" {
-			t.Errorf("unexpected agy-home inside request dir: %s", path)
+	for _, path := range requestFilePaths(t, h, "r-err") {
+		if strings.Contains(path, "agy-home") {
+			t.Errorf("unexpected agy-home among the request's files: %s", path)
 		}
-		return nil
-	})
+	}
 }
 
 func TestContextCreatorRefusesTechnicalJargonQuestionsUnlessUserMentionedIt(t *testing.T) {

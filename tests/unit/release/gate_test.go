@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 )
 
@@ -30,7 +31,7 @@ func has(reasons []string, part string) bool {
 }
 
 func TestTheReleaseGateIsGreenOnlyWhenEveryConditionHolds(t *testing.T) {
-	l := release.Ledger{Dir: t.TempDir()}
+	l := release.LedgerOf(recordtest.New(t), "bakery-blog")
 	carried := []release.Carried{{Request: "r-a", Scenarios: []string{"BLOG-SC-001"}}, {Request: "r-b", Scenarios: []string{"BLOG-SC-009"}}}
 	in := release.GateInput{Ledger: l, Tree: tree, Carried: carried}
 

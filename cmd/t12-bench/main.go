@@ -1,18 +1,23 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/bencheval"
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/envfile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-const usage = "usage: t12-bench {grade|tokens|summarize} ...\n"
+const usage = "usage: t12-bench {grade|tokens|events|summarize} ...\n"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -29,6 +34,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdGrade(args[1:], stdout, stderr)
 	case "tokens":
 		err = cmdTokens(args[1:], stdout, stderr)
+	case "events":
+		err = cmdEvents(args[1:], stdout, stderr)
 	case "summarize":
 		err = cmdSummarize(args[1:], stdout, stderr)
 	default:
@@ -83,8 +90,12 @@ func cmdGrade(args []string, stdout, stderr io.Writer) error {
 	if err := envfile.Load(envfile.Path()); err != nil {
 		return err
 	}
+	h, err := openHome(*home)
+	if err != nil {
+		return err
+	}
 	res, err := bencheval.Grade(bencheval.GradeSpec{
-		HomeDir:    *home,
+		Home:       h,
 		Request:    *req,
 		RepoDir:    *repo,
 		MainSHA:    *mainSHA,
@@ -104,21 +115,74 @@ func cmdGrade(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
+// openHome binds the database named by DATABASE_URL and the scratch directory dir.
+func openHome(dir string) (record.Home, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return record.Home{}, err
+	}
+	client, err := schema.Open(context.Background())
+	if err != nil {
+		return record.Home{}, err
+	}
+	return record.Open(client, abs)
+}
+
 func cmdTokens(args []string, stdout, stderr io.Writer) error {
 	set := flag.NewFlagSet("t12-bench tokens", flag.ContinueOnError)
 	set.SetOutput(stderr)
-	events := set.String("events", "", "path to request events.jsonl")
+	home := set.String("home", "", "state home directory")
+	req := set.String("request", "", "request id")
 	set.Usage = func() {
-		fmt.Fprintln(stderr, "usage: t12-bench tokens --events PATH")
+		fmt.Fprintln(stderr, "usage: t12-bench tokens --home DIR --request ID")
 	}
-	if err := parseFlags(set, args, "events"); err != nil {
+	if err := parseFlags(set, args, "home", "request"); err != nil {
 		return err
 	}
-	n, err := bencheval.SumRequestTokens(*events)
+	if err := envfile.Load(envfile.Path()); err != nil {
+		return err
+	}
+	h, err := openHome(*home)
+	if err != nil {
+		return err
+	}
+	n, err := bencheval.SumRequestTokens(h, *req)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "%d\n", n)
+	return nil
+}
+
+// cmdEvents prints the request's event log from the database, one JSON event per line, for the bench scripts.
+func cmdEvents(args []string, stdout, stderr io.Writer) error {
+	set := flag.NewFlagSet("t12-bench events", flag.ContinueOnError)
+	set.SetOutput(stderr)
+	home := set.String("home", "", "state home directory")
+	req := set.String("request", "", "request id")
+	set.Usage = func() {
+		fmt.Fprintln(stderr, "usage: t12-bench events --home DIR --request ID")
+	}
+	if err := parseFlags(set, args, "home", "request"); err != nil {
+		return err
+	}
+	if err := envfile.Load(envfile.Path()); err != nil {
+		return err
+	}
+	h, err := openHome(*home)
+	if err != nil {
+		return err
+	}
+	events, err := h.Events(*req)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(stdout)
+	for _, e := range events {
+		if err := enc.Encode(e); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

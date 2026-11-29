@@ -10,6 +10,7 @@ import (
 
 	factory "github.com/huyle-gradion/turbo-12f/assets"
 	"github.com/huyle-gradion/turbo-12f/internal/drive"
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 )
 
 func main() {
@@ -18,5 +19,8 @@ func main() {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-	os.Exit(drive.Main(os.Args[1:], env))
+	stop := metrics.StartFromEnv()
+	code := drive.Main(os.Args[1:], env)
+	stop()
+	os.Exit(code)
 }

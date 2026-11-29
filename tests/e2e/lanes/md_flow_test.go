@@ -72,7 +72,7 @@ func TestMdVerifyFailsWhenAMergeRecordsATierRunThatDidNotPass(t *testing.T) {
 		t.Fatalf("the merge records tests %v and the history a red %v", merge["tests"], red)
 	}
 	merge["tests"] = red
-	if err := model.SaveRun(f.Home, run); err != nil {
+	if err := model.SaveRun(f.H, run); err != nil {
 		t.Fatal(err)
 	}
 	res := f.mdCmd("verify")

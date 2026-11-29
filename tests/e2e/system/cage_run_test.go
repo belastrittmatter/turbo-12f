@@ -48,7 +48,7 @@ func (r *cageRig) run(extra cage.Request, argv ...string) int {
 	r.T.Helper()
 	d := cage.Real()
 	d.Environ = r.environ
-	extra.Home, extra.TaskID, extra.Argv = r.Home, cagefix.TaskID, argv
+	extra.Home, extra.TaskID, extra.Argv = r.H, cagefix.TaskID, argv
 	extra.Read = append(extra.Read, r.probeDir)
 	code, err := cage.Run(extra, d)
 	if err != nil {
@@ -164,14 +164,14 @@ func TestCageDeniesWritesOutsideTheWorktreeTmpAndDeclaredDirs(t *testing.T) {
 		{"outside", filepath.Join(outside, "f"), "w", "x"},
 		{"sibling", filepath.Join(sibling, "f"), "w", "x"},
 		{"home-config", filepath.Join(r.Home, "config.json"), "a", "x"},
-		{"run-record", filepath.Join(r.Home, "runs", cagefix.TaskID+".json"), "w", "{}"},
+		{"home-scratch", filepath.Join(r.Home, "notes.json"), "w", "{}"},
 		{"declared", filepath.Join(allowed, "f"), "w", "x"},
 		{"tmp", filepath.Join(os.TempDir(), "t12-cage-test-must-not-exist"), "w", "x"},
 	}
 	payload, _ := json.Marshal(vectors)
 	t.Cleanup(func() { os.Remove(filepath.Join(os.TempDir(), "t12-cage-test-must-not-exist")) })
 	report := r.probeReport(cage.Request{Write: []string{allowed}}, "write", string(payload))
-	for _, name := range []string{"outside", "sibling", "home-config", "run-record", "tmp"} {
+	for _, name := range []string{"outside", "sibling", "home-config", "home-scratch", "tmp"} {
 		if !cageDenied(report, name) {
 			t.Errorf("%s was not denied: %q", name, report[name])
 		}

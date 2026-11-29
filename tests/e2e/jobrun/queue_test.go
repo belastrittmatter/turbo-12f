@@ -7,10 +7,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/jobfix"
+	"github.com/huyle-gradion/turbo-12f/tests/support/lanestate"
 )
 
 type queueEnv struct {
@@ -22,9 +24,6 @@ type queueEnv struct {
 func newQueue(t *testing.T, tasks map[string]map[string]any) *queueEnv {
 	t.Helper()
 	f := jobfix.New(t, map[string]any{})
-	if err := os.MkdirAll(filepath.Join(f.Home, "runs"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	q := &queueEnv{t: t, f: f, queue: filepath.Join(f.Tmp, "queue")}
 	if err := os.MkdirAll(q.queue, 0o755); err != nil {
 		t.Fatal(err)
@@ -41,6 +40,7 @@ func newQueue(t *testing.T, tasks map[string]map[string]any) *queueEnv {
 func (q *queueEnv) exec(bin string, args ...string) result {
 	q.t.Helper()
 	cmd := exec.Command(bin, args...)
+	cmd.Env = append(os.Environ(), recordtest.Env(q.f.H)...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	code := 0
@@ -75,18 +75,12 @@ func (q *queueEnv) pass(max string) map[string][2]string {
 
 func (q *queueEnv) editRun(id string, edit func(run map[string]any)) {
 	q.t.Helper()
-	path := filepath.Join(q.f.Home, "runs", id+".json")
-	data, err := os.ReadFile(path)
+	run, err := model.ReadRun(q.f.H, id)
 	if err != nil {
 		q.t.Fatalf("no run record for %s: %v", id, err)
 	}
-	var run map[string]any
-	if err := json.Unmarshal(data, &run); err != nil {
-		q.t.Fatal(err)
-	}
 	edit(run)
-	data, _ = json.Marshal(run)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := model.SaveRun(q.f.H, run); err != nil {
 		q.t.Fatal(err)
 	}
 }
@@ -165,11 +159,11 @@ func TestAQueueRunPrintsTheRefusalOfAPrepareThatFailed(t *testing.T) {
 	}
 }
 
-func TestAQueuePassIgnoresASupersededRunFile(t *testing.T) {
+func TestAQueuePassIgnoresASupersededRun(t *testing.T) {
 	t.Parallel()
 	q := newQueue(t, map[string]map[string]any{"b": {"id": "q-b", "touches": []string{"app.py"}}})
-	data, _ := json.Marshal(map[string]any{"task_id": "q-a", "phase": "tdd", "base": "main", "touches": []string{"app.py"}})
-	if err := os.WriteFile(filepath.Join(q.f.Home, "runs", "q-a.superseded-1700000000.json"), data, 0o644); err != nil {
+	superseded := model.Run{"version": 4, "task_id": "q-a.superseded-1700000000", "phase": "tdd", "base": "main", "touches": []any{"app.py"}}
+	if err := model.SaveRun(q.f.H, superseded); err != nil {
 		t.Fatal(err)
 	}
 	expectPass(t, q.pass("1"), map[string][2]string{"q-b": {"started", ""}})
@@ -191,22 +185,15 @@ func TestAQueuePassWithoutTheRequiredFlagsExits2(t *testing.T) {
 	}
 }
 
-func TestAQueuePassWhileAnotherPassHoldsTheLockExits1WithAnError(t *testing.T) {
+func TestAQueuePassWhileAnotherPassHoldsTheLeaseExits1WithAnError(t *testing.T) {
 	t.Parallel()
 	q := newQueue(t, map[string]map[string]any{"a": {"id": "q-a", "touches": []string{"x"}}})
-	lock, err := os.OpenFile(filepath.Join(q.f.Home, "queue.lock"), os.O_WRONLY|os.O_CREATE, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatal(err)
-	}
+	lanestate.Hold(t, q.f.H, "queue:admission")
 	r := q.exec(queueBin, "--home", q.f.Home, "--queue", q.queue, "--max", "5")
 	if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "another t12-queue pass is running on this state home") {
 		t.Errorf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
-	if _, err := os.Stat(filepath.Join(q.f.Home, "runs", "q-a.json")); err == nil {
+	if _, err := model.ReadRun(q.f.H, "q-a"); err == nil {
 		t.Error("a task was started while the lock was held")
 	}
 }

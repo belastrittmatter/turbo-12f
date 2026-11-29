@@ -62,7 +62,7 @@ Therefore:
 | 1 | `H/requests/<req>/events.jsonl` | `record` (`appendLocked`, `readEvents`, `Verify`) | flock `events.lock` (try for 10 s); torn last line truncated before append | append-only, hash-chained (genesis `t12-request-genesis:<req>`) | `events`, stream `request:<req>` |
 | 2 | `H/requests/<req>/events.lock` | `record` (`withFlock`) | the lock itself | - | gone; `AppendChained` is atomic (seq + prev checked in one INSERT) |
 | 3 | `H/requests/<req>/**` blobs: `evidence/NNNN-<name>`, `reports/<role>-<step>.json`, `decisions/<id>.json`, `lanes/<unit>.json`, `context/state.json`, `context/draft/*` | `record` (`Blob`, `Evidence`, `ReadBlob`, `VerifyRef`), `roles/context` | under `events.lock`; blob name picked from the event count | write-once, except `context/state.json` and `context/draft/*` (mutable) | `blobs` + `files` scope `request:<req>` (byte-exact, so `Ref{path,sha256,bytes}` still verifies); structured copies below |
-| 4 | `H/requests/<req>/ui-meta.json` (`convMeta`: title, pinned, archived) | `ui` (`updateConvMeta`) | process mutex, tmp + rename | mutable, deleted when empty | `conversations` columns `title, pinned, archived` |
+| 4 | `H/requests/<req>/ui-meta.json` (`convMeta`: title, pinned, archived) | `ui` (`updateConvMeta`) | process mutex, tmp + rename | mutable, deleted when empty | `conversations` columns `pinned`, `archived`; the person's own title is `conversations.doc.ui_title` because `conversations.title` is the title the request was opened with (`uistate.SetTitle`/`SetPinned`/`SetArchived`) |
 | 5 | `H/requests/<req>/context/state.json` (role-context state: turns, pending, questions, draft, `mock_ui`, mock comments, confirmed, issues) | `roles/context` (`saveState`/`loadState`) | request locks `confirm` -> `context` -> `ask` (flock, try) | mutable | `documents` kind `context-state`, key `<req>` (CAS on `rev`) |
 | 6 | `H/requests/<req>/reports/<role>-<step>.json` (`RoleReport`) | `record` (`WriteReport`/`Reports`) | `events.lock` | write-once | `role_reports` |
 | 7 | `H/requests/<req>/decisions/<id>.json` (`Decision`) | `record` (`WriteDecision`/`Decisions`) | `events.lock` | write-once | `decisions` scope `<req>` |
@@ -84,10 +84,11 @@ Therefore:
 | 18 | `H/access/log.jsonl` | `access` (`appendLog`) | `access/lock` | append-only | `log_entries` stream `access` |
 | 19 | `H/access/notifications/<hash(email)>.json` (`NotificationState`: read, dismissed) | `access` (`UpdateNotifications`) | flock `<file>.lock`, blocking | mutable | `documents` kind `notifications`, key `<email>` (`UpdateDoc`) |
 | 20 | `H/access/profiles/<hash(email)>.json` (`UserProfile`) | `access` (`SaveProfile`) | atomic only | mutable | `documents` kind `user-profile`, key `<email>` |
-| 21 | `H/access/inbox-sent.json` | `ui` (`MailInbox`) | none (atomic) | mutable | `documents` kind `inbox-sent` |
-| 22 | `H/access/agent.json` | `ui` (`agentPath`) | none (atomic) | mutable | `documents` kind `ui-agent` |
+| 21 | `H/access/inbox-sent.json` | `ui` (`MailInbox`), `uistate` | none (atomic) | mutable | `documents` kind `inbox-sent` |
+| 22 | `H/access/agent.json` | `ui` (`agentSetting`), `uistate` | none (atomic) | mutable | `documents` kind `ui-agent` |
 | 23 | `H/access/mode.json` (approval mode) | `approvals` (`ReadMode`) | atomic | mutable | `documents` kind `approval-mode` |
 | 24 | `H/access/commands/*` staged action and image files | `ui` (`stageCommandJSON`, `stageCommandBytes`, image upload) | atomic | write-once | scratch for staging; uploaded images -> `files` scope `request:<req>` |
+| 24a | audience view (client or factory), kept by the browser in localStorage `t12-audience:<email>` | `ui` (`saveAudience`, session `audienceView`), `uistate` | browser only | mutable | `documents` kind `user-prefs`, key `<email>`; localStorage stays as an optimistic cache and the server value wins on sign-in |
 
 ### Factory records (record, cloud, projectenv, observer, approvals)
 
@@ -136,7 +137,7 @@ callers left at cutover.
 ## Schema
 
 Embedded migrations in `internal/db/schema/migrations`: `0001_infra`, `0002_identity`, `0003_factory`, `0004_board`,
-`0005_metrics`. Once merged a migration is never edited (its checksum is recorded; an edited file is refused); change
+`0005_metrics`, `0006_access`. Once merged a migration is never edited (its checksum is recorded; an edited file is refused); change
 the schema with a new numbered file.
 
 **Infrastructure (0001)**
@@ -151,7 +152,19 @@ the schema with a new numbered file.
 | `log_entries(id, stream, at, line jsonb)` | plain append-only JSON-lines logs |
 | `outbox(id, topic, dedupe_key, payload, attempts, run_after, locked_by, locked_until, done_at, last_error)` | deferred delivery |
 
-**Identity (0002)**: `users`, `auth_tokens`, `sessions`, `access_pending`, `team_members`, `workspaces`, `testers`.
+**Identity (0002)**: `users`, `auth_tokens`, `sessions`, `access_pending`, `team_members` (project access levels),
+`workspaces`, `testers`. Tokens and sessions hold `hash(secret)` only.
+
+**Access (0006)**: `access_head(rev)`, one row bumped by every multi-row access write (see below); `workspace_members`
+(team role, plus `invited_by`/`invited_at` while an invite is pending), `workspace_projects` (a project belongs to at most
+one team); `testers.project` is renamed `request_id`; `workspaces.doc` holds name, description, creator.
+
+`internal/access` reads one consistent snapshot of the identity tables (a single statement), lets the operation change it in
+memory, and writes only the rows that differ in one `Batch` whose first statement is
+`UPDATE access_head SET rev = CASE WHEN rev = $read THEN $read + 1 ELSE -1 END`. A writer with a stale snapshot violates
+`access_head_rev_check`, the transaction rolls back (log line included) and the operation runs again on fresh data, so there is
+no lock. Sign-out and single-row reads bypass it. Notifications and profiles are `documents`; the access log is
+`log_entries` stream `access`, written in the same transaction as the change.
 
 **Factory (0003)**: `projects`, `project_snapshots`, `project_env_vars`, `conversations` (request id, project, team,
 created_by, title, pinned, archived, phase, last_seq, last_event_at, doc), `runs`, `lanes`, `decisions`, `role_reports`,
@@ -210,6 +223,17 @@ Anything whose bytes are hashed must not live there: use `events` (verbatim `lin
 9. **Stateless processes.** The Vercel function and the cloud worker keep no state between requests: caches may exist but a
    cache miss must be correct. `last_seq`/`last_event_at` on `conversations` (updated in the same batch as the append, see
    below) replace the `stat(events.jsonl)` cache keys in `ui/homecache.go`.
+    **Round trips are the cost.** A request over Neon's HTTP API costs a network round trip (about 40 ms from the
+    same region, more from far away), so a page must make a bounded number of them however many conversations there are.
+    Two process-local caches make that possible; both live in the `db.Client` (`Client.Memo`) and a cache miss is always
+    correct: the event cache (`record.Home.WithEventCache`, `eventcache.go`) keeps the verified prefix of each request's
+    append-only log and fetches only newer events (`PrimeEvents` fills many logs with one query, and a result stamped
+    with `last_seq` N is never built from fewer than N events); the blob cache keeps blobs by sha256, which never
+    change. The home page also stores what it derives (`documents` kind `ui-home-summary`: one summary per conversation,
+    one per release gate) with the stamp it was derived for (`last_seq`, `last_event_at` and the context state's revision;
+    for a gate, the ledger, every conversation and the repository's staging refs) and the build that wrote it. A
+    summary is used only while its stamp is the current one, so deleting all of that kind (`uistate.DropSummaries`) is
+    always safe; `T12_UI_SUMMARY_STORE=off` turns them off.
 10. **Tests.** Use `dbtest.New(t)` (own schema, parallel-safe, dropped on cleanup). Do not use `public` or `neondb`. A test
     that needs the database must skip, not fail, when `T12_TEST_DATABASE_URL` is unset (`dbtest` does this).
 11. **Metrics are written where the work happens**, with a stable key (`span_id`, `wait_id`, `sample_key`), so a retried or
@@ -292,6 +316,34 @@ Rules: write only through `e.Exec`/the `Env` helpers; use `db.Idem`; convert old
 `to_timestamp` or in Go; return an error only for things the operator must fix (a failed step does not stop the others,
 and `Report.Failed` makes the command exit 1). Order bands are the `Order*` constants (`OrderIdentity` 100 ... `OrderBoard`
 800); a step may assume lower bands have run.
+
+### Two processes that cannot reach the database
+
+Two consumers of persisted state run where Postgres is not reachable; each has a host-side broker and the database stays
+the only store.
+
+* **Sandboxed guard hooks (approvals, rows 23 and 35).** The hook that gates an agent's shell commands runs inside the
+  harness's sandbox and talks to the host through a **spool directory** (`approvals.Dir(h)`, scratch): it writes
+  `<hour>/<id>.json`, polls `<id>.decision.json` and reads the approval mode from `mode.json` there. `approvals.GuardFor`
+  starts a bridge goroutine per session and `approvals.EndSession` stops it. The bridge inserts each ask of its session
+  into `approvals`, writes decisions made in the table (UI, observer) into the spool exclusively (a decision the hook
+  already wrote, its timeout, wins for the hook and is recorded in the table), mirrors the mode document into `mode.json`
+  and removes its spool files at the end. The table is the record; a decision is written once (`UPDATE ... WHERE
+  decided_at IS NULL`).
+* **`t12-container` (`--network none`).** The host runs `db.Broker` on a unix socket and mounts its folder into the
+  container (`T12_DB_BROKER`). `db.FromEnv` inside sends `POST /sql` there; the broker adds the connection string and
+  forwards to Neon, so `DATABASE_URL` never enters the container. The broker does not parse SQL, so the container has
+  the host's database access for the life of the run (see `docs/hosting.md`).
+
+Slice S4 inventory rows: `context-state` (5), `approval-mode` and `approvals` (23, 35), `observer-setting`,
+`observer-inflight` and log stream `observer` (32-34), `context-creator` plus streams `context:<id>:transcript|events`
+and files scope `context:<id>` (37), `release-checks` and streams `release:<project>:signoffs|holds` (38), `artifact`
+and stream `promotions:<project>` (39, `dist/` stays a host-local cache: `LoadArtifact` returns `Dir == ""` where it is
+missing and promote refuses with `promote.no-build`), `sre-fingerprints` (40), `deslop-stats` and `proposal` (41),
+`limits` (42). The leases `home:merge-queue`, `queue:admission`, `home:deps-cache-<key>`, `home:ui-baseline-<hash>` and
+`context:<id>` replace row 43's and 37's lock files; `deslop-stats` has no lock (compare-and-swap through `UpdateDoc`).
+The observer stages the evidence of the item it decides (events, reports, evidence, draft, release ledger) as files in a
+scratch folder for its read-only session and removes it afterwards.
 
 ## Migration plan for the integrator
 

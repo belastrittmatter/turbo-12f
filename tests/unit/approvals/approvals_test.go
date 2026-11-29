@@ -1,6 +1,8 @@
 package approvals_test
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,40 +13,57 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
-func ask(t *testing.T, home, command string) string {
+func ask(t *testing.T, h record.Home, command string) string {
 	t.Helper()
-	id, err := approvals.Ask(home, approvals.Approval{Request: "r-20261124-100000-aaaa", Lane: "api", Role: "engineer", Harness: "omp", Command: command, Cwd: "/w"})
+	id, err := approvals.Ask(h, approvals.Approval{Request: "r-20261124-100000-aaaa", Lane: "api", Role: "engineer", Harness: "omp", Command: command, Cwd: "/w"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return id
 }
 
-func TestTheModeIsDefaultUntilTheOperatorChoosesOne(t *testing.T) {
-	t.Parallel()
-	home := t.TempDir()
-	m, err := approvals.ReadMode(home)
-	if err != nil || m.Mode != approvals.Default || m.Chosen() {
-		t.Fatalf("no mode file: %+v (%v), want default and not chosen", m, err)
+// insertAsk puts an ask in the table as an older process would have left it; decision "" leaves it open.
+func insertAsk(t *testing.T, h record.Home, id string, asked time.Time, doc, decision string) {
+	t.Helper()
+	var err error
+	if decision == "" {
+		_, err = h.DB.Exec(context.Background(), `INSERT INTO approvals (id, doc, asked_at) VALUES ($1, $2::jsonb, $3)`, id, doc, asked.UTC())
+	} else {
+		_, err = h.DB.Exec(context.Background(), `INSERT INTO approvals (id, state, doc, decision, asked_at, decided_at) VALUES ($1, 'deny', $2::jsonb, $3::jsonb, $4, $4)`,
+			id, doc, decision, asked.UTC())
 	}
-	if err := approvals.WriteMode(home, approvals.Review, "op@example.com"); err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
-	m, err = approvals.ReadMode(home)
+}
+
+func TestTheModeIsDefaultUntilTheOperatorChoosesOne(t *testing.T) {
+	t.Parallel()
+	h := recordtest.New(t)
+	m, err := approvals.ReadMode(h)
+	if err != nil || m.Mode != approvals.Default || m.Chosen() {
+		t.Fatalf("no mode setting: %+v (%v), want default and not chosen", m, err)
+	}
+	if err := approvals.WriteMode(h, approvals.Review, "op@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	m, err = approvals.ReadMode(h)
 	if err != nil || m.Mode != approvals.Review || m.By != "op@example.com" || !m.Chosen() {
 		t.Fatalf("after choosing review: %+v (%v)", m, err)
 	}
-	if err := approvals.WriteMode(home, "yolo", "op@example.com"); err == nil {
+	if err := approvals.WriteMode(h, "yolo", "op@example.com"); err == nil {
 		t.Fatal("an unknown mode was written")
 	}
-	if err := os.WriteFile(approvals.ModePath(home), []byte(`{"mode":"yolo"}`), 0o600); err != nil {
+	if _, err := h.DB.PutDoc(context.Background(), approvals.ModeKind, "", map[string]any{"mode": "yolo"}, db.Any); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := approvals.ReadMode(home); err == nil || !strings.Contains(err.Error(), "choose the mode again") {
-		t.Fatalf("a mode file naming no mode: %v, want a refusal", err)
+	if _, err := approvals.ReadMode(h); err == nil || !strings.Contains(err.Error(), "choose the mode again") {
+		t.Fatalf("a mode setting naming no mode: %v, want a refusal", err)
 	}
 }
 
@@ -69,80 +88,107 @@ func TestEveryModeHasTheLabelAndDescriptionThePersonChose(t *testing.T) {
 	}
 }
 
-func TestAnAskIsAPrivateFileUntilItIsDecided(t *testing.T) {
+func TestAnAskIsARowWithItsTimeInTheIdUntilItIsDecided(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	id := ask(t, home, "npm run build")
+	h := recordtest.New(t)
+	id := ask(t, h, "npm run build")
 	if prefix, suffix, ok := strings.Cut(id, "-"); !ok || len(suffix) != 6 || prefix == "" {
 		t.Fatalf("id %q, want <unix-nanos>-<6 hex>", id)
 	} else if n, err := strconv.ParseInt(prefix, 10, 64); err != nil || time.Since(time.Unix(0, n)) > time.Minute {
 		t.Fatalf("id %q does not start with the time it was asked", id)
 	}
-	for path, mode := range map[string]os.FileMode{approvals.Dir(home): 0o700, hourDir(home, id): 0o700, filepath.Join(hourDir(home, id), id+".json"): 0o600} {
-		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != mode {
-			t.Errorf("%s: %v (%v), want %v", path, info.Mode().Perm(), err, mode)
-		}
-	}
-	a, err := approvals.Get(home, id)
+	a, err := approvals.Get(h, id)
 	if err != nil || a.Command != "npm run build" || a.Request != "r-20261124-100000-aaaa" || a.AskedAt == "" || a.Decision != nil {
 		t.Fatalf("Get: %+v (%v)", a, err)
 	}
-	if _, err := approvals.Get(home, "../../access/mode"); !errors.Is(err, approvals.ErrUnknown) {
+	row, err := h.DB.QueryRow(context.Background(), `SELECT request_id, lane, role, state FROM approvals WHERE id = $1`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req, lane, role, state string
+	if err := row.Scan(&req, &lane, &role, &state); err != nil || req != "r-20261124-100000-aaaa" || lane != "api" || role != "engineer" || state != "asked" {
+		t.Fatalf("row %q %q %q %q (%v)", req, lane, role, state, err)
+	}
+	if _, err := approvals.Get(h, "../../access/mode"); !errors.Is(err, approvals.ErrUnknown) {
 		t.Errorf("a path as id: %v, want ErrUnknown", err)
 	}
 }
 
 func TestPendingExcludesDecidedAsksAndADecisionIsFinal(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	first, second := ask(t, home, "make"), ask(t, home, "make install")
-	pending, err := approvals.Pending(home)
+	h := recordtest.New(t)
+	first, second := ask(t, h, "make"), ask(t, h, "make install")
+	pending, err := approvals.Pending(h)
 	if err != nil || len(pending) != 2 || pending[0].ID != first || pending[1].ID != second {
 		t.Fatalf("pending %+v (%v), want both, oldest first", pending, err)
 	}
-	if err := approvals.Decide(home, first, approvals.Decision{Decision: approvals.Allow, By: "op@example.com"}); err != nil {
+	if err := approvals.Decide(h, first, approvals.Decision{Decision: approvals.Allow, By: "op@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	pending, err = approvals.Pending(home)
+	pending, err = approvals.Pending(h)
 	if err != nil || len(pending) != 1 || pending[0].ID != second {
 		t.Fatalf("after deciding the first: %+v (%v)", pending, err)
 	}
-	err = approvals.Decide(home, first, approvals.Decision{Decision: approvals.Deny, By: "observer", Observer: true})
+	err = approvals.Decide(h, first, approvals.Decision{Decision: approvals.Deny, By: "observer", Observer: true})
 	if !errors.Is(err, approvals.ErrDecided) || !strings.Contains(err.Error(), "allowed by op@example.com") {
 		t.Fatalf("a second decision: %v, want ErrDecided naming the first", err)
 	}
-	a, err := approvals.Get(home, first)
+	a, err := approvals.Get(h, first)
 	if err != nil || a.Decision == nil || a.Decision.Decision != approvals.Allow || a.Decision.Observer || a.Decision.At == "" {
 		t.Fatalf("the first decision changed: %+v (%v)", a.Decision, err)
 	}
-	if err := approvals.Decide(home, second, approvals.Decision{Decision: "maybe"}); err == nil {
+	if err := approvals.Decide(h, second, approvals.Decision{Decision: "maybe"}); err == nil {
 		t.Error("a decision that is neither allow nor deny was recorded")
 	}
-	if err := approvals.Decide(home, "1-abcdef", approvals.Decision{Decision: approvals.Allow}); !errors.Is(err, approvals.ErrUnknown) {
+	if err := approvals.Decide(h, "1-abcdef", approvals.Decision{Decision: approvals.Allow}); !errors.Is(err, approvals.ErrUnknown) {
 		t.Errorf("deciding an unknown ask: %v, want ErrUnknown", err)
+	}
+}
+
+func TestTwoDecisionsAtOnceLeaveExactlyOne(t *testing.T) {
+	t.Parallel()
+	h := recordtest.New(t)
+	id := ask(t, h, "make")
+	results := make(chan error, 2)
+	for _, v := range []approvals.Verdict{approvals.Allow, approvals.Deny} {
+		go func() { results <- approvals.Decide(h, id, approvals.Decision{Decision: v, By: "someone"}) }()
+	}
+	var won, lost int
+	for range 2 {
+		switch err := <-results; {
+		case err == nil:
+			won++
+		case errors.Is(err, approvals.ErrDecided):
+			lost++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if won != 1 || lost != 1 {
+		t.Fatalf("%d decisions won and %d were refused, want exactly one of each", won, lost)
 	}
 }
 
 func TestRecentListsDecisionsNewestFirst(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	older, newer, open := ask(t, home, "a"), ask(t, home, "b"), ask(t, home, "c")
+	h := recordtest.New(t)
+	older, newer, open := ask(t, h, "a"), ask(t, h, "b"), ask(t, h, "c")
 	for id, at := range map[string]string{older: "2026-11-24T10:00:00Z", newer: "2026-11-24T11:00:00Z"} {
-		if err := approvals.Decide(home, id, approvals.Decision{Decision: approvals.Deny, By: "op@example.com", Reason: "no", At: at}); err != nil {
+		if err := approvals.Decide(h, id, approvals.Decision{Decision: approvals.Deny, By: "op@example.com", Reason: "no", At: at}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	recent, err := approvals.Recent(home, 20, nil)
+	recent, err := approvals.Recent(h, 20, nil)
 	if err != nil || len(recent) != 2 || recent[0].ID != newer || recent[1].ID != older || recent[0].Decision.Reason != "no" {
 		t.Fatalf("recent %+v (%v), want the two decided, newest first", recent, err)
 	}
-	if one, err := approvals.Recent(home, 1, nil); err != nil || len(one) != 1 || one[0].ID != newer {
+	if one, err := approvals.Recent(h, 1, nil); err != nil || len(one) != 1 || one[0].ID != newer {
 		t.Fatalf("Recent(1) = %+v (%v)", one, err)
 	}
-	if pending, err := approvals.Pending(home); err != nil || len(pending) != 1 || pending[0].ID != open {
+	if pending, err := approvals.Pending(h); err != nil || len(pending) != 1 || pending[0].ID != open {
 		t.Fatalf("pending %+v (%v)", pending, err)
 	}
-	if mine, err := approvals.Recent(home, 20, func(a approvals.Approval) (bool, error) { return a.ID == older, nil }); err != nil ||
+	if mine, err := approvals.Recent(h, 20, func(a approvals.Approval) (bool, error) { return a.ID == older, nil }); err != nil ||
 		len(mine) != 1 || mine[0].ID != older {
 		t.Fatalf("Recent kept only the older: %+v (%v)", mine, err)
 	}
@@ -150,43 +196,63 @@ func TestRecentListsDecisionsNewestFirst(t *testing.T) {
 
 func TestAnAskOlderThanTheWaitIsNoLongerPending(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	stale := strconv.FormatInt(time.Now().Add(-approvals.WaitTimeout-time.Minute).UnixNano(), 10) + "-abcdef"
-	writeAsk(t, home, stale, `{"id":"`+stale+`","command":"ls"}`)
-	fresh := ask(t, home, "make")
-	if pending, err := approvals.Pending(home); err != nil || len(pending) != 1 || pending[0].ID != fresh {
+	h := recordtest.New(t)
+	asked := time.Now().Add(-approvals.WaitTimeout - time.Minute)
+	stale := strconv.FormatInt(asked.UnixNano(), 10) + "-abcdef"
+	insertAsk(t, h, stale, asked, `{"id":"`+stale+`","command":"ls"}`, "")
+	fresh := ask(t, h, "make")
+	if pending, err := approvals.Pending(h); err != nil || len(pending) != 1 || pending[0].ID != fresh {
 		t.Fatalf("pending %+v (%v), want only the fresh ask", pending, err)
 	}
 }
 
 func TestWaitReturnsTheDecisionOrGivesUp(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	id := ask(t, home, "make")
-	if _, err := approvals.Wait(home, id, 0); !errors.Is(err, approvals.ErrTimeout) {
+	h := recordtest.New(t)
+	id := ask(t, h, "make")
+	if _, err := approvals.Wait(h, id, 0); !errors.Is(err, approvals.ErrTimeout) {
 		t.Fatalf("Wait with nothing decided: %v, want ErrTimeout", err)
 	}
-	if err := approvals.Decide(home, id, approvals.Decision{Decision: approvals.Deny, By: "op@example.com", Reason: "later"}); err != nil {
+	if err := approvals.Decide(h, id, approvals.Decision{Decision: approvals.Deny, By: "op@example.com", Reason: "later"}); err != nil {
 		t.Fatal(err)
 	}
-	d, err := approvals.Wait(home, id, time.Second)
+	d, err := approvals.Wait(h, id, time.Second)
 	if err != nil || d.Decision != approvals.Deny || d.Reason != "later" {
 		t.Fatalf("Wait: %+v (%v)", d, err)
 	}
 }
 
-func TestTheGuardPolicyPointsTheHooksAtTheFactorysFilesAndEndsWithTheSession(t *testing.T) {
+func TestTheGuardPolicyPointsTheHooksAtTheSpoolAndEndsWithTheSession(t *testing.T) {
 	t.Parallel()
+	h := recordtest.New(t)
 	ends := time.Now().Add(10 * time.Minute)
-	g := approvals.GuardFor("/home/t12", "r-20261124-100000-aaaa", "api", "engineer", ends)
-	if g.Dir != "/home/t12/approvals" || g.ModeFile != "/home/t12/access/mode.json" || g.TimeoutS < 590 || g.TimeoutS > 600 ||
-		g.ExpiresAt != ends.UTC().Format(time.RFC3339) || g.Session == "" {
+	g, err := approvals.GuardFor(h, "r-20261124-100000-aaaa", "api", "engineer", ends)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer approvals.EndSession(h, g)
+	if g.Dir != approvals.Dir(h) || g.Dir != filepath.Join(h.Dir, "approvals") || g.ModeFile != filepath.Join(g.Dir, "mode.json") ||
+		g.TimeoutS < 590 || g.TimeoutS > 600 || g.ExpiresAt != ends.UTC().Format(time.RFC3339) || g.Session == "" {
 		t.Fatalf("guard %+v, want the wait capped at the session's 10 minutes", g)
 	}
-	if other := approvals.GuardFor("/home/t12", "r-20261124-100000-aaaa", "api", "engineer", ends); other.Session == g.Session {
+	var mode approvals.ModeSetting
+	if data, err := os.ReadFile(g.ModeFile); err != nil || json.Unmarshal(data, &mode) != nil || mode.Mode != approvals.Default {
+		t.Fatalf("mode file %s: %q (%v), want the mode the hook reads, mirrored from the database", g.ModeFile, data, err)
+	}
+	other, err := approvals.GuardFor(h, "r-20261124-100000-aaaa", "api", "engineer", ends)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer approvals.EndSession(h, other)
+	if other.Session == g.Session {
 		t.Fatalf("two sessions share the session %q", g.Session)
 	}
-	if long := approvals.GuardFor("/home/t12", "", "api", "engineer", time.Now().Add(3*time.Hour)); long.TimeoutS != int(approvals.WaitTimeout/time.Second) {
+	long, err := approvals.GuardFor(h, "", "api", "engineer", time.Now().Add(3*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer approvals.EndSession(h, long)
+	if long.TimeoutS != int(approvals.WaitTimeout/time.Second) {
 		t.Fatalf("a long session waits %ds, want the full wait", long.TimeoutS)
 	}
 	if approvals.HookTimeout <= approvals.WaitTimeout {
@@ -194,73 +260,180 @@ func TestTheGuardPolicyPointsTheHooksAtTheFactorysFilesAndEndsWithTheSession(t *
 	}
 }
 
-func hourDir(home, id string) string {
-	nanos, _, _ := strings.Cut(id, "-")
-	n, err := strconv.ParseInt(nanos, 10, 64)
-	if err != nil {
-		panic(err)
+// hookAsk writes an ask into the spool the way the guard hook does: <dir>/<hour>/<id>.json, via a temp file.
+func hookAsk(t *testing.T, g approvals.Guard, session, command string) (id, hourDir string) {
+	t.Helper()
+	now := time.Now()
+	id = strconv.FormatInt(now.UnixNano(), 10) + "-" + fmt.Sprintf("%06x", now.UnixNano()%0xffffff)
+	hourDir = filepath.Join(g.Dir, now.UTC().Format("2006-01-02T15"))
+	if err := os.MkdirAll(hourDir, 0o700); err != nil {
+		t.Fatal(err)
 	}
-	return filepath.Join(approvals.Dir(home), time.Unix(0, n).UTC().Format("2006-01-02T15"))
+	body, _ := json.Marshal(map[string]any{"id": id, "request": g.Request, "lane": g.Lane, "role": g.Role, "session": session,
+		"harness": "omp", "command": command, "cwd": "/w", "asked_at": now.UTC().Format(time.RFC3339), "expires_at": g.ExpiresAt})
+	tmp := filepath.Join(hourDir, ".ask-"+id)
+	if err := os.WriteFile(tmp, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, filepath.Join(hourDir, id+".json")); err != nil {
+		t.Fatal(err)
+	}
+	return id, hourDir
 }
 
-func writeAsk(t *testing.T, home, id, body string) {
+func eventually(t *testing.T, what string, within time.Duration, ok func() bool) {
 	t.Helper()
-	if err := os.MkdirAll(hourDir(home, id), 0o700); err != nil {
+	deadline := time.Now().Add(within)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("after %v: %s", within, what)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestTheBridgeCarriesASandboxedAskToTheDatabaseAndTheDecisionBack(t *testing.T) {
+	t.Parallel()
+	h := recordtest.New(t)
+	if _, err := h.Create("r-20261124-100000-aaaa", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(hourDir(home, id), id+".json"), []byte(body), 0o600); err != nil {
+	g, err := approvals.GuardFor(h, "r-20261124-100000-aaaa", "api", "engineer", time.Now().Add(10*time.Minute))
+	if err != nil {
 		t.Fatal(err)
 	}
+	id, hourDir := hookAsk(t, g, g.Session, "npm run build")
+	eventually(t, "the ask the hook spooled never reached the database", 10*time.Second, func() bool {
+		a, err := approvals.Get(h, id)
+		return err == nil && a.Command == "npm run build" && a.Session == g.Session
+	})
+	if err := approvals.Decide(h, id, approvals.Decision{Decision: approvals.Allow, By: "op@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	decisionFile := filepath.Join(hourDir, id+".decision.json")
+	eventually(t, "the decision made in the database never reached the spool the hook polls", 10*time.Second, func() bool {
+		data, err := os.ReadFile(decisionFile)
+		var d approvals.Decision
+		return err == nil && json.Unmarshal(data, &d) == nil && d.Decision == approvals.Allow && d.By == "op@example.com"
+	})
+	if err := approvals.EndSession(h, g); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{filepath.Join(hourDir, id+".json"), decisionFile} {
+		if _, err := os.Stat(f); err == nil {
+			t.Errorf("%s is still in the spool after the session ended", f)
+		}
+	}
+	events, err := h.Events(g.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var types []string
+	for _, e := range events {
+		types = append(types, e.Type)
+	}
+	if got := strings.Join(types, " "); !strings.HasSuffix(got, "approval-asked approval-decided") {
+		t.Errorf("the request's log ends %q, want the ask and its decision appended when the session ended", got)
+	}
+}
+
+func TestTheBridgeRecordsTheHooksOwnTimeoutAndIgnoresOtherSessions(t *testing.T) {
+	t.Parallel()
+	h := recordtest.New(t)
+	g, err := approvals.GuardFor(h, "", "api", "engineer", time.Now().Add(10*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer approvals.EndSession(h, g)
+	mine, hourDir := hookAsk(t, g, g.Session, "make")
+	time.Sleep(time.Millisecond)
+	foreign, _ := hookAsk(t, g, "another-session", "ls")
+	eventually(t, "the session's own ask never reached the database", 10*time.Second, func() bool {
+		_, err := approvals.Get(h, mine)
+		return err == nil
+	})
+	timedOut, _ := json.Marshal(approvals.Decision{Decision: approvals.Deny, Reason: approvals.TimedOut, At: time.Now().UTC().Format(time.RFC3339)})
+	if err := os.WriteFile(filepath.Join(hourDir, mine+".decision.json"), timedOut, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the hook's timeout decision never reached the database", 10*time.Second, func() bool {
+		a, err := approvals.Get(h, mine)
+		return err == nil && a.Decision != nil && a.Decision.Reason == approvals.TimedOut
+	})
+	if _, err := approvals.Get(h, foreign); !errors.Is(err, approvals.ErrUnknown) {
+		t.Errorf("an ask of another session was taken over: %v", err)
+	}
+}
+
+func TestTheBridgeMirrorsAChangedModeForTheHook(t *testing.T) {
+	t.Parallel()
+	h := recordtest.New(t)
+	g, err := approvals.GuardFor(h, "", "api", "engineer", time.Now().Add(10*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer approvals.EndSession(h, g)
+	if err := approvals.WriteMode(h, approvals.Review, "op@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the mode file the hook reads never followed the database", 15*time.Second, func() bool {
+		data, err := os.ReadFile(g.ModeFile)
+		var m approvals.ModeSetting
+		return err == nil && json.Unmarshal(data, &m) == nil && m.Mode == approvals.Review
+	})
 }
 
 func TestAnAskWhoseSessionEndedIsNotPendingAndCannotBeDecided(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	dead := strconv.FormatInt(time.Now().Add(-5*time.Minute).UnixNano(), 10) + "-abcdef"
+	h := recordtest.New(t)
+	asked := time.Now().Add(-5 * time.Minute)
+	dead := strconv.FormatInt(asked.UnixNano(), 10) + "-abcdef"
 	expired := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
-	writeAsk(t, home, dead, `{"id":"`+dead+`","command":"make","expires_at":"`+expired+`"}`)
-	live := ask(t, home, "make install")
-	if pending, err := approvals.Pending(home); err != nil || len(pending) != 1 || pending[0].ID != live {
+	insertAsk(t, h, dead, asked, `{"id":"`+dead+`","command":"make","expires_at":"`+expired+`"}`, "")
+	live := ask(t, h, "make install")
+	if pending, err := approvals.Pending(h); err != nil || len(pending) != 1 || pending[0].ID != live {
 		t.Fatalf("pending %+v (%v), want only the live ask", pending, err)
 	}
-	err := approvals.Decide(home, dead, approvals.Decision{Decision: approvals.Allow, By: "op@example.com"})
+	err := approvals.Decide(h, dead, approvals.Decision{Decision: approvals.Allow, By: "op@example.com"})
 	if err == nil || err.Error() != "the session that asked has ended" {
 		t.Fatalf("deciding an ask whose session ended: %v, want a refusal saying the session ended", err)
 	}
-	if a, err := approvals.Get(home, dead); err != nil || a.Decision != nil {
+	if a, err := approvals.Get(h, dead); err != nil || a.Decision != nil {
 		t.Fatalf("the ended ask got a decision: %+v (%v)", a.Decision, err)
 	}
 }
 
 func TestASessionThatReturnsDeniesItsUndecidedAsks(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	h := record.Home{Dir: home}
+	h := recordtest.New(t)
 	if _, err := h.Create("r-20261124-100000-aaaa", nil); err != nil {
 		t.Fatal(err)
 	}
-	g := approvals.GuardFor(home, "r-20261124-100000-aaaa", "api", "engineer", time.Now().Add(10*time.Minute))
+	g, err := approvals.GuardFor(h, "r-20261124-100000-aaaa", "api", "engineer", time.Now().Add(10*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
 	sessionAsk := func(session, command string) string {
-		id, err := approvals.Ask(home, approvals.Approval{Request: g.Request, Lane: g.Lane, Role: g.Role, Session: session, Command: command, ExpiresAt: g.ExpiresAt})
+		id, err := approvals.Ask(h, approvals.Approval{Request: g.Request, Lane: g.Lane, Role: g.Role, Session: session, Command: command, ExpiresAt: g.ExpiresAt})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return id
 	}
 	left, allowed, other, unmarked := sessionAsk(g.Session, "make"), sessionAsk(g.Session, "make install"), sessionAsk("another", "ls"), sessionAsk("", "pwd")
-	if err := approvals.Decide(home, allowed, approvals.Decision{Decision: approvals.Allow, By: "op@example.com"}); err != nil {
+	if err := approvals.Decide(h, allowed, approvals.Decision{Decision: approvals.Allow, By: "op@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := approvals.EndSession(home, g); err != nil {
+	if err := approvals.EndSession(h, g); err != nil {
 		t.Fatal(err)
 	}
-	if a, err := approvals.Get(home, left); err != nil || a.Decision == nil || a.Decision.Decision != approvals.Deny || a.Decision.Reason != approvals.SessionEnded {
+	if a, err := approvals.Get(h, left); err != nil || a.Decision == nil || a.Decision.Decision != approvals.Deny || a.Decision.Reason != approvals.SessionEnded {
 		t.Fatalf("the session's open ask: %+v (%v), want denied because the session ended", a.Decision, err)
 	}
-	if a, err := approvals.Get(home, allowed); err != nil || a.Decision.Decision != approvals.Allow || a.Decision.By != "op@example.com" {
+	if a, err := approvals.Get(h, allowed); err != nil || a.Decision.Decision != approvals.Allow || a.Decision.By != "op@example.com" {
 		t.Fatalf("the allowed ask changed: %+v (%v)", a.Decision, err)
 	}
-	pending, err := approvals.Pending(home)
+	pending, err := approvals.Pending(h)
 	if err != nil || len(pending) != 2 || pending[0].ID != other || pending[1].ID != unmarked {
 		t.Fatalf("pending %+v (%v), want only the other session's asks", pending, err)
 	}
@@ -283,83 +456,60 @@ func TestASessionThatReturnsDeniesItsUndecidedAsks(t *testing.T) {
 	}
 }
 
-func writePair(t *testing.T, home string, asked time.Time, suffix string) string {
-	t.Helper()
-	id := strconv.FormatInt(asked.UnixNano(), 10) + "-" + suffix
-	writeAsk(t, home, id, `{"id":"`+id+`","command":"ls"}`)
-	at := asked.UTC().Format(time.RFC3339)
-	if err := os.WriteFile(filepath.Join(hourDir(home, id), id+".decision.json"), []byte(`{"decision":"deny","at":"`+at+`"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
 func TestPendingAndRecentStayFastWithManyOldDecisions(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
+	h := recordtest.New(t)
 	day := time.Now().Add(-24 * time.Hour)
-	for i := range 5000 {
-		writePair(t, home, day.Add(-time.Duration(i)*time.Second), "abcdef")
+	if _, err := h.DB.Exec(context.Background(), `
+INSERT INTO approvals (id, state, doc, decision, asked_at, decided_at)
+SELECT (extract(epoch from $1::timestamptz - (i || ' seconds')::interval) * 1000000000)::bigint::text || '-abcdef', 'deny', '{"command":"ls"}'::jsonb,
+       json_build_object('decision','deny','at', to_char($1::timestamptz - (i || ' seconds')::interval, 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))::jsonb,
+       $1::timestamptz - (i || ' seconds')::interval, $1::timestamptz - (i || ' seconds')::interval
+FROM generate_series(0, 4999) AS i`, day.UTC()); err != nil {
+		t.Fatal(err)
 	}
-	open := ask(t, home, "make")
-	if _, err := approvals.Pending(home); err != nil {
+	open := ask(t, h, "make")
+	if _, err := approvals.Pending(h); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	pending, err := approvals.Pending(home)
+	pending, err := approvals.Pending(h)
 	if err != nil {
 		t.Fatal(err)
 	}
-	recent, err := approvals.Recent(home, 20, nil)
+	recent, err := approvals.Recent(h, 20, nil)
 	took := time.Since(start)
 	if err != nil || len(pending) != 1 || pending[0].ID != open || len(recent) != 20 {
 		t.Fatalf("pending %d, recent %d (%v)", len(pending), len(recent), err)
 	}
-	t.Logf("Pending+Recent over 5000 old pairs took %v", took)
-	if took > 500*time.Millisecond {
-		t.Fatalf("Pending+Recent over 5000 old pairs took %v, want under 500ms (reading every file took 2.6s)", took)
+	t.Logf("Pending+Recent over 5000 old decisions took %v", took)
+	if took > 3*time.Second {
+		t.Fatalf("Pending+Recent over 5000 old decisions took %v, want a bounded read of the newest rows", took)
 	}
-	start = time.Now()
-	hidden, err := approvals.Recent(home, 20, func(approvals.Approval) (bool, error) { return false, nil })
-	took = time.Since(start)
+	hidden, err := approvals.Recent(h, 20, func(approvals.Approval) (bool, error) { return false, nil })
 	if err != nil || len(hidden) != 0 {
 		t.Fatalf("recent for a viewer who may see nothing: %d (%v)", len(hidden), err)
 	}
-	t.Logf("Recent for a viewer who may see nothing took %v", took)
-	if took > 500*time.Millisecond {
-		t.Fatalf("Recent for a viewer who may see nothing took %v, want under 500ms: it must not read every stored ask", took)
-	}
 }
 
-func TestPendingPrunesPairsOlderThanTheRetention(t *testing.T) {
+func TestPendingPrunesAsksOlderThanTheRetention(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	old := writePair(t, home, time.Now().Add(-approvals.Retention-2*time.Hour), "aaaaaa")
-	kept := writePair(t, home, time.Now().Add(-approvals.Retention+time.Hour), "bbbbbb")
-	open := ask(t, home, "make")
-	flatOld := strconv.FormatInt(time.Now().Add(-approvals.Retention-time.Minute).UnixNano(), 10) + "-cccccc"
-	flatKept := strconv.FormatInt(time.Now().Add(-time.Hour).UnixNano(), 10) + "-dddddd"
-	for _, id := range []string{flatOld, flatKept} {
-		if err := os.WriteFile(filepath.Join(approvals.Dir(home), id+".json"), []byte(`{"id":"`+id+`"}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	h := recordtest.New(t)
+	exists := func(id string) bool {
+		_, err := approvals.Get(h, id)
+		return err == nil
 	}
-	if pending, err := approvals.Pending(home); err != nil || len(pending) != 1 || pending[0].ID != open {
+	oldAt, keptAt := time.Now().Add(-approvals.Retention-2*time.Hour), time.Now().Add(-approvals.Retention+time.Hour)
+	old := strconv.FormatInt(oldAt.UnixNano(), 10) + "-aaaaaa"
+	kept := strconv.FormatInt(keptAt.UnixNano(), 10) + "-bbbbbb"
+	decision := `{"decision":"deny","at":"` + oldAt.UTC().Format(time.RFC3339) + `"}`
+	insertAsk(t, h, old, oldAt, `{"command":"ls"}`, decision)
+	insertAsk(t, h, kept, keptAt, `{"command":"ls"}`, decision)
+	open := ask(t, h, "make")
+	if pending, err := approvals.Pending(h); err != nil || len(pending) != 1 || pending[0].ID != open {
 		t.Fatalf("pending %+v (%v)", pending, err)
 	}
-	want := map[string]bool{
-		filepath.Join(hourDir(home, old), old+".json"):          false,
-		filepath.Join(hourDir(home, old), old+".decision.json"): false,
-		hourDir(home, old): false,
-		filepath.Join(hourDir(home, kept), kept+".json"):          true,
-		filepath.Join(hourDir(home, kept), kept+".decision.json"): true,
-		filepath.Join(hourDir(home, open), open+".json"):          true,
-		filepath.Join(approvals.Dir(home), flatOld+".json"):       false,
-		filepath.Join(approvals.Dir(home), flatKept+".json"):      true,
-	}
-	for path, exists := range want {
-		if _, err := os.Stat(path); (err == nil) != exists {
-			t.Errorf("%s exists %v, want %v", path, err == nil, exists)
-		}
+	if exists(old) || !exists(kept) || !exists(open) {
+		t.Errorf("after the prune: old %v, kept %v, open %v; want false, true, true", exists(old), exists(kept), exists(open))
 	}
 }

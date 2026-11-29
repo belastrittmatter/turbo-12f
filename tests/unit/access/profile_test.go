@@ -3,17 +3,16 @@ package access_test
 import (
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 )
 
 func TestUserProfileSaveReadIsolationValidationAndBounds(t *testing.T) {
 	t.Parallel()
-	s := access.Store{Dir: filepath.Join(t.TempDir(), "access")}
+	s := access.Open(dbtest.New(t))
 
 	boot, err := s.Bootstrap()
 	if err != nil {
@@ -119,14 +118,6 @@ func TestUserProfileSaveReadIsolationValidationAndBounds(t *testing.T) {
 	}
 	if len(savedAlice.FavoriteColors) != 2 || savedAlice.FavoriteColors[0] != "#ABC" || savedAlice.FavoriteColors[1] != "#2563EB" {
 		t.Fatalf("unexpected colors: %v", savedAlice.FavoriteColors)
-	}
-
-	info, err := os.Stat(s.ProfilePath("alice@example.com"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if mode := info.Mode().Perm(); mode != 0o600 {
-		t.Fatalf("profile file mode = %o, want 0600", mode)
 	}
 
 	if _, err := s.SaveProfile("bob@example.com", access.UserProfile{DisplayName: "Bob", VisualMood: "Playful"}, false); err != nil {

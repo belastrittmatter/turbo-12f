@@ -1,7 +1,6 @@
 package flows
 
 import (
-	"os"
 	"strings"
 	"testing"
 
@@ -47,22 +46,22 @@ func TestPdResumeRefusesWhatARealGitCommitChangedWhilePaused(t *testing.T) {
 	}
 }
 
-// Evidence that changed on disk while paused refuses the resume, and the run stays paused.
-func TestPdResumeRefusesEvidenceThatChangedOnDiskWhilePaused(t *testing.T) {
+// Evidence that changed in the store while paused refuses the resume, and the run stays paused.
+func TestPdResumeRefusesEvidenceThatChangedInTheStoreWhilePaused(t *testing.T) {
 	t.Parallel()
 	r := flowRepo(t, toyrepo.Options{})
 	toRed(t, r)
 	redOK(t, r)
 	r.Must(append([]string{"pause", "--reason", "lunch"}, r.Flags()...)...)
-	path := model.Str(model.Obj(model.Obj(r.TDD()["red"])["output"])["path"])
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	name := model.Str(model.Obj(model.Obj(r.TDD()["red"])["output"])["name"])
+	scope := model.RunScope(r.ID)
+	data, err := r.H.ReadFile(scope, name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.WriteString("tampered while paused\n"); err != nil {
+	if _, err := r.H.WriteFile(scope, name, append(data, "tampered while paused\n"...)); err != nil {
 		t.Fatal(err)
 	}
-	f.Close()
 	res := r.T12(append([]string{"resume"}, r.Flags()...)...)
 	if res.Code != 1 || !strings.Contains(res.Stderr, "evidence changed") {
 		t.Fatalf("resume: exit %d\n%s", res.Code, res.Out())

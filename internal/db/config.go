@@ -72,7 +72,16 @@ func (c Config) withDefaults() (Config, error) {
 	return c, nil
 }
 
-// FromEnv opens a Client on DATABASE_URL. A missing variable is ErrNoDatabaseURL.
+// EnvTestSchema scopes every request of a process to one schema, so a test can start t12 as a child process on its
+// own freshly migrated schema (dbtest) instead of the public one. Production leaves it unset.
+const EnvTestSchema = "T12_TEST_DB_SCHEMA"
+
+// FromEnv opens a Client on DATABASE_URL (scoped to T12_TEST_DB_SCHEMA when that is set). A process that has no
+// network (t12 in t12-container) has T12_DB_BROKER instead: a unix socket where its host forwards the requests.
+// A missing URL is ErrNoDatabaseURL.
 func FromEnv() (*Client, error) {
-	return New(Config{URL: os.Getenv(EnvURL)})
+	if sock := os.Getenv(EnvBroker); sock != "" {
+		return New(Config{URL: brokerURL, Endpoint: "unix://" + sock, Schema: os.Getenv(EnvTestSchema)})
+	}
+	return New(Config{URL: os.Getenv(EnvURL), Schema: os.Getenv(EnvTestSchema)})
 }

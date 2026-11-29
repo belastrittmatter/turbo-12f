@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/runnerfix"
 )
 
@@ -26,7 +27,7 @@ func newForge(t *testing.T, delivers bool) forge {
 	t.Helper()
 	slot(t)
 	root := t.TempDir()
-	o := runnerfix.Options{Remote: true, Adapter: filepath.Join(bins, "fakeadapter")}
+	o := runnerfix.Options{Home: recordtest.New(t), Remote: true, Adapter: filepath.Join(bins, "fakeadapter")}
 	if delivers {
 		o.Profile = map[string]any{"delivery": map[string]any{"adapter": "gitlab"}}
 	}

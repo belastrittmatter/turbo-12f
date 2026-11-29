@@ -7,10 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 type InviteOptions struct {
@@ -446,8 +447,14 @@ func projectNameFromState(h record.Home, req string) (string, error) {
 			Name string `json:"name"`
 		} `json:"project"`
 	}
-	err := store.LoadJSON(filepath.Join(h.RequestDir(req), "context", "state.json"), &conv)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	doc, err := h.DB.GetDoc(bg(), "context-state", req)
+	if errors.Is(err, db.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("request %s: context state: %w", req, err)
+	}
+	if err := doc.Decode(&conv); err != nil {
 		return "", fmt.Errorf("request %s: context state: %w", req, err)
 	}
 	if conv.Project != nil {
@@ -505,27 +512,49 @@ func VisibleWithWarnings(h record.Home, st State, u User) (map[string]string, []
 	if err != nil {
 		return nil, nil, err
 	}
+	return VisibleAmong(h, ids, st, u)
+}
+
+// VisibleAmong is VisibleWithWarnings over conversations the caller has already listed.
+func VisibleAmong(h record.Home, ids []string, st State, u User) (map[string]string, []error, error) {
+	// Many conversations: warm their logs with one request, then look at them side by side.
+	_ = h.PrimeEvents(ids, nil)
+	type verdict struct {
+		project string
+		see     bool
+		warn    error
+	}
+	verdicts := make([]verdict, len(ids))
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Go(func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			events, err := h.Events(id)
+			if err != nil {
+				verdicts[i] = verdict{see: u.Operator, warn: fmt.Errorf("request %s: %w", id, err)}
+				return
+			}
+			p, err := projectFromEvents(h, id, events)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				verdicts[i] = verdict{see: u.Operator, warn: err}
+				return
+			}
+			verdicts[i] = verdict{project: p, see: st.CanSee(u, p, openerFromEvents(events))}
+		})
+	}
+	wg.Wait()
 	out := map[string]string{}
 	var warnings []error
-	for _, id := range ids {
-		events, err := h.Events(id)
-		if err != nil {
-			warnings = append(warnings, fmt.Errorf("request %s: %w", id, err))
-			if u.Operator {
+	for i, id := range ids {
+		if v := verdicts[i]; v.warn != nil {
+			warnings = append(warnings, v.warn)
+			if v.see {
 				out[id] = ""
 			}
-			continue
-		}
-		p, err := projectFromEvents(h, id, events)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			warnings = append(warnings, err)
-			if u.Operator {
-				out[id] = ""
-			}
-			continue
-		}
-		if st.CanSee(u, p, openerFromEvents(events)) {
-			out[id] = p
+		} else if v.see {
+			out[id] = v.project
 		}
 	}
 	return out, warnings, nil

@@ -13,7 +13,7 @@ import (
 // into the run instead.
 func cmdTddStep(e env, set *flag.FlagSet, args []string) error {
 	unit := set.String("unit", "", "integrate this lane")
-	home, taskID, err := runFlags(set, args)
+	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
 		return err
 	}
@@ -36,7 +36,7 @@ func cmdTddStep(e env, set *flag.FlagSet, args []string) error {
 		if err := checkWorktree(e, run); err != nil {
 			return err
 		}
-		engine := tdd.Engine{Run: run, Host: stepHost{env: e, home: home, run: run}, Repo: e.Trees(model.Str(run["worktree"]))}
+		engine := tdd.Engine{Home: home, Run: run, Host: stepHost{env: e, home: home, run: run}, Repo: e.Trees(model.Str(run["worktree"]))}
 		message, err := engine.Final()
 		if err != nil {
 			return err

@@ -21,7 +21,9 @@ import (
 
 func TestRepoIssuesCLICommand(t *testing.T) {
 	t.Parallel()
+	h := newHome(t)
 	deps := cli.Deps{
+		DB: h.DB,
 		ListGitHubIssues: func(repoSlug, state, query string, limit int) ([]ghissue.IssueSummary, error) {
 			if repoSlug != "acme/docs-site" {
 				return nil, &ghissue.Error{Kind: ghissue.KindNotFound, Msg: "not found"}
@@ -51,6 +53,7 @@ func TestRepoIssuesCLICommand(t *testing.T) {
 	}
 
 	unauthedDeps := cli.Deps{
+		DB: h.DB,
 		ListGitHubIssues: func(repoSlug, state, query string, limit int) ([]ghissue.IssueSummary, error) {
 			return nil, &ghissue.Error{Kind: ghissue.KindAuth, Msg: "run gh auth login"}
 		},
@@ -70,8 +73,8 @@ func TestMultiIssueAskAndRequestIssuesUpdateCLI(t *testing.T) {
 		"go.mod":    "module example.com/docs\n\ngo 1.24\n",
 	})
 
-	root := t.TempDir()
-	homeDir := filepath.Join(root, "home")
+	h := newHome(t)
+	homeDir := h.Dir
 
 	askGap := args(t, turn1, func(m map[string]any) {
 		m["must_haves"] = map[string]any{
@@ -99,6 +102,7 @@ func TestMultiIssueAskAndRequestIssuesUpdateCLI(t *testing.T) {
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{askGap}, {turnAfterAdd}, {turnAfterSet}, {turnAfterClear}, {turnAfterClear}, {turnAfterClear}, {turnSplitCap}}}
 	readCalls := 0
 	deps := cli.Deps{
+		DB:    h.DB,
 		Git:   gitio.Exec,
 		Host:  sandbox.OSHost,
 		Tiers: cli.Real().Tiers,
@@ -156,8 +160,8 @@ func TestMultiIssueAskAndRequestIssuesUpdateCLI(t *testing.T) {
 	if readCalls != 0 {
 		t.Fatalf("ReadIssue called %d times before validation rejected", readCalls)
 	}
-	if _, err := os.Stat(record.Home{Dir: homeDir}.RequestDir("r-too-many")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("over-cap failure left request dir: %v", err)
+	if h.RequestExists("r-too-many") {
+		t.Fatal("over-cap failure left a request")
 	}
 
 	code, out, errOut := runCLI(deps, "ask", "--home", homeDir, "--id", "r-mi-1", "--repo", "acme/docs-site",

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -24,11 +25,11 @@ import (
 
 func TestHomePageEmptyStoreReturnsEmptyLists(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access"), Now: func() time.Time { return time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC) }}
+	acc := access.Store{DB: h.DB, Now: func() time.Time { return time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC) }}
 	log := &syncLog{}
 	srv := (&ui.Server{Home: h, Access: acc, BaseURL: base, Log: log}).Handler()
 	a := &app{t: t, srv: srv, acc: acc, home: h, log: log, origin: base}
@@ -80,42 +81,28 @@ func TestHomePageIgnoresReportAndDecisionBlobsAndInvalidatesCache(t *testing.T) 
 		t.Fatalf("initial title = %q", gotTitle)
 	}
 
-	statePath := filepath.Join(a.home.RequestDir(bakeryReq), "context", "state.json")
-	writeState := func(content string, mod time.Time) {
-		if err := os.MkdirAll(filepath.Dir(statePath), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(statePath, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(statePath, mod, mod); err != nil {
-			t.Fatal(err)
-		}
-	}
+	writeState := func(content string) { putState(t, a.home, bakeryReq, []byte(content)) }
 
-	baseMod := time.Date(2026, 11, 22, 20, 1, 0, 0, time.UTC)
-	writeState(`{"draft":{"title":"Draft one from state"}}`, baseMod)
+	writeState(`{"draft":{"title":"Draft one from state"}}`)
 	if got, _ := titleOf(bakeryReq); got != "Draft one from state" {
 		t.Fatalf("after state write: title = %q", got)
 	}
 
 	beforeLog := a.log.Len()
-	writeState("{corrupt json", baseMod.Add(2*time.Second))
+	writeState(`{"draft":"not a change"}`)
 	if got, _ := titleOf(bakeryReq); got != "Bakery blog: reader comments" {
 		t.Fatalf("after state corruption: fallback title = %q", got)
 	}
 	if a.log.Len() == beforeLog {
-		t.Fatal("expected warning log when context/state.json is corrupt")
+		t.Fatal("expected warning log when the context state is corrupt")
 	}
 
-	writeState(`{"draft":{"title":"Draft two recovered cleanly"}}`, baseMod.Add(4*time.Second))
+	writeState(`{"draft":{"title":"Draft two recovered cleanly"}}`)
 	if got, _ := titleOf(bakeryReq); got != "Draft two recovered cleanly" {
 		t.Fatalf("corrupt state poisoned cache: title = %q", got)
 	}
 
-	if err := os.Remove(statePath); err != nil {
-		t.Fatal(err)
-	}
+	dropState(t, a.home, bakeryReq)
 	if got, _ := titleOf(bakeryReq); got != "Bakery blog: reader comments" {
 		t.Fatalf("after state delete: fallback title = %q", got)
 	}
@@ -127,7 +114,7 @@ func TestHomePageIgnoresReportAndDecisionBlobsAndInvalidatesCache(t *testing.T) 
 		t.Fatalf("events.jsonl change did not invalidate cache: now = %q", gotNow)
 	}
 
-	if err := os.RemoveAll(a.home.RequestDir(floristReq)); err != nil {
+	if err := a.home.DeleteRequest(floristReq); err != nil {
 		t.Fatal(err)
 	}
 	p := decode[homePayload](t, a.get("/api/home", op))
@@ -381,7 +368,7 @@ func TestHomePageInboxOrderedNewestFirst(t *testing.T) {
 	}
 }
 
-func TestHomePageCacheInvalidatesOnAtomicReplacementAndChmod(t *testing.T) {
+func TestHomePageCacheInvalidatesOnRewriteAndChmod(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	op := a.operator()
@@ -391,7 +378,6 @@ func TestHomePageCacheInvalidatesOnAtomicReplacementAndChmod(t *testing.T) {
 		t.Fatal(err)
 	}
 	floristRepo, _ := events[1].Detail["repo"].(string)
-	statePath := filepath.Join(a.home.RequestDir(bakeryReq), "context", "state.json")
 	projectPath := filepath.Join(floristRepo, ".t12", "config.json")
 	baseMod := time.Date(2026, 11, 22, 20, 5, 0, 0, time.UTC)
 
@@ -417,8 +403,8 @@ func TestHomePageCacheInvalidatesOnAtomicReplacementAndChmod(t *testing.T) {
 		}
 	}
 
-	t.Run("atomic_replacement", func(t *testing.T) {
-		writeAt(statePath, `{"draft":{"title":"Draft Alpha"}}`, 0o600, baseMod)
+	t.Run("rewrite", func(t *testing.T) {
+		putState(t, a.home, bakeryReq, []byte(`{"draft":{"title":"Draft Alpha"}}`))
 		writeAt(projectPath, `{"name":"florist-a"}`, 0o644, baseMod)
 
 		if gotTitle, _ := requestRowFor(bakeryReq); gotTitle != "Draft Alpha" {
@@ -428,11 +414,11 @@ func TestHomePageCacheInvalidatesOnAtomicReplacementAndChmod(t *testing.T) {
 			t.Fatalf("initial project name = %q, want florist-a", gotProject)
 		}
 
-		writeAt(statePath, `{"draft":{"title":"Draft Bravo"}}`, 0o600, baseMod)
+		putState(t, a.home, bakeryReq, []byte(`{"draft":{"title":"Draft Bravo"}}`))
 		writeAt(projectPath, `{"name":"florist-b"}`, 0o644, baseMod)
 
 		if gotTitle, _ := requestRowFor(bakeryReq); gotTitle != "Draft Bravo" {
-			t.Fatalf("after same-size same-mtime atomic replacement of state.json: title = %q, want Draft Bravo", gotTitle)
+			t.Fatalf("after a same-size rewrite of the state: title = %q, want Draft Bravo", gotTitle)
 		}
 		if _, gotProject := requestRowFor(floristReq); gotProject != "florist-b" {
 			t.Fatalf("after same-size same-mtime atomic replacement of config.json: project = %q, want florist-b", gotProject)
@@ -444,41 +430,21 @@ func TestHomePageCacheInvalidatesOnAtomicReplacementAndChmod(t *testing.T) {
 			t.Skip("root bypasses 0000 file mode read checks")
 		}
 		chmodMod := baseMod.Add(time.Second)
-		writeAt(statePath, `{"draft":{"title":"Draft Charlie"}}`, 0o600, chmodMod)
 		writeAt(projectPath, `{"name":"florist-c"}`, 0o644, chmodMod)
-		if gotTitle, _ := requestRowFor(bakeryReq); gotTitle != "Draft Charlie" {
-			t.Fatalf("pre-chmod state title = %q, want Draft Charlie", gotTitle)
-		}
 		if _, gotProject := requestRowFor(floristReq); gotProject != "florist-c" {
 			t.Fatalf("pre-chmod project name = %q, want florist-c", gotProject)
 		}
 
-		t.Cleanup(func() {
-			_ = os.Chmod(statePath, 0o600)
-			_ = os.Chmod(projectPath, 0o644)
-		})
-		if err := os.Chmod(statePath, 0o000); err != nil {
-			t.Fatal(err)
-		}
+		t.Cleanup(func() { _ = os.Chmod(projectPath, 0o644) })
 		if err := os.Chmod(projectPath, 0o000); err != nil {
 			t.Fatal(err)
-		}
-
-		if gotTitle, _ := requestRowFor(bakeryReq); gotTitle != "Bakery blog: reader comments" {
-			t.Fatalf("after chmod 000 on state.json: title = %q, want fallback Bakery blog: reader comments", gotTitle)
 		}
 		if _, gotProject := requestRowFor(floristReq); gotProject != "" {
 			t.Fatalf("after chmod 000 on config.json: project = %q, want empty", gotProject)
 		}
 
-		if err := os.Chmod(statePath, 0o600); err != nil {
-			t.Fatal(err)
-		}
 		if err := os.Chmod(projectPath, 0o644); err != nil {
 			t.Fatal(err)
-		}
-		if gotTitle, _ := requestRowFor(bakeryReq); gotTitle != "Draft Charlie" {
-			t.Fatalf("after restoring state.json mode: title = %q, want Draft Charlie", gotTitle)
 		}
 		if _, gotProject := requestRowFor(floristReq); gotProject != "florist-c" {
 			t.Fatalf("after restoring config.json mode: project = %q, want florist-c", gotProject)

@@ -16,6 +16,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 	"github.com/huyle-gradion/turbo-12f/tests/support/wizardfake"
 )
@@ -59,6 +63,22 @@ type machine struct {
 	root, install, path, state string
 	cwd, work                  string
 	env                        map[string]string
+	// h is the state home's database, made by home when a test needs a run record in it.
+	h record.Home
+}
+
+// home is the wizard's state home (<work>/state) on a test schema of its own; the wizard's commands reach the
+// same schema once it exists.
+func (m *machine) home() record.Home {
+	m.t.Helper()
+	if m.h.DB == nil {
+		h, err := record.Open(dbtest.New(m.t), filepath.Join(m.work, "state"))
+		if err != nil {
+			m.t.Fatal(err)
+		}
+		m.h = h
+	}
+	return m.h
 }
 
 // newMachine installs the wizard with its sibling programs in one folder, puts fake git and
@@ -104,6 +124,9 @@ func (m *machine) command(dir, stdin string, args ...string) *exec.Cmd {
 	cmd := exec.Command(filepath.Join(m.install, "t12-wizard"), args...)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + m.path, "HOME=" + m.root, "FAKE_STATE=" + m.state}
+	if m.h.DB != nil {
+		cmd.Env = append(cmd.Env, recordtest.Env(m.h)...)
+	}
 	for k, v := range m.env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
@@ -171,7 +194,9 @@ func (m *machine) run(phase string, extra map[string]any) {
 	if err := os.MkdirAll(rec["worktree"].(string), 0o755); err != nil {
 		m.t.Fatal(err)
 	}
-	m.write("state/runs/gh-7.json", rec)
+	if err := model.SaveRun(m.home(), rec); err != nil {
+		m.t.Fatal(err)
+	}
 }
 
 func lines(text string) []string {

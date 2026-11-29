@@ -7,8 +7,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,6 +14,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
@@ -74,7 +74,7 @@ func (t fakeTree) BlobMap(commit string, keep func(string) bool) (map[string]str
 // world is a state home with one prepared run and the git that answers for its repo.
 type world struct {
 	t    *testing.T
-	home string
+	h    record.Home
 	git  fakeGit
 	run  model.Run
 	deps cli.Deps
@@ -96,18 +96,13 @@ const taskDoc = `{"id": "demo-1", "title": "Add greet()", "acceptance_criteria":
 // files are extra files of the base commit (keyed by path).
 func bareHome(t *testing.T, profileText string, files map[string]string) *world {
 	t.Helper()
-	w := &world{t: t, home: t.TempDir()}
+	w := &world{t: t, h: recordtest.New(t)}
 	w.git = fakeGit{files: map[string]string{trunkCommit + ":" + profile.Path: profileText}}
 	for path, text := range files {
 		w.git.files[baseCommit+":"+path] = text
 	}
-	for _, sub := range []string{"runs", "evidence", "worktrees"} {
-		if err := os.MkdirAll(filepath.Join(w.home, sub), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
 	w.writeConfig()
-	w.deps = cli.Deps{Git: w.git, Trees: func(string) tdd.Repo { return fakeTree{files: w.git.files} }}
+	w.deps = cli.Deps{DB: w.h.DB, Git: w.git, Trees: func(string) tdd.Repo { return fakeTree{files: w.git.files} }}
 	return w
 }
 
@@ -127,7 +122,7 @@ func newWorld(t *testing.T, profileText string, files map[string]string) *world 
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := model.NewRun(merged, "/repo", w.home, baseCommit, prof.Roles, model.NewRunOptions{SandboxAdapter: "none"})
+	run, err := model.NewRun(merged, "/repo", w.h.Dir, baseCommit, prof.Roles, model.NewRunOptions{SandboxAdapter: "none"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +141,7 @@ func newWorld(t *testing.T, profileText string, files map[string]string) *world 
 
 func (w *world) writeConfig() {
 	w.t.Helper()
-	if err := os.WriteFile(filepath.Join(w.home, "config.json"), []byte(`{"repo": "/repo", "trunk": "main"}`), 0o600); err != nil {
+	if err := w.h.SaveConfig(map[string]any{"repo": "/repo", "trunk": "main"}); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -154,10 +149,10 @@ func (w *world) writeConfig() {
 // save writes the run record and one event, so the chain matches the record.
 func (w *world) save() {
 	w.t.Helper()
-	if err := model.SaveRun(w.home, w.run); err != nil {
+	if err := model.SaveRun(w.h, w.run); err != nil {
 		w.t.Fatal(err)
 	}
-	if _, err := model.AppendEvent(w.home, w.run, "prepared", nil); err != nil {
+	if _, err := model.AppendEvent(w.h, w.run, "prepared", nil); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -177,7 +172,7 @@ func (w *world) t12(args ...string) (code int, stdout, stderr string) {
 // context is the JSON half of `t12 context` for a role.
 func (w *world) context(role string) map[string]any {
 	w.t.Helper()
-	code, out, stderr := w.t12("context", "--home", w.home, "--task-id", "demo-1", "--role", role, "--phase", "ready")
+	code, out, stderr := w.t12("context", "--home", w.h.Dir, "--task-id", "demo-1", "--role", role, "--phase", "ready")
 	if code != 0 {
 		w.t.Fatalf("context --role %s exited %d: %s", role, code, stderr)
 	}

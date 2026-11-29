@@ -103,7 +103,9 @@ func TestConfirmPrintsExplicitWarningWhenProjectGateUsesNoopUnit(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	code := cli.Main([]string{"confirm", "--home", h.Dir, "--request", "r-confirm-cov-1", "--acceptor", "Alice"}, &stdout, &stderr, cli.Real())
+	deps := cli.Real()
+	deps.DB = h.DB
+	code := cli.Main([]string{"confirm", "--home", h.Dir, "--request", "r-confirm-cov-1", "--acceptor", "Alice"}, &stdout, &stderr, deps)
 	if code != 0 {
 		t.Fatalf("confirm failed code=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
 	}

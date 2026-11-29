@@ -5,12 +5,14 @@
 // `factorybench` binary (which always exits 0): the lifecycle (`attempt.started`, `pr.linked`,
 // `attempt.finished`), one `usage` event per model per worker session, a `gate` event per
 // check result read from the run's event log, and `human.waiting` / `human.resumed`.
-// Sends run on one goroutine per Sender, so a slow or dead FactoryBench delays nothing but
-// the last Wait. The runner reports only when FACTORYBENCH_URL is set (see Enabled).
+// Events are queued in the database outbox and sent on one goroutine per Sender, so a slow or dead
+// FactoryBench delays nothing but the last Wait, and a process that dies loses nothing. The runner reports only
+// when FACTORYBENCH_URL is set (see Enabled).
 package fbreport
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -20,11 +22,13 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -57,46 +61,160 @@ func (OSExec) Run(argv []string, dir string, timeout time.Duration) (string, err
 // SendLimit is how long one `factorybench emit` may run.
 const SendLimit = 30 * time.Second
 
-// Sender runs `factorybench emit` for each event, in the order given, on one goroutine that
-// lives only while events wait. Queueing never blocks.
+// Topic is the outbox topic every FactoryBench event is queued under.
+const Topic = "factorybench"
+
+const (
+	// claimBatch is how many events one pass takes from the outbox.
+	claimBatch = 20
+	// claimFor is how long a claimed event is ours: past it another process may take it, so a killed sender
+	// does not strand its events.
+	claimFor = 2 * time.Minute
+	// maxAttempts is when an event that can never be run (the command is missing) is given up on.
+	maxAttempts = 8
+)
+
+// Sender delivers events to FactoryBench through `factorybench emit`. Every event is first written to the
+// outbox table (topic "factorybench", the dedupe key is the attempt plus the event key, so a repeat is one row),
+// then a goroutine that lives only while events wait claims them in order, runs the command and marks them done.
+// A process that dies loses nothing: its events stay in the outbox and the next Sender, in any process, delivers
+// them. Queueing never waits for FactoryBench, only for the database insert.
 type Sender struct {
 	x     Exec
-	mu    sync.Mutex
-	queue [][]string
-	done  chan struct{} // closed when the running goroutine has emptied the queue; nil when none runs
+	db    *db.Client
+	owner string
+
+	mu      sync.Mutex
+	done    chan struct{} // closed when the running goroutine has no more events to claim; nil when none runs
+	stopped bool          // Wait gave up: the goroutine finishes the event it runs and releases the rest
 }
 
-// NewSender sends through x.
-func NewSender(x Exec) *Sender { return &Sender{x: x} }
+// NewSender sends through x and queues in c's outbox.
+func NewSender(x Exec, c *db.Client) *Sender {
+	return &Sender{x: x, db: c, owner: db.NewOwner("fbreport")}
+}
 
-func (s *Sender) send(argv []string) {
+func (s *Sender) send(dedupe string, argv []string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_, err := s.db.ExecIdem(ctx, `
+INSERT INTO outbox (topic, dedupe_key, payload) VALUES ($1, $2, $3::jsonb)
+ON CONFLICT (topic, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+		Topic, dedupe, map[string]any{"argv": argv})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fbreport: event not queued:", err)
+		return
+	}
+	s.kick()
+}
+
+// Resume delivers the events earlier processes left in the outbox (a crashed run's, or ones whose Wait ran out).
+// It returns at once; Wait waits for the delivery.
+func (s *Sender) Resume() { s.kick() }
+
+// kick starts the delivery goroutine unless one runs.
+func (s *Sender) kick() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.queue = append(s.queue, argv)
+	s.stopped = false
 	if s.done == nil {
 		s.done = make(chan struct{})
 		go s.work(s.done)
 	}
 }
 
-func (s *Sender) work(done chan struct{}) {
-	for {
-		s.mu.Lock()
-		if len(s.queue) == 0 {
-			s.done = nil
-			s.mu.Unlock()
-			close(done)
-			return
+type outboxItem struct {
+	id       int64
+	attempts int
+	argv     []string
+}
+
+// claim takes the next ready events of the topic, oldest first.
+func (s *Sender) claim(ctx context.Context) ([]outboxItem, error) {
+	res, err := s.db.Query(ctx, `
+UPDATE outbox SET locked_by = $1, locked_until = now() + $2::double precision * interval '1 second', attempts = attempts + 1
+WHERE id IN (
+    SELECT id FROM outbox
+    WHERE topic = $3 AND done_at IS NULL AND run_after <= now() AND (locked_until IS NULL OR locked_until < now())
+    ORDER BY id LIMIT $4 FOR UPDATE SKIP LOCKED)
+RETURNING id, attempts, payload`, s.owner, claimFor.Seconds(), Topic, int64(claimBatch))
+	if err != nil {
+		return nil, err
+	}
+	items, err := db.Collect(res, func(r db.Row) (outboxItem, error) {
+		var it outboxItem
+		var payload struct {
+			Argv []string `json:"argv"`
 		}
-		argv := s.queue[0]
-		s.queue = s.queue[1:]
-		s.mu.Unlock()
-		s.x.Run(argv, "", SendLimit)
+		if err := r.Scan(&it.id, &it.attempts, &payload); err != nil {
+			return it, err
+		}
+		it.argv = payload.Argv
+		return it, nil
+	})
+	slices.SortFunc(items, func(a, b outboxItem) int { return cmp.Compare(a.id, b.id) })
+	return items, err
+}
+
+func (s *Sender) finish(it outboxItem, runErr error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	switch {
+	case runErr == nil:
+		_, _ = s.db.ExecIdem(ctx, `UPDATE outbox SET done_at = now(), locked_by = NULL, locked_until = NULL, last_error = NULL WHERE id = $1`, it.id)
+	case it.attempts >= maxAttempts:
+		_, _ = s.db.ExecIdem(ctx, `UPDATE outbox SET done_at = now(), locked_by = NULL, locked_until = NULL, last_error = $2 WHERE id = $1`, it.id, "gave up: "+runErr.Error())
+	default:
+		backoff := time.Duration(it.attempts*it.attempts) * 15 * time.Second
+		_, _ = s.db.ExecIdem(ctx, `UPDATE outbox SET locked_by = NULL, locked_until = NULL, last_error = $2, run_after = now() + $3::double precision * interval '1 second' WHERE id = $1`,
+			it.id, runErr.Error(), backoff.Seconds())
 	}
 }
 
-// Wait returns once every queued event has been sent, or after limit with the events not yet
-// started dropped (an event `factorybench` could not deliver is spooled by it, not dropped).
+// release hands claimed, unstarted events back.
+func (s *Sender) release(items []outboxItem) {
+	if len(items) == 0 {
+		return
+	}
+	ids := make([]string, len(items))
+	for i, it := range items {
+		ids[i] = strconv.FormatInt(it.id, 10)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_, _ = s.db.ExecIdem(ctx, `UPDATE outbox SET locked_by = NULL, locked_until = NULL, attempts = GREATEST(attempts - 1, 0) WHERE id = ANY($1::bigint[])`, "{"+strings.Join(ids, ",")+"}")
+}
+
+func (s *Sender) work(done chan struct{}) {
+	defer func() {
+		s.mu.Lock()
+		s.done = nil
+		s.mu.Unlock()
+		close(done)
+	}()
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		items, err := s.claim(ctx)
+		cancel()
+		if err != nil || len(items) == 0 {
+			return
+		}
+		for i, it := range items {
+			s.mu.Lock()
+			stopped := s.stopped
+			s.mu.Unlock()
+			if stopped {
+				s.release(items[i:])
+				return
+			}
+			_, runErr := s.x.Run(it.argv, "", SendLimit)
+			s.finish(it, runErr)
+		}
+	}
+}
+
+// Wait returns once every queued event has been delivered, or after limit. Events not delivered by then stay in
+// the outbox (the one running when the limit passes finishes, the rest are handed back) for the next Sender.
 func (s *Sender) Wait(limit time.Duration) {
 	s.mu.Lock()
 	done := s.done
@@ -110,7 +228,7 @@ func (s *Sender) Wait(limit time.Duration) {
 	case <-done:
 	case <-timer.C:
 		s.mu.Lock()
-		s.queue = nil
+		s.stopped = true
 		s.mu.Unlock()
 	}
 }
@@ -136,7 +254,7 @@ func (s *Sender) emit(kind, attempt, key string, payload map[string]any, at time
 	if !at.IsZero() {
 		argv = append(argv, "--ts", at.UTC().Format("2006-01-02T15:04:05.000Z"))
 	}
-	s.send(argv)
+	s.send(attempt+":"+key, argv)
 }
 
 // ConfigVersion names the factory build for omp: `turbo-12f@<git short sha>+omp@<omp version>`, then
@@ -183,7 +301,7 @@ type Attempt struct {
 	item    map[string]any
 	repo    string
 	version string
-	log     string
+	log     EventLog
 	send    *Sender
 
 	mu       sync.Mutex
@@ -194,11 +312,15 @@ type Attempt struct {
 	waiting  bool // a human wait is open
 }
 
-// NewAttempt is the attempt for run, whose event log is at eventsPath. A run that did not come
+// EventLog returns the lines of a run's event log so far, one JSON event per element, oldest first. A log that
+// cannot be read yields no lines. A nil EventLog is an empty log.
+type EventLog func() [][]byte
+
+// NewAttempt is the attempt for run, whose event log is read through log. A run that did not come
 // from an issue (`owner/repo#N` in its source ref) has no work item, and nothing is ever
 // reported for it.
-func NewAttempt(run map[string]any, version, eventsPath string, send *Sender) *Attempt {
-	a := &Attempt{ID: "t12-" + uuid4(), version: version, log: eventsPath, send: send}
+func NewAttempt(run map[string]any, version string, log EventLog, send *Sender) *Attempt {
+	a := &Attempt{ID: "t12-" + uuid4(), version: version, log: log, send: send}
 	source, _ := run["source"].(map[string]any)
 	ref, _ := source["ref"].(string)
 	if item, ok := WorkItem(ref); ok {
@@ -301,25 +423,19 @@ type logEvent struct {
 	Detail map[string]any `json:"detail"`
 }
 
-// readLog is the complete lines of a run's event log; a line still being written is left out and
-// a line that is not an event reads as an empty one, so a position in the log stays a position.
-func readLog(path string) []logEvent {
-	data, err := os.ReadFile(path)
-	if err != nil {
+// readLog is the events of a run's event log; a line that is not an event reads as an empty one, so a
+// position in the log stays a position.
+func readLog(log EventLog) []logEvent {
+	if log == nil {
 		return nil
 	}
 	var events []logEvent
-	for len(data) > 0 {
-		row, rest, complete := bytes.Cut(data, []byte("\n"))
-		if !complete {
-			break
-		}
+	for _, row := range log() {
 		var event logEvent
 		if json.Unmarshal(row, &event) != nil {
 			event = logEvent{}
 		}
 		events = append(events, event)
-		data = rest
 	}
 	return events
 }
@@ -461,7 +577,7 @@ func (a *Attempt) Human(next string) {
 	}
 }
 
-// Finish reports the first change request of the run's repo found in the events file
+// Finish reports the first change request of the run's repo found in the event log
 // (`pr.linked`), then `attempt.finished` with status and, when given, a reason. It does
 // nothing for an attempt that never started.
 func (a *Attempt) Finish(status, reason string) {
@@ -470,7 +586,10 @@ func (a *Attempt) Finish(status, reason string) {
 	if !a.started {
 		return
 	}
-	text, _ := os.ReadFile(a.log)
+	var text []byte
+	if a.log != nil {
+		text = bytes.Join(a.log(), []byte("\n"))
+	}
 	pr := regexp.MustCompile(`https://github\.com/` + regexp.QuoteMeta(a.repo) + `/pull/\d+`).Find(text)
 	if pr != nil {
 		a.send.emit("pr.linked", a.ID, "pr", map[string]any{"pr_url": string(pr)}, time.Time{})

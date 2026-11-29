@@ -3,10 +3,7 @@ package ui_test
 import (
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -14,10 +11,9 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
-// A known address costs the access lock and a disk write that an unknown one does not, so the answer must come
-// before that work: with the lock held elsewhere the answer still comes at once, and the mail follows when the
-// lock is free.
-func TestSignInAnswersAtOnceWhateverTheLinkCostsAndTheMailStillComes(t *testing.T) {
+// A known address costs a database write that an unknown one does not, so the answer must come before that work
+// and look the same either way; the mail follows for the known address only.
+func TestSignInAnswersTheSameWhateverTheLinkCostsAndTheMailStillComes(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	a.operator()
@@ -26,39 +22,18 @@ func TestSignInAnswersAtOnceWhateverTheLinkCostsAndTheMailStillComes(t *testing.
 	a.srv = (&ui.Server{Home: a.home, Access: a.acc, BaseURL: base, Log: a.log,
 		Mail: func(to, subject, body string) error { mailed <- mail{to, body}; return nil }}).Handler()
 
-	lock, err := os.OpenFile(filepath.Join(a.acc.Dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		t.Fatal(err)
-	}
-
-	answered := make(chan int, 1)
-	go func() {
-		answered <- a.post("/api/signin", url.Values{"email": {"lan@example.com"}}, "").Code
-	}()
-	select {
-	case code := <-answered:
-		if code != http.StatusOK {
-			t.Fatalf("sign-in answered %d", code)
-		}
-	case <-time.After(2 * time.Second):
-		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-		t.Fatal("the sign-in waited for the access lock: a known address answers slower than an unknown one")
-	}
-
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); err != nil {
-		t.Fatal(err)
+	known := a.post("/api/signin", url.Values{"email": {"lan@example.com"}}, "")
+	unknown := a.post("/api/signin", url.Values{"email": {"nobody@example.com"}}, "")
+	if known.Code != http.StatusOK || unknown.Code != http.StatusOK || known.Body.String() != unknown.Body.String() {
+		t.Fatalf("sign-in answered %d %q for a known address and %d %q for an unknown one", known.Code, known.Body.String(), unknown.Code, unknown.Body.String())
 	}
 	select {
 	case m := <-mailed:
 		if m.to != "lan@example.com" || !strings.Contains(m.body, base+"/link?t=") {
 			t.Fatalf("mail %+v: want the sign-in link for lan@example.com", m)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("no mail after the lock was free")
+	case <-time.After(10 * time.Second):
+		t.Fatal("no mail after sign-in for a known address")
 	}
 }
 
@@ -76,7 +51,7 @@ func TestASignInLinkIsIssuedOncePerMinuteWhicheverProcessAsksAndAgainAfterwards(
 	t.Parallel()
 	a := newApp(t)
 	a.operator()
-	other := access.Store{Dir: a.acc.Dir, Now: a.clk.now}
+	other := access.Store{DB: a.acc.DB, Now: a.clk.now}
 
 	if _, ok, err := a.acc.SignInLink("lan@example.com"); err != nil || !ok {
 		t.Fatalf("first link: ok %v, %v", ok, err)

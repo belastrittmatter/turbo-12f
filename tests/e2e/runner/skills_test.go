@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/skills"
 	"github.com/huyle-gradion/turbo-12f/tests/support/runnerfix"
 )
@@ -30,7 +32,7 @@ func pinOf(t *testing.T, f *runnerfix.Fixture) pin {
 
 // pinnedFixture is a fixture whose profile pins `ponytail` for green, with the skill in a cache
 // folder of the fixture's root.
-func pinnedFixture(t runnerfix.T, root string) *runnerfix.Fixture {
+func pinnedFixture(t runnerfix.T, root string, h record.Home) *runnerfix.Fixture {
 	t.Helper()
 	skill := filepath.Join(root, "skills-cache", "ponytail@"+skillRev, "ponytail")
 	runnerfix.WriteFile(t, skill, "SKILL.md", "---\nname: ponytail\ndescription: be small\n---\nBe small.\n")
@@ -38,7 +40,7 @@ func pinnedFixture(t runnerfix.T, root string) *runnerfix.Fixture {
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
-	return runnerfix.New(t, root, bins, runnerfix.Options{Profile: map[string]any{"skills": map[string]any{"ponytail": map[string]any{
+	return runnerfix.New(t, root, bins, runnerfix.Options{Home: h, Profile: map[string]any{"skills": map[string]any{"ponytail": map[string]any{
 		"repo": "owner/ponytail", "rev": skillRev, "path": "skills/ponytail", "include": []any{"SKILL.md"},
 		"roles": []any{"green"}, "when": nil, "sha256": sha}}}})
 }
@@ -49,14 +51,11 @@ var skillsRun runnerfix.Shared
 // records share it.
 func theSkillsRun(t *testing.T) *runnerfix.Fixture {
 	t.Helper()
+	sh := sharedHomeOf(t, &skillsRun)
 	return skillsRun.Get(t, func(rt runnerfix.T) *runnerfix.Fixture {
 		slot(t)
-		root, err := os.MkdirTemp(shared, "skills-")
-		if err != nil {
-			rt.Fatalf("%v", err)
-		}
-		f := pinnedFixture(rt, root)
-		f.Drive(runnerfix.Drive{Args: []string{"--skills-cache", filepath.Join(root, "skills-cache")}})
+		f := pinnedFixture(rt, sh.root, sh.h)
+		f.Drive(runnerfix.Drive{Args: []string{"--skills-cache", filepath.Join(sh.root, "skills-cache")}})
 		return f
 	})
 }
@@ -180,7 +179,7 @@ func mapsEqual(v any, want map[string]any) bool {
 func TestASkillThatNoLongerMatchesItsPinRefusesTheStepWithTheSyncHint(t *testing.T) {
 	t.Parallel()
 	slot(t)
-	f := pinnedFixture(t, t.TempDir())
+	f := pinnedFixture(t, t.TempDir(), recordtest.New(t))
 	p := pinOf(t, f)
 	file, err := os.OpenFile(filepath.Join(p.mount, "ponytail", "SKILL.md"), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
@@ -212,7 +211,7 @@ func TestASkillThatNoLongerMatchesItsPinRefusesTheStepWithTheSyncHint(t *testing
 func TestASkillMissingFromTheCacheRefusesTheStepWithTheSyncHint(t *testing.T) {
 	t.Parallel()
 	slot(t)
-	f := pinnedFixture(t, t.TempDir())
+	f := pinnedFixture(t, t.TempDir(), recordtest.New(t))
 	p := pinOf(t, f)
 	if err := os.Rename(p.mount, p.mount+".gone"); err != nil {
 		t.Fatal(err)
@@ -231,7 +230,7 @@ func TestASkillMissingFromTheCacheRefusesTheStepWithTheSyncHint(t *testing.T) {
 func TestTheCacheDefaultsToSkillsUnderTheStateHome(t *testing.T) {
 	t.Parallel()
 	slot(t)
-	f := pinnedFixture(t, t.TempDir())
+	f := pinnedFixture(t, t.TempDir(), recordtest.New(t))
 	p := pinOf(t, f)
 	inHome := filepath.Join(f.Home, "skills", filepath.Base(p.mount))
 	if err := os.MkdirAll(filepath.Dir(inHome), 0o755); err != nil {

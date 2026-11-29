@@ -23,7 +23,7 @@ func asanaMain(args []string, env common.Env) int {
 		env.Errorf("error: ASANA_TOKEN is not set")
 		return 2
 	}
-	run, err := common.ReadRun(fl.home, fl.taskID)
+	run, err := common.ReadRun(fl.rec, fl.taskID)
 	if err != nil {
 		return env.Exit(err)
 	}
@@ -43,12 +43,15 @@ func asanaMain(args []string, env common.Env) int {
 	if err != nil {
 		return env.Exit(err)
 	}
-	data := complete(env, fl, run, candidate, gid, strings.TrimRight(fl.apiBase, "/"), token)
+	manifest, err := common.ManifestText(fl.rec, fl.taskID)
+	if err != nil {
+		return env.Exit(err)
+	}
+	data := complete(env, fl, run, candidate, manifest, gid, strings.TrimRight(fl.apiBase, "/"), token)
 	return finish(env, "asana", fl.out, data)
 }
 
-func complete(env common.Env, fl flags, run map[string]any, candidate, gid, apiBase, token string) common.Report {
-	manifest := common.ManifestText(fl.home, fl.taskID)
+func complete(env common.Env, fl flags, run map[string]any, candidate, manifest, gid, apiBase, token string) common.Report {
 	timeout := fl.callTimeout()
 	taskURL := apiBase + "/tasks/" + url.PathEscape(gid)
 	done := func(outcome, detail string, ref *string) common.Report {

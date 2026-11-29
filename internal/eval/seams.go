@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -45,7 +44,7 @@ func verifySeamRequest(h record.Home, req, seam string) *SeamIssue {
 	if strings.TrimSpace(h.Dir) == "" || strings.TrimSpace(req) == "" {
 		return &SeamIssue{Seam: seam, Rule: "request-not-found", Message: fmt.Sprintf("missing home=%q or request=%q", h.Dir, req)}
 	}
-	if info, err := os.Stat(h.RequestDir(req)); err != nil || !info.IsDir() {
+	if !h.RequestExists(req) {
 		return &SeamIssue{Seam: seam, Rule: "request-not-found", Message: fmt.Sprintf("request %s does not exist under %s", req, h.Dir)}
 	}
 	return nil

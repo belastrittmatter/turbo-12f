@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/runnerfix"
 )
 
@@ -42,7 +44,7 @@ type laneFixture struct {
 	log string
 }
 
-func newLaneFixture(t runnerfix.T, root string) laneFixture {
+func newLaneFixture(t runnerfix.T, root string, h record.Home) laneFixture {
 	t.Helper()
 	hooks := filepath.Join(root, "hooks")
 	runnerfix.WriteFile(t, hooks, "slow-u1.sh", slowU1)
@@ -50,6 +52,7 @@ func newLaneFixture(t runnerfix.T, root string) laneFixture {
 		t.Fatalf("%v", err)
 	}
 	f := runnerfix.New(t, root, bins, runnerfix.Options{
+		Home:  h,
 		Files: map[string]string{"a.go": laneFile("a"), "b.go": laneFile("b")},
 		Tier:  []string{"go", "test", "-count=1", "-exec", filepath.Join(hooks, "slow-u1.sh"), "./..."}, ToolDirs: []string{hooks},
 		Task: map[string]any{"title": "two modules", "acceptance_criteria": []any{"Fa returns 1", "Fb returns 1"},
@@ -85,7 +88,7 @@ func (l laneFixture) modelLog(t runnerfix.T, unit string) []laneRecord {
 
 func (l laneFixture) lane(t runnerfix.T, unit string) map[string]any {
 	t.Helper()
-	lane, err := model.LoadLane(l.Home, "demo-1", unit)
+	lane, err := model.LoadLane(l.H, "demo-1", unit)
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -98,13 +101,10 @@ var lanesRun runnerfix.Shared
 func theLanesRun(t *testing.T) laneFixture {
 	t.Helper()
 	var l laneFixture
+	sh := sharedHomeOf(t, &lanesRun)
 	f := lanesRun.Get(t, func(rt runnerfix.T) *runnerfix.Fixture {
 		slot(t)
-		root, err := os.MkdirTemp(shared, "lanes-")
-		if err != nil {
-			rt.Fatalf("%v", err)
-		}
-		l = newLaneFixture(rt, root)
+		l = newLaneFixture(rt, sh.root, sh.h)
 		l.drive(rt, nil, "")
 		return l.Fixture
 	})
@@ -194,7 +194,7 @@ func TestLaneStepsAreLoggedByUnitAndASiblingWhoseTestsOutlastTheLockWaitDoesNotM
 			t.Errorf("%s step = %v, want final", unit, step)
 		}
 	}
-	if problems := model.VerifyChain(l.Home, l.Run("demo-1")); len(problems) != 0 {
+	if problems := model.VerifyChain(l.H, l.Run("demo-1")); len(problems) != 0 {
 		t.Errorf("the event chain is broken: %v", problems)
 	}
 }
@@ -236,7 +236,7 @@ func TestTwoLanesIntegrateAndTheRunReachesLocalVerified(t *testing.T) {
 			t.Errorf("%s_test.go is not in the run's worktree: %v", name, err)
 		}
 	}
-	if problems := model.VerifyChain(l.Home, record); len(problems) != 0 {
+	if problems := model.VerifyChain(l.H, record); len(problems) != 0 {
 		t.Errorf("the event chain is broken: %v", problems)
 	}
 }
@@ -244,7 +244,7 @@ func TestTwoLanesIntegrateAndTheRunReachesLocalVerified(t *testing.T) {
 func TestARateLimitedAnalyzerIsRetriedAndTheLanesStopOverlappingAfterThePoolIsLowered(t *testing.T) {
 	t.Parallel()
 	slot(t)
-	l := newLaneFixture(t, t.TempDir())
+	l := newLaneFixture(t, t.TempDir(), recordtest.New(t))
 	l.drive(t, map[string]string{"FAKE_OMP_RATE_LIMITS": "1"}, "rate-limit")
 	out := l.Last.Stdout
 	for _, want := range []string{"analyzer rate-limited", "demo-1: rate limited; trying again in 0.1s"} {

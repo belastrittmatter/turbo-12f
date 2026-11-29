@@ -1,6 +1,7 @@
 package drive
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -50,9 +51,10 @@ func (a *attempts) begin(d *Driver, taskID string) *fbreport.Attempt {
 			return nil
 		}
 		if a.send == nil {
-			a.send = fbreport.NewSender(d.FB)
+			a.send = fbreport.NewSender(d.FB, d.Home.DB)
+			a.send.Resume()
 		}
-		attempt = fbreport.NewAttempt(run, withEngineer(a.version, run), model.EventsPath(d.Home, taskID), a.send)
+		attempt = fbreport.NewAttempt(run, withEngineer(a.version, run), d.eventLog(taskID), a.send)
 		if a.byTask == nil {
 			a.byTask = map[string]*fbreport.Attempt{}
 		}
@@ -121,5 +123,20 @@ func (a *attempts) finish(limit time.Duration, stuckReason func(taskID string) s
 	}
 	if a.send != nil {
 		a.send.Wait(limit)
+	}
+}
+
+// eventLog reads the run's hash-chained event log from the database, line by line, for the FactoryBench attempt.
+func (d *Driver) eventLog(taskID string) fbreport.EventLog {
+	return func() [][]byte {
+		rows, err := d.Home.DB.ReadEvents(context.Background(), model.RunStream(taskID), 0, 0)
+		if err != nil {
+			return nil
+		}
+		lines := make([][]byte, len(rows))
+		for i, r := range rows {
+			lines[i] = r.Line
+		}
+		return lines
 	}
 }

@@ -73,7 +73,7 @@ func TestVsARunRecordsThatTheProjectHasNoFormalSkill(t *testing.T) {
 	if prepGet(run, "verify_skill", "formal") != "none" {
 		t.Errorf("verify_skill = %v, want formal none", run["verify_skill"])
 	}
-	events, err := model.ReadEvents(model.EventsPath(e.home, "demo-1"), "demo-1")
+	events, err := model.ReadEvents(e.h, "demo-1")
 	if err != nil || len(events) != 1 || prepGet(events[0], "detail", "formal") != "none" || prepGet(events[0], "detail", "verify_skill") != ".claude/skills/verify" {
 		t.Errorf("the prepared event %v (%v) does not say where the skill is and that formal is none", events, err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/delivery"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/tests/support/cagehost"
 	"github.com/huyle-gradion/turbo-12f/tests/support/forgecontract"
 	"github.com/huyle-gradion/turbo-12f/tests/support/forgefake"
@@ -40,11 +41,12 @@ func (harnessIO) SetOrigin(t *testing.T, repo, url string) {
 	}
 }
 
-func (harnessIO) Run(t *testing.T, adapter string, args []string, env map[string]string) forgecontract.Result {
+func (harnessIO) Run(t *testing.T, adapter string, args []string, env map[string]string, home record.Home) forgecontract.Result {
 	var stdout, stderr bytes.Buffer
 	real := common.OSEnv()
 	code := delivery.Main(adapter, args, common.Env{
 		Stdout: &stdout, Stderr: &stderr,
+		Open:   func(string) (record.Home, error) { return home, nil },
 		Getenv: func(key string) string { return env[key] },
 		Git:    real.Git,
 		Now:    real.Now,

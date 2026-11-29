@@ -92,13 +92,20 @@ const groupButton =
 const rowAction =
   "text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 absolute top-1.5 grid size-5 place-items-center rounded-[calc(var(--radius-sm)-2px)] outline-hidden transition-opacity md:opacity-0 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-popup-open:opacity-100 [&>svg]:size-4 group-data-[collapsible=icon]:hidden"
 
+const EARLY_PROJECTS_MS = 1000
+
 function useHomeIndex() {
   const hasHome = useApp((s) => s.home !== null)
   useEffect(() => {
     if (hasHome) return
     const ctl = new AbortController()
     void fetchHome(ctl.signal).catch(() => undefined)
-    return () => ctl.abort()
+    // The home page can take seconds on a large workspace; the light project list fills the sidebar meanwhile.
+    const early = setTimeout(() => void refreshProjects(), EARLY_PROJECTS_MS)
+    return () => {
+      clearTimeout(early)
+      ctl.abort()
+    }
   }, [hasHome])
 }
 

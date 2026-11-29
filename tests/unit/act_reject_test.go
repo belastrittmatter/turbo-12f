@@ -2,10 +2,10 @@ package unit
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
@@ -36,7 +36,7 @@ func TestActRejectsMalformedOutputAsAFailedStepThatCostsAnOperation(t *testing.T
 			t.Errorf("case %d: event error %q does not name %q", i, detail["error"], c.want)
 		}
 		out := model.Obj(detail["output"])
-		if data, err := os.ReadFile(model.Str(out["path"])); err != nil || string(data) != c.output {
+		if data, err := evidence.Read(a.h, actTaskID, out); err != nil || string(data) != c.output {
 			t.Errorf("case %d: stored output %q, %v; want what the worker sent", i, data, err)
 		}
 		if detail["role"] != "analyzer" || detail["parsed_by"] != "raw" {
@@ -206,7 +206,7 @@ func TestActBlocksTheLaneWhenRequiredProbesHaveNotPassed(t *testing.T) {
 		a := newAct(t, actSetup{task: map[string]any{"require_probes": true}})
 		run := a.record()
 		run["probes"] = probes
-		if err := model.SaveRun(a.home, run); err != nil {
+		if err := model.SaveRun(a.h, run); err != nil {
 			t.Fatal(err)
 		}
 		a.analyze().refused(t, "safety probes have not passed")
@@ -226,7 +226,7 @@ func TestActAllowsTheLaneOnceTheRequiredProbesPassed(t *testing.T) {
 	a := newAct(t, actSetup{task: map[string]any{"require_probes": true}})
 	run := a.record()
 	run["probes"] = []any{map[string]any{"name": "outside-write", "passed": true}, map[string]any{"name": "credential", "passed": true}}
-	if err := model.SaveRun(a.home, run); err != nil {
+	if err := model.SaveRun(a.h, run); err != nil {
 		t.Fatal(err)
 	}
 	a.analyze().ok(t)
@@ -246,7 +246,7 @@ func TestActAndTddStepHoldTheRunLockWhileTheTiersRun(t *testing.T) {
 	a := newAct(t, actSetup{})
 	locked := 0
 	a.ts.tests = func(files map[string]string, tier string, argv []string) tdd.Outcome {
-		if err := tryRunLock(a.home); err == nil {
+		if !a.runLocked() {
 			t.Error("the run lock was free while a tier ran")
 		} else {
 			locked++
@@ -258,7 +258,7 @@ func TestActAndTddStepHoldTheRunLockWhileTheTiersRun(t *testing.T) {
 	if locked != 3 {
 		t.Errorf("%d tier runs were seen under the lock, want 3 (red, green, final)", locked)
 	}
-	if err := tryRunLock(a.home); err != nil {
-		t.Errorf("the lock is still held after the command: %v", err)
+	if a.runLocked() {
+		t.Error("the lock is still held after the command")
 	}
 }

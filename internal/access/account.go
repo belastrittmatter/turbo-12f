@@ -1,9 +1,7 @@
 package access
 
 import (
-	"errors"
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -55,23 +53,6 @@ func (s Store) SetHandle(by User, handle string) error {
 	})
 }
 
-// OtherSessions counts the live sessions of the account other than keepSessionID.
-func (s Store) OtherSessions(st State, email, keepSessionID string) int {
-	email = Normalize(email)
-	keep := ""
-	if keepSessionID != "" {
-		keep = hash(keepSessionID)
-	}
-	now := unix(s.now())
-	n := 0
-	for k, ss := range st.Sessions {
-		if ss.Email == email && ss.Expires >= now && k != keep {
-			n++
-		}
-	}
-	return n
-}
-
 // SignOutOthers ends every session of the account except the current one and returns how many it ended.
 func (s Store) SignOutOthers(by User, keepSessionID string) (int, error) {
 	email := Normalize(by.Email)
@@ -81,6 +62,7 @@ func (s Store) SignOutOthers(by User, keepSessionID string) (int, error) {
 	}
 	ended := 0
 	err := s.update(func(st *State) ([]map[string]any, error) {
+		ended = 0
 		if _, ok := st.user(email); !ok {
 			return nil, ErrDenied
 		}
@@ -177,7 +159,7 @@ func (st *State) purgeUser(email string) {
 // only owner of a team that still has other members, or the only Operator.
 func (s Store) DeleteAccount(by User) error {
 	email := Normalize(by.Email)
-	err := s.update(func(st *State) ([]map[string]any, error) {
+	return s.update(func(st *State) ([]map[string]any, error) {
 		if _, ok := st.user(email); !ok {
 			return nil, ErrDenied
 		}
@@ -187,13 +169,7 @@ func (s Store) DeleteAccount(by User) error {
 		st.purgeUser(email)
 		return []map[string]any{{"by": email, "action": "delete-account"}}, nil
 	})
-	if err != nil {
-		return err
-	}
-	if rerr := os.Remove(s.ProfilePath(email)); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
-		return rerr
-	}
-	return nil
+
 }
 
 // clearInvites marks every pending team invite of email as accepted: the person has signed in.

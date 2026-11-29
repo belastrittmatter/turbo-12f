@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
@@ -203,7 +202,7 @@ func newAct(t *testing.T, s actSetup) *actEnv {
 }
 
 func (a *actEnv) live() cli.Deps {
-	return cli.Deps{Git: a.ag, Host: a.host, Tiers: a.ts, Factory: a.factory,
+	return cli.Deps{DB: a.h.DB, Git: a.ag, Host: a.host, Tiers: a.ts, Factory: a.factory,
 		Trees: func(string) tdd.Repo { return a.w },
 		Run: func(spec runner.Spec) (runner.Observation, error) {
 			a.lintMu.Lock()
@@ -355,7 +354,7 @@ func (a *actEnv) opsUsed() int { return model.Int(model.Obj(a.record()["budgets"
 
 func (a *actEnv) events() []model.Event {
 	a.t.Helper()
-	events, err := model.ReadEvents(model.EventsPath(a.home, actTaskID), actTaskID)
+	events, err := model.ReadEvents(a.h, actTaskID)
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -489,15 +488,5 @@ func pyTests(files map[string]string, _ string, _ []string) tdd.Outcome {
 	return failing(fmt.Sprintf("%s----------------------------------------------------------------------\nFAILED (failures=%d)\n", out.String(), problems))
 }
 
-// tryRunLock takes the run's lock without waiting and gives it back: an error says someone holds it.
-func tryRunLock(home string) error {
-	f, err := os.OpenFile(model.LockPath(home, actTaskID), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return err
-	}
-	return syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-}
+// runLocked says another command holds the run's lease.
+func (a *actEnv) runLocked() bool { return a.h.LeaseHeld(model.RunLease(actTaskID)) }

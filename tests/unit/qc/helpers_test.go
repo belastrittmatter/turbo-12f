@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
 )
 
@@ -56,10 +57,7 @@ func newRepo(t *testing.T, files map[string]string) (dir, base string) {
 
 func newHome(t *testing.T, request string) record.Home {
 	t.Helper()
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(request, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}

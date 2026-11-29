@@ -21,7 +21,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 type actionError struct {
@@ -561,24 +560,26 @@ func parseRequestForm(w http.ResponseWriter, r *http.Request, formErrPrefix stri
 	return r.PostForm, nil, nil, nil
 }
 
-func stageCommandBytes(accessDir, filename string, data []byte) (string, func(), error) {
-	cmdDir := filepath.Join(accessDir, "commands")
-	if err := os.MkdirAll(cmdDir, 0o700); err != nil {
+// stagingDir is the scratch folder where a payload waits for the t12 command that reads it by path.
+func (s *Server) stagingDir() string { return filepath.Join(s.Home.Dir, "staged") }
+
+func stageCommandBytes(dir, filename string, data []byte) (string, func(), error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", nil, err
 	}
-	stagedPath := filepath.Join(cmdDir, filename)
-	if err := store.AtomicWrite(stagedPath, data, 0o600); err != nil {
+	stagedPath := filepath.Join(dir, filename)
+	if err := os.WriteFile(stagedPath, data, 0o600); err != nil {
 		return "", nil, err
 	}
 	return stagedPath, func() { _ = os.Remove(stagedPath) }, nil
 }
 
-func stageCommandJSON(accessDir, filename string, v any) (string, func(), error) {
+func stageCommandJSON(dir, filename string, v any) (string, func(), error) {
 	payload, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return "", nil, err
 	}
-	return stageCommandBytes(accessDir, filename, payload)
+	return stageCommandBytes(dir, filename, payload)
 }
 
 func cleanNonEmptyStrings(raws []string) []string {
@@ -660,7 +661,7 @@ func (s *Server) updateRequestIssues(w http.ResponseWriter, r *http.Request, v v
 	if len(refs) == 0 {
 		args = append(args, "--clear")
 	} else {
-		stagedPath, cleanStaged, serr := stageCommandJSON(s.Access.Dir, a.ID+"-"+record.NewRequestID(time.Now())+".issues.json", nextIssues)
+		stagedPath, cleanStaged, serr := stageCommandJSON(s.stagingDir(), a.ID+"-"+record.NewRequestID(time.Now())+".issues.json", nextIssues)
 		if serr != nil {
 			s.fail(w, serr)
 			return

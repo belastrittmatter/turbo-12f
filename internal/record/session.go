@@ -2,8 +2,12 @@ package record
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"time"
+
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
 // EvSession records one finished agent session: what it cost and which tools it ran. A role run has one or
@@ -64,7 +68,10 @@ func (h Home) SessionDone(req, lane, role, step string, s Session) error {
 	if err := json.Unmarshal(raw, &detail); err != nil {
 		return err
 	}
-	return h.locked(req, func() error {
+	if err := checkID("request", req); err != nil {
+		return err
+	}
+	for {
 		events, _, err := h.readEvents(req)
 		if err != nil {
 			return err
@@ -82,10 +89,25 @@ func (h Home) SessionDone(req, lane, role, step string, s Session) error {
 		for n := 2; taken[id]; n++ {
 			id = fmt.Sprintf("%s-%d", s.ID, n)
 		}
-		detail["id"] = id
-		_, err = h.appendLocked(req, Event{Lane: lane, Role: role, Step: step, Type: EvSession, Detail: detail})
-		return err
-	})
+		own := maps.Clone(detail)
+		own["id"] = id
+		_, err = h.appendEvent(appendSpec{
+			req: req,
+			// another session logged meanwhile: its id may be the one chosen, so choose again
+			guard: func(head db.EventHead) error {
+				if head.Seq != int64(len(events)) {
+					return errStale
+				}
+				return nil
+			},
+			build: func(int64) (Event, []blobWrite, error) {
+				return Event{Lane: lane, Role: role, Step: step, Type: EvSession, Detail: own}, nil, nil
+			},
+		})
+		if !errors.Is(err, errStale) {
+			return err
+		}
+	}
 }
 
 // Sessions returns the request's session events in log order.

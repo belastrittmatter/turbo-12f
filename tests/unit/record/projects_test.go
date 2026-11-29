@@ -5,14 +5,12 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestConnectedProjectsRegistryRoundTripsAndUpserts(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	list, err := h.ConnectedProjects()
 	if err != nil || len(list) != 0 {
 		t.Fatalf("empty connected projects: list=%v err=%v", list, err)

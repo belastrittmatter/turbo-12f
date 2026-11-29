@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
 )
 
@@ -39,15 +39,12 @@ func TestFixEmDashesReturnsErrorWhenRollbackCheckoutFails(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-rollback", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = deslop.Run(deslop.Input{Home: home, Request: "r-rollback", Lane: "t1", Worktree: dir, Base: base})
+	_, err := deslop.Run(deslop.Input{Home: home, Request: "r-rollback", Lane: "t1", Worktree: dir, Base: base})
 	if err == nil {
 		t.Fatal("expected rollback checkout error when .git/index.lock blocks checkout, got nil")
 	}

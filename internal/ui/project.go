@@ -432,7 +432,7 @@ func (s *Server) projectReleaseState(v viewer, ids []string, entries map[string]
 }
 
 func (s *Server) projectObserverState(name string, idsSet map[string]bool) projectObserverView {
-	set, _ := observer.ReadSetting(s.Access.Dir)
+	set, _ := observer.ReadSetting(s.Home)
 	watchingProject := set.WatchesProject(name)
 	watchedConvs := []string{}
 	if set.On {
@@ -514,14 +514,14 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 			delivered: delivered,
 		})
 	}
-	inboxItems := nonNil(s.inboxFromEntries(st, v, inboxInputs))
+	inboxItems := nonNil(s.inboxFromEntries(st, v, inboxInputs, gateInputs{}))
 	needsYouSet := map[string]bool{}
 	for _, it := range inboxItems {
 		needsYouSet[it.Request] = true
 	}
 
 	pendingApprovals := []pendingApproval{}
-	if allPending, err := approvals.Pending(s.Home.Dir); err == nil {
+	if allPending, err := approvals.Pending(s.Home); err == nil {
 		rightOf := s.approvalRights(v)
 		for _, ap := range allPending {
 			if !idsSet[ap.Request] {
@@ -867,7 +867,7 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request, v viewer)
 		return
 	}
 
-	if set, oerr := observer.ReadSetting(s.Access.Dir); oerr == nil {
+	if set, oerr := observer.ReadSetting(s.Home); oerr == nil {
 		changed := false
 		if slices.Contains(set.Projects, name) {
 			set.Projects = slices.DeleteFunc(set.Projects, func(p string) bool { return p == name })
@@ -891,7 +891,7 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request, v viewer)
 			if !set.HasTargets() {
 				set.On = false
 			}
-			_ = observer.WriteSetting(s.Access.Dir, set)
+			_ = observer.WriteSetting(s.Home, set)
 		}
 	}
 
@@ -914,12 +914,12 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request, v viewer)
 			if !reqIDRe.MatchString(id) {
 				continue
 			}
-			reqDir := s.Home.RequestDir(id)
-			if isStrictSubpath(s.Home.Dir, reqDir) {
-				if err := os.RemoveAll(reqDir); err != nil {
-					s.fail(w, err)
-					return
-				}
+			if err := s.Home.DeleteRequest(id); err != nil {
+				s.fail(w, err)
+				return
+			}
+			if reqDir := s.Home.RequestDir(id); isStrictSubpath(s.Home.Dir, reqDir) {
+				_ = os.RemoveAll(reqDir)
 			}
 			s.homeCache.deleteRequest(s.Home.Dir, id)
 		}

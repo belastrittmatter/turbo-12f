@@ -1,7 +1,7 @@
 package wizard_test
 
 import (
-	"os"
+	"context"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -312,9 +312,11 @@ func TestADamagedRunRecordIsReported(t *testing.T) {
 	w := newWorld(t)
 	w.workspace("main", nil)
 	w.run("local-verified", nil)
-	os.WriteFile(filepath.Join(w.wd, "state", "runs", "gh-7.json"), []byte("[1]"), 0o644)
+	if _, err := w.home().DB.Exec(context.Background(), `UPDATE runs SET doc = '[1]'::jsonb WHERE id = 'gh-7'`); err != nil {
+		t.Fatal(err)
+	}
 	r := w.wizard("deliver", "7")
-	if r.code != 1 || !strings.Contains(r.errOut, "is not a JSON object") {
+	if r.code != 1 || !strings.Contains(r.errOut, "could not read the run of issue 7") {
 		t.Fatalf("code %d: %s", r.code, r.all())
 	}
 }

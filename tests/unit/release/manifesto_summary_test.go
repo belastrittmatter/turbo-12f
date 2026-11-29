@@ -1,26 +1,25 @@
 package release_test
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 func TestPRBodyForegoundsOutcomesDisclosesAuthorshipAndDeduplicatesBoundedFocus(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const rID = "r-manifesto-release"
 	if _, err := h.Create(rID, map[string]any{"title": "Bakery release"}); err != nil {
 		t.Fatal(err)
@@ -81,11 +80,7 @@ func TestPRBodyForegoundsOutcomesDisclosesAuthorshipAndDeduplicatesBoundedFocus(
 		t.Fatal(err)
 	}
 
-	propDir := filepath.Join(h.Dir, "proposals")
-	if err := os.MkdirAll(propDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(propDir, "guardrail-corrupt.json"), []byte("broken"), 0o600); err != nil {
+	if _, err := h.DB.PutDoc(context.Background(), project.ProposalKind, "guardrail-corrupt.json", "broken", db.Any); err != nil {
 		t.Fatal(err)
 	}
 

@@ -15,13 +15,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/huyle-gradion/turbo-12f/internal/cloud/backend"
+	"github.com/huyle-gradion/turbo-12f/internal/approvals"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/decisions"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
 func TestRollingTailAndResolveFromBound(t *testing.T) {
@@ -32,10 +35,7 @@ func TestRollingTailAndResolveFromBound(t *testing.T) {
 		t.Fatalf("tail = %+v", got)
 	}
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	reqID := "r-20261128-090000-1234"
 	if _, err := home.Create(reqID, map[string]any{"title": "Test"}); err != nil {
 		t.Fatal(err)
@@ -77,35 +77,6 @@ func TestFilterWorkerEnvStripsSSHAndEmptyKeys(t *testing.T) {
 	}
 }
 
-func TestStageAndClearAskTask(t *testing.T) {
-	homeDir := t.TempDir()
-	srcDir := t.TempDir()
-	imgSrc := filepath.Join(srcDir, "shot.png")
-	if err := os.WriteFile(imgSrc, []byte("pngdata"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	rels, err := backend.StageTaskImages(homeDir, "r-1", []string{imgSrc})
-	if err != nil || len(rels) != 1 {
-		t.Fatalf("StageTaskImages = %v, %v", rels, err)
-	}
-	if err := backend.SaveAskTask(homeDir, "r-1", backend.AskTask{Kind: "start", RequestID: "r-1", Images: rels}); err != nil {
-		t.Fatal(err)
-	}
-	loaded, ok, err := backend.LoadAskTask(homeDir, "r-1")
-	if err != nil || !ok || len(loaded.Images) != 1 {
-		t.Fatalf("LoadAskTask = %+v, ok=%v, err=%v", loaded, ok, err)
-	}
-	if err := backend.ClearAskTask(homeDir, "r-1"); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok, _ := backend.LoadAskTask(homeDir, "r-1"); ok {
-		t.Fatalf("expected task cleared")
-	}
-	if _, err := os.Stat(backend.TaskImagesDir(homeDir, "r-1")); !os.IsNotExist(err) {
-		t.Fatalf("expected images dir removed, err=%v", err)
-	}
-}
-
 func TestSyncNeedDecisionIssuesOpensAndDeduplicates(t *testing.T) {
 	t.Setenv("T12_DECISION_ASSIGNEES", "@ba-lead, pm-owner")
 	var createCalls int
@@ -134,10 +105,7 @@ func TestSyncNeedDecisionIssuesOpensAndDeduplicates(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	const reqID = "r-20261128-201000-aa11"
 	if _, err := home.Create(reqID, map[string]any{"title": "Shop"}); err != nil {
 		t.Fatal(err)
@@ -228,10 +196,7 @@ func TestSyncKanbanAndLanePRsCreatesMilestonesIssuesAndPRs(t *testing.T) {
 	run(prodDir, "commit", "-q", "-m", "t2 cart")
 	run(prodDir, "checkout", "-q", "staging")
 
-	home, err := record.Open(filepath.Join(tmp, "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(reqID, map[string]any{"title": "Shop"}); err != nil {
 		t.Fatal(err)
 	}
@@ -357,11 +322,8 @@ func TestProgressReportAction(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	homeDir := t.TempDir()
-	home, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
+	homeDir := home.Dir
 	var tail rollingTail
 	cfg := workerConfig{
 		HomeDir:    homeDir,
@@ -371,11 +333,58 @@ func TestProgressReportAction(t *testing.T) {
 	if err := runProgressReport(context.Background(), &ghapi.Client{Token: "tok", BaseURL: srv.URL}, cfg, home, &tail); err != nil {
 		t.Fatalf("runProgressReport: %v", err)
 	}
-	raw, err := os.ReadFile(filepath.Join(homeDir, "reports", "r-prog-1.md"))
+	raw, err := home.ReadFile("reports", "r-prog-1.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(raw), "| Sprint 1 | 1 / 1 |") || !strings.Contains(string(raw), "PR #9 [merged]") {
 		t.Fatalf("unexpected progress report:\n%s", string(raw))
+	}
+}
+
+func TestWorkerEnvAndImagesComeFromTheDatabase(t *testing.T) {
+	home := recordtest.New(t)
+	cfg := workerConfig{HomeDir: home.Dir, State: cloudstate.Open(home), JobKey: "r-9", Token: "tok"}
+	ctx := context.Background()
+	if err := approvals.WriteMode(home, approvals.Turbo, "op"); err != nil {
+		t.Fatal(err)
+	}
+	if err := uistate.Open(home.DB).SetAgent(ctx, project.RoleModel{Harness: "agy", Model: "gemini-4-neon"}); err != nil {
+		t.Fatal(err)
+	}
+	env := cfg.workerEnv()
+	for _, want := range []string{"T12_AUTONOMY=turbo", "T12_HARNESS=agy", "T12_MODEL=gemini-4-neon", "T12_HOME=" + home.Dir} {
+		if !slices.Contains(env, want) {
+			t.Errorf("worker env lacks %s", want)
+		}
+	}
+
+	src := filepath.Join(t.TempDir(), "shot.png")
+	if err := os.WriteFile(src, []byte("pngdata"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	imgs, err := cfg.State.StageImages("r-9", []string{src}, os.ReadFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths, err := cfg.stageImages(cloudstate.AskTask{Images: imgs})
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("stageImages = %v, %v", paths, err)
+	}
+	if got, err := os.ReadFile(paths[0]); err != nil || string(got) != "pngdata" {
+		t.Fatalf("staged image = %q, %v", got, err)
+	}
+	if !strings.HasPrefix(paths[0], home.Dir) {
+		t.Fatalf("images belong in the scratch directory, got %s", paths[0])
+	}
+
+	if _, err := cfg.loadAskTask(); err == nil {
+		t.Fatal("a missing task must be an error")
+	}
+	if err := cfg.State.SaveTask("r-9", cloudstate.AskTask{Kind: "start", RequestID: "r-9"}); err != nil {
+		t.Fatal(err)
+	}
+	if task, err := cfg.loadAskTask(); err != nil || task.RequestID != "r-9" {
+		t.Fatalf("loadAskTask = %+v, %v", task, err)
 	}
 }

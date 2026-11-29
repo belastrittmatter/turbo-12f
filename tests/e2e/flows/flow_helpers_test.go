@@ -11,7 +11,9 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
@@ -32,15 +34,18 @@ const greetTestFile = "tests/unit/t.sh"
 const unitCommand = `for f in tests/unit/*.sh; do [ -e "$f" ] || continue; sh "$f" || exit 1; done`
 
 // flowDeps are the real boundaries with a timed-run lock of the test's own.
-func flowDeps(lock string) cli.Deps {
-	return cli.Deps{Git: gitio.Exec, Host: sandbox.OSHost, Tiers: runner.Tiers{Lock: runner.TimedLock{Path: lock}},
+func flowDeps(lock string, c *db.Client) cli.Deps {
+	return cli.Deps{DB: c, Git: gitio.Exec, Host: sandbox.OSHost, Tiers: runner.Tiers{Lock: runner.TimedLock{Path: lock}},
 		Run: runner.Run, Trees: cli.TreeOf}
 }
 
 // flowRepo is a shell toy: app.sh and a unit tier that runs tests/unit/*.sh.
 func flowRepo(t *testing.T, o toyrepo.Options) *toyrepo.Repo {
 	t.Helper()
-	deps := flowDeps(filepath.Join(t.TempDir(), "timed.lock"))
+	if o.Home.DB == nil {
+		o.Home = recordtest.New(t)
+	}
+	deps := flowDeps(filepath.Join(t.TempDir(), "timed.lock"), o.Home.DB)
 	run := func(args ...string) (int, string, string) {
 		var stdout, stderr bytes.Buffer
 		code := cli.Main(args, &stdout, &stderr, deps)

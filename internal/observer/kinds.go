@@ -1,10 +1,9 @@
 package observer
 
 import (
-	"errors"
+	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
+	"maps"
 	"slices"
 	"strings"
 
@@ -79,20 +78,23 @@ type Actor interface {
 }
 
 type Item struct {
-	Kind            Kind
-	Request         string
-	Project         string
-	Lane            string
-	Source          string
-	Question        string
-	Facts           map[string]any
-	Evidence        []string
-	NeedsName       bool
-	For             string
-	EnabledBy       string
-	UserProfilePath string
-	UserProfile     map[string]any
-	UserProfileFor  string
+	Kind           Kind
+	Request        string
+	Project        string
+	Lane           string
+	Source         string
+	Question       string
+	Facts          map[string]any
+	Evidence       []string
+	NeedsName      bool
+	For            string
+	EnabledBy      string
+	UserProfile    map[string]any
+	UserProfileFor string
+	// Extra is evidence that has no record of its own, by name (see stage.go). Root is the scratch folder the
+	// evidence is staged in while the decider reads it; both are not stored.
+	Extra map[string]string `json:"-"`
+	Root  string            `json:"-"`
 }
 
 func (it Item) Key() string { return key(it.Kind, it.Request, it.Source) }
@@ -194,7 +196,7 @@ type gateView struct {
 	ran       bool
 	inRelease bool
 	signOffs  []release.SignOff
-	ledger    string
+	holds     []release.Hold
 	err       error
 }
 
@@ -258,27 +260,70 @@ func (s *scan) releaseGate() *gateView {
 		s.gate.err = err
 		return s.gate
 	}
-	s.gate.gate, s.gate.checks, s.gate.ran, s.gate.signOffs, s.gate.ledger = g, checks, ran, signOffs, ledger.Dir
+	holds, err := ledger.Holds()
+	if err != nil {
+		s.gate.err = err
+		return s.gate
+	}
+	s.gate.gate, s.gate.checks, s.gate.ran, s.gate.signOffs, s.gate.holds = g, checks, ran, signOffs, holds
 	s.gate.inRelease = slices.ContainsFunc(carried, func(c release.Carried) bool { return c.Request == s.req })
 	return s.gate
 }
 
+// ledgerEvidence stands for the release ledger's files in an item's evidence.
+const ledgerEvidence = "release"
+
+// ledgerFiles are the release ledger as files: the checks of the tree, the sign-offs and the holds.
+func (g *gateView) ledgerFiles() map[string]string {
+	lines := func(items any) string {
+		var b strings.Builder
+		switch v := items.(type) {
+		case []release.SignOff:
+			for _, x := range v {
+				raw, _ := json.Marshal(x)
+				b.Write(raw)
+				b.WriteByte('\n')
+			}
+		case []release.Hold:
+			for _, x := range v {
+				raw, _ := json.Marshal(x)
+				b.Write(raw)
+				b.WriteByte('\n')
+			}
+		}
+		return b.String()
+	}
+	checks, _ := json.MarshalIndent(g.checks, "", "  ")
+	return map[string]string{
+		ledgerEvidence + "/checks.json":    string(checks) + "\n",
+		ledgerEvidence + "/signoffs.jsonl": lines(g.signOffs),
+		ledgerEvidence + "/holds.jsonl":    lines(g.holds),
+	}
+}
+
+// item makes an item whose evidence names the request's records (see stage.go). extra may hold ledgerEvidence.
 func (s *scan) item(k Kind, lane, source, question string, facts map[string]any, extra ...string) Item {
 	it := Item{Kind: k, Request: s.req, Project: s.project, Lane: lane, Source: source, Question: question, Facts: facts}
-	dir := s.home.RequestDir(s.req)
-	candidates := append([]string{s.conv.PlainPath}, extra...)
-	if s.conv.PlainPath != "" {
-		candidates = append(candidates, filepath.Dir(s.conv.PlainPath))
+	var candidates []string
+	if s.conv.Plain != "" {
+		candidates = append(candidates, rolecontext.DraftPrefix+"/plain.md", rolecontext.DraftPrefix)
 	}
-	candidates = append(candidates, filepath.Join(dir, "events.jsonl"), filepath.Join(dir, "reports"), filepath.Join(dir, "evidence"))
-	if lane != "" {
-		candidates = append(candidates, s.home.LaneDir(s.req, lane))
-	}
-	for _, p := range candidates {
-		if p == "" || slices.Contains(it.Evidence, p) {
+	for _, name := range extra {
+		if name == ledgerEvidence && s.gate != nil {
+			it.Extra = s.gate.ledgerFiles()
+			for _, n := range slices.Sorted(maps.Keys(it.Extra)) {
+				candidates = append(candidates, n)
+			}
 			continue
 		}
-		if _, err := os.Stat(p); err == nil {
+		candidates = append(candidates, name)
+	}
+	candidates = append(candidates, eventsFile, "reports", "evidence")
+	if lane != "" {
+		candidates = append(candidates, "lanes/"+lane+".json")
+	}
+	for _, p := range candidates {
+		if p != "" && !slices.Contains(it.Evidence, p) {
 			it.Evidence = append(it.Evidence, p)
 		}
 	}
@@ -375,16 +420,10 @@ func detectQuestions(s *scan) ([]Item, error) {
 }
 
 func detectPlan(s *scan) ([]Item, error) {
-	if !s.talking() || s.conv.Gate.Open || s.conv.PlainPath == "" {
+	if !s.talking() || s.conv.Gate.Open || s.conv.Plain == "" {
 		return nil, nil
 	}
-	sum, err := store.SHA256File(s.conv.PlainPath)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
+	sum := store.SHA256([]byte(s.conv.Plain))
 	question := "The plan is ready. Confirm it so the work starts, ask for a change, or leave it?"
 	if s.conv.ProjectDir == "" {
 		question += " The request has no project yet: confirming needs a project name in lower-case letters, digits and dashes."
@@ -405,7 +444,7 @@ func detectSignOff(s *scan) ([]Item, error) {
 	}
 	return []Item{s.item(SignOff, "", "tree-"+short(g.gate.Tree),
 		"The request is on the test site and the release checks pass. Sign it off for the release, hold it back, or leave it?",
-		map[string]any{"standing": standing, "checks_pass": true}, g.ledger)}, nil
+		map[string]any{"standing": standing, "checks_pass": true}, ledgerEvidence)}, nil
 }
 
 func detectRedGate(s *scan) ([]Item, error) {
@@ -416,7 +455,7 @@ func detectRedGate(s *scan) ([]Item, error) {
 	}
 	return []Item{s.item(Hold, "", "tree-"+short(g.gate.Tree)+"-"+short(store.SHA256([]byte(strings.Join(failed, "\n")))),
 		"The release checks fail while this request is in the release. Hold it back, or leave it?",
-		map[string]any{"standing": g.gate.States[s.req], "failed_checks": failed, "gate_reasons": g.gate.Reasons}, g.ledger)}, nil
+		map[string]any{"standing": g.gate.States[s.req], "failed_checks": failed, "gate_reasons": g.gate.Reasons}, ledgerEvidence)}, nil
 }
 
 func detectRelease(s *scan) ([]Item, error) {
@@ -427,7 +466,7 @@ func detectRelease(s *scan) ([]Item, error) {
 	}
 	return []Item{s.item(Release, "", "tree-"+short(g.gate.Tree),
 		"Every request in the release is signed off and the gate is green. Release to everyone, or leave it?",
-		map[string]any{"standing": g.gate.States[s.req]}, g.ledger)}, nil
+		map[string]any{"standing": g.gate.States[s.req]}, ledgerEvidence)}, nil
 }
 
 func short(s string) string {

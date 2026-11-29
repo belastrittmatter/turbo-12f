@@ -8,8 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
 	"github.com/huyle-gradion/turbo-12f/tests/support/runnerfix"
 )
@@ -20,7 +24,17 @@ var (
 	// slots caps how many runs are built and driven at once: every run compiles Go and runs real
 	// test processes, and the core refuses a unit tier that a busy machine slows past its 10 s.
 	slots = make(chan struct{}, 4)
+	// schemas are the database schemas of the shared runs; they outlive their first test and TestMain drops them.
+	schemas dbtest.Keep
+	// sharedHomes is the folder and state home of every shared run, made once by the first test that asks.
+	sharedMu    sync.Mutex
+	sharedHomes = map[*runnerfix.Shared]sharedHome{}
 )
+
+type sharedHome struct {
+	root string
+	h    record.Home
+}
 
 // slot holds one of the slots until the test ends.
 func slot(t *testing.T) {
@@ -52,6 +66,7 @@ func TestMain(m *testing.M) {
 	} else {
 		code = m.Run()
 	}
+	schemas.Drop()
 	os.RemoveAll(dir)
 	cleanup()
 	os.Exit(code)
@@ -61,6 +76,9 @@ func TestMain(m *testing.M) {
 func fixture(t *testing.T, o runnerfix.Options) *runnerfix.Fixture {
 	t.Helper()
 	slot(t)
+	if o.Home.DB == nil {
+		o.Home = recordtest.New(t)
+	}
 	return runnerfix.New(t, t.TempDir(), bins, o)
 }
 
@@ -76,16 +94,33 @@ func driven(t *testing.T, o runnerfix.Options, d runnerfix.Drive) *runnerfix.Fix
 // is not the test's: the first test to ask would delete it when it ends.
 func sharedRun(t *testing.T, s *runnerfix.Shared, o runnerfix.Options, d runnerfix.Drive) *runnerfix.Fixture {
 	t.Helper()
+	// The schema is made with the real t, before the once: a Skip inside the once would poison every test.
+	sh := sharedHomeOf(t, s)
 	return s.Get(t, func(rt runnerfix.T) *runnerfix.Fixture {
 		slot(t)
-		root, err := os.MkdirTemp(shared, "run-")
-		if err != nil {
-			rt.Fatalf("%v", err)
-		}
-		f := runnerfix.New(rt, root, bins, o)
+		o.Home = sh.h
+		f := runnerfix.New(rt, sh.root, bins, o)
 		f.Drive(d)
 		return f
 	})
+}
+
+// sharedHomeOf is the folder and the state home (a kept schema) of a shared run; every shared run has its own
+// schema because all of them hold the task demo-1.
+func sharedHomeOf(t *testing.T, s *runnerfix.Shared) sharedHome {
+	t.Helper()
+	sharedMu.Lock()
+	defer sharedMu.Unlock()
+	if sh, ok := sharedHomes[s]; ok {
+		return sh
+	}
+	root, err := os.MkdirTemp(shared, "run-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh := sharedHome{root: root, h: recordtest.Kept(t, &schemas, filepath.Join(root, "state"))}
+	sharedHomes[s] = sh
+	return sh
 }
 
 // gitOutput runs git in dir.

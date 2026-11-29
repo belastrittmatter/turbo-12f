@@ -1,14 +1,12 @@
 package project
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 type ConfigChange struct {
@@ -23,39 +21,29 @@ type ConfigChange struct {
 	Commit   string    `json:"commit,omitempty"`
 }
 
-func ConfigChanges(dir string) (map[string]ConfigChange, error) {
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
+// ProposalKind is the documents kind of every proposal waiting for a person (config changes, guardrails, rules);
+// the key is the proposal's name, which a config change starts with "config-".
+const ProposalKind = "proposal"
+
+// ConfigChanges are the config changes waiting for, or decided by, an Operator, by proposal name.
+func ConfigChanges(h record.Home) (map[string]ConfigChange, error) {
+	docs, err := h.DB.ListDocs(context.Background(), ProposalKind, "config-")
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]ConfigChange{}
-	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), "config-") {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		if err != nil {
-			return nil, err
-		}
+	for _, d := range docs {
 		var c ConfigChange
-		if err := json.Unmarshal(data, &c); err != nil {
-			return nil, fmt.Errorf("%s: %w", e.Name(), err)
+		if err := d.Decode(&c); err != nil {
+			return nil, fmt.Errorf("%s: %w", d.Key, err)
 		}
-		out[e.Name()] = c
+		out[d.Key] = c
 	}
 	return out, nil
 }
 
-func SaveConfigChange(dir, name string, c ConfigChange) error {
-	if err := store.MkdirPrivate(dir); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return err
-	}
-	return store.AtomicWrite(filepath.Join(dir, name), append(data, '\n'), 0o600)
+// SaveConfigChange stores the change as the proposal called name, replacing the one there.
+func SaveConfigChange(h record.Home, name string, c ConfigChange) error {
+	_, err := h.DB.PutDoc(context.Background(), ProposalKind, name, c, db.Any)
+	return err
 }

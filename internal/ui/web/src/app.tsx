@@ -24,6 +24,7 @@ const OnboardingPage = lazyPage(() => import("@/pages/profile"), "OnboardingPage
 const ProjectOverviewPage = lazyPage(() => import("@/pages/project/overview"), "ProjectOverviewPage")
 const ProjectDeploymentsPage = lazyPage(() => import("@/pages/project/deployments"), "ProjectDeploymentsPage")
 const ProjectCIPage = lazyPage(() => import("@/pages/project/ci"), "ProjectCIPage")
+const ProjectBoardPage = lazyPage(() => import("@/pages/project/board"), "ProjectBoardPage")
 const ProjectLogsPage = lazyPage(() => import("@/pages/project/logs"), "ProjectLogsPage")
 const ProjectAnalyticsPage = lazyPage(() => import("@/pages/project/analytics"), "ProjectAnalyticsPage")
 const ProjectEnvPage = lazyPage(() => import("@/pages/project/env"), "ProjectEnvPage")
@@ -188,6 +189,7 @@ export function App() {
           <Route path="p/:project/deployments" element={<ProjectDeploymentsPage />} />
           <Route path="p/:project/ci" element={<ProjectCIPage />} />
           <Route path="p/:project/logs" element={<ProjectLogsPage />} />
+          <Route path="p/:project/board" element={<ProjectBoardPage />} />
           <Route path="p/:project/analytics" element={<ProjectAnalyticsPage />} />
           <Route path="p/:project/env" element={<ProjectEnvPage />} />
           <Route path="p/:project/storage" element={<ProjectStoragePage />} />

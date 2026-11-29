@@ -1,11 +1,8 @@
 package model
 
 import (
-	"errors"
-	"os"
-	"syscall"
-
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 // NextStep says who acts next on the run, and on what, as one short line. The runner routes on
@@ -88,19 +85,4 @@ func PendingReviews(run Run) []string {
 }
 
 // IsBusy says another command holds the run's lock.
-func IsBusy(home, taskID string) bool { return lockHeld(LockPath(home, taskID)) }
-
-// lockHeld probes a lock file without creating it or keeping it: held means another process has it.
-func lockHeld(path string) bool {
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return errors.Is(err, syscall.EWOULDBLOCK)
-	}
-	// Same as withFlock: a forked child's copy of f would keep the probe's lock after Close.
-	syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-	return false
-}
+func IsBusy(h record.Home, taskID string) bool { return h.LeaseHeld("run:" + taskID) }

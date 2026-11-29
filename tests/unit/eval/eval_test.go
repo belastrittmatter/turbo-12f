@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/eval"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -41,6 +42,7 @@ func TestEmbeddedFixturesCoverAllRolesAndPassOffline(t *testing.T) {
 	}
 
 	summary, err := eval.RunSuite(cases, eval.RunConfig{
+		DB:      dbtest.New(t),
 		Session: eval.OfflineSession(cases),
 	})
 	if err != nil {
@@ -101,6 +103,7 @@ func TestAttemptOneToolRejectionFailsGrading(t *testing.T) {
 
 	var calls atomic.Int32
 	tr := eval.RunCase(filtered[0], eval.RunConfig{
+		DB: dbtest.New(t),
 		Session: func(sp omprpc.Spec) omprpc.Outcome {
 			if calls.Add(1) == 1 {
 				ok, _, _ := sp.OnCall(codereview.ToolName, map[string]any{
@@ -148,6 +151,7 @@ func TestMissingMustCatchAndFalsePositiveMustNotCatch(t *testing.T) {
 		t.Fatalf("FilterCases: %v", err)
 	}
 	crRes := eval.RunCase(crCase[0], eval.RunConfig{
+		DB: dbtest.New(t),
 		Session: func(sp omprpc.Spec) omprpc.Outcome {
 			ok, msg, _ := sp.OnCall(codereview.ToolName, map[string]any{
 				"hypotheses": []any{"RSS links match origin requirement", "Feed returns valid XML"},
@@ -174,6 +178,7 @@ func TestMissingMustCatchAndFalsePositiveMustNotCatch(t *testing.T) {
 		t.Fatalf("FilterCases: %v", err)
 	}
 	rtRes := eval.RunCase(rtCase[0], eval.RunConfig{
+		DB: dbtest.New(t),
 		Session: func(sp omprpc.Spec) omprpc.Outcome {
 			ok, msg, _ := sp.OnCall(redteam.AttackerTool, map[string]any{
 				"findings": []any{map[string]any{
@@ -210,18 +215,18 @@ func TestPerRoleCustomSessionsAndHarnesses(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	cases := []eval.EvalCase{
 		{
-			ID:        "custom-spec-judge-string",
-			Title:     "Spec judge accepts raw spec text",
-			Role:      eval.RoleSpecJudge,
-			Spec:      "GET /health returns HTTP 200 JSON {ok:true}.",
+			ID:    "custom-spec-judge-string",
+			Title: "Spec judge accepts raw spec text",
+			Role:  eval.RoleSpecJudge,
+			Spec:  "GET /health returns HTTP 200 JSON {ok:true}.",
 			Expectation: eval.Expectation{
 				ExpectedVerdict: string(record.Pass),
 			},
 		},
 		{
-			ID:   "custom-deslop",
+			ID:    "custom-deslop",
 			Title: "Deslop spots doc narration",
-			Role: eval.RoleDeslop,
+			Role:  eval.RoleDeslop,
 			BaseFiles: map[string]string{
 				"src/a.ts": "export const x = 1;\n",
 			},
@@ -257,6 +262,7 @@ func TestPerRoleCustomSessionsAndHarnesses(t *testing.T) {
 	for _, harness := range []string{"omp", "agy", "claude"} {
 		seenHarness := false
 		summary, err := eval.RunSuite(cases, eval.RunConfig{
+			DB:       dbtest.New(t),
 			Harness:  harness,
 			Model:    "test-model",
 			Thinking: "low",

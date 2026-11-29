@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
 )
@@ -65,10 +66,11 @@ type fixture struct {
 func newFixture(t *testing.T, task map[string]any) *fixture {
 	t.Helper()
 	lock := filepath.Join(t.TempDir(), "timed.lock")
+	h := recordtest.New(t)
 	toolchain := toolchainDir(t)
 	run := func(args ...string) (int, string, string) {
 		cmd := exec.Command(t12Bin, args...)
-		cmd.Env = append(os.Environ(), "T12_TIMED_LOCK="+lock, "T12_TOOLCHAIN_DIRS="+toolchain)
+		cmd.Env = append(append(os.Environ(), recordtest.Env(h)...), "T12_TIMED_LOCK="+lock, "T12_TOOLCHAIN_DIRS="+toolchain)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		code := 0
@@ -87,7 +89,7 @@ func newFixture(t *testing.T, task map[string]any) *fixture {
 	}
 	merged := map[string]any{"refactor_skip_max_lines": 100, "op_limit": 200, "attempt_limit": 20}
 	maps.Copy(merged, task)
-	r := toyrepo.New(t, run, toyrepo.Options{Extra: extra, Task: merged,
+	r := toyrepo.New(t, run, toyrepo.Options{Home: h, Extra: extra, Task: merged,
 		Criteria: []any{"FA returns 1", "FB returns 1", "FC returns 1"}})
 	if res := r.Prepare(); res.Code != 0 {
 		t.Fatalf("prepare exited %d:\n%s", res.Code, res.Out())
@@ -193,7 +195,7 @@ func (f *fixture) integrate(unit string) toyrepo.Result {
 
 func (f *fixture) lane(unit string) map[string]any {
 	f.t.Helper()
-	lane, err := model.LoadLane(f.Home, f.ID, unit)
+	lane, err := model.LoadLane(f.H, f.ID, unit)
 	if err != nil {
 		f.t.Fatal(err)
 	}

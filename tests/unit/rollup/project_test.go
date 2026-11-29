@@ -1,50 +1,28 @@
 package rollup_test
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 // stampEvents moves a request's first and last event to the given times; the home stamps every event with the clock.
 func stampEvents(t *testing.T, h record.Home, req string, first, last time.Time) {
 	t.Helper()
-	path := filepath.Join(h.RequestDir(req), "events.jsonl")
-	raw, err := os.ReadFile(path)
+	events, err := h.Events(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	for i, at := range map[int]time.Time{0: first, len(lines) - 1: last} {
-		var e map[string]any
-		if err := json.Unmarshal([]byte(lines[i]), &e); err != nil {
-			t.Fatal(err)
-		}
-		e["ts"] = float64(at.UnixMicro()) / 1e6
-		out, err := json.Marshal(e)
-		if err != nil {
-			t.Fatal(err)
-		}
-		lines[i] = string(out)
-	}
-	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	recordtest.Restamp(t, h, req, map[int]time.Time{0: first, len(events) - 1: last})
 }
 
 func TestAProjectRollupSumsItsRequestsAndSplitsElapsedTimeIntoWorkAndWaiting(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	t0 := time.Now().Add(-3 * time.Hour).Truncate(time.Second)
 	at := func(s int) time.Time { return t0.Add(time.Duration(s) * time.Second) }
 	open := func(req string, events ...record.Event) {
@@ -106,10 +84,7 @@ func TestAProjectRollupSumsItsRequestsAndSplitsElapsedTimeIntoWorkAndWaiting(t *
 
 func TestAProjectWithNoRequestsRollsUpToZero(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	got := rollup.OfProject(h, nil)
 	if len(got.Requests) != 0 || got.Elapsed != 0 || got.Waiting != 0 || got.Tokens != 0 || got.Started != 0 {
 		t.Fatalf("%+v", got)
@@ -118,10 +93,7 @@ func TestAProjectWithNoRequestsRollsUpToZero(t *testing.T) {
 
 func TestOfProjectCountsFoundAndEscapedDefectsOncePerRequestNotMultipliedByRequestCount(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	open := func(req string, events ...record.Event) {
 		t.Helper()
 		if _, err := h.Create(req, map[string]any{"title": req}); err != nil {

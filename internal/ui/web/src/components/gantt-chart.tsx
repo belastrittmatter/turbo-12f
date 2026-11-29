@@ -1,0 +1,435 @@
+import { ArrowsHorizontal, MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
+
+import type { TimelinePage, TimelineSpan, TimelineWait } from "@/api/types"
+import { formatModelName, harnessLabel } from "@/components/agent-tile"
+import { Button } from "@/components/optics/button"
+import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
+import {
+  endOf,
+  failedExit,
+  fitDomain,
+  ganttRows,
+  harnessTone,
+  laneLabel,
+  panWindow,
+  roleLabel,
+  spanTokens,
+  tickLabel,
+  ticks,
+  waitLabel,
+  zoomWindow,
+  type Domain,
+  type GanttRow,
+} from "@/lib/gantt"
+import { cn } from "@/lib/utils"
+
+const LABEL_W = 176
+const ROW_H = 30
+const LANE_H = 26
+const AXIS_H = 28
+const BAR_H = 16
+
+type Active = { kind: "span"; item: TimelineSpan } | { kind: "wait"; item: TimelineWait }
+
+type Tip = { active: Active; x: number; y: number }
+
+function useWidth(): [(el: HTMLDivElement | null) => void, number] {
+  const [width, setWidth] = useState(0)
+  const observer = useRef<ResizeObserver | null>(null)
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    observer.current?.disconnect()
+    observer.current = null
+    if (!el) return
+    setWidth(el.clientWidth)
+    if (typeof ResizeObserver === "undefined") return
+    observer.current = new ResizeObserver(() => setWidth(el.clientWidth))
+    observer.current.observe(el)
+  }, [])
+  useEffect(() => () => observer.current?.disconnect(), [])
+  return [ref, width]
+}
+
+const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+
+function spanSentence(s: TimelineSpan, end: number): string {
+  const parts = [`${roleLabel(s.role)}${s.mode ? `, ${s.mode}` : ""}`, `${harnessLabel(s.harness) || "unknown harness"}${s.model ? ` ${formatModelName(s.model)}` : ""}`]
+  parts.push(s.endMs === null ? `running since ${clock(s.startMs)}` : `${formatDuration((end - s.startMs) / 1000)}`)
+  parts.push(`${formatNumber(spanTokens(s))} tokens`, formatUsd(s.costUsd), `${s.toolCalls} tool calls, ${s.toolFailures} failed`)
+  if (failedExit(s)) parts.push(`ended ${s.exit}`)
+  return parts.join(", ")
+}
+
+function Tooltip({ tip, domainEnd, width }: { tip: Tip; domainEnd: number; width: number }) {
+  const left = Math.min(Math.max(tip.x + 12, 4), Math.max(width - 264, 4))
+  return (
+    <div
+      role="tooltip"
+      style={{ left, top: tip.y + 14 }}
+      className="bg-popover text-popover-foreground pointer-events-none absolute z-10 w-64 rounded-lg border p-3 text-xs shadow-md"
+    >
+      {tip.active.kind === "wait" ? (
+        <WaitTip wait={tip.active.item} domainEnd={domainEnd} />
+      ) : (
+        <SpanTip span={tip.active.item} domainEnd={domainEnd} />
+      )}
+    </div>
+  )
+}
+
+function WaitTip({ wait, domainEnd }: { wait: TimelineWait; domainEnd: number }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-sm font-medium">{waitLabel(wait.kind)}</p>
+      <p className="text-muted-foreground tabular-nums">
+        {clock(wait.startMs)} to {wait.endMs === null ? "now" : clock(wait.endMs)}
+      </p>
+      <p className="tabular-nums">{formatDuration((endOf(wait, domainEnd) - wait.startMs) / 1000)} spent waiting</p>
+    </div>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-medium tabular-nums">{value}</dd>
+    </div>
+  )
+}
+
+function SpanTip({ span: s, domainEnd }: { span: TimelineSpan; domainEnd: number }) {
+  const seconds = (endOf(s, domainEnd) - s.startMs) / 1000
+  return (
+    <div className="space-y-2">
+      <div>
+        <p className="text-sm font-medium">
+          {roleLabel(s.role)}
+          {s.mode ? <span className="text-muted-foreground font-normal"> · {s.mode}</span> : null}
+        </p>
+        <p className="text-muted-foreground">
+          {harnessLabel(s.harness) || "Unknown harness"}
+          {s.model ? ` · ${formatModelName(s.model)}` : ""}
+        </p>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+        <Stat label={s.endMs === null ? "Running for" : "Took"} value={formatDuration(seconds)} />
+        <Stat label="Cost" value={s.costSource === "unpriced" ? "no price" : formatUsd(s.costUsd)} />
+        <Stat label="Tokens in" value={formatNumber(s.tokensIn)} />
+        <Stat label="Tokens out" value={formatNumber(s.tokensOut)} />
+        <Stat label="Cache read" value={formatNumber(s.cacheRead)} />
+        <Stat label="Cache write" value={formatNumber(s.cacheWrite)} />
+        <Stat label="Tool calls" value={String(s.toolCalls)} />
+        <Stat label="Failed calls" value={String(s.toolFailures)} />
+      </dl>
+      {s.costSource.startsWith("estimated") && <p className="text-muted-foreground">Cost estimated from tokens at list prices.</p>}
+      {failedExit(s) && <p className="text-destructive">Ended: {s.exit}</p>}
+    </div>
+  )
+}
+
+function rowHeight(r: GanttRow): number {
+  return r.kind === "lane" ? LANE_H : ROW_H
+}
+
+/** The agent timeline of a conversation: one bar per agent invocation, grouped by lane then role, coloured by
+ * harness, with the time spent waiting on people hatched. Zoom with the buttons, ctrl + wheel, or + and -; pan by
+ * dragging or with the arrow keys; every bar can be focused to read its numbers. */
+export function GanttChart({ page, now = Date.now() }: { page: TimelinePage; now?: number }) {
+  const patternId = useId()
+  const [measure, measured] = useWidth()
+  const width = measured > 0 ? measured : 720
+  const plotW = Math.max(width - LABEL_W, 120)
+  const rows = useMemo(() => ganttRows(page), [page])
+  const full = useMemo(() => fitDomain(page, now), [page, now])
+  const [win, setWin] = useState<Domain | null>(null)
+  const view = win ?? full
+  const [tip, setTip] = useState<Tip | null>(null)
+  const drag = useRef<{ x: number; win: Domain } | null>(null)
+  const box = useRef<HTMLDivElement | null>(null)
+
+  const x = (t: number) => LABEL_W + ((t - view.start) / (view.end - view.start)) * plotW
+  const height = AXIS_H + rows.reduce((h, r) => h + rowHeight(r), 0) + 8
+  const zoomed = win !== null && (win.end - win.start < full.end - full.start - 1 || win.start !== full.start)
+
+  const zoom = (factor: number, at = 0.5) => setWin(zoomWindow(view, full, factor, at))
+  const pan = (share: number) => setWin(panWindow(view, full, share))
+  const reset = () => {
+    setWin(null)
+    setTip(null)
+  }
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") pan(-0.2)
+    else if (e.key === "ArrowRight") pan(0.2)
+    else if (e.key === "+" || e.key === "=") zoom(1.5)
+    else if (e.key === "-") zoom(1 / 1.5)
+    else if (e.key === "0") reset()
+    else if (e.key === "Escape") setTip(null)
+    else return
+    e.preventDefault()
+  }
+
+  const live = useRef({ view, full, plotW })
+  useEffect(() => {
+    live.current = { view, full, plotW }
+  })
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const cur = live.current
+      const at = Math.min(1, Math.max(0, (e.clientX - el.getBoundingClientRect().left - LABEL_W) / cur.plotW))
+      setWin(zoomWindow(cur.view, cur.full, e.deltaY < 0 ? 1.25 : 1 / 1.25, at))
+    }
+    el.addEventListener("wheel", onWheel, { passive: false })
+    return () => el.removeEventListener("wheel", onWheel)
+  }, [])
+
+  const onDown = (e: ReactPointerEvent<SVGRectElement>) => {
+    drag.current = { x: e.clientX, win: view }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setTip(null)
+  }
+  const onMove = (e: ReactPointerEvent<SVGRectElement>) => {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x
+    const shift = (-dx / plotW) * (d.win.end - d.win.start)
+    setWin(panWindow(d.win, full, shift / (d.win.end - d.win.start)))
+  }
+  const onUp = (e: ReactPointerEvent<SVGRectElement>) => {
+    drag.current = null
+    e.currentTarget.releasePointerCapture(e.pointerId)
+  }
+
+  const show = (active: Active, el: Element, pointer?: { clientX: number; clientY: number }) => {
+    const host = box.current?.getBoundingClientRect()
+    if (!host) return
+    const r = el.getBoundingClientRect()
+    setTip({ active, x: (pointer?.clientX ?? r.left + r.width / 2) - host.left, y: (pointer?.clientY ?? r.top) - host.top })
+  }
+
+  const harnesses = useMemo(() => [...new Set(page.spans.map((s) => s.harness))].sort(), [page.spans])
+  const axis = ticks(view, plotW)
+  let y = AXIS_H
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <ul className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs" aria-label="Legend">
+          {harnesses.map((h) => (
+            <li key={h} className="inline-flex items-center gap-1.5">
+              <span className={cn("size-2.5 rounded-sm", harnessTone(h).swatch)} aria-hidden />
+              {harnessLabel(h) || "Unknown harness"}
+            </li>
+          ))}
+          {page.waits.length > 0 && (
+            <li className="inline-flex items-center gap-1.5">
+              <svg width="12" height="12" aria-hidden className="rounded-sm border">
+                <defs>
+                  <pattern id={`${patternId}-legend`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <rect width="1.6" height="4" className="fill-muted-foreground" />
+                  </pattern>
+                </defs>
+                <rect width="12" height="12" fill={`url(#${patternId}-legend)`} />
+              </svg>
+              Waiting on a person
+            </li>
+          )}
+          {page.spans.some(failedExit) && (
+            <li className="inline-flex items-center gap-1.5">
+              <span className="border-destructive size-2.5 rounded-sm border-2" aria-hidden />
+              Did not finish cleanly
+            </li>
+          )}
+        </ul>
+        <div className="flex items-center gap-1" role="group" aria-label="Zoom the timeline">
+          <Button type="button" variant="outline" size="icon" aria-label="Zoom in" onClick={() => zoom(1.5)}>
+            <MagnifyingGlassPlus aria-hidden />
+          </Button>
+          <Button type="button" variant="outline" size="icon" aria-label="Zoom out" disabled={!zoomed} onClick={() => zoom(1 / 1.5)}>
+            <MagnifyingGlassMinus aria-hidden />
+          </Button>
+          <Button type="button" variant="ghost" size="sm" disabled={!zoomed} onClick={reset}>
+            <ArrowsHorizontal aria-hidden /> Fit all
+          </Button>
+        </div>
+      </div>
+
+      <div
+        ref={(el) => {
+          box.current = el
+          measure(el)
+        }}
+        role="group"
+        aria-label="Agent timeline. Arrow keys pan, plus and minus zoom, zero fits everything."
+        tabIndex={0}
+        onKeyDown={onKey}
+        onMouseLeave={() => setTip(null)}
+        className="focus-visible:ring-ring/50 relative overflow-hidden rounded-lg border outline-none focus-visible:ring-2"
+      >
+        <svg width={width} height={height} role="presentation" className="block select-none">
+          <defs>
+            <pattern id={`${patternId}-wait`} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="7" height="7" className="fill-muted" />
+              <rect width="2.4" height="7" className="fill-muted-foreground/70" />
+            </pattern>
+            <clipPath id={`${patternId}-plot`}>
+              <rect x={LABEL_W} y={0} width={plotW} height={height} />
+            </clipPath>
+          </defs>
+
+          <rect
+            x={LABEL_W}
+            y={0}
+            width={plotW}
+            height={height}
+            className="cursor-grab fill-transparent active:cursor-grabbing"
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+          />
+
+          <g aria-hidden>
+            {axis.map((t) => (
+              <g key={t}>
+                <line x1={x(t)} x2={x(t)} y1={AXIS_H - 4} y2={height} className="stroke-border" strokeDasharray="2 3" />
+                <text x={x(t)} y={AXIS_H - 10} textAnchor="middle" className="fill-muted-foreground text-[10px] tabular-nums">
+                  {tickLabel(t, view)}
+                </text>
+              </g>
+            ))}
+            <line x1={0} x2={width} y1={AXIS_H} y2={AXIS_H} className="stroke-border" />
+          </g>
+
+          {rows.map((r) => {
+            const top = y
+            y += rowHeight(r)
+            if (r.kind === "lane") {
+              return (
+                <g key={r.key}>
+                  <rect x={0} y={top} width={width} height={LANE_H} className="fill-muted/50" aria-hidden />
+                  <text x={10} y={top + LANE_H / 2 + 4} className="fill-foreground text-xs font-medium">
+                    {laneLabel(r.lane)}
+                  </text>
+                </g>
+              )
+            }
+            const barY = top + (ROW_H - BAR_H) / 2
+            return (
+              <g key={r.key}>
+                <text x={22} y={top + ROW_H / 2 + 4} className="fill-muted-foreground text-xs">
+                  {r.kind === "spans" ? roleLabel(r.role) : "Waiting on a person"}
+                </text>
+                <g clipPath={`url(#${patternId}-plot)`}>
+                  {r.kind === "spans"
+                    ? r.spans.map((s) => {
+                        const x0 = x(s.startMs)
+                        const w = Math.max(x(endOf(s, full.end)) - x0, 3)
+                        if (x0 + w < LABEL_W || x0 > LABEL_W + plotW) return null
+                        const failed = failedExit(s)
+                        const badge = s.model && w > 96 ? formatModelName(s.model) : ""
+                        return (
+                          <g
+                            key={s.id}
+                            tabIndex={0}
+                            role="img"
+                            aria-label={spanSentence(s, endOf(s, full.end))}
+                            className="outline-none [&:focus-visible>rect]:stroke-foreground [&:focus-visible>rect]:stroke-2"
+                            onPointerEnter={(e) => show({ kind: "span", item: s }, e.currentTarget, e)}
+                            onPointerMove={(e) => show({ kind: "span", item: s }, e.currentTarget, e)}
+                            onPointerLeave={() => setTip(null)}
+                            onFocus={(e) => show({ kind: "span", item: s }, e.currentTarget)}
+                            onBlur={() => setTip(null)}
+                          >
+                            <rect
+                              x={x0}
+                              y={barY}
+                              width={w}
+                              height={BAR_H}
+                              rx={3}
+                              className={cn(harnessTone(s.harness).bar, failed && "stroke-destructive stroke-2")}
+                              strokeDasharray={s.endMs === null ? "4 2" : undefined}
+                            />
+                            {badge && (
+                              <svg x={Math.max(x0, LABEL_W) + 5} y={barY} width={Math.max(w - 10, 0)} height={BAR_H}>
+                                <text x={0} y={BAR_H / 2 + 3.5} className="fill-white text-[10px] font-medium">
+                                  {badge}
+                                </text>
+                              </svg>
+                            )}
+                          </g>
+                        )
+                      })
+                    : r.waits.map((w) => {
+                        const x0 = x(w.startMs)
+                        const wd = Math.max(x(endOf(w, full.end)) - x0, 3)
+                        if (x0 + wd < LABEL_W || x0 > LABEL_W + plotW) return null
+                        return (
+                          <g
+                            key={w.id}
+                            tabIndex={0}
+                            role="img"
+                            aria-label={`${waitLabel(w.kind)}, ${formatDuration((endOf(w, full.end) - w.startMs) / 1000)}${w.endMs === null ? ", still waiting" : ""}`}
+                            className="outline-none [&:focus-visible>rect]:stroke-foreground [&:focus-visible>rect]:stroke-2"
+                            onPointerEnter={(e) => show({ kind: "wait", item: w }, e.currentTarget, e)}
+                            onPointerMove={(e) => show({ kind: "wait", item: w }, e.currentTarget, e)}
+                            onPointerLeave={() => setTip(null)}
+                            onFocus={(e) => show({ kind: "wait", item: w }, e.currentTarget)}
+                            onBlur={() => setTip(null)}
+                          >
+                            <rect x={x0} y={barY} width={wd} height={BAR_H} rx={3} fill={`url(#${patternId}-wait)`} className="stroke-muted-foreground/60" strokeDasharray={w.endMs === null ? "4 2" : undefined} />
+                          </g>
+                        )
+                      })}
+                </g>
+              </g>
+            )
+          })}
+        </svg>
+        {tip && <Tooltip tip={tip} domainEnd={full.end} width={width} />}
+      </div>
+
+      <details className="text-sm">
+        <summary className="text-muted-foreground hover:text-foreground cursor-pointer select-none">Show the same numbers as a table</summary>
+        <div className="mt-2 overflow-x-auto rounded-lg border">
+          <table className="w-full text-left text-xs tabular-nums">
+            <thead className="bg-muted/50 text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-medium">Lane</th>
+                <th scope="col" className="px-3 py-2 font-medium">Role</th>
+                <th scope="col" className="px-3 py-2 font-medium">Harness and model</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Started</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Took</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Tokens</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Cost</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Tool calls</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {page.spans.map((s) => (
+                <tr key={s.id}>
+                  <td className="px-3 py-1.5">{laneLabel(s.lane)}</td>
+                  <td className="px-3 py-1.5">{roleLabel(s.role)}</td>
+                  <td className="px-3 py-1.5">{[harnessLabel(s.harness), formatModelName(s.model)].filter(Boolean).join(" · ") || "Unknown"}</td>
+                  <td className="px-3 py-1.5 text-right">{clock(s.startMs)}</td>
+                  <td className="px-3 py-1.5 text-right">{s.endMs === null ? "running" : formatDuration((s.endMs - s.startMs) / 1000)}</td>
+                  <td className="px-3 py-1.5 text-right">{formatNumber(spanTokens(s))}</td>
+                  <td className="px-3 py-1.5 text-right">{formatUsd(s.costUsd)}</td>
+                  <td className="px-3 py-1.5 text-right">
+                    {s.toolCalls}
+                    {s.toolFailures > 0 ? ` (${s.toolFailures} failed)` : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  )
+}

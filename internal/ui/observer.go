@@ -17,7 +17,9 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
 type Observer struct {
@@ -48,7 +50,7 @@ func (s *Server) startObserver() {
 	}
 	s.Observer.once.Do(func() {
 		stop := make(chan struct{})
-		loop := &observer.Loop{Home: s.Home, AccessDir: s.Access.Dir, Act: s.observerActor, Decide: s.observerDecide, Log: s.Log, Stop: stop, OnTick: s.Observer.OnTick}
+		loop := &observer.Loop{Home: s.Home, Act: s.observerActor, Decide: s.observerDecide, Log: s.Log, Stop: stop, OnTick: s.Observer.OnTick}
 		s.jobs.mu.Lock()
 		if s.drain.phase != phaseServing {
 			loop.TryDrain()
@@ -179,7 +181,7 @@ func (h observerHands) Release(req string) error {
 }
 
 func (h observerHands) Command(id string, allow bool, reason string) error {
-	a, err := approvals.Get(h.s.Home.Dir, id)
+	a, err := approvals.Get(h.s.Home, id)
 	if err != nil {
 		return err
 	}
@@ -192,7 +194,7 @@ func (h observerHands) Command(id string, allow bool, reason string) error {
 	if allow {
 		verdict = approvals.Allow
 	}
-	return approvals.Decide(h.s.Home.Dir, id, approvals.Decision{Decision: verdict, By: "observer", Reason: reason, Observer: true})
+	return approvals.Decide(h.s.Home, id, approvals.Decision{Decision: verdict, By: "observer", Reason: reason, Observer: true})
 }
 
 func (s *Server) waitJob(id string) string {
@@ -243,31 +245,50 @@ func filterAllowedTargets(targets []string, allowed func(string) bool) []string 
 }
 
 func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) {
-	set, err := observer.ReadSetting(s.Access.Dir)
+	// What the page starts from is read side by side; what depends on it follows.
+	var (
+		set       observer.Setting
+		entries   []observer.Entry
+		st        access.State
+		convs     []uistate.Conversation
+		connected []record.ConnectedProject
+		ready     bool
+		errs      [5]error
+		wg        sync.WaitGroup
+	)
+	wg.Go(func() { set, errs[0] = observer.ReadSetting(s.Home) })
+	wg.Go(func() { entries, errs[1] = observer.ReadLog(s.Home) })
+	wg.Go(func() { st, errs[2] = s.Access.Read() })
+	wg.Go(func() { convs, errs[3] = s.state().Conversations(s.ctx()) })
+	wg.Go(func() { connected, errs[4] = s.Home.ConnectedProjects() })
+	wg.Go(func() { _, ready, _ = s.readProfile("observer profile", v.User.Email) })
+	wg.Wait()
+	if err := errors.Join(errs[:]...); err != nil {
+		s.fail(w, err)
+		return
+	}
+	homeEnts, err := s.entriesOf(convs)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	entries, err := observer.ReadLog(s.Home)
-	if err != nil {
-		s.fail(w, err)
-		return
+	inv := s.buildProjectInventory(homeEnts, connected)
+	projectsMap := inv.active
+	// Who may see which conversation is what the home page decides from the same summaries.
+	visible := make(map[string]string, len(convs))
+	listed := make(map[string]bool, len(homeEnts))
+	for _, e := range homeEnts {
+		listed[e.id] = true
+		if st.CanSee(v.User, inv.entryProject[e.id], e.opener) {
+			visible[e.id] = inv.entryProject[e.id]
+		}
 	}
-	st, err := s.Access.Read()
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	visible, warnings, err := access.VisibleWithWarnings(s.Home, st, v.User)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	s.logWarnings("observer", warnings)
-	projectsMap, err := s.projects()
-	if err != nil {
-		s.fail(w, err)
-		return
+	if v.User.Operator {
+		for _, c := range convs {
+			if !listed[c.ID] {
+				visible[c.ID] = ""
+			}
+		}
 	}
 	seenProjects, _ := visibleProjects(st, v.User, projectsMap)
 	seenSet := make(map[string]struct{}, len(seenProjects))
@@ -275,10 +296,8 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		seenSet[p] = struct{}{}
 	}
 	entryByID := map[string]*homeReqEntry{}
-	if homeEntries, herr := s.homeEntries(); herr == nil {
-		for _, e := range homeEntries {
-			entryByID[e.id] = e
-		}
+	for _, e := range homeEnts {
+		entryByID[e.id] = e
 	}
 	availConvs := make([]observerConversationOption, 0, len(visible))
 	for id, prod := range visible {
@@ -313,7 +332,7 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		})
 	}
 	projectFilter := strings.TrimSpace(r.URL.Query().Get("project"))
-	_, profileReady, _ := s.readProfile("observer profile", v.User.Email)
+	profileReady := ready
 	page := observerView{
 		On:                     effectiveOn,
 		By:                     set.By,
@@ -388,7 +407,7 @@ func (s *Server) setObserver(w http.ResponseWriter, r *http.Request, v viewer) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	if !on {
 		set := observer.Setting{On: false, By: v.User.Email, Since: now}
-		if err := observer.WriteSetting(s.Access.Dir, set); err != nil {
+		if err := observer.WriteSetting(s.Home, set); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -441,7 +460,7 @@ func (s *Server) setObserver(w http.ResponseWriter, r *http.Request, v viewer) {
 		Projects:      projects,
 		Conversations: conversations,
 	}
-	if err := observer.WriteSetting(s.Access.Dir, set); err != nil {
+	if err := observer.WriteSetting(s.Home, set); err != nil {
 		s.fail(w, err)
 		return
 	}

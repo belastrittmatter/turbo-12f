@@ -1,12 +1,14 @@
 package limits
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"slices"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 // Floors keep a handful of toy runs from calibrating the factory down to nothing.
@@ -124,8 +126,8 @@ func RecommendLanes(integration map[string]*Project) *LaneRecommendation {
 }
 
 // Save writes the recommendation, and the lane recommendation when there is one, as the home's
-// limits.json, and returns what it wrote.
-func Save(home string, rec *Recommendation, lanes *LaneRecommendation) (map[string]any, error) {
+// limits document, and returns what it wrote.
+func Save(h record.Home, rec *Recommendation, lanes *LaneRecommendation) (map[string]any, error) {
 	data := map[string]any{}
 	for _, key := range Keys {
 		data[key] = rec.Recommended[key]
@@ -135,7 +137,8 @@ func Save(home string, rec *Recommendation, lanes *LaneRecommendation) (map[stri
 		data["lanes_calibrated_from"] = map[string]any{"attempts": lanes.Attempts, "failures": lanes.Failures, "rate": lanes.Rate}
 	}
 	data["calibrated_from"] = map[string]any{"runs": rec.Sample, "at": float64(time.Now().UnixMicro()) / 1e6, "stats": rec.Stats}
-	return data, store.SaveJSON(Path(home), data)
+	_, err := h.DB.PutDoc(context.Background(), Kind, Key, data, db.Any)
+	return data, err
 }
 
 // num reads a stored number: just built (int, float64) or loaded (json.Number).

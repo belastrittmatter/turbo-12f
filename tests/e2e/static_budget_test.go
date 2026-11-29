@@ -19,10 +19,10 @@ func TestAStaticCheckThatOutlivesWhatIsLeftOfTheRunsTimeBudgetIsKilledAndFails(t
 	run := r.Run()
 	b := model.Obj(run["budgets"])
 	b["started_at"] = float64(time.Now().Unix()) - float64(model.Int(b["time_limit_s"])) + 3
-	if err := model.SaveRun(r.Home, run); err != nil {
+	if err := model.SaveRun(r.H, run); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := model.AppendEvent(r.Home, run, "probe", map[string]any{"edited": true}); err != nil {
+	if _, err := model.AppendEvent(r.H, run, "probe", map[string]any{"edited": true}); err != nil {
 		t.Fatal(err)
 	}
 	res := r.T12(append([]string{"qc"}, r.Flags()...)...)

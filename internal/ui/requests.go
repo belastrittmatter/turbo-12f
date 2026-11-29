@@ -10,10 +10,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
 type reqAccess struct {
@@ -52,16 +54,27 @@ func (s *Server) accessTo(id string, v viewer) (reqAccess, error) {
 	if !reqIDRe.MatchString(id) {
 		return reqAccess{}, errNoRequest
 	}
-	if _, err := os.Stat(s.Home.RequestDir(id)); err != nil {
+	// The three reads do not depend on each other; their answers are used in the order the checks always ran.
+	var (
+		exists     bool
+		st         access.State
+		stErr      error
+		project    string
+		projectErr error
+		wg         sync.WaitGroup
+	)
+	wg.Go(func() { exists = s.Home.RequestExists(id) })
+	wg.Go(func() { st, stErr = s.Access.Read() })
+	wg.Go(func() { project, projectErr = access.ProjectOf(s.Home, id) })
+	wg.Wait()
+	if !exists {
 		return reqAccess{}, errNoRequest
 	}
-	st, err := s.Access.Read()
-	if err != nil {
-		return reqAccess{}, err
+	if stErr != nil {
+		return reqAccess{}, stErr
 	}
-	project, err := access.ProjectOf(s.Home, id)
-	if err != nil {
-		return reqAccess{}, err
+	if projectErr != nil {
+		return reqAccess{}, projectErr
 	}
 	if project != "" {
 		level, granted := st.Level(v.User, project)
@@ -301,11 +314,17 @@ func (s *Server) buildProjectInventory(entries []*homeReqEntry, connected []reco
 }
 
 func (s *Server) allProjects() (active map[string]string, archived map[string]record.ConnectedProject, err error) {
-	entries, err := s.homeEntries()
-	if err != nil {
+	var convs []uistate.Conversation
+	var connected []record.ConnectedProject
+	var convErr, connErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { convs, convErr = s.state().Conversations(s.ctx()) })
+	wg.Go(func() { connected, connErr = s.Home.ConnectedProjects() })
+	wg.Wait()
+	if err := errors.Join(convErr, connErr); err != nil {
 		return nil, nil, err
 	}
-	connected, err := s.Home.ConnectedProjects()
+	entries, err := s.entriesOf(convs)
 	if err != nil {
 		return nil, nil, err
 	}

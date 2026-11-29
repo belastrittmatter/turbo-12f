@@ -1,10 +1,13 @@
 package db
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 )
 
 // Neon's HTTPS SQL endpoint accepts a request body and returns a response of up to 64 MB each (Neon serverless
@@ -18,6 +21,56 @@ const (
 	blobBatchBytes = 4 << 20
 	blobReadBytes  = 16 << 20
 )
+
+// Chunks are stored gzip-compressed when that saves at least minSavingPercent of the chunk (text such as
+// transcripts shrinks ~13x; PNGs and other compressed media do not and stay as they are). The raw chunk is still
+// at most BlobChunkSize, so a compressed chunk is smaller: rows are small, and the byte budgets above count
+// the stored (compressed) size on writes and the raw size on reads, which is the conservative direction both ways.
+// The sha256 of a blob is always over the raw bytes.
+const (
+	EncodingIdentity = "identity"
+	EncodingGzip     = "gzip"
+
+	minSavingPercent = 10
+)
+
+// packChunk returns the form a chunk is stored in and its encoding.
+func packChunk(raw []byte) ([]byte, string) {
+	if len(raw) < 64 {
+		return raw, EncodingIdentity
+	}
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, _ = zw.Write(raw)
+	if err := zw.Close(); err != nil || buf.Len() > len(raw)*(100-minSavingPercent)/100 {
+		return raw, EncodingIdentity
+	}
+	return buf.Bytes(), EncodingGzip
+}
+
+// UnpackChunk is packChunk's inverse: it decodes one stored blob_chunks row (data, encoding). A raw chunk never
+// exceeds BlobChunkSize, so a gzip stream that expands past it is corrupt (or hostile) and is refused. Code that
+// reads blob_chunks directly instead of through GetBlob must decode every chunk with it.
+func UnpackChunk(stored []byte, encoding string) ([]byte, error) {
+	switch encoding {
+	case EncodingIdentity:
+		return stored, nil
+	case EncodingGzip:
+		zr, err := gzip.NewReader(bytes.NewReader(stored))
+		if err != nil {
+			return nil, err
+		}
+		raw, err := io.ReadAll(io.LimitReader(zr, BlobChunkSize+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(raw) > BlobChunkSize {
+			return nil, fmt.Errorf("gzip chunk expands past %d bytes", BlobChunkSize)
+		}
+		return raw, nil
+	}
+	return nil, fmt.Errorf("unknown chunk encoding %q", encoding)
+}
 
 // BlobHash is the key a blob is stored under: the lower-case hex sha256 of its content.
 func BlobHash(data []byte) string {
@@ -52,9 +105,10 @@ ON CONFLICT (sha256) DO NOTHING`, sum, int64(len(data)), chunks)
 		return err
 	}
 	for i := range chunks {
-		part := data[i*BlobChunkSize : min(len(data), (i+1)*BlobChunkSize)]
-		group = append(group, Idem(`INSERT INTO blob_chunks (sha256, idx, data) VALUES ($1, $2, $3) ON CONFLICT (sha256, idx) DO NOTHING`, sum, i, part))
-		size += len(part)
+		stored, enc := packChunk(data[i*BlobChunkSize : min(len(data), (i+1)*BlobChunkSize)])
+		group = append(group, Idem(`INSERT INTO blob_chunks (sha256, idx, data, encoding, gzip_tried) VALUES ($1, $2, $3, $4, true) ON CONFLICT (sha256, idx) DO NOTHING`,
+			sum, i, stored, enc))
+		size += len(stored)
 		if size >= blobBatchBytes && i < chunks-1 {
 			if err := flush(false); err != nil {
 				return "", err
@@ -95,7 +149,7 @@ func (c *Client) GetBlob(ctx context.Context, sha string) ([]byte, error) {
 	data := make([]byte, 0, size)
 	per := max(1, blobReadBytes/BlobChunkSize)
 	for from := 0; from < chunks; from += per {
-		res, err := c.Query(ctx, `SELECT data FROM blob_chunks WHERE sha256 = $1 AND idx >= $2 AND idx < $3 ORDER BY idx`, sha, from, from+per)
+		res, err := c.Query(ctx, `SELECT data, encoding FROM blob_chunks WHERE sha256 = $1 AND idx >= $2 AND idx < $3 ORDER BY idx`, sha, from, from+per)
 		if err != nil {
 			return nil, err
 		}
@@ -103,9 +157,14 @@ func (c *Client) GetBlob(ctx context.Context, sha string) ([]byte, error) {
 			return nil, fmt.Errorf("db: blob %s has %d of its chunks at %d", sha, res.Len(), from)
 		}
 		for i := range res.Len() {
-			var part []byte
-			if err := res.Row(i).Scan(&part); err != nil {
+			var stored []byte
+			var enc string
+			if err := res.Row(i).Scan(&stored, &enc); err != nil {
 				return nil, err
+			}
+			part, err := UnpackChunk(stored, enc)
+			if err != nil {
+				return nil, fmt.Errorf("db: blob %s chunk %d: %w", sha, from+i, err)
 			}
 			data = append(data, part...)
 		}

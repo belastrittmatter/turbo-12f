@@ -10,8 +10,19 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Breaking
 
-- `product` is now `project`: flags (`--project-dir`), `/api/projects`, JSON keys, `.t12/product.json` to `config.json`.
-  Entry points migrate old state homes once (run records to `Version` 8); re-copy `t12-worker.yml` for the cloud worker.
+- Postgres (`DATABASE_URL`, Neon) is the only source of truth: runs, events, evidence, accounts, roles, approvals, UI
+  and cloud state; `<home>` is scratch. Import an old home once with `t12 db import --home DIR`.
+- The cloud state repo (`ghstate`, `T12_STATE_*`, `state_repo`/`state_branch`) is gone; the Vercel function and worker
+  share the database. Set the `DATABASE_URL` worker secret and re-copy `t12-worker.yml`.
+- Project variables are `project_env_vars` rows sealed with `T12_PROJECT_ENV_KEY` (base64 of 32 bytes), not a key file.
+- FactoryBench events go through the `outbox` table; `fbreport.NewSender` takes the database client.
+- `approvals` functions take `record.Home`; sandboxed guard hooks reach the table through a per-session bridge.
+- `t12-container` serves the database to the cage over a unix-socket broker; the cage keeps `--network none`.
+- Web pages make a bounded number of database round trips (event and blob caches, stamped `ui-home-summary`
+  documents); `T12_UI_SUMMARY_STORE=off` turns the stored summaries off.
+- The audience view (client or factory) is saved per user (`POST /api/account/audience`, `audienceView` in the session).
+- `product` is now `project`: flags (`--project-dir`), `/api/projects`, JSON keys, `.t12/product.json` to `config.json`;
+  run records are `Version` 8.
 - Must-haves are goal, users, pages, core journey, look and what is out; `acceptor` is gone (the opener accepts).
   Catalogues: `web-blog` 3 (no `pages` default), `web-app` 2, `desktop` 2; `pages` and `look` need a `recommended`.
 - An automatic `rolled-back` row in `<home>/artifacts/<product>/promotions.jsonl` had `tree` and `previous` swapped. In
@@ -57,10 +68,16 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Metrics: agent spans, human waits and sloppiness samples in Neon, a Gantt timeline on the overview, and a monitor on
+  `/usage` and `/p/:project/analytics`. Definitions in `docs/metrics.md`.
+- Client view and factory view on project and conversation overviews, chosen by role and switched in the top bar.
+  Inbox items carry `kind` and `lane` so decisions are answered in one click.
 - `internal/db` talks to Neon Postgres over its HTTPS SQL API (stdlib only), with versioned migrations and
   `t12 db migrate|status|import --home DIR`; `DATABASE_URL` is required (ADR 0005).
 - Vercel Web Analytics page views on Vercel builds (`VITE_VERCEL_ANALYTICS=1` in `scripts/vercel-build.sh`); the
   function runs in `sin1`, next to the Neon database.
+- Project board at `/p/:project/board` (Backlog, Implement, Verify, Done), synced both ways with GitHub issues; moving
+  a card to Implement starts the factory. `GET|POST /api/p/{project}/board...`
 - Project pages at `/p/:product/{deployments,ci,logs,analytics,env,storage,usage,settings}`; `/preferences` redirects to
   settings. Routes `GET /api/p/{product}/{deployments,ci,logs,env,storage,usage}` and a project cache cleanup.
 - Per-project environment variables, sealed with AES-GCM under `<home>/project-env/key` (0600) and never read back.

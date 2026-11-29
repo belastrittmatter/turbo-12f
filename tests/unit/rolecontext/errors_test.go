@@ -1,12 +1,12 @@
 package rolecontext_test
 
 import (
-	"os"
-	"path/filepath"
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
@@ -16,10 +16,7 @@ func TestStartPropagatesCorruptEventsWhenResumingOpenedRequest(t *testing.T) {
 
 	t.Run("resuming opened request preserves issue evidence path", func(t *testing.T) {
 		t.Parallel()
-		home, err := record.Open(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
+		home := newHome(t)
 		const reqID = "r-20261126-140000-resume"
 		issue := ghissue.Issue{Ref: "acme/shop#7", URL: "https://github.com/acme/shop/issues/7", Title: "Bug", State: "open"}
 		if err := rolecontext.Open(home, reqID, request, rolecontext.Options{
@@ -45,12 +42,9 @@ func TestStartPropagatesCorruptEventsWhenResumingOpenedRequest(t *testing.T) {
 		}
 	})
 
-	t.Run("corrupt events.jsonl errors before state check", func(t *testing.T) {
+	t.Run("a corrupt event errors before state check", func(t *testing.T) {
 		t.Parallel()
-		home, err := record.Open(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
+		home := newHome(t)
 		const reqID = "r-20261126-140001-corrupt"
 		issue := ghissue.Issue{Ref: "acme/shop#7", URL: "https://github.com/acme/shop/issues/7", Title: "Bug", State: "open"}
 		if err := rolecontext.Open(home, reqID, "Fix it", rolecontext.Options{
@@ -59,14 +53,16 @@ func TestStartPropagatesCorruptEventsWhenResumingOpenedRequest(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		statePath := filepath.Join(home.RequestDir(reqID), "context", "state.json")
-		if err := os.MkdirAll(filepath.Dir(statePath), 0o700); err != nil {
+		ctx := context.Background()
+		if _, err := home.DB.PutDoc(ctx, rolecontext.StateKind, reqID, map[string]any{"version": 1}, db.Any); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(statePath, []byte(`{"version":1}`), 0o600); err != nil {
+		head, err := home.DB.EventHead(ctx, record.RequestStream(reqID))
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(home.RequestDir(reqID), "events.jsonl"), []byte("{corrupt\n"), 0o600); err != nil {
+		corrupt := db.EventRow{Seq: head.Seq + 1, Prev: head.Hash, Hash: "corrupt", Line: []byte(`"not an event"`)}
+		if err := home.DB.AppendEvent(ctx, record.RequestStream(reqID), record.Genesis(reqID), corrupt); err != nil {
 			t.Fatal(err)
 		}
 		_, err = rolecontext.Start(home, reqID, "Fix it", rolecontext.Options{
@@ -74,10 +70,10 @@ func TestStartPropagatesCorruptEventsWhenResumingOpenedRequest(t *testing.T) {
 			Issues:     []ghissue.Issue{issue},
 		})
 		if err == nil {
-			t.Fatal("expected error for corrupt events.jsonl, got nil")
+			t.Fatal("expected error for corrupt event log, got nil")
 		}
 		if strings.Contains(err.Error(), "already has a conversation") {
-			t.Fatalf("existingIssueEvidencePaths swallowed corrupt events.jsonl error and fell through to state check: %v", err)
+			t.Fatalf("existingIssueEvidencePaths swallowed corrupt event log error and fell through to state check: %v", err)
 		}
 	})
 }

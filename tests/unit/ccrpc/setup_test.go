@@ -14,6 +14,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
 	"github.com/huyle-gradion/turbo-12f/internal/ccrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func flag(argv []string, name string) (string, bool) {
@@ -277,9 +278,13 @@ func TestInReviewModeTheGuardHookWaitsForADecisionOnEachCommandItsRulesAllow(t *
 	t.Parallel()
 	needBun(t)
 	spec, worktree := setup(t, []string{"bash"})
-	home := t.TempDir()
-	policy, err := json.Marshal(map[string]any{"no_tests": true,
-		"approvals": approvals.GuardFor(home, "r-20261124-100000-aaaa", "api", "engineer", time.Now().Add(approvals.WaitTimeout))})
+	home := recordtest.New(t)
+	guard, err := approvals.GuardFor(home, "r-20261124-100000-aaaa", "api", "engineer", time.Now().Add(approvals.WaitTimeout))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = approvals.EndSession(home, guard) })
+	policy, err := json.Marshal(map[string]any{"no_tests": true, "approvals": guard})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,6 +309,15 @@ func TestInReviewModeTheGuardHookWaitsForADecisionOnEachCommandItsRulesAllow(t *
 	}
 	if err := approvals.WriteMode(home, approvals.Review, "op@example.com"); err != nil {
 		t.Fatal(err)
+	}
+	// The session's bridge copies the mode to the file the hook reads every couple of seconds.
+	for deadline := time.Now().Add(20 * time.Second); ; {
+		if data, _ := os.ReadFile(guard.ModeFile); strings.Contains(string(data), string(approvals.Review)) {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("the hook's mode file never showed %s: %s", approvals.Review, data)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	if out, err := hook(t, spec, env, bash("go test ./...")); err != nil || !strings.Contains(out, "test suite") || len(pending()) != 0 {
 		t.Fatalf("a command the rules refuse: %s (%v), %d asks; want refused without asking", out, err, len(pending()))

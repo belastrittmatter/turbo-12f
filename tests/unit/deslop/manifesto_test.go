@@ -1,6 +1,7 @@
 package deslop_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,12 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/manifesto"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 func TestEveryPackRuleMapsToKnownManifestoPrinciplesAndChecksNonCodeArtifacts(t *testing.T) {
@@ -76,10 +79,7 @@ func TestFreshBaselineHasZeroFindingsAndNoFalseProposals(t *testing.T) {
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "clean")
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-fresh", map[string]any{"title": "clean"}); err != nil {
 		t.Fatal(err)
 	}
@@ -116,18 +116,12 @@ func TestAgentSessionFailureAndCorruptProposalAreExplicitlyRecorded(t *testing.T
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-fail", map[string]any{"title": "fail"}); err != nil {
 		t.Fatal(err)
 	}
-	propDir := filepath.Join(home.Dir, "proposals")
-	if err := os.MkdirAll(propDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(propDir, "guardrail-broken.json"), []byte("{not valid json"), 0o600); err != nil {
+	// A proposal that is JSON but not a guardrail proposal.
+	if _, err := home.DB.PutDoc(context.Background(), project.ProposalKind, "guardrail-broken.json", []any{"not", "a proposal"}, db.Any); err != nil {
 		t.Fatal(err)
 	}
 
@@ -172,10 +166,7 @@ func TestRecurringSlopGeneratesProposalStaysAdvisoryAndPromotesOnApproval(t *tes
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	for i := 1; i <= 3; i++ {
 		reqID := "r-rec-" + string(rune('0'+i))
 		if _, err := home.Create(reqID, map[string]any{"title": "req"}); err != nil {
@@ -240,10 +231,7 @@ func TestApprovedPromotionBlocksShouldFixRulesAndSyncGuardrailsUsesEffectiveStat
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	promoteName := deslop.GuardrailName(deslop.ActionPromote, "DS-A4-additive-workaround")
 	t1 := time.Now().UTC().Add(-time.Hour)
 	if err := deslop.SaveGuardrailProposal(home, promoteName, deslop.GuardrailProposal{
@@ -256,7 +244,7 @@ func TestApprovedPromotionBlocksShouldFixRulesAndSyncGuardrailsUsesEffectiveStat
 	if _, err := deslop.DecideGuardrail(home, promoteName, true, "operator", "block workarounds"); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveJSON(filepath.Join(home.Dir, "deslop", "stats.json"), map[string]deslop.Stats{
+	if err := putStats(home, map[string]deslop.Stats{
 		"DS-A4-additive-workaround": {Hits: 20, Kept: 18, Dismissed: 2, Requests: []string{"r-1", "r-2", "r-3"}},
 	}); err != nil {
 		t.Fatal(err)
@@ -276,7 +264,7 @@ func TestApprovedPromotionBlocksShouldFixRulesAndSyncGuardrailsUsesEffectiveStat
 		t.Fatalf("already-promoted rule must not emit duplicate promotion proposals, got %+v", res.Proposals)
 	}
 
-	if err := store.SaveJSON(filepath.Join(home.Dir, "deslop", "stats.json"), map[string]deslop.Stats{
+	if err := putStats(home, map[string]deslop.Stats{
 		"DS-A4-additive-workaround": {Hits: 25, Kept: 6, Dismissed: 6, Requests: []string{"r-1", "r-2", "r-3"}},
 	}); err != nil {
 		t.Fatal(err)
@@ -332,10 +320,7 @@ func TestDismissedTestLiteralsDoNotAccumulateHitsOrTriggerGuardrailProposals(t *
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	dismissSession := func(s omprpc.Spec) omprpc.Outcome {
 		m := regexp.MustCompile(`"id":"(ds-ds-b6-test-literal-[0-9a-f]+)"`).FindStringSubmatch(s.Prompt)
 		if m == nil {
@@ -391,10 +376,7 @@ func TestApprovedAddGuardBlocksAgentPatternPreventsDuplicatesAndSurfacesEscapedG
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	agentGuard := deslop.GuardrailName(deslop.ActionAddGuard, "DS-agent-over-built")
 	if err := deslop.SaveGuardrailProposal(home, agentGuard, deslop.GuardrailProposal{
 		Name: agentGuard, Kind: "guardrail-slop", Rule: "DS-agent-over-built", Action: deslop.ActionAddGuard,
@@ -417,7 +399,7 @@ func TestApprovedAddGuardBlocksAgentPatternPreventsDuplicatesAndSurfacesEscapedG
 	if _, err := deslop.DecideGuardrail(home, escGuard, true, "operator", "watch input bounds"); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveJSON(filepath.Join(home.Dir, "deslop", "stats.json"), map[string]deslop.Stats{
+	if err := putStats(home, map[string]deslop.Stats{
 		"DS-agent-over-built": {Hits: 3, Requests: []string{"r-1", "r-2", "r-3"}},
 	}); err != nil {
 		t.Fatal(err)
@@ -476,4 +458,10 @@ func TestApprovedAddGuardBlocksAgentPatternPreventsDuplicatesAndSurfacesEscapedG
 	if err != nil || len(reports) == 0 || !strings.Contains(strings.Join(reports[len(reports)-1].NotDone, "\n"), "escaped:missing-validation") {
 		t.Fatalf("report NotDone must surface escaped guardrail note: %+v %v", reports, err)
 	}
+}
+
+// putStats replaces the deslop rule counts of the home.
+func putStats(home record.Home, stats map[string]deslop.Stats) error {
+	_, err := home.DB.PutDoc(context.Background(), deslop.StatsKind, "", stats, db.Any)
+	return err
 }

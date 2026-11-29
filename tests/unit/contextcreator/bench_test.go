@@ -35,12 +35,34 @@ func bench(t *testing.T, g *rig, state string, in map[string]any, flags ...strin
 }
 
 func benchRaw(g *rig, state, stdin string, flags ...string) benchRun {
+	g.useDB()
 	var stdout, stderr bytes.Buffer
 	env := g.Env
 	env.Stdin, env.Stdout, env.Stderr = strings.NewReader(stdin), &stdout, &stderr
 	args := append(append([]string{}, flags...), "bench-turn", "--state", state)
 	code := contextcreator.Main(args, env)
 	return benchRun{code, stdout.String(), stderr.String()}
+}
+
+// benchConversation is the id the state folder names, and the store that holds its conversation.
+func benchConversation(t *testing.T, g *rig, state string) (string, contextcreator.Store) {
+	t.Helper()
+	id, ok, err := contextcreator.BenchConversation(state)
+	if err != nil || !ok {
+		t.Fatalf("the state folder %s names no conversation: %v", state, err)
+	}
+	return id, contextcreator.Store{DB: g.H.DB, Home: state, Root: state}
+}
+
+// benchState reads the state of the conversation the state folder names.
+func benchState(t *testing.T, g *rig, state string) contextcreator.State {
+	t.Helper()
+	id, store := benchConversation(t, g, state)
+	st, err := store.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *st
 }
 
 func benchInput(turn, left int, reply string, extra map[string]any) map[string]any {
@@ -74,7 +96,6 @@ func TestEveryMoveOfTheContextCreatorIsAMoveOfTheBenchmark(t *testing.T) {
 }
 
 func TestBenchTurnsDriveOneConversationAcrossTurnsOnOneStateFolderAndEndWithDoneAndAChangeFolder(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{})
 	state := filepath.Join(t.TempDir(), "subject-state")
 	extra := map[string]any{"attachments": []any{map[string]any{"path": "notes.md", "content": "# Notes\nreps use phones\n"},
@@ -112,16 +133,24 @@ func TestBenchTurnsDriveOneConversationAcrossTurnsOnOneStateFolderAndEndWithDone
 	if strings.Join(paths, ",") != want {
 		t.Errorf("change folder %v, want %s", paths, want)
 	}
-	// The conversation is the state folder, with the person's tags nowhere in it.
-	for _, name := range []string{"state.json", "transcript.jsonl", "events.jsonl", "inputs/0-notes.md.txt", "draft/proposal.md", "sessions"} {
-		if _, err := os.Stat(filepath.Join(state, name)); err != nil {
-			t.Errorf("the state folder lacks %s", name)
+	// The conversation is the one the state folder names: its state, transcript, events, inputs and draft are in
+	// the database, and the folder keeps the marker and the omp sessions.
+	id, store := benchConversation(t, g, state)
+	if _, err := os.Stat(filepath.Join(state, "sessions")); err != nil {
+		t.Errorf("the state folder lacks sessions")
+	}
+	if turns, err := store.Transcript(id); err != nil || len(turns) == 0 {
+		t.Errorf("the conversation has no transcript: %v", err)
+	}
+	if events, err := store.Events(id); err != nil || len(events) == 0 {
+		t.Errorf("the conversation has no events: %v", err)
+	}
+	for _, name := range []string{"inputs/0-notes.md.txt", "draft/proposal.md"} {
+		if _, ok, err := store.File(id, name); err != nil || !ok {
+			t.Errorf("the conversation lacks %s (%v)", name, err)
 		}
 	}
-	var st contextcreator.State
-	if err := json.Unmarshal([]byte(read(t, state, "state.json")), &st); err != nil {
-		t.Fatal(err)
-	}
+	st := benchState(t, g, state)
 	if st.Status != contextcreator.StatusReady || st.Source == nil || st.Source.Kind != "bench" || st.Turns != 5 || !st.FirstRun || st.MaxTurns != 12 {
 		t.Errorf("state: %+v", st)
 	}
@@ -135,15 +164,16 @@ func TestBenchTurnsDriveOneConversationAcrossTurnsOnOneStateFolderAndEndWithDone
 			t.Errorf("the first turn's input lacks %q:\n%s", want, first)
 		}
 	}
-	events := eventsOf2(t, state)
+	events := eventsOf2(t, g, state)
 	if events[0].Type != "start" || events[0].Channel != "bench" || events[1].Type != "person_reply" || events[1].Author != "person" {
 		t.Errorf("events: %+v", events[:2])
 	}
 }
 
-func eventsOf2(t *testing.T, state string) []contextcreator.LogEvent {
+func eventsOf2(t *testing.T, g *rig, state string) []contextcreator.LogEvent {
 	t.Helper()
-	events, err := contextcreator.Store{Root: state}.Events(contextcreator.BenchID)
+	id, store := benchConversation(t, g, state)
+	events, err := store.Events(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +181,6 @@ func eventsOf2(t *testing.T, state string) []contextcreator.LogEvent {
 }
 
 func TestTheProjectFrameAndTheLivingSpecsOfTheBenchmarkAreInTheTurnInputIndex(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{})
 	state := filepath.Join(t.TempDir(), "s")
 	extra := map[string]any{"project": "## Goal\nCopy chats.\n", "living_specs": []any{map[string]any{"path": "chat-picker/spec.md", "content": "# chat-picker\n\n## Requirements\n"}}}
@@ -188,7 +217,6 @@ func TestTheProjectFrameAndTheLivingSpecsOfTheBenchmarkAreInTheTurnInputIndex(t 
 }
 
 func TestTheLastTurnOfTheBenchmarkMustReplyDoneWithAChangeFolderEvenAfterASendBack(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{model: ccfake.Options{DisagreeOnce: true}})
 	state := filepath.Join(t.TempDir(), "s")
 	if run := bench(t, g, state, benchInput(1, 1, "Reps want to untick chats", nil)); run.code != 0 {
@@ -204,17 +232,13 @@ func TestTheLastTurnOfTheBenchmarkMustReplyDoneWithAChangeFolderEvenAfterASendBa
 	if reply["done"] != true || len(reply["change"].(map[string]any)["files"].([]any)) != 6 {
 		t.Errorf("reply %v", reply)
 	}
-	var st contextcreator.State
-	if err := json.Unmarshal([]byte(read(t, state, "state.json")), &st); err != nil {
-		t.Fatal(err)
-	}
+	st := benchState(t, g, state)
 	if st.Gates == nil || st.Gates.Gate4 != "disagree" || !st.Forced {
 		t.Errorf("state: %+v %+v", st.Forced, st.Gates)
 	}
 }
 
 func TestBenchTurnRefusesInputItCannotTrustWithExitTwoAndNeverStartsASession(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{})
 	good := benchInput(1, 5, "Reps want to untick chats", nil)
 	with := func(k string, v any) map[string]any {
@@ -266,7 +290,6 @@ func TestBenchTurnRefusesInputItCannotTrustWithExitTwoAndNeverStartsASession(t *
 }
 
 func TestBenchTurnAFailedSessionIsExitOneWithNothingOnStdout(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{})
 	state := filepath.Join(t.TempDir(), "s")
 	failing := true
@@ -292,7 +315,6 @@ func TestBenchTurnAFailedSessionIsExitOneWithNothingOnStdout(t *testing.T) {
 // A conversation paused for a problem has nobody to tell in a benchmark run: the turn resumes it once, and the
 // problem is told in the reply; one that is still stuck fails the turn.
 func TestBenchTurnResumesAConversationPausedForAProblemOnceAndTellsTheProblemInTheReply(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{})
 	normal := g.S.inner
 	broken := ccfake.Session(func(prompt, toolError string) ccfake.Step {
@@ -341,7 +363,6 @@ func TestBenchTurnResumesAConversationPausedForAProblemOnceAndTellsTheProblemInT
 }
 
 func TestASendBackInsideABenchTurnDoesNotThrowTheNextBenchTurnOutOfSequence(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{model: ccfake.Options{DisagreeOnce: true}})
 	state := filepath.Join(t.TempDir(), "s")
 	// Bench turn 5 hands over, the builders disagree, and the conversation asks about the gap in the same bench
@@ -358,10 +379,7 @@ func TestASendBackInsideABenchTurnDoesNotThrowTheNextBenchTurnOutOfSequence(t *t
 	if last["done"] != true {
 		t.Errorf("the last reply: %v", last)
 	}
-	var st contextcreator.State
-	if err := json.Unmarshal([]byte(read(t, state, "state.json")), &st); err != nil {
-		t.Fatal(err)
-	}
+	st := benchState(t, g, state)
 	if st.Turns != 8 || st.Source.BenchTurn != 7 {
 		t.Errorf("the benchmark's 7 turns ran %d of the conversation's (last bench turn %d)", st.Turns, st.Source.BenchTurn)
 	}

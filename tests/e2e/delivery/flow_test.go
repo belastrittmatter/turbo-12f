@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/cagehost"
 	"github.com/huyle-gradion/turbo-12f/tests/support/forgecontract"
 	"github.com/huyle-gradion/turbo-12f/tests/support/forgefake"
@@ -30,9 +31,11 @@ func factoryRepo(t *testing.T) *toyrepo.Repo {
 		t.Fatalf("go env GOROOT: %v", err)
 	}
 	lock := filepath.Join(t.TempDir(), "timed.lock")
+	h := recordtest.New(t)
+	dbEnv := recordtest.Env(h)
 	run := func(args ...string) (int, string, string) {
 		cmd := exec.Command(t12Bin, args...)
-		cmd.Env = append(os.Environ(), "T12_TIMED_LOCK="+lock, "T12_TOOLCHAIN_DIRS="+strings.TrimSpace(string(goRoot)))
+		cmd.Env = append(append(os.Environ(), dbEnv...), "T12_TIMED_LOCK="+lock, "T12_TOOLCHAIN_DIRS="+strings.TrimSpace(string(goRoot)))
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		code := 0
@@ -46,6 +49,7 @@ func factoryRepo(t *testing.T) *toyrepo.Repo {
 		return code, stdout.String(), stderr.String()
 	}
 	return toyrepo.New(t, run, toyrepo.Options{
+		Home:  h,
 		Extra: map[string]string{"warm_test.go": warmTest},
 		Task: map[string]any{"branch": "factory/demo-1", "github_repo": "o/r",
 			"gitlab_project": "g/sub/n", "bitbucket_repo": "ws/slug"},
@@ -83,7 +87,7 @@ func toCandidate(t *testing.T, r *toyrepo.Repo) string {
 func adapterReport(t *testing.T, r *toyrepo.Repo, forge forgecontract.Forge, scenario forgefake.Scenario) (report map[string]any, path string, c *forgecontract.Ctx) {
 	t.Helper()
 	c = &forgecontract.Ctx{T: t, H: newHarness(t), F: forge, Dir: t.TempDir()}
-	res, out := c.Run(r.Home, scenario, "--task-id", r.ID)
+	res, out := c.Run(r.H, scenario, "--task-id", r.ID)
 	if res.Code != 0 {
 		t.Fatalf("adapter exit %d: %s", res.Code, res.Stderr)
 	}

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/project"
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 )
@@ -48,18 +48,12 @@ func TestAChangeToStagingNeverOverwritesAMergeThatLandedWhileItWasMade(t *testin
 		t.Fatal(err)
 	}
 
-	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	const req = "r-20261101-000000-0001"
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
 	name := strategist.ProposalName("ui-review/blocking=engineer")
-	if err := os.MkdirAll(strategist.ProposalDir(home), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	if err := strategist.SaveProposal(home, name, strategist.RuleProposal{Kind: "strategist-rule", Rule: "ui-review/blocking=engineer", Window: "2026-10-23",
 		Count: 2, Status: "proposed", Evidence: []string{req + "/d-1"}, Propose: "Route ui-review to the engineer"}); err != nil {
 		t.Fatal(err)
@@ -68,7 +62,7 @@ func TestAChangeToStagingNeverOverwritesAMergeThatLandedWhileItWasMade(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, out := run(t, "rules", "approve", "--home", home.Dir, "--proposal", name, "--project-dir", repo, "--by", me.Username, "--why", "twice")
+	code, out := run(t, home, "rules", "approve", "--home", home.Dir, "--proposal", name, "--project-dir", repo, "--by", me.Username, "--why", "twice")
 	if code == 0 || !strings.Contains(out, "staging moved") {
 		t.Fatalf("the approval went through over a moved staging: %d %s", code, out)
 	}

@@ -33,27 +33,19 @@ import (
 // Host answers which sandbox adapters this machine offers; a test passes a fake.
 var Host sandbox.Host = sandbox.OSHost
 
-// Config is what the job needs from the state home's config.json.
+// Config is what the job needs from the state home's config.
 type Config struct{ Repo, Trunk string }
 
-// ParseConfig reads the bytes of config.json; home only names the file in messages.
-func ParseConfig(home string, data []byte) (Config, error) {
-	var doc any
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return Config{}, fmt.Errorf("config.json in %s is not valid JSON", home)
-	}
-	obj, ok := doc.(map[string]any)
-	if !ok {
-		return Config{}, fmt.Errorf("config.json in %s is not an object", home)
-	}
+// ParseConfig reads the home's config document; home only names the state home in messages.
+func ParseConfig(home string, obj map[string]any) (Config, error) {
 	repo, ok := obj["repo"].(string)
 	if !ok {
-		return Config{}, fmt.Errorf("config.json in %s has no repo", home)
+		return Config{}, fmt.Errorf("the config of %s has no repo", home)
 	}
 	trunk := "main"
 	if v, present := obj["trunk"]; present {
 		if trunk, ok = v.(string); !ok {
-			return Config{}, fmt.Errorf("config.json in %s has a trunk that is not a string", home)
+			return Config{}, fmt.Errorf("the config of %s has a trunk that is not a string", home)
 		}
 	}
 	return Config{Repo: repo, Trunk: trunk}, nil
@@ -257,15 +249,19 @@ func runJob(env common.Env, homeArg, name string) (findings []any, kind, commit,
 		fmt.Fprintf(env.Stderr, format+"\n", a...)
 		return nil, "", "", "", 2
 	}
-	home, err := filepath.Abs(homeArg)
+	rec, err := env.Home(homeArg)
 	if err != nil {
 		return refuse("%v", err)
 	}
-	data, err := os.ReadFile(filepath.Join(homeArg, "config.json"))
+	home := rec.Dir
+	doc, ok, err := rec.Config()
 	if err != nil {
-		return refuse("no config.json in %s", homeArg)
+		return refuse("%v", err)
 	}
-	config, err := ParseConfig(homeArg, data)
+	if !ok {
+		return refuse("no turbo-12f state home at %s; run `init` first", home)
+	}
+	config, err := ParseConfig(home, doc)
 	if err != nil {
 		return refuse("%v", err)
 	}

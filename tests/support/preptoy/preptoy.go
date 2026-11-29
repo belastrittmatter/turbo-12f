@@ -16,6 +16,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/tests/support/verifyskill"
@@ -26,6 +28,7 @@ type Toy struct {
 	T        *testing.T
 	Repo     string
 	Home     string
+	H        record.Home
 	TaskPath string
 	deps     cli.Deps
 }
@@ -59,7 +62,8 @@ func WriteFile(t *testing.T, dir, name, text string) {
 func New(t *testing.T, tiers map[string]any, extra map[string]any) *Toy {
 	t.Helper()
 	root := t.TempDir()
-	p := &Toy{T: t, Repo: filepath.Join(root, "repo"), Home: filepath.Join(root, "home"), TaskPath: filepath.Join(root, "task.json")}
+	h := recordtest.New(t)
+	p := &Toy{T: t, Repo: filepath.Join(root, "repo"), Home: h.Dir, H: h, TaskPath: filepath.Join(root, "task.json")}
 	Git(t, root, "init", "-q", "-b", "main", p.Repo)
 	profile := map[string]any{"version": 3, "tiers": tiers}
 	maps.Copy(profile, extra)
@@ -73,7 +77,7 @@ func New(t *testing.T, tiers map[string]any, extra map[string]any) *Toy {
 		"acceptance_criteria": []any{"it works"},
 		"static":              []any{map[string]any{"name": "unit", "command": []any{"true"}}}})
 	WriteFile(t, root, "task.json", string(task))
-	p.deps = cli.Deps{Git: gitio.Exec, Host: sandbox.OSHost, Tiers: runner.Tiers{Lock: runner.TimedLock{Path: filepath.Join(root, "timed.lock")}},
+	p.deps = cli.Deps{DB: h.DB, Git: gitio.Exec, Host: sandbox.OSHost, Tiers: runner.Tiers{Lock: runner.TimedLock{Path: filepath.Join(root, "timed.lock")}},
 		Trees: cli.TreeOf}
 	if code, _, stderr := p.T12("init", "--repo", p.Repo, "--home", p.Home); code != 0 {
 		t.Fatalf("init exited %d: %s", code, stderr)
@@ -95,7 +99,7 @@ func (p *Toy) Prepare(extra ...string) (int, string, string) {
 
 // Run reads the run demo-1.
 func (p *Toy) Run() model.Run {
-	run, err := model.ReadRun(p.Home, "demo-1")
+	run, err := model.ReadRun(p.H, "demo-1")
 	if err != nil {
 		p.T.Fatal(err)
 	}

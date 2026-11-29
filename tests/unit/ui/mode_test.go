@@ -98,7 +98,7 @@ func TestACommandWaitsForItsRequestsAcceptorOrAnOperator(t *testing.T) {
 	const req = "r-20261122-100000-abab"
 	a.openedOnBakery(t, req, "ed@example.com")
 	askFor := func(request, command string) string {
-		id, err := approvals.Ask(a.home.Dir, approvals.Approval{Request: request, Lane: "api", Role: "engineer", Harness: "omp", Command: command, Cwd: "/w"})
+		id, err := approvals.Ask(a.home, approvals.Approval{Request: request, Lane: "api", Role: "engineer", Harness: "omp", Command: command, Cwd: "/w"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,7 +160,7 @@ func TestACommandWhoseSessionEndedIsNotShownAndCannotBeApproved(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
 	ended := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
-	id, err := approvals.Ask(a.home.Dir, approvals.Approval{Lane: "api", Role: "engineer", Harness: "omp", Command: "make", Cwd: "/w", ExpiresAt: ended})
+	id, err := approvals.Ask(a.home, approvals.Approval{Lane: "api", Role: "engineer", Harness: "omp", Command: "make", Cwd: "/w", ExpiresAt: ended})
 	if err != nil {
 		t.Fatal(err)
 	}

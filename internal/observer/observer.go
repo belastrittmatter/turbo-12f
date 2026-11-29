@@ -1,12 +1,12 @@
 package observer
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -14,8 +14,8 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 const Every = 10 * time.Second
@@ -72,23 +72,34 @@ func (s Setting) Watches(project, req string) bool {
 	return s.WatchesConversation(req) || s.WatchesProject(project)
 }
 
-func SettingPath(accessDir string) string { return filepath.Join(accessDir, "observer.json") }
+// The observer's state lives in the database: its setting and the item it is deciding are documents, its log is
+// a plain log stream.
+const (
+	SettingKind  = "observer-setting"
+	InflightKind = "observer-inflight"
+	LogStream    = "observer"
+)
 
-func ReadSetting(accessDir string) (Setting, error) {
-	var s Setting
-	err := store.LoadJSON(SettingPath(accessDir), &s)
-	if errors.Is(err, os.ErrNotExist) {
+func ReadSetting(h record.Home) (Setting, error) {
+	doc, err := h.DB.GetDoc(context.Background(), SettingKind, "")
+	if errors.Is(err, db.ErrNotFound) {
 		return Setting{}, nil
 	}
-	if err == nil {
-		s.Projects, s.Conversations = NormalizeTargets(s.Projects, s.Conversations)
+	if err != nil {
+		return Setting{}, err
 	}
-	return s, err
+	var s Setting
+	if err := doc.Decode(&s); err != nil {
+		return Setting{}, fmt.Errorf("the observer setting is unreadable: %w", err)
+	}
+	s.Projects, s.Conversations = NormalizeTargets(s.Projects, s.Conversations)
+	return s, nil
 }
 
-func WriteSetting(accessDir string, s Setting) error {
+func WriteSetting(h record.Home, s Setting) error {
 	s.Projects, s.Conversations = NormalizeTargets(s.Projects, s.Conversations)
-	return store.SaveJSON(SettingPath(accessDir), s)
+	_, err := h.DB.PutDoc(context.Background(), SettingKind, "", s, db.Any)
+	return err
 }
 
 type Result string
@@ -136,18 +147,20 @@ type Entry struct {
 
 func (e Entry) key() string { return key(e.Kind, e.Request, e.Item) }
 
-func LogPath(home record.Home) string { return filepath.Join(home.Dir, "observer", "log.jsonl") }
-
-func inflightPath(home record.Home) string {
-	return filepath.Join(home.Dir, "observer", "inflight.json")
-}
-
-func ReadLog(home record.Home) ([]Entry, error) {
-	entries, err := store.ReadJSONLinesAs[Entry](LogPath(home))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+func ReadLog(h record.Home) ([]Entry, error) {
+	lines, err := h.DB.ReadLog(context.Background(), LogStream, 0, 0)
+	if err != nil {
+		return nil, err
 	}
-	return entries, err
+	var entries []Entry
+	for _, l := range lines {
+		var e Entry
+		if err := json.Unmarshal(l.Line, &e); err != nil {
+			return nil, fmt.Errorf("the observer log line %d is unreadable: %w", l.ID, err)
+		}
+		entries = append(entries, e)
+	}
+	return entries, nil
 }
 
 type Choice struct {
@@ -220,13 +233,12 @@ type Current struct {
 }
 
 type Loop struct {
-	Home      record.Home
-	AccessDir string
-	Act       func(by string, operator bool) (Actor, error)
-	Decide    Decider
-	Log       io.Writer
-	Stop      <-chan struct{}
-	OnTick    func()
+	Home   record.Home
+	Act    func(by string, operator bool) (Actor, error)
+	Decide Decider
+	Log    io.Writer
+	Stop   <-chan struct{}
+	OnTick func()
 
 	mu       sync.Mutex
 	current  *Current
@@ -242,7 +254,7 @@ func (l *Loop) Status() (State, *Current) {
 		c := *cur
 		return Deciding, &c
 	}
-	s, err := ReadSetting(l.AccessDir)
+	s, err := ReadSetting(l.Home)
 	if err != nil || !s.On || !s.HasTargets() {
 		return Off, nil
 	}
@@ -297,7 +309,7 @@ func (l *Loop) Tick() error {
 	if draining {
 		return nil
 	}
-	s, err := ReadSetting(l.AccessDir)
+	s, err := ReadSetting(l.Home)
 	if err != nil || !s.On || !s.HasTargets() {
 		return err
 	}
@@ -334,12 +346,15 @@ type inflight struct {
 
 func (l *Loop) recover() error {
 	var f inflight
-	err := store.LoadJSON(inflightPath(l.Home), &f)
-	if errors.Is(err, os.ErrNotExist) {
+	doc, err := l.Home.DB.GetDoc(context.Background(), InflightKind, "")
+	if errors.Is(err, db.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if err := doc.Decode(&f); err != nil {
+		return fmt.Errorf("the observer's in-flight record is unreadable: %w", err)
 	}
 	e := entryOf(f.Item, f.Choice)
 	e.Result, e.Error = Failed, "the factory stopped before this finished; it is left to a person"
@@ -371,13 +386,10 @@ func (l *Loop) next(op Actor, s Setting) (Item, Actor, bool, error) {
 		seen[e.key()] = true
 	}
 	reqs, err := l.Home.Requests()
-	if errors.Is(err, os.ErrNotExist) {
-		return Item{}, nil, false, nil
-	}
 	if err != nil {
 		return Item{}, nil, false, err
 	}
-	pending, err := approvals.Pending(l.Home.Dir)
+	pending, err := approvals.Pending(l.Home)
 	if err != nil {
 		return Item{}, nil, false, err
 	}
@@ -448,7 +460,7 @@ func (l *Loop) detect(act Actor, req string, pending []approvals.Approval, wante
 }
 
 func (l *Loop) still(act Actor, it Item) (bool, error) {
-	pending, err := approvals.Pending(l.Home.Dir)
+	pending, err := approvals.Pending(l.Home)
 	if err != nil {
 		return false, err
 	}
@@ -460,10 +472,7 @@ func (l *Loop) still(act Actor, it Item) (bool, error) {
 }
 
 func (l *Loop) attachUserProfile(it *Item) {
-	if l.AccessDir == "" {
-		return
-	}
-	acc := access.Store{Dir: l.AccessDir}
+	acc := access.Open(l.Home.DB)
 	candidates := []string{it.For}
 	if it.EnabledBy != "" && it.EnabledBy != it.For {
 		candidates = append(candidates, it.EnabledBy)
@@ -480,13 +489,8 @@ func (l *Loop) attachUserProfile(it *Item) {
 		if !ok || !prof.HasContent() {
 			continue
 		}
-		path := acc.ProfilePath(email)
-		it.UserProfilePath = path
 		it.UserProfile = prof.PromptSummary()
 		it.UserProfileFor = email
-		if !slices.Contains(it.Evidence, path) {
-			it.Evidence = append(it.Evidence, path)
-		}
 		return
 	}
 }
@@ -504,19 +508,14 @@ func (l *Loop) handle(act Actor, it Item) error {
 	if err := l.mark(inflight{Item: it}); err != nil {
 		return err
 	}
-	c, err := l.Decide(it)
-	if err == nil {
-		if problem := Check(it, c); problem != "" {
-			err = errors.New("the decision is not valid: " + problem)
-		}
-	}
+	c, err := l.decide(it)
 	if err != nil {
 		e := entryOf(it, nil)
 		e.Result, e.Error = Failed, err.Error()
 		return l.finish(e)
 	}
 	if l.stopped() {
-		return os.Remove(inflightPath(l.Home))
+		return l.clearInflight()
 	}
 	if err := l.mark(inflight{Item: it, Choice: &c}); err != nil {
 		return err
@@ -537,7 +536,7 @@ func (l *Loop) carryOut(act Actor, it Item, c Choice) (Result, string) {
 	if do == nil {
 		return Skipped, ""
 	}
-	if s, err := ReadSetting(l.AccessDir); err != nil || !s.On || s.By != it.EnabledBy || !s.Watches(it.Project, it.Request) {
+	if s, err := ReadSetting(l.Home); err != nil || !s.On || s.By != it.EnabledBy || !s.Watches(it.Project, it.Request) {
 		return Skipped, "the Observer was switched off or unscoped before it acted"
 	}
 	if ok, err := l.still(act, it); err != nil {
@@ -576,21 +575,41 @@ func entryOf(it Item, c *Choice) Entry {
 	return e
 }
 
-func (l *Loop) mark(f inflight) error {
-	if err := store.MkdirPrivate(filepath.Dir(inflightPath(l.Home))); err != nil {
-		return err
+// decide stages the item's evidence as files, asks the decider, checks the choice and returns it with the evidence
+// named as the files are called in the item (not as the scratch copies the decider read).
+func (l *Loop) decide(it Item) (Choice, error) {
+	staged, err := l.stage(it)
+	if err != nil {
+		return Choice{}, fmt.Errorf("staging the evidence: %w", err)
 	}
-	return store.SaveJSON(inflightPath(l.Home), f)
+	defer staged.remove()
+	asked := it
+	asked.Root, asked.Evidence = staged.root, staged.paths()
+	c, err := l.Decide(asked)
+	if err != nil {
+		return Choice{}, err
+	}
+	if problem := Check(asked, c); problem != "" {
+		return Choice{}, errors.New("the decision is not valid: " + problem)
+	}
+	c.Evidence = staged.names(c.Evidence)
+	return c, nil
+}
+
+func (l *Loop) mark(f inflight) error {
+	_, err := l.Home.DB.PutDoc(context.Background(), InflightKind, "", f, db.Any)
+	return err
+}
+
+func (l *Loop) clearInflight() error {
+	return l.Home.DB.DeleteDoc(context.Background(), InflightKind, "")
 }
 
 func (l *Loop) finish(e Entry) error {
-	if err := store.MkdirPrivate(filepath.Dir(LogPath(l.Home))); err != nil {
+	if _, err := l.Home.DB.AppendLog(context.Background(), LogStream, e); err != nil {
 		return err
 	}
-	if err := store.AppendJSONLine(LogPath(l.Home), e); err != nil {
-		return err
-	}
-	if err := os.Remove(inflightPath(l.Home)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := l.clearInflight(); err != nil {
 		return err
 	}
 	if e.Result == Failed {

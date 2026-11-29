@@ -1,10 +1,11 @@
 package e2e
 
 import (
-	"path/filepath"
+	"context"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
@@ -93,8 +94,16 @@ func TestAToyGoTaskGoesFromAnalyzerThroughRedGreenRefactorToFinalAndVerifies(t *
 		t.Errorf("the build observation:\n%s", build)
 	}
 	for pattern, count := range map[string]int{"worker-output-*.json": 5, "worker-patch-*.patch": 2} {
-		if found, _ := filepath.Glob(filepath.Join(r.Home, "evidence", toyrepo.TaskID, pattern)); len(found) != count {
-			t.Errorf("%s: %d files, want %d", pattern, len(found), count)
+		res, err := r.H.DB.Query(context.Background(), `SELECT path FROM files WHERE scope = $1 AND path LIKE $2`,
+			model.RunScope(toyrepo.TaskID), strings.ReplaceAll(pattern, "*", "%"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found, err := db.Collect(res, func(row db.Row) (string, error) {
+			var p string
+			return p, row.Scan(&p)
+		}); err != nil || len(found) != count {
+			t.Errorf("%s: %d files (%v), want %d", pattern, len(found), err, count)
 		}
 	}
 

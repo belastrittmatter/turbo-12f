@@ -1,15 +1,22 @@
 // Package limits holds the run budgets: the built-in defaults and the
-// calibrated defaults a state home may carry in limits.json.
+// calibrated defaults a state home may carry (the `limits` document in the database).
 package limits
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"path/filepath"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
+)
+
+// Kind and Key name the document that holds a home's calibrated defaults.
+const (
+	Kind = "limits"
+	Key  = ""
 )
 
 // Keys are the budget names, in the order a run records them.
@@ -19,24 +26,29 @@ var Keys = []string{"time_limit_s", "op_limit", "repair_cap", "cycle_limit", "at
 var Builtin = map[string]int{"time_limit_s": 3600, "op_limit": 300, "repair_cap": 3,
 	"cycle_limit": 50, "attempt_limit": 3}
 
-// Calibrated are a state home's defaults: the built-ins with any value limits.json sets.
+// Calibrated are a state home's defaults: the built-ins with any value the limits document sets.
 type Calibrated struct {
 	Values   map[string]int
 	MaxLanes *int
 }
 
-func Path(home string) string { return filepath.Join(home, "limits.json") }
+// Load returns the home's calibrated defaults, or nil when it has none. A malformed document fails
+// closed: silently ignored limits would be a lie about what the defaults are.
+func Load(h record.Home) (*Calibrated, error) {
+	doc, err := h.DB.GetDoc(context.Background(), Kind, Key)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return parse(doc.Data)
+}
 
-// Load returns the home's calibrated defaults, or nil when it has none. A malformed file fails
-// closed: a silently ignored limits file would be a lie about what the defaults are.
-func Load(home string) (*Calibrated, error) {
-	path := Path(home)
+func parse(raw []byte) (*Calibrated, error) {
 	var data map[string]any
-	if err := store.LoadJSON(path, &data); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("limits file %s is unreadable: %v", path, err)
+	if err := store.Decode(raw, &data); err != nil || data == nil {
+		return nil, fmt.Errorf("limits are unreadable: not a JSON object")
 	}
 	c := &Calibrated{Values: map[string]int{}}
 	maps.Copy(c.Values, Builtin)
@@ -47,10 +59,10 @@ func Load(home string) (*Calibrated, error) {
 		}
 		n, ok := integer(raw)
 		if !ok {
-			return nil, fmt.Errorf("limits file %s: %q is not an integer", path, key)
+			return nil, fmt.Errorf("limits: %q is not an integer", key)
 		}
 		if n <= 0 {
-			return nil, fmt.Errorf("limits file %s: %q must be > 0", path, key)
+			return nil, fmt.Errorf("limits: %q must be > 0", key)
 		}
 		if key == "max_lanes" {
 			c.MaxLanes = &n

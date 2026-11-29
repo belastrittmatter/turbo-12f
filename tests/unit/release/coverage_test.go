@@ -5,13 +5,14 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 )
 
 func TestReleaseGateTextSurfacesIncompleteCheckCoverageAndPassesProseCheck(t *testing.T) {
 	t.Parallel()
-	l := release.Ledger{Dir: t.TempDir()}
+	l := release.LedgerOf(recordtest.New(t), "bakery-blog")
 	checks := release.Checks{
 		Tree:   tree,
 		Commit: "deadbeef1234",

@@ -5,12 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/huyle-gradion/turbo-12f/internal/project"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 var agentModels = map[string][]string{
@@ -19,20 +18,18 @@ var agentModels = map[string][]string{
 	"claude": {"claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5"},
 }
 
-func (s *Server) agentPath() string { return filepath.Join(s.Access.Dir, "agent.json") }
-
 func (s *Server) agentSetting() (project.RoleModel, bool, error) {
-	data, err := os.ReadFile(s.agentPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return project.HostRoleModel(), false, nil
-	}
+	data, set, err := s.state().Agent(s.ctx())
 	if err != nil {
 		return project.RoleModel{}, false, err
+	}
+	if !set {
+		return project.HostRoleModel(), false, nil
 	}
 	var rm project.RoleModel
 	if err := json.Unmarshal(data, &rm); err != nil || !slices.Contains(project.Harnesses, rm.Harness) ||
 		(strings.TrimSpace(rm.Thinking) != "" && !project.ValidThinkingFor(rm.Harness, strings.TrimSpace(rm.Thinking))) {
-		return project.RoleModel{}, false, errors.New("the agent setting " + s.agentPath() + " is unreadable; choose the agent again")
+		return project.RoleModel{}, false, errors.New("the agent setting is unreadable; choose the agent again")
 	}
 	return project.NormalizeRoleModel(rm), true, nil
 }
@@ -75,15 +72,14 @@ type agentPage struct {
 }
 
 func (s *Server) agentPage(w http.ResponseWriter, r *http.Request, v viewer) {
-	rm, set, err := s.agentSetting()
-	problem := ""
-	if err != nil {
-		rm, set, problem = project.HostRoleModel(), false, err.Error()
-	}
+	// The setting is a database read and the availability asks the machine; neither waits for the other.
 	var avail map[string]harnessAvailability
-	if s.Cloud != nil {
-		avail = s.Cloud.AgentAvailability()
-	} else {
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if s.Cloud != nil {
+			avail = s.Cloud.AgentAvailability()
+			return
+		}
 		availRaw := s.setupManager().HarnessStatus(r.Context())
 		avail = make(map[string]harnessAvailability, len(availRaw))
 		for k, st := range availRaw {
@@ -93,7 +89,13 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request, v viewer) {
 				Reason:    st.Reason,
 			}
 		}
+	})
+	rm, set, err := s.agentSetting()
+	problem := ""
+	if err != nil {
+		rm, set, problem = project.HostRoleModel(), false, err.Error()
 	}
+	wg.Wait()
 	writeJSON(w, http.StatusOK, agentPage{
 		Harness:        rm.Harness,
 		Model:          rm.Model,
@@ -129,12 +131,7 @@ func (s *Server) setAgent(w http.ResponseWriter, r *http.Request, v viewer) {
 		deny(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	data, err := json.Marshal(rm)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if err := store.AtomicWrite(s.agentPath(), data, 0o600); err != nil {
+	if err := s.state().SetAgent(s.ctx(), rm); err != nil {
 		s.fail(w, err)
 		return
 	}

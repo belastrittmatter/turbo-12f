@@ -1,31 +1,32 @@
 package orchestrator_test
 
 import (
+	"context"
 	"errors"
-	"os"
-	"path/filepath"
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 )
 
+// corruptEventsLog leaves the request's event log unreadable and closed to further events: a row no event can be
+// read from at the end of the chain, and a constraint that refuses any later row (test schema only).
 func corruptEventsLog(t *testing.T, home record.Home, req string) {
 	t.Helper()
-	p := filepath.Join(home.RequestDir(req), "events.jsonl")
-	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	stream := record.RequestStream(req)
+	head, err := home.DB.EventHead(context.Background(), stream)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.WriteString("{corrupt\n"); err != nil {
-		f.Close()
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
+	dbtest.Tamper(t, home.DB,
+		db.S(`INSERT INTO events (stream, seq, prev_hash, hash, line, doc) VALUES ($1, $2, $3, 'corrupt', $4::bytea, '[]'::jsonb)`,
+			stream, head.Seq+1, head.Hash, []byte("[]")),
+		db.S(fmt.Sprintf(`ALTER TABLE events ADD CONSTRAINT corrupt_log CHECK (stream <> '%s' OR seq <= %d)`, stream, head.Seq+1)))
 }
 
 func TestBlockedPreservesErrBlockedWhenEventAppendFails(t *testing.T) {
@@ -68,10 +69,10 @@ func TestCorruptEventsLogPropagatesFromRunAndDependencyChecks(t *testing.T) {
 		s := &script{}
 		err := orchestrator.Run(cfg, s.steps())
 		if err == nil {
-			t.Fatal("expected error for corrupt events.jsonl, got nil")
+			t.Fatal("expected error for corrupt event log, got nil")
 		}
 		if errors.Is(err, orchestrator.ErrBlocked) || errors.Is(err, orchestrator.ErrWaiting) {
-			t.Fatalf("corrupt events.jsonl should not be masked as %v", err)
+			t.Fatalf("corrupt event log should not be masked as %v", err)
 		}
 		if len(s.calls) != 0 {
 			t.Fatalf("corrupt log ran steps: %v", s.calls)

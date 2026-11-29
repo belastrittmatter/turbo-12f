@@ -3,8 +3,6 @@ package ui_test
 import (
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -160,7 +158,7 @@ func TestTheLastOperatorCanOnlyHandOverTheRole(t *testing.T) {
 	boot, _ := a.acc.Bootstrap()
 	a.signIn(boot, "lan@example.com")
 	st, _ := a.acc.Read()
-	lan := st.Users[0]
+	lan := operatorOf(st)
 	if err := a.acc.SetOperator(lan, "lan@example.com", false); err == nil {
 		t.Fatal("the last Operator stepped down")
 	}
@@ -181,12 +179,28 @@ func TestTheLastOperatorCanOnlyHandOverTheRole(t *testing.T) {
 	if _, err := a.acc.Invite(lan, "florist", "x@example.com", access.Viewer, access.InviteOptions{}); err == nil {
 		t.Fatal("a former Operator still invites")
 	}
-	log, err := os.ReadFile(filepath.Join(a.acc.Dir, "log.jsonl"))
-	if err != nil || !strings.Contains(string(log), `"action":"transfer-operator"`) || !strings.Contains(string(log), `"by":"lan@example.com"`) {
-		t.Fatalf("the access log lacks the hand-over: %s", log)
+	entries, err := a.acc.ReadLog()
+	if err != nil {
+		t.Fatal(err)
 	}
-	raw, _ := os.ReadFile(filepath.Join(a.acc.Dir, "access.json"))
-	if strings.Contains(string(raw), boot) {
-		t.Fatal("the access file stores a link token itself, not its hash")
+	handedOver := false
+	for _, e := range entries {
+		handedOver = handedOver || (e["action"] == "transfer-operator" && e["by"] == "lan@example.com")
+	}
+	if !handedOver {
+		t.Fatalf("the access log lacks the hand-over: %v", entries)
+	}
+	res, err := a.acc.DB.Query(t.Context(), `SELECT token FROM auth_tokens UNION ALL SELECT id FROM sessions`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range res.Len() {
+		var stored string
+		if err := res.Row(i).Scan(&stored); err != nil {
+			t.Fatal(err)
+		}
+		if stored == boot {
+			t.Fatal("the database stores a link token itself, not its hash")
+		}
 	}
 }

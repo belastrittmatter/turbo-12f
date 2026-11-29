@@ -2,28 +2,23 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/limits"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/retro"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 // requireHome refuses a directory that `init` has not made a state home.
-func requireHome(home string) error {
-	var config map[string]any
-	if err := store.LoadJSON(filepath.Join(home, "config.json"), &config); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("no turbo-12f state home at %s; run `init` first", home)
-		}
+func requireHome(home record.Home) error {
+	if _, bound, err := home.Config(); err != nil {
 		return err
+	} else if !bound {
+		return fmt.Errorf("no turbo-12f state home at %s; run `init` first", home.Dir)
 	}
 	return nil
 }
@@ -42,22 +37,25 @@ func sortedJSON(v any) (string, error) {
 	return string(out), err
 }
 
-func homeFlag(set *flag.FlagSet, args []string) (string, error) {
+func homeFlag(e env, set *flag.FlagSet, args []string) (record.Home, error) {
 	h := set.String("home", "", "state home")
 	if err := parse(set, args, "home"); err != nil {
-		return "", err
+		return record.Home{}, err
 	}
-	return absHome(*h)
+	return e.openHome(*h)
 }
 
-func runLimitsReport(e env, home string, asJSON bool) error {
-	data := limits.Collect(home)
+func runLimitsReport(e env, home record.Home, asJSON bool) error {
+	data, err := limits.Collect(home)
+	if err != nil {
+		return err
+	}
 	rec := limits.Recommend(data.Completed)
 	if !asJSON {
-		fmt.Fprint(e.stdout, limits.ReportText(home, data, rec))
+		fmt.Fprint(e.stdout, limits.ReportText(home.Dir, data, rec))
 		return nil
 	}
-	out, err := sortedJSON(map[string]any{"home": home, "report": data, "recommendation": rec, "lanes": limits.RecommendLanes(data.Integration)})
+	out, err := sortedJSON(map[string]any{"home": home.Dir, "report": data, "recommendation": rec, "lanes": limits.RecommendLanes(data.Integration)})
 	if err != nil {
 		return err
 	}
@@ -66,20 +64,23 @@ func runLimitsReport(e env, home string, asJSON bool) error {
 }
 
 func cmdCalibrate(e env, set *flag.FlagSet, args []string) error {
-	apply := set.Bool("apply", false, "write the recommended defaults to limits.json")
-	home, err := homeFlag(set, args)
+	apply := set.Bool("apply", false, "write the recommended defaults as the home's limits")
+	home, err := homeFlag(e, set, args)
 	if err != nil {
 		return err
 	}
-	data := limits.Collect(home)
+	data, err := limits.Collect(home)
+	if err != nil {
+		return err
+	}
 	rec := limits.Recommend(data.Completed)
 	if rec == nil {
 		fmt.Fprintf(e.stdout, "not enough data: %d completed runs, need at least %d\n", len(data.Completed), limits.MinSample)
 		return errFailed
 	}
-	fmt.Fprint(e.stdout, limits.ReportText(home, data, rec))
+	fmt.Fprint(e.stdout, limits.ReportText(home.Dir, data, rec))
 	if !*apply {
-		fmt.Fprintln(e.stdout, "dry run: re-run with --apply to write limits.json")
+		fmt.Fprintln(e.stdout, "dry run: re-run with --apply to write the limits")
 		return nil
 	}
 	lanes := limits.RecommendLanes(data.Integration)
@@ -89,7 +90,7 @@ func cmdCalibrate(e env, set *flag.FlagSet, args []string) error {
 	}); err != nil {
 		return err
 	}
-	line := fmt.Sprintf("wrote %s: time_limit_s=%d op_limit=%d repair_cap=%d", limits.Path(home),
+	line := fmt.Sprintf("wrote the calibrated limits: time_limit_s=%d op_limit=%d repair_cap=%d",
 		rec.Recommended["time_limit_s"], rec.Recommended["op_limit"], rec.Recommended["repair_cap"])
 	if lanes != nil {
 		line += fmt.Sprintf(" max_lanes=%d", lanes.MaxLanes)
@@ -101,17 +102,20 @@ func cmdCalibrate(e env, set *flag.FlagSet, args []string) error {
 func cmdRetro(e env, set *flag.FlagSet, args []string) error {
 	asJSON := set.Bool("json", false, "print the retro as JSON")
 	minCount := set.Int("min", retro.MinCount, "how often a lesson must recur to be proposed")
-	home, err := homeFlag(set, args)
+	home, err := homeFlag(e, set, args)
 	if err != nil {
 		return err
 	}
 	if err := requireHome(home); err != nil {
 		return err
 	}
-	data := retro.Collect(home)
+	data, err := retro.Collect(home)
+	if err != nil {
+		return err
+	}
 	found := retro.Proposals(data, *minCount)
 	if !*asJSON {
-		fmt.Fprint(e.stdout, retro.ReportText(home, data, found))
+		fmt.Fprint(e.stdout, retro.ReportText(home.Dir, data, found))
 		return nil
 	}
 	if found == nil {
@@ -121,7 +125,7 @@ func cmdRetro(e env, set *flag.FlagSet, args []string) error {
 		retro.Data
 		Home      string           `json:"home"`
 		Proposals []retro.Proposal `json:"proposals"`
-	}{data, home, found})
+	}{data, home.Dir, found})
 	if err != nil {
 		return err
 	}
@@ -164,7 +168,7 @@ func budgetLeft(row map[string]any, run model.Run, done bool, opsSpentByLanes in
 	}
 }
 
-func laneRows(home string, run model.Run, done bool) ([]map[string]any, error) {
+func laneRows(home record.Home, run model.Run, done bool) ([]map[string]any, error) {
 	taskID := model.TaskID(run)
 	lanes, err := model.ListLanes(home, taskID)
 	if err != nil {
@@ -193,24 +197,20 @@ func laneRows(home string, run model.Run, done bool) ([]map[string]any, error) {
 
 func cmdBoard(e env, set *flag.FlagSet, args []string) error {
 	asJSON := set.Bool("json", false, "print the board as JSON")
-	home, err := homeFlag(set, args)
+	home, err := homeFlag(e, set, args)
 	if err != nil {
 		return err
 	}
 	if err := requireHome(home); err != nil {
 		return err
 	}
-	names, err := os.ReadDir(filepath.Join(home, "runs"))
+	names, err := model.RunNames(home, false)
 	if err != nil {
 		return err
 	}
 	rows := []map[string]any{}
-	for _, entry := range names {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".json") || strings.Contains(name, ".superseded-") {
-			continue
-		}
-		run, err := model.LoadRun(home, strings.TrimSuffix(name, ".json"))
+	for _, name := range names {
+		run, err := model.LoadRun(home, name)
 		if err != nil {
 			return err
 		}

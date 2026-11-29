@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/cagefix"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 )
@@ -26,6 +28,7 @@ exit "${FAKE_CODE:-0}"
 
 type cageContainer struct {
 	t                        *testing.T
+	h                        record.Home
 	root, work, log, gitconf string
 	env                      []string
 }
@@ -39,7 +42,7 @@ func newCageContainer(t *testing.T) *cageContainer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &cageContainer{t: t, root: filepath.Join(base, "factory"), work: filepath.Join(base, "work"), log: filepath.Join(base, "docker.log"), gitconf: filepath.Join(base, "gitconfig")}
+	c := &cageContainer{t: t, h: recordtest.New(t), root: filepath.Join(base, "factory"), work: filepath.Join(base, "work"), log: filepath.Join(base, "docker.log"), gitconf: filepath.Join(base, "gitconfig")}
 	for _, dir := range []string{filepath.Join(c.root, "bin"), filepath.Join(base, "fakebin"), c.work} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -60,6 +63,8 @@ func newCageContainer(t *testing.T) *cageContainer {
 	}
 	c.env = []string{"PATH=" + filepath.Join(base, "fakebin") + ":" + os.Getenv("PATH"), "FAKE_LOG=" + c.log,
 		"GIT_CONFIG_GLOBAL=" + c.gitconf, "GIT_CONFIG_NOSYSTEM=1", "HOME=" + base}
+	// The launcher reads the home's repo from the database, so every call reaches the test's schema.
+	c.env = append(c.env, recordtest.Env(c.h)...)
 	return c
 }
 
@@ -85,7 +90,7 @@ func TestCageContainerRunsT12UnderDockerWithTheHomeAndRepoMounted(t *testing.T) 
 	c := newCageContainer(t)
 	repo := filepath.Join(filepath.Dir(c.root), "project")
 	cagefix.InitRepo(t, repo)
-	home := filepath.Join(filepath.Dir(c.root), "state")
+	home := filepath.Join(c.h.Dir, "state")
 	code, stdout, stderr := c.run([]string{"FAKE_IMAGE=yes", "FAKE_CODE=0"}, "init", "--repo", repo, "--home", home)
 	if code != 0 {
 		t.Fatalf("exit %d: %s %s", code, stdout, stderr)
@@ -107,7 +112,7 @@ func TestCageContainerRunsT12UnderDockerWithTheHomeAndRepoMounted(t *testing.T) 
 		}
 	}
 	// With a config in place, a later call mounts the repo it names too.
-	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"repo": "`+repo+`"}`), 0o644); err != nil {
+	if err := c.h.SaveConfig(map[string]any{"repo": repo}); err != nil {
 		t.Fatal(err)
 	}
 	if code, _, stderr := c.run([]string{"FAKE_IMAGE=yes", "T12_IMAGE=other-image"}, "status", "--home", home); code != 0 {

@@ -233,7 +233,7 @@ func recordOutcomesLocked(h record.Home, reqs []outcomeReq, outcomes []Outcome) 
 
 func RecordOutcomes(h record.Home) (int, error) {
 	var n int
-	err := h.Lock("outcomes", func() error {
+	err := h.LockWait("outcomes", func() error {
 		reqs, outcomes, err := loadAllOutcomes(h)
 		if err != nil {
 			return err
@@ -256,7 +256,7 @@ func RecordOutcomesFor(h record.Home, reqIDs ...string) (int, error) {
 	}
 	slices.Sort(unique)
 	var n int
-	err := h.Lock("outcomes", func() error {
+	err := h.LockWait("outcomes", func() error {
 		reqs := make([]outcomeReq, 0, len(unique))
 		needsLaterFrom := ""
 		for _, id := range unique {

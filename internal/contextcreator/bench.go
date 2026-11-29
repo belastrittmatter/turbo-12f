@@ -3,9 +3,13 @@ package contextcreator
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +18,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/change"
+	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 // FactoryBench measures t12-cc through its `cmd:` subject (docs/context-bench.md, "`cmd:` subjects"): before an
@@ -24,8 +29,23 @@ import (
 // benchMoves are the moves the benchmark accepts; the factory's moves are a subset of them.
 var benchMoves = []string{"capture", "mirror", "show", "suggest", "expand", "sharpen", "challenge", "narrow", "ask", "confirm"}
 
-// BenchID is the id of the one conversation a bench state folder holds.
-const BenchID = "bench"
+// benchMarker is the file in a bench state folder that names the conversation of the attempt. The conversation
+// itself is in the database; the folder is only its scratch and this pointer.
+const benchMarker = "conversation-id"
+
+// BenchConversation is the id of the conversation a bench state folder belongs to; ok is false for a folder that
+// has no conversation yet (the attempt's first turn).
+func BenchConversation(state string) (id string, ok bool, err error) {
+	b, err := os.ReadFile(filepath.Join(state, benchMarker))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	id = strings.TrimSpace(string(b))
+	return id, checkConversationID(id) == nil && id != "", nil
+}
 
 // benchProtocolVersion is the version of the input the benchmark writes.
 const benchProtocolVersion = 1
@@ -129,27 +149,23 @@ func benchStoredName(i int, path string) string {
 }
 
 // initBench makes the conversation in an empty state folder from the first turn's input.
-func (e *Engine) initBench(in BenchInput) error {
-	dir := e.store.Dir(BenchID)
+func (e *Engine) initBench(in BenchInput) (string, error) {
+	dir := e.store.Dir("")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return "", err
 	}
-	unlock, err := e.store.Lock(BenchID)
+	id := "bench-" + strings.ToLower(rand.Text()[:12])
+	unlock, err := e.store.Lock(id)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer unlock()
-	for _, sub := range []string{"inputs", "draft", "frame"} {
-		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil {
-			return err
-		}
-	}
 	cfg, err := CurrentConfig(e.Model)
 	if err != nil {
-		return err
+		return "", err
 	}
 	now := e.Now()
-	st := &State{Config: cfg, Version: Version, ID: BenchID, Project: "bench", Opener: "person", Status: StatusDrafting, Next: NextTurn,
+	st := &State{Config: cfg, Version: Version, ID: id, Project: "bench", Opener: "person", Status: StatusDrafting, Next: NextTurn,
 		FirstRun: strings.TrimSpace(in.Project) == "", Request: in.Brief, MaxTurns: in.Turn + in.TurnsLeft, Stage: StageExplore,
 		CreatedAt: now.UTC().Format(time.RFC3339), RetryTokens: e.retryTokens(), RetryTokensLeft: e.retryTokens(),
 		Source: &Source{Kind: SourceBench}}
@@ -161,66 +177,56 @@ func (e *Engine) initBench(in BenchInput) error {
 			continue
 		}
 		stored := benchStoredName(i, a.Path)
-		if err := os.WriteFile(filepath.Join(dir, "inputs", stored), []byte(a.Content), 0o600); err != nil {
-			return err
+		if err := e.store.PutFile(id, "inputs/"+stored, []byte(a.Content)); err != nil {
+			return "", err
 		}
 		st.Inputs = append(st.Inputs, Input{Name: a.Path, Stored: stored, Source: "benchmark", Chars: len([]rune(a.Content))})
 	}
 	if !st.FirstRun {
-		if err := os.WriteFile(filepath.Join(dir, "frame", "project.md"), []byte(in.Project), 0o600); err != nil {
-			return err
+		if err := e.store.PutFile(id, "frame/project.md", []byte(in.Project)); err != nil {
+			return "", err
 		}
 	}
 	for _, s := range in.LivingSpecs {
-		p := filepath.Join(dir, "frame", "specs", filepath.FromSlash(s.Path))
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			return err
-		}
-		if err := os.WriteFile(p, []byte(s.Content), 0o600); err != nil {
-			return err
+		if err := e.store.PutFile(id, "frame/specs/"+s.Path, []byte(s.Content)); err != nil {
+			return "", err
 		}
 	}
 	opening := strings.TrimRight(in.Brief, "\n")
 	if len(names) > 0 {
 		opening += "\n\nAttachments: " + strings.Join(names, ", ")
 	}
-	if err := e.store.Append(BenchID, Turn{N: 0, Speaker: SpeakerPerson, Message: opening, At: now.UTC().Format(time.RFC3339)}); err != nil {
-		return err
+	if err := e.store.Append(id, Turn{N: 0, Speaker: SpeakerPerson, Message: opening, At: now.UTC().Format(time.RFC3339)}); err != nil {
+		return "", err
 	}
-	return e.store.Save(st, now)
+	if err := e.store.Save(st, now); err != nil {
+		return "", err
+	}
+	if err := store.AtomicWrite(filepath.Join(dir, benchMarker), []byte(id+"\n"), 0o600); err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
 // benchFrame is the project frame and the living specs the benchmark gave, kept in the state folder.
 func (e *Engine) benchFrame(st *State) (frame, project, error) {
-	dir := filepath.Join(e.store.Dir(st.ID), "frame")
 	p := project{Name: st.Project}
 	var f frame
-	if b, err := os.ReadFile(filepath.Join(dir, "project.md")); err == nil {
-		f.Project, f.Has = string(b), true
-	} else if !os.IsNotExist(err) {
+	b, ok, err := e.store.File(st.ID, "frame/project.md")
+	if err != nil {
 		return f, p, err
 	}
-	root := filepath.Join(dir, "specs")
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			if os.IsNotExist(err) {
-				return nil
-			}
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(root, path)
-		rel = filepath.ToSlash(rel)
-		f.Specs = append(f.Specs, spec{Capability: strings.TrimSuffix(rel, "/spec.md"), Path: rel, Text: string(b)})
-		return nil
-	})
-	return f, p, err
+	if ok {
+		f.Project, f.Has = string(b), true
+	}
+	specs, err := e.store.Files(st.ID, "frame/specs")
+	if err != nil {
+		return f, p, err
+	}
+	for _, rel := range slices.Sorted(maps.Keys(specs)) {
+		f.Specs = append(f.Specs, spec{Capability: strings.TrimSuffix(rel, "/spec.md"), Path: rel, Text: specs[rel]})
+	}
+	return f, p, nil
 }
 
 // BenchTurn runs one turn of the benchmark: the person's words go to Step as an event, and the reply is the
@@ -231,22 +237,24 @@ func (e *Engine) BenchTurn(ctx context.Context, input []byte) (*BenchReply, erro
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(filepath.Join(e.store.Dir(BenchID), "state.json")); os.IsNotExist(err) {
+	id, known, err := BenchConversation(e.store.Dir(""))
+	if err != nil {
+		return nil, err
+	}
+	if !known {
 		if in.Turn != 1 {
 			return nil, &usageError{fmt.Sprintf("the state folder is new but this is turn %d: a conversation starts at turn 1", in.Turn)}
 		}
-		if err := e.initBench(in); err != nil {
+		if id, err = e.initBench(in); err != nil {
 			return nil, err
 		}
-	} else if err != nil {
-		return nil, err
 	}
-	st, err := e.store.Load(BenchID)
+	st, err := e.store.Load(id)
 	if err != nil {
 		return nil, err
 	}
 	if st.Source == nil || st.Source.Kind != SourceBench {
-		return nil, fmt.Errorf("%s holds a conversation that did not come from the benchmark", e.store.Dir(BenchID))
+		return nil, fmt.Errorf("%s names a conversation that did not come from the benchmark", e.store.Dir(id))
 	}
 	if in.Turn != st.Source.BenchTurn+1 {
 		return nil, &usageError{fmt.Sprintf("turn %d is out of sequence: the last turn was %d, so the next is %d", in.Turn, st.Source.BenchTurn, st.Source.BenchTurn+1)}
@@ -269,7 +277,7 @@ func (e *Engine) BenchTurn(ctx context.Context, input []byte) (*BenchReply, erro
 		ev = Event{Type: EventPersonReply, Channel: ChannelBench, Author: "person", Text: in.PersonReply}
 	}
 	for try := 0; ; try++ {
-		res, err := e.Step(ctx, BenchID, ev)
+		res, err := e.Step(ctx, id, ev)
 		if res != nil {
 			results = append(results, res)
 		}
@@ -282,16 +290,16 @@ func (e *Engine) BenchTurn(ctx context.Context, input []byte) (*BenchReply, erro
 		}
 		break
 	}
-	if err := e.mutate(BenchID, func(st *State) { st.Source.BenchTurn = in.Turn }); err != nil {
+	if err := e.mutate(id, func(st *State) { st.Source.BenchTurn = in.Turn }); err != nil {
 		return nil, err
 	}
-	return e.benchReply(in, results)
+	return e.benchReply(id, in, results)
 }
 
 // benchReply turns the last step's outcome into the benchmark's reply, with the usage of every session run.
-func (e *Engine) benchReply(in BenchInput, results []*Result) (*BenchReply, error) {
+func (e *Engine) benchReply(id string, in BenchInput, results []*Result) (*BenchReply, error) {
 	last := results[len(results)-1]
-	st, err := e.store.Load(BenchID)
+	st, err := e.store.Load(id)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +345,7 @@ func (e *Engine) benchReply(in BenchInput, results []*Result) (*BenchReply, erro
 		reply.Move, reply.Message = c.Move, ContactText(*c, false)
 	default:
 		return nil, fmt.Errorf("the conversation did not reach a message or a hand-over (paused for %q, status %s, final %t): `t12-cc show --home %s --id %s` says why",
-			last.PausedFor, st.Status, in.Final, e.store.Dir(BenchID), BenchID)
+			last.PausedFor, st.Status, in.Final, e.store.Dir(id), id)
 	}
 	if !slices.Contains(benchMoves, reply.Move) {
 		return nil, fmt.Errorf("the move %q is not one of the benchmark's moves", reply.Move)

@@ -9,8 +9,11 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -32,9 +35,25 @@ func Idem(sql string, args ...any) Stmt { return Stmt{SQL: sql, Args: args, Idem
 
 // Client talks to Neon's HTTPS SQL endpoint. It is safe for concurrent use.
 type Client struct {
-	cfg  Config
-	http *http.Client
+	cfg   Config
+	http  *http.Client
+	calls *atomic.Int64
+	memo  *sync.Map
 }
+
+// Memo returns the value this Client keeps under key, making it with mk the first time. A cache that is only valid for
+// one database (and one schema) lives here, so it is dropped with the Client and cannot leak between them.
+func (c *Client) Memo(key string, mk func() any) any {
+	if v, ok := c.memo.Load(key); ok {
+		return v
+	}
+	v, _ := c.memo.LoadOrStore(key, mk())
+	return v
+}
+
+// Calls is how many HTTPS requests this Client has started (a retry is not counted again). Tests use it to hold a page
+// to a bounded number of round trips.
+func (c *Client) Calls() int64 { return c.calls.Load() }
 
 // New builds a Client from cfg. It does not contact the database.
 func New(cfg Config) (*Client, error) {
@@ -45,7 +64,14 @@ func New(cfg Config) (*Client, error) {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.MaxIdleConns = 64
 	tr.MaxIdleConnsPerHost = 32
-	return &Client{cfg: cfg, http: &http.Client{Transport: tr}}, nil
+	if sock, ok := strings.CutPrefix(cfg.Endpoint, "unix://"); ok {
+		// A broker on the host (broker.go) answers on a unix socket.
+		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+		}
+		cfg.Endpoint = "http://" + brokerHost + "/sql"
+	}
+	return &Client{cfg: cfg, http: &http.Client{Transport: tr}, calls: new(atomic.Int64), memo: new(sync.Map)}, nil
 }
 
 // WithSchema returns a Client that shares this one's transport and scopes every request to schema.
@@ -56,7 +82,7 @@ func (c *Client) WithSchema(schema string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{cfg: cfg, http: c.http}, nil
+	return &Client{cfg: cfg, http: c.http, calls: c.calls, memo: new(sync.Map)}, nil
 }
 
 // Schema is the schema this Client is scoped to, or "" for the connection's default.
@@ -163,6 +189,7 @@ type wireError struct {
 }
 
 func (c *Client) run(ctx context.Context, stmts []Stmt, opts BatchOptions, batch bool) ([]*Result, error) {
+	c.calls.Add(1)
 	scoped := c.cfg.Schema != ""
 	queries := make([]wireQuery, 0, len(stmts)+1)
 	idempotent := true

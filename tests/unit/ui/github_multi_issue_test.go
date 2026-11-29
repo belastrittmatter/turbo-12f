@@ -290,17 +290,11 @@ func TestUpdateRequestIssuesReusesEvidenceClearsAndEnforcesAccess(t *testing.T) 
 		nil,
 	)
 
-	if err := os.MkdirAll(filepath.Join(a.home.RequestDir(bakeryReq), "evidence"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	existingBytes, _ := json.Marshal(ghissue.Issue{
 		Ref: "acme/bakery#10", URL: "https://github.com/acme/bakery/issues/10",
 		Repo: "acme/bakery", Number: 10, Title: "Existing issue", State: "open",
 	})
-	if err := os.WriteFile(filepath.Join(a.home.RequestDir(bakeryReq), "evidence", "github-issue-1.json"), existingBytes, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(a.home.RequestDir(bakeryReq), "context"), 0o755); err != nil {
+	if _, err := a.home.Blob(bakeryReq, "evidence/github-issue-1.json", existingBytes); err != nil {
 		t.Fatal(err)
 	}
 	statePayload, _ := json.Marshal(map[string]any{
@@ -324,9 +318,7 @@ func TestUpdateRequestIssuesReusesEvidenceClearsAndEnforcesAccess(t *testing.T) 
 			"evidence": "evidence/github-issue-1.json",
 		}},
 	})
-	if err := os.WriteFile(filepath.Join(a.home.RequestDir(bakeryReq), "context", "state.json"), statePayload, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	putState(t, a.home, bakeryReq, statePayload)
 
 	if rec := a.post("/api/r/"+bakeryReq+"/issues", url.Values{"issue": {"#10"}}, viewer); rec.Code != http.StatusForbidden {
 		t.Fatalf("viewer update got %d, want 403", rec.Code)
@@ -397,9 +389,7 @@ func TestUpdateRequestIssuesReusesEvidenceClearsAndEnforcesAccess(t *testing.T) 
 			"must_haves": map[string]any{},
 		},
 	})
-	if err := os.WriteFile(filepath.Join(a.home.RequestDir(bakeryReq), "context", "state.json"), confirmedPayload, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	putState(t, a.home, bakeryReq, confirmedPayload)
 	a.waitNotBusy(t, bakeryReq, op)
 	if rec := a.post("/api/r/"+bakeryReq+"/issues", url.Values{"issue": {"#12"}}, op); rec.Code != http.StatusConflict {
 		t.Fatalf("confirmed request update got %d, want 409", rec.Code)
@@ -523,10 +513,6 @@ func TestRequestOverviewPollSkipsGitSubprocessesOnAdoptedRepo(t *testing.T) {
 
 	writeState := func(reqID string) {
 		t.Helper()
-		stateDir := filepath.Join(a.home.RequestDir(reqID), "context")
-		if err := os.MkdirAll(stateDir, 0o755); err != nil {
-			t.Fatal(err)
-		}
 		raw, _ := json.Marshal(map[string]any{
 			"version":      1,
 			"project_type": prod.Type,
@@ -543,9 +529,7 @@ func TestRequestOverviewPollSkipsGitSubprocessesOnAdoptedRepo(t *testing.T) {
 				"must_haves":     map[string]any{},
 			},
 		})
-		if err := os.WriteFile(filepath.Join(stateDir, "state.json"), raw, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		putState(t, a.home, reqID, raw)
 	}
 
 	const reqWithSources = "r-20261126-101000-aa01"

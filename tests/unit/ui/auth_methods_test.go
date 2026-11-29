@@ -222,11 +222,7 @@ func TestTailscaleAutoLoginAndSignOutOptOut(t *testing.T) {
 		t.Fatalf("unknown tailscale signin: %d %s", rec.Code, rec.Body.String())
 	}
 
-	stBefore, err := a.acc.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	sessionsBefore := len(stBefore.Sessions)
+	sessionsBefore := rowCount(t, a.acc, "sessions")
 
 	rec := reqWith(http.MethodGet, "/api/session", "127.0.0.1:1234", "lan@example.com")
 	s := decode[struct {
@@ -242,12 +238,8 @@ func TestTailscaleAutoLoginAndSignOutOptOut(t *testing.T) {
 			t.Fatal("GET /api/session set a session cookie")
 		}
 	}
-	stAfter, err := a.acc.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(stAfter.Sessions) != sessionsBefore {
-		t.Fatalf("GET /api/session created a session: before=%d after=%d", sessionsBefore, len(stAfter.Sessions))
+	if after := rowCount(t, a.acc, "sessions"); after != sessionsBefore {
+		t.Fatalf("GET /api/session created a session: before=%d after=%d", sessionsBefore, after)
 	}
 
 	postRec := reqWith(http.MethodPost, "/api/signin/tailscale", "127.0.0.1:1234", "lan@example.com")

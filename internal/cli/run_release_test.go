@@ -13,6 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/served"
@@ -34,7 +35,6 @@ func runGitTest(t *testing.T, dir string, args ...string) string {
 func setupReleaseFixture(t *testing.T, withWorktree bool) (session *runSession, reqID, commit1, commit2 string) {
 	t.Helper()
 	repo := t.TempDir()
-	homeDir := t.TempDir()
 
 	commitFile := func(name, content string) string {
 		p := filepath.Join(repo, name)
@@ -68,10 +68,7 @@ func setupReleaseFixture(t *testing.T, withWorktree bool) (session *runSession, 
 	commit2 = commitFile("conflict.txt", "two\n")
 	runGitTest(t, repo, "checkout", "-q", "main")
 
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	reqID = "r-20261127-000001-cafe"
 	if _, err := h.Create(reqID, map[string]any{"title": "Release test"}); err != nil {
 		t.Fatal(err)
@@ -100,8 +97,10 @@ func setupReleaseFixture(t *testing.T, withWorktree bool) (session *runSession, 
 	}
 
 	var out, errOut bytes.Buffer
+	deps := Real()
+	deps.DB = h.DB
 	session = &runSession{
-		e:  env{stdout: &out, stderr: &errOut, Deps: Real()},
+		e:  env{stdout: &out, stderr: &errOut, Deps: deps},
 		h:  h,
 		b:  binding{repo: repo},
 		p:  prod,

@@ -1,15 +1,18 @@
 package unit
 
 import (
-	"os"
-	"path/filepath"
+	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/globs"
 	"github.com/huyle-gradion/turbo-12f/internal/limits"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -109,26 +112,25 @@ func TestProfAStarAndAQuestionMarkMatchANewlineInAPath(t *testing.T) {
 
 // ---- limits ----
 
-func profLimitsHome(t *testing.T, content any) string {
+// profLimitsHome is a home whose limits document holds content: JSON text when it is a string, else its encoding.
+func profLimitsHome(t *testing.T, content any) record.Home {
 	t.Helper()
-	home := t.TempDir()
+	home := recordtest.New(t)
 	switch c := content.(type) {
 	case string:
-		if err := os.WriteFile(limits.Path(home), []byte(c), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		content = json.RawMessage(c)
 	case nil:
-	default:
-		if err := store.SaveJSON(limits.Path(home), c); err != nil {
-			t.Fatal(err)
-		}
+		return home
+	}
+	if _, err := home.DB.PutDoc(context.Background(), limits.Kind, limits.Key, content, db.Any); err != nil {
+		t.Fatal(err)
 	}
 	return home
 }
 
 func TestProfNoLimitsFileIsNone(t *testing.T) {
 	t.Parallel()
-	if c, err := limits.Load(t.TempDir()); c != nil || err != nil {
+	if c, err := limits.Load(recordtest.New(t)); c != nil || err != nil {
 		t.Errorf("Load = %v, %v; want nil, nil", c, err)
 	}
 }
@@ -190,13 +192,13 @@ func TestProfTheLimitsMustBePositiveIntegers(t *testing.T) {
 
 func TestProfAMalformedLimitsFileFailsClosed(t *testing.T) {
 	t.Parallel()
-	for _, text := range []string{"{oops", "", "[]", "3", `"x"`, `{"op_limit": 0}`} {
+	for _, text := range []string{"[]", "3", `"x"`, `{"op_limit": 0}`} {
 		if c, err := limits.Load(profLimitsHome(t, text)); err == nil {
 			t.Errorf("Load(%q) = %v; a limits file that cannot be trusted must fail, not fall back", text, c)
 		}
 	}
-	if _, err := limits.Load(profLimitsHome(t, "{oops")); err == nil || !strings.Contains(err.Error(), "unreadable") {
-		t.Errorf("the error says the file is unreadable: %v", err)
+	if _, err := limits.Load(profLimitsHome(t, "[]")); err == nil || !strings.Contains(err.Error(), "unreadable") {
+		t.Errorf("the error says the document is unreadable: %v", err)
 	}
 }
 
@@ -220,17 +222,14 @@ func TestProfTheBuiltinLimitsAreTheDocumentedDefaults(t *testing.T) {
 
 func TestProfAnObservationIsStoredAsReadableTextWithItsNumbersInTheRef(t *testing.T) {
 	t.Parallel()
-	home := filepath.Join(t.TempDir(), "home")
-	if err := os.Mkdir(home, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	obs := runner.Observation{Argv: []string{"go", "test", "./..."}, ExitCode: 1, TimedOut: false, DurationS: 0.25,
 		Stdout: "out\n", Stderr: "err\n", Sandbox: "landlock"}
 	ref, err := evidence.WriteObservation(home, "demo-1", "unit-1.txt", obs, []string{".venv", "node_modules"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, err := os.ReadFile(ref["path"].(string))
+	text, err := evidence.Read(home, "demo-1", ref)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +238,7 @@ func TestProfAnObservationIsStoredAsReadableTextWithItsNumbersInTheRef(t *testin
 	if string(text) != want {
 		t.Errorf("evidence text = %q\nwant %q", text, want)
 	}
-	if err := evidence.VerifyRef(home, ref); err != nil {
+	if err := evidence.VerifyRef(home, "demo-1", ref); err != nil {
 		t.Errorf("the ref must verify: %v", err)
 	}
 	if ref["name"] != "unit-1.txt" || ref["provenance"] != evidence.Provenance || ref["bytes"] != len(want) || ref["sha256"] != store.SHA256([]byte(want)) {
@@ -258,17 +257,14 @@ func TestProfAnObservationIsStoredAsReadableTextWithItsNumbersInTheRef(t *testin
 
 func TestProfAnObservationNamesATimeoutAndTheToolchain(t *testing.T) {
 	t.Parallel()
-	home := filepath.Join(t.TempDir(), "home")
-	if err := os.Mkdir(home, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	obs := runner.Observation{Argv: []string{"sleep", "9"}, ExitCode: -9, TimedOut: true, DurationS: 0.5, Sandbox: "none",
 		ToolchainDirs: []string{"/usr/local/go", "/opt/node"}}
 	ref, err := evidence.WriteObservation(home, "demo-1", "slow.txt", obs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, _ := os.ReadFile(ref["path"].(string))
+	text, _ := evidence.Read(home, "demo-1", ref)
 	want := "$ sleep 9\nexit=-9 timed_out=True duration_s=0.5 sandbox=none deps= toolchain=/usr/local/go,/opt/node\n" +
 		"--- stdout ---\n--- stderr ---\n"
 	if string(text) != want {
@@ -288,7 +284,7 @@ func TestProfAnObservationNamesATimeoutAndTheToolchain(t *testing.T) {
 	if _, ok := plain["observation"].(map[string]any)["toolchain_dirs"]; ok {
 		t.Error("no toolchain, no toolchain_dirs key")
 	}
-	body, _ := os.ReadFile(plain["path"].(string))
+	body, _ := evidence.Read(home, "demo-1", plain)
 	if strings.Contains(string(body), "toolchain=") {
 		t.Errorf("no toolchain, no toolchain= in the text: %q", body)
 	}

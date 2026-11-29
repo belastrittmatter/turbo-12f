@@ -14,6 +14,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/instructions"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 	"github.com/huyle-gradion/turbo-12f/internal/tools"
 )
@@ -31,17 +32,14 @@ func pickFields(item map[string]any, fields ...string) map[string]any {
 	return out
 }
 
-func readEvidence(home string, run model.Run, ref map[string]any) (string, error) {
-	if err := evidence.VerifyRef(home, ref); err != nil {
-		return "", err
-	}
-	data, err := os.ReadFile(model.Str(ref["path"]))
+func readEvidence(home record.Home, run model.Run, ref map[string]any) (string, error) {
+	data, err := evidence.Read(home, model.TaskID(run), ref)
 	return string(data), err
 }
 
 // reportFindings are the findings of a review report: the list when the report is a review call,
 // else the report's tail.
-func reportFindings(home string, run model.Run, ref map[string]any) (any, error) {
+func reportFindings(home record.Home, run model.Run, ref map[string]any) (any, error) {
 	text, err := readEvidence(home, run, ref)
 	if err != nil {
 		return nil, err
@@ -62,7 +60,7 @@ func lastChars(text string, n int) string {
 	return string(runes[len(runes)-n:])
 }
 
-func analyzerContext(e env, home string, run model.Run) (map[string]any, error) {
+func analyzerContext(e env, home record.Home, run model.Run) (map[string]any, error) {
 	record := model.Obj(run["tdd"])
 	var findings any
 	if report := model.Obj(model.Obj(record["findings"])["report"]); (record["mode"] == "review-fix" || record["mode"] == tdd.TierFixMode) && report != nil {
@@ -131,8 +129,8 @@ func ran(ref any) any {
 var failureEvents = []string{"static-failed", "verification-failed", "verifier-failed", "mutation-survived", "red-failed", "tdd-list-failed", "tdd-green-failed", "tdd-refactor-failed", "tdd-engineer-failed", "tdd-final-failed"}
 
 // lastCompactedError is the last refusal event of the run, with the tail of its output.
-func lastCompactedError(home string, run model.Run) any {
-	events, err := model.ReadEvents(model.EventsPath(home, model.TaskID(run)), model.TaskID(run))
+func lastCompactedError(home record.Home, run model.Run) any {
+	events, err := model.ReadEvents(home, model.TaskID(run))
 	if err != nil {
 		return nil
 	}
@@ -155,7 +153,7 @@ func lastCompactedError(home string, run model.Run) any {
 	return map[string]any{"event": last["type"], "step": detail["step"], "exit_code": detail["exit_code"], "output_tail": model.Anys(lines)}
 }
 
-func reviewContext(e env, home string, run model.Run, role string) (map[string]any, error) {
+func reviewContext(e env, home record.Home, run model.Run, role string) (map[string]any, error) {
 	var prior any
 	reviews := model.List(run["reviews"])
 	for _, review := range slices.Backward(reviews) {
@@ -239,7 +237,7 @@ func equivalentClaims(record map[string]any) []any {
 
 // engineerContext is the deep engineer's context: tdd.EngineerContext plus the findings of the
 // failed QC step or the review that sent the run back, when it is in a repair.
-func engineerContext(e env, home string, run model.Run) (map[string]any, error) {
+func engineerContext(e env, home record.Home, run model.Run) (map[string]any, error) {
 	context, err := tdd.EngineerContext(run, e.Trees(model.Str(run["worktree"])))
 	if err != nil {
 		return nil, err
@@ -330,7 +328,7 @@ func cmdContext(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args, "home", "task-id", "role", "phase"); err != nil {
 		return err
 	}
-	homeDir, err := absHome(*home)
+	homeDir, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
@@ -390,7 +388,7 @@ func cmdContext(e env, set *flag.FlagSet, args []string) error {
 	}
 	switch kind {
 	case "green":
-		extra, err := tdd.GreenContext(run, lane)
+		extra, err := tdd.GreenContext(homeDir, run, lane)
 		if err != nil {
 			return err
 		}
@@ -471,7 +469,7 @@ func cmdToolSchema(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args, "home", "task-id", "role"); err != nil {
 		return err
 	}
-	homeDir, err := absHome(*home)
+	homeDir, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}

@@ -3,8 +3,6 @@ package lanes
 import (
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -105,7 +103,7 @@ func TestAMergeThatOverflowsTheUnitTierGoesToTierFixAndSpendsOneRepair(t *testin
 		t.Errorf("repairs_used %d, want 1", got)
 	}
 	var report map[string]any
-	data, err := os.ReadFile(filepath.Join(f.Home, "evidence", f.ID, "tier-overflow-2.json"))
+	data, err := f.H.ReadFile(model.RunScope(f.ID), "tier-overflow-2.json")
 	if err != nil {
 		t.Fatal(err)
 	}

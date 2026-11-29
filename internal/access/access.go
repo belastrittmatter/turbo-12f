@@ -3,17 +3,13 @@ package access
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -103,111 +99,19 @@ type State struct {
 	Asking     map[string]pending           `json:"asking,omitempty"`
 }
 
+// Store reads and writes the identity tables. Open it with the process's database client.
 type Store struct {
-	Dir string
+	DB  *db.Client
 	Now func() time.Time
 }
 
-func Open(h record.Home) Store { return Store{Dir: filepath.Join(h.Dir, "access")} }
+func Open(c *db.Client) Store { return Store{DB: c} }
 
 func (s Store) now() time.Time {
 	if s.Now != nil {
 		return s.Now()
 	}
 	return time.Now()
-}
-
-func (s Store) path() string { return filepath.Join(s.Dir, "access.json") }
-
-func (s Store) Read() (State, error) {
-	st := State{}
-	err := store.LoadJSON(s.path(), &st)
-	if errors.Is(err, os.ErrNotExist) {
-		err = nil
-	}
-	if st.Teams == nil {
-		st.Teams = map[string]map[string]string{}
-	}
-	if st.Workspaces == nil {
-		st.Workspaces = map[string]WorkspaceTeam{}
-	}
-	if st.Tokens == nil {
-		st.Tokens = map[string]token{}
-	}
-	if st.Sessions == nil {
-		st.Sessions = map[string]session{}
-	}
-	if st.Asking == nil {
-		st.Asking = map[string]pending{}
-	}
-	return st, err
-}
-
-// update runs fn under the access lock: the server and `t12 ui --bootstrap` may write at once.
-func (s Store) update(fn func(*State) ([]map[string]any, error)) error {
-	if err := store.MkdirPrivate(s.Dir); err != nil {
-		return err
-	}
-	lock, err := os.OpenFile(filepath.Join(s.Dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		return err
-	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-	st, err := s.Read()
-	if err != nil {
-		return err
-	}
-	now := unix(s.now())
-	for k, p := range st.Asking {
-		if p.Expires < now {
-			delete(st.Asking, k)
-		}
-	}
-	logged, err := fn(&st)
-	if err != nil {
-		return err
-	}
-	for k, t := range st.Tokens {
-		if t.Expires < now {
-			delete(st.Tokens, k)
-		}
-	}
-	for k, ss := range st.Sessions {
-		if ss.Expires < now {
-			delete(st.Sessions, k)
-		}
-	}
-	if err := store.SaveJSON(s.path(), st); err != nil {
-		return err
-	}
-	if len(logged) == 0 {
-		return nil
-	}
-	return appendLog(filepath.Join(s.Dir, "log.jsonl"), now, logged)
-}
-
-func appendLog(path string, now float64, logged []map[string]any) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	for _, entry := range logged {
-		entry["at"] = now
-		line, err := json.Marshal(entry)
-		if err != nil {
-			_ = f.Close()
-			return err
-		}
-		if _, err := f.Write(append(line, '\n')); err != nil {
-			_ = f.Close()
-			return err
-		}
-	}
-	return f.Close()
 }
 
 func unix(t time.Time) float64 { return float64(t.UnixMilli()) / 1000 }

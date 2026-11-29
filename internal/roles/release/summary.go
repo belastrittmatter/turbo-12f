@@ -10,7 +10,7 @@ import (
 func RenderPRBody(h record.Home, req string, g GateResult, checks *Checks, plain, detailed string) (string, error) {
 	var parts []string
 	var briefText string
-	if h.Dir != "" && req != "" {
+	if h.DB != nil && req != "" {
 		brief, err := rollup.BriefOf(h, req)
 		if err != nil {
 			return "", err

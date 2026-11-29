@@ -1,12 +1,11 @@
 package cloudapi
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,32 +19,56 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/backend"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
-	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
+// cloudRuntime is what one Vercel function instance keeps between requests: clients and configuration, never
+// state. Every request reads and writes Postgres, so any instance (and the GitHub Actions worker) sees the same
+// data and a cold instance is as correct as a warm one.
 type cloudRuntime struct {
-	syncMu        sync.Mutex
-	state         *ghstate.Store
 	backend       *backend.Backend
 	server        *ui.Server
 	handler       http.Handler
 	token         string
 	env           string
-	stateRepo     string
-	stateBranch   string
-	stateDir      string
+	scratchDir    string
 	baseURL       string
 	webhookSecret string
-	bootDone      bool
+
+	bootMu   sync.Mutex
+	bootDone bool
 }
 
 var (
 	rtMu sync.Mutex
 	rt   *cloudRuntime
+
+	dbMu     sync.Mutex
+	dbClient *db.Client
+
+	metricsOnce sync.Once
 )
+
+// sharedDB opens the database once per instance: it reads DATABASE_URL and applies pending migrations (under an
+// advisory lock, so concurrent cold starts agree). A failure is not remembered, the next request tries again.
+func sharedDB(ctx context.Context) (*db.Client, error) {
+	dbMu.Lock()
+	defer dbMu.Unlock()
+	if dbClient != nil {
+		return dbClient, nil
+	}
+	c, err := schema.Open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dbClient = c
+	return c, nil
+}
 
 func resolveBaseURL(r *http.Request) string {
 	for _, raw := range []string{
@@ -116,50 +139,53 @@ func parseCSVEnv(key string) []string {
 	return out
 }
 
-func resolveCloudRuntimeParams() (env, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir string) {
+func resolveCloudRuntimeParams() (env, workflowRepo, workflowFile, workflowRef, scratchDir string) {
 	env = resolveCloudEnv()
-	stateRepo = strings.TrimSpace(os.Getenv("T12_STATE_REPO"))
 	if env == "staging" {
-		if sr := strings.TrimSpace(os.Getenv("T12_STAGING_STATE_REPO")); sr != "" {
-			stateRepo = sr
-		}
-		stateBranch = cmp.Or(
-			strings.TrimSpace(os.Getenv("T12_STAGING_STATE_BRANCH")),
-			strings.TrimSpace(os.Getenv("T12_STATE_BRANCH")),
-			"staging",
-		)
 		workflowRef = cmp.Or(
 			strings.TrimSpace(os.Getenv("T12_WORKFLOW_REF")),
 			strings.TrimSpace(os.Getenv("VERCEL_GIT_COMMIT_REF")),
 			"staging",
 		)
 	} else {
-		stateBranch = cmp.Or(strings.TrimSpace(os.Getenv("T12_STATE_BRANCH")), "main")
 		workflowRef = cmp.Or(strings.TrimSpace(os.Getenv("T12_WORKFLOW_REF")), "main")
 	}
-	workflowRepo = cmp.Or(strings.TrimSpace(os.Getenv("T12_WORKFLOW_REPO")), stateRepo)
+	workflowRepo = strings.TrimSpace(os.Getenv("T12_WORKFLOW_REPO"))
 	workflowFile = cmp.Or(strings.TrimSpace(os.Getenv("T12_WORKFLOW_FILE")), "t12-worker.yml")
-	stateDir = strings.TrimSpace(os.Getenv("T12_HOME"))
-	if stateDir == "" {
-		stateDir = filepath.Join(os.TempDir(), "t12-cloud-home-"+env+"-"+sanitizePathPart(stateBranch))
+	scratchDir = strings.TrimSpace(os.Getenv("T12_HOME"))
+	if scratchDir == "" {
+		scratchDir = filepath.Join(os.TempDir(), "t12-cloud-home-"+sanitizePathPart(env))
 	}
-	return env, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir
+	return env, workflowRepo, workflowFile, workflowRef, scratchDir
 }
 
 func getRuntime(r *http.Request) (*cloudRuntime, error) {
 	token := strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
-	env, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir := resolveCloudRuntimeParams()
-	if token == "" || stateRepo == "" {
-		return nil, fmt.Errorf("missing cloud configuration: set GITHUB_TOKEN and T12_STATE_REPO")
+	env, workflowRepo, workflowFile, workflowRef, scratchDir := resolveCloudRuntimeParams()
+	if token == "" {
+		return nil, fmt.Errorf("missing cloud configuration: set GITHUB_TOKEN")
 	}
 	baseURL := resolveBaseURL(r)
 
 	rtMu.Lock()
 	defer rtMu.Unlock()
-	if rt != nil && rt.token == token && rt.env == env && rt.stateRepo == stateRepo && rt.stateBranch == stateBranch && rt.stateDir == stateDir && rt.baseURL == baseURL {
+	if rt != nil && rt.token == token && rt.env == env && rt.scratchDir == scratchDir && rt.baseURL == baseURL &&
+		rt.backend.WorkflowRepo == workflowRepo && rt.backend.WorkflowFile == workflowFile && rt.backend.WorkflowRef == workflowRef {
 		return rt, nil
 	}
-	return newRuntimeWithEnv(env, token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, "", parseCSVEnv("T12_ALLOWED_REPOS"))
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	c, err := sharedDB(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("database: %w", err)
+	}
+	metricsOnce.Do(func() { _ = metrics.StartFromEnv() })
+	cur, err := newRuntimeWithEnv(c, env, token, workflowRepo, workflowFile, workflowRef, scratchDir, baseURL, "", parseCSVEnv("T12_ALLOWED_REPOS"))
+	if err != nil {
+		return nil, err
+	}
+	rt = cur
+	return cur, nil
 }
 
 func parseBoolEnv(v string) bool {
@@ -171,22 +197,15 @@ func parseBoolEnv(v string) bool {
 	}
 }
 
-func newRuntime(token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, ghBaseURL string) (*cloudRuntime, error) {
-	return newRuntimeWithEnv("production", token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, ghBaseURL, nil)
-}
-
-func newRuntimeWithEnv(env, token, stateRepo, stateBranch, workflowRepo, workflowFile, workflowRef, stateDir, baseURL, ghBaseURL string, allowedRepos []string) (*cloudRuntime, error) {
-	home, err := record.Open(stateDir)
+func newRuntimeWithEnv(c *db.Client, env, token, workflowRepo, workflowFile, workflowRef, scratchDir, baseURL, ghBaseURL string, allowedRepos []string) (*cloudRuntime, error) {
+	home, err := record.Open(c, scratchDir)
 	if err != nil {
 		return nil, err
 	}
 	gh := &ghapi.Client{Token: token, BaseURL: ghBaseURL}
-	st := &ghstate.Store{Client: gh, Repo: stateRepo, Branch: stateBranch, Dir: stateDir}
 	bk := &backend.Backend{
 		Client:       gh,
 		Environment:  env,
-		StateRepo:    stateRepo,
-		StateBranch:  stateBranch,
 		WorkflowRepo: workflowRepo,
 		WorkflowFile: workflowFile,
 		WorkflowRef:  workflowRef,
@@ -198,12 +217,11 @@ func newRuntimeWithEnv(env, token, stateRepo, stateBranch, workflowRepo, workflo
 	}
 	srv := &ui.Server{
 		Home:        home,
-		Access:      access.Open(home),
+		Access:      access.Open(home.DB),
 		BaseURL:     baseURL,
 		Log:         os.Stderr,
 		Cloud:       bk,
 		Environment: env,
-		StateBranch: stateBranch,
 		StartedAt:   time.Now(),
 		CheckGitHubAuth: func() (ghrepo.AuthStatus, error) {
 			return gh.CheckAuth(context.Background())
@@ -221,21 +239,16 @@ func newRuntimeWithEnv(env, token, stateRepo, stateBranch, workflowRepo, workflo
 			return gh.ReadIssue(context.Background(), ref)
 		},
 	}
-	cur := &cloudRuntime{
-		state:         st,
+	return &cloudRuntime{
 		backend:       bk,
 		server:        srv,
 		handler:       srv.Handler(),
 		token:         token,
 		env:           env,
-		stateRepo:     stateRepo,
-		stateBranch:   stateBranch,
-		stateDir:      stateDir,
+		scratchDir:    scratchDir,
 		baseURL:       baseURL,
 		webhookSecret: strings.TrimSpace(os.Getenv("GITHUB_WEBHOOK_SECRET")),
-	}
-	rt = cur
-	return cur, nil
+	}, nil
 }
 
 func restoreRewritePath(r *http.Request) {
@@ -249,7 +262,11 @@ func restoreRewritePath(r *http.Request) {
 	}
 }
 
-func (c *cloudRuntime) ensureOperatorBootstrap(ctx context.Context) error {
+// ensureOperatorBootstrap creates the first operator from T12_OPERATOR_EMAIL / T12_OPERATOR_PASSWORD when the
+// database has none. Two cold instances may race here; the loser finds the operator already there.
+func (c *cloudRuntime) ensureOperatorBootstrap() error {
+	c.bootMu.Lock()
+	defer c.bootMu.Unlock()
 	if c.bootDone {
 		return nil
 	}
@@ -266,64 +283,19 @@ func (c *cloudRuntime) ensureOperatorBootstrap(ctx context.Context) error {
 	if email == "" || pw == "" {
 		return nil
 	}
-	snap, err := c.state.Snapshot()
-	if err != nil {
-		return err
-	}
 	if _, _, err := c.server.Access.AskAccess(email, access.AskOptions{
 		Password:      pw,
 		FirstOperator: true,
 	}); err != nil {
-		return err
-	}
-	if _, err := c.state.CommitDiff(ctx, snap, "t12-ui: bootstrap operator"); err != nil {
+		if again, rerr := c.server.Access.Read(); rerr == nil && again.HasOperator() {
+			c.bootDone = true
+			return nil
+		}
 		return err
 	}
 	c.bootDone = true
 	return nil
 }
-
-// migrateState brings a freshly hydrated state tree to the current layout and commits the result: CommitDiff
-// sends only what changed since a snapshot, so the renames are taken between a snapshot and the commit, and a
-// tree that was migrated already costs one marker read.
-func (c *cloudRuntime) migrateState(ctx context.Context) error {
-	if !migrate.Needed(c.state.Dir) {
-		return nil
-	}
-	snap, err := c.state.Snapshot()
-	if err != nil {
-		return err
-	}
-	if err := migrate.Home(c.state.Dir); err != nil {
-		return err
-	}
-	_, err = c.state.CommitDiff(ctx, snap, "t12: migrate the state layout (product to project)")
-	return err
-}
-
-type responseRecorder struct {
-	header http.Header
-	code   int
-	body   bytes.Buffer
-}
-
-func newResponseRecorder() *responseRecorder {
-	return &responseRecorder{header: make(http.Header)}
-}
-
-func (rr *responseRecorder) Header() http.Header { return rr.header }
-func (rr *responseRecorder) WriteHeader(code int) {
-	if rr.code == 0 {
-		rr.code = code
-	}
-}
-func (rr *responseRecorder) Write(b []byte) (int, error) {
-	if rr.code == 0 {
-		rr.code = http.StatusOK
-	}
-	return rr.body.Write(b)
-}
-func (rr *responseRecorder) Flush() {}
 
 func writeConfigError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -333,6 +305,14 @@ func writeConfigError(w http.ResponseWriter, status int, msg string) {
 
 func serveWithRuntime(c *cloudRuntime, w http.ResponseWriter, r *http.Request) {
 	restoreRewritePath(r)
+	// The function may be frozen the moment it returns: whatever the request queued for the metrics tables and
+	// whatever sign-in mail it started must be done by then.
+	defer func() {
+		c.server.Idle()
+		if metrics.Default() != nil {
+			metrics.Flush(5 * time.Second)
+		}
+	}()
 	if r.URL.Path == "/api/webhooks/github" {
 		c.handleGitHubWebhook(w, r)
 		return
@@ -342,63 +322,22 @@ func serveWithRuntime(c *cloudRuntime, w http.ResponseWriter, r *http.Request) {
 			r.Host = u.Host
 		}
 	}
-
-	c.syncMu.Lock()
-	defer c.syncMu.Unlock()
-
-	ctx, cancel := context.WithTimeout(r.Context(), 55*time.Second)
-	defer cancel()
-
-	forceHydrate := r.Method != http.MethodGet && r.Method != http.MethodHead
-	if err := c.state.Hydrate(ctx, forceHydrate); err != nil {
-		writeConfigError(w, http.StatusServiceUnavailable, "failed to sync state from GitHub: "+err.Error())
-		return
-	}
-	if err := c.migrateState(ctx); err != nil {
-		writeConfigError(w, http.StatusServiceUnavailable, "failed to migrate state: "+err.Error())
-		return
-	}
-	if err := c.ensureOperatorBootstrap(ctx); err != nil {
+	if err := c.ensureOperatorBootstrap(); err != nil {
 		writeConfigError(w, http.StatusServiceUnavailable, "failed to bootstrap operator: "+err.Error())
 		return
 	}
-
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		c.handler.ServeHTTP(w, r)
-		return
-	}
-
-	snap, err := c.state.Snapshot()
-	if err != nil {
-		writeConfigError(w, http.StatusInternalServerError, "snapshot state: "+err.Error())
-		return
-	}
-	rec := newResponseRecorder()
-	c.handler.ServeHTTP(rec, r)
-	c.server.Idle()
-
-	commitMsg := fmt.Sprintf("t12-ui: %s %s", r.Method, r.URL.Path)
-	if _, err := c.state.CommitDiff(ctx, snap, commitMsg); err != nil {
-		writeConfigError(w, http.StatusServiceUnavailable, "failed to commit state to GitHub: "+err.Error())
-		return
-	}
-	for k, vals := range rec.header {
-		for _, v := range vals {
-			w.Header().Add(k, v)
-		}
-	}
-	code := rec.code
-	if code == 0 {
-		code = http.StatusOK
-	}
-	w.WriteHeader(code)
-	_, _ = w.Write(rec.body.Bytes())
+	c.handler.ServeHTTP(w, r)
 }
 
 func Handler(w http.ResponseWriter, r *http.Request) {
 	cur, err := getRuntime(r)
 	if err != nil {
-		writeConfigError(w, http.StatusServiceUnavailable, err.Error())
+		status := http.StatusServiceUnavailable
+		msg := err.Error()
+		if errors.Is(err, db.ErrNoDatabaseURL) {
+			msg = "missing cloud configuration: set DATABASE_URL (the Neon Postgres pooled connection string)"
+		}
+		writeConfigError(w, status, msg)
 		return
 	}
 	serveWithRuntime(cur, w, r)

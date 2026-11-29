@@ -8,6 +8,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
@@ -30,7 +31,7 @@ func checkLaneWorktree(e env, lane map[string]any) error {
 
 // laneRunOf is the run as a lane command sees it: its budget counts the operations the unmerged
 // lanes have spent. Nothing of it is saved.
-func laneRunOf(home string, run model.Run) model.Run {
+func laneRunOf(home record.Home, run model.Run) model.Run {
 	budgets := model.Obj(run["budgets"])
 	budgets["ops_used"] = model.Int(budgets["ops_used"]) + model.LaneOpsUsed(home, model.TaskID(run))
 	return run
@@ -45,7 +46,7 @@ func escalateLane(host stepHost, lane map[string]any, question string) error {
 }
 
 // cmdEscalateLane is `escalate --unit`: it pauses that lane and nothing else.
-func cmdEscalateLane(e env, home, taskID, unit, question string) error {
+func cmdEscalateLane(e env, home record.Home, taskID, unit, question string) error {
 	return withLaneActivity(home, taskID, unit, func() error {
 		run, err := model.LoadRun(home, taskID)
 		if err != nil {
@@ -68,7 +69,7 @@ func cmdEscalateLane(e env, home, taskID, unit, question string) error {
 
 // integrateLane is `tdd-step --unit`: the lane's own checks on its tip under its lock, then the
 // merge into the integration branch under the integration lock.
-func integrateLane(e env, home, taskID, unit string) error {
+func integrateLane(e env, home record.Home, taskID, unit string) error {
 	run, err := model.LoadRun(home, taskID)
 	if err != nil {
 		return err
@@ -86,7 +87,7 @@ func integrateLane(e env, home, taskID, unit string) error {
 	if err := checkLaneWorktree(e, lane); err != nil {
 		return err
 	}
-	engine := tdd.Engine{Run: run, Host: stepHost{env: e, home: home, run: run, lane: lane}, Repo: e.Trees(model.Str(lane["worktree"])), Lane: lane}
+	engine := tdd.Engine{Home: home, Run: run, Host: stepHost{env: e, home: home, run: run, lane: lane}, Repo: e.Trees(model.Str(lane["worktree"])), Lane: lane}
 	paused, err := engine.LaneFinal()
 	if err != nil {
 		return err
@@ -104,7 +105,7 @@ func integrateLane(e env, home, taskID, unit string) error {
 			return err
 		}
 		host := integratingHost(e, home, fresh)
-		message, err := tdd.Engine{Run: fresh, Host: host, Repo: e.Trees(model.Str(fresh["worktree"]))}.Integrate(lane)
+		message, err := tdd.Engine{Home: home, Run: fresh, Host: host, Repo: e.Trees(model.Str(fresh["worktree"]))}.Integrate(lane)
 		if err != nil {
 			return err
 		}
@@ -114,7 +115,7 @@ func integrateLane(e env, home, taskID, unit string) error {
 }
 
 // resumeLane is `resume --unit`: a paused lane continues, after a human answer when one was asked for.
-func resumeLane(e env, home, taskID, unit, answer string, repairCap, cycleLimitFlag, opLimitFlag optionalInt) error {
+func resumeLane(e env, home record.Home, taskID, unit, answer string, repairCap, cycleLimitFlag, opLimitFlag optionalInt) error {
 	run, err := model.LoadRun(home, taskID)
 	if err != nil {
 		return err
@@ -186,7 +187,7 @@ func resumeLane(e env, home, taskID, unit, answer string, repairCap, cycleLimitF
 	}
 	var tampered error
 	walkRefs("", lane, func(_ string, ref evidence.Ref) {
-		if err := evidence.VerifyRef(home, ref); err != nil && tampered == nil {
+		if err := evidence.VerifyRef(home, taskID, ref); err != nil && tampered == nil {
 			tampered = err
 		}
 	})
@@ -235,7 +236,7 @@ func resumeLane(e env, home, taskID, unit, answer string, repairCap, cycleLimitF
 }
 
 // laneStatus is one lane as `status --unit` shows it.
-func laneStatus(home string, run model.Run, lane map[string]any) (map[string]any, error) {
+func laneStatus(home record.Home, run model.Run, lane map[string]any) (map[string]any, error) {
 	lanes, err := model.ListLanes(home, model.TaskID(run))
 	if err != nil {
 		return nil, err

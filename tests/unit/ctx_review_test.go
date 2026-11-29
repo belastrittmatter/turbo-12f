@@ -27,10 +27,10 @@ func (a *actEnv) toCandidate() {
 
 func (a *actEnv) save(run model.Run, event string, detail map[string]any) {
 	a.t.Helper()
-	if err := model.SaveRun(a.home, run); err != nil {
+	if err := model.SaveRun(a.h, run); err != nil {
 		a.t.Fatal(err)
 	}
-	if _, err := model.AppendEvent(a.home, run, event, detail); err != nil {
+	if _, err := model.AppendEvent(a.h, run, event, detail); err != nil {
 		a.t.Fatal(err)
 	}
 }
@@ -45,7 +45,7 @@ func (a *actEnv) setStatic(index int, status string, exit int, stdout string) ev
 	run := a.record()
 	check := model.Obj(model.List(model.Obj(run["qc"])["static"])[index])
 	name := fmt.Sprintf("static-%v-output.txt", check["name"])
-	ref, err := evidence.WriteObservation(a.home, actTaskID, name,
+	ref, err := evidence.WriteObservation(a.h, actTaskID, name,
 		runner.Observation{Argv: model.StringList(check["command"]), ExitCode: exit, Stdout: stdout, Sandbox: "none"}, nil)
 	if err != nil {
 		a.t.Fatal(err)
@@ -65,7 +65,7 @@ var ctxFindings = []any{
 
 func (a *actEnv) writeReport(name, text string) evidence.Ref {
 	a.t.Helper()
-	ref, err := evidence.Write(a.home, actTaskID, name, []byte(text))
+	ref, err := evidence.Write(a.h, actTaskID, name, []byte(text))
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -219,10 +219,10 @@ func TestReviewerContextPassesObservedResultsNotAWorkersSummary(t *testing.T) {
 		detail := model.Obj(e["detail"])
 		if e["type"] == "worker-output" && detail["tool"] == "green_ready" {
 			out := model.Obj(detail["output"])
-			if err := evidence.VerifyRef(a.home, out); err != nil {
+			data, err := evidence.Read(a.h, actTaskID, out)
+			if err != nil {
 				t.Fatal(err)
 			}
-			data, _ := os.ReadFile(model.Str(out["path"]))
 			stored = string(data)
 		}
 	}
@@ -335,12 +335,7 @@ func TestReReviewContextRefusesATamperedPriorReport(t *testing.T) {
 	report := a.writeReport("review-reviewer-bugs-1.md", reviewCall(t, ctxFindings, "x"))
 	a.requestChanges(report)
 	a.answerReview("F1: a", "F2: b", "F3: c")
-	f, err := os.OpenFile(model.Str(report["path"]), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.WriteString("\n")
-	f.Close()
+	rvAppend(t, a.h, actTaskID, report, "\n")
 	a.t12(a.base("context", "--role", "reviewer-bugs", "--phase", "review")...).refused(t, "review-reviewer-bugs-1.md")
 }
 

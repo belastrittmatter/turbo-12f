@@ -19,6 +19,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/ccrpc"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/envfile"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
@@ -32,7 +33,7 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 		_ = os.Unsetenv(k)
 	}
 	dir := t.TempDir()
-	h, err := record.Open(filepath.Join(dir, "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(dir, "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 	}
 
 	clk := &clock{t: time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC)}
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access"), Now: clk.now}
+	acc := access.Store{DB: h.DB, Now: clk.now}
 	log := &syncLog{}
 	srvObj := &ui.Server{
 		Home:    h,

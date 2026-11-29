@@ -64,7 +64,7 @@ func (s *Server) approvalRight(request string, v viewer) (approvalRight, error) 
 }
 
 func (s *Server) approvalsPage(w http.ResponseWriter, r *http.Request, v viewer) {
-	pending, err := approvals.Pending(s.Home.Dir)
+	pending, err := approvals.Pending(s.Home)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -81,7 +81,7 @@ func (s *Server) approvalsPage(w http.ResponseWriter, r *http.Request, v viewer)
 			shownPending = append(shownPending, pendingApproval{a, right == approvalDecidable})
 		}
 	}
-	recent, err := approvals.Recent(s.Home.Dir, recentApprovals, func(a approvals.Approval) (bool, error) {
+	recent, err := approvals.Recent(s.Home, recentApprovals, func(a approvals.Approval) (bool, error) {
 		right, err := rightOf(a)
 		return right != approvalHidden, err
 	})
@@ -93,7 +93,7 @@ func (s *Server) approvalsPage(w http.ResponseWriter, r *http.Request, v viewer)
 }
 
 func (s *Server) decideApproval(w http.ResponseWriter, r *http.Request, v viewer) {
-	a, err := approvals.Get(s.Home.Dir, r.PathValue("id"))
+	a, err := approvals.Get(s.Home, r.PathValue("id"))
 	if errors.Is(err, approvals.ErrUnknown) {
 		notFound(w)
 		return
@@ -120,7 +120,7 @@ func (s *Server) decideApproval(w http.ResponseWriter, r *http.Request, v viewer
 		deny(w, http.StatusBadRequest, "decide allow or deny")
 		return
 	}
-	err = approvals.Decide(s.Home.Dir, a.ID, approvals.Decision{Decision: verdict, By: v.User.Email, Reason: strings.TrimSpace(r.PostFormValue("reason"))})
+	err = approvals.Decide(s.Home, a.ID, approvals.Decision{Decision: verdict, By: v.User.Email, Reason: strings.TrimSpace(r.PostFormValue("reason"))})
 	if errors.Is(err, approvals.ErrDecided) || errors.Is(err, approvals.ErrEnded) {
 		deny(w, http.StatusConflict, err.Error())
 		return

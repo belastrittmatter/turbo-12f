@@ -98,7 +98,6 @@ func TestTheHashOfAPromptSetFollowsTheContentOfEveryPromptAndSchema(t *testing.T
 }
 
 func TestBenchVersionPrintsTheConfigVersionOfThisBuild(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{})
 	c := &cli{t: t, g: g}
 	if code := c.run("", "bench-version"); code != 0 || !regexp.MustCompile(`^t12-cc@[0-9a-f]{12}/default\n$`).MatchString(c.stdout.String()) {

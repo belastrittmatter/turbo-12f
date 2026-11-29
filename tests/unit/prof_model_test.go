@@ -1,19 +1,19 @@
 package unit
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/limits"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 // profExpected is the transition table the spec gives, written out by hand.
@@ -139,78 +139,94 @@ func TestProfTimeInPausedIsAddedToTheBudgetWhenTheRunLeaves(t *testing.T) {
 
 func TestProfArchiveKeepsTheRunAndItsEvents(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
+	home := recordtest.New(t)
 	run := profBareRun("stopped")
 	run["task_id"] = "demo-1"
 	if err := model.SaveRun(home, run); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := model.AppendEvent(home, run, "stopped", map[string]any{"reason": "x"}); err != nil {
+	ref, err := evidence.Write(home, "demo-1", "red.txt", []byte("FAIL\n"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	recordBefore, _ := os.ReadFile(model.RunPath(home, "demo-1"))
-	eventsBefore, _ := os.ReadFile(model.EventsPath(home, "demo-1"))
+	if _, err := model.AppendEvent(home, run, "stopped", map[string]any{"reason": "x", "output": ref}); err != nil {
+		t.Fatal(err)
+	}
+	recordBefore, err := model.ReadRun(home, "demo-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventLines := func(name string) string {
+		rows, err := home.DB.ReadEvents(context.Background(), model.RunStream(name), 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var lines strings.Builder
+		for _, row := range rows {
+			lines.Write(row.Line)
+			lines.WriteByte('\n')
+		}
+		return lines.String()
+	}
+	eventsBefore := eventLines("demo-1")
 
 	base, err := model.ArchiveRun(home, run)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(model.RunPath(home, "demo-1")); !os.IsNotExist(err) {
-		t.Errorf("the live record must be gone: %v", err)
+	if ok, err := model.RunExists(home, "demo-1"); err != nil || ok {
+		t.Errorf("the live record must be gone: %v, %v", ok, err)
 	}
-	if _, err := os.Stat(model.EventsPath(home, "demo-1")); !os.IsNotExist(err) {
-		t.Errorf("the live event log must be gone: %v", err)
+	if _, err := model.ReadEvents(home, "demo-1"); err == nil {
+		t.Error("the live event log must be gone")
 	}
 	if !strings.HasPrefix(base, "demo-1.superseded-") {
 		t.Errorf("base = %q", base)
 	}
-	archived, _ := os.ReadFile(filepath.Join(home, "runs", base+".json"))
-	events, _ := os.ReadFile(filepath.Join(home, "runs", base+".events.jsonl"))
-	if string(archived) != string(recordBefore) || string(events) != string(eventsBefore) {
-		t.Errorf("archive changed bytes: record %q, events %q", archived, events)
+	loaded, err := model.ReadRun(home, base)
+	if err != nil || loaded["phase"] != "stopped" || toJSON(t, loaded) != toJSON(t, recordBefore) {
+		t.Errorf("archived record = %v, %v; want %v", loaded, err, recordBefore)
 	}
-	var loaded model.Run
-	if err := store.LoadJSON(filepath.Join(home, "runs", base+".json"), &loaded); err != nil || loaded["phase"] != "stopped" {
-		t.Errorf("archived record = %v, %v", loaded, err)
+	if events := eventLines(base); events == "" || events != eventsBefore {
+		t.Errorf("archive changed the event lines: %q, was %q", events, eventsBefore)
+	}
+	if err := evidence.VerifyRef(home, base, ref); err != nil {
+		t.Errorf("the evidence must move with the run: %v", err)
+	}
+	if hasEvidence(t, home, "demo-1", "red.txt") {
+		t.Error("the live run must hold no evidence after the archive")
 	}
 }
 
 func TestProfArchiveTakesTheLanesAndToleratesAMissingLog(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
+	home := recordtest.New(t)
 	run := profBareRun("stopped")
 	run["task_id"] = "demo-1"
 	if err := model.SaveRun(home, run); err != nil {
 		t.Fatal(err)
 	}
-	lanes := filepath.Join(home, "runs", "demo-1", "lanes")
-	if err := os.MkdirAll(lanes, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(lanes, "U1.json"), []byte("{}"), 0o600); err != nil {
+	if err := model.SaveLane(home, "demo-1", map[string]any{"unit": "U1"}); err != nil {
 		t.Fatal(err)
 	}
 	base, err := model.ArchiveRun(home, run)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(home, "runs", base, "lanes", "U1.json")); err != nil {
+	if _, err := model.LoadLane(home, base, "U1"); err != nil {
 		t.Errorf("the lanes must move with the run: %v", err)
 	}
-	if _, err := os.Stat(lanes); !os.IsNotExist(err) {
-		t.Errorf("the old lanes folder must be gone: %v", err)
+	if lanes, err := model.ListLanes(home, "demo-1"); err != nil || len(lanes) != 0 {
+		t.Errorf("the old lanes must be gone: %v, %v", lanes, err)
 	}
-	if _, err := os.Stat(filepath.Join(home, "runs", base+".events.jsonl")); !os.IsNotExist(err) {
-		t.Errorf("no events existed, none may appear: %v", err)
+	if _, err := model.ReadEvents(home, base); err == nil {
+		t.Error("no events existed, none may appear")
 	}
 }
 
 func TestProfArchivingARunWithoutARecordFails(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, "runs"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	run := profBareRun("stopped")
 	run["task_id"] = "ghost"
 	if _, err := model.ArchiveRun(home, run); err == nil {

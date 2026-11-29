@@ -1,31 +1,32 @@
 package reports_test
 
 import (
+	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/limits"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/tests/support/lanestate"
 )
 
 func TestCalibrateRefusesWithTooFewRuns(t *testing.T) {
 	t.Parallel()
 	home := newHome(t)
-	code, stdout, _ := t12("calibrate", "--home", home)
+	code, stdout, _ := t12(home, "calibrate", "--home", home.Dir)
 	if code != 1 || !strings.Contains(stdout, "need at least 3") {
 		t.Errorf("calibrate: exit %d, %q", code, stdout)
 	}
-	code, stdout, _ = t12("report", "--home", home)
+	code, stdout, _ = t12(home, "report", "--home", home.Dir)
 	if code != 0 || !strings.Contains(stdout, "not enough data") {
 		t.Errorf("report: exit %d, %q", code, stdout)
 	}
-	if _, err := os.Stat(limits.Path(home)); err == nil {
-		t.Error("a refused calibrate wrote limits.json")
+	if saved, err := limits.Load(home); err != nil || saved != nil {
+		t.Errorf("a refused calibrate saved limits: %+v, %v", saved, err)
 	}
 }
 
@@ -33,32 +34,36 @@ func TestReportAndCalibrateReadTheRunsOfAHome(t *testing.T) {
 	t.Parallel()
 	home := newHome(t)
 	for _, id := range []string{"r1", "r2", "r3"} {
-		writeRun(t, home, id+".json", record(id, "local-verified", measurements(12, 8, 0, 1, 1)))
+		writeRun(t, home, id+".json", budgetRun(id, "local-verified", measurements(12, 8, 0, 1, 1)))
 	}
-	_, stdout, _ := t12("report", "--home", home)
+	_, stdout, _ := t12(home, "report", "--home", home.Dir)
 	for _, want := range []string{"3 verified", "calibration: from 3 completed runs", "r1: local-verified wall 12.0s/3600s ops 8/300 repairs 0/3 cycles 1/50"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("report lacks %q:\n%s", want, stdout)
 		}
 	}
-	code, stdout, _ := t12("calibrate", "--home", home)
+	code, stdout, _ := t12(home, "calibrate", "--home", home.Dir)
 	if code != 0 || !strings.Contains(stdout, "recommended defaults: time_limit_s=600 op_limit=20 repair_cap=2 cycle_limit=5 attempt_limit=2") || !strings.Contains(stdout, "dry run") {
 		t.Errorf("calibrate: exit %d\n%s", code, stdout)
 	}
-	if _, err := os.Stat(limits.Path(home)); err == nil {
-		t.Fatal("a dry run wrote limits.json")
+	if saved, err := limits.Load(home); err != nil || saved != nil {
+		t.Fatalf("a dry run saved limits: %+v, %v", saved, err)
 	}
-	code, stdout, _ = t12("calibrate", "--home", home, "--apply")
-	if code != 0 || !strings.Contains(stdout, "wrote "+limits.Path(home)+": time_limit_s=600 op_limit=20 repair_cap=2\n") {
+	code, stdout, _ = t12(home, "calibrate", "--home", home.Dir, "--apply")
+	if code != 0 || !strings.Contains(stdout, "wrote the calibrated limits: time_limit_s=600 op_limit=20 repair_cap=2\n") {
 		t.Errorf("calibrate --apply: exit %d\n%s", code, stdout)
 	}
 	var saved map[string]any
-	if err := store.LoadJSON(limits.Path(home), &saved); err != nil {
+	doc, err := home.DB.GetDoc(context.Background(), limits.Kind, limits.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Decode(doc.Data, &saved); err != nil {
 		t.Fatal(err)
 	}
 	if model.Int(saved["time_limit_s"]) != 600 || model.Int(saved["op_limit"]) != 20 || model.Int(saved["repair_cap"]) != 2 ||
 		model.Int(model.Obj(saved["calibrated_from"])["runs"]) != 3 || saved["max_lanes"] != nil {
-		t.Errorf("limits.json = %v", saved)
+		t.Errorf("limits document = %v", saved)
 	}
 	loaded, err := limits.Load(home)
 	if err != nil || loaded.Values["time_limit_s"] != 600 || loaded.Values["cycle_limit"] != 5 {
@@ -70,10 +75,10 @@ func TestCalibrateApplyAlsoSavesTheMaxLanesTheMergesSupport(t *testing.T) {
 	t.Parallel()
 	home := newHome(t)
 	for _, id := range []string{"r1", "r2", "r3"} {
-		writeRun(t, home, id+".json", record(id, "local-verified", measurements(12, 8, 0, 1, 1)))
+		writeRun(t, home, id+".json", budgetRun(id, "local-verified", measurements(12, 8, 0, 1, 1)))
 	}
 	laneRun(t, home, "merged", "/p", 10, "own-tests", "conflict", "own-tests", "own-tests", "conflict", "own-tests")
-	code, stdout, _ := t12("calibrate", "--home", home, "--apply")
+	code, stdout, _ := t12(home, "calibrate", "--home", home.Dir, "--apply")
 	if code != 0 || !strings.HasSuffix(stdout, "repair_cap=2 max_lanes=1\n") {
 		t.Errorf("exit %d\n%s", code, stdout)
 	}
@@ -86,9 +91,9 @@ func TestTheJSONReportCarriesTheRecommendationAndTheLanes(t *testing.T) {
 	t.Parallel()
 	home := newHome(t)
 	for _, id := range []string{"r1", "r2", "r3"} {
-		writeRun(t, home, id+".json", record(id, "local-verified", measurements(12, 8, 0, 1, 1)))
+		writeRun(t, home, id+".json", budgetRun(id, "local-verified", measurements(12, 8, 0, 1, 1)))
 	}
-	code, stdout, stderr := t12("report", "--home", home, "--json")
+	code, stdout, stderr := t12(home, "report", "--home", home.Dir, "--json")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
@@ -97,7 +102,7 @@ func TestTheJSONReportCarriesTheRecommendationAndTheLanes(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := model.Obj(out["recommendation"])
-	if out["home"] != home || model.Int(rec["sample"]) != 3 || model.Int(model.Obj(rec["recommended"])["op_limit"]) != 20 || out["lanes"] != nil ||
+	if out["home"] != home.Dir || model.Int(rec["sample"]) != 3 || model.Int(model.Obj(rec["recommended"])["op_limit"]) != 20 || out["lanes"] != nil ||
 		len(model.List(model.Obj(out["report"])["completed"])) != 3 {
 		t.Errorf("report = %s", stdout)
 	}
@@ -109,18 +114,16 @@ func TestTheJSONReportCarriesTheRecommendationAndTheLanes(t *testing.T) {
 func TestTheReportReadsUnreadableRecordsAsUnreadable(t *testing.T) {
 	t.Parallel()
 	home := newHome(t)
-	if err := os.WriteFile(filepath.Join(home, "runs", "broken.json"), []byte("[1, 2]"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, stdout, _ := t12("report", "--home", home)
-	if !strings.Contains(stdout, "unreadable run records: broken.json") || !strings.Contains(stdout, "runs: 0 total") {
+	writeRaw(t, home, "broken", "[1, 2]")
+	_, stdout, _ := t12(home, "report", "--home", home.Dir)
+	if !strings.Contains(stdout, "unreadable run records: broken") || !strings.Contains(stdout, "runs: 0 total") {
 		t.Errorf("report:\n%s", stdout)
 	}
 }
 
-func boardRows(t *testing.T, home string) map[string]map[string]any {
+func boardRows(t *testing.T, home record.Home) map[string]map[string]any {
 	t.Helper()
-	code, stdout, stderr := t12("board", "--home", home, "--json")
+	code, stdout, stderr := t12(home, "board", "--home", home.Dir, "--json")
 	if code != 0 {
 		t.Fatalf("board exited %d: %s", code, stderr)
 	}
@@ -187,7 +190,7 @@ func TestTheBoardShowsEveryRunAndWhatItWaitsOn(t *testing.T) {
 	if _, has := d1["gates_passed"]; has {
 		t.Errorf("the row still carries gates_passed: %v", d1)
 	}
-	if _, text, _ := t12("board", "--home", home); !strings.Contains(text, "qc:static") {
+	if _, text, _ := t12(home, "board", "--home", home.Dir); !strings.Contains(text, "qc:static") {
 		t.Errorf("the PHASE column does not show the QC step:\n%s", text)
 	}
 
@@ -240,18 +243,11 @@ func TestTheBoardShowsABusyRun(t *testing.T) {
 	if boardRows(t, home)["demo-1"]["busy"] != false {
 		t.Error("a run nobody holds is busy")
 	}
-	lock, err := os.OpenFile(model.LockPath(home, "demo-1"), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		t.Fatal(err)
-	}
+	lanestate.Hold(t, home, model.RunLease("demo-1"))
 	if boardRows(t, home)["demo-1"]["busy"] != true {
 		t.Error("a run whose lock is held is not busy")
 	}
-	if _, text, _ := t12("board", "--home", home); !strings.Contains(text, "tdd (busy)") {
+	if _, text, _ := t12(home, "board", "--home", home.Dir); !strings.Contains(text, "tdd (busy)") {
 		t.Errorf("board:\n%s", text)
 	}
 }
@@ -270,10 +266,8 @@ func TestTheBoardTableAlignsTheColumnsAndShowsDashesForFinishedRuns(t *testing.T
 	stopped["stop_reason"] = "abandoned"
 	saveRun(t, home, stopped)
 	superseded := runRecordV4("old", "tdd")
-	if err := store.SaveJSON(filepath.Join(home, "runs", "old.superseded-5.json"), superseded); err != nil {
-		t.Fatal(err)
-	}
-	code, text, stderr := t12("board", "--home", home)
+	writeRun(t, home, "old.superseded-5", superseded)
+	code, text, stderr := t12(home, "board", "--home", home.Dir)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
@@ -294,7 +288,7 @@ func TestTheBoardTableAlignsTheColumnsAndShowsDashesForFinishedRuns(t *testing.T
 
 func TestTheBoardRefusesADirectoryThatIsNoStateHome(t *testing.T) {
 	t.Parallel()
-	code, _, stderr := t12("board", "--home", t.TempDir())
+	code, _, stderr := t12(recordtest.New(t), "board", "--home", t.TempDir())
 	if code != 1 || !strings.Contains(stderr, "no turbo-12f state home") {
 		t.Errorf("exit %d: %s", code, stderr)
 	}
@@ -306,7 +300,7 @@ func TestTheBoardRefusesARunOfAnOlderVersion(t *testing.T) {
 	old := runRecordV4("old-run", "tdd")
 	old["version"] = 3
 	saveRun(t, home, old)
-	code, _, stderr := t12("board", "--home", home)
+	code, _, stderr := t12(home, "board", "--home", home.Dir)
 	if code != 1 || !strings.Contains(stderr, "unsupported run version") {
 		t.Errorf("exit %d: %s", code, stderr)
 	}
@@ -314,7 +308,8 @@ func TestTheBoardRefusesARunOfAnOlderVersion(t *testing.T) {
 
 func TestTheBoardJSONListsNoRunsAsAnEmptyList(t *testing.T) {
 	t.Parallel()
-	_, stdout, _ := t12("board", "--home", newHome(t), "--json")
+	home := newHome(t)
+	_, stdout, _ := t12(home, "board", "--home", home.Dir, "--json")
 	var rows []any
 	if err := json.Unmarshal([]byte(stdout), &rows); err != nil || rows == nil || len(rows) != 0 {
 		t.Errorf("board = %q, %v", stdout, err)
@@ -325,7 +320,7 @@ func TestTheJSONReportNamesTheLanesTheMergesSupport(t *testing.T) {
 	t.Parallel()
 	home := newHome(t)
 	laneRun(t, home, "merged", "/p", 10, "own-tests", "own-tests", "own-tests")
-	_, stdout, _ := t12("report", "--home", home, "--json")
+	_, stdout, _ := t12(home, "report", "--home", home.Dir, "--json")
 	var out struct {
 		Lanes *limits.LaneRecommendation `json:"lanes"`
 	}
@@ -335,14 +330,12 @@ func TestTheJSONReportNamesTheLanesTheMergesSupport(t *testing.T) {
 }
 
 // laneFile writes the record of one lane of a run.
-func laneFile(t *testing.T, home, task, unit string, lane map[string]any) {
+func laneFile(t *testing.T, home record.Home, task, unit string, lane map[string]any) {
 	t.Helper()
-	dir := filepath.Join(home, "runs", task, "lanes")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	lane["unit"] = unit
+	if err := model.SaveLane(home, task, lane); err != nil {
 		t.Fatal(err)
 	}
-	lane["unit"] = unit
-	writeJSON(t, filepath.Join(dir, unit+".json"), lane)
 }
 
 func TestTheBoardHasARowPerUnmergedLaneAndTakesTheirOpsFromTheRun(t *testing.T) {
@@ -354,7 +347,7 @@ func TestTheBoardHasARowPerUnmergedLaneAndTakesTheirOpsFromTheRun(t *testing.T) 
 	laneFile(t, home, "demo-1", "U1", map[string]any{"status": "active", "step": "red", "cycle": 0, "after": []any{}, "ops_used": 3})
 	laneFile(t, home, "demo-1", "U2", map[string]any{"status": "waiting", "step": "analyzer", "cycle": 0, "after": []any{"U1"}, "ops_used": 4})
 	laneFile(t, home, "demo-1", "U3", map[string]any{"status": "merged", "step": "done", "cycle": 1, "after": []any{}, "ops_used": 9})
-	code, stdout, stderr := t12("board", "--home", home, "--json")
+	code, stdout, stderr := t12(home, "board", "--home", home.Dir, "--json")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
@@ -380,7 +373,7 @@ func TestTheBoardHasARowPerUnmergedLaneAndTakesTheirOpsFromTheRun(t *testing.T) 
 	if u2["next"] != "waiting: after U1" || u2["waiting"] != "after U1" || u2["max_lanes"] != nil {
 		t.Errorf("U2 = %v", u2)
 	}
-	if _, text, _ := t12("board", "--home", home); !strings.Contains(text, "demo-1@U1") || !strings.Contains(text, "waiting: after U1") {
+	if _, text, _ := t12(home, "board", "--home", home.Dir); !strings.Contains(text, "demo-1@U1") || !strings.Contains(text, "waiting: after U1") {
 		t.Errorf("board:\n%s", text)
 	}
 }
@@ -393,15 +386,8 @@ func TestTheBoardShowsABusyLane(t *testing.T) {
 	saveRun(t, home, run)
 	laneFile(t, home, "demo-1", "U1", map[string]any{"status": "active", "step": "red", "cycle": 0, "after": []any{}, "ops_used": 0})
 	laneFile(t, home, "demo-1", "U2", map[string]any{"status": "active", "step": "red", "cycle": 0, "after": []any{}, "ops_used": 0})
-	lock, err := os.OpenFile(model.LaneLockPath(home, "demo-1", "U1"), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		t.Fatal(err)
-	}
-	_, stdout, _ := t12("board", "--home", home, "--json")
+	lanestate.Hold(t, home, model.LaneLease("demo-1", "U1"))
+	_, stdout, _ := t12(home, "board", "--home", home.Dir, "--json")
 	var rows []map[string]any
 	if err := store.Decode([]byte(stdout), &rows); err != nil {
 		t.Fatal(err)

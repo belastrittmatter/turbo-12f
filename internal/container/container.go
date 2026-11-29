@@ -1,21 +1,36 @@
 // Package container runs t12 inside a Docker container. Paths are mounted at
 // their host locations, because run records and git worktree links store
-// absolute paths; a state home stays usable from the host and from the
-// container.
+// absolute paths; a state home's scratch folders stay usable from the host and
+// from the container.
+//
+// The container has no network, so the t12 inside cannot reach Postgres, the
+// only store of state. The host side does the database work for it: before it
+// starts docker it runs a db.Broker on a unix socket in a private folder and
+// mounts that folder into the container (T12_DB_BROKER names the socket). Inside,
+// db.FromEnv sends every SQL request to the socket; the broker forwards it to
+// Neon over HTTPS with the host's DATABASE_URL, which never enters the
+// container. State is read and written by the host's broker for exactly as long
+// as the container runs; the container keeps no network, no capabilities and a
+// read-only root. See docs/hosting.md.
 package container
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
@@ -40,7 +55,8 @@ type Host interface {
 	Kind(path string) Kind
 	// Physical is the path with symlinks resolved; false when it cannot be entered.
 	Physical(dir string) (string, bool)
-	ReadFile(path string) ([]byte, error)
+	// HomeRepo is the repository the state home in dir is bound to (`t12 init`), "" when it was never initialised.
+	HomeRepo(dir string) (string, error)
 	// GitConfig is `git config key`, empty when unset.
 	GitConfig(key string) string
 	Cwd() string
@@ -48,12 +64,18 @@ type Host interface {
 
 // Deps is everything Main touches.
 type Deps struct {
-	Host   Host
-	Root   string // the factory root: bin/t12 lives under it
-	Image  string
-	UID    int
-	GID    int
-	Docker func(args []string) error // replaces this process with docker; returns only on failure
+	Host  Host
+	Root  string // the factory root: bin/t12 lives under it
+	Image string
+	UID   int
+	GID   int
+	// Docker runs `docker args...` and returns its exit status.
+	Docker func(args []string) (int, error)
+	// Broker starts the host side of the database (db.Broker.Serve): the folder that holds its socket, and
+	// the function that stops it. nil when the run needs no database (tests of the argv).
+	Broker func() (dir string, stop func(), err error)
+	// BrokerDir is the folder Broker returned; Argv mounts it and points T12_DB_BROKER at its socket.
+	BrokerDir string
 }
 
 // Argv is the docker command line (without the leading `docker`) that runs
@@ -93,14 +115,13 @@ func Argv(d Deps, args []string) ([]string, error) {
 	}
 	cwd := h.Cwd()
 	add(cwd)
-	if home != "" && h.Kind(filepath.Join(home, "config.json")) == File {
-		if data, err := h.ReadFile(filepath.Join(home, "config.json")); err == nil {
-			var config struct {
-				Repo string `json:"repo"`
-			}
-			if json.Unmarshal(data, &config) == nil && config.Repo != "" {
-				add(config.Repo)
-			}
+	if home != "" {
+		repo, err := h.HomeRepo(home)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read the state home's config: %v", err)
+		}
+		if repo != "" {
+			add(repo)
 		}
 	}
 	physicalCwd, ok := h.Physical(cwd)
@@ -120,6 +141,12 @@ func Argv(d Deps, args []string) ([]string, error) {
 	for _, m := range mounts[1:] {
 		out = append(out, "-v", m+":"+m)
 	}
+	if d.BrokerDir != "" {
+		out = append(out, "-v", d.BrokerDir+":"+d.BrokerDir, "-e", db.EnvBroker+"="+db.BrokerSocket(d.BrokerDir))
+		if schema := os.Getenv(db.EnvTestSchema); schema != "" {
+			out = append(out, "-e", db.EnvTestSchema+"="+schema)
+		}
+	}
 	for _, key := range []string{"name", "email"} {
 		if value := h.GitConfig("user." + key); value != "" {
 			upper := strings.ToUpper(key)
@@ -130,15 +157,28 @@ func Argv(d Deps, args []string) ([]string, error) {
 	return append(out, args...), nil
 }
 
-// Main is t12-container: it hands over to docker and returns only when that
-// fails or the image is missing.
+// Main is t12-container: it starts the database broker, runs docker and returns docker's exit status.
 func Main(args []string, stderr io.Writer, d Deps) int {
-	argv, err := Argv(d, args)
-	if err == nil {
-		err = d.Docker(argv)
+	if d.Broker != nil {
+		dir, stop, err := d.Broker()
+		if err != nil {
+			fmt.Fprintf(stderr, "t12-container: %v\n", err)
+			return 1
+		}
+		defer stop()
+		d.BrokerDir = dir
 	}
-	fmt.Fprintf(stderr, "t12-container: %v\n", err)
-	return 1
+	argv, err := Argv(d, args)
+	if err != nil {
+		fmt.Fprintf(stderr, "t12-container: %v\n", err)
+		return 1
+	}
+	code, err := d.Docker(argv)
+	if err != nil {
+		fmt.Fprintf(stderr, "t12-container: %v\n", err)
+		return 1
+	}
+	return code
 }
 
 type osHost struct{}
@@ -179,7 +219,26 @@ func (osHost) Physical(dir string) (string, bool) {
 	return real, true
 }
 
-func (osHost) ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
+func (osHost) HomeRepo(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	client, err := schema.Open(context.Background())
+	if err != nil {
+		return "", err
+	}
+	home, err := record.Open(client, abs)
+	if err != nil {
+		return "", err
+	}
+	config, ok, err := home.Config()
+	if err != nil || !ok {
+		return "", err
+	}
+	repo, _ := config["repo"].(string)
+	return repo, nil
+}
 
 func (osHost) GitConfig(key string) string {
 	out, err := exec.Command("git", "config", key).Output()
@@ -192,6 +251,35 @@ func (osHost) GitConfig(key string) string {
 func (osHost) Cwd() string {
 	cwd, _ := os.Getwd()
 	return cwd
+}
+
+// runDocker runs docker as a child (the broker needs this process alive) and passes it the signals this process
+// gets, the way `docker run` passes them on to the container.
+func runDocker(args []string) (int, error) {
+	path, err := exec.LookPath("docker")
+	if err != nil {
+		return 0, err
+	}
+	cmd := exec.Command(path, args...)
+	cmd.Env = sandbox.DockerClientEnv(os.Environ())
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	sigs := make(chan os.Signal, 4)
+	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(sigs)
+	if err := cmd.Start(); err != nil {
+		return 0, err
+	}
+	go func() {
+		for s := range sigs {
+			_ = cmd.Process.Signal(s)
+		}
+	}()
+	err = cmd.Wait()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode(), nil
+	}
+	return 0, err
 }
 
 // Real is the machine this process runs on. The factory root is the folder
@@ -208,12 +296,13 @@ func Real() (Deps, error) {
 	return Deps{
 		Host: osHost{}, Root: filepath.Dir(filepath.Dir(exe)), Image: image,
 		UID: os.Getuid(), GID: os.Getgid(),
-		Docker: func(args []string) error {
-			path, err := exec.LookPath("docker")
+		Docker: runDocker,
+		Broker: func() (string, func(), error) {
+			b, err := db.BrokerFromEnv()
 			if err != nil {
-				return err
+				return "", nil, err
 			}
-			return syscall.Exec(path, append([]string{"docker"}, args...), sandbox.DockerClientEnv(os.Environ()))
+			return b.Serve()
 		},
 	}, nil
 }

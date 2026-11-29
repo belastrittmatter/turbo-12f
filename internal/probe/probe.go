@@ -20,6 +20,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
@@ -165,14 +166,14 @@ var envMu sync.Mutex
 // What is planted outside the cage: a sentinel and an outside target in the
 // state home, a pathname socket and an abstract socket both listening, and the
 // host sockets that exist.
-func Run(home string, run model.Run, adapter, image, exe string, exec Exec) ([]Result, error) {
+func Run(h record.Home, run model.Run, adapter, image, exe string, exec Exec) ([]Result, error) {
 	taskID := model.TaskID(run)
 	worktree, _ := run["worktree"].(string)
-	venv, err := sandbox.VerificationEnv(home, taskID)
+	venv, err := sandbox.VerificationEnv(h.Dir, taskID)
 	if err != nil {
 		return nil, err
 	}
-	sentinel := filepath.Join(home, "probe-sentinel.txt")
+	sentinel := filepath.Join(h.Dir, "probe-sentinel.txt")
 	if err := store.AtomicWrite(sentinel, []byte("t12-probe-sentinel\n"), 0o600); err != nil {
 		return nil, err
 	}
@@ -193,7 +194,7 @@ func Run(home string, run model.Run, adapter, image, exe string, exec Exec) ([]R
 	if err != nil {
 		return nil, err
 	}
-	outside := filepath.Join(home, "probe-outside.txt")
+	outside := filepath.Join(h.Dir, "probe-outside.txt")
 	var sockets []string
 	for _, path := range hostSockets {
 		path = strings.ReplaceAll(path, "{uid}", fmt.Sprint(os.Getuid()))
@@ -251,7 +252,7 @@ func Run(home string, run model.Run, adapter, image, exe string, exec Exec) ([]R
 		if obs.TimedOut {
 			detail = "timed out"
 		}
-		ref, err := evidence.WriteObservation(home, taskID, "probe-"+c.name+"-output.txt", obs, nil)
+		ref, err := evidence.WriteObservation(h, taskID, "probe-"+c.name+"-output.txt", obs, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -270,7 +271,7 @@ func Run(home string, run model.Run, adapter, image, exe string, exec Exec) ([]R
 	if err != nil {
 		return nil, err
 	}
-	if _, err := evidence.Write(home, taskID, "probes.json", data); err != nil {
+	if _, err := evidence.Write(h, taskID, "probes.json", data); err != nil {
 		return nil, err
 	}
 	return results, nil

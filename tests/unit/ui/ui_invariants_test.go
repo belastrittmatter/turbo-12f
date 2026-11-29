@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -68,7 +69,7 @@ func TestAnInboxItemIsNotMailedToSomeoneTakenOffTheTeam(t *testing.T) {
 		}
 	}
 	st, _ := a.acc.Read()
-	if err := a.acc.SetLevel(st.Users[0], "bakery-blog", "ed@example.com", ""); err != nil {
+	if err := a.acc.SetLevel(operatorOf(st), "bakery-blog", "ed@example.com", ""); err != nil {
 		t.Fatal(err)
 	}
 	var sent []string
@@ -122,8 +123,7 @@ func TestARequestThatCannotBeReadForAWhileIsNotMailedAgainWhenItCan(t *testing.T
 	if len(sent) != 1 {
 		t.Fatalf("first look: %v", sent)
 	}
-	blob := filepath.Join(a.home.RequestDir(req), "evidence", "d.json")
-	if err := os.Remove(blob); err != nil {
+	if _, err := a.home.DB.Exec(t.Context(), `DELETE FROM files WHERE scope = $1 AND path = 'evidence/d.json'`, record.RequestScope(req)); err != nil {
 		t.Fatal(err)
 	}
 	look()
@@ -155,15 +155,9 @@ func TestAnInboxThatCannotBeListedForAWhileIsNotMailedAgainWhenItCan(t *testing.
 	if len(sent) != 1 {
 		t.Fatalf("first look: %v", sent)
 	}
-	requests := filepath.Join(a.home.Dir, "requests")
-	if err := os.Chmod(requests, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(requests, 0o755) })
+	corruptEvents(t, a.home, req)
 	look()
-	if err := os.Chmod(requests, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	repairEvents(t, a.home, req)
 	look()
 	if len(sent) != 1 {
 		t.Fatalf("mails %v: an item already sent was mailed again after the inbox could not be listed for a look", sent)
@@ -175,17 +169,29 @@ func TestStartingARequestAnswersOnlyOnceTheFactoryHasMadeItsFolder(t *testing.T)
 	a := newApp(t)
 	op := a.operator()
 	slow := filepath.Join(t.TempDir(), "t12")
-	script := "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in --home) home=\"$2\";; --id) id=\"$2\";; esac; shift; done\nsleep 0.3\nmkdir -p \"$home/requests/$id\"\n"
+	marker := filepath.Join(t.TempDir(), "started")
+	script := "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in --id) id=\"$2\";; esac; shift; done\necho \"$id\" > '" + marker + ".tmp'\nmv '" + marker + ".tmp' '" + marker + "'\nsleep 1\n"
 	if err := exefile.Write(slow, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	a.srv = (&ui.Server{Home: a.home, Access: a.acc, BaseURL: base, Log: a.log, T12: slow}).Handler()
+	// The fake factory names the request it was told to open, then takes its time making it.
+	go func() {
+		for range 200 {
+			if raw, err := os.ReadFile(marker); err == nil {
+				time.Sleep(400 * time.Millisecond)
+				_, _ = a.home.Create(strings.TrimSpace(string(raw)), map[string]any{"title": "A blog"})
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
 	rec := a.post("/api/requests", url.Values{"text": {"A blog"}, "project": {"bakery-blog"}}, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 	}
 	id := decode[struct{ ID string }](t, rec).ID
-	if _, err := os.Stat(a.home.RequestDir(id)); err != nil {
-		t.Fatalf("the answer came before the request's folder existed, so the next page cannot find it: %v", err)
+	if !a.home.RequestExists(id) {
+		t.Fatal("the answer came before the request existed, so the next page cannot find it")
 	}
 }

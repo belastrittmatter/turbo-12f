@@ -11,6 +11,7 @@ import {
   GearSix,
   GitBranch,
   Key,
+  Kanban,
   ListChecks,
   Pulse,
   Rocket,
@@ -95,6 +96,7 @@ export const conversationLinks: ConversationLink[] = [
 /** The sections of a project, in sidebar order; `path` is under /p/:project. */
 export const projectLinks: ConversationLink[] = [
   { label: "Overview", icon: SquaresFour, path: "" },
+  { label: "Board", icon: Kanban, path: "board" },
   { label: "Deployment", icon: RocketLaunch, path: "deployments" },
   { label: "CI", icon: GitBranch, path: "ci" },
   { label: "Logs", icon: Scroll, path: "logs" },

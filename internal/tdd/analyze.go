@@ -3,12 +3,13 @@ package tdd
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -63,23 +64,24 @@ func intList(ints []int) string {
 	return "[" + strings.Join(parts, ", ") + "]"
 }
 
-// findingIDs are the ids of the review findings the analyzer must answer.
-func findingIDs(tdd map[string]any) []string {
+// findingIDs are the ids of the review findings the analyzer must answer; the review's report is read from the
+// run's evidence, and a report that is missing or changed is an error.
+func findingIDs(h record.Home, run model.Run, tdd map[string]any) ([]string, error) {
 	findings := model.Obj(tdd["findings"])
 	if ids := model.StringList(findings["ids"]); len(ids) > 0 {
-		return ids
+		return ids, nil
 	}
-	path := model.Str(model.Obj(findings["report"])["path"])
-	if path == "" {
-		return nil
+	ref := model.Obj(findings["report"])
+	if ref == nil {
+		return nil, nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := evidence.Read(h, model.TaskID(run), ref)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var report any
 	if err := store.Decode(data, &report); err != nil {
-		return nil
+		return nil, nil
 	}
 	var ids []string
 	var walk func(node any)
@@ -105,7 +107,7 @@ func findingIDs(tdd map[string]any) []string {
 		}
 	}
 	walk(report)
-	return ids
+	return ids, nil
 }
 
 func idString(v any) string {
@@ -185,8 +187,12 @@ func (e Engine) Analyze(args map[string]any) (string, error) {
 			blob.WriteString(model.Str(item["text"]) + "\n" + model.Str(item["source"]) + "\n")
 		}
 		blob.WriteString(strings.Join(directives, "\n"))
+		ids, err := findingIDs(e.Home, e.Run, tdd)
+		if err != nil {
+			return "", err
+		}
 		var unanswered []string
-		for _, id := range findingIDs(tdd) {
+		for _, id := range ids {
 			if !hasWord(blob.String(), id, '-') {
 				unanswered = append(unanswered, id)
 			}

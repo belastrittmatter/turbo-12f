@@ -13,6 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
 )
@@ -32,10 +33,12 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func run(t *testing.T, args ...string) (int, string) {
+func run(t *testing.T, h record.Home, args ...string) (int, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code := cli.Main(args, &out, &errOut, cli.Real())
+	deps := cli.Real()
+	deps.DB = h.DB
+	code := cli.Main(args, &out, &errOut, deps)
 	return code, out.String() + errOut.String()
 }
 
@@ -57,17 +60,11 @@ func TestOnlyTheOperatorApprovesARuleAndItLandsOnStagingWithADecision(t *testing
 	git(t, repo, "branch", "staging")
 	before := git(t, repo, "rev-parse", "staging")
 
-	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-20261101-000000-0001", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
 	name := strategist.ProposalName("ui-review/blocking=engineer")
-	if err := os.MkdirAll(strategist.ProposalDir(home), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	if err := strategist.SaveProposal(home, name, strategist.RuleProposal{Kind: "strategist-rule", Rule: "ui-review/blocking=engineer", Window: "2026-10-23",
 		Count: 2, Status: "proposed", Evidence: []string{"r-20261101-000000-0001/d-1"}, Propose: "Route ui-review to the engineer"}); err != nil {
 		t.Fatal(err)
@@ -77,10 +74,10 @@ func TestOnlyTheOperatorApprovesARuleAndItLandsOnStagingWithADecision(t *testing
 		t.Fatal(err)
 	}
 	base := []string{"rules", "approve", "--home", home.Dir, "--proposal", name, "--project-dir", repo, "--why", "the agent chose it twice and both merged"}
-	if code, out := run(t, append(base, "--by", "someone-else")...); code == 0 || !strings.Contains(out, "only an Operator") {
+	if code, out := run(t, home, append(base, "--by", "someone-else")...); code == 0 || !strings.Contains(out, "only an Operator") {
 		t.Fatalf("a non-Operator approved: %d %s", code, out)
 	}
-	code, out := run(t, append(base, "--by", me.Username)...)
+	code, out := run(t, home, append(base, "--by", me.Username)...)
 	if code != 0 {
 		t.Fatalf("approve: %d %s", code, out)
 	}
@@ -106,7 +103,7 @@ func TestOnlyTheOperatorApprovesARuleAndItLandsOnStagingWithADecision(t *testing
 	if err != nil || proposals[name].Status != "approved" || proposals[name].Commit != after {
 		t.Fatalf("proposal %+v %v", proposals[name], err)
 	}
-	if code, out := run(t, append(base, "--by", me.Username)...); code == 0 || !strings.Contains(out, "already approved") {
+	if code, out := run(t, home, append(base, "--by", me.Username)...); code == 0 || !strings.Contains(out, "already approved") {
 		t.Fatalf("a second approval went through: %d %s", code, out)
 	}
 }

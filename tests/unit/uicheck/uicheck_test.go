@@ -14,6 +14,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/qc"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/uicheck"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
@@ -80,10 +81,7 @@ func TestUICheckBlocksOnlyAnUnpredictedDifferenceAndReusesTheBaseline(t *testing
 	git(t, wt, "add", "-A")
 	git(t, wt, "commit", "-q", "-m", "base")
 	base := git(t, wt, "rev-parse", "HEAD")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +125,7 @@ func TestUICheckBlocksOnlyAnUnpredictedDifferenceAndReusesTheBaseline(t *testing
 		t.Fatalf("report %+v %v", rep, err)
 	}
 	before, _, _ := strings.Cut(strings.SplitN(byRule["ui-unpredicted"][0].Message, "before ", 2)[1], ",")
-	if data, err := os.ReadFile(filepath.Join(home.RequestDir(req), before)); err != nil || string(data) != "editor-v1" {
+	if data, err := home.ReadFile(record.RequestScope(req), before); err != nil || string(data) != "editor-v1" {
 		t.Fatalf("the before shot is not kept: %q %v", data, err)
 	}
 
@@ -152,10 +150,7 @@ func TestAScreenWithNoStylesBlocksOnlyWhenTheLaneMadeOrChangedIt(t *testing.T) {
 	}
 	git(t, wt, "add", "-A")
 	git(t, wt, "commit", "-q", "-m", "base")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -217,10 +212,7 @@ func TestLanesOnOneBaseRenderItOnceAndAChangedLockfileGetsItsOwnBaseline(t *test
 	git(t, wt, "add", "-A")
 	git(t, wt, "commit", "-q", "-m", "base")
 	base := git(t, wt, "rev-parse", "HEAD")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -290,10 +282,7 @@ func TestTheBaseRenderWritesCachesInItsOwnNodeModulesAndSeesTheLanePackages(t *t
 	if err := os.WriteFile(filepath.Join(wt, "node_modules/vite/index.js"), []byte("vite"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}

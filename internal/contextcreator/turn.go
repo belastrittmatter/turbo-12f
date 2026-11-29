@@ -36,7 +36,7 @@ type GapChange struct {
 }
 
 // TurnReply is an accepted call of the `turn` tool. Map, MapSeq, GapList and GapSeq are the map and the gaps
-// after the call's changes, which the factory applies to state.json as they are.
+// after the call's changes, which the factory applies to the state as they are.
 type TurnReply struct {
 	Move            string
 	Message         string

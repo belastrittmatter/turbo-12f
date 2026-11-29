@@ -1,7 +1,6 @@
 package rolecontext_test
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -105,8 +104,8 @@ func TestMultiIssueStartCapsValidationAndPromptAwareness(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "maximum allowed is 5") {
 		t.Fatalf("expected 5-issue cap error, got %v", err)
 	}
-	if _, serr := os.Stat(h.RequestDir("r-over-cap")); !errors.Is(serr, os.ErrNotExist) {
-		t.Fatalf("over-cap start should leave no request dir, stat=%v", serr)
+	if h.RequestExists("r-over-cap") {
+		t.Fatal("over-cap start should leave no request")
 	}
 
 	mixed := []ghissue.Issue{

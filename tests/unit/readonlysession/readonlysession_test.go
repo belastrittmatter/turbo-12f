@@ -13,7 +13,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
 )
 
@@ -39,14 +39,11 @@ func repo(t *testing.T) string {
 
 func run(t *testing.T, dir string, session func(omprpc.Spec) omprpc.Outcome) error {
 	t.Helper()
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
-	_, _, _, err = readonlysession.Run(readonlysession.Spec{Home: home, Request: "r-1", Lane: "t1", Worktree: dir, Role: "code-review", ID: "x",
+	_, _, _, err := readonlysession.Run(readonlysession.Spec{Home: home, Request: "r-1", Lane: "t1", Worktree: dir, Role: "code-review", ID: "x",
 		Prompt: "look", Tool: "answer", Args: schema.Object(map[string]any{}), Check: func(map[string]any) string { return "" }},
 		readonlysession.Options{Session: session, BunBin: "/usr/bin/bun"})
 	return err
@@ -114,10 +111,7 @@ func TestAgyReadOnlySessionForwardsAuthEnvOnlyWhenConfigured(t *testing.T) {
 		t.Skip("bun not installed")
 	}
 	dir := repo(t)
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +136,7 @@ func TestAgyReadOnlySessionForwardsAuthEnvOnlyWhenConfigured(t *testing.T) {
 	var gotEnv []string
 	var policy map[string]any
 	called := false
-	_, _, _, err = readonlysession.Run(
+	_, _, _, err := readonlysession.Run(
 		readonlysession.Spec{Home: home, Request: "r-1", Lane: "t1", Worktree: dir, Role: "code-review", ID: "x",
 			Prompt: "look", Tool: "answer", Args: schema.Object(map[string]any{}), Check: func(map[string]any) string { return "" },
 			AllowRead: []string{"/tmp/allowed"}},
@@ -247,10 +241,7 @@ func TestReadOnlySessionUsesReadOnlyWorkerPromptsWithoutEscalateOrDevScript(t *t
 		t.Skip("bun not installed")
 	}
 	dir := repo(t)
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -328,15 +319,12 @@ func TestReadOnlySessionUsesReadOnlyWorkerPromptsWithoutEscalateOrDevScript(t *t
 func TestAgySessionWiresMaxCostAndMaxTokens(t *testing.T) {
 	t.Parallel()
 	dir := repo(t)
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
 	var gotSpec omprpc.Spec
-	_, _, _, err = readonlysession.Run(
+	_, _, _, err := readonlysession.Run(
 		readonlysession.Spec{Home: home, Request: "r-1", Lane: "t1", Worktree: dir, Role: "code-review", ID: "cap",
 			Prompt: "look", Tool: "answer", Args: schema.Object(map[string]any{}), Check: func(map[string]any) string { return "" }},
 		readonlysession.Options{
@@ -364,10 +352,7 @@ func TestAgySessionWiresMaxCostAndMaxTokens(t *testing.T) {
 func TestRepeatedSessionsWithSameIDPreserveBothTranscriptsAndHashThem(t *testing.T) {
 	t.Parallel()
 	dir := repo(t)
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -427,10 +412,7 @@ func TestRepeatedSessionsWithSameIDPreserveBothTranscriptsAndHashThem(t *testing
 func TestOversizedTranscriptCutsOnLineBoundaryKeepingValidJSONL(t *testing.T) {
 	t.Parallel()
 	dir := repo(t)
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}

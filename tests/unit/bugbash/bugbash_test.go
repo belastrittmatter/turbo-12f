@@ -11,6 +11,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
 
@@ -24,9 +25,11 @@ func git(t *testing.T, dir string, args ...string) {
 	}
 }
 
-func t12(args ...string) (int, string) {
+func t12(h record.Home, args ...string) (int, string) {
 	var out, errOut bytes.Buffer
-	code := cli.Main(args, &out, &errOut, cli.Real())
+	deps := cli.Real()
+	deps.DB = h.DB
+	code := cli.Main(args, &out, &errOut, deps)
 	return code, out.String() + errOut.String()
 }
 
@@ -58,10 +61,7 @@ func TestABugBashMarkIsAStepOfTheScriptOnStagingAndAFailSaysWhatWasSeen(t *testi
 	git(t, repo, "commit", "-q", "-m", "comments")
 	git(t, repo, "checkout", "-q", "main")
 
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const req = "r-20261122-230000-b0b0"
 	if _, err := h.Create(req, map[string]any{"title": "Reader comments"}); err != nil {
 		t.Fatal(err)
@@ -71,11 +71,11 @@ func TestABugBashMarkIsAStepOfTheScriptOnStagingAndAFailSaysWhatWasSeen(t *testi
 	}
 	base := []string{"bugbash", "mark", "--home", h.Dir, "--request", req, "--by", "tess@example.com"}
 	for _, bad := range [][]string{{"--step", "2", "--result", "pass"}, {"--step", "1", "--result", "maybe"}, {"--step", "1", "--result", "fail"}} {
-		if code, out := t12(append(base, bad...)...); code == 0 {
+		if code, out := t12(h, append(base, bad...)...); code == 0 {
 			t.Errorf("%v was accepted: %s", bad, out)
 		}
 	}
-	if code, out := t12(append(base, "--step", "1", "--result", "pass")...); code != 0 || !strings.Contains(out, "step 1 (A reader comments): pass") {
+	if code, out := t12(h, append(base, "--step", "1", "--result", "pass")...); code != 0 || !strings.Contains(out, "step 1 (A reader comments): pass") {
 		t.Fatalf("a pass: %d %s", code, out)
 	}
 	events, err := h.Events(req)

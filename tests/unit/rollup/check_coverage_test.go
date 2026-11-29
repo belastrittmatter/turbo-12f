@@ -2,7 +2,6 @@ package rollup_test
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -10,16 +9,14 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 func TestRollupOmitsCheckCoverageOnLegacyReportsWithoutExtraWarnings(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const reqID = "r-legacy"
 	if _, err := h.Create(reqID, map[string]any{"title": "Legacy"}); err != nil {
 		t.Fatal(err)
@@ -73,10 +70,7 @@ func TestRollupOmitsCheckCoverageOnLegacyReportsWithoutExtraWarnings(t *testing.
 
 func TestRollupShowsCleanFullCoverageWithZeroWarnings(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const reqID = "r-full-cov"
 	if _, err := h.Create(reqID, map[string]any{"title": "Full coverage"}); err != nil {
 		t.Fatal(err)
@@ -136,10 +130,7 @@ func TestRollupShowsCleanFullCoverageWithZeroWarnings(t *testing.T) {
 
 func TestRollupQualifiesNoopChecksExcludesSplitAndEchoedReleaseWarnings(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const reqID = "r-noop-cov"
 	if _, err := h.Create(reqID, map[string]any{"title": "Adopted repo"}); err != nil {
 		t.Fatal(err)
@@ -243,10 +234,7 @@ func TestRollupQualifiesNoopChecksExcludesSplitAndEchoedReleaseWarnings(t *testi
 
 func TestRollupNonUnitNoopAndRequiredSkippedWarnings(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const reqID = "r-lint-noop"
 	if _, err := h.Create(reqID, map[string]any{"title": "Lint noop and unit skipped"}); err != nil {
 		t.Fatal(err)

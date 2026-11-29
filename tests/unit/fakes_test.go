@@ -10,6 +10,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
@@ -220,8 +221,8 @@ func (f *fakeTiers) RunTier(spec runner.TierSpec) (runner.TierResult, error) {
 	return result, nil
 }
 
-func t12(git gitio.Git, args ...string) (int, string, string) {
-	return t12deps(cli.Deps{Git: git}, args...)
+func t12(h record.Home, git gitio.Git, args ...string) (int, string, string) {
+	return t12deps(cli.Deps{Git: git, DB: h.DB}, args...)
 }
 
 func t12deps(deps cli.Deps, args ...string) (int, string, string) {

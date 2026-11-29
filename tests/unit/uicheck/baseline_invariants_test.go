@@ -9,6 +9,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/qc"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/uicheck"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
@@ -60,10 +61,7 @@ func uiLane(t *testing.T, exec func(runner.Spec) (runner.Observation, error), ca
 	}
 	git(t, wt, "add", "-A")
 	git(t, wt, "commit", "-q", "-m", "base")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}

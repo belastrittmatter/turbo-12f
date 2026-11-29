@@ -2,7 +2,6 @@ package contextcreator_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +12,8 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/contextcreator"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/ccfake"
 )
 
@@ -50,7 +51,8 @@ func read(t *testing.T, dir, rel string) string {
 
 const profileJSON = `{"version": 3, "name": "toy", "projects": {"chatbridge": {"paths": ["chatbridge/**"]}, "factory": {"paths": ["factory/**"]}}}`
 
-// repo is a project repo whose main carries .t12/project.json with the project chatbridge.
+// repo is a project repo whose main carries .t12/project.json with the project chatbridge. Home is the scratch
+// folder of the state home (the conversations themselves are in the test database).
 type repo struct {
 	t    *testing.T
 	Dir  string
@@ -58,10 +60,10 @@ type repo struct {
 }
 
 // newRepo makes the repo; files (path to text) are committed on main with the profile.
-func newRepo(t *testing.T, files map[string]string) *repo {
+func newRepo(t *testing.T, home string, files map[string]string) *repo {
 	t.Helper()
 	root := t.TempDir()
-	r := &repo{t: t, Dir: filepath.Join(root, "repo"), Home: filepath.Join(root, "home")}
+	r := &repo{t: t, Dir: filepath.Join(root, "repo"), Home: home}
 	git(t, root, "init", "-q", "-b", "main", r.Dir)
 	git(t, r.Dir, "config", "user.name", "Opener")
 	git(t, r.Dir, "config", "user.email", "opener@example.com")
@@ -105,6 +107,7 @@ func (s *session) of(suffix string) []omprpc.Spec {
 // rig is an engine with a recording fake model, its output and the repo.
 type rig struct {
 	t     *testing.T
+	H     record.Home
 	Repo  *repo
 	Out   *bytes.Buffer
 	Err   *bytes.Buffer
@@ -126,8 +129,9 @@ type rigOptions struct {
 
 func newRig(t *testing.T, ro rigOptions) *rig {
 	t.Helper()
-	r := newRepo(t, ro.files)
-	g := &rig{t: t, Repo: r, Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Clock: time.Date(2026, 11, 20, 10, 30, 0, 0, time.UTC)}
+	h := recordtest.New(t)
+	r := newRepo(t, h.Dir, ro.files)
+	g := &rig{t: t, H: h, Repo: r, Out: &bytes.Buffer{}, Err: &bytes.Buffer{}, Clock: time.Date(2026, 11, 20, 10, 30, 0, 0, time.UTC)}
 	model := ro.model
 	if model.Cost == 0 {
 		model.Cost = 0.0125
@@ -137,7 +141,7 @@ func newRig(t *testing.T, ro rigOptions) *rig {
 		inner = ccfake.Session(ro.decide, model)
 	}
 	g.S = &session{inner: inner}
-	g.Opts = contextcreator.Options{Home: r.Home, MaxTurns: 30, Builders: 2}
+	g.Opts = contextcreator.Options{Home: h.Dir, DB: h.DB, MaxTurns: 30, Builders: 2}
 	if ro.opts != nil {
 		ro.opts(&g.Opts)
 	}
@@ -171,14 +175,27 @@ func (g *rig) reply(id, text string) {
 	}
 }
 
-// state reads state.json of a conversation.
+// store is the conversations of the rig's state home.
+func (g *rig) store() contextcreator.Store { return contextcreator.Store{DB: g.H.DB, Home: g.H.Dir} }
+
+// useDB points the t12-cc commands run in this process (Main opens the database from the environment) at the
+// rig's schema. A test that calls it cannot run in parallel.
+func (g *rig) useDB() {
+	g.t.Helper()
+	for _, kv := range recordtest.Env(g.H) {
+		k, v, _ := strings.Cut(kv, "=")
+		g.t.Setenv(k, v)
+	}
+}
+
+// state reads the state of a conversation.
 func (g *rig) state(id string) contextcreator.State {
 	g.t.Helper()
-	var st contextcreator.State
-	if err := json.Unmarshal([]byte(read(g.t, g.Repo.Home, "context/"+id+"/state.json")), &st); err != nil {
+	st, err := g.store().Load(id)
+	if err != nil {
 		g.t.Fatal(err)
 	}
-	return st
+	return *st
 }
 
 // toReady walks the fake conversation to the end: capture, mirror, ask, confirm, then the hand-over.
@@ -201,13 +218,13 @@ func startArgs(g *rig) contextcreator.StartArgs {
 // conversations are the ids of the conversations in the state home.
 func (g *rig) conversations() []string {
 	g.t.Helper()
-	entries, err := os.ReadDir(filepath.Join(g.Repo.Home, "context"))
-	if err != nil {
-		return nil
+	states, errs := g.store().List()
+	if len(errs) > 0 {
+		g.t.Fatal(errs)
 	}
 	var ids []string
-	for _, e := range entries {
-		ids = append(ids, e.Name())
+	for _, st := range states {
+		ids = append(ids, st.ID)
 	}
 	return ids
 }

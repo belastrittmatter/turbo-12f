@@ -1,9 +1,6 @@
 package unit
 
 import (
-	"os"
-	"path/filepath"
-
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
@@ -93,26 +90,25 @@ func (a *actEnv) gtLastEscalation() map[string]any {
 // gtEvidence is the text of an evidence file of the run.
 func (a *actEnv) gtEvidence(name string) string {
 	a.t.Helper()
-	data, err := os.ReadFile(filepath.Join(a.home, "evidence", actTaskID, name))
-	if err != nil {
-		a.t.Fatal(err)
+	data, ok := evidenceFile(a.t, a.h, actTaskID, name)
+	if !ok {
+		a.t.Fatalf("no evidence %s", name)
 	}
 	return string(data)
 }
 
 func (a *actEnv) gtHasEvidence(name string) bool {
-	_, err := os.Stat(filepath.Join(a.home, "evidence", actTaskID, name))
-	return err == nil
+	return hasEvidence(a.t, a.h, actTaskID, name)
 }
 
 // gtEdit saves a hand-edited run record and appends an event, so the state digest of the event
 // chain matches the edit and a command meets the edited record, not a chain error.
 func (a *actEnv) gtEdit(run model.Run) {
 	a.t.Helper()
-	if err := model.SaveRun(a.home, run); err != nil {
+	if err := model.SaveRun(a.h, run); err != nil {
 		a.t.Fatal(err)
 	}
-	if _, err := model.AppendEvent(a.home, run, "probe", map[string]any{"edited": true}); err != nil {
+	if _, err := model.AppendEvent(a.h, run, "probe", map[string]any{"edited": true}); err != nil {
 		a.t.Fatal(err)
 	}
 }

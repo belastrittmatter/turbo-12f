@@ -25,7 +25,7 @@ func TestX_ATextualConflictAbortsTheMergeAndPausesTheRun(t *testing.T) {
 	injected := f.WT("rev-parse", "HEAD")
 	run := f.Run()
 	model.Obj(run["tdd"])["last_good_commit"] = injected
-	if err := model.SaveRun(f.Home, run); err != nil {
+	if err := model.SaveRun(f.H, run); err != nil {
 		t.Fatal(err)
 	}
 

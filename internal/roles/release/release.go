@@ -37,7 +37,7 @@ type Result struct {
 func Open(in Input) (Result, error) {
 	start := time.Now()
 	body := in.Body
-	if body == "" && in.Home.Dir != "" && in.Request != "" {
+	if body == "" && in.Home.DB != nil && in.Request != "" {
 		var err error
 		if body, err = RenderPRBody(in.Home, in.Request, GateResult{States: map[string]string{}}, nil, "", ""); err != nil {
 			return Result{}, err
@@ -45,7 +45,7 @@ func Open(in Input) (Result, error) {
 	}
 	did := []string{"rendered the plain request report from the records"}
 	notDone := []string{"release gate check, sign-off and Hold back (D26)"}
-	if in.Home.Dir != "" && in.Request != "" {
+	if in.Home.DB != nil && in.Request != "" {
 		brief, err := rollup.BriefOf(in.Home, in.Request)
 		if err != nil {
 			return Result{}, err

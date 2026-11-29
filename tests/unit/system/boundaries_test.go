@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func gitRepo(t *testing.T, branch string) string {
@@ -41,8 +42,11 @@ func TestRealGitAnswersWhatInitAsks(t *testing.T) {
 func TestInitRefusesATrunkTheRepoDoesNotHave(t *testing.T) {
 	t.Parallel()
 	repo := gitRepo(t, "trunk")
+	h := recordtest.New(t)
+	deps := cli.Real()
+	deps.DB = h.DB
 	var stderr bytes.Buffer
-	code := cli.Main([]string{"init", "--repo", repo, "--home", filepath.Join(t.TempDir(), "home")}, &bytes.Buffer{}, &stderr, cli.Real())
+	code := cli.Main([]string{"init", "--repo", repo, "--home", h.Dir}, &bytes.Buffer{}, &stderr, deps)
 	if code != 1 || !strings.Contains(stderr.String(), "refs/heads/main") {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}

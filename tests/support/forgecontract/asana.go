@@ -1,10 +1,10 @@
 package forgecontract
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/tests/support/forgefake"
 )
 
@@ -34,7 +34,7 @@ func RunAsana(t *testing.T, newHarness NewHarness, programOnly bool) {
 
 // complete runs the adapter against a fake Asana in the scenario. The task GID is passed
 // with --task 123 unless viaFlag is false.
-func (c *Ctx) complete(home string, s forgefake.AsanaScenario, viaFlag bool, extra ...string) (Result, string) {
+func (c *Ctx) complete(home record.Home, s forgefake.AsanaScenario, viaFlag bool, extra ...string) (Result, string) {
 	c.T.Helper()
 	c.start(forgefake.Asana(s))
 	if viaFlag {
@@ -44,7 +44,7 @@ func (c *Ctx) complete(home string, s forgefake.AsanaScenario, viaFlag bool, ext
 }
 
 // completed is complete for a case that expects a report.
-func (c *Ctx) completed(home string, s forgefake.AsanaScenario, extra ...string) map[string]any {
+func (c *Ctx) completed(home record.Home, s forgefake.AsanaScenario, extra ...string) map[string]any {
 	c.T.Helper()
 	res, out := c.complete(home, s, true, extra...)
 	if res.Code != 0 {
@@ -138,9 +138,7 @@ var asanaCases = []Case{
 	}},
 	{Name: "criteria_are_joined_and_a_missing_manifest_adds_nothing", Run: func(c *Ctx) {
 		home := c.Home(map[string]any{"acceptance_criteria": []any{"first", "second"}})
-		if err := os.Remove(home + "/evidence/demo-1/manifest.txt"); err != nil {
-			c.T.Fatal(err)
-		}
+		RemoveManifest(c.T, home)
 		c.completed(home, forgefake.AsanaScenario{})
 		c.Equal("comment", c.commentText(), "Delivered by turbo-12f: Add greet()\n"+
 			"Candidate: "+forgefake.Candidate+"\nAcceptance criteria: first; second\n")
@@ -235,7 +233,7 @@ var asanaCases = []Case{
 		c.Equal("requests", len(c.Fake.Requests()), 0)
 	}},
 	{Name: "no_run_record_exits_1_without_report", Program: true, Run: func(c *Ctx) {
-		res, out := c.complete(c.T.TempDir(), forgefake.AsanaScenario{}, true)
+		res, out := c.complete(c.EmptyHome(), forgefake.AsanaScenario{}, true)
 		c.Equal("exit code", res.Code, 1)
 		if !strings.Contains(res.Stderr, "no run record for demo-1") {
 			c.T.Errorf("stderr %q", res.Stderr)
@@ -265,15 +263,15 @@ var asanaCases = []Case{
 		c.start(forgefake.Asana(forgefake.AsanaScenario{}))
 		c.started = false
 		env := map[string]string{"ASANA_TOKEN": "fake-token"}
-		base := []string{"complete", "--home", home, "--task-id", "demo-1"}
+		base := []string{"complete", "--home", home.Dir, "--task-id", "demo-1"}
 		for name, args := range map[string][]string{
 			"no arguments":         nil,
-			"unknown command":      {"bogus", "--home", home},
+			"unknown command":      {"bogus", "--home", home.Dir},
 			"no --out":             base,
 			"timeout not a number": append(append([]string(nil), base...), "--out", c.Dir+"/r.json", "--timeout", "soon"),
 			"stray argument":       append(append([]string(nil), base...), "--out", c.Dir+"/r.json", "extra"),
 		} {
-			if res := c.H.Run(c.T, "asana", args, env); res.Code != 2 {
+			if res := c.H.Run(c.T, "asana", args, withDB(env, home), home); res.Code != 2 {
 				c.T.Errorf("%s: exit %d, want 2 (stderr %q)", name, res.Code, res.Stderr)
 			}
 		}

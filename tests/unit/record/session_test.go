@@ -7,14 +7,12 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestASessionEventKeepsItsUsageToolsAndAnUnknownCostApart(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create("r-1", nil); err != nil {
 		t.Fatal(err)
 	}

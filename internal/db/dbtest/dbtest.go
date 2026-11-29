@@ -43,15 +43,39 @@ func Base(t testing.TB) *db.Client {
 	return c
 }
 
+// setup bounds how many schemas one test process creates and migrates at once. A migration is dozens of DDL
+// statements; a few hundred parallel tests creating schemas together exhaust the small test compute's memory and
+// its connection pool ("out of memory", "too many connection attempts"), so they take turns.
+var setup = make(chan struct{}, 4)
+
 // New returns a client scoped to a fresh schema with every migration applied. The schema is dropped when the
 // test ends.
 func New(t testing.TB) *db.Client {
 	t.Helper()
 	c := Scratch(t)
-	if _, err := schema.Migrate(context.Background(), c); err != nil {
-		t.Fatalf("migrate test schema: %v", err)
-	}
+	setup <- struct{}{}
+	defer func() { <-setup }()
+	migrate(t, c)
 	return c
+}
+
+// migrate applies every migration to the schema c is scoped to, trying again when the shared test database is too
+// busy to answer (migrations are idempotent).
+func migrate(t testing.TB, c *db.Client) {
+	t.Helper()
+	var err error
+	for attempt := 0; attempt < 4; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 500 * time.Millisecond)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		_, err = schema.Migrate(ctx, c)
+		cancel()
+		if err == nil {
+			return
+		}
+	}
+	t.Fatalf("migrate test schema: %v", err)
 }
 
 // Scratch returns a client scoped to a fresh, empty schema (no migrations), dropped when the test ends.
@@ -61,13 +85,16 @@ func Scratch(t testing.TB) *db.Client {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
 	name := "t_" + hex.EncodeToString(b[:])
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	if _, err := base.Exec(ctx, `CREATE SCHEMA `+name); err != nil {
+	setup <- struct{}{}
+	_, err := base.ExecIdem(ctx, `CREATE SCHEMA IF NOT EXISTS `+name)
+	<-setup
+	if err != nil {
 		t.Fatalf("create test schema: %v", err)
 	}
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		if _, err := base.ExecIdem(ctx, `DROP SCHEMA IF EXISTS `+name+` CASCADE`); err != nil {
 			t.Logf("drop test schema %s: %v", name, err)

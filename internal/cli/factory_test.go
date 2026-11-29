@@ -10,12 +10,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/analyzer"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -111,10 +113,7 @@ func TestDiffCapWaiverAsksBelowTurboAndResumesAfterApprove(t *testing.T) {
 	if err := project.Write(repo, cat.NewProject("bakery-blog"), prefs); err != nil {
 		t.Fatal(err)
 	}
-	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	const req, lane = "r-20261126-000000-0001", "t1"
 	if _, err := home.Create(req, map[string]any{"title": "Blog", "opened_by": "person:alice"}); err != nil {
 		t.Fatal(err)
@@ -178,7 +177,9 @@ func TestDiffCapWaiverAsksBelowTurboAndResumesAfterApprove(t *testing.T) {
 
 	runCLI := func(args ...string) (int, string) {
 		var out, errOut bytes.Buffer
-		code := Main(args, &out, &errOut, Real())
+		deps := Real()
+		deps.DB = home.DB
+		code := Main(args, &out, &errOut, deps)
 		return code, out.String() + errOut.String()
 	}
 	if code, out := runCLI("approve", "--home", home.Dir, "--request", req, "--lane", lane, "--by", "bob"); code == 0 {
@@ -261,10 +262,7 @@ func parkedWaiting(h record.Home, req string) string {
 
 func TestRecordOutcomesBestEffortWritesOutcomesAndWarnsOnError(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	req := "r-20261126-000001-0001"
 	if _, err := h.Create(req, map[string]any{"brief": "auto outcomes"}); err != nil {
 		t.Fatal(err)
@@ -327,7 +325,11 @@ func TestRecordOutcomesBestEffortWritesOutcomesAndWarnsOnError(t *testing.T) {
 	if err := os.WriteFile(badHome, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	recordOutcomesBestEffort(e, record.Home{Dir: badHome}, req)
+	unreachable, err := db.New(db.Config{URL: "postgres://u:p@127.0.0.1:1/x", Endpoint: "http://127.0.0.1:1/sql", Retries: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordOutcomesBestEffort(e, record.Home{DB: unreachable, Dir: badHome}, req)
 	if !strings.Contains(stderr.String(), "warning: could not record decision outcomes:") {
 		t.Fatalf("expected stderr warning on broken home, got %q", stderr.String())
 	}
@@ -362,10 +364,7 @@ func TestReportBugCompletesWithoutSpecGate(t *testing.T) {
 		}
 	}
 
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	parentReq := "r-20261127-000001-0001"
 	if _, err := h.Create(parentReq, map[string]any{"title": "Blog"}); err != nil {
 		t.Fatal(err)

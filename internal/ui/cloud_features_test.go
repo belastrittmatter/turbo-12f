@@ -15,6 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -33,13 +34,13 @@ func TestSuggestRepoSlug(t *testing.T) {
 }
 
 func TestDraftRepoNameAndMockUIApproveEndpoints(t *testing.T) {
-	home, err := record.Open(t.TempDir())
+	home, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := &Server{
 		Home:    home,
-		Access:  access.Open(home),
+		Access:  access.Open(home.DB),
 		BaseURL: "https://t12.example.com",
 	}
 	reqID := "r-20261128-153000-ab12"
@@ -133,7 +134,7 @@ func (stubCloudBackend) RunChange(record.Home, string, string, string, string, s
 }
 
 func TestCloudProjectsAndHomeResolveWorkerBoundProjects(t *testing.T) {
-	home, err := record.Open(t.TempDir())
+	home, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +185,7 @@ func TestCloudProjectsAndHomeResolveWorkerBoundProjects(t *testing.T) {
 
 	srv := &Server{
 		Home:    home,
-		Access:  access.Open(home),
+		Access:  access.Open(home.DB),
 		BaseURL: "https://t12.example.com",
 		Cloud:   stubCloudBackend{},
 	}
@@ -256,7 +257,7 @@ func (c *capturingCloudBackend) Dispatch(_ record.Home, reqID, _, kind, projectN
 }
 
 func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) {
-	home, err := record.Open(t.TempDir())
+	home, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +325,7 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 	cloud := &capturingCloudBackend{stagingTree: "tree-abc123"}
 	srv := &Server{
 		Home:    home,
-		Access:  access.Open(home),
+		Access:  access.Open(home.DB),
 		BaseURL: "https://t12.example.com",
 		Cloud:   cloud,
 	}
@@ -417,11 +418,11 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 }
 
 func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
-	home, err := record.Open(t.TempDir())
+	home, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	acc := access.Open(home)
+	acc := access.Open(home.DB)
 	if _, _, err := acc.AskAccess("op@example.com", access.AskOptions{Password: "operator-pass-123", FirstOperator: true}); err != nil {
 		t.Fatal(err)
 	}

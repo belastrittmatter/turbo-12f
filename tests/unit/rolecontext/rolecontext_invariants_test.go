@@ -40,10 +40,7 @@ func TestAHandedBackMustHaveTakesTheRecommendationsOfTheQuestionsAskedAboutIt(t 
 	if by := events[slices.IndexFunc(events, func(e record.Event) bool { return e.Type == record.EvInput && e.Detail["turn"] == 2.0 })].Detail["by"]; by != "observer" {
 		t.Errorf("the Observer's answer records by %v", by)
 	}
-	plain, err := os.ReadFile(res.PlainPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plain := res.Plain
 	want := "Home page: the newest post large at the top; Post page: the title, the date, then the text"
 	if !strings.Contains(string(plain), want) {
 		t.Fatalf("the handed-back pages did not take the recommendations the factory last offered, %q:\n%s", want, plain)

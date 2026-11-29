@@ -1,7 +1,9 @@
 package observer_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,9 +17,11 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
 
@@ -44,7 +48,12 @@ func TestTheObserverDecidesACommandAndApprovesAPartOnceWithItsReasons(t *testing
 		len(cmd.Options) != 2 || cmd.Reason == "" || len(cmd.Evidence) == 0 {
 		t.Fatalf("the command's log entry (%d of them): %+v", n, cmd)
 	}
-	a, err := approvals.Get(f.home.Dir, f.ask)
+	for _, name := range cmd.Evidence {
+		if filepath.IsAbs(name) {
+			t.Errorf("the log names evidence by its staged path %q, want its logical name", name)
+		}
+	}
+	a, err := approvals.Get(f.home, f.ask)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +139,7 @@ func TestTheObserverOffDoesNothing(t *testing.T) {
 	if entries := f.log(); len(entries) != 0 {
 		t.Errorf("the Observer logged while off: %+v", entries)
 	}
-	if a, err := approvals.Get(f.home.Dir, f.ask); err != nil || a.Decision != nil {
+	if a, err := approvals.Get(f.home, f.ask); err != nil || a.Decision != nil {
 		t.Errorf("the command was decided while the Observer was off: %+v %v", a.Decision, err)
 	}
 	if calls := f.calledT12(); len(calls) != 0 {
@@ -266,15 +275,7 @@ func TestTheObserverApprovesAPartForTheProjectOwnerWhoOpenedTheRequest(t *testin
 
 func writeConversation(t *testing.T, h record.Home, st map[string]any) {
 	t.Helper()
-	path := filepath.Join(h.RequestDir(req), "context", "state.json")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	data, err := json.Marshal(st)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if _, err := h.DB.PutDoc(context.Background(), rolecontext.StateKind, req, st, db.Any); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -298,7 +299,7 @@ func TestAQuestionInChatIsAnswered(t *testing.T) {
 	}
 }
 
-func holdLock(t *testing.T, home record.Home, name string) func() {
+func holdLock(t *testing.T, home record.Home, kind record.RequestLock) func() {
 	t.Helper()
 	locked := make(chan struct{})
 	release := make(chan struct{})
@@ -308,7 +309,7 @@ func holdLock(t *testing.T, home record.Home, name string) func() {
 	unlock := func() { once.Do(func() { close(release) }) }
 	go func() {
 		defer close(done)
-		lockErr = home.Lock(name, func() error {
+		lockErr = home.LockRequest(kind, req, func() error {
 			close(locked)
 			<-release
 			return nil
@@ -321,7 +322,7 @@ func holdLock(t *testing.T, home record.Home, name string) func() {
 	select {
 	case <-locked:
 	case <-done:
-		t.Fatalf("lock %s failed before acquiring: %v", name, lockErr)
+		t.Fatalf("lock %s failed before acquiring: %v", kind.Name(req), lockErr)
 	}
 	return func() {
 		unlock()
@@ -348,7 +349,7 @@ func TestTheObserverWaitsWhileAnExternalCommandHoldsTheContextLock(t *testing.T)
 			{"from": "factory", "text": "Who moderates comments?", "turn": 1},
 		},
 	})
-	unlock := holdLock(t, f.home, "context-"+req)
+	unlock := holdLock(t, f.home, record.LockContext)
 
 	f.switchOn()
 	f.waitNextTicks(2)
@@ -419,11 +420,7 @@ func writeReadyPlan(t *testing.T, home record.Home) {
 	draft := readyDraft()
 	writeConversation(t, home, map[string]any{"version": 1, "turns": 2, "must_haves": draft.MustHaves, "draft": draft,
 		"messages": []map[string]any{{"from": "person", "text": "A blog", "turn": 1}, {"from": "creator", "text": "The plan is ready.", "turn": 2}}})
-	plain := filepath.Join(home.RequestDir(req), "context", "draft", "plain.md")
-	if err := os.MkdirAll(filepath.Dir(plain), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(plain, []byte("# A blog for the bakery\n"), 0o644); err != nil {
+	if _, err := home.WriteFile(record.RequestScope(req), rolecontext.DraftPrefix+"/plain.md", []byte("# A blog for the bakery\n")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -454,7 +451,7 @@ func TestTheObserverWaitsWhileAnExternalCommandHoldsConfirmOrRunLock(t *testing.
 		t.Parallel()
 		f := newFactory(t, nil)
 		writeReadyPlan(t, f.home)
-		unlock := holdLock(t, f.home, "confirm-"+req)
+		unlock := holdLock(t, f.home, record.LockConfirm)
 
 		f.switchOn()
 		f.waitNextTicks(2)
@@ -481,7 +478,7 @@ func TestTheObserverWaitsWhileAnExternalCommandHoldsConfirmOrRunLock(t *testing.
 	t.Run("run", func(t *testing.T) {
 		t.Parallel()
 		f := newFactory(t, confirmed)
-		unlock := holdLock(t, f.home, "run-"+req)
+		unlock := holdLock(t, f.home, record.LockRun)
 
 		f.switchOn()
 		f.waitNextTicks(2)
@@ -510,7 +507,7 @@ func TestTheObserverWaitsWhileAnExternalCommandHoldsConfirmOrRunLock(t *testing.
 func TestTheObserverApprovesAParkedLaneWithoutStartingASecondRunWhileRunLockIsHeld(t *testing.T) {
 	t.Parallel()
 	f := newFactory(t, parked)
-	unlock := holdLock(t, f.home, "run-"+req)
+	unlock := holdLock(t, f.home, record.LockRun)
 	defer unlock()
 
 	f.switchOn()
@@ -544,11 +541,7 @@ func TestAnItemLeftInFlightIsFailedAndNotDecidedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inflight := filepath.Join(f.home.Dir, "observer", "inflight.json")
-	if err := os.MkdirAll(filepath.Dir(inflight), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(inflight, left, 0o600); err != nil {
+	if _, err := f.home.DB.PutDoc(context.Background(), observer.InflightKind, "", json.RawMessage(left), db.Any); err != nil {
 		t.Fatal(err)
 	}
 	f.switchOn()
@@ -565,8 +558,8 @@ func TestAnItemLeftInFlightIsFailedAndNotDecidedAgain(t *testing.T) {
 	if calls := f.calledT12(); len(calls) != 0 {
 		t.Errorf("t12 ran for the part left in flight: %v", calls)
 	}
-	if _, err := os.Stat(inflight); !os.IsNotExist(err) {
-		t.Errorf("inflight.json is still there: %v", err)
+	if _, err := f.home.DB.GetDoc(context.Background(), observer.InflightKind, ""); !errors.Is(err, db.ErrNotFound) {
+		t.Errorf("the in-flight record is still there: %v", err)
 	}
 }
 
@@ -594,7 +587,7 @@ func TestTheObserverDoesNotDecideACommandForAnOpenerWhoIsNowAViewer(t *testing.T
 	if _, n := entryOf(f.log(), observer.Command); n != 0 {
 		t.Fatalf("the Observer decided a command for a Viewer: %+v", f.log())
 	}
-	a, err := approvals.Get(f.home.Dir, f.ask)
+	a, err := approvals.Get(f.home, f.ask)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -609,7 +602,7 @@ func TestTheObserverDoesNotDecideACommandForAnOpenerWhoIsNowAViewer(t *testing.T
 func TestClosingTheServerStopsADecisionInFlightFromStartingAJob(t *testing.T) {
 	t.Parallel()
 	f := newFactory(t, parked)
-	if err := approvals.Decide(f.home.Dir, f.ask, approvals.Decision{Decision: approvals.Allow, By: op}); err != nil {
+	if err := approvals.Decide(f.home, f.ask, approvals.Decision{Decision: approvals.Allow, By: op}); err != nil {
 		t.Fatal(err)
 	}
 	started, release := make(chan struct{}), make(chan struct{})
@@ -658,7 +651,7 @@ func TestOnlyAnOperatorSwitchesTheObserver(t *testing.T) {
 	if rec := f.doAs(ed, http.MethodPost, "/api/observer", url.Values{"on": {"true"}}); rec.Code != http.StatusForbidden {
 		t.Fatalf("an Editor switched the Observer: %d %s", rec.Code, rec.Body.String())
 	}
-	if s, err := observer.ReadSetting(f.acc.Dir); err != nil || s.On {
+	if s, err := observer.ReadSetting(f.home); err != nil || s.On {
 		t.Errorf("the setting after an Editor's switch: %+v %v", s, err)
 	}
 }
@@ -671,20 +664,15 @@ func TestAViewerSeesOnlyTheObserverLogOfRequestsTheyCanSee(t *testing.T) {
 		t.Fatal(err)
 	}
 	viewer := f.member("viewer@example.com", access.Viewer)
-	var lines []byte
 	for _, r := range []string{req, hidden} {
 		line, err := json.Marshal(observer.Entry{At: "2026-11-24T10:00:00Z", Request: r, Kind: observer.Command, Item: "x-" + r,
 			Result: observer.Done, By: "observer", For: op, EnabledBy: op})
 		if err != nil {
 			t.Fatal(err)
 		}
-		lines = append(append(lines, line...), '\n')
-	}
-	if err := os.MkdirAll(filepath.Dir(observer.LogPath(f.home)), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(observer.LogPath(f.home), lines, 0o600); err != nil {
-		t.Fatal(err)
+		if _, err := f.home.DB.AppendLog(context.Background(), observer.LogStream, json.RawMessage(line)); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	var p page
@@ -735,7 +723,7 @@ func TestObserverScopeValidationAndLegacyUnscopedSetting(t *testing.T) {
 		t.Fatalf("unknown conversation POST /api/observer = %d %s, want 400", rec.Code, rec.Body.String())
 	}
 
-	if err := storeWriteRawSetting(f.acc.Dir, `{"on":true,"by":"`+op+`","since":"2026-11-26T00:00:00Z"}`); err != nil {
+	if err := storeWriteRawSetting(f.home, `{"on":true,"by":"`+op+`","since":"2026-11-26T00:00:00Z"}`); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(300 * time.Millisecond)
@@ -750,14 +738,15 @@ func TestObserverScopeValidationAndLegacyUnscopedSetting(t *testing.T) {
 	}
 }
 
-func storeWriteRawSetting(accessDir, raw string) error {
-	return os.WriteFile(observer.SettingPath(accessDir), []byte(raw), 0o600)
+func storeWriteRawSetting(h record.Home, raw string) error {
+	_, err := h.DB.PutDoc(context.Background(), observer.SettingKind, "", json.RawMessage(raw), db.Any)
+	return err
 }
 
 func TestObserverProjectScopeIgnoresOtherProjects(t *testing.T) {
 	t.Parallel()
 	f := newFactory(t, nil)
-	if err := approvals.Decide(f.home.Dir, f.ask, approvals.Decision{Decision: approvals.Allow, By: op}); err != nil {
+	if err := approvals.Decide(f.home, f.ask, approvals.Decision{Decision: approvals.Allow, By: op}); err != nil {
 		t.Fatal(err)
 	}
 	const otherReq = "r-20261124-100001-f001"
@@ -786,7 +775,7 @@ func TestObserverProjectScopeIgnoresOtherProjects(t *testing.T) {
 func TestObserverConversationScopeDoesNotRetriggerOlderConversationInSameProject(t *testing.T) {
 	t.Parallel()
 	f := newFactory(t, nil)
-	if err := approvals.Decide(f.home.Dir, f.ask, approvals.Decision{Decision: approvals.Allow, By: op}); err != nil {
+	if err := approvals.Decide(f.home, f.ask, approvals.Decision{Decision: approvals.Allow, By: op}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.home.Append(req, record.Event{Type: record.EvConfirmed, Detail: map[string]any{"acceptor": op}}); err != nil {
@@ -866,7 +855,7 @@ func TestUnscopingDuringDecisionSkipsCarryOutAndVisibilityFiltersAvailableTarget
 	if calls := f.calledT12(); len(calls) != 0 {
 		t.Fatalf("t12 ran after unscoping: %v", calls)
 	}
-	if a, err := approvals.Get(f.home.Dir, f.ask); err != nil || a.Decision != nil {
+	if a, err := approvals.Get(f.home, f.ask); err != nil || a.Decision != nil {
 		t.Fatalf("command decided after unscoping: %+v %v", a.Decision, err)
 	}
 }

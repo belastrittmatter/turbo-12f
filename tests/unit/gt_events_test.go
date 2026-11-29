@@ -2,7 +2,6 @@ package unit
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +39,7 @@ func TestGtAPassingStaticCheckStoresItsRunAsEvidenceNamedByTheCheck(t *testing.T
 	if ref["name"] != "static-lint-output.txt" {
 		t.Fatalf("observation %v", ref)
 	}
-	if err := evidence.VerifyRef(a.home, ref); err != nil {
+	if err := evidence.VerifyRef(a.h, actTaskID, ref); err != nil {
 		t.Errorf("the check's evidence does not verify: %v", err)
 	}
 	text := a.gtEvidence("static-lint-output.txt")
@@ -62,7 +61,7 @@ func TestGtAFailedStaticCheckStoresItsRunAsEvidenceNamedByTheRepairCount(t *test
 	if ref["name"] != "static-lint-failed-1.txt" {
 		t.Fatalf("observation %v", ref)
 	}
-	if err := evidence.VerifyRef(a.home, ref); err != nil {
+	if err := evidence.VerifyRef(a.h, actTaskID, ref); err != nil {
 		t.Errorf("the failure evidence does not verify: %v", err)
 	}
 	if o := evidence.Observed(ref); model.Int(o["exit_code"]) != 4 {
@@ -72,11 +71,10 @@ func TestGtAFailedStaticCheckStoresItsRunAsEvidenceNamedByTheRepairCount(t *test
 		t.Error("a failed check wrote the passing evidence name")
 	}
 	// a tampered file no longer verifies
-	path := model.Str(ref["path"])
-	if err := os.WriteFile(path, []byte("rewritten"), 0o600); err != nil {
+	if _, err := a.h.WriteFile(model.RunScope(actTaskID), model.Str(ref["name"]), []byte("rewritten")); err != nil {
 		t.Fatal(err)
 	}
-	if err := evidence.VerifyRef(a.home, ref); err == nil || !strings.Contains(err.Error(), "evidence changed") {
+	if err := evidence.VerifyRef(a.h, actTaskID, ref); err == nil || !strings.Contains(err.Error(), "evidence changed") {
 		t.Errorf("VerifyRef of a rewritten file = %v", err)
 	}
 }

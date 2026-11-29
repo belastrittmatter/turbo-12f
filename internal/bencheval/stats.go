@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -112,43 +111,31 @@ func quantile(sorted []float64, q float64) float64 {
 	return sorted[lo] + frac*(sorted[hi]-sorted[lo])
 }
 
-func SumRequestTokens(eventsPath string) (int, error) {
-	f, err := os.Open(eventsPath)
+// SumRequestTokens is every token the request's sessions used: input, output and both cache counts of each
+// `session` event's usage.
+func SumRequestTokens(h record.Home, req string) (int, error) {
+	events, err := h.Events(req)
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
-
-	type sessionEvent struct {
-		Type   string `json:"type"`
-		Detail struct {
-			Usage []record.SessionUsage `json:"usage"`
-		} `json:"detail"`
-	}
-
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	total := 0
-	lineNo := 0
-	for sc.Scan() {
-		lineNo++
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
-		}
-		var ev sessionEvent
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			return 0, fmt.Errorf("%s line %d: %w", eventsPath, lineNo, err)
-		}
+	for _, ev := range events {
 		if ev.Type != record.EvSession {
 			continue
 		}
-		for _, u := range ev.Detail.Usage {
+		var detail struct {
+			Usage []record.SessionUsage `json:"usage"`
+		}
+		raw, err := json.Marshal(ev.Detail)
+		if err != nil {
+			return 0, err
+		}
+		if err := json.Unmarshal(raw, &detail); err != nil {
+			return 0, fmt.Errorf("request %s event %d: %w", req, ev.Seq, err)
+		}
+		for _, u := range detail.Usage {
 			total += u.Input + u.Output + u.CacheRead + u.CacheWrite
 		}
-	}
-	if err := sc.Err(); err != nil {
-		return 0, err
 	}
 	return total, nil
 }

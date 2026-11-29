@@ -39,7 +39,7 @@ func cmdConfirm(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args, "conversation", "acceptor"); err != nil {
 		return err
 	}
-	h, unlock, err := openActiveHome(*home)
+	h, unlock, err := e.openActiveHome(*home)
 	if err != nil {
 		return err
 	}
@@ -151,6 +151,11 @@ func cmdConfirm(e env, set *flag.FlagSet, args []string) error {
 		}
 		if _, err := h.Append(*req, record.Event{Type: record.EvProjectBound, Detail: detail}); err != nil {
 			return err
+		}
+		if name, nerr := project.NameAt(repo); nerr == nil {
+			if err := h.SetProject(*req, name); err != nil {
+				return err
+			}
 		}
 		fmt.Fprintf(e.stdout, "confirmed by %s: change %s committed on staging at %s\nnext: t12 run --home %s --conversation %s\n", *acceptor, c.ChangeID, short(c.Commit), h.Dir, *req)
 		return nil

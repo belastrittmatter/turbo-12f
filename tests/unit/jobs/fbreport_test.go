@@ -1,18 +1,19 @@
 package jobs
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/fbreport"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 )
 
 type execCall struct {
@@ -105,9 +106,9 @@ type bench struct {
 	s *fbreport.Sender
 }
 
-func newBench() *bench {
+func newBench(t *testing.T) *bench {
 	x := &fakeExec{}
-	return &bench{x, fbreport.NewSender(x)}
+	return &bench{x, fbreport.NewSender(x, dbtest.New(t))}
 }
 
 func (b *bench) settle(t *testing.T) []emitted {
@@ -116,15 +117,21 @@ func (b *bench) settle(t *testing.T) []emitted {
 	return b.x.emitted(t)
 }
 
-// eventLog is a run's event log, written the way t12 writes it: one JSON object per line.
+// eventLog is a run's event log as the Attempt reads it: one JSON object per line, oldest first.
 type eventLog struct {
-	t    *testing.T
-	path string
-	n    int
+	t     *testing.T
+	mu    sync.Mutex
+	lines [][]byte
+	n     int
 }
 
-func newEventLog(t *testing.T) *eventLog {
-	return &eventLog{t: t, path: filepath.Join(t.TempDir(), "runs", "t.events.jsonl")}
+func newEventLog(t *testing.T) *eventLog { return &eventLog{t: t} }
+
+// read is the fbreport.EventLog of the log.
+func (l *eventLog) read() [][]byte {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.lines)
 }
 
 // add logs an event; its time is 1700000000.25 seconds, plus one second for each event before it.
@@ -136,22 +143,14 @@ func (l *eventLog) add(kind string, detail map[string]any) {
 		l.t.Fatal(err)
 	}
 	l.n++
-	l.raw(string(line) + "\n")
+	l.raw(string(line))
 }
 
+// raw logs text as one line, whatever it holds.
 func (l *eventLog) raw(text string) {
-	l.t.Helper()
-	if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
-		l.t.Fatal(err)
-	}
-	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		l.t.Fatal(err)
-	}
-	defer f.Close()
-	if _, err := f.WriteString(text); err != nil {
-		l.t.Fatal(err)
-	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lines = append(l.lines, []byte(text))
 }
 
 type obj = map[string]any
@@ -160,7 +159,7 @@ type obj = map[string]any
 // the bench.
 func startedAttempt(t *testing.T, b *bench, log *eventLog) *fbreport.Attempt {
 	t.Helper()
-	a := fbreport.NewAttempt(issueRun("acme/web#7"), "v", log.path, b.s)
+	a := fbreport.NewAttempt(issueRun("acme/web#7"), "v", log.read, b.s)
 	a.Start()
 	if got := kinds(b.settle(t)); !reflect.DeepEqual(got, []string{"attempt.started started"}) {
 		t.Fatalf("start sent %v", got)
@@ -276,8 +275,8 @@ func TestConfigVersionWithHarnessKeepsOnlyClaudeCodesVersionNumber(t *testing.T)
 
 func TestStartReportsTheWorkItemAndTheConfigVersionOnce(t *testing.T) {
 	t.Parallel()
-	b := newBench()
-	a := fbreport.NewAttempt(issueRun("acme/web#042"), "turbo-12f@x+omp@y", newEventLog(t).path, b.s)
+	b := newBench(t)
+	a := fbreport.NewAttempt(issueRun("acme/web#042"), "turbo-12f@x+omp@y", newEventLog(t).read, b.s)
 	a.Start()
 	a.Start()
 	events := b.settle(t)
@@ -294,9 +293,9 @@ func TestStartReportsTheWorkItemAndTheConfigVersionOnce(t *testing.T) {
 
 func TestEachAttemptHasItsOwnID(t *testing.T) {
 	t.Parallel()
-	b := newBench()
-	a := fbreport.NewAttempt(issueRun("acme/web#1"), "v", "", b.s)
-	c := fbreport.NewAttempt(issueRun("acme/web#1"), "v", "", b.s)
+	b := newBench(t)
+	a := fbreport.NewAttempt(issueRun("acme/web#1"), "v", nil, b.s)
+	c := fbreport.NewAttempt(issueRun("acme/web#1"), "v", nil, b.s)
 	if a.ID == c.ID || len(a.ID) != len("t12-")+36 {
 		t.Fatalf("ids %q %q", a.ID, c.ID)
 	}
@@ -310,8 +309,8 @@ func TestRunWithoutAnIssueSourceNeverReportsAnything(t *testing.T) {
 		{}, {"source": nil}, {"source": map[string]any{"ref": "no-issue-number"}}, issueRun("acme/web#abc"),
 		issueRun("group/sub/web#3"), issueRun("web#3"), issueRun("acme/web app#3"),
 	} {
-		b := newBench()
-		a := fbreport.NewAttempt(run, "v", log.path, b.s)
+		b := newBench(t)
+		a := fbreport.NewAttempt(run, "v", log.read, b.s)
 		a.Start()
 		a.Usage("s", "red", time.Second, []fbreport.Usage{{Model: "m", Input: 1, Output: 1}})
 		a.ReportChecks()
@@ -325,10 +324,10 @@ func TestRunWithoutAnIssueSourceNeverReportsAnything(t *testing.T) {
 
 func TestNothingIsReportedBeforeTheAttemptStarts(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	log := newEventLog(t)
 	log.add("static-failed", obj{"static": "unit", "exit_code": 1})
-	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", log.path, b.s)
+	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", log.read, b.s)
 	a.Usage("s", "red", time.Second, []fbreport.Usage{{Model: "m", Input: 1, Output: 1}})
 	a.ReportChecks()
 	a.Human("human: question")
@@ -342,8 +341,8 @@ func TestFinishLinksTheRepoPullRequestThenReportsTheStatus(t *testing.T) {
 	t.Parallel()
 	log := newEventLog(t)
 	log.raw("see https://github.com/other/web/pull/9 and https://github.com/acme/web/pull/12 and https://github.com/acme/web/pull/13")
-	b := newBench()
-	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", log.path, b.s)
+	b := newBench(t)
+	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", log.read, b.s)
 	a.Start()
 	a.Finish("failed", "budget")
 	got := b.settle(t)[1:]
@@ -362,8 +361,8 @@ func TestFinishWithoutAPullRequestOrReasonReportsOnlyTheStatus(t *testing.T) {
 	other := newEventLog(t)
 	other.raw("https://github.com/other/web/pull/9 and https://github.com/acXme/web/pull/1")
 	for name, log := range map[string]*eventLog{"missing file": absent, "another repo's PR": other} {
-		b := newBench()
-		a := fbreport.NewAttempt(issueRun("ac.me/web#5"), "v", log.path, b.s)
+		b := newBench(t)
+		a := fbreport.NewAttempt(issueRun("ac.me/web#5"), "v", log.read, b.s)
 		a.Start()
 		a.Finish("done", "")
 		got := b.settle(t)[1:]
@@ -377,10 +376,10 @@ func TestFinishWithoutAPullRequestOrReasonReportsOnlyTheStatus(t *testing.T) {
 func TestAFailingFactorybenchNeverStopsTheAttempt(t *testing.T) {
 	t.Parallel()
 	x := &fakeExec{answer: func([]string) (string, error) { return "", errors.New("factorybench: not found") }}
-	s := fbreport.NewSender(x)
+	s := fbreport.NewSender(x, dbtest.New(t))
 	log := newEventLog(t)
 	log.raw("https://github.com/acme/web/pull/1")
-	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", log.path, s)
+	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", log.read, s)
 	a.Start()
 	a.Usage("s", "red", time.Second, []fbreport.Usage{{Model: "m", Input: 1, Output: 1}})
 	a.Finish("done", "")
@@ -394,9 +393,10 @@ func TestReportingNeverWaitsForFactorybench(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
 	x := &fakeExec{answer: func([]string) (string, error) { <-release; return "", nil }}
-	s := fbreport.NewSender(x)
+	c := dbtest.New(t)
+	s := fbreport.NewSender(x, c)
 	log := newEventLog(t)
-	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", log.path, s)
+	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", log.read, s)
 	returned := make(chan struct{})
 	go func() {
 		defer close(returned)
@@ -422,13 +422,53 @@ func TestReportingNeverWaitsForFactorybench(t *testing.T) {
 	if got := kinds(x.emitted(t)); !reflect.DeepEqual(got, []string{"attempt.started started"}) {
 		t.Errorf("sent %v; only the event already running when the limit passed should have gone out", got)
 	}
+	// The events that did not go out are not lost: they wait in the outbox, and another sender (a later process)
+	// delivers them, each once.
+	row, err := c.QueryRow(context.Background(), `SELECT count(*) FILTER (WHERE done_at IS NULL), count(*) FROM outbox WHERE topic = 'factorybench'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pending, total int
+	if err := row.Scan(&pending, &total); err != nil {
+		t.Fatal(err)
+	}
+	if pending == 0 || total != pending+1 {
+		t.Fatalf("outbox holds %d pending of %d, want every event but the sent one pending", pending, total)
+	}
+	y := &fakeExec{}
+	later := fbreport.NewSender(y, c)
+	later.Resume()
+	later.Wait(10 * time.Second)
+	if got := len(y.emitted(t)); got != pending {
+		t.Fatalf("a later sender delivered %d events, want %d", got, pending)
+	}
+	if again := (&fakeExec{}); true {
+		next := fbreport.NewSender(again, c)
+		next.Resume()
+		next.Wait(10 * time.Second)
+		if len(again.emitted(t)) != 0 {
+			t.Fatalf("delivered events were sent again: %v", again.calls)
+		}
+	}
+}
+
+func TestAnEventReportedTwiceIsQueuedOnce(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", nil, b.s)
+	a.Start()
+	b.s.Emit("usage", a.ID, "usage:s:m", map[string]any{"model": "m"}, time.Time{})
+	b.s.Emit("usage", a.ID, "usage:s:m", map[string]any{"model": "m"}, time.Time{})
+	if got := kinds(b.settle(t)); !reflect.DeepEqual(got, []string{"attempt.started started", "usage usage:s:m"}) {
+		t.Fatalf("sent %v", got)
+	}
 }
 
 func TestEventsGoOutInTheOrderTheyWereReported(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	log := newEventLog(t)
-	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", log.path, b.s)
+	a := fbreport.NewAttempt(issueRun("acme/web#5"), "v", log.read, b.s)
 	a.Start()
 	for i := range 20 {
 		a.Usage(fmt.Sprint("s", i), "red", 0, []fbreport.Usage{{Model: "m", Input: 1, Output: 1}})
@@ -443,7 +483,7 @@ func TestEventsGoOutInTheOrderTheyWereReported(t *testing.T) {
 
 func TestUsageIsOneEventPerModelKeyedByTheSession(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	a := startedAttempt(t, b, newEventLog(t))
 	a.Usage("red-0001", "red", 42*time.Second+500*time.Millisecond, []fbreport.Usage{
 		{Model: "claude-opus-4-5", Input: 100, Output: 50, CacheRead: 400, CacheWrite: 20, Reasoning: 30, CostUSD: 0.125},
@@ -456,9 +496,8 @@ func TestUsageIsOneEventPerModelKeyedByTheSession(t *testing.T) {
 			"cache_read": 400.0, "cache_write": 20.0, "reasoning": 30.0, "reported_cost_usd": 0.125, "phase": "implement",
 			"duration_ms": 42500.0}, ""},
 		{"usage", a.ID, "usage:red-0001:gpt-5", obj{"model": "gpt-5", "input": 7.0, "output": 3.0, "phase": "implement"}, ""},
-		{"usage", a.ID, "usage:red-0001:gpt-5", obj{"model": "gpt-5", "input": 7.0, "output": 3.0, "phase": "implement",
-			"duration_ms": 42000.0}, ""},
 	}
+	// The repeat of a session's usage has the same key: the outbox holds one row for it, so it is not sent again.
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("events\n%+v\nwant\n%+v", got, want)
 	}
@@ -466,7 +505,7 @@ func TestUsageIsOneEventPerModelKeyedByTheSession(t *testing.T) {
 
 func TestUsagePhaseFollowsTheRoleKind(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	a := startedAttempt(t, b, newEventLog(t))
 	roles := []string{"analyzer", "red", "green", "refactor", "engineer", "review", "planner"}
 	for _, kind := range roles {
@@ -485,7 +524,7 @@ func TestUsagePhaseFollowsTheRoleKind(t *testing.T) {
 
 func TestEachStaticAndVerificationResultIsOneEventAndARerunGetsANewKey(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	log := newEventLog(t)
 	log.add("static-passed", obj{"static": "old"}) // before the attempt: not reported
 	a := startedAttempt(t, b, log)
@@ -511,7 +550,7 @@ func TestEachStaticAndVerificationResultIsOneEventAndARerunGetsANewKey(t *testin
 
 func TestAStaticEventWithoutAStaticNameReportsNothing(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	log := newEventLog(t)
 	a := startedAttempt(t, b, log)
 	log.add("static-passed", obj{})
@@ -524,7 +563,7 @@ func TestAStaticEventWithoutAStaticNameReportsNothing(t *testing.T) {
 
 func TestTheTddChecksAndTheQCChecksMapToTheirGates(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	log := newEventLog(t)
 	a := startedAttempt(t, b, log)
 	log.add("tdd-list-failed", obj{"step": "analyzer", "check": "list-empty", "message": "the list is empty\nmore"})
@@ -578,7 +617,7 @@ func TestTheTddChecksAndTheQCChecksMapToTheirGates(t *testing.T) {
 
 func TestEachLanesChecksAreCountedApartAndAMergeConflictFailsIntegration(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	log := newEventLog(t)
 	a := startedAttempt(t, b, log)
 	log.add("red-failed", obj{"unit": "U1", "step": "red", "message": "m1"})
@@ -610,7 +649,7 @@ func TestEachLanesChecksAreCountedApartAndAMergeConflictFailsIntegration(t *test
 
 func TestAGateEventCarriesTheTimeItWasLoggedAndAReasonIsOneShortLine(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	log := newEventLog(t)
 	a := startedAttempt(t, b, log)
 	log.add("red-failed", obj{"step": "red", "message": strings.Repeat("é", 300) + "\nsecond line"})
@@ -625,9 +664,9 @@ func TestAGateEventCarriesTheTimeItWasLoggedAndAReasonIsOneShortLine(t *testing.
 	}
 }
 
-func TestALineOfTheLogStillBeingWrittenIsReadOnceItIsComplete(t *testing.T) {
+func TestALineThatIsNotAnEventKeepsItsPlaceInTheLog(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	log := newEventLog(t)
 	a := startedAttempt(t, b, log)
 	log.add("tdd-red", obj{})
@@ -636,17 +675,16 @@ func TestALineOfTheLogStillBeingWrittenIsReadOnceItIsComplete(t *testing.T) {
 	if got := kinds(b.settle(t)); !reflect.DeepEqual(got, []string{"gate gate:red:1"}) {
 		t.Fatalf("sent %v", got)
 	}
-	log.raw(`:"i1"}}` + "\n")
 	log.add("tdd-red", obj{})
 	a.ReportChecks()
-	if got := kinds(b.settle(t)); !reflect.DeepEqual(got, []string{"gate gate:red:1", "gate gate:green:1", "gate gate:red:2"}) {
+	if got := kinds(b.settle(t)); !reflect.DeepEqual(got, []string{"gate gate:red:1", "gate gate:red:2"}) {
 		t.Fatalf("sent %v", got)
 	}
 }
 
 func TestAHumanWaitIsReportedOnceAndItsEndOnce(t *testing.T) {
 	t.Parallel()
-	b := newBench()
+	b := newBench(t)
 	a := startedAttempt(t, b, newEventLog(t))
 	for _, next := range []string{"red: write", "human: answer the question\nplease", "human: answer the question",
 		"stopped: gave up", "human: answer the question", "green: pass it", "green: pass it", "human: again", "gate"} {

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func buildBenchCLI(t *testing.T) string {
@@ -23,12 +25,12 @@ func TestBenchCLITokensSummarizeAndPreFlight(t *testing.T) {
 	bin := buildBenchCLI(t)
 	tmp := t.TempDir()
 
-	evPath := filepath.Join(tmp, "events.jsonl")
+	h := recordtest.New(t)
 	events := `{"seq":1,"type":"session","detail":{"id":"s1","usage":[{"input":12,"output":8,"cache_read":100,"cache_write":5,"reasoning":3}]}}` + "\n"
-	if err := os.WriteFile(evPath, []byte(events), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	out, err := exec.Command(bin, "tokens", "--events", evPath).CombinedOutput()
+	putLog(t, h, "r-1", []byte(events))
+	tokens := exec.Command(bin, "tokens", "--home", h.Dir, "--request", "r-1")
+	tokens.Env = append(os.Environ(), recordtest.Env(h)...)
+	out, err := tokens.CombinedOutput()
 	if err != nil || strings.TrimSpace(string(out)) != "125" {
 		t.Fatalf("tokens = %q (%v), want 125", out, err)
 	}
@@ -52,7 +54,8 @@ func TestBenchCLITokensSummarizeAndPreFlight(t *testing.T) {
 		}
 	}
 
-	cmd := exec.Command(bin, "grade", "--home", tmp, "--request", "r-1", "--repo", tmp, "--check", filepath.Join(tmp, "missing.sh"))
+	cmd := exec.Command(bin, "grade", "--home", h.Dir, "--request", "r-1", "--repo", tmp, "--check", filepath.Join(tmp, "missing.sh"))
+	cmd.Env = append(os.Environ(), recordtest.Env(h)...)
 	gradeOut, gradeErr := cmd.CombinedOutput()
 	if gradeErr == nil || !strings.Contains(string(gradeOut), "missing.sh") {
 		t.Fatalf("expected failure for missing check script, got err=%v out=%s", gradeErr, gradeOut)
@@ -61,6 +64,6 @@ func TestBenchCLITokensSummarizeAndPreFlight(t *testing.T) {
 	usageCmd := exec.Command(bin, "tokens")
 	usageOut, usageErr := usageCmd.CombinedOutput()
 	if usageErr == nil || usageCmd.ProcessState.ExitCode() != 2 {
-		t.Fatalf("expected exit 2 on missing --events, got code=%d err=%v out=%s", usageCmd.ProcessState.ExitCode(), usageErr, usageOut)
+		t.Fatalf("expected exit 2 on missing --request, got code=%d err=%v out=%s", usageCmd.ProcessState.ExitCode(), usageErr, usageOut)
 	}
 }

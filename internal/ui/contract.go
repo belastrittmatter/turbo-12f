@@ -3,6 +3,7 @@ package ui
 import (
 	"reflect"
 
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
 )
 
@@ -38,9 +39,12 @@ func ContractTypes() []ContractBinding {
 		{Route: "GET /api/r/{id}/acceptance", TSType: "AcceptancePage", Types: []reflect.Type{reflect.TypeFor[acceptancePage]()}},
 		{Route: "GET /api/r/{id}/trace", TSType: "TracePage", Types: []reflect.Type{reflect.TypeFor[tracePage]()}},
 		{Route: "GET /api/r/{id}/quality", TSType: "QualityPage", Types: []reflect.Type{reflect.TypeFor[qualityPage]()}},
+		{Route: "GET /api/r/{id}/timeline", TSType: "TimelinePage", Types: []reflect.Type{reflect.TypeFor[metrics.TimelinePage]()}},
 		{Route: "GET /api/r/{id}/release", TSType: "ReleasePage", Types: []reflect.Type{reflect.TypeFor[releasePage]()}},
 		{Route: "GET /api/r/{id}/bugbash", TSType: "BugbashPage", Types: []reflect.Type{reflect.TypeFor[bugbashPage]()}},
 		{Route: "GET /api/scorecard", TSType: "ScorecardPage", Types: []reflect.Type{reflect.TypeFor[scorecardPage]()}},
+		{Route: "GET /api/metrics/sloppiness", TSType: "SloppinessPage", Types: []reflect.Type{reflect.TypeFor[metrics.SloppinessPage]()}},
+		{Route: "GET /api/p/{project}/metrics", TSType: "ProjectMetricsPage", Types: []reflect.Type{reflect.TypeFor[metrics.ProjectMetricsPage]()}},
 		{Route: "GET /api/p/{project}", TSType: "ProjectPage", Types: []reflect.Type{reflect.TypeFor[projectPage]()}},
 		{Route: "GET /api/p/{project}/access", TSType: "ProjectAccessPage", Types: []reflect.Type{reflect.TypeFor[projectAccessPage]()}},
 		{Route: "GET /api/p/{project}/preferences", TSType: "PrefsPage", Types: []reflect.Type{reflect.TypeFor[prefsPage]()}},
@@ -50,6 +54,8 @@ func ContractTypes() []ContractBinding {
 		{Route: "GET /api/p/{project}/env", TSType: "EnvPage", Types: []reflect.Type{reflect.TypeFor[projectEnvPage]()}},
 		{Route: "GET /api/p/{project}/storage", TSType: "StoragePage", Types: []reflect.Type{reflect.TypeFor[projectStoragePage]()}},
 		{Route: "GET /api/p/{project}/usage", TSType: "ScorecardPage", Types: []reflect.Type{reflect.TypeFor[scorecardPage]()}},
+		{Route: "GET /api/p/{project}/board", TSType: "BoardPage", Types: []reflect.Type{reflect.TypeFor[boardPage]()}},
+		{Route: "GET /api/p/{project}/board/issues/{issue}", TSType: "BoardIssuePage", Types: []reflect.Type{reflect.TypeFor[boardIssuePage]()}},
 		{Route: "GET /api/t/{team}", TSType: "TeamPage", Types: []reflect.Type{reflect.TypeFor[teamDetailPage]()}},
 	}
 }

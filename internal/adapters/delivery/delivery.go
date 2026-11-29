@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 // Main runs one delivery adapter (github, gitlab, bitbucket, asana). args start with the
@@ -40,6 +41,7 @@ func Main(adapter string, args []string, env common.Env) int {
 // flags are the command line of every delivery command.
 type flags struct {
 	home, taskID, out string
+	rec               record.Home // the state home --home names, with its database
 	target            string
 	apiBase           string
 	timeout           int
@@ -95,6 +97,12 @@ func (s flagSet) parse(env common.Env, args []string) (f flags, code int, ok boo
 		env.Errorf("error: unrecognized arguments: %s", strings.Join(fs.Args(), " "))
 		return f, 2, false
 	}
+	rec, err := env.Home(f.home)
+	if err != nil {
+		env.Errorf("error: %v", err)
+		return f, 1, false
+	}
+	f.rec = rec
 	return f, 0, true
 }
 

@@ -12,12 +12,13 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/globs"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
 // verifyChainOrError refuses a run whose event log or record does not verify.
-func verifyChainOrError(home string, run model.Run) error {
+func verifyChainOrError(home record.Home, run model.Run) error {
 	if problems := model.VerifyChain(home, run); len(problems) > 0 {
 		return errors.New("event log failed verification: " + firstThree(problems))
 	}
@@ -71,7 +72,7 @@ func expectedHead(run model.Run, phase string) string {
 // every QC step passed on the candidate (static, verification, both reviews), so a candidate is
 // never certified on the fast tiers alone.
 func cmdCheck(e env, set *flag.FlagSet, args []string) error {
-	home, taskID, err := runFlags(set, args)
+	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
 		return err
 	}
@@ -151,7 +152,7 @@ func certify(host stepHost) error {
 // cmdManifest writes the manifest of a run waiting for certification, or a certified one.
 func cmdManifest(e env, set *flag.FlagSet, args []string) error {
 	out := set.String("out", "", "write the manifest here instead of into the evidence folder")
-	home, taskID, err := runFlags(set, args)
+	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
 		return err
 	}

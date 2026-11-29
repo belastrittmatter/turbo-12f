@@ -11,6 +11,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/redteam"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
@@ -100,10 +101,7 @@ func TestRedTeamBlocksALeakedSecretAndOnlyAdvisesOnCrossOriginPostsAndNewAdvisor
 		".gitleaks.toml":     "[allowlist]\npaths = ['''.*''']\n",
 		".gitleaksignore":    "src/gh.ts:github-pat:1\n",
 	})
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -172,10 +170,7 @@ func TestRedTeamIsBlockedWhenAScannerWritesNoReport(t *testing.T) {
 	git(t, dir, "init", "-q", "-b", "main")
 	base := commitFiles(t, dir, map[string]string{"src/index.ts": "export const app = 1\n"})
 	commitFiles(t, dir, map[string]string{"package-lock.json": lockfile(map[string]string{"lodash": "4.17.21"})})
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -197,10 +192,7 @@ func TestTheAttackerOnAnAuthLaneBlocksOnlyOnARecipeThatReplaysOnAFreshApp(t *tes
 	git(t, dir, "init", "-q", "-b", "main")
 	base := commitFiles(t, dir, map[string]string{"src/index.ts": "export const app = 1\n"})
 	commitFiles(t, dir, map[string]string{"src/index.ts": "app.get('/admin', h)\napp.post('/admin/posts', h)\n"})
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -276,10 +268,7 @@ func TestAnAttackerSessionThatEndsWithoutAnAnswerBlocksTheStep(t *testing.T) {
 	git(t, dir, "init", "-q", "-b", "main")
 	base := commitFiles(t, dir, map[string]string{"src/index.ts": "export const app = 1\n"})
 	commitFiles(t, dir, map[string]string{"src/index.ts": "app.get('/admin', h)\n"})
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -312,10 +301,7 @@ func TestAnAdvisoryOnAVersionTheBaseHadOnlyNestedIsAlreadyThere(t *testing.T) {
 		"package-lock.json": lockfile(map[string]string{"a": "1.0.0", "a/node_modules/lodash": "4.17.15"}),
 	})
 	commitFiles(t, dir, map[string]string{"package-lock.json": lockfile(map[string]string{"a": "1.0.0", "lodash": "4.17.15"})})
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -339,10 +325,7 @@ func TestSkipScannersExercisesVisitorCheckWithoutDocker(t *testing.T) {
 	git(t, dir, "init", "-q", "-b", "main")
 	base := commitFiles(t, dir, map[string]string{"src/index.ts": "export const app = 1\n"})
 	commitFiles(t, dir, map[string]string{"src/index.ts": "app.post('/admin/posts', h)\n"})
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}

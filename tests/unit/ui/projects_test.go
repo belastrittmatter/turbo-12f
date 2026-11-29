@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -29,11 +30,11 @@ type projectsPayload struct {
 
 func newEmptyProjectsApp(t *testing.T) (*app, string) {
 	t.Helper()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access"), Now: func() time.Time { return time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC) }}
+	acc := access.Store{DB: h.DB, Now: func() time.Time { return time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC) }}
 	log := &syncLog{}
 	srv := (&ui.Server{Home: h, Access: acc, BaseURL: base, Log: log}).Handler()
 	a := &app{t: t, srv: srv, acc: acc, home: h, log: log, origin: base}
@@ -45,9 +46,7 @@ func seedUnboundDraft(t *testing.T, a *app, id, project string) {
 	if _, err := a.home.Create(id, map[string]any{"title": "Unconfirmed draft", "opened_by": "person:lan@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.home.Blob(id, "context/state.json", []byte(fmt.Sprintf(`{"project":{"name":%q}}`, project))); err != nil {
-		t.Fatal(err)
-	}
+	putState(t, a.home, id, []byte(fmt.Sprintf(`{"project":{"name":%q}}`, project)))
 }
 
 func createAndBindRepo(t *testing.T, a *app, reqID, projectName string) {

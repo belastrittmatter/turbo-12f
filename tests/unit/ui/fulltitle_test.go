@@ -52,9 +52,7 @@ func TestTheTitleIsTheDraftTitleElseTheFirstSentenceCutShort(t *testing.T) {
 	if _, err := a.home.Append(floristReq, record.Event{Type: record.EvRequestOpened, Detail: map[string]any{"title": long}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.home.Blob(bakeryReq, "context/state.json", []byte(`{"messages":[],"draft":{"id":"c1","title":"Reader comments","why":""}}`)); err != nil {
-		t.Fatal(err)
-	}
+	putState(t, a.home, bakeryReq, []byte(`{"messages":[],"draft":{"id":"c1","title":"Reader comments","why":""}}`))
 	type titled struct{ Title, FullTitle string }
 	if got := decode[titled](t, a.get("/api/r/"+floristReq, op)); got.Title != "Hi there. I want a shop for my florist business" || !strings.HasPrefix(got.FullTitle, long[:60]) {
 		t.Errorf("first sentence: %+v", got)

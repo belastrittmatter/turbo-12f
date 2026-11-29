@@ -61,11 +61,11 @@ func cmdAccess(e env, set *flag.FlagSet, args []string) error {
 		set.Usage()
 		return errUsage
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
-	acc := access.Open(h)
+	acc := access.Open(h.DB)
 	switch verb {
 	case "list":
 		st, err := acc.Read()

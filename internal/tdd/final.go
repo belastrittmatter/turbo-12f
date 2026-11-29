@@ -2,13 +2,14 @@ package tdd
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/globs"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 type structural struct{ check, message string }
@@ -97,13 +98,16 @@ func lockedTestsProblem(tdd map[string]any, repo Repo, tip string) (*structural,
 }
 
 // unansweredReview is the pause question when the final step finds the review's changes unanswered.
-func unansweredReview(run model.Run, tip string) string {
+func unansweredReview(h record.Home, run model.Run, tip string) (string, error) {
 	review := model.ChangesRequested(run)
 	report := model.Obj(review["report"])
-	text, _ := os.ReadFile(model.Str(report["path"]))
+	text, err := evidence.Read(h, model.TaskID(run), report)
+	if err != nil {
+		return "", err
+	}
 	return fmt.Sprintf("refusing final: the %s review (%s) asked for changes on %.12s and no new commit was made; "+
 		"answer its findings with new red-green items or refactor directives.\n\nReview report:\n\n%s",
-		model.Str(review["role"]), model.Str(report["name"]), tip, text)
+		model.Str(review["role"]), model.Str(report["name"]), tip, text), nil
 }
 
 // Final is the deterministic end of the loop: the unit tier and lint on the tip commit, the mutation
@@ -127,7 +131,11 @@ func (e Engine) Final() (string, error) {
 		msg, err := e.refuse(l, fixStep(e.Run), "tdd-final-failed", problem.check, problem.message,
 			refusal{tail: []string{problem.message}, nextStep: fixStep(e.Run)})
 		if err != nil && problem.check == NoNewCommit {
-			if perr := e.pause(l, unansweredReview(e.Run, tip), NoNewCommit, nil); perr != nil {
+			question, qerr := unansweredReview(e.Home, e.Run, tip)
+			if qerr != nil {
+				return "", qerr
+			}
+			if perr := e.pause(l, question, NoNewCommit, nil); perr != nil {
 				return "", perr
 			}
 		}

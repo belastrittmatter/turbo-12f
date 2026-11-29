@@ -175,14 +175,7 @@ func TestOneBrokenRequestDoesNotTakeDownTheHomePage(t *testing.T) {
 	if _, err := a.home.Create(bad, map[string]any{"title": "Broken", "opened_by": "person:lan@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.OpenFile(filepath.Join(a.home.RequestDir(bad), "events.jsonl"), os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.WriteString("not json\n"); err != nil {
-		t.Fatal(err)
-	}
-	f.Close()
+	corruptEvents(t, a.home, bad)
 	rec := a.get("/api/home", op)
 	if h := decode[homePayload](t, rec); rec.Code != http.StatusOK || !slices.Contains(h.ids(), bakeryReq) || slices.Contains(h.ids(), bad) {
 		t.Fatalf("home with one broken request: %d\n%s", rec.Code, rec.Body.String())
@@ -278,7 +271,8 @@ func TestABuildAndAReleaseStartedTogetherDoNotBothRun(t *testing.T) {
 	}
 }
 
-func holdExternalLock(t *testing.T, h record.Home, name string) func() {
+func holdExternalLock(t *testing.T, h record.Home, kind record.RequestLock, req string) func() {
+	name := kind.Name(req)
 	t.Helper()
 	locked := make(chan struct{})
 	release := make(chan struct{})
@@ -291,7 +285,7 @@ func holdExternalLock(t *testing.T, h record.Home, name string) func() {
 	}
 	go func() {
 		defer close(done)
-		lockErr = h.Lock(name, func() error {
+		lockErr = h.LockRequest(kind, req, func() error {
 			close(locked)
 			<-release
 			return nil
@@ -378,7 +372,7 @@ func TestConversationPageShowsBusyWhileExternalContextLockIsHeld(t *testing.T) {
 		t.Fatalf("idle conversation reported busy: %+v", got)
 	}
 
-	unlock := holdExternalLock(t, a.home, "context-"+bakeryReq)
+	unlock := holdExternalLock(t, a.home, record.LockContext, bakeryReq)
 	if got := decode[busyPayload](t, a.get("/api/r/"+bakeryReq+"/conversation", op)); !got.Busy {
 		t.Fatalf("conversation while external context lock held reported busy=false: %+v", got)
 	}
@@ -396,8 +390,8 @@ func TestExternalRequestLocksBlockUIDispatchWithoutSpawningT12(t *testing.T) {
 	const req = "r-20261122-100000-acac"
 	a.prepareConfirmedAndGreenRelease(t, req, "lan@example.com")
 
-	unlockRunMerge := holdExternalLock(t, a.home, record.LockRunMerge.Name(req))
-	unlockRun := holdExternalLock(t, a.home, record.LockRun.Name(req))
+	unlockRunMerge := holdExternalLock(t, a.home, record.LockRunMerge, req)
+	unlockRun := holdExternalLock(t, a.home, record.LockRun, req)
 	mergeRec := a.post("/api/r/"+req+"/merge", nil, op)
 	if mergeRec.Code != http.StatusConflict || decode[errorBody](t, mergeRec).Error != "the build of this conversation is still running; release when it has ended" {
 		t.Fatalf("merge while external run lock held = %d %s", mergeRec.Code, mergeRec.Body.String())
@@ -427,7 +421,7 @@ func TestExternalRequestLocksBlockUIDispatchWithoutSpawningT12(t *testing.T) {
 	} {
 		var unlocks []func()
 		for _, kind := range tc.locks {
-			unlocks = append(unlocks, holdExternalLock(t, a.home, kind.Name(req)))
+			unlocks = append(unlocks, holdExternalLock(t, a.home, kind, req))
 		}
 		if rec := a.post("/api/r/"+req+"/answer", url.Values{"text": {"Add moderation"}}, op); rec.Code != http.StatusConflict || decode[errorBody](t, rec).Error != wantActionBusy {
 			t.Fatalf("answer while %s locks held = %d %s", tc.name, rec.Code, rec.Body.String())
@@ -532,7 +526,7 @@ func TestRequestStatusPagesReflectExternalLocks(t *testing.T) {
 	} {
 		var unlocks []func()
 		for _, kind := range tc.locks {
-			unlocks = append(unlocks, holdExternalLock(t, a.home, kind.Name(req)))
+			unlocks = append(unlocks, holdExternalLock(t, a.home, kind, req))
 		}
 		checkAll(tc.wantBuild, tc.wantAction, tc.wantWorking, tc.label)
 		for i := len(unlocks) - 1; i >= 0; i-- {
@@ -563,8 +557,8 @@ func TestPausedConversationShowsWorkingAndRejectsResumeWhileExternalContextLockH
 		t.Fatalf("expected paused ask job, got %+v", paused)
 	}
 
-	unlockAskCtx := holdExternalLock(t, a.home, record.LockContext.Name(req))
-	unlockAsk := holdExternalLock(t, a.home, record.LockAsk.Name(req))
+	unlockAskCtx := holdExternalLock(t, a.home, record.LockContext, req)
+	unlockAsk := holdExternalLock(t, a.home, record.LockAsk, req)
 	c := decode[controlPayload](t, a.get("/api/r/"+req+"/conversation", op))
 	if !c.Busy || !c.Working || c.Job != "" || c.Paused != nil || c.Stopped != nil {
 		t.Fatalf("conversation while external ask locks held after pause = %+v", c)
@@ -590,8 +584,8 @@ func TestPausedConversationShowsWorkingAndRejectsResumeWhileExternalContextLockH
 		t.Fatalf("conversation after external ask locks released = %+v", c)
 	}
 
-	unlockConfirm := holdExternalLock(t, a.home, record.LockConfirm.Name(req))
-	unlockConfirmCtx := holdExternalLock(t, a.home, record.LockContext.Name(req))
+	unlockConfirm := holdExternalLock(t, a.home, record.LockConfirm, req)
+	unlockConfirmCtx := holdExternalLock(t, a.home, record.LockContext, req)
 	c = decode[controlPayload](t, a.get("/api/r/"+req+"/conversation", op))
 	if !c.Busy || c.Working || c.Job != "" || c.Paused == nil || c.Paused.Job != "ask" || c.Stopped != nil {
 		t.Fatalf("conversation while external confirm locks held after pause = %+v", c)
@@ -643,8 +637,8 @@ func TestPausedBuildPreservesPausedStateDuringReleaseMergeAndClearsDuringExterna
 		Building bool
 	}
 
-	unlockRel := holdExternalLock(t, a.home, record.LockRelease.Name(req))
-	unlockMerge := holdExternalLock(t, a.home, record.LockRunMerge.Name(req))
+	unlockRel := holdExternalLock(t, a.home, record.LockRelease, req)
+	unlockMerge := holdExternalLock(t, a.home, record.LockRunMerge, req)
 	ov := decode[overviewPayload](t, a.get("/api/r/"+req+"/overview", op))
 	if !ov.Busy || ov.Building {
 		t.Fatalf("overview while external release merge locks held = %+v", ov)
@@ -660,8 +654,8 @@ func TestPausedBuildPreservesPausedStateDuringReleaseMergeAndClearsDuringExterna
 	unlockMerge()
 	unlockRel()
 
-	unlockRunMerge := holdExternalLock(t, a.home, record.LockRunMerge.Name(req))
-	unlockRun := holdExternalLock(t, a.home, record.LockRun.Name(req))
+	unlockRunMerge := holdExternalLock(t, a.home, record.LockRunMerge, req)
+	unlockRun := holdExternalLock(t, a.home, record.LockRun, req)
 	ov = decode[overviewPayload](t, a.get("/api/r/"+req+"/overview", op))
 	if !ov.Busy || !ov.Building {
 		t.Fatalf("overview while external run locks held = %+v", ov)
@@ -728,10 +722,10 @@ func TestRequestActionStatusMappingsAndObserverRightsErrorLog(t *testing.T) {
 	if _, err := a.home.Append(corruptReq, record.Event{Type: record.EvProjectBound, Detail: map[string]any{"repo": corruptRepo}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := observer.WriteSetting(a.acc.Dir, observer.Setting{On: true, By: "lan@example.com", Conversations: []string{corruptReq}}); err != nil {
+	if err := observer.WriteSetting(a.home, observer.Setting{On: true, By: "lan@example.com", Conversations: []string{corruptReq}}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = observer.WriteSetting(a.acc.Dir, observer.Setting{}) })
+	t.Cleanup(func() { _ = observer.WriteSetting(a.home, observer.Setting{}) })
 
 	srv := &ui.Server{
 		Home:     a.home,
@@ -762,7 +756,7 @@ func TestDemotedOperatorAndBadEmailOnBugbashInvite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.acc.SetOperator(st.Users[0], "minh@example.com", true); err != nil {
+	if err := a.acc.SetOperator(operatorOf(st), "minh@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	if rec := a.post("/api/r/"+bakeryReq+"/bugbash/invite", url.Values{"email": {"not-an-email"}}, op); rec.Code != http.StatusBadRequest {
@@ -771,7 +765,7 @@ func TestDemotedOperatorAndBadEmailOnBugbashInvite(t *testing.T) {
 
 	const req = "r-20261122-100000-abac"
 	a.openedOnBakery(t, req, "lan@example.com")
-	if _, err := a.acc.Invite(st.Users[0], "bakery-blog", "lan@example.com", "viewer", access.InviteOptions{}); err != nil {
+	if _, err := a.acc.Invite(operatorOf(st), "bakery-blog", "lan@example.com", "viewer", access.InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st, err = a.acc.Read()
@@ -799,8 +793,9 @@ func TestConfirmAutostartChainsBuildAndConversationIncludesLiveActivity(t *testi
 	op := a.operator()
 	dir := t.TempDir()
 	callsPath := filepath.Join(dir, "calls")
+	seen := filepath.Join(dir, "seen")
 	fake := filepath.Join(dir, "t12")
-	script := "#!/bin/sh\nfor x in \"$@\"; do printf '%s|' \"$x\"; done >> '" + callsPath + "'\necho >> '" + callsPath + "'\nif [ \"$1\" = \"confirm\" ]; then\n  echo 'setup: setting up project repository...'\n  echo 'project-gate: running unit'\n  sleep 0.2\n  exit 0\nfi\necho 'build: planning lanes'\nwhile [ -d '" + dir + "' ]; do sleep 0.05; done\n"
+	script := "#!/bin/sh\nfor x in \"$@\"; do printf '%s|' \"$x\"; done >> '" + callsPath + "'\necho >> '" + callsPath + "'\nif [ \"$1\" = \"confirm\" ]; then\n  echo 'setup: setting up project repository...'\n  echo 'project-gate: running unit'\n  while [ ! -f '" + seen + "' ]; do sleep 0.05; done\n  exit 0\nfi\necho 'build: planning lanes'\nwhile [ -d '" + dir + "' ]; do sleep 0.05; done\n"
 	if err := exefile.Write(fake, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -831,6 +826,10 @@ func TestConfirmAutostartChainsBuildAndConversationIncludesLiveActivity(t *testi
 		p := decode[convPayload](t, a.get("/api/c/"+req+"/conversation", op))
 		if p.Activity != nil && p.Activity.Action == "confirm" && len(p.Activity.Lines) > 0 {
 			sawConfirmActivity = true
+			// The confirm command waits for this, so a slow page cannot miss its output.
+			if err := os.WriteFile(seen, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if raw, err := os.ReadFile(callsPath); err == nil && strings.Contains(string(raw), "run|--home|") {
 			sawRunCall = true

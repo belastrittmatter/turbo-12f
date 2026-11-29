@@ -1,12 +1,16 @@
 package release_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 )
@@ -26,11 +30,7 @@ func setupPushableRepo(t *testing.T) (work string, h record.Home) {
 	git(t, work, "branch", "staging", "main")
 	git(t, work, "remote", "add", "origin", "https://github.com/acme/shop.git")
 	git(t, work, "remote", "set-url", "--push", "origin", bare)
-	var err error
-	h, err = record.Open(filepath.Join(root, "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h = recordtest.New(t)
 	return work, h
 }
 
@@ -79,18 +79,12 @@ func TestOpenBlocksAndSkipsEditWhenGHPRListFails(t *testing.T) {
 
 func TestOpenPropagatesBriefAndWriteBlockedErrors(t *testing.T) {
 	t.Run("corrupt event log fails rollup brief", func(t *testing.T) {
-		h, err := record.Open(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := recordtest.New(t)
 		const reqID = "r-20261126-120100-brief"
 		if _, err := h.Create(reqID, map[string]any{"title": "Corrupt"}); err != nil {
 			t.Fatal(err)
 		}
-		evPath := filepath.Join(h.RequestDir(reqID), "events.jsonl")
-		if err := os.WriteFile(evPath, []byte("{corrupt\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		dbtest.Tamper(t, h.DB, db.S(`UPDATE events SET line = $2::bytea WHERE stream = $1 AND seq = 1`, record.RequestStream(reqID), []byte("{corrupt")))
 		if _, err := release.Open(release.Input{
 			Home: h, Request: reqID, Lane: "release", Body: "Release body",
 		}); err == nil {
@@ -104,8 +98,7 @@ func TestOpenPropagatesBriefAndWriteBlockedErrors(t *testing.T) {
 		if _, err := h.Create(reqID, map[string]any{"title": "Blocked report fail"}); err != nil {
 			t.Fatal(err)
 		}
-		reportsBlocker := filepath.Join(h.RequestDir(reqID), "reports")
-		if err := os.WriteFile(reportsBlocker, []byte("not-a-dir"), 0o600); err != nil {
+		if _, err := h.DB.Exec(context.Background(), `ALTER TABLE role_reports ADD CONSTRAINT reports_blocked CHECK (false) NOT VALID`); err != nil {
 			t.Fatal(err)
 		}
 		binDir := t.TempDir()

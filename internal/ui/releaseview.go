@@ -1,23 +1,25 @@
 package ui
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
 var pairRe = regexp.MustCompile(`before evidence/([A-Za-z0-9._-]+), after evidence/([A-Za-z0-9._-]+)`)
@@ -207,19 +209,27 @@ func (s *Server) evidence(w http.ResponseWriter, r *http.Request, v viewer) {
 		notFound(w)
 		return
 	}
-	path := filepath.Join(s.Home.RequestDir(a.ID), "evidence", name)
-	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+	data, err := s.Home.ReadFile(record.RequestScope(a.ID), "evidence/"+name)
+	if err != nil {
 		notFound(w)
 		return
 	}
-	http.ServeFile(w, r, path)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
 }
 
 type InboxItem struct {
 	Request string `json:"request"`
 	Title   string `json:"title"`
 	What    string `json:"what"`
+	Kind    string `json:"kind"`
+	Lane    string `json:"lane"`
 }
+
+const (
+	inboxPart    = "part"
+	inboxSignOff = "signoff"
+)
 
 type gateEntry struct {
 	gate    release.GateResult
@@ -235,8 +245,72 @@ type inboxInput struct {
 	delivered bool
 }
 
-func (s *Server) inboxFromEntries(st access.State, v viewer, items []inboxInput) []InboxItem {
+// gateInputs say which gates a page may keep: the stamps its gates are valid for (see gateCache). The zero value keeps none.
+type gateInputs struct {
+	ledger, convs string
+	list          []uistate.Conversation
+	saved         map[string]json.RawMessage
+}
+
+// prefillGates computes, side by side, the release gate of every project the inbox will ask about, so the requests
+// are not made one after the other; a gate whose stamp has not changed is not computed at all.
+func (s *Server) prefillGates(st access.State, v viewer, items []inboxInput, gates map[string]gateEntry, gi gateInputs) {
+	type job struct{ key, req, stamp string }
+	var jobs []job
+	seen := map[string]bool{}
+	for _, in := range items {
+		if in.delivered || !canAcceptConversation(st, v.User, in.row.Project, in.opener) ||
+			!slices.ContainsFunc(in.tasks, func(t rollup.Task) bool { return t.State == rollup.StateOnTest }) {
+			continue
+		}
+		key := cmp.Or(in.boundRepo, "req:"+in.row.ID)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		stamp := s.gateStamp(gi.ledger, gi.convs, in.boundRepo)
+		if stamp != "" {
+			if e, ok := s.gates.get(key, stamp); ok {
+				gates[key] = e
+				continue
+			}
+			if e, ok := s.savedGate(gi.saved, key, stamp); ok {
+				s.gates.put(key, stamp, e)
+				gates[key] = e
+				continue
+			}
+		}
+		jobs = append(jobs, job{key, in.row.ID, stamp})
+	}
+	if len(jobs) > 0 && len(gi.list) > 0 {
+		// A gate reads every conversation's log; the one stored under this stamp must not be built from less.
+		ids, atLeast := make([]string, len(gi.list)), make(map[string]int64, len(gi.list))
+		for i, c := range gi.list {
+			ids[i], atLeast[c.ID] = c.ID, c.Stamp.Seq
+		}
+		_ = s.Home.PrimeEvents(ids, atLeast)
+	}
+	results := make([]gateEntry, len(jobs))
+	var wg sync.WaitGroup
+	for i, j := range jobs {
+		wg.Go(func() {
+			g, carried, _, err := s.releaseGateFor(context.Background(), j.req)
+			results[i] = gateEntry{gate: g, carried: carried, err: err}
+		})
+	}
+	wg.Wait()
+	for i, j := range jobs {
+		gates[j.key] = results[i]
+		if j.stamp != "" && results[i].err == nil {
+			s.gates.put(j.key, j.stamp, results[i])
+			s.saveGate(j.key, j.stamp, results[i])
+		}
+	}
+}
+
+func (s *Server) inboxFromEntries(st access.State, v viewer, items []inboxInput, gi gateInputs) []InboxItem {
 	gates := map[string]gateEntry{}
+	s.prefillGates(st, v, items, gates, gi)
 	var out []InboxItem
 	for _, in := range items {
 		more, err := s.inboxFor(st, v, in.row, in.opener, in.tasks, in.boundRepo, in.delivered, gates)
@@ -293,7 +367,7 @@ func (s *Server) inboxFor(st access.State, v viewer, row requestRow, opener stri
 	var out []InboxItem
 	for _, t := range tasks {
 		if t.State == rollup.StateYourOK {
-			out = append(out, InboxItem{Request: row.ID, Title: row.Title, What: "\u201c" + t.Title + "\u201d waits for your OK"})
+			out = append(out, InboxItem{Request: row.ID, Title: row.Title, What: "\u201c" + t.Title + "\u201d waits for your OK", Kind: inboxPart, Lane: t.Lane})
 		}
 	}
 	if delivered || !slices.ContainsFunc(tasks, func(t rollup.Task) bool { return t.State == rollup.StateOnTest }) {
@@ -311,7 +385,7 @@ func (s *Server) inboxFor(st access.State, v viewer, row requestRow, opener stri
 	}
 	if slices.ContainsFunc(ge.carried, func(c release.Carried) bool { return c.Request == row.ID }) &&
 		!strings.HasPrefix(ge.gate.States[row.ID], "signed off") && ge.gate.States[row.ID] != "held back" {
-		out = append(out, InboxItem{Request: row.ID, Title: row.Title, What: "It is on the test site: try it, then sign off"})
+		out = append(out, InboxItem{Request: row.ID, Title: row.Title, What: "It is on the test site: try it, then sign off", Kind: inboxSignOff})
 	}
 	return out, nil
 }

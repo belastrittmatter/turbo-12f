@@ -6,6 +6,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestAggregateTeamRoles(t *testing.T) {
@@ -68,10 +69,7 @@ func TestAggregateTeamRoles(t *testing.T) {
 }
 
 func TestAggregateContributorsAndMilestones(t *testing.T) {
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	now := time.Now().Add(-1 * time.Hour)
 	req1 := "r-20261128-100000-aa01"
 	if _, err := home.Create(req1, map[string]any{"title": "Sprint 1 login", "opened_by": "person:alice@example.com"}); err != nil {

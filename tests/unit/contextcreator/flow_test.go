@@ -2,7 +2,6 @@ package contextcreator_test
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,14 +29,11 @@ func TestStartOpensAConversationAndPrintsTheFirstMessage(t *testing.T) {
 		st.Opener != "opener@example.com" || !st.FirstRun || st.Root != "chatbridge" || !st.Named || st.Trunk != "main" {
 		t.Errorf("state: %+v", st)
 	}
-	dir := filepath.Join(g.Repo.Home, "context", id)
-	for _, p := range []string{"state.json", "transcript.jsonl", "inputs/notes.md.txt", "draft"} {
-		if _, err := os.Stat(filepath.Join(dir, p)); err != nil {
-			t.Errorf("conversation folder lacks %s", p)
-		}
+	if turns, err := g.store().Transcript(id); err != nil || len(turns) == 0 {
+		t.Errorf("the conversation has no transcript: %v", err)
 	}
-	if read(t, dir, "inputs/notes.md.txt") != "# Notes\nreps use phones\n" {
-		t.Error("the input is not kept as text")
+	if input, ok, err := g.store().File(id, "inputs/notes.md.txt"); err != nil || !ok || string(input) != "# Notes\nreps use phones\n" {
+		t.Errorf("the input is not kept as text: %q %v %v", input, ok, err)
 	}
 	if len(st.Usage) != 1 || st.Usage[0].Kind != "turn" || st.Usage[0].CostUSD != 0.0125 || st.Usage[0].Models[0].Model != "fake-model" ||
 		st.Usage[0].Models[0].Output != 5 {
@@ -222,7 +218,7 @@ func TestTheBuildersSendTheConversationBackToDraftingWithTheirGaps(t *testing.T)
 	if st.Status != contextcreator.StatusReady || st.Gates.Gate4 != "agree" || len(st.BuilderGaps) != 0 {
 		t.Errorf("state after the gap was settled: %+v gates %+v", st, st.Gates)
 	}
-	if !strings.Contains(read(t, g.Repo.Home, "context/"+id+"/draft/specs/outbox/spec.md"), "with 3 messages waiting") {
+	if spec, _, _ := g.store().File(id, "draft/specs/outbox/spec.md"); !strings.Contains(string(spec), "with 3 messages waiting") {
 		t.Error("the draft does not say 3")
 	}
 }
@@ -302,11 +298,11 @@ func TestATurnThatFailsLeavesTheConversationAndReplyWithNoTextRunsItAgain(t *tes
 		!strings.Contains(err.Error(), "t12-cc resume --home") {
 		t.Fatalf("start with a failing session: %v", err)
 	}
-	entries, _ := os.ReadDir(filepath.Join(g.Repo.Home, "context"))
+	entries := g.conversations()
 	if len(entries) != 1 {
 		t.Fatalf("conversations: %v", entries)
 	}
-	id := entries[0].Name()
+	id := entries[0]
 	st := g.state(id)
 	if st.PausedFor != contextcreator.PausedRateLimit || st.Next != contextcreator.NextTurn || st.Turns != 0 || len(st.Usage) != 1 || st.Usage[0].Status != "rate-limited" {
 		t.Errorf("state: %+v", st)
@@ -505,23 +501,17 @@ func TestAReplyToAConfirmThatStoppedHalfWayForgetsItsBranch(t *testing.T) {
 
 func TestAConfirmThatCouldNotSaveItsStateReusesItsBranchOnTheNextTry(t *testing.T) {
 	t.Parallel()
-	if os.Geteuid() == 0 {
-		t.Skip("root writes into a read-only folder")
-	}
 	g := newRig(t, rigOptions{})
 	id := g.start()
 	g.toReady(id)
-	dir := filepath.Join(g.Repo.Home, "context", id)
-	if err := os.Chmod(dir, 0o500); err != nil {
+	ready := g.state(id)
+	if err := g.engine().Confirm(id, "", "", false); err != nil {
 		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(dir, 0o700) })
-	if err := g.engine().Confirm(id, "", "", false); err == nil {
-		t.Fatal("confirm with a state that cannot be saved")
 	}
 	branch := contextcreator.BranchOf(id)
 	tip := g.Repo.git("rev-parse", branch)
-	if err := os.Chmod(dir, 0o700); err != nil {
+	// The confirm made the branch but its state never got saved: the state is the one before it.
+	if err := g.store().Save(&ready, g.Clock); err != nil {
 		t.Fatal(err)
 	}
 	if err := g.engine().Confirm(id, "", "", false); err != nil {
@@ -529,6 +519,9 @@ func TestAConfirmThatCouldNotSaveItsStateReusesItsBranchOnTheNextTry(t *testing.
 	}
 	if st := g.state(id); st.Status != contextcreator.StatusConfirmed || st.Confirmation == nil || st.Confirmation.Commit != tip {
 		t.Errorf("state: %+v", st.Confirmation)
+	}
+	if now := g.Repo.git("rev-parse", branch); now != tip {
+		t.Errorf("the branch moved from %s to %s", tip, now)
 	}
 }
 

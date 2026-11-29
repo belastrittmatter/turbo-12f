@@ -1,6 +1,7 @@
 package rolecontext_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -91,7 +93,7 @@ func TestARequestOnAnExistingProjectBuildsOnItWithNewIDs(t *testing.T) {
 			t.Errorf("the prompt lacks %q", want)
 		}
 	}
-	draft := loadDraft(t, res)
+	draft := loadDraft(t, h, res)
 	if draft.ID != "bakery-comments" || !slices.Equal(draft.BuildsOn, []string{"bakery-blog"}) || draft.Project != "bakery-blog" || len(draft.MustHaves.Missing()) != 0 {
 		t.Fatalf("draft %+v", draft)
 	}
@@ -222,15 +224,15 @@ func TestAConfirmThatStoppedAfterCommittingToStagingCanBeRetried(t *testing.T) {
 	if _, err := rolecontext.Start(h, "r-2", "Customers should be able to comment on a post", opts); err != nil {
 		t.Fatal(err)
 	}
-	statePath := filepath.Join(h.RequestDir("r-2"), "context", "state.json")
-	saved, err := os.ReadFile(statePath)
+	ctx := context.Background()
+	saved, err := h.DB.GetDoc(ctx, rolecontext.StateKind, "r-2")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := rolecontext.Confirm(h, "r-2", "Rosa", repo); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(statePath, saved, 0o644); err != nil {
+	if _, err := h.DB.PutDoc(ctx, rolecontext.StateKind, "r-2", saved.Data, db.Any); err != nil {
 		t.Fatal(err)
 	}
 

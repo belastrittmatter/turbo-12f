@@ -6,6 +6,7 @@
 package forgecontract
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
@@ -15,6 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/forgefake"
 )
 
@@ -30,8 +36,10 @@ type Harness interface {
 	Serve(t *testing.T, fake forgefake.Fake) string
 	// SetOrigin makes `git remote get-url origin` of the checkout at repo answer url.
 	SetOrigin(t *testing.T, repo, url string)
-	// Run runs `<adapter> args...` with exactly the environment env.
-	Run(t *testing.T, adapter string, args []string, env map[string]string) Result
+	// Run runs `<adapter> args...` with exactly the environment env. h is the state home the arguments name
+	// (--home h.Dir): a harness that runs the adapter in this process hands it h as common.Env.Open; one that
+	// starts a program finds h's database in env (recordtest.Env).
+	Run(t *testing.T, adapter string, args []string, env map[string]string, h record.Home) Result
 }
 
 // NewHarness makes a fresh Harness for one test.
@@ -83,22 +91,42 @@ func Run(t *testing.T, newHarness NewHarness, programOnly bool) {
 
 // --- the world a case builds -------------------------------------------------------------
 
-// Home is a state home with a local-verified run of the task demo-1, whose target field
-// (the forge's repo or project) is set unless fields says otherwise. Its checkout is the
-// folder `project` next to the home.
-func (c *Ctx) Home(fields map[string]any) string {
+// Home is a state home (its own database schema) with a local-verified run of the task demo-1, whose
+// target field (the forge's repo or project) is set unless fields says otherwise. Its checkout is the
+// folder `project` next to the home's scratch directory.
+func (c *Ctx) Home(fields map[string]any) record.Home {
 	c.T.Helper()
 	return MakeHome(c.T, c.T.TempDir(), map[string]any{c.F.TaskField: c.F.TaskTarget}, fields)
 }
 
-// Project is the checkout of the run whose home is home.
-func Project(home string) string { return filepath.Join(filepath.Dir(home), "project") }
+// EmptyHome is a state home that holds no run.
+func (c *Ctx) EmptyHome() record.Home {
+	c.T.Helper()
+	return openHome(c.T, c.T.TempDir())
+}
 
-// MakeHome writes the run record and manifest of the task demo-1 under dir/state.
-func MakeHome(t *testing.T, dir string, layers ...map[string]any) string {
+// Project is the checkout of the run whose home is h.
+func Project(h record.Home) string { return filepath.Join(filepath.Dir(h.Dir), "project") }
+
+func openHome(t *testing.T, dir string) record.Home {
 	t.Helper()
-	home := filepath.Join(dir, "state")
-	run := map[string]any{
+	scratch := filepath.Join(dir, "state")
+	if err := os.MkdirAll(scratch, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h, err := record.Open(dbtest.New(t), scratch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// MakeHome opens a home (scratch directory dir/state, a test schema of its own) and stores the run
+// record and manifest of the task demo-1 in it.
+func MakeHome(t *testing.T, dir string, layers ...map[string]any) record.Home {
+	t.Helper()
+	h := openHome(t, dir)
+	run := model.Run{
 		"task_id":             "demo-1",
 		"title":               "Add greet()",
 		"acceptance_criteria": []any{"greet('Ana') returns 'Hello, Ana!'"},
@@ -111,24 +139,26 @@ func MakeHome(t *testing.T, dir string, layers ...map[string]any) string {
 	for _, layer := range layers {
 		maps.Copy(run, layer)
 	}
-	for _, d := range []string{filepath.Join(home, "runs"), filepath.Join(home, "evidence", "demo-1")} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	data, err := json.Marshal(run)
-	if err != nil {
+	if err := model.SaveRun(h, run); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(home, "runs", "demo-1.json"), string(data))
-	write(t, filepath.Join(home, "evidence", "demo-1", "manifest.txt"),
-		"turbo-12f manifest — task demo-1\ncandidate commit: "+forgefake.Candidate+"\n")
-	return home
+	WriteManifest(t, h, "turbo-12f manifest — task demo-1\ncandidate commit: "+forgefake.Candidate+"\n")
+	return h
 }
 
-func write(t *testing.T, path, text string) {
+// WriteManifest stores text as the run's manifest evidence.
+func WriteManifest(t *testing.T, h record.Home, text string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+	if _, err := evidence.Write(h, "demo-1", "manifest.txt", []byte(text)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// RemoveManifest deletes the run's manifest evidence.
+func RemoveManifest(t *testing.T, h record.Home) {
+	t.Helper()
+	if _, err := h.DB.ExecIdem(context.Background(), `DELETE FROM files WHERE scope = $1 AND path = 'manifest.txt'`,
+		model.RunScope("demo-1")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -153,7 +183,7 @@ func (c *Ctx) start(fake forgefake.Fake) string {
 
 // Run runs the adapter for the home with the standard arguments and the fake's URL, and
 // returns the result and the report path (which may not exist).
-func (c *Ctx) Run(home string, s forgefake.Scenario, extra ...string) (Result, string) {
+func (c *Ctx) Run(home record.Home, s forgefake.Scenario, extra ...string) (Result, string) {
 	c.T.Helper()
 	if !c.started {
 		c.Start(s)
@@ -164,7 +194,7 @@ func (c *Ctx) Run(home string, s forgefake.Scenario, extra ...string) (Result, s
 		url += "/"
 	}
 	out := filepath.Join(c.T.TempDir(), "report.json")
-	args := append([]string{c.F.Command, "--home", home, "--task-id", "demo-1", "--out", out}, extra...)
+	args := append([]string{c.F.Command, "--home", home.Dir, "--task-id", "demo-1", "--out", out}, extra...)
 	env := map[string]string{}
 	if !c.NoToken {
 		env[c.F.TokenEnv] = "fake-token"
@@ -175,17 +205,26 @@ func (c *Ctx) Run(home string, s forgefake.Scenario, extra ...string) (Result, s
 	if c.F.URLEnv != "" {
 		env[c.F.URLEnv] = url
 	}
-	return c.H.Run(c.T, c.F.Adapter, args, env), out
+	return c.H.Run(c.T, c.F.Adapter, args, withDB(env, home), home), out
 }
 
 // Forge is Run for a case that expects a report: it fails unless the adapter exited 0.
-func (c *Ctx) Forge(home string, s forgefake.Scenario, extra ...string) (map[string]any, Result) {
+func (c *Ctx) Forge(home record.Home, s forgefake.Scenario, extra ...string) (map[string]any, Result) {
 	c.T.Helper()
 	res, out := c.Run(home, s, extra...)
 	if res.Code != 0 {
 		c.T.Fatalf("exit %d, stderr: %s", res.Code, res.Stderr)
 	}
 	return ReadReport(c.T, out), res
+}
+
+// withDB adds the variables a program needs to reach home's database to env.
+func withDB(env map[string]string, home record.Home) map[string]string {
+	for _, kv := range recordtest.Env(home) {
+		k, v, _ := strings.Cut(kv, "=")
+		env[k] = v
+	}
+	return env
 }
 
 // ReadReport is the JSON report at path.

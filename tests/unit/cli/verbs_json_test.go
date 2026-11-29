@@ -9,6 +9,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func runCLI(deps cli.Deps, args ...string) (int, string, string) {
@@ -19,10 +20,7 @@ func runCLI(deps cli.Deps, args ...string) (int, string, string) {
 
 func TestConsolidatedStatusDecisionsAndUnescapedJSON(t *testing.T) {
 	t.Parallel()
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	const req = "r-20261126-130000-verbs"
 	if _, err := home.Create(req, map[string]any{"title": "A < B & C > D"}); err != nil {
 		t.Fatal(err)
@@ -54,12 +52,12 @@ func TestConsolidatedStatusDecisionsAndUnescapedJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code, bareOut, errOut := runCLI(cli.Deps{}, "status", "--home", home.Dir)
+	code, bareOut, errOut := runCLI(cli.Deps{DB: home.DB}, "status", "--home", home.Dir)
 	if code != 0 || !strings.Contains(bareOut, req+"\tA < B & C > D\n  ") {
 		t.Fatalf("bare status: code=%d out=%q err=%q", code, bareOut, errOut)
 	}
 
-	code, listOut, errOut := runCLI(cli.Deps{}, "request", "list", "--home", home.Dir)
+	code, listOut, errOut := runCLI(cli.Deps{DB: home.DB}, "request", "list", "--home", home.Dir)
 	if code != 0 || !strings.Contains(listOut, req+"\tasking\tA < B & C > D\n") {
 		t.Fatalf("request list: code=%d out=%q err=%q", code, listOut, errOut)
 	}
@@ -67,8 +65,8 @@ func TestConsolidatedStatusDecisionsAndUnescapedJSON(t *testing.T) {
 	for _, extra := range [][]string{{}, {"--detailed"}, {"--json"}} {
 		topArgs := append([]string{"status", "--home", home.Dir, "--request", req}, extra...)
 		reqArgs := append([]string{"request", "status", "--home", home.Dir, "--request", req}, extra...)
-		c1, o1, e1 := runCLI(cli.Deps{}, topArgs...)
-		c2, o2, e2 := runCLI(cli.Deps{}, reqArgs...)
+		c1, o1, e1 := runCLI(cli.Deps{DB: home.DB}, topArgs...)
+		c2, o2, e2 := runCLI(cli.Deps{DB: home.DB}, reqArgs...)
 		if c1 != 0 || c2 != 0 || o1 != o2 {
 			t.Fatalf("status %v mismatch: (%d, %q, %q) vs (%d, %q, %q)", extra, c1, o1, e1, c2, o2, e2)
 		}
@@ -86,8 +84,8 @@ func TestConsolidatedStatusDecisionsAndUnescapedJSON(t *testing.T) {
 	for _, extra := range [][]string{{}, {"--detailed"}, {"--json"}} {
 		topArgs := append([]string{"decisions", "--home", home.Dir, "--request", req}, extra...)
 		reqArgs := append([]string{"request", "decisions", "--home", home.Dir, "--request", req}, extra...)
-		c1, o1, e1 := runCLI(cli.Deps{}, topArgs...)
-		c2, o2, e2 := runCLI(cli.Deps{}, reqArgs...)
+		c1, o1, e1 := runCLI(cli.Deps{DB: home.DB}, topArgs...)
+		c2, o2, e2 := runCLI(cli.Deps{DB: home.DB}, reqArgs...)
 		if c1 != 0 || c2 != 0 || o1 != o2 {
 			t.Fatalf("decisions %v mismatch: (%d, %q, %q) vs (%d, %q, %q)", extra, c1, o1, e1, c2, o2, e2)
 		}
@@ -112,6 +110,7 @@ func TestConsolidatedStatusDecisionsAndUnescapedJSON(t *testing.T) {
 	}
 
 	deps := cli.Deps{
+		DB: home.DB,
 		CheckGitHubAuth: func() (ghrepo.AuthStatus, error) {
 			return ghrepo.AuthStatus{Authenticated: true, Login: "alice", Name: "A < B & C", Host: "github.com"}, nil
 		},

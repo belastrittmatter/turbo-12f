@@ -16,6 +16,8 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 	adapter "github.com/huyle-gradion/turbo-12f/internal/adapters/intake"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/cagehost"
 	"github.com/huyle-gradion/turbo-12f/tests/support/intakefake"
 )
@@ -51,6 +53,16 @@ type queue struct {
 	server   *httptest.Server
 	mu       sync.Mutex
 	uris     []string
+	h        record.Home
+}
+
+// home is the state home the adapter uses: a test schema of its own, made on first use.
+func (q *queue) home() record.Home {
+	q.t.Helper()
+	if q.h.DB == nil {
+		q.h = recordtest.New(q.t)
+	}
+	return q.h
 }
 
 func newQueue(t *testing.T) *queue {
@@ -75,6 +87,7 @@ func (q *queue) runAdapter(name string, vars map[string]string, args ...string) 
 	env := common.OSEnv()
 	env.Stdin, env.Stdout, env.Stderr = strings.NewReader(""), &stdout, &stderr
 	env.Getenv = func(k string) string { return vars[k] }
+	env.Open = func(string) (record.Home, error) { return q.home(), nil }
 	code := adapter.Main(name, args, env)
 	return resultIO{code, stdout.String(), stderr.String()}
 }

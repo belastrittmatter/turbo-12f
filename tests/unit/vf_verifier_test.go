@@ -2,11 +2,11 @@ package unit
 
 import (
 	"encoding/json"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
@@ -155,7 +155,7 @@ func TestVfTheVerifiersFixToTheSkillIsKeptAsEvidenceAndNeverEntersTheCandidate(t
 	if len(patches) != 1 || model.Obj(patches[0])["commit"] != candidate {
 		t.Fatalf("skill_patches %v", patches)
 	}
-	data, err := os.ReadFile(model.Str(model.Obj(model.Obj(patches[0])["patch"])["path"]))
+	data, err := evidence.Read(a.h, actTaskID, model.Obj(model.Obj(patches[0])["patch"]))
 	if err != nil || string(data) != patch {
 		t.Errorf("stored patch %q (%v), want %q", data, err, patch)
 	}

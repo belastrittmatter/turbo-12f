@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
@@ -154,7 +155,7 @@ func TestEngGreenFailingTestsRollBackAndCountAnAttemptWithASanitizedError(t *tes
 	engNotContains(t, "tail", tail, "tests/")
 	engEqual(t, "step", c.step(), "green")
 	engContains(t, "events", strings.Join(c.host.events(), ","), "tdd-green-failed")
-	ctx, err := tdd.GreenContext(c.run, nil)
+	ctx, err := tdd.GreenContext(record.Home{}, c.run, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

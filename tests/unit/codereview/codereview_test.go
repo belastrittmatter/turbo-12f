@@ -12,6 +12,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/codereview"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
 )
@@ -58,10 +59,7 @@ func newInputWith(t *testing.T, baseFiles, candFiles map[string]string, stack st
 	}
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -452,10 +450,7 @@ func newRepoInput(t *testing.T, baseFiles, candFiles map[string]string, planned 
 	}
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}

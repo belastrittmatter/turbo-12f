@@ -11,11 +11,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 // runCommand loads the run under its lock and hands it to fn with a host that saves it.
 func runCommand(e env, set *flag.FlagSet, args []string, required []string, fn func(host stepHost) error) error {
-	home, taskID, err := runFlags(set, args, required...)
+	home, taskID, err := runFlags(e, set, args, required...)
 	if err != nil {
 		return err
 	}
@@ -23,7 +24,7 @@ func runCommand(e env, set *flag.FlagSet, args []string, required []string, fn f
 }
 
 // withRunHost is runCommand for flags already parsed.
-func withRunHost(e env, home, taskID string, fn func(host stepHost) error) error {
+func withRunHost(e env, home record.Home, taskID string, fn func(host stepHost) error) error {
 	return withRunActivity(home, taskID, func() error {
 		run, err := model.LoadRun(home, taskID)
 		if err != nil {
@@ -80,7 +81,7 @@ func cmdStop(e env, set *flag.FlagSet, args []string) error {
 func cmdEscalate(e env, set *flag.FlagSet, args []string) error {
 	question := set.String("question", "", "what the human is asked")
 	unit := set.String("unit", "", "pause this lane alone")
-	home, taskID, err := runFlags(set, args, "question")
+	home, taskID, err := runFlags(e, set, args, "question")
 	if err != nil {
 		return err
 	}
@@ -130,7 +131,7 @@ func cmdResume(e env, set *flag.FlagSet, args []string) error {
 	unit := set.String("unit", "", "resume one paused lane instead of the run")
 	var opLimit optionalInt
 	set.Var(&opLimit, "op-limit", "with --unit: raise the lane's operation share")
-	home, taskID, err := runFlags(set, args)
+	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
 		return err
 	}
@@ -149,6 +150,7 @@ func cmdResume(e env, set *flag.FlagSet, args []string) error {
 
 func resume(host stepHost, answer string, repairCapFlag, cycleLimitFlag optionalInt) error {
 	run, home := host.run, host.home
+	taskID := model.TaskID(run)
 	if phase := model.Str(run["phase"]); phase != "paused" {
 		return fmt.Errorf("resume requires phase 'paused', run is %s", profile.Repr(phase))
 	}
@@ -202,7 +204,7 @@ func resume(host stepHost, answer string, repairCapFlag, cycleLimitFlag optional
 	}
 	var tampered error
 	walkRefs("", run, func(_ string, ref evidence.Ref) {
-		if err := evidence.VerifyRef(home, ref); err != nil && tampered == nil {
+		if err := evidence.VerifyRef(home, taskID, ref); err != nil && tampered == nil {
 			tampered = err
 		}
 	})

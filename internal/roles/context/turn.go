@@ -2,10 +2,8 @@ package rolecontext
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -39,7 +37,7 @@ func Open(home record.Home, req, text string, opts Options) error {
 	}
 	stamp := opts.now().UTC().Format(time.RFC3339)
 	_, err = locked(home, req, func() (Result, error) {
-		if _, serr := os.Stat(home.RequestDir(req)); serr == nil {
+		if home.RequestExists(req) {
 			return Result{}, fmt.Errorf("request %s already exists", req)
 		}
 		_, err := openRequest(home, req, openedTitle, imgs, nil, opts, repoSlug, startIssues, legacySnap, stamp)
@@ -141,7 +139,8 @@ func runTurn(home record.Home, req, text string, opts Options, first bool) (Resu
 
 		stamp := started.UTC().Format(time.RFC3339)
 		var attached []AttachedIssue
-		if _, err := os.Stat(home.RequestDir(req)); errors.Is(err, os.ErrNotExist) {
+		if !home.RequestExists(req) {
+			var err error
 			if attached, err = openRequest(home, req, openedTitle, imgs, prodCtx, opts, repoSlug, startIssues, legacySnap, stamp); err != nil {
 				return Result{}, err
 			}
@@ -286,19 +285,16 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 		got = &m
 		return true, "accepted", true
 	}
-	dir := filepath.Join(home.RequestDir(req), "context", "sessions", fmt.Sprintf("%03d-turn", st.Turns))
-	for n := 2; ; n++ {
-		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-			break
-		}
-		dir = filepath.Join(home.RequestDir(req), "context", "sessions", fmt.Sprintf("%03d-turn-%d", st.Turns, n))
+	sessionID, err := nextSessionID(home, req, fmt.Sprintf("%03d-turn", st.Turns))
+	if err != nil {
+		return Result{}, err
 	}
 	kind := turnSession()
 	if choosing {
 		kind.rejections = omprpc.DefaultMaxRejections + 1
 	}
 	uiProgress("context: drafting requirements (turn %d)...", st.Turns)
-	outcome, err := runSession(opts, logAt{home, req, fmt.Sprintf("turn-%d", st.Turns)}, kind, dir, prompt, turnImages, onCall)
+	outcome, err := runSession(opts, logAt{home, req, fmt.Sprintf("turn-%d", st.Turns)}, kind, sessionID, prompt, turnImages, onCall)
 	ended := opts.now()
 	if err == nil && (outcome.Status != omprpc.StatusAccepted || got == nil) {
 		detail := outcome.Detail
@@ -316,13 +312,12 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 func finishTurn(home record.Home, req string, st *state, cat loadedCatalogue, opts Options, m merged, outcome omprpc.Outcome,
 	handedBack bool, thisTurn string, addressed []string, started, ended time.Time) (Result, error) {
 	m.Change.Attachments = allAttachments(st)
-	draftDir := filepath.Join(home.RequestDir(req), filepath.FromSlash(draftRel))
-	if err := os.RemoveAll(draftDir); err != nil {
+	if err := home.DeleteFiles(record.RequestScope(req), DraftPrefix); err != nil {
 		return Result{}, err
 	}
 	var plainRef record.Ref
 	for _, f := range spec.Files(m.Change) {
-		if _, err := home.Blob(req, draftRel+"/"+f.Path, []byte(f.Content)); err != nil {
+		if _, err := home.Blob(req, DraftPrefix+"/"+f.Path, []byte(f.Content)); err != nil {
 			return Result{}, err
 		}
 		if f.Path == "plain.md" {
@@ -367,8 +362,7 @@ func finishTurn(home record.Home, req string, st *state, cat loadedCatalogue, op
 	text := composeMessage(cat, m.Message, m.Refused, m.Questions)
 	if ready {
 		uiProgress("context: plan is ready to confirm")
-		text += fmt.Sprintf("\n\nThe plan is ready. Read it in plain words in %s. If it is right, confirm it and we start.",
-			filepath.Join(draftDir, "plain.md"))
+		text += "\n\nThe plan is ready. Read it in plain words in the plain view. If it is right, confirm it and we start."
 	}
 
 	st.Pending = false
@@ -461,7 +455,7 @@ func finishTurn(home record.Home, req string, st *state, cat loadedCatalogue, op
 	}
 	for i, w := range m.Warnings {
 		report.Findings = append(report.Findings, record.Finding{
-			ID: fmt.Sprintf("plain-%d", i+1), Severity: record.Note, Rule: w.Rule, Path: draftRel + "/plain.md", Message: w.Message + ": " + w.Where,
+			ID: fmt.Sprintf("plain-%d", i+1), Severity: record.Note, Rule: w.Rule, Path: DraftPrefix + "/plain.md", Message: w.Message + ": " + w.Where,
 		})
 	}
 	reportRef, err := home.WriteReport(report)

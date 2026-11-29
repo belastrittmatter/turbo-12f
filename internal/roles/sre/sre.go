@@ -1,6 +1,7 @@
 package sre
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -110,23 +112,43 @@ func (v Verdict) Findings(target string) []record.Finding {
 	return fs
 }
 
+// FingerprintsKind is the documents kind of a project's known failure fingerprints (key: the project).
+const FingerprintsKind = "sre-fingerprints"
+
 func Known(h record.Home, project string) (map[string]bool, error) {
 	known := map[string]bool{}
-	err := store.LoadJSON(filepath.Join(h.Dir, "sre", project, "fingerprints.json"), &known)
-	if errors.Is(err, os.ErrNotExist) {
-		err = nil
+	doc, err := h.DB.GetDoc(context.Background(), FingerprintsKind, project)
+	if errors.Is(err, db.ErrNotFound) {
+		return known, nil
 	}
-	return known, err
+	if err != nil {
+		return nil, err
+	}
+	if err := doc.Decode(&known); err != nil {
+		return nil, fmt.Errorf("the known fingerprints of %s are unreadable: %w", project, err)
+	}
+	return known, nil
 }
 
+// remember adds the fingerprints to the stored set (and to known); it merges, so two probes that each saw a new
+// failure keep both.
 func remember(h record.Home, project string, known map[string]bool, add map[string]string) error {
 	for fp := range add {
 		known[fp] = true
 	}
-	if err := os.MkdirAll(filepath.Join(h.Dir, "sre", project), 0o755); err != nil {
-		return err
-	}
-	return store.SaveJSON(filepath.Join(h.Dir, "sre", project, "fingerprints.json"), known)
+	_, err := h.DB.UpdateDoc(context.Background(), FingerprintsKind, project, func(cur json.RawMessage, exists bool) (any, error) {
+		stored := map[string]bool{}
+		if exists {
+			if err := json.Unmarshal(cur, &stored); err != nil {
+				return nil, fmt.Errorf("the known fingerprints of %s are unreadable: %w", project, err)
+			}
+		}
+		for fp := range add {
+			stored[fp] = true
+		}
+		return stored, nil
+	})
+	return err
 }
 
 type Prober func(url string) (Probe, error)

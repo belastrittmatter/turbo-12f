@@ -1,9 +1,9 @@
 package drive_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/drive"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
 
@@ -443,12 +445,10 @@ func (r *rig) logEvent(task, kind string, detail obj) {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	f, err := os.OpenFile(filepath.Join(r.home, "runs", task+".events.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	_, err = r.h.DB.AppendChained(context.Background(), model.RunStream(task), model.GenesisPrev(task), func(seq int64, prev string) (db.EventRow, error) {
+		return db.EventRow{Hash: db.BlobHash(line), Line: line}, nil
+	})
 	if err != nil {
-		r.t.Fatal(err)
-	}
-	defer f.Close()
-	if _, err := f.Write(append(line, '\n')); err != nil {
 		r.t.Fatal(err)
 	}
 }

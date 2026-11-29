@@ -15,6 +15,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/delivery"
 	adapter "github.com/huyle-gradion/turbo-12f/internal/adapters/intake"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/tests/support/httpfake"
 	"github.com/huyle-gradion/turbo-12f/tests/support/intakefake"
 )
@@ -50,13 +52,13 @@ func atask(gid string, extra map[string]any) map[string]any {
 type asanaCase struct {
 	*queueCase
 	forge *intakefake.Asana
-	home  string
+	home  string // the scratch directory of the state home
 }
 
 func newAsana(t *testing.T) *asanaCase {
 	forge := &intakefake.Asana{}
 	c := &asanaCase{queueCase: newCase(t, forge, map[string]string{"ASANA_TOKEN": "t"}), forge: forge}
-	c.home = filepath.Join(c.tmp, "state")
+	c.home = c.queueCase.home().Dir
 	return c
 }
 
@@ -105,18 +107,15 @@ func TestDeliveryCompletesTheAsanaTaskWithoutItsIDTyped(t *testing.T) {
 	run := map[string]any{"task_id": "as-111", "title": "Fix greet", "acceptance_criteria": asanaCriteria,
 		"candidate": map[string]any{"commit": strings.Repeat("a", 40)},
 		"source":    map[string]any{"adapter": "asana-tasks", "ref": "P1#111"}}
-	text, _ := json.Marshal(run)
-	if err := os.MkdirAll(filepath.Join(c.home, "runs"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(c.home, "runs", "as-111.json"), text, 0o644); err != nil {
+	if err := model.SaveRun(c.queueCase.home(), run); err != nil {
 		t.Fatal(err)
 	}
 	c.forge.Tasks = []any{atask("111", nil)}
 	report := filepath.Join(c.tmp, "report.json")
 	var stdout, stderr bytes.Buffer
 	env := common.Env{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
-		Getenv: func(k string) string { return c.vars[k] }, HTTP: httpfake.Client(c.forge)}
+		Getenv: func(k string) string { return c.vars[k] }, HTTP: httpfake.Client(c.forge),
+		Open: func(string) (record.Home, error) { return c.queueCase.home(), nil }}
 	if code := delivery.Main("asana", []string{"complete", "--home", c.home, "--task-id", "as-111", "--out", report}, env); code != 0 {
 		t.Fatalf("exit %d: %s%s", code, stdout.String(), stderr.String())
 	}
@@ -171,7 +170,7 @@ func TestARerunChangesNothingAndAnEditUpdatesUnlessARunStarted(t *testing.T) {
 		}
 	}
 	mustContain(t, res.stdout, "unchanged")
-	c.markRun(c.home, "as-112")
+	c.markRun("as-112")
 	c.forge.Tasks = []any{atask("111", map[string]any{"name": "Renamed"}), atask("112", map[string]any{"name": "Renamed"})}
 	c.ok()
 	equal(t, c.task("as-111.json")["title"], "Renamed", "as-111")
@@ -257,7 +256,7 @@ func TestUntaggingOrCompletingWithdrawsUnlessARunStarted(t *testing.T) {
 		c.put("as-"+gid+".json", c.queued(gid, "P1"))
 	}
 	c.put("as-5.json", c.queued("5", "P2"))
-	c.markRun(c.home, "as-3")
+	c.markRun("as-3")
 	c.forge.Tasks = []any{atask("1", map[string]any{"tags": tags()}), atask("2", map[string]any{"completed": true}),
 		atask("3", map[string]any{"tags": tags()}), atask("4", nil)}
 	c.ok()
@@ -342,7 +341,8 @@ func TestProjectAndTagComeFromTheProfile(t *testing.T) {
 func TestTheIntakeAdaptersImportOnlyTheStandardLibraryAndTheSharedHelpers(t *testing.T) {
 	t.Parallel()
 	const prefix = "github.com/huyle-gradion/turbo-12f/"
-	allowed := map[string]bool{prefix + "internal/adapters/common": true, prefix + "internal/store": true}
+	allowed := map[string]bool{prefix + "internal/adapters/common": true, prefix + "internal/store": true,
+		prefix + "internal/model": true, prefix + "internal/record": true}
 	files, err := filepath.Glob("../../../internal/adapters/intake/*.go")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sources: %v", err)

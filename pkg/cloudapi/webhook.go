@@ -120,6 +120,9 @@ func (c *cloudRuntime) handleGitHubWebhook(w http.ResponseWriter, r *http.Reques
 		writeJSONResponse(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
+	if c.boardWebhook(r.Context(), w, evName, body) {
+		return
+	}
 	if evName != "issue_comment" {
 		writeJSONResponse(w, http.StatusOK, map[string]any{"ignored": "event " + evName})
 		return
@@ -148,20 +151,8 @@ func (c *cloudRuntime) handleGitHubWebhook(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	c.syncMu.Lock()
-	defer c.syncMu.Unlock()
-
 	ctx, cancel := context.WithTimeout(r.Context(), 55*time.Second)
 	defer cancel()
-
-	if err := c.state.Hydrate(ctx, true); err != nil {
-		writeConfigError(w, http.StatusServiceUnavailable, "failed to sync state from GitHub: "+err.Error())
-		return
-	}
-	if err := c.migrateState(ctx); err != nil {
-		writeConfigError(w, http.StatusServiceUnavailable, "failed to migrate state: "+err.Error())
-		return
-	}
 
 	events, err := c.server.Home.Events(meta.RequestID)
 	if err != nil {
@@ -186,12 +177,6 @@ func (c *cloudRuntime) handleGitHubWebhook(w http.ResponseWriter, r *http.Reques
 	resolved := decisions.ResolveReply(payload.Issue.Body, payload.Comment.Body)
 	author := cmp.Or(strings.TrimSpace(payload.Comment.User.Login), "github-user")
 	prodName, resolvedRepo := resolveProjectForRequest(c.server.Home, meta.RequestID, repoSlug)
-
-	snap, err := c.state.Snapshot()
-	if err != nil {
-		writeConfigError(w, http.StatusInternalServerError, "snapshot state: "+err.Error())
-		return
-	}
 
 	if c.backend != nil {
 		if err := c.backend.Dispatch(c.server.Home, "run-"+meta.RequestID, meta.RequestID, "run", prodName, resolvedRepo, "github:"+author, map[string]string{
@@ -218,11 +203,6 @@ func (c *cloudRuntime) handleGitHubWebhook(w http.ResponseWriter, r *http.Reques
 		},
 	}); err != nil {
 		writeConfigError(w, http.StatusInternalServerError, "record resolution: "+err.Error())
-		return
-	}
-
-	if _, err := c.state.CommitDiff(ctx, snap, "t12-webhook: resume "+meta.RequestID+" from "+issueRef); err != nil {
-		writeConfigError(w, http.StatusServiceUnavailable, "failed to commit state to GitHub: "+err.Error())
 		return
 	}
 

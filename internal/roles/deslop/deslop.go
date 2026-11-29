@@ -1,6 +1,8 @@
 package deslop
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -10,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/globs"
 	"github.com/huyle-gradion/turbo-12f/internal/manifesto"
@@ -61,22 +64,50 @@ func CheckProse(path, text string) ([]Hit, error) {
 	return pack.CheckText(path, text), nil
 }
 
-func statsPath(h record.Home) string { return filepath.Join(h.Dir, "deslop", "stats.json") }
+// StatsKind is the documents kind of the per-rule counts (key ""): every update is a compare-and-swap, so two
+// requests counting at once both land.
+const StatsKind = "deslop-stats"
 
-func LoadStats(h record.Home) (map[string]Stats, error) {
+func decodeStats(raw []byte) (map[string]Stats, error) {
 	out := map[string]Stats{}
-	if err := store.LoadJSON(statsPath(h), &out); err != nil && !os.IsNotExist(err) {
-		return nil, err
+	if len(raw) == 0 {
+		return out, nil
+	}
+	if err := store.Decode(raw, &out); err != nil {
+		return nil, fmt.Errorf("the deslop stats are unreadable: %w", err)
+	}
+	if out == nil {
+		out = map[string]Stats{}
 	}
 	return out, nil
 }
 
-func Judge(h record.Home, rule string, kept bool) error {
-	return h.Lock("deslop-stats", func() error {
-		stats, err := LoadStats(h)
+func LoadStats(h record.Home) (map[string]Stats, error) {
+	doc, err := h.DB.GetDoc(context.Background(), StatsKind, "")
+	if errors.Is(err, db.ErrNotFound) {
+		return map[string]Stats{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return decodeStats(doc.Data)
+}
+
+// updateStats applies fn to the stored stats and saves the result; if another writer got in first, fn runs again
+// on the fresh stats, so fn must only change the map it is given.
+func updateStats(h record.Home, fn func(map[string]Stats) error) error {
+	_, err := h.DB.UpdateDoc(context.Background(), StatsKind, "", func(cur json.RawMessage, exists bool) (any, error) {
+		stats, err := decodeStats(cur)
 		if err != nil {
-			return err
+			return nil, err
 		}
+		return stats, fn(stats)
+	})
+	return err
+}
+
+func Judge(h record.Home, rule string, kept bool) error {
+	return updateStats(h, func(stats map[string]Stats) error {
 		s := stats[rule]
 		if kept {
 			s.Kept++
@@ -84,7 +115,7 @@ func Judge(h record.Home, rule string, kept bool) error {
 			s.Dismissed++
 		}
 		stats[rule] = s
-		return store.SaveJSON(statsPath(h), stats)
+		return nil
 	})
 }
 
@@ -248,11 +279,7 @@ func Run(in Input) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	err = in.Home.Lock("deslop-stats", func() error {
-		stats, err := LoadStats(in.Home)
-		if err != nil {
-			return err
-		}
+	err = updateStats(in.Home, func(stats map[string]Stats) error {
 		counted := slices.Clone(res.Fixed)
 		for _, h := range keptHits {
 			if slices.Contains(fresh, hitID(h)) {
@@ -288,7 +315,7 @@ func Run(in Input) (Result, error) {
 		var syncErrs []string
 		proposals, syncErrs = syncGuardrails(in.Home, pack, stats, time.Now().UTC())
 		propErrs = append(propErrs, syncErrs...)
-		return store.SaveJSON(statsPath(in.Home), stats)
+		return nil
 	})
 	if err != nil {
 		propErrs = append(propErrs, "save deslop stats/proposals: "+err.Error())

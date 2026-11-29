@@ -2,13 +2,12 @@ package rollup_test
 
 import (
 	"math"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
@@ -107,20 +106,15 @@ func TestSummarizeEventsComputesSinglePassSummaryWithoutReadingBlobs(t *testing.
 	if _, err := h.Create("r-corrupt", map[string]any{"title": "Bad"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(h.RequestDir("r-corrupt"), "events.jsonl"), []byte("not json\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	recordtest.Corrupt(t, h, "r-corrupt")
 	if _, err := rollup.Summarize(h, "r-corrupt"); err == nil {
-		t.Fatal("expected error for corrupt events.jsonl")
+		t.Fatal("expected error for a corrupt event log")
 	}
 }
 
 func TestQualityOfReadsEachRequestOnceAndIncludesEscapedBugs(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 
 	for _, id := range []string{"r-empty", "r-a", "r-b", "r-other", "r-unbound"} {
 		if _, err := h.Create(id, map[string]any{"title": id}); err != nil {
@@ -222,9 +216,7 @@ func TestQualityOfReadsEachRequestOnceAndIncludesEscapedBugs(t *testing.T) {
 	if _, err := h.Create("r-corrupt", map[string]any{"title": "Bad"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(h.RequestDir("r-corrupt"), "events.jsonl"), []byte("not json\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	recordtest.Corrupt(t, h, "r-corrupt")
 	if _, err := rollup.QualityOf(h, "r-corrupt"); err == nil {
 		t.Fatal("expected error when request events are corrupt")
 	}

@@ -321,13 +321,13 @@ func (c *cli) run(stdin string, args ...string) int {
 	c.t.Helper()
 	c.stdout.Reset()
 	c.stderr.Reset()
+	c.g.useDB()
 	env := c.g.Env
 	env.Stdin, env.Stdout, env.Stderr = strings.NewReader(stdin), &c.stdout, &c.stderr
 	return contextcreator.Main(args, env)
 }
 
 func TestTheCommandLineRefusesWhatItCannotRun(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{})
 	c := &cli{t: t, g: g}
 	home := g.Repo.Home
@@ -363,7 +363,6 @@ func TestTheCommandLineRefusesWhatItCannotRun(t *testing.T) {
 }
 
 func TestACommandLineRunsAConversationFromRequestFileToConfirm(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{})
 	c := &cli{t: t, g: g}
 	root := filepath.Dir(g.Repo.Dir)
@@ -377,8 +376,7 @@ func TestACommandLineRunsAConversationFromRequestFileToConfirm(t *testing.T) {
 	if !strings.Contains(out, "Thanks, I read your request") || !strings.Contains(out, "answer with: t12-cc reply --home "+g.Repo.Home+" --id cc-20261120T103001-") {
 		t.Errorf("start output:\n%s", out)
 	}
-	entries, _ := os.ReadDir(filepath.Join(g.Repo.Home, "context"))
-	id := entries[0].Name()
+	id := g.conversations()[0]
 	if st := g.state(id); st.MaxTurns != 9 || len(st.Inputs) != 1 {
 		t.Errorf("state %+v", st)
 	}
@@ -426,7 +424,6 @@ func TestACommandLineRunsAConversationFromRequestFileToConfirm(t *testing.T) {
 }
 
 func TestChatReadsAnswersUntilADotAndALeftOverConversationResumes(t *testing.T) {
-	t.Parallel()
 	g := newRig(t, rigOptions{})
 	c := &cli{t: t, g: g}
 	args := []string{"chat", "--home", g.Repo.Home, "--repo", g.Repo.Dir, "--project", "chatbridge", "--request", "Reps want to untick chats"}
@@ -444,15 +441,14 @@ func TestChatReadsAnswersUntilADotAndALeftOverConversationResumes(t *testing.T) 
 	if strings.Contains(out, "answer with: t12-cc reply") {
 		t.Errorf("chat prints the reply hint:\n%s", out)
 	}
-	entries, _ := os.ReadDir(filepath.Join(g.Repo.Home, "context"))
-	id := entries[0].Name()
+	id := g.conversations()[0]
 	g.Out.Reset()
 	st := g.state(id)
 	if st.Turns != 4 || st.PausedFor != contextcreator.PausedPerson {
 		t.Fatalf("state after the chat: %+v", st)
 	}
 	// "half an ans" was the end of the input: it is sent as the answer, and the chat stops.
-	turns, _ := contextcreator.Store{Home: g.Repo.Home}.Transcript(id)
+	turns, _ := g.store().Transcript(id)
 	answers := map[int]string{}
 	for _, tn := range turns {
 		if tn.Speaker == contextcreator.SpeakerPerson {

@@ -26,6 +26,9 @@ func RunGenesis(task string) string { return store.SHA256([]byte("t12-genesis:" 
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
+// runNamePattern also takes the archive name of a superseded run: <task>.superseded-<unix>.
+var runNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(\.superseded-[0-9]+)?$`)
+
 func importEvents(ctx context.Context, e *Env) error {
 	var errs []string
 	requests, err := e.ReadDir("requests")
@@ -47,7 +50,7 @@ func importEvents(ctx context.Context, e *Env) error {
 	}
 	for _, f := range runs {
 		name, ok := strings.CutSuffix(f.Name(), ".events.jsonl")
-		if !ok || f.IsDir() || !idPattern.MatchString(name) {
+		if !ok || f.IsDir() || !runNamePattern.MatchString(name) {
 			continue
 		}
 		rel := "runs/" + f.Name()

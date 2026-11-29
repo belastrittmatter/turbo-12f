@@ -2,6 +2,7 @@ package release_test
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,10 +10,12 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 )
 
@@ -29,10 +32,12 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func t12(t *testing.T, args ...string) (int, string) {
+func t12(t *testing.T, h record.Home, args ...string) (int, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code := cli.Main(args, &out, &errOut, cli.Real())
+	deps := cli.Real()
+	deps.DB = h.DB
+	code := cli.Main(args, &out, &errOut, deps)
 	return code, out.String() + errOut.String()
 }
 
@@ -63,10 +68,7 @@ func inRelease(t *testing.T) (repo string, h record.Home, tree string) {
 	git(t, repo, "commit", "-q", "-m", "comments")
 	git(t, repo, "checkout", "-q", "main")
 
-	h, err = record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h = recordtest.New(t)
 	if _, err := h.Create(req, map[string]any{"title": "Comments"}); err != nil {
 		t.Fatal(err)
 	}
@@ -105,13 +107,13 @@ func TestAnOpenSevereBugFromTheBugBashKeepsTheGateRed(t *testing.T) {
 	if _, err := h.Append(req, record.Event{Type: record.EvBugReported, Detail: map[string]any{"request": bug, "by": "tess"}}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := t12(t, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "Comments lose emoji") {
+	if code, out := t12(t, h, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "Comments lose emoji") {
 		t.Fatalf("gate with an open Sev-2 from the bug bash: %d\n%s", code, out)
 	}
 	if _, err := h.Append(bug, record.Event{Type: record.EvDelivered, Detail: map[string]any{"by": "lan"}}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := t12(t, "release", "gate", "--home", h.Dir, "--request", req); code != 0 {
+	if code, out := t12(t, h, "release", "gate", "--home", h.Dir, "--request", req); code != 0 {
 		t.Fatalf("gate once the bug is delivered: %d\n%s", code, out)
 	}
 }
@@ -125,13 +127,13 @@ func TestASevereBugWhoseFixMergedDoesNotHoldTheGate(t *testing.T) {
 		Detail: map[string]any{"title": "bug: post-formatting-fix", "type": "bug", "severity": "sev-2", "parent": ""}}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := t12(t, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "post-formatting-fix") {
+	if code, out := t12(t, h, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "post-formatting-fix") {
 		t.Fatalf("gate with the bug's fix not merged: %d\n%s", code, out)
 	}
 	if _, err := h.Append(req, record.Event{Lane: "t2", Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := t12(t, "release", "gate", "--home", h.Dir, "--request", req); code != 0 {
+	if code, out := t12(t, h, "release", "gate", "--home", h.Dir, "--request", req); code != 0 {
 		t.Fatalf("gate once the fix merged: %d\n%s", code, out)
 	}
 }
@@ -139,22 +141,22 @@ func TestASevereBugWhoseFixMergedDoesNotHoldTheGate(t *testing.T) {
 func TestTheReleaseMergesOnlyOnAGreenGateAndDeliversTheSignedOffRequest(t *testing.T) {
 	repo, h, tree := inRelease(t)
 
-	if code, out := t12(t, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "is not signed off") {
+	if code, out := t12(t, h, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "is not signed off") {
 		t.Fatalf("gate before sign-off: %d\n%s", code, out)
 	}
-	if code, out := t12(t, "release", "merge", "--home", h.Dir, "--request", req, "--by", "lan"); code == 0 || !strings.Contains(out, "red") {
+	if code, out := t12(t, h, "release", "merge", "--home", h.Dir, "--request", req, "--by", "lan"); code == 0 || !strings.Contains(out, "red") {
 		t.Fatalf("merge on a red gate: %d\n%s", code, out)
 	}
 	if git(t, repo, "rev-parse", "main^{tree}") == tree {
 		t.Fatal("a red gate merged")
 	}
-	if code, out := t12(t, "release", "signoff", "--home", h.Dir, "--request", req, "--by", "lan"); code != 0 {
+	if code, out := t12(t, h, "release", "signoff", "--home", h.Dir, "--request", req, "--by", "lan"); code != 0 {
 		t.Fatalf("signoff: %d\n%s", code, out)
 	}
-	if code, out := t12(t, "release", "gate", "--home", h.Dir, "--request", req); code != 0 || !strings.Contains(out, "Release gate: green") {
+	if code, out := t12(t, h, "release", "gate", "--home", h.Dir, "--request", req); code != 0 || !strings.Contains(out, "Release gate: green") {
 		t.Fatalf("gate after sign-off: %d\n%s", code, out)
 	}
-	code, out := t12(t, "release", "merge", "--home", h.Dir, "--request", req, "--by", "lan")
+	code, out := t12(t, h, "release", "merge", "--home", h.Dir, "--request", req, "--by", "lan")
 	if code != 0 || git(t, repo, "rev-parse", "main^{tree}") != tree {
 		t.Fatalf("merge on a green gate: %d\n%s", code, out)
 	}
@@ -166,16 +168,13 @@ func TestTheReleaseMergesOnlyOnAGreenGateAndDeliversTheSignedOffRequest(t *testi
 	if last.Type != record.EvDelivered || last.Detail["promotion"] != "refused" || last.Detail["rolled_back"] != false {
 		t.Fatalf("delivery: %+v\n%s", last, out)
 	}
-	if code, out := t12(t, "release", "signoff", "--home", h.Dir, "--request", req, "--by", "lan"); code == 0 {
+	if code, out := t12(t, h, "release", "signoff", "--home", h.Dir, "--request", req, "--by", "lan"); code == 0 {
 		t.Fatalf("a delivered request was signed off again: %s", out)
 	}
 }
 
 func TestTheReleaseCarriesOnlyTheMergedLanesCriteria(t *testing.T) {
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create(req, map[string]any{"title": "Blog"}); err != nil {
 		t.Fatal(err)
 	}
@@ -221,14 +220,14 @@ func (m *movingStaging) RevParse(dir, ref string) (string, error) {
 
 func TestTheReleaseRefusesToMergeAStagingThatMovedAfterTheGate(t *testing.T) {
 	repo, h, _ := inRelease(t)
-	if code, out := t12(t, "release", "signoff", "--home", h.Dir, "--request", req, "--by", "lan"); code != 0 {
+	if code, out := t12(t, h, "release", "signoff", "--home", h.Dir, "--request", req, "--by", "lan"); code != 0 {
 		t.Fatalf("signoff: %d\n%s", code, out)
 	}
 	before := git(t, repo, "rev-parse", "main")
 	moving := &movingStaging{Git: gitio.Exec, t: t, repo: repo, armed: true}
 	gitio.Exec = moving
 	t.Cleanup(func() { gitio.Exec = moving.Git })
-	code, out := t12(t, "release", "merge", "--home", h.Dir, "--request", req, "--by", "lan")
+	code, out := t12(t, h, "release", "merge", "--home", h.Dir, "--request", req, "--by", "lan")
 	if code == 0 || !strings.Contains(out, "moved after the release gate") {
 		t.Fatalf("merge after staging moved: %d\n%s", code, out)
 	}
@@ -237,59 +236,71 @@ func TestTheReleaseRefusesToMergeAStagingThatMovedAfterTheGate(t *testing.T) {
 	}
 }
 
+// eventLines is the stored event lines of a request, verbatim.
+func eventLines(t *testing.T, h record.Home, req string) [][]byte {
+	t.Helper()
+	rows, err := h.DB.ReadEvents(context.Background(), record.RequestStream(req), 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := make([][]byte, len(rows))
+	for i, row := range rows {
+		lines[i] = row.Line
+	}
+	return lines
+}
+
+// retitle rewrites the stored events of req so that its first title reads "Tampered", keeping every hash.
+func retitle(t *testing.T, h record.Home, req string) {
+	t.Helper()
+	lines := eventLines(t, h, req)
+	tampered := make([][]byte, len(lines))
+	for i, line := range lines {
+		tampered[i] = bytes.Replace(line, []byte(`"title":"Comments"`), []byte(`"title":"Tampered"`), 1)
+	}
+	dbtest.RewriteEvents(t, h.DB, record.RequestStream(req), tampered)
+}
+
 type lateTampering struct {
 	gitio.Git
-	t      *testing.T
-	evPath string
-	armed  bool
+	t     *testing.T
+	h     record.Home
+	armed bool
 }
 
 func (m *lateTampering) RevParse(dir, ref string) (string, error) {
 	out, err := m.Git.RevParse(dir, ref)
 	if m.armed && strings.HasSuffix(ref, "^{tree}") {
 		m.armed = false
-		raw, rerr := os.ReadFile(m.evPath)
-		if rerr != nil {
-			m.t.Fatal(rerr)
-		}
-		tampered := strings.Replace(string(raw), `"title":"Comments"`, `"title":"Tampered"`, 1)
-		if werr := os.WriteFile(m.evPath, []byte(tampered), 0o600); werr != nil {
-			m.t.Fatal(werr)
-		}
+		retitle(m.t, m.h, req)
 	}
 	return out, err
 }
 
 func TestReleaseGateAndMergeFailClosedOnTamperedRecord(t *testing.T) {
 	repo, h, _ := inRelease(t)
-	if code, out := t12(t, "release", "signoff", "--home", h.Dir, "--request", req, "--by", "lan"); code != 0 {
+	if code, out := t12(t, h, "release", "signoff", "--home", h.Dir, "--request", req, "--by", "lan"); code != 0 {
 		t.Fatalf("signoff: %d\n%s", code, out)
 	}
-	evPath := filepath.Join(h.RequestDir(req), "events.jsonl")
-	orig, err := os.ReadFile(evPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tampered := strings.Replace(string(orig), `"title":"Comments"`, `"title":"Tampered"`, 1)
-	if err := os.WriteFile(evPath, []byte(tampered), 0o600); err != nil {
-		t.Fatal(err)
+	orig := eventLines(t, h, req)
+	retitle(t, h, req)
+	if got := eventLines(t, h, req); bytes.Equal(bytes.Join(got, nil), bytes.Join(orig, nil)) {
+		t.Fatal("the tampering changed nothing")
 	}
 	g, _, _, err := release.GateFor(h, req)
 	if err != nil || g.Green || !strings.Contains(strings.Join(g.Reasons, "\n"), "integrity") {
 		t.Fatalf("GateFor must fail closed on tampered record: g=%+v err=%v", g, err)
 	}
-	if code, out := t12(t, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "integrity") {
+	if code, out := t12(t, h, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "integrity") {
 		t.Fatalf("t12 release gate on tampered record: code=%d\n%s", code, out)
 	}
 
-	if err := os.WriteFile(evPath, orig, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	dbtest.RewriteEvents(t, h.DB, record.RequestStream(req), orig)
 	before := git(t, repo, "rev-parse", "main")
-	hook := &lateTampering{Git: gitio.Exec, t: t, evPath: evPath, armed: true}
+	hook := &lateTampering{Git: gitio.Exec, t: t, h: h, armed: true}
 	gitio.Exec = hook
 	t.Cleanup(func() { gitio.Exec = hook.Git })
-	if code, out := t12(t, "release", "merge", "--home", h.Dir, "--request", req, "--by", "lan"); code == 0 || !strings.Contains(out, "integrity") {
+	if code, out := t12(t, h, "release", "merge", "--home", h.Dir, "--request", req, "--by", "lan"); code == 0 || !strings.Contains(out, "integrity") {
 		t.Fatalf("release merge must fail closed on late tamper: code=%d\n%s", code, out)
 	}
 	if after := git(t, repo, "rev-parse", "main"); after != before {

@@ -3,7 +3,6 @@ package cli
 import (
 	"flag"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -23,28 +22,8 @@ func conversationFlag(set *flag.FlagSet, usage string) *string {
 	return &id
 }
 
-func resolveHomeDir(home string) (string, error) {
-	resolved, err := record.ResolveHome(home)
-	if err != nil {
-		return "", err
-	}
-	dir, err := absHome(resolved)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Clean(dir), nil
-}
-
-func openHome(home string) (record.Home, error) {
-	dir, err := resolveHomeDir(home)
-	if err != nil {
-		return record.Home{}, err
-	}
-	return record.Open(dir)
-}
-
-func openActiveHome(home string) (record.Home, func(), error) {
-	h, err := openHome(home)
+func (e env) openActiveHome(home string) (record.Home, func(), error) {
+	h, err := e.openHome(home)
 	if err != nil {
 		return record.Home{}, nil, err
 	}
@@ -55,11 +34,11 @@ func openActiveHome(home string) (record.Home, func(), error) {
 	return h, unlock, nil
 }
 
-func openHomeMode(home string, lock bool) (record.Home, func(), error) {
+func (e env) openHomeMode(home string, lock bool) (record.Home, func(), error) {
 	if lock {
-		return openActiveHome(home)
+		return e.openActiveHome(home)
 	}
-	h, err := openHome(home)
+	h, err := e.openHome(home)
 	if err != nil {
 		return record.Home{}, nil, err
 	}
@@ -83,7 +62,7 @@ func cmdRequest(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args[1:]); err != nil {
 		return err
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
@@ -263,7 +242,7 @@ func cmdRequestIssues(e env, set *flag.FlagSet, args []string) error {
 			fmt.Fprintln(e.stderr, "t12: --note and --by require --add, --remove, --set, --clear, or --issues-file")
 			return errUsage
 		}
-		h, err := openHome(*home)
+		h, err := e.openHome(*home)
 		if err != nil {
 			return err
 		}
@@ -298,7 +277,7 @@ func cmdRequestIssues(e env, set *flag.FlagSet, args []string) error {
 		return nil
 	}
 
-	h, unlock, err := openActiveHome(*home)
+	h, unlock, err := e.openActiveHome(*home)
 	if err != nil {
 		return err
 	}

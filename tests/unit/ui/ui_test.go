@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
@@ -69,7 +71,7 @@ func (l *syncLog) Len() int {
 
 func newApp(t *testing.T) *app {
 	t.Helper()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +113,7 @@ func newApp(t *testing.T) *app {
 		t.Fatal(err)
 	}
 	clk := &clock{t: time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC)}
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access"), Now: clk.now}
+	acc := access.Store{DB: h.DB, Now: clk.now}
 	log := &syncLog{}
 	srv := (&ui.Server{Home: h, Access: acc, BaseURL: base, Log: log, T12: fake}).Handler()
 	return &app{t: t, srv: srv, acc: acc, home: h, log: log, clk: clk, calls: calls, origin: base}
@@ -515,9 +517,7 @@ func TestConversationPageReportsCanDecideAndHasSuggestions(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := a.home.Blob(bakeryReq, "context/state.json", []byte(tc.stateJSON)); err != nil {
-				t.Fatal(err)
-			}
+			putState(t, a.home, bakeryReq, []byte(tc.stateJSON))
 			got := decode[convFlags](t, a.get("/api/r/"+bakeryReq+"/conversation", op))
 			if got.CanDecide != tc.wantDecide || got.HasSuggestions != tc.wantSuggestion {
 				t.Fatalf("got %+v, want canDecide=%v hasSuggestions=%v", got, tc.wantDecide, tc.wantSuggestion)
@@ -713,9 +713,6 @@ func TestPreferencesAreReadByTheTeamAndChangedByOperatorsThroughConfigSet(t *tes
 		t.Fatalf("save handed to t12: %s", calls[0])
 	}
 
-	if err := os.MkdirAll(filepath.Join(a.home.Dir, "proposals"), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	repoOf := func(req string) string {
 		events, _ := a.home.Events(req)
 		repo, _ := events[1].Detail["repo"].(string)
@@ -725,8 +722,8 @@ func TestPreferencesAreReadByTheTeamAndChangedByOperatorsThroughConfigSet(t *tes
 		"config-budgets-retry_tokens_per_task-1.json": {repoOf(bakeryReq), "more tries"},
 		"config-merge_policy-mode-2.json":             {repoOf(floristReq), "florist only"},
 	} {
-		if err := os.WriteFile(filepath.Join(a.home.Dir, "proposals", name),
-			[]byte(fmt.Sprintf(`{"repo":%q,"key":"budgets.retry_tokens_per_task","value":"3","by":"lan@example.com","why":%q,"status":"proposed"}`, c[0], c[1])), 0o600); err != nil {
+		if _, err := a.home.DB.PutDoc(t.Context(), project.ProposalKind, name,
+			json.RawMessage(fmt.Sprintf(`{"repo":%q,"key":"budgets.retry_tokens_per_task","value":"3","by":"lan@example.com","why":%q,"status":"proposed"}`, c[0], c[1])), db.Any); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -752,7 +749,7 @@ func TestPreferencesAreReadByTheTeamAndChangedByOperatorsThroughConfigSet(t *tes
 		t.Fatalf("approval handed to t12: %s", calls[1])
 	}
 	st, _ := a.acc.Read()
-	if err := a.acc.SetOperator(st.Users[0], "viewer@example.com", true); err != nil {
+	if err := a.acc.SetOperator(operatorOf(st), "viewer@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	if rec := a.post("/api/p/bakery-blog/preferences/decide", decide, op); rec.Code != http.StatusConflict {

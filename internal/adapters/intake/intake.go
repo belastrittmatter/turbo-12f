@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 const profilePath = ".t12/project.json"
@@ -95,10 +96,18 @@ func Main(adapter string, args []string, env common.Env) int {
 		return 1
 	}
 	abs, err := filepath.Abs(*outDir)
-	if err == nil {
-		err = sync(env, issues, adapter, scope, f.idPrefix, abs, *home, f.dependsText, projects)
+	if err != nil {
+		return env.Exit(err)
 	}
-	return env.Exit(err)
+	var rec *record.Home
+	if *home != "" {
+		h, err := env.Home(*home)
+		if err != nil {
+			return env.Exit(err)
+		}
+		rec = &h
+	}
+	return env.Exit(sync(env, issues, adapter, scope, f.idPrefix, abs, rec, f.dependsText, projects))
 }
 
 // firstSet is the flag when given, else the profile's value when truthy: Python's `a or b`.

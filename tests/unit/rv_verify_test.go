@@ -1,6 +1,7 @@
 package unit
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,9 +92,20 @@ func TestRvVerifyDoesNotChangeTheRun(t *testing.T) {
 	a := newAct(t, actSetup{})
 	a.toVerified()
 	read := func() (string, string) {
-		run, _ := os.ReadFile(filepath.Join(a.home, "runs", actTaskID+".json"))
-		events, _ := os.ReadFile(filepath.Join(a.home, "runs", actTaskID+".events.jsonl"))
-		return string(run), string(events)
+		run, err := model.ReadRun(a.h, actTaskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := a.h.DB.ReadEvents(context.Background(), model.RunStream(actTaskID), 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var events strings.Builder
+		for _, row := range rows {
+			events.Write(row.Line)
+			events.WriteByte('\n')
+		}
+		return toJSON(t, run), events.String()
 	}
 	run, events := read()
 	a.t12(a.base("verify")...).ok(t)
@@ -241,10 +253,9 @@ func TestRvVerifyCatchesAnEditedManifest(t *testing.T) {
 	if r := a.t12(a.base("verify")...).ok(t); !strings.Contains(r.out, "PASS manifest") {
 		t.Fatalf("verify printed %q", r.out)
 	}
-	path := filepath.Join(a.home, "evidence", actTaskID, "manifest.txt")
-	rvAppend(t, path, "tampered\n")
+	rvAppendNamed(t, a.h, actTaskID, "manifest.txt", "tampered\n")
 	a.rvVerifyFails("FAIL manifest: manifest.txt changed since issue")
-	if err := os.Remove(path); err != nil {
+	if _, err := a.h.DB.Exec(context.Background(), `DELETE FROM files WHERE scope = $1 AND path = $2`, model.RunScope(actTaskID), "manifest.txt"); err != nil {
 		t.Fatal(err)
 	}
 	a.rvVerifyFails("FAIL manifest: manifest.txt missing")
@@ -259,7 +270,7 @@ func TestRvVerifyChecksTheManifestCheckIssued(t *testing.T) {
 	if !strings.Contains(r.out, "PASS manifest (matches issued sha256 "+sha[:12]+")") {
 		t.Errorf("verify printed %q", r.out)
 	}
-	rvAppend(t, filepath.Join(a.home, "evidence", actTaskID, "manifest.txt"), "tampered\n")
+	rvAppendNamed(t, a.h, actTaskID, "manifest.txt", "tampered\n")
 	a.rvVerifyFails("FAIL manifest: manifest.txt changed since issue")
 }
 
@@ -269,7 +280,12 @@ func TestRvVerifyDoesNotRehashAManifestWrittenOutsideTheStateHome(t *testing.T) 
 	a.toQC()
 	out := filepath.Join(t.TempDir(), "manifest.txt")
 	a.t12(a.base("manifest", "--out", out)...).ok(t)
-	rvAppend(t, out, "tampered\n")
+	if f, err := os.OpenFile(out, os.O_APPEND|os.O_WRONLY, 0); err != nil {
+		t.Fatal(err)
+	} else {
+		f.WriteString("tampered\n")
+		f.Close()
+	}
 	r := a.t12(a.base("verify")...).ok(t)
 	if !strings.Contains(r.out, "PASS manifest (issued to "+out+" (outside state home, not re-hashed))") {
 		t.Errorf("verify printed %q", r.out)

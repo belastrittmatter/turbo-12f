@@ -12,6 +12,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
@@ -27,7 +28,7 @@ type integration struct {
 }
 
 // integratingHost is the host of the one merging lanes into run, which it has just loaded.
-func integratingHost(e env, home string, run model.Run) stepHost {
+func integratingHost(e env, home record.Home, run model.Run) stepHost {
 	return stepHost{env: e, home: home, run: run,
 		base: &integration{phase: model.Str(run["phase"]), run: model.Clone(run), lanes: map[string]map[string]any{}}}
 }
@@ -47,7 +48,7 @@ func runMoved(fresh, loaded model.Run, phase string) error {
 	return nil
 }
 
-func (h stepHost) Home() string { return h.home }
+func (h stepHost) Home() string { return h.home.Dir }
 
 // SaveLanes persists the run, the lane records and one event. A lane host takes no other lane than
 // its own: it saves its record, and the run only gets the event and the lane's row.

@@ -1,27 +1,27 @@
 package observer_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
 func setupObserverProfileHome(t *testing.T, opener string) (record.Home, access.Store) {
 	t.Helper()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	repo := filepath.Join(t.TempDir(), "bakery")
 	if err := os.MkdirAll(filepath.Join(repo, ".t12"), 0o755); err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func setupObserverProfileHome(t *testing.T, opener string) (record.Home, access.
 			{"from": "factory", "text": "Which accent color and copy tone?", "turn": 1},
 		},
 	})
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access")}
+	acc := access.Open(h.DB)
 	boot, err := acc.Bootstrap()
 	if err != nil {
 		t.Fatal(err)
@@ -50,10 +50,10 @@ func setupObserverProfileHome(t *testing.T, opener string) (record.Home, access.
 	if _, _, err := acc.Redeem(boot, op, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(acc.Dir, "agent.json"), []byte(`{"harness":"omp","model":"fake/model"}`), 0o600); err != nil {
+	if err := uistate.Open(h.DB).SetAgent(context.Background(), map[string]string{"harness": "omp", "model": "fake/model"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := observer.WriteSetting(acc.Dir, observer.Setting{On: true, By: op, Projects: []string{"bakery"}}); err != nil {
+	if err := observer.WriteSetting(h, observer.Setting{On: true, By: op, Projects: []string{"bakery"}}); err != nil {
 		t.Fatal(err)
 	}
 	return h, acc
@@ -96,16 +96,15 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 				mu.Unlock()
 				_, raw, _ := strings.Cut(spec.Prompt, "--- the item (JSON) ---\n")
 				var payload struct {
-					Kind            observer.Kind  `json:"kind"`
-					UserProfilePath string         `json:"user_profile_path"`
-					UserProfileFor  string         `json:"user_profile_for"`
-					UserProfile     map[string]any `json:"user_profile"`
-					Read            []string       `json:"read"`
+					Kind           observer.Kind  `json:"kind"`
+					UserProfileFor string         `json:"user_profile_for"`
+					UserProfile    map[string]any `json:"user_profile"`
+					Read           []string       `json:"read"`
 				}
 				if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &payload); err != nil {
 					return omprpc.Outcome{Status: "error", Detail: err.Error()}
 				}
-				if payload.Kind != observer.Answer || payload.UserProfileFor != author || payload.UserProfilePath == "" || !slices.Contains(payload.Read, payload.UserProfilePath) {
+				if payload.Kind != observer.Answer || payload.UserProfileFor != author || profileName(payload.UserProfile) != "AuthorName" || len(payload.Read) == 0 {
 					return omprpc.Outcome{Status: "error", Detail: "missing author profile in answer payload"}
 				}
 				ok, msg, _ := spec.OnCall(observer.Tool, map[string]any{
@@ -113,7 +112,7 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 					"text":     "Use #059669 accent green in a warm concise tone.",
 					"options":  []any{"answer using profile color and tone", "decide-for-me"},
 					"reason":   "Author profile prefers #059669 and warm concise writing.",
-					"evidence": []any{payload.UserProfilePath},
+					"evidence": []any{payload.Read[0]},
 				})
 				if !ok {
 					return omprpc.Outcome{Status: "error", Detail: msg}
@@ -122,13 +121,11 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 			},
 		})
 
-		authorProfilePath := acc.ProfilePath(author)
 		var out strings.Builder
 		var actedText string
 		loop := &observer.Loop{
-			Home:      h,
-			AccessDir: acc.Dir,
-			Log:       &out,
+			Home: h,
+			Log:  &out,
 			Act: func(by string, _ bool) (observer.Actor, error) {
 				return stubActor{by: by, rights: observer.Rights{Editor: true, Acceptor: true, Run: true}, onAnswer: func(s string) { actedText = s }}, nil
 			},
@@ -140,7 +137,7 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 		if actedText != "Use #059669 accent green in a warm concise tone." {
 			t.Fatalf("acted answer = %q", actedText)
 		}
-		if !strings.Contains(capturedPrompt, authorProfilePath) || !strings.Contains(capturedPrompt, "#059669") || strings.Contains(capturedPrompt, "OpOnly") {
+		if !strings.Contains(capturedPrompt, "AuthorName") || !strings.Contains(capturedPrompt, "#059669") || strings.Contains(capturedPrompt, "OpOnly") {
 			t.Fatalf("prompt did not prefer author profile over operator profile:\n%s", capturedPrompt)
 		}
 	})
@@ -154,8 +151,7 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 
 		var gotItem observer.Item
 		loop := &observer.Loop{
-			Home:      h,
-			AccessDir: acc.Dir,
+			Home: h,
 			Act: func(by string, _ bool) (observer.Actor, error) {
 				return stubActor{by: by, rights: observer.Rights{Editor: true}}, nil
 			},
@@ -166,35 +162,30 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 					Text:     "Playful copy",
 					Options:  []string{"answer playful", "decide-for-me"},
 					Reason:   "Fallback operator profile prefers Playful tone.",
-					Evidence: []string{it.UserProfilePath},
+					Evidence: []string{it.Evidence[0]},
 				}, nil
 			},
 		}
 		if err := loop.Tick(); err != nil {
 			t.Fatal(err)
 		}
-		if gotItem.Kind != observer.Answer || gotItem.UserProfileFor != op || gotItem.UserProfilePath != acc.ProfilePath(op) {
-			t.Fatalf("fallback profile = kind:%q for:%q path:%q, want answer/%q", gotItem.Kind, gotItem.UserProfileFor, gotItem.UserProfilePath, op)
+		if gotItem.Kind != observer.Answer || gotItem.UserProfileFor != op || profileName(gotItem.UserProfile) != "FallbackOp" {
+			t.Fatalf("fallback profile = kind:%q for:%q profile:%v, want answer/%q", gotItem.Kind, gotItem.UserProfileFor, gotItem.UserProfile, op)
 		}
 	})
 
-	t.Run("corrupt profile file logs warning and degrades safely without crashing", func(t *testing.T) {
+	t.Run("corrupt profile logs warning and degrades safely without crashing", func(t *testing.T) {
 		t.Parallel()
-		h, acc := setupObserverProfileHome(t, "")
-		p := acc.ProfilePath(op)
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte("{corrupt json"), 0o600); err != nil {
+		h, _ := setupObserverProfileHome(t, "")
+		if _, err := h.DB.PutDoc(context.Background(), "user-profile", op, "{corrupt json", db.Any); err != nil {
 			t.Fatal(err)
 		}
 
 		var out strings.Builder
 		var gotItem observer.Item
 		loop := &observer.Loop{
-			Home:      h,
-			AccessDir: acc.Dir,
-			Log:       &out,
+			Home: h,
+			Log:  &out,
 			Act: func(by string, _ bool) (observer.Actor, error) {
 				return stubActor{by: by, rights: observer.Rights{Editor: true}}, nil
 			},
@@ -212,10 +203,16 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 		if err := loop.Tick(); err != nil {
 			t.Fatalf("Tick failed on corrupt profile: %v", err)
 		}
-		if !strings.Contains(out.String(), "unreadable") || gotItem.UserProfilePath != "" || len(gotItem.Evidence) == 0 {
+		if !strings.Contains(out.String(), "unreadable") || gotItem.UserProfileFor != "" || len(gotItem.UserProfile) != 0 || len(gotItem.Evidence) == 0 {
 			t.Fatalf("expected warning log and spec-only fallback: log=%q item=%+v", out.String(), gotItem)
 		}
 	})
+}
+
+func profileName(profile map[string]any) string {
+	identity, _ := profile["identity"].(map[string]any)
+	name, _ := identity["display_name"].(string)
+	return name
 }
 
 type stubActor struct {

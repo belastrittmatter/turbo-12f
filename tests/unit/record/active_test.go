@@ -5,15 +5,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestWithActivitySharesLockAndBlocksExclusiveDrain(t *testing.T) {
 	t.Parallel()
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 
 	entered1 := make(chan struct{})
 	entered2 := make(chan struct{})
@@ -74,10 +71,7 @@ func TestWithActivitySharesLockAndBlocksExclusiveDrain(t *testing.T) {
 
 func TestAcquireActivitySharedAndIdempotentRelease(t *testing.T) {
 	t.Parallel()
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	r1, err := home.AcquireActivity()
 	if err != nil {
 		t.Fatal(err)

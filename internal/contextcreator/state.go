@@ -1,24 +1,23 @@
 package contextcreator
 
 import (
-	"bufio"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Version is the shape of state.json. A change to the shape bumps it; older conversations are then refused.
+// Version is the shape of the state document. A change to the shape bumps it; older conversations are then refused.
 const Version = 3
 
 // Conversation states. drafting: the conversation is going on (or sent back by the builders); ready: the
@@ -163,7 +162,7 @@ type Contact struct {
 	Options     []string `json:"options,omitempty"`
 }
 
-// State is state.json of one conversation.
+// State is the stored state of one conversation.
 type State struct {
 	Version int     `json:"version"`
 	ID      string  `json:"id"`
@@ -238,7 +237,7 @@ func (s *State) Cost() float64 {
 	return total
 }
 
-// Turn is one line of transcript.jsonl. Turn 0 is the person's opening request; every other turn is one
+// Turn is one line of the transcript. Turn 0 is the person's opening request; every other turn is one
 // Context creator message (N counts them) and the person's answer to it, with the same N. A message the
 // builders sent back before the person saw it is Withheld.
 type Turn struct {
@@ -260,11 +259,31 @@ const (
 	SpeakerCreator = "creator"
 )
 
-// Store is the conversations under <home>/context. A store with Root set holds exactly one conversation, whose
-// whole state is that folder (the benchmark's `--state DIR`).
-type Store struct{ Home, Root string }
+// The conversations live in the database: the state is a document (kind StateKind, key the conversation id), the
+// transcript and the event log are log streams, and the converted inputs, the draft and the benchmark's frame are
+// files of the scope "context:<id>". Only the scratch folder of a conversation (omp sessions, the working
+// directory) is on disk.
+const (
+	// StateKind is the documents kind of a conversation's state.
+	StateKind = "context-creator"
+)
 
-// Dir is the private state folder of a conversation.
+func scopeOf(id string) string { return "context:" + id }
+
+func transcriptStream(id string) string { return "context:" + id + ":transcript" }
+
+func eventsStream(id string) string { return "context:" + id + ":events" }
+
+// Store is the conversations of a state home. Home is the state home's scratch folder; a store with Root set
+// uses that folder as the scratch of its conversation (the benchmark's `--state DIR`).
+type Store struct {
+	DB         *db.Client
+	Home, Root string
+}
+
+func (s Store) home() record.Home { return record.Home{DB: s.DB, Dir: s.Home} }
+
+// Dir is the scratch folder of a conversation: omp sessions and the working directory. Nothing in it is state.
 func (s Store) Dir(id string) string {
 	if s.Root != "" {
 		return s.Root
@@ -272,20 +291,33 @@ func (s Store) Dir(id string) string {
 	return filepath.Join(s.Home, "context", id)
 }
 
-func (s Store) statePath(id string) string { return filepath.Join(s.Dir(id), "state.json") }
+// Exists says the conversation has a state.
+func (s Store) Exists(id string) (bool, error) {
+	_, err := s.DB.GetDoc(context.Background(), StateKind, id)
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
 
-func (s Store) transcriptPath(id string) string { return filepath.Join(s.Dir(id), "transcript.jsonl") }
-
-// Load reads state.json of a conversation.
+// Load reads the state of a conversation.
 func (s Store) Load(id string) (*State, error) {
 	if err := checkConversationID(id); err != nil {
 		return nil, err
 	}
+	doc, err := s.DB.GetDoc(context.Background(), StateKind, id)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil, fmt.Errorf("no conversation %s", id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return decodeState(id, doc.Data)
+}
+
+func decodeState(id string, raw []byte) (*State, error) {
 	var st State
-	if err := store.LoadJSON(s.statePath(id), &st); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("no conversation %s in %s", id, filepath.Dir(s.Dir(id)))
-		}
+	if err := store.Decode(raw, &st); err != nil {
 		return nil, fmt.Errorf("conversation %s: %v", id, err)
 	}
 	if st.Version != Version {
@@ -301,7 +333,7 @@ func checkConversationID(id string) error {
 	return nil
 }
 
-// Save writes state.json.
+// Save writes the state. The conversation's lease keeps two commands from saving at once.
 func (s Store) Save(st *State, now time.Time) error {
 	st.UpdatedAt = now.UTC().Format(time.RFC3339)
 	if st.Gaps == nil {
@@ -325,25 +357,20 @@ func (s Store) Save(st *State, now time.Time) error {
 	if st.Inputs == nil {
 		st.Inputs = []Input{}
 	}
-	return store.SaveJSON(s.statePath(st.ID), st)
+	_, err := s.DB.PutDoc(context.Background(), StateKind, st.ID, st, db.Any)
+	return err
 }
 
-// List reads every conversation, oldest first; a folder that does not read is reported by name.
+// List reads every conversation, oldest first; a state that does not read is reported by name.
 func (s Store) List() ([]*State, []error) {
-	entries, err := os.ReadDir(filepath.Join(s.Home, "context"))
+	docs, err := s.DB.ListDocs(context.Background(), StateKind, "")
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
-		}
 		return nil, []error{err}
 	}
 	var out []*State
 	var errs []error
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		st, err := s.Load(e.Name())
+	for _, d := range docs {
+		st, err := decodeState(d.Key, d.Data)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -356,87 +383,98 @@ func (s Store) List() ([]*State, []error) {
 
 // Append adds one line to the transcript.
 func (s Store) Append(id string, t Turn) error {
-	line, err := json.Marshal(t)
-	if err != nil {
-		return err
-	}
-	f, err := os.OpenFile(s.transcriptPath(id), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(append(line, '\n')); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	_, err := s.DB.AppendLog(context.Background(), transcriptStream(id), t)
+	return err
 }
 
 // Transcript reads the whole transcript.
 func (s Store) Transcript(id string) ([]Turn, error) {
-	f, err := os.Open(s.transcriptPath(id))
+	lines, err := s.DB.ReadLog(context.Background(), transcriptStream(id), 0, 0)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
-		}
 		return nil, err
 	}
-	defer f.Close()
 	var out []Turn
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), 64<<20)
-	for sc.Scan() {
-		if strings.TrimSpace(sc.Text()) == "" {
-			continue
-		}
+	for _, l := range lines {
 		var t Turn
-		if err := json.Unmarshal(sc.Bytes(), &t); err != nil {
+		if err := json.Unmarshal(l.Line, &t); err != nil {
 			return nil, fmt.Errorf("transcript of %s: %v", id, err)
 		}
 		out = append(out, t)
 	}
-	return out, sc.Err()
+	return out, nil
+}
+
+// PutFile keeps data as the conversation's file name (inputs/<name>, draft/<path>, frame/<path>).
+func (s Store) PutFile(id, name string, data []byte) error {
+	_, err := s.home().WriteFile(scopeOf(id), name, data)
+	return err
+}
+
+// File reads one of the conversation's files; ok is false when it does not exist.
+func (s Store) File(id, name string) (data []byte, ok bool, err error) {
+	data, err = s.home().ReadFile(scopeOf(id), name)
+	if errors.Is(err, record.ErrNoFile) {
+		return nil, false, nil
+	}
+	return data, err == nil, err
+}
+
+// Files reads every file of the conversation under the folder prefix, by path relative to it.
+func (s Store) Files(id, prefix string) (map[string]string, error) {
+	h := s.home()
+	names, err := h.ListFiles(scopeOf(id), prefix)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	if len(names) == 0 {
+		return out, nil
+	}
+	data, err := h.ReadFiles(scopeOf(id), names)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range names {
+		out[strings.TrimPrefix(n, strings.TrimSuffix(prefix, "/")+"/")] = string(data[n])
+	}
+	return out, nil
+}
+
+// ReplaceFiles makes the files under the folder prefix exactly files.
+func (s Store) ReplaceFiles(id, prefix string, files map[string]string) error {
+	h := s.home()
+	if err := h.DeleteFiles(scopeOf(id), prefix); err != nil {
+		return err
+	}
+	for p, text := range files {
+		if err := s.PutFile(id, strings.TrimSuffix(prefix, "/")+"/"+p, []byte(text)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // errBusy is a conversation that another t12-cc command is working on.
 var errBusy = errors.New("another t12-cc command is working on this conversation")
 
-// Lock takes the conversation's lock; the returned function releases it.
+// leaseName is the lease that serializes the commands on a conversation.
+func leaseName(id string) string { return "context:" + id }
+
+// Lock takes the conversation's lease; the returned function releases it. A busy conversation is waited for a
+// moment (a command that just ended may not have released yet) before it is called busy.
 func (s Store) Lock(id string) (func(), error) {
 	if err := checkConversationID(id); err != nil {
 		return nil, err
 	}
-	dir := s.Dir(id)
-	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_WRONLY|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("no conversation %s in %s", id, filepath.Dir(dir))
+	release, err := s.home().HoldLease(leaseName(id), leaseTTL, lockWait)
+	if errors.Is(err, record.ErrBusy) {
+		return nil, errBusy
 	}
-	if err != nil {
-		return nil, err
-	}
-	// A child that git or omp forked a moment ago still holds a copy of the descriptor until it execs, so a
-	// lock just released may take a few milliseconds to free: wait a little before calling the conversation busy.
-	deadline := time.Now().Add(lockWait)
-	for {
-		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) {
-			f.Close()
-			return nil, err
-		}
-		if time.Now().After(deadline) {
-			f.Close()
-			return nil, errBusy
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	return func() { f.Close() }, nil
+	return release, err
 }
 
 // lockWait is how long Lock waits for a busy conversation before it gives up.
 const lockWait = 2 * time.Second
+
+// leaseTTL is how long a conversation's lease lives without renewal (a command that died frees it by itself).
+const leaseTTL = 60 * time.Second

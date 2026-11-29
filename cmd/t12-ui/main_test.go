@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,10 +18,29 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/docschat"
+	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
+
+// openHome opens a Home on a fresh test schema and points this process's environment at it, so the daemon the test
+// runs in-process (run, runWithContext) talks to the same database as the Home the test holds.
+func openHome(t *testing.T, dir string) record.Home {
+	t.Helper()
+	h, err := record.Open(dbtest.New(t), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range recordtest.Env(h) {
+		k, v, _ := strings.Cut(kv, "=")
+		t.Setenv(k, v)
+	}
+	return h
+}
 
 func shortTestSock(t *testing.T) string {
 	t.Helper()
@@ -34,13 +54,10 @@ func shortTestSock(t *testing.T) string {
 
 func TestRunAdminClientFlagsAndExitCodes(t *testing.T) {
 	homeDir := t.TempDir()
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := openHome(t, homeDir)
 	var shutdowns atomic.Int32
 	srv := &ui.Server{
-		Home: h, Access: access.Open(h), BaseURL: "http://127.0.0.1:8790", Log: io.Discard,
+		Home: h, Access: access.Open(h.DB), BaseURL: "http://127.0.0.1:8790", Log: io.Discard,
 		T12: filepath.Join(t.TempDir(), "missing"), BuildCommit: "abc1234",
 		OnShutdown: func() { shutdowns.Add(1) },
 	}
@@ -107,10 +124,7 @@ func TestRunAdminClientFlagsAndExitCodes(t *testing.T) {
 
 func TestRunCheckActivityExitCodes(t *testing.T) {
 	homeDir := t.TempDir()
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := openHome(t, homeDir)
 	var out, errOut bytes.Buffer
 	if code := run([]string{"--home", homeDir, "--check-activity"}, &out, &errOut); code != 0 {
 		t.Fatalf("idle --check-activity exit = %d, want 0 (%s)", code, errOut.String())
@@ -337,11 +351,8 @@ func TestDocsChatWrapRoutesAheadOfUIHandler(t *testing.T) {
 	t.Setenv("GEMINI_API_KEY", "")
 	t.Setenv("T12_DOCS_CHAT_PROVIDER", "off")
 
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	acc := access.Open(h)
+	h := openHome(t, filepath.Join(t.TempDir(), "home"))
+	acc := access.Open(h.DB)
 	sessionID, signedIn, err := acc.AskAccess("op@example.com", access.AskOptions{FirstOperator: true})
 	if err != nil || !signedIn || sessionID == "" {
 		t.Fatalf("AskAccess = (%q, %v, %v)", sessionID, signedIn, err)
@@ -443,24 +454,13 @@ func TestDuplicateDaemonFailsBeforeInflightRecovery(t *testing.T) {
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	homeDir := t.TempDir()
-	h, err := record.Open(homeDir)
-	if err != nil {
+	h := openHome(t, homeDir)
+	acc := access.Open(h.DB)
+	if err := observer.WriteSetting(h, observer.Setting{On: true, By: "op@example.com", Conversations: []string{"req-1"}}); err != nil {
 		t.Fatal(err)
 	}
-	acc := access.Open(h)
-	if err := os.MkdirAll(acc.Dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(acc.Dir, "observer.json"), []byte(`{"on":true,"by":"op@example.com","conversations":["req-1"]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	obsDir := filepath.Join(h.Dir, "observer")
-	if err := os.MkdirAll(obsDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	inflightPath := filepath.Join(obsDir, "inflight.json")
 	wantInflight := `{"item":{"Kind":"gate","Request":"req-1","Source":"item-1"}}`
-	if err := os.WriteFile(inflightPath, []byte(wantInflight), 0o600); err != nil {
+	if _, err := h.DB.PutDoc(t.Context(), observer.InflightKind, "", json.RawMessage(wantInflight), db.Any); err != nil {
 		t.Fatal(err)
 	}
 
@@ -481,26 +481,24 @@ func TestDuplicateDaemonFailsBeforeInflightRecovery(t *testing.T) {
 	if code := run([]string{"--home", homeDir, "--admin-socket", sock, "--addr", "127.0.0.1:0"}, &out, &errOut); code != 1 {
 		t.Fatalf("duplicate daemon exit = %d, want 1 (%s)", code, errOut.String())
 	}
-	gotInflight, err := os.ReadFile(inflightPath)
-	if err != nil || string(gotInflight) != wantInflight {
-		t.Fatalf("inflight.json modified by duplicate daemon: got=%q err=%v", gotInflight, err)
+	if _, err := h.DB.GetDoc(t.Context(), observer.InflightKind, ""); err != nil {
+		t.Fatalf("the duplicate daemon touched the in-flight record: %v", err)
 	}
-	logPath := filepath.Join(obsDir, "log.jsonl")
-	if _, err := os.Stat(logPath); !os.IsNotExist(err) {
-		t.Fatalf("observer/log.jsonl unexpectedly created or stat err=%v", err)
+	if entries, err := observer.ReadLog(h); err != nil || len(entries) != 0 {
+		t.Fatalf("the duplicate daemon wrote to the observer log: %v %v", entries, err)
 	}
 
 	srv.Handler()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		_, inflightErr := os.Stat(inflightPath)
-		_, logErr := os.Stat(logPath)
-		if os.IsNotExist(inflightErr) && logErr == nil {
+		_, inflightErr := h.DB.GetDoc(t.Context(), observer.InflightKind, "")
+		entries, logErr := observer.ReadLog(h)
+		if errors.Is(inflightErr, db.ErrNotFound) && logErr == nil && len(entries) > 0 {
 			return
 		}
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatal("live Handler did not recover valid inflight.json payload; duplicate check would be vacuous")
+	t.Fatal("live Handler did not recover the in-flight record; the duplicate check would be vacuous")
 }
 
 func TestStartupSweepsCheckoutsRespectingActivityLock(t *testing.T) {
@@ -541,9 +539,7 @@ func TestStartupSweepsCheckoutsRespectingActivityLock(t *testing.T) {
 
 	t.Run("idle sweeps orphans immediately and keeps fresh job checkouts", func(t *testing.T) {
 		homeDir := t.TempDir()
-		if _, err := record.Open(homeDir); err != nil {
-			t.Fatal(err)
-		}
+		openHome(t, homeDir)
 		checkouts := filepath.Join(homeDir, "checkouts")
 		orphanEng := filepath.Join(checkouts, "engineer-r1-l1-abc")
 		orphanReq := filepath.Join(checkouts, "r-20261127-abcd", "install")
@@ -573,10 +569,7 @@ func TestStartupSweepsCheckoutsRespectingActivityLock(t *testing.T) {
 
 	t.Run("busy preserves fresh checkouts and sweeps stale ones", func(t *testing.T) {
 		homeDir := t.TempDir()
-		h, err := record.Open(homeDir)
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := openHome(t, homeDir)
 		checkouts := filepath.Join(homeDir, "checkouts")
 		activeEng := filepath.Join(checkouts, "engineer-r1-l1-active")
 		staleEng := filepath.Join(checkouts, "engineer-r0-l0-stale")

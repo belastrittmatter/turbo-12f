@@ -12,6 +12,7 @@
 package queue
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,9 +22,11 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-	"syscall"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -168,28 +171,23 @@ func Admit(h Host, home string, runs []Run, tasks []Task, maxActive int, out io.
 	return nil
 }
 
-// LoadRuns reads every run record in home/runs, in file-name order; archived (superseded)
+// LoadRuns reads every run record in the database, in task-id order; archived (superseded)
 // records are ignored.
-func LoadRuns(home string) ([]Run, error) {
-	dir := filepath.Join(home, "runs")
-	entries, err := os.ReadDir(dir)
+func LoadRuns(h record.Home) ([]Run, error) {
+	names, err := model.RunNames(h, false)
 	if err != nil {
 		return nil, err
 	}
 	var runs []Run
-	for _, e := range entries { // ReadDir sorts by file name
-		name := e.Name()
-		if !strings.HasSuffix(name, ".json") || strings.Contains(name, ".superseded-") {
-			continue
-		}
-		var rec map[string]any
-		if err := store.LoadJSON(filepath.Join(dir, name), &rec); err != nil {
-			return nil, fmt.Errorf("%s: %v", filepath.Join(dir, name), err)
+	for _, name := range names {
+		rec, err := model.ReadRun(h, name)
+		if err != nil {
+			return nil, fmt.Errorf("run %s: %v", name, err)
 		}
 		id, _ := rec["task_id"].(string)
 		phase, _ := rec["phase"].(string)
 		if id == "" || phase == "" {
-			return nil, fmt.Errorf("%s: run record without task_id or phase", filepath.Join(dir, name))
+			return nil, fmt.Errorf("run %s: run record without task_id or phase", name)
 		}
 		run := Run{TaskID: id, Phase: phase, Touches: Normalize(rec["touches"])}
 		run.Base, _ = rec["base"].(string)
@@ -268,7 +266,7 @@ func Main(args []string, env common.Env) int {
 	if code, done := common.ParseFlags("t12-queue", set, args, env.Stderr, "home", "queue", "max"); done {
 		return code
 	}
-	home, err := filepath.Abs(*homeFlag)
+	home, err := env.Home(*homeFlag)
 	if err == nil {
 		var dir string
 		if dir, err = filepath.Abs(*queueDir); err == nil {
@@ -291,22 +289,29 @@ type lockBusy struct{}
 
 func (lockBusy) Error() string { return "busy" }
 
-// pass holds the state home's queue lock for one admission pass.
-func pass(env common.Env, home, queueDir string, maxActive int) error {
-	lock, err := os.OpenFile(filepath.Join(home, "queue.lock"), os.O_WRONLY|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+// AdmissionLease is the lease one admission pass holds, so two passes never admit at once.
+const AdmissionLease = "queue:admission"
+
+const admissionTTL = 30 * time.Second
+
+// pass holds the admission lease for one admission pass; a pass that finds it held is refused at once.
+func pass(env common.Env, home record.Home, queueDir string, maxActive int) error {
+	err := home.WithLease(AdmissionLease, admissionTTL, 0, func(context.Context) error {
+		return admit(env, home, queueDir, maxActive)
+	})
+	if errors.Is(err, record.ErrBusy) {
+		return lockBusy{}
+	}
+	return err
+}
+
+func admit(env common.Env, home record.Home, queueDir string, maxActive int) error {
+	config, ok, err := home.Config()
 	if err != nil {
 		return err
 	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return lockBusy{}
-		}
-		return err
-	}
-	var config map[string]any
-	if err := store.LoadJSON(filepath.Join(home, "config.json"), &config); err != nil {
-		return err
+	if !ok {
+		return fmt.Errorf("no turbo-12f state home at %s; run `init` first", home.Dir)
 	}
 	repo, _ := config["repo"].(string)
 	runs, err := LoadRuns(home)
@@ -322,5 +327,5 @@ func pass(env common.Env, home, queueDir string, maxActive int) error {
 		return err
 	}
 	host := osHost{repo: repo, env: env, t12: filepath.Join(filepath.Dir(exe), "t12")}
-	return Admit(host, home, runs, tasks, maxActive, env.Stdout)
+	return Admit(host, home.Dir, runs, tasks, maxActive, env.Stdout)
 }

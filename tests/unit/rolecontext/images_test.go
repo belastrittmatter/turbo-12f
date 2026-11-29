@@ -152,8 +152,8 @@ func TestStartRejectsInvalidImagesBeforeMutatingRequest(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected validation error for spoofed png")
 	}
-	if _, statErr := os.Stat(h.RequestDir("req-bad-img")); !os.IsNotExist(statErr) {
-		t.Fatalf("request dir should not exist after failed validation; statErr=%v", statErr)
+	if h.RequestExists("req-bad-img") {
+		t.Fatal("the request should not exist after failed validation")
 	}
 }
 

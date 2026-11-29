@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -130,13 +131,8 @@ func TestAdminStartBeforeHandlerRace(t *testing.T) {
 	if _, err := a.home.Append(bakeryReq, record.Event{Type: record.EvConfirmed, Detail: map[string]any{"acceptor": "lan@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(a.acc.Dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(a.acc.Dir, "agent.json"), []byte(`{"harness":"omp","model":"fake/model"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := observer.WriteSetting(a.acc.Dir, observer.Setting{On: true, By: "op@example.com", Since: time.Now().UTC().Format(time.RFC3339)}); err != nil {
+	a.putAgent(`{"harness":"omp","model":"fake/model"}`)
+	if err := observer.WriteSetting(a.home, observer.Setting{On: true, By: "op@example.com", Since: time.Now().UTC().Format(time.RFC3339)}); err != nil {
 		t.Fatal(err)
 	}
 	fakeT12 := filepath.Join(t.TempDir(), "t12")
@@ -294,7 +290,7 @@ func TestAdminTryDrainZeroRequiresOnShutdown(t *testing.T) {
 		t.Fatalf("status after rejected shutdown = (phase=%q idle=%v), want draining/idle (not wedged in closing)", st.Phase, st.Idle)
 	}
 
-	h2, err := record.Open(t.TempDir())
+	h2, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +309,7 @@ func TestAdminTryDrainZeroRequiresOnShutdown(t *testing.T) {
 
 func TestAdminCancelDrainExpiryConcurrentNoSpuriousExternalBusy(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(t.TempDir())
+	h, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

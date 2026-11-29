@@ -1,77 +1,105 @@
-// Package evidence writes an artifact with its hash and verifies it later by
-// re-reading it. A missing file, a changed byte, a symlink or a path outside
-// the state home fails closed.
+// Package evidence writes an artifact with its hash and verifies it later by re-reading it. Evidence lives in
+// the database as files of the run's scope (blobs addressed by sha256); a missing file, a changed hash or a name
+// that leaves the evidence folder fails closed.
 package evidence
 
 import (
 	"errors"
 	"fmt"
-	"io/fs"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 const Provenance = "observed-helper-execution"
 
 type Ref = map[string]any
 
-func Dir(home, taskID string) string {
-	return model.EvidenceDir(home, taskID)
+// RefPath is the path a ref records for evidence called name of the run called scope: a label for people, not a
+// place on disk. The file is found by scope and name.
+func RefPath(scope, name string) string { return path.Join("evidence", scope, name) }
+
+func cleanName(name string) (string, error) {
+	clean := path.Clean(filepath.ToSlash(name))
+	if name == "" || clean == "." || !filepath.IsLocal(clean) {
+		return "", fmt.Errorf("evidence name %q leaves the evidence directory", name)
+	}
+	return clean, nil
 }
 
 // Write stores data as the named evidence file of the task. A name is a file name, or a path in
 // a subdirectory (a lane's `unit/`); one that leaves the evidence directory is refused.
-func Write(home, taskID, name string, data []byte) (Ref, error) {
-	dir := Dir(home, taskID)
-	path := filepath.Join(dir, name)
-	if rel, err := filepath.Rel(dir, path); err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return nil, fmt.Errorf("evidence name %q leaves the evidence directory", name)
-	}
-	if err := store.MkdirPrivate(dir); err != nil {
+func Write(h record.Home, taskID, name string, data []byte) (Ref, error) {
+	clean, err := cleanName(name)
+	if err != nil {
 		return nil, err
 	}
-	if err := store.AtomicWrite(path, data, 0o600); err != nil {
+	sum, err := h.WriteFile(model.RunScope(taskID), clean, data)
+	if err != nil {
 		return nil, err
 	}
 	return Ref{
 		"name":       name,
-		"path":       path,
-		"sha256":     store.SHA256(data),
+		"path":       RefPath(taskID, clean),
+		"sha256":     sum,
 		"bytes":      len(data),
 		"provenance": Provenance,
 	}, nil
 }
 
-func VerifyRef(home string, ref Ref) error {
+// VerifyRef checks that the evidence the ref names is stored under the run called scope (the task id, or the
+// archive name of a superseded run) with the hash the ref recorded.
+func VerifyRef(h record.Home, scope string, ref Ref) error {
 	if ref == nil || ref["provenance"] != Provenance {
 		return fmt.Errorf("evidence ref missing provenance: %v", ref["name"])
 	}
-	p, _ := ref["path"].(string)
-	path, err := store.EnsureInside(p, home)
+	name, _ := ref["name"].(string)
+	clean, err := cleanName(name)
 	if err != nil {
 		return err
 	}
-	actual, err := store.SHA256File(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("evidence missing: %v (%s)", ref["name"], path)
+	stored, err := h.FileSum(model.RunScope(scope), clean)
+	if errors.Is(err, record.ErrNoFile) {
+		return fmt.Errorf("evidence missing: %v (%s)", ref["name"], RefPath(scope, clean))
 	}
 	if err != nil {
 		return err
 	}
-	if recorded, _ := ref["sha256"].(string); actual != recorded {
-		return fmt.Errorf("evidence changed: %v (recorded %.12s, on disk %.12s)", ref["name"], recorded, actual)
+	if recorded, _ := ref["sha256"].(string); stored != recorded {
+		return fmt.Errorf("evidence changed: %v (recorded %.12s, stored %.12s)", ref["name"], recorded, stored)
 	}
 	return nil
 }
 
+// Read returns the bytes of the evidence the ref names, after VerifyRef's checks and a re-hash of the bytes.
+func Read(h record.Home, scope string, ref Ref) ([]byte, error) {
+	if err := VerifyRef(h, scope, ref); err != nil {
+		return nil, err
+	}
+	name, _ := ref["name"].(string)
+	clean, _ := cleanName(name)
+	data, err := h.ReadFile(model.RunScope(scope), clean)
+	if errors.Is(err, record.ErrNoFile) {
+		return nil, fmt.Errorf("evidence missing: %v (%s)", ref["name"], RefPath(scope, clean))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if db.BlobHash(data) != ref["sha256"] {
+		return nil, fmt.Errorf("evidence changed: %v", ref["name"])
+	}
+	return data, nil
+}
+
 // WriteObservation stores what a command did (argv, exit, duration, output) as evidence.
 // The ref carries the observation's numbers, so a later step can read them without the file.
-func WriteObservation(home, taskID, name string, obs runner.Observation, deps []string) (Ref, error) {
+func WriteObservation(h record.Home, taskID, name string, obs runner.Observation, deps []string) (Ref, error) {
 	var text strings.Builder
 	fmt.Fprintf(&text, "$ %s\nexit=%d timed_out=%s duration_s=%s sandbox=%s deps=%s",
 		strings.Join(obs.Argv, " "), obs.ExitCode, pyBool(obs.TimedOut),
@@ -80,7 +108,7 @@ func WriteObservation(home, taskID, name string, obs runner.Observation, deps []
 		fmt.Fprintf(&text, " toolchain=%s", strings.Join(obs.ToolchainDirs, ","))
 	}
 	fmt.Fprintf(&text, "\n--- stdout ---\n%s--- stderr ---\n%s", obs.Stdout, obs.Stderr)
-	ref, err := Write(home, taskID, name, []byte(text.String()))
+	ref, err := Write(h, taskID, name, []byte(text.String()))
 	if err != nil {
 		return nil, err
 	}

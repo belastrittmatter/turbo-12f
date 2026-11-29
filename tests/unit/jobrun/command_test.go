@@ -20,6 +20,7 @@ func runJob(f *jobfix.Fix, name string) (code int, stdout, stderr string) {
 	var out, errb bytes.Buffer
 	env := common.OSEnv()
 	env.Stdout, env.Stderr = &out, &errb
+	env.Open = f.Open
 	code = jobrun.Main([]string{"--home", f.Home, "--name", name}, env)
 	return code, out.String(), errb.String()
 }

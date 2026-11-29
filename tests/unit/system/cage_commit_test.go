@@ -14,7 +14,9 @@ import (
 
 func cageCommit(f *cagefix.Fixture, message string) (code int, stdout, stderr string) {
 	var out, errs bytes.Buffer
-	code = cage.Main([]string{"commit", "--home", f.Home, "--task-id", cagefix.TaskID, "--message", message}, &out, &errs, cage.Real())
+	deps := cage.Real()
+	deps.DB = f.H.DB
+	code = cage.Main([]string{"commit", "--home", f.Home, "--task-id", cagefix.TaskID, "--message", message}, &out, &errs, deps)
 	return code, out.String(), errs.String()
 }
 

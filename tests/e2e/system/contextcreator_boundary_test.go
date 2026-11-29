@@ -22,6 +22,7 @@ func TestNoNonLegacyPackageImportsContextCreator(t *testing.T) {
 		filepath.Join(moduleRoot, "internal", "contextcreator"):      true,
 		filepath.Join(moduleRoot, "cmd", "t12-cc"):                   true,
 		filepath.Join(moduleRoot, "tests", "unit", "contextcreator"): true,
+		filepath.Join(moduleRoot, "tests", "e2e", "contextcreator"):  true,
 		filepath.Join(moduleRoot, "vendor"):                          true,
 		filepath.Join(moduleRoot, "docs-site"):                       true,
 		filepath.Join(moduleRoot, ".git"):                            true,

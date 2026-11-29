@@ -1,11 +1,12 @@
 package tdd
 
 import (
-	"os"
 	"slices"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/globs"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 func pick(item map[string]any, fields ...string) map[string]any {
@@ -42,7 +43,7 @@ func lastError(tdd map[string]any) any {
 //
 // For a lane (rec, its record) the context is the lane's: its unit and the files it may write. For
 // the integration green it names the merged units' files and says so.
-func GreenContext(run model.Run, rec map[string]any) (map[string]any, error) {
+func GreenContext(h record.Home, run model.Run, rec map[string]any) (map[string]any, error) {
 	tdd := model.Obj(run["tdd"])
 	if rec != nil {
 		tdd = rec
@@ -52,7 +53,10 @@ func GreenContext(run model.Run, rec map[string]any) (map[string]any, error) {
 		failure = model.Anys(model.StringList(e["tail"]))
 	}
 	if found := model.Obj(tdd["findings"]); tdd["mode"] == "repair" && found != nil {
-		report, _ := os.ReadFile(model.Str(model.Obj(found["report"])["path"]))
+		report, err := evidence.Read(h, model.TaskID(run), model.Obj(found["report"]))
+		if err != nil {
+			return nil, err
+		}
 		lines, err := failureLines(string(report), tdd)
 		if err != nil {
 			return nil, err

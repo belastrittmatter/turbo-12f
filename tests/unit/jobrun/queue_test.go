@@ -2,6 +2,7 @@ package jobrun_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/queue"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 // fakeHost answers git and prepare from tables and records what it was asked.
@@ -291,17 +294,22 @@ func writeFile(t *testing.T, path, text string) {
 	}
 }
 
-func TestLoadRunsReadsRunRecordsInFileNameOrderAndIgnoresSupersededOnes(t *testing.T) {
+// putRun stores doc as the run record id, whatever its shape: the record is open JSON, so a test can plant one
+// the factory itself would never write.
+func putRun(t *testing.T, h record.Home, id, doc string) {
+	t.Helper()
+	if _, err := h.DB.Exec(context.Background(), `INSERT INTO runs (id, doc) VALUES ($1, $2::jsonb)`, id, doc); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadRunsReadsRunRecordsInTaskOrderAndIgnoresSupersededOnes(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	runs := filepath.Join(home, "runs")
-	writeFile(t, filepath.Join(runs, "b.json"), `{"task_id": "b", "phase": "tdd", "base": "main", "touches": ["x"], "candidate": null}`)
-	writeFile(t, filepath.Join(runs, "a.json"), `{"task_id": "a", "phase": "local-verified", "base": "develop", "touches": ["./y"], "candidate": {"commit": "c1"}}`)
-	writeFile(t, filepath.Join(runs, "a.superseded-1700000000.json"), `{"task_id": "a", "phase": "stopped", "touches": ["z"]}`)
-	writeFile(t, filepath.Join(runs, "a.events.jsonl"), `not json at all`)
-	writeFile(t, filepath.Join(runs, "a.lock"), ``)
-	writeFile(t, filepath.Join(runs, "notes.txt"), `ignored`)
-	got, err := queue.LoadRuns(home)
+	h := recordtest.New(t)
+	putRun(t, h, "b", `{"task_id": "b", "phase": "tdd", "base": "main", "touches": ["x"], "candidate": null}`)
+	putRun(t, h, "a", `{"task_id": "a", "phase": "local-verified", "base": "develop", "touches": ["./y"], "candidate": {"commit": "c1"}}`)
+	putRun(t, h, "a.superseded-1700000000", `{"task_id": "a", "phase": "stopped", "touches": ["z"]}`)
+	got, err := queue.LoadRuns(h)
 	want := []queue.Run{
 		{TaskID: "a", Phase: "local-verified", Base: "develop", Candidate: "c1", Touches: []string{"y"}},
 		{TaskID: "b", Phase: "tdd", Base: "main", Touches: []string{"x"}},
@@ -324,25 +332,21 @@ func equalRuns(a, b []queue.Run) bool {
 func TestLoadRunsRefusesARecordItCannotReadAndKeepsMissingTouchesAsNone(t *testing.T) {
 	t.Parallel()
 	for name, text := range map[string]string{
-		"not json":      `{nope`,
 		"no task id":    `{"phase": "tdd"}`,
 		"no phase":      `{"task_id": "a"}`,
 		"not an object": `[]`,
 	} {
-		home := t.TempDir()
-		writeFile(t, filepath.Join(home, "runs", "a.json"), text)
-		if _, err := queue.LoadRuns(home); err == nil {
+		h := recordtest.New(t)
+		putRun(t, h, "a", text)
+		if _, err := queue.LoadRuns(h); err == nil {
 			t.Errorf("%s: LoadRuns accepted %s", name, text)
 		}
 	}
-	home := t.TempDir()
-	writeFile(t, filepath.Join(home, "runs", "a.json"), `{"task_id": "a", "phase": "tdd", "touches": [1, 2]}`)
-	got, err := queue.LoadRuns(home)
+	h := recordtest.New(t)
+	putRun(t, h, "a", `{"task_id": "a", "phase": "tdd", "touches": [1, 2]}`)
+	got, err := queue.LoadRuns(h)
 	if err != nil || len(got) != 1 || got[0].Touches != nil {
 		t.Errorf("LoadRuns = %+v, %v; want touches nil", got, err)
-	}
-	if _, err := queue.LoadRuns(t.TempDir()); err == nil {
-		t.Error("a home without runs/ was accepted")
 	}
 }
 

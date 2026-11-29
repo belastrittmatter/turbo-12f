@@ -179,6 +179,30 @@ OS user):
 GH_RUNNER_TOKEN=<REGISTRATION_TOKEN> factory/scripts/setup-gh-runner.sh
 ```
 
+## `t12-container`: running `t12` with no network
+
+`t12-container ARGS...` runs `bin/t12 ARGS...` in a Docker container with `--network none`, a read-only root and no
+capabilities. All factory state is in Postgres, which the container cannot reach, so the host side does the database
+work for it:
+
+1. `t12-container` reads `DATABASE_URL` (the pooled Neon endpoint) from its own environment (`~/.config/t12/env`),
+   starts a **database broker** (`internal/db/broker.go`) on a unix socket `db.sock` inside a fresh private folder
+   (`$TMPDIR/t12-broker-*`, mode 0700), and runs `docker run ...` as a child process.
+2. The folder is mounted into the container at the same path and `T12_DB_BROKER=<folder>/db.sock` is set. `DATABASE_URL`
+   is **not** passed. Inside, `db.FromEnv` sees `T12_DB_BROKER` and sends every SQL request to the socket.
+3. The broker forwards `POST /sql` only (other paths are 404), adds the `Neon-Connection-String` header itself (a
+   client-supplied one is dropped) and relays Neon's answer. Statements are the same ones `t12` runs on the host:
+   inputs go in as flags and mounted scratch paths, outputs come back as the container's exit status and as rows the
+   broker wrote.
+4. When docker exits the broker stops, the folder is removed and `t12-container` exits with docker's status.
+
+What this does and does not give: the credentials never enter the container and the container still has no network
+interface, but while it runs the `t12` inside has the same read and write access to the database as the host's `t12`
+(the broker does not parse SQL). Treat it as the factory itself, not as a sandbox for untrusted code; untrusted project
+code runs in the lane cage and the verification containers, which get no broker. A bind-mounted unix socket works on a
+Linux Docker engine; Docker Desktop and Colima on macOS cannot share a unix socket with the VM, so there run `t12`
+directly on the host (it needs no container to reach the database).
+
 ## Portable container stack (Docker Compose + Tailscale sidecar)
 
 Run the full factory (`t12-ui`, `t12`, `mise` toolchains, `docs-site`, and Tailscale Serve HTTPS + auto-login) inside

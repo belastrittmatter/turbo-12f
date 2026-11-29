@@ -248,7 +248,8 @@ if [ -n "$req" ]; then
   [ -z "$ids" ] || docker rm -f $ids >/dev/null 2>&1 || true
 fi
 
-ev="$home/requests/$req/events.jsonl"
+ev="$home/events.export.jsonl"
+if [ -n "$req" ]; then "$t12_bench" events --home "$home" --request "$req" > "$ev" 2>/dev/null || rm -f "$ev"; fi
 read -r lanes merged paused blocked open < <(
   if [ -n "$req" ] && [ -f "$ev" ]; then
     jq -rs '([.[] | select(.type == "task-added") | .lane] - [.[] | select(.type == "lane-split") | .lane] | unique) as $l
@@ -265,7 +266,7 @@ for f in timed-out interrupted; do [ ! -e "$home/$f" ] || { result=fail why=" $f
 
 tokens=0
 if [ -n "$req" ] && [ -f "$ev" ]; then
-  tokens="$("$t12_bench" tokens --events "$ev" 2>/dev/null || echo 0)"
+  tokens="$("$t12_bench" tokens --home "$home" --request "$req" 2>/dev/null || echo 0)"
 fi
 
 if [ "$result" = pass ]; then

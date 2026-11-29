@@ -1,16 +1,21 @@
 // Command faket12 stands in for `t12 prepare` in the t12-queue tests: it records a run for
-// the task the way the real prepare would leave it (id, phase `prepared`, base `main`,
+// the task the way the real prepare would leave it, in the database DATABASE_URL names (id, phase `prepared`, base `main`,
 // touches normalized or null), and refuses a task whose file says "refuse": true.
 //
 //	faket12 prepare --home H --task FILE
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 func main() {
@@ -47,8 +52,17 @@ func main() {
 		slices.Sort(touches)
 		run["touches"] = touches
 	}
-	out, _ := json.Marshal(run)
-	if err := os.WriteFile(filepath.Join(home, "runs", id+".json"), out, 0o644); err != nil {
+	client, err := schema.Open(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	h, err := record.Open(client, home)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if err := model.SaveRun(h, run); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

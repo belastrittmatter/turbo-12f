@@ -1,7 +1,6 @@
 package unit
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
@@ -19,7 +19,7 @@ func prepStopped(e *prepEnv) model.Run {
 	run := e.run("demo-1")
 	run["phase"], run["stop_reason"] = "stopped", "bad approach"
 	run["tdd"].(map[string]any)["step"] = "red"
-	if err := model.SaveRun(e.home, run); err != nil {
+	if err := model.SaveRun(e.h, run); err != nil {
 		e.t.Fatal(err)
 	}
 	return run
@@ -59,7 +59,7 @@ func TestStopThenSupersedeArchivesTheOldRunAndStartsFromScratch(t *testing.T) {
 	e := newPrep(t)
 	old := prepStopped(e)
 	old["lanes"] = []any{map[string]any{"unit": "u1", "branch": "t12/demo-1/u1"}}
-	if err := model.SaveRun(e.home, old); err != nil {
+	if err := model.SaveRun(e.h, old); err != nil {
 		t.Fatal(err)
 	}
 	e.git.repos[e.repo] = append(e.git.repos[e.repo], "t12/demo-1/u1")
@@ -73,19 +73,18 @@ func TestStopThenSupersedeArchivesTheOldRunAndStartsFromScratch(t *testing.T) {
 	if len(archives) != 1 {
 		t.Fatalf("archived runs: %v", archives)
 	}
-	archive := strings.TrimSuffix(filepath.Base(archives[0]), ".json")
+	archive := archives[0]
 	if run["supersedes"] != archive || !strings.HasPrefix(archive, "demo-1.superseded-") {
 		t.Errorf("supersedes = %v, archive %s", run["supersedes"], archive)
 	}
-	if _, err := os.Stat(filepath.Join(e.home, "runs", archive+".events.jsonl")); err != nil {
+	if _, err := model.ReadEvents(e.h, archive); err != nil {
 		t.Errorf("the old event log was not archived: %v", err)
 	}
-	var archived map[string]any
-	data, _ := os.ReadFile(archives[0])
-	if err := json.Unmarshal(data, &archived); err != nil || archived["phase"] != "stopped" || archived["run_id"] != old["run_id"] {
+	archived, err := model.ReadRun(e.h, archive)
+	if err != nil || archived["phase"] != "stopped" || archived["run_id"] != old["run_id"] {
 		t.Errorf("archived record: %v %v", archived, err)
 	}
-	events, err := model.ReadEvents(model.EventsPath(e.home, "demo-1"), "demo-1")
+	events, err := model.ReadEvents(e.h, "demo-1")
 	if err != nil || len(events) != 1 || events[0]["type"] != "prepared" || prepGet(events[0], "detail", "supersedes") != archive {
 		t.Errorf("new events %v, %v", events, err)
 	}
@@ -123,9 +122,8 @@ func TestSupersedeReplacesARunOfAnOlderVersionInAnyPhase(t *testing.T) {
 			if fmt.Sprint(run["version"]) != fmt.Sprint(model.Version) || fmt.Sprint(run["version"]) != "8" || run["phase"] != "ready" {
 				t.Errorf("v%d %s: new run version %v, phase %v", version, phase, run["version"], run["phase"])
 			}
-			var archived map[string]any
-			data, _ := os.ReadFile(e.archives()[0])
-			if err := json.Unmarshal(data, &archived); err != nil || archived["phase"] != phase || archived["version"] != float64(version) {
+			archived, err := model.ReadRun(e.h, e.archives()[0])
+			if err != nil || archived["phase"] != phase || model.Int(archived["version"]) != version {
 				t.Errorf("v%d %s: archived record %v, %v", version, phase, archived, err)
 			}
 		}
@@ -158,7 +156,7 @@ func TestARefusedSupersedeLeavesTheOldRunAlone(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(e.home, "worktrees", "demo-1")); err != nil {
 			t.Errorf("%s: the old worktree is gone: %v", name, err)
 		}
-		if _, err := os.Stat(model.EventsPath(e.home, "demo-1")); err != nil {
+		if _, err := model.ReadEvents(e.h, "demo-1"); err != nil {
 			t.Errorf("%s: the old event log is gone: %v", name, err)
 		}
 	}
@@ -195,7 +193,7 @@ func TestSupersedeCarryKeepsTheAnswersTheOpenQuestionsAndTheUnfinishedWork(t *te
 	old := prepStopped(e)
 	old["escalations"] = prepEscalations()
 	old["carried"] = map[string]any{"answers": []any{map[string]any{"question": "earlier?", "answer": "yes"}}}
-	if err := model.SaveRun(e.home, old); err != nil {
+	if err := model.SaveRun(e.h, old); err != nil {
 		t.Fatal(err)
 	}
 	e.git.workDiff = "diff --git a/app.py b/app.py\n+# carried marker\n"
@@ -215,7 +213,7 @@ func TestSupersedeCarryKeepsTheAnswersTheOpenQuestionsAndTheUnfinishedWork(t *te
 	if patch == nil || patch["name"] != "carried-"+run["supersedes"].(string)+".patch" {
 		t.Fatalf("patch ref = %v", carried["patch"])
 	}
-	if data, err := os.ReadFile(patch["path"].(string)); err != nil || string(data) != e.git.workDiff {
+	if data, err := evidence.Read(e.h, "demo-1", patch); err != nil || string(data) != e.git.workDiff {
 		t.Errorf("patch file %q, %v", data, err)
 	}
 	if e.git.skip == nil || !e.git.skip("tests/unit/greet_test.go") || !e.git.skip("tests/e2e/x_test.go") || e.git.skip("app.py") {
@@ -248,7 +246,7 @@ func TestSupersedeCarryWithNoUnfinishedWorkHasNoPatch(t *testing.T) {
 		e := newPrep(t)
 		old := prepStopped(e)
 		old["escalations"] = prepEscalations()
-		if err := model.SaveRun(e.home, old); err != nil {
+		if err := model.SaveRun(e.h, old); err != nil {
 			t.Fatal(err)
 		}
 		e.git.workDiff = diff
@@ -265,7 +263,7 @@ func TestSupersedeWithoutCarryStartsClean(t *testing.T) {
 	e := newPrep(t)
 	old := prepStopped(e)
 	old["escalations"] = prepEscalations()
-	if err := model.SaveRun(e.home, old); err != nil {
+	if err := model.SaveRun(e.h, old); err != nil {
 		t.Fatal(err)
 	}
 	e.git.workDiff = "diff --git a/app.py b/app.py\n"
@@ -277,7 +275,7 @@ func TestSupersedeWithoutCarryStartsClean(t *testing.T) {
 	if e.git.skip != nil {
 		t.Error("the old worktree was diffed without --carry")
 	}
-	if matches, _ := filepath.Glob(filepath.Join(e.home, "evidence", "demo-1", "carried-*")); len(matches) != 0 {
+	if matches := evidenceGlob(t, e.h, "demo-1", "carried-*"); len(matches) != 0 {
 		t.Errorf("carried evidence: %v", matches)
 	}
 }

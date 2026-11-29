@@ -33,6 +33,9 @@ type Shot struct {
 	Stable   bool   `json:"stable"`
 	Unstyled bool   `json:"unstyled,omitempty"`
 	Overflow bool   `json:"overflow,omitempty"`
+	// Axe is the accessibility violations axe-core found on the screen, by impact, counted per affected element.
+	// It is absent when the project has no axe-core to run, which is not the same as no violations.
+	Axe map[string]int `json:"axe,omitempty"`
 }
 
 func Screens(c spec.Change) []spec.Term {
@@ -61,7 +64,8 @@ func Support(c spec.Change) map[string]string {
 
 const captureTS = `// Written by the factory from the confirmed spec's screens (UI check capture). Do not edit it:
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { createBdd } from 'playwright-bdd';
 
 const SCREENS: { id: string; term: string }[] = %s;
@@ -69,6 +73,14 @@ const VIEWPORTS: { width: number; height: number }[] = %s;
 const FROZEN_TIME = new Date('%s');
 const OUT = '%s';
 const SETTLE_MS = %d;
+
+const AXE_SOURCE: string | null = (() => {
+  try {
+    return readFileSync(createRequire(process.cwd() + '/package.json').resolve('axe-core/axe.min.js'), 'utf8');
+  } catch {
+    return null;
+  }
+})();
 
 const { Before, AfterStep } = createBdd();
 const capturePoints = new Map<string, number>();
@@ -107,6 +119,24 @@ AfterStep(async ({ page, $step, $testInfo }) => {
         first = second;
         second = await page.screenshot(options);
       }
+      let axe: Record<string, number> | undefined;
+      if (AXE_SOURCE !== null) {
+        try {
+          await page.addScriptTag({ content: AXE_SOURCE });
+          axe = await page.evaluate(async () => {
+            const runner = (globalThis as unknown as { axe: { run: (c: Document, o: object) => Promise<{ violations: { impact?: string | null; nodes: unknown[] }[] }> } }).axe;
+            const results = await runner.run(document, { resultTypes: ['violations'] });
+            const counts: Record<string, number> = { critical: 0, serious: 0, moderate: 0, minor: 0 };
+            for (const v of results.violations) {
+              const impact = v.impact ?? 'minor';
+              counts[impact] = (counts[impact] ?? 0) + v.nodes.length;
+            }
+            return counts;
+          });
+        } catch {
+          axe = undefined;
+        }
+      }
       const file = ` + "`${scenario}--${String(point)}-${screen.id}--${String(vp.width)}x${String(vp.height)}.png`" + `;
       writeFileSync(` + "`${OUT}/${file}`" + `, first);
       const shot = {
@@ -119,6 +149,7 @@ AfterStep(async ({ page, $step, $testInfo }) => {
         stable: first.equals(second),
         unstyled: layout.unstyled,
         overflow: layout.overflow,
+        axe,
       };
       appendFileSync(` + "`${OUT}/shots.jsonl`" + `, JSON.stringify(shot) + '\n');
     }

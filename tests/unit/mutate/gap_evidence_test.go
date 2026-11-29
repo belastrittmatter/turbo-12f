@@ -1,26 +1,18 @@
 package mutate_test
 
 import (
-	"os"
-	"path/filepath"
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
-func stateHome(t *testing.T) string {
-	t.Helper()
-	home := filepath.Join(t.TempDir(), "home")
-	if err := os.Mkdir(home, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return home
-}
-
-func observe(t *testing.T, home, name string, obs runner.Observation, deps []string) evidence.Ref {
+func observe(t *testing.T, home record.Home, name string, obs runner.Observation, deps []string) evidence.Ref {
 	t.Helper()
 	ref, err := evidence.WriteObservation(home, "demo-1", name, obs, deps)
 	if err != nil {
@@ -29,9 +21,9 @@ func observe(t *testing.T, home, name string, obs runner.Observation, deps []str
 	return ref
 }
 
-func TestVerifyCheckRefusesAStaticCheckWhoseEvidenceFileWasChanged(t *testing.T) {
+func TestVerifyCheckRefusesAStaticCheckWhoseStoredEvidenceWasChanged(t *testing.T) {
 	t.Parallel()
-	home := stateHome(t)
+	home := recordtest.New(t)
 	commit := strings.Repeat("c", 40)
 	pass := runner.Observation{Argv: []string{"t"}, ExitCode: 0, DurationS: 0.1, Sandbox: "none"}
 	final := observe(t, home, "final.txt", pass, nil)
@@ -48,41 +40,47 @@ func TestVerifyCheckRefusesAStaticCheckWhoseEvidenceFileWasChanged(t *testing.T)
 	if err := evidence.VerifyCheck(home, run); err != nil {
 		t.Fatalf("the untouched chain must verify: %v", err)
 	}
-	f, err := os.OpenFile(static["path"].(string), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
+	if _, err := home.WriteFile(model.RunScope("demo-1"), "static-unit-output.txt", []byte("edited")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.WriteString("edited"); err != nil {
-		t.Fatal(err)
-	}
-	f.Close()
 	if err := evidence.VerifyCheck(home, run); err == nil || !strings.Contains(err.Error(), "evidence changed: static-unit-output.txt") {
 		t.Errorf("a changed static artifact was accepted: %v", err)
 	}
 }
 
-func TestVerifyRefRefusesAPathThatCannotBeRead(t *testing.T) {
+func TestReadRefusesEvidenceWhoseStoredBytesCannotBeRead(t *testing.T) {
 	t.Parallel()
-	home := stateHome(t)
+	home := recordtest.New(t)
 	ref, err := evidence.Write(home, "demo-1", "red.txt", []byte("x"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(evidence.Dir(home, "demo-1"), "a-directory")
-	if err := os.Mkdir(dir, 0o700); err != nil {
+	if _, err := home.DB.Exec(context.Background(), `UPDATE blob_chunks SET data = $2::bytea WHERE sha256 = $1`, ref["sha256"], []byte("y")); err != nil {
 		t.Fatal(err)
 	}
-	ref["path"] = dir // inside home, exists, but is not a file
-	err = evidence.VerifyRef(home, ref)
+	data, err := evidence.Read(home, "demo-1", ref)
 	if err == nil || strings.Contains(err.Error(), "evidence missing") {
-		t.Errorf("got %v, want a read error that is not 'evidence missing'", err)
+		t.Errorf("got %q, %v, want a read error that is not 'evidence missing'", data, err)
 	}
 }
 
-func TestWriteFailsWhenTheEvidenceDirectoryCannotBeMade(t *testing.T) {
+func TestWriteRefusesAnEvidenceNameThatLeavesTheEvidenceFolder(t *testing.T) {
 	t.Parallel()
-	home := filepath.Join(t.TempDir(), "home")
-	if err := os.WriteFile(home, []byte("a file, not a directory"), 0o600); err != nil {
+	home := recordtest.New(t)
+	for _, name := range []string{"", ".", "../red.txt", "a/../../red.txt", "/etc/passwd"} {
+		if ref, err := evidence.Write(home, "demo-1", name, []byte("x")); err == nil || ref != nil {
+			t.Errorf("Write(%q) got %v, %v", name, ref, err)
+		}
+		if ref, err := evidence.WriteObservation(home, "demo-1", name, runner.Observation{Argv: []string{"t"}}, nil); err == nil || ref != nil {
+			t.Errorf("WriteObservation(%q) got %v, %v", name, ref, err)
+		}
+	}
+}
+
+func TestWriteFailsWhenTheArtifactCannotBeStored(t *testing.T) {
+	t.Parallel()
+	home := recordtest.New(t)
+	if _, err := home.DB.Exec(context.Background(), `DROP TABLE files`); err != nil {
 		t.Fatal(err)
 	}
 	if ref, err := evidence.Write(home, "demo-1", "red.txt", []byte("x")); err == nil || ref != nil {
@@ -93,22 +91,11 @@ func TestWriteFailsWhenTheEvidenceDirectoryCannotBeMade(t *testing.T) {
 	}
 }
 
-func TestWriteFailsWhenTheArtifactCannotBeStored(t *testing.T) {
-	t.Parallel()
-	home := stateHome(t)
-	if err := os.MkdirAll(filepath.Join(evidence.Dir(home, "demo-1"), "red.txt"), 0o700); err != nil {
-		t.Fatal(err) // a directory sits where the artifact must go
-	}
-	if ref, err := evidence.Write(home, "demo-1", "red.txt", []byte("x")); err == nil || ref != nil {
-		t.Errorf("got %v, %v", ref, err)
-	}
-}
-
 func TestAnObservationRecordsASingleToolchainDirectory(t *testing.T) {
 	t.Parallel()
-	home := stateHome(t)
+	home := recordtest.New(t)
 	ref := observe(t, home, "o.txt", runner.Observation{Argv: []string{"t"}, ToolchainDirs: []string{"/opt/go"}}, []string{"dep"})
-	b, err := os.ReadFile(ref["path"].(string))
+	b, err := home.ReadFile(model.RunScope("demo-1"), "o.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

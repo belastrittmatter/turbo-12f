@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
@@ -94,11 +95,11 @@ func TestAnUnreadableColorNeverReachesTheStylesheet(t *testing.T) {
 
 func mockTestServer(t *testing.T) (*Server, viewer, string) {
 	t.Helper()
-	home, err := record.Open(t.TempDir())
+	home, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &Server{Home: home, Access: access.Open(home), BaseURL: "https://t12.example.com"}
+	srv := &Server{Home: home, Access: access.Open(home.DB), BaseURL: "https://t12.example.com"}
 	id := "r-20261129-101500-cd34"
 	if _, err := home.Create(id, map[string]any{"title": "Countdown", "opened_by": "person:op@example.com"}); err != nil {
 		t.Fatal(err)

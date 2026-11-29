@@ -19,7 +19,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
@@ -749,6 +748,7 @@ func seedContractApp(t *testing.T) (*app, string, string) {
 		BaseURL: base,
 		Log:     a.log,
 		T12:     filepath.Join(filepath.Dir(a.calls), "t12"),
+		Metrics: seedMetrics(t, a),
 		ListGitHubRepos: func(string, int) ([]ghrepo.Repo, error) {
 			return []ghrepo.Repo{{FullName: "acme/bakery", Owner: "acme", Name: "bakery", DefaultBranch: "main", HTMLURL: "https://github.com/acme/bakery"}}, nil
 		},
@@ -789,7 +789,7 @@ func seedContractApp(t *testing.T) (*app, string, string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	accStore := access.Open(a.home)
+	accStore := access.Open(a.home.DB)
 	stAcc, _ := accStore.Read()
 	for _, u := range stAcc.Users {
 		if u.Operator {
@@ -798,22 +798,22 @@ func seedContractApp(t *testing.T) (*app, string, string) {
 			break
 		}
 	}
-	askID, err := approvals.Ask(a.home.Dir, approvals.Approval{
+	askID, err := approvals.Ask(a.home, approvals.Approval{
 		Request: workedReq, Lane: "t1", Role: "engineer", Harness: "omp", Command: "go test ./...", Cwd: "/w", Session: "s1",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	decidedID, err := approvals.Ask(a.home.Dir, approvals.Approval{
+	decidedID, err := approvals.Ask(a.home, approvals.Approval{
 		Request: workedReq, Lane: "t1", Role: "engineer", Harness: "omp", Command: "npm test", Cwd: "/w",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := approvals.Decide(a.home.Dir, decidedID, approvals.Decision{Decision: approvals.Allow, By: "lan@example.com", Reason: "ok"}); err != nil {
+	if err := approvals.Decide(a.home, decidedID, approvals.Decision{Decision: approvals.Allow, By: "lan@example.com", Reason: "ok"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.AppendJSONLine(observer.LogPath(a.home), observer.Entry{
+	if _, err := a.home.DB.AppendLog(t.Context(), observer.LogStream, observer.Entry{
 		At: "2026-11-22T20:00:00Z", Request: workedReq, Kind: observer.Command, Item: askID,
 		Options: []string{"allow", "deny"}, Chosen: observer.ActAllow, Reason: "safe", Evidence: []string{"tests"},
 		Result: observer.Done, By: "observer", For: "lan@example.com", EnabledBy: "lan@example.com",
@@ -963,6 +963,9 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			{"/api/p/bakery-blog/storage", "StoragePage"},
 			{"/api/p/bakery-blog/usage", "ScorecardPage"},
 			{"/api/t/core-team", "TeamPage"},
+			{"/api/r/" + workedReq + "/timeline", "TimelinePage"},
+			{"/api/p/bakery-blog/metrics?range=30d", "ProjectMetricsPage"},
+			{"/api/metrics/sloppiness?range=30d", "SloppinessPage"},
 		}
 		for _, ep := range endpoints {
 			checkLive(ep.path, op, schemaOf(ep.tsType))

@@ -5,13 +5,14 @@ package retro
 
 import (
 	"fmt"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/limits"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -87,14 +88,14 @@ func seconds(v any) (float64, bool) {
 
 // reviewFindings are the classes of the findings of one submitted review, "unclassified" for a
 // finding without a class; nil when the stored output cannot be read or does not match its hash.
-func reviewFindings(home, runName string, event map[string]any) []string {
+func reviewFindings(h record.Home, runName string, event map[string]any) []string {
 	ref := obj(obj(event["detail"])["output"])
-	path := filepath.Join(evidence.Dir(home, runName), text(ref["name"]))
-	if sum, err := store.SHA256File(path); err != nil || sum != text(ref["sha256"]) {
+	data, err := evidence.Read(h, runName, ref)
+	if err != nil {
 		return nil
 	}
 	var output map[string]any
-	if err := store.LoadJSON(path, &output); err != nil {
+	if err := store.Decode(data, &output); err != nil {
 		return nil
 	}
 	findings, _ := obj(output["args"])["findings"].([]any)
@@ -111,14 +112,18 @@ func reviewFindings(home, runName string, event map[string]any) []string {
 	return classes
 }
 
-func project(home string) string {
-	var config map[string]any
-	if err := store.LoadJSON(filepath.Join(home, "config.json"), &config); err == nil {
+// project is the repository the home is bound to, or the scratch directory's path when it never was.
+func project(h record.Home) (string, error) {
+	config, ok, err := h.Config()
+	if err != nil {
+		return "", err
+	}
+	if ok {
 		if repo := text(config["repo"]); repo != "" {
-			return repo
+			return repo, nil
 		}
 	}
-	return home
+	return h.Dir, nil
 }
 
 type merges struct {
@@ -160,8 +165,8 @@ type pair struct{ a, b string }
 
 func lessPair(x, y pair) bool { return x.a < y.a || (x.a == y.a && x.b < y.b) }
 
-// Collect reads every event log in the home. A damaged line is skipped.
-func Collect(home string) Data {
+// Collect reads every run event log in the database. A log that cannot be read is skipped.
+func Collect(h record.Home) (Data, error) {
 	type staticCount struct {
 		runs, failed map[string]bool
 		failures     int
@@ -176,15 +181,16 @@ func Collect(home string) Data {
 	m := merges{routes: map[string]int{}}
 	reviews, unreadable, runs := 0, 0, 0
 	reviewedRuns := map[string]bool{}
-	logs, _ := filepath.Glob(filepath.Join(home, "runs", "*.events.jsonl"))
-	slices.Sort(logs)
-	for _, log := range logs {
+	logs, err := model.LogNames(h)
+	if err != nil {
+		return Data{}, err
+	}
+	for _, runName := range logs {
 		runs++
-		runName := strings.TrimSuffix(filepath.Base(log), ".events.jsonl")
 		classesSeen := map[string]bool{}
 		var submitted []string
 		haveSubmitted := false
-		events, _ := store.ReadJSONLines(log)
+		events, _ := model.ReadEvents(h, runName)
 		for _, event := range events {
 			kind, detail := text(event["type"]), obj(event["detail"])
 			if kind == "reviewed" && haveSubmitted {
@@ -238,7 +244,7 @@ func Collect(home string) Data {
 				m.routes["own-tests"]--
 				m.routes["scope-refused"]++
 			case kind == "worker-output" && detail["tool"] == "review":
-				if submitted = reviewFindings(home, runName, event); submitted == nil {
+				if submitted = reviewFindings(h, runName, event); submitted == nil {
 					unreadable++
 				} else {
 					haveSubmitted = true
@@ -249,9 +255,13 @@ func Collect(home string) Data {
 			findings[class]++
 		}
 	}
+	tiers, err := limits.Tiers(h)
+	if err != nil {
+		return Data{}, err
+	}
 	data := Data{Runs: runs, Static: map[string]StaticCheck{}, Stops: stops, Rejected: []Rejected{}, Refusals: []Refusal{},
 		Reviews: reviews, UnreadableReviews: unreadable, ReviewedRuns: len(reviewedRuns), RunsWithFinding: findings,
-		Escalations: []Escalation{}, Integration: map[string]*limits.Project{}, TierReport: limits.Tiers(home)}
+		Escalations: []Escalation{}, Integration: map[string]*limits.Project{}, TierReport: tiers}
 	for name, g := range statics {
 		durations := g.durations
 		if durations == nil {
@@ -278,9 +288,13 @@ func Collect(home string) Data {
 		data.Escalations = append(data.Escalations, Escalation{question, names})
 	}
 	if p := m.project(); p != nil {
-		data.Integration[project(home)] = p
+		repo, err := project(h)
+		if err != nil {
+			return Data{}, err
+		}
+		data.Integration[repo] = p
 	}
-	return data
+	return data, nil
 }
 
 func isRefusal(kind string) bool {

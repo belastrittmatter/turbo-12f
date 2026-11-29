@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestStartAdminChmodFallbackRequiresPrivateParentDir(t *testing.T) {
@@ -24,7 +26,7 @@ func TestStartAdminChmodFallbackRequiresPrivateParentDir(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(base) })
 
-	srv := &Server{T12: filepath.Join(t.TempDir(), "missing")}
+	srv := &Server{Home: recordtest.New(t), T12: filepath.Join(t.TempDir(), "missing")}
 	srv.Handler()
 
 	sharedDir := filepath.Join(base, "shared")

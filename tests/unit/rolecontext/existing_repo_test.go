@@ -107,7 +107,7 @@ func TestAdoptedExistingRepoGroundsContextCreatorAndConfirmsOnStagingBranch(t *t
 		}
 	}
 
-	draft := loadDraft(t, res)
+	draft := loadDraft(t, h, res)
 	if !draft.ExistingProject || draft.Repository != "acme/web-shop" || draft.Project != "web-shop" {
 		t.Fatalf("draft missing existing repo metadata: %+v", draft)
 	}

@@ -1,21 +1,20 @@
 package unit
 
 import (
+	"context"
 	"maps"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
-func writeRef(t *testing.T) (string, evidence.Ref) {
+func writeRef(t *testing.T) (record.Home, evidence.Ref) {
 	t.Helper()
-	home := filepath.Join(t.TempDir(), "home")
-	if err := os.Mkdir(home, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	ref, err := evidence.Write(home, "demo-1", "red.txt", []byte("FAIL: test_x\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -30,6 +29,13 @@ func withPath(ref evidence.Ref, path string) evidence.Ref {
 	return copy
 }
 
+func withName(ref evidence.Ref, name string) evidence.Ref {
+	copy := evidence.Ref{}
+	maps.Copy(copy, ref)
+	copy["name"] = name
+	return copy
+}
+
 func wantRefused(t *testing.T, err error, fragment string) {
 	t.Helper()
 	if err == nil || !strings.Contains(err.Error(), fragment) {
@@ -40,84 +46,80 @@ func wantRefused(t *testing.T, err error, fragment string) {
 func TestAGenuineRefVerifies(t *testing.T) {
 	t.Parallel()
 	home, ref := writeRef(t)
-	if err := evidence.VerifyRef(home, ref); err != nil {
+	if err := evidence.VerifyRef(home, "demo-1", ref); err != nil {
 		t.Errorf("genuine ref refused: %v", err)
+	}
+	data, err := evidence.Read(home, "demo-1", ref)
+	if err != nil || string(data) != "FAIL: test_x\n" {
+		t.Errorf("Read = %q, %v", data, err)
 	}
 }
 
 func TestAChangedByteIsCaught(t *testing.T) {
 	t.Parallel()
 	home, ref := writeRef(t)
-	if err := os.WriteFile(ref["path"].(string), []byte("PASS: test_x\n"), 0o600); err != nil {
+	if _, err := home.WriteFile(model.RunScope("demo-1"), "red.txt", []byte("PASS: test_x\n")); err != nil {
 		t.Fatal(err)
 	}
-	wantRefused(t, evidence.VerifyRef(home, ref), "evidence changed")
+	wantRefused(t, evidence.VerifyRef(home, "demo-1", ref), "evidence changed")
+	_, err := evidence.Read(home, "demo-1", ref)
+	wantRefused(t, err, "evidence changed")
 }
 
 func TestAMissingFileIsCaught(t *testing.T) {
 	t.Parallel()
 	home, ref := writeRef(t)
-	if err := os.Remove(ref["path"].(string)); err != nil {
+	if _, err := home.DB.Exec(context.Background(), `DELETE FROM files WHERE scope = $1 AND path = $2`, model.RunScope("demo-1"), "red.txt"); err != nil {
 		t.Fatal(err)
 	}
-	wantRefused(t, evidence.VerifyRef(home, ref), "evidence missing")
+	wantRefused(t, evidence.VerifyRef(home, "demo-1", ref), "evidence missing")
 }
 
 func TestARefWithoutProvenanceIsRefused(t *testing.T) {
 	t.Parallel()
 	home, ref := writeRef(t)
 	ref["provenance"] = "worker-said-so"
-	wantRefused(t, evidence.VerifyRef(home, ref), "missing provenance")
+	wantRefused(t, evidence.VerifyRef(home, "demo-1", ref), "missing provenance")
 }
 
-func TestASymlinkInsideTheHomeIsRefused(t *testing.T) {
+func TestARefIsFoundByScopeAndNameNotByItsPathLabel(t *testing.T) {
 	t.Parallel()
 	home, ref := writeRef(t)
-	link := filepath.Join(filepath.Dir(ref["path"].(string)), "link.txt")
-	if err := os.Symlink(ref["path"].(string), link); err != nil {
+	if err := evidence.VerifyRef(home, "demo-1", withPath(ref, "/etc/passwd")); err != nil {
+		t.Errorf("the path is a label; the stored evidence verifies by name: %v", err)
+	}
+	wantRefused(t, evidence.VerifyRef(home, "demo-2", ref), "evidence missing")
+	if _, err := home.WriteFile(model.RunScope("demo-2"), "red.txt", []byte("PASS: test_x\n")); err != nil {
 		t.Fatal(err)
 	}
-	wantRefused(t, evidence.VerifyRef(home, withPath(ref, link)), "symlinked")
+	wantRefused(t, evidence.VerifyRef(home, "demo-2", ref), "evidence changed")
 }
 
-func TestAPathOutsideTheHomeIsRefused(t *testing.T) {
+func TestARefNameThatLeavesTheEvidenceDirectoryIsRefused(t *testing.T) {
 	t.Parallel()
 	home, ref := writeRef(t)
-	outside := filepath.Join(filepath.Dir(home), "red.txt")
-	if err := os.WriteFile(outside, []byte("FAIL: test_x\n"), 0o600); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"../red.txt", "unit/../../red.txt", "/red.txt", ".."} {
+		wantRefused(t, evidence.VerifyRef(home, "demo-1", withName(ref, name)), "leaves the evidence directory")
 	}
-	wantRefused(t, evidence.VerifyRef(home, withPath(ref, filepath.Join(home, "..", "red.txt"))), "escapes the state home")
-}
-
-func TestAPathThroughALinkedFolderOutsideTheHomeIsRefused(t *testing.T) {
-	t.Parallel()
-	home, ref := writeRef(t)
-	outside := filepath.Join(filepath.Dir(home), "elsewhere")
-	if err := os.Mkdir(outside, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(outside, "red.txt"), []byte("FAIL: test_x\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(outside, filepath.Join(home, "evidence", "via")); err != nil {
-		t.Fatal(err)
-	}
-	wantRefused(t, evidence.VerifyRef(home, withPath(ref, filepath.Join(home, "evidence", "via", "red.txt"))), "escapes the state home")
 }
 
 func TestAnEvidenceNameThatLeavesTheEvidenceDirectoryIsRefused(t *testing.T) {
 	t.Parallel()
-	home := filepath.Join(t.TempDir(), "home")
+	home := recordtest.New(t)
 	for _, name := range []string{"../escape.txt", "../../escape.txt", "unit/../../escape.txt", "..", "."} {
 		_, err := evidence.Write(home, "demo-1", name, []byte("x"))
 		wantRefused(t, err, "leaves the evidence directory")
 	}
-	if _, err := os.Stat(filepath.Join(home, "evidence", "escape.txt")); err == nil {
-		t.Error("a refused name was written")
+	var n int
+	row, err := home.DB.QueryRow(context.Background(), `SELECT count(*) FROM files`)
+	if err != nil || row.Scan(&n) != nil || n != 0 {
+		t.Errorf("a refused name was written: %d files, %v", n, err)
 	}
 	ref, err := evidence.Write(home, "demo-1", "unit/red.txt", []byte("x"))
-	if err != nil || ref["path"] != filepath.Join(home, "evidence", "demo-1", "unit", "red.txt") {
+	if err != nil || ref["path"] != evidence.RefPath("demo-1", "unit/red.txt") {
 		t.Errorf("a lane's unit/ subdirectory is allowed: %v, %v", ref, err)
+	}
+	if err := evidence.VerifyRef(home, "demo-1", ref); err != nil {
+		t.Errorf("a lane's evidence verifies: %v", err)
 	}
 }

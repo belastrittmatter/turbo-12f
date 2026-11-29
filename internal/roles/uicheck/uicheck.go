@@ -13,6 +13,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/qc"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
@@ -72,10 +73,13 @@ func Run(in Input) (Result, error) {
 
 	var findings []record.Finding
 	counts := map[string]int{}
+	var diffSum float64
+	diffN := 0
 	for _, s := range in.Shots {
 		b, ok := base.byKey(s.Shot)
 		unchanged := ok && b.SHA256 == s.SHA256
 		findings = append(findings, layoutFindings(s, unchanged, counts)...)
+		findings = append(findings, axeFindings(s)...)
 		switch {
 		case !ok:
 			counts["new"]++
@@ -83,6 +87,9 @@ func Run(in Input) (Result, error) {
 				Message: fmt.Sprintf("new screen shot: %s at %s after %q (%s)", s.Screen, s.Viewport, s.Step, s.Scenario)})
 		case b.SHA256 == s.SHA256:
 			counts["same"]++
+			if !slices.Contains(in.Predicted, s.Screen) {
+				diffN++
+			}
 		default:
 			before, err := in.Home.Evidence(in.Request, in.Lane, "ui-check", "before-"+filepath.Base(s.File), b.data)
 			if err != nil {
@@ -95,6 +102,12 @@ func Run(in Input) (Result, error) {
 				continue
 			}
 			counts["unpredicted"]++
+			if shot, err := in.Home.ReadBlob(in.Request, s.Ref); err == nil {
+				if ratio, err := metrics.PixelDiffRatio(b.data, shot); err == nil {
+					diffSum += ratio
+					diffN++
+				}
+			}
 			findings = append(findings, record.Finding{ID: id("ui-unpredicted", s.File), Severity: record.Blocking, Rule: "ui-unpredicted", Path: s.Ref.Path, Screen: s.Screen,
 				Message: fmt.Sprintf("%s at %s after %q (%s) looks different from staging, and the plan did not predict it: before %s, after %s. "+
 					"Either the change is wanted (the plan names the screen) or it is a side effect to undo.", s.Screen, s.Viewport, s.Step, s.Scenario, before.Path, s.Ref.Path)})
@@ -102,6 +115,7 @@ func Run(in Input) (Result, error) {
 	}
 	rep.Did = append(rep.Did, fmt.Sprintf("Compared %d candidate shots byte for byte: %d unchanged, %d changed as predicted, %d changed unpredicted, %d new; %d with no stylesheet, %d wider than the screen.",
 		len(in.Shots), counts["same"], counts["predicted"], counts["unpredicted"], counts["new"], counts["unstyled"], counts["overflow"]))
+	recordStats(in, counts, diffSum, diffN)
 	res := Result{Verdict: record.Pass, Findings: findings}
 	switch {
 	case counts["unpredicted"] > 0 || counts["unstyled"] > 0:

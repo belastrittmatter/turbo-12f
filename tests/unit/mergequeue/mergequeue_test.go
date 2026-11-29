@@ -1,6 +1,8 @@
 package mergequeue_test
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/mergequeue"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
 )
 
@@ -65,10 +69,7 @@ func newWorld(t *testing.T) *world {
 	write(t, repo, "keep.txt", "keep\n")
 	commit(t, repo, "base")
 	git(t, repo, "branch", "staging")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -388,15 +389,15 @@ func TestMergeRefusesTamperedRequestRecord(t *testing.T) {
 	w := newWorld(t)
 	w.lane("lane-1", "staging", map[string]string{"new.txt": "n\n"})
 	before := w.tip("staging")
-	evPath := filepath.Join(w.home.RequestDir(req), "events.jsonl")
-	raw, err := os.ReadFile(evPath)
+	rows, err := w.home.DB.ReadEvents(context.Background(), record.RequestStream(req), 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tampered := strings.Replace(string(raw), `"title":"t"`, `"title":"tampered"`, 1)
-	if err := os.WriteFile(evPath, []byte(tampered), 0o600); err != nil {
-		t.Fatal(err)
+	var lines [][]byte
+	for _, row := range rows {
+		lines = append(lines, bytes.Replace(row.Line, []byte(`"title":"t"`), []byte(`"title":"tampered"`), 1))
 	}
+	dbtest.RewriteEvents(t, w.home.DB, record.RequestStream(req), lines)
 	if _, err := mergequeue.Merge(w.input("lane-1", neverRecheck(t))); err == nil || !strings.Contains(err.Error(), "integrity") {
 		t.Fatalf("tampered record should fail before merge, got err=%v", err)
 	}

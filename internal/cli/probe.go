@@ -13,7 +13,7 @@ import (
 // cmdProbe attempts the forbidden accesses from inside the cage and records
 // whether each was denied. It exits 1 unless every probe was denied.
 func cmdProbe(e env, set *flag.FlagSet, args []string) error {
-	home, taskID, err := runFlags(set, args)
+	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
 		return err
 	}

@@ -35,7 +35,8 @@ func reportToBench(h record.Home, req string, from int, preferences func() proje
 	benchreport.Announce(out, req, events)
 	prefs := preferences()
 	rm := prefs.Roles.Default
-	send := fbreport.NewSender(fbreport.OSExec{})
+	send := fbreport.NewSender(fbreport.OSExec{}, h.DB)
+	send.Resume()
 	quit, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)

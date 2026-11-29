@@ -25,11 +25,7 @@ func testingNotificationID(request string) string {
 	return "testing:" + request
 }
 
-func (s *Server) buildNotifications(email string, inbox []InboxItem, testing []string, titleByID map[string]string) []notificationItem {
-	st, err := s.Access.ReadNotifications(email)
-	if err != nil {
-		st = access.NotificationState{}
-	}
+func (s *Server) buildNotifications(st access.NotificationState, inbox []InboxItem, testing []string, titleByID map[string]string) []notificationItem {
 	out := make([]notificationItem, 0, len(inbox)+len(testing))
 	for _, it := range inbox {
 		id := inboxNotificationID(it.Request, it.What)

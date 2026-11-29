@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
@@ -873,4 +873,36 @@ test("respects per-project projectMaxIssues cap above default 5 in StartRequest"
     /Issue acme\/shop#1 belongs to a different repository than acme\/other-repo/,
   )
   expect(alert.getAttribute('role')).toBe('alert')
+})
+
+test("a signed-in operator with no team sees the projects and the composer while /api/home is still slow, and the full home when it lands", async () => {
+  const slow = deferred<Home>()
+  vi.spyOn(api, "get").mockImplementation((path: string) => {
+    if (path === "/api/home") return slow.promise as never
+    if (path === "/api/projects") return Promise.resolve({ seen: ["bakery-blog", "shop"] } as never)
+    if (path === "/api/agent") return Promise.resolve(sampleAgent as never)
+    if (path === "/api/observer") return Promise.resolve(observerOff as never)
+    if (path === "/api/approvals") return Promise.resolve({ pending: [], recent: [] } as never)
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+
+  const { container } = render(<ShellWithRoutes user={operatorUser} />)
+  await act(async () => {})
+  expect(screen.queryByText("What would you like to build?")).toBeNull()
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1100)
+  })
+  const nav = container.querySelector('[aria-label="Main"]') as HTMLElement
+  expect(screen.getByRole("button", { name: "Create team" })).toBeTruthy()
+  expect(within(nav).getByRole("link", { name: "bakery-blog" }).getAttribute("href")).toBe("/p/bakery-blog")
+  expect(within(nav).getByRole("link", { name: "shop" })).toBeTruthy()
+  expect(screen.getByText("What would you like to build?")).toBeTruthy()
+  expect(screen.getByLabelText("What do you want?")).toBeTruthy()
+
+  await act(async () => {
+    slow.resolve(sampleHome)
+  })
+  expect(screen.getByLabelText("What do you want?")).toBeTruthy()
+  expect(useApp.getState().home?.requests).toHaveLength(1)
 })

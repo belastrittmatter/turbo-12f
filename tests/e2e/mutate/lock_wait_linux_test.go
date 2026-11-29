@@ -1,24 +1,20 @@
 package mutate_test
 
 import (
-	"os"
-	"path/filepath"
 	"runtime"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
-// The run lock is a real file lock and the check is about time: a waiter
+// The run lock is a database lease and the check is about time: a waiter
 // must sleep between tries, not spin. That is one real boundary, so it lives
 // in the integration tier (it waits 400 ms).
 func TestWithRunLockWaitsForTheHolderWithoutBurningCPU(t *testing.T) {
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, "runs"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	held, release := make(chan struct{}), make(chan struct{})
 	holderDone := make(chan error, 1)
 	go func() {

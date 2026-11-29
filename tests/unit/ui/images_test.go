@@ -19,6 +19,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/imginput"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -267,7 +268,7 @@ func TestRequestImageServingAuthAndHeaders(t *testing.T) {
 
 func newUploadCaptureApp(t *testing.T) (*app, string) {
 	t.Helper()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +300,7 @@ func newUploadCaptureApp(t *testing.T) (*app, string) {
 		t.Fatal(err)
 	}
 	clk := &clock{t: time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC)}
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access"), Now: clk.now}
+	acc := access.Store{DB: h.DB, Now: clk.now}
 	log := &syncLog{}
 	srv := (&ui.Server{Home: h, Access: acc, BaseURL: base, Log: log, T12: fake}).Handler()
 	return &app{t: t, srv: srv, acc: acc, home: h, log: log, clk: clk, calls: calls, origin: base}, capture
@@ -505,7 +506,7 @@ func TestMultipartStartWithIssueAndImagesCleansUpOnStartError(t *testing.T) {
 	if entries, err := os.ReadDir(uploadTmp); err != nil || len(entries) != 0 {
 		t.Fatalf("expected upload TMPDIR clean after start failure, err=%v entries=%v", err, entries)
 	}
-	cmdEntries, err := os.ReadDir(filepath.Join(a.acc.Dir, "commands"))
+	cmdEntries, err := os.ReadDir(filepath.Join(a.home.Dir, "staged"))
 	if err != nil {
 		t.Fatal(err)
 	}

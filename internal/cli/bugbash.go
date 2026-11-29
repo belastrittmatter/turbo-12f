@@ -52,7 +52,7 @@ func cmdBugbash(e env, set *flag.FlagSet, args []string) error {
 		set.Usage()
 		return errUsage
 	}
-	h, unlock, err := openActiveHome(*home)
+	h, unlock, err := e.openActiveHome(*home)
 	if err != nil {
 		return err
 	}

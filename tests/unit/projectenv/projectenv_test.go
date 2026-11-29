@@ -2,23 +2,23 @@ package projectenv_test
 
 import (
 	"bytes"
-	"os"
-	"path/filepath"
+	"context"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv/projectenvtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
+// openHome is a home on its own database schema, with a master key in the environment.
 func openHome(t *testing.T) record.Home {
 	t.Helper()
-	h, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return h
+	projectenvtest.UseKey(t)
+	return recordtest.New(t)
 }
 
 func TestSetSealsValueAndListNeverReturnsIt(t *testing.T) {
@@ -35,23 +35,57 @@ func TestSetSealsValueAndListNeverReturnsIt(t *testing.T) {
 	if e := entries[0]; e.Name != "STRIPE_KEY" || len(e.Environments) != 1 || e.Environments[0] != "production" || e.UpdatedBy != "ada@example.com" {
 		t.Fatalf("entry = %+v", e)
 	}
-	_ = filepath.Walk(h.Dir, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return err
-		}
-		raw, _ := os.ReadFile(path)
-		if bytes.Contains(raw, []byte(secret)) {
-			t.Errorf("%s holds the plaintext value", path)
-		}
-		return nil
-	})
-	key, err := os.Stat(filepath.Join(h.Dir, "project-env", "key"))
-	if err != nil || key.Mode().Perm() != 0o600 {
-		t.Fatalf("key file: %v %v", key, err)
+	// What the database holds is the ciphertext: no column of the row carries the plaintext.
+	res, err := h.DB.Query(context.Background(), `SELECT row_to_json(v)::text FROM project_env_vars v`)
+	if err != nil || res.Len() != 1 {
+		t.Fatalf("rows = %v, %v", res, err)
 	}
-	data, err := os.Stat(filepath.Join(h.Dir, "project-env", "bakery.json"))
-	if err != nil || data.Mode().Perm() != 0o600 {
-		t.Fatalf("data file: %v %v", data, err)
+	var row string
+	if err := res.Row(0).Scan(&row); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(row, secret) || !strings.Contains(row, `"cipher"`) {
+		t.Fatalf("stored row = %s", row)
+	}
+}
+
+func TestTheKeyComesFromTheEnvironmentAndTheWrongKeyOpensNothing(t *testing.T) {
+	h := openHome(t)
+	s := projectenv.Open(h)
+	if _, err := s.Set("bakery", "STRIPE_KEY", "s3cr3t-value-abc123", nil, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	wrong := s.WithKey(projectenv.GenerateKey())
+	if _, err := wrong.Resolve("bakery", projectenv.Production); err == nil || strings.Contains(err.Error(), "s3cr3t") {
+		t.Fatalf("a wrong key must refuse, got %v", err)
+	}
+	t.Setenv(projectenv.KeyEnv, "")
+	if _, err := s.Resolve("bakery", projectenv.Production); err == nil || !strings.Contains(err.Error(), projectenv.KeyEnv) {
+		t.Fatalf("no key must say which variable to set, got %v", err)
+	}
+	if _, err := s.Set("bakery", "OTHER", "another-value", nil, "ada"); err == nil {
+		t.Fatal("a variable was sealed without a key")
+	}
+	if got, err := s.Resolve("nobody", projectenv.Production); err != nil || len(got) != 0 {
+		t.Fatalf("a project without variables needs no key: %v %v", got, err)
+	}
+	if _, err := projectenv.ParseKey("not a key"); err == nil {
+		t.Fatal("a malformed key was accepted")
+	}
+}
+
+func TestAProjectHoldsAtMostMaxVarsVariables(t *testing.T) {
+	s := projectenv.Open(openHome(t))
+	for i := 0; i < projectenv.MaxVars; i++ {
+		if _, err := s.Set("bakery", fmt.Sprintf("VAR_%03d", i), "value-"+strings.Repeat("x", 3), nil, "ada"); err != nil {
+			t.Fatalf("variable %d: %v", i, err)
+		}
+	}
+	if _, err := s.Set("bakery", "ONE_TOO_MANY", "value-x", nil, "ada"); err == nil {
+		t.Fatal("the limit was not enforced")
+	}
+	if _, err := s.Set("bakery", "VAR_000", "replaced-value", nil, "ada"); err != nil {
+		t.Fatalf("replacing a variable at the limit must work: %v", err)
 	}
 }
 

@@ -14,6 +14,9 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 	adapter "github.com/huyle-gradion/turbo-12f/internal/adapters/intake"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/httpfake"
 	"github.com/huyle-gradion/turbo-12f/tests/support/intakefake"
 )
@@ -98,6 +101,16 @@ type queueCase struct {
 	handler  http.Handler
 	vars     map[string]string
 	git      func(string, ...string) (string, error)
+	h        record.Home
+}
+
+// home is the state home the adapters read and write: a test schema of its own, made on first use.
+func (c *queueCase) home() record.Home {
+	c.t.Helper()
+	if c.h.DB == nil {
+		c.h = recordtest.New(c.t)
+	}
+	return c.h
 }
 
 func newCase(t *testing.T, handler http.Handler, vars map[string]string) *queueCase {
@@ -110,7 +123,8 @@ func (c *queueCase) run(name string, args ...string) result {
 	c.t.Helper()
 	var stdout, stderr bytes.Buffer
 	env := common.Env{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
-		Getenv: func(k string) string { return c.vars[k] }, HTTP: httpfake.Client(c.handler), Git: c.git}
+		Getenv: func(k string) string { return c.vars[k] }, HTTP: httpfake.Client(c.handler), Git: c.git,
+		Open: func(string) (record.Home, error) { return c.home(), nil }}
 	code := adapter.Main(name, args, env)
 	return result{code, stdout.String(), stderr.String()}
 }
@@ -161,12 +175,9 @@ func (c *queueCase) put(name string, data any) {
 }
 
 // markRun records that the state home holds a run for the task.
-func (c *queueCase) markRun(home, taskID string) {
+func (c *queueCase) markRun(taskID string) {
 	c.t.Helper()
-	if err := os.MkdirAll(filepath.Join(home, "runs"), 0o755); err != nil {
-		c.t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, "runs", taskID+".json"), []byte("{}"), 0o644); err != nil {
+	if err := model.SaveRun(c.home(), model.Run{"task_id": taskID}); err != nil {
 		c.t.Fatal(err)
 	}
 }

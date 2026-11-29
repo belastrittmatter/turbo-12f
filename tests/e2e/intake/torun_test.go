@@ -2,7 +2,6 @@ package intake
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +10,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
 )
 
@@ -46,10 +48,11 @@ type buildError struct{ name, out string }
 
 func (e *buildError) Error() string { return "cannot build " + e.name + ": " + e.out }
 
-func program(t *testing.T, name string, args ...string) (int, string, string) {
+// program runs a built program against the database of h.
+func program(t *testing.T, h record.Home, name string, args ...string) (int, string, string) {
 	t.Helper()
 	cmd := exec.Command(filepath.Join(bins(t), name), args...)
-	cmd.Env = append(os.Environ(), "GITHUB_TOKEN=t", "T12_TIMED_LOCK="+filepath.Join(t.TempDir(), "timed.lock"))
+	cmd.Env = append(append(os.Environ(), recordtest.Env(h)...), "GITHUB_TOKEN=t", "T12_TIMED_LOCK="+filepath.Join(t.TempDir(), "timed.lock"))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	code := 0
@@ -66,7 +69,9 @@ func program(t *testing.T, name string, args ...string) (int, string, string) {
 // An issue is taken by intake, started by the queue through the real `t12 prepare`, and the
 // run carries the issue as its source; a second intake leaves the task alone.
 func TestAnIssueBecomesAPreparedRunThatCarriesItsSource(t *testing.T) {
-	repo := toyrepo.New(t, func(args ...string) (int, string, string) { return program(t, "t12", args...) }, toyrepo.Options{
+	h := recordtest.New(t)
+	repo := toyrepo.New(t, func(args ...string) (int, string, string) { return program(t, h, "t12", args...) }, toyrepo.Options{
+		Home:  h,
 		Files: map[string]string{"app.py": "x = 1\n"},
 		Tiers: map[string]any{"unit": toyrepo.Tier([]string{"**/test_*.py"}, "true")},
 		Profile: map[string]any{
@@ -79,7 +84,7 @@ func TestAnIssueBecomesAPreparedRunThatCarriesItsSource(t *testing.T) {
 	config := filepath.Join(repo.Dir, ".t12", "project.json")
 	intake := func() string {
 		t.Helper()
-		code, out, errs := program(t, "t12-adapter", "github-issues", "intake", "--out-dir", queueDir,
+		code, out, errs := program(t, h, "t12-adapter", "github-issues", "intake", "--out-dir", queueDir,
 			"--repo-config", config, "--home", repo.Home, "--api-base", base)
 		if code != 0 {
 			t.Fatalf("intake exited %d: %s%s", code, out, errs)
@@ -88,7 +93,7 @@ func TestAnIssueBecomesAPreparedRunThatCarriesItsSource(t *testing.T) {
 	}
 	queue := func() []string {
 		t.Helper()
-		code, out, errs := program(t, "t12-queue", "--home", repo.Home, "--queue", queueDir, "--max", "3")
+		code, out, errs := program(t, h, "t12-queue", "--home", repo.Home, "--queue", queueDir, "--max", "3")
 		if code != 0 {
 			t.Fatalf("t12-queue exited %d: %s%s", code, out, errs)
 		}
@@ -98,9 +103,8 @@ func TestAnIssueBecomesAPreparedRunThatCarriesItsSource(t *testing.T) {
 	if got := strings.TrimSpace(strings.Join(queue(), " ")); got != "started gh-12" {
 		t.Fatalf("queue = %q, want started gh-12", got)
 	}
-	var run map[string]any
-	data, err := os.ReadFile(filepath.Join(repo.Home, "runs", "gh-12.json"))
-	if err != nil || json.Unmarshal(data, &run) != nil {
+	run, err := model.ReadRun(h, "gh-12")
+	if err != nil {
 		t.Fatalf("run record: %v", err)
 	}
 	if run["phase"] != "ready" || !reflect.DeepEqual(run["touches"], []any{"app.py"}) {

@@ -1,6 +1,7 @@
 package cage
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -9,7 +10,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 const runUsage = "t12-cage --home H --task-id ID [--read PATH] [--write PATH] [--network] -- COMMAND [ARG...]"
@@ -71,18 +74,18 @@ func Main(args []string, stdout, stderr io.Writer, d Deps) int {
 func dispatch(args []string, stdout io.Writer, d Deps) (int, error) {
 	if len(args) > 0 && args[0] == "commit" {
 		set := flag.NewFlagSet("t12-cage commit", flag.ContinueOnError)
-		home := set.String("home", "", "")
+		homeDir := set.String("home", "", "")
 		taskID := set.String("task-id", "", "")
 		message := set.String("message", "", "")
 		if err := parse(set, args[1:], "home", "task-id", "message"); err != nil {
 			return 0, err
 		}
-		realHome, err := checkHome(*home, d)
+		home, err := openHome(*homeDir, d)
 		if err != nil {
 			return 0, err
 		}
-		return 0, model.WithRunLock(realHome, *taskID, func() error {
-			return Commit(realHome, *taskID, *message, d.Git, stdout)
+		return 0, model.WithRunLock(home, *taskID, func() error {
+			return Commit(home, *taskID, *message, d.Git, stdout)
 		})
 	}
 	flags := args
@@ -91,7 +94,7 @@ func dispatch(args []string, stdout io.Writer, d Deps) (int, error) {
 		flags, command = args[:i], args[i+1:]
 	}
 	set := flag.NewFlagSet("t12-cage", flag.ContinueOnError)
-	home := set.String("home", "", "")
+	homeDir := set.String("home", "", "")
 	taskID := set.String("task-id", "", "")
 	var read, write paths
 	set.Var(&read, "read", "")
@@ -103,16 +106,26 @@ func dispatch(args []string, stdout io.Writer, d Deps) (int, error) {
 	if len(command) == 0 {
 		return 0, parseError("no command given after --")
 	}
-	realHome, err := checkHome(*home, d)
+	home, err := openHome(*homeDir, d)
 	if err != nil {
 		return 0, err
 	}
-	return Run(Request{Home: realHome, TaskID: *taskID, Argv: command, Read: read, Write: write, Network: *network}, d)
+	return Run(Request{Home: home, TaskID: *taskID, Argv: command, Read: read, Write: write, Network: *network}, d)
 }
 
-// checkHome is the state home with symlinks resolved, after refusing a t12-cage
-// that runs from inside it.
-func checkHome(home string, d Deps) (string, error) {
-	real, _ := realPath(filepath.Clean(home))
-	return real, CheckInstall(d.Exe, real)
+// openHome binds the database and the state home's scratch directory, with symlinks resolved, after refusing a
+// t12-cage that runs from inside it.
+func openHome(dir string, d Deps) (record.Home, error) {
+	real, _ := realPath(filepath.Clean(dir))
+	if err := CheckInstall(d.Exe, real); err != nil {
+		return record.Home{}, err
+	}
+	client := d.DB
+	if client == nil {
+		var err error
+		if client, err = schema.Open(context.Background()); err != nil {
+			return record.Home{}, err
+		}
+	}
+	return record.Open(client, real)
 }

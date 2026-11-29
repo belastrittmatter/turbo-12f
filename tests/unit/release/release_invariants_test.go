@@ -1,13 +1,13 @@
 package release_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/served"
 )
@@ -32,25 +32,22 @@ func TestASplitSevereBugLaneCountsAsMergedOnlyOnceEveryPartHas(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if code, out := t12(t, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "split-emoji-loss") {
+	if code, out := t12(t, h, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "split-emoji-loss") {
 		t.Fatalf("gate with no part merged: %d\n%s", code, out)
 	}
 	merge("t2-1")
-	if code, out := t12(t, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "split-emoji-loss") {
+	if code, out := t12(t, h, "release", "gate", "--home", h.Dir, "--request", req); code == 0 || !strings.Contains(out, "split-emoji-loss") {
 		t.Fatalf("gate with one of two parts merged: %d\n%s", code, out)
 	}
 	merge("t2-2")
-	if code, out := t12(t, "release", "gate", "--home", h.Dir, "--request", req); code != 0 {
+	if code, out := t12(t, h, "release", "gate", "--home", h.Dir, "--request", req); code != 0 {
 		t.Fatalf("gate once every part merged: %d\n%s", code, out)
 	}
 }
 
 func TestAScreenChangeReportedByALaneThatNeverMergedDoesNotLapseSignOffs(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const repo = "/p/bakery"
 	mergedLane(t, h, "r-settings", repo, "settings")
 	if _, err := h.Create("r-rejected", map[string]any{"title": "rejected"}); err != nil {
@@ -81,10 +78,7 @@ func TestAScreenChangeReportedByALaneThatNeverMergedDoesNotLapseSignOffs(t *test
 
 func TestAFixLaneForTheSameFindingIsAddedAgainOnceTheEarlierOneMerged(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create(req, map[string]any{"title": "Comments"}); err != nil {
 		t.Fatal(err)
 	}

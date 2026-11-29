@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -12,10 +13,11 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db/importer"
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	_ "github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
 func init() {
-	commands["db"] = command{"migrate | status | import --home DIR [--dry-run] [--only STEP,STEP]", cmdDB}
+	commands["db"] = command{"migrate | status | compact [--batch N] [--vacuum-every N] [--full] | import --home DIR [--dry-run] [--only STEP,STEP]", cmdDB}
 }
 
 // cmdDB manages the Neon database every other command depends on. DATABASE_URL is required.
@@ -28,8 +30,16 @@ func cmdDB(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "import: state home to read (default $T12_HOME or ~/t12/home)")
 	dry := set.Bool("dry-run", false, "import: read and verify the home, write nothing")
 	only := set.String("only", "", "import: run just these steps, comma separated")
-	if err := parse(set, args[1:]); err != nil {
-		return err
+	batch := set.Int("batch", 8, "compact: chunks rewritten per transaction")
+	vacuumEvery := set.Int("vacuum-every", 10, "compact: VACUUM blob_chunks after this many batches, so freed space is reused (0 = only at the end)")
+	full := set.Bool("full", false, "compact: finish with VACUUM (FULL), which returns space to Neon but locks blob_chunks while it runs")
+	if verb == "import" {
+		// the import reads a state home, so a home in an older layout is upgraded first; the other verbs never touch one
+		if err := parse(set, args[1:]); err != nil {
+			return err
+		}
+	} else if err := set.Parse(args[1:]); err != nil {
+		return errUsage
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
@@ -68,12 +78,33 @@ func cmdDB(e env, set *flag.FlagSet, args []string) error {
 		}
 		fmt.Fprintf(e.stdout, "db: schema version %d of %d\n", have, schema.Latest())
 		return nil
+	case "compact":
+		c, err := schema.Open(ctx)
+		if err != nil {
+			return err
+		}
+		mib := func(n int64) string { return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20)) }
+		st, err := c.CompactBlobs(ctx, db.CompactOptions{Chunks: *batch, VacuumEvery: *vacuumEvery, Full: *full, Progress: func(s db.CompactStats) {
+			fmt.Fprintf(e.stdout, "  %d chunks looked at, %d compressed, raw %s\n", s.Chunks, s.Compressed, mib(s.RawBytes))
+		}})
+		fmt.Fprintf(e.stdout, "db: compact: %d chunks looked at, %d rewritten as gzip, %d left raw (gzip saved too little)\n", st.Chunks, st.Compressed, st.Incompress)
+		if err != nil {
+			fmt.Fprintf(e.stderr, "t12: compaction stopped: %v\nRun it again; it continues where it stopped.\n", err)
+			return errFailed
+		}
+		fmt.Fprintf(e.stdout, "db: blob_chunks data %s -> %s; table on disk %s -> %s\n", mib(st.StoredBefore), mib(st.StoredAfter), mib(st.DiskBefore), mib(st.DiskAfter))
+		if st.VacuumErr != nil {
+			fmt.Fprintf(e.stderr, "t12: VACUUM failed (%v): run `VACUUM blob_chunks` yourself, Neon only reclaims space after it\n", st.VacuumErr)
+		} else {
+			fmt.Fprintf(e.stdout, "db: VACUUM ran %d time(s)\n", st.Vacuumed)
+		}
+		return nil
 	case "import":
 		dir, err := record.ResolveHome(*home)
 		if err != nil {
 			return err
 		}
-		if dir, err = absHome(dir); err != nil {
+		if dir, err = filepath.Abs(dir); err != nil {
 			return err
 		}
 		c, err := schema.Open(ctx)

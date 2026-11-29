@@ -11,7 +11,6 @@ elif [ "${1:-}" = "--staging" ]; then
 fi
 
 OWNER="${1:-${T12_GITHUB_OWNER:-huyhuyhuy8s}}"
-STATE_REPO="${T12_STATE_REPO:-${OWNER}/turbo-12f-state}"
 WORKFLOW_REPO="${T12_WORKFLOW_REPO:-${OWNER}/turbo-12f}"
 
 if ! command -v gh >/dev/null 2>&1; then
@@ -65,54 +64,47 @@ if [ "$MODE" = "agy-oauth" ]; then
 fi
 
 if [ "$MODE" = "staging" ]; then
-  STAGING_REPO="${T12_STAGING_STATE_REPO:-${STATE_REPO}}"
-  STAGING_BRANCH="${T12_STAGING_STATE_BRANCH:-staging}"
-  echo "Setting up isolated factory staging branch '${STAGING_BRANCH}' in ${STAGING_REPO}..."
-  if ! gh repo view "${STAGING_REPO}" >/dev/null 2>&1; then
-    gh repo create "${STAGING_REPO}" --private --description "Isolated staging state repository for turbo-12f sandbox testing"
-  fi
-  BASE_SHA="$(gh api "repos/${STAGING_REPO}/git/ref/heads/main" --jq '.object.sha' 2>/dev/null || true)"
-  if [ -n "$BASE_SHA" ]; then
-    if ! gh api "repos/${STAGING_REPO}/git/ref/heads/${STAGING_BRANCH}" >/dev/null 2>&1; then
-      gh api --method POST "repos/${STAGING_REPO}/git/refs" -f "ref=refs/heads/${STAGING_BRANCH}" -f "sha=${BASE_SHA}" >/dev/null
-      echo "Created staging state branch '${STAGING_BRANCH}' from main."
-    else
-      echo "Staging state branch '${STAGING_BRANCH}' already exists."
-    fi
-  else
-    echo "Initialize main in ${STAGING_REPO} first, or let Vercel staging bootstrap branch '${STAGING_BRANCH}'."
-  fi
   cat <<EOF
-
-Staging sandbox is ready. Next steps:
+Staging sandbox: the factory keeps all of its state in Postgres (DATABASE_URL), so a staging
+environment is a separate database (or Neon branch), not a state branch. Next steps:
 1. Create a 'staging' branch in ${WORKFLOW_REPO} (or connect Vercel Preview builds to your test branch).
 2. Copy .env.staging.example variables to your Vercel Preview/Staging environment:
    - T12_ENV=staging
-   - T12_STATE_REPO=${STAGING_REPO}
-   - T12_STAGING_STATE_BRANCH=${STAGING_BRANCH}
+   - DATABASE_URL=<a Neon branch or database that is not production's>
+   - T12_PROJECT_ENV_KEY=<its own master key: head -c 32 /dev/urandom | base64 -w0>
    - T12_ALLOWED_REPOS=${OWNER}/*-sandbox,${OWNER}/test-* (recommended safety filter)
 EOF
   exit 0
 fi
 
-echo "Checking state repo: ${STATE_REPO}"
-if ! gh repo view "${STATE_REPO}" >/dev/null 2>&1; then
-  gh repo create "${STATE_REPO}" --private --description "Single source of truth for turbo-12f state, requests, and evidence"
-fi
-
 echo "Setting GitHub Actions variables on ${WORKFLOW_REPO}"
-gh variable set T12_STATE_REPO --repo "${WORKFLOW_REPO}" --body "${STATE_REPO}"
-gh variable set T12_STATE_BRANCH --repo "${WORKFLOW_REPO}" --body "${T12_STATE_BRANCH:-main}"
 gh variable set T12_GITHUB_OWNER --repo "${WORKFLOW_REPO}" --body "${OWNER}"
 gh variable set T12_HARNESS --repo "${WORKFLOW_REPO}" --body "${T12_HARNESS:-agy}"
 gh variable set T12_MODEL --repo "${WORKFLOW_REPO}" --body "${T12_MODEL:-gemini-4-neon}"
 gh variable set T12_THINKING --repo "${WORKFLOW_REPO}" --body "${T12_THINKING:-medium}"
 
+# The worker reads and writes the same Neon database as the Vercel function. Secrets are taken from the
+# environment (or ~/.config/t12/env) and sent to GitHub without being printed.
+if [ -z "${DATABASE_URL:-}" ] && [ -r "$HOME/.config/t12/env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$HOME/.config/t12/env"
+  set +a
+fi
+for name in DATABASE_URL T12_PROJECT_ENV_KEY; do
+  if [ -n "${!name:-}" ]; then
+    printf '%s' "${!name}" | gh secret set "$name" --repo "${WORKFLOW_REPO}"
+    echo "Set secret ${name} on ${WORKFLOW_REPO}."
+  else
+    echo "Not set: ${name}. Add it with: gh secret set ${name} --repo ${WORKFLOW_REPO}" >&2
+  fi
+done
+
 cat <<EOF
 Done. Next steps:
 1. Upload your agy OAuth credentials to GitHub Actions secrets on ${WORKFLOW_REPO}:
    ./scripts/cloud-setup.sh --agy-oauth ${OWNER}
-   Also add T12_GH_TOKEN (PAT with repo + workflow scope for ${STATE_REPO} and project repos).
+   Also add T12_GH_TOKEN (PAT with repo + workflow scope for the project repos).
 2. Import ${WORKFLOW_REPO} into Vercel and set the environment variables in .env.vercel.example
-   (including T12_AGY_OAUTH=1 and T12_CLOUD_ASK_MODE=worker for OAuth-only mode).
+   (DATABASE_URL, T12_PROJECT_ENV_KEY, and T12_AGY_OAUTH=1 / T12_CLOUD_ASK_MODE=worker for OAuth-only mode).
 EOF

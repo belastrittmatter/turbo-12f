@@ -264,8 +264,8 @@ func TestARerunIsIdempotentAndAnEditIsPickedUp(t *testing.T) {
 func TestATaskThatAlreadyHasARunIsLeftAlone(t *testing.T) {
 	t.Parallel()
 	c := newGitHub(t)
-	home := filepath.Join(c.tmp, "state")
-	c.markRun(home, "gh-1")
+	home := c.home().Dir
+	c.markRun("gh-1")
 	c.factory(list(goodIssue(1)))
 	equal(t, c.files(), []string{"gh-1.json"}, "files")
 	before := c.task("gh-1.json")
@@ -300,8 +300,8 @@ func TestAnotherReposTaskWithTheSameIDIsNotOverwritten(t *testing.T) {
 func TestAnIssueNoLongerListedIsWithdrawnFromTheQueue(t *testing.T) {
 	t.Parallel()
 	c := newGitHub(t)
-	home := filepath.Join(c.tmp, "state")
-	c.markRun(home, "gh-3")
+	home := c.home().Dir
+	c.markRun("gh-3")
 	c.factory(list(goodIssue(1), goodIssue(2), goodIssue(3)))
 	c.put("gh-5.json", map[string]any{"id": "gh-5", "source": map[string]any{"adapter": "github-issues", "ref": "other/repo#5"}})
 	c.put("gl-6.json", map[string]any{"id": "gl-6", "source": map[string]any{"adapter": "gitlab-issues", "ref": "o/r#6"}})

@@ -39,10 +39,15 @@ func Load(repoDir, id string) (Change, error) {
 }
 
 func LoadDir(dir, id string) (Change, error) {
-	read := func(name string) (string, error) {
+	return LoadFrom(func(name string) (string, error) {
 		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 		return string(b), err
-	}
+	}, id)
+}
+
+// LoadFrom reads a change through read, which returns a file of the change by its slash-separated name and reports a
+// file that is not there as an error that os.IsNotExist accepts.
+func LoadFrom(read func(name string) (string, error), id string) (Change, error) {
 	proposal, err := read("proposal.md")
 	if err != nil {
 		return Change{}, fmt.Errorf("change %s: %v", id, err)

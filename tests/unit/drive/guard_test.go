@@ -12,6 +12,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
 	"github.com/huyle-gradion/turbo-12f/internal/drive"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/cagehost"
 )
 
@@ -55,9 +56,14 @@ func TestTheGuardPolicyTheRunnerWritesHasItsEffectInTheRealGuardExtension(t *tes
 	ctx := drive.Context{"test_globs": []any{"tests/**", "**/*_test.go"}, "protected_paths": []any{".t12", "ci.yml"},
 		"tiers": obj{"unit": obj{"command": []any{"make", "check"}}}}
 
-	home := t.TempDir()
+	home := recordtest.New(t)
 	policyFile := func(kind string, mounts []string, toolNames ...string) string {
-		data, err := drive.RolePolicy[kind].GuardJSON(ctx, mounts, approvals.GuardFor(home, "", "gh-1", kind, time.Now().Add(approvals.WaitTimeout)), toolNames...)
+		guard, err := approvals.GuardFor(home, "", "gh-1", kind, time.Now().Add(approvals.WaitTimeout))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = approvals.EndSession(home, guard) })
+		data, err := drive.RolePolicy[kind].GuardJSON(ctx, mounts, guard, toolNames...)
 		if err != nil {
 			t.Fatal(err)
 		}

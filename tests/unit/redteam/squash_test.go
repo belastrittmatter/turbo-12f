@@ -15,6 +15,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/mergequeue"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/redteam"
 )
 
@@ -101,9 +102,7 @@ func laneRepo(t *testing.T) (repo, wt, base string, home record.Home) {
 	}
 	wt = filepath.Join(lanes, "lane")
 	git(t, repo, "worktree", "add", "-q", "-b", "lane", wt, base)
-	if home, err = record.Open(t.TempDir()); err != nil {
-		t.Fatal(err)
-	}
+	home = recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}

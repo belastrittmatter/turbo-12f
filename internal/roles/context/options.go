@@ -104,9 +104,10 @@ type Result struct {
 	Ready     bool
 	Waiting   string
 	ChangeID  string
-	DraftDir  string
-	PlainPath string
-	SRSPath   string
+	// Plain and SRS are the draft's plain-words view and requirements document; both are also stored as files of
+	// the request under DraftPrefix.
+	Plain     string
+	SRS       string
 	Decisions []string
 	Report    record.Ref
 }

@@ -2,7 +2,7 @@ package cliask_test
 
 import (
 	"bytes"
-	"encoding/json"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
@@ -15,6 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 )
 
@@ -36,7 +37,8 @@ func makePNGFile(t *testing.T, dir, name string) string {
 func TestAskImageFlagUsageAndValidationErrors(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
-	home := t.TempDir()
+	h := recordtest.New(t)
+	home := h.Dir
 	svg := filepath.Join(tmp, "icon.svg")
 	if err := os.WriteFile(svg, []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0o600); err != nil {
 		t.Fatal(err)
@@ -66,7 +68,7 @@ func TestAskImageFlagUsageAndValidationErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var out, errb bytes.Buffer
-			code := cli.Main(tc.args, &out, &errb, cli.Deps{})
+			code := cli.Main(tc.args, &out, &errb, cli.Deps{DB: h.DB})
 			if code != tc.wantCode {
 				t.Fatalf("code = %d, want %d; stderr=%q", code, tc.wantCode, errb.String())
 			}
@@ -76,10 +78,8 @@ func TestAskImageFlagUsageAndValidationErrors(t *testing.T) {
 
 func TestAskImageOnlyStartAndAnswerFlowViaCLI(t *testing.T) {
 	t.Setenv("T12_HARNESS", "agy")
-	homeDir := t.TempDir()
-	if _, err := record.Open(homeDir); err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
+	deps := cli.Deps{DB: h.DB}
 	imgDir := t.TempDir()
 	shot := makePNGFile(t, imgDir, "wireframe.png")
 	prodDir := filepath.Join(t.TempDir(), "repo")
@@ -93,7 +93,7 @@ func TestAskImageOnlyStartAndAnswerFlowViaCLI(t *testing.T) {
 
 	var out, errb bytes.Buffer
 	const reqID = "r-20261125-120000-aa11"
-	code := cli.Main([]string{"ask", "--home", homeDir, "--id", reqID, "--project-dir", prodDir, "--image", shot}, &out, &errb, cli.Deps{})
+	code := cli.Main([]string{"ask", "--home", h.Dir, "--id", reqID, "--project-dir", prodDir, "--image", shot}, &out, &errb, deps)
 	if code == 0 {
 		t.Fatal("expected agy harness to error explicitly when image is attached")
 	}
@@ -101,10 +101,6 @@ func TestAskImageOnlyStartAndAnswerFlowViaCLI(t *testing.T) {
 		t.Fatalf("expected explicit image incompatibility error, got stderr=%q", errb.String())
 	}
 
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	events, err := h.Events(reqID)
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +119,7 @@ func TestAskImageOnlyStartAndAnswerFlowViaCLI(t *testing.T) {
 		t.Fatalf("expected EvInput recorded for image-only start; events=%v", events)
 	}
 
-	stateBytes, err := os.ReadFile(filepath.Join(h.RequestDir(reqID), "context", "state.json"))
+	stateDoc, err := h.DB.GetDoc(context.Background(), "context-state", reqID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +130,7 @@ func TestAskImageOnlyStartAndAnswerFlowViaCLI(t *testing.T) {
 			} `json:"images"`
 		} `json:"messages"`
 	}
-	if err := json.Unmarshal(stateBytes, &state); err != nil {
+	if err := stateDoc.Decode(&state); err != nil {
 		t.Fatal(err)
 	}
 	if len(state.Messages) == 0 || len(state.Messages[0].Images) != 1 || state.Messages[0].Images[0].Name != "wireframe.png" {
@@ -144,7 +140,7 @@ func TestAskImageOnlyStartAndAnswerFlowViaCLI(t *testing.T) {
 	out.Reset()
 	errb.Reset()
 	shot2 := makePNGFile(t, imgDir, "detail.png")
-	code = cli.Main([]string{"ask", "--home", homeDir, "--request", reqID, "--image", shot2}, &out, &errb, cli.Deps{})
+	code = cli.Main([]string{"ask", "--home", h.Dir, "--request", reqID, "--image", shot2}, &out, &errb, deps)
 	if code == 0 {
 		t.Fatal("expected agy harness error on image-only --answer")
 	}

@@ -67,14 +67,14 @@ func loadIssuesSnapshotFile(path string) ([]ghissue.Issue, error) {
 	return issues, nil
 }
 
-func resolveCLIMaxIssues(homeDir, projectDir, repoSlug string) int {
+func resolveCLIMaxIssues(home record.Home, projectDir, repoSlug string) int {
 	if projectDir != "" {
 		if _, prefs, err := project.LoadRepo(projectDir); err == nil && prefs.MaxIssueInputs() > 0 {
 			return ghissue.MaxIssues(prefs.MaxIssueInputs())
 		}
 	}
-	if repoSlug != "" && homeDir != "" {
-		if cp, ok, err := (record.Home{Dir: homeDir}).FindProjectByRepo(repoSlug); err == nil && ok {
+	if repoSlug != "" && home.DB != nil {
+		if cp, ok, err := home.FindProjectByRepo(repoSlug); err == nil && ok {
 			if _, prefs, perr := project.LoadRepo(cp.RepoDir); perr == nil && prefs.MaxIssueInputs() > 0 {
 				return ghissue.MaxIssues(prefs.MaxIssueInputs())
 			}
@@ -371,7 +371,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 		}
 	}
 
-	homeDir, err := resolveHomeDir(*home)
+	homeDir, err := e.openHome(*home)
 	if err != nil {
 		return failErr(err)
 	}
@@ -413,9 +413,9 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	var issueInput *rolecontext.IssueInput
 	var startIssues []ghissue.Issue
 	sourceRef := *source
-	refExists := func(dir string) error {
+	refExists := func(h record.Home) error {
 		if refFlag != "" && !strings.ContainsAny(newID, "/\\") && newID != ".." {
-			if _, serr := os.Stat(record.Home{Dir: dir}.RequestDir(newID)); serr == nil {
+			if _, _, exists := h.EventsStat(newID); exists {
 				return failUsage(fmt.Sprintf("request %s exists; %s only opens a new request", newID, refFlag))
 			}
 		}
@@ -474,7 +474,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 		}
 	}
 
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return failErr(err)
 	}
@@ -488,7 +488,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 		if cerr != nil {
 			return failErr(cerr)
 		}
-		if err := refExists(h.Dir); err != nil {
+		if err := refExists(h); err != nil {
 			return err
 		}
 		if err := h.WithActivity(func() error {
@@ -524,7 +524,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	switch {
 	case *req == "":
 		if *repoFlag == "" {
-			if err := refExists(h.Dir); err != nil {
+			if err := refExists(h); err != nil {
 				return err
 			}
 		}
@@ -545,8 +545,8 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 		return writeAskJSON(e, h, res, updatedConv, (hasIssueUpdate || *issuesFile != "") && *req != "")
 	}
 	fmt.Fprintf(e.stdout, "conversation: %s (turn %d)\n\n%s\n", res.Request, res.Turn, strings.TrimSpace(res.Message))
-	if res.PlainPath != "" {
-		fmt.Fprintf(e.stdout, "\nplain view: %s\nsrs: %s\n", res.PlainPath, res.SRSPath)
+	if res.Plain != "" {
+		fmt.Fprintf(e.stdout, "\nplain view (stored with the conversation as %s/plain.md):\n\n%s\n", rolecontext.DraftPrefix, strings.TrimSpace(res.Plain))
 	}
 	if res.Ready {
 		fmt.Fprintf(e.stdout, "\nready: confirm with `t12 confirm --home %s --conversation %s --acceptor NAME --project-dir DIR --name SLUG`\n", h.Dir, res.Request)
@@ -558,19 +558,18 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 
 func writeAskJSON(e env, h record.Home, res rolecontext.Result, view rolecontext.Conversation, includeEmptyIssues bool) error {
 	out := map[string]any{
-		"request":    res.Request,
-		"turn":       res.Turn,
-		"ready":      res.Ready,
-		"waiting":    res.Waiting,
-		"message":    strings.TrimSpace(res.Message),
-		"questions":  res.Questions,
-		"missing":    res.Missing,
-		"refused":    res.Refused,
-		"change_id":  res.ChangeID,
-		"draft_dir":  res.DraftDir,
-		"plain_path": res.PlainPath,
-		"srs_path":   res.SRSPath,
-		"decisions":  res.Decisions,
+		"request":   res.Request,
+		"turn":      res.Turn,
+		"ready":     res.Ready,
+		"waiting":   res.Waiting,
+		"message":   strings.TrimSpace(res.Message),
+		"questions": res.Questions,
+		"missing":   res.Missing,
+		"refused":   res.Refused,
+		"change_id": res.ChangeID,
+		"plain":     res.Plain,
+		"srs":       res.SRS,
+		"decisions": res.Decisions,
 	}
 	var verr error
 	if view.Messages == nil && view.Project == "" && len(view.Issues) == 0 {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 	"github.com/huyle-gradion/turbo-12f/internal/tools"
 )
@@ -42,7 +43,7 @@ func cmdAct(e env, set *flag.FlagSet, args []string) error {
 		set.Usage()
 		return errUsage
 	}
-	homeDir, err := absHome(*home)
+	homeDir, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
@@ -64,7 +65,8 @@ func cmdAct(e env, set *flag.FlagSet, args []string) error {
 
 type actCall struct {
 	env
-	home, taskID, role, session, input, runID, raw, parsedBy, patchPath, unit string
+	home                                                                record.Home
+	taskID, role, session, input, runID, raw, parsedBy, patchPath, unit string
 	// integrationLocked: the call took the integration lock because the run was at the integration green.
 	integrationLocked bool
 	run               model.Run
@@ -142,7 +144,7 @@ func (a *actCall) act() error {
 	}
 	var seq int
 	if a.lane == nil {
-		events, err := model.ReadEvents(model.EventsPath(a.home, a.taskID), a.taskID)
+		events, err := model.ReadEvents(a.home, a.taskID)
 		if err != nil {
 			return err
 		}
@@ -212,7 +214,7 @@ func (a *actCall) act() error {
 	if tool == "test_list_ready" || tool == "no_cheat_left" || tool == "engineer_done" {
 		a.bumpOp()
 	}
-	engine := tdd.Engine{Run: run, Host: a.host, Repo: a.Trees(worktree), Lane: a.lane}
+	engine := tdd.Engine{Home: a.home, Run: run, Host: a.host, Repo: a.Trees(worktree), Lane: a.lane}
 	var message string
 	switch tool {
 	case "test_list_ready":
@@ -254,7 +256,7 @@ func (a *actCall) act() error {
 
 // laneBudget pauses the lane when this call spent the last of its share of operations.
 func (a *actCall) laneBudget() (string, error) {
-	return tdd.Engine{Run: a.run, Host: a.host, Lane: a.lane}.LaneBudgetPause()
+	return tdd.Engine{Home: a.home, Run: a.run, Host: a.host, Lane: a.lane}.LaneBudgetPause()
 }
 
 // escalate asks the human a question: the run, the lane or the integration green pauses.
@@ -285,7 +287,7 @@ func (a *actCall) toIntegrationGreen(cause error) error {
 			return err
 		}
 		host := integratingHost(a.env, a.home, fresh)
-		moved, err := tdd.Engine{Run: fresh, Host: host, Repo: a.Trees(model.Str(fresh["worktree"]))}.ToIntegrationGreen(a.lane)
+		moved, err := tdd.Engine{Home: a.home, Run: fresh, Host: host, Repo: a.Trees(model.Str(fresh["worktree"]))}.ToIntegrationGreen(a.lane)
 		if err != nil {
 			return err
 		}

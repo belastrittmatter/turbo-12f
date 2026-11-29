@@ -1,16 +1,12 @@
 package record
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
 type ConnectedProject struct {
@@ -27,26 +23,49 @@ type ConnectedProject struct {
 	ArchivedBy    string `json:"archived_by,omitempty"`
 }
 
-func (h Home) projectsPath() string {
-	return filepath.Join(h.Dir, "projects.json")
+const projectCols = `name, team, repo_dir, repository, default_branch, staging_branch, connected_at, connected_by, archived, archived_at, archived_by`
+
+func scanProject(r db.Row) (ConnectedProject, error) {
+	var p ConnectedProject
+	var at time.Time
+	var archivedAt *time.Time
+	if err := r.Scan(&p.Name, &p.Team, &p.RepoDir, &p.Repository, &p.DefaultBranch, &p.StagingBranch, &at,
+		&p.ConnectedBy, &p.Archived, &archivedAt, &p.ArchivedBy); err != nil {
+		return p, err
+	}
+	p.ConnectedAt = at.UTC().Format(time.RFC3339)
+	if archivedAt != nil {
+		p.ArchivedAt = archivedAt.UTC().Format(time.RFC3339)
+	}
+	return p, nil
+}
+
+// ProjectUpsert is the statement that stores p, for the registry and for the importer.
+func ProjectUpsert(p ConnectedProject) db.Stmt {
+	return db.Idem(`
+INSERT INTO projects (`+projectCols+`)
+VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()), $8, $9, $10::timestamptz, $11)
+ON CONFLICT (name) DO UPDATE SET team = EXCLUDED.team, repo_dir = EXCLUDED.repo_dir, repository = EXCLUDED.repository,
+  default_branch = EXCLUDED.default_branch, staging_branch = EXCLUDED.staging_branch, connected_at = EXCLUDED.connected_at,
+  connected_by = EXCLUDED.connected_by, archived = EXCLUDED.archived, archived_at = EXCLUDED.archived_at,
+  archived_by = EXCLUDED.archived_by`,
+		p.Name, p.Team, p.RepoDir, p.Repository, p.DefaultBranch, p.StagingBranch, nilIfEmpty(p.ConnectedAt),
+		p.ConnectedBy, p.Archived, nilIfEmpty(p.ArchivedAt), p.ArchivedBy)
+}
+
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 func (h Home) ConnectedProjects() ([]ConnectedProject, error) {
-	data, err := os.ReadFile(h.projectsPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return []ConnectedProject{}, nil
-	}
+	res, err := h.DB.Query(h.ctx(), `SELECT `+projectCols+` FROM projects ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
-	if len(strings.TrimSpace(string(data))) == 0 {
-		return []ConnectedProject{}, nil
-	}
-	var out []ConnectedProject
-	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return db.Collect(res, scanProject)
 }
 
 func (h Home) WithProjectsLock(fn func(register func(ConnectedProject) error) error) error {
@@ -96,23 +115,11 @@ func (h Home) registerProjectLocked(p ConnectedProject) error {
 			p.ArchivedAt = cur.ArchivedAt
 			p.ArchivedBy = cur.ArchivedBy
 		}
-		list[repoIdx] = p
-	} else {
-		if p.ConnectedAt == "" {
-			p.ConnectedAt = time.Now().UTC().Format(time.RFC3339)
-		}
-		list = append(list, p)
+	} else if p.ConnectedAt == "" {
+		p.ConnectedAt = time.Now().UTC().Format(time.RFC3339)
 	}
-	return h.writeProjectsLocked(list)
-}
-
-func (h Home) writeProjectsLocked(list []ConnectedProject) error {
-	slices.SortFunc(list, func(a, b ConnectedProject) int { return strings.Compare(a.Name, b.Name) })
-	data, err := json.MarshalIndent(list, "", "  ")
-	if err != nil {
-		return err
-	}
-	return store.AtomicWrite(h.projectsPath(), append(data, '\n'), 0o600)
+	_, err = h.DB.Do(h.ctx(), ProjectUpsert(p))
+	return err
 }
 
 func (h Home) SetProjectArchived(name, repoDir string, archived bool, by string) (ConnectedProject, error) {
@@ -133,11 +140,11 @@ func (h Home) SetProjectArchived(name, repoDir string, archived bool, by string)
 				break
 			}
 		}
+		now := time.Now().UTC().Format(time.RFC3339)
 		if idx < 0 {
 			if !archived {
 				return fmt.Errorf("project %q not found", name)
 			}
-			now := time.Now().UTC().Format(time.RFC3339)
 			updated = ConnectedProject{
 				Name:        name,
 				RepoDir:     repoDir,
@@ -147,21 +154,19 @@ func (h Home) SetProjectArchived(name, repoDir string, archived bool, by string)
 				ArchivedAt:  now,
 				ArchivedBy:  by,
 			}
-			list = append(list, updated)
-			return h.writeProjectsLocked(list)
-		}
-		cur := list[idx]
-		cur.Archived = archived
-		if archived {
-			cur.ArchivedAt = time.Now().UTC().Format(time.RFC3339)
-			cur.ArchivedBy = by
 		} else {
-			cur.ArchivedAt = ""
-			cur.ArchivedBy = ""
+			updated = list[idx]
+			updated.Archived = archived
+			if archived {
+				updated.ArchivedAt = now
+				updated.ArchivedBy = by
+			} else {
+				updated.ArchivedAt = ""
+				updated.ArchivedBy = ""
+			}
 		}
-		list[idx] = cur
-		updated = cur
-		return h.writeProjectsLocked(list)
+		_, err = h.DB.Do(h.ctx(), ProjectUpsert(updated))
+		return err
 	})
 	return updated, err
 }
@@ -174,49 +179,31 @@ func (h Home) DeleteProject(name string) (ConnectedProject, bool, error) {
 	var removed ConnectedProject
 	var found bool
 	err := h.Lock("projects", func() error {
-		list, err := h.ConnectedProjects()
-		if err != nil {
+		res, err := h.DB.ExecIdem(h.ctx(), `DELETE FROM projects WHERE name = $1 RETURNING `+projectCols, name)
+		if err != nil || res.Len() == 0 {
 			return err
 		}
-		next := make([]ConnectedProject, 0, len(list))
-		for _, cur := range list {
-			if cur.Name == name {
-				removed = cur
-				found = true
-				continue
-			}
-			next = append(next, cur)
-		}
-		if !found {
-			return nil
-		}
-		return h.writeProjectsLocked(next)
+		found = true
+		removed, err = scanProject(res.Row(0))
+		return err
 	})
 	return removed, found, err
 }
 
 func (h Home) FindProjectByRepo(repoSlug string) (ConnectedProject, bool, error) {
-	list, err := h.ConnectedProjects()
-	if err != nil {
+	res, err := h.DB.Query(h.ctx(), `SELECT `+projectCols+` FROM projects WHERE lower(repository) = lower($1) ORDER BY name LIMIT 1`, strings.TrimSpace(repoSlug))
+	if err != nil || res.Len() == 0 {
 		return ConnectedProject{}, false, err
 	}
-	for _, p := range list {
-		if strings.EqualFold(p.Repository, strings.TrimSpace(repoSlug)) {
-			return p, true, nil
-		}
-	}
-	return ConnectedProject{}, false, nil
+	p, err := scanProject(res.Row(0))
+	return p, err == nil, err
 }
 
 func (h Home) FindProjectByName(name string) (ConnectedProject, bool, error) {
-	list, err := h.ConnectedProjects()
-	if err != nil {
+	res, err := h.DB.Query(h.ctx(), `SELECT `+projectCols+` FROM projects WHERE name = $1`, strings.TrimSpace(name))
+	if err != nil || res.Len() == 0 {
 		return ConnectedProject{}, false, err
 	}
-	for _, p := range list {
-		if p.Name == strings.TrimSpace(name) {
-			return p, true, nil
-		}
-	}
-	return ConnectedProject{}, false, nil
+	p, err := scanProject(res.Row(0))
+	return p, err == nil, err
 }

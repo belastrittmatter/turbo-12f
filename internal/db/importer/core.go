@@ -90,7 +90,7 @@ func importFiles(ctx context.Context, e *Env) error {
 		return err
 	}
 	for _, d := range evidence {
-		if !d.IsDir() || !idPattern.MatchString(d.Name()) {
+		if !d.IsDir() || !runNamePattern.MatchString(d.Name()) {
 			continue
 		}
 		if err := e.ImportTree(ctx, RunScope(d.Name()), "evidence/"+d.Name(), nil); err != nil {
@@ -113,7 +113,7 @@ func importRuns(ctx context.Context, e *Env) error {
 	var errs []string
 	for _, f := range entries {
 		id, ok := strings.CutSuffix(f.Name(), ".json")
-		if !ok || f.IsDir() || !idPattern.MatchString(id) {
+		if !ok || f.IsDir() || !runNamePattern.MatchString(id) {
 			continue
 		}
 		if err := e.importRun(ctx, id); err != nil {
@@ -121,7 +121,7 @@ func importRuns(ctx context.Context, e *Env) error {
 		}
 	}
 	for _, d := range entries {
-		if !d.IsDir() || !idPattern.MatchString(d.Name()) {
+		if !d.IsDir() || !runNamePattern.MatchString(d.Name()) {
 			continue
 		}
 		lanes, err := e.ReadDir("runs/" + d.Name() + "/lanes")

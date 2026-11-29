@@ -2,8 +2,10 @@ package e2e
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/runner"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/tests/support/cagefix"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
@@ -40,7 +42,7 @@ func (w *cageWorld) command(args ...string) *exec.Cmd {
 	cmd := exec.Command(w.bin, args...)
 	cmd.Dir = w.Worktree
 	// A killed t12-cage cannot remove its private temp dir; keep it in the test's own.
-	cmd.Env = append(os.Environ(), "TMPDIR="+w.Root)
+	cmd.Env = append(append(os.Environ(), recordtest.Env(w.H)...), "TMPDIR="+w.Root)
 	return cmd
 }
 
@@ -182,6 +184,7 @@ func TestCageCLIRefusesACageThatLivesInsideTheStateHome(t *testing.T) {
 	}
 	cmd := exec.Command(copied, "--home", w.Home, "--task-id", cagefix.TaskID, "--", "true")
 	cmd.Dir = w.Worktree
+	cmd.Env = append(os.Environ(), recordtest.Env(w.H)...)
 	if code, _, stderr := finish(t, cmd); code != 1 || !strings.Contains(stderr, "runs from inside the state home") {
 		t.Errorf("exit %d, stderr %q", code, stderr)
 	}
@@ -196,18 +199,50 @@ func TestCageCLIRunsInsideAnOuterCageWithAReadOnlyProc(t *testing.T) {
 	if err := os.Mkdir(verifyHome, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	obs, err := runner.Run(runner.Spec{
-		Argv: []string{w.bin, "--home", w.Home, "--task-id", cagefix.TaskID, "--", "sh", "-c", "id -u; echo edit > inner.txt"},
-		Dir:  w.Worktree, Timeout: 30 * time.Second,
-		Env:     map[string]string{"TMPDIR": verifyHome, "HOME": verifyHome, "XDG_CONFIG_HOME": verifyHome},
-		Sandbox: &runner.Sandbox{Worktree: w.Worktree, VerifyHome: verifyHome, ReadOnly: []string{w.binDir, w.Home, w.Repo}},
-	})
+	// The inner t12-cage reads the run from the database, so the outer cage is the same Landlock cage the
+	// runner builds, with TCP let through (the runner itself runs a networked command only in docker).
+	toolchain, err := sandbox.HostToolchainDirs()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if obs.ExitCode != 0 || obs.Sandbox != "landlock" {
-		t.Fatalf("%+v", obs)
+	caged, err := sandbox.CagedArgv(sandbox.Policy{
+		Writable: []string{w.Worktree, verifyHome},
+		ReadOnly: append(append([]string{w.binDir, w.Home, w.Repo}, toolchain...), resolverDirs()...),
+		Network:  true,
+	}, []string{w.bin, "--home", w.Home, "--task-id", cagefix.TaskID, "--", "sh", "-c", "id -u; echo edit > inner.txt"})
+	if err != nil {
+		t.Fatal(err)
 	}
+	self, err := sandbox.Self()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cageErr, cageErrWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cageErr.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, self)
+	cmd.Args, cmd.Dir, cmd.ExtraFiles = caged, w.Worktree, []*os.File{cageErrWrite}
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "TMPDIR=" + verifyHome, "HOME=" + verifyHome, "XDG_CONFIG_HOME=" + verifyHome},
+		recordtest.Env(w.H)...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Start()
+	cageErrWrite.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitErr := cmd.Wait()
+	if note, _ := io.ReadAll(cageErr); len(note) > 0 {
+		t.Fatalf("the outer cage did not start: %s", note)
+	}
+	if waitErr != nil {
+		t.Fatalf("%v\nstdout: %s\nstderr: %s", waitErr, stdout.String(), stderr.String())
+	}
+	obs := struct{ Stdout, Stderr string }{stdout.String(), stderr.String()}
 	if !strings.Contains(obs.Stderr, "t12-cage: cannot write /proc/self/uid_map; the command sees its uid and every file owner as 65534") {
 		t.Errorf("no uid_map notice: %q", obs.Stderr)
 	}
@@ -217,6 +252,16 @@ func TestCageCLIRunsInsideAnOuterCageWithAReadOnlyProc(t *testing.T) {
 	if w.ReadWorktree("inner.txt") != "edit\n" {
 		t.Error("the inner cage could not write the worktree")
 	}
+}
+
+// resolverDirs are the folders the host's resolver configuration lives in beyond /etc: where /etc/resolv.conf
+// points when it is a link into /run, which a cage cannot read.
+func resolverDirs() []string {
+	target, err := filepath.EvalSymlinks("/etc/resolv.conf")
+	if err != nil || strings.HasPrefix(target, "/etc/") {
+		return nil
+	}
+	return []string{filepath.Dir(target)}
 }
 
 // detach starts a process that outlives its parent, beats into a file and

@@ -63,10 +63,7 @@ func TestBenchVersionAndBenchTurnsDriveOneConversationInOneStateFolderWithTheRea
 	if strings.Join(paths, ",") != "decisions.md,map.md,project.md,proposal.md,specs/chat-picker/spec.md,specs/outbox/spec.md" {
 		t.Errorf("change folder %v", paths)
 	}
-	var st map[string]any
-	if err := json.Unmarshal([]byte(read(t, filepath.Join(state, "state.json"))), &st); err != nil {
-		t.Fatal(err)
-	}
+	st := p.state(p.conversation())
 	if st["status"] != "ready" || st["source"].(map[string]any)["kind"] != "bench" || st["turns"] != float64(5) {
 		t.Errorf("state %v", st)
 	}

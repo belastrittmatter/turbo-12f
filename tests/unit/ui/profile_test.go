@@ -3,7 +3,6 @@ package ui_test
 import (
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 
@@ -110,8 +109,7 @@ func TestAccountProfileOnboardingSessionAndObserverEndpoints(t *testing.T) {
 		t.Fatalf("editor profile save = %d %s", edRec.Code, edRec.Body.String())
 	}
 
-	path := a.acc.ProfilePath("editor@example.com")
-	if err := os.WriteFile(path, []byte("{corrupt"), 0o600); err != nil {
+	if _, err := a.acc.DB.Exec(t.Context(), `UPDATE documents SET doc = '[]'::jsonb WHERE kind = 'user-profile' AND key = $1`, "editor@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	degraded := decode[struct {

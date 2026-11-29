@@ -2,10 +2,10 @@ package unit
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
@@ -93,7 +93,7 @@ func TestActRecordsEveryOutputAsEvidenceNamedBySequence(t *testing.T) {
 		if out["name"] != want {
 			t.Errorf("event %d: output evidence %v, want %s", i+1, out["name"], want)
 		}
-		if _, err := os.Stat(model.Str(out["path"])); err != nil {
+		if err := evidence.VerifyRef(a.h, actTaskID, out); err != nil {
 			t.Errorf("event %d: %v", i+1, err)
 		}
 		detail := model.Obj(e["detail"])
@@ -106,7 +106,7 @@ func TestActRecordsEveryOutputAsEvidenceNamedBySequence(t *testing.T) {
 	if !strings.HasPrefix(model.Str(patch["name"]), "worker-patch-") || !strings.HasSuffix(model.Str(patch["name"]), ".patch") {
 		t.Fatalf("green patch evidence: %v", patch)
 	}
-	if data, err := os.ReadFile(model.Str(patch["path"])); err != nil || string(data) != greenPatch {
+	if data, err := evidence.Read(a.h, actTaskID, patch); err != nil || string(data) != greenPatch {
 		t.Errorf("stored patch %q, %v; want the patch the worker sent", data, err)
 	}
 }
@@ -139,7 +139,7 @@ func TestTheAnalyzerListIsRefusedWhenItsUnitItemsWouldPassTheSuiteBudget(t *test
 	record := model.Obj(run["tdd"])
 	record["step"], record["mode"] = "analyzer", "review-fix"
 	run["phase"] = "tdd"
-	if err := model.SaveRun(a.home, run); err != nil {
+	if err := model.SaveRun(a.h, run); err != nil {
 		t.Fatal(err)
 	}
 	a.call("analyzer", "test_list_ready", map[string]any{"items": []any{actItem()}, "gaps": []any{}, "directives": []any{"F1: x"}}, nil).

@@ -1,14 +1,14 @@
 package release
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -47,44 +47,84 @@ type Hold struct {
 	At      float64 `json:"at"`
 }
 
+// Ledger is a project's release ledger: sign-offs and holds are append-only log streams, the checks of each tree
+// are documents (kind ChecksKind, key "<project>/<tree>").
 type Ledger struct {
-	Dir string
+	h       record.Home
+	project string
 }
 
-func LedgerOf(h record.Home, project string) Ledger {
-	return Ledger{Dir: filepath.Join(h.Dir, "release", project)}
-}
+// ChecksKind is the documents kind of a tree's release checks.
+const ChecksKind = "release-checks"
+
+func LedgerOf(h record.Home, project string) Ledger { return Ledger{h: h, project: project} }
+
+func (l Ledger) stream(name string) string { return "release:" + l.project + ":" + name }
+
+func (l Ledger) checksKey(tree string) string { return l.project + "/" + tree }
 
 func (l Ledger) LoadChecks(tree string) (Checks, bool, error) {
 	var c Checks
-	err := store.LoadJSON(filepath.Join(l.Dir, "checks", tree+".json"), &c)
-	if errors.Is(err, os.ErrNotExist) {
+	doc, err := l.h.DB.GetDoc(context.Background(), ChecksKind, l.checksKey(tree))
+	if errors.Is(err, db.ErrNotFound) {
 		return c, false, nil
 	}
-	return c, err == nil, err
+	if err != nil {
+		return c, false, err
+	}
+	if err := store.Decode(doc.Data, &c); err != nil {
+		return c, false, fmt.Errorf("the release checks of %s are unreadable: %w", l.checksKey(tree), err)
+	}
+	return c, true, nil
+}
+
+// Trees lists the trees whose checks the ledger holds.
+func (l Ledger) Trees() ([]string, error) {
+	docs, err := l.h.DB.ListDocs(context.Background(), ChecksKind, l.project+"/")
+	if err != nil {
+		return nil, err
+	}
+	trees := make([]string, len(docs))
+	for i, d := range docs {
+		trees[i] = strings.TrimPrefix(d.Key, l.project+"/")
+	}
+	return trees, nil
 }
 
 func (l Ledger) SaveChecks(c Checks) error {
-	if err := os.MkdirAll(filepath.Join(l.Dir, "checks"), 0o755); err != nil {
-		return err
-	}
-	return store.SaveJSON(filepath.Join(l.Dir, "checks", c.Tree+".json"), c)
+	_, err := l.h.DB.PutDoc(context.Background(), ChecksKind, l.checksKey(c.Tree), c, db.Any)
+	return err
 }
 
 func (l Ledger) SignOff(s SignOff) error {
-	return store.AppendJSONLine(filepath.Join(l.Dir, "signoffs.jsonl"), s)
+	_, err := l.h.DB.AppendLog(context.Background(), l.stream("signoffs"), s)
+	return err
 }
 
 func (l Ledger) Hold(h Hold) error {
-	return store.AppendJSONLine(filepath.Join(l.Dir, "holds.jsonl"), h)
+	_, err := l.h.DB.AppendLog(context.Background(), l.stream("holds"), h)
+	return err
 }
 
-func (l Ledger) SignOffs() ([]SignOff, error) {
-	return store.ReadJSONLinesAs[SignOff](filepath.Join(l.Dir, "signoffs.jsonl"))
+func readLog[T any](l Ledger, name string) ([]T, error) {
+	entries, err := l.h.DB.ReadLog(context.Background(), l.stream(name), 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	var out []T
+	for _, e := range entries {
+		var v T
+		if err := store.Decode(e.Line, &v); err != nil {
+			return nil, fmt.Errorf("%s line %d is unreadable: %w", l.stream(name), e.ID, err)
+		}
+		out = append(out, v)
+	}
+	return out, nil
 }
-func (l Ledger) Holds() ([]Hold, error) {
-	return store.ReadJSONLinesAs[Hold](filepath.Join(l.Dir, "holds.jsonl"))
-}
+
+func (l Ledger) SignOffs() ([]SignOff, error) { return readLog[SignOff](l, "signoffs") }
+
+func (l Ledger) Holds() ([]Hold, error) { return readLog[Hold](l, "holds") }
 
 type Carried struct {
 	Request   string

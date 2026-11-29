@@ -17,9 +17,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 var forges = map[string][2]string{
@@ -33,13 +36,18 @@ func fail(code int, format string, args ...any) {
 	os.Exit(code)
 }
 
-func readRun(path string) map[string]any {
-	data, err := os.ReadFile(path)
+// readRun is the task's run record, from the database the process reaches through its environment; nil when the
+// task has no run.
+func readRun(h record.Home, taskID string) map[string]any {
+	exists, err := model.RunExists(h, taskID)
 	if err != nil {
 		fail(1, "error: %v", err)
 	}
-	var run map[string]any
-	if err := json.Unmarshal(data, &run); err != nil {
+	if !exists {
+		return nil
+	}
+	run, err := model.LoadRun(h, taskID)
+	if err != nil {
 		fail(1, "error: %v", err)
 	}
 	return run
@@ -68,11 +76,16 @@ func main() {
 		}
 		f.Close()
 	}
-	runPath := filepath.Join(opts["--home"], "runs", taskID+".json")
-	branch := ""
-	if _, err := os.Stat(runPath); err == nil {
-		branch, _ = readRun(runPath)["branch"].(string)
+	client, err := db.FromEnv()
+	if err != nil {
+		fail(1, "error: %v", err)
 	}
+	home, err := record.Open(client, opts["--home"])
+	if err != nil {
+		fail(1, "error: %v", err)
+	}
+	run := readRun(home, taskID)
+	branch, _ := run["branch"].(string)
 	wasPushed := false
 	for _, p := range pushed {
 		var rec struct {
@@ -99,7 +112,7 @@ func main() {
 	if mode == "adapter" && taskID == "demo-1" {
 		fail(1, "error: forge unreachable")
 	}
-	candidate, _ := readRun(runPath)["candidate"].(map[string]any)
+	candidate, _ := run["candidate"].(map[string]any)
 	head, _ := candidate["commit"].(string)
 	if mode == "deliver" && taskID == "demo-1" {
 		head = strings.Repeat("0", 40)

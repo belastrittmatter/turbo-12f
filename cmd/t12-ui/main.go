@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"io"
 	"net"
 	"net/http"
@@ -21,9 +20,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
+
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/docschat"
 	"github.com/huyle-gradion/turbo-12f/internal/envfile"
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
@@ -53,8 +55,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "t12 ui:", err)
 		os.Exit(1)
 	}
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	stop := metrics.StartFromEnv()
+	code := run(os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
+
+// inboxFirstLook is how long after start the inbox mail first looks for items.
+const inboxFirstLook = 20 * time.Second
 
 func run(args []string, stdout, stderr io.Writer) int {
 	return runWithContext(context.Background(), args, stdout, stderr)
@@ -125,7 +133,7 @@ func runWithContext(baseCtx context.Context, args []string, stdout, stderr io.Wr
 	}
 	*home = resolvedHome
 	if mode == modeCheckActivity {
-		return runCheckActivity(*home, stderr)
+		return runCheckActivity(baseCtx, *home, stderr)
 	}
 	sockPath := *adminSocket
 	if sockPath == "" {
@@ -151,16 +159,17 @@ func runWithContext(baseCtx context.Context, args []string, stdout, stderr io.Wr
 			trustTailscale = isTailscaleURL(*base)
 		}
 	}
-	if err := migrate.Home(*home); err != nil {
-		fmt.Fprintf(stderr, "t12 ui: %v\n", err)
-		return 1
-	}
-	h, err := record.Open(*home)
+	client, err := schema.Open(baseCtx)
 	if err != nil {
 		fmt.Fprintf(stderr, "t12 ui: %v\n", err)
 		return 1
 	}
-	acc := access.Open(h)
+	h, err := record.Open(client, *home)
+	if err != nil {
+		fmt.Fprintf(stderr, "t12 ui: %v\n", err)
+		return 1
+	}
+	acc := access.Open(h.DB)
 	if mode == modeBootstrap {
 		return printBootstrap(acc, *base, stdout, stderr)
 	}
@@ -188,7 +197,7 @@ func runWithContext(baseCtx context.Context, args []string, stdout, stderr io.Wr
 	defer stop()
 	srv := &ui.Server{
 		Home: h, Access: acc, BaseURL: *base, TrustTailscale: trustTailscale, Mail: mailer(os.Getenv), Log: stderr, T12: t12,
-		BuildCommit: resolvedCommit(), BuildTime: buildTime, StartedAt: time.Now().UTC(), OnShutdown: stop,
+		BuildCommit: resolvedCommit(), BuildTime: buildTime, NoSummaryStore: os.Getenv("T12_UI_SUMMARY_STORE") == "off", StartedAt: time.Now().UTC(), OnShutdown: stop,
 	}
 	closeAdmin, err := srv.StartAdmin(sockPath)
 	if err != nil {
@@ -231,6 +240,13 @@ func runWithContext(baseCtx context.Context, args []string, stdout, stderr io.Wr
 		defer close(inboxDone)
 		tick := time.NewTicker(ui.InboxEvery)
 		defer tick.Stop()
+		// The first look waits a little, so the first pages people open after a start do not share the database
+		// with a pass over every inbox.
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(inboxFirstLook):
+		}
 		for {
 			if ctx.Err() != nil {
 				return
@@ -394,8 +410,13 @@ func runAdminClient(mode uiMode, sockPath string, waitPreview bool, hold time.Du
 	return 1
 }
 
-func runCheckActivity(homeDir string, stderr io.Writer) int {
-	h, err := record.Open(homeDir)
+func runCheckActivity(ctx context.Context, homeDir string, stderr io.Writer) int {
+	client, err := schema.Open(ctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "t12 ui: %v\n", err)
+		return 1
+	}
+	h, err := record.Open(client, homeDir)
 	if err != nil {
 		fmt.Fprintf(stderr, "t12 ui: %v\n", err)
 		return 1

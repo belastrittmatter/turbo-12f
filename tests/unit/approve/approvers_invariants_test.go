@@ -11,6 +11,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestAListedApproverApprovesEveryRuleButDataLossWhichOnlyTheAcceptorApproves(t *testing.T) {
@@ -31,10 +32,7 @@ func TestAListedApproverApprovesEveryRuleButDataLossWhichOnlyTheAcceptorApproves
 	}
 	git(t, repo, "add", "-A")
 	git(t, repo, "commit", "-q", "-m", "project")
-	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	const req, lane = "r-1", "L1"
 	if _, err := home.Create(req, map[string]any{"title": "Comments", "opened_by": "person:rosa"}); err != nil {
 		t.Fatal(err)
@@ -56,7 +54,7 @@ func TestAListedApproverApprovesEveryRuleButDataLossWhichOnlyTheAcceptorApproves
 	approve := func(by string, extra ...string) (int, string) {
 		var out, errOut bytes.Buffer
 		args := append([]string{"approve", "--home", home.Dir, "--request", req, "--lane", lane, "--by", by}, extra...)
-		code := cli.Main(args, &out, &errOut, cli.Real())
+		code := cli.Main(args, &out, &errOut, realDeps(home))
 		return code, out.String() + errOut.String()
 	}
 	approved := func() map[string]string {

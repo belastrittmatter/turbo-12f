@@ -67,7 +67,7 @@ func (d *Driver) Deliver(taskID string) error {
 		fmt.Fprintf(d.Stdout, "%s: not delivered: set %s in the runner's environment\n", taskID, forge.TokenVar)
 		return nil
 	}
-	report := filepath.Join(d.Home, "deliveries", taskID+".json")
+	report := filepath.Join(d.Home.Dir, "deliveries", taskID+".json")
 	if err := store.MkdirPrivate(filepath.Dir(report)); err != nil {
 		return err
 	}
@@ -77,9 +77,9 @@ func (d *Driver) Deliver(taskID string) error {
 		argv []string
 	}{
 		{"push", []string{"git", "push", "origin", model.Str(run["branch"])}},
-		{adapter, []string{d.bin("t12-adapter"), adapter, forge.Verb, "--home", d.Home, "--task-id", taskID,
+		{adapter, []string{d.bin("t12-adapter"), adapter, forge.Verb, "--home", d.Home.Dir, "--task-id", taskID,
 			"--out", report}},
-		{"t12 deliver", []string{d.bin("t12"), "deliver", "--home", d.Home, "--task-id", taskID,
+		{"t12 deliver", []string{d.bin("t12"), "deliver", "--home", d.Home.Dir, "--task-id", taskID,
 			"--adapter", adapter, "--report", report}},
 	}
 	for _, step := range steps {
@@ -124,7 +124,7 @@ func (d *Driver) Deliver(taskID string) error {
 
 // admit runs `t12-queue` and prints what it said; true if it started a run.
 func (d *Driver) admit() (bool, error) {
-	res, err := d.Cmd.Run([]string{d.bin("t12-queue"), "--home", d.Home, "--queue", d.Queue,
+	res, err := d.Cmd.Run([]string{d.bin("t12-queue"), "--home", d.Home.Dir, "--queue", d.Queue,
 		"--max", fmt.Sprint(d.MaxActive)}, "", 0)
 	if err != nil {
 		return false, fmt.Errorf("t12-queue: %w", err)

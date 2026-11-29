@@ -2,12 +2,13 @@ package unit
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
@@ -93,9 +94,9 @@ func rvTests(files map[string]string, tier string, argv []string) tdd.Outcome {
 }
 
 // rvReadEvidence is the text of an evidence ref of the record.
-func rvReadEvidence(t *testing.T, ref any) string {
+func rvReadEvidence(t *testing.T, h record.Home, ref any) string {
 	t.Helper()
-	data, err := os.ReadFile(model.Str(model.Obj(ref)["path"]))
+	data, err := evidence.Read(h, actTaskID, model.Obj(ref))
 	if err != nil {
 		t.Fatal(err)
 	}

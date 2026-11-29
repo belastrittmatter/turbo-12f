@@ -140,8 +140,8 @@ func TestATierRunsOnACleanCheckoutOfTheCommitUnderTestInTheRunsSandbox(t *testin
 	if ev["name"] != "tdd-001-red.txt" || model.Obj(ev["observation"])["exit_code"] == nil {
 		t.Errorf("red evidence %v", ev)
 	}
-	if _, err := os.Stat(filepath.Join(a.home, "evidence", actTaskID, "tdd-001-red-build.txt")); err != nil {
-		t.Errorf("the build observation was not kept: %v", err)
+	if !hasEvidence(t, a.h, actTaskID, "tdd-001-red-build.txt") {
+		t.Error("the build observation was not kept")
 	}
 	if r := a.t12(a.base("verify")...); r.code != 0 {
 		t.Errorf("verify: %s %s", r.out, r.err)
@@ -154,8 +154,8 @@ func TestARedTierRunThatPassesTheBuildButFailsToBuildIsRefusedAsRedBuild(t *test
 	a.analyze().ok(t)
 	a.ts.buildExit = 2
 	a.redRefused("red-build", "test_build_command failed (exit 2)", actTestPath, actTestFile, actLastLine)
-	if _, err := os.Stat(filepath.Join(a.home, "evidence", actTaskID, "tdd-001-red-build.txt")); err != nil {
-		t.Errorf("the failed build's evidence: %v", err)
+	if !hasEvidence(t, a.h, actTaskID, "tdd-001-red-build.txt") {
+		t.Error("the failed build's evidence was not kept")
 	}
 	if len(a.ts.ran("unit")) != 1 {
 		t.Error("the runner was asked for more than the one run")
@@ -222,7 +222,7 @@ func TestLintRunsOnACheckoutOfTheCommitThroughTheRunnerAndFailsTheStep(t *testin
 	if spec.Timeout < 3500*time.Second || spec.Timeout > 3600*time.Second {
 		t.Errorf("lint timeout %v, want what is left of the time budget", spec.Timeout)
 	}
-	matches, _ := filepath.Glob(filepath.Join(a.home, "evidence", actTaskID, "tdd-*-green-lint.txt"))
+	matches := evidenceGlob(t, a.h, actTaskID, "tdd-*-green-lint.txt")
 	if len(matches) != 1 {
 		t.Errorf("lint evidence %v", matches)
 	}
@@ -258,7 +258,7 @@ func TestDeclaredDependenciesAreLinkedIntoTheCheckoutReadOnlyAndGoneAfterwards(t
 	if len(spec.Sandbox.ReadOnly) != 1 || spec.Sandbox.ReadOnly[0] != realVendor {
 		t.Errorf("sandbox read-only paths %v", spec.Sandbox.ReadOnly)
 	}
-	data, _ := os.ReadFile(filepath.Join(a.home, "evidence", actTaskID, "tdd-001-red.txt"))
+	data, _ := evidenceFile(t, a.h, actTaskID, "tdd-001-red.txt")
 	if !strings.Contains(string(data), "deps=vendor") {
 		t.Errorf("the observation does not name the dependency: %q", data)
 	}

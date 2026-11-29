@@ -65,11 +65,8 @@ func runCLI(deps cli.Deps, args ...string) (code int, stdout, stderr string) {
 
 func TestRepoCLIAuthAndListJSON(t *testing.T) {
 	t.Parallel()
-	homeDir := filepath.Join(t.TempDir(), "home")
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := newHome(t)
+	homeDir := h.Dir
 	if err := h.RegisterProject(record.ConnectedProject{
 		Name:          "shop-web",
 		RepoDir:       record.ProjectDir(homeDir, "shop-web"),
@@ -81,6 +78,7 @@ func TestRepoCLIAuthAndListJSON(t *testing.T) {
 	}
 
 	authedDeps := cli.Deps{
+		DB: h.DB,
 		CheckGitHubAuth: func() (ghrepo.AuthStatus, error) {
 			return ghrepo.AuthStatus{Authenticated: true, Login: "alice", Name: "Alice", Host: "github.com"}, nil
 		},
@@ -127,6 +125,7 @@ func TestRepoCLIAuthAndListJSON(t *testing.T) {
 	}
 
 	unauthedDeps := cli.Deps{
+		DB: h.DB,
 		CheckGitHubAuth: func() (ghrepo.AuthStatus, error) {
 			return ghrepo.AuthStatus{Authenticated: false, Host: "github.com", Error: "run gh auth login"}, nil
 		},
@@ -166,8 +165,8 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 		"package.json":  `{"name":"docs-site","scripts":{"build":"node -e 'process.exit(0)'","test":"node -e 'process.exit(0)'"}}`,
 	})
 
-	root := t.TempDir()
-	homeDir := filepath.Join(root, "home")
+	h := newHome(t)
+	homeDir := h.Dir
 
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{
 		args(t, turn1, func(m map[string]any) {
@@ -194,6 +193,7 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 	}}}
 
 	deps := cli.Deps{
+		DB:    h.DB,
 		Git:   gitio.Exec,
 		Host:  sandbox.OSHost,
 		Tiers: cli.Real().Tiers,
@@ -282,8 +282,8 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("expected non-zero exit when GetGitHubRepo fails")
 	}
-	if _, err := os.Stat(record.Home{Dir: homeDir}.RequestDir("r-missing-1")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("request dir should not exist after --repo failure, stat=%v", err)
+	if h.RequestExists("r-missing-1") {
+		t.Fatal("the request should not exist after --repo failure")
 	}
 
 	code, out, errOut = runCLI(deps, "ask", "--home", homeDir, "--id", "r-cli-repo-1", "--repo", "acme/docs-site", "--by", "alice@example.com", "--json",
@@ -319,10 +319,6 @@ func TestRepoConnectAskJSONAndConfirmFlow(t *testing.T) {
 	}
 	if gotMain, _ := gitio.Exec.RevParse(connRes.ProjectDir, "refs/heads/main"); gotMain != mainCommit {
 		t.Fatalf("main moved during confirm: got %s want %s", gotMain, mainCommit)
-	}
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
 	}
 	events, err := h.Events("r-cli-repo-1")
 	if err != nil {
@@ -369,11 +365,8 @@ func TestRepoConnectAndAskDoNotHoldActivityLockDuringCloneAndRecordBlocked(t *te
 		"go.mod":  "module example.com/slow\n\ngo 1.24\n",
 		"main.go": "package main\nfunc main() {}\n",
 	})
-	homeDir := filepath.Join(t.TempDir(), "home")
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := newHome(t)
+	homeDir := h.Dir
 
 	f := &fakeHarness{t: t, turns: [][]map[string]any{{
 		args(t, turn1, func(m map[string]any) {
@@ -403,6 +396,7 @@ func TestRepoConnectAndAskDoNotHoldActivityLockDuringCloneAndRecordBlocked(t *te
 	release := make(chan struct{})
 	var cloneErr error
 	deps := cli.Deps{
+		DB:    h.DB,
 		Git:   gitio.Exec,
 		Host:  sandbox.OSHost,
 		Tiers: cli.Real().Tiers,
@@ -449,7 +443,7 @@ func TestRepoConnectAndAskDoNotHoldActivityLockDuringCloneAndRecordBlocked(t *te
 	rel, busy, err := h.TryExclusiveActivity()
 	if err != nil || busy || rel == nil {
 		close(release)
-		t.Fatalf("active.lock must be free during repo connect clone, got rel=%v busy=%v err=%v", rel != nil, busy, err)
+		t.Fatalf("the activity drain lease must be free during repo connect clone, got rel=%v busy=%v err=%v", rel != nil, busy, err)
 	}
 	rel()
 	close(release)
@@ -474,7 +468,7 @@ func TestRepoConnectAndAskDoNotHoldActivityLockDuringCloneAndRecordBlocked(t *te
 	rel, busy, err = h.TryExclusiveActivity()
 	if err != nil || busy || rel == nil {
 		close(release)
-		t.Fatalf("active.lock must be free during ask --repo clone, got rel=%v busy=%v err=%v", rel != nil, busy, err)
+		t.Fatalf("the activity drain lease must be free during ask --repo clone, got rel=%v busy=%v err=%v", rel != nil, busy, err)
 	}
 	rel()
 	events, evErr := h.Events("r-clone-lock-1")

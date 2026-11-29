@@ -2,6 +2,9 @@ package eval
 
 import (
 	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
@@ -30,6 +34,9 @@ import (
 var ErrEmptySuite = errors.New("eval: no cases matched filter")
 
 type RunConfig struct {
+	// DB is the database a trial's request is recorded in. A trial uses a request of its own and removes it
+	// when the trial ends; nil fails every trial with db.ErrNoDatabaseURL.
+	DB       *db.Client
 	Harness  string
 	Model    string
 	Thinking string
@@ -196,11 +203,12 @@ func RunCase(c EvalCase, cfg RunConfig) TrialResult {
 		return grader.Grade(c, RoleOutcome{Error: err.Error()}, TrajectoryMetrics{DurationS: time.Since(started).Seconds()})
 	}
 	defer os.RemoveAll(homeRoot)
-	home, err := record.Open(homeRoot)
+	home, err := record.Open(cfg.DB, homeRoot)
 	if err != nil {
 		return grader.Grade(c, RoleOutcome{Error: err.Error()}, TrajectoryMetrics{DurationS: time.Since(started).Seconds()})
 	}
-	const reqID = "r-eval"
+	reqID := trialRequestID()
+	defer purgeTrial(home, reqID)
 	if _, err := home.Create(reqID, map[string]any{"title": cmp.Or(c.Title, c.ID)}); err != nil {
 		return grader.Grade(c, RoleOutcome{Error: err.Error()}, TrajectoryMetrics{DurationS: time.Since(started).Seconds()})
 	}
@@ -242,6 +250,28 @@ func RunCase(c EvalCase, cfg RunConfig) TrialResult {
 	out := executeRoleCase(home, reqID, worktree, baseCommit, c, cfg, ro, tracker)
 	traj := collectTrajectory(home, reqID, c.Role, tracker, cfg.Session != nil, time.Since(started), out.Error == "")
 	return grader.Grade(c, out, traj)
+}
+
+// trialRequestID is a request id no other trial or conversation has.
+func trialRequestID() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	return "r-eval-" + hex.EncodeToString(b[:])
+}
+
+// purgeTrial removes everything a trial recorded under its request: the conversation, its event log, files, role
+// reports, decisions and role-context state. Best effort: a trial's result does not depend on it.
+func purgeTrial(h record.Home, req string) {
+	ctx := context.Background()
+	_ = h.DB.PurgeEvents(ctx, record.RequestStream(req))
+	_, _ = h.DB.Batch(ctx,
+		db.Idem(`DELETE FROM files WHERE scope = $1`, record.RequestScope(req)),
+		db.Idem(`DELETE FROM role_reports WHERE request_id = $1`, req),
+		db.Idem(`DELETE FROM decisions WHERE scope = $1`, req),
+		db.Idem(`DELETE FROM documents WHERE kind = 'context-state' AND key = $1`, req),
+		db.Idem(`DELETE FROM conversations WHERE request_id = $1`, req))
 }
 
 func resolveRunModel(cfg RunConfig) (harness, model, thinking string) {

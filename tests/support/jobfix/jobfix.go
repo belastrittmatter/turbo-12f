@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
@@ -25,11 +27,16 @@ func SkipWithoutSandbox(t testing.TB) {
 	}
 }
 
-// Fix is one repo and one state home in a temp dir.
+// Fix is one repo in a temp dir and one state home: a record.Home on its own test schema (H) whose scratch
+// directory is Home.
 type Fix struct {
 	T               testing.TB
 	Tmp, Repo, Home string
+	H               record.Home
 }
+
+// Open is common.Env.Open for an in-process run: whatever directory the command names, its home is the fixture's.
+func (f *Fix) Open(string) (record.Home, error) { return f.H, nil }
 
 // Job is a command job.
 func Job(name string, command ...string) map[string]any {
@@ -41,14 +48,15 @@ func Job(name string, command ...string) map[string]any {
 }
 
 // New makes the repo with a profile (version 2, plus the given keys) committed on main and
-// a home whose config.json names the repo and trunk main.
+// a home whose config names the repo and trunk main.
 func New(t testing.TB, profile map[string]any) *Fix {
 	t.Helper()
 	tmp, err := filepath.EvalSymlinks(t.TempDir()) // macOS's /var/folders is a link to /private/var
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &Fix{T: t, Tmp: tmp, Repo: filepath.Join(tmp, "project"), Home: filepath.Join(tmp, "home")}
+	h := recordtest.New(t)
+	f := &Fix{T: t, Tmp: tmp, Repo: filepath.Join(tmp, "project"), Home: h.Dir, H: h}
 	if err := os.MkdirAll(f.Repo, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -97,14 +105,10 @@ func (f *Fix) WriteRepo(rel, text string) {
 	}
 }
 
-// WriteConfig replaces the home's config.json with the document.
+// WriteConfig replaces the home's config document.
 func (f *Fix) WriteConfig(doc map[string]any) {
 	f.T.Helper()
-	data, _ := json.Marshal(doc)
-	if err := os.MkdirAll(f.Home, 0o755); err != nil {
-		f.T.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(f.Home, "config.json"), data, 0o644); err != nil {
+	if err := f.H.SaveConfig(doc); err != nil {
 		f.T.Fatal(err)
 	}
 }

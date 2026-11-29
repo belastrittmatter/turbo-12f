@@ -1,6 +1,7 @@
 package devops
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -42,54 +44,115 @@ type Artifact struct {
 	Dir     string  `json:"-"`
 }
 
-func artifactsDir(home record.Home, project string) string {
-	return filepath.Join(home.Dir, "artifacts", project)
+// ArtifactKind is the documents kind of a kept artifact (key "<project>/<tree>"). The record is in the database;
+// the built files (dist/) are a cache of the tree under the state home's scratch, built by the deploy dry-run on
+// the host that ran it. A host that does not have them cannot deploy the artifact until the tree is built there.
+const ArtifactKind = "artifact"
+
+// PromotionsStream is the log stream of a project's promotions.
+func promotionsStream(project string) string { return "promotions:" + project }
+
+func artifactKey(project, tree string) string { return project + "/" + tree }
+
+func distDir(home record.Home, project, tree string) string {
+	return filepath.Join(home.Dir, "artifacts", project, tree, "dist")
 }
 
+// KeepArtifact keeps the artifact of a tree: its record in the database and a copy of the built files. A tree that
+// already has an artifact keeps it.
 func KeepArtifact(home record.Home, a Artifact, built string) (Artifact, error) {
-	dir := filepath.Join(artifactsDir(home, a.Project), a.Tree)
 	if existing, err := LoadArtifact(home, a.Project, a.Tree); err == nil {
+		if existing.Dir == "" {
+			if err := cacheDist(home, a.Project, a.Tree, built); err != nil {
+				return a, err
+			}
+			existing.Dir = distDir(home, a.Project, a.Tree)
+		}
 		return existing, nil
-	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+	} else if !errors.Is(err, db.ErrNotFound) {
 		return a, err
 	}
-	tmp, err := os.MkdirTemp(filepath.Dir(dir), a.Tree+".tmp-")
+	if err := cacheDist(home, a.Project, a.Tree, built); err != nil {
+		return a, err
+	}
+	_, err := home.DB.PutDoc(context.Background(), ArtifactKind, artifactKey(a.Project, a.Tree), a, db.Absent)
+	if errors.Is(err, db.ErrRevMismatch) {
+		return LoadArtifact(home, a.Project, a.Tree)
+	}
 	if err != nil {
 		return a, err
 	}
-	if err := os.Chmod(tmp, 0o755); err != nil {
-		return a, err
+	a.Dir = distDir(home, a.Project, a.Tree)
+	return a, nil
+}
+
+// cacheDist copies the built files into the tree's cache folder (atomically: a half copy is never visible).
+func cacheDist(home record.Home, project, tree, built string) error {
+	dist := distDir(home, project, tree)
+	if _, err := os.Stat(dist); err == nil {
+		return nil
+	}
+	parent := filepath.Dir(dist)
+	if err := os.MkdirAll(filepath.Dir(parent), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(filepath.Dir(parent), tree+".tmp-")
+	if err != nil {
+		return err
 	}
 	defer os.RemoveAll(tmp)
+	if err := os.Chmod(tmp, 0o755); err != nil {
+		return err
+	}
 	if err := copyArtifact(built, filepath.Join(tmp, "dist")); err != nil {
-		return a, err
+		return err
 	}
-	data, err := store.Canonical(a)
-	if err != nil {
-		return a, err
-	}
-	if err := os.WriteFile(filepath.Join(tmp, "artifact.json"), append(data, '\n'), 0o644); err != nil {
-		return a, err
-	}
-	if err := os.Rename(tmp, dir); err != nil {
-		if existing, lerr := LoadArtifact(home, a.Project, a.Tree); lerr == nil {
-			return existing, nil
+	if err := os.Rename(tmp, parent); err != nil {
+		if _, serr := os.Stat(dist); serr == nil {
+			return nil
 		}
-		return a, err
+		return err
 	}
-	a.Dir = filepath.Join(dir, "dist")
+	return nil
+}
+
+// LoadArtifact reads the kept artifact of a tree (db.ErrNotFound if there is none). Dir is its built files, ""
+// when this host does not have them.
+func LoadArtifact(home record.Home, project, tree string) (Artifact, error) {
+	doc, err := home.DB.GetDoc(context.Background(), ArtifactKind, artifactKey(project, tree))
+	if err != nil {
+		return Artifact{}, err
+	}
+	var a Artifact
+	if err := doc.Decode(&a); err != nil {
+		return Artifact{}, fmt.Errorf("the artifact of %s is unreadable: %w", artifactKey(project, tree), err)
+	}
+	if dist := distDir(home, project, tree); dirExists(dist) {
+		a.Dir = dist
+	}
 	return a, nil
 }
 
-func LoadArtifact(home record.Home, project, tree string) (Artifact, error) {
-	dir := filepath.Join(artifactsDir(home, project), tree)
-	var a Artifact
-	if err := store.LoadJSON(filepath.Join(dir, "artifact.json"), &a); err != nil {
-		return a, err
+func dirExists(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
+}
+
+// Artifacts lists every kept artifact of a project, in no particular order.
+func Artifacts(home record.Home, project string) ([]Artifact, error) {
+	docs, err := home.DB.ListDocs(context.Background(), ArtifactKind, project+"/")
+	if err != nil {
+		return nil, err
 	}
-	a.Dir = filepath.Join(dir, "dist")
-	return a, nil
+	out := make([]Artifact, 0, len(docs))
+	for _, d := range docs {
+		var a Artifact
+		if err := d.Decode(&a); err != nil {
+			return nil, fmt.Errorf("the artifact of %s is unreadable: %w", d.Key, err)
+		}
+		out = append(out, a)
+	}
+	return out, nil
 }
 
 func copyArtifact(src, dst string) error {
@@ -165,11 +228,24 @@ type Promotion struct {
 }
 
 func Promotions(home record.Home, project string) ([]Promotion, error) {
-	return store.ReadJSONLinesAs[Promotion](promotionsPath(home, project))
+	lines, err := home.DB.ReadLog(context.Background(), promotionsStream(project), 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	var out []Promotion
+	for _, l := range lines {
+		var p Promotion
+		if err := json.Unmarshal(l.Line, &p); err != nil {
+			return nil, fmt.Errorf("promotion %d of %s is unreadable: %w", l.ID, project, err)
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
-func promotionsPath(home record.Home, project string) string {
-	return filepath.Join(artifactsDir(home, project), "promotions.jsonl")
+func appendPromotion(home record.Home, project string, p Promotion) error {
+	_, err := home.DB.AppendLog(context.Background(), promotionsStream(project), p)
+	return err
 }
 
 type PromoteSpec struct {
@@ -208,7 +284,7 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 	res := PromoteResult{}
 	finish := func(p Promotion, verdict record.Verdict, findings ...record.Finding) (PromoteResult, error) {
 		p.Deployer, p.At = spec.Deployer.Name(), float64(time.Now().UnixMilli())/1000
-		if err := store.AppendJSONLine(promotionsPath(home, spec.Project), p); err != nil {
+		if err := appendPromotion(home, spec.Project, p); err != nil {
 			return res, err
 		}
 		rep.Verdict, rep.Findings, rep.Ended = verdict, findings, time.Now()
@@ -230,10 +306,17 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 	p := Promotion{Tree: tree, Commit: commit}
 	rep.Did = append(rep.Did, fmt.Sprintf("Read %s at %.12s: tree %.12s", spec.Ref, commit, tree))
 	art, err := LoadArtifact(home, spec.Project, tree)
-	if err != nil {
+	switch {
+	case errors.Is(err, db.ErrNotFound):
 		p.Outcome, p.Detail = "refused", "no staging dry-run kept an artifact of this tree"
 		return finish(p, record.Blocked, record.Finding{ID: "promote-untested-tree", Severity: record.Blocking, Rule: "promote.untested",
 			Message: fmt.Sprintf("%s at %.12s has tree %.12s, and no staging dry-run kept an artifact of it: it is not deployed. Merge to %s only from staging, after its dry-run passed.", spec.Ref, commit, tree, spec.Ref)})
+	case err != nil:
+		return res, err
+	case art.Dir == "":
+		p.Outcome, p.Detail = "refused", "the built files of this tree are not on this host"
+		return finish(p, record.Blocked, record.Finding{ID: "promote-no-build", Severity: record.Blocking, Rule: "promote.no-build",
+			Message: fmt.Sprintf("The artifact of tree %.12s is kept, but its built files are not on this host: run the staging dry-run for this tree here, then promote again.", tree)})
 	}
 	rep.Did = append(rep.Did, fmt.Sprintf("Found the artifact staging built for this tree at %.12s (request %s)", art.Commit, art.Request))
 
@@ -291,6 +374,9 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 				Message: "Production failed its health check after the promotion, and there is no earlier version to roll back to: an incident. " + err.Error()})
 		}
 		prev, err2 := LoadArtifact(home, spec.Project, previous.Tree)
+		if err2 == nil && prev.Dir == "" {
+			err2 = errors.New("its built files are not on this host")
+		}
 		if err2 == nil {
 			_, err2 = spec.Deployer.Deploy("production", prev)
 		}
@@ -342,10 +428,13 @@ func RollBack(home record.Home, project string, d Deployer, now time.Time) (Prom
 	if err != nil {
 		return Promotion{}, err
 	}
+	if prev.Dir == "" {
+		return Promotion{}, fmt.Errorf("the built files of tree %.12s are not on this host: run its staging dry-run here first", latest.Previous)
+	}
 	if _, err := d.Deploy("production", prev); err != nil {
 		return Promotion{}, fmt.Errorf("rolling back to %.12s failed: %w", latest.Previous, err)
 	}
 	p := Promotion{Tree: latest.Previous, Commit: prev.Commit, Deployer: d.Name(), Outcome: "rolled-back", Previous: latest.Tree,
 		Detail: "rolled back by SRE after an alert", At: float64(now.UnixMilli()) / 1000}
-	return p, store.AppendJSONLine(promotionsPath(home, project), p)
+	return p, appendPromotion(home, project, p)
 }

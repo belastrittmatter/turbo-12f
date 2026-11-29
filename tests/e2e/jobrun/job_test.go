@@ -2,6 +2,7 @@ package jobrun
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 	"github.com/huyle-gradion/turbo-12f/tests/support/jobfix"
 )
@@ -63,7 +66,7 @@ func (j job) run(t testing.TB, f *jobfix.Fix, name string) result {
 		bin = jobBin
 	}
 	cmd := exec.Command(bin, "--home", f.Home, "--name", name)
-	cmd.Env = append(os.Environ(), j.env...)
+	cmd.Env = append(append(os.Environ(), recordtest.Env(f.H)...), j.env...)
 	if j.path != "" {
 		cmd.Env = append(cmd.Env, "PATH="+j.path)
 	}
@@ -279,21 +282,30 @@ func TestACommandJobReadsEndOfInputFromStdinNotTheRunnersStdin(t *testing.T) {
 
 func TestAHomeConfigTheJobCannotUseExits2NotOneAndWritesNoFindingsFile(t *testing.T) {
 	t.Parallel()
-	cases := map[string]func(f *jobfix.Fix, path string){
-		"trunk branch missing": func(f *jobfix.Fix, _ string) {
+	setDoc := func(f *jobfix.Fix, doc string) {
+		f.T.Helper()
+		if _, err := f.H.DB.ExecIdem(context.Background(), `UPDATE documents SET doc = $1::jsonb WHERE kind = $2 AND key = ''`, doc, record.ConfigKind); err != nil {
+			f.T.Fatal(err)
+		}
+	}
+	cases := map[string]func(f *jobfix.Fix){
+		"trunk branch missing": func(f *jobfix.Fix) {
 			f.WriteConfig(map[string]any{"version": 4, "repo": f.Repo, "trunk": "no-such-branch"})
 		},
-		"no config file":    func(_ *jobfix.Fix, p string) { os.Remove(p) },
-		"unreadable config": func(_ *jobfix.Fix, p string) { os.Remove(p); os.Mkdir(p, 0o755) },
-		"not valid json":    func(_ *jobfix.Fix, p string) { os.WriteFile(p, []byte("{not json"), 0o644) },
-		"not a json object": func(_ *jobfix.Fix, p string) { os.WriteFile(p, []byte("null"), 0o644) },
-		"no repo key": func(f *jobfix.Fix, _ string) {
+		"no config": func(f *jobfix.Fix) {
+			if _, err := f.H.DB.ExecIdem(context.Background(), `DELETE FROM documents WHERE kind = $1`, record.ConfigKind); err != nil {
+				f.T.Fatal(err)
+			}
+		},
+		"not a json object": func(f *jobfix.Fix) { setDoc(f, `null`) },
+		"a json string":     func(f *jobfix.Fix) { setDoc(f, `"{not json"`) },
+		"no repo key": func(f *jobfix.Fix) {
 			f.WriteConfig(map[string]any{"version": 4, "trunk": "main"})
 		},
-		"repo not a string": func(f *jobfix.Fix, _ string) {
+		"repo not a string": func(f *jobfix.Fix) {
 			f.WriteConfig(map[string]any{"version": 4, "repo": 5, "trunk": "main"})
 		},
-		"trunk not a string": func(f *jobfix.Fix, _ string) {
+		"trunk not a string": func(f *jobfix.Fix) {
 			f.WriteConfig(map[string]any{"version": 4, "repo": f.Repo, "trunk": 5})
 		},
 	}
@@ -301,7 +313,7 @@ func TestAHomeConfigTheJobCannotUseExits2NotOneAndWritesNoFindingsFile(t *testin
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := jobfix.New(t, map[string]any{"jobs": []any{jobfix.Job("check", "true")}})
-			spoil(f, filepath.Join(f.Home, "config.json"))
+			spoil(f)
 			expectRefused(t, f, "check", runJob(t, f, "check"))
 		})
 	}

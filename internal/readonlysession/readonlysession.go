@@ -157,8 +157,11 @@ func Run(s Spec, o Options) (omprpc.Outcome, bool, Info, error) {
 	if o.NoCommands {
 		policy["bash"] = "deny"
 	} else {
-		ask := approvals.GuardFor(s.Home.Dir, s.Request, s.Lane, s.Role, time.Now().Add(o.Timeout))
-		defer approvals.EndSession(s.Home.Dir, ask)
+		ask, err := approvals.GuardFor(s.Home, s.Request, s.Lane, s.Role, time.Now().Add(o.Timeout))
+		if err != nil {
+			return omprpc.Outcome{}, false, Info{}, err
+		}
+		defer approvals.EndSession(s.Home, ask)
 		policy["approvals"] = ask
 	}
 	guard, err := json.Marshal(policy)

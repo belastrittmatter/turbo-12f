@@ -2,19 +2,20 @@ package rollup
 
 import (
 	"cmp"
-	"encoding/json"
+	"context"
+	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 type Threshold struct {
@@ -478,23 +479,20 @@ func saveEscapedGuardrailIfMissing(h record.Home, p Proposal) error {
 }
 
 func writeProposal(h record.Home, p Proposal) (Proposal, error) {
-	dir := filepath.Join(h.Dir, "proposals")
-	if err := store.MkdirPrivate(dir); err != nil {
+	name := p.Kind + "-" + p.Window + ".json"
+	_, err := h.DB.PutDoc(context.Background(), project.ProposalKind, name, p, db.Absent)
+	if !errors.Is(err, db.ErrRevMismatch) {
 		return p, err
 	}
-	path := filepath.Join(dir, p.Kind+"-"+p.Window+".json")
-	if data, err := os.ReadFile(path); err == nil {
-		var stored Proposal
-		if err := json.Unmarshal(data, &stored); err != nil {
-			return p, fmt.Errorf("proposal %s: %w", path, err)
-		}
-		return stored, nil
-	}
-	data, err := json.MarshalIndent(p, "", "  ")
+	doc, err := h.DB.GetDoc(context.Background(), project.ProposalKind, name)
 	if err != nil {
 		return p, err
 	}
-	return p, store.AtomicWrite(path, append(data, '\n'), 0o600)
+	var stored Proposal
+	if err := doc.Decode(&stored); err != nil {
+		return p, fmt.Errorf("proposal %s: %w", name, err)
+	}
+	return stored, nil
 }
 
 func cause(reason string) string {

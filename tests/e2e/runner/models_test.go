@@ -1,12 +1,11 @@
 package runner
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/tests/support/runnerfix"
 )
 
@@ -157,10 +156,7 @@ func TestMalformedOrDuplicateFlagsExit2NamingTheFlagAndStartNothing(t *testing.T
 	if calls := f.Calls(); len(calls) != 0 {
 		t.Errorf("the model was called %d times", len(calls))
 	}
-	if _, err := os.Stat(filepath.Join(f.Home, "runner.lock")); err == nil {
-		t.Errorf("the runner took the state home's lock before it read its command line")
-	}
-	if _, err := os.Stat(f.Home + "/runs/demo-1.json"); err == nil {
-		t.Errorf("the runner admitted a task")
+	if exists, err := model.RunExists(f.H, "demo-1"); err != nil || exists {
+		t.Errorf("the runner admitted a task (exists %v, err %v)", exists, err)
 	}
 }

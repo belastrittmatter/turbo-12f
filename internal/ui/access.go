@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -8,7 +9,13 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
+
+// state is what the UI remembers (conversation titles and pins, the agent setting, user preferences) in the database.
+func (s *Server) state() uistate.Store { return uistate.Open(s.Home.DB) }
+
+func (s *Server) ctx() context.Context { return context.Background() }
 
 func (s *Server) denyAccessErr(w http.ResponseWriter, err error, deniedMsg string) {
 	switch {

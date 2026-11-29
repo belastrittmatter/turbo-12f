@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/tests/support/forgecontract"
 	"github.com/huyle-gradion/turbo-12f/tests/support/forgefake"
 )
@@ -60,7 +61,7 @@ func (harness) SetOrigin(t *testing.T, repo, url string) {
 // credentials are variables the adapters read; none leaks in from the machine running the test.
 var credentials = []string{"GITHUB_TOKEN", "GITLAB_TOKEN", "GITLAB_URL", "BITBUCKET_TOKEN", "BITBUCKET_URL", "ASANA_TOKEN"}
 
-func (harness) Run(t *testing.T, adapter string, args []string, env map[string]string) forgecontract.Result {
+func (harness) Run(t *testing.T, adapter string, args []string, env map[string]string, _ record.Home) forgecontract.Result {
 	t.Helper()
 	cmd := exec.Command(adapterBin, append([]string{adapter}, args...)...)
 	for _, kv := range os.Environ() {

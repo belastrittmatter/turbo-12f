@@ -9,6 +9,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/served"
 )
@@ -27,10 +28,7 @@ func TestTheReleaseMeasuresLaneWorkFromStagingAsItStoodBeforeTheFirstLaneMerge(t
 	live := commit("bootstrap")
 	setup := commit("operator-setup")
 	lane := commit("lane-work")
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if start, err := release.LaneWorkStart(h, repo, live, lane); err != nil || start != live {
 		t.Fatalf("with no lane merged the start is %q, %v; want the live commit", start, err)
 	}
@@ -64,10 +62,7 @@ func TestAFactoryFileCountsAsJudgedOnlyWhileNoCommitChangedItAfterTheLastLaneMer
 	git(t, repo, "init", "-q", "-b", "main")
 	live := write("starter")
 	lane := write("the factory's version when the lane ran")
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create(req, map[string]any{"title": "Tasks"}); err != nil {
 		t.Fatal(err)
 	}
@@ -106,10 +101,7 @@ func TestTheBisectNamesTheFirstMergeThatShowsTheProblem(t *testing.T) {
 }
 
 func TestAFixLaneIsAPartOfTheCulpritThatSpendsOneToken(t *testing.T) {
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create(req, map[string]any{"title": "Comments"}); err != nil {
 		t.Fatal(err)
 	}

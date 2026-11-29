@@ -2,7 +2,9 @@ package reports_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -12,7 +14,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/limits"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/tests/support/jobfix"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
@@ -63,9 +68,13 @@ func flowRepo(t *testing.T, o toyrepo.Options) *toyrepo.Repo {
 	t.Helper()
 	lock := filepath.Join(t.TempDir(), "timed.lock")
 	toolchain := toolchainDir(t)
+	if o.Home.DB == nil {
+		o.Home = recordtest.New(t)
+	}
+	dbEnv := recordtest.Env(o.Home)
 	run := func(args ...string) (int, string, string) {
 		cmd := exec.Command(t12Bin, args...)
-		cmd.Env = append(os.Environ(), "T12_TIMED_LOCK="+lock, "T12_TOOLCHAIN_DIRS="+toolchain)
+		cmd.Env = append(append(os.Environ(), dbEnv...), "T12_TIMED_LOCK="+lock, "T12_TOOLCHAIN_DIRS="+toolchain)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		code := 0
@@ -228,20 +237,23 @@ func TestReportAndCalibrateEndToEndAndRetroShowsTheTierTimes(t *testing.T) {
 	if !strings.Contains(res.Stdout, "recommended defaults") || !strings.Contains(res.Stdout, "dry run") {
 		t.Errorf("calibrate:\n%s", res.Stdout)
 	}
-	limitsFile := filepath.Join(home, "limits.json")
-	if _, err := os.Stat(limitsFile); err == nil {
-		t.Fatal("a dry run wrote limits.json")
+	if _, err := base.H.DB.GetDoc(context.Background(), limits.Kind, limits.Key); !errors.Is(err, db.ErrNotFound) {
+		t.Fatalf("a dry run wrote the limits document (error %v)", err)
 	}
 	if res = base.Must("calibrate", "--home", home, "--apply"); !strings.Contains(res.Stdout, "wrote") {
 		t.Errorf("calibrate --apply:\n%s", res.Stdout)
 	}
+	doc, err := base.H.DB.GetDoc(context.Background(), limits.Kind, limits.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var saved map[string]any
-	if err := store.LoadJSON(limitsFile, &saved); err != nil {
+	if err := store.Decode(doc.Data, &saved); err != nil {
 		t.Fatal(err)
 	}
 	if model.Int(saved["time_limit_s"]) != 600 || model.Int(saved["op_limit"]) != 20 || model.Int(saved["repair_cap"]) != 2 ||
 		model.Int(model.Obj(saved["calibrated_from"])["runs"]) != 3 {
-		t.Errorf("limits.json = %v", saved)
+		t.Errorf("limits document = %v", saved)
 	}
 
 	// a task without budgets gets the calibrated ones; a task that sets its own keeps it

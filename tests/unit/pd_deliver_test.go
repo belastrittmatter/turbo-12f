@@ -2,7 +2,6 @@ package unit
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -66,8 +65,8 @@ func TestPdDeliverRecordsConfirmed(t *testing.T) {
 	if r.out != "deliver: github confirmed ref=https://example.invalid/pr/1\n" {
 		t.Errorf("deliver said %q", r.out)
 	}
-	if _, err := os.Stat(filepath.Join(a.home, "evidence", actTaskID, "delivery-github-1.json")); err != nil {
-		t.Errorf("no delivery evidence: %v", err)
+	if !hasEvidence(t, a.h, actTaskID, "delivery-github-1.json") {
+		t.Error("no delivery evidence")
 	}
 	deliveries := model.List(a.pdStatus()["deliveries"])
 	if len(deliveries) != 1 {
@@ -177,8 +176,8 @@ func TestPdUncertainBlocksAndResolves(t *testing.T) {
 	// after a resolved one, the lane is clear again
 	a.deliver("github", a.pdReport("confirmed", candidate, "github", "")).ok(t)
 	for _, name := range []string{"delivery-github-1.json", "delivery-github-2.json", "delivery-github-3.json", "delivery-asana-1.json"} {
-		if _, err := os.Stat(filepath.Join(a.home, "evidence", actTaskID, name)); err != nil {
-			t.Errorf("%s: %v", name, err)
+		if !hasEvidence(t, a.h, actTaskID, name) {
+			t.Errorf("%s: no evidence", name)
 		}
 	}
 	a.t12(a.base("verify")...).ok(t)
@@ -200,14 +199,10 @@ func TestPdVerifyCatchesATamperedDeliveryReport(t *testing.T) {
 	a.toVerified()
 	a.deliver("github", a.pdReport("confirmed", a.candidate(), "github", "")).ok(t)
 	a.t12(a.base("verify")...).ok(t)
-	f, err := os.OpenFile(filepath.Join(a.home, "evidence", actTaskID, "delivery-github-1.json"), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
+	report, _ := evidenceFile(t, a.h, actTaskID, "delivery-github-1.json")
+	if _, err := a.h.WriteFile(model.RunScope(actTaskID), "delivery-github-1.json", append(report, "forged\n"...)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.WriteString("forged\n"); err != nil {
-		t.Fatal(err)
-	}
-	f.Close()
 	r := a.t12(a.base("verify")...)
 	if r.code != 1 || !strings.Contains(r.out+r.err, "FAIL evidence-refs") || !strings.Contains(r.out, "delivery-github-1.json") {
 		t.Errorf("verify: exit %d, stdout %q, stderr %q", r.code, r.out, r.err)
@@ -260,7 +255,7 @@ func TestPdDeliverRefusesABrokenEventLog(t *testing.T) {
 	a.toVerified()
 	run := a.record()
 	run["title"] = "edited by hand"
-	if err := model.SaveRun(a.home, run); err != nil {
+	if err := model.SaveRun(a.h, run); err != nil {
 		t.Fatal(err)
 	}
 	a.deliver("github", a.pdReport("confirmed", a.candidate(), "github", "")).refused(t, "event log failed verification")

@@ -1,23 +1,21 @@
 package record_test
 
 import (
-	"os"
-	"path/filepath"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 const req = "r-1"
 
 func newHome(t *testing.T) record.Home {
 	t.Helper()
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -55,11 +53,7 @@ func TestParallelLanesWritingTheSameRoleAndStepKeepEveryReport(t *testing.T) {
 func TestAReportBlobLeftByAKilledWriteIsReplacedAndAHashedOneIsNot(t *testing.T) {
 	t.Parallel()
 	home := newHome(t)
-	orphan := home.RequestDir(req) + "/reports/0002-qc-static.json"
-	if err := os.MkdirAll(home.RequestDir(req)+"/reports", 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(orphan, []byte("half a report"), 0o600); err != nil {
+	if _, err := home.Blob(req, "reports/0002-qc-static.json", []byte("half a report")); err != nil {
 		t.Fatal(err)
 	}
 	report := record.RoleReport{Role: "qc", Step: "static", Request: req, Lane: "a", Verdict: record.Pass, Did: []string{"x"}, Next: "y"}
@@ -82,35 +76,101 @@ func TestAReportBlobLeftByAKilledWriteIsReplacedAndAHashedOneIsNot(t *testing.T)
 	}
 }
 
-func TestATornLastLineIsIgnoredAndCutOffByTheNextAppend(t *testing.T) {
+// Two writers appending at once never fork the chain: every event lands, once, in one unbroken chain.
+func TestConcurrentAppendsKeepOneUnbrokenChain(t *testing.T) {
 	t.Parallel()
 	home := newHome(t)
-	path := home.RequestDir(req) + "/events.jsonl"
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	const writers, each = 8, 20
+	var wg sync.WaitGroup
+	for w := range writers {
+		wg.Go(func() {
+			for i := range each {
+				if _, err := home.Append(req, record.Event{Type: record.EvInput, Detail: map[string]any{"w": w, "i": i}}); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if p := home.Verify(req); len(p) > 0 {
+		t.Fatalf("verify: %v", p)
+	}
+	events, err := home.Events(req)
+	if err != nil || len(events) != 1+writers*each {
+		t.Fatalf("want %d events, got %d (%v)", 1+writers*each, len(events), err)
+	}
+	seen := map[string]bool{}
+	for _, e := range events[1:] {
+		key := fmt.Sprint(e.Detail["w"], "/", e.Detail["i"])
+		if seen[key] {
+			t.Fatalf("event %s landed twice", key)
+		}
+		seen[key] = true
+	}
+}
+
+func TestAppendNeedsAnOpenRequestAndCreateRefusesADuplicate(t *testing.T) {
+	t.Parallel()
+	home := newHome(t)
+	if _, err := home.Append("r-nope", record.Event{Type: record.EvInput}); err == nil || !strings.Contains(err.Error(), "no request") {
+		t.Fatalf("append to a request nobody opened: %v", err)
+	}
+	if _, err := home.Create(req, nil); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("create twice: %v", err)
+	}
+	if _, err := home.Create("../x", nil); err == nil {
+		t.Fatal("a request id with a slash was accepted")
+	}
+	ids, err := home.Requests()
+	if err != nil || !slices.Equal(ids, []string{req}) {
+		t.Fatalf("requests = %v (%v)", ids, err)
+	}
+}
+
+// An evidence file takes its name from the event's seq, so two writes of one name never collide, and the ref it
+// returns verifies and reads back until someone changes what the database holds.
+func TestEvidenceRefsVerifyReadBackAndDetectATamperedFile(t *testing.T) {
+	t.Parallel()
+	home := newHome(t)
+	a, err := home.Evidence(req, "u1", "engineer", "out.txt", []byte("one"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.WriteString(`{"seq":2,"type":"evid`); err != nil {
+	b, err := home.Evidence(req, "u1", "engineer", "out.txt", []byte("two"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	f.Close()
-	events, err := home.Events(req)
-	if err != nil || len(events) != 1 {
-		t.Fatalf("want the one whole event, got %d (%v)", len(events), err)
+	if a.Path == b.Path || !strings.HasPrefix(a.Path, "evidence/0002-") || !strings.HasPrefix(b.Path, "evidence/0003-") {
+		t.Fatalf("paths %q %q", a.Path, b.Path)
 	}
-	if _, err := home.Append(req, record.Event{Type: record.EvEvidence}); err != nil {
-		t.Fatal(err)
+	data, err := home.ReadBlob(req, a)
+	if err != nil || string(data) != "one" {
+		t.Fatalf("read back %q (%v)", data, err)
 	}
 	if p := home.Verify(req); len(p) > 0 {
 		t.Fatalf("verify: %v", p)
 	}
-	data, _ := os.ReadFile(path)
-	if strings.Contains(string(data), `"evid`+"\n") || strings.Count(string(data), "\n") != 2 {
-		t.Fatalf("torn bytes were not cut off:\n%s", data)
+	// someone points the file at other bytes: the event still names the old hash
+	if _, err := home.Blob(req, a.Path, []byte("forged")); err != nil {
+		t.Fatal(err)
+	}
+	if err := home.VerifyRef(req, a); err == nil || !strings.Contains(err.Error(), "was changed") {
+		t.Fatalf("VerifyRef after tampering: %v", err)
+	}
+	if _, err := home.ReadBlob(req, a); err == nil {
+		t.Fatal("ReadBlob returned tampered bytes")
+	}
+	if p := home.Verify(req); len(p) != 1 || !strings.Contains(p[0], "event 2") {
+		t.Fatalf("verify after tampering: %v", p)
+	}
+	for _, bad := range []string{"../x", "/etc/passwd", ""} {
+		if _, err := home.Blob(req, bad, nil); err == nil {
+			t.Errorf("blob path %q was accepted", bad)
+		}
 	}
 }
 
-func TestHomeIsLockedReportsExternalLockStateWithoutCreatingFiles(t *testing.T) {
+func TestHomeIsLockedReportsLeaseState(t *testing.T) {
 	t.Parallel()
 	if (record.Home{}).IsLocked("context-" + req) {
 		t.Fatal("empty Home reported locked")
@@ -125,11 +185,6 @@ func TestHomeIsLockedReportsExternalLockStateWithoutCreatingFiles(t *testing.T) 
 	if home.IsLocked(lockName) {
 		t.Fatal("absent lock reported locked")
 	}
-	lockPath := filepath.Join(home.Dir, lockName+".lock")
-	if _, err := os.Stat(lockPath); !os.IsNotExist(err) {
-		t.Fatalf("IsLocked created lock file %s: err=%v", lockPath, err)
-	}
-
 	locked := make(chan struct{})
 	release := make(chan struct{})
 	done := make(chan struct{})
@@ -159,10 +214,6 @@ func TestHomeIsLockedReportsExternalLockStateWithoutCreatingFiles(t *testing.T) 
 	if home.IsLocked("confirm-" + req) {
 		t.Fatal("unrelated lock reported locked")
 	}
-	if _, err := os.Stat(filepath.Join(home.Dir, "confirm-"+req+".lock")); !os.IsNotExist(err) {
-		t.Fatalf("IsLocked created unrelated lock file: %v", err)
-	}
-
 	unlock()
 	<-done
 	if lockErr != nil {
@@ -170,6 +221,34 @@ func TestHomeIsLockedReportsExternalLockStateWithoutCreatingFiles(t *testing.T) 
 	}
 	if home.IsLocked(lockName) {
 		t.Fatal("IsLocked returned true after Lock was released")
+	}
+}
+
+func TestLockRefusesASecondHolderAfterItsWaitAndLockWaitTakesTurns(t *testing.T) {
+	t.Parallel()
+	home := newHome(t)
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- home.LockWait("turns", func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	got := make(chan error, 1)
+	go func() { got <- home.LockWait("turns", func() error { return nil }) }()
+	select {
+	case err := <-got:
+		t.Fatalf("a second LockWait ran while the first held the lock: %v", err)
+	default:
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-got; err != nil {
+		t.Fatalf("the waiting LockWait after the release: %v", err)
 	}
 }
 
@@ -199,17 +278,9 @@ func TestHomeLockRequestAndRequestLockedCoverAllRequestLockKinds(t *testing.T) {
 		if home.RequestLocked(kind, req) {
 			t.Fatalf("absent %s lock reported locked", kind)
 		}
-		lockPath := filepath.Join(home.Dir, kind.Name(req)+".lock")
-		if _, err := os.Stat(lockPath); !os.IsNotExist(err) {
-			t.Fatalf("RequestLocked created lock file %s: err=%v", lockPath, err)
-		}
-
 		var inside bool
 		if err := home.LockRequest(kind, req, func() error {
 			inside = home.RequestLocked(kind, req)
-			if !home.IsLocked(kind.Name(req)) {
-				t.Fatalf("IsLocked(%q) returned false inside LockRequest", kind.Name(req))
-			}
 			if home.RequestLocked(kind, "r-other") {
 				t.Fatalf("%s reported locked for unrelated request", kind)
 			}

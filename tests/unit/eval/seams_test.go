@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/analyzer"
 	"github.com/huyle-gradion/turbo-12f/internal/served"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
@@ -36,10 +36,7 @@ func setupSeamHomeWithSpec(t *testing.T, ch spec.Change) (record.Home, string, s
 	runGitCmd(t, repo, "commit", "-m", "commit spec")
 	commit := gitCommitFiles(t, repo, "spec ready", map[string]string{"src/app.ts": "export const ok = true;\n"})
 
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	req := "req-seam"
 	if _, err := h.Create(req, map[string]any{"title": ch.Title}); err != nil {
 		t.Fatal(err)

@@ -4,6 +4,7 @@ package contextcreator
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -12,7 +13,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/contextcreator"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/privatetmp"
 	"github.com/huyle-gradion/turbo-12f/tests/support/verifyskill"
 )
@@ -75,6 +79,7 @@ type project struct {
 	Root  string
 	Repo  string
 	Home  string
+	H     record.Home
 	Queue string
 	Log   string
 	Fake  string
@@ -87,7 +92,8 @@ func newProject(t *testing.T, knobs ...string) *project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &project{t: t, Root: root, Repo: filepath.Join(root, "repo"), Home: filepath.Join(root, "home"), Queue: filepath.Join(root, "queue"),
+	h := recordtest.New(t)
+	p := &project{t: t, Root: root, Repo: filepath.Join(root, "repo"), Home: h.Dir, H: h, Queue: filepath.Join(root, "queue"),
 		Log: filepath.Join(root, "omp.log"), Fake: filepath.Join(root, "ccfake")}
 	if err := os.MkdirAll(p.Fake, 0o755); err != nil {
 		t.Fatal(err)
@@ -110,7 +116,7 @@ func newProject(t *testing.T, knobs ...string) *project {
 	write(t, filepath.Join(p.Repo, filepath.FromSlash(prof.VerifySkillDir(prof.Projects["chatbridge"].Paths)), "SKILL.md"), verifyskill.Text)
 	git(t, p.Repo, "add", ".")
 	git(t, p.Repo, "commit", "-qm", "base")
-	p.env = append(os.Environ(), "FAKE_OMP_DELEGATE="+bins.delegate, "FAKE_OMP_LOG="+p.Log, "FAKE_OMP_COST=0.01", "CCFAKE_DIR="+p.Fake,
+	p.env = append(append(os.Environ(), recordtest.Env(h)...), "FAKE_OMP_DELEGATE="+bins.delegate, "FAKE_OMP_LOG="+p.Log, "FAKE_OMP_COST=0.01", "CCFAKE_DIR="+p.Fake,
 		"T12_TIMED_LOCK="+filepath.Join(root, "timed.lock"), "USER=someone")
 	p.env = append(p.env, knobs...)
 	p.run(bins.t12, "", "init", "--repo", p.Repo, "--home", p.Home)
@@ -165,17 +171,22 @@ func (p *project) ccArgs(args []string) []string {
 
 func (p *project) conversation() string {
 	p.t.Helper()
-	entries, err := os.ReadDir(filepath.Join(p.Home, "context"))
-	if err != nil || len(entries) != 1 {
-		p.t.Fatalf("conversations: %v %v", entries, err)
+	docs, err := p.H.DB.ListDocs(context.Background(), contextcreator.StateKind, "")
+	if err != nil || len(docs) != 1 {
+		p.t.Fatalf("conversations: %d %v", len(docs), err)
 	}
-	return entries[0].Name()
+	return docs[0].Key
 }
 
+// state is the conversation's state document.
 func (p *project) state(id string) map[string]any {
 	p.t.Helper()
+	doc, err := p.H.DB.GetDoc(context.Background(), contextcreator.StateKind, id)
+	if err != nil {
+		p.t.Fatal(err)
+	}
 	var st map[string]any
-	if err := json.Unmarshal([]byte(read(p.t, filepath.Join(p.Home, "context", id, "state.json"))), &st); err != nil {
+	if err := json.Unmarshal(doc.Data, &st); err != nil {
 		p.t.Fatal(err)
 	}
 	return st
@@ -186,13 +197,17 @@ func (p *project) setenv(key, value string) {
 	p.env = append(p.env, key+"="+value)
 }
 
-// events reads the conversation's events.jsonl.
+// events reads the conversation's event log.
 func (p *project) events(id string) []map[string]any {
 	p.t.Helper()
+	lines, err := p.H.DB.ReadLog(context.Background(), "context:"+id+":events", 0, 0)
+	if err != nil {
+		p.t.Fatal(err)
+	}
 	var out []map[string]any
-	for line := range strings.SplitSeq(strings.TrimSpace(read(p.t, filepath.Join(p.Home, "context", id, "events.jsonl"))), "\n") {
+	for _, l := range lines {
 		var ev map[string]any
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+		if err := json.Unmarshal(l.Line, &ev); err != nil {
 			p.t.Fatal(err)
 		}
 		out = append(out, ev)

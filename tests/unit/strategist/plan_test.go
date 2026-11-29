@@ -1,7 +1,6 @@
 package strategist_test
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +8,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
@@ -81,10 +81,7 @@ func TestParallelContextNamesSiblingsDownstreamAndNotes(t *testing.T) {
 
 func TestRouteSelectsScriptOrFallbackWithWarnings(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	req := "r-20261124-000000-0002"
 	if _, err := h.Create(req, map[string]any{"title": "Small"}); err != nil {
 		t.Fatal(err)
@@ -117,10 +114,7 @@ func TestRouteSelectsScriptOrFallbackWithWarnings(t *testing.T) {
 
 func TestPlanAgentValidatesPartitionCyclesAndRecordsRoute(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	req := "r-20261124-000000-0001"
 	if _, err := h.Create(req, map[string]any{"title": "SproutDo"}); err != nil {
 		t.Fatal(err)

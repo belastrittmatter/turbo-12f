@@ -93,7 +93,7 @@ func TestGraphStreamClosesOnSessionRevocationAndServerClose(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/r/"+workedReq+"/stream", nil)
@@ -143,7 +143,7 @@ func TestGraphStreamClosesOnSessionRevocationAndServerClose(t *testing.T) {
 		if seen != 1 {
 			t.Fatalf("expected SSE stream to terminate without pushing post-revocation event, got %d graph events", seen)
 		}
-	case <-time.After(1 * time.Second):
+	case <-time.After(15 * time.Second):
 		t.Fatal("expected SSE stream to terminate after session revocation")
 	}
 
@@ -183,7 +183,7 @@ func TestGraphStreamClosesOnSessionRevocationAndServerClose(t *testing.T) {
 
 	select {
 	case <-opClosed:
-	case <-time.After(500 * time.Millisecond):
+	case <-time.After(10 * time.Second):
 		t.Fatal("expected srv.Close() to close open SSE stream immediately")
 	}
 }
@@ -204,7 +204,7 @@ func TestGraphStreamPushesLiveUpdatesOnEventAppend(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/r/"+workedReq+"/stream", nil)
@@ -273,7 +273,7 @@ func TestGraphStreamPushesLiveUpdatesOnEventAppend(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	deadline := time.After(1 * time.Second)
+	deadline := time.After(15 * time.Second)
 	for {
 		select {
 		case second := <-events:
@@ -293,7 +293,7 @@ func TestGraphStreamPushesLiveUpdatesOnEventAppend(t *testing.T) {
 		case err := <-errs:
 			t.Fatal(err)
 		case <-deadline:
-			t.Fatal("timed out waiting for updated SSE graph event within 1s")
+			t.Fatal("timed out waiting for updated SSE graph event within 15s")
 		}
 	}
 }

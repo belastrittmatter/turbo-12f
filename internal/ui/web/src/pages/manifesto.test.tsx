@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
-import { api } from "@/api/client"
+import { api, ApiError } from "@/api/client"
 import type { ProjectPage, ReleasePage, ScorecardPage } from "@/api/types"
 import { useApp } from "@/lib/store"
 import { ProjectAnalyticsPage } from "@/pages/project/analytics"
@@ -194,7 +194,7 @@ test("ProjectAnalyticsPage and ScorecardPageView foreground outcomes and handle 
     questions: 0,
     advisorySlop: 0,
   }
-  vi.spyOn(api, "get").mockResolvedValue(projectData as never)
+  vi.spyOn(api, "get").mockImplementation((path: string) => (path.startsWith("/api/metrics/sloppiness") ? Promise.reject(new ApiError(404, "not found")) : Promise.resolve(projectData as never)))
   render(
     <MemoryRouter initialEntries={["/p/fresh-blog"]}>
       <Routes>
@@ -260,7 +260,7 @@ test("ProjectAnalyticsPage and ScorecardPageView foreground outcomes and handle 
     proposalErrors: ["parse guardrail-broken.json: unexpected EOF"],
     byDay: [],
   }
-  vi.spyOn(api, "get").mockResolvedValue(scorecardData as never)
+  vi.spyOn(api, "get").mockImplementation((path: string) => (path.startsWith("/api/metrics/sloppiness") ? Promise.reject(new ApiError(404, "not found")) : Promise.resolve(scorecardData as never)))
   render(
     <MemoryRouter initialEntries={["/scorecard"]}>
       <ScorecardPageView />

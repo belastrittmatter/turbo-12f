@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -20,11 +21,11 @@ type accountFixture struct {
 
 func newAccountFixture(t *testing.T) accountFixture {
 	t.Helper()
-	home, err := record.Open(t.TempDir())
+	home, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	acc := access.Open(home)
+	acc := access.Open(home.DB)
 	if _, _, err := acc.AskAccess("op@example.com", access.AskOptions{Password: "operator-pass-123", FirstOperator: true}); err != nil {
 		t.Fatal(err)
 	}

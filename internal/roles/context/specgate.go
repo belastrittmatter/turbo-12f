@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -190,13 +189,18 @@ func judgeFindings(judged judgement) []string {
 	return findings
 }
 
-func nextSessionDir(home record.Home, req, base string) string {
-	dir := filepath.Join(home.RequestDir(req), "context", "sessions", base)
+// nextSessionID is base, or base-2, base-3, ... for the first name no earlier session of the request used.
+func nextSessionID(home record.Home, req, base string) (string, error) {
+	id := base
 	for n := 2; ; n++ {
-		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-			return dir
+		used, err := home.ListFiles(record.RequestScope(req), sessionFilesPrefix+"/"+id)
+		if err != nil {
+			return "", err
 		}
-		dir = filepath.Join(home.RequestDir(req), "context", "sessions", fmt.Sprintf("%s-%d", base, n))
+		if len(used) == 0 {
+			return id, nil
+		}
+		id = fmt.Sprintf("%s-%d", base, n)
 	}
 }
 
@@ -213,17 +217,20 @@ func gateCost(o Options, started, ended time.Time, outcomes ...omprpc.Outcome) r
 }
 
 func JudgeChange(home record.Home, req string, c spec.Change, living string, o Options) (SpecJudgeResult, error) {
-	if home.Dir == "" || req == "" {
+	if home.DB == nil || req == "" {
 		return SpecJudgeResult{}, errors.New("rolecontext: state home and request id are required")
 	}
 	if err := o.validate(); err != nil {
 		return SpecJudgeResult{}, err
 	}
 	ids, text, requirements := changeJudgeInputs(c)
-	dir := nextSessionDir(home, req, "spec-judge")
+	id, err := nextSessionID(home, req, "spec-judge")
+	if err != nil {
+		return SpecJudgeResult{}, err
+	}
 	at := logAt{home, req, "spec-judge"}
 	started := o.now()
-	judged, outcome, err := runChecked(o, at, judgeSession(), filepath.Join(dir, "judge"), judgePrompt(text, requirements, living),
+	judged, outcome, err := runChecked(o, at, judgeSession(), id+"/judge", judgePrompt(text, requirements, living),
 		func(j judgement) error { return checkJudgement(j, ids) })
 	ended := o.now()
 	res := SpecJudgeResult{

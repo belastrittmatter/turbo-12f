@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
@@ -169,10 +170,7 @@ func TestTheBaseRulesSendMechanicalFailuresToTheEngineerAndRethinksToTheAnalyzer
 
 func TestTheRouteIsADecisionRecordAndAReport(t *testing.T) {
 	t.Parallel()
-	home, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{}); err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,6 @@ package unit
 
 import (
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 
@@ -95,15 +94,7 @@ func TestPdResumeRefusesTamperedEvidence(t *testing.T) {
 	a := newAct(t, actSetup{})
 	a.pdToRedVerified()
 	a.pause("lunch").ok(t)
-	path := model.Str(model.Obj(model.Obj(a.tddRecord()["red"])["output"])["path"])
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.WriteString("tampered while paused\n"); err != nil {
-		t.Fatal(err)
-	}
-	f.Close()
+	rvAppend(t, a.h, actTaskID, model.Obj(model.Obj(a.tddRecord()["red"])["output"]), "tampered while paused\n")
 	a.resume().refused(t, "evidence changed")
 	if a.phase() != "paused" {
 		t.Errorf("phase %s", a.phase())
@@ -117,7 +108,7 @@ func TestPdResumeRefusesABrokenEventLog(t *testing.T) {
 	a.pause("lunch").ok(t)
 	run := a.record()
 	run["title"] = "edited by hand"
-	if err := model.SaveRun(a.home, run); err != nil {
+	if err := model.SaveRun(a.h, run); err != nil {
 		t.Fatal(err)
 	}
 	a.resume().refused(t, "event log failed verification")

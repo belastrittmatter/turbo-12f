@@ -51,7 +51,7 @@ func xLaneStatus(f *fixture, unit string) map[string]any {
 // xDetails are the details of every event of one type, in order.
 func xDetails(f *fixture, eventType string) []map[string]any {
 	f.t.Helper()
-	events, err := model.ReadEvents(model.EventsPath(f.Home, f.ID), f.ID)
+	events, err := model.ReadEvents(f.H, f.ID)
 	if err != nil {
 		f.t.Fatal(err)
 	}

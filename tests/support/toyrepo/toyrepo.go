@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/tests/support/gocacheseed"
 	"github.com/huyle-gradion/turbo-12f/tests/support/verifyskill"
@@ -56,14 +58,19 @@ type Options struct {
 	Exclude []string
 	// Criteria are the task's acceptance criteria; nil is two criteria.
 	Criteria []any
+	// Home is the state home the runner's commands use (its database and scratch root); the runner has to reach the
+	// same database (cli.Deps.DB in process, recordtest.Env for a child process). Zero makes a fresh one.
+	Home record.Home
 }
 
 // Repo is a project repo with a state home.
 type Repo struct {
-	T        *testing.T
-	Root     string
-	Dir      string
+	T    *testing.T
+	Root string
+	Dir  string
+	// Home is the scratch root of the state home (H.Dir); H carries its database, for model and evidence calls.
 	Home     string
+	H        record.Home
 	TaskFile string
 	Worktree string
 	// ID is the task's id; Another makes handles for more tasks in the same home.
@@ -131,7 +138,11 @@ func New(t *testing.T, run Runner, o Options) *Repo {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &Repo{T: t, Root: root, Dir: filepath.Join(root, "repo"), Home: filepath.Join(root, "home"),
+	h := o.Home
+	if h.DB == nil {
+		h = recordtest.New(t)
+	}
+	r := &Repo{T: t, Root: root, Dir: filepath.Join(root, "repo"), Home: h.Dir, H: h,
 		TaskFile: filepath.Join(root, "task.json"), ID: TaskID, run: run}
 	Git(t, root, "init", "-q", "-b", "main", r.Dir)
 	// The identity is the repo's own: `t12` commits with the repo's config, and a cage or a CI runner
@@ -290,7 +301,7 @@ func (r *Repo) Verify(outcome string) Result {
 // Run is the run record.
 func (r *Repo) Run() model.Run {
 	r.T.Helper()
-	run, err := model.LoadRun(r.Home, r.ID)
+	run, err := model.LoadRun(r.H, r.ID)
 	if err != nil {
 		r.T.Fatal(err)
 	}
@@ -311,7 +322,7 @@ func (r *Repo) Attempts(step string) int { return model.Int(model.Obj(r.TDD()["a
 // Events are the types of the run's events, in order.
 func (r *Repo) Events() []string {
 	r.T.Helper()
-	events, err := model.ReadEvents(model.EventsPath(r.Home, r.ID), r.ID)
+	events, err := model.ReadEvents(r.H, r.ID)
 	if err != nil {
 		r.T.Fatal(err)
 	}
@@ -336,7 +347,7 @@ func (r *Repo) Status() map[string]any {
 // Evidence is the text of an evidence file of the run.
 func (r *Repo) Evidence(name string) string {
 	r.T.Helper()
-	data, err := os.ReadFile(filepath.Join(r.Home, "evidence", r.ID, name))
+	data, err := r.H.ReadFile(model.RunScope(r.ID), name)
 	if err != nil {
 		r.T.Fatal(err)
 	}

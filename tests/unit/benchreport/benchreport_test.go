@@ -16,9 +16,11 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
 	"github.com/huyle-gradion/turbo-12f/internal/benchreport"
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden file")
@@ -61,16 +63,8 @@ func smokeRequest(t *testing.T, source string) record.Home {
 		t.Fatal(err)
 	}
 	data = bytes.Replace(data, []byte(`"source":{"ref":"t12-bench/bench#2"},`), []byte(source), 1)
-	h, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(h.RequestDir("r-1"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(h.RequestDir("r-1"), "events.jsonl"), data, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
+	dbtest.RewriteEvents(t, h.DB, record.RequestStream("r-1"), bytes.Split(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")))
 	return h
 }
 
@@ -84,7 +78,7 @@ func TestARequestLogMapsToExactlyTheseFactoryBenchEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	fb := &fakeFB{}
-	send := fbreport.NewSender(fb)
+	send := fbreport.NewSender(fb, dbtest.New(t))
 	r := &benchreport.Reporter{Home: h, Request: "r-1", Version: "turbo-12f@abc+omp@1.2+model:sonnet", Send: send}
 	r.Report()
 	send.Wait(5 * time.Second)
@@ -122,7 +116,7 @@ func TestAResendGivesTheSameAttemptAndKeysAndARunSendsOnlyWhatIsNew(t *testing.T
 	h := smokeRequest(t, `"source":{"ref":"acme/shop#7"},`)
 	keys := func() []string {
 		fb := &fakeFB{}
-		send := fbreport.NewSender(fb)
+		send := fbreport.NewSender(fb, dbtest.New(t))
 		r := &benchreport.Reporter{Home: h, Request: "r-1", Version: "v", Send: send}
 		r.Report()
 		r.Report() // nothing new
@@ -136,7 +130,7 @@ func TestAResendGivesTheSameAttemptAndKeysAndARunSendsOnlyWhatIsNew(t *testing.T
 	}
 	first, second := keys(), keys()
 	fb := &fakeFB{}
-	send := fbreport.NewSender(fb)
+	send := fbreport.NewSender(fb, dbtest.New(t))
 	r := &benchreport.Reporter{Home: h, Request: "r-1", Version: "v", Send: send}
 	r.Report()
 	send.Wait(5 * time.Second)
@@ -174,7 +168,7 @@ func TestARequestWithoutAnIssueReportsNothing(t *testing.T) {
 	} {
 		h := smokeRequest(t, source)
 		fb := &fakeFB{}
-		send := fbreport.NewSender(fb)
+		send := fbreport.NewSender(fb, dbtest.New(t))
 		(&benchreport.Reporter{Home: h, Request: "r-1", Version: "v", Send: send}).Report()
 		send.Wait(5 * time.Second)
 		if len(fb.calls) != 0 {
@@ -186,13 +180,13 @@ func TestARequestWithoutAnIssueReportsNothing(t *testing.T) {
 func TestAskRefusesASourceThatIsNotOwnerRepoNumber(t *testing.T) {
 	t.Parallel()
 	for _, source := range []string{"acme/shop", "acme#1", "acme/shop#0", "acme/shop#x", "https://github.com/acme/shop/issues/1"} {
-		home := t.TempDir()
+		h := recordtest.New(t)
 		var out, errb bytes.Buffer
-		if code := cli.Main([]string{"ask", "--home", home, "--source", source, "a blog"}, &out, &errb, cli.Deps{}); code != 2 ||
+		if code := cli.Main([]string{"ask", "--home", h.Dir, "--source", source, "a blog"}, &out, &errb, cli.Deps{DB: h.DB}); code != 2 ||
 			!strings.Contains(errb.String(), "--source must be owner/repo#N") {
 			t.Fatalf("%s: exit %d, %s", source, code, errb.String())
 		}
-		if entries, _ := os.ReadDir(filepath.Join(home, "requests")); len(entries) != 0 {
+		if reqs, _ := h.Requests(); len(reqs) != 0 {
 			t.Fatalf("%s: a request was opened", source)
 		}
 	}
@@ -367,12 +361,8 @@ func TestACommandApprovalIsItsOwnWaitBesideAnOpenQuestion(t *testing.T) {
 
 func TestAskRefusesAnIssueForARequestThatExists(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	h, err := record.Open(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(h.RequestDir("r-9"), 0o700); err != nil {
+	h := recordtest.New(t)
+	if _, err := h.Create("r-9", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
 	prodDir := filepath.Join(t.TempDir(), "repo")
@@ -383,7 +373,7 @@ func TestAskRefusesAnIssueForARequestThatExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errb bytes.Buffer
-	if code := cli.Main([]string{"ask", "--home", home, "--id", "r-9", "--project-dir", prodDir, "--source", "acme/shop#1", "a blog"}, &out, &errb, cli.Deps{}); code != 2 ||
+	if code := cli.Main([]string{"ask", "--home", h.Dir, "--id", "r-9", "--project-dir", prodDir, "--source", "acme/shop#1", "a blog"}, &out, &errb, cli.Deps{DB: h.DB}); code != 2 ||
 		!strings.Contains(errb.String(), "exists") {
 		t.Fatalf("exit %d, %s", code, errb.String())
 	}

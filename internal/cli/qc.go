@@ -74,7 +74,7 @@ func sendBack(host stepHost, source string, ref map[string]any, detail map[strin
 // verification. The review step is the reviewers' (`review`). It is its own command, not part of
 // `check`, so `check` stays a quick re-verification that never starts a long run.
 func cmdQC(e env, set *flag.FlagSet, args []string) error {
-	home, taskID, err := runFlags(set, args)
+	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
 		return err
 	}

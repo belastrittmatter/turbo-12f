@@ -1,11 +1,13 @@
 // Package wizard is t12-wizard: guided setup and the everyday commands of a turbo-12f
 // workspace. It runs only git, gh and the factory programs that sit beside its own
-// executable (t12, t12-runner, t12-adapter), all through an Exec.
+// executable (t12, t12-runner, t12-adapter), all through an Exec, and reads run records from the
+// database through Env.LoadRun.
 package wizard
 
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -17,6 +19,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -40,6 +45,29 @@ type Env struct {
 	Exec   Exec
 	// Now is read by `run` to say how long a step has been running.
 	Now func() time.Time
+	// LoadRun is the run record of a task in the state home dir: nil with no error when the task has no run.
+	LoadRun func(dir, taskID string) (map[string]any, error)
+}
+
+// osLoadRun reads the run from the database named by DATABASE_URL; dir is the state home's scratch directory.
+func osLoadRun(dir, taskID string) (map[string]any, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	client, err := schema.Open(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	home, err := record.Open(client, abs)
+	if err != nil {
+		return nil, err
+	}
+	exists, err := model.RunExists(home, taskID)
+	if err != nil || !exists {
+		return nil, err
+	}
+	return model.ReadRun(home, taskID)
 }
 
 // OSEnv is the real process: the factory programs are the ones beside this executable.
@@ -53,7 +81,7 @@ func OSEnv() (Env, error) {
 		return Env{}, err
 	}
 	return Env{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
-		Dir: dir, BinDir: filepath.Dir(exe), Exec: OSExec{}, Now: time.Now}, nil
+		Dir: dir, BinDir: filepath.Dir(exe), Exec: OSExec{}, Now: time.Now, LoadRun: osLoadRun}, nil
 }
 
 type wizard struct {

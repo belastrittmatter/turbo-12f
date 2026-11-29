@@ -29,6 +29,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
@@ -123,6 +124,8 @@ type LaneHost interface {
 // Engine is one run's handlers. With Lane set it works on that lane record (its worktree is Repo)
 // and Host saves through the lane; without, on the run's own tdd record.
 type Engine struct {
+	// Home is the state home the run's evidence is read from.
+	Home record.Home
 	Run  model.Run
 	Host Host
 	Repo Repo

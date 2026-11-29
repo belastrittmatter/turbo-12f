@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -29,6 +30,9 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -43,6 +47,32 @@ type Env struct {
 	// Git runs `git -C dir args...` and returns stdout; a non-zero exit is an error.
 	Git func(dir string, args ...string) (string, error)
 	Now func() time.Time
+	// Open binds the database and the state home's scratch directory dir. nil is OpenHome (DATABASE_URL); a test
+	// passes one on its own schema.
+	Open func(dir string) (record.Home, error)
+}
+
+// OpenHome opens the database named by DATABASE_URL, applies the schema it lacks and binds it with the scratch
+// directory dir.
+func OpenHome(dir string) (record.Home, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return record.Home{}, err
+	}
+	client, err := schema.Open(context.Background())
+	if err != nil {
+		return record.Home{}, err
+	}
+	return record.Open(client, abs)
+}
+
+// Home is the state home for the scratch directory dir, opened through Open.
+func (e Env) Home(dir string) (record.Home, error) {
+	open := e.Open
+	if open == nil {
+		open = OpenHome
+	}
+	return open(dir)
 }
 
 // OSEnv is the real process environment.
@@ -324,17 +354,15 @@ func WriteReport(path string, data any) error {
 }
 
 // ReadRun is the run record of a task in the state home.
-func ReadRun(home, taskID string) (map[string]any, error) {
-	path := filepath.Join(home, "runs", taskID+".json")
-	data, err := os.ReadFile(path)
+func ReadRun(h record.Home, taskID string) (map[string]any, error) {
+	exists, err := model.RunExists(h, taskID)
 	if err != nil {
-		return nil, Die("error: no run record for %s in %s", taskID, home)
+		return nil, err
 	}
-	var run map[string]any
-	if err := store.Decode(data, &run); err != nil || run == nil {
-		return nil, Die("error: %s is not a run record: %v", path, err)
+	if !exists {
+		return nil, Die("error: no run record for %s in %s", taskID, h.Dir)
 	}
-	return run, nil
+	return model.ReadRun(h, taskID)
 }
 
 // Candidate is the commit the run staged for delivery; the adapter refuses a run with none.
@@ -400,18 +428,18 @@ func UntrustedBlock(text string) string {
 }
 
 // ManifestText is the task's evidence manifest, "" when it has none.
-func ManifestText(home, taskID string) string {
-	data, err := os.ReadFile(filepath.Join(home, "evidence", taskID, "manifest.txt"))
-	if err != nil {
-		return ""
+func ManifestText(h record.Home, taskID string) (string, error) {
+	data, err := h.ReadFile(model.RunScope(taskID), "manifest.txt")
+	if errors.Is(err, record.ErrNoFile) {
+		return "", nil
 	}
-	return string(data)
+	return string(data), err
 }
 
 // ChangeRequestBody is the default change-request body. The task's title, criteria and
 // manifest may come from an issue author, so they go in as inert text; only the factory's
 // own lines can link or close an issue.
-func ChangeRequestBody(home, taskID string, run map[string]any, candidate, issueAdapter, repo string) string {
+func ChangeRequestBody(h record.Home, taskID string, run map[string]any, candidate, issueAdapter, repo string) (string, error) {
 	task := []string{Text(run["title"]), "", "Acceptance criteria:"}
 	if criteria, ok := run["acceptance_criteria"].([]any); ok {
 		for _, c := range criteria {
@@ -424,10 +452,14 @@ func ChangeRequestBody(home, taskID string, run map[string]any, candidate, issue
 		b.WriteString(line + "\n")
 	}
 	b.WriteString("\nThe task as written:\n\n" + UntrustedBlock(strings.Join(task, "\n")))
-	if manifest := ManifestText(home, taskID); manifest != "" {
+	manifest, err := ManifestText(h, taskID)
+	if err != nil {
+		return "", err
+	}
+	if manifest != "" {
 		b.WriteString("\nManifest:\n\n" + UntrustedBlock(manifest))
 	}
-	return b.String()
+	return b.String(), nil
 }
 
 var scpRemoteRe = regexp.MustCompile(`^(?:[^@/]+@)?([^:/]+):(.+)$`)

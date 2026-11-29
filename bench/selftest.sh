@@ -12,10 +12,29 @@ cp "$src/checks/"*.sh "$t/checks/"
 cp "$src/fixtures/"* "$t/fixtures/"
 echo fbt_stub >"$t/fb/tokens/arm"
 
-if ! go -C "$src/.." build -o "$t/bin/t12-bench" ./cmd/t12-bench; then
+if ! go -C "$src/.." build -o "$t/bin/t12-bench.real" ./cmd/t12-bench; then
   echo "selftest: FAIL build cmd/t12-bench"
   exit 1
 fi
+# The real t12-bench reads a request's events and tokens from the database; the stub `t12 run` below plants an
+# events.jsonl instead, so `events` and `tokens` read that file. `grade` and the rest are the real program (grade
+# needs DATABASE_URL, which the Go test points at a test schema).
+cat >"$t/bin/t12-bench" <<'WRAP'
+#!/usr/bin/env bash
+sub="${1:-}"
+home="" req=""
+args=("$@")
+for ((i = 1; i < ${#args[@]}; i++)); do
+  case "${args[i]}" in --home) home="${args[i+1]}" ;; --request) req="${args[i+1]}" ;; esac
+done
+ev="$home/requests/$req/events.jsonl"
+case "$sub" in
+  events) cat "$ev" ;;
+  tokens) jq -s '[.[] | select(.type == "session") | .detail.usage[]? | .input + .output + .cache_read + .cache_write] | add // 0' "$ev" ;;
+  *) exec "$(dirname "$0")/t12-bench.real" "$@" ;;
+esac
+WRAP
+chmod +x "$t/bin/t12-bench"
 
 stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"$1"; chmod +x "$1"; }
 stub "$t/bin/curl" 'exit 0'

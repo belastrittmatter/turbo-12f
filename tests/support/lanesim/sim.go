@@ -8,8 +8,11 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
@@ -69,6 +72,7 @@ type Sim struct {
 	Runs     []HostRun
 	Evidence map[string][]byte
 	mu       sync.Mutex
+	home     *record.Home
 }
 
 // DefaultFiles is a repo with an app and a tests folder.
@@ -121,6 +125,25 @@ func New(t *testing.T, o Options) *Sim {
 	maps.Copy(run, o.Run)
 	return &Sim{T: t, Run: run, Main: main, Base: base, Lanes: map[string]map[string]any{}, Worlds: map[string]*World{},
 		Tests: o.Tests, Lint: o.Lint, Evidence: map[string][]byte{}}
+}
+
+// Home is a state home (its own database schema, made on first use) holding the evidence the engine has written so
+// far as the evidence of run demo-1, for the calls that read evidence back from the database. The sim itself keeps
+// evidence in memory; this copies it, so call it after the evidence exists.
+func (s *Sim) Home() record.Home {
+	s.T.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.home == nil {
+		h := recordtest.New(s.T)
+		s.home = &h
+	}
+	for name, data := range s.Evidence {
+		if _, err := evidence.Write(*s.home, model.TaskID(s.Run), name, data); err != nil {
+			s.T.Fatal(err)
+		}
+	}
+	return *s.home
 }
 
 // TDD is the run's tdd record.
@@ -252,7 +275,8 @@ func (h *Host) StartLane(lane map[string]any, fork string) error {
 
 func (h *Host) WriteEvidence(name string, data []byte) (map[string]any, error) {
 	h.sim.Evidence[name] = data
-	return map[string]any{"name": name, "path": "/home/evidence/" + name, "sha256": store.SHA256(data), "bytes": len(data)}, nil
+	return map[string]any{"name": name, "path": "/home/evidence/" + name, "sha256": store.SHA256(data), "bytes": len(data),
+		"provenance": evidence.Provenance}, nil
 }
 
 // String is a one-line description of the sim's lanes, for failure messages.

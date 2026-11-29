@@ -2,20 +2,16 @@ package cli
 
 import (
 	"bytes"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestConversationAndLegacyRequestCLIAliases(t *testing.T) {
 	t.Parallel()
-	homeDir := filepath.Join(t.TempDir(), "home")
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
+	homeDir := h.Dir
 	const convID = "r-20261126-100000-abcd"
 	if _, err := h.Create(convID, map[string]any{"title": "Rename request to conversation"}); err != nil {
 		t.Fatal(err)
@@ -23,7 +19,7 @@ func TestConversationAndLegacyRequestCLIAliases(t *testing.T) {
 
 	runCLI := func(args ...string) (int, string, string) {
 		var stdout, stderr bytes.Buffer
-		code := Main(args, &stdout, &stderr, Deps{})
+		code := Main(args, &stdout, &stderr, Deps{DB: h.DB})
 		return code, stdout.String(), stderr.String()
 	}
 

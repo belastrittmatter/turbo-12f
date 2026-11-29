@@ -4,14 +4,14 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv/projectenvtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestSessionInjectsTheProjectsVariablesOfItsEnvironment(t *testing.T) {
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	projectenvtest.UseKey(t)
+	home := recordtest.New(t)
 	if _, err := home.Create("req-1", map[string]any{"text": "ship it"}); err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/codereview"
 )
 
@@ -52,10 +52,7 @@ func TestInventedDependenciesSurfacesLockfileAndFileAtErrors(t *testing.T) {
 		git(t, dir, "add", "-A")
 		git(t, dir, "commit", "-q", "-m", "candidate")
 
-		home, err := record.Open(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
+		home := recordtest.New(t)
 		if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
 			t.Fatal(err)
 		}
@@ -63,7 +60,7 @@ func TestInventedDependenciesSurfacesLockfileAndFileAtErrors(t *testing.T) {
 			Home: home, Request: req, Lane: "lane-1", Worktree: dir, Base: base, Title: "t",
 			PlanFiles: []codereview.PlanFile{{Path: "src/a.ts"}, {Path: "package.json/nested.txt"}},
 		}
-		_, err = codereview.Run(in, noSession(t))
+		_, err := codereview.Run(in, noSession(t))
 		if err == nil {
 			t.Fatal("expected FileAt error when package.json is a tree, got nil")
 		}

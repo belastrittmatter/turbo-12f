@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
@@ -21,11 +22,7 @@ var rvE2E = actSetup{profile: map[string]any{"tiers": map[string]any{
 
 func (a *actEnv) rvManifestText() string {
 	a.t.Helper()
-	data, err := os.ReadFile(filepath.Join(a.home, "evidence", actTaskID, "manifest.txt"))
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	return string(data)
+	return a.gtEvidence("manifest.txt")
 }
 
 func TestRvHappyPathToLocalVerified(t *testing.T) {
@@ -94,7 +91,7 @@ func TestRvCheckRefusesQCEvidenceThatWasEdited(t *testing.T) {
 	a := newAct(t, rvE2E)
 	a.toApproved()
 	verification := model.Obj(model.Obj(a.record()["qc"])["verification"])
-	rvAppend(t, model.Str(model.Obj(verification["observation"])["path"]), "tampered\n")
+	rvAppend(t, a.h, actTaskID, model.Obj(verification["observation"]), "tampered\n")
 	a.check().refused(t, "evidence changed: verification-output.txt")
 	if a.phase() != "qc" {
 		t.Errorf("phase %s", a.phase())
@@ -105,21 +102,26 @@ func TestRvCheckRefusesStaticEvidenceThatWasEdited(t *testing.T) {
 	t.Parallel()
 	a := newAct(t, actSetup{})
 	a.toApproved()
-	rvAppend(t, model.Str(model.Obj(a.staticRecord("unit")["observation"])["path"]), "tampered\n")
+	rvAppend(t, a.h, actTaskID, model.Obj(a.staticRecord("unit")["observation"]), "tampered\n")
 	a.check().refused(t, "evidence changed: static-unit-output.txt")
 	if a.phase() != "qc" {
 		t.Errorf("phase %s", a.phase())
 	}
 }
 
-func rvAppend(t *testing.T, path, text string) {
+// rvAppend appends text to the stored evidence the ref names, so its hash no longer matches the ref.
+func rvAppend(t *testing.T, h record.Home, task string, ref map[string]any, text string) {
 	t.Helper()
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
+	rvAppendNamed(t, h, task, model.Str(ref["name"]), text)
+}
+
+func rvAppendNamed(t *testing.T, h record.Home, task, name, text string) {
+	t.Helper()
+	data, ok := evidenceFile(t, h, task, name)
+	if !ok {
+		t.Fatalf("no evidence %s of %s", name, task)
 	}
-	defer f.Close()
-	if _, err := f.WriteString(text); err != nil {
+	if _, err := h.WriteFile(model.RunScope(task), name, append(data, text...)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -129,7 +131,7 @@ func TestRvTamperedEvidenceBlocksCheck(t *testing.T) {
 	a := newAct(t, actSetup{})
 	a.toApproved()
 	history := model.List(a.tddRecord()["history"])
-	rvAppend(t, model.Str(model.Obj(model.Obj(history[0])["red"])["path"]), "tampered\n")
+	rvAppend(t, a.h, actTaskID, model.Obj(model.Obj(history[0])["red"]), "tampered\n")
 	a.check().refused(t, "evidence changed")
 	if a.phase() != "qc" {
 		t.Errorf("phase %s", a.phase())
@@ -142,7 +144,7 @@ func TestRvCheckRefusesATamperedRunRecord(t *testing.T) {
 	a.toApproved()
 	run := a.record()
 	run["title"] = "tampered title"
-	if err := model.SaveRun(a.home, run); err != nil {
+	if err := model.SaveRun(a.h, run); err != nil {
 		t.Fatal(err)
 	}
 	a.check().refused(t, "event log failed verification")
@@ -321,7 +323,7 @@ func TestRvManifestOutWritesOutsideTheStateHome(t *testing.T) {
 	if detail := model.Obj(a.lastEvent("manifest")["detail"]); detail["out"] != out {
 		t.Errorf("manifest event %v", detail)
 	}
-	if _, err := os.Stat(filepath.Join(a.home, "evidence", actTaskID, "manifest.txt")); err == nil {
+	if a.gtHasEvidence("manifest.txt") {
 		t.Error("--out also wrote into the state home")
 	}
 }

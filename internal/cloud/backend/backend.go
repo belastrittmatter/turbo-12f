@@ -12,6 +12,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
@@ -21,15 +22,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
 type Backend struct {
 	Client       *ghapi.Client
 	Environment  string
-	StateRepo    string
-	StateBranch  string
 	WorkflowRepo string
 	WorkflowFile string
 	WorkflowRef  string
@@ -139,7 +137,7 @@ func (b *Backend) llmConfig(agent *project.RoleModel) llm.Config {
 
 func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 	if b.useWorkerForAsk(in.Agent) {
-		relImgs, err := StageTaskImages(home.Dir, in.RequestID, in.Images)
+		relImgs, err := cloudstate.Open(home).StageImages(in.RequestID, in.Images, os.ReadFile)
 		if err != nil {
 			return err
 		}
@@ -157,7 +155,7 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 			if err := rolecontext.Open(home, in.RequestID, in.Text, openOpts); err != nil {
 				return err
 			}
-			task := AskTask{
+			task := cloudstate.AskTask{
 				Kind:          "start",
 				RequestID:     in.RequestID,
 				Text:          in.Text,
@@ -171,12 +169,12 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 				Images:        relImgs,
 				Agent:         in.Agent,
 			}
-			if err := SaveAskTask(home.Dir, in.RequestID, task); err != nil {
+			if err := cloudstate.Open(home).SaveTask(in.RequestID, task); err != nil {
 				return err
 			}
 			return b.Dispatch(home, in.RequestID, in.RequestID, "ask", in.Project, in.Repository, in.By, nil)
 		}
-		task := AskTask{
+		task := cloudstate.AskTask{
 			Kind:       "answer",
 			RequestID:  in.RequestID,
 			Text:       in.Text,
@@ -186,7 +184,7 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 			Images:     relImgs,
 			Agent:      in.Agent,
 		}
-		if err := SaveAskTask(home.Dir, in.RequestID, task); err != nil {
+		if err := cloudstate.Open(home).SaveTask(in.RequestID, task); err != nil {
 			return err
 		}
 		return b.Dispatch(home, in.RequestID, in.RequestID, "answer", in.Project, in.Repository, in.By, nil)
@@ -220,7 +218,7 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 
 func (b *Backend) UpdateIssues(home record.Home, reqID string, issues []ghissue.Issue, note, by, repoSlug string, maxIssues int) error {
 	if b.useWorkerForAsk(nil) {
-		task := AskTask{
+		task := cloudstate.AskTask{
 			Kind:       "issues",
 			RequestID:  reqID,
 			Issues:     issues,
@@ -229,7 +227,7 @@ func (b *Backend) UpdateIssues(home record.Home, reqID string, issues []ghissue.
 			Repository: repoSlug,
 			MaxIssues:  maxIssues,
 		}
-		if err := SaveAskTask(home.Dir, reqID, task); err != nil {
+		if err := cloudstate.Open(home).SaveTask(reqID, task); err != nil {
 			return err
 		}
 		return b.Dispatch(home, reqID, reqID, "issues", "", repoSlug, by, nil)
@@ -260,11 +258,8 @@ func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, projectName
 	if err := b.checkRepoAllowed(repoSlug); err != nil {
 		return err
 	}
-	if prev, ok, err := LoadJob(home.Dir, slotKey); err == nil && ok && prev.IsRunning() {
-		return errors.New("the factory is still working on the last action for this conversation; wait for it")
-	}
 	now := time.Now().Unix()
-	rec := JobRecord{
+	rec := cloudstate.JobRecord{
 		Key:        slotKey,
 		RequestID:  reqID,
 		Action:     action,
@@ -276,20 +271,22 @@ func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, projectName
 		UpdatedAt:  now,
 		Lines:      []string{"Queued GitHub Actions cloud worker (" + action + ")"},
 	}
-	if err := SaveJob(home.Dir, rec); err != nil {
+	claimed, err := cloudstate.Open(home).ClaimJob(rec)
+	if err != nil {
 		return err
 	}
+	if !claimed {
+		return errors.New("the factory is still working on the last action for this conversation; wait for it")
+	}
 	inputs := map[string]string{
-		"action":       action,
-		"request_id":   reqID,
-		"project":      projectName,
-		"repository":   repoSlug,
-		"acceptor":     actor,
-		"job_key":      slotKey,
-		"args_json":    encodeExtraJSON(extra),
-		"state_repo":   strings.TrimSpace(b.StateRepo),
-		"state_branch": cmp.Or(strings.TrimSpace(b.StateBranch), "main"),
-		"environment":  cmp.Or(strings.TrimSpace(b.Environment), "production"),
+		"action":      action,
+		"request_id":  reqID,
+		"project":     projectName,
+		"repository":  repoSlug,
+		"acceptor":    actor,
+		"job_key":     slotKey,
+		"args_json":   encodeExtraJSON(extra),
+		"environment": cmp.Or(strings.TrimSpace(b.Environment), "production"),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -298,14 +295,14 @@ func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, projectName
 		rec.Conclusion = "failure"
 		rec.EndedAt = time.Now().Unix()
 		rec.Error = err.Error()
-		_ = SaveJob(home.Dir, rec)
+		_ = cloudstate.Open(home).SaveJob(rec)
 		return err
 	}
 	return nil
 }
 
 func (b *Backend) JobStatus(home record.Home, slotKey string) (ui.CloudJobStatus, bool) {
-	rec, ok, err := LoadJob(home.Dir, slotKey)
+	rec, ok, err := cloudstate.Open(home).LoadJob(slotKey)
 	if err != nil || !ok {
 		return ui.CloudJobStatus{}, false
 	}
@@ -332,7 +329,7 @@ func (b *Backend) JobStatus(home record.Home, slotKey string) (ui.CloudJobStatus
 }
 
 func (b *Backend) CancelJob(home record.Home, slotKey string, paused bool, by string) error {
-	rec, ok, err := LoadJob(home.Dir, slotKey)
+	rec, ok, err := cloudstate.Open(home).LoadJob(slotKey)
 	if err != nil || !ok || !rec.IsRunning() {
 		return errors.New("the factory is not working on this conversation")
 	}
@@ -343,7 +340,7 @@ func (b *Backend) CancelJob(home record.Home, slotKey string, paused bool, by st
 		_ = b.Client.CancelWorkflowRun(ctx, b.WorkflowRepo, rec.RunID)
 	}
 	now := time.Now().Unix()
-	h := &HaltRecord{Job: rec.Action, By: by, At: now}
+	h := &cloudstate.HaltRecord{Job: rec.Action, By: by, At: now}
 	if paused {
 		rec.Paused = h
 	} else {
@@ -352,42 +349,7 @@ func (b *Backend) CancelJob(home record.Home, slotKey string, paused bool, by st
 	rec.Status = "completed"
 	rec.Conclusion = "cancelled"
 	rec.EndedAt = now
-	return SaveJob(home.Dir, rec)
-}
-
-func projectCacheDir(homeDir, slug string) string {
-	return filepath.Join(homeDir, "projects", slug)
-}
-
-type projectMetaCache struct {
-	StagingTree string `json:"staging_tree,omitempty"`
-	UpdatedAt   int64  `json:"updated_at,omitempty"`
-}
-
-func WriteProjectSnapshot(homeDir, slug string, prodJSON, prefsJSON []byte, stagingTree string) error {
-	dir := projectCacheDir(homeDir, slug)
-	if err := store.MkdirPrivate(dir); err != nil {
-		return err
-	}
-	if len(prodJSON) > 0 {
-		if err := store.AtomicWrite(filepath.Join(dir, "config.json"), prodJSON, 0o600); err != nil {
-			return err
-		}
-	}
-	if len(prefsJSON) > 0 {
-		if err := store.AtomicWrite(filepath.Join(dir, "preferences.json"), prefsJSON, 0o600); err != nil {
-			return err
-		}
-	}
-	if stagingTree != "" {
-		if err := store.SaveJSON(filepath.Join(dir, "meta.json"), projectMetaCache{
-			StagingTree: stagingTree,
-			UpdatedAt:   time.Now().Unix(),
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return cloudstate.Open(home).SaveJob(rec)
 }
 
 // configAt reads the project config of a GitHub repository at ref: ConfigPath, else the legacy path.
@@ -400,11 +362,8 @@ func (b *Backend) configAt(ctx context.Context, repoSlug, ref string) ([]byte, b
 }
 
 func (b *Backend) ReadProjectConfig(home record.Home, projectName, repoSlug, branch string) (project.Config, bool, error) {
-	dir := projectCacheDir(home.Dir, projectName)
-	pj, err1 := os.ReadFile(filepath.Join(dir, "config.json"))
-	pr, err2 := os.ReadFile(filepath.Join(dir, "preferences.json"))
-	if err1 == nil && err2 == nil {
-		cfg, problems := project.Parse(pj, pr)
+	if snap, ok, err := cloudstate.Open(home).ReadSnapshot(projectName); err == nil && ok && len(snap.Config) > 0 && len(snap.Preferences) > 0 {
+		cfg, problems := project.Parse(snap.Config, snap.Preferences)
 		if len(problems) == 0 {
 			return cfg, true, nil
 		}
@@ -442,14 +401,13 @@ func (b *Backend) ReadProjectConfig(home record.Home, projectName, repoSlug, bra
 	if len(problems) > 0 {
 		return project.Config{}, false, fmt.Errorf("project config invalid: %s", strings.Join(problems, "; "))
 	}
-	_ = WriteProjectSnapshot(home.Dir, projectName, pj, pr, "")
+	_ = cloudstate.Open(home).WriteSnapshot(projectName, cloudstate.Snapshot{Config: pj, Preferences: pr})
 	return cfg, true, nil
 }
 
 func (b *Backend) StagingTree(ctx context.Context, home record.Home, projectName, repoSlug, branch string) (string, error) {
-	var meta projectMetaCache
-	if err := store.LoadJSON(filepath.Join(projectCacheDir(home.Dir, projectName), "meta.json"), &meta); err == nil && meta.StagingTree != "" {
-		return meta.StagingTree, nil
+	if snap, ok, err := cloudstate.Open(home).ReadSnapshot(projectName); err == nil && ok && snap.StagingTree != "" {
+		return snap.StagingTree, nil
 	}
 	if b.Client == nil || repoSlug == "" {
 		return "", nil
@@ -462,7 +420,7 @@ func (b *Backend) StagingTree(ctx context.Context, home record.Home, projectName
 	if err != nil {
 		return "", err
 	}
-	_ = WriteProjectSnapshot(home.Dir, projectName, nil, nil, tree)
+	_ = cloudstate.Open(home).WriteSnapshot(projectName, cloudstate.Snapshot{StagingTree: tree})
 	return tree, nil
 }
 
@@ -663,13 +621,11 @@ func (b *Backend) SetupStatus(ctx context.Context) setup.StatusResponse {
 			askMode = "direct"
 		}
 	}
-	workflowRepo := cmp.Or(strings.TrimSpace(b.WorkflowRepo), strings.TrimSpace(b.StateRepo))
+	workflowRepo := strings.TrimSpace(b.WorkflowRepo)
 	owner := cmp.Or(strings.TrimSpace(b.GitHubOwner), gh.Login)
-	workerReady := gh.Connected && strings.TrimSpace(b.StateRepo) != "" && workflowRepo != ""
+	workerReady := gh.Connected && workflowRepo != ""
 	cloud := &setup.CloudSetupStatus{
 		Enabled:      true,
-		StateRepo:    strings.TrimSpace(b.StateRepo),
-		StateBranch:  cmp.Or(strings.TrimSpace(b.StateBranch), "main"),
 		WorkflowRepo: workflowRepo,
 		WorkflowFile: b.workflowFile(),
 		GitHubOwner:  owner,
@@ -701,19 +657,13 @@ func (b *Backend) TestProvider(ctx context.Context, provider string) (setup.Test
 		if !st.Authenticated {
 			return setup.TestResult{Provider: "github", OK: false, Error: cmp.Or(st.Error, "GitHub token is not authenticated.")}, nil
 		}
-		if repo := strings.TrimSpace(b.StateRepo); repo != "" {
-			if _, gerr := b.Client.GetRepo(ctx, repo); gerr != nil {
-				return setup.TestResult{Provider: "github", OK: false, Error: fmt.Sprintf("Authenticated as @%s, but cannot access state repo %s: %v", st.Login, repo, gerr)}, nil
-			}
-			return setup.TestResult{Provider: "github", OK: true, Message: fmt.Sprintf("Connected as @%s with access to SSoT %s.", st.Login, repo)}, nil
-		}
 		return setup.TestResult{Provider: "github", OK: true, Message: fmt.Sprintf("Connected as @%s.", st.Login)}, nil
 	case "agy":
 		if b.hasGeminiKey() {
 			return setup.TestResult{Provider: "agy", OK: true, Message: "GEMINI_API_KEY is configured for direct turns and worker lanes."}, nil
 		}
 		if b.agyOAuthEnabled() {
-			wfRepo := cmp.Or(strings.TrimSpace(b.WorkflowRepo), strings.TrimSpace(b.StateRepo))
+			wfRepo := strings.TrimSpace(b.WorkflowRepo)
 			if wfRepo != "" && b.Client != nil {
 				if _, gerr := b.Client.GetRepo(ctx, wfRepo); gerr != nil {
 					return setup.TestResult{Provider: "agy", OK: false, Error: fmt.Sprintf("Cannot verify workflow repo %s: %v", wfRepo, gerr)}, nil

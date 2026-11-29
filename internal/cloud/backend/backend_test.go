@@ -12,10 +12,11 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
@@ -133,10 +134,7 @@ func TestBackendRunAskConnectAndDispatch(t *testing.T) {
 	}))
 	defer llmSrv.Close()
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	b := &Backend{
 		Client:       &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
 		WorkflowRepo: "huyhuyhuy8s/turbo-12f",
@@ -210,14 +208,9 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 	}))
 	defer ghSrv.Close()
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	b := &Backend{
 		Client:       &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
-		StateRepo:    "huyhuyhuy8s/turbo-12f-state",
-		StateBranch:  "main",
 		WorkflowRepo: "huyhuyhuy8s/turbo-12f",
 		GitHubOwner:  "huyhuyhuy8s",
 		AgyOAuth:     true,
@@ -229,7 +222,7 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 		t.Fatalf("expected agy connected in OAuth mode, got %+v", avail["agy"])
 	}
 	setupSt := b.SetupStatus(context.Background())
-	if setupSt.NeedsSetup || setupSt.Agy.Mode != "oauth" || !setupSt.Agy.OAuthPresent || setupSt.Cloud == nil || !setupSt.Cloud.Enabled || setupSt.Cloud.StateRepo != "huyhuyhuy8s/turbo-12f-state" {
+	if setupSt.NeedsSetup || setupSt.Agy.Mode != "oauth" || !setupSt.Agy.OAuthPresent || setupSt.Cloud == nil || !setupSt.Cloud.Enabled || !setupSt.Cloud.WorkerReady || setupSt.Cloud.WorkflowRepo != "huyhuyhuy8s/turbo-12f" {
 		t.Fatalf("SetupStatus = %+v (Agy=%+v Cloud=%+v)", setupSt, setupSt.Agy, setupSt.Cloud)
 	}
 	testRes, err := b.TestProvider(context.Background(), "agy")
@@ -251,12 +244,12 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 	if err != nil || len(evs) == 0 || evs[0].Type != record.EvRequestOpened {
 		t.Fatalf("expected opened event immediately, got %+v, err=%v", evs, err)
 	}
-	task, ok, err := LoadAskTask(home.Dir, reqID)
+	task, ok, err := cloudstate.Open(home).LoadTask(reqID)
 	if err != nil || !ok || task.Kind != "start" || task.Text != "Build a recipe site" {
 		t.Fatalf("LoadAskTask = %+v, ok=%v, err=%v", task, ok, err)
 	}
 
-	if err := SaveJob(home.Dir, JobRecord{Key: reqID, RequestID: reqID, Action: "ask", Status: "completed", Conclusion: "success"}); err != nil {
+	if err := cloudstate.Open(home).SaveJob(cloudstate.JobRecord{Key: reqID, RequestID: reqID, Action: "ask", Status: "completed", Conclusion: "success"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.RunAsk(home, ui.CloudAskInput{
@@ -267,18 +260,18 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("RunAsk(First=false): %v", err)
 	}
-	task2, ok, err := LoadAskTask(home.Dir, reqID)
+	task2, ok, err := cloudstate.Open(home).LoadTask(reqID)
 	if err != nil || !ok || task2.Kind != "answer" {
 		t.Fatalf("LoadAskTask after answer = %+v, ok=%v, err=%v", task2, ok, err)
 	}
 
-	if err := SaveJob(home.Dir, JobRecord{Key: reqID, RequestID: reqID, Action: "answer", Status: "completed", Conclusion: "success"}); err != nil {
+	if err := cloudstate.Open(home).SaveJob(cloudstate.JobRecord{Key: reqID, RequestID: reqID, Action: "answer", Status: "completed", Conclusion: "success"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.UpdateIssues(home, reqID, []ghissue.Issue{{Ref: "acme/recipes#1", Title: "Add search"}}, "track issue", "op@example.com", "acme/recipes", 5); err != nil {
 		t.Fatalf("UpdateIssues: %v", err)
 	}
-	task3, ok, err := LoadAskTask(home.Dir, reqID)
+	task3, ok, err := cloudstate.Open(home).LoadTask(reqID)
 	if err != nil || !ok || task3.Kind != "issues" || len(task3.Issues) != 1 {
 		t.Fatalf("LoadAskTask after issues = %+v, ok=%v, err=%v", task3, ok, err)
 	}
@@ -321,10 +314,7 @@ func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *test
 	}))
 	defer ghSrv.Close()
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	reqID := "r-20261128-160000-ab12"
 	if _, err := home.Create(reqID, map[string]any{"title": "Bakery App", "opened_by": "person:op@example.com"}); err != nil {
 		t.Fatal(err)
@@ -362,12 +352,9 @@ func TestJobStatusIncludesFailedActionsStepAndURL(t *testing.T) {
 	}))
 	defer ghSrv.Close()
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	reqID := "r-20261128-095013-f29b"
-	rec := JobRecord{
+	rec := cloudstate.JobRecord{
 		Key:       reqID,
 		RequestID: reqID,
 		Action:    "ask",
@@ -376,10 +363,11 @@ func TestJobStatusIncludesFailedActionsStepAndURL(t *testing.T) {
 		StartedAt: time.Now().Unix() - 20,
 		UpdatedAt: time.Now().Unix() - 10,
 	}
-	if err := store.MkdirPrivate(strings.TrimSuffix(JobPath(home.Dir, reqID), "/"+reqID+".json")); err != nil {
+	if err := cloudstate.Open(home).SaveJob(rec); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveJSON(JobPath(home.Dir, reqID), rec); err != nil {
+	// SaveJob stamps the time; the record under test was last touched ten seconds ago, so it is due a refresh.
+	if _, err := home.DB.Exec(context.Background(), `UPDATE cloud_jobs SET doc = jsonb_set(doc, '{updated_at}', to_jsonb(extract(epoch FROM now())::bigint - 10))`); err != nil {
 		t.Fatal(err)
 	}
 

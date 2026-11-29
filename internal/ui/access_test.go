@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -19,12 +20,12 @@ func TestAccessPageIncludesPartialProjectsAlongsideError(t *testing.T) {
 	prev := discoverProjects
 	t.Cleanup(func() { discoverProjects = prev })
 
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 25, 18, 0, 0, 0, time.UTC)
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access"), Now: func() time.Time { return now }}
+	acc := access.Store{DB: h.DB, Now: func() time.Time { return now }}
 	boot, err := acc.Bootstrap()
 	if err != nil {
 		t.Fatal(err)

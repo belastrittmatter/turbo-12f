@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 )
@@ -70,10 +70,7 @@ func TestOpenPushesOnlyStagingForAdoptedRepos(t *testing.T) {
 	git(t, work, "remote", "set-url", "origin", "https://github.com/acme/shop.git")
 	git(t, work, "remote", "set-url", "--push", "origin", bare)
 
-	h, err := record.Open(filepath.Join(root, "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const reqID = "r-20261126-110000-push"
 	if _, err := h.Create(reqID, map[string]any{"title": "Adopted release"}); err != nil {
 		t.Fatal(err)
@@ -128,10 +125,7 @@ func TestOpenPushesMainAndStagingForGreenfieldAndBlocksMissingAdoptedRemote(t *t
 	git(t, work, "remote", "add", "origin", "https://github.com/acme/newapp.git")
 	git(t, work, "remote", "set-url", "--push", "origin", bare)
 
-	h, err := record.Open(filepath.Join(root, "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const reqMissing = "r-20261126-110100-miss"
 	if _, err := h.Create(reqMissing, map[string]any{"title": "Missing adopted"}); err != nil {
 		t.Fatal(err)

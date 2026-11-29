@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
@@ -43,9 +44,7 @@ func TestAnOperatorChoosesTheAgentNewWorkRunsOn(t *testing.T) {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
 		}
 	}
-	if err := os.Remove(filepath.Join(a.home.Dir, "access", "agent.json")); err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
+	a.clearAgent()
 	agentPage := decode[struct {
 		Harness        string
 		Model          string
@@ -93,14 +92,14 @@ func TestAnOperatorChoosesTheAgentNewWorkRunsOn(t *testing.T) {
 func TestClearingThinkingToHarnessDefaultExportsEmptyT12Thinking(t *testing.T) {
 	t.Setenv("T12_THINKING", "high")
 	dir := t.TempDir()
-	h, err := record.Open(filepath.Join(dir, "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(dir, "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := devops.InitLocalProject(h, devops.InitOptions{Slug: "bakery-blog"}); err != nil {
 		t.Fatal(err)
 	}
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access"), Now: func() time.Time { return time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC) }}
+	acc := access.Store{DB: h.DB, Now: func() time.Time { return time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC) }}
 	seenEnv := filepath.Join(dir, "env")
 	fake := filepath.Join(dir, "t12")
 	if err := exefile.Write(fake, []byte("#!/bin/sh\nprintf '%s:%s\\n' \"${T12_THINKING+SET}\" \"$T12_THINKING\" > '"+seenEnv+"'\n"), 0o755); err != nil {
@@ -136,9 +135,7 @@ func TestABrokenAgentSettingIsShownAndChosenAgain(t *testing.T) {
 		"bad harness":  `{"harness":"retired"}`,
 		"bad thinking": `{"harness":"agy","model":"gemini-4-neon","thinking":"max"}`,
 	} {
-		if err := os.WriteFile(filepath.Join(a.home.Dir, "access", "agent.json"), []byte(raw), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		a.putAgent(raw)
 		if got := decode[struct {
 			Set   bool
 			Error string

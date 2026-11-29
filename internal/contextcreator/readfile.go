@@ -2,9 +2,8 @@ package contextcreator
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
 )
@@ -75,7 +74,10 @@ func (e *Engine) readables(st *State, fr frame, turns []Turn) ([]readable, error
 			out = append(out, readable{Path: path, Note: fmt.Sprintf("binary, %d bytes: its content is not available", in.Bytes)})
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(e.store.Dir(st.ID), "inputs", in.Stored))
+		b, ok, err := e.store.File(st.ID, "inputs/"+in.Stored)
+		if err == nil && !ok {
+			err = errors.New("the stored input is missing")
+		}
 		if err != nil {
 			return nil, fmt.Errorf("conversation %s: input %s: %v", st.ID, in.Name, err)
 		}

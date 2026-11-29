@@ -2,28 +2,27 @@ package deslop
 
 import (
 	"cmp"
-	"encoding/json"
+	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/manifesto"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 const (
-	RecurringRunsMin  = 3
-	GuardrailPrefix   = "guardrail-"
-	ActionPromote     = "promote-blocking"
-	ActionDemote      = "demote-advisory"
-	ActionAddGuard    = "add-guardrail"
-	StatusProposed    = "proposed"
-	StatusApproved    = "approved"
-	StatusRejected    = "rejected"
+	RecurringRunsMin = 3
+	GuardrailPrefix  = "guardrail-"
+	ActionPromote    = "promote-blocking"
+	ActionDemote     = "demote-advisory"
+	ActionAddGuard   = "add-guardrail"
+	StatusProposed   = "proposed"
+	StatusApproved   = "approved"
+	StatusRejected   = "rejected"
 )
 
 type GuardrailProposal struct {
@@ -43,46 +42,34 @@ type GuardrailProposal struct {
 	Why        string    `json:"why,omitempty"`
 }
 
-func ProposalDir(h record.Home) string { return filepath.Join(h.Dir, "proposals") }
-
 func GuardrailName(action, rule string) string {
 	slug := strings.NewReplacer("/", "-", ":", "-", " ", "-", "_", "-").Replace(strings.ToLower(rule))
 	return GuardrailPrefix + action + "-" + slug + ".json"
 }
 
 func GuardrailProposals(h record.Home) (map[string]GuardrailProposal, []string, error) {
-	if h.Dir == "" {
+	if h.DB == nil {
 		return map[string]GuardrailProposal{}, nil, nil
 	}
-	dir := ProposalDir(h)
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return map[string]GuardrailProposal{}, nil, nil
-	}
+	docs, err := h.DB.ListDocs(context.Background(), project.ProposalKind, GuardrailPrefix)
 	if err != nil {
-		return nil, []string{fmt.Sprintf("read guardrail proposals %s: %v", dir, err)}, err
+		return nil, []string{fmt.Sprintf("read guardrail proposals: %v", err)}, err
 	}
 	out := map[string]GuardrailProposal{}
 	var parseErrs []string
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasPrefix(e.Name(), GuardrailPrefix) || !strings.HasSuffix(e.Name(), ".json") {
-			continue
-		}
-		path := filepath.Join(dir, e.Name())
-		data, err := os.ReadFile(path)
-		if err != nil {
-			parseErrs = append(parseErrs, fmt.Sprintf("%s: %v", e.Name(), err))
+	for _, d := range docs {
+		if !strings.HasSuffix(d.Key, ".json") {
 			continue
 		}
 		var p GuardrailProposal
-		if err := json.Unmarshal(data, &p); err != nil {
-			parseErrs = append(parseErrs, fmt.Sprintf("parse %s: %v", e.Name(), err))
+		if err := d.Decode(&p); err != nil {
+			parseErrs = append(parseErrs, fmt.Sprintf("parse %s: %v", d.Key, err))
 			continue
 		}
 		if p.Name == "" {
-			p.Name = e.Name()
+			p.Name = d.Key
 		}
-		out[e.Name()] = p
+		out[d.Key] = p
 	}
 	return out, parseErrs, nil
 }
@@ -95,15 +82,8 @@ func SaveGuardrailProposal(h record.Home, name string, p GuardrailProposal) erro
 		return fmt.Errorf("guardrail proposal name %q must match guardrail-*.json", name)
 	}
 	p.Name = name
-	dir := ProposalDir(h)
-	if err := store.MkdirPrivate(dir); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(p, "", "  ")
-	if err != nil {
-		return err
-	}
-	return store.AtomicWrite(filepath.Join(dir, name), append(data, '\n'), 0o600)
+	_, err := h.DB.PutDoc(context.Background(), project.ProposalKind, name, p, db.Any)
+	return err
 }
 
 func DecideGuardrail(h record.Home, name string, approve bool, by, why string) (GuardrailProposal, error) {
@@ -207,7 +187,7 @@ func coveredByExisting(existing map[string]GuardrailProposal, effective map[stri
 }
 
 func syncGuardrails(h record.Home, pack Pack, stats map[string]Stats, now time.Time) ([]GuardrailProposal, []string) {
-	if len(stats) == 0 || h.Dir == "" {
+	if len(stats) == 0 || h.DB == nil {
 		return nil, nil
 	}
 	existing, errs, readErr := GuardrailProposals(h)

@@ -3,15 +3,11 @@ package access
 import (
 	"testing"
 
-	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 )
 
 func TestWorkspaceTeamInheritanceAndManagement(t *testing.T) {
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := Open(home)
+	s := Open(dbtest.New(t))
 	if _, _, err := s.AskAccess("op@example.com", AskOptions{Password: "operator-pass-123", FirstOperator: true}); err != nil {
 		t.Fatal(err)
 	}

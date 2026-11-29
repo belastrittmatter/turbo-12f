@@ -12,6 +12,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
@@ -93,7 +94,7 @@ func failed(format string, args ...any) StepResult {
 // rides along with the call that says it is done.
 func (d *Driver) workerStep(row Row, role string) StepResult {
 	taskID, unitArgs := row.TaskID, row.UnitArgs()
-	ctxRes := d.t12(append([]string{"context", "--home", d.Home, "--task-id", taskID, "--role", role,
+	ctxRes := d.t12(append([]string{"context", "--home", d.Home.Dir, "--task-id", taskID, "--role", role,
 		"--phase", row.Phase}, unitArgs...)...)
 	if ctxRes.Code != 0 {
 		return failed("context failed: %s", strings.TrimSpace(ctxRes.Stderr))
@@ -122,7 +123,7 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 	}
 	isAgy := d.Harness == "agy"
 	var hostTools []map[string]any
-	schemaArgs := []string{"tool-schema", "--home", d.Home, "--task-id", taskID, "--role", role}
+	schemaArgs := []string{"tool-schema", "--home", d.Home.Dir, "--task-id", taskID, "--role", role}
 	if !isAgy {
 		schemaArgs = append(schemaArgs, "--host-tools")
 	}
@@ -157,7 +158,7 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 	var mounted *omprpc.Skills
 	cache := d.Omp.SkillsCache
 	if cache == "" {
-		cache = filepath.Join(d.Home, "skills")
+		cache = filepath.Join(d.Home.Dir, "skills")
 	}
 	if len(pins) > 0 {
 		if mounted, err = MountSkills(pins, cache); err != nil {
@@ -176,7 +177,10 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 	if row.TimeLeftS != nil {
 		timeLeft = max(1, int(*row.TimeLeftS))
 	}
-	ask := approvals.GuardFor(d.Home, "", name, role, time.Now().Add(time.Duration(timeLeft)*time.Second))
+	ask, err := approvals.GuardFor(d.Home, "", name, role, time.Now().Add(time.Duration(timeLeft)*time.Second))
+	if err != nil {
+		return failed("%s step failed: approvals: %v", role, err)
+	}
 	defer approvals.EndSession(d.Home, ask)
 	guardJSON, err := policy.GuardJSON(context, mounts, ask, omprpc.ToolNames(hostTools)...)
 	if err == nil {
@@ -312,7 +316,7 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 		if err != nil {
 			return false, err.Error(), false
 		}
-		args := []string{"act", "--home", d.Home, "--task-id", taskID, "--role", role, "--session", session,
+		args := []string{"act", "--home", d.Home.Dir, "--task-id", taskID, "--role", role, "--session", session,
 			"--input", callPath, "--parsed-by", parsedHow, "--raw", transcript}
 		args = append(append(args, extra...), unitArgs...)
 		if runID != "" {
@@ -343,6 +347,7 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 	})
 	d.runs.dispatchEnd(d.RunsDir, d.Now(), pid, workerLog, transcript, outcome.Status, outcome.Detail)
 	reportUsage(attempt, session, kind, d.Now().Sub(began), outcome.Usage)
+	metrics.RecordSpan(d.sessionSpan(record, taskID, laneName, kind, session, modelName, began, d.Now(), outcome))
 	if outcome.Status == omprpc.StatusAccepted && len(accepted) > 0 {
 		return StepResult{Line: accepted[len(accepted)-1]}
 	}

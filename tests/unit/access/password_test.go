@@ -2,11 +2,11 @@ package access_test
 
 import (
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 )
 
 func TestHashAndVerifyPassword(t *testing.T) {
@@ -117,7 +117,7 @@ func TestAskAccessWithPasswordDoesNotOverwriteExistingPassword(t *testing.T) {
 
 func TestRedeemWithPasswordSetsPasswordOnBootstrapAndInvite(t *testing.T) {
 	t.Parallel()
-	s := access.Store{Dir: filepath.Join(t.TempDir(), "access")}
+	s := access.Open(dbtest.New(t))
 	boot, err := s.Bootstrap()
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestRedeemWithPasswordSetsPasswordOnBootstrapAndInvite(t *testing.T) {
 
 func TestSignInTailscaleAndShellHelpers(t *testing.T) {
 	t.Parallel()
-	s := access.Store{Dir: filepath.Join(t.TempDir(), "access")}
+	s := access.Open(dbtest.New(t))
 	if err := s.SetPasswordFromShell("lan@example.com", "shell-pw-1234", true); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestSignInTailscaleAndShellHelpers(t *testing.T) {
 
 func TestTailscaleLinkingFlows(t *testing.T) {
 	t.Parallel()
-	s := access.Store{Dir: filepath.Join(t.TempDir(), "access")}
+	s := access.Open(dbtest.New(t))
 	opSess, signedIn, err := s.AskAccess("op@example.com", access.AskOptions{Tailscale: "op-ts@github", FirstOperator: true})
 	if err != nil || !signedIn || opSess == "" {
 		t.Fatalf("first operator ask with tailscale: signedIn=%v err=%v", signedIn, err)

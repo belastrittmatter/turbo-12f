@@ -43,7 +43,7 @@ func cmdRelease(e env, set *flag.FlagSet, args []string) error {
 		set.Usage()
 		return errUsage
 	}
-	h, unlock, err := openHomeMode(*home, verb != "gate")
+	h, unlock, err := e.openHomeMode(*home, verb != "gate")
 	if err != nil {
 		return err
 	}

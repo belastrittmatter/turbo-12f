@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
 )
@@ -18,9 +19,9 @@ func TestALaneRunsWhileASiblingHoldsItsLockAndTheLockedLaneRefusesActs(t *testin
 	t.Parallel()
 	f := clNew(t, clOptions{})
 	f.clFanOut()
-	err := model.WithLaneLock(f.Home, f.ID, "U2", func() error {
-		if !model.IsLaneBusy(f.Home, f.ID, "U2") || model.IsLaneBusy(f.Home, f.ID, "U1") {
-			t.Errorf("busy: U2 %v, U1 %v; want true and false", model.IsLaneBusy(f.Home, f.ID, "U2"), model.IsLaneBusy(f.Home, f.ID, "U1"))
+	err := model.WithLaneLock(f.H, f.ID, "U2", func() error {
+		if !model.IsLaneBusy(f.H, f.ID, "U2") || model.IsLaneBusy(f.H, f.ID, "U1") {
+			t.Errorf("busy: U2 %v, U1 %v; want true and false", model.IsLaneBusy(f.H, f.ID, "U2"), model.IsLaneBusy(f.H, f.ID, "U1"))
 		}
 		clMust(t, f.clRed("U1", "a", clModuleTest("a")))
 		clMust(t, f.clGreen("U1", f.clGreenPatch("U1", "a")))
@@ -30,7 +31,7 @@ func TestALaneRunsWhileASiblingHoldsItsLockAndTheLockedLaneRefusesActs(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if model.IsLaneBusy(f.Home, f.ID, "U2") {
+	if model.IsLaneBusy(f.H, f.ID, "U2") {
 		t.Error("U2 is still busy after the lock was released")
 	}
 	lane := f.clLane("U1")
@@ -99,7 +100,7 @@ func TestTwoLanesRunAtTheSameTimeAndTheirTimedProcessesNeverOverlap(t *testing.T
 	var spans [2][2]int64
 	for i, unit := range []string{"U1", "U2"} {
 		ref := model.Obj(model.Obj(f.clLane(unit)["red"])["output"])
-		data, err := os.ReadFile(model.Str(ref["path"]))
+		data, err := evidence.Read(f.H, f.ID, ref)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,10 +152,10 @@ func TestLaneEvidenceAndEventsCarryTheUnit(t *testing.T) {
 	if !strings.HasPrefix(model.Str(ref["name"]), "U2/") {
 		t.Errorf("red evidence is named %q, want it under U2/", ref["name"])
 	}
-	if want := filepath.Join(f.Home, "evidence", f.ID, "U2"); !strings.HasPrefix(model.Str(ref["path"]), want+string(filepath.Separator)) {
+	if want := evidence.RefPath(f.ID, "U2") + "/"; !strings.HasPrefix(model.Str(ref["path"]), want) {
 		t.Errorf("red evidence path %q is not under %s", ref["path"], want)
 	}
-	if _, err := os.Stat(model.Str(ref["path"])); err != nil {
+	if _, err := evidence.Read(f.H, f.ID, ref); err != nil {
 		t.Errorf("red evidence file: %v", err)
 	}
 	units, types := map[string]bool{}, []string{}

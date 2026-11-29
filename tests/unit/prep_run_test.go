@@ -9,7 +9,8 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestPrepareSavesAReadyVersionSevenRunWithItsEvent(t *testing.T) {
@@ -30,7 +31,7 @@ func TestPrepareSavesAReadyVersionSevenRunWithItsEvent(t *testing.T) {
 	if e.git.worktrees[worktree] != "task/demo-1" {
 		t.Errorf("worktrees: %v", e.git.worktrees)
 	}
-	events, err := model.ReadEvents(model.EventsPath(e.home, "demo-1"), "demo-1")
+	events, err := model.ReadEvents(e.h, "demo-1")
 	if err != nil || len(events) != 1 || events[0]["type"] != "prepared" || prepGet(events[0], "detail", "branch") != "task/demo-1" {
 		t.Errorf("events %v, %v", events, err)
 	}
@@ -94,16 +95,19 @@ func orEmpty(v any) any {
 func TestPrepareNamesAStateHomeThatWasNeverInitialised(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
-	other := filepath.Join(t.TempDir(), "never")
+	never := recordtest.New(t)
+	other := never.Dir
 	if err := os.WriteFile(e.taskPath, []byte(prepJSON(t, e.task)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code, _, stderr := t12deps(e.deps(), "prepare", "--home", other, "--task", e.taskPath)
+	deps := e.deps()
+	deps.DB = never.DB
+	code, _, stderr := t12deps(deps, "prepare", "--home", other, "--task", e.taskPath)
 	if code != 1 || !strings.Contains(stderr, "no turbo-12f state home at "+other+"; run `init` first") {
 		t.Errorf("exit %d, stderr %q", code, stderr)
 	}
-	if _, err := os.Stat(other); err == nil {
-		t.Error("prepare created the state home")
+	if ok, err := model.RunExists(never, "demo-1"); err != nil || ok {
+		t.Errorf("prepare saved a run in a home that was never initialised: %v, %v", ok, err)
 	}
 	if len(e.git.worktrees) != 0 || len(e.tiers.runs) != 0 {
 		t.Error("git or the tiers were used")
@@ -172,15 +176,14 @@ func TestPrepareUsageErrorsExitTwoAndRefusalsExitOne(t *testing.T) {
 	}
 }
 
-func prepDropTrunk(t *testing.T, home string) {
+func prepDropTrunk(t *testing.T, home record.Home) {
 	t.Helper()
-	path := filepath.Join(home, "config.json")
-	var config map[string]any
-	if err := store.LoadJSON(path, &config); err != nil {
-		t.Fatal(err)
+	config, bound, err := home.Config()
+	if err != nil || !bound {
+		t.Fatalf("config %v, bound %v, %v", config, bound, err)
 	}
 	delete(config, "trunk")
-	if err := store.SaveJSON(path, config); err != nil {
+	if err := home.SaveConfig(config); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -188,23 +191,21 @@ func prepDropTrunk(t *testing.T, home string) {
 func TestAStateHomeFromBeforeTrunksAdoptsOneAndPreparesOnMain(t *testing.T) {
 	t.Parallel()
 	e := newPrep(t)
-	prepDropTrunk(t, e.home)
+	prepDropTrunk(t, e.h)
 	e.mustPrepare()
 	if e.run("demo-1")["trunk"] != "main" {
 		t.Errorf("trunk = %v, want main for a home that names none", e.run("demo-1")["trunk"])
 	}
-	root := t.TempDir()
-	repo, home := filepath.Join(root, "repo"), filepath.Join(root, "home")
+	repo, home := filepath.Join(t.TempDir(), "repo"), recordtest.New(t)
 	git := newFakeGit(repo, "master")
-	if code, _, stderr := t12(git, "init", "--repo", repo, "--home", home, "--trunk", "master"); code != 0 {
+	if code, _, stderr := t12(home, git, "init", "--repo", repo, "--home", home.Dir, "--trunk", "master"); code != 0 {
 		t.Fatalf("init: %s", stderr)
 	}
 	prepDropTrunk(t, home)
-	if code, _, stderr := t12(git, "init", "--repo", repo, "--home", home, "--trunk", "master"); code != 0 {
+	if code, _, stderr := t12(home, git, "init", "--repo", repo, "--home", home.Dir, "--trunk", "master"); code != 0 {
 		t.Fatalf("init again: %s", stderr)
 	}
-	var config map[string]any
-	if err := store.LoadJSON(filepath.Join(home, "config.json"), &config); err != nil || config["trunk"] != "master" {
+	if config, _, err := home.Config(); err != nil || config["trunk"] != "master" {
 		t.Errorf("config = %v, %v", config, err)
 	}
 }
@@ -216,7 +217,8 @@ func TestATaskWithoutABaseForksFromTheHomesTrunk(t *testing.T) {
 	e := newPrep(t)
 	e.git = newFakeGit(e.repo, "go-rewrite")
 	e.git.files[profile.Path] = prepJSON(t, e.profile)
-	e.home = filepath.Join(t.TempDir(), "home")
+	e.h = recordtest.New(t)
+	e.home = e.h.Dir
 	if code, _, stderr := t12deps(e.deps(), "init", "--repo", e.repo, "--home", e.home, "--trunk", "go-rewrite"); code != 0 {
 		t.Fatalf("init: %s", stderr)
 	}

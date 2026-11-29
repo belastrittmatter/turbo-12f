@@ -93,7 +93,8 @@ func TestAnUnreadableRequestDoesNotStopTheInboxMail(t *testing.T) {
 			t.Fatalf("look %d: %v", look, err)
 		}
 	}
-	if !slices.Equal(sent, []string{"lan@example.com", "bad@example.com"}) || !strings.Contains(log.String(), "bad@example.com, request r-20261122-100000-eeee") {
+	slices.Sort(sent)
+	if !slices.Equal(sent, []string{"bad@example.com", "lan@example.com"}) || !strings.Contains(log.String(), "bad@example.com, request r-20261122-100000-eeee") {
 		t.Fatalf("mails %v, log %q: want one mail each, sent once, and the unreadable request logged", sent, log.String())
 	}
 }

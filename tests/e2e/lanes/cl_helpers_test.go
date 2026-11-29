@@ -19,6 +19,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
@@ -58,15 +60,16 @@ type clFix struct {
 	t *testing.T
 }
 
-func clDeps(lock string) cli.Deps {
-	return cli.Deps{Git: gitio.Exec, Host: sandbox.OSHost, Tiers: runner.Tiers{Lock: runner.TimedLock{Path: lock}},
+func clDeps(lock string, h record.Home) cli.Deps {
+	return cli.Deps{DB: h.DB, Git: gitio.Exec, Host: sandbox.OSHost, Tiers: runner.Tiers{Lock: runner.TimedLock{Path: lock}},
 		Run: runner.Run, Trees: cli.TreeOf}
 }
 
 // clNew makes the repo, prepares the run and leaves it ready for the analyzer.
 func clNew(t *testing.T, o clOptions) *clFix {
 	t.Helper()
-	deps := clDeps(filepath.Join(t.TempDir(), "timed.lock"))
+	h := recordtest.New(t)
+	deps := clDeps(filepath.Join(t.TempDir(), "timed.lock"), h)
 	run := func(args ...string) (int, string, string) {
 		var stdout, stderr bytes.Buffer
 		code := cli.Main(args, &stdout, &stderr, deps)
@@ -82,7 +85,7 @@ func clNew(t *testing.T, o clOptions) *clFix {
 	}
 	maps.Copy(files, o.extra)
 	r := toyrepo.New(t, run, toyrepo.Options{Files: files, Tiers: map[string]any{"unit": toyrepo.Tier([]string{"tests/unit/**"}, "sh", "-c", clUnitCommand)},
-		Profile: profile, Task: task, Exclude: o.exclude, Criteria: []any{"fa returns 1", "fb returns 1", "fc returns 1"}})
+		Profile: profile, Task: task, Exclude: o.exclude, Home: h, Criteria: []any{"fa returns 1", "fb returns 1", "fc returns 1"}})
 	if res := r.Prepare(); res.Code != 0 {
 		t.Fatalf("prepare exited %d:\n%s", res.Code, res.Out())
 	}
@@ -233,7 +236,7 @@ func (f *clFix) clIntegrate(unit string) toyrepo.Result {
 
 func (f *clFix) clLane(unit string) map[string]any {
 	f.t.Helper()
-	lane, err := model.LoadLane(f.Home, f.ID, unit)
+	lane, err := model.LoadLane(f.H, f.ID, unit)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -245,7 +248,7 @@ func (f *clFix) clRewriteLane(unit string, change func(lane map[string]any)) {
 	f.t.Helper()
 	lane := f.clLane(unit)
 	change(lane)
-	if err := model.SaveLane(f.Home, f.ID, lane); err != nil {
+	if err := model.SaveLane(f.H, f.ID, lane); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -269,7 +272,7 @@ func clRead(t *testing.T, dir, rel string) string {
 // clEvents are the run's events.
 func (f *clFix) clEvents() []map[string]any {
 	f.t.Helper()
-	events, err := model.ReadEvents(model.EventsPath(f.Home, f.ID), f.ID)
+	events, err := model.ReadEvents(f.H, f.ID)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -290,7 +293,7 @@ func (f *clFix) clDetails(kind string) []map[string]any {
 // clVerifyChain fails the test when the run's event chain is broken.
 func (f *clFix) clVerifyChain() {
 	f.t.Helper()
-	if problems := model.VerifyChain(f.Home, f.Run()); len(problems) != 0 {
+	if problems := model.VerifyChain(f.H, f.Run()); len(problems) != 0 {
 		f.t.Fatalf("event chain broken: %v", problems)
 	}
 }
@@ -311,7 +314,7 @@ func (f *clFix) clRewriteRun(change func(run model.Run)) {
 	f.t.Helper()
 	run := f.Run()
 	change(run)
-	if err := model.SaveRun(f.Home, run); err != nil {
+	if err := model.SaveRun(f.H, run); err != nil {
 		f.t.Fatal(err)
 	}
 }

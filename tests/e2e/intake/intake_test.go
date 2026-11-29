@@ -1,12 +1,16 @@
 package intake
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func TestAnIssueIsTakenKeptCurrentAndWithdrawnFromTheQueue(t *testing.T) {
@@ -14,8 +18,9 @@ func TestAnIssueIsTakenKeptCurrentAndWithdrawnFromTheQueue(t *testing.T) {
 	forge := newIssues(issue(12, goodBody), issue(13, "no criteria here"))
 	base := serve(t, forge)
 	tmp := t.TempDir()
-	out, home := filepath.Join(tmp, "queue"), filepath.Join(tmp, "state")
-	env := []string{"GITHUB_TOKEN=t"}
+	h := recordtest.New(t)
+	out, home := filepath.Join(tmp, "queue"), h.Dir
+	env := append([]string{"GITHUB_TOKEN=t"}, recordtest.Env(h)...)
 	intake := func() result {
 		t.Helper()
 		res := adapter(t, "", env, "github-issues", "intake", "--out-dir", out, "--home", home,
@@ -48,10 +53,7 @@ func TestAnIssueIsTakenKeptCurrentAndWithdrawnFromTheQueue(t *testing.T) {
 	}
 
 	// The run starts: the task is left alone even when the issue goes away.
-	if err := os.MkdirAll(filepath.Join(home, "runs"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, "runs", "gh-12.json"), []byte("{}"), 0o644); err != nil {
+	if err := model.SaveRun(h, model.Run{"version": model.Version, "task_id": "gh-12", "phase": "ready"}); err != nil {
 		t.Fatal(err)
 	}
 	forge.Items = nil
@@ -59,7 +61,7 @@ func TestAnIssueIsTakenKeptCurrentAndWithdrawnFromTheQueue(t *testing.T) {
 		len(files(t, out)) != 1 {
 		t.Errorf("a started run: %s", res)
 	}
-	if err := os.Remove(filepath.Join(home, "runs", "gh-12.json")); err != nil {
+	if _, err := h.DB.ExecIdem(context.Background(), `DELETE FROM runs WHERE id = $1`, "gh-12"); err != nil {
 		t.Fatal(err)
 	}
 	if res := intake(); !strings.Contains(res.stdout, "withdrawn gh-12: "+path) || len(files(t, out)) != 0 {

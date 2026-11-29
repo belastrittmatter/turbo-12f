@@ -5,6 +5,7 @@ import { formatModelName, harnessLabel } from "@/components/agent-tile"
 import { BarList, Gauge } from "@/components/charts"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { ScrollRegion } from "@/components/scroll-region"
+import { SloppinessMonitor } from "@/components/sloppiness-monitor"
 import { ContributorsTile, TeamRolesTile } from "@/components/team-metrics"
 import { BentoGrid, Meter, Tile } from "@/components/ui-kit"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
@@ -155,6 +156,8 @@ export function ProjectAnalyticsPage() {
                     </ScrollRegion>
                   </Tile>
                 )}
+
+                <SloppinessMonitor project={project} />
               </div>
             </ProjectPageFrame>
           )

@@ -1,30 +1,24 @@
 package ui
 
 import (
-	"errors"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 const InboxEvery = 5 * time.Minute
-
-func (s *Server) inboxSentPath() string { return filepath.Join(s.Access.Dir, "inbox-sent.json") }
 
 func (s *Server) MailInbox() error {
 	st, err := s.Access.Read()
 	if err != nil {
 		return err
 	}
-	sent := map[string][]string{}
-	if err := store.LoadJSON(s.inboxSentPath(), &sent); err != nil && !errors.Is(err, os.ErrNotExist) {
+	sent, err := s.state().InboxSent(s.ctx())
+	if err != nil {
 		return err
 	}
 	now := map[string][]string{}
@@ -68,7 +62,7 @@ func (s *Server) MailInbox() error {
 			})
 		}
 	}
-	return store.SaveJSON(s.inboxSentPath(), now)
+	return s.state().SaveInboxSent(s.ctx(), now)
 }
 
 func (s *Server) userInbox(st access.State, u access.User) (items []InboxItem, failed []string, err error) {

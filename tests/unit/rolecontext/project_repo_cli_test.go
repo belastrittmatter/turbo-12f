@@ -2,27 +2,22 @@ package rolecontext_test
 
 import (
 	"encoding/json"
-	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
-	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
 func TestRepoInitCLICreatesRepoAndDuplicateFails(t *testing.T) {
 	t.Parallel()
-	homeDir := filepath.Join(t.TempDir(), "home")
-	if _, err := record.Open(homeDir); err != nil {
-		t.Fatal(err)
-	}
+	h := newHome(t)
+	homeDir := h.Dir
+	repoDeps := cli.Deps{DB: h.DB}
 
-	code, stdout, stderr := runCLI(cli.Deps{}, "repo", "init", "--home", homeDir, "--name", "local-shop", "--type", "web-app", "--json")
+	code, stdout, stderr := runCLI(repoDeps, "repo", "init", "--home", homeDir, "--name", "local-shop", "--type", "web-app", "--json")
 	if code != 0 {
 		t.Fatalf("t12 repo init = %d stderr=%s", code, stderr)
 	}
@@ -48,10 +43,6 @@ func TestRepoInitCLICreatesRepoAndDuplicateFails(t *testing.T) {
 	if _, _, err := project.LoadRepo(got.ProjectDir); err != nil {
 		t.Fatalf("project.LoadRepo: %v", err)
 	}
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	connected, err := h.ConnectedProjects()
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +51,7 @@ func TestRepoInitCLICreatesRepoAndDuplicateFails(t *testing.T) {
 		t.Fatalf("projects.json = %+v, want local-shop", connected)
 	}
 
-	dupCode, _, _ := runCLI(cli.Deps{}, "repo", "init", "--home", homeDir, "--name", "local-shop", "--type", "web-app")
+	dupCode, _, _ := runCLI(repoDeps, "repo", "init", "--home", homeDir, "--name", "local-shop", "--type", "web-app")
 	if dupCode == 0 {
 		t.Fatal("duplicate t12 repo init succeeded, want non-zero")
 	}
@@ -68,31 +59,29 @@ func TestRepoInitCLICreatesRepoAndDuplicateFails(t *testing.T) {
 
 func TestAskCLIRepoEnforcementAndLegacyConversationContinuation(t *testing.T) {
 	t.Parallel()
-	homeDir := t.TempDir()
-	h, err := record.Open(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := newHome(t)
+	homeDir := h.Dir
+	repoDeps := cli.Deps{DB: h.DB}
 
-	code, _, _ := runCLI(cli.Deps{}, "ask", "--home", homeDir, "Build a site")
+	code, _, _ := runCLI(repoDeps, "ask", "--home", homeDir, "Build a site")
 	if code != 2 {
 		t.Fatalf("ask without --project-dir or --repo = %d, want 2", code)
 	}
-	entries, err := os.ReadDir(h.RequestDir(""))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	requests, err := h.Requests()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 0 {
-		t.Fatalf("rejected ask created entries in requests dir: %v", entries)
+	if len(requests) != 0 {
+		t.Fatalf("rejected ask created requests: %v", requests)
 	}
 
 	nonGit := t.TempDir()
-	code, _, _ = runCLI(cli.Deps{}, "ask", "--home", homeDir, "--project-dir", nonGit, "Build a site")
+	code, _, _ = runCLI(repoDeps, "ask", "--home", homeDir, "--project-dir", nonGit, "Build a site")
 	if code != 1 {
 		t.Fatalf("ask with non-git --project-dir = %d, want 1", code)
 	}
 
-	code, stdout, stderr := runCLI(cli.Deps{}, "repo", "init", "--home", homeDir, "--name", "bakery-site", "--type", "web-blog", "--json")
+	code, stdout, stderr := runCLI(repoDeps, "repo", "init", "--home", homeDir, "--name", "bakery-site", "--type", "web-blog", "--json")
 	if code != 0 {
 		t.Fatalf("repo init failed: %d %s", code, stderr)
 	}
@@ -105,6 +94,7 @@ func TestAskCLIRepoEnforcementAndLegacyConversationContinuation(t *testing.T) {
 
 	fStart := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, turn1)}}}
 	deps := cli.Deps{
+		DB:         h.DB,
 		AskSession: func(s omprpc.Spec) omprpc.Outcome { return fStart.session(s) },
 	}
 	code, _, stderr = runCLI(deps, "ask", "--home", homeDir, "--id", "r-repo-1", "--project-dir", initOut.ProjectDir, "I want a blog for my bakery")
@@ -125,6 +115,7 @@ func TestAskCLIRepoEnforcementAndLegacyConversationContinuation(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacyDeps := cli.Deps{
+		DB:         h.DB,
 		AskSession: func(s omprpc.Spec) omprpc.Outcome { return fLegacy.session(s) },
 	}
 	code, _, stderr = runCLI(legacyDeps, "ask", "--home", homeDir, "--conversation", "r-legacy-1", "--answer", "Keep it warm")

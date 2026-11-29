@@ -408,8 +408,11 @@ func (r *run) session() (omprpc.Outcome, error) {
 	transcript := filepath.Join(r.scratch, "transcript.jsonl")
 	spec := omprpc.Spec{Dir: in.Worktree, Prompt: text, OnCall: r.onCall, MaxTurns: in.MaxTurns, Timeout: in.SessionTimeout,
 		Transcript: transcript, MaxRejections: omprpc.DefaultMaxRejections}
-	ask := approvals.GuardFor(in.Home.Dir, in.Request, in.Lane, Role, time.Now().Add(in.SessionTimeout))
-	defer approvals.EndSession(in.Home.Dir, ask)
+	ask, err := approvals.GuardFor(in.Home, in.Request, in.Lane, Role, time.Now().Add(in.SessionTimeout))
+	if err != nil {
+		return omprpc.Outcome{}, fmt.Errorf("analyzer: %w", err)
+	}
+	defer approvals.EndSession(in.Home, ask)
 	session := in.Session
 	if session == nil {
 		runFn, finish, err := r.realSpec(&spec, ask)

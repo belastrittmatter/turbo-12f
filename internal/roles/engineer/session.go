@@ -114,8 +114,11 @@ func (r *run) runSession(attempt int, failures, previous string) (*sessionResult
 	transcript := filepath.Join(r.scratch, fmt.Sprintf("session-%d.transcript.jsonl", n))
 	spec := omprpc.Spec{Dir: in.Worktree, Prompt: prompt, OnCall: r.onCall(sess), MaxTurns: in.MaxTurns,
 		Timeout: in.SessionTimeout, Transcript: transcript, MaxRejections: omprpc.DefaultMaxRejections, MaxCost: in.MaxCostUSD}
-	ask := approvals.GuardFor(in.Home.Dir, in.Request, in.Lane, Role, time.Now().Add(in.SessionTimeout))
-	defer approvals.EndSession(in.Home.Dir, ask)
+	ask, err := approvals.GuardFor(in.Home, in.Request, in.Lane, Role, time.Now().Add(in.SessionTimeout))
+	if err != nil {
+		return nil, err
+	}
+	defer approvals.EndSession(in.Home, ask)
 	session := in.Session
 	if session == nil {
 		runFn, cleanup, err := r.realSpec(&spec, n, transcript, ask)

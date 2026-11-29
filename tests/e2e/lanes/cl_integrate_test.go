@@ -70,7 +70,7 @@ func TestACleanMergeRecordsTheLaneOnTheIntegrationBranch(t *testing.T) {
 	if model.Int(model.Obj(run["budgets"])["ops_used"]) < model.Int(lane["ops_used"]) {
 		t.Errorf("the run's ops %v do not include the lane's %v", model.Obj(run["budgets"])["ops_used"], lane["ops_used"])
 	}
-	if got := model.LaneOpsUsed(f.Home, f.ID); got != 0 {
+	if got := model.LaneOpsUsed(f.H, f.ID); got != 0 {
 		t.Errorf("the lanes still count %d operations after the merge", got)
 	}
 	detail := f.clDetails("tdd-integrated")[0]
@@ -217,7 +217,7 @@ func TestTheIntegrationLockSerializesMergesAndLaneCommandsDoNotTakeIt(t *testing
 	t.Parallel()
 	f := clPair(t)
 	f.clFinish("U1", "a")
-	err := model.WithIntegrationLock(f.Home, f.ID, func() error {
+	err := model.WithIntegrationLock(f.H, f.ID, func() error {
 		clRefused(t, f.clIntegrate("U1"), "integrating")
 		clMust(t, f.clRed("U2", "b", clModuleTest("b")))
 		return nil

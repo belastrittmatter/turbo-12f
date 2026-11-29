@@ -14,6 +14,8 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 const (
@@ -26,6 +28,7 @@ const (
 type Fixture struct {
 	T                          *testing.T
 	Root, Repo, Home, Worktree string
+	H                          record.Home
 }
 
 // Git runs git in dir and returns its trimmed stdout; any failure fails the test.
@@ -66,16 +69,17 @@ func New(t *testing.T) *Fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &Fixture{T: t, Root: root, Repo: filepath.Join(root, "project"), Home: filepath.Join(root, "state")}
+	h := recordtest.New(t)
+	f := &Fixture{T: t, Root: root, Repo: filepath.Join(root, "project"), Home: h.Dir, H: h}
 	InitRepo(t, f.Repo)
 	var stderr bytes.Buffer
-	if code := cli.Main([]string{"init", "--repo", f.Repo, "--home", f.Home}, &bytes.Buffer{}, &stderr, cli.Real()); code != 0 {
+	if code := cli.Main([]string{"init", "--repo", f.Repo, "--home", f.Home}, &bytes.Buffer{}, &stderr, f.Deps()); code != 0 {
 		t.Fatalf("init exited %d: %s", code, stderr.String())
 	}
 	f.Worktree = filepath.Join(f.Home, "worktrees", TaskID)
 	Git(t, f.Repo, "worktree", "add", "-q", "-b", Branch, f.Worktree, "main")
 	run := model.Run{"version": model.Version, "task_id": TaskID, "phase": "tdd", "worktree": f.Worktree, "branch": Branch}
-	if err := model.SaveRun(f.Home, run); err != nil {
+	if err := model.SaveRun(f.H, run); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -150,4 +154,11 @@ func Build(t *testing.T, pkg string) (bin, dir string) {
 func Probe(t *testing.T) (bin, dir string) {
 	t.Helper()
 	return Build(t, "tests/support/cageprobe")
+}
+
+// Deps are the real machine and the fixture's database.
+func (f *Fixture) Deps() cli.Deps {
+	d := cli.Real()
+	d.DB = f.H.DB
+	return d
 }

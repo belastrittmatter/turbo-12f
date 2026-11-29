@@ -161,10 +161,12 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 			{"issue only", []string{"--issue", "https://github.com/acme/shop/issues/9"}, "Add a gift message box"},
 			{"issue and note", []string{"--issue", "acme/shop#9", "Keep checkout single-page"}, "Keep checkout single-page"},
 		} {
-			home := t.TempDir()
+			h := newHome(t)
+			home := h.Dir
 			f := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, turn1)}}}
 			var out, errb bytes.Buffer
 			deps := cli.Deps{
+				DB: h.DB,
 				ReadIssue: func(ref string) (ghissue.Issue, error) {
 					if ref != "acme/shop#9" {
 						return ghissue.Issue{}, fmt.Errorf("unexpected ref %q", ref)
@@ -191,21 +193,19 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 			if !strings.Contains(f.specs[0].Prompt, tc.want) {
 				t.Errorf("%s: prompt missing %q", tc.name, tc.want)
 			}
-			h, err := record.Open(home)
-			if err != nil {
-				t.Fatal(err)
-			}
 			if probs := h.Verify("r-cli-1"); len(probs) != 0 {
 				t.Errorf("%s: verify failed: %v", tc.name, probs)
 			}
 		}
 	})
 
-	t.Run("fetch failure leaves no request directory", func(t *testing.T) {
+	t.Run("fetch failure leaves no request", func(t *testing.T) {
 		t.Parallel()
-		home := t.TempDir()
+		h := newHome(t)
+		home := h.Dir
 		var out, errb bytes.Buffer
 		deps := cli.Deps{
+			DB: h.DB,
 			ReadIssue: func(ref string) (ghissue.Issue, error) {
 				return ghissue.Issue{}, errors.New("GitHub authentication is missing or expired; run `gh auth login`")
 			},
@@ -214,14 +214,15 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 		if code != 1 || !strings.Contains(errb.String(), "gh auth login") {
 			t.Fatalf("got exit=%d stderr=%q", code, errb.String())
 		}
-		if entries, _ := os.ReadDir(filepath.Join(home, "requests")); len(entries) != 0 {
-			t.Fatalf("expected no request directory on failure, got %d", len(entries))
+		if requests, _ := h.Requests(); len(requests) != 0 {
+			t.Fatalf("expected no request on failure, got %v", requests)
 		}
 	})
 
 	t.Run("issue-file stages pre-fetched snapshot cleanly", func(t *testing.T) {
 		t.Parallel()
-		home := t.TempDir()
+		h := newHome(t)
+		home := h.Dir
 		snapDir := t.TempDir()
 		snapPath := filepath.Join(snapDir, "issue.json")
 		raw, _ := json.Marshal(ghissue.Issue{
@@ -238,6 +239,7 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 		f := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, turn1)}}}
 		var out, errb bytes.Buffer
 		deps := cli.Deps{
+			DB: h.DB,
 			ReadIssue: func(string) (ghissue.Issue, error) {
 				return ghissue.Issue{}, errors.New("ReadIssue must not be called when --issue-file is provided")
 			},
@@ -257,10 +259,12 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 	t.Run("invalid issue ref and existing request fail cleanly without calling ReadIssue", func(t *testing.T) {
 		t.Parallel()
 		for _, bad := range []string{"acme/shop", "acme#1", "acme/shop#0", "acme/shop#x", "https://github.com/acme/shop/pull/1"} {
-			home := t.TempDir()
+			h := newHome(t)
+			home := h.Dir
 			called := false
 			var out, errb bytes.Buffer
 			deps := cli.Deps{
+				DB: h.DB,
 				ReadIssue: func(string) (ghissue.Issue, error) {
 					called = true
 					return ghissue.Issue{}, errors.New("unexpected ReadIssue call")
@@ -273,22 +277,20 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 			if called {
 				t.Fatalf("%s: ReadIssue called on invalid ref", bad)
 			}
-			if entries, _ := os.ReadDir(filepath.Join(home, "requests")); len(entries) != 0 {
-				t.Fatalf("%s: expected no requests dir", bad)
+			if requests, _ := h.Requests(); len(requests) != 0 {
+				t.Fatalf("%s: expected no requests, got %v", bad, requests)
 			}
 		}
 
-		home := t.TempDir()
-		h, err := record.Open(home)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.MkdirAll(h.RequestDir("r-existing"), 0o700); err != nil {
+		h := newHome(t)
+		home := h.Dir
+		if _, err := h.Create("r-existing", map[string]any{"title": "Existing"}); err != nil {
 			t.Fatal(err)
 		}
 		called := false
 		var out, errb bytes.Buffer
 		deps := cli.Deps{
+			DB: h.DB,
 			ReadIssue: func(string) (ghissue.Issue, error) {
 				called = true
 				return ghissue.Issue{}, errors.New("unexpected ReadIssue call")
@@ -299,7 +301,7 @@ func TestAskCLIIssueImportsWithoutPositionalTextAndLeavesNoPartialStateOnError(t
 			t.Fatalf("existing request: exit %d, stderr=%s", code, errb.String())
 		}
 		if called {
-			t.Fatal("ReadIssue called when request directory already existed")
+			t.Fatal("ReadIssue called when the request already existed")
 		}
 	})
 }
@@ -308,11 +310,13 @@ func TestAskCLISourceRecordsMetadataOfflineWithoutGitHub(t *testing.T) {
 	t.Parallel()
 	t.Run("records source ref offline without calling ReadIssue", func(t *testing.T) {
 		t.Parallel()
-		home := t.TempDir()
+		h := newHome(t)
+		home := h.Dir
 		f := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, turn1)}}}
 		readCalled := false
 		var out, errb bytes.Buffer
 		deps := cli.Deps{
+			DB: h.DB,
 			ReadIssue: func(string) (ghissue.Issue, error) {
 				readCalled = true
 				return ghissue.Issue{}, errors.New("ReadIssue must not be called for --source")
@@ -327,10 +331,6 @@ func TestAskCLISourceRecordsMetadataOfflineWithoutGitHub(t *testing.T) {
 		}
 		if readCalled {
 			t.Fatal("ReadIssue was called when using --source")
-		}
-		h, err := record.Open(home)
-		if err != nil {
-			t.Fatal(err)
 		}
 		evs, err := h.Events("r-src-1")
 		if err != nil {
@@ -361,10 +361,11 @@ func TestAskCLISourceRecordsMetadataOfflineWithoutGitHub(t *testing.T) {
 			{"combined with --request", []string{"--request", "r-1", "--source", "t12-bench/bench#1", "--answer", "yes"}, "does not go with --conversation"},
 			{"combined with --conversation", []string{"--conversation", "r-1", "--source", "t12-bench/bench#1", "--answer", "yes"}, "does not go with --conversation"},
 		} {
-			home := t.TempDir()
+			h := newHome(t)
+			home := h.Dir
 			var out, errb bytes.Buffer
 			cmdArgs := append([]string{"ask", "--home", home}, tc.args...)
-			if code := cli.Main(cmdArgs, &out, &errb, cli.Deps{}); code != 2 || !strings.Contains(errb.String(), tc.wantErr) {
+			if code := cli.Main(cmdArgs, &out, &errb, cli.Deps{DB: h.DB}); code != 2 || !strings.Contains(errb.String(), tc.wantErr) {
 				t.Errorf("%s: exit %d, want 2 containing %q (stderr=%q)", tc.name, code, tc.wantErr, errb.String())
 			}
 		}

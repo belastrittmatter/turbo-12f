@@ -11,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Badge } from "@/components/optics/badge"
 import { Card } from "@/components/optics/card"
 import { ScrollRegion } from "@/components/scroll-region"
+import { SloppinessMonitor } from "@/components/sloppiness-monitor"
 import { StepLabel } from "@/components/step-name"
 import { ContributorsTile, TeamRolesTile } from "@/components/team-metrics"
 import { BentoGrid, Chips, ClampText, Meter, StatTile, Tile } from "@/components/ui-kit"
@@ -395,6 +396,7 @@ export function ScorecardView({ project }: { project?: string }) {
                     </Tile>
                   </>
                 )}
+                {!project && <SloppinessMonitor className="md:col-span-6 xl:col-span-12" />}
               </BentoGrid>
             </div>
           )

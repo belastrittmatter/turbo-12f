@@ -3,11 +3,9 @@ package lanes
 import (
 	"encoding/json"
 	"maps"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
@@ -18,7 +16,7 @@ func TestMdALaneIsATddRecordWithAUnitAndItsOwnNames(t *testing.T) {
 	t.Parallel()
 	home := lanestate.Home(t)
 	run := lanestate.Run(t)
-	lane := model.NewLane(home, run, lanestate.Spec("U1"), "active")
+	lane := model.NewLane(home.Dir, run, lanestate.Spec("U1"), "active")
 	if lane["unit"] != "U1" || lane["status"] != "active" || lane["step"] != "red" {
 		t.Errorf("unit %v status %v step %v, want U1 active red", lane["unit"], lane["status"], lane["step"])
 	}
@@ -30,7 +28,7 @@ func TestMdALaneIsATddRecordWithAUnitAndItsOwnNames(t *testing.T) {
 	if lane["branch"] != "t12/demo-1/U1" {
 		t.Errorf("branch %v", lane["branch"])
 	}
-	if want := filepath.Join(home, "worktrees", "demo-1@U1"); lane["worktree"] != want {
+	if want := filepath.Join(home.Dir, "worktrees", "demo-1@U1"); lane["worktree"] != want {
 		t.Errorf("worktree %v, want %s", lane["worktree"], want)
 	}
 	if !reflect.DeepEqual(lane["budget"], map[string]any{}) || lane["last_good_commit"] != "abc" || lane["fork_commit"] != nil {
@@ -56,7 +54,7 @@ func TestMdALaneIsATddRecordWithAUnitAndItsOwnNames(t *testing.T) {
 func TestMdALaneCopiesTheRunsSettingsAndTheRunKeepsItsOwn(t *testing.T) {
 	t.Parallel()
 	run := lanestate.Run(t)
-	lane := model.NewLane(lanestate.Home(t), run, lanestate.Spec("U1"), "active")
+	lane := model.NewLane(lanestate.Home(t).Dir, run, lanestate.Spec("U1"), "active")
 	tiers := model.Obj(lane["tiers"])
 	delete(tiers, "unit")
 	if _, ok := model.Obj(model.Obj(run["tdd"])["tiers"])["unit"]; !ok {
@@ -67,7 +65,7 @@ func TestMdALaneCopiesTheRunsSettingsAndTheRunKeepsItsOwn(t *testing.T) {
 func TestMdLaneItemsArePrefixedWithTheUnit(t *testing.T) {
 	t.Parallel()
 	run := lanestate.Run(t)
-	lane := model.NewLane(lanestate.Home(t), run, lanestate.Spec("U1"), "active")
+	lane := model.NewLane(lanestate.Home(t).Dir, run, lanestate.Spec("U1"), "active")
 	var ids []string
 	for range 2 {
 		ids = append(ids, model.Str(model.NewItem(lane, lanestate.ItemSpec())["id"]))
@@ -135,26 +133,28 @@ func TestMdNumbersSurviveASaveAndALoad(t *testing.T) {
 	}
 }
 
-func TestMdTheLaneListSkipsLockFiles(t *testing.T) {
+func TestMdTheLaneListIgnoresALaneLease(t *testing.T) {
 	t.Parallel()
 	home, run := lanestate.Home(t), lanestate.Run(t)
 	lanestate.Save(t, home, lanestate.Lane(home, run, "U1", "active", nil))
-	if err := model.WithLaneLock(home, lanestate.Task, "U1", func() error { return nil }); err != nil {
+	if err := model.WithLaneLock(home, lanestate.Task, "U1", func() error {
+		if !home.LeaseHeld(model.LaneLease(lanestate.Task, "U1")) {
+			t.Error("the lane lease is not held inside the lane lock")
+		}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
-	}
-	if _, err := os.Stat(model.LaneLockPath(home, lanestate.Task, "U1")); err != nil {
-		t.Fatalf("the lane lock leaves its file behind in the lanes folder: %v", err)
 	}
 	lanes, err := model.ListLanes(home, lanestate.Task)
 	if err != nil || len(lanes) != 1 {
-		t.Errorf("ListLanes = %d lanes, %v; the lock file is not a lane", len(lanes), err)
+		t.Errorf("ListLanes = %d lanes, %v; the lease is not a lane", len(lanes), err)
 	}
 }
 
 func TestMdTheLaneTableRowFollowsTheLane(t *testing.T) {
 	t.Parallel()
 	home, run := lanestate.Home(t), lanestate.Run(t)
-	lane := model.NewLane(home, run, lanestate.Spec("U1"), "waiting")
+	lane := model.NewLane(home.Dir, run, lanestate.Spec("U1"), "waiting")
 	model.SyncLaneRow(run, lane)
 	want := []any{map[string]any{"unit": "U1", "status": "waiting", "branch": "t12/demo-1/U1",
 		"fork_commit": nil, "tip": nil, "merged_commit": nil}}
@@ -170,7 +170,7 @@ func TestMdTheLaneTableRowFollowsTheLane(t *testing.T) {
 	if row := model.Obj(rows[0]); row["status"] != "active" || row["tip"] != "def" || row["fork_commit"] != "abc" {
 		t.Errorf("row %#v: status, fork_commit and tip must follow the lane", row)
 	}
-	other := model.NewLane(home, run, lanestate.Spec("U2"), "waiting")
+	other := model.NewLane(home.Dir, run, lanestate.Spec("U2"), "waiting")
 	model.SyncLaneRow(run, other)
 	if got := model.UnitsOf(run); !reflect.DeepEqual(got, []string{"U1", "U2"}) {
 		t.Errorf("units of the table %v, want U1 U2", got)
@@ -210,8 +210,8 @@ func TestMdALaneLockNeedsALane(t *testing.T) {
 			t.Errorf("%s: WithLaneLock = %v (ran %v), want a refusal", name, err, ran)
 		}
 	}
-	if _, err := os.Stat(model.LaneLockPath(home, lanestate.Task, "U1")); err == nil {
-		t.Error("a lock file was made for a lane that does not exist")
+	if home.LeaseHeld(model.LaneLease(lanestate.Task, "U1")) {
+		t.Error("a lease was taken for a lane that does not exist")
 	}
 }
 
@@ -219,21 +219,14 @@ func TestMdTheIntegrationLockNestsInsideALaneLockAndOutsideTheRunLock(t *testing
 	t.Parallel()
 	home, run := lanestate.Home(t), lanestate.Run(t)
 	lanestate.Save(t, home, lanestate.Lane(home, run, "U1", "active", nil))
-	locked := func(path string) bool {
-		f, err := os.OpenFile(path, os.O_RDWR, 0)
-		if err != nil {
-			t.Fatalf("lock file %s: %v", path, err)
-		}
-		defer f.Close()
-		return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil
-	}
+	leases := map[string]string{"lane": model.LaneLease(lanestate.Task, "U1"),
+		"integration": model.IntegrationLease(lanestate.Task), "run": model.RunLease(lanestate.Task)}
 	err := model.WithLaneLock(home, lanestate.Task, "U1", func() error {
 		return model.WithIntegrationLock(home, lanestate.Task, func() error {
 			return model.WithRunLock(home, lanestate.Task, func() error {
-				for name, path := range map[string]string{"lane": model.LaneLockPath(home, lanestate.Task, "U1"),
-					"integration": model.IntegrationLockPath(home, lanestate.Task), "run": model.LockPath(home, lanestate.Task)} {
-					if !locked(path) {
-						t.Errorf("the %s lock is not held inside the three nested locks", name)
+				for name, lease := range leases {
+					if !home.LeaseHeld(lease) {
+						t.Errorf("the %s lease is not held inside the three nested locks", name)
 					}
 				}
 				return nil
@@ -243,8 +236,10 @@ func TestMdTheIntegrationLockNestsInsideALaneLockAndOutsideTheRunLock(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{model.LaneLockPath(home, lanestate.Task, "U1"), model.IntegrationLockPath(home, lanestate.Task), model.LockPath(home, lanestate.Task)} {
-		mdEventually(t, path+" is still held after the commands returned", func() bool { return !locked(path) })
+	for name, lease := range leases {
+		if home.LeaseHeld(lease) {
+			t.Errorf("the %s lease is still held after the commands returned", name)
+		}
 	}
 }
 
@@ -304,11 +299,11 @@ func TestMdArchiveTakesTheLanesWithTheRun(t *testing.T) {
 	if lanes, err := model.ListLanes(home, lanestate.Task); err != nil || len(lanes) != 0 {
 		t.Errorf("after the archive the run still lists %d lanes (%v)", len(lanes), err)
 	}
-	if _, err := os.Stat(filepath.Join(home, "runs", base, "lanes", "U1.json")); err != nil {
-		t.Errorf("the lane did not move with the run: %v", err)
+	if lane, err := model.LoadLane(home, base, "U1"); err != nil || lane["unit"] != "U1" {
+		t.Errorf("the lane did not move with the run: %v, %v", lane, err)
 	}
-	if _, err := os.Stat(filepath.Join(home, "runs", base+".json")); err != nil {
-		t.Errorf("the run record is not archived: %v", err)
+	if archived, err := model.ReadRun(home, base); err != nil || archived["task_id"] != lanestate.Task {
+		t.Errorf("the run record is not archived: %v, %v", archived, err)
 	}
 	lanestate.Save(t, home, lanestate.Lane(home, run, "U1", "active", nil))
 	if lane, err := model.LoadLane(home, lanestate.Task, "U1"); err != nil || lane["status"] != "active" {
@@ -456,7 +451,7 @@ func TestMdLaneNextSteps(t *testing.T) {
 	home, run := lanestate.Home(t), lanestate.Run(t)
 	spec := lanestate.Spec("U1")
 	spec["after"] = []any{"U0"}
-	lane := model.NewLane(home, run, spec, "waiting")
+	lane := model.NewLane(home.Dir, run, spec, "waiting")
 	check := func(want string) {
 		t.Helper()
 		if got := model.LaneNext(run, lane, nil); got != want {
@@ -465,7 +460,7 @@ func TestMdLaneNextSteps(t *testing.T) {
 	}
 	check("waiting: after U0")
 	spec["after"] = []any{"U0", "U9"}
-	lane = model.NewLane(home, run, spec, "waiting")
+	lane = model.NewLane(home.Dir, run, spec, "waiting")
 	check("waiting: after U0, U9")
 	lane["status"] = "active"
 	for _, step := range []string{"red", "green", "refactor"} {

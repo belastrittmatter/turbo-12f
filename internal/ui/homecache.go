@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,6 +16,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
+	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
 type fileStamp struct {
@@ -27,8 +29,8 @@ type fileStamp struct {
 
 type homeReqEntry struct {
 	id           string
-	evStamp      fileStamp
-	stStamp      fileStamp
+	stamp        uistate.Stamp
+	meta         uistate.ConvMeta
 	title        string
 	fullTitle    string
 	now          string
@@ -229,15 +231,80 @@ func fullTitleFromInputs(inputs []string, fallback string) string {
 }
 
 func (s *Server) homeEntries() ([]*homeReqEntry, error) {
-	ids, err := s.Home.Requests()
+	convs, err := s.state().Conversations(s.ctx())
 	if err != nil {
 		return nil, err
 	}
-	entries := make([]*homeReqEntry, 0, len(ids))
-	for _, id := range ids {
-		entry, ok := s.loadHomeReq(id)
-		if ok {
-			entries = append(entries, entry)
+	return s.entriesOf(convs)
+}
+
+// homeBuildParallel is how many conversation summaries are built at once.
+const homeBuildParallel = 8
+
+// entriesOf is homeEntries for conversations already listed.
+func (s *Server) entriesOf(convs []uistate.Conversation) ([]*homeReqEntry, error) {
+	return s.entriesWith(convs, nil)
+}
+
+// entriesWith builds the summary of each conversation, from the cheapest source that is current: the one this
+// process holds, then the one stored in the database (read here, unless the caller already has the stored summaries),
+// and only then the conversation's log. Only the logs that are needed are read, and they are read with one request.
+func (s *Server) entriesWith(convs []uistate.Conversation, saved map[string]json.RawMessage) ([]*homeReqEntry, error) {
+	ids := make([]string, 0, len(convs))
+	for _, c := range convs {
+		ids = append(ids, c.ID)
+	}
+	built := make([]*homeReqEntry, len(convs))
+	var todo []int
+	for i, c := range convs {
+		if cached, ok := s.homeCache.getRequest(s.Home.Dir, c.ID); ok && cached.stamp == c.Stamp {
+			entry := *cached
+			entry.meta = c.Meta
+			built[i] = &entry
+		} else {
+			todo = append(todo, i)
+		}
+	}
+	if len(todo) > 0 && saved == nil {
+		saved = s.savedSummaries()
+	}
+	var need []int
+	for _, i := range todo {
+		if entry, ok := s.savedEntry(saved, convs[i]); ok {
+			s.homeCache.putRequest(s.Home.Dir, convs[i].ID, entry)
+			built[i] = entry
+		} else {
+			need = append(need, i)
+		}
+	}
+	if len(need) > 0 {
+		needIDs := make([]string, len(need))
+		atLeast := make(map[string]int64, len(need))
+		for k, i := range need {
+			needIDs[k] = convs[i].ID
+			atLeast[convs[i].ID] = convs[i].Stamp.Seq
+		}
+		if err := s.Home.PrimeEvents(needIDs, atLeast); err != nil {
+			return nil, err
+		}
+		// A summary that is not held costs a few reads; build the missing ones side by side.
+		sem := make(chan struct{}, homeBuildParallel)
+		var wg sync.WaitGroup
+		for _, i := range need {
+			wg.Go(func() {
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				if entry, ok := s.loadHomeReqOf(convs[i]); ok {
+					built[i] = entry
+				}
+			})
+		}
+		wg.Wait()
+	}
+	entries := make([]*homeReqEntry, 0, len(convs))
+	for _, e := range built {
+		if e != nil {
+			entries = append(entries, e)
 		}
 	}
 	s.homeCache.pruneRequests(s.Home.Dir, ids)
@@ -245,13 +312,26 @@ func (s *Server) homeEntries() ([]*homeReqEntry, error) {
 }
 
 func (s *Server) loadHomeReq(id string) (*homeReqEntry, bool) {
-	reqDir := s.Home.RequestDir(id)
-	evStamp, evStatErr := statFile(filepath.Join(reqDir, "events.jsonl"))
-	stStamp, stStatErr := statFile(filepath.Join(reqDir, "context", "state.json"))
-	if evStatErr == nil && stStatErr == nil {
-		if cached, ok := s.homeCache.getRequest(s.Home.Dir, id); ok && cached.evStamp == evStamp && cached.stStamp == stStamp {
-			return cached, true
-		}
+	c, found, err := s.state().Conversation(s.ctx(), id)
+	if err != nil {
+		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", id, err)
+		return nil, false
+	}
+	if !found {
+		s.homeCache.deleteRequest(s.Home.Dir, id)
+		return nil, false
+	}
+	return s.loadHomeReqOf(c)
+}
+
+// loadHomeReqOf is the summary of one conversation. It is rebuilt only when the conversation's log or context
+// state moved on since the cached one was made (the stamp), and always carries the person's own title, pin and archive.
+func (s *Server) loadHomeReqOf(c uistate.Conversation) (*homeReqEntry, bool) {
+	id := c.ID
+	if cached, ok := s.homeCache.getRequest(s.Home.Dir, id); ok && cached.stamp == c.Stamp {
+		entry := *cached
+		entry.meta = c.Meta
+		return &entry, true
 	}
 
 	sum, err := rollup.Summarize(s.Home, id)
@@ -290,8 +370,8 @@ func (s *Server) loadHomeReq(id string) (*homeReqEntry, bool) {
 
 	entry := &homeReqEntry{
 		id:           id,
-		evStamp:      evStamp,
-		stStamp:      stStamp,
+		stamp:        c.Stamp,
+		meta:         c.Meta,
 		title:        cmp.Or(plainLine(stateSum.DraftTitle, titleRunes), shortTitle(sum.Title)),
 		fullTitle:    cmp.Or(sourceTitleFromDetail(sum.Source), fullTitleFromInputs(sum.Inputs, plainLine(sum.Title, fullTitleRunes))),
 		now:          sum.Now,
@@ -309,8 +389,9 @@ func (s *Server) loadHomeReq(id string) (*homeReqEntry, bool) {
 		delivered:    sum.Delivered,
 	}
 
-	if evStatErr == nil && stStatErr == nil && stateErr == nil {
+	if stateErr == nil {
 		s.homeCache.putRequest(s.Home.Dir, id, entry)
+		s.saveSummary(id, s.entryDocOf(entry))
 	}
 	return entry, true
 }

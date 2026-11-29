@@ -1,59 +1,60 @@
 package mutate_test
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
+	"github.com/huyle-gradion/turbo-12f/tests/support/lanestate"
 )
 
-// gapModelBLog writes a hand-made event log under a fresh state home and returns its path.
-func gapModelBLog(t *testing.T, content string) string {
+// gapModelBLog fills the run log called name with hand-made event rows: line is the row's bytes as stored,
+// whatever they are (a log is rows now, so what a torn or edited file was is a row whose line is not an event).
+func gapModelBLog(t *testing.T, h record.Home, name string, lines ...string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "runs", "t.events.jsonl")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
+	for i, line := range lines {
+		if _, err := h.DB.Exec(context.Background(), `INSERT INTO events (stream, seq, prev_hash, hash, line, doc) VALUES ($1, $2, '', '', $3::bytea, '{}'::jsonb)`,
+			model.RunStream(name), i+1, []byte(line)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
 }
 
 func gapModelBRun() model.Run {
 	return model.Run{"task_id": "t", "phase": "tdd"}
 }
 
-func TestReadRunReportsARecordThatIsNotJSONAndNoRun(t *testing.T) {
+func TestReadRunReportsARecordThatIsNotAnObjectAndNoRun(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, "runs"), 0o700); err != nil {
+	h := recordtest.New(t)
+	if err := model.SaveRun(h, gapModelBRun()); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(model.RunPath(home, "t"), []byte(`{"task_id":`), 0o600); err != nil {
+	if _, err := h.DB.Exec(context.Background(), `UPDATE runs SET doc = '[1]'::jsonb WHERE id = 't'`); err != nil {
 		t.Fatal(err)
 	}
-	run, err := model.ReadRun(home, "t")
+	run, err := model.ReadRun(h, "t")
 	if err == nil {
-		t.Fatalf("a truncated run record was read as %v", run)
+		t.Fatalf("a run record that is not an object was read as %v", run)
 	}
 	if run != nil || strings.Contains(err.Error(), "no run for task") {
 		t.Errorf("got run %v, err %q; want no run and a decode error", run, err)
 	}
 }
 
-func TestReadEventsReportsALogThatCannotBeReadAsAFile(t *testing.T) {
+func TestReadEventsReportsALogThatCannotBeReadAsADatabaseError(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "log")
-	if err := os.Mkdir(path, 0o700); err != nil {
+	h := recordtest.New(t)
+	if _, err := h.DB.Exec(context.Background(), `DROP TABLE events`); err != nil {
 		t.Fatal(err)
 	}
-	events, err := model.ReadEvents(path, "t")
+	events, err := model.ReadEvents(h, "t")
 	if err == nil {
-		t.Fatalf("a directory was read as a log: %v", events)
+		t.Fatalf("a missing table was read as a log: %v", events)
 	}
 	if events != nil || strings.Contains(err.Error(), "no event log") {
 		t.Errorf("got %v, %q; want no events and the read error", events, err)
@@ -62,13 +63,13 @@ func TestReadEventsReportsALogThatCannotBeReadAsAFile(t *testing.T) {
 
 func TestReadEventsReadsALineLongerThanTheScannersDefault(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
+	h := recordtest.New(t)
 	run := gapModelBRun()
 	big := strings.Repeat("x", 200<<10)
-	if _, err := model.AppendEvent(home, run, "big", map[string]any{"blob": big}); err != nil {
+	if _, err := model.AppendEvent(h, run, "big", map[string]any{"blob": big}); err != nil {
 		t.Fatal(err)
 	}
-	events, err := model.ReadEvents(model.EventsPath(home, "t"), "t")
+	events, err := model.ReadEvents(h, "t")
 	if err != nil {
 		t.Fatalf("a 200 KiB event line was refused: %v", err)
 	}
@@ -80,99 +81,79 @@ func TestReadEventsReadsALineLongerThanTheScannersDefault(t *testing.T) {
 	}
 }
 
-func TestReadEventsNumbersTheBadLineFromOne(t *testing.T) {
+func TestReadEventsNamesTheBadEventByItsSeq(t *testing.T) {
 	t.Parallel()
-	_, err := model.ReadEvents(gapModelBLog(t, "garbage\n"), "t")
-	if err == nil || err.Error() != "event log line 1 is not a JSON object" {
-		t.Errorf("got %v, want the error for line 1", err)
+	h := recordtest.New(t)
+	n := 0
+	for name, c := range map[string]struct {
+		lines []string
+		want  string
+	}{
+		"first row is garbage":    {[]string{"garbage"}, "event 1 of %s is not a JSON object"},
+		"second row is an array":  {[]string{`{"seq":1}`, `[1]`}, "event 2 of %s is not a JSON object"},
+		"one-character row":       {[]string{`{"seq":1}`, `x`}, "event 2 of %s is not a JSON object"},
+		"row is JSON null":        {[]string{`{"seq":1}`, `null`}, "event 2 of %s is not a JSON object"},
+		"blank row":               {[]string{`{"seq":1}`, `   `}, "event 2 of %s is not a JSON object"},
+		"bad row after good rows": {[]string{`{"seq":1}`, `{"seq":2}`, `{"seq":3}`, `[`}, "event 4 of %s is not a JSON object"},
+	} {
+		n++
+		log := fmt.Sprintf("t%d", n)
+		gapModelBLog(t, h, log, c.lines...)
+		if _, err := model.ReadEvents(h, log); err == nil || err.Error() != fmt.Sprintf(c.want, log) {
+			t.Errorf("%s: got %v, want %q", name, err, c.want)
+		}
 	}
 }
 
-func TestReadEventsCountsBlankLinesInTheBadLineNumber(t *testing.T) {
+func TestAppendEventAfterAnUnreadableRowLinksToItAndLeavesItAlone(t *testing.T) {
 	t.Parallel()
-	_, err := model.ReadEvents(gapModelBLog(t, "{\"seq\":1}\n\n   \n[1]\n"), "t")
-	if err == nil || err.Error() != "event log line 4 is not a JSON object" {
-		t.Errorf("got %v, want the error for line 4", err)
+	h := recordtest.New(t)
+	gapModelBLog(t, h, "t", "garbage")
+	event, err := model.AppendEvent(h, gapModelBRun(), "x", nil)
+	if err != nil || event == nil {
+		t.Fatalf("got %v, %v", event, err)
 	}
-}
-
-func TestReadEventsSkipsBlankLinesAndKeepsOneCharacterLinesAsErrors(t *testing.T) {
-	t.Parallel()
-	events, err := model.ReadEvents(gapModelBLog(t, "\n{\"seq\":1}\n\n\n{\"seq\":2}\n   \n"), "t")
+	if event["seq"] != 2 {
+		t.Errorf("seq %v, want 2", event["seq"])
+	}
+	row, err := h.DB.QueryRow(context.Background(), `SELECT line FROM events WHERE stream = $1 AND seq = 1`, model.RunStream("t"))
 	if err != nil {
-		t.Fatalf("blank lines broke the log: %v", err)
-	}
-	if len(events) != 2 || fmt.Sprint(events[0]["seq"]) != "1" || fmt.Sprint(events[1]["seq"]) != "2" {
-		t.Errorf("got %v, want the two events", events)
-	}
-	_, err = model.ReadEvents(gapModelBLog(t, "{\"seq\":1}\nx\n"), "t")
-	if err == nil || err.Error() != "event log line 2 is not a JSON object" {
-		t.Errorf("a one-character line: got %v, want the error for line 2", err)
-	}
-}
-
-func TestReadEventsRefusesALineThatIsJSONNull(t *testing.T) {
-	t.Parallel()
-	events, err := model.ReadEvents(gapModelBLog(t, "{\"seq\":1}\nnull\n"), "t")
-	if err == nil || err.Error() != "event log line 2 is not a JSON object" {
-		t.Errorf("got %v and %v, want the error for line 2", events, err)
-	}
-}
-
-func TestAppendEventRefusesALogItCannotRead(t *testing.T) {
-	t.Parallel()
-	home := t.TempDir()
-	path := model.EventsPath(home, "t")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("garbage\n"), 0o600); err != nil {
-		t.Fatal(err)
+	var line []byte
+	if err := row.Scan(&line); err != nil || string(line) != "garbage" {
+		t.Errorf("the unreadable row was changed: %q, %v", line, err)
 	}
-	event, err := model.AppendEvent(home, gapModelBRun(), "x", nil)
-	if err == nil || event != nil {
-		t.Fatalf("an unreadable log took an event: %v, %v", event, err)
-	}
-	if err.Error() != "event log line 1 is not a JSON object" {
-		t.Errorf("got %q", err)
-	}
-	if data, _ := os.ReadFile(path); string(data) != "garbage\n" {
-		t.Errorf("the log was changed: %q", data)
+	if problems := model.VerifyChain(h, gapModelBRun()); len(problems) == 0 || problems[0] != "event 1 of t is not a JSON object" {
+		t.Errorf("verify: %q", problems)
 	}
 }
 
 func TestAppendEventOnAnEmptyLogStartsFromTheGenesisLink(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	path := model.EventsPath(home, "t")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	run := gapModelBRun()
-	event, err := model.AppendEvent(home, run, "first", nil)
+	event, err := model.AppendEvent(h, run, "first", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if event["prev"] != model.GenesisPrev("t") || event["seq"] != 1 {
 		t.Errorf("got prev %v seq %v, want genesis and 1", event["prev"], event["seq"])
 	}
-	if problems := model.VerifyChain(home, run); len(problems) != 0 {
+	if problems := model.VerifyChain(h, run); len(problems) != 0 {
 		t.Errorf("chain: %v", problems)
 	}
 }
 
 func TestAppendEventReturnsTheEventItWrote(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
+	h := recordtest.New(t)
 	run := gapModelBRun()
-	event, err := model.AppendEvent(home, run, "first", map[string]any{"k": "v"})
+	event, err := model.AppendEvent(h, run, "first", map[string]any{"k": "v"})
 	if err != nil || event == nil {
 		t.Fatalf("got %v, %v", event, err)
 	}
-	logged, err := model.ReadEvents(model.EventsPath(home, "t"), "t")
+	logged, err := model.ReadEvents(h, "t")
 	if err != nil || len(logged) != 1 {
 		t.Fatalf("got %v, %v", logged, err)
 	}
@@ -183,63 +164,64 @@ func TestAppendEventReturnsTheEventItWrote(t *testing.T) {
 
 func TestAppendEventRefusesARunRecordThatCannotBeEncoded(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
+	h := recordtest.New(t)
 	run := gapModelBRun()
 	run["c"] = make(chan int)
-	event, err := model.AppendEvent(home, run, "x", nil)
+	event, err := model.AppendEvent(h, run, "x", nil)
 	if err == nil || event != nil {
 		t.Errorf("an unencodable run took an event: %v, %v", event, err)
 	}
-	if _, statErr := os.Stat(model.EventsPath(home, "t")); statErr == nil {
-		t.Error("a log was created for it")
+	if names, err := model.LogNames(h); err != nil || len(names) != 0 {
+		t.Errorf("a log was created for it: %v, %v", names, err)
 	}
 }
 
 func TestAppendEventRefusesADetailThatCannotBeEncoded(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	event, err := model.AppendEvent(home, gapModelBRun(), "x", map[string]any{"c": make(chan int)})
+	h := recordtest.New(t)
+	event, err := model.AppendEvent(h, gapModelBRun(), "x", map[string]any{"c": make(chan int)})
 	if err == nil || event != nil {
 		t.Errorf("an unencodable detail was logged: %v, %v", event, err)
 	}
-	if _, statErr := os.Stat(model.EventsPath(home, "t")); statErr == nil {
-		t.Error("a log was created for it")
+	if names, err := model.LogNames(h); err != nil || len(names) != 0 {
+		t.Errorf("a log was created for it: %v, %v", names, err)
 	}
 }
 
-func TestAppendEventToRefusesALogWhoseDirectoryIsAFile(t *testing.T) {
+func TestAppendEventToWritesTheNamedLogWithTheRunsGenesis(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	blocker := filepath.Join(dir, "runs")
-	if err := os.WriteFile(blocker, []byte("not a directory"), 0o600); err != nil {
+	h := recordtest.New(t)
+	event, err := model.AppendEventTo(h, "t.superseded-100", gapModelBRun(), "x", nil)
+	if err != nil || event == nil {
+		t.Fatalf("got %v, %v", event, err)
+	}
+	if event["prev"] != model.GenesisPrev("t") || event["seq"] != 1 {
+		t.Errorf("got prev %v seq %v, want the task's genesis and 1", event["prev"], event["seq"])
+	}
+	if logged, err := model.ReadEvents(h, "t.superseded-100"); err != nil || len(logged) != 1 {
+		t.Errorf("the named log: %v, %v", logged, err)
+	}
+	if exists, err := h.DB.EventHead(context.Background(), model.RunStream("t")); err == nil && exists.Seq != 0 {
+		t.Errorf("the live log took the event: %v", exists)
+	}
+}
+
+func TestAppendEventToRefusesALogTheDatabaseCannotTake(t *testing.T) {
+	t.Parallel()
+	h := recordtest.New(t)
+	if _, err := h.DB.Exec(context.Background(), `DROP TABLE events`); err != nil {
 		t.Fatal(err)
 	}
-	event, err := model.AppendEventTo(filepath.Join(blocker, "sub", "t.events.jsonl"), gapModelBRun(), "x", nil)
+	event, err := model.AppendEventTo(h, "t", gapModelBRun(), "x", nil)
 	if err == nil || event != nil {
 		t.Errorf("got %v, %v, want an error", event, err)
 	}
 }
 
-func TestAppendEventToRefusesALogItCannotOpenForAppending(t *testing.T) {
-	t.Parallel()
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
-	}
-	dir := filepath.Join(t.TempDir(), "runs")
-	if err := os.Mkdir(dir, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-	event, err := model.AppendEventTo(filepath.Join(dir, "t.events.jsonl"), gapModelBRun(), "x", nil)
-	if err == nil || event != nil {
-		t.Errorf("got %v, %v, want a permission error", event, err)
-	}
-}
-
 func TestVerifyChainReportsAMissingLogAsTheOnlyProblem(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	problems := model.VerifyChain(home, gapModelBRun())
+	h := recordtest.New(t)
+	problems := model.VerifyChain(h, gapModelBRun())
 	if len(problems) != 1 || problems[0] != `no event log for task "t"` {
 		t.Errorf("got %q", problems)
 	}
@@ -247,55 +229,54 @@ func TestVerifyChainReportsAMissingLogAsTheOnlyProblem(t *testing.T) {
 
 func TestVerifyChainAcceptsAnIntactLog(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
+	h := recordtest.New(t)
 	run := gapModelBRun()
 	for _, kind := range []string{"a", "b"} {
-		if _, err := model.AppendEvent(home, run, kind, nil); err != nil {
+		if _, err := model.AppendEvent(h, run, kind, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if problems := model.VerifyChain(home, run); len(problems) != 0 {
+	if problems := model.VerifyChain(h, run); len(problems) != 0 {
 		t.Errorf("got %q for an intact log", problems)
 	}
 }
 
-func TestWithRunLockNamesAStateHomeThatIsMissing(t *testing.T) {
+func TestWithRunLockRefusesARunAnotherCommandHolds(t *testing.T) {
 	t.Parallel()
-	home := filepath.Join(t.TempDir(), "nowhere")
+	h := recordtest.New(t)
+	lanestate.Hold(t, h, model.RunLease("t"))
 	ran := false
-	err := model.WithRunLock(home, "t", func() error { ran = true; return nil })
-	want := "no turbo-12f state home at " + home + "; run `init` first"
-	if err == nil || err.Error() != want || ran {
-		t.Errorf("got %v (ran=%v), want %q", err, ran, want)
+	err := model.WithRunLock(h, "t", func() error { ran = true; return nil })
+	if err == nil || ran || !strings.Contains(err.Error(), "busy") {
+		t.Errorf("got %v (ran=%v), want the busy refusal without running fn", err, ran)
+	}
+	if !model.IsBusy(h, "t") {
+		t.Error("the held run is not reported busy")
 	}
 }
 
-func TestWithRunLockNamesAStateHomeWhoseRunsIsAFile(t *testing.T) {
+func TestWithRunLockRefusesABadTaskIDWithoutRunningTheCommand(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	if err := os.WriteFile(filepath.Join(home, "runs"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	ran := false
-	err := model.WithRunLock(home, "t", func() error { ran = true; return nil })
-	want := "no turbo-12f state home at " + home + "; run `init` first"
-	if err == nil || err.Error() != want || ran {
-		t.Errorf("got %v (ran=%v), want %q", err, ran, want)
-	}
-}
-
-func TestWithRunLockReturnsTheErrorWhenTheLockFileCannotBeOpened(t *testing.T) {
-	t.Parallel()
-	home := t.TempDir()
-	if err := os.MkdirAll(model.LockPath(home, "t"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	ran := false
-	err := model.WithRunLock(home, "t", func() error { ran = true; return nil })
+	err := model.WithRunLock(h, "../escape", func() error { ran = true; return nil })
 	if err == nil || ran {
-		t.Errorf("got %v (ran=%v), want the open error without running fn", err, ran)
+		t.Errorf("got %v (ran=%v), want the id error without running fn", err, ran)
 	}
-	if err != nil && strings.Contains(err.Error(), "busy") {
-		t.Errorf("a lock path that is a directory was reported as busy: %v", err)
+}
+
+func TestWithRunLockFreesTheLeaseWhenTheCommandEnds(t *testing.T) {
+	t.Parallel()
+	h := recordtest.New(t)
+	if err := model.WithRunLock(h, "t", func() error {
+		if !h.LeaseHeld(model.RunLease("t")) {
+			t.Error("the lease is not held while the command runs")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if h.LeaseHeld(model.RunLease("t")) {
+		t.Error("the lease outlived the command")
 	}
 }

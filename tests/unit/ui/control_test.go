@@ -192,9 +192,7 @@ func TestResumeRestartsAnAnswerTheFactoryNeverFinished(t *testing.T) {
 		t.Errorf("resume with nothing pending: %d", rec.Code)
 	}
 	state := `{"version":1,"turns":1,"pending":true,"messages":[{"from":"person","text":"Add comments","turn":1}]}`
-	if _, err := a.home.Blob(req, "context/state.json", []byte(state)); err != nil {
-		t.Fatal(err)
-	}
+	putState(t, a.home, req, []byte(state))
 	if rec := a.post("/api/r/"+req+"/resume", nil, viewer); rec.Code != http.StatusForbidden {
 		t.Errorf("a Viewer resumed the answer: %d", rec.Code)
 	}

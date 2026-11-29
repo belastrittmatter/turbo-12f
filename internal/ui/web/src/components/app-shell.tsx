@@ -6,6 +6,7 @@ import { Link, Outlet, useNavigate } from "react-router"
 import { api } from "@/api/client"
 import type { Session } from "@/api/types"
 import { AppSidebar } from "@/components/app-sidebar"
+import { AudienceSwitch } from "@/components/views/audience-switch"
 import { CommandMenu } from "@/components/command-menu"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { Badge } from "@/components/optics/badge"
@@ -233,6 +234,7 @@ export function AppShell({ user }: { user: SignedIn }) {
           <div className="flex min-w-0 flex-1 items-center justify-center">
             <SearchBar />
           </div>
+          <AudienceSwitch />
           <div ref={setSlot} className="flex min-w-fit items-center justify-end gap-2" />
           <Link to="/" aria-label="New Project" className={buttonVariants({ size: "sm", variant: "outline", className: "shrink-0" })}>
             <Plus aria-hidden />

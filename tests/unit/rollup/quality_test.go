@@ -1,12 +1,12 @@
 package rollup_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
@@ -28,10 +28,7 @@ func sendBack(lane, from, kind, hash string) record.Event {
 
 func TestTheCatchRateCountsFoundCausesAgainstReportedBugsOnTheProject(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	request(t, h, "r-1", "/p/bakery",
 		sendBack("t1", "code-review", "retry-token", "a"),
 		sendBack("t1", "code-review", "retry-token", "a"),

@@ -1,11 +1,13 @@
 package limits
 
 import (
-	"os"
-	"path/filepath"
+	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -63,18 +65,6 @@ func text(v any) string { s, _ := v.(string); return s }
 
 func intOf(v any) int { f, _ := num(v); return int(f) }
 
-func runFiles(home, suffix string) []string {
-	entries, _ := os.ReadDir(filepath.Join(home, "runs"))
-	var names []string
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), suffix) && !strings.HasPrefix(e.Name(), ".") {
-			names = append(names, e.Name())
-		}
-	}
-	slices.Sort(names)
-	return names
-}
-
 // hitRepairCap: the run paused or stopped on the repair cap, so what it really needed is unknown.
 func hitRepairCap(record map[string]any) bool {
 	escalations := list(record["escalations"])
@@ -96,13 +86,27 @@ func unitSeconds(record map[string]any) *float64 {
 	return nil
 }
 
-func readRuns(home string) (runs []Run, unreadable []string) {
+// runStream is the prefix of the event streams of the run logs (model.RunStream; limits cannot import model).
+const runStream = "run:"
+
+// readRuns reads every run record, archived (superseded) ones too. A record that cannot be decoded is listed in
+// unreadable by name; a database that cannot be read is an error.
+func readRuns(h record.Home) (runs []Run, unreadable []string, err error) {
 	runs, unreadable = []Run{}, []string{}
-	for _, name := range runFiles(home, ".json") {
+	res, err := h.DB.Query(context.Background(), `SELECT id, doc FROM runs ORDER BY id COLLATE "C"`)
+	if err != nil {
+		return nil, nil, err
+	}
+	err = res.Each(func(r db.Row) error {
+		var name string
+		var raw json.RawMessage
+		if err := r.Scan(&name, &raw); err != nil {
+			return err
+		}
 		var record map[string]any
-		if err := store.LoadJSON(filepath.Join(home, "runs", name), &record); err != nil || record == nil {
+		if err := store.Decode(raw, &record); err != nil || record == nil {
 			unreadable = append(unreadable, name)
-			continue
+			return nil
 		}
 		tdd := obj(record["tdd"])
 		run := Run{
@@ -121,17 +125,28 @@ func readRuns(home string) (runs []Run, unreadable []string) {
 			run.IntegrationFailures = append(run.IntegrationFailures, obj(f))
 		}
 		runs = append(runs, run)
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
 	}
-	return runs, unreadable
+	return runs, unreadable, nil
 }
 
-// Collect reads every run record in the state home. Completed runs (local-verified, with
+// Collect reads every run record in the database. Completed runs (local-verified, with
 // measurements) calibrate; runs that paused on the repair cap are censored (their true need is
 // unknown) and are reported as such, not folded into the numbers.
-func Collect(home string) Data {
-	runs, unreadable := readRuns(home)
+func Collect(h record.Home) (Data, error) {
+	runs, unreadable, err := readRuns(h)
+	if err != nil {
+		return Data{}, err
+	}
+	slow, err := slowRefusals(h)
+	if err != nil {
+		return Data{}, err
+	}
 	data := Data{Runs: runs, Unreadable: unreadable, Integration: integrationByProject(runs), Completed: []Run{}, Censored: []Run{},
-		Tiers: tierStats(runs), Slow: slowRefusals(home)}
+		Tiers: tierStats(runs), Slow: slow}
 	for _, r := range runs {
 		if r.Phase == "local-verified" && len(r.Measurements) > 0 && !r.Superseded {
 			data.Completed = append(data.Completed, r)
@@ -148,7 +163,7 @@ func Collect(home string) Data {
 		}
 	}
 	data.CapHits.Repair = len(data.Censored)
-	return data
+	return data, nil
 }
 
 // integrationByProject merges the merge attempts and failures of the runs' lanes per project (the
@@ -220,25 +235,42 @@ func tierStats(runs []Run) map[string]TierStat {
 	return stats
 }
 
-// slowRefusals counts, over every event log in the home, the refusals whose check ends in "-slow".
-func slowRefusals(home string) map[string]int {
+// slowRefusals counts, over every event log of the runs, the refusals whose check ends in "-slow". A log that
+// cannot be read is skipped; logs that cannot be listed are an error.
+func slowRefusals(h record.Home) (map[string]int, error) {
 	counts := map[string]int{}
-	for _, name := range runFiles(home, ".events.jsonl") {
-		events, err := store.ReadJSONLines(filepath.Join(home, "runs", name))
+	ctx := context.Background()
+	streams, err := h.DB.EventStreams(ctx, runStream)
+	if err != nil {
+		return nil, err
+	}
+	for _, stream := range streams {
+		rows, err := h.DB.ReadEvents(ctx, stream, 0, 0)
 		if err != nil {
 			continue
 		}
-		for _, event := range events {
+		for _, row := range rows {
+			var event map[string]any
+			if store.Decode(row.Line, &event) != nil {
+				continue
+			}
 			if check := text(obj(event["detail"])["check"]); strings.HasSuffix(check, "-slow") {
 				counts[check]++
 			}
 		}
 	}
-	return counts
+	return counts, nil
 }
 
-// Tiers reads the tier report of a home without the rest of the budget report.
-func Tiers(home string) TierReport {
-	runs, _ := readRuns(home)
-	return TierReport{Tiers: tierStats(runs), Slow: slowRefusals(home)}
+// Tiers reads the tier report of the runs without the rest of the budget report.
+func Tiers(h record.Home) (TierReport, error) {
+	runs, _, err := readRuns(h)
+	if err != nil {
+		return TierReport{}, err
+	}
+	slow, err := slowRefusals(h)
+	if err != nil {
+		return TierReport{}, err
+	}
+	return TierReport{Tiers: tierStats(runs), Slow: slow}, nil
 }

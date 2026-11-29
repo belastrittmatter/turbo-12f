@@ -642,14 +642,20 @@ func TestWarmCacheHitsDoNotWaitOnCacheLock(t *testing.T) {
 	if res, err := devops.Install(home, devops.InstallSpec{Request: req, Lane: "l1", Dir: wt1, Command: []string{"npm", "ci"}, Image: "node:26-bookworm"}); err != nil || res.Verdict != record.Pass {
 		t.Fatalf("wt1: %+v %v", res, err)
 	}
-	locks, err := filepath.Glob(filepath.Join(home.Dir, "deps-cache-*.lock"))
-	if err != nil || len(locks) != 1 {
-		t.Fatalf("expected 1 deps-cache lock file, got %v %v", locks, err)
+	keys, err := filepath.Glob(filepath.Join(home.Dir, "deps-cache", "*", "meta.json"))
+	if err != nil || len(keys) != 1 {
+		t.Fatalf("expected 1 cached deps key, got %v %v", keys, err)
 	}
-	lockName := strings.TrimSuffix(filepath.Base(locks[0]), ".lock")
+	lockName := "deps-cache-" + filepath.Base(filepath.Dir(keys[0]))
+	if home.IsLocked(lockName) {
+		t.Fatalf("the lease %s is still held after the install", lockName)
+	}
 
 	warmDone := make(chan error, 1)
 	if err := home.LockWait(lockName, func() error {
+		if !home.IsLocked(lockName) {
+			t.Errorf("the lease %s is not held inside LockWait", lockName)
+		}
 		go func() {
 			res, ierr := devops.Install(home, devops.InstallSpec{Request: req, Lane: "l2", Dir: wt2, Command: []string{"npm", "ci"}, Image: "node:26-bookworm"})
 			if ierr == nil && res.Verdict != record.Pass {

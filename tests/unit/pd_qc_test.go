@@ -1,8 +1,6 @@
 package unit
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -41,11 +39,7 @@ func (a *actEnv) pdWithE2E() *pdE2E {
 
 func (a *actEnv) pdEvidence(name string) string {
 	a.t.Helper()
-	data, err := os.ReadFile(filepath.Join(a.home, "evidence", actTaskID, name))
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	return string(data)
+	return a.gtEvidence(name)
 }
 
 func (a *actEnv) pdQCRecord() map[string]any { return model.Obj(a.record()["qc"]) }
@@ -248,7 +242,7 @@ func TestPdVerificationFailureSendsTheRunBackToGreenInRepairMode(t *testing.T) {
 	if text := a.pdEvidence("verification-failed-1.txt"); !strings.Contains(text, "greet is not goodbye") || !strings.Contains(text, "exit=1") {
 		t.Errorf("verification-failed-1.txt:\n%s", text)
 	}
-	if _, err := os.Stat(filepath.Join(a.home, "evidence", actTaskID, "verification-output.txt")); err == nil {
+	if a.gtHasEvidence("verification-output.txt") {
 		t.Error("a failed verification wrote verification-output.txt")
 	}
 	if v := a.pdVerification(); v["status"] != "failed" || model.Obj(v["observation"])["name"] != "verification-failed-1.txt" {

@@ -3,10 +3,12 @@ package record
 import (
 	"encoding/json"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -225,14 +227,9 @@ func (h Home) WriteReport(r RoleReport) (Ref, error) {
 		return Ref{}, err
 	}
 	var ref Ref
-	err = h.locked(r.Request, func() error {
-		name, err := h.freshName(r.Request, fmt.Sprintf("reports/%s-%s.json", r.Role, r.Step))
-		if err != nil {
-			return err
-		}
-		if ref, err = h.Blob(r.Request, name, data); err != nil {
-			return err
-		}
+	_, err = h.appendEvent(appendSpec{req: r.Request, build: func(seq int64) (Event, []blobWrite, error) {
+		rel := freshName(seq, fmt.Sprintf("reports/%s-%s.json", r.Role, r.Step))
+		ref = Ref{Path: rel, SHA256: db.BlobHash(data), Bytes: len(data)}
 		detail := map[string]any{
 			"verdict": string(r.Verdict), "stub": r.Stub, "findings": len(r.Findings), "ref": ref.detail(),
 		}
@@ -243,10 +240,37 @@ func (h Home) WriteReport(r RoleReport) (Ref, error) {
 			}
 			detail["check_coverage"] = cov
 		}
-		_, err = h.appendLocked(r.Request, Event{Lane: r.Lane, Role: r.Role, Step: r.Step, Type: EvRoleReport, Detail: detail})
-		return err
-	})
+		return Event{Lane: r.Lane, Role: r.Role, Step: r.Step, Type: EvRoleReport, Detail: detail}, []blobWrite{{rel, data}}, nil
+	}})
+	if err != nil {
+		return Ref{}, err
+	}
+	// The structured copy for SQL; the event and the blob above are the record.
+	_, err = h.DB.Do(h.ctx(), ReportInsert(path.Base(ref.Path), r, data))
 	return ref, err
+}
+
+// ReportInsert is the statement that stores report r, whose file is called name, in the role_reports table.
+func ReportInsert(name string, r RoleReport, doc []byte) db.Stmt {
+	return db.Idem(`
+INSERT INTO role_reports (request_id, name, role, lane, step, verdict, doc, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, COALESCE($8::timestamptz, now()))
+ON CONFLICT (request_id, name) DO NOTHING`, r.Request, name, r.Role, r.Lane, r.Step, string(r.Verdict), json.RawMessage(doc), nilTime(r.Ended))
+}
+
+func nilTime(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t
+}
+
+// DecisionInsert is the statement that stores d in the decisions table: scope is the request, or "" for a
+// decision outside any request.
+func DecisionInsert(scope string, d Decision, doc []byte) db.Stmt {
+	return db.Idem(`
+INSERT INTO decisions (scope, id, lane, kind, question, choice, reason, decided_by, observer, decided_at, doc)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz, $11::jsonb)
+ON CONFLICT (scope, id) DO NOTHING`, scope, d.ID, d.Lane, d.Kind, d.Question, d.Choice, d.Reason, d.By, d.DecidedForYou, d.Time, json.RawMessage(doc))
 }
 
 func (h Home) WriteDecision(d Decision) (Ref, error) {
@@ -257,30 +281,27 @@ func (h Home) WriteDecision(d Decision) (Ref, error) {
 		d.Time = time.Now().UTC()
 	}
 	var ref Ref
-	err := h.locked(d.Request, func() error {
-		events, err := h.Events(d.Request)
-		if err != nil {
-			return err
+	var doc []byte
+	_, err := h.appendEvent(appendSpec{req: d.Request, build: func(seq int64) (Event, []blobWrite, error) {
+		cur := d
+		if cur.ID == "" {
+			cur.ID = fmt.Sprintf("d%04d", seq)
 		}
-		if d.ID == "" {
-			d.ID = fmt.Sprintf("d%04d", len(events)+1)
+		var err error
+		if doc, err = json.MarshalIndent(cur, "", "  "); err != nil {
+			return Event{}, nil, err
 		}
-		data, err := json.MarshalIndent(d, "", "  ")
-		if err != nil {
-			return err
-		}
-		rel, err := h.freshName(d.Request, "decisions/"+d.ID+".json")
-		if err != nil {
-			return err
-		}
-		if ref, err = h.Blob(d.Request, rel, data); err != nil {
-			return err
-		}
-		_, err = h.appendLocked(d.Request, Event{Lane: d.Lane, Type: EvDecision, Detail: map[string]any{
-			"id": d.ID, "kind": d.Kind, "decided_for_you": d.DecidedForYou, "ref": ref.detail(),
-		}})
-		return err
-	})
+		d = cur
+		rel := freshName(seq, "decisions/"+cur.ID+".json")
+		ref = Ref{Path: rel, SHA256: db.BlobHash(doc), Bytes: len(doc)}
+		return Event{Lane: cur.Lane, Type: EvDecision, Detail: map[string]any{
+			"id": cur.ID, "kind": cur.Kind, "decided_for_you": cur.DecidedForYou, "ref": ref.detail(),
+		}}, []blobWrite{{rel, doc}}, nil
+	}})
+	if err != nil {
+		return Ref{}, err
+	}
+	_, err = h.DB.Do(h.ctx(), DecisionInsert(d.Request, d, doc))
 	return ref, err
 }
 
@@ -292,12 +313,14 @@ func (h Home) Decisions(req string) ([]Decision, error) {
 	return readAll[Decision](h, req, EvDecision)
 }
 
+// readAll decodes the blob of every event of type typ, in log order, after checking each against its hash.
 func readAll[T any](h Home, req, typ string) ([]T, error) {
 	events, err := h.Events(req)
 	if err != nil {
 		return nil, err
 	}
-	var out []T
+	var refs []Ref
+	var paths []string
 	for _, e := range events {
 		if e.Type != typ {
 			continue
@@ -306,9 +329,43 @@ func readAll[T any](h Home, req, typ string) ([]T, error) {
 		if !ok {
 			continue
 		}
-		data, err := h.ReadBlob(req, ref)
+		p, err := blobPath(ref.Path)
 		if err != nil {
 			return nil, err
+		}
+		refs, paths = append(refs, ref), append(paths, p)
+	}
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	have := make([][]byte, len(refs))
+	var missing []string
+	for i, ref := range refs {
+		if data, ok := h.cachedBlob(ref.SHA256); ok {
+			have[i] = data
+		} else {
+			missing = append(missing, paths[i])
+		}
+	}
+	var files map[string][]byte
+	if len(missing) > 0 {
+		var err error
+		if files, err = h.ReadFiles(RequestScope(req), missing); err != nil {
+			return nil, err
+		}
+	}
+	var out []T
+	for i, ref := range refs {
+		data := have[i]
+		if data == nil {
+			var ok bool
+			if data, ok = files[paths[i]]; !ok {
+				return nil, fmt.Errorf("blob %q: not found", ref.Path)
+			}
+			if db.BlobHash(data) != ref.SHA256 {
+				return nil, fmt.Errorf("blob %q was changed", ref.Path)
+			}
+			h.keepBlob(ref.SHA256, data)
 		}
 		var v T
 		if err := json.Unmarshal(data, &v); err != nil {
@@ -409,4 +466,21 @@ func (h Home) Status(req string) (Status, error) {
 		s.SpentUSD += r.Cost.USD
 	}
 	return s, nil
+}
+
+// WriteHomeDecision stores a decision that belongs to no request (a configuration change), in the decisions
+// table with scope "". The id is the caller's.
+func (h Home) WriteHomeDecision(d Decision) error {
+	if d.ID == "" || d.Kind == "" || d.Choice == "" || d.By == "" {
+		return fmt.Errorf("decision record needs id, kind, choice and by")
+	}
+	if d.Time.IsZero() {
+		d.Time = time.Now().UTC()
+	}
+	doc, err := json.MarshalIndent(d, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = h.DB.Do(h.ctx(), DecisionInsert("", d, doc))
+	return err
 }

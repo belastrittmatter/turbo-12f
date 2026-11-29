@@ -65,7 +65,7 @@ func stagingConfig(repo string) (project.Config, error) {
 }
 
 func (s *Server) waitingChanges(repo string) ([]waiting, error) {
-	changes, err := project.ConfigChanges(filepath.Join(s.Home.Dir, "proposals"))
+	changes, err := project.ConfigChanges(s.Home)
 	if err != nil {
 		return nil, err
 	}

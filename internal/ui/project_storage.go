@@ -109,20 +109,23 @@ func (s *Server) projectStoragePage(w http.ResponseWriter, r *http.Request, v vi
 	home := s.Home.Dir
 
 	var evidence, records, checkouts, worktrees, previews, artifacts, caches diskUse
+	prints, err := s.state().Footprints(s.ctx(), pc.ids)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	convs := make([]storageConversation, 0, len(pc.ids))
 	for _, id := range pc.ids {
-		reqDir := s.Home.RequestDir(id)
-		total := dirUse(reqDir, deadline)
-		ev := dirUse(filepath.Join(reqDir, "evidence"), deadline)
-		evidence.add(ev)
-		records.add(diskUse{bytes: max(total.bytes-ev.bytes, 0), files: max(total.files-ev.files, 0), partial: total.partial})
+		fp := prints[id]
+		evidence.add(diskUse{bytes: fp.EvidenceBytes, files: fp.EvidenceFiles})
+		records.add(diskUse{bytes: fp.RecordBytes, files: fp.RecordFiles})
 		co := dirUse(filepath.Join(home, "checkouts", id), deadline)
 		checkouts.add(co)
 		title := id
 		if st, err := s.Home.Status(id); err == nil {
 			title = s.title(id, st.Title)
 		}
-		convs = append(convs, storageConversation{ID: id, Title: title, Bytes: total.bytes + co.bytes})
+		convs = append(convs, storageConversation{ID: id, Title: title, Bytes: fp.EvidenceBytes + fp.RecordBytes + co.bytes})
 	}
 	if entries, err := os.ReadDir(filepath.Join(home, "worktrees")); err == nil {
 		previewPrefix := "preview-" + pc.name + "-"

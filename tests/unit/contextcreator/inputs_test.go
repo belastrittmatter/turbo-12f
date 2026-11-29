@@ -173,8 +173,8 @@ func TestStartRefusesAnUnsupportedFileBeforeCreatingAnything(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "the type .png is not supported") {
 		t.Fatalf("start: %v", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(g.Repo.Home, "context")); statErr == nil {
-		t.Error("a refused input left a conversation behind")
+	if ids := g.conversations(); len(ids) != 0 {
+		t.Errorf("a refused input left a conversation behind: %v", ids)
 	}
 	if len(g.S.specs) != 0 {
 		t.Error("a refused input started a session")

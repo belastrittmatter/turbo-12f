@@ -1,6 +1,7 @@
 package contextcreator
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/inputs"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
 
@@ -30,8 +32,10 @@ const (
 
 // Options are the flags every command shares.
 type Options struct {
-	// Home is the state home; conversations live in <Home>/context.
+	// Home is the state home's scratch folder; the conversations live in the database (DB).
 	Home string
+	// DB is the database that holds the state home's config (the trunk `t12 init` bound).
+	DB *db.Client
 	// OmpCmd is the omp command, as words (`omp`, or `bunx omp`).
 	OmpCmd                   []string
 	Profile, Model, Thinking string
@@ -102,7 +106,7 @@ func NewEngine(o Options, env Env) *Engine {
 	if env.Session == nil {
 		env.Session = omprpc.RunWorker
 	}
-	return &Engine{Options: o, Env: env, store: Store{Home: o.Home}, hints: true}
+	return &Engine{Options: o, Env: env, store: Store{DB: o.DB, Home: o.Home}, hints: true}
 }
 
 func (e *Engine) getenv(key string) string {
@@ -175,6 +179,8 @@ func NewID(now time.Time, request string) string {
 // sessionFiles are the files of one omp session under the conversation's folder.
 type sessionFiles struct {
 	system, overlay, transcript, sessionDir string
+	// name is the session's name, under which its transcript is kept with the conversation.
+	name string
 }
 
 func (e *Engine) sessionFiles(st *State, kind string) (sessionFiles, error) {
@@ -185,7 +191,7 @@ func (e *Engine) sessionFiles(st *State, kind string) (sessionFiles, error) {
 		return sessionFiles{}, err
 	}
 	return sessionFiles{system: base + ".system.md", overlay: base + ".omp.yml", transcript: base + ".transcript.jsonl",
-		sessionDir: base + ".omp"}, nil
+		sessionDir: base + ".omp", name: filepath.Base(base)}, nil
 }
 
 // run starts one omp session: no built-in tools, the system prompt of the role, one host tool, and the given
@@ -209,11 +215,18 @@ func (e *Engine) run(st *State, files sessionFiles, systemFile, prompt string, t
 	argv := omprpc.Argv(e.OmpCmd, omprpc.Options{Profile: e.Profile, Model: e.Model, Thinking: e.Thinking,
 		SystemPrompt: files.system, SessionDir: files.sessionDir, Overlay: files.overlay,
 		MaxTime: fmt.Sprint(int(sessionTimeout.Seconds()))})
-	return e.Session(omprpc.Spec{
+	outcome := e.Session(omprpc.Spec{
 		Argv: argv, Dir: work, Env: e.Environ, Prompt: prompt, HostTools: tools, OnCall: onCall,
 		MaxTurns: modelTurns, Timeout: sessionTimeout, Transcript: files.transcript,
 		MaxRejections: omprpc.DefaultMaxRejections, MaxCost: e.MaxCost,
-	}), nil
+	})
+	// The session's folder is scratch; its transcript is kept with the conversation.
+	if data, err := os.ReadFile(files.transcript); err == nil && len(data) > 0 {
+		if err := e.store.PutFile(st.ID, "sessions/"+files.name+".transcript.jsonl", data); err != nil {
+			return outcome, err
+		}
+	}
+	return outcome, nil
 }
 
 // attachments are the converted input files as the prompts show them.
@@ -223,7 +236,10 @@ func (e *Engine) attachments(st *State) ([]namedText, error) {
 		if in.Binary {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(e.store.Dir(st.ID), "inputs", in.Stored))
+		b, ok, err := e.store.File(st.ID, "inputs/"+in.Stored)
+		if err == nil && !ok {
+			err = errors.New("the stored input is missing")
+		}
 		if err != nil {
 			return nil, fmt.Errorf("conversation %s: input %s: %v", st.ID, in.Name, err)
 		}

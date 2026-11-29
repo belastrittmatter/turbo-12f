@@ -1,8 +1,6 @@
 package ui_test
 
 import (
-	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,6 +14,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -48,7 +47,7 @@ func initFakeRemoteClone(t *testing.T, targetDir, branch string) {
 
 func newProjectServerApp(t *testing.T, configure func(*ui.Server)) *app {
 	t.Helper()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
+	h, err := record.Open(dbtest.New(t), filepath.Join(t.TempDir(), "home"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +58,7 @@ func newProjectServerApp(t *testing.T, configure func(*ui.Server)) *app {
 		t.Fatal(err)
 	}
 	clk := &clock{t: time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC)}
-	acc := access.Store{Dir: filepath.Join(h.Dir, "access"), Now: clk.now}
+	acc := access.Store{DB: h.DB, Now: clk.now}
 	log := &syncLog{}
 	srv := &ui.Server{Home: h, Access: acc, BaseURL: base, Log: log, T12: fake}
 	if configure != nil {
@@ -186,11 +185,11 @@ func TestConversationsRequireValidRepoAndSupportMultiplePerProject(t *testing.T)
 	op := a.operator()
 	editor := a.member(op, "ed@example.com", "bakery-blog", "editor")
 
-	beforeEntries, err := os.ReadDir(filepath.Join(a.home.Dir, "requests"))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	before, err := a.home.Requests()
+	if err != nil {
 		t.Fatal(err)
 	}
-	beforeCount := len(beforeEntries)
+	beforeCount := len(before)
 
 	if rec := a.post("/api/conversations", url.Values{"text": {"Create something"}}, editor); rec.Code != http.StatusForbidden {
 		t.Fatalf("member empty project+repo = %d %s, want 403", rec.Code, rec.Body.String())
@@ -199,12 +198,12 @@ func TestConversationsRequireValidRepoAndSupportMultiplePerProject(t *testing.T)
 		t.Fatalf("non-git project start = %d %s, want 400", rec.Code, rec.Body.String())
 	}
 
-	afterEntries, err := os.ReadDir(filepath.Join(a.home.Dir, "requests"))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	after, err := a.home.Requests()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(afterEntries) != beforeCount {
-		t.Fatalf("rejected conversation starts created request dirs: before=%d after=%d", beforeCount, len(afterEntries))
+	if len(after) != beforeCount {
+		t.Fatalf("rejected conversation starts created conversations: before=%d after=%d", beforeCount, len(after))
 	}
 
 	draftRec := a.post("/api/conversations", url.Values{"text": {"Create something"}}, op)
@@ -352,28 +351,13 @@ func TestLegacyRepoLessConversationsRemainReadableAndObserverFiltersByProject(t 
 		t.Fatalf("GET /api/c/%s/conversation = %d %s", legacyID, convRec.Code, convRec.Body.String())
 	}
 
-	logPath := observer.LogPath(a.home)
-	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Create(logPath)
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, ent := range []observer.Entry{
 		{At: "2026-11-22T20:00:00Z", Request: bakeryReq, Kind: observer.Answer, Item: "q1", Chosen: observer.ActAnswer, Text: "Use warm tones", Reason: "Bakery", Result: observer.Done},
 		{At: "2026-11-22T20:01:00Z", Request: floristReq, Kind: observer.Answer, Item: "q2", Chosen: observer.ActAnswer, Text: "Use greenery", Reason: "Florist", Result: observer.Done},
 	} {
-		line, err := json.Marshal(ent)
-		if err != nil {
+		if _, err := a.home.DB.AppendLog(t.Context(), observer.LogStream, ent); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.Write(append(line, '\n')); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
 	}
 
 	obsRec := a.get("/api/observer?project=bakery-blog", op)

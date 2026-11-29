@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -14,7 +12,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/change"
 	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/inputs"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 // StartArgs are the arguments of `start`.
@@ -26,7 +24,7 @@ type StartArgs struct {
 	// Files are the documents the person hands over.
 	Files []string
 	// Trunk is the branch whose profile and living specs the conversation uses; "" is the state home's trunk
-	// (config.json), else main.
+	// (its config), else main.
 	Trunk string
 	// GitHub starts the conversation from an issue, `owner/repo#N`: its title and text are the request and its
 	// author is the opener.
@@ -34,14 +32,15 @@ type StartArgs struct {
 }
 
 // homeTrunk is the trunk the state home follows (`t12 init --trunk`), "main" when it has no config.
-func homeTrunk(home string) string {
-	var config map[string]any
-	if err := store.LoadJSON(filepath.Join(home, "config.json"), &config); err == nil {
-		if t, ok := config["trunk"].(string); ok && t != "" {
-			return t
-		}
+func homeTrunk(h record.Home) (string, error) {
+	config, ok, err := h.Config()
+	if err != nil {
+		return "", err
 	}
-	return "main"
+	if t, _ := config["trunk"].(string); ok && t != "" {
+		return t, nil
+	}
+	return "main", nil
 }
 
 // Event kinds: what happens to a conversation.
@@ -149,7 +148,9 @@ func (e *Engine) start(ctx context.Context, a StartArgs) (string, *Result, error
 	}
 	trunk := a.Trunk
 	if trunk == "" {
-		trunk = homeTrunk(e.Home)
+		if trunk, err = homeTrunk(record.Home{DB: e.DB, Dir: e.Home}); err != nil {
+			return "", nil, err
+		}
 	}
 	trunkCommit, err := g.revParse("refs/heads/" + trunk)
 	if err != nil {
@@ -173,13 +174,14 @@ func (e *Engine) start(ctx context.Context, a StartArgs) (string, *Result, error
 	now := e.Now()
 	id := NewID(now, a.Request)
 	for n := 2; ; n++ {
-		if _, err := os.Stat(e.store.Dir(id)); errors.Is(err, fs.ErrNotExist) {
+		taken, err := e.store.Exists(id)
+		if err != nil {
+			return "", nil, err
+		}
+		if !taken {
 			break
 		}
 		id = fmt.Sprintf("%s-%d", NewID(now, a.Request), n)
-	}
-	if err := os.MkdirAll(e.store.Dir(id), 0o700); err != nil {
-		return "", nil, err
 	}
 	unlock, err := e.store.Lock(id)
 	if err != nil {
@@ -187,12 +189,6 @@ func (e *Engine) start(ctx context.Context, a StartArgs) (string, *Result, error
 	}
 	defer unlock()
 
-	dir := e.store.Dir(id)
-	for _, sub := range []string{"inputs", "draft"} {
-		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil {
-			return "", nil, err
-		}
-	}
 	cfg, err := CurrentConfig(e.Model)
 	if err != nil {
 		return "", nil, err
@@ -217,7 +213,7 @@ func (e *Engine) start(ctx context.Context, a StartArgs) (string, *Result, error
 		if err != nil {
 			return "", nil, err
 		}
-		if err := os.WriteFile(filepath.Join(dir, "inputs", stored[i]+".txt"), []byte(converted[i]), 0o600); err != nil {
+		if err := e.store.PutFile(id, "inputs/"+stored[i]+".txt", []byte(converted[i])); err != nil {
 			return "", nil, err
 		}
 		st.Inputs = append(st.Inputs, Input{Name: stored[i], Stored: stored[i] + ".txt", Source: abs, Chars: len([]rune(converted[i]))})
@@ -525,18 +521,19 @@ func (e *Engine) failed(st *State, err error) error {
 }
 
 func (e *Engine) writeDraft(st *State, files []change.File) error {
-	dir := filepath.Join(e.store.Dir(st.ID), "draft")
-	if err := os.RemoveAll(dir); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	return change.FromFiles(files).WriteDir(dir)
+	return e.store.ReplaceFiles(st.ID, "draft", change.FromFiles(files).Files)
 }
 
 func (e *Engine) readDraft(st *State) (*change.Folder, error) {
-	return change.ReadDir(filepath.Join(e.store.Dir(st.ID), "draft"))
+	files, err := e.store.Files(st.ID, "draft")
+	if err != nil {
+		return nil, err
+	}
+	folder := change.New()
+	for p, text := range files {
+		folder.Set(p, text)
+	}
+	return folder, nil
 }
 
 func dollars(v float64) string { return fmt.Sprintf("$%.4f", v) }

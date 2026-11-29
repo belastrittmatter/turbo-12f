@@ -2,7 +2,6 @@ package sre_test
 
 import (
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/sre"
 )
 
@@ -66,10 +66,7 @@ func TestTheSameFailureHasOneFingerprint(t *testing.T) {
 }
 
 func TestANewFingerprintIsAnIncidentOnceAndThenKnown(t *testing.T) {
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +105,10 @@ func TestANewFingerprintIsAnIncidentOnceAndThenKnown(t *testing.T) {
 }
 
 func TestAProbeThatCannotRunStopsTheWindow(t *testing.T) {
-	h, _ := record.Open(filepath.Join(t.TempDir(), "home"))
-	h.Create("r-1", map[string]any{"title": "t"})
+	h := recordtest.New(t)
+	if _, err := h.Create("r-1", map[string]any{"title": "t"}); err != nil {
+		t.Fatal(err)
+	}
 	_, err := sre.Watch(sre.WatchSpec{Home: h, Request: "r-1", Project: "p", URL: "u", For: time.Minute, Every: time.Second,
 		Probe: func(string) (sre.Probe, error) { return sre.Probe{}, errors.New("t12-adapter missing") }})
 	if err == nil {
@@ -118,10 +117,7 @@ func TestAProbeThatCannotRunStopsTheWindow(t *testing.T) {
 }
 
 func TestTriageRecordsTheAgentsClassAsADecision(t *testing.T) {
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	if _, err := h.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}

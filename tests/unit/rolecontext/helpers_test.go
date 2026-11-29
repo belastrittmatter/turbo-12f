@@ -1,6 +1,7 @@
 package rolecontext_test
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
@@ -10,8 +11,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
@@ -185,11 +188,24 @@ func (f *fakeHarness) opts(harness string) rolecontext.Options {
 
 func newHome(t *testing.T) record.Home {
 	t.Helper()
-	h, err := record.Open(t.TempDir())
+	return recordtest.New(t)
+}
+
+// requestFilePaths lists every file the request holds, whatever folder it is under.
+func requestFilePaths(t *testing.T, h record.Home, req string) []string {
+	t.Helper()
+	res, err := h.DB.Query(context.Background(), `SELECT path FROM files WHERE scope = $1 ORDER BY path`, record.RequestScope(req))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return h
+	paths, err := db.Collect(res, func(r db.Row) (string, error) {
+		var p string
+		return p, r.Scan(&p)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return paths
 }
 
 func eventTypes(t *testing.T, h record.Home, req string) []string {

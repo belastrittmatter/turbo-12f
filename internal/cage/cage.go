@@ -18,7 +18,6 @@
 package cage
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -28,10 +27,11 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 // Git is the slice of git the cage needs.
@@ -72,9 +72,10 @@ type Launcher interface {
 type Deps struct {
 	Git      Git
 	Launcher Launcher
-	ABI      int      // the kernel's Landlock ABI
-	Exe      string   // this t12-cage binary
-	Environ  []string // the environment the command starts from
+	ABI      int        // the kernel's Landlock ABI
+	Exe      string     // this t12-cage binary
+	Environ  []string   // the environment the command starts from
+	DB       *db.Client // the database the run records live in; nil opens DATABASE_URL
 }
 
 // Real is the host: git on PATH, the kernel's Landlock, this process's environment.
@@ -85,10 +86,11 @@ func Real() Deps {
 
 // Request is one `t12-cage` run.
 type Request struct {
-	Home, TaskID string
-	Argv         []string
-	Read, Write  []string
-	Network      bool
+	Home        record.Home
+	TaskID      string
+	Argv        []string
+	Read, Write []string
+	Network     bool
 }
 
 var xdgDirs = [...][2]string{
@@ -143,17 +145,17 @@ func CheckInstall(exe, home string) error {
 	return nil
 }
 
-func load(home, taskID string, g Git) (model.Run, string, error) {
-	var config map[string]any
-	if err := store.LoadJSON(filepath.Join(home, "config.json"), &config); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, "", fmt.Errorf("no turbo-12f state home at %s; run `init` first", home)
-		}
+func load(home record.Home, taskID string, g Git) (model.Run, string, error) {
+	config, ok, err := home.Config()
+	if err != nil {
 		return nil, "", err
+	}
+	if !ok {
+		return nil, "", fmt.Errorf("no turbo-12f state home at %s; run `init` first", home.Dir)
 	}
 	repo, _ := config["repo"].(string)
 	if repo == "" {
-		return nil, "", fmt.Errorf("the state home %s has no repo in config.json", home)
+		return nil, "", fmt.Errorf("the state home %s has no repo in its config", home.Dir)
 	}
 	commonDir, err := g.CommonDir(repo)
 	if err != nil {
@@ -188,7 +190,7 @@ func NewPlan(req Request, tmp string, d Deps) (Plan, error) {
 	}
 	worktree, _ := realPath(recorded)
 	commonDir, _ = realPath(commonDir)
-	home, _ := realPath(req.Home)
+	home, _ := realPath(req.Home.Dir)
 	if overlap(worktree, commonDir) {
 		return Plan{}, fmt.Errorf("refusing: worktree %s overlaps the shared git dir", worktree)
 	}
@@ -325,7 +327,7 @@ func NestedRepo(worktree string) string {
 
 // Commit commits a caged builder's edits on the run's branch, from outside
 // the cage, and reports the commit on out.
-func Commit(home, taskID, message string, g Git, out io.Writer) error {
+func Commit(home record.Home, taskID, message string, g Git, out io.Writer) error {
 	run, commonDir, err := load(home, taskID, g)
 	if err != nil {
 		return err

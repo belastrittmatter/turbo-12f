@@ -2,12 +2,12 @@ package release_test
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 )
 
@@ -38,10 +38,7 @@ func mergedLane(t *testing.T, h record.Home, id, repo string, screens ...string)
 
 func TestALaterUnpredictedScreenChangeLapsesOnlyTheSignOffsThatCarryThatScreen(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	const repo = "/p/bakery"
 	mergedLane(t, h, "r-home", repo, "home")
 	mergedLane(t, h, "r-settings", repo, "settings")
@@ -70,7 +67,7 @@ func TestALaterUnpredictedScreenChangeLapsesOnlyTheSignOffsThatCarryThatScreen(t
 		t.Fatalf("changes %+v: want the one unpredicted change of settings, at its report's end", changes)
 	}
 
-	l := release.Ledger{Dir: t.TempDir()}
+	l := release.LedgerOf(recordtest.New(t), "bakery-blog")
 	if err := l.SaveChecks(release.Checks{Tree: tree, Checks: []release.Check{{Name: "full E2E", Verdict: string(record.Pass)}}}); err != nil {
 		t.Fatal(err)
 	}

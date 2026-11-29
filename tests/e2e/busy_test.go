@@ -11,6 +11,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cage"
 	"github.com/huyle-gradion/turbo-12f/internal/cli"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/cagefix"
 	"github.com/huyle-gradion/turbo-12f/tests/support/toyrepo"
 )
@@ -20,12 +21,9 @@ import (
 
 func TestVerifyGivesUpAfterTwoSecondsOnABusyRun(t *testing.T) {
 	t.Parallel()
-	home := t.TempDir()
-	if err := os.Mkdir(filepath.Join(home, "runs"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	held, release := make(chan struct{}), make(chan struct{})
-	go model.WithRunLock(home, "demo-1", func() error {
+	go model.WithRunLock(h, "demo-1", func() error {
 		close(held)
 		<-release
 		return nil
@@ -34,7 +32,9 @@ func TestVerifyGivesUpAfterTwoSecondsOnABusyRun(t *testing.T) {
 	defer close(release)
 	start := time.Now()
 	var stderr bytes.Buffer
-	code := cli.Main([]string{"verify", "--home", home, "--task-id", "demo-1"}, &bytes.Buffer{}, &stderr, cli.Real())
+	deps := cli.Real()
+	deps.DB = h.DB
+	code := cli.Main([]string{"verify", "--home", h.Dir, "--task-id", "demo-1"}, &bytes.Buffer{}, &stderr, deps)
 	if code != 1 || !strings.Contains(stderr.String(), `run "demo-1" is busy`) {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}
@@ -49,7 +49,7 @@ func TestACommandOnABusyRunSaysSoAfterTwoSeconds(t *testing.T) {
 	r := flowRepo(t, toyrepo.Options{})
 	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
-		done <- model.WithRunLock(r.Home, toyrepo.TaskID, func() error {
+		done <- model.WithRunLock(r.H, toyrepo.TaskID, func() error {
 			close(held)
 			<-release
 			return nil
@@ -80,8 +80,10 @@ func TestCageCommitTakesTheRunLock(t *testing.T) {
 	before := cagefix.Git(t, f.Repo, "rev-parse", cagefix.Branch)
 	var code int
 	var stderr bytes.Buffer
-	err := model.WithRunLock(f.Home, cagefix.TaskID, func() error {
-		code = cage.Main([]string{"commit", "--home", f.Home, "--task-id", cagefix.TaskID, "--message", "m"}, &bytes.Buffer{}, &stderr, cage.Real())
+	deps := cage.Real()
+	deps.DB = f.H.DB
+	err := model.WithRunLock(f.H, cagefix.TaskID, func() error {
+		code = cage.Main([]string{"commit", "--home", f.Home, "--task-id", cagefix.TaskID, "--message", "m"}, &bytes.Buffer{}, &stderr, deps)
 		return nil
 	})
 	if err != nil {

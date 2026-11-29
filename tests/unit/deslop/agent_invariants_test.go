@@ -10,6 +10,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
 )
 
@@ -27,10 +28,7 @@ func TestAnAgentSessionThatEndsWithoutAnAnswerIsReportedAndNeverBlocks(t *testin
 	}
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "candidate")
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create("r-1", map[string]any{"title": "t"}); err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,6 @@ package ui_test
 
 import (
 	"net/http"
-	"os"
 	"slices"
 	"testing"
 )
@@ -18,14 +17,7 @@ func TestACorruptRequestDoesNotBreakAMembersList(t *testing.T) {
 	if _, err := a.home.Create(bad, map[string]any{"title": "Broken", "opened_by": "person:baker@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.OpenFile(a.home.RequestDir(bad)+"/events.jsonl", os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.WriteString("not json\n"); err != nil {
-		t.Fatal(err)
-	}
-	f.Close()
+	corruptEvents(t, a.home, bad)
 
 	rec := a.get("/api/home", member)
 	if h := decode[homePayload](t, rec); rec.Code != http.StatusOK || !slices.Contains(h.ids(), bakeryReq) || slices.Contains(h.ids(), bad) {

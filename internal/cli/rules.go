@@ -38,7 +38,7 @@ func cmdRules(e env, set *flag.FlagSet, args []string) error {
 		if *ruleID == "" || (*verdict != "confirm" && *verdict != "dismiss") {
 			return errors.New("--rule and --verdict (confirm or dismiss) are required")
 		}
-		h, unlock, err := openActiveHome(*home)
+		h, unlock, err := e.openActiveHome(*home)
 		if err != nil {
 			return err
 		}
@@ -50,7 +50,7 @@ func cmdRules(e env, set *flag.FlagSet, args []string) error {
 		return nil
 	}
 	if verb == "list" {
-		h, err := openHome(*home)
+		h, err := e.openHome(*home)
 		if err != nil {
 			return err
 		}
@@ -101,7 +101,7 @@ func cmdRules(e env, set *flag.FlagSet, args []string) error {
 	if *by != operator.Username {
 		return fmt.Errorf("only an Operator decides a rule proposal: %s runs this factory, not %s", operator.Username, *by)
 	}
-	h, unlock, err := openActiveHome(*home)
+	h, unlock, err := e.openActiveHome(*home)
 	if err != nil {
 		return err
 	}

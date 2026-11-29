@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 func TestARetiredCommandIsAUsageError(t *testing.T) {
 	t.Parallel()
 	for _, command := range []string{"red", "stage", "replay", "green", "no-such"} {
-		code, _, stderr := t12(newFakeGit(""), command, "--home", "x", "--task-id", "demo-1")
+		code, _, stderr := t12(record.Home{}, newFakeGit(""), command, "--home", "x", "--task-id", "demo-1")
 		if code != 2 || !strings.Contains(stderr, "usage: t12 {") {
 			t.Errorf("t12 %s: exit %d, stderr %q; want exit 2 and the usage line", command, code, stderr)
 		}
@@ -18,7 +20,7 @@ func TestARetiredCommandIsAUsageError(t *testing.T) {
 
 func TestTheUsageLineListsTheWorkerCommandsAndNotTheHiddenProbe(t *testing.T) {
 	t.Parallel()
-	_, _, stderr := t12(newFakeGit(""))
+	_, _, stderr := t12(record.Home{}, newFakeGit(""))
 	for _, name := range []string{"act", "context", "tool-schema", "tdd-step", "probe", "prepare", "status", "verify"} {
 		if !strings.Contains(stderr, name) {
 			t.Errorf("usage %q does not list %s", stderr, name)

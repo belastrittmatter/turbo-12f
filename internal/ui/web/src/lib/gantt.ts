@@ -1,0 +1,151 @@
+import type { TimelinePage, TimelineSpan, TimelineWait } from "@/api/types"
+
+/** The lane a span or wait belongs to: the conversation's own work (the context step, no lane) is "". */
+export type GanttRow =
+  | { kind: "lane"; key: string; lane: string }
+  | { kind: "spans"; key: string; lane: string; role: string; spans: TimelineSpan[] }
+  | { kind: "waits"; key: string; lane: string; waits: TimelineWait[] }
+
+export type Domain = { start: number; end: number }
+
+/** Rows grouped by lane, then by role; each lane's waits on a person get a row of their own at the end of the lane. */
+export function ganttRows(page: Pick<TimelinePage, "spans" | "waits">): GanttRow[] {
+  const lanes = new Map<string, { spans: Map<string, TimelineSpan[]>; waits: TimelineWait[]; first: number }>()
+  const lane = (name: string) => {
+    let l = lanes.get(name)
+    if (!l) {
+      l = { spans: new Map(), waits: [], first: Number.POSITIVE_INFINITY }
+      lanes.set(name, l)
+    }
+    return l
+  }
+  for (const s of page.spans) {
+    const l = lane(s.lane)
+    l.first = Math.min(l.first, s.startMs)
+    const list = l.spans.get(s.role) ?? []
+    list.push(s)
+    l.spans.set(s.role, list)
+  }
+  for (const w of page.waits) {
+    const l = lane(w.lane)
+    l.first = Math.min(l.first, w.startMs)
+    l.waits.push(w)
+  }
+  const rows: GanttRow[] = []
+  const ordered = [...lanes.entries()].sort((a, b) => a[1].first - b[1].first || a[0].localeCompare(b[0]))
+  for (const [name, l] of ordered) {
+    rows.push({ kind: "lane", key: `lane:${name}`, lane: name })
+    const firstStart = (spans: TimelineSpan[]) => Math.min(...spans.map((s) => s.startMs))
+    const roles = [...l.spans.entries()].sort((a, b) => firstStart(a[1]) - firstStart(b[1]) || a[0].localeCompare(b[0]))
+    for (const [role, spans] of roles) {
+      rows.push({ kind: "spans", key: `spans:${name}:${role}`, lane: name, role, spans: [...spans].sort((a, b) => a.startMs - b.startMs) })
+    }
+    if (l.waits.length > 0) rows.push({ kind: "waits", key: `waits:${name}`, lane: name, waits: [...l.waits].sort((a, b) => a.startMs - b.startMs) })
+  }
+  return rows
+}
+
+/** The time a bar ends at: its own end, or the end of the timeline while it still runs. */
+export const endOf = (item: { endMs: number | null }, domainEnd: number): number => item.endMs ?? domainEnd
+
+/** The span of time the chart fits: first start to last end, with a little air, never empty. */
+export function fitDomain(page: Pick<TimelinePage, "spans" | "waits" | "startMs" | "endMs">, now: number): Domain {
+  let start = page.startMs ?? now
+  let end = page.endMs ?? start
+  for (const s of page.spans) {
+    start = Math.min(start, s.startMs)
+    end = Math.max(end, s.endMs ?? end)
+  }
+  for (const w of page.waits) {
+    start = Math.min(start, w.startMs)
+    end = Math.max(end, w.endMs ?? end)
+  }
+  const running = page.spans.some((s) => s.endMs === null) || page.waits.some((w) => w.endMs === null)
+  if (running) end = Math.max(end, now)
+  const span = Math.max(end - start, 1000)
+  const pad = span * 0.02
+  return { start: start - pad, end: start + span + pad }
+}
+
+export const MIN_WINDOW_MS = 1000
+
+/** Zoom the window by factor (>1 zooms in) around the fraction `at` (0..1) of it, staying inside the full domain. */
+export function zoomWindow(win: Domain, full: Domain, factor: number, at = 0.5): Domain {
+  const width = win.end - win.start
+  const next = Math.min(full.end - full.start, Math.max(MIN_WINDOW_MS, width / factor))
+  const anchor = win.start + width * at
+  return clampWindow({ start: anchor - next * at, end: anchor + next * (1 - at) }, full)
+}
+
+/** Move the window by a share of its width, staying inside the full domain. */
+export function panWindow(win: Domain, full: Domain, share: number): Domain {
+  const width = win.end - win.start
+  return clampWindow({ start: win.start + width * share, end: win.end + width * share }, full)
+}
+
+export function clampWindow(win: Domain, full: Domain): Domain {
+  const width = Math.min(win.end - win.start, full.end - full.start)
+  const start = Math.min(Math.max(win.start, full.start), full.end - width)
+  return { start, end: start + width }
+}
+
+const steps = [1, 5, 10, 30, 60, 300, 600, 1800, 3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 3 * 86400, 7 * 86400].map((s) => s * 1000)
+
+/** Tick times for a window, no closer than minGapMs apart, on round clock boundaries. */
+export function ticks(win: Domain, pxWidth: number, minPx = 90): number[] {
+  const width = win.end - win.start
+  if (width <= 0 || pxWidth <= 0) return []
+  const wanted = (width / pxWidth) * minPx
+  const step = steps.find((s) => s >= wanted) ?? steps.at(-1) ?? 86_400_000
+  const out: number[] = []
+  const offset = new Date(win.start).getTimezoneOffset() * 60_000
+  for (let t = Math.ceil((win.start - offset) / step) * step + offset; t <= win.end; t += step) out.push(t)
+  return out
+}
+
+export function tickLabel(t: number, win: Domain): string {
+  const d = new Date(t)
+  const long = win.end - win.start > 36 * 3600_000
+  const fine = win.end - win.start < 600_000
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: fine ? "2-digit" : undefined })
+  return long ? `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${time}` : time
+}
+
+export const roleLabel = (role: string): string => {
+  const words = role.replace(/[-_]+/g, " ").trim()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "Unknown"
+}
+
+export const laneLabel = (lane: string): string => (lane === "" ? "Whole conversation" : `Lane ${lane}`)
+
+export type Tone = { bar: string; swatch: string }
+
+/** One colour per harness; the model is told apart by its badge, not by yet another colour. */
+export function harnessTone(harness: string): Tone {
+  switch (harness) {
+    case "omp":
+      return { bar: "fill-sky-600 dark:fill-sky-500", swatch: "bg-sky-600 dark:bg-sky-500" }
+    case "agy":
+      return { bar: "fill-violet-600 dark:fill-violet-500", swatch: "bg-violet-600 dark:bg-violet-500" }
+    case "claude":
+    case "claude-code":
+      return { bar: "fill-amber-600 dark:fill-amber-500", swatch: "bg-amber-600 dark:bg-amber-500" }
+    default:
+      return { bar: "fill-zinc-500", swatch: "bg-zinc-500" }
+  }
+}
+
+export const failedExit = (s: TimelineSpan): boolean => s.endMs !== null && s.exit !== "" && s.exit !== "accepted"
+
+export function spanTokens(s: TimelineSpan): number {
+  return s.tokensIn + s.tokensOut + s.cacheRead + s.cacheWrite
+}
+
+export const waitLabels: Record<string, string> = {
+  question: "Waiting for an answer",
+  blocked: "Blocked until a person answers",
+  "plan-confirm": "Waiting for the plan to be confirmed",
+  approval: "Waiting for a command approval",
+}
+
+export const waitLabel = (kind: string): string => waitLabels[kind] ?? "Waiting on a person"

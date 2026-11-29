@@ -1,7 +1,6 @@
 package unit
 
 import (
-	"os"
 	"strings"
 	"testing"
 
@@ -180,16 +179,11 @@ func TestRvReviewReportStoredAndVerified(t *testing.T) {
 	a.toReview()
 	a.review("reviewer-bugs", "approve").ok(t)
 	report := model.Obj(a.rvReviews()[0]["report"])
-	if report["name"] != "review-reviewer-bugs-1.md" || rvReadEvidence(t, report) != "reviewed the candidate\n" {
+	if report["name"] != "review-reviewer-bugs-1.md" || rvReadEvidence(t, a.h, report) != "reviewed the candidate\n" {
 		t.Fatalf("report %v", report)
 	}
 	a.t12(a.base("verify")...).ok(t)
-	f, err := os.OpenFile(model.Str(report["path"]), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.WriteString("forged\n")
-	f.Close()
+	rvAppend(t, a.h, actTaskID, report, "forged\n")
 	if r := a.t12(a.base("verify")...); r.code != 1 || !strings.Contains(r.out+r.err, "FAIL evidence-refs") {
 		t.Errorf("exit %d: %q %q", r.code, r.out, r.err)
 	}

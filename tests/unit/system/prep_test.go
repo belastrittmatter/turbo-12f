@@ -1,6 +1,7 @@
 package system
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -18,8 +19,13 @@ func TestPrepareBuildsUntimedBeforeTheTestsRunInTheSameCheckout(t *testing.T) {
 	if code != 0 || strings.Contains(out, "warning") {
 		t.Fatalf("exit %d, stdout %q, stderr %q: the tier did not see what the build wrote", code, out, stderr)
 	}
-	if matches, _ := filepath.Glob(filepath.Join(p.Home, "evidence", "demo-1", "prepare-unit-build-*")); len(matches) != 1 {
-		t.Errorf("build evidence: %v", matches)
+	row, err := p.H.DB.QueryRow(context.Background(), `SELECT count(*) FROM files WHERE scope = $1 AND starts_with(path, 'prepare-unit-build-')`, model.RunScope("demo-1"))
+	var n int
+	if err == nil {
+		err = row.Scan(&n)
+	}
+	if err != nil || n != 1 {
+		t.Errorf("build evidence files: %d, %v", n, err)
 	}
 }
 
@@ -33,8 +39,8 @@ func TestAFailingBuildRefusesTheProfileAndLeavesNoBranchOrCheckout(t *testing.T)
 	if out := preptoy.Git(t, p.Repo, "branch", "--list", "task/*"); out != "" {
 		t.Errorf("branches: %s", out)
 	}
-	if preptoy.Exists(filepath.Join(p.Home, "worktrees", "demo-1")) || preptoy.Exists(filepath.Join(p.Home, "verify", "demo-1")) || preptoy.Exists(model.RunPath(p.Home, "demo-1")) {
-		t.Error("a worktree, checkout or run was left behind")
+	if exists, err := model.RunExists(p.H, "demo-1"); err != nil || exists || preptoy.Exists(filepath.Join(p.Home, "worktrees", "demo-1")) || preptoy.Exists(filepath.Join(p.Home, "verify", "demo-1")) {
+		t.Errorf("a worktree, checkout or run was left behind (run exists %v, %v)", exists, err)
 	}
 	if list := preptoy.Git(t, p.Repo, "worktree", "list"); strings.Count(list, "\n") != 0 {
 		t.Errorf("worktrees:\n%s", list)

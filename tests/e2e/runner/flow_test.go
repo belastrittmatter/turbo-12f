@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	factory "github.com/huyle-gradion/turbo-12f/assets"
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/tests/support/runnerfix"
 )
@@ -166,17 +167,30 @@ func TestEachWorkerRunsInAnIsolatedOmpSessionWithItsRolesTools(t *testing.T) {
 		if detail["parsed_by"] != "host-tool" {
 			t.Errorf("%s parsed_by = %v, want host-tool", e["type"], detail["parsed_by"])
 		}
-		raw := model.Str(model.Obj(detail["raw"])["path"])
+		raw := model.Obj(detail["raw"])
+		transcript, err := evidence.Read(f.H, "demo-1", raw)
+		if err != nil {
+			t.Fatalf("transcript of %s: %v", e["type"], err)
+		}
 		var sawCall bool
-		for _, line := range runnerfix.Lines(t, raw) {
+		for _, line := range strings.Split(string(transcript), "\n") {
 			if strings.Contains(line, `"dir":"out"`) && strings.Contains(line, `"type":"host_tool_call"`) {
 				sawCall = true
 			}
 		}
 		if !sawCall {
-			t.Errorf("transcript %s holds no host_tool_call sent by omp", raw)
+			t.Errorf("transcript %v holds no host_tool_call sent by omp", raw["path"])
 		}
 	}
+}
+
+func guardKeys(g map[string]any) []string {
+	keys := make([]string, 0, len(g))
+	for k := range g {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 func TestGuardPoliciesFollowTheRoleKind(t *testing.T) {
@@ -186,12 +200,13 @@ func TestGuardPoliciesFollowTheRoleKind(t *testing.T) {
 	for _, c := range f.Calls() {
 		guard[c.Role] = c.Guard
 	}
-	if g := guard["analyzer"]; len(model.List(g["writable"])) != 0 || g["bash"] != "deny" || len(g) != 2 {
-		t.Errorf("analyzer guard = %v, want writable [] and bash deny", g)
+	if g := guard["analyzer"]; len(model.List(g["writable"])) != 0 || g["bash"] != "deny" || !slices.Equal(guardKeys(g), []string{"allowed_tools", "bash", "writable"}) {
+		t.Errorf("analyzer guard = %v, want writable [], bash deny and the allowed tools", g)
 	}
 	for _, role := range []string{"reviewer-bugs", "reviewer-quality"} {
-		if g := guard[role]; len(model.List(g["writable"])) != 0 || g["no_tests"] != true || g["bash"] != nil || len(g) != 3 {
-			t.Errorf("%s guard = %v, want writable [], no_tests true and test_commands", role, g)
+		if g := guard[role]; len(model.List(g["writable"])) != 0 || g["no_tests"] != true || g["bash"] != nil ||
+			!slices.Equal(guardKeys(g), []string{"allowed_tools", "approvals", "no_tests", "test_commands", "writable"}) {
+			t.Errorf("%s guard = %v, want writable [], no_tests true, test_commands, the allowed tools and the approvals session", role, g)
 		}
 	}
 	if g := guard["verifier"]; g["confine"] != true || g["no_tests"] != true || g["bash"] != nil || g["read_only"] != nil || g["hidden"] != nil {
@@ -310,13 +325,10 @@ var smallGreenRun runnerfix.Shared
 
 func theSmallGreenRun(t *testing.T) *runnerfix.Fixture {
 	t.Helper()
+	sh := sharedHomeOf(t, &smallGreenRun)
 	return smallGreenRun.Get(t, func(rt runnerfix.T) *runnerfix.Fixture {
 		slot(t)
-		root, err := os.MkdirTemp(shared, "small-")
-		if err != nil {
-			rt.Fatalf("%v", err)
-		}
-		f := runnerfix.New(rt, root, bins, runnerfix.Options{})
+		f := runnerfix.New(rt, sh.root, bins, runnerfix.Options{Home: sh.h})
 		f.WriteTask("demo-1", func(task map[string]any) {
 			delete(task, "refactor_skip_max_lines")
 			task["static"] = append(task["static"].([]any), map[string]any{"name": "again", "command": []any{"go", "test", "-count=1", "./..."}})

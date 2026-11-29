@@ -51,6 +51,11 @@ import { refreshProjects } from "@/lib/projects"
 import { plainTitle } from "@/lib/text"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
+import { ClientProjectView } from "@/components/views/client-project"
+import { FactoryProjectPanels } from "@/components/views/factory-project"
+import { useAudience } from "@/lib/audience"
+import { factoryLayout } from "@/lib/persona"
+import { useApp } from "@/lib/store"
 import { ProjectPageFrame, projectApi, projectPath, shortId, useProjectName } from "@/pages/project/shared"
 
 const tips = {
@@ -563,238 +568,246 @@ function ConversationsTile({ d, canStart, onStart }: { d: ProjectPage; canStart:
 export function ProjectOverviewPage() {
   const project = useProjectName()
   const page = usePage<ProjectPage>(projectApi(project), 5000)
-  const [composeOpen, setComposeOpen] = useState(false)
-  const [shareOpen, setShareOpen] = useState(false)
-  const [composeIssues, setComposeIssues] = useState<SelectedIssue[]>([])
 
   return (
     <PageBody>
-    <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
-      {(d) => {
-        const repo = d.repository
-        const repoUrl = repo?.slug ? safeGitHubRepoURL({ slug: repo.slug, url: repo.url }) : undefined
-        const inbox = d.inbox ?? []
-        const pendingApprovals = d.approvals ?? []
-        const delivered = d.release?.delivered ?? []
-
-        return (
-          <ProjectPageFrame
-            project={project}
-            title={
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="font-mono">{project}</span>
-                {d.team && (
-                  <Badge variant="outline" render={<Link to={`/t/${encodeURIComponent(d.team.slug)}`} />} className="hover:bg-muted text-xs font-normal">
-                    Team: {d.team.name}
-                  </Badge>
-                )}
-              </span>
-            }
-            description={
-              d.requests.length > 0
-                ? `First conversation opened ${formatTime(d.started)}, last activity ${formatAgo(d.updated)}.`
-                : "Repository health, conversations, active builds, and release readiness for this project."
-            }
-            actions={
-              <>
-                {d.canStart && !d.archived && (
-                  <Button type="button" size="sm" onClick={() => setComposeOpen((o) => !o)}>
-                    <Plus aria-hidden /> {composeOpen ? "Hide composer" : "New conversation"}
-                  </Button>
-                )}
-                <Button type="button" variant="outline" size="sm" onClick={() => setShareOpen(true)}>
-                  <UsersThree aria-hidden />
-                  {d.canManageAccess ? ((d.memberCount ?? 0) > 0 ? `Share (${d.memberCount})` : "Share") : "Access"}
-                </Button>
-              </>
-            }
-          >
-            <div className="space-y-4">
-              <ProjectShareDialog
-                key={project}
-                project={project}
-                open={shareOpen}
-                onOpenChange={setShareOpen}
-                onChanged={() => page.refetch()}
-              />
-              {d.archived && (
-                <Alert>
-                  <Archive aria-hidden />
-                  <AlertTitle>This project is archived</AlertTitle>
-                  <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                    <span>Archived projects are hidden from the active sidebar and cannot start new conversations.</span>
-                    {d.level === "operator" && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={async () => {
-                          try {
-                            const res = await api.post<{ notice: string }>(`${projectApi(project)}/archive`, { archived: "0" })
-                            toast.success(res.notice)
-                            await Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
-                            page.refetch()
-                          } catch (err) {
-                            toast.error(err instanceof Error ? err.message : "Could not restore project.")
-                          }
-                        }}
-                      >
-                        <Archive aria-hidden /> Restore project
-                      </Button>
-                    )}
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {repo && (
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {repo.slug ? (
-                    repoUrl ? (
-                      <Badge variant="outline" className="gap-1.5 font-mono" render={<a href={repoUrl} target="_blank" rel="noopener noreferrer" />}>
-                        <GithubLogo className="size-3.5" aria-hidden />
-                        {repo.slug}
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="gap-1.5 font-mono">
-                        <GithubLogo className="size-3.5" aria-hidden />
-                        {repo.slug}
-                      </Badge>
-                    )
-                  ) : (
-                    <Badge variant="outline">Not published to GitHub yet</Badge>
-                  )}
-                  {repo.defaultBranch && (
-                    <Badge variant="outline" className="gap-1 font-mono">
-                      <GitBranch className="size-3" aria-hidden />
-                      {repo.defaultBranch}
-                    </Badge>
-                  )}
-                  {repo.stagingBranch && (
-                    <Badge variant="outline" className="gap-1 font-mono">
-                      <GitBranch className="size-3" aria-hidden />
-                      staging: {repo.stagingBranch}
-                    </Badge>
-                  )}
-                  {(repo.stack || repo.projectType) && <Badge variant="secondary">{repo.stack || repo.projectType}</Badge>}
-                  <Badge variant={repo.healthy ? "secondary" : "destructive"}>{repo.healthy ? "Repository healthy" : "Repository issue"}</Badge>
-                </div>
-              )}
-
-              {repo && !repo.healthy && (
-                <Alert variant="destructive">
-                  <WarningCircle aria-hidden />
-                  <AlertTitle>Repository unavailable</AlertTitle>
-                  <AlertDescription>
-                    {repo.diagnostic || "The local Git repository for this project is missing or has unreadable configuration."} Historical conversation records remain readable below.
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {composeOpen && d.canStart && !d.archived && (
-                <ProjectComposer
-                  key={composeIssues.map((i) => i.ref).join(",")}
-                  project={project}
-                  repoSlug={repo?.slug}
-                  initialIssues={composeIssues}
-                  onCancel={() => {
-                    setComposeOpen(false)
-                    setComposeIssues([])
-                  }}
-                />
-              )}
-
-              <StatusRibbon project={project} d={d} />
-
-              {(inbox.length > 0 || pendingApprovals.length > 0) && (
-                <div className={cn("grid gap-4", inbox.length > 0 && pendingApprovals.length > 0 && "lg:grid-cols-2")}>
-                  {inbox.length > 0 && (
-                    <Tile id="project-inbox" info={tips.inbox} title="Needs you" icon={<Bell aria-hidden />} className="border-amber-500/40">
-                      <ul className="divide-y">
-                        {inbox.map((item) => (
-                          <li key={`${item.request}-${item.what}`} className="relative flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                              <Bell className="size-4" weight="fill" aria-hidden />
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <Link to={`/c/${item.request}/signoff`} className="text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:underline">
-                                {item.what}
-                              </Link>
-                              <p className="text-muted-foreground truncate text-xs">{plainTitle(item.title)}</p>
-                            </div>
-                            <ArrowRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                          </li>
-                        ))}
-                      </ul>
-                    </Tile>
-                  )}
-                  {pendingApprovals.length > 0 && (
-                    <Tile id="project-approvals" info={tips.approvals} title="Command approvals" icon={<TerminalWindow aria-hidden />}>
-                      <CommandApprovals items={pendingApprovals} showRequest />
-                    </Tile>
-                  )}
-                </div>
-              )}
-
-              <ConversationsTile d={d} canStart={d.canStart && !d.archived} onStart={() => setComposeOpen(true)} />
-
-              <Tile
-                id="project-deliveries"
-                info={tips.deliveries}
-                title="Recent deliveries"
-                icon={<Rocket aria-hidden />}
-                action={
-                  <Button render={<Link to={projectPath(project, "deployments")} />} nativeButton={false} variant="ghost" size="xs">
-                    Open deployments <ArrowRight aria-hidden />
-                  </Button>
-                }
-              >
-                {delivered.length === 0 ? (
-                  <p className="text-muted-foreground text-sm">Nothing has shipped to production from this project yet.</p>
-                ) : (
-                  <ul className="divide-y rounded-lg border">
-                    {delivered.slice(0, 5).map((row) => (
-                      <li key={`${row.request}-${row.at}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
-                        <div className="min-w-0">
-                          <Link to={`/c/${row.request}/signoff`} className="block truncate font-medium hover:underline">
-                            {row.title}
-                          </Link>
-                          <span className="text-muted-foreground">
-                            <span className="font-mono">{row.request}</span>
-                            {row.by ? ` · by ${row.by}` : ""}
-                            {row.at > 0 ? ` · ${formatTime(row.at)}` : ""}
-                          </span>
-                        </div>
-                        {row.promotion && <Badge variant="secondary">{row.promotion}</Badge>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Tile>
-
-              {(d.milestones?.length ?? 0) > 0 && <MilestonesTile milestones={d.milestones ?? []} />}
-
-              {repo?.slug && (
-                <GitHubIssuesTile
-                  repoSlug={repo.slug}
-                  repoUrl={repoUrl ?? undefined}
-                  canStart={d.canStart && !d.archived}
-                  onWorkOnIssue={(iss) => {
-                    setComposeIssues([{ ref: iss.ref, url: iss.url, title: iss.title, state: iss.state, author: iss.author }])
-                    setComposeOpen(true)
-                  }}
-                />
-              )}
-
-              {d.unreadable > 0 && (
-                <p className="text-muted-foreground text-sm">
-                  {formatNumber(d.unreadable)} {d.unreadable === 1 ? "conversation" : "conversations"} could not be read and {d.unreadable === 1 ? "is" : "are"} not counted.
-                </p>
-              )}
-            </div>
-          </ProjectPageFrame>
-        )
-      }}
-    </Loaded>
+      <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
+        {(d) => <ProjectBody project={project} d={d} refetch={page.refetch} />}
+      </Loaded>
     </PageBody>
+  )
+}
+
+function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage; refetch: () => void }) {
+  const [composeOpen, setComposeOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [composeIssues, setComposeIssues] = useState<SelectedIssue[]>([])
+  const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
+  const audience = useAudience({ operator, projectLevel: d.level })
+  const layout = factoryLayout(audience.persona)
+  const repo = d.repository
+  const repoUrl = repo?.slug ? safeGitHubRepoURL({ slug: repo.slug, url: repo.url }) : undefined
+  const inbox = d.inbox ?? []
+  const pendingApprovals = d.approvals ?? []
+  const delivered = d.release?.delivered ?? []
+  const canStart = d.canStart && !d.archived
+
+  return (
+    <ProjectPageFrame
+      project={project}
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-mono">{project}</span>
+          {d.team && (
+            <Badge variant="outline" render={<Link to={`/t/${encodeURIComponent(d.team.slug)}`} />} className="hover:bg-muted text-xs font-normal">
+              Team: {d.team.name}
+            </Badge>
+          )}
+        </span>
+      }
+      description={
+        d.requests.length > 0
+          ? `First conversation opened ${formatTime(d.started)}, last activity ${formatAgo(d.updated)}.`
+          : "Repository health, conversations, active builds, and release readiness for this project."
+      }
+      actions={
+        <>
+          {d.canStart && !d.archived && (
+            <Button type="button" size="sm" onClick={() => setComposeOpen((o) => !o)}>
+              <Plus aria-hidden /> {composeOpen ? "Hide composer" : "New conversation"}
+            </Button>
+          )}
+          <Button type="button" variant="outline" size="sm" onClick={() => setShareOpen(true)}>
+            <UsersThree aria-hidden />
+            {d.canManageAccess ? ((d.memberCount ?? 0) > 0 ? `Share (${d.memberCount})` : "Share") : "Access"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <ProjectShareDialog key={project} project={project} open={shareOpen} onOpenChange={setShareOpen} onChanged={refetch} />
+        {d.archived && (
+          <Alert>
+            <Archive aria-hidden />
+            <AlertTitle>This project is archived</AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              <span>Archived projects are hidden from the active sidebar and cannot start new conversations.</span>
+              {d.level === "operator" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      const res = await api.post<{ notice: string }>(`${projectApi(project)}/archive`, { archived: "0" })
+                      toast.success(res.notice)
+                      await Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
+                      refetch()
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : "Could not restore project.")
+                    }
+                  }}
+                >
+                  <Archive aria-hidden /> Restore project
+                </Button>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {repo && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {repo.slug ? (
+              repoUrl ? (
+                <Badge variant="outline" className="gap-1.5 font-mono" render={<a href={repoUrl} target="_blank" rel="noopener noreferrer" />}>
+                  <GithubLogo className="size-3.5" aria-hidden />
+                  {repo.slug}
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="gap-1.5 font-mono">
+                  <GithubLogo className="size-3.5" aria-hidden />
+                  {repo.slug}
+                </Badge>
+              )
+            ) : (
+              <Badge variant="outline">Not published to GitHub yet</Badge>
+            )}
+            {repo.defaultBranch && (
+              <Badge variant="outline" className="gap-1 font-mono">
+                <GitBranch className="size-3" aria-hidden />
+                {repo.defaultBranch}
+              </Badge>
+            )}
+            {repo.stagingBranch && (
+              <Badge variant="outline" className="gap-1 font-mono">
+                <GitBranch className="size-3" aria-hidden />
+                staging: {repo.stagingBranch}
+              </Badge>
+            )}
+            {(repo.stack || repo.projectType) && <Badge variant="secondary">{repo.stack || repo.projectType}</Badge>}
+            <Badge variant={repo.healthy ? "secondary" : "destructive"}>{repo.healthy ? "Repository healthy" : "Repository issue"}</Badge>
+          </div>
+        )}
+
+        {repo && !repo.healthy && (
+          <Alert variant="destructive">
+            <WarningCircle aria-hidden />
+            <AlertTitle>Repository unavailable</AlertTitle>
+            <AlertDescription>
+              {repo.diagnostic || "The local Git repository for this project is missing or has unreadable configuration."} Historical conversation records remain readable below.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {composeOpen && canStart && (
+          <ProjectComposer
+            key={composeIssues.map((i) => i.ref).join(",")}
+            project={project}
+            repoSlug={repo?.slug}
+            initialIssues={composeIssues}
+            onCancel={() => {
+              setComposeOpen(false)
+              setComposeIssues([])
+            }}
+          />
+        )}
+
+        {audience.view === "client" ? (
+          <ClientProjectView project={project} d={d} onChanged={refetch} />
+        ) : (
+          <>
+            {layout !== "checks" && <StatusRibbon project={project} d={d} />}
+
+            {layout !== "checks" && (inbox.length > 0 || pendingApprovals.length > 0) && (
+              <div className={cn("grid gap-4", inbox.length > 0 && pendingApprovals.length > 0 && "lg:grid-cols-2")}>
+                {inbox.length > 0 && (
+                  <Tile id="project-inbox" info={tips.inbox} title="Needs you" icon={<Bell aria-hidden />} className="border-amber-500/40">
+                    <ul className="divide-y">
+                      {inbox.map((item) => (
+                        <li key={`${item.request}-${item.what}`} className="relative flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                            <Bell className="size-4" weight="fill" aria-hidden />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <Link to={`/c/${item.request}/signoff`} className="text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:underline">
+                              {item.what}
+                            </Link>
+                            <p className="text-muted-foreground truncate text-xs">{plainTitle(item.title)}</p>
+                          </div>
+                          <ArrowRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                        </li>
+                      ))}
+                    </ul>
+                  </Tile>
+                )}
+                {pendingApprovals.length > 0 && (
+                  <Tile id="project-approvals" info={tips.approvals} title="Command approvals" icon={<TerminalWindow aria-hidden />}>
+                    <CommandApprovals items={pendingApprovals} showRequest />
+                  </Tile>
+                )}
+              </div>
+            )}
+
+            <FactoryProjectPanels layout={layout} project={project} d={d} />
+
+            <ConversationsTile d={d} canStart={canStart} onStart={() => setComposeOpen(true)} />
+
+            <Tile
+              id="project-deliveries"
+              info={tips.deliveries}
+              title="Recent deliveries"
+              icon={<Rocket aria-hidden />}
+              action={
+                <Button render={<Link to={projectPath(project, "deployments")} />} nativeButton={false} variant="ghost" size="xs">
+                  Open deployments <ArrowRight aria-hidden />
+                </Button>
+              }
+            >
+              {delivered.length === 0 ? (
+                <p className="text-muted-foreground text-sm">Nothing has shipped to production from this project yet.</p>
+              ) : (
+                <ul className="divide-y rounded-lg border">
+                  {delivered.slice(0, 5).map((row) => (
+                    <li key={`${row.request}-${row.at}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                      <div className="min-w-0">
+                        <Link to={`/c/${row.request}/signoff`} className="block truncate font-medium hover:underline">
+                          {row.title}
+                        </Link>
+                        <span className="text-muted-foreground">
+                          <span className="font-mono">{row.request}</span>
+                          {row.by ? ` · by ${row.by}` : ""}
+                          {row.at > 0 ? ` · ${formatTime(row.at)}` : ""}
+                        </span>
+                      </div>
+                      {row.promotion && <Badge variant="secondary">{row.promotion}</Badge>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Tile>
+
+            {layout !== "checks" && (d.milestones?.length ?? 0) > 0 && <MilestonesTile milestones={d.milestones ?? []} />}
+
+            {layout !== "checks" && repo?.slug && (
+              <GitHubIssuesTile
+                repoSlug={repo.slug}
+                repoUrl={repoUrl ?? undefined}
+                canStart={canStart}
+                onWorkOnIssue={(iss) => {
+                  setComposeIssues([{ ref: iss.ref, url: iss.url, title: iss.title, state: iss.state, author: iss.author }])
+                  setComposeOpen(true)
+                }}
+              />
+            )}
+          </>
+        )}
+
+        {d.unreadable > 0 && (
+          <p className="text-muted-foreground text-sm">
+            {formatNumber(d.unreadable)} {d.unreadable === 1 ? "conversation" : "conversations"} could not be read and {d.unreadable === 1 ? "is" : "are"} not counted.
+          </p>
+        )}
+      </div>
+    </ProjectPageFrame>
   )
 }

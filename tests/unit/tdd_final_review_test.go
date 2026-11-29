@@ -1,11 +1,11 @@
 package unit
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 // A review that asked for changes stands on the candidate commit; the final step must see a new commit
@@ -18,14 +18,15 @@ func engWithChangesRequested(t *testing.T, reviewedCommit string) *engCase {
 	if reviewedCommit == "" {
 		reviewedCommit = tip
 	}
-	report := filepath.Join(t.TempDir(), "review-reviewer-bugs-1.md")
-	if err := os.WriteFile(report, []byte("F1: handle negatives\n"), 0o600); err != nil {
+	c.eng.Home = recordtest.New(t)
+	report, err := evidence.Write(c.eng.Home, "demo-1", "review-reviewer-bugs-1.md", []byte("F1: handle negatives\n"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	c.run["candidate"] = map[string]any{"commit": reviewedCommit}
 	c.run["required_reviews"] = []any{"reviewer-bugs"}
 	c.run["reviews"] = []any{map[string]any{"role": "reviewer-bugs", "commit": reviewedCommit, "voided": false,
-		"verdict": "changes-requested", "report": map[string]any{"path": report, "name": "review-reviewer-bugs-1.md"}}}
+		"verdict": "changes-requested", "report": report}}
 	return c
 }
 

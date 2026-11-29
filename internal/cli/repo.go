@@ -108,13 +108,9 @@ func cmdRepoAuth(e env, set *flag.FlagSet, args []string) error {
 	return nil
 }
 
-func connectedByRepoReadOnly(home string) (map[string]record.ConnectedProject, error) {
+func connectedByRepoReadOnly(home record.Home) (map[string]record.ConnectedProject, error) {
 	out := map[string]record.ConnectedProject{}
-	dir, err := resolveHomeDir(home)
-	if err != nil {
-		return nil, err
-	}
-	list, err := (record.Home{Dir: dir}).ConnectedProjects()
+	list, err := home.ConnectedProjects()
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +151,11 @@ func cmdRepoList(e env, set *flag.FlagSet, args []string) error {
 		}
 		return err
 	}
-	connected, err := connectedByRepoReadOnly(*home)
+	homeH, err := e.openHome(*home)
+	var connected map[string]record.ConnectedProject
+	if err == nil {
+		connected, err = connectedByRepoReadOnly(homeH)
+	}
 	if err != nil {
 		if *asJSON {
 			writeJSONError(e, err)
@@ -219,7 +219,7 @@ func cmdRepoConnect(e env, set *flag.FlagSet, args []string) error {
 		}
 		return errUsage
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		if *asJSON {
 			writeJSONError(e, err)
@@ -254,7 +254,7 @@ func cmdRepoInit(e env, set *flag.FlagSet, args []string) error {
 		set.Usage()
 		return errUsage
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		if *asJSON {
 			writeJSONError(e, err)
@@ -377,14 +377,13 @@ func cmdRepoIssues(e env, set *flag.FlagSet, args []string) error {
 		fmt.Fprintf(e.stderr, "t12: %v\n", err)
 		return errUsage
 	}
-	homeDir := ""
+	var homeDir record.Home
 	if *homeFlag != "" {
 		var herr error
-		homeDir, herr = resolveHomeDir(*homeFlag)
-		if herr != nil {
+		if homeDir, herr = e.openHome(*homeFlag); herr != nil {
 			return herr
 		}
-	} else if d, derr := resolveHomeDir(""); derr == nil {
+	} else if d, derr := e.openHome(""); derr == nil {
 		homeDir = d
 	}
 	maxIssues := resolveCLIMaxIssues(homeDir, "", ref.Slug())

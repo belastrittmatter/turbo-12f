@@ -42,7 +42,7 @@ func cmdPreview(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args, "conversation"); err != nil {
 		return err
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}

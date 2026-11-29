@@ -1,17 +1,15 @@
 package contextcreator
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
 )
 
-// LogEvent is one line of events.jsonl: what happened to the conversation, in order. A person's reply carries
+// LogEvent is one line of the conversation event log: what happened to the conversation, in order. A person's reply carries
 // its channel and author; a gate result its gate and whether it passed; a rate limit and a retry say what ran.
 type LogEvent struct {
 	At         string `json:"at"`
@@ -64,37 +62,20 @@ func validateEvent(ev Event) error {
 
 func (e *Engine) logEvent(st *State, ev LogEvent, at time.Time) error {
 	ev.At = at.UTC().Format(time.RFC3339)
-	line, err := json.Marshal(ev)
-	if err != nil {
-		return err
-	}
-	f, err := os.OpenFile(filepath.Join(e.store.Dir(st.ID), "events.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(append(line, '\n')); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	_, err := e.store.DB.AppendLog(context.Background(), eventsStream(st.ID), ev)
+	return err
 }
 
 // Events reads the events of a conversation, in order.
 func (s Store) Events(id string) ([]LogEvent, error) {
-	data, err := os.ReadFile(filepath.Join(s.Dir(id), "events.jsonl"))
+	lines, err := s.DB.ReadLog(context.Background(), eventsStream(id), 0, 0)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
 		return nil, err
 	}
 	var out []LogEvent
-	for line := range strings.SplitSeq(string(data), "\n") {
-		if line == "" {
-			continue
-		}
+	for _, l := range lines {
 		var ev LogEvent
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+		if err := json.Unmarshal(l.Line, &ev); err != nil {
 			return nil, fmt.Errorf("events of %s: %v", id, err)
 		}
 		out = append(out, ev)

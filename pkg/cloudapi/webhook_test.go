@@ -3,7 +3,6 @@ package cloudapi
 import (
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -16,6 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/decisions"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
 func signWebhook(secret string, body []byte) string {
@@ -28,10 +28,7 @@ func TestGitHubWebhookNeedDecisionResumesAndIsIdempotent(t *testing.T) {
 	const reqID = "r-20261128-202000-aa11"
 	const secret = "top-secret-webhook-key"
 
-	home, err := record.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := recordtest.New(t)
 	if _, err := home.Create(reqID, map[string]any{"title": "Shop"}); err != nil {
 		t.Fatal(err)
 	}
@@ -58,19 +55,7 @@ func TestGitHubWebhookNeedDecisionResumesAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	eventsRaw, err := readEventsJSONL(home, reqID)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	var mu sync.Mutex
-	head := "c1"
-	tree := "t1"
-	files := map[string]string{
-		".gitignore":                          "*.lock\n",
-		"requests/" + reqID + "/events.jsonl": eventsRaw,
-	}
-	blobs := map[string]string{}
 	var dispatches int
 	var dispatchedArgs map[string]string
 	var commented, closed bool
@@ -80,44 +65,6 @@ func TestGitHubWebhookNeedDecisionResumesAndIsIdempotent(t *testing.T) {
 		defer mu.Unlock()
 		raw, _ := io.ReadAll(r.Body)
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/state/git/ref/heads/main":
-			_, _ = w.Write([]byte(`{"object":{"sha":"` + head + `"}}`))
-		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/repos/acme/state/tarball/"):
-			_, _ = w.Write(makeTar(t, "acme-state-"+head, files))
-		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/repos/acme/state/git/commits/"):
-			_, _ = w.Write([]byte(`{"tree":{"sha":"` + tree + `"}}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/state/git/blobs":
-			var req struct {
-				Content string `json:"content"`
-			}
-			_ = json.Unmarshal(raw, &req)
-			sum := sha256.Sum256([]byte(req.Content))
-			sha := hex.EncodeToString(sum[:8])
-			blobs[sha] = req.Content
-			_, _ = w.Write([]byte(`{"sha":"` + sha + `"}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/state/git/trees":
-			var req struct {
-				Tree []struct {
-					Path string  `json:"path"`
-					SHA  *string `json:"sha"`
-				} `json:"tree"`
-			}
-			_ = json.Unmarshal(raw, &req)
-			for _, e := range req.Tree {
-				if e.SHA != nil {
-					dec, _ := base64.StdEncoding.DecodeString(blobs[*e.SHA])
-					files[e.Path] = string(dec)
-				} else {
-					delete(files, e.Path)
-				}
-			}
-			_, _ = w.Write([]byte(`{"sha":"t2"}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/state/git/commits":
-			_, _ = w.Write([]byte(`{"sha":"c2"}`))
-		case r.Method == http.MethodPatch && r.URL.Path == "/repos/acme/state/git/refs/heads/main":
-			head = "c2"
-			tree = "t2"
-			_, _ = w.Write([]byte(`{"object":{"sha":"c2"}}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/factory/actions/workflows/t12-worker.yml/dispatches":
 			dispatches++
 			var body struct {
@@ -143,7 +90,7 @@ func TestGitHubWebhookNeedDecisionResumesAndIsIdempotent(t *testing.T) {
 	}))
 	defer ghSrv.Close()
 
-	cur, err := newRuntime("tok", "acme/state", "main", "acme/factory", "t12-worker.yml", "main", t.TempDir(), "https://t12.example.com", ghSrv.URL)
+	cur, err := newRuntimeWithEnv(home.DB, "production", "tok", "acme/factory", "t12-worker.yml", "main", home.Dir, "https://t12.example.com", ghSrv.URL, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,21 +165,4 @@ func TestGitHubWebhookNeedDecisionResumesAndIsIdempotent(t *testing.T) {
 	if rec2.Code != http.StatusOK || !strings.Contains(rec2.Body.String(), "already resolved") || dispatches != 1 {
 		t.Fatalf("duplicate delivery response=%d %s dispatches=%d", rec2.Code, rec2.Body.String(), dispatches)
 	}
-}
-
-func readEventsJSONL(h record.Home, reqID string) (string, error) {
-	events, err := h.Events(reqID)
-	if err != nil {
-		return "", err
-	}
-	var out strings.Builder
-	for _, e := range events {
-		raw, err := json.Marshal(e)
-		if err != nil {
-			return "", err
-		}
-		out.Write(raw)
-		out.WriteByte('\n')
-	}
-	return out.String(), nil
 }

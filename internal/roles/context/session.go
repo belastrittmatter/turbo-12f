@@ -97,11 +97,21 @@ type logAt struct {
 	req, step string
 }
 
-func runSession(o Options, at logAt, k sessionKind, dir, prompt string, images []omprpc.Image, onCall omprpc.OnCall) (omprpc.Outcome, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+// sessionFilesPrefix is where a session's transcript is kept, as a file of the request, under the session's id.
+const sessionFilesPrefix = "context/sessions"
+
+// runSession runs one agent session in a scratch folder that is removed afterwards. id names the session
+// ("001-turn", "spec-judge-2/judge"); its transcript is kept as the request's file context/sessions/<id>/transcript.jsonl.
+func runSession(o Options, at logAt, k sessionKind, id, prompt string, images []omprpc.Image, onCall omprpc.OnCall) (omprpc.Outcome, error) {
+	dir, err := os.MkdirTemp("", "t12-context-")
+	if err != nil {
 		return omprpc.Outcome{}, err
 	}
+	defer os.RemoveAll(dir)
 	work := filepath.Join(dir, "work")
+	if err := os.MkdirAll(work, 0o700); err != nil {
+		return omprpc.Outcome{}, err
+	}
 	if err := os.MkdirAll(work, 0o700); err != nil {
 		return omprpc.Outcome{}, err
 	}
@@ -166,12 +176,13 @@ func runSession(o Options, at logAt, k sessionKind, dir, prompt string, images [
 		}
 		outcome = session(spec)
 	}
-	id := filepath.Base(dir)
-	if rel, err := filepath.Rel(filepath.Join(at.home.RequestDir(at.req), "context", "sessions"), dir); err == nil {
-		id = strings.ReplaceAll(rel, string(filepath.Separator), "-")
+	if data, err := os.ReadFile(transcript); err == nil && len(data) > 0 {
+		if _, err := at.home.WriteFile(record.RequestScope(at.req), sessionFilesPrefix+"/"+id+"/transcript.jsonl", data); err != nil {
+			return outcome, err
+		}
 	}
 	return outcome, at.home.SessionDone(at.req, "", Role, at.step,
-		omprpc.SessionOf(Role+"-"+id, rm.Harness, rm.Model, started, o.now(), outcome))
+		omprpc.SessionOf(Role+"-"+strings.ReplaceAll(id, "/", "-"), rm.Harness, rm.Model, started, o.now(), outcome))
 }
 
 const agyFinish = "\n\n## How you answer\n\nFinish by calling the `finish` tool with `{\"tool\": \"%s\", \"args\": {...}}`. " +

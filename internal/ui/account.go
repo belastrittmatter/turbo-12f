@@ -100,6 +100,11 @@ func (s *Server) accountSettingsPage(w http.ResponseWriter, r *http.Request, v v
 	if blockers == nil {
 		blockers = []string{}
 	}
+	otherSessions, err := s.Access.OtherSessions(email, v.Session)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	out := accountSettingsPage{
 		Email:          email,
 		Handle:         v.User.Handle,
@@ -107,7 +112,7 @@ func (s *Server) accountSettingsPage(w http.ResponseWriter, r *http.Request, v v
 		Operator:       v.User.Operator,
 		HasPassword:    v.User.HasPassword(),
 		Tailscale:      v.User.Tailscale,
-		OtherSessions:  s.Access.OtherSessions(st, email, v.Session),
+		OtherSessions:  otherSessions,
 		Teams:          teams,
 		Projects:       projects,
 		DeleteBlockers: blockers,

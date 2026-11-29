@@ -40,13 +40,10 @@ func decide(home record.Home, o readonlysession.Options, it Item) (Choice, error
 	}
 	payload := map[string]any{
 		"kind": it.Kind, "request": it.Request, "lane": it.Lane, "question": it.Question,
-		"facts": it.Facts, "actions": offered, "read": it.Evidence, "request_dir": home.RequestDir(it.Request),
+		"facts": it.Facts, "actions": offered, "read": it.Evidence, "request_dir": it.Root,
 	}
 	if len(it.UserProfile) > 0 {
 		payload["user_profile"] = it.UserProfile
-		if it.UserProfilePath != "" {
-			payload["user_profile_path"] = it.UserProfilePath
-		}
 		if it.UserProfileFor != "" {
 			payload["user_profile_for"] = it.UserProfileFor
 		}
@@ -56,20 +53,17 @@ func decide(home record.Home, o readonlysession.Options, it Item) (Choice, error
 		return Choice{}, err
 	}
 	allowRead := slices.Clone(it.Evidence)
-	if it.UserProfilePath != "" && !slices.Contains(allowRead, it.UserProfilePath) {
-		allowRead = append(allowRead, it.UserProfilePath)
-	}
 	o.NoCommands = true
 	if o.Timeout == 0 || o.Timeout > Timeout {
 		o.Timeout = Timeout
 	}
 	var got Choice
 	outcome, accepted, _, err := readonlysession.Run(readonlysession.Spec{
-		Home: home, Request: it.Request, Lane: it.Lane, Worktree: home.RequestDir(it.Request), Role: "observer", Step: "decide",
+		Home: home, Request: it.Request, Lane: it.Lane, Worktree: it.Root, Role: "observer", Step: "decide",
 		AllowRead: allowRead,
-		ID:     fmt.Sprintf("%s-%d", strings.NewReplacer("/", "-", " ", "-", string(filepath.Separator), "-").Replace(string(it.Kind)+"-"+it.Source), time.Now().UnixNano()),
-		Prompt: string(role) + "\n--- the item (JSON) ---\n" + string(ctx) + "\n",
-		Tool:   Tool, Description: "Decide the item: the action, its text, the options you considered, the reason and the files you read. Call it once.",
+		ID:        fmt.Sprintf("%s-%d", strings.NewReplacer("/", "-", " ", "-", string(filepath.Separator), "-").Replace(string(it.Kind)+"-"+it.Source), time.Now().UnixNano()),
+		Prompt:    string(role) + "\n--- the item (JSON) ---\n" + string(ctx) + "\n",
+		Tool:      Tool, Description: "Decide the item: the action, its text, the options you considered, the reason and the files you read. Call it once.",
 		Args: schema.Object(map[string]any{
 			"action":   schema.Enum(names...),
 			"text":     schema.Described(schema.String(), "the text the action takes; empty when it takes none"),

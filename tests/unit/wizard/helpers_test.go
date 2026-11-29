@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/wizard"
 	"github.com/huyle-gradion/turbo-12f/tests/support/wizardfake"
 )
@@ -26,6 +29,28 @@ type world struct {
 	env                       map[string]string
 	exec                      *wizardfake.Exec
 	clock                     *wizardfake.Clock
+	// h is the state home's database, made by the first test step that stores a run.
+	h record.Home
+}
+
+// home is the state home on its own test schema, made on first use.
+func (w *world) home() record.Home {
+	w.t.Helper()
+	if w.h.DB == nil {
+		w.h = recordtest.New(w.t)
+	}
+	return w.h
+}
+
+// loadRun is the wizard's way to read a run: from the database, nil when this test stored none.
+func (w *world) loadRun(_, taskID string) (map[string]any, error) {
+	if w.h.DB == nil {
+		return nil, nil
+	}
+	if exists, err := model.RunExists(w.h, taskID); err != nil || !exists {
+		return nil, err
+	}
+	return model.ReadRun(w.h, taskID)
 }
 
 type result struct {
@@ -59,7 +84,7 @@ func (w *world) wizardIn(dir, stdin string, args ...string) result {
 	code := wizard.Main(args, wizard.Env{
 		Stdin: strings.NewReader(stdin), Stdout: &out, Stderr: &errOut,
 		Getenv: func(k string) string { return w.env[k] },
-		Dir:    dir, BinDir: w.bin, Exec: w.exec, Now: w.clock.Now,
+		Dir:    dir, BinDir: w.bin, Exec: w.exec, Now: w.clock.Now, LoadRun: w.loadRun,
 	})
 	return result{code, out.String(), errOut.String()}
 }
@@ -92,7 +117,7 @@ func (w *world) workspace(rules string, extra map[string]any) {
 	}
 }
 
-// run writes a run record of issue 7 under the state folder.
+// run stores a run record of issue 7 in the state home.
 func (w *world) run(phase string, extra map[string]any) {
 	w.t.Helper()
 	rec := map[string]any{"task_id": "gh-7", "phase": phase, "branch": "task/gh-7", "delivery_adapter": "github",
@@ -100,12 +125,7 @@ func (w *world) run(phase string, extra map[string]any) {
 	for k, v := range extra {
 		rec[k] = v
 	}
-	dir := filepath.Join(w.wd, "state", "runs")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		w.t.Fatal(err)
-	}
-	data, _ := json.Marshal(rec)
-	if err := os.WriteFile(filepath.Join(dir, "gh-7.json"), data, 0o644); err != nil {
+	if err := model.SaveRun(w.home(), rec); err != nil {
 		w.t.Fatal(err)
 	}
 }

@@ -50,7 +50,7 @@ func cmdStatus(e env, set *flag.FlagSet, args []string) error {
 		if err := requireArgs(set, "home", "task-id"); err != nil {
 			return err
 		}
-		homeDir, err := absHome(*home)
+		homeDir, err := e.openHome(*home)
 		if err != nil {
 			return err
 		}
@@ -62,7 +62,7 @@ func cmdStatus(e env, set *flag.FlagSet, args []string) error {
 	if seen["detailed"] && *req == "" {
 		return usageError(set, "--detailed requires --request")
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,7 @@ func cmdReport(e env, set *flag.FlagSet, args []string) error {
 		if !hasConv || *req == "" {
 			return usageError(set, "--request is required")
 		}
-		h, err := openHome(*home)
+		h, err := e.openHome(*home)
 		if err != nil {
 			return err
 		}
@@ -99,7 +99,7 @@ func cmdReport(e env, set *flag.FlagSet, args []string) error {
 	if err := requireArgs(set, "home"); err != nil {
 		return err
 	}
-	homeDir, err := absHome(*home)
+	homeDir, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func cmdDecisions(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args, "conversation"); err != nil {
 		return err
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
@@ -162,7 +162,7 @@ func cmdChange(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args, "conversation", "decision", "to"); err != nil {
 		return err
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,7 @@ func cmdWatch(e env, set *flag.FlagSet, args []string) error {
 	if err := parse(set, args, "conversation"); err != nil {
 		return err
 	}
-	h, err := openHome(*home)
+	h, err := e.openHome(*home)
 	if err != nil {
 		return err
 	}

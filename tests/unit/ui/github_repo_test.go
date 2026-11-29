@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
@@ -236,10 +238,6 @@ func TestHomeConversationAndConfirmExposeRepositoryMetadata(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	statePath := filepath.Join(a.home.RequestDir(reqID), "context", "state.json")
-	if err := os.MkdirAll(filepath.Dir(statePath), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	stateBody, err := json.Marshal(map[string]any{
 		"version":      1,
 		"project_type": "web-app",
@@ -257,9 +255,7 @@ func TestHomeConversationAndConfirmExposeRepositoryMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(statePath, stateBody, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	putState(t, a.home, reqID, stateBody)
 
 	type repoMeta struct {
 		Slug          string `json:"slug"`
@@ -468,7 +464,11 @@ func TestSlowRepoHelper(t *testing.T) {
 			branch = os.Args[i+1]
 		}
 	}
-	h, err := record.Open(homeDir)
+	c, err := db.FromEnv()
+	if err != nil {
+		os.Exit(2)
+	}
+	h, err := record.Open(c, homeDir)
 	if err != nil {
 		os.Exit(2)
 	}
@@ -505,8 +505,14 @@ func TestSlowRepoStartReturnsImmediatelyAndSurfacesBlockedErrors(t *testing.T) {
 	op := a.operator()
 	sentinel := filepath.Join(t.TempDir(), "release-helper")
 	slowT12 := filepath.Join(t.TempDir(), "t12")
-	script := "#!/bin/sh\nT12_TEST_HELPER=slow-ask T12_TEST_SENTINEL=" + strconv.Quote(sentinel) + " exec " + strconv.Quote(exe) + " -test.run='^TestSlowRepoHelper$' -- \"$@\"\n"
-	if err := exefile.Write(slowT12, []byte(script), 0o755); err != nil {
+	// The helper child talks to this test's schema: its environment carries the database settings, so the script is private.
+	var exports strings.Builder
+	for _, kv := range recordtest.Env(a.home) {
+		k, v, _ := strings.Cut(kv, "=")
+		exports.WriteString("export " + k + "=" + strconv.Quote(v) + "\n")
+	}
+	script := "#!/bin/sh\n" + exports.String() + "T12_TEST_HELPER=slow-ask T12_TEST_SENTINEL=" + strconv.Quote(sentinel) + " exec " + strconv.Quote(exe) + " -test.run='^TestSlowRepoHelper$' -- \"$@\"\n"
+	if err := exefile.Write(slowT12, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.WriteFile(sentinel, []byte("done"), 0o600) })

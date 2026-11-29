@@ -1,26 +1,28 @@
-# Cloud Hosting (Vercel + GitHub Actions + GitHub SSoT)
+# Cloud Hosting (Vercel + GitHub Actions + Neon Postgres)
 
 Run `turbo-12f` with zero local machine limits:
 
-- **Vercel (UI + API):** Serves the React SPA from `internal/ui/web/dist` and the Go serverless handler at `api/index.go`. Handles auth, read views, approvals, sign-offs, and dispatches GitHub Actions workers cleanly against the SSoT state repo.
-- **GitHub State Repo (Single Source of Truth):** Every `requests/<id>/events.jsonl`, `reports/`, `decisions/`, `evidence/`, `access/`, `release/`, and `projects.json` lives in a private GitHub repository (`T12_STATE_REPO`). Vercel hydrates from GitHub and commits mutations atomically via the GitHub Git Data API.
-- **GitHub Actions Workers (`.github/workflows/t12-worker.yml`):** Runs `agy` (using your personal OAuth tokens) for Context Creator turns (`ask`, `answer`, `issues`) as well as `confirm`, `run`, `release merge`, `connect`, `init-project`, and `config`, checkpointing progress back to `T12_STATE_REPO`.
+- **Vercel (UI + API):** Serves the React SPA from `internal/ui/web/dist` and the Go serverless handler at `api/index.go`. Handles auth, read views, approvals, sign-offs, and dispatches GitHub Actions workers against the same database.
+- **Neon Postgres (Single Source of Truth):** Accounts, sessions, conversations, event logs (hash chain intact), evidence, runs, cloud jobs and queued tasks, project snapshots, encrypted project variables, the outbox and metrics all live in one Neon database (`DATABASE_URL`, the pooled connection string). The Vercel function and the worker are stateless: both read and write that database, so they never disagree. Local disk is only scratch (project checkouts, worktrees, caches).
+- **GitHub Actions Workers (`.github/workflows/t12-worker.yml`):** Runs `agy` (using your personal OAuth tokens) for Context Creator turns (`ask`, `answer`, `issues`) as well as `confirm`, `run`, `release merge`, `connect`, `init-project`, and `config`, writing progress to `cloud_jobs` in the database as it goes.
+- **Project variables key:** project environment variables are stored encrypted (AES-256-GCM). The master key is `T12_PROJECT_ENV_KEY` (base64 of 32 random bytes), never stored in the database. Set the same value on Vercel and as a GitHub Actions secret.
 
 ## Setup with `agy` OAuth (No API Key Needed)
 
-1. Create a private state repository (for example `huyhuyhuy8s/turbo-12f-state`) and configure workflow variables:
+1. Configure the workflow variables and the database secrets on `T12_WORKFLOW_REPO` (`DATABASE_URL` and `T12_PROJECT_ENV_KEY` are read from the environment or `~/.config/t12/env` and sent to GitHub without being printed):
    ```sh
    ./scripts/cloud-setup.sh huyhuyhuy8s
    ```
+   By hand: `gh secret set DATABASE_URL --repo <T12_WORKFLOW_REPO>` and `gh secret set T12_PROJECT_ENV_KEY --repo <T12_WORKFLOW_REPO>`. The worker refuses to start without `DATABASE_URL`.
 2. Export your `agy` Google OAuth tokens into GitHub Actions secrets on `T12_WORKFLOW_REPO`:
    ```sh
    ./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s
    ```
    This uploads `AGY_OAUTH_TOKEN_B64` and `AGY_CREDENTIAL_USER_SCOPE_B64`. If your desktop `agy` keeps tokens in an OS keyring instead of `~/.gemini/antigravity-cli/antigravity-oauth-token`, the script launches a one-time headless `agy` OAuth prompt in a temporary directory and uploads the resulting files.
-3. Add `T12_GH_TOKEN` (GitHub PAT with `repo` and `workflow` scope for `T12_STATE_REPO` and project repos) as a GitHub Actions secret on `T12_WORKFLOW_REPO`.
+3. Add `T12_GH_TOKEN` (GitHub PAT with `repo` and `workflow` scope for the project repos) as a GitHub Actions secret on `T12_WORKFLOW_REPO`.
 4. Deploy to Vercel:
    - Import the `turbo-12f` repository in Vercel (`vercel.json` configures the Bun build and Go `api/index.go` function).
-   - Set the environment variables from `.env.vercel.example`, including `T12_AGY_OAUTH=1` and `T12_CLOUD_ASK_MODE=worker`.
+   - Set the environment variables from `.env.vercel.example` (`DATABASE_URL` and `T12_PROJECT_ENV_KEY` for every environment), including `T12_AGY_OAUTH=1` and `T12_CLOUD_ASK_MODE=worker`.
 5. Open your Vercel URL and sign in with `T12_OPERATOR_EMAIL` and `T12_OPERATOR_PASSWORD`.
 
 ## Trade-offs & Notes
@@ -28,6 +30,7 @@ Run `turbo-12f` with zero local machine limits:
 - **Cold start per Context Creator turn:** With `T12_CLOUD_ASK_MODE=worker`, each `ask` / `answer` / `issues` turn runs on `ubuntu-latest` with `agy`, which takes ~15-30 seconds for runner boot before the SPA's 5-second poller displays the reply. Optional direct API mode (`GEMINI_API_KEY` / `ANTHROPIC_API_KEY` on Vercel with `T12_CLOUD_ASK_MODE=direct`) returns synchronously in a single HTTP request.
 - **Image attachments:** `agy` does not support image attachments; leave images unattached when running on `agy`.
 - **OAuth token renewal:** If Google revokes or expires the stored OAuth refresh token, re-run `./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s`.
+- **Moving from the state repository:** `t12 db import --home DIR` loads an old state home (including `cloud/jobs`, `cloud/tasks` and `project-env/`) into Postgres. To carry the old project variables over, set `T12_PROJECT_ENV_KEY` to the base64 of the old `project-env/key` file first. The `state_repo` / `state_branch` workflow inputs and `T12_STATE_REPO` / `T12_STATE_BRANCH` are gone; copy the new `t12-worker.yml` into `T12_WORKFLOW_REPO`.
 - **Worker workflow rename:** The workflow input `product` is now `project`, and the action `init-product` is now `init-project`. Copy `.github/workflows/t12-worker.yml` from this repository into `T12_WORKFLOW_REPO` again after you update Vercel.
 
 ## Async `need-decision` Flow (Human-in-the-Loop)
@@ -42,4 +45,4 @@ When an Analyzer or Engineer escalates an ambiguous decision during a cloud run,
 - **Sprint Checkpoints:** Strategist computes dependency-ordered Sprint waves (`Sprint 1`, `Sprint 2`, ...) automatically on routed tasks. Run a single checkpoint incrementally with `t12 run --sprint 1` (or dispatch `t12-worker.yml` with `action: run` and `args_json: {"sprint":"1"}`) so Sprint 1 lands on `staging` for verification before starting Sprint 2.
 - **GitHub Kanban & BA/PM Issue Templates:** During cloud runs, the worker syncs GitHub Milestones (`Sprint 1`, ...) and per-lane Issues with Kanban status labels (`status:backlog`, `status:in-progress`, `status:in-qc`, `status:in-review`, `status:blocked`, `status:done`). Commit `.t12/issue-template.md` in the project repo to customize the BA/PM template placeholders (`{{title}}`, `{{story}}`, `{{acceptance_criteria}}`, `{{sprint}}`, `{{lane}}`, `{{request_id}}`, `{{plan_ref}}`, `{{depends_on}}`, `{{notes}}`).
 - **Tracked Per-Lane Pull Requests:** Every active or merged lane pushes branch `t12/<request>/<lane>` and opens a PR into `staging` containing `Closes #<issue>` plus its QC and code-review verdict summary.
-- **Progress Reports:** Dispatch `t12-worker.yml` with `action: progress-report` (optionally `args_json: {"comment_issue":"<plan-issue-number>"}`) to aggregate open/merged PRs and issues by Sprint into Markdown and store the snapshot under `reports/` in `T12_STATE_REPO`.
+- **Progress Reports:** Dispatch `t12-worker.yml` with `action: progress-report` (optionally `args_json: {"comment_issue":"<plan-issue-number>"}`) to aggregate open/merged PRs and issues by Sprint into Markdown and store the snapshot in the database (files scope `reports`).

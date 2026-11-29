@@ -118,7 +118,7 @@ func (c *Client) ReadEvents(ctx context.Context, stream string, after int64, lim
 		if limit > 0 {
 			page = min(page, limit-len(out))
 		}
-		res, err := c.Query(ctx, `SELECT seq, prev_hash, hash, line FROM events WHERE stream = $1 AND seq > $2 ORDER BY seq LIMIT $3`,
+		res, err := c.Query(ctx, `SELECT seq, prev_hash, hash, convert_from(line, 'UTF8') FROM events WHERE stream = $1 AND seq > $2 ORDER BY seq LIMIT $3`,
 			stream, after, page)
 		if err != nil {
 			return nil, err
@@ -126,6 +126,37 @@ func (c *Client) ReadEvents(ctx context.Context, stream string, after int64, lim
 		rows, err := Collect(res, func(r Row) (EventRow, error) {
 			var e EventRow
 			return e, r.Scan(&e.Seq, &e.Prev, &e.Hash, &e.Line)
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+		if len(rows) < page {
+			break
+		}
+		after = rows[len(rows)-1].Seq
+	}
+	return out, nil
+}
+
+// EventLines returns just the lines of the events of stream with seq > after (limit <= 0 means all), oldest first. A
+// reader that decodes each line (it holds seq, prev and hash itself) takes about two thirds of the bytes ReadEvents
+// does, which matters when a log is long.
+func (c *Client) EventLines(ctx context.Context, stream string, after int64, limit int) ([]EventRow, error) {
+	var out []EventRow
+	for limit <= 0 || len(out) < limit {
+		page := eventPage
+		if limit > 0 {
+			page = min(page, limit-len(out))
+		}
+		res, err := c.Query(ctx, `SELECT seq, convert_from(line, 'UTF8') FROM events WHERE stream = $1 AND seq > $2 ORDER BY seq LIMIT $3`,
+			stream, after, page)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := Collect(res, func(r Row) (EventRow, error) {
+			var e EventRow
+			return e, r.Scan(&e.Seq, &e.Line)
 		})
 		if err != nil {
 			return nil, err

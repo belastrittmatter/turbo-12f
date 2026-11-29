@@ -1,9 +1,9 @@
 package rollup_test
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -11,16 +11,15 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 func TestOutcomesAreRecordedOnceAndABadKindBecomesOneProposal(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	released := record.Event{Type: record.EvStepDone, Lane: orchestrator.ReleaseLane, Step: orchestrator.Release, Detail: map[string]any{"by": "orchestrator"}}
 	extraTry := sendBack("t1", "code-review", "retry-token", "x")
 	decide := func(req string, d record.Decision) {
@@ -84,8 +83,13 @@ func TestOutcomesAreRecordedOnceAndABadKindBecomesOneProposal(t *testing.T) {
 			t.Errorf("the scorecard lacks %q:\n%s", want, text)
 		}
 	}
-	path := filepath.Join(h.Dir, "proposals", "route-"+sc.From.UTC().Format("2006-01-02")+".json")
-	if err := os.WriteFile(path, []byte(strings.Replace(mustRead(t, path), `"proposed"`, `"approved"`, 1)), 0o600); err != nil {
+	name := "route-" + sc.From.UTC().Format("2006-01-02") + ".json"
+	if _, err := h.DB.UpdateDoc(context.Background(), project.ProposalKind, name, func(cur json.RawMessage, exists bool) (any, error) {
+		if !exists {
+			t.Fatalf("the scorecard left no proposal %s", name)
+		}
+		return json.RawMessage(strings.Replace(string(cur), `"proposed"`, `"approved"`, 1)), nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	sc, err = rollup.Score(h, 30*24*time.Hour, now)
@@ -94,21 +98,9 @@ func TestOutcomesAreRecordedOnceAndABadKindBecomesOneProposal(t *testing.T) {
 	}
 }
 
-func mustRead(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
 func TestExpandedOutcomesGradeStrategistSRETriageAndObserver(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	mergedLane := func(lane string) record.Event {
 		return record.Event{Type: record.EvStepDone, Lane: lane, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}}
@@ -219,10 +211,7 @@ func TestExpandedOutcomesGradeStrategistSRETriageAndObserver(t *testing.T) {
 
 func TestRecordOutcomesConcurrentCallsDoNotDuplicateEvents(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	released := record.Event{Type: record.EvStepDone, Lane: orchestrator.ReleaseLane, Step: orchestrator.Release, Detail: map[string]any{"by": "orchestrator"}}
 	const reqCount = 10
 	for i := range reqCount {
@@ -281,17 +270,12 @@ func TestRecordOutcomesConcurrentCallsDoNotDuplicateEvents(t *testing.T) {
 
 func TestRecordOutcomesForOnlyScansTargetRequests(t *testing.T) {
 	t.Parallel()
-	h, err := record.Open(filepath.Join(t.TempDir(), "home"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := recordtest.New(t)
 	released := record.Event{Type: record.EvStepDone, Lane: orchestrator.ReleaseLane, Step: orchestrator.Release, Detail: map[string]any{"by": "orchestrator"}}
 
 	corruptOld := "r-20261125-000001-0001"
 	request(t, h, corruptOld, "/p/bakery", released)
-	if err := os.WriteFile(filepath.Join(h.RequestDir(corruptOld), "events.jsonl"), []byte("{not-json\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	recordtest.Corrupt(t, h, corruptOld)
 
 	req1 := "r-20261126-000001-0001"
 	request(t, h, req1, "/p/bakery", released)

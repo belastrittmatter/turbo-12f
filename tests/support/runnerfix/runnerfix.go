@@ -20,7 +20,10 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/huyle-gradion/turbo-12f/internal/evidence"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/tests/support/gocacheseed"
 	"github.com/huyle-gradion/turbo-12f/tests/support/verifyskill"
 )
@@ -71,12 +74,15 @@ type Options struct {
 	Remote bool
 	// ToolDirs are folders the cage may read besides the Go toolchain.
 	ToolDirs []string
+	// Home is the state home; its database is what the built programs use (recordtest.Env).
+	Home record.Home
 }
 
 // Fixture is one project repo with its state home and logs, in Root.
 type Fixture struct {
 	t                              T
 	Root, Repo, Home, Queue, Bin   string
+	H                              record.Home
 	Notes, ModelLog, OmpLog, State string
 	TimedLock, Snapshots           string
 	// Last is what the last Drive printed.
@@ -152,7 +158,7 @@ func New(t T, root, bins string, o Options) *Fixture {
 		t.Fatalf("%v", err)
 	}
 	join := func(p ...string) string { return filepath.Join(append([]string{root}, p...)...) }
-	f := &Fixture{t: t, Root: root, Repo: join("project"), Home: join("state"), Queue: join("queue"), Bin: join("bin"),
+	f := &Fixture{t: t, Root: root, Repo: join("project"), Home: o.Home.Dir, H: o.Home, Queue: join("queue"), Bin: join("bin"),
 		Notes: join("notes.log"), ModelLog: join("model.log"), OmpLog: join("omp.log"), State: join("fake-state"),
 		TimedLock: join("timed.lock"), Snapshots: join("snapshots"), bins: bins,
 		toolDirs: append([]string{goRoot(t)}, o.ToolDirs...)}
@@ -257,6 +263,7 @@ func (f *Fixture) Env(set map[string]string) []string {
 			env = append(env, kv)
 		}
 	}
+	env = append(env, recordtest.Env(f.H)...)
 	env = append(env, "T12_TIMED_LOCK="+f.TimedLock, "T12_TOOLCHAIN_DIRS="+strings.Join(f.toolDirs, string(os.PathListSeparator)))
 	for k, v := range set {
 		env = append(env, k+"="+v)
@@ -352,7 +359,7 @@ func (f *Fixture) Drive(d Drive) Result {
 // Run is the run record of a task.
 func (f *Fixture) Run(id string) model.Run {
 	f.t.Helper()
-	run, err := model.LoadRun(f.Home, id)
+	run, err := model.LoadRun(f.H, id)
 	if err != nil {
 		f.t.Fatalf("%v", err)
 	}
@@ -362,7 +369,7 @@ func (f *Fixture) Run(id string) model.Run {
 // Events are the events of a task's log.
 func (f *Fixture) Events(id string) []model.Event {
 	f.t.Helper()
-	events, err := model.ReadEvents(model.EventsPath(f.Home, id), id)
+	events, err := model.ReadEvents(f.H, id)
 	if err != nil {
 		f.t.Fatalf("%v", err)
 	}
@@ -547,12 +554,11 @@ func (f *Fixture) Metas(id string) []map[string]any {
 			continue
 		}
 		path := model.Str(model.Obj(model.Obj(e["detail"])["raw"])["path"])
-		file, err := os.Open(path)
+		text, err := evidence.Read(f.H, id, model.Obj(model.Obj(e["detail"])["raw"]))
 		if err != nil {
 			f.t.Fatalf("%v", err)
 		}
-		line, err := bufio.NewReader(file).ReadBytes('\n')
-		file.Close()
+		line, err := bufio.NewReader(strings.NewReader(string(text))).ReadBytes('\n')
 		if err != nil {
 			f.t.Fatalf("transcript %s: %v", path, err)
 		}

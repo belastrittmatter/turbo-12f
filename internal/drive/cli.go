@@ -1,10 +1,10 @@
 package drive
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/huyle-gradion/turbo-12f/internal/migrate"
 	"io"
 	"io/fs"
 	"os"
@@ -12,10 +12,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
+	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
 var pyRepr = common.PyRepr
@@ -135,9 +137,6 @@ func Parse(args []string) (Config, error) {
 	}
 	if *home == "" {
 		return Config{}, usageErr("the following arguments are required: --home")
-	}
-	if err := migrate.FromFlags(set); err != nil {
-		return Config{}, err
 	}
 	if !contains(Harnesses, *harness) {
 		return Config{}, usageErr("--harness %s: %s is not one of %s", pyRepr(*harness), pyRepr(*harness),
@@ -267,27 +266,52 @@ func Main(args []string, env Env) int {
 		fmt.Fprintf(env.Stderr, "error: %v\n", err)
 		return 1
 	}
-	lock, err := os.OpenFile(filepath.Join(cfg.Home, "runner.lock"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	client, err := schema.Open(context.Background())
 	if err != nil {
 		fmt.Fprintf(env.Stderr, "error: %v\n", err)
 		return 1
 	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			fmt.Fprintln(env.Stderr, "error: another runner is driving this state home")
-		} else {
-			fmt.Fprintf(env.Stderr, "error: %v\n", err)
-		}
+	home, err := record.Open(client, cfg.Home)
+	if err != nil {
+		fmt.Fprintf(env.Stderr, "error: %v\n", err)
 		return 1
 	}
+	host, err := os.Hostname()
+	if err != nil {
+		fmt.Fprintf(env.Stderr, "error: %v\n", err)
+		return 1
+	}
+	code := 1
+	err = home.WithLease(RunnerLease(host), runnerLeaseTTL, 0, func(context.Context) error {
+		code = drivePass(cfg, env, home)
+		return nil
+	})
+	if errors.Is(err, record.ErrBusy) {
+		fmt.Fprintln(env.Stderr, "error: another runner is driving this state home")
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintf(env.Stderr, "error: %v\n", err)
+		return 1
+	}
+	return code
+}
+
+// runnerLeaseTTL is how long a runner that dies keeps the lease; a live one renews it.
+const runnerLeaseTTL = time.Minute
+
+// RunnerLease is the name of the lease that keeps two runners off one host's scratch home.
+func RunnerLease(host string) string { return "runner:" + host }
+
+// drivePass is one runner pass over home, started with the runner lease held.
+func drivePass(cfg Config, env Env, home record.Home) int {
 	scratch, err := os.MkdirTemp("", "t12-runner-")
 	if err != nil {
 		fmt.Fprintf(env.Stderr, "error: %v\n", err)
 		return 1
 	}
 	defer os.RemoveAll(scratch)
-	d := New(cfg.Home, cfg.Omp, env.BinDir, scratch)
+	d := New(home, cfg.Omp, env.BinDir, scratch)
 	d.Harness, d.AgyCmd, d.RunsDir = cfg.Harness, cfg.AgyCmd, cfg.RunsDir
 	d.RealHome = env.Getenv("HOME")
 	if cfg.Harness == "agy" {

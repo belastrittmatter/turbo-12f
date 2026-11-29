@@ -26,6 +26,7 @@ export type Session =
       handle?: string
       tailscale?: string
       currentTailscale?: string
+      audienceView?: string
       csrf: string
     }
 
@@ -278,7 +279,7 @@ export type Home = {
   maxIssues?: number
   seen: string[]
   teams?: TeamSummary[]
-  inbox: { request: string; title: string; what: string }[]
+  inbox: InboxItem[]
   testing: string[]
   notifications?: NotificationItem[]
   archivedProjects?: ArchivedProject[]
@@ -328,6 +329,7 @@ export type EventRow = {
   text: string
   detail: string
 }
+export type InboxItem = { request: string; title: string; what: string; kind: "part" | "signoff"; lane: string }
 export type Task = { lane: string; title: string; state: string; reason: string; resumable: boolean }
 export type Lane = Task & { cells: StepCell[] }
 export type StepSummary = {
@@ -952,7 +954,7 @@ export type ProjectPage = {
     needsYou: number
     approvals: number
   }
-  inbox: { request: string; title: string; what: string }[]
+  inbox: InboxItem[]
   approvals: Approval[]
   preview: Preview
   release: {
@@ -1456,4 +1458,235 @@ export type SetupTestResult = {
   ok: boolean
   message?: string
   error?: string
+}
+
+export type BoardColumnId = "backlog" | "implement" | "verify" | "done"
+
+export type BoardAutomation = {
+  key: string
+  label: string
+  icon: string
+  enabled: boolean
+  available: boolean
+  reason?: string
+  lastRun?: number
+  lastNote?: string
+  updatedBy?: string
+}
+
+export type BoardGitHubRef = {
+  repository: string
+  number: number
+  url: string
+}
+
+export type BoardCard = {
+  id: string
+  number: number
+  title: string
+  excerpt: string
+  column: BoardColumnId
+  confidence: number
+  assignee: string
+  labels: string[]
+  createdAt: number
+  updatedAt: number
+  github?: BoardGitHubRef
+  requestId?: string
+  prUrl?: string
+  syncError?: string
+}
+
+export type BoardColumn = {
+  id: BoardColumnId
+  name: string
+  automations: BoardAutomation[]
+  cards: BoardCard[]
+}
+
+export type BoardAssignee = {
+  id: string
+  name: string
+  kind: "person" | "agent"
+}
+
+export type BoardSync = {
+  enabled: boolean
+  lastSyncedAt?: number
+  error?: string
+  retryAfter?: number
+}
+
+export type BoardPage = {
+  project: string
+  repository: string
+  repositoryUrl: string
+  canEdit: boolean
+  viewer: string
+  total: number
+  columns: BoardColumn[]
+  assignees: BoardAssignee[]
+  labels: string[]
+  sync: BoardSync
+  confidenceFormula: string
+}
+
+export type BoardCheck = {
+  name: string
+  state: string
+  url?: string
+}
+
+export type BoardHistoryRow = {
+  at: number
+  by: string
+  action: string
+  summary: string
+}
+
+export type BoardIssuePage = {
+  project: string
+  canEdit: boolean
+  card: BoardCard
+  body: string
+  conversation?: { id: string; title: string; state: string; running: boolean; tasksDone: number; tasksTotal: number; criteriaMet: number; criteriaTotal: number }
+  pullRequest?: { number: number; url: string; state: string; merged: boolean; draft: boolean; checksPassed: number; checksTotal: number; checks: BoardCheck[] }
+  confidenceParts: { name: string; points: number; max: number; note: string }[]
+  history: BoardHistoryRow[]
+}
+
+export type TimelineSpan = {
+  id: string
+  role: string
+  lane: string
+  mode: string
+  harness: string
+  model: string
+  run: string
+  startMs: number
+  endMs: number | null
+  tokensIn: number
+  tokensOut: number
+  cacheRead: number
+  cacheWrite: number
+  costUsd: number
+  costSource: string
+  toolCalls: number
+  toolFailures: number
+  exit: string
+  error: string
+}
+
+export type TimelineWait = {
+  id: string
+  kind: string
+  waitingOn: string
+  lane: string
+  startMs: number
+  endMs: number | null
+}
+
+export type MetricTotals = {
+  spans: number
+  conversations: number
+  seconds: number
+  waitSeconds: number
+  tokensIn: number
+  tokensOut: number
+  cacheRead: number
+  cacheWrite: number
+  costUsd: number
+  toolCalls: number
+  toolFailures: number
+}
+
+export type TimelinePage = {
+  conversation: string
+  project: string
+  startMs: number | null
+  endMs: number | null
+  running: boolean
+  spans: TimelineSpan[]
+  waits: TimelineWait[]
+  totals: MetricTotals
+}
+
+export type MetricGroup = {
+  key: string
+  spans: number
+  seconds: number
+  tokens: number
+  costUsd: number
+  toolCalls: number
+  toolFailures: number
+}
+
+export type PhaseTime = {
+  phase: string
+  seconds: number
+  spans: number
+}
+
+export type SloppinessPoint = {
+  day: string
+  value: number
+  n: number
+}
+
+export type SloppinessMetric = {
+  scope: string
+  metric: string
+  title: string
+  unit: string
+  direction: string
+  limit: number
+  definition: string
+  latest: number | null
+  previous: number | null
+  samples: number
+  breaches: number
+  points: SloppinessPoint[]
+}
+
+export type SloppinessOffence = {
+  scope: string
+  metric: string
+  title: string
+  unit: string
+  value: number
+  limit: number
+}
+
+export type SloppinessOffender = {
+  conversation: string
+  title: string
+  project: string
+  observedMs: number
+  breaches: number
+  offences: SloppinessOffence[]
+}
+
+export type SloppinessPage = {
+  scope: string
+  project: string
+  range: string
+  fromMs: number
+  toMs: number
+  samples: number
+  metrics: SloppinessMetric[]
+  offenders: SloppinessOffender[]
+}
+
+export type ProjectMetricsPage = {
+  project: string
+  range: string
+  fromMs: number
+  toMs: number
+  totals: MetricTotals
+  byRole: MetricGroup[]
+  byHarness: MetricGroup[]
+  byModel: MetricGroup[]
+  byMode: MetricGroup[]
+  phases: PhaseTime[]
+  sloppiness: SloppinessMetric[]
 }

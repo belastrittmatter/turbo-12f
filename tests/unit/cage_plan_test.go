@@ -11,9 +11,11 @@ import (
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cage"
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
+	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
-	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
 // cageGit is a git that answers from a script and records what it was asked.
@@ -71,6 +73,7 @@ func (l *cageLauncher) Launch(p cage.Plan) (int, error) {
 type cageWorld struct {
 	t                                  *testing.T
 	root, repo, home, gitDir, worktree string
+	h                                  record.Home
 	git                                *cageGit
 	launcher                           *cageLauncher
 }
@@ -90,15 +93,19 @@ func newCageWorld(t *testing.T) *cageWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &cageWorld{t: t, root: root, repo: filepath.Join(root, "project"), home: filepath.Join(root, "state")}
+	h, err := record.Open(dbtest.New(t), filepath.Join(root, "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &cageWorld{t: t, root: root, repo: filepath.Join(root, "project"), home: h.Dir, h: h}
 	w.gitDir = filepath.Join(w.repo, ".git")
 	w.worktree = filepath.Join(w.home, "worktrees", "demo-1")
-	for _, dir := range []string{w.gitDir, filepath.Join(w.home, "runs"), w.worktree} {
+	for _, dir := range []string{w.gitDir, w.worktree} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := store.SaveJSON(filepath.Join(w.home, "config.json"), map[string]any{"repo": w.repo}); err != nil {
+	if err := w.h.SaveConfig(map[string]any{"repo": w.repo}); err != nil {
 		t.Fatal(err)
 	}
 	w.setWorktree(w.worktree)
@@ -110,17 +117,17 @@ func newCageWorld(t *testing.T) *cageWorld {
 func (w *cageWorld) setWorktree(path string) {
 	w.t.Helper()
 	run := model.Run{"version": model.Version, "task_id": "demo-1", "phase": "tdd", "worktree": path, "branch": "t12/demo-1"}
-	if err := model.SaveRun(w.home, run); err != nil {
+	if err := model.SaveRun(w.h, run); err != nil {
 		w.t.Fatal(err)
 	}
 }
 
 func (w *cageWorld) deps() cage.Deps {
-	return cage.Deps{Git: w.git, Launcher: w.launcher, ABI: sandbox.MinCageABI, Exe: "/usr/bin/t12-cage", Environ: []string{"PATH=/usr/bin", "TMPDIR=/elsewhere"}}
+	return cage.Deps{Git: w.git, Launcher: w.launcher, ABI: sandbox.MinCageABI, DB: w.h.DB, Exe: "/usr/bin/t12-cage", Environ: []string{"PATH=/usr/bin", "TMPDIR=/elsewhere"}}
 }
 
 func (w *cageWorld) request(argv ...string) cage.Request {
-	return cage.Request{Home: w.home, TaskID: "demo-1", Argv: append([]string{"true"}, argv...)}
+	return cage.Request{Home: w.h, TaskID: "demo-1", Argv: append([]string{"true"}, argv...)}
 }
 
 func (w *cageWorld) mkdir(rel ...string) string {
@@ -347,7 +354,7 @@ func TestCageRefusesAStateHomeThatWasNeverInitialised(t *testing.T) {
 	t.Parallel()
 	w := newCageWorld(t)
 	req := w.request()
-	req.Home = filepath.Join(w.root, "nowhere")
+	req.Home = recordtest.New(t)
 	if _, err := cage.Run(req, w.deps()); err == nil || !strings.Contains(err.Error(), "no turbo-12f state home") {
 		t.Errorf("err %v", err)
 	}
