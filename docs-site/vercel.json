@@ -4,5 +4,10 @@
   "installCommand": "bun install",
   "buildCommand": "bun run build",
   "outputDirectory": "out",
-  "trailingSlash": true
+  "functions": {
+    "api/**/*.ts": {
+      "maxDuration": 60,
+      "includeFiles": "{out/llms-full.txt,out/llms.txt,content/docs/**}"
+    }
+  }
 }

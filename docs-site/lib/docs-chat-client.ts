@@ -169,7 +169,17 @@ export interface FetchDocsChatStatusOptions {
   fetchImpl?: typeof fetch;
 }
 
-export async function fetchDocsChatStatus(
+function shouldFallbackToSameOrigin(err: unknown, options: { origin?: string }): boolean {
+  if (options.origin !== undefined || resolveDocsChatOrigin() === "" || isAbortError(err)) {
+    return false;
+  }
+  if (err instanceof DocsChatClientError) {
+    return err.kind === "parse" || err.status === 404 || err.status === 405;
+  }
+  return err instanceof TypeError || err instanceof Error;
+}
+
+export async function fetchDocsChatStatusOnce(
   options: FetchDocsChatStatusOptions = {},
 ): Promise<DocsChatStatus> {
   const doFetch = options.fetchImpl ?? fetch;
@@ -190,6 +200,19 @@ export async function fetchDocsChatStatus(
   }
 
   return parseJsonResponse(response, DocsChatStatusSchema, "Docs assistant status");
+}
+
+export async function fetchDocsChatStatus(
+  options: FetchDocsChatStatusOptions = {},
+): Promise<DocsChatStatus> {
+  try {
+    return await fetchDocsChatStatusOnce(options);
+  } catch (err) {
+    if (shouldFallbackToSameOrigin(err, options)) {
+      return await fetchDocsChatStatusOnce({ ...options, origin: "" });
+    }
+    throw err;
+  }
 }
 
 export interface AskDocsChatOptions {
@@ -396,7 +419,7 @@ async function readSseReply(
   );
 }
 
-export async function askDocsChat(
+async function askDocsChatOnce(
   request: DocsChatRequest,
   options: AskDocsChatOptions = {},
 ): Promise<DocsChatReply> {
@@ -438,4 +461,18 @@ export async function askDocsChat(
   }
 
   return readSseReply(response, options.onStatus);
+}
+
+export async function askDocsChat(
+  request: DocsChatRequest,
+  options: AskDocsChatOptions = {},
+): Promise<DocsChatReply> {
+  try {
+    return await askDocsChatOnce(request, options);
+  } catch (err) {
+    if (shouldFallbackToSameOrigin(err, options)) {
+      return await askDocsChatOnce(request, { ...options, origin: "" });
+    }
+    throw err;
+  }
 }
