@@ -11,4 +11,4 @@ fi
 
 cd internal/ui/web
 bun install --frozen-lockfile
-bun run build
+VITE_VERCEL_ANALYTICS=1 bun run build

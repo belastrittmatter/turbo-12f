@@ -13,3 +13,5 @@ mutation-report.json
 .env.*
 !.env.compose.example
 !.env.staging.example
+.vercel
+.env*

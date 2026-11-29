@@ -4,6 +4,7 @@ import "./fonts.css"
 import "./index.css"
 
 import { CSPProvider } from "@base-ui/react/csp-provider"
+import { Analytics } from "@vercel/analytics/react"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { BrowserRouter } from "react-router"
@@ -19,6 +20,7 @@ createRoot(root).render(
       <BrowserRouter>
         <App />
       </BrowserRouter>
+      {import.meta.env.VITE_VERCEL_ANALYTICS === "1" && <Analytics />}
     </CSPProvider>
   </StrictMode>,
 )

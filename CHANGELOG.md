@@ -57,6 +57,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- `internal/db` talks to Neon Postgres over its HTTPS SQL API (stdlib only), with versioned migrations and
+  `t12 db migrate|status|import --home DIR`; `DATABASE_URL` is required (ADR 0005).
+- Vercel Web Analytics page views on Vercel builds (`VITE_VERCEL_ANALYTICS=1` in `scripts/vercel-build.sh`); the
+  function runs in `sin1`, next to the Neon database.
 - Project pages at `/p/:product/{deployments,ci,logs,analytics,env,storage,usage,settings}`; `/preferences` redirects to
   settings. Routes `GET /api/p/{product}/{deployments,ci,logs,env,storage,usage}` and a project cache cleanup.
 - Per-project environment variables, sealed with AES-GCM under `<home>/project-env/key` (0600) and never read back.
