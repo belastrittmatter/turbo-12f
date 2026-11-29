@@ -6,7 +6,7 @@ export function OPTIONS(req: Request): Response {
 
 export async function GET(req: Request): Promise<Response> {
   const corpus = await loadCorpus(req.url);
-  const cfg = resolveProvider();
+  const cfg = resolveProvider(process.env, req);
 
   if (corpus.pages.length === 0) {
     return jsonResponse(req, { error: 'Documentation corpus is empty or unavailable.' }, 503);
