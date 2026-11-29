@@ -86,7 +86,7 @@ export const sandboxAndCagesDiagram: DiagramSpec = {
       title: 'Guard rules & hook',
       subtitle: 'ro paths · approvals · docker',
       tone: 'warning',
-      codeRef: 'factory/adapters/omp/guard.ts',
+      codeRef: 'assets/adapters/omp/guard.ts',
       description: 'Blocks writes to tests, specs, and .agents/, waits on Request Review command approvals, and rewrites run_command via overwrite + BypassSandbox: true on agy.',
     },
     {

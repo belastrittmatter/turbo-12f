@@ -23,7 +23,7 @@ Merging feature work into `staging`, validating the combined tree, promoting to 
 
 ## Serialized merge queue
 
-[mergequeue.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/mergequeue/mergequeue.go) guarantees that lanes update `staging` strictly one at a time without overwriting concurrent work:
+[mergequeue.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/mergequeue/mergequeue.go) guarantees that lanes update `staging` strictly one at a time without overwriting concurrent work:
 
 1. **Acquire lock:** Takes an exclusive `flock` on `merge-queue.lock` (`LockWait`).
 2. **Rebase in scratch worktree:** Checks out the lane commit inside `merge-scratch/` and rebases onto `staging`.
@@ -32,7 +32,7 @@ Merging feature work into `staging`, validating the combined tree, promoting to 
 
 ## Merge policy and patch-bound approvals
 
-Before entering the merge queue, `merge-policy` ([mergepolicy.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/mergepolicy/mergepolicy.go)) evaluates four diff rules plus the synthetic `review` check:
+Before entering the merge queue, `merge-policy` ([mergepolicy.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/mergepolicy/mergepolicy.go)) evaluates four diff rules plus the synthetic `review` check:
 
 | Rule | Trigger or scope | Approver and autonomy behavior |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Every approval written by `t12 approve` binds to `git patch-id --stable`. If `En
 
 ## Release checks, bisection, and the release gate
 
-Once all active lanes merge onto `staging`, the request-level `release` lane runs in [factory.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/cli/factory.go) and [gatefor.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/release/gatefor.go):
+Once all active lanes merge onto `staging`, the request-level `release` lane runs in [factory.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/cli/factory.go) and [gatefor.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/release/gatefor.go):
 
 | Stage | Functions | Behavior |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ Once all active lanes merge onto `staging`, the request-level `release` lane run
 
 ## SRE watch, triage, and rollback
 
-Post-release checks run through `sre` ([sre.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/sre/sre.go), [triage.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/sre/triage.go), [cli/sre.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/cli/sre.go)) via `t12-adapter sre probe --url`:
+Post-release checks run through `sre` ([sre.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/sre/sre.go), [triage.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/sre/triage.go), [cli/sre.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/cli/sre.go)) via `t12-adapter sre probe --url`:
 
 - **Fingerprints (`Fingerprint`):** Normalizes hex strings (`<hex>`), ports (`:<port>`), and integers (`<n>`) before hashing with `SHA-256[:16]` so duplicate errors collapse to one ID.
 - **Thresholds:** Marks endpoints down after `DownAfter` (`3`) failures, logs responses over `SlowAfter` (`2s`) as `should-fix`, and flags gaps wider than `2 * every` as `Unwatched`.

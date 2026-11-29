@@ -73,9 +73,9 @@ Before modifying code under `factory/`, follow these invariants:
 
 ## Optional
 
-- [Repository agent rules](../AGENTS.md): Setup steps, model selection, build commands, and changelog format rules.
-- [System design spec](../docs/factory/design.md): Target `v2` software factory design document.
-- [Build handoff status](../docs/factory/handoff.md): Current milestone handoff and open host follow-ups.
+- [Repository overview](README.md): Setup steps, architecture summary, and local/cloud usage guide.
+- [Cloud hosting guide](docs/cloud-hosting.md): Vercel UI + API, GitHub Actions workers, async need-decision flow, and Kanban sync.
+- [Self-hosting guide](docs/hosting.md): Container and bare-metal deployment configuration.
 - [System truth boundaries](CONTEXT.md): Exact verification guarantees and limitations.
 - [Authoritative domain glossary](GLOSSARY.md): Complete `v2` and legacy `v1` vocabulary definitions.
 - [Documentation app guide](docs-site/README.md): Local Bun commands (`dev`, `verify:diagrams`, `check:llms`, `types:check`, `build`) and `/llms-full.txt` export details.

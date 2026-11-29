@@ -24,8 +24,9 @@ function rectsOverlap(a: Box, b: Box, pad = 0): boolean {
 
 function buildCodeRefPattern(repoRoot: string): RegExp {
   const prefixes = new Set<string>(['factory/', 'docs/']);
-  const factoryDir = path.join(repoRoot, 'factory');
-  for (const entry of fs.readdirSync(factoryDir, { withFileTypes: true })) {
+  const candidateFactory = path.join(repoRoot, 'factory');
+  const rootToScan = fs.existsSync(candidateFactory) ? candidateFactory : repoRoot;
+  for (const entry of fs.readdirSync(rootToScan, { withFileTypes: true })) {
     if (entry.isDirectory() && !entry.name.startsWith('.')) {
       prefixes.add(`${entry.name}/`);
     }
@@ -54,8 +55,9 @@ function checkCodeRef(
     const clean = match[0].replace(/[.,:;*)]+$/, '');
     if (clean.includes('*') || clean.includes('<')) continue;
     const fromRepo = path.join(repoRoot, clean);
+    const fromStripped = path.join(repoRoot, clean.replace(/^factory\//, ''));
     const fromFactory = path.join(repoRoot, 'factory', clean);
-    if (!fs.existsSync(fromRepo) && !fs.existsSync(fromFactory)) {
+    if (!fs.existsSync(fromRepo) && !fs.existsSync(fromStripped) && !fs.existsSync(fromFactory)) {
       errors.push(`${owner}: codeRef path does not exist "${clean}"`);
     }
   }
@@ -243,7 +245,9 @@ function verifyScenarios(
 }
 
 const docsRoot = path.resolve(import.meta.dirname, '..', 'content', 'docs');
-const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
+const parentRepoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
+const standaloneRepoRoot = path.resolve(import.meta.dirname, '..', '..');
+const repoRoot = fs.existsSync(path.join(parentRepoRoot, 'factory')) ? parentRepoRoot : standaloneRepoRoot;
 const codeRefPattern = buildCodeRefPattern(repoRoot);
 const mdxFiles = walkMdx(docsRoot);
 const referencedNames = new Set<string>();

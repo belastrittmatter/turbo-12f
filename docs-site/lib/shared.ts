@@ -5,8 +5,8 @@ export const docsRoute = '/docs';
 export const docsImageRoute = '/og/docs';
 
 export const gitConfig = {
-  user: 'All-Chat-Bridge-for-CRM',
-  repo: 'ConvoRelay',
+  user: 'huyhuyhuy8s',
+  repo: 'turbo-12f',
   branch: 'main',
 };
 

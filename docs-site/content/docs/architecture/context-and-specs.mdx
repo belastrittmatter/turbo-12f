@@ -4,7 +4,7 @@ description: How Context creator decides readiness via a 3-part Go gate, ingests
 mode: explanation
 ---
 
-`turbo-12f` anchors every specification to words the requester wrote so downstream agents cannot invent unasked scope. [internal/roles/context](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/context/turn.go) runs a toolless conversation until three deterministic Go checks pass, then exports OpenSpec files plus three audience views.
+`turbo-12f` anchors every specification to words the requester wrote so downstream agents cannot invent unasked scope. [internal/roles/context](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/context/turn.go) runs a toolless conversation until three deterministic Go checks pass, then exports OpenSpec files plus three audience views.
 
 <StageStrip cols={3}>
   <StageItem step="Gate 1" title="Verbatim quotes">
@@ -20,11 +20,11 @@ mode: explanation
 
 ## How Context knows context is enough to start
 
-The Context creator LLM never decides when a project is ready ([context-creator-v2.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/prompts/context-creator-v2.md)). Instead, `gateOf` in [state.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/context/state.go) enforces three ordered checks on `*st.Draft`:
+The Context creator LLM never decides when a project is ready ([context-creator-v2.md](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/prompts/context-creator-v2.md)). Instead, `gateOf` in [state.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/context/state.go) enforces three ordered checks on `*st.Draft`:
 
-1. **Six must-haves backed by verbatim quotes:** `st.MustHaves.Missing()` must be empty, and `said(words, given.Quote)` ([answer.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/context/answer.go)) verifies every quote appears in human messages (case- and whitespace-normalized).
+1. **Six must-haves backed by verbatim quotes:** `st.MustHaves.Missing()` must be empty, and `said(words, given.Quote)` ([answer.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/context/answer.go)) verifies every quote appears in human messages (case- and whitespace-normalized).
 2. **Zero open points remaining:** Behavioral gaps (`open_point`) keep the plan unconfirmed (`still open with the person: ...`) and block confirmation.
-3. **Zero structural contract violations:** `spec.Lint` ([lint.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/spec/lint.go)) checks 25 OpenSpec rules on `*st.Draft`; `spec.LintPlain` checks turn replies and `plain.md`.
+3. **Zero structural contract violations:** `spec.Lint` ([lint.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/spec/lint.go)) checks 25 OpenSpec rules on `*st.Draft`; `spec.LintPlain` checks turn replies and `plain.md`.
 
 `spec.MustHaveKeys` uses underscores in Go (`core_journey`, `out_of_scope`), while `catalogue/*.json` uses hyphens (`core-journey`, `out-of-scope`).
 
@@ -74,7 +74,7 @@ Context creator validates multimodal, multi-issue, and repository inputs on `t12
 
 ## Standards the Context creator follows
 
-Across [context-creator-v2.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/prompts/context-creator-v2.md) and [lint.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/spec/lint.go), Context enforces five standards:
+Across [context-creator-v2.md](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/prompts/context-creator-v2.md) and [lint.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/spec/lint.go), Context enforces five standards:
 
 - **ISO/IEC/IEEE 29148:2018 traits:** Every requirement must be `necessary`, `appropriate`, `singular`, `unambiguous`, `complete`, `feasible`, `verifiable`, `correct`, and `conforming`.
 - **Normative `SHALL` & MoSCoW:** Requires uppercase `SHALL` (`RuleShall`) and `must`/`should`/`could` (`RulePriority`), while banning vague terms (`RuleVague`), `TBD` (`RuleTBD`), and prose filler (`RuleFiller`).
@@ -98,7 +98,7 @@ Across [context-creator-v2.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoR
 
 ## Export standards (`openspec/changes/<id>/` and generated views)
 
-Context writes canonical **OpenSpec** source files plus three read-only views (`spec.IsView` in [files.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/spec/files.go) and [views.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/spec/views.go)), committed to `staging` on `t12 confirm`:
+Context writes canonical **OpenSpec** source files plus three read-only views (`spec.IsView` in [files.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/spec/files.go) and [views.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/spec/views.go)), committed to `staging` on `t12 confirm`:
 
 | File | Kind | Purpose |
 | --- | --- | --- |
@@ -116,8 +116,8 @@ Context writes canonical **OpenSpec** source files plus three read-only views (`
 
 ## Three readiness gates
 
-- **Spec gate ([state.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/context/state.go)):** Runs three deterministic Go checks on every draft turn: verbatim human quotes on all six must-haves, zero remaining `open_point` questions, and `spec.Lint` plus `spec.LintPlain`.
-- **Project gate ([gate.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/internal/roles/devops/gate.go)):** Triggered by `t12 confirm` to verify `.t12/` configs, skill hashes, branches, dependencies, and base checks on `staging`. See [DevOps internals](/docs/architecture/roles-delivery-and-observer#devops-internalrolesdevops).
+- **Spec gate ([state.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/context/state.go)):** Runs three deterministic Go checks on every draft turn: verbatim human quotes on all six must-haves, zero remaining `open_point` questions, and `spec.Lint` plus `spec.LintPlain`.
+- **Project gate ([gate.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/devops/gate.go)):** Triggered by `t12 confirm` to verify `.t12/` configs, skill hashes, branches, dependencies, and base checks on `staging`. See [DevOps internals](/docs/architecture/roles-delivery-and-observer#devops-internalrolesdevops).
 - **Task gate:**
 
 <Callout type="info" title="Design target vs. current code">

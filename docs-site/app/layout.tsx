@@ -20,8 +20,16 @@ const instrumentSerif = Instrument_Serif({
   variable: '--font-instrument-serif',
 });
 
+const siteOrigin =
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`
+    : '') ||
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.trim()}` : '') ||
+  'http://localhost:3000';
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'http://localhost:3000'),
+  metadataBase: new URL(siteOrigin),
   title: {
     template: '%s | turbo-12f',
     default: 'turbo-12f | Software Factory Docs',

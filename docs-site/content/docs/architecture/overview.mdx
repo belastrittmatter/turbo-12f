@@ -60,7 +60,7 @@ While the v1-to-v2 transition finishes, `go list` shows five places where packag
 
 ## Zero-dependency Go stdlib rule
 
-[go.mod](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/go.mod) targets Go `1.27`, excludes `docs-site` via `ignore ./docs-site`, and has zero `require` lines. Every binary in `cmd/` builds strictly with the Go standard library.
+[go.mod](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/go.mod) targets Go `1.27`, excludes `docs-site` via `ignore ./docs-site`, and has zero `require` lines. Every binary in `cmd/` builds strictly with the Go standard library.
 
 External Node tooling is isolated to `internal/ui/web` (`bun` and `vite-plus` for embedded UI assets) and `docs-site`. Neither directory adds third-party Go modules.
 
@@ -78,7 +78,7 @@ External Node tooling is isolated to `internal/ui/web` (`bun` and `vite-plus` fo
 When a `no net/http` component needs direct HTTP calls or UI actions, it calls a sibling binary across an OS process or Unix-socket boundary (`sibling("t12")` in `cmd/t12-ui`, `t12-adapter sre probe --url` in SRE, or `t12-adapter context7 serve` for caged docs lookups).
 
 <Callout type="info" title="Boundary check">
-  `TestTheCoreAndTheCageProgramsLinkNoNetworkCode` in [naming_test.go](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/factory/tests/e2e/system/naming_test.go) checks `t12`, `t12-cage`, and `t12-container` with `go list -buildvcs=false -deps` for `net/http` (`internal/roles/context` uses `internal/schema` rather than `internal/contextcreator` or `internal/drive`).
+  `TestTheCoreAndTheCageProgramsLinkNoNetworkCode` in [naming_test.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/tests/e2e/system/naming_test.go) checks `t12`, `t12-cage`, and `t12-container` with `go list -buildvcs=false -deps` for `net/http` (`internal/roles/context` uses `internal/schema` rather than `internal/contextcreator` or `internal/drive`).
 </Callout>
 
 <FactoryDiagram name="binaries-and-boundary" />

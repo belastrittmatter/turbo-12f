@@ -109,19 +109,19 @@ export const LLMS_TASK_ROUTES: readonly TaskRouteSpec[] = [
 
 export const REPO_OPTIONAL_LINKS: readonly OptionalLlmsLink[] = [
   {
-    title: 'Repository agent rules',
-    href: '../AGENTS.md',
-    description: 'Setup steps, model selection, build commands, and changelog format rules.',
+    title: 'Repository overview',
+    href: 'README.md',
+    description: 'Setup steps, architecture summary, and local/cloud usage guide.',
   },
   {
-    title: 'System design spec',
-    href: '../docs/factory/design.md',
-    description: 'Target `v2` software factory design document.',
+    title: 'Cloud hosting guide',
+    href: 'docs/cloud-hosting.md',
+    description: 'Vercel UI + API, GitHub Actions workers, async need-decision flow, and Kanban sync.',
   },
   {
-    title: 'Build handoff status',
-    href: '../docs/factory/handoff.md',
-    description: 'Current milestone handoff and open host follow-ups.',
+    title: 'Self-hosting guide',
+    href: 'docs/hosting.md',
+    description: 'Container and bare-metal deployment configuration.',
   },
   {
     title: 'System truth boundaries',
