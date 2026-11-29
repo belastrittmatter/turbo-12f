@@ -48,6 +48,7 @@ type Server struct {
 	BaseURL          string
 	TrustTailscale   bool
 	Mail             func(to, subject, body string) error
+	GitHub           *GitHubOAuth // the GitHub App behind "Sign in with GitHub"; nil turns the button and both flows off
 	Log              io.Writer
 	T12              string
 	ReadIssue        func(ref string) (ghissue.Issue, error)
@@ -101,6 +102,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/signin", s.signIn)
 	mux.HandleFunc("POST /api/signin/password", s.signInPassword)
 	mux.HandleFunc("POST /api/signin/tailscale", s.signInTailscale)
+	mux.HandleFunc("GET /api/signin/github", s.githubStart)
+	mux.HandleFunc("GET "+githubCallbackPath, s.githubCallback)
+	mux.HandleFunc("POST /api/account/github/disconnect", s.signedIn(s.disconnectGitHub))
 	mux.HandleFunc("POST /api/link", s.redeem)
 	mux.HandleFunc("POST /api/signup", s.signUp)
 	mux.HandleFunc("POST /api/signup/cancel", s.cancelSignUp)
@@ -627,6 +631,7 @@ type signedOutSession struct {
 	Bootstrap           bool            `json:"bootstrap,omitempty"`
 	Tailscale           string          `json:"tailscale,omitempty"`
 	TailscaleAutoSignIn bool            `json:"tailscaleAutoSignIn,omitempty"`
+	GitHub              bool            `json:"github,omitempty"`
 	Pending             *sessionPending `json:"pending,omitempty"`
 }
 
@@ -645,6 +650,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		Mail:        s.Mail != nil,
 		Environment: s.resolvedEnvironment(),
 		StateBranch: strings.TrimSpace(s.StateBranch),
+		GitHub:      s.GitHub.enabled(),
 	}
 	waiting := false
 	if c, err := r.Cookie(CookieName); err == nil {

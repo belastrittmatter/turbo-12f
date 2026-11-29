@@ -38,7 +38,8 @@ const snapshotSQL = `SELECT
  (SELECT rev FROM access_head),
  (SELECT coalesce(json_agg(json_build_object('email', email, 'operator', operator,
     'created', extract(epoch FROM created_at)::float8, 'password_hash', password_hash, 'tailscale', tailscale,
-    'needs_onboarding', needs_onboarding, 'handle', handle) ORDER BY created_at, email), '[]'::json) FROM users),
+    'needs_onboarding', needs_onboarding, 'handle', handle, 'github_id', github_id, 'github_login', github_login,
+    'github_linked', extract(epoch FROM github_linked_at)::float8) ORDER BY created_at, email), '[]'::json) FROM users),
  (SELECT coalesce(json_agg(json_build_object('team', team, 'email', email, 'level', level)), '[]'::json) FROM team_members),
  (SELECT coalesce(json_agg(json_build_object('slug', name, 'doc', doc)), '[]'::json) FROM workspaces),
  (SELECT coalesce(json_agg(json_build_object('slug', slug, 'email', email, 'role', role, 'by', invited_by,
@@ -323,11 +324,20 @@ func diffRows[K comparable, V comparable](old, cur map[K]V, del func(K) db.Stmt,
 }
 
 func putUser(u User) db.Stmt {
-	return db.Idem(`INSERT INTO users (email, operator, password_hash, tailscale, needs_onboarding, handle, created_at)
-VALUES ($1::text, $2::boolean, $3::text, $4::text, $5::boolean, $6::text, to_timestamp($7::float8))
+	var githubID, githubLinked any
+	if u.GitHubID != 0 {
+		githubID = u.GitHubID
+		githubLinked = u.GitHubLinked
+	}
+	return db.Idem(`INSERT INTO users (email, operator, password_hash, tailscale, needs_onboarding, handle, created_at,
+  github_id, github_login, github_linked_at)
+VALUES ($1::text, $2::boolean, $3::text, $4::text, $5::boolean, $6::text, to_timestamp($7::float8),
+  $8::bigint, $9::text, to_timestamp($10::float8))
 ON CONFLICT (email) DO UPDATE SET operator = EXCLUDED.operator, password_hash = EXCLUDED.password_hash,
-  tailscale = EXCLUDED.tailscale, needs_onboarding = EXCLUDED.needs_onboarding, handle = EXCLUDED.handle`,
-		u.Email, u.Operator, u.PasswordHash, u.Tailscale, u.NeedsOnboarding, u.Handle, u.Created)
+  tailscale = EXCLUDED.tailscale, needs_onboarding = EXCLUDED.needs_onboarding, handle = EXCLUDED.handle,
+  github_id = EXCLUDED.github_id, github_login = EXCLUDED.github_login, github_linked_at = EXCLUDED.github_linked_at`,
+		u.Email, u.Operator, u.PasswordHash, u.Tailscale, u.NeedsOnboarding, u.Handle, u.Created,
+		githubID, u.GitHubLogin, githubLinked)
 }
 
 func putWorkspace(slug string, d wsDoc) db.Stmt {
@@ -502,15 +512,19 @@ func mapWriteErr(err error) error {
 		return inputError("that handle is already taken")
 	case db.IsUnique(err, "users_tailscale_idx"):
 		return fmt.Errorf("that Tailscale login is %w", ErrTailscaleClaimed)
+	case db.IsUnique(err, "users_github_id_idx"):
+		return ErrGitHubClaimed
 	}
 	return err
 }
 
-const userCols = `u.email, u.operator, extract(epoch FROM u.created_at)::float8, u.password_hash, u.tailscale, u.needs_onboarding, u.handle`
+const userCols = `u.email, u.operator, extract(epoch FROM u.created_at)::float8, u.password_hash, u.tailscale, u.needs_onboarding, u.handle,
+  coalesce(u.github_id, 0), u.github_login, coalesce(extract(epoch FROM u.github_linked_at)::float8, 0)`
 
 func scanUser(r db.Row) (User, error) {
 	var u User
-	return u, r.Scan(&u.Email, &u.Operator, &u.Created, &u.PasswordHash, &u.Tailscale, &u.NeedsOnboarding, &u.Handle)
+	return u, r.Scan(&u.Email, &u.Operator, &u.Created, &u.PasswordHash, &u.Tailscale, &u.NeedsOnboarding, &u.Handle,
+		&u.GitHubID, &u.GitHubLogin, &u.GitHubLinked)
 }
 
 func (s Store) oneUser(query string, args ...any) (User, bool, error) {

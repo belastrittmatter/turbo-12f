@@ -145,3 +145,60 @@ test("SignInPage routes newly signed-in accounts needing onboarding directly to 
   )
   expect(await screen.findByTestId("onboarding-direct")).toBeTruthy()
 })
+
+test("shows Continue with GitHub only when the factory has GitHub sign-in set up", () => {
+  resetAppStore({ signedIn: false, mail: false })
+  const { unmount } = render(
+    <MemoryRouter>
+      <SignInPage />
+    </MemoryRouter>,
+  )
+  expect(screen.queryByRole("link", { name: "Continue with GitHub" })).toBeNull()
+  unmount()
+
+  resetAppStore({ signedIn: false, mail: false, github: true })
+  render(
+    <MemoryRouter>
+      <SignInPage />
+    </MemoryRouter>,
+  )
+  const link = screen.getByRole("link", { name: "Continue with GitHub" })
+  expect(link.getAttribute("href")).toBe("/api/signin/github")
+})
+
+test("hides Continue with GitHub while becoming the first Operator", () => {
+  resetAppStore({ signedIn: false, mail: false, github: true, bootstrap: true })
+  render(
+    <MemoryRouter>
+      <SignInPage />
+    </MemoryRouter>,
+  )
+  expect(screen.queryByRole("link", { name: "Continue with GitHub" })).toBeNull()
+})
+
+test.each([
+  ["denied", /You cancelled the GitHub sign-in/],
+  ["state", /did not start here or has expired/],
+  ["no_email", /did not share a verified email address/],
+  ["claimed", /already linked to another account/],
+  ["failed", /did not complete the sign-in/],
+])("explains GitHub error %s in plain words", (code, words) => {
+  resetAppStore({ signedIn: false, mail: false, github: true })
+  render(
+    <MemoryRouter initialEntries={[`/signin?github=${code}`]}>
+      <SignInPage />
+    </MemoryRouter>,
+  )
+  expect(screen.getByText(words)).toBeTruthy()
+})
+
+test("a GitHub sign-in by someone not let in yet waits for an Operator and says why", () => {
+  resetAppStore({ signedIn: false, mail: false, github: true, pending: { email: "new@example.com", code: "ABC123" } })
+  render(
+    <MemoryRouter initialEntries={["/signin?github=asked"]}>
+      <SignInPage />
+    </MemoryRouter>,
+  )
+  expect(screen.getByRole("heading", { name: "Waiting for an Operator" })).toBeTruthy()
+  expect(screen.getByText(/No account here uses your GitHub email yet, so an Operator has to let you in first\./)).toBeTruthy()
+})

@@ -222,6 +222,7 @@ func newRuntimeWithEnv(c *db.Client, env, token, workflowRepo, workflowFile, wor
 		Home:        home,
 		Access:      access.Open(home.DB),
 		BaseURL:     baseURL,
+		GitHub:      ui.GitHubOAuthFromEnv(os.Getenv),
 		Log:         os.Stderr,
 		Cloud:       bk,
 		Environment: env,

@@ -9,6 +9,7 @@ export type Session =
       stateBranch?: string
       bootstrap?: boolean
       tailscale?: string
+      github?: boolean
       tailscaleAutoSignIn?: boolean
       pending?: { email: string; code: string }
     }
@@ -204,6 +205,9 @@ export type AccountSettingsPage = {
   operator: boolean
   hasPassword: boolean
   tailscale?: string
+  githubEnabled?: boolean
+  githubLogin?: string
+  githubLinked?: number
   currentTailscale?: string
   otherSessions: number
   teams: AccountTeam[]

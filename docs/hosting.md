@@ -301,6 +301,47 @@ T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" factory/scripts/autoupdate-docker.s
 factory/scripts/install-launchagents.sh --container --root "$T12_ROOT" --env-file "$T12_ROOT/compose.env" --engine colima --colima-profile t12
 ```
 
+## Sign in with GitHub
+
+People can sign in with their GitHub account (the sign-in page shows "Continue with GitHub", and Settings → Security
+has "Connect GitHub" and "Disconnect"). One GitHub App owned by the organisation serves production, staging and a
+local `t12 ui` at once, because a GitHub App takes several callback URLs. The factory stores only the numeric GitHub
+user id and the login (for display); it never keeps a GitHub token.
+
+Set both variables where the factory runs (the shell or env file of `t12 ui`, the Vercel project for the cloud). With
+either missing, the button and both flows stay off:
+
+```sh
+T12_GITHUB_CLIENT_ID=Iv23...      # the GitHub App's Client ID
+T12_GITHUB_CLIENT_SECRET=...      # a client secret generated on the App's page
+```
+
+The callback address is `<public address>/api/signin/github/callback`. The public address is `T12_PUBLIC_URL`, else
+the Vercel URLs, else `--url`. GitHub accepts only a callback URL registered on the App, so set `T12_PUBLIC_URL` on
+each Vercel environment to the address people open (`https://app.cone-orgs.ggff.net` in production,
+`https://staging.cone-orgs.ggff.net` in staging).
+
+Create the App at github.com/organizations/cone-labs/settings/apps/new with these settings and nothing else:
+
+| Setting | Value |
+| --- | --- |
+| GitHub App name | any, for example `Turbo 12F Sign-in` |
+| Homepage URL | `https://app.cone-orgs.ggff.net` |
+| Callback URL (add all three) | `https://app.cone-orgs.ggff.net/api/signin/github/callback`<br>`https://staging.cone-orgs.ggff.net/api/signin/github/callback`<br>`http://127.0.0.1:8790/api/signin/github/callback` (a local `t12 ui`; add the exact address and port of yours) |
+| Expire user authorization tokens | on (the default); the factory uses a token once |
+| Request user authorization (OAuth) during installation | off |
+| Webhook → Active | off (no webhook is needed) |
+| Permissions | Account permissions → **Email addresses: Read-only**. No repository, organisation or other account permission. |
+| Where can this GitHub App be installed? | Any account (people authorize it to sign in; it is never installed) |
+
+Then generate a client secret on the App's page and copy the Client ID and the secret into the two variables.
+
+How an account is matched: a GitHub account already linked (by its numeric id, never its login, which can be renamed)
+signs in; otherwise a person whose address equals a *verified* GitHub email is linked and signed in; otherwise the
+person asks for access like any new email sign-up and waits for an Operator to approve, so GitHub never creates an
+account by itself. "Disconnect" is refused while GitHub is the account's only way in (no password, no Tailscale
+login, and no SMTP to send a sign-in link).
+
 ## Recovery
 
 Shell access to the host outranks the app: `factory/bin/t12 ui --bootstrap --url <address>` prints a one-time Operator

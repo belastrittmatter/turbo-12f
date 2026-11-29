@@ -1,5 +1,5 @@
-import { Buildings, Eye, Key, LinkSimple, PlugsConnected, Plus, ShieldCheck, SignOut, Trash, UserCircle, WarningCircle } from "@phosphor-icons/react"
-import { useState, type FormEvent } from "react"
+import { Buildings, Eye, GithubLogo, Key, LinkSimple, PlugsConnected, Plus, ShieldCheck, SignOut, Trash, UserCircle, WarningCircle } from "@phosphor-icons/react"
+import { useEffect, useState, type FormEvent } from "react"
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router"
 
 import { api } from "@/api/client"
@@ -8,13 +8,14 @@ import { Confirm } from "@/components/confirm"
 import { Loaded, PageBody, PageHeader, PageSkeleton } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Badge } from "@/components/optics/badge"
-import { Button } from "@/components/optics/button"
+import { Button, buttonVariants } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
 import { formatTime } from "@/lib/format"
+import { githubLinkUrl, githubOutcome } from "@/lib/github-signin"
 import { useApp } from "@/lib/store"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
@@ -313,6 +314,18 @@ function SecurityPanel({ d, refetch }: { d: AccountSettingsPage; refetch: () => 
     }
   }
 
+  const disconnectGitHub = async () => {
+    try {
+      const res = await api.post<{ ok: boolean; notice: string }>("/api/account/github/disconnect", {})
+      toast.success(res.notice)
+      refetch()
+      return true
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not disconnect GitHub.")
+      return false
+    }
+  }
+
   const signOutOthers = async () => {
     try {
       const res = await api.post<{ notice: string }>("/api/account/sessions/revoke", {})
@@ -435,6 +448,49 @@ function SecurityPanel({ d, refetch }: { d: AccountSettingsPage; refetch: () => 
         </div>
       </Card>
 
+      {(d.githubEnabled || d.githubLogin) && (
+        <Card className="p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <GithubLogo className="size-4" aria-hidden />
+                <h2 className="text-sm font-semibold">GitHub sign-in</h2>
+                {d.githubLogin && <Badge variant="secondary">Connected</Badge>}
+              </div>
+              {d.githubLogin ? (
+                <p className="text-muted-foreground text-xs">
+                  Connected to <span className="text-foreground font-mono">@{d.githubLogin}</span>. You can sign in with GitHub.
+                </p>
+              ) : (
+                <p className="text-muted-foreground text-xs">
+                  Connect your GitHub account to sign in with it. The factory only reads your GitHub id and your verified email addresses.
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {d.githubLogin ? (
+                <Confirm
+                  trigger={
+                    <Button type="button" variant="outline" size="sm" className="text-danger">
+                      Disconnect GitHub
+                    </Button>
+                  }
+                  title="Disconnect GitHub?"
+                  description={`Remove @${d.githubLogin} from your account. You will no longer be able to sign in with it.`}
+                  confirmLabel="Disconnect"
+                  destructive
+                  onConfirm={disconnectGitHub}
+                />
+              ) : (
+                <a href={githubLinkUrl} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  <GithubLogo aria-hidden /> Connect GitHub
+                </a>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
+
       <Card className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
@@ -544,6 +600,21 @@ export function UserSettingsPageView() {
   const session = useApp((s) => s.session)
   const [params, setParams] = useSearchParams()
   const page = usePage<AccountSettingsPage>("/api/account/settings", 15000)
+  const githubCode = params.get("github")
+  useEffect(() => {
+    const outcome = githubOutcome(githubCode)
+    if (!outcome) return
+    if (outcome.ok) toast.success(outcome.message)
+    else toast.error(outcome.message)
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete("github")
+        return next
+      },
+      { replace: true },
+    )
+  }, [githubCode, setParams])
 
   const raw = params.get("tab")
   if (raw === "observer") {

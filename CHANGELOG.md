@@ -68,6 +68,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Sign in with GitHub via one GitHub App (`T12_GITHUB_CLIENT_ID`, `T12_GITHUB_CLIENT_SECRET`); link it in Settings.
+  Setup in `docs/hosting.md`.
 - Metrics: agent spans, human waits and sloppiness samples in Neon, a Gantt timeline on the overview, and a monitor on
   `/usage` and `/p/:project/analytics`. Definitions in `docs/metrics.md`.
 - Database tests run on local PostgreSQL through `t12-neon-local`, a stdlib shim of Neon's `POST /sql`:

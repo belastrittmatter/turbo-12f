@@ -24,7 +24,8 @@ func (s *Server) denyAccessErr(w http.ResponseWriter, err error, deniedMsg strin
 			deniedMsg = err.Error()
 		}
 		deny(w, http.StatusForbidden, deniedMsg)
-	case errors.Is(err, access.ErrAsked), errors.Is(err, access.ErrTailscaleClaimed):
+	case errors.Is(err, access.ErrAsked), errors.Is(err, access.ErrTailscaleClaimed),
+		errors.Is(err, access.ErrLastSignIn), errors.Is(err, access.ErrGitHubClaimed), errors.Is(err, access.ErrGitHubOther):
 		deny(w, http.StatusConflict, err.Error())
 	case errors.Is(err, access.ErrFull),
 		errors.Is(err, access.ErrLink),

@@ -35,6 +35,9 @@ type accountSettingsPage struct {
 	HasPassword      bool                 `json:"hasPassword"`
 	Tailscale        string               `json:"tailscale,omitempty"`
 	CurrentTailscale string               `json:"currentTailscale,omitempty"`
+	GitHubEnabled    bool                 `json:"githubEnabled,omitempty"`
+	GitHubLogin      string               `json:"githubLogin,omitempty"`
+	GitHubLinked     int64                `json:"githubLinked,omitempty"`
 	OtherSessions    int                  `json:"otherSessions"`
 	Teams            []accountTeamView    `json:"teams"`
 	Projects         []accountProjectView `json:"projects"`
@@ -112,6 +115,9 @@ func (s *Server) accountSettingsPage(w http.ResponseWriter, r *http.Request, v v
 		Operator:       v.User.Operator,
 		HasPassword:    v.User.HasPassword(),
 		Tailscale:      v.User.Tailscale,
+		GitHubEnabled:  s.GitHub.enabled(),
+		GitHubLogin:    v.User.GitHubLogin,
+		GitHubLinked:   int64(v.User.GitHubLinked),
 		OtherSessions:  otherSessions,
 		Teams:          teams,
 		Projects:       projects,

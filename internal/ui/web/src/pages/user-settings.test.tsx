@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
+import { toast } from "@/components/optics/sonner"
 import { resetAppStore } from "@/lib/store"
 import type { AccountSettingsPage } from "@/api/types"
 import { observerOff, operatorUser } from "@/lib/test-utils"
@@ -189,4 +190,70 @@ test("ObserverPageView handles Observer profile tab cleanly", async () => {
 
   fireEvent.click(await screen.findByRole("tab", { name: "Observer profile" }))
   expect(await screen.findByLabelText("Display name")).toBeTruthy()
+})
+
+test("security tab offers Connect GitHub only when the factory has GitHub sign-in", async () => {
+  resetAppStore(operatorUser)
+  mockSettings({ ...settings, githubEnabled: true })
+  const { unmount } = renderSettings("/settings?tab=security")
+  const connect = await screen.findByRole("link", { name: /Connect GitHub/ })
+  expect(connect.getAttribute("href")).toBe("/api/signin/github?intent=link")
+  expect(screen.queryByRole("button", { name: "Disconnect GitHub" })).toBeNull()
+  unmount()
+
+  vi.restoreAllMocks()
+  mockSettings(settings)
+  renderSettings("/settings?tab=security")
+  expect(await screen.findByText("Change password")).toBeTruthy()
+  expect(screen.queryByRole("link", { name: /Connect GitHub/ })).toBeNull()
+})
+
+test("security tab disconnects GitHub through the CSRF-protected POST", async () => {
+  resetAppStore(operatorUser)
+  mockSettings({ ...settings, githubEnabled: true, githubLogin: "octo", githubLinked: 1700000000 })
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Disconnected GitHub from lan@example.com." } as never)
+  const success = vi.spyOn(toast, "success").mockImplementation((() => "") as never)
+
+  renderSettings("/settings?tab=security")
+
+  expect(await screen.findByText("@octo")).toBeTruthy()
+  expect(screen.queryByRole("link", { name: /Connect GitHub/ })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Disconnect GitHub" }))
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/account/github/disconnect", {})
+  expect(success).toHaveBeenCalledWith("Disconnected GitHub from lan@example.com.")
+})
+
+test("security tab shows the refusal when GitHub is the last way to sign in", async () => {
+  resetAppStore(operatorUser)
+  mockSettings({ ...settings, hasPassword: false, githubEnabled: true, githubLogin: "octo" })
+  const message = "GitHub is the only way this account can sign in; set a password or link Tailscale first"
+  vi.spyOn(api, "post").mockRejectedValue(new Error(message))
+  const error = vi.spyOn(toast, "error").mockImplementation((() => "") as never)
+
+  renderSettings("/settings?tab=security")
+
+  fireEvent.click(await screen.findByRole("button", { name: "Disconnect GitHub" }))
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }))
+  })
+  expect(error).toHaveBeenCalledWith(message)
+})
+
+test("coming back from GitHub reports the outcome in plain words", async () => {
+  resetAppStore(operatorUser)
+  mockSettings({ ...settings, githubEnabled: true, githubLogin: "octo" })
+  const success = vi.spyOn(toast, "success").mockImplementation((() => "") as never)
+  const error = vi.spyOn(toast, "error").mockImplementation((() => "") as never)
+
+  const { unmount } = renderSettings("/settings?tab=security&github=linked")
+  await screen.findByText("@octo")
+  expect(success).toHaveBeenCalledWith("GitHub is connected. You can now sign in with it.")
+  unmount()
+
+  renderSettings("/settings?tab=security&github=claimed")
+  await screen.findByText("@octo")
+  expect(error).toHaveBeenCalledWith("That GitHub account is already linked to another account here.")
 })

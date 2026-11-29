@@ -196,7 +196,7 @@ func runWithContext(baseCtx context.Context, args []string, stdout, stderr io.Wr
 	ctx, stop := signal.NotifyContext(baseCtx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	srv := &ui.Server{
-		Home: h, Access: acc, BaseURL: *base, TrustTailscale: trustTailscale, Mail: mailer(os.Getenv), Log: stderr, T12: t12,
+		Home: h, Access: acc, BaseURL: *base, TrustTailscale: trustTailscale, Mail: mailer(os.Getenv), GitHub: ui.GitHubOAuthFromEnv(os.Getenv), Log: stderr, T12: t12,
 		BuildCommit: resolvedCommit(), BuildTime: buildTime, NoSummaryStore: os.Getenv("T12_UI_SUMMARY_STORE") == "off", StartedAt: time.Now().UTC(), OnShutdown: stop,
 	}
 	closeAdmin, err := srv.StartAdmin(sockPath)

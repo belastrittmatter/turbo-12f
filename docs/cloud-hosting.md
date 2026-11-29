@@ -24,6 +24,7 @@ Run `turbo-12f` with zero local machine limits:
    - Import the `turbo-12f` repository in Vercel (`vercel.json` configures the Bun build and Go `api/index.go` function).
    - Set the environment variables from `.env.vercel.example` (`DATABASE_URL` and `T12_PROJECT_ENV_KEY` for every environment), including `T12_AGY_OAUTH=1` and `T12_CLOUD_ASK_MODE=worker`.
 5. Open your Vercel URL and sign in with `T12_OPERATOR_EMAIL` and `T12_OPERATOR_PASSWORD`.
+6. Optional, **Sign in with GitHub**: set `T12_GITHUB_CLIENT_ID` and `T12_GITHUB_CLIENT_SECRET` (and `T12_PUBLIC_URL` to the address people open) on each Vercel environment. The GitHub App settings are in [hosting.md](hosting.md#sign-in-with-github).
 
 ## Trade-offs & Notes
 

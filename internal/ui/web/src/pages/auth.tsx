@@ -1,14 +1,15 @@
-import { ArrowLeft, Crown, EnvelopeSimple, Key, PaperPlaneTilt, ShieldCheck, UserPlus, WarningCircle } from "@phosphor-icons/react"
+import { ArrowLeft, Crown, EnvelopeSimple, GithubLogo, Key, PaperPlaneTilt, ShieldCheck, UserPlus, WarningCircle } from "@phosphor-icons/react"
 import { useEffect, useState, type FormEvent } from "react"
 import { Navigate, useNavigate, useSearchParams } from "react-router"
 
 import { api } from "@/api/client"
 import { AuthLayout } from "@/components/auth-layout"
 import { Alert, AlertDescription } from "@/components/optics/alert"
-import { Button } from "@/components/optics/button"
+import { Button, buttonVariants } from "@/components/optics/button"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Spinner } from "@/components/optics/spinner"
+import { githubOutcome, githubSignInUrl } from "@/lib/github-signin"
 import { useApp } from "@/lib/store"
 
 function Problem({ message }: { message: string }) {
@@ -20,7 +21,7 @@ function Problem({ message }: { message: string }) {
   )
 }
 
-function Waiting({ email, code, onEnded }: { email: string; code: string; onEnded: () => void }) {
+function Waiting({ email, code, notice, onEnded }: { email: string; code: string; notice?: string; onEnded: () => void }) {
   const setSession = useApp((s) => s.setSession)
   const [error, setError] = useState("")
   const [working, setWorking] = useState(false)
@@ -58,6 +59,11 @@ function Waiting({ email, code, onEnded }: { email: string; code: string; onEnde
   return (
     <AuthLayout title="Waiting for an Operator">
       {error && <Problem message={error} />}
+      {notice && (
+        <p role="status" className="text-muted-foreground mt-3 text-sm text-pretty">
+          {notice}
+        </p>
+      )}
       <p className="text-muted-foreground mt-3 text-sm text-pretty">
         You asked for access as <span className="text-foreground font-medium break-all">{email}</span>. An Operator lets you in here in the app.
       </p>
@@ -88,6 +94,8 @@ export function SignInPage() {
   const [ended, setEnded] = useState(false)
   const [error, setError] = useState("")
   const [working, setWorking] = useState(false)
+  const [params] = useSearchParams()
+  const github = githubOutcome(params.get("github"))
 
   if (session?.signedIn) return <Navigate to={session.needsOnboarding ? "/onboarding" : "/"} replace />
   if (session?.pending) {
@@ -95,6 +103,7 @@ export function SignInPage() {
       <Waiting
         email={session.pending.email}
         code={session.pending.code}
+        notice={github?.ok ? github.message : undefined}
         onEnded={() => {
           setEnded(true)
           setMode("ask")
@@ -173,6 +182,7 @@ export function SignInPage() {
         </Alert>
       )}
       {error && <Problem message={error} />}
+      {github && !github.ok && <Problem message={github.message} />}
       {ended && <Problem message="Your request is no longer waiting: an Operator did not let you in, or it expired. You can ask again." />}
       {tailscale && !bootstrap && (
         <div className="bg-muted/40 mt-5 space-y-3 rounded-xl border p-4">
@@ -182,6 +192,12 @@ export function SignInPage() {
             Continue with Tailscale ({tailscale})
           </Button>
         </div>
+      )}
+      {session?.github && !bootstrap && (
+        <a href={githubSignInUrl} className={buttonVariants({ variant: "outline", size: "lg", className: "mt-5 h-10 w-full text-sm" })}>
+          <GithubLogo weight="fill" aria-hidden />
+          Continue with GitHub
+        </a>
       )}
       {bootstrap ? (
         <p className="text-muted-foreground mt-3 text-sm text-pretty">This factory has no Operator yet. You will be the Operator, with every right on this factory.</p>

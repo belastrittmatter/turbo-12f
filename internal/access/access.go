@@ -42,6 +42,9 @@ var (
 	ErrTailscaleClaimed = errors.New("already claimed")
 	ErrNoAccount        = errors.New("has no account; invite them first")
 	ErrBadInput         = errors.New("invalid input")
+	ErrGitHubClaimed    = errors.New("that GitHub account is already linked to another account")
+	ErrGitHubOther      = errors.New("this account is linked to a different GitHub account; disconnect that one first")
+	ErrLastSignIn       = errors.New("GitHub is the only way this account can sign in; set a password or link Tailscale first")
 )
 
 type inputError string
@@ -57,6 +60,10 @@ type User struct {
 	Tailscale       string  `json:"tailscale,omitempty"`
 	NeedsOnboarding bool    `json:"needs_onboarding,omitempty"`
 	Handle          string  `json:"handle,omitempty"`
+	// GitHubID is the numeric GitHub user id this account is linked to (0 when none). The login is for display only.
+	GitHubID     int64   `json:"github_id,omitempty"`
+	GitHubLogin  string  `json:"github_login,omitempty"`
+	GitHubLinked float64 `json:"github_linked,omitempty"`
 }
 
 func (u User) HasPassword() bool { return u.PasswordHash != "" }
