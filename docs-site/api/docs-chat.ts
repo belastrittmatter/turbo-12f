@@ -1,6 +1,7 @@
 import {
   corsHeaders,
   jsonResponse,
+  requestOriginUrl,
   runDocsChat,
   validateRequest,
   type DocsChatStage,
@@ -29,10 +30,11 @@ export async function POST(req: Request): Promise<Response> {
   }
   const chatReq = validated.req;
 
+  const originUrl = requestOriginUrl(req);
   const accept = (req.headers.get('accept') ?? '').toLowerCase();
   if (!accept.includes('text/event-stream')) {
     try {
-      const reply = await runDocsChat(chatReq, req.url);
+      const reply = await runDocsChat(chatReq, originUrl);
       return jsonResponse(req, reply);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to answer docs question.';
@@ -56,7 +58,7 @@ export async function POST(req: Request): Promise<Response> {
       };
 
       try {
-        const reply = await runDocsChat(chatReq, req.url, sendStage, {
+        const reply = await runDocsChat(chatReq, originUrl, sendStage, {
           onKeepalive: () => {
             controller.enqueue(encoder.encode(': keepalive\n\n'));
           },

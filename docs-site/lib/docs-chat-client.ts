@@ -174,7 +174,12 @@ function shouldFallbackToSameOrigin(err: unknown, options: { origin?: string }):
     return false;
   }
   if (err instanceof DocsChatClientError) {
-    return err.kind === "parse" || err.status === 404 || err.status === 405;
+    return (
+      err.kind === "parse" ||
+      err.status === 404 ||
+      err.status === 405 ||
+      (err.status !== undefined && err.status >= 500)
+    );
   }
   return err instanceof TypeError || err instanceof Error;
 }

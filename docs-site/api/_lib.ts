@@ -289,17 +289,35 @@ function synthesizeFromMdx(docsContentDir: string): string {
   return chunks.join('\n\n');
 }
 
+function safeDirname(): string {
+  try {
+    return typeof __dirname === 'string' && __dirname.length > 0 ? __dirname : '';
+  } catch {
+    return '';
+  }
+}
+
 function candidateRoots(): string[] {
   const cwd = process.cwd();
-  const here = import.meta.dirname;
-  return Array.from(
-    new Set([
-      cwd,
-      path.resolve(cwd, 'docs-site'),
-      path.resolve(here, '..'),
-      path.resolve(here, '..', '..'),
-    ]),
-  );
+  const here = safeDirname();
+  const roots = [cwd, path.resolve(cwd, 'docs-site')];
+  if (here) {
+    roots.push(path.resolve(here, '..'), path.resolve(here, '..', '..'));
+  }
+  return Array.from(new Set(roots));
+}
+
+export function requestOriginUrl(req: Request): string {
+  const raw = req.url?.trim() || '';
+  if (/^https?:\/\//i.test(raw)) {
+    return raw;
+  }
+  const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const host = forwardedHost || req.headers.get('host')?.trim() || '';
+  if (!host) return raw;
+  const proto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
+  const suffix = raw.startsWith('/') ? raw : `/${raw}`;
+  return `${proto}://${host}${suffix}`;
 }
 
 export async function loadCorpus(reqUrl?: string): Promise<Corpus> {
@@ -781,23 +799,40 @@ async function neonSQL(
   return { rows: parsed.rows ?? [] };
 }
 
+const DOCUMENTS_TABLE_DDL = `CREATE TABLE IF NOT EXISTS documents (
+  kind       text NOT NULL,
+  key        text NOT NULL DEFAULT '',
+  doc        jsonb NOT NULL,
+  rev        bigint NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (kind, key)
+)`;
+
 async function upsertDocsChatJob(
   dbUrl: string,
   jobId: string,
   doc: DocsChatJobDoc,
   fetchImpl: typeof fetch,
 ): Promise<void> {
-  await neonSQL(
-    dbUrl,
-    `INSERT INTO documents (kind, key, doc, rev, updated_at)
+  const insertSQL = `INSERT INTO documents (kind, key, doc, rev, updated_at)
      VALUES ('docs_chat_job', $1, $2::jsonb, 1, now())
      ON CONFLICT (kind, key) DO UPDATE
        SET doc = EXCLUDED.doc,
            rev = documents.rev + 1,
-           updated_at = now()`,
-    [jobId, JSON.stringify(doc)],
-    fetchImpl,
-  );
+           updated_at = now()`;
+  const params: (string | null)[] = [jobId, JSON.stringify(doc)];
+
+  try {
+    await neonSQL(dbUrl, insertSQL, params, fetchImpl);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/relation\s+"?documents"?\s+does not exist|42P01/i.test(msg)) {
+      throw err;
+    }
+    await neonSQL(dbUrl, DOCUMENTS_TABLE_DDL, [], fetchImpl);
+    await neonSQL(dbUrl, insertSQL, params, fetchImpl);
+  }
 }
 
 async function readDocsChatJob(

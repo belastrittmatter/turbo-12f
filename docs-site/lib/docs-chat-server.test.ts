@@ -200,6 +200,74 @@ describe("agy OAuth worker provider resolution & dispatch", () => {
     assert.match(reply.answer, /warming up/i);
     assert.ok(reply.citations.length >= 1);
   });
+
+  test("auto-creates documents table and retries upsert when Neon reports missing relation", async () => {
+    process.env.GITHUB_TOKEN = "ghp_test_agy";
+    process.env.DATABASE_URL = "postgresql://user:pass@ep-test.neon.tech/neondb";
+
+    const sqlQueries: string[] = [];
+    let insertAttempts = 0;
+
+    const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "https://ep-test.neon.tech/sql") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { query: string };
+        sqlQueries.push(body.query);
+        if (body.query.startsWith("INSERT INTO documents")) {
+          insertAttempts += 1;
+          if (insertAttempts === 1) {
+            return new Response('relation "documents" does not exist', { status: 400 });
+          }
+          return Response.json({ rows: [] });
+        }
+        if (body.query.startsWith("CREATE TABLE IF NOT EXISTS documents")) {
+          return Response.json({ rows: [] });
+        }
+        if (body.query.startsWith("SELECT doc::text FROM documents")) {
+          return Response.json({
+            rows: [
+              [
+                JSON.stringify({
+                  status: "done",
+                  rawText: JSON.stringify({
+                    status: "answered",
+                    answer: "Bootstrapped table and answered.",
+                    citations: [
+                      {
+                        url: "/docs/architecture/overview",
+                        heading: "Overview",
+                        quote: "How turbo-12f stacks",
+                      },
+                    ],
+                  }),
+                }),
+              ],
+            ],
+          });
+        }
+      }
+      if (url.includes("/actions/workflows/")) {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as typeof fetch;
+
+    const reply = await runDocsChat(
+      { question: "How does turbo-12f stack packages?" },
+      "https://docs.example.com/api/docs-chat",
+      undefined,
+      {
+        fetchImpl: mockFetch,
+        pollIntervalMs: 0,
+        maxWaitMs: 5000,
+      },
+    );
+
+    assert.equal(insertAttempts, 2);
+    assert.ok(sqlQueries.some((q) => q.startsWith("CREATE TABLE IF NOT EXISTS documents")));
+    assert.equal(reply.status, "answered");
+    assert.match(reply.answer, /Bootstrapped table and answered/);
+  });
 });
 
 describe("serverless docs-chat API", () => {
@@ -322,6 +390,36 @@ describe("same-origin fallback when NEXT_PUBLIC_DOCS_CHAT_ORIGIN fails", () => {
       "/api/docs-chat/status",
       "https://app-without-chat.example.com/api/docs-chat",
       "/api/docs-chat",
+    ]);
+  });
+
+  test("fetchDocsChatStatus falls back to same-origin when env origin returns 500", async () => {
+    process.env.NEXT_PUBLIC_DOCS_CHAT_ORIGIN = "https://broken-external.example.com";
+    const visitedUrls: string[] = [];
+
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      visitedUrls.push(url);
+      if (url.startsWith("https://broken-external.example.com")) {
+        return Response.json({ error: "External backend crashed" }, { status: 500 });
+      }
+      if (url === "/api/docs-chat/status") {
+        return Response.json({
+          enabled: true,
+          model: "gemini-4-hydrogen",
+          thinking: "medium",
+          pages: 30,
+          provider: "agy",
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as typeof fetch;
+
+    const status = await fetchDocsChatStatus({ fetchImpl: mockFetch });
+    assert.equal(status.provider, "agy");
+    assert.deepEqual(visitedUrls, [
+      "https://broken-external.example.com/api/docs-chat/status",
+      "/api/docs-chat/status",
     ]);
   });
 });

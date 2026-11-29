@@ -284,7 +284,11 @@ function OfflineNotice({
       </div>
       {message.trim().length > 0 && <p className="mt-1">{message}</p>}
       <p className="mt-1.5">
-        Serve the built site with{" "}
+        If hosted on Vercel, check{" "}
+        <code className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[0.85em] text-foreground">
+          /api/docs-chat/status
+        </code>
+        . Locally, serve the built site with{" "}
         <code className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[0.85em] text-foreground">
           t12 ui --serve-dir
         </code>{" "}
