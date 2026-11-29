@@ -18,6 +18,9 @@ var (
 	ErrSerialization = errors.New("db: serialization failure")
 	// ErrTransient: the database could not be reached or answered 5xx; the call may succeed later.
 	ErrTransient = errors.New("db: transient failure")
+	// ErrQuota: Neon refuses the project because its plan's monthly limits are spent; nothing succeeds until they
+	// reset or the plan is upgraded, so it is never retried.
+	ErrQuota = errors.New("db: plan quota exceeded")
 )
 
 // Error is a failure reported by the database or its HTTP proxy.
@@ -61,11 +64,16 @@ func (e *Error) Is(target error) bool {
 		return e.Code == "40001" || e.Code == "40P01"
 	case ErrTransient:
 		return e.transient()
+	case ErrQuota:
+		return e.quota()
 	}
 	return false
 }
 
 func (e *Error) transient() bool {
+	if e.quota() {
+		return false
+	}
 	if e.Status >= 500 || e.Status == 429 || e.Retryable {
 		return true
 	}
@@ -74,6 +82,11 @@ func (e *Error) transient() bool {
 		return true
 	}
 	return strings.HasPrefix(e.Code, "08")
+}
+
+// quota is Neon refusing every connection because the plan's monthly limits are spent. Retrying cannot help.
+func (e *Error) quota() bool {
+	return strings.Contains(e.Message, "exceeded the quota")
 }
 
 // transportError is a network failure: the request may or may not have reached the database.

@@ -1,7 +1,7 @@
 import { lazy, useEffect, useState } from "react"
 import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from "react-router"
 
-import { api } from "@/api/client"
+import { ApiError, api } from "@/api/client"
 import { AppShell } from "@/components/app-shell"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { PageSkeleton } from "@/components/page"
@@ -101,7 +101,7 @@ function ProtectedOnboarding() {
 export function App() {
   const session = useApp((s) => s.session)
   const setSession = useApp((s) => s.setSession)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<{ reason: string } | null>(null)
 
   useEffect(() => {
     const ctl = new AbortController()
@@ -119,8 +119,8 @@ export function App() {
         }
         if (!ctl.signal.aborted) setSession(s)
       },
-      () => {
-        if (!ctl.signal.aborted) setFailed(true)
+      (err: unknown) => {
+        if (!ctl.signal.aborted) setFailed({ reason: err instanceof ApiError && err.status >= 500 ? err.message : "" })
       },
     )
     return () => ctl.abort()
@@ -132,8 +132,8 @@ export function App() {
         {failed ? (
           <Empty className="border">
             <EmptyHeader>
-              <EmptyTitle>The factory could not be reached</EmptyTitle>
-              <EmptyDescription>Check the connection and reload the page.</EmptyDescription>
+              <EmptyTitle>{failed.reason ? "The factory is up but cannot work right now" : "The factory could not be reached"}</EmptyTitle>
+              <EmptyDescription>{failed.reason ? `${failed.reason[0]?.toUpperCase()}${failed.reason.slice(1)}.` : "Check the connection and reload the page."}</EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button variant="outline" onClick={() => location.reload()}>

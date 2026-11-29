@@ -177,6 +177,9 @@ func getRuntime(r *http.Request) (*cloudRuntime, error) {
 	defer cancel()
 	c, err := sharedDB(ctx)
 	if err != nil {
+		if errors.Is(err, db.ErrQuota) {
+			return nil, errors.New("the factory's database is over its plan limit (Neon quota); it works again once the limit resets or the plan is upgraded")
+		}
 		return nil, fmt.Errorf("database: %w", err)
 	}
 	metricsOnce.Do(func() { _ = metrics.StartFromEnv() })
