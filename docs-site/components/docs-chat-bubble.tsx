@@ -76,7 +76,7 @@ export function DocsChatBubble() {
     <>
       <MessageSquareTextIcon className="size-4 shrink-0 sm:size-4" aria-hidden />
       <span className="hidden text-xs font-medium sm:inline">Ask AI</span>
-      <kbd className="hidden rounded border border-white/20 bg-black/20 px-1.5 py-0.5 font-mono text-[0.625rem] leading-none text-primary-foreground md:inline">
+      <kbd className="hidden rounded border border-current/25 bg-current/10 px-1.5 py-0.5 font-mono text-[0.625rem] leading-none text-primary-foreground md:inline">
         ⌘I
       </kbd>
     </>

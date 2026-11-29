@@ -31,9 +31,9 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
 
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
-      <DocsTitle>{page.data.title}</DocsTitle>
+      <DocsTitle className="tracking-[-0.03em]">{page.data.title}</DocsTitle>
       <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
-      <div className="flex flex-wrap items-center gap-2 border-b pb-6">
+      <div className="flex flex-wrap items-center gap-2 border-b-2 border-dashed border-[var(--plum-rule)] pb-6">
         {mode ? (
           <span className="inline-flex items-center rounded-md border border-fd-border bg-fd-secondary px-2 py-1 text-xs font-mono text-fd-muted-foreground">
             {modeLabels[mode]}

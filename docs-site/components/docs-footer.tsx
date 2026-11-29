@@ -36,7 +36,7 @@ function FooterLink({
   external: boolean;
 }) {
   const cls =
-    'text-[13px] leading-6 text-zinc-400 transition-colors hover:text-zinc-100';
+    'text-[13px] leading-6 text-[#C2C2C2] transition-colors hover:text-[#FF96FF]';
   if (external) {
     return (
       <a
@@ -58,22 +58,22 @@ function FooterLink({
 
 export function DocsFooter() {
   return (
-    <footer className="relative z-30 border-t border-white/10 bg-[#07080a] text-zinc-400">
+    <footer className="relative z-30 border-t border-[#543554] bg-[#0C0C0C] text-[#C2C2C2]">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-6 pt-14 pb-10 sm:px-10">
         <div className="flex flex-col justify-between gap-10 md:flex-row">
           <div className="shrink-0">
             <Link
               href="/"
               aria-label="turbo-12f home"
-              className="inline-flex items-center gap-2.5 text-zinc-100 transition-opacity hover:opacity-80"
+              className="inline-flex items-center gap-2.5 text-[#FF96FF] transition-opacity hover:opacity-85"
             >
-              <TurboMark className="h-5 w-10" />
+              <TurboMark className="h-5 w-10 text-[#FF96FF]" />
             </Link>
           </div>
 
           <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 sm:gap-16 md:gap-20">
             <div className="flex flex-col gap-3">
-              <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-zinc-200 uppercase">
+              <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-[#FFFFFF] uppercase">
                 Docs
               </p>
               <ul className="flex flex-col gap-1">
@@ -86,7 +86,7 @@ export function DocsFooter() {
             </div>
 
             <div className="flex flex-col gap-3">
-              <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-zinc-200 uppercase">
+              <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-[#FFFFFF] uppercase">
                 Platform
               </p>
               <ul className="flex flex-col gap-1">
@@ -99,7 +99,7 @@ export function DocsFooter() {
             </div>
 
             <div className="flex flex-col gap-3">
-              <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-zinc-200 uppercase">
+              <p className="font-mono text-[11px] font-medium tracking-[0.14em] text-[#FFFFFF] uppercase">
                 Resources
               </p>
               <ul className="flex flex-col gap-1">
@@ -125,7 +125,7 @@ export function DocsFooter() {
               y="152"
               textAnchor="middle"
               fill="none"
-              stroke="rgba(255,255,255,0.16)"
+              stroke="rgba(255,150,255,0.16)"
               strokeWidth="1.25"
               fontFamily="var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif"
               fontSize="162"
@@ -136,7 +136,7 @@ export function DocsFooter() {
             </text>
             <g
               transform="translate(914 16) scale(0.38)"
-              stroke="rgba(255,255,255,0.18)"
+              stroke="rgba(255,150,255,0.28)"
               strokeWidth="3.2"
               strokeLinejoin="round"
             >
@@ -145,32 +145,33 @@ export function DocsFooter() {
           </svg>
         </div>
 
-        <div className="flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 text-xs text-zinc-500 sm:flex-row sm:items-center">
+        <div className="flex flex-col items-start justify-between gap-4 border-t border-[#543554]/60 pt-6 text-xs text-[#C2C2C2]/75 sm:flex-row sm:items-center">
           <div className="leading-relaxed">
-            <p className="text-zinc-400">CONE Orgs</p>
+            <p className="text-[#FFFFFF]">CONE Orgs</p>
             <p>Cloud &amp; Local Software Factory</p>
           </div>
 
-          <p className="text-zinc-400">© 2026 turbo-12f</p>
+          <p className="text-[#C2C2C2]">© 2026 turbo-12f</p>
 
           <div className="flex items-center gap-5">
-            <Link href="/docs" className="transition-colors hover:text-zinc-200">
+            <Link href="/docs" className="transition-colors hover:text-[#FF96FF]">
               Docs
             </Link>
-            <Link href="/chat" className="transition-colors hover:text-zinc-200">
+            <Link href="/chat" className="transition-colors hover:text-[#FF96FF]">
               Ask AI
             </Link>
             <a
               href="https://github.com/huyhuyhuy8s/turbo-12f"
               target="_blank"
               rel="noreferrer"
-              className="transition-colors hover:text-zinc-200"
+              className="transition-colors hover:text-[#FF96FF]"
             >
               GitHub
             </a>
           </div>
         </div>
       </div>
+      <div className="h-2.5 w-full bg-[#543554]" aria-hidden="true" />
     </footer>
   );
 }

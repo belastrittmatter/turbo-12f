@@ -49,7 +49,7 @@ export function DiagramHeader({
 }: DiagramHeaderProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fd-border px-4 py-3">
-      <p className="min-w-0 font-serif text-xl leading-snug text-fd-foreground">{title}</p>
+      <p className="min-w-0 font-sans text-lg font-semibold tracking-[-0.02em] leading-snug text-fd-foreground">{title}</p>
       <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-fd-muted-foreground">
         <div className="flex items-center gap-1">
           <button

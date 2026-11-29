@@ -57,8 +57,8 @@ export function baseOptions(): BaseLayoutProps {
   return {
     nav: {
       title: (
-        <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
-          <TurboMark className="h-4 w-8 shrink-0" />
+        <span className="inline-flex items-center gap-2 font-semibold tracking-tight text-fd-foreground">
+          <TurboMark className="h-4 w-8 shrink-0 text-fd-primary" />
           <span>{appName}</span>
         </span>
       ),

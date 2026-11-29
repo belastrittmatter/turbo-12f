@@ -619,7 +619,7 @@ export function DocsChatPanel({
                       <BookOpenIcon className="size-5" aria-hidden />
                     )}
                   </div>
-                  <h1 className="font-serif text-3xl tracking-tight text-foreground sm:text-4xl">
+                  <h1 className="font-sans text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
                     Ask turbo-12f docs
                   </h1>
                   <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">

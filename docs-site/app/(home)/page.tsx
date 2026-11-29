@@ -1,4 +1,4 @@
-import { Card, Cards } from 'fumadocs-ui/components/card';
+import { CodeBlock, Pre } from 'fumadocs-ui/components/codeblock';
 import { DocsBody, DocsPage } from 'fumadocs-ui/layouts/docs/page';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
@@ -12,115 +12,133 @@ const homeToc = [
   { title: 'Explore', url: '#explore', depth: 2 },
 ];
 
+const exploreEntries = [
+  {
+    title: 'Getting started',
+    description: 'Walk through installation, cloud hosting, and running your first project end to end.',
+    href: '/docs/getting-started/how-it-works',
+  },
+  {
+    title: 'Factory fundamentals',
+    description: 'Understand the 4-stage pipeline, deterministic gates, autonomy modes, and roles.',
+    href: '/docs/fundamentals/pipeline',
+  },
+  {
+    title: 'Architecture internals',
+    description: 'Inspect the Go stdlib stack, 13 role packages, Observer, hash-chained logs, and cages.',
+    href: '/docs/architecture/overview',
+  },
+  {
+    title: 'CLI, config & HTTP API',
+    description: 'Look up commands, environment variables, .t12 schemas, and UI endpoints.',
+    href: '/docs/reference/cli',
+  },
+  {
+    title: 'Development & troubleshooting',
+    description: 'Build safely, run unit and mutation suites, extend roles, and unstick lanes.',
+    href: '/docs/development/contributing',
+  },
+  {
+    title: 'LLMs, AGENTS.md & Ask AI',
+    description: 'Use /llms.txt agent feeds or open the OAuth-powered documentation assistant.',
+    href: '/chat',
+  },
+] as const;
+
 export default function HomePage() {
   return (
     <DocsPage toc={homeToc}>
       <DocsBody>
-        <div className="not-prose mb-10 flex flex-col items-center text-center">
-          <Link
-            href="/docs/getting-started/hosting-ui"
-            className="mb-6 inline-flex items-center gap-2 rounded-full border border-fd-border bg-fd-card px-3 py-1 text-xs text-fd-muted-foreground transition-colors hover:border-fd-primary/50 hover:text-fd-foreground"
-          >
-            <span className="rounded-full bg-fd-primary px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-fd-primary-foreground">
-              New
-            </span>
-            <span>Cloud Factory, Teams &amp; Staging Sandbox</span>
-            <ArrowRight className="h-3 w-3" />
-          </Link>
-
-          <div className="mb-4 flex items-center justify-center gap-3">
-            <TurboMark className="h-8 w-16 shrink-0 text-fd-foreground sm:h-9 sm:w-[72px]" />
-            <h1 className="font-serif text-4xl font-semibold tracking-tight text-fd-foreground sm:text-5xl">
-              turbo-12f
-            </h1>
-          </div>
-
-          <p className="max-w-xl text-base leading-relaxed text-fd-muted-foreground sm:text-lg">
-            Plain-English software factory with deterministic verification and human sign-off.
+        <div className="not-prose mb-10">
+          <h1 className="font-sans text-4xl font-semibold tracking-[-0.03em] text-fd-foreground sm:text-5xl">
+            Software factory docs
+          </h1>
+          <p className="mt-4 max-w-2xl text-lg leading-relaxed text-fd-muted-foreground sm:text-xl">
+            How turbo-12f turns plain requests into isolated parallel lanes, deterministic
+            verification gates, and human-signed releases.
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 font-mono text-[11px] text-fd-muted-foreground">
-            <span className="rounded-md border border-fd-border bg-fd-secondary px-2 py-0.5">
-              Go stdlib core
-            </span>
-            <span className="rounded-md border border-fd-border bg-fd-secondary px-2 py-0.5">
-              Cloud + Local
-            </span>
-            <span className="rounded-md border border-fd-border bg-fd-secondary px-2 py-0.5">
-              Vercel-style Teams
-            </span>
-            <span className="rounded-md border border-fd-border bg-fd-secondary px-2 py-0.5">
-              GitHub SSoT
-            </span>
+          <hr className="docs-plum-divider my-7" />
+
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="inline-flex items-center gap-3">
+              <TurboMark className="h-5 w-10 shrink-0 text-fd-primary" />
+              <span className="font-sans text-xl font-medium tracking-[-0.02em] text-fd-primary">
+                turbo-12f
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              <Link
+                href="/docs/getting-started/how-it-works"
+                className="inline-flex items-center gap-1.5 rounded-md bg-fd-primary px-3.5 py-1.5 font-medium text-fd-primary-foreground transition-[filter,transform] hover:brightness-110 active:scale-[0.99]"
+              >
+                <span>Get started</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+              <a
+                href="https://www.cone-orgs.ggff.net"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-fd-muted-foreground transition-colors hover:text-fd-primary"
+              >
+                Factory App
+              </a>
+              <a
+                href="https://staging.cone-orgs.ggff.net"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-fd-muted-foreground transition-colors hover:text-fd-primary"
+              >
+                Staging
+              </a>
+              <Link
+                href="/chat"
+                className="font-medium text-fd-muted-foreground transition-colors hover:text-fd-primary"
+              >
+                Ask AI
+              </Link>
+              <a
+                href="https://github.com/huyhuyhuy8s/turbo-12f"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-fd-muted-foreground transition-colors hover:text-fd-primary"
+              >
+                GitHub
+              </a>
+              <a
+                href="/llms.txt"
+                className="font-mono text-xs font-medium text-fd-muted-foreground transition-colors hover:text-fd-primary"
+              >
+                llms.txt
+              </a>
+            </div>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-sm text-fd-muted-foreground">
-            <a
-              href="https://www.cone-orgs.ggff.net"
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-fd-foreground hover:text-fd-primary hover:underline"
-            >
-              Factory App
-            </a>
-            <span aria-hidden="true">•</span>
-            <a
-              href="https://staging.cone-orgs.ggff.net"
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-fd-foreground hover:text-fd-primary hover:underline"
-            >
-              Staging
-            </a>
-            <span aria-hidden="true">•</span>
-            <Link
-              href="/chat"
-              className="font-medium text-fd-foreground hover:text-fd-primary hover:underline"
-            >
-              Ask AI
-            </Link>
-            <span aria-hidden="true">•</span>
-            <a
-              href="https://github.com/huyhuyhuy8s/turbo-12f"
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-fd-foreground hover:text-fd-primary hover:underline"
-            >
-              GitHub
-            </a>
-            <span aria-hidden="true">•</span>
-            <a
-              href="/llms.txt"
-              className="font-mono text-xs font-medium text-fd-foreground hover:text-fd-primary hover:underline"
-            >
-              llms.txt
-            </a>
-          </div>
-
-          <div className="mt-6 w-full rounded-xl border border-fd-border bg-fd-card px-4 py-3 text-sm text-fd-muted-foreground">
+          <p className="mt-5 border-t border-fd-border pt-4 text-sm text-fd-muted-foreground">
             Cloud-hosted workflows run on Vercel + GitHub Actions + Neon Postgres. Read the{' '}
             <Link
               href="/docs/getting-started/hosting-ui"
-              className="font-medium text-fd-primary underline underline-offset-4"
+              className="font-medium text-fd-primary underline underline-offset-4 hover:brightness-110"
             >
               cloud hosting guide
             </Link>
             ,{' '}
             <Link
               href="/docs/architecture/ui-and-access"
-              className="font-medium text-fd-primary underline underline-offset-4"
+              className="font-medium text-fd-primary underline underline-offset-4 hover:brightness-110"
             >
               teams &amp; access model
             </Link>
             , or{' '}
             <Link
               href="/chat"
-              className="font-medium text-fd-primary underline underline-offset-4"
+              className="font-medium text-fd-primary underline underline-offset-4 hover:brightness-110"
             >
               ask the docs assistant
             </Link>
             .
-          </div>
+          </p>
         </div>
 
         <h2 id="introduction">Introduction</h2>
@@ -131,8 +149,9 @@ export default function HomePage() {
           reviewed pull requests for human sign-off on <code>main</code>.
         </p>
 
-        <pre>
-          <code>{`# 1. Clarify six must-haves one question at a time + preview clickable mockup
+        <CodeBlock allowCopy>
+          <Pre className="px-5 pr-12">
+            <code>{`# 1. Clarify six must-haves one question at a time + preview clickable mockup
 t12 ask --project bakery-blog "Public post list, tags, and author editor"
 
 # 2. Bootstrap the GitHub repo, sync Kanban issues, and run DevOps gate
@@ -143,7 +162,8 @@ t12 run --project bakery-blog --sprint 1
 
 # 4. Run release checks, collect human sign-off, and merge to main
 t12 release --project bakery-blog`}</code>
-        </pre>
+          </Pre>
+        </CodeBlock>
 
         <h2 id="features">Features</h2>
         <ul>
@@ -191,15 +211,19 @@ t12 release --project bakery-blog`}</code>
 
         <h2 id="installation">Installation</h2>
         <p>Bootstrap the cloud staging sandbox and worker OAuth secrets:</p>
-        <pre>
-          <code>{`./scripts/cloud-setup.sh --staging
+        <CodeBlock allowCopy>
+          <Pre className="px-5 pr-12">
+            <code>{`./scripts/cloud-setup.sh --staging
 ./scripts/cloud-setup.sh --agy-oauth`}</code>
-        </pre>
+          </Pre>
+        </CodeBlock>
         <p>Or install the local toolchain, Docker cages, and web UI:</p>
-        <pre>
-          <code>{`./scripts/setup.sh
+        <CodeBlock allowCopy>
+          <Pre className="px-5 pr-12">
+            <code>{`./scripts/setup.sh
 ./bin/t12 ui`}</code>
-        </pre>
+          </Pre>
+        </CodeBlock>
 
         <h2 id="requirements">Requirements</h2>
         <ul>
@@ -218,38 +242,28 @@ t12 release --project bakery-blog`}</code>
         </ul>
 
         <h2 id="explore">Explore</h2>
-        <Cards>
-          <Card
-            title="Getting started"
-            description="Walk through installation, cloud hosting, and running your first project end to end."
-            href="/docs/getting-started/how-it-works"
-          />
-          <Card
-            title="Factory fundamentals"
-            description="Understand the 4-stage pipeline, deterministic gates, autonomy modes, and roles."
-            href="/docs/fundamentals/pipeline"
-          />
-          <Card
-            title="Architecture internals"
-            description="Inspect the Go stdlib stack, 13 role packages, Observer, hash-chained logs, and cages."
-            href="/docs/architecture/overview"
-          />
-          <Card
-            title="CLI, config & HTTP API"
-            description="Look up commands, environment variables, .t12 schemas, and UI endpoints."
-            href="/docs/reference/cli"
-          />
-          <Card
-            title="Development & troubleshooting"
-            description="Build safely, run unit and mutation suites, extend roles, and unstick lanes."
-            href="/docs/development/contributing"
-          />
-          <Card
-            title="LLMs, AGENTS.md & Ask AI"
-            description="Use /llms.txt agent feeds or open the OAuth-powered documentation assistant."
-            href="/chat"
-          />
-        </Cards>
+        <div className="not-prose mt-4 grid grid-cols-1 gap-x-8 border-t border-fd-border sm:grid-cols-2">
+          {exploreEntries.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="group flex items-start justify-between gap-4 border-b border-fd-border py-4 transition-colors hover:border-fd-primary/60"
+            >
+              <div className="min-w-0">
+                <p className="font-sans text-base font-medium text-fd-foreground transition-colors group-hover:text-fd-primary">
+                  {item.title}
+                </p>
+                <p className="mt-1 text-sm leading-relaxed text-fd-muted-foreground">
+                  {item.description}
+                </p>
+              </div>
+              <ArrowRight
+                className="mt-1 h-4 w-4 shrink-0 text-fd-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-fd-primary"
+                aria-hidden="true"
+              />
+            </Link>
+          ))}
+        </div>
       </DocsBody>
     </DocsPage>
   );

@@ -60,23 +60,23 @@
 }
 
 @theme {
-  --color-fd-background: #fcfcfb;
-  --color-fd-foreground: #1d212f;
-  --color-fd-muted: #f4f4f2;
-  --color-fd-muted-foreground: #5a6375;
+  --color-fd-background: #faf8fa;
+  --color-fd-foreground: #141016;
+  --color-fd-muted: #efe9f0;
+  --color-fd-muted-foreground: #554a59;
   --color-fd-popover: #ffffff;
-  --color-fd-popover-foreground: #1d212f;
-  --color-fd-card: #f6f6f4;
-  --color-fd-card-foreground: #1d212f;
-  --color-fd-border: #e5e7eb;
-  --color-fd-primary: #bf4520;
+  --color-fd-popover-foreground: #141016;
+  --color-fd-card: #f3eef4;
+  --color-fd-card-foreground: #141016;
+  --color-fd-border: #dfd3e2;
+  --color-fd-primary: #9e219e;
   --color-fd-primary-foreground: #ffffff;
-  --color-fd-secondary: #f0f0ed;
-  --color-fd-secondary-foreground: #1d212f;
-  --color-fd-accent: #f2ece8;
-  --color-fd-accent-foreground: #1d212f;
-  --color-fd-ring: #bf4520;
-  --color-fd-overlay: hsla(0, 0%, 0%, 0.2);
+  --color-fd-secondary: #ede4ef;
+  --color-fd-secondary-foreground: #141016;
+  --color-fd-accent: rgba(158, 33, 158, 0.09);
+  --color-fd-accent-foreground: #141016;
+  --color-fd-ring: #9e219e;
+  --color-fd-overlay: hsla(300, 18%, 8%, 0.28);
 }
 
 html {
@@ -85,6 +85,7 @@ html {
 
 :root {
   --radius: 0.625rem;
+  --plum-rule: #b88fbc;
   --background: var(--color-fd-background);
   --foreground: var(--color-fd-foreground);
   --card: var(--color-fd-card);
@@ -104,17 +105,17 @@ html {
   --input: var(--color-fd-border);
   --ring: var(--color-fd-ring);
   --sidebar: var(--color-fd-card);
-  --diagram-surface: #faf9f7;
-  --diagram-grid: rgba(29, 33, 47, 0.08);
+  --diagram-surface: #f7f4f8;
+  --diagram-grid: rgba(84, 53, 84, 0.08);
   --diagram-node: #ffffff;
-  --diagram-node-muted: #f3f2ef;
-  --diagram-node-border: #dadde3;
-  --diagram-zone-bg: rgba(29, 33, 47, 0.025);
-  --diagram-zone-border: rgba(29, 33, 47, 0.16);
-  --diagram-edge: rgba(90, 99, 117, 0.55);
-  --diagram-pill-bg: #fcfcfb;
-  --diagram-primary: #bf4520;
-  --diagram-primary-bg: rgba(191, 69, 32, 0.09);
+  --diagram-node-muted: #f2ecf4;
+  --diagram-node-border: #d8c9dc;
+  --diagram-zone-bg: rgba(84, 53, 84, 0.04);
+  --diagram-zone-border: rgba(84, 53, 84, 0.22);
+  --diagram-edge: rgba(85, 74, 89, 0.55);
+  --diagram-pill-bg: #faf8fa;
+  --diagram-primary: #9e219e;
+  --diagram-primary-bg: rgba(158, 33, 158, 0.09);
   --diagram-info: #2563eb;
   --diagram-info-bg: rgba(37, 99, 235, 0.08);
   --diagram-success: #15803d;
@@ -126,34 +127,35 @@ html {
 }
 
 .dark {
-  --color-fd-background: #101114;
-  --color-fd-foreground: #f2f3f5;
-  --color-fd-muted: #181a20;
-  --color-fd-muted-foreground: #9ca3af;
-  --color-fd-popover: #16181d;
-  --color-fd-popover-foreground: #f2f3f5;
-  --color-fd-card: #16181d;
-  --color-fd-card-foreground: #f2f3f5;
-  --color-fd-border: rgba(255, 255, 255, 0.11);
-  --color-fd-primary: #e46b45;
-  --color-fd-primary-foreground: #101114;
-  --color-fd-secondary: #1e2128;
-  --color-fd-secondary-foreground: #f2f3f5;
-  --color-fd-accent: rgba(228, 107, 69, 0.14);
-  --color-fd-accent-foreground: #f2f3f5;
-  --color-fd-ring: #e46b45;
-  --color-fd-overlay: hsla(0, 0%, 0%, 0.2);
-  --diagram-surface: #12141a;
-  --diagram-grid: rgba(242, 243, 245, 0.075);
-  --diagram-node: #191c24;
-  --diagram-node-muted: #15181f;
-  --diagram-node-border: rgba(255, 255, 255, 0.13);
-  --diagram-zone-bg: rgba(255, 255, 255, 0.025);
-  --diagram-zone-border: rgba(255, 255, 255, 0.14);
-  --diagram-edge: rgba(156, 163, 175, 0.45);
-  --diagram-pill-bg: #14171e;
-  --diagram-primary: #e46b45;
-  --diagram-primary-bg: rgba(228, 107, 69, 0.15);
+  --plum-rule: #543554;
+  --color-fd-background: #0c0c0c;
+  --color-fd-foreground: #ffffff;
+  --color-fd-muted: #18131a;
+  --color-fd-muted-foreground: #c2c2c2;
+  --color-fd-popover: #161217;
+  --color-fd-popover-foreground: #ffffff;
+  --color-fd-card: #131014;
+  --color-fd-card-foreground: #ffffff;
+  --color-fd-border: rgba(84, 53, 84, 0.58);
+  --color-fd-primary: #ff96ff;
+  --color-fd-primary-foreground: #0c0c0c;
+  --color-fd-secondary: #1e1620;
+  --color-fd-secondary-foreground: #ffffff;
+  --color-fd-accent: rgba(255, 150, 255, 0.13);
+  --color-fd-accent-foreground: #ffffff;
+  --color-fd-ring: #ff96ff;
+  --color-fd-overlay: hsla(0, 0%, 0%, 0.45);
+  --diagram-surface: #100d11;
+  --diagram-grid: rgba(255, 150, 255, 0.06);
+  --diagram-node: #171217;
+  --diagram-node-muted: #130f14;
+  --diagram-node-border: rgba(84, 53, 84, 0.72);
+  --diagram-zone-bg: rgba(84, 53, 84, 0.12);
+  --diagram-zone-border: rgba(84, 53, 84, 0.65);
+  --diagram-edge: rgba(194, 194, 194, 0.45);
+  --diagram-pill-bg: #131014;
+  --diagram-primary: #ff96ff;
+  --diagram-primary-bg: rgba(255, 150, 255, 0.14);
   --diagram-info: #60a5fa;
   --diagram-info-bg: rgba(96, 165, 250, 0.14);
   --diagram-success: #4ade80;
@@ -188,7 +190,28 @@ textarea {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
+  scrollbar-color: var(--plum-rule) transparent;
+}
+
+.docs-plum-divider {
+  border: 0;
+  border-top: 2px dashed var(--plum-rule);
+}
+
+.prose pre code {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+table,
+code {
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes diagram-dash-flow {

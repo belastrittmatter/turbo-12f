@@ -37,7 +37,7 @@ function StaticSearchDialog(props: SharedProps) {
 
 export function Provider({ children }: { children: ReactNode }) {
   return (
-    <RootProvider search={{ SearchDialog: StaticSearchDialog }}>
+    <RootProvider theme={{ defaultTheme: 'dark' }} search={{ SearchDialog: StaticSearchDialog }}>
       <DocsChatProvider>
         {children}
         <DocsChatBubble />
