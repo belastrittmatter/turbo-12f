@@ -21,7 +21,7 @@ mode: explanation
 
 ## Linux Landlock and process limits
 
-[landlock_linux.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/sandbox/landlock_linux.go) enforces filesystem and socket sandboxing on Linux with zero external libraries. Re-executing with `argv[0]` set to `"t12-landlock-exec"` applies the kernel ruleset before launching the child:
+[landlock_linux.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/sandbox/landlock_linux.go) enforces filesystem and socket sandboxing on Linux with zero external libraries. Re-executing with `argv[0]` set to `"t12-landlock-exec"` applies the kernel ruleset before launching the child:
 
 | Kernel feature | Enforcement |
 | --- | --- |
@@ -32,9 +32,9 @@ mode: explanation
 
 ## Docker verification containers and persistent lane cages
 
-On Linux and macOS (`MinMacOSMajor = 26`), [sandbox.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/sandbox/sandbox.go) runs checks inside Docker containers with `--network none`, `--cap-drop ALL`, `--security-opt no-new-privileges`, and `--pids-limit 8192`.
+On Linux and macOS (`MinMacOSMajor = 26`), [sandbox.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/sandbox/sandbox.go) runs checks inside Docker containers with `--network none`, `--cap-drop ALL`, `--security-opt no-new-privileges`, and `--pids-limit 8192`.
 
-- **User & engine resolution ([docker_host.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/sandbox/docker_host.go)):** `ContainerUser()` passes `uid:gid` on Linux and `0:0` on Darwin (`T12_CONTAINER_USER` overrides). `ResolveDockerHost` and `DockerClientEnv` select Docker or Colima sockets under `T12_CONTAINER_ENGINE` (`auto`, `docker`, `colima`), stripping `DOCKER_CONTEXT`.
+- **User & engine resolution ([docker_host.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/sandbox/docker_host.go)):** `ContainerUser()` passes `uid:gid` on Linux and `0:0` on Darwin (`T12_CONTAINER_USER` overrides). `ResolveDockerHost` and `DockerClientEnv` select Docker or Colima sockets under `T12_CONTAINER_ENGINE` (`auto`, `docker`, `colima`), stripping `DOCKER_CONTEXT`.
 - **State-home checkouts & `deps-cache`:** Checkouts mount from `<home>/checkouts/` with a startup mount probe (`24h` sweep); `node_modules` cache under `<home>/deps-cache/` (`8`-entry LRU, `14d` TTL).
 - **Persistent lane cages (`sandbox.StartLane`):** Starts one background container per lane (`t12-lane-<hex>`, `--label t12.lane=<req>`) with `.git` mounted read-only to avoid per-turn container startup cost.
 - **Offline after install:** `devops.Install` sets `Network: true` only when `adapter == "docker"` during Project Gate dependency installs; `qc`, `uicheck`, and `redteam` stay offline.
@@ -74,7 +74,7 @@ On Linux and macOS (`MinMacOSMajor = 26`), [sandbox.go](https://github.com/huyhu
 
 ## Per-command approvals (`Request Review` mode)
 
-When an Operator sets factory mode to `review` (`Request Review`) in `t12 ui`, every agent shell command waits on a live file gate in `internal/approvals` ([approvals.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/approvals/approvals.go)):
+When an Operator sets factory mode to `review` (`Request Review`) in `t12 ui`, every agent shell command waits on a live file gate in `internal/approvals` ([approvals.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/approvals/approvals.go)):
 
 - **Fail-closed mode checks:** `guard-hook.ts` (`agy`, `claude`) and `guard.ts` (`omp`) read `<home>/access/mode.json` before every command, blocking commands if unreadable or corrupt.
 - **Write-once decisions:** Asks write `<unix-nanos>-<6hex>.json` (`0600`) under `<home>/approvals/<YYYY-MM-DDTHH>/`; approvals write `<id>.decision.json` via hard link (`EEXIST` safe). `Pending` scans `30m`, `Recent` caps at `500`, and `Retention` prunes after `7d`.
@@ -87,7 +87,7 @@ When an Operator sets factory mode to `review` (`Request Review`) in `t12 ui`, e
 
 ## Prompt assembly and Context7 socket forwarding
 
-- **Embedded prompts & skills (`factory.Files`):** [skills/map.json](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/skills/map.json) pins each skill to a SHA-256 digest and `SOURCE` line within `budget_words: 9000` (`skillmap.Check()` runs at confirm; [wording_test.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/tests/unit/skillmap/wording_test.go) checks neutral phrasing).
+- **Embedded prompts & skills (`factory.Files`):** [skills/map.json](https://github.com/cone-labs/turbo-12f/blob/main/skills/map.json) pins each skill to a SHA-256 digest and `SOURCE` line within `budget_words: 9000` (`skillmap.Check()` runs at confirm; [wording_test.go](https://github.com/cone-labs/turbo-12f/blob/main/tests/unit/skillmap/wording_test.go) checks neutral phrasing).
 - **Context7 socket proxy (`internal/docs`, `internal/adapters/docs`):** Launches `t12-adapter context7 serve` on `/tmp/t12d-.../c7.sock`. Its `Forwarder` forwards only `POST /mcp` calls for `resolve-library-id` and `query-docs` with `CONTEXT7_API_KEY` injected outside the cage, logging lookups to `RoleReport.Docs`.
 
 <Takeaway>

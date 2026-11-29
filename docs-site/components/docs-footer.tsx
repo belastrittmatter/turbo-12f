@@ -19,7 +19,7 @@ const PLATFORM_LINKS = [
 ] as const;
 
 const RESOURCE_LINKS = [
-  { label: 'GitHub', href: 'https://github.com/huyhuyhuy8s/turbo-12f', external: true },
+  { label: 'GitHub', href: 'https://github.com/cone-labs/turbo-12f', external: true },
   { label: 'llms.txt', href: '/llms.txt', external: true },
   { label: 'llms-full.txt', href: '/llms-full.txt', external: true },
   { label: 'AGENTS.md', href: '/agents.md', external: true },
@@ -161,7 +161,7 @@ export function DocsFooter() {
               Ask AI
             </Link>
             <a
-              href="https://github.com/huyhuyhuy8s/turbo-12f"
+              href="https://github.com/cone-labs/turbo-12f"
               target="_blank"
               rel="noreferrer"
               className="transition-colors hover:text-[#FF96FF]"

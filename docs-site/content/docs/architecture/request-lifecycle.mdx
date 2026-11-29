@@ -25,9 +25,9 @@ Every feature, fix, or incident moves through `turbo-12f` as an append-only requ
 
 1. **Intake (`t12 ask`):** Starts on `--project-dir` or `--repo`, collects quoted must-haves, images, and issues via `t12 conversation issues` or `POST /api/c/{id}/issues`, and clears readiness checks.
 2. **Confirmation (`t12 confirm`):** Binds the request to a new or adopted repository, initializes `.t12/`, and runs `devops.Gate` to verify clean branches, pinned skills, dependencies, and base checks on `branches.staging`.
-3. **Lane execution (`t12 run`):** Calls `orchestrator.Run` ([orchestrator.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/orchestrator/orchestrator.go)). Strategist splits the spec into dependency-linked tasks (`EvTaskAdded`) that run in parallel worktree lanes.
+3. **Lane execution (`t12 run`):** Calls `orchestrator.Run` ([orchestrator.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/orchestrator.go)). Strategist splits the spec into dependency-linked tasks (`EvTaskAdded`) that run in parallel worktree lanes.
 4. **Release lane:** Once non-parked lanes merge into `staging`, `orchestrator.Run` launches the request-level `release` lane (`ReleaseLane = "release"`).
-5. **Release checks & bisection:** [factory.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/cli/factory.go) runs `qc`, `uicheck`, `redteam`, and `deploy-dry-run` (plus optional `qc.explorer`) on `staging`. Failures trigger `fixRelease` bisection and `<culprit>-rf<N>` fix lanes for up to `3` passes.
+5. **Release checks & bisection:** [factory.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/cli/factory.go) runs `qc`, `uicheck`, `redteam`, and `deploy-dry-run` (plus optional `qc.explorer`) on `staging`. Failures trigger `fixRelease` bisection and `<culprit>-rf<N>` fix lanes for up to `3` passes.
 6. **Promotion (`t12 release merge`):** After `t12 release gate` turns green and the acceptor signs off, `branches.staging` merges `--no-ff` into `branches.main` (`main`, `master`, or `staging`).
 
 <FactoryDiagram name="request-flow" />
@@ -58,7 +58,7 @@ Each worktree lane runs an 11-step sequence defined by `orchestrator.LanePlan`:
 
 ## Concurrency, priority, and file locks
 
-[slots.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/orchestrator/slots.go) separates LLM concurrency from verification container concurrency using two semaphore pools (`slotOf`):
+[slots.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/slots.go) separates LLM concurrency from verification container concurrency using two semaphore pools (`slotOf`):
 
 | Pool | Steps covered | Default capacity | Priority order |
 | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ Each worktree lane runs an 11-step sequence defined by `orchestrator.LanePlan`:
 | `checkSlot` | `qc`, `ui-check`, `deslop`, `red-team`, `merge`, `deploy-dry-run`, `sre` | `max(1, NumCPU / 2)` (`DockerCPUs / 2` in Docker) | Same `priority{fix, chain, seq}` comparator |
 | Unslotted | `merge-policy` | Unbounded | Runs immediately inside `runLane` |
 
-Three coordination rules in [queue.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/orchestrator/queue.go) and [slots.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/orchestrator/slots.go) prevent lane collisions:
+Three coordination rules in [queue.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/queue.go) and [slots.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/slots.go) prevent lane collisions:
 
 - **File locks (`fileLocks`):** Active when `overlap` is `"wait"` (vs. default `"parallel"`). Engineer locks `Analyze` target paths in sorted order before editing and releases on `Merge` or send-back.
 - **Quiet window (`waitQuiet`):** Delays `deploy-dry-run` until `queued == 0` (counting lanes between `code-review` and `merge`) and `120s` (`DefaultQuietWindowS`) pass without queue changes.
@@ -74,7 +74,7 @@ Three coordination rules in [queue.go](https://github.com/huyhuyhuy8s/turbo-12f/
 
 ## Strategist task planning and parallel lanes
 
-Before launching lanes, Orchestrator calls `strategist.Route` ([plan.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/strategist/plan.go), [dag.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/dag/dag.go)) to build a task DAG, falling back to `strategist.Tasks` when planning is skipped or invalid.
+Before launching lanes, Orchestrator calls `strategist.Route` ([plan.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/strategist/plan.go), [dag.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/dag/dag.go)) to build a task DAG, falling back to `strategist.Tasks` when planning is skipped or invalid.
 
 | Mechanism | How Orchestrator handles it |
 | --- | --- |
@@ -103,7 +103,7 @@ Before spending a retry token or parking a lane, Orchestrator climbs five recove
 4. **Analyze retry tokens (`tokenPool`, default `2`):** Restarts from `analyze` (`ctx.Resume = "analyze"`). `diff-cap` send-backs and second hits (`state.hashes[hash] == 1`) of a `rootHash` run with `free: true`.
 5. **Lane pause (`EvProblem`):** Triggers on a third identical `rootHash` (`state.hashes[hash] >= 2`) or exhausted budgets, setting `errPaused` and `pausedDeps` while other lanes continue.
 
-[autonomy.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/project/autonomy.go) resolves four presets via `Preferences.ResolveAutonomy(os.Getenv("T12_AUTONOMY"))`. Selecting a mode in `t12 ui` writes `<home>/access/mode.json` and injects `T12_AUTONOMY` into worker subprocesses; in `review` (`Request Review`), every shell command also waits in `internal/approvals`.
+[autonomy.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/project/autonomy.go) resolves four presets via `Preferences.ResolveAutonomy(os.Getenv("T12_AUTONOMY"))`. Selecting a mode in `t12 ui` writes `<home>/access/mode.json` and injects `T12_AUTONOMY` into worker subprocesses; in `review` (`Request Review`), every shell command also waits in `internal/approvals`.
 
 | Level | `FixAttempts` | `RetryTokens` per task | `StepRetries` | `AnswerQuestions` | Merge-policy and review waits |
 | --- | --- | --- | --- | --- | --- |

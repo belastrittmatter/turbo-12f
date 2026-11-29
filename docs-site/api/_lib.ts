@@ -75,7 +75,7 @@ export interface ProviderConfig {
   agy?: AgyWorkerConfig;
 }
 
-const DEFAULT_WORKFLOW_REPO = 'huyhuyhuy8s/turbo-12f';
+const DEFAULT_WORKFLOW_REPO = 'cone-labs/turbo-12f';
 const DEFAULT_WORKFLOW_FILE = 't12-worker.yml';
 const DEFAULT_POLL_INTERVAL_MS = 1200;
 const DEFAULT_MAX_WAIT_MS = 52_000;

@@ -244,7 +244,7 @@ test("ConnectionsPageView renders dedicated cloud setup dashboard when cloud mod
       enabled: true,
       stateRepo: "huyhuyhuy8s/turbo-12f-state",
       stateBranch: "main",
-      workflowRepo: "huyhuyhuy8s/turbo-12f",
+      workflowRepo: "cone-labs/turbo-12f",
       workflowFile: "t12-worker.yml",
       githubOwner: "huyhuyhuy8s",
       askMode: "worker",

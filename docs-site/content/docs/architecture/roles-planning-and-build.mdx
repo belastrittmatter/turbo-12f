@@ -20,11 +20,11 @@ After Context creator confirms an OpenSpec change on `staging`, three roles turn
 
 ## Strategist (`internal/roles/strategist`)
 
-[internal/roles/strategist](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/strategist/strategist.go) handles pre-lane DAG planning and post-failure routing, pairing deterministic rule tables with `3m` read-only sessions.
+[internal/roles/strategist](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/strategist/strategist.go) handles pre-lane DAG planning and post-failure routing, pairing deterministic rule tables with `3m` read-only sessions.
 
-- **Read-only boundary:** `Plan` ([plan.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/strategist/plan.go)) and `Decide` ([agent.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/strategist/agent.go)) run `readonlysession.Run` (`NoCommands: true`, `3m`) on `<home>/worktrees/<req>@strategist`.
+- **Read-only boundary:** `Plan` ([plan.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/strategist/plan.go)) and `Decide` ([agent.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/strategist/agent.go)) run `readonlysession.Run` (`NoCommands: true`, `3m`) on `<home>/worktrees/<req>@strategist`.
 - **DAG planning (`Route` & `Tasks`):** When `ShouldPlan` sees at least `2` non-quality capabilities or `3` non-quality requirements, `Plan` emits parallel lanes; invalid outputs fall back to deterministic `strategist.Tasks`.
-- **Static routing & proposals:** Failures match [rules.json](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/strategist/rules.json) plus `.t12/preferences.json` `strategist.rules` first (`qc`/`merge`/`deploy-dry-run` → `engineer` at `0` tokens; `engineer`/`code-review`/`deslop`/`red-team`/`ui-check` → `analyzer` at `1` token; `should-fix` → `chore`; `note` → report only). Unmatched or repeat failures call `Decide` and emit `proposals/strategist-rule-*.json`.
+- **Static routing & proposals:** Failures match [rules.json](https://github.com/cone-labs/turbo-12f/blob/main/strategist/rules.json) plus `.t12/preferences.json` `strategist.rules` first (`qc`/`merge`/`deploy-dry-run` → `engineer` at `0` tokens; `engineer`/`code-review`/`deslop`/`red-team`/`ui-check` → `analyzer` at `1` token; `should-fix` → `chore`; `note` → report only). Unmatched or repeat failures call `Decide` and emit `proposals/strategist-rule-*.json`.
 
 <Accordions>
 <Accordion id="strategist-internals" title="Go contract: DAG validation, parallel context, and rule thresholds">
@@ -42,9 +42,9 @@ Both `Tasks` and `Plan` currently log `NotDone`: `"Entry steps for security, dev
 
 ## Analyzer (`internal/roles/analyzer`)
 
-[internal/roles/analyzer](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/analyzer/analyzer.go) is step 1 of every lane. It inspects `staging`, proves bug repros fail on base, and produces the schema-validated plan Engineer executes via `analyzer_plan` or `escalate` `{question}`.
+[internal/roles/analyzer](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/analyzer/analyzer.go) is step 1 of every lane. It inspects `staging`, proves bug repros fail on base, and produces the schema-validated plan Engineer executes via `analyzer_plan` or `escalate` `{question}`.
 
-Analyzer runs a `15m` (`DefaultSessionTimeout`) caged session inside `in.Cage` with `approvals.GuardFor` (`DefaultCommandTimeout = 5m`) using [analyzer-v2.md](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/prompts/analyzer-v2.md). Its policy confines writes strictly to `in.TestGlobs` (`confine: true`, `read_only: in.ProtectedPaths`).
+Analyzer runs a `15m` (`DefaultSessionTimeout`) caged session inside `in.Cage` with `approvals.GuardFor` (`DefaultCommandTimeout = 5m`) using [analyzer-v2.md](https://github.com/cone-labs/turbo-12f/blob/main/prompts/analyzer-v2.md). Its policy confines writes strictly to `in.TestGlobs` (`confine: true`, `read_only: in.ProtectedPaths`).
 
 | Plan field / check | Go validation in `plan.go` |
 | --- | --- |
@@ -55,13 +55,13 @@ Analyzer runs a `15m` (`DefaultSessionTimeout`) caged session inside `in.Cage` w
 
 ## Engineer (`internal/roles/engineer`)
 
-[internal/roles/engineer](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/engineer/engineer.go) is step 2 of every lane. It writes tests first and production code second inside a persistent Docker cage (`sandbox.StartLane`, `DefaultSessionTimeout = 20m`, `DefaultCommandTimeout = 10m`, `DefaultMaxTurns = 60`, `DefaultFixAttempts = 3`).
+[internal/roles/engineer](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/engineer/engineer.go) is step 2 of every lane. It writes tests first and production code second inside a persistent Docker cage (`sandbox.StartLane`, `DefaultSessionTimeout = 20m`, `DefaultCommandTimeout = 10m`, `DefaultMaxTurns = 60`, `DefaultFixAttempts = 3`).
 
 On `merge` send-backs, `orchestrator/sendback.go` runs `gitio.SyncOntoStaging` on the host and `internal/cli/factory.go` refreshes `.feature` files and `e2e/t12/capture.ts`. Engineer never runs `git add` or `git commit`, never edits `e2e/features/*.feature`, and exits via `engineer_done` or `escalate`.
 
 ### Deterministic verification gates (`verify.go`)
 
-Go enforces `CheckTurnCap` (`turn-cap`) inside `loop()`, then commits and runs seven gates in [verify.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/engineer/verify.go):
+Go enforces `CheckTurnCap` (`turn-cap`) inside `loop()`, then commits and runs seven gates in [verify.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/engineer/verify.go):
 
 | Gate | Script check | Failure behavior |
 | --- | --- | --- |

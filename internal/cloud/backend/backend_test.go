@@ -137,7 +137,7 @@ func TestBackendRunAskConnectAndDispatch(t *testing.T) {
 	home := recordtest.New(t)
 	b := &Backend{
 		Client:       &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
-		WorkflowRepo: "huyhuyhuy8s/turbo-12f",
+		WorkflowRepo: "cone-labs/turbo-12f",
 		LLMConfig:    llm.Config{Provider: "gemini", Model: "gemini-2.5-pro", APIKey: "k", BaseURL: llmSrv.URL},
 	}
 
@@ -191,7 +191,7 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 		case r.Method == http.MethodGet && r.URL.Path == "/user":
 			_, _ = w.Write([]byte(`{"login":"huyhuyhuy8s"}`))
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/repos/"):
-			_, _ = w.Write([]byte(`{"full_name":"huyhuyhuy8s/turbo-12f","default_branch":"main","private":true}`))
+			_, _ = w.Write([]byte(`{"full_name":"cone-labs/turbo-12f","default_branch":"main","private":true}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/user/repos":
 			_, _ = w.Write([]byte(`[]`))
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/dispatches"):
@@ -211,7 +211,7 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 	home := recordtest.New(t)
 	b := &Backend{
 		Client:       &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
-		WorkflowRepo: "huyhuyhuy8s/turbo-12f",
+		WorkflowRepo: "cone-labs/turbo-12f",
 		GitHubOwner:  "huyhuyhuy8s",
 		AgyOAuth:     true,
 		AskMode:      "worker",
@@ -222,7 +222,7 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 		t.Fatalf("expected agy connected in OAuth mode, got %+v", avail["agy"])
 	}
 	setupSt := b.SetupStatus(context.Background())
-	if setupSt.NeedsSetup || setupSt.Agy.Mode != "oauth" || !setupSt.Agy.OAuthPresent || setupSt.Cloud == nil || !setupSt.Cloud.Enabled || !setupSt.Cloud.WorkerReady || setupSt.Cloud.WorkflowRepo != "huyhuyhuy8s/turbo-12f" {
+	if setupSt.NeedsSetup || setupSt.Agy.Mode != "oauth" || !setupSt.Agy.OAuthPresent || setupSt.Cloud == nil || !setupSt.Cloud.Enabled || !setupSt.Cloud.WorkerReady || setupSt.Cloud.WorkflowRepo != "cone-labs/turbo-12f" {
 		t.Fatalf("SetupStatus = %+v (Agy=%+v Cloud=%+v)", setupSt, setupSt.Agy, setupSt.Cloud)
 	}
 	testRes, err := b.TestProvider(context.Background(), "agy")
@@ -339,12 +339,12 @@ func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *test
 }
 
 func TestJobStatusIncludesFailedActionsStepAndURL(t *testing.T) {
-	const runURL = "https://github.com/huyhuyhuy8s/turbo-12f/actions/runs/46132321500"
+	const runURL = "https://github.com/cone-labs/turbo-12f/actions/runs/46132321500"
 	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/repos/huyhuyhuy8s/turbo-12f/actions/runs/46132321500":
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/cone-labs/turbo-12f/actions/runs/46132321500":
 			_, _ = w.Write([]byte(`{"id":46132321500,"status":"completed","conclusion":"failure","html_url":"` + runURL + `"}`))
-		case r.Method == http.MethodGet && r.URL.Path == "/repos/huyhuyhuy8s/turbo-12f/actions/runs/46132321500/jobs":
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/cone-labs/turbo-12f/actions/runs/46132321500/jobs":
 			_, _ = w.Write([]byte(`{"jobs":[{"id":1,"name":"run","status":"completed","conclusion":"failure","steps":[{"name":"Checkout factory","status":"completed","conclusion":"success"},{"name":"Build factory binaries","status":"completed","conclusion":"failure"}]}]}`))
 		default:
 			http.NotFound(w, r)
@@ -373,7 +373,7 @@ func TestJobStatusIncludesFailedActionsStepAndURL(t *testing.T) {
 
 	b := &Backend{
 		Client:       &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
-		WorkflowRepo: "huyhuyhuy8s/turbo-12f",
+		WorkflowRepo: "cone-labs/turbo-12f",
 	}
 	st, ok := b.JobStatus(home, reqID)
 	if !ok || st.Running {

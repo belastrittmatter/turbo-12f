@@ -81,7 +81,7 @@ describe("agy OAuth worker provider resolution & dispatch", () => {
   test("stores job in Neon, dispatches t12-worker.yml with action docs-chat, polls result, and verifies citations", async () => {
     process.env.GITHUB_TOKEN = "ghp_test_agy";
     process.env.DATABASE_URL = "postgresql://user:pass@ep-test.neon.tech/neondb";
-    process.env.T12_WORKFLOW_REPO = "huyhuyhuy8s/turbo-12f";
+    process.env.T12_WORKFLOW_REPO = "cone-labs/turbo-12f";
     process.env.T12_WORKFLOW_REF = "staging";
 
     const neonCalls: Array<{ query: string; params: unknown[] }> = [];
@@ -134,7 +134,7 @@ describe("agy OAuth worker provider resolution & dispatch", () => {
 
       if (
         url ===
-        "https://api.github.com/repos/huyhuyhuy8s/turbo-12f/actions/workflows/t12-worker.yml/dispatches"
+        "https://api.github.com/repos/cone-labs/turbo-12f/actions/workflows/t12-worker.yml/dispatches"
       ) {
         const headers = new Headers(init?.headers);
         assert.equal(headers.get("authorization"), "Bearer ghp_test_agy");

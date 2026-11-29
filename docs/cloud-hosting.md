@@ -11,12 +11,12 @@ Run `turbo-12f` with zero local machine limits:
 
 1. Configure the workflow variables and the database secrets on `T12_WORKFLOW_REPO` (`DATABASE_URL` and `T12_PROJECT_ENV_KEY` are read from the environment or `~/.config/t12/env` and sent to GitHub without being printed):
    ```sh
-   ./scripts/cloud-setup.sh huyhuyhuy8s
+   ./scripts/cloud-setup.sh cone-labs
    ```
    By hand: `gh secret set DATABASE_URL --repo <T12_WORKFLOW_REPO>` and `gh secret set T12_PROJECT_ENV_KEY --repo <T12_WORKFLOW_REPO>`. The worker refuses to start without `DATABASE_URL`.
 2. Export your `agy` Google OAuth tokens into GitHub Actions secrets on `T12_WORKFLOW_REPO`:
    ```sh
-   ./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s
+   ./scripts/cloud-setup.sh --agy-oauth cone-labs
    ```
    This uploads `AGY_OAUTH_TOKEN_B64` and `AGY_CREDENTIAL_USER_SCOPE_B64`. If your desktop `agy` keeps tokens in an OS keyring instead of `~/.gemini/antigravity-cli/antigravity-oauth-token`, the script launches a one-time headless `agy` OAuth prompt in a temporary directory and uploads the resulting files.
 3. Add `T12_GH_TOKEN` (GitHub PAT with `repo` and `workflow` scope for the project repos) as a GitHub Actions secret on `T12_WORKFLOW_REPO`.
@@ -29,7 +29,7 @@ Run `turbo-12f` with zero local machine limits:
 
 - **Cold start per Context Creator turn:** With `T12_CLOUD_ASK_MODE=worker`, each `ask` / `answer` / `issues` turn runs on `ubuntu-latest` with `agy`, which takes ~15-30 seconds for runner boot before the SPA's 5-second poller displays the reply. Optional direct API mode (`GEMINI_API_KEY` / `ANTHROPIC_API_KEY` on Vercel with `T12_CLOUD_ASK_MODE=direct`) returns synchronously in a single HTTP request.
 - **Image attachments:** `agy` does not support image attachments; leave images unattached when running on `agy`.
-- **OAuth token renewal:** If Google revokes or expires the stored OAuth refresh token, re-run `./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s`.
+- **OAuth token renewal:** If Google revokes or expires the stored OAuth refresh token, re-run `./scripts/cloud-setup.sh --agy-oauth cone-labs`.
 - **Moving from the state repository:** `t12 db import --home DIR` loads an old state home (including `cloud/jobs`, `cloud/tasks` and `project-env/`) into Postgres. To carry the old project variables over, set `T12_PROJECT_ENV_KEY` to the base64 of the old `project-env/key` file first. The `state_repo` / `state_branch` workflow inputs and `T12_STATE_REPO` / `T12_STATE_BRANCH` are gone; copy the new `t12-worker.yml` into `T12_WORKFLOW_REPO`.
 - **Worker workflow rename:** The workflow input `product` is now `project`, and the action `init-product` is now `init-project`. Copy `.github/workflows/t12-worker.yml` from this repository into `T12_WORKFLOW_REPO` again after you update Vercel.
 

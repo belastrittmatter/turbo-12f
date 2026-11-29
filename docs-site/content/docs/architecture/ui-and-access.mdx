@@ -20,7 +20,7 @@ The web workbench (`cmd/t12-ui`) authenticates sessions from private JSON state,
 
 ## Subprocess delegation and factory-wide controls
 
-`internal/ui` ([requests.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/ui/requests.go), [control.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/ui/control.go), [mode.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/ui/mode.go), [approvals.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/ui/approvals.go), [observer.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/ui/observer.go)) reads projections directly from `record.Home`, `internal/rollup`, `internal/roles/context`, and `internal/roles/release`.
+`internal/ui` ([requests.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/ui/requests.go), [control.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/ui/control.go), [mode.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/ui/mode.go), [approvals.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/ui/approvals.go), [observer.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/ui/observer.go)) reads projections directly from `record.Home`, `internal/rollup`, `internal/roles/context`, and `internal/roles/release`.
 
 | Control surface | Mechanism |
 | --- | --- |
@@ -42,7 +42,7 @@ The web workbench (`cmd/t12-ui`) authenticates sessions from private JSON state,
 
 ## Embedded SPA and CSP hardening
 
-[server.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/ui/server.go) embeds the built frontend via `//go:embed all:web/dist` and enforces strict browser headers:
+[server.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/ui/server.go) embeds the built frontend via `//go:embed all:web/dist` and enforces strict browser headers:
 
 ```text
 Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'
@@ -50,13 +50,13 @@ Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'
 
 - **Headers & images:** Pairs zero-inline CSP with `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, and `Cache-Control: no-store`. `GET /api/c/{id}/images/{name}` checks conversation access and image MIME types.
 - **Origin, CSRF & cookies:** `sameOrigin` matches `Origin` to `Server.BaseURL` or `r.Host`; signed-in `POST`s verify `X-CSRF-Token` with `subtle.ConstantTimeCompare` against `store.SHA256("csrf:" + session)[:32]`. Cookies set `HttpOnly`, `SameSiteLaxMode`, and `Secure` on `https`.
-- **Build-time CSP patches:** `cspSafeLibraries` in [vite.config.ts](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/ui/web/vite.config.ts) rewrites runtime `<style>` injectors in `sonner`, `vaul-base`, and `number-flow`.
+- **Build-time CSP patches:** `cspSafeLibraries` in [vite.config.ts](https://github.com/cone-labs/turbo-12f/blob/main/internal/ui/web/vite.config.ts) rewrites runtime `<style>` injectors in `sonner`, `vaul-base`, and `number-flow`.
 
 <FactoryDiagram name="ui-and-access" />
 
 ## Access model and two-operator safety approval
 
-`internal/access` ([access.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/access/access.go), [password.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/access/password.go)) persists users, teams, PBKDF2 hashes, Tailscale aliases, tokens, sessions, testers, and pending requests in `<home>/access/access.json` (`0600` under `access/lock`, audited to `access/log.jsonl`).
+`internal/access` ([access.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/access/access.go), [password.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/access/password.go)) persists users, teams, PBKDF2 hashes, Tailscale aliases, tokens, sessions, testers, and pending requests in `<home>/access/access.json` (`0600` under `access/lock`, audited to `access/log.jsonl`).
 
 | Mechanism | Details |
 | --- | --- |
@@ -72,7 +72,7 @@ Changing a safety-group preference writes `proposals/config-<key>-<ts>.json` and
 
 ## React 19 SPA architecture
 
-The frontend under `internal/ui/web` uses React 19, React Router, Tailwind CSS v4, Optics UI primitives under `src/components/optics/` (including `popover.tsx`, `select.tsx`, `sheet.tsx`, and `switch.tsx`), and OKLCH tokens in [index.css](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/ui/web/src/index.css). That directory is the factory UI's own component set and evolves independently of the minimal starter subset under `catalogue/templates/web-react/src/client/components/optics/`.
+The frontend under `internal/ui/web` uses React 19, React Router, Tailwind CSS v4, Optics UI primitives under `src/components/optics/` (including `popover.tsx`, `select.tsx`, `sheet.tsx`, and `switch.tsx`), and OKLCH tokens in [index.css](https://github.com/cone-labs/turbo-12f/blob/main/internal/ui/web/src/index.css). That directory is the factory UI's own component set and evolves independently of the minimal starter subset under `catalogue/templates/web-react/src/client/components/optics/`.
 
 ### Data fetching, live controls, and views
 

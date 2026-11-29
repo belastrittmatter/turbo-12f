@@ -665,7 +665,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
 
   if (status.cloud?.enabled) {
     const cloud = status.cloud
-    const owner = cloud.githubOwner || status.github.login || "huyhuyhuy8s"
+    const owner = cloud.githubOwner || status.github.login || "cone-labs"
     const oauthRefreshCmd = `./scripts/cloud-setup.sh --agy-oauth ${owner}`
     const checklist = [
       { label: "GitHub Token (GITHUB_TOKEN / T12_GH_TOKEN)", ready: status.github.connected },

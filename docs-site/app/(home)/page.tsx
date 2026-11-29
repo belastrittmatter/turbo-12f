@@ -99,7 +99,7 @@ export default function HomePage() {
                 Ask AI
               </Link>
               <a
-                href="https://github.com/huyhuyhuy8s/turbo-12f"
+                href="https://github.com/cone-labs/turbo-12f"
                 target="_blank"
                 rel="noreferrer"
                 className="font-medium text-fd-muted-foreground transition-colors hover:text-fd-primary"

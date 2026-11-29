@@ -10,7 +10,7 @@ elif [ "${1:-}" = "--staging" ]; then
   shift
 fi
 
-OWNER="${1:-${T12_GITHUB_OWNER:-huyhuyhuy8s}}"
+OWNER="${1:-${T12_GITHUB_OWNER:-cone-labs}}"
 WORKFLOW_REPO="${T12_WORKFLOW_REPO:-${OWNER}/turbo-12f}"
 
 if ! command -v gh >/dev/null 2>&1; then

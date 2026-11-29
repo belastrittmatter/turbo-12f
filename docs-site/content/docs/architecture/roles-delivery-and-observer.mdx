@@ -23,7 +23,7 @@ Four components handle repository onboarding, staging-to-main releases, post-rel
 
 ## DevOps (`internal/roles/devops`)
 
-[internal/roles/devops](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/devops/gate.go) runs pure Go automation (zero LLM calls) with `defaultCommandTimeout = 10m`. Standalone `Install` ([deploy.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/devops/deploy.go)) retries timed-out installs up to `InstallTimeoutRetries` (`2`), while `Gate` and `DeployDryRun` run `install` once.
+[internal/roles/devops](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/devops/gate.go) runs pure Go automation (zero LLM calls) with `defaultCommandTimeout = 10m`. Standalone `Install` ([deploy.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/devops/deploy.go)) retries timed-out installs up to `InstallTimeoutRetries` (`2`), while `Gate` and `DeployDryRun` run `install` once.
 
 | Capability | Files | What Go does |
 | --- | --- | --- |
@@ -33,21 +33,21 @@ Four components handle repository onboarding, staging-to-main releases, post-rel
 
 ## Release (`internal/roles/release`)
 
-[internal/roles/release](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/release/gate.go) is a pure Go gatekeeper triggered on the `release` lane, `t12 release gate`, and `t12 release merge`.
+[internal/roles/release](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/release/gate.go) is a pure Go gatekeeper triggered on the `release` lane, `t12 release gate`, and `t12 release merge`.
 
-It reads `<home>/release/<project>/` ledgers (`checks`, `signoffs.jsonl`, `holds.jsonl`) plus `staging` history, bisects failing trees (`Bisect` / `AddFixLane`), and promotes clean trees to `main`. On `Adopted` repos, `release.Open` pushes only the staging branch and opens the PR without creating a repo or pushing `main`. `RenderPRBody` ([summary.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/release/summary.go)) formats PRs outcome-first with `deslop.CheckProse` warnings.
+It reads `<home>/release/<project>/` ledgers (`checks`, `signoffs.jsonl`, `holds.jsonl`) plus `staging` history, bisects failing trees (`Bisect` / `AddFixLane`), and promotes clean trees to `main`. On `Adopted` repos, `release.Open` pushes only the staging branch and opens the PR without creating a repo or pushing `main`. `RenderPRBody` ([summary.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/release/summary.go)) formats PRs outcome-first with `deslop.CheckProse` warnings.
 
 See [Release and SRE](/docs/architecture/release-and-sre) for the 4-part gate, `--no-ff` merge sequence, and bisection rules.
 
 ## SRE (`internal/roles/sre`)
 
-[internal/roles/sre](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/sre/sre.go) pairs deterministic HTTP probing (`t12-adapter sre probe --url`) with a `10m` `NoCommands: true` triage session ([triage.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/roles/sre/triage.go)).
+[internal/roles/sre](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/sre/sre.go) pairs deterministic HTTP probing (`t12-adapter sre probe --url`) with a `10m` `NoCommands: true` triage session ([triage.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/sre/triage.go)).
 
 It writes normalized fingerprints under `<home>/sre/<project>/fingerprints.json`, files follow-up requests on project defects, or triggers `devops.RollBack`. See [SRE watch, triage, and rollback](/docs/architecture/release-and-sre#sre-watch-triage-and-rollback).
 
 ## Observer (`internal/observer`)
 
-[internal/observer](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/observer/observer.go) runs inside `t12-ui` every `10s` when enabled with scoped `projects` or `conversations` in `<home>/access/observer.json`. Each cycle picks the top waiting item in scope, injects `UserProfile` and any `roles.observer` override, and runs a `5m` toolless [observer.md](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/prompts/observer.md) session.
+[internal/observer](https://github.com/cone-labs/turbo-12f/blob/main/internal/observer/observer.go) runs inside `t12-ui` every `10s` when enabled with scoped `projects` or `conversations` in `<home>/access/observer.json`. Each cycle picks the top waiting item in scope, injects `UserProfile` and any `roles.observer` override, and runs a `5m` toolless [observer.md](https://github.com/cone-labs/turbo-12f/blob/main/prompts/observer.md) session.
 
 ### Waiting item priority order (`kinds.go`)
 

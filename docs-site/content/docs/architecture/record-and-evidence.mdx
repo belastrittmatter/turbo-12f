@@ -20,7 +20,7 @@ Every state transition, test verdict, decision, and token count under a request 
 
 ## Hash-chained event logs
 
-`internal/record` ([record.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/record/record.go)) chains events under `requests/<id>/events.jsonl` using canonical JSON from `internal/store`:
+`internal/record` ([record.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/record/record.go)) chains events under `requests/<id>/events.jsonl` using canonical JSON from `internal/store`:
 
 - **Genesis & chaining:** Sequence `0` anchors on `SHA256("t12-request-genesis:" + req)`. Each event strips `hash`, encodes via `store.Canonical`, writes its SHA-256 into `hash`, and links the prior digest in `prev`.
 - **Crash-safe appending:** `appendLocked` holds an exclusive `flock` on `events.lock` and truncates any torn trailing line without a newline before writing.
@@ -35,7 +35,7 @@ Every state transition, test verdict, decision, and token count under a request 
 | `<home>/active.lock` (`Home.WithActivity`) | Shared `flock` held by mutating CLI verbs so `t12-ui --drain` waits for idle |
 | Per-request `flock` files | Typed locks (`LockContext`, `LockAsk`, `LockConfirm`, `LockRun`, `LockRunMerge`, `LockRelease`), nested `LockConfirm -> LockContext -> LockAsk` and `LockRelease -> LockRunMerge -> LockRun` |
 | `IsLocked` / `RequestLocked` | Exposes active external CLI work to `t12-ui` and Observer |
-| `<home>/projects.json` (`projects.lock`) | Connected GitHub repository registry managed via `Home.ConnectedProjects` ([projects.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/record/projects.go)) |
+| `<home>/projects.json` (`projects.lock`) | Connected GitHub repository registry managed via `Home.ConnectedProjects` ([projects.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/record/projects.go)) |
 
 </Accordion>
 </Accordions>
@@ -58,7 +58,7 @@ Every state transition, test verdict, decision, and token count under a request 
 `internal/rollup` derives all status views, flow graphs, and scorecards directly by folding `events`, `reports`, and `decisions`:
 
 - **Twelve lane states:** `StateWaiting`, `StateBuilding`, `StateChecking`, `StateFixing`, `StateYourOK`, `StateOnTest`, `StateHeldBack`, `StateStuck`, `StateLive`, `StateUndone`, `StateLiveFixes`, and `StateSplit` power UI and CLI summaries via single-pass helpers (`TasksFromEvents`, `Summarize`, `NowFromEvents`, `PlanFromEvents`, `QualityFromEvents`).
-- **Flow graph (`GraphOf` & `ApplyLiveJob` in [graph.go](https://github.com/huyhuyhuy8s/turbo-12f/blob/main/internal/rollup/graph.go)):** Folds events into `FlowGraph`; only `EvStepDone` with `Detail["by"] == "orchestrator"` advances lane steps, and `EvSendBack` emits `ReworkEdge` only when `from` exists in `stepIndex`.
+- **Flow graph (`GraphOf` & `ApplyLiveJob` in [graph.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/rollup/graph.go)):** Folds events into `FlowGraph`; only `EvStepDone` with `Detail["by"] == "orchestrator"` advances lane steps, and `EvSendBack` emits `ReworkEdge` only when `from` exists in `stepIndex`.
 - **Acceptance & quality:** `Acceptance` maps scenarios to tests and files; `QualityOf` computes catch rate from pre-merge versus escaped bugs.
 - **Scorecards & outcomes:** `Score`/`Outcomes` run `RecordOutcomesFor` on `t12 run` and `t12 release merge`, aggregate `CheckCoverage`, and propose `guardrail-*.json` after `EscapedGuardrailMin = 2` escaped bugs.
 

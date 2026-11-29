@@ -5,7 +5,7 @@ export const docsRoute = '/docs';
 export const docsImageRoute = '/og/docs';
 
 export const gitConfig = {
-  user: 'huyhuyhuy8s',
+  user: 'cone-labs',
   repo: 'turbo-12f',
   branch: 'main',
 };
