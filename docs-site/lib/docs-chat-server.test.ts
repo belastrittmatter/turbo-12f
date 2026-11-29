@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { POST as chatPOST } from "../api/docs-chat";
-import { GET as oauthStartGET } from "../api/docs-chat/oauth/start";
 import { GET as statusGET } from "../api/docs-chat/status";
 import {
-  OAUTH_COOKIE_NAME,
-  encodeOAuthCookie,
   resetCorpusCache,
-  resetOAuthTokenCache,
   resolveProvider,
   runDocsChat,
 } from "../api/_lib";
@@ -23,14 +19,15 @@ const ENV_KEYS = [
   "NEXT_PUBLIC_DOCS_CHAT_ORIGIN",
   "GEMINI_API_KEY",
   "GOOGLE_API_KEY",
-  "GOOGLE_OAUTH_CREDENTIALS_B64",
-  "GOOGLE_OAUTH_CREDENTIALS_JSON",
-  "GOOGLE_OAUTH_CLIENT_ID",
-  "GOOGLE_OAUTH_CLIENT_SECRET",
-  "GOOGLE_OAUTH_REFRESH_TOKEN",
-  "GOOGLE_OAUTH_ACCESS_TOKEN",
-  "GOOGLE_CLOUD_PROJECT",
-  "GCLOUD_PROJECT",
+  "GITHUB_TOKEN",
+  "T12_GH_TOKEN",
+  "DATABASE_URL",
+  "T12_AGY_OAUTH",
+  "T12_WORKFLOW_REPO",
+  "T12_WORKFLOW_FILE",
+  "T12_DOCS_CHAT_WORKFLOW_FILE",
+  "T12_WORKFLOW_REF",
+  "VERCEL_GIT_COMMIT_REF",
   "OPENROUTER_API_KEY",
   "OPENAI_API_KEY",
   "DOCS_CHAT_API_KEY",
@@ -46,12 +43,10 @@ beforeEach(() => {
     savedEnv[key] = process.env[key];
     delete process.env[key];
   }
-  resetOAuthTokenCache();
 });
 
 afterEach(() => {
   resetCorpusCache();
-  resetOAuthTokenCache();
   for (const key of ENV_KEYS) {
     const prev = savedEnv[key];
     if (prev === undefined) {
@@ -62,133 +57,148 @@ afterEach(() => {
   }
 });
 
-describe("Google OAuth provider resolution & flow", () => {
-  test("ignores GEMINI_API_KEY and GOOGLE_API_KEY, defaulting to docs-search without OAuth", () => {
-    process.env.GEMINI_API_KEY = "AIza-should-be-ignored";
+describe("agy OAuth worker provider resolution & dispatch", () => {
+  test("ignores GEMINI_API_KEY and selects agy when GITHUB_TOKEN and DATABASE_URL are set", () => {
+    process.env.GEMINI_API_KEY = "AIza-ignored";
     process.env.GOOGLE_API_KEY = "AIza-also-ignored";
-    const resolved = resolveProvider(process.env);
-    assert.equal(resolved.provider, "docs-search");
+    assert.equal(resolveProvider(process.env).provider, "docs-search");
+
+    process.env.GITHUB_TOKEN = "ghp_test_token";
+    process.env.DATABASE_URL = "postgresql://user:pass@ep-test.neon.tech/neondb";
+    process.env.T12_WORKFLOW_REF = "staging";
+
+    const cfg = resolveProvider(process.env);
+    assert.equal(cfg.provider, "agy");
+    assert.equal(cfg.model, "gemini-4-hydrogen");
+    assert.equal(cfg.thinking, "medium");
+    assert.equal(cfg.agy?.workflowRef, "staging");
+    assert.equal(cfg.agy?.workflowFile, "t12-worker.yml");
+
+    process.env.T12_AGY_OAUTH = "0";
+    assert.equal(resolveProvider(process.env).provider, "docs-search");
   });
 
-  test("resolves google-oauth from GOOGLE_OAUTH_CREDENTIALS_B64, env vars, and session cookie", async () => {
-    const b64 = Buffer.from(
-      JSON.stringify({
-        client_id: "cid-b64",
-        client_secret: "csec-b64",
-        refresh_token: "rtok-b64",
-        quota_project_id: "proj-123",
-      }),
-      "utf8",
-    ).toString("base64");
-    process.env.GOOGLE_OAUTH_CREDENTIALS_B64 = b64;
-    const fromB64 = resolveProvider(process.env);
-    assert.equal(fromB64.provider, "google-oauth");
-    assert.equal(fromB64.oauth?.quotaProjectId, "proj-123");
+  test("stores job in Neon, dispatches t12-worker.yml with action docs-chat, polls result, and verifies citations", async () => {
+    process.env.GITHUB_TOKEN = "ghp_test_agy";
+    process.env.DATABASE_URL = "postgresql://user:pass@ep-test.neon.tech/neondb";
+    process.env.T12_WORKFLOW_REPO = "huyhuyhuy8s/turbo-12f";
+    process.env.T12_WORKFLOW_REF = "staging";
 
-    delete process.env.GOOGLE_OAUTH_CREDENTIALS_B64;
-    process.env.GOOGLE_OAUTH_CLIENT_ID = "cid-env";
-    process.env.GOOGLE_OAUTH_CLIENT_SECRET = "csec-env";
-    process.env.GOOGLE_OAUTH_REFRESH_TOKEN = "rtok-env";
-    const fromEnv = resolveProvider(process.env);
-    assert.equal(fromEnv.provider, "google-oauth");
-    assert.equal(fromEnv.oauth?.refreshToken, "rtok-env");
+    const neonCalls: Array<{ query: string; params: unknown[] }> = [];
+    let dispatchPayload: Record<string, unknown> | null = null;
+    let pollCount = 0;
 
-    delete process.env.GOOGLE_OAUTH_CLIENT_ID;
-    delete process.env.GOOGLE_OAUTH_CLIENT_SECRET;
-    delete process.env.GOOGLE_OAUTH_REFRESH_TOKEN;
-    const cookieVal = encodeOAuthCookie({
-      accessToken: "ya29.cookie-token",
-      expiresAt: Date.now() + 3600_000,
-    });
-    const req = new Request("https://docs.example.com/api/docs-chat/status", {
-      headers: { cookie: `${OAUTH_COOKIE_NAME}=${cookieVal}` },
-    });
-    const statusRes = await statusGET(req);
-    assert.equal(statusRes.status, 200);
-    const body = DocsChatStatusSchema.parse(await statusRes.json());
-    assert.equal(body.provider, "google-oauth");
-  });
-
-  test("exchanges refresh token and calls Gemini with Bearer OAuth header (no API key)", async () => {
-    process.env.GOOGLE_OAUTH_CLIENT_ID = "cid-test";
-    process.env.GOOGLE_OAUTH_CLIENT_SECRET = "csec-test";
-    process.env.GOOGLE_OAUTH_REFRESH_TOKEN = "rtok-test";
-    process.env.GOOGLE_CLOUD_PROJECT = "proj-oauth";
-
-    const seenCalls: Array<{ url: string; auth: string | null; apiKey: string | null; project: string | null }> = [];
     const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input.toString();
-      const headers = new Headers(init?.headers);
-      seenCalls.push({
-        url,
-        auth: headers.get("authorization"),
-        apiKey: headers.get("x-goog-api-key"),
-        project: headers.get("x-goog-user-project"),
-      });
+      if (url === "https://ep-test.neon.tech/sql") {
+        const headers = new Headers(init?.headers);
+        assert.equal(headers.get("neon-connection-string"), process.env.DATABASE_URL);
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          query: string;
+          params: unknown[];
+        };
+        neonCalls.push(body);
 
-      if (url === "https://oauth2.googleapis.com/token") {
-        return Response.json({ access_token: "ya29.fresh-oauth-token", expires_in: 3600 });
+        if (body.query.startsWith("INSERT INTO documents")) {
+          return Response.json({ rows: [] });
+        }
+        if (body.query.startsWith("SELECT doc::text FROM documents")) {
+          pollCount += 1;
+          if (pollCount === 1) {
+            return Response.json({
+              rows: [[JSON.stringify({ status: "running" })]],
+            });
+          }
+          return Response.json({
+            rows: [
+              [
+                JSON.stringify({
+                  status: "done",
+                  rawText: JSON.stringify({
+                    status: "answered",
+                    answer: "Answered via agy OAuth worker.",
+                    citations: [
+                      {
+                        url: "/docs/architecture/context-and-specs",
+                        heading: "Context and specs",
+                        quote: "All six must-haves must be populated",
+                      },
+                    ],
+                  }),
+                }),
+              ],
+            ],
+          });
+        }
       }
-      if (url.includes("generativelanguage.googleapis.com/v1beta/models/")) {
-        return Response.json({
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    text: JSON.stringify({
-                      status: "answered",
-                      answer: "Verified via Google OAuth.",
-                      citations: [
-                        {
-                          url: "/docs/architecture/context-and-specs",
-                          heading: "Context and specs",
-                          quote: "All six must-haves must be populated",
-                        },
-                      ],
-                    }),
-                  },
-                ],
-              },
-            },
-          ],
-        });
+
+      if (
+        url ===
+        "https://api.github.com/repos/huyhuyhuy8s/turbo-12f/actions/workflows/t12-worker.yml/dispatches"
+      ) {
+        const headers = new Headers(init?.headers);
+        assert.equal(headers.get("authorization"), "Bearer ghp_test_agy");
+        dispatchPayload = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return new Response(null, { status: 204 });
       }
+
       throw new Error(`Unexpected fetch URL: ${url}`);
     }) as typeof fetch;
 
     const reply = await runDocsChat(
-      { question: "How does spec verification work?" },
+      { question: "How does Context verify specs?" },
       "https://docs.example.com/api/docs-chat",
       undefined,
-      { fetchImpl: mockFetch },
+      {
+        fetchImpl: mockFetch,
+        pollIntervalMs: 0,
+        maxWaitMs: 5000,
+      },
     );
 
     assert.equal(reply.status, "answered");
+    assert.match(reply.answer, /Answered via agy OAuth worker/);
     assert.equal(reply.citations.length, 1);
-    assert.equal(seenCalls.length, 2);
-    assert.equal(seenCalls[0]?.url, "https://oauth2.googleapis.com/token");
-    assert.ok(!seenCalls[1]?.url.includes("key="));
-    assert.equal(seenCalls[1]?.auth, "Bearer ya29.fresh-oauth-token");
-    assert.equal(seenCalls[1]?.apiKey, null);
-    assert.equal(seenCalls[1]?.project, "proj-oauth");
+    assert.equal(reply.citations[0]?.url, "/docs/architecture/context-and-specs");
+
+    assert.ok(dispatchPayload);
+    const inputs = (dispatchPayload as { ref: string; inputs: Record<string, string> }).inputs;
+    assert.equal((dispatchPayload as { ref: string }).ref, "staging");
+    assert.equal(inputs.action, "docs-chat");
+    assert.ok(inputs.job_key.startsWith("dc-"));
+    assert.equal(neonCalls[0]?.params[0], inputs.job_key);
+    assert.equal(pollCount, 2);
   });
 
-  test("GET /api/docs-chat/oauth/start redirects when configured and returns 503 when unset", async () => {
-    const missingRes = oauthStartGET(
-      new Request("https://docs.example.com/api/docs-chat/oauth/start"),
-    );
-    assert.equal(missingRes.status, 503);
+  test("returns grounded search fallback if agy worker is still warming up past maxWaitMs", async () => {
+    process.env.GITHUB_TOKEN = "ghp_test_agy";
+    process.env.DATABASE_URL = "postgresql://user:pass@ep-test.neon.tech/neondb";
 
-    process.env.GOOGLE_OAUTH_CLIENT_ID = "cid-start";
-    const okRes = oauthStartGET(
-      new Request("https://docs.example.com/api/docs-chat/oauth/start"),
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "https://ep-test.neon.tech/sql") {
+        return Response.json({ rows: [[JSON.stringify({ status: "queued" })]] });
+      }
+      if (url.includes("/actions/workflows/")) {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as typeof fetch;
+
+    const reply = await runDocsChat(
+      { question: "How do parallel lanes merge?" },
+      "https://docs.example.com/api/docs-chat",
+      undefined,
+      {
+        fetchImpl: mockFetch,
+        pollIntervalMs: 1,
+        maxWaitMs: 0,
+      },
     );
-    assert.equal(okRes.status, 302);
-    const loc = okRes.headers.get("location") ?? "";
-    assert.match(loc, /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
-    assert.match(loc, /client_id=cid-start/);
-    assert.match(okRes.headers.get("set-cookie") ?? "", /t12_docs_oauth_state=/);
+
+    assert.equal(reply.status, "answered");
+    assert.match(reply.answer, /warming up/i);
+    assert.ok(reply.citations.length >= 1);
   });
 });
 

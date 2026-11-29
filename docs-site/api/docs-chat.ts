@@ -32,7 +32,7 @@ export async function POST(req: Request): Promise<Response> {
   const accept = (req.headers.get('accept') ?? '').toLowerCase();
   if (!accept.includes('text/event-stream')) {
     try {
-      const reply = await runDocsChat(chatReq, req.url, undefined, { req });
+      const reply = await runDocsChat(chatReq, req.url);
       return jsonResponse(req, reply);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to answer docs question.';
@@ -56,7 +56,11 @@ export async function POST(req: Request): Promise<Response> {
       };
 
       try {
-        const reply = await runDocsChat(chatReq, req.url, sendStage, { req });
+        const reply = await runDocsChat(chatReq, req.url, sendStage, {
+          onKeepalive: () => {
+            controller.enqueue(encoder.encode(': keepalive\n\n'));
+          },
+        });
         controller.enqueue(encoder.encode(formatSse('result', reply)));
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to answer docs question.';

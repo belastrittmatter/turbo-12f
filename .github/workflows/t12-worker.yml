@@ -28,7 +28,7 @@ on:
         default: ""
         type: string
       job_key:
-        description: Job key inside cloud/jobs/
+        description: Job key (row of cloud_jobs in the database)
         required: false
         default: ""
         type: string
@@ -36,16 +36,6 @@ on:
         description: JSON object of extra action flags (e.g. {"sprint":"1"} or {"comment_issue":"42"})
         required: false
         default: "{}"
-        type: string
-      state_repo:
-        description: Override state SSoT repository (used by staging sandbox)
-        required: false
-        default: ""
-        type: string
-      state_branch:
-        description: Override state SSoT branch (e.g. staging vs main)
-        required: false
-        default: ""
         type: string
       environment:
         description: Target factory environment (production or staging)
@@ -58,7 +48,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: t12-${{ inputs.environment || 'prod' }}-${{ inputs.request_id || inputs.project || github.run_id }}
+  group: t12-${{ inputs.action == 'docs-chat' && format('docs-chat-{0}', inputs.job_key || github.run_id) || format('{0}-{1}', inputs.environment || 'prod', inputs.request_id || inputs.project || github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -70,6 +60,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Go
+        if: inputs.action != 'docs-chat'
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -80,6 +71,7 @@ jobs:
           bun-version: 1.4.5
 
       - name: Build factory binaries
+        if: inputs.action != 'docs-chat'
         run: |
           mkdir -p bin internal/ui/web/dist
           touch internal/ui/web/dist/.gitkeep
@@ -98,6 +90,7 @@ jobs:
           dirname "$(mise which agy)" >> "$GITHUB_PATH"
 
       - name: Configure AI harness
+        if: inputs.action != 'docs-chat'
         run: |
           if [ -n "${{ secrets.ANTHROPIC_API_KEY }}" ]; then
             npm install -g @anthropic-ai/claude-code || true
@@ -121,14 +114,37 @@ jobs:
             chmod 600 "$HOME/.config/antigravity/credential-user-scope"
           fi
 
+      - name: Require the database secret
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::The DATABASE_URL secret is not set on this repository. Add the Neon pooled connection string: gh secret set DATABASE_URL --repo ${{ github.repository }}"
+            exit 1
+          fi
+
+      - name: Run docs-chat worker (agy OAuth)
+        if: inputs.action == 'docs-chat'
+        env:
+          DBUS_SESSION_BUS_ADDRESS: unix:path=/nonexistent
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DOCS_CHAT_JOB_ID: ${{ inputs.job_key }}
+          DOCS_CHAT_ARGS_JSON: ${{ inputs.args_json }}
+        run: env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY bun docs-site/scripts/run-docs-chat-worker.ts
+
       - name: Run cloud worker
+        if: inputs.action != 'docs-chat'
         env:
           GITHUB_TOKEN: ${{ secrets.T12_GH_TOKEN || secrets.GITHUB_TOKEN }}
           DBUS_SESSION_BUS_ADDRESS: unix:path=/nonexistent
           T12_HOME: /tmp/t12-worker-home
           T12_ENV: ${{ inputs.environment || vars.T12_ENV || 'production' }}
-          T12_STATE_REPO: ${{ inputs.state_repo || vars.T12_STATE_REPO }}
-          T12_STATE_BRANCH: ${{ inputs.state_branch || vars.T12_STATE_BRANCH || 'main' }}
+          # Neon Postgres is the only store: the worker reads the task the Vercel function queued and writes its
+          # results to the same database. Both secrets must exist on this repository (see docs/cloud-hosting.md).
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          T12_PROJECT_ENV_KEY: ${{ secrets.T12_PROJECT_ENV_KEY }}
+          FACTORYBENCH_URL: ${{ vars.FACTORYBENCH_URL || '' }}
+          FACTORYBENCH_TOKEN: ${{ secrets.FACTORYBENCH_TOKEN }}
           T12_GITHUB_OWNER: ${{ vars.T12_GITHUB_OWNER || github.repository_owner }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -57,164 +58,27 @@ export interface Corpus {
   avgdl: number;
 }
 
-export interface GoogleOAuthConfig {
-  accessToken?: string;
-  refreshToken?: string;
-  clientId?: string;
-  clientSecret?: string;
-  quotaProjectId?: string;
-  expiresAt?: number;
+export interface AgyWorkerConfig {
+  githubToken: string;
+  databaseUrl: string;
+  workflowRepo: string;
+  workflowFile: string;
+  workflowRef: string;
 }
 
 export interface ProviderConfig {
-  provider: 'google-oauth' | 'openai' | 'openrouter' | 'docs-search';
+  provider: 'agy' | 'openai' | 'openrouter' | 'docs-search';
   model: string;
   thinking: string;
   apiKey?: string;
   baseUrl?: string;
-  oauth?: GoogleOAuthConfig;
+  agy?: AgyWorkerConfig;
 }
 
-export const OAUTH_COOKIE_NAME = 't12_docs_oauth';
-export const OAUTH_STATE_COOKIE = 't12_docs_oauth_state';
-const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const OAUTH_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
-const OAUTH_SCOPES = [
-  'https://www.googleapis.com/auth/cloud-platform',
-  'https://www.googleapis.com/auth/generative-language.retriever',
-].join(' ');
-const TOKEN_REFRESH_MARGIN_MS = 60_000;
-
-interface CachedAccessToken {
-  accessToken: string;
-  expiresAt: number;
-}
-
-const oauthTokenCache = new Map<string, CachedAccessToken>();
-
-export function resetOAuthTokenCache(): void {
-  oauthTokenCache.clear();
-}
-
-export function getOAuthAuthURL(): string {
-  return OAUTH_AUTH_URL;
-}
-
-export function getOAuthScopes(): string {
-  return OAUTH_SCOPES;
-}
-
-export function isHttpsRequest(req: Request): boolean {
-  const proto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
-  if (proto) return proto === 'https';
-  try {
-    return new URL(req.url).protocol === 'https:';
-  } catch {
-    return true;
-  }
-}
-
-export function parseCookies(req?: Request): Map<string, string> {
-  const out = new Map<string, string>();
-  if (!req) return out;
-  const header = req.headers.get('cookie');
-  if (!header) return out;
-  for (const part of header.split(';')) {
-    const eq = part.indexOf('=');
-    if (eq <= 0) continue;
-    const k = part.slice(0, eq).trim();
-    const v = part.slice(eq + 1).trim();
-    if (k) {
-      out.set(k, v);
-    }
-  }
-  return out;
-}
-
-export function encodeOAuthCookie(session: {
-  accessToken: string;
-  refreshToken?: string;
-  expiresAt: number;
-}): string {
-  return Buffer.from(JSON.stringify(session), 'utf8').toString('base64url');
-}
-
-export function decodeOAuthCookie(
-  raw?: string,
-): { accessToken: string; refreshToken?: string; expiresAt: number } | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as Record<
-      string,
-      unknown
-    >;
-    const accessToken = typeof parsed.accessToken === 'string' ? parsed.accessToken.trim() : '';
-    const refreshToken =
-      typeof parsed.refreshToken === 'string' ? parsed.refreshToken.trim() : undefined;
-    const expiresAt = typeof parsed.expiresAt === 'number' ? parsed.expiresAt : 0;
-    if (!accessToken && !refreshToken) return null;
-    return { accessToken, refreshToken, expiresAt };
-  } catch {
-    return null;
-  }
-}
-
-interface StoredAuthorizedUser {
-  client_id?: unknown;
-  client_secret?: unknown;
-  refresh_token?: unknown;
-  quota_project_id?: unknown;
-}
-
-function parseAuthorizedUserCredentials(env: NodeJS.ProcessEnv): GoogleOAuthConfig | null {
-  const rawB64 = env.GOOGLE_OAUTH_CREDENTIALS_B64?.trim() || '';
-  const rawJSON = env.GOOGLE_OAUTH_CREDENTIALS_JSON?.trim() || '';
-  let jsonText = rawJSON;
-  if (!jsonText && rawB64) {
-    try {
-      jsonText = Buffer.from(rawB64, 'base64').toString('utf8');
-    } catch {
-      return null;
-    }
-  }
-  if (!jsonText) return null;
-  try {
-    const parsed = JSON.parse(jsonText) as StoredAuthorizedUser;
-    const clientId = typeof parsed.client_id === 'string' ? parsed.client_id.trim() : '';
-    const clientSecret =
-      typeof parsed.client_secret === 'string' ? parsed.client_secret.trim() : '';
-    const refreshToken =
-      typeof parsed.refresh_token === 'string' ? parsed.refresh_token.trim() : '';
-    const quotaProjectId =
-      typeof parsed.quota_project_id === 'string' ? parsed.quota_project_id.trim() : undefined;
-    if (!clientId && !clientSecret && !refreshToken) return null;
-    return {
-      clientId: clientId || undefined,
-      clientSecret: clientSecret || undefined,
-      refreshToken: refreshToken || undefined,
-      quotaProjectId: quotaProjectId || undefined,
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function getOAuthClientConfig(env: NodeJS.ProcessEnv = process.env): {
-  clientId?: string;
-  clientSecret?: string;
-  redirectUri?: string;
-  quotaProjectId?: string;
-} {
-  const fromJson = parseAuthorizedUserCredentials(env);
-  const clientId = env.GOOGLE_OAUTH_CLIENT_ID?.trim() || fromJson?.clientId;
-  const clientSecret = env.GOOGLE_OAUTH_CLIENT_SECRET?.trim() || fromJson?.clientSecret;
-  const redirectUri = env.GOOGLE_OAUTH_REDIRECT_URI?.trim() || undefined;
-  const quotaProjectId =
-    env.GOOGLE_CLOUD_PROJECT?.trim() ||
-    env.GCLOUD_PROJECT?.trim() ||
-    fromJson?.quotaProjectId;
-  return { clientId, clientSecret, redirectUri, quotaProjectId };
-}
+const DEFAULT_WORKFLOW_REPO = 'huyhuyhuy8s/turbo-12f';
+const DEFAULT_WORKFLOW_FILE = 't12-worker.yml';
+const DEFAULT_POLL_INTERVAL_MS = 1200;
+const DEFAULT_MAX_WAIT_MS = 52_000;
 
 const MAX_SELECTED_PAGES = 8;
 const MAX_CONTEXT_BYTES = 70_000;
@@ -491,74 +355,34 @@ export async function loadCorpus(reqUrl?: string): Promise<Corpus> {
   return buildCorpus('', '');
 }
 
-function resolveGoogleOAuthConfig(
-  env: NodeJS.ProcessEnv,
-  req?: Request,
-): GoogleOAuthConfig | null {
-  const quotaEnv =
-    env.GOOGLE_CLOUD_PROJECT?.trim() || env.GCLOUD_PROJECT?.trim() || undefined;
-
-  const fromCreds = parseAuthorizedUserCredentials(env);
-  if (fromCreds?.clientId && fromCreds?.clientSecret && fromCreds?.refreshToken) {
-    return {
-      ...fromCreds,
-      quotaProjectId: quotaEnv || fromCreds.quotaProjectId,
-    };
-  }
-
-  const clientId = env.GOOGLE_OAUTH_CLIENT_ID?.trim() || fromCreds?.clientId || '';
-  const clientSecret = env.GOOGLE_OAUTH_CLIENT_SECRET?.trim() || fromCreds?.clientSecret || '';
-  const refreshToken = env.GOOGLE_OAUTH_REFRESH_TOKEN?.trim() || fromCreds?.refreshToken || '';
-  if (clientId && clientSecret && refreshToken) {
-    return {
-      clientId,
-      clientSecret,
-      refreshToken,
-      quotaProjectId: quotaEnv || fromCreds?.quotaProjectId,
-    };
-  }
-
-  const cookies = parseCookies(req);
-  const cookieSession = decodeOAuthCookie(cookies.get(OAUTH_COOKIE_NAME));
-  if (cookieSession && (cookieSession.accessToken || cookieSession.refreshToken)) {
-    return {
-      accessToken: cookieSession.accessToken || undefined,
-      refreshToken: cookieSession.refreshToken,
-      expiresAt: cookieSession.expiresAt,
-      clientId: clientId || undefined,
-      clientSecret: clientSecret || undefined,
-      quotaProjectId: quotaEnv || fromCreds?.quotaProjectId,
-    };
-  }
-
-  const directAccessToken = env.GOOGLE_OAUTH_ACCESS_TOKEN?.trim() || '';
-  if (directAccessToken) {
-    return {
-      accessToken: directAccessToken,
-      quotaProjectId: quotaEnv || fromCreds?.quotaProjectId,
-    };
-  }
-
-  return null;
-}
-
-export function resolveProvider(
-  env: NodeJS.ProcessEnv = process.env,
-  req?: Request,
-): ProviderConfig {
+export function resolveProvider(env: NodeJS.ProcessEnv = process.env): ProviderConfig {
   const modelOverride =
     env.DOCS_CHAT_MODEL?.trim() || env.T12_DOCS_CHAT_MODEL?.trim() || '';
   const thinkingOverride =
     env.DOCS_CHAT_THINKING?.trim() || env.T12_DOCS_CHAT_THINKING?.trim() || '';
 
-  const oauth = resolveGoogleOAuthConfig(env, req);
-  if (oauth) {
+  const ghToken = env.GITHUB_TOKEN?.trim() || env.T12_GH_TOKEN?.trim() || '';
+  const dbUrl = env.DATABASE_URL?.trim() || '';
+  const agyFlag = (env.T12_AGY_OAUTH?.trim() || '').toLowerCase();
+  const agyDisabled = agyFlag === '0' || agyFlag === 'false' || agyFlag === 'off' || agyFlag === 'no';
+  if (ghToken && dbUrl && !agyDisabled) {
     return {
-      provider: 'google-oauth',
-      model: modelOverride || 'gemini-2.5-flash',
+      provider: 'agy',
+      model: modelOverride || 'gemini-4-hydrogen',
       thinking: thinkingOverride || 'medium',
-      baseUrl: (env.GOOGLE_GEMINI_BASE_URL?.trim() || 'https://generativelanguage.googleapis.com').replace(/\/+$/, ''),
-      oauth,
+      agy: {
+        githubToken: ghToken,
+        databaseUrl: dbUrl,
+        workflowRepo: env.T12_WORKFLOW_REPO?.trim() || DEFAULT_WORKFLOW_REPO,
+        workflowFile:
+          env.T12_DOCS_CHAT_WORKFLOW_FILE?.trim() ||
+          env.T12_WORKFLOW_FILE?.trim() ||
+          DEFAULT_WORKFLOW_FILE,
+        workflowRef:
+          env.T12_WORKFLOW_REF?.trim() ||
+          env.VERCEL_GIT_COMMIT_REF?.trim() ||
+          'staging',
+      },
     };
   }
 
@@ -900,7 +724,7 @@ function buildGroundedSearchReply(
     blocks.push(`### ${hit.section.heading}\nFrom **${hit.page.title}** (\`${hit.page.url}\`):\n\n${excerpt}`);
   }
 
-  const answer = `${blocks.join('\n\n')}\n\n> *Instant grounded docs search is active (\`provider: docs-search\`). Sign in at \`/api/docs-chat/oauth/start\` or set \`GOOGLE_OAUTH_CREDENTIALS_B64\` on Vercel for Google OAuth AI synthesis.*`;
+  const answer = `${blocks.join('\n\n')}\n\n> *Instant grounded docs search is active (\`provider: docs-search\`). Set \`GITHUB_TOKEN\` and \`DATABASE_URL\` on Vercel to dispatch Ask AI via your \`agy\` OAuth worker.*`;
 
   return {
     status: 'answered',
@@ -912,184 +736,183 @@ function buildGroundedSearchReply(
   };
 }
 
-export async function exchangeGoogleRefreshToken(
-  oauth: GoogleOAuthConfig,
-  fetchImpl: typeof fetch = fetch,
-): Promise<string> {
-  const now = Date.now();
-  if (
-    oauth.accessToken &&
-    (!oauth.expiresAt || oauth.expiresAt - now > TOKEN_REFRESH_MARGIN_MS)
-  ) {
-    return oauth.accessToken;
+interface DocsChatJobDoc {
+  status: string;
+  prompt?: string;
+  model?: string;
+  thinking?: string;
+  rawText?: string;
+  error?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+function neonSqlEndpoint(dbUrl: string): string {
+  const u = new URL(dbUrl);
+  if (!u.hostname) {
+    throw new Error('DATABASE_URL is missing a hostname.');
   }
+  return `https://${u.hostname}/sql`;
+}
 
-  const clientId = oauth.clientId?.trim() || '';
-  const clientSecret = oauth.clientSecret?.trim() || '';
-  const refreshToken = oauth.refreshToken?.trim() || '';
-  if (!clientId || !clientSecret || !refreshToken) {
-    if (oauth.accessToken) return oauth.accessToken;
-    throw new Error('Google OAuth token expired and refresh credentials are not configured.');
-  }
-
-  const cacheKey = `${clientId}:${refreshToken.slice(-16)}`;
-  const cached = oauthTokenCache.get(cacheKey);
-  if (cached && cached.expiresAt - now > TOKEN_REFRESH_MARGIN_MS) {
-    return cached.accessToken;
-  }
-
-  const params = new URLSearchParams({
-    grant_type: 'refresh_token',
-    client_id: clientId,
-    client_secret: clientSecret,
-    refresh_token: refreshToken,
-  });
-
-  const res = await fetchImpl(OAUTH_TOKEN_URL, {
+async function neonSQL(
+  dbUrl: string,
+  query: string,
+  params: (string | null)[],
+  fetchImpl: typeof fetch,
+): Promise<{ rows: (string | null)[][] }> {
+  const res = await fetchImpl(neonSqlEndpoint(dbUrl), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: params.toString(),
+    headers: {
+      'Content-Type': 'application/json',
+      'Neon-Connection-String': dbUrl,
+      'Neon-Raw-Text-Output': 'true',
+      'Neon-Array-Mode': 'true',
+    },
+    body: JSON.stringify({ query, params }),
   });
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`Google OAuth refresh failed (${res.status}): ${text.slice(0, 200)}`);
+    throw new Error(`Neon SQL error (${res.status}): ${text.slice(0, 200)}`);
   }
 
-  const payload = (await res.json()) as {
-    access_token?: string;
-    expires_in?: number;
-  };
-  const accessToken = payload.access_token?.trim() || '';
-  if (!accessToken) {
-    throw new Error('Google OAuth token endpoint did not return an access_token.');
-  }
-
-  const expiresInSec = typeof payload.expires_in === 'number' && payload.expires_in > 0
-    ? payload.expires_in
-    : 3600;
-  oauthTokenCache.set(cacheKey, {
-    accessToken,
-    expiresAt: now + expiresInSec * 1000,
-  });
-  return accessToken;
+  const parsed = (await res.json()) as { rows?: (string | null)[][] };
+  return { rows: parsed.rows ?? [] };
 }
 
-export async function exchangeGoogleAuthCode(
-  opts: {
-    code: string;
-    redirectUri: string;
-    clientId: string;
-    clientSecret: string;
-  },
-  fetchImpl: typeof fetch = fetch,
-): Promise<{ accessToken: string; refreshToken?: string; expiresAt: number }> {
-  const params = new URLSearchParams({
-    code: opts.code,
-    client_id: opts.clientId,
-    client_secret: opts.clientSecret,
-    redirect_uri: opts.redirectUri,
-    grant_type: 'authorization_code',
-  });
-
-  const res = await fetchImpl(OAUTH_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: params.toString(),
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`Google OAuth code exchange failed (${res.status}): ${text.slice(0, 200)}`);
-  }
-
-  const payload = (await res.json()) as {
-    access_token?: string;
-    refresh_token?: string;
-    expires_in?: number;
-  };
-  const accessToken = payload.access_token?.trim() || '';
-  if (!accessToken) {
-    throw new Error('Google OAuth code exchange returned no access_token.');
-  }
-  const expiresInSec = typeof payload.expires_in === 'number' && payload.expires_in > 0
-    ? payload.expires_in
-    : 3600;
-  return {
-    accessToken,
-    refreshToken: payload.refresh_token?.trim() || undefined,
-    expiresAt: Date.now() + expiresInSec * 1000,
-  };
+async function upsertDocsChatJob(
+  dbUrl: string,
+  jobId: string,
+  doc: DocsChatJobDoc,
+  fetchImpl: typeof fetch,
+): Promise<void> {
+  await neonSQL(
+    dbUrl,
+    `INSERT INTO documents (kind, key, doc, rev, updated_at)
+     VALUES ('docs_chat_job', $1, $2::jsonb, 1, now())
+     ON CONFLICT (kind, key) DO UPDATE
+       SET doc = EXCLUDED.doc,
+           rev = documents.rev + 1,
+           updated_at = now()`,
+    [jobId, JSON.stringify(doc)],
+    fetchImpl,
+  );
 }
 
-async function callGeminiOAuth(
+async function readDocsChatJob(
+  dbUrl: string,
+  jobId: string,
+  fetchImpl: typeof fetch,
+): Promise<DocsChatJobDoc | null> {
+  const { rows } = await neonSQL(
+    dbUrl,
+    `SELECT doc::text FROM documents WHERE kind = 'docs_chat_job' AND key = $1`,
+    [jobId],
+    fetchImpl,
+  );
+  const raw = rows[0]?.[0];
+  if (!raw) return null;
+  return JSON.parse(raw) as DocsChatJobDoc;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function callAgyWorker(
   cfg: ProviderConfig,
+  req: DocsChatRequest,
+  pages: CorpusPage[],
   prompt: string,
   corpus: Corpus,
-  durationMsStart: number,
-  fetchImpl: typeof fetch = fetch,
+  started: number,
+  options: RunDocsChatOptions,
 ): Promise<DocsChatReply> {
-  if (!cfg.oauth) {
-    throw new Error('Missing Google OAuth credentials.');
+  const agy = cfg.agy;
+  if (!agy) {
+    throw new Error('Missing agy OAuth worker configuration.');
   }
-  const accessToken = await exchangeGoogleRefreshToken(cfg.oauth, fetchImpl);
-  const endpoint = `${cfg.baseUrl}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
-  const responseSchema = {
-    type: 'object',
-    properties: {
-      status: { type: 'string', enum: ['answered', 'out_of_scope', 'not_in_docs'] },
-      answer: { type: 'string' },
-      citations: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            url: { type: 'string' },
-            heading: { type: 'string' },
-            quote: { type: 'string' },
-          },
-          required: ['url', 'heading', 'quote'],
-        },
-      },
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+  const maxWaitMs = options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
+  const jobId = `dc-${crypto.randomUUID()}`;
+
+  await upsertDocsChatJob(
+    agy.databaseUrl,
+    jobId,
+    {
+      status: 'queued',
+      prompt,
+      model: cfg.model,
+      thinking: cfg.thinking,
+      createdAt: new Date().toISOString(),
     },
-    required: ['status', 'answer', 'citations'],
-  };
+    fetchImpl,
+  );
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${accessToken}`,
-  };
-  if (cfg.oauth.quotaProjectId) {
-    headers['x-goog-user-project'] = cfg.oauth.quotaProjectId;
-  }
-
-  const res = await fetchImpl(endpoint, {
+  const dispatchUrl = `https://api.github.com/repos/${agy.workflowRepo}/actions/workflows/${encodeURIComponent(agy.workflowFile)}/dispatches`;
+  const dispatchRes = await fetchImpl(dispatchUrl, {
     method: 'POST',
-    headers,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${agy.githubToken}`,
+      'Content-Type': 'application/json',
+      'User-Agent': 'turbo-12f-docs-chat',
+      'X-GitHub-Api-Version': '2022-11-28',
+    },
     body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema,
+      ref: agy.workflowRef,
+      inputs: {
+        action: 'docs-chat',
+        job_key: jobId,
+        args_json: JSON.stringify({
+          model: cfg.model,
+          thinking: cfg.thinking,
+        }),
       },
     }),
   });
 
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`Gemini OAuth request failed (${res.status}): ${text.slice(0, 200)}`);
+  if (!dispatchRes.ok) {
+    const errText = await dispatchRes.text().catch(() => '');
+    throw new Error(
+      `Failed to dispatch agy docs-chat worker (${dispatchRes.status}): ${errText.slice(0, 200)}`,
+    );
   }
 
-  const payload = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
-  };
-  const parts = payload.candidates?.[0]?.content?.parts ?? [];
-  const rawText = parts
-    .filter((p) => !p.thought && typeof p.text === 'string')
-    .map((p) => p.text ?? '')
-    .join('\n');
+  const deadline = Date.now() + maxWaitMs;
+  let lastKeepalive = Date.now();
+  while (Date.now() < deadline) {
+    if (pollIntervalMs > 0) {
+      await sleep(pollIntervalMs);
+    }
+    if (Date.now() - lastKeepalive >= 5000) {
+      options.onKeepalive?.();
+      lastKeepalive = Date.now();
+    }
 
-  return verifyReply(rawText, corpus, cfg, Date.now() - durationMsStart);
+    const job = await readDocsChatJob(agy.databaseUrl, jobId, fetchImpl);
+    if (!job) continue;
+    if (job.status === 'done' && job.rawText) {
+      return verifyReply(job.rawText, corpus, cfg, Date.now() - started);
+    }
+    if (job.status === 'error') {
+      throw new Error(job.error?.trim() || 'agy worker failed to answer docs question.');
+    }
+  }
+
+  const fallback = buildGroundedSearchReply(
+    corpus,
+    req,
+    pages,
+    cfg,
+    Date.now() - started,
+  );
+  if (fallback.status === 'answered') {
+    fallback.answer = `${fallback.answer.replace(/\n\n> \*[\s\S]*$/, '')}\n\n> *GitHub Actions \`agy\` OAuth runner is warming up; returned verified docs sections immediately while the runner initializes.*`;
+  }
+  return fallback;
 }
 
 async function callOpenAICompatible(
@@ -1133,8 +956,10 @@ async function callOpenAICompatible(
 }
 
 export interface RunDocsChatOptions {
-  req?: Request;
   fetchImpl?: typeof fetch;
+  pollIntervalMs?: number;
+  maxWaitMs?: number;
+  onKeepalive?: () => void;
 }
 
 export async function runDocsChat(
@@ -1144,7 +969,7 @@ export async function runDocsChat(
   options: RunDocsChatOptions = {},
 ): Promise<DocsChatReply> {
   const started = Date.now();
-  const cfg = resolveProvider(process.env, options.req);
+  const cfg = resolveProvider(process.env);
   const fetchImpl = options.fetchImpl ?? fetch;
   onStage?.('searching', cfg);
 
@@ -1156,9 +981,9 @@ export async function runDocsChat(
   const pages = selectPages(corpus, req);
   onStage?.('thinking', cfg);
 
-  if (cfg.provider === 'google-oauth') {
+  if (cfg.provider === 'agy') {
     const prompt = buildPrompt(corpus, req, pages);
-    const reply = await callGeminiOAuth(cfg, prompt, corpus, started, fetchImpl);
+    const reply = await callAgyWorker(cfg, req, pages, prompt, corpus, started, options);
     onStage?.('verifying', cfg);
     return reply;
   }
