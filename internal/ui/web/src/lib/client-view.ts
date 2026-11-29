@@ -126,9 +126,12 @@ export function nextMilestone(d: Pick<ProjectPage, "milestones" | "started" | "t
 
 export type SpendForecast = { spent: number; expected: number; perTask: number }
 
-/** What the planned scope is likely to cost in all, from the cost of each task finished so far. */
-export function spendForecast(spend: Spend, tasksReady: number, tasksTotal: number): SpendForecast | null {
-  if (tasksReady <= 0 || tasksTotal < tasksReady || spend.usd <= 0) return null
+/**
+ * What the planned scope is likely to cost in all, from the cost of each task finished so far. With work whose cost was
+ * never reported the per-task figure would be too low, so there is no forecast then.
+ */
+export function spendForecast(spend: Spend, tasksReady: number, tasksTotal: number, allCostsKnown: boolean): SpendForecast | null {
+  if (!allCostsKnown || tasksReady <= 0 || tasksTotal < tasksReady || spend.usd <= 0) return null
   const perTask = spend.usd / tasksReady
   return { spent: spend.usd, expected: perTask * tasksTotal, perTask }
 }

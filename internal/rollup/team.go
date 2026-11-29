@@ -143,7 +143,7 @@ func RoleProfile(role string) (title, responsibility string) {
 }
 
 func effectiveReportCostUSD(r record.RoleReport) float64 {
-	if r.Cost.USD > 0 {
+	if r.Cost.USD > 0 || r.Priced {
 		return r.Cost.USD
 	}
 	if r.Cost.Tokens > 0 && r.Cost.Model != "" {
@@ -271,8 +271,9 @@ func AggregateContributors(h record.Home, reqIDs []string) []ContributorStat {
 		return st
 	}
 
+	pricing := PricingOf(h, reqIDs)
 	for _, id := range reqIDs {
-		d, err := load(h, id)
+		d, err := loadWith(h, id, pricing)
 		if err != nil || len(d.events) == 0 {
 			continue
 		}
@@ -325,7 +326,7 @@ func AggregateContributors(h record.Home, reqIDs []string) []ContributorStat {
 		if opener != "" {
 			st := ensure(opener)
 			st.RequestsOpened++
-			usd, tokens, _ := totals(d.reports)
+			usd, tokens, _ := d.totals()
 			st.Tokens += tokens
 			st.USD += usd
 			st.EstimatedUSD += d.estimatedSpend(d.reports, "")
@@ -445,7 +446,7 @@ func AggregateMilestones(h record.Home, reqIDs []string) []MilestoneStat {
 	}
 	bySprint := map[int]*bucket{}
 	for _, id := range reqIDs {
-		d, err := load(h, id)
+		d, err := loadWith(h, id, noPricing)
 		if err != nil || len(d.events) == 0 {
 			continue
 		}

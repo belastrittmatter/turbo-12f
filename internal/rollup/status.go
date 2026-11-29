@@ -208,7 +208,7 @@ func Status(h record.Home, req string, detailed bool) (string, error) {
 	for _, e := range tail[max(0, len(tail)-10):] {
 		fmt.Fprintf(&b, "- %d %s %s %s %s\n", e.Seq, time.Unix(int64(e.TS), 0).Format("15:04:05"), e.Type, e.Lane, e.Step)
 	}
-	usd, tokens, secs := totals(d.reports)
+	usd, tokens, secs := d.totals()
 	fmt.Fprintf(&b, "\nSpend: %d tokens, $%.2f, %s of work.\n", tokens, usd, plainDuration(secs))
 	return b.String(), nil
 }

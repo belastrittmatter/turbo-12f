@@ -48,7 +48,7 @@ export function ClientProjectView({ project, d, onChanged }: { project: string; 
   const counts = Array.from({ length: stages.length + 1 }, () => 0)
   for (const r of d.requests) counts[requestStage(r)]!++
   const milestone = nextMilestone(d, now)
-  const forecast = spendForecast(d.spend, d.tasksReady, d.tasksTotal)
+  const forecast = spendForecast(d.spend, d.tasksReady, d.tasksTotal, d.costNotReported === 0)
   const series = deliverySeries(
     d.requests.map((r) => r.started),
     d.release.delivered.map((row) => row.at),
@@ -100,8 +100,20 @@ export function ClientProjectView({ project, d, onChanged }: { project: string; 
         <Tile id="client-spend" info={tips.spend} title="Spend" icon={<Coins aria-hidden />}>
           {forecast ? (
             <Figure big={formatUsd(forecast.spent)} of={`of about ${formatUsd(forecast.expected)}`} hint={`Each finished task has cost about ${formatUsd(forecast.perTask)}. The total is an estimate from that.`} value={forecast.spent} max={forecast.expected} tone="bg-amber-500" />
+          ) : d.spend.usd <= 0 && d.costNotReported > 0 ? (
+            <Figure big="Not reported" hint="The tools that did this work do not report what it cost." value={0} max={1} tone="bg-amber-500" />
           ) : (
-            <Figure big={formatUsd(d.spend.usd)} hint="Spent so far. A forecast appears once the first task is finished." value={0} max={1} tone="bg-amber-500" />
+            <Figure
+              big={formatUsd(d.spend.usd)}
+              hint={
+                d.costNotReported > 0
+                  ? `Spent so far, not counting ${d.costNotReported} ${d.costNotReported === 1 ? "piece of work" : "pieces of work"} whose cost was not reported.`
+                  : "Spent so far. A forecast appears once the first task is finished."
+              }
+              value={0}
+              max={1}
+              tone="bg-amber-500"
+            />
           )}
         </Tile>
       </div>

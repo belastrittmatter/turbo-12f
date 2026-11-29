@@ -41,9 +41,18 @@ type data struct {
 	events    []record.Event
 	reports   []record.RoleReport
 	decisions []record.Decision
+	// priced is set when the reports' cost was taken from the conversation's agent spans (see pricing.go); extra is
+	// the span cost of roles that have no report.
+	priced bool
+	extra  []Unattached
 }
 
 func load(h record.Home, req string) (data, error) {
+	return loadWith(h, req, nil)
+}
+
+// loadWith is load with the span costs of many conversations already read, so a rollup over many reads them once.
+func loadWith(h record.Home, req string, pr *Pricing) (data, error) {
 	d := data{req: req}
 	var err error
 	if d.events, err = h.Events(req); err != nil {
@@ -52,11 +61,21 @@ func load(h record.Home, req string) (data, error) {
 	if d.reports, err = h.Reports(req); err != nil {
 		return d, err
 	}
+	if pr == nil {
+		pr = PricingOf(h, []string{req})
+	}
+	d.reports, d.extra, d.priced = pr.apply(req, d.reports)
 	if d.decisions, err = h.Decisions(req); err != nil {
 		return d, err
 	}
 	d.status, err = h.Status(req)
 	return d, err
+}
+
+// totals is the conversation's cost, tokens and busy time: the reports' sum plus the span cost of roles with no report.
+func (d data) totals() (usd float64, tokens int, secs float64) {
+	usd, tokens, secs = totals(d.reports)
+	return usd + unattachedUSD(d.extra), tokens, secs
 }
 
 func Tasks(h record.Home, req string) ([]Task, error) {
@@ -196,7 +215,7 @@ func Plain(h record.Home, req string) (string, error) {
 	fmt.Fprintf(&b, "- We had to ask you %d question(s) while building.\n", q.BlockingQuestions)
 
 	b.WriteString("\n### What it cost\n\n")
-	usd, units, secs := totals(d.reports)
+	usd, units, secs := d.totals()
 	estUSD := d.estimatedSpend(d.reports, "")
 	extra, _ := d.tries()
 	fees := fmt.Sprintf("Model fees: $%.2f.", usd)
@@ -312,7 +331,7 @@ func detailedReport(h record.Home, req string, includeBrief bool) (string, error
 		s := per[r]
 		fmt.Fprintf(&b, "| %s | %d | %d | %.2f | %s |\n", r, s.runs, s.tokens, s.usd, plainDuration(s.secs))
 	}
-	usd, units, secs := totals(d.reports)
+	usd, units, secs := d.totals()
 	fmt.Fprintf(&b, "| **all** | %d | %d | %.2f | %s |\n", len(d.reports), units, usd, plainDuration(secs))
 
 	if len(tasks) > 0 {

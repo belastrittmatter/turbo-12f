@@ -130,10 +130,14 @@ export function ModelUseTable({ roles, label = "Models and reasoning" }: { roles
               <td className="px-3 py-2 text-right">{formatNumber(r.use.tokens)}</td>
               <td className="px-3 py-2 text-right whitespace-nowrap">{formatDuration(r.use.seconds)}</td>
               <td className="px-3 py-2">
-                <div className="flex items-center gap-2">
-                  <Meter value={r.use.usd} max={max} tone="bg-blue-500" className="flex-1" />
-                  <span className="w-16 text-right">{formatUsd(r.use.usd)}</span>
-                </div>
+                {r.use.usd <= 0 && r.use.tokens > 0 ? (
+                  <span className="text-muted-foreground text-xs">Cost not reported</span>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <Meter value={r.use.usd} max={max} tone="bg-blue-500" className="flex-1" />
+                    <span className="w-16 text-right">{formatUsd(r.use.usd)}</span>
+                  </div>
+                )}
               </td>
             </tr>
           ))}

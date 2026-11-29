@@ -551,7 +551,7 @@ function ConversationsTile({ d, canStart, onStart }: { d: ProjectPage; canStart:
                         </td>
                         <td className="px-3 py-3 text-right">{r.criteriaMet ?? r.lanesDone} of {r.criteriaTotal ?? r.lanes}</td>
                         <td className="px-3 py-3 text-right">{formatDuration(r.seconds)}</td>
-                        <td className="px-3.5 py-3 text-right">{r.usd > 0 || r.tokens === 0 ? formatUsd(r.usd) : "n/a"}</td>
+                        <td className="px-3.5 py-3 text-right">{r.usd > 0 || r.tokens === 0 ? formatUsd(r.usd) : "Not reported"}</td>
                       </tr>
                     )
                   })}

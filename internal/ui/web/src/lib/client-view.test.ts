@@ -92,9 +92,10 @@ test("the next milestone is the first unfinished one, with an estimate only once
 })
 
 test("spend is forecast from the cost per finished task, and only once a task is finished", () => {
-  expect(spendForecast({ tokens: 0, usd: 2, seconds: 0 }, 2, 5)).toEqual({ spent: 2, expected: 5, perTask: 1 })
-  expect(spendForecast({ tokens: 0, usd: 2, seconds: 0 }, 0, 5)).toBeNull()
-  expect(spendForecast({ tokens: 0, usd: 0, seconds: 0 }, 2, 5)).toBeNull()
+  expect(spendForecast({ tokens: 0, usd: 2, seconds: 0 }, 2, 5, true)).toEqual({ spent: 2, expected: 5, perTask: 1 })
+  expect(spendForecast({ tokens: 0, usd: 2, seconds: 0 }, 0, 5, true)).toBeNull()
+  expect(spendForecast({ tokens: 0, usd: 0, seconds: 0 }, 2, 5, true)).toBeNull()
+  expect(spendForecast({ tokens: 0, usd: 2, seconds: 0 }, 2, 5, false)).toBeNull()
 })
 
 test("delivery is drawn as running totals per day, ending today", () => {

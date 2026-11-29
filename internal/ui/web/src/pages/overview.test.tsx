@@ -42,6 +42,7 @@ const overview = {
   bound: true,
   building: false,
   preview: { running: true, url: "http://127.0.0.1:8800", other: "", failed: "" },
+  costSource: "priced",
 } satisfies OverviewPage
 
 const timeline: TimelinePage = {
@@ -123,4 +124,22 @@ test("flipping to the client view hides the factory panels", async () => {
   expect(await screen.findByText("Where this work stands")).toBeTruthy()
   expect(screen.queryByText("Harness and model health")).toBeNull()
   expect(localStorage.getItem("t12-audience:lan@example.com")).toBe("client")
+})
+
+test("a conversation whose tools never reported cost says so instead of showing $0.00 and has no forecast", async () => {
+  resetAppStore(viewerUser)
+  renderOverview({ ...overview, costSource: "unreported", spend: { tokens: 3_000_000, usd: 0, seconds: 120 } })
+
+  expect(await screen.findByText("Not reported")).toBeTruthy()
+  expect(screen.getByText(/do not report what it cost/)).toBeTruthy()
+  expect(screen.queryByText("$0.00")).toBeNull()
+  expect(screen.queryByText(/of about/)).toBeNull()
+})
+
+test("the priced total from the recorded spans is the figure shown", async () => {
+  resetAppStore(viewerUser)
+  renderOverview({ ...overview, costSource: "priced", spend: { tokens: 3_000_000, usd: 28.65, seconds: 120 } })
+
+  expect(await screen.findByText(/\$28\.65/)).toBeTruthy()
+  expect(screen.queryByText("Not reported")).toBeNull()
 })

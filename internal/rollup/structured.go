@@ -146,7 +146,7 @@ type LaneDigest struct {
 
 func (d data) spend(rs []record.RoleReport) Spend {
 	usd, tokens, secs := totals(rs)
-	return Spend{Tokens: tokens, USD: usd, EstimatedUSD: d.estimatedSpend(rs, ""), Seconds: secs}
+	return Spend{Tokens: tokens, USD: usd + unattachedUSD(d.extra), EstimatedUSD: d.estimatedSpend(rs, ""), Seconds: secs}
 }
 
 func (d data) laneSpend(rs []record.RoleReport, lane string) Spend {
@@ -154,7 +154,12 @@ func (d data) laneSpend(rs []record.RoleReport, lane string) Spend {
 	return Spend{Tokens: tokens, USD: usd, EstimatedUSD: d.estimatedSpend(rs, lane), Seconds: secs}
 }
 
+// estimatedSpend is what the reports would cost at list prices, for a conversation whose cost no span priced. Once
+// spans price it there is one figure and no estimate.
 func (d data) estimatedSpend(rs []record.RoleReport, lane string) float64 {
+	if d.priced {
+		return 0
+	}
 	total, _, anySession := d.sessionEstimatedUSD(lane)
 	if anySession {
 		return total
@@ -313,6 +318,22 @@ func (d data) roleCosts() ([]RoleCost, []ModelUse) {
 		c.Seconds += r.Cost.Seconds
 		addModelUse(perModels[r.Role], r.Cost)
 		addModelUse(all, r.Cost)
+	}
+	for _, u := range d.extra {
+		c := &RoleCost{Role: u.Role, Runs: u.Spans, Spend: Spend{USD: u.USD, Seconds: u.Seconds}}
+		per[u.Role] = c
+		perModels[u.Role] = map[modelKey]*ModelUse{}
+		for _, m := range u.Models {
+			for _, into := range []map[modelKey]*ModelUse{perModels[u.Role], all} {
+				k := modelKey{m.Harness, m.Model, ""}
+				if into[k] == nil {
+					into[k] = &ModelUse{Harness: m.Harness, Model: m.Model}
+				}
+				into[k].Runs += m.Runs
+				into[k].USD += m.USD
+				into[k].Seconds += m.Seconds
+			}
+		}
 	}
 	out := make([]RoleCost, 0, len(per))
 	for role, c := range per {

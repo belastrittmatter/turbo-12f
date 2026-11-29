@@ -155,6 +155,7 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 	byProject := map[string]*ProjectUsageRow{}
 	var allCoverageReports []record.RoleReport
 	var allWindowReports []record.RoleReport
+	pricing := PricingOf(h, ids)
 	for _, id := range ids {
 		if only != nil && !only[id] {
 			continue
@@ -171,7 +172,7 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 		if ds := dayOf(began); ds != nil {
 			ds.Requests++
 		}
-		d, err := load(h, id)
+		d, err := loadWith(h, id, pricing)
 		if err == nil {
 			tasks := d.tasks()
 			cMet, cTotal := taskCriteriaCounts(d.events, tasks)
@@ -263,6 +264,7 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 		if err != nil {
 			return sc, err
 		}
+		reports, extra, _ := pricing.apply(id, reports)
 		allWindowReports = append(allWindowReports, reports...)
 		reqTokens := 0
 		reqUSD := 0.0
@@ -298,6 +300,14 @@ func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[s
 			sc.USD += r.Cost.USD
 			reqTokens += r.Cost.Tokens
 			reqUSD += r.Cost.USD
+		}
+		if spans := unattachedUSD(extra); spans > 0 {
+			if ds := dayOf(began); ds != nil {
+				ds.USD += spans
+			}
+			sc.USD += spans
+			reqUSD += spans
+			addExtraModels(models, extra)
 		}
 		reqSeconds := busySeconds(reports)
 		sc.Seconds += reqSeconds

@@ -172,4 +172,5 @@ export const healthyProjectPage: ProjectPage = {
   catchRate: 1,
   questions: 1,
   advisorySlop: 0,
+  costNotReported: 0,
 }

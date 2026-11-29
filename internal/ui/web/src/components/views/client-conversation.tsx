@@ -12,6 +12,7 @@ import { Journey, conversationStations } from "@/components/views/journey"
 import { StatusHero } from "@/components/views/status-hero"
 import { useTimeline } from "@/components/views/use-view-data"
 import { allDone, conversationStage, conversationStatus, spendForecast, stages, stepSeries } from "@/lib/client-view"
+import { formatCost } from "@/lib/cost"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
 import { conversationPath } from "@/lib/request-tabs"
 import type { RunAction } from "@/lib/use-actions"
@@ -32,7 +33,7 @@ export function ClientConversationView({ id, d, detailed, pending, run }: { id: 
   const stage = conversationStage(d)
   const status = conversationStatus(d)
   const next = stages[Math.min(stage + 1, stages.length - 1)]!
-  const forecast = spendForecast(d.spend, d.outcomes.tasksReady, d.outcomes.tasksTotal)
+  const forecast = spendForecast(d.spend, d.outcomes.tasksReady, d.outcomes.tasksTotal, d.costSource !== "unreported")
   const timeline = useTimeline(id)
   const series = stepSeries(timeline.data?.spans.map((s) => s.endMs) ?? [], Date.now())
 
@@ -93,11 +94,14 @@ export function ClientConversationView({ id, d, detailed, pending, run }: { id: 
         <Tile id="client-conv-spend" info={tips.spend} title="Spend" icon={<Coins aria-hidden />}>
           <div className="mt-auto space-y-3">
             <p className="text-4xl leading-none font-semibold tracking-tight tabular-nums">
-              {formatUsd(d.spend.usd)}
+              {formatCost(d.spend.usd, d.costSource)}
               {forecast && <span className="text-muted-foreground ml-1.5 text-lg font-normal">of about {formatUsd(forecast.expected)}</span>}
             </p>
             {forecast && <Meter value={forecast.spent} max={forecast.expected} tone="bg-amber-500" />}
-            <p className="text-muted-foreground text-xs">{formatDuration(d.spend.seconds)} of work so far.</p>
+            <p className="text-muted-foreground text-xs">
+              {d.costSource === "unreported" ? "The tools that did this work do not report what it cost. " : ""}
+              {formatDuration(d.spend.seconds)} of work so far.
+            </p>
           </div>
         </Tile>
       </div>

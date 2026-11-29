@@ -120,6 +120,7 @@ type overviewPage struct {
 	Bound        bool                  `json:"bound"`
 	Building     bool                  `json:"building"`
 	Preview      previewView           `json:"preview"`
+	CostSource   string                `json:"costSource"`
 }
 
 func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -182,6 +183,7 @@ func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		pass, fail, bugs := rollup.BugBashTally(events)
 		page.BugBash = &bugbashTally{Tried: pass + fail, Total: len(spec.UATSteps(change)), Pass: pass, Fail: fail, Bugs: bugs}
 	}
+	page.Spend, page.CostSource = withPricedCost(page.Spend, s.pricedSpend([]string{a.ID}), a.ID)
 	writeJSON(w, http.StatusOK, page)
 }
 

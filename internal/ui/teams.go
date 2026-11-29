@@ -221,11 +221,7 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 	for _, pName := range prodNames {
 		ids := prodIDs[pName]
 		roll := rollup.OfProject(s.Home, ids)
-		for _, id := range ids {
-			if reps, rerr := s.Home.Reports(id); rerr == nil {
-				allReports = append(allReports, reps...)
-			}
-		}
+		allReports = append(allReports, rollup.PricedReports(s.Home, ids)...)
 		healthy, diag := projectFSHealth(inv.active[pName])
 		if s.Cloud != nil {
 			var cpPtr *record.ConnectedProject

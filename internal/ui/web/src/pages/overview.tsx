@@ -18,7 +18,8 @@ import { toneClasses } from "@/components/status"
 import { PartRow } from "@/components/part-row"
 import { TimelineTile } from "@/components/timeline-tile"
 import { BentoGrid, Meter, Tile } from "@/components/ui-kit"
-import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
+import { formatCost } from "@/lib/cost"
+import { formatDuration, formatNumber } from "@/lib/format"
 import { conversationPath } from "@/lib/request-tabs"
 import { stepLabel } from "@/lib/steps"
 import { useApp } from "@/lib/store"
@@ -271,7 +272,7 @@ function OverviewBody({ id, detailed, d, pending, run, refetch }: { id: string; 
                     </div>
                     <div>
                       <p className="text-muted-foreground">Cost</p>
-                      <p className="mt-0.5 text-base font-semibold">{formatUsd(d.spend.usd)}</p>
+                      <p className="mt-0.5 text-base font-semibold">{formatCost(d.spend.usd, d.costSource)}</p>
                     </div>
                     <div>
                       <p className="text-muted-foreground">Work time</p>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react"
+import { useLayoutEffect, useMemo, useSyncExternalStore } from "react"
 import { create } from "zustand"
 
 import { api } from "@/api/client"
@@ -81,7 +81,8 @@ function useEmail(): string {
 export function useSavedView(): AudienceView | null {
   const email = useEmail()
   const served = useApp((s) => (s.session?.signedIn === true ? s.session.audienceView : undefined))
-  useEffect(() => {
+  // Layout effects: the choice and the switch must be in place in the commit that shows the page, not one paint later.
+  useLayoutEffect(() => {
     adoptServerView(email, served)
   }, [email, served])
   return useSyncExternalStore(
@@ -104,7 +105,7 @@ export function useAudience(facts: PersonaFacts): Audience {
     [operator, projectLevel, access, inProject, testing],
   )
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setSlot(persona)
     return () => setSlot(null)
   }, [persona, setSlot])

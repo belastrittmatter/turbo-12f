@@ -111,22 +111,25 @@ type Cost struct {
 }
 
 type RoleReport struct {
-	Role        string        `json:"role"`
-	Request     string        `json:"request"`
-	Lane        string        `json:"lane,omitempty"`
-	Step        string        `json:"step"`
-	Stub        bool          `json:"stub,omitempty"`
-	Verdict     Verdict       `json:"verdict"`
-	Did         []string      `json:"did"`
-	Done        []string      `json:"done"`
-	NotDone     []string      `json:"not_done"`
-	Next        string        `json:"next"`
-	Checks      []CheckResult `json:"checks,omitempty"`
-	Findings    []Finding     `json:"findings,omitempty"`
-	Evidence    []Ref         `json:"evidence,omitempty"`
-	Started     time.Time     `json:"started"`
-	Ended       time.Time     `json:"ended"`
-	Cost        Cost          `json:"cost"`
+	Role     string        `json:"role"`
+	Request  string        `json:"request"`
+	Lane     string        `json:"lane,omitempty"`
+	Step     string        `json:"step"`
+	Stub     bool          `json:"stub,omitempty"`
+	Verdict  Verdict       `json:"verdict"`
+	Did      []string      `json:"did"`
+	Done     []string      `json:"done"`
+	NotDone  []string      `json:"not_done"`
+	Next     string        `json:"next"`
+	Checks   []CheckResult `json:"checks,omitempty"`
+	Findings []Finding     `json:"findings,omitempty"`
+	Evidence []Ref         `json:"evidence,omitempty"`
+	Started  time.Time     `json:"started"`
+	Ended    time.Time     `json:"ended"`
+	Cost     Cost          `json:"cost"`
+	// Priced marks a report whose Cost.USD was taken from the conversation's agent spans after it was read; it is
+	// never stored.
+	Priced      bool          `json:"-"`
 	Cage        string        `json:"cage,omitempty"`
 	Context     []ContextItem `json:"context,omitempty"`
 	Preferences string        `json:"preferences_sha256,omitempty"`

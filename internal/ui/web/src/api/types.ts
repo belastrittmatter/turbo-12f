@@ -434,6 +434,9 @@ export type ReviewBrief = {
   volume: { lanes: number; tokens: number; usd: number; seconds: number }
 }
 
+/** Where a conversation's dollar figure comes from: priced from recorded agent spans, taken from role reports, or not reported by the tools that ran. */
+export type CostSource = "priced" | "reported" | "unreported"
+
 export type OverviewPage = PageBase &
   Job & {
     steps: string[]
@@ -455,6 +458,7 @@ export type OverviewPage = PageBase &
     bound: boolean
     building: boolean
     preview: Preview
+    costSource: CostSource
   }
 
 export type ProgressPage = PageBase &
@@ -1023,6 +1027,7 @@ export type ProjectPage = {
   catchRate: number | null
   questions: number
   advisorySlop: number
+  costNotReported: number
 }
 
 export type ProjectAccessPage = {

@@ -135,6 +135,7 @@ type projectPage struct {
 	CatchRate       *float64                 `json:"catchRate"`
 	Questions       int                      `json:"questions"`
 	AdvisorySlop    int                      `json:"advisorySlop"`
+	CostNotReported int                      `json:"costNotReported"`
 }
 
 func projectConnectErrStatus(err error) int {
@@ -547,6 +548,10 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 		NeedsYou:  len(inboxItems),
 		Approvals: len(pendingApprovals),
 	}
+	priced := s.pricedSpend(ids)
+	projectSpend := roll.Spend
+	projectSpend.USD, projectSpend.EstimatedUSD = 0, 0
+	costNotReported := 0
 	reqRows := make([]projectRequest, 0, len(roll.Requests))
 	for _, row := range roll.Requests {
 		building := s.buildBusy(row.ID)
@@ -558,6 +563,13 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 			active.Building++
 		}
 		row.Title = s.title(row.ID, row.Title)
+		var costSource string
+		row.Spend, costSource = withPricedCost(row.Spend, priced, row.ID)
+		projectSpend.USD += row.USD
+		projectSpend.EstimatedUSD += row.EstimatedUSD
+		if costSource == costUnreported {
+			costNotReported++
+		}
 		pairs, _ := s.pairs(row.ID)
 		pr := projectRequest{
 			RequestSpend:  row,
@@ -606,7 +618,8 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 		Updated:         roll.Updated,
 		Elapsed:         roll.Elapsed,
 		Waiting:         roll.Waiting,
-		Spend:           roll.Spend,
+		Spend:           projectSpend,
+		CostNotReported: costNotReported,
 		Models:          roll.Models,
 		TeamRoles:       roll.TeamRoles,
 		Contributors:    roll.Contributors,

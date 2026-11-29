@@ -61,8 +61,9 @@ func OfProject(h record.Home, ids []string) ProjectRollup {
 	var reports []record.RoleReport
 	models := map[modelKey]*ModelUse{}
 	var first, last float64
+	pricing := PricingOf(h, ids)
 	for _, id := range ids {
-		d, err := load(h, id)
+		d, err := loadWith(h, id, pricing)
 		if err != nil || len(d.events) == 0 {
 			out.Unreadable = append(out.Unreadable, id)
 			continue
@@ -114,6 +115,7 @@ func OfProject(h record.Home, ids []string) ProjectRollup {
 		for _, r := range d.reports {
 			addModelUse(models, r.Cost)
 		}
+		addExtraModels(models, d.extra)
 	}
 	if n := out.Found + out.Escaped; n > 0 {
 		rate := float64(out.Found) / float64(n)
