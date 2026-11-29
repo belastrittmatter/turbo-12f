@@ -33,6 +33,8 @@ type message struct {
 	Text   string            `json:"text"`
 	Turn   int               `json:"turn"`
 	Images []ImageAttachment `json:"images,omitempty"`
+	// Questions is the batch a factory message asked, kept with it so the history shows each question with its options.
+	Questions []Question `json:"questions,omitempty"`
 }
 
 type state struct {
@@ -50,6 +52,8 @@ type state struct {
 	Questions        []Question      `json:"questions,omitempty"`
 	Messages         []message       `json:"messages"`
 	Draft            *spec.Change    `json:"draft,omitempty"`
+	MockUI           *MockUISpec     `json:"mock_ui,omitempty"`
+	MockRev          int             `json:"mock_rev,omitempty"`
 	Confirmed        *confirmation   `json:"confirmed,omitempty"`
 	Product          *productContext `json:"product,omitempty"`
 	Issues           []AttachedIssue `json:"issues,omitempty"`
@@ -154,6 +158,11 @@ type Message struct {
 	From, Text string
 	Turn       int
 	Images     []ImageAttachment
+	// Questions is the batch a factory message asked. Answers is, for a person message, the answer to each of
+	// those questions when the message is a batch answer; both are also derived for messages written before they
+	// were recorded.
+	Questions []Question
+	Answers   []GivenAnswer
 }
 
 type Conversation struct {
@@ -175,6 +184,8 @@ type Conversation struct {
 	MustHaves           spec.MustHaves
 	Questions           []Question
 	Draft               *spec.Change
+	MockUI              *MockUISpec
+	MockRev             int
 }
 
 func conversationActions(st *state) (canDecide, hasSuggestions bool) {
@@ -217,11 +228,11 @@ func View(home record.Home, req string) (Conversation, error) {
 		MustHaves:   st.MustHaves,
 		Questions:   slices.Clone(st.Questions),
 		Draft:       st.Draft,
+		MockUI:      st.MockUI,
+		MockRev:     st.MockRev,
 	}
 	c.CanDecide, c.HasSuggestions = conversationActions(st)
-	for _, m := range st.Messages {
-		c.Messages = append(c.Messages, Message{From: m.From, Text: m.Text, Turn: m.Turn, Images: slices.Clone(m.Images)})
-	}
+	c.Messages = historyOf(st.Messages)
 	if st.Confirmed != nil {
 		c.Confirmed = st.Confirmed.Acceptor
 	}

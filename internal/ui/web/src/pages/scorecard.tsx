@@ -65,13 +65,15 @@ function HeroMetricCard({
   )
 }
 
-export function ScorecardPageView() {
+export function ScorecardView({ product }: { product?: string }) {
   const detailed = useDetailed()
   const [params] = useSearchParams()
   const days = Number(params.get("days")) || 30
   const query = new URLSearchParams({ days: String(days) })
   if (detailed) query.set("view", "detailed")
-  const page = usePage<ScorecardPage>(`/api/scorecard?${query.toString()}`)
+  const base = product ? `/p/${encodeURIComponent(product)}/usage` : "/usage"
+  const apiBase = product ? `/api/p/${encodeURIComponent(product)}/usage` : "/api/scorecard"
+  const page = usePage<ScorecardPage>(`${apiBase}?${query.toString()}`)
   const [metric, setMetric] = useState<DayKey>("tokens")
   const [chartType, setChartType] = useState<DayChartType>("area")
 
@@ -85,7 +87,7 @@ export function ScorecardPageView() {
             return (
               <Link
                 key={w}
-                to={`/usage?${q.toString()}`}
+                to={`${base}?${q.toString()}`}
                 replace
                 aria-current={w === days ? "true" : undefined}
                 className={cn(
@@ -104,7 +106,7 @@ export function ScorecardPageView() {
         title="Usage"
         description={
           page.data
-            ? `${formatDay(new Date(page.data.from * 1000).toISOString().slice(0, 10))} to ${formatDay(new Date(page.data.to * 1000).toISOString().slice(0, 10))}: tokens, spend, compute time, and delivery metrics.`
+            ? `${product ? `${product}: ` : ""}${formatDay(new Date(page.data.from * 1000).toISOString().slice(0, 10))} to ${formatDay(new Date(page.data.to * 1000).toISOString().slice(0, 10))}: tokens, spend, compute time, and delivery metrics.`
             : "Tokens, spend, compute time, and delivery metrics."
         }
       />
@@ -219,6 +221,7 @@ export function ScorecardPageView() {
                   <ModelShareChart rows={modelRows} />
                 </Tile>
 
+                {!product && (
                 <Tile id="projects" info={tips.projects} title="Usage by project" icon={<Folder className="size-4" aria-hidden />} className="md:col-span-6 xl:col-span-6">
                   {projectRows.length === 0 ? (
                     <p className="text-muted-foreground text-sm">No project usage recorded yet.</p>
@@ -266,6 +269,7 @@ export function ScorecardPageView() {
                     </div>
                   )}
                 </Tile>
+                )}
 
                 <Tile id="roles" info={tips.roles} title="Runs by role" icon={<ChartBar className="size-4" aria-hidden />} className="md:col-span-6 xl:col-span-6">
                   {d.roles.length === 0 ? <p className="text-muted-foreground text-sm">No runs in this window.</p> : <StackedRoles rows={d.roles} />}
@@ -283,6 +287,7 @@ export function ScorecardPageView() {
                 <ContributorsTile contributors={d.contributors ?? []} className="md:col-span-6 xl:col-span-12" />
                 <TeamRolesTile roles={d.teamRoles ?? []} className="md:col-span-6 xl:col-span-12" />
 
+                {!product && (
                 <Tile id="proposals" info={tips.proposals} title="Guardrail proposals" className="md:col-span-6 xl:col-span-12">
                   {d.proposals.length === 0 ? (
                     <p className="text-muted-foreground text-sm">0 findings: no decision kind or guardrail crossed its threshold.</p>
@@ -317,6 +322,7 @@ export function ScorecardPageView() {
                     </ul>
                   )}
                 </Tile>
+                )}
 
                 {detailed && (
                   <>
@@ -396,4 +402,8 @@ export function ScorecardPageView() {
       </Loaded>
     </PageBody>
   )
+}
+
+export function ScorecardPageView() {
+  return <ScorecardView />
 }

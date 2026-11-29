@@ -16,6 +16,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/analyzer"
@@ -97,6 +98,9 @@ func (s *runSession) laneCage(c orchestrator.Ctx) (string, *sandbox.Lane, error)
 	}
 	cenv, err := sandbox.VerificationEnv(s.h.Dir, "lane-"+c.Request+"-"+c.Lane)
 	if err != nil {
+		return "", nil, err
+	}
+	if err := projectenv.Open(s.h).Inject(cenv, s.p.Name, projectenv.Development); err != nil {
 		return "", nil, err
 	}
 	common, err := gitio.Run(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")

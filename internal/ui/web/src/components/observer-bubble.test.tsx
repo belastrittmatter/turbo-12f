@@ -93,6 +93,22 @@ test("the bubble shows no count when nothing waits and the observer is off", asy
   expect(button.querySelector('[data-slot="observer-count"]')).toBeNull()
 })
 
+test("the bubble is a floating circle whose status dot is gray when the observer is off and green when it is on", async () => {
+  serve({ ...watching, on: false, status: "off", log: [] }, { pending: [], recent: [] })
+  await mount()
+  const off = screen.getByRole("button", { name: "Observer: Off" })
+  expect(off.className).toContain("fixed")
+  expect(off.className).toContain("rounded-full")
+  expect(off.querySelector('[data-slot="observer-dot"]')?.className).toContain("bg-neutral-400")
+  cleanup()
+  vi.restoreAllMocks()
+  serve(watching, { pending: [], recent: [] })
+  await mount()
+  const on = screen.getByRole("button", { name: /^Observer: Watching/ })
+  expect(on.className).toContain("bg-white")
+  expect(on.querySelector('[data-slot="observer-dot"]')?.className).toContain("bg-emerald-500")
+})
+
 test("the panel lists waiting commands and the decision log with its reasons", async () => {
   serve({ ...watching, status: "deciding", current: { request: "r1", kind: "command", item: "a" } }, { pending: [approval("a")], recent: [] })
   await mount()

@@ -755,6 +755,9 @@ func seedContractApp(t *testing.T) (*app, string, string) {
 		ListGitHubIssues: func(string, string, string, int) ([]ghissue.IssueSummary, error) {
 			return []ghissue.IssueSummary{{Owner: "acme", Repo: "bakery", Number: 1, Ref: "acme/bakery#1", URL: "https://github.com/acme/bakery/issues/1", Title: "Fix oven", State: "open"}}, nil
 		},
+		ListWorkflowRuns: func(string, int) ([]ui.WorkflowRunSummary, error) {
+			return []ui.WorkflowRunSummary{{ID: 7, Name: "CI", Title: "Fix oven", Status: "completed", Conclusion: "success", URL: "https://github.com/acme/bakery/actions/runs/7", Branch: "main", SHA: "abc1234", Event: "push", Actor: "lan", RunNumber: 3}}, nil
+		},
 	}
 	a.srv = srv.Handler()
 	t.Cleanup(srv.Close)
@@ -925,6 +928,7 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			tsType string
 		}{
 			{"/api/account/profile", "ProfileResponse"},
+			{"/api/account/settings", "AccountSettingsPage"},
 			{"/api/home", "Home"},
 			{"/api/products", "ProductsPage"},
 			{"/api/access", "AccessPage"},
@@ -941,6 +945,7 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			{"/api/r/" + workedReq + "/settings", "SettingsPage"},
 			{"/api/r/" + workedReq + "/conversation", "ConversationPage"},
 			{"/api/r/" + workedReq + "/decisions?view=detailed", "DecisionsPage"},
+			{"/api/r/" + workedReq + "/questions", "QuestionsPage"},
 			{"/api/r/" + workedReq + "/report?view=detailed", "ReportPage"},
 			{"/api/r/" + workedReq + "/acceptance", "AcceptancePage"},
 			{"/api/r/" + workedReq + "/trace?view=detailed", "TracePage"},
@@ -951,7 +956,12 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			{"/api/p/bakery-blog", "ProductPage"},
 			{"/api/p/bakery-blog/access", "ProductAccessPage"},
 			{"/api/p/bakery-blog/preferences?view=detailed", "PrefsPage"},
-			{"/api/teams", "TeamsPage"},
+			{"/api/p/bakery-blog/deployments", "DeploymentsPage"},
+			{"/api/p/bakery-blog/ci", "CIPage"},
+			{"/api/p/bakery-blog/logs", "LogsPage"},
+			{"/api/p/bakery-blog/env", "EnvPage"},
+			{"/api/p/bakery-blog/storage", "StoragePage"},
+			{"/api/p/bakery-blog/usage", "ScorecardPage"},
 			{"/api/t/core-team", "TeamPage"},
 		}
 		for _, ep := range endpoints {

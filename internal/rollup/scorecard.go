@@ -130,6 +130,11 @@ func Score(h record.Home, window time.Duration, now time.Time) (Scorecard, error
 }
 
 func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, error) {
+	return ScoreViewFor(h, window, now, nil)
+}
+
+// ScoreViewFor is ScoreView over only the conversations in only (all of them when only is nil).
+func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[string]bool) (Scorecard, error) {
 	sc := Scorecard{From: now.Add(-window), To: now, Roles: map[string]*RoleScore{}, Escalated: map[string]int{}}
 	ids, err := h.Requests()
 	if err != nil {
@@ -150,6 +155,9 @@ func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, e
 	var allCoverageReports []record.RoleReport
 	var allWindowReports []record.RoleReport
 	for _, id := range ids {
+		if only != nil && !only[id] {
+			continue
+		}
 		events, err := h.Events(id)
 		if err != nil {
 			return sc, err

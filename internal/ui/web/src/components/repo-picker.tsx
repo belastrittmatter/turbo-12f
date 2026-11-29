@@ -11,7 +11,9 @@ import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/optics/popover"
 import { readCache, writeCache } from "@/lib/cache"
+import { LanguageBar, LanguageMark, repoLanguages } from "@/components/language-mark"
 import { parseGitHubRepoRef } from "@/lib/github-repo"
+import { formatAgoAt } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 export type RepoTarget =
@@ -22,7 +24,7 @@ export type RepoTarget =
 export function repoTargetLabel(target: RepoTarget): string {
   switch (target.kind) {
     case "none":
-      return "Select a product or repo"
+      return "New project"
     case "repo":
       return target.repo
     case "product":
@@ -302,7 +304,7 @@ export function RepoPicker({
       >
         <Command className="rounded-lg">
           <CommandInput
-            placeholder="Search products or GitHub repos…"
+            placeholder="Search projects or GitHub repos…"
             endAdornment={
               operator ? (
                 <button
@@ -356,9 +358,10 @@ export function RepoPicker({
             )}
             {!loading && !authNotice && !fetchError && <CommandEmpty>No matching project or repository.</CommandEmpty>}
             {(products.length > 0 || operator) && (
-              <CommandGroup heading="Draft workspace">
+              <CommandGroup heading="New">
                 <CommandItem
-                  value="new local draft project auto suggested name"
+                  value="new project auto suggested name"
+                  className="gap-2 py-1"
                   onSelect={() => {
                     onChange({ kind: "none" })
                     setPasteError(null)
@@ -366,15 +369,15 @@ export function RepoPicker({
                   }}
                 >
                   <Check className={cn("size-3.5 shrink-0", target.kind === "none" ? "opacity-100" : "opacity-0")} aria-hidden />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-medium">New local draft project (auto)</div>
-                    <div className="text-muted-foreground truncate text-[0.6875rem]">Start locally first and confirm GitHub repo name later</div>
+                  <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                    <span className="truncate text-xs font-medium">New project</span>
+                    <span className="text-muted-foreground truncate text-[0.6875rem]">Created automatically; name its GitHub repo later</span>
                   </div>
                 </CommandItem>
               </CommandGroup>
             )}
             {products.length > 0 && (
-              <CommandGroup heading="Connected products">
+              <CommandGroup heading="Your projects">
                 {products.map((p) => {
                   const repoSlug = productRepos?.[p]
                   const selected = target.kind === "product" && target.product === p
@@ -382,6 +385,7 @@ export function RepoPicker({
                     <CommandItem
                       key={`prod:${p}`}
                       value={`product ${p} ${repoSlug ?? ""}`}
+                      className="gap-2 py-1"
                       onSelect={() => {
                         onChange({ kind: "product", product: p, repo: repoSlug })
                         setPasteError(null)
@@ -389,9 +393,9 @@ export function RepoPicker({
                       }}
                     >
                       <Check className={cn("size-3.5 shrink-0", selected ? "opacity-100" : "opacity-0")} aria-hidden />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-mono text-xs font-medium">{p}</div>
-                        {repoSlug && <div className="text-muted-foreground truncate font-mono text-[0.6875rem]">{repoSlug}</div>}
+                      <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                        <span className="truncate font-mono text-xs font-medium">{p}</span>
+                        {repoSlug && <span className="text-muted-foreground truncate font-mono text-[0.6875rem]">{repoSlug}</span>}
                       </div>
                     </CommandItem>
                   )
@@ -411,10 +415,13 @@ export function RepoPicker({
               <CommandGroup heading={`GitHub repositories (${visibleGitHubRepos.length})`}>
                 {visibleGitHubRepos.map((r) => {
                   const selected = target.kind === "repo" && target.repo.toLowerCase() === r.fullName.toLowerCase()
+                  const languages = repoLanguages(r)
+                  const updated = r.pushedAt ? formatAgoAt(r.pushedAt) : ""
                   return (
                     <CommandItem
                       key={`repo:${r.fullName}`}
-                      value={`repo ${r.fullName} ${r.description ?? ""} ${r.language ?? ""}`}
+                      value={`repo ${r.fullName} ${r.description ?? ""} ${languages.map((l) => l.name).join(" ")}`}
+                      className="gap-2 py-1"
                       onSelect={() => {
                         onChange({ kind: "repo", repo: r.fullName, product: r.connectedProduct })
                         setPasteError(null)
@@ -423,22 +430,33 @@ export function RepoPicker({
                     >
                       <Check className={cn("size-3.5 shrink-0", selected ? "opacity-100" : "opacity-0")} aria-hidden />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate font-mono text-xs font-medium">{r.fullName}</span>
-                          {r.private && <Lock className="text-muted-foreground size-3 shrink-0" aria-label="Private" />}
-                          {r.language && (
-                            <Badge variant="outline" className="px-1 py-0 text-[0.625rem]">
-                              {r.language}
-                            </Badge>
-                          )}
-                          {r.connectedProduct && (
-                            <Badge variant="secondary" className="px-1 py-0 text-[0.625rem]">
-                              connected
+                        <div className="flex min-w-0 items-center gap-1.5 font-mono text-xs">
+                          <span className="min-w-0 truncate">
+                            <span className="text-muted-foreground">{r.owner}/</span>
+                            <span className="font-medium">{r.name}</span>
+                          </span>
+                          {r.private && <Lock className="size-3 shrink-0" aria-label="Private" />}
+                          {r.archived && (
+                            <Badge variant="outline" className="px-1 py-0 font-sans text-[0.625rem]">
+                              archived
                             </Badge>
                           )}
                         </div>
-                        {r.description && <p className="text-muted-foreground truncate text-[0.6875rem]">{r.description}</p>}
+                        <div className="text-muted-foreground flex min-w-0 items-center gap-1 text-[0.6875rem]">
+                          <span className="shrink-0">{r.private ? "Private" : "Public"}</span>
+                          {updated && <span className="truncate">· updated {updated}</span>}
+                        </div>
                       </div>
+                      {languages.length > 0 && (
+                        <div className="grid w-24 shrink-0 gap-1" data-testid="repo-languages">
+                          <div className="flex items-center justify-end gap-0.5">
+                            {languages.map((l) => (
+                              <LanguageMark key={l.name} language={l} className="size-3.5" />
+                            ))}
+                          </div>
+                          <LanguageBar languages={languages} />
+                        </div>
+                      )}
                     </CommandItem>
                   )
                 })}

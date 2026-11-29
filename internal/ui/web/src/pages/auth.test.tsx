@@ -5,7 +5,6 @@ import { afterEach, expect, test, vi } from "vite-plus/test"
 import { api } from "@/api/client"
 import { App } from "@/app"
 import { useApp, resetAppStore } from "@/lib/store"
-import { AccessPageView } from "@/pages/access"
 import { SignInPage } from "@/pages/auth"
 
 afterEach(() => {
@@ -94,41 +93,6 @@ test("shows denial notice and switches to ask mode when pending request ends", a
 
   expect(screen.getByRole("heading", { name: "Ask for access" })).toBeTruthy()
   expect(screen.getByText(/Your request is no longer waiting: an Operator did not let you in, or it expired\./)).toBeTruthy()
-})
-
-test("AccessPageView resets user passwords via masked untrimmed dialog and clears on cancel", async () => {
-  resetAppStore({ signedIn: true, mail: false, email: "op@example.com", operator: true, hasPassword: true, csrf: "tok" })
-  vi.spyOn(api, "get").mockResolvedValue({
-    users: [{ email: "member@example.com", operator: false, hasPassword: false }],
-    teams: [],
-    pending: [],
-    products: [],
-  })
-  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true })
-
-  render(
-    <MemoryRouter>
-      <AccessPageView />
-    </MemoryRouter>,
-  )
-
-  const openBtn = await screen.findByRole("button", { name: "Set password" })
-  fireEvent.click(openBtn)
-
-  const input = screen.getByLabelText("New password (8+ characters)") as HTMLInputElement
-  expect(input.type).toBe("password")
-  fireEvent.change(input, { target: { value: "  secret-123  " } })
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
-
-  fireEvent.click(screen.getByRole("button", { name: "Set password" }))
-  const reopened = screen.getByLabelText("New password (8+ characters)") as HTMLInputElement
-  expect(reopened.value).toBe("")
-
-  fireEvent.change(reopened, { target: { value: "  secret-123  " } })
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Save password" }))
-  })
-  expect(postSpy).toHaveBeenCalledWith("/api/access/password", { email: "member@example.com", password: "  secret-123  " })
 })
 
 test("App triggers POST /api/signin/tailscale when session advertises tailscaleAutoSignIn", async () => {

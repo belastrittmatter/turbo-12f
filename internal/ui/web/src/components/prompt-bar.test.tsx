@@ -69,6 +69,7 @@ test("renders two-tier composer with project, + menu, agent picker, mode switch,
               mode="new"
               products={["factory", "shop"]}
               productRepos={{ factory: "acme/factory", shop: "acme/shop" }}
+              initialProject="factory"
               operator
               agent={sampleAgent}
             />
@@ -204,4 +205,49 @@ test("renders locked project context in reply mode", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }))
   })
   expect(onSubmitReply).toHaveBeenCalledWith({ text: "Keep header sticky", images: [] })
+})
+
+test("project button reads New project until a project is chosen", () => {
+  vi.spyOn(api, "get").mockResolvedValue({ ...sampleMode } as never)
+  render(
+    <MemoryRouter>
+      <PromptBar mode="new" products={["factory"]} productRepos={{ factory: "acme/factory" }} operator agent={sampleAgent} />
+    </MemoryRouter>,
+  )
+  expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("New project")
+})
+
+test("locked composer keeps the textarea editable but disables every button and explains why", async () => {
+  vi.spyOn(api, "get").mockResolvedValue({ ...sampleMode, canChange: true } as never)
+  const onSubmitReply = vi.fn().mockResolvedValue(true)
+
+  render(
+    <MemoryRouter>
+      <PromptBar
+        mode="reply"
+        operator
+        agent={sampleAgent}
+        lockedProduct="bakery-blog"
+        locked
+        lockedReason="The factory is working on this."
+        replyActions={<button type="button" disabled>Decide for me</button>}
+        onSubmitReply={onSubmitReply}
+      />
+    </MemoryRouter>,
+  )
+
+  const textarea = screen.getByLabelText("Your answer") as HTMLTextAreaElement
+  expect(textarea.disabled).toBe(false)
+  fireEvent.change(textarea, { target: { value: "Next thought" } })
+  expect(textarea.value).toBe("Next thought")
+
+  expect((screen.getByRole("button", { name: "Add attachment" }) as HTMLButtonElement).disabled).toBe(true)
+  expect((await screen.findByRole("button", { name: /Conversation permission/ }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByLabelText(/Agent:/).tagName).toBe("SPAN")
+  const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement
+  expect(send.disabled).toBe(true)
+
+  fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true })
+  await act(async () => {})
+  expect(onSubmitReply).not.toHaveBeenCalled()
 })

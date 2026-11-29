@@ -55,7 +55,7 @@ function ModeRow({ id, label, description, current }: { id: ModeId; label: strin
   )
 }
 
-export function ModeMenu({ page, compact = false }: { page: ModePage; compact?: boolean }) {
+export function ModeMenu({ page, compact = false, disabled = false }: { page: ModePage; compact?: boolean; disabled?: boolean }) {
   const [saving, setSaving] = useState(false)
   const current = page.modes.find((m) => m.id === page.mode)
   const label = current?.label ?? page.mode
@@ -84,10 +84,12 @@ export function ModeMenu({ page, compact = false }: { page: ModePage; compact?: 
         render={
           <button
             type="button"
+            disabled={disabled}
             aria-label={unread ? `Conversation permission: ${label}. The permission setting could not be read.` : `Conversation permission: ${label}`}
             className={cn(
               "focus-visible:ring-ring/50 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border outline-none transition-colors focus-visible:ring-2",
               compact ? cn("px-2 text-xs font-medium", compactTone[tone]) : cn("px-2 text-sm font-medium sm:px-2.5", triggerTone[tone]),
+              "disabled:pointer-events-none disabled:opacity-50",
             )}
           />
         }
@@ -145,7 +147,7 @@ export function ModeMenu({ page, compact = false }: { page: ModePage; compact?: 
   )
 }
 
-export function ModeSwitch({ compact = false }: { compact?: boolean }) {
+export function ModeSwitch({ compact = false, disabled = false }: { compact?: boolean; disabled?: boolean }) {
   const { data } = useMode()
-  return data && Array.isArray(data.modes) ? <ModeMenu page={data} compact={compact} /> : null
+  return data && Array.isArray(data.modes) ? <ModeMenu page={data} compact={compact} disabled={disabled} /> : null
 }

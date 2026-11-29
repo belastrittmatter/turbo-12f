@@ -50,6 +50,7 @@ type Server struct {
 	ReadIssue        func(ref string) (ghissue.Issue, error)
 	CheckGitHubAuth  func() (ghrepo.AuthStatus, error)
 	ListGitHubIssues func(repoSlug, state, query string, limit int) ([]ghissue.IssueSummary, error)
+	ListWorkflowRuns func(repoSlug string, limit int) ([]WorkflowRunSummary, error)
 	ListGitHubRepos  func(query string, limit int) ([]ghrepo.Repo, error)
 	GetGitHubRepo    func(ref string) (ghrepo.Repo, error)
 	CloneOrSyncRepo  func(ref ghrepo.RepoRef, targetDir, defaultBranch string) error
@@ -96,6 +97,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/account/profile", s.signedIn(s.accountProfile))
 	mux.HandleFunc("POST /api/account/profile", s.signedIn(s.saveAccountProfile))
 	mux.HandleFunc("POST /api/account/onboarding/skip", s.signedIn(s.skipOnboarding))
+	mux.HandleFunc("GET /api/account/settings", s.signedIn(s.accountSettingsPage))
+	mux.HandleFunc("POST /api/account/general", s.signedIn(s.saveAccountGeneral))
+	mux.HandleFunc("POST /api/account/sessions/revoke", s.signedIn(s.signOutOtherSessions))
+	mux.HandleFunc("POST /api/account/delete", s.signedIn(s.deleteAccount))
 	mux.HandleFunc("GET /api/home", s.signedIn(s.home))
 	mux.HandleFunc("POST /api/notifications/state", s.signedIn(s.updateNotificationState))
 	mux.HandleFunc("GET /api/products", s.signedIn(s.productsPage))
@@ -149,14 +154,24 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/p/{product}/access/level", s.signedIn(s.productSetLevel))
 	mux.HandleFunc("GET /api/p/{product}/preferences", s.signedIn(s.prefsPage))
 	mux.HandleFunc("POST /api/p/{product}/preferences", s.signedIn(s.setPref))
+	mux.HandleFunc("GET /api/p/{product}/deployments", s.signedIn(s.projectDeploymentsPage))
+	mux.HandleFunc("GET /api/p/{product}/ci", s.signedIn(s.projectCIPage))
+	mux.HandleFunc("GET /api/p/{product}/logs", s.signedIn(s.projectLogsPage))
+	mux.HandleFunc("GET /api/p/{product}/env", s.signedIn(s.projectEnvPage))
+	mux.HandleFunc("POST /api/p/{product}/env", s.signedIn(s.projectEnvSet))
+	mux.HandleFunc("POST /api/p/{product}/env/delete", s.signedIn(s.projectEnvDelete))
+	mux.HandleFunc("GET /api/p/{product}/storage", s.signedIn(s.projectStoragePage))
+	mux.HandleFunc("POST /api/p/{product}/storage/cleanup", s.signedIn(s.projectStorageCleanup))
+	mux.HandleFunc("GET /api/p/{product}/usage", s.signedIn(s.projectUsagePage))
 	mux.HandleFunc("POST /api/p/{product}/preferences/decide", s.signedIn(s.decidePref))
-	mux.HandleFunc("GET /api/teams", s.signedIn(s.teamsPage))
 	mux.HandleFunc("POST /api/teams", s.signedIn(s.createTeam))
 	mux.HandleFunc("GET /api/t/{team}", s.signedIn(s.teamDetailPage))
 	mux.HandleFunc("POST /api/t/{team}", s.signedIn(s.updateTeam))
 	mux.HandleFunc("POST /api/t/{team}/delete", s.signedIn(s.deleteTeam))
 	mux.HandleFunc("POST /api/t/{team}/members/invite", s.signedIn(s.inviteTeamMember))
 	mux.HandleFunc("POST /api/t/{team}/members/role", s.signedIn(s.setTeamMemberRole))
+	mux.HandleFunc("POST /api/t/{team}/members/remove", s.signedIn(s.removeTeamMember))
+	mux.HandleFunc("POST /api/t/{team}/invites/revoke", s.signedIn(s.revokeTeamInvite))
 	mux.HandleFunc("POST /api/t/{team}/products", s.signedIn(s.assignTeamProduct))
 	mux.HandleFunc("GET /", s.spa())
 	return s.headers(mux)
@@ -170,10 +185,12 @@ func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("GET "+prefix+"/settings", s.signedIn(s.settingsPage))
 	mux.HandleFunc("GET "+prefix+"/conversation", s.signedIn(s.conversationPage))
 	mux.HandleFunc("GET "+prefix+"/decisions", s.signedIn(s.decisionsPage))
+	mux.HandleFunc("GET "+prefix+"/questions", s.signedIn(s.questionsPage))
 	mux.HandleFunc("POST "+prefix+"/answer", s.signedIn(s.answer))
 	mux.HandleFunc("POST "+prefix+"/issues", s.signedIn(s.updateRequestIssues))
 	mux.HandleFunc("POST "+prefix+"/repo-name", s.signedIn(s.setRepoName))
 	mux.HandleFunc("POST "+prefix+"/mock-ui/approve", s.signedIn(s.approveMockUI))
+	s.registerMockUIRoutes(mux, prefix)
 	mux.HandleFunc("POST "+prefix+"/github/sync", s.signedIn(s.syncGitHubProject))
 	mux.HandleFunc("POST "+prefix+"/github/issues", s.signedIn(s.createGitHubProjectIssue))
 	mux.HandleFunc("POST "+prefix+"/confirm", s.signedIn(s.confirm))
@@ -198,6 +215,10 @@ func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("POST "+prefix+"/bugbash/mark", s.signedIn(s.bugbashAction("mark")))
 	mux.HandleFunc("POST "+prefix+"/bugbash/report", s.signedIn(s.bugbashAction("report")))
 	mux.HandleFunc("POST "+prefix+"/bugbash/invite", s.signedIn(s.inviteTester))
+	mux.HandleFunc("POST "+prefix+"/rename", s.signedIn(s.renameRequest))
+	mux.HandleFunc("POST "+prefix+"/pin", s.signedIn(s.pinRequest))
+	mux.HandleFunc("POST "+prefix+"/archive", s.signedIn(s.archiveRequest))
+	mux.HandleFunc("POST "+prefix+"/delete", s.signedIn(s.deleteRequest))
 }
 
 func (s *Server) spa() http.HandlerFunc {
@@ -238,7 +259,7 @@ func (s *Server) spa() http.HandlerFunc {
 func (s *Server) headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		// Sign-in links carry their token in the URL: it must not leak to another site. Not no-referrer: under it
@@ -568,6 +589,7 @@ type signedInSession struct {
 	NeedsOnboarding  bool   `json:"needsOnboarding,omitempty"`
 	ProfileReady     bool   `json:"profileReady,omitempty"`
 	DisplayName      string `json:"displayName,omitempty"`
+	Handle           string `json:"handle,omitempty"`
 	Tailscale        string `json:"tailscale,omitempty"`
 	CurrentTailscale string `json:"currentTailscale,omitempty"`
 	CSRF             string `json:"csrf"`
@@ -618,6 +640,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 				HasPassword:     u.HasPassword(),
 				NeedsOnboarding: u.NeedsOnboarding,
 				Tailscale:       u.Tailscale,
+				Handle:          u.Handle,
 				CSRF:            csrf(c.Value),
 			}
 			if prof, ready, perr := s.readProfile("profile", u.Email); perr == nil {
@@ -876,6 +899,8 @@ type requestRow struct {
 	TasksDone  int    `json:"tasksDone"`
 	TasksTotal int    `json:"tasksTotal"`
 	Updated    int64  `json:"updated"`
+	Running    bool   `json:"running,omitempty"`
+	Pinned     bool   `json:"pinned,omitempty"`
 }
 
 type productStat struct {
@@ -922,6 +947,7 @@ type homePage struct {
 	Testing          []string           `json:"testing"`
 	Notifications    []notificationItem `json:"notifications,omitempty"`
 	ArchivedProducts []archivedProduct  `json:"archivedProducts,omitempty"`
+	ArchivedRequests []requestRow       `json:"archivedRequests,omitempty"`
 
 	ProductStats []productStat `json:"productStats"`
 }
@@ -981,6 +1007,16 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			TasksTotal: e.tasksTotal,
 			Updated:    e.updated,
 		}
+		meta := s.readConvMeta(e.id)
+		if meta.Title != "" {
+			row.Title, row.FullTitle = meta.Title, meta.Title
+		}
+		row.Pinned = meta.Pinned
+		if meta.Archived {
+			page.ArchivedRequests = append(page.ArchivedRequests, row)
+			continue
+		}
+		row.Running = !strings.HasPrefix(e.state, "done") && s.controlOf(e.id).Job != ""
 		page.Requests = append(page.Requests, row)
 		inboxInputs = append(inboxInputs, inboxInput{
 			row:       row,
@@ -990,7 +1026,17 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			delivered: e.delivered,
 		})
 	}
-	slices.SortFunc(page.Requests, func(a, b requestRow) int { return strings.Compare(b.ID, a.ID) })
+	byNewest := func(a, b requestRow) int { return strings.Compare(b.ID, a.ID) }
+	slices.SortFunc(page.Requests, func(a, b requestRow) int {
+		if a.Pinned != b.Pinned {
+			if a.Pinned {
+				return -1
+			}
+			return 1
+		}
+		return byNewest(a, b)
+	})
+	slices.SortFunc(page.ArchivedRequests, byNewest)
 	slices.SortFunc(inboxInputs, func(a, b inboxInput) int { return strings.Compare(b.row.ID, a.row.ID) })
 	page.Seen, page.Products = visibleProducts(st, v.User, products)
 	visibleRepos := map[string]string{}
@@ -1055,7 +1101,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 	if len(visibleCaps) > 0 {
 		page.ProductMaxIssues = visibleCaps
 	}
-	teams, prodTeams, _ := s.teamSummariesForViewer(st, v, inv)
+	teams, prodTeams := s.teamSummariesForViewer(st, v, inv)
 	if len(teams) > 0 {
 		page.Teams = teams
 	}

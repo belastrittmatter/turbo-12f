@@ -88,13 +88,15 @@ function renderConversation(page: ConversationPage = conversation) {
   )
 }
 
-test("the composer reserves room for the Observer bubble while the chat column is narrow", async () => {
+test("the composer takes the whole chat width: the floating Observer reserves no room beside it", async () => {
   renderConversation(conversation)
   await act(async () => {})
   const send = await screen.findByRole("button", { name: "Send" })
   const footer = send.closest('[data-slot="chat-footer"]')
-  expect(footer?.className.split(" ")).toEqual(expect.arrayContaining(["pb-18", "@min-[53rem]:pb-3"]))
-  expect(footer?.parentElement?.closest(".\\@container")).toBeTruthy()
+  const classes = footer?.className.split(" ") ?? []
+  expect(classes).toContain("px-0")
+  expect(classes.filter((c) => /(^|:)pr-/.test(c))).toEqual([])
+  expect(screen.queryByRole("navigation", { name: "Conversation journey" })).toBeNull()
 })
 
 test("renders Decide for me only when canDecide is true and posts decide=1", async () => {
@@ -464,7 +466,7 @@ test("posts one repository name when the form submits twice before the response"
   await act(async () => response.resolve({ ok: true }))
 })
 
-test("renders local draft repo confirmation, one-by-one interactive question widget, and Mock UI Studio with Advance mode", async () => {
+test("renders local draft repo confirmation, one-by-one interactive question widget, and the Mock UI card with its viewer and comment pins", async () => {
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
   renderConversation({
     ...conversation,
@@ -505,7 +507,7 @@ test("renders local draft repo confirmation, one-by-one interactive question wid
     fireEvent.click(screen.getByRole("button", { name: /Customers & bakery staff/ }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/c/r1/answer", {
-    text: "Local customers place orders and bakery staff manage fulfillment",
+    text: "1. Who will use the ordering site?\nAnswer: Local customers place orders and bakery staff manage fulfillment",
   })
 
   cleanup()
@@ -514,33 +516,56 @@ test("renders local draft repo confirmation, one-by-one interactive question wid
     ...conversation,
     plain: "Build fresh-bakery with Home and Cart.",
     mockUI: {
-      title: "Fresh Bakery",
-      summary: "Daily sourdough orders",
+      title: "Midnight 2027",
+      summary: "New Year countdown",
       productType: "web-app",
-      screens: [
-        {
-          id: "home",
-          name: "Home",
-          capability: "storefront",
-          requirements: ["SHOP-REQ-001: Daily specials grid"],
-          scenarios: [{ id: "SHOP-SC-002", name: "Sold out badge shown", error: true, then: ["Out-of-stock message appears"] }],
-        },
-      ],
+      template: "countdown",
+      brand: "Midnight 2027",
+      rev: 1,
+      designed: true,
+      palette: ["#12062b", "#7c3aed", "#ec4899", "#fbbf24"],
+      screens: [{ id: "home", name: "Countdown", description: "Welcome 2027" }],
+      comments: [],
+      pending: 0,
       approved: false,
     },
   })
 
-  expect(await screen.findByText("Interactive Mock UI")).toBeTruthy()
+  expect(await screen.findByText(/Mock UI: Midnight 2027/)).toBeTruthy()
+  expect(screen.getByText("Event countdown")).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Confirm & start build" })).toBeNull()
+  expect(screen.queryByRole("dialog", { name: "Mock UI viewer" })).toBeNull()
 
-  fireEvent.click(screen.getByRole("switch", { name: "Advance mode" }))
-  fireEvent.click(screen.getByRole("button", { name: "Wireframe" }))
-  expect(await screen.findByText(/SECTION: HERO/)).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "Error" }))
-  expect(screen.getByText("Sold out badge shown")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Open mock viewer" }))
+  const dialog = await screen.findByRole("dialog", { name: "Mock UI viewer" })
+  const frame = within(dialog).getByTitle(/Countdown \(desktop\)/) as HTMLIFrameElement
+  expect(frame.getAttribute("sandbox")).toBe("allow-scripts")
+  expect(frame.getAttribute("src")).toBe("/api/c/r1/mock-ui/frame?screen=home&device=desktop&rev=1")
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Mobile" }))
+  expect(within(dialog).getByTitle(/Countdown \(mobile\)/).getAttribute("src")).toContain("device=mobile")
+
+  fireEvent.click(within(dialog).getByRole("button", { name: /Comment mode/ }))
+  const pinned = within(dialog).getByTitle(/Countdown \(mobile\)/) as HTMLIFrameElement
+  await act(async () => {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: pinned.contentWindow,
+        data: { t12: 1, type: "pin", selector: "body > main:nth-of-type(1) > h1:nth-of-type(1)", label: "Welcome 2027", x: 0.5, y: 0.25, pageX: 0.4, pageY: 0.1, viewW: 390, viewH: 1200 },
+      }),
+    )
+  })
+  fireEvent.change(within(dialog).getByLabelText("Comment"), { target: { value: "Make the title gold" } })
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add comment" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith(
+    "/api/c/r1/mock-ui/comments",
+    expect.objectContaining({ screen: "home", device: "mobile", selector: "body > main:nth-of-type(1) > h1:nth-of-type(1)", note: "Make the title gold", view_w: "390" }),
+  )
 
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Approve Mock UI" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve Mock UI" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/c/r1/mock-ui/approve", expect.objectContaining({ tokens: expect.any(String) }))
 })
@@ -627,11 +652,13 @@ test("strips duplicate question wall from factory bubble and supports pick best 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Not sure — pick best default" }))
   })
-  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/answer", { text: "Browse and order bread" })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/answer", {
+    text: "1. What is the main journey a shopper completes?\nAnswer: Browse and order bread",
+  })
 })
 
-test("renders early clickable mockup before plan is ready and supports live interactive flow", async () => {
-  vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+test("renders the early mock card while questions are open and manages comments from its viewer", async () => {
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
   renderConversation({
     ...conversation,
     questions: [
@@ -646,35 +673,206 @@ test("renders early clickable mockup before plan is ready and supports live inte
       title: "Fresh Bakery",
       summary: "Daily bread and pastries",
       productType: "web-app",
+      template: "ecommerce",
+      rev: 2,
+      designed: true,
+      palette: ["#fff7ed", "#c2410c", "#f59e0b", "#7c2d12"],
       screens: [
-        {
-          id: "home",
-          name: "Home",
-          capability: "storefront",
-          requirements: ["SHOP-REQ-001: Daily specials"],
-          scenarios: [{ id: "SHOP-SC-001", name: "Add pastry", given: ["Home is open"], when: ["Click add"], then: ["Item appears"] }],
-        },
-        {
-          id: "menu",
-          name: "Menu",
-          description: "Full bread catalogue",
-        },
+        { id: "home", name: "Home", capability: "storefront" },
+        { id: "menu", name: "Menu", description: "Full bread catalogue" },
       ],
+      comments: [
+        { id: "mc-1", n: 1, screen: "menu", device: "tablet", selector: "body > main:nth-of-type(1)", x: 0.1, y: 0.2, pageX: 0.1, pageY: 0.2, viewW: 820, viewH: 1100, note: "Show prices", by: "rosa@example.com", at: 1764400000 },
+        { id: "mc-2", n: 2, screen: "home", device: "desktop", selector: "body > main:nth-of-type(1)", x: 0.1, y: 0.2, pageX: 0.1, pageY: 0.2, viewW: 1280, viewH: 900, note: "Bigger logo", by: "rosa@example.com", at: 1764400100, submitted: true, addressed: 2 },
+      ],
+      pending: 0,
       approved: false,
     },
   })
 
-  const openBtn = await screen.findByRole("button", { name: "Open clickable preview" })
-  fireEvent.click(openBtn)
-  expect(await screen.findByText("Early clickable preview")).toBeTruthy()
+  expect(await screen.findByText(/Early mock: Fresh Bakery/)).toBeTruthy()
+  expect(screen.getByText("Shop")).toBeTruthy()
+  expect(screen.getByText(/2 comments · 1 to send/)).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
 
-  fireEvent.click(screen.getByRole("button", { name: "Try flow" }))
-  fireEvent.change(screen.getByPlaceholderText("Try adding a sample item on Home…"), {
-    target: { value: "Sourdough Loaf" },
+  fireEvent.click(screen.getByRole("button", { name: "Open mock viewer" }))
+  const dialog = await screen.findByRole("dialog", { name: "Mock UI viewer" })
+  expect(within(dialog).getByText("Show prices")).toBeTruthy()
+  expect(within(dialog).getByText("Redrawn in turn 2")).toBeTruthy()
+  expect(within(dialog).queryByRole("button", { name: "Approve Mock UI" })).toBeNull()
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Show comment 1" }))
+  expect(within(dialog).getByTitle(/Menu \(tablet\)/)).toBeTruthy()
+
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: /Send 1 to factory/ }))
   })
-  fireEvent.click(screen.getByRole("button", { name: "Run action" }))
-  expect(await screen.findByText("Sourdough Loaf")).toBeTruthy()
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/mock-ui/comments/send", {})
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete comment 2" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/mock-ui/comments/mc-2/delete", {})
 
-  fireEvent.click(screen.getByRole("button", { name: /Next: Menu/ }))
-  expect((await screen.findAllByText("Full bread catalogue")).length).toBeGreaterThan(0)
+  fireEvent.keyDown(dialog, { key: "Escape" })
+  expect(screen.queryByRole("dialog", { name: "Mock UI viewer" })).toBeNull()
+})
+
+const sixQuestions: NonNullable<ConversationPage["questions"]> = ["goal", "users", "pages", "core_journey", "look", "out_of_scope"].map((key, i) => ({
+  id: `q1-${i + 1}`,
+  must_have: key,
+  text: `Question number ${i + 1}?`,
+  kind: "single_choice" as const,
+  options: [
+    { label: `First ${i + 1}`, value: `first-${i + 1}` },
+    { label: `Second ${i + 1}`, value: `second-${i + 1}` },
+    { label: `Third ${i + 1}`, value: `third-${i + 1}` },
+  ],
+}))
+
+test("a batch of six questions is a 1 / 6 stepper with back and forward, keyboard picks, and one batch submit", async () => {
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({ ...conversation, questions: sixQuestions })
+  await act(async () => {})
+
+  expect(await screen.findByText("(1 / 6)")).toBeTruthy()
+  expect(screen.getByText("Q1")).toBeTruthy()
+  expect(screen.getByRole("heading", { name: "Question number 1?" })).toBeTruthy()
+  expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true)
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Second 1/ }))
+  })
+  expect(screen.getByText("(2 / 6)")).toBeTruthy()
+
+  await act(async () => {
+    fireEvent.keyDown(document, { key: "3" })
+  })
+  expect(screen.getByText("(3 / 6)")).toBeTruthy()
+
+  await act(async () => {
+    fireEvent.keyDown(document, { key: "ArrowLeft" })
+  })
+  expect(screen.getByText("(2 / 6)")).toBeTruthy()
+  expect(screen.getByRole("button", { name: /Third 2/ }).getAttribute("aria-pressed")).toBe("true")
+  await act(async () => {
+    fireEvent.keyDown(document, { key: "ArrowRight" })
+  })
+  expect(screen.getByText("(3 / 6)")).toBeTruthy()
+
+  for (const n of [1, 2, 3]) {
+    await act(async () => {
+      fireEvent.keyDown(document, { key: String(n) })
+    })
+  }
+  expect(screen.getByText("(6 / 6)")).toBeTruthy()
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Third 6/ }))
+  })
+  expect(screen.getByText("Review your answers")).toBeTruthy()
+  expect(postSpy).not.toHaveBeenCalled()
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Send all 6 answers" }))
+  })
+  const sent = postSpy.mock.calls[0]?.[1] as { text: string }
+  expect(postSpy.mock.calls[0]?.[0]).toBe("/api/c/r1/answer")
+  expect(sent.text.startsWith("1. Question number 1?\nAnswer: second-1\n\n2. Question number 2?\nAnswer: third-2\n\n3. Question number 3?\nAnswer: first-3")).toBe(true)
+  expect(sent.text).toContain("6. Question number 6?\nAnswer: third-6")
+})
+
+test("a custom answer replaces the picked option and moves on", async () => {
+  vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({ ...conversation, questions: sixQuestions })
+  await act(async () => {})
+  const field = await screen.findByLabelText("Or write your own answer")
+  fireEvent.change(field, { target: { value: "Neighbours on my street" } })
+  await act(async () => {
+    fireEvent.keyDown(field, { key: "Enter" })
+  })
+  expect(screen.getByText("(2 / 6)")).toBeTruthy()
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Go to question 1 (answered)" }))
+  })
+  expect((screen.getByLabelText("Or write your own answer") as HTMLTextAreaElement).value).toBe("Neighbours on my street")
+})
+
+test("answered questions are a Q&A block with the chosen option highlighted, and legacy answers read the same", async () => {
+  renderConversation({
+    ...conversation,
+    messages: [
+      { from: "person", writer: "You", turn: 1, ts: 1700000000, text: "Build a bakery shop" },
+      {
+        from: "factory",
+        writer: "The factory",
+        turn: 1,
+        ts: 0,
+        text: "Got it.\n\nTo start, I still need:\n1. Who uses it?\n2. Which pages?",
+        questions: [
+          { id: "q1-1", must_have: "users", text: "Who uses it?", options: [{ label: "Neighbours" }, { label: "Tourists" }] },
+          { id: "q1-2", must_have: "pages", text: "Which pages?", options: [{ label: "Home" }, { label: "Menu" }] },
+        ],
+      },
+      {
+        from: "person",
+        writer: "You",
+        turn: 2,
+        ts: 1700000100,
+        text: "1. Who uses it?\nAnswer: Tourists\n\n2. Which pages?\nAnswer: Only a calendar page",
+        answers: [
+          { id: "q1-1", must_have: "users", question: "Who uses it?", answer: "Tourists" },
+          { id: "q1-2", must_have: "pages", question: "Which pages?", answer: "Only a calendar page" },
+        ],
+      },
+      { from: "factory", writer: "The factory", turn: 2, ts: 0, text: "Thanks, noted." },
+    ],
+  })
+  await act(async () => {})
+  const block = (await screen.findByRole("region", { name: "Questions and answers" })) as HTMLElement
+  expect(within(block).getByText("Answered by You", { exact: false })).toBeTruthy()
+  const picked = block.querySelectorAll('[data-picked="true"]')
+  expect(picked).toHaveLength(1)
+  expect(picked[0]?.textContent).toContain("Tourists")
+  expect(within(block).getByText("Only a calendar page")).toBeTruthy()
+  expect(screen.queryByText(/To start, I still need/)).toBeNull()
+  expect(screen.queryByText(/Answer: Tourists/)).toBeNull()
+})
+
+test("the plan reads as a summary, a scope table, a step timeline, risks and assumptions, and an acceptance list", async () => {
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({
+    ...conversation,
+    plain: "## Summary\n\nBuild the basket page.",
+    plan: {
+      title: "Basket page",
+      summary: "Shoppers add bread to a basket and see the total.",
+      scope: [
+        { in: true, name: "Basket", detail: "As a shopper, I want a basket." },
+        { in: false, name: "Online payments", detail: "" },
+      ],
+      steps: [
+        { title: "Confirm the plan", detail: "You confirm.", owner: "You", role: "Acceptor" },
+        { title: "Build Basket", detail: "Written and tested.", owner: "The factory", role: "Engineer" },
+      ],
+      risks: ["Basket cannot start until Layout has landed."],
+      assumptions: [{ question: "Which font?", choice: "Inter", reason: "Readable.", changeable: true }],
+      acceptance: [{ name: "Basket", items: [{ id: "B-REQ-1", text: "The basket will total prices.", priority: "must", scenarios: ["Two loaves"] }] }],
+    },
+  })
+  await act(async () => {})
+  expect(await screen.findByText("Shoppers add bread to a basket and see the total.")).toBeTruthy()
+  const table = screen.getByRole("table")
+  expect(within(table).getByText("Online payments")).toBeTruthy()
+  const timeline = screen.getByRole("list", { name: "Timeline" })
+  expect(within(timeline).getByText("Engineer")).toBeTruthy()
+  expect(screen.getByText("Basket cannot start until Layout has landed.")).toBeTruthy()
+  expect(screen.getByText("Inter")).toBeTruthy()
+  expect(screen.getByText("The basket will total prices.")).toBeTruthy()
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Request a change" }))
+  })
+  fireEvent.change(screen.getByLabelText("What should change in the plan?"), { target: { value: "Add a wishlist" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Send change request" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/answer", { text: "Change the plan: Add a wishlist" })
 })

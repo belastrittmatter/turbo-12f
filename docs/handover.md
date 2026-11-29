@@ -33,8 +33,8 @@ flowchart LR
 | Build it | `t12 run --home H --request R`; it resumes after the last finished step, `--answer` replies to the Engineer |
 | See where it stands | `t12 status`, `t12 report [--detailed]`, `t12 decisions`, `t12 watch` (all `--home H --request R`) |
 | Check the record | `t12 request verify --home H --request R` (the hash chain and every referenced file) |
-| Give an OK merge policy asks for | `t12 approve --home H --request R --lane L --by NAME`, or "OK, go ahead" on the Release tab |
-| Release | `t12 run --release`, then `t12 release gate|signoff|hold|merge`, or the Release tab |
+| Give an OK merge policy asks for | `t12 approve --home H --request R --lane L --by NAME`, or "OK, go ahead" on the Sign-off page |
+| Release | `t12 run --release`, then `t12 release gate|signoff|hold|merge`, or the Sign-off page |
 | Bug bash | the Bug bash tab; `t12 bugbash mark|report` underneath |
 | Change a setting | `t12 config set --repo DIR --home H --key K --value V --by NAME --why TEXT`; safety keys wait for `t12 config approve` |
 | Run the app | `t12 ui --home H` ([hosting](hosting.md), [email](smtp.md)); `scripts/evaluation-profile.sh` for a public evaluation |
@@ -102,7 +102,7 @@ Secrets live only in `~/.config/t12/env` (mode 600, refused otherwise). Agent se
 | Unit tests time out on an Intel Mac | Set `T12_UNIT_LIMIT_S=30` in the env file; QC's Did line names the limit used |
 | A lane stops at Analyze with a failed install | The dependency install timed out or was cut; `node_modules` may be half there. Reinstall in the cage (`docker run ... npm ci`) and answer the run |
 | `t12 run` says blocked | `t12 report --detailed` names the finding; fix the cause, then `t12 run` again (it resumes) |
-| The UI check fails with many "unpredicted" shots | A shared change (navigation, layout) touched pages the plan did not list. The Analyzer routes it; check the before and after pairs on the Release tab |
+| The UI check fails with many "unpredicted" shots | A shared change (navigation, layout) touched pages the plan did not list. The Analyzer routes it; check the before and after pairs on the Sign-off page |
 | `request verify` reports a broken chain | Someone edited a request file by hand. The record is no longer evidence; start the request again |
 | The Docker cage is slow or stuck | Colima profile `t12` (4 CPU, 6 GiB): `colima restart t12` |
 

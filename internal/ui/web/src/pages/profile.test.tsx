@@ -4,8 +4,14 @@ import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import { ApiError, api } from "@/api/client"
 import { resetAppStore } from "@/lib/store"
-import { operatorUser, viewerUser } from "@/lib/test-utils"
+import type { Home } from "@/api/types"
+import { emptyHome, operatorUser, viewerUser } from "@/lib/test-utils"
 import { OnboardingPage, ProfilePageView } from "@/pages/profile"
+
+const homeWithTeam: Home = {
+  ...emptyHome,
+  teams: [{ slug: "studio", name: "Studio", role: "owner", canManage: true, memberCount: 1, productCount: 0, products: [] }],
+}
 
 afterEach(() => {
   cleanup()
@@ -13,8 +19,9 @@ afterEach(() => {
   resetAppStore()
 })
 
-function stubProfileLoad(profile: Record<string, unknown> = {}) {
+function stubProfileLoad(profile: Record<string, unknown> = {}, home: Home = homeWithTeam) {
   return vi.spyOn(api, "get").mockImplementation((path: string) => {
+    if (path === "/api/home") return Promise.resolve(home as never)
     if (path === "/api/setup/status") {
       return Promise.resolve({
         envFile: "/home/u/.config/t12/env",
@@ -190,4 +197,73 @@ test("ProfilePageView loads only the 5 Observer profile steps with zero host set
       }),
     ),
   )
+})
+
+test("after onboarding a user without a team is asked to set one up, and the team is persisted and invited through the API", async () => {
+  resetAppStore(viewerUser)
+  stubProfileLoad({}, emptyHome)
+  const postSpy = vi.spyOn(api, "post").mockImplementation((async (path: string) => {
+    if (path === "/api/teams") return { ok: true, notice: "Created team Studio.", team: { slug: "studio", name: "Studio" } }
+    if (path === "/api/t/studio/members/invite") return { ok: true, notice: "Invited ada@example.com to team studio as member." }
+    return { ok: true }
+  }) as typeof api.post)
+  vi.spyOn(api, "session").mockResolvedValue({ ...viewerUser, needsOnboarding: false })
+
+  render(
+    <MemoryRouter initialEntries={["/onboarding"]}>
+      <Routes>
+        <Route path="/onboarding" element={<OnboardingPage />} />
+        <Route path="/" element={<div data-testid="home-landed">Home</div>} />
+        <Route path="/t/:team/people" element={<div data-testid="team-people">People</div>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  await screen.findByLabelText("Display name")
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Skip for now" })[0]!)
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/account/onboarding/skip")
+  expect(await screen.findByRole("heading", { name: "Set up your team" })).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText("Team name"), { target: { value: "Studio" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Create team/ }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/teams", { name: "Studio", slug: "", description: "" })
+
+  fireEvent.change(await screen.findByLabelText("Email or @handle"), { target: { value: "ada@example.com" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Send invite" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/t/studio/members/invite", { email: "ada@example.com", role: "member" })
+  expect(await screen.findByText("Invited ada@example.com to team studio as member.")).toBeTruthy()
+
+  fireEvent.click(screen.getByRole("button", { name: /Open Studio/ }))
+  expect(await screen.findByTestId("team-people")).toBeTruthy()
+})
+
+test("the team step can be skipped and then lands on home without creating a team", async () => {
+  resetAppStore(viewerUser)
+  stubProfileLoad({}, emptyHome)
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  vi.spyOn(api, "session").mockResolvedValue({ ...viewerUser, needsOnboarding: false })
+
+  render(
+    <MemoryRouter initialEntries={["/onboarding"]}>
+      <Routes>
+        <Route path="/onboarding" element={<OnboardingPage />} />
+        <Route path="/" element={<div data-testid="home-landed">Home</div>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  await screen.findByLabelText("Display name")
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Skip for now" })[0]!)
+  })
+  expect(await screen.findByRole("heading", { name: "Set up your team" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Skip for now" }))
+  expect(await screen.findByTestId("home-landed")).toBeTruthy()
+  expect(postSpy).not.toHaveBeenCalledWith("/api/teams", expect.anything())
 })

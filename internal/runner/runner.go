@@ -316,7 +316,7 @@ func Run(spec Spec) (Observation, error) {
 	<-out.done
 	<-errs.done
 	grace.Stop()
-	obs.Stdout, obs.Stderr = out.buf.String(), errs.buf.String()
+	obs.Stdout, obs.Stderr = Scrub(out.buf.String()), Scrub(errs.buf.String())
 	if spec.TimeInCage && obs.Sandbox == "docker" {
 		readCageClock(&obs)
 	}

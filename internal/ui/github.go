@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"path/filepath"
@@ -86,7 +87,11 @@ func (s *Server) listGitHubRepos(query string, limit int) ([]ghrepo.Repo, error)
 	if s.ListGitHubRepos != nil {
 		return s.ListGitHubRepos(query, limit)
 	}
-	return ghrepo.ListRepos(query, limit)
+	repos, err := ghrepo.ListRepos(query, limit)
+	if err != nil {
+		return nil, err
+	}
+	return ghrepo.WithLanguages(context.Background(), ghrepo.OSRun, repos), nil
 }
 
 func (s *Server) getGitHubRepo(ref string) (ghrepo.Repo, error) {

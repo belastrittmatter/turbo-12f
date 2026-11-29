@@ -57,17 +57,18 @@ type AuthStatus struct {
 }
 
 type Repo struct {
-	FullName      string `json:"fullName"`
-	Owner         string `json:"owner"`
-	Name          string `json:"name"`
-	Description   string `json:"description,omitempty"`
-	DefaultBranch string `json:"defaultBranch"`
-	HTMLURL       string `json:"htmlUrl"`
-	Language      string `json:"language,omitempty"`
-	PushedAt      string `json:"pushedAt,omitempty"`
-	Private       bool   `json:"private"`
-	Archived      bool   `json:"archived,omitempty"`
-	CanPush       bool   `json:"canPush,omitempty"`
+	FullName      string     `json:"fullName"`
+	Owner         string     `json:"owner"`
+	Name          string     `json:"name"`
+	Description   string     `json:"description,omitempty"`
+	DefaultBranch string     `json:"defaultBranch"`
+	HTMLURL       string     `json:"htmlUrl"`
+	Language      string     `json:"language,omitempty"`
+	PushedAt      string     `json:"pushedAt,omitempty"`
+	Private       bool       `json:"private"`
+	Archived      bool       `json:"archived,omitempty"`
+	CanPush       bool       `json:"canPush,omitempty"`
+	Languages     []Language `json:"languages,omitempty"`
 }
 
 type RunFunc = ghcli.RunFunc

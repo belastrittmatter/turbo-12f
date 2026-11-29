@@ -55,8 +55,24 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Project pages at `/p/:product/{deployments,ci,logs,analytics,env,storage,usage,settings}`; `/preferences` redirects to
+  settings. Routes `GET /api/p/{product}/{deployments,ci,logs,env,storage,usage}` and a project cache cleanup.
+- Per-project environment variables, sealed with AES-GCM under `<home>/project-env/key` (0600) and never read back.
+  Set per environment, they reach runs (development), previews and the deploy step (production); output is scrubbed.
 - Add cloud hosting mode on Vercel (`pkg/cloudapi`), GitHub Actions (`agy` OAuth), draft repo confirmation,
   interactive 1-by-1 chat questions, Mock UI preview, Usage dashboard, SWR cache, and GitHub issue sync.
+- Mock UI picks a template per request (countdown, landing, mobile-app, game, portfolio, blog, ecommerce, dashboard),
+  opens in a sandboxed full-screen viewer, and takes pinned comments that the factory redraws from.
+- Team page has Overview and People tabs: invite by email or `@handle`, revoke invites, change roles, remove members.
+- After onboarding a user with no team is asked to set one up (create, then invite; skippable) at `/welcome/team`.
+- User Settings edits name and handle, lists teams and projects, signs out other sessions and deletes the account
+  (`POST /api/account/delete`); refused for the only owner of a team with members or the only Operator.
+- The Connections page is a responsive card grid (four per row on wide screens) with the same layout per provider.
+- `t12 ui` sidebar follows where you are (home, project, conversation, with Evidence and Settings drill-ins); the top
+  bar has a project switcher, search, `+ New Project` and notifications; the breadcrumb and tab strip are gone.
+- Conversation pages moved to `/c/:id/overview|evidence/*|signoff|settings/*`; old tab URLs redirect.
+- Conversation rows can be renamed, pinned, archived, restored and deleted
+  (`POST /api/c/{id}/rename|pin|archive|delete`).
 - Polish sidebar navigation & search, harness/model availability, notification read/remove, redesigned Observer
   drawer & page, archive/delete project controls, People & teams comboboxes, and user Settings. (#465)
 - Add dedicated `/chat` assistant workspace, upgraded chat UI with tables/copy/threads, `/agents.md` route, and
@@ -226,6 +242,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- The Context creator asks a batch of questions at once; the page shows a `Q1 (1 / 6)` stepper with back/forward and one
+  submit, and history shows each batch as a Q&A block.
+- The plan to confirm shows summary, scope table, timeline, risks and acceptance; the phase bar is gone; the Observer
+  is a floating eye button; a message's dot stays lit while its replies are on screen.
 - `t12 ui`: unify Conversation workspace with inline plan confirm, build, preview, release, live step logs, and
   actionable error guidance, and fix pre-stage live pipeline status. (#466)
 - Docs site: apply Concept-Map-Internals pattern, Tabs, and scannable tables across architecture, reference, and
@@ -398,6 +418,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Removed
 
+- The `/access` and `/teams` pages and `GET /api/teams` are gone; they redirect to the team's People and Overview tabs,
+  which now hold access approvals, password and Tailscale reset and the Operator controls.
 - Remove the Context creator's 4-session blind spec gate (Gate 4); readiness now relies on quotes, open points, and
   OpenSpec lint. (#464)
 - Pruned 65 unreferenced Optics, effects, and helper files (~10,500 LOC) plus five CSS keyframes from

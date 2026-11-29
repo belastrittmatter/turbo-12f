@@ -4,19 +4,23 @@ import (
 	"cmp"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
+	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 	"github.com/huyle-gradion/turbo-12f/internal/served"
 )
@@ -91,12 +95,22 @@ func cmdPreview(e env, set *flag.FlagSet, args []string) error {
 	rmDocker()
 	inner := appPort + 1
 	script := fmt.Sprintf(previewForward, appPort, inner) + "exec " + served.ShellJoin(p.Commands.Serve)
-	cmd := exec.Command("docker", "run", "--rm", "--name", name, "-p", fmt.Sprintf("127.0.0.1:%d:%d", *port, inner),
+	vars := map[string]string{}
+	if err := projectenv.Open(h).Inject(vars, p.Name, projectenv.Preview); err != nil {
+		return err
+	}
+	envFlags, previewEnv := previewEnvArgs(vars)
+	dockerArgs := []string{"run", "--rm", "--name", name, "-p", fmt.Sprintf("127.0.0.1:%d:%d", *port, inner),
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", strconv.Itoa(sandbox.ProcessHeadroom),
-		"-v", wt+":"+wt, "-w", wt, "--user", sandbox.ContainerUser(), "-e", "HOME=/tmp", "-e", "XDG_CONFIG_HOME=/tmp/.config",
-		"--entrypoint", "sh", p.CageImage, "-c", script)
-	cmd.Env = dockerEnv
-	cmd.Stdout, cmd.Stderr = e.stdout, e.stderr
+		"-v", wt + ":" + wt, "-w", wt, "--user", sandbox.ContainerUser(), "-e", "HOME=/tmp", "-e", "XDG_CONFIG_HOME=/tmp/.config"}
+	dockerArgs = append(dockerArgs, envFlags...)
+	dockerArgs = append(dockerArgs, "--entrypoint", "sh", p.CageImage, "-c", script)
+	cmd := exec.Command("docker", dockerArgs...)
+	cmd.Env = append(slices.Clone(dockerEnv), previewEnv...)
+	out, errOut := runner.NewScrubWriter(e.stdout), runner.NewScrubWriter(e.stderr)
+	defer out.Close()
+	defer errOut.Close()
+	cmd.Stdout, cmd.Stderr = out, errOut
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -110,6 +124,17 @@ func cmdPreview(e env, set *flag.FlagSet, args []string) error {
 	err = cmd.Wait()
 	signal.Stop(stop)
 	return err
+}
+
+// previewEnvArgs hands the project's preview variables to `docker run` by name only (`-e NAME`)
+// and puts the values in the docker client's own environment, so no value is ever in an argument
+// list that `ps` or a log would show.
+func previewEnvArgs(vars map[string]string) (flags, environ []string) {
+	for _, k := range slices.Sorted(maps.Keys(vars)) {
+		flags = append(flags, "-e", k)
+		environ = append(environ, k+"="+vars[k])
+	}
+	return flags, environ
 }
 
 func urlPort(u string) (int, error) {

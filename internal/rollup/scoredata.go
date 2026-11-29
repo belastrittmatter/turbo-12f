@@ -99,7 +99,12 @@ type ScoreData struct {
 }
 
 func ScoreDataOf(h record.Home, window time.Duration, now time.Time) (ScoreData, error) {
-	sc, err := ScoreView(h, window, now)
+	return ScoreDataFor(h, window, now, nil)
+}
+
+// ScoreDataFor is ScoreDataOf over only the conversations in only (all of them when only is nil).
+func ScoreDataFor(h record.Home, window time.Duration, now time.Time, only map[string]bool) (ScoreData, error) {
+	sc, err := ScoreViewFor(h, window, now, only)
 	if err != nil {
 		return ScoreData{}, err
 	}

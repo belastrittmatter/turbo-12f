@@ -15,7 +15,9 @@ import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Toaster, toast } from "@/components/optics/sonner"
 import { Textarea } from "@/components/optics/textarea"
+import { TeamSetupPanel } from "@/components/team-setup-panel"
 import { ConnectionsPanel } from "@/pages/setup"
+import { fetchHome } from "@/lib/home"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
@@ -281,15 +283,16 @@ function StepField({
 export function ProfileWizard({
   mode,
   onSkip,
+  onComplete,
   skipping = false,
   backToConnections,
 }: {
   mode: "onboarding" | "settings"
   onSkip?: () => void
+  onComplete?: () => void
   skipping?: boolean
   backToConnections?: () => void
 }) {
-  const navigate = useNavigate()
   const setSession = useApp((s) => s.setSession)
   const wizardSteps = steps
   const [loading, setLoading] = useState(true)
@@ -434,7 +437,7 @@ export function ProfileWizard({
       await api.post("/api/account/profile", draft)
       setSession(await api.session())
       toast.success("Observer profile saved.")
-      if (mode === "onboarding") navigate("/", { replace: true })
+      if (mode === "onboarding") onComplete?.()
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) {
@@ -883,10 +886,17 @@ export function OnboardingPage() {
   const navigate = useNavigate()
   const session = useApp((s) => s.session)
   const setSession = useApp((s) => s.setSession)
+  const setActiveTeam = useApp((s) => s.setActiveTeam)
   const operator = Boolean(session?.signedIn && session.operator)
-  const [phase, setPhase] = useState<"connections" | "profile">(() => (operator ? "connections" : "profile"))
+  const [phase, setPhase] = useState<"connections" | "profile" | "team">(() => (operator ? "connections" : "profile"))
   const [skipping, setSkipping] = useState(false)
-  const activePhase = operator ? phase : "profile"
+  const activePhase = phase === "team" ? "team" : operator ? phase : "profile"
+
+  const goToTeamStep = async () => {
+    const home = await fetchHome().catch(() => null)
+    if (home && (home.teams?.length ?? 0) === 0) setPhase("team")
+    else navigate("/", { replace: true })
+  }
 
   const completeOnboarding = async (toastMsg: string) => {
     setSkipping(true)
@@ -894,7 +904,7 @@ export function OnboardingPage() {
       await api.post("/api/account/onboarding/skip")
       setSession(await api.session())
       toast.success(toastMsg)
-      navigate("/", { replace: true })
+      await goToTeamStep()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not finish onboarding.")
     } finally {
@@ -907,15 +917,17 @@ export function OnboardingPage() {
       <header className="flex items-center justify-between gap-4 border-b px-4 py-3 sm:px-8">
         <Brand />
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={skipping}
-            onClick={() => void completeOnboarding("Skipped for now. Complete setup anytime from Connections or Observer profile.")}
-          >
-            Skip for now
-          </Button>
+          {activePhase !== "team" && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={skipping}
+              onClick={() => void completeOnboarding("Skipped for now. Complete setup anytime from Connections or Observer profile.")}
+            >
+              Skip for now
+            </Button>
+          )}
           <ThemeSwitch />
         </div>
       </header>
@@ -925,19 +937,23 @@ export function OnboardingPage() {
             <UserCircle className="size-4" aria-hidden /> Account setup
           </p>
           <h1 className="font-serif text-3xl leading-[1.1] tracking-tight sm:text-4xl">
-            {activePhase === "connections"
-              ? "Set up your factory"
-              : operator
-                ? "Personalize your preferences"
-                : "Finish setting up your account"}
+            {activePhase === "team"
+              ? "Set up your team"
+              : activePhase === "connections"
+                ? "Set up your factory"
+                : operator
+                  ? "Personalize your preferences"
+                  : "Finish setting up your account"}
           </h1>
           <p className="text-muted-foreground text-sm text-pretty">
-            {activePhase === "connections"
-              ? "Verify your cloud GitHub SSoT & agy OAuth connections (or local host tools) so your workspace is ready to run, then personalize your preferences."
-              : "Share your writing voice, thinking habits, visual taste, and boundaries. Every field is optional and editable later from Observer profile."}
+            {activePhase === "team"
+              ? "Your account is ready. A team keeps your projects and the people who work on them together. Skip it and set one up later from the team switcher."
+              : activePhase === "connections"
+                ? "Verify your cloud GitHub SSoT & agy OAuth connections (or local host tools) so your workspace is ready to run, then personalize your preferences."
+                : "Share your writing voice, thinking habits, visual taste, and boundaries. Every field is optional and editable later from Observer profile."}
           </p>
         </div>
-        {operator && (
+        {operator && activePhase !== "team" && (
           <nav aria-label="Sign-up setup steps" className="mb-5 grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -963,7 +979,14 @@ export function OnboardingPage() {
             </button>
           </nav>
         )}
-        {activePhase === "connections" ? (
+        {activePhase === "team" ? (
+          <TeamSetupPanel
+            onDone={(slug) => {
+              if (slug) setActiveTeam(slug)
+              navigate(slug ? `/t/${encodeURIComponent(slug)}/people` : "/", { replace: true })
+            }}
+          />
+        ) : activePhase === "connections" ? (
           <div className="space-y-5">
             <ConnectionsPanel compact />
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
@@ -984,6 +1007,7 @@ export function OnboardingPage() {
           <ProfileWizard
             mode="onboarding"
             onSkip={() => void completeOnboarding("Skipped for now. Complete your Observer profile anytime from the account menu.")}
+            onComplete={() => void goToTeamStep()}
             skipping={skipping}
             backToConnections={operator ? () => setPhase("connections") : undefined}
           />

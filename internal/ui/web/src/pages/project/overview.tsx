@@ -1,0 +1,800 @@
+import {
+  Archive,
+  ArrowClockwise,
+  ArrowRight,
+  ArrowSquareOut,
+  Bell,
+  Eye,
+  EyeClosed,
+  GitBranch,
+  GithubLogo,
+  GitPullRequest,
+  Hammer,
+  Images,
+  ListChecks,
+  Plus,
+  Rocket,
+  TerminalWindow,
+  Tray,
+  UsersThree,
+  WarningCircle,
+} from "@phosphor-icons/react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { Link, useNavigate } from "react-router"
+
+import { api } from "@/api/client"
+import type { GitHubIssueSummary, GitHubIssuesResponse, ProductPage } from "@/api/types"
+import { AttachMarkdown } from "@/components/attach-markdown"
+import { CommandApprovals } from "@/components/command-approvals"
+import { AttachImagesButton, DraftImageStrip, ImagePreviewDialog, type PreviewImage, useDraftImages } from "@/components/image-attachments"
+import { IssuePicker, mergeDraftIssue, type SelectedIssue } from "@/components/issue-picker"
+import { ProductShareDialog } from "@/components/product-share-dialog"
+import { MilestonesTile } from "@/components/team-metrics"
+import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
+import { Badge } from "@/components/optics/badge"
+import { Button } from "@/components/optics/button"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
+import { Label } from "@/components/optics/label"
+import { toast } from "@/components/optics/sonner"
+import { Textarea } from "@/components/optics/textarea"
+import { Loaded, PageBody, PageSkeleton } from "@/components/page"
+import { ScrollRegion } from "@/components/scroll-region"
+import { Chips, Meter, SearchInput, Tile } from "@/components/ui-kit"
+import { withAttachment } from "@/lib/attach"
+import { readCache, writeCache } from "@/lib/cache"
+import { formatAgo, formatDuration, formatNumber, formatTime, formatUsd, matches } from "@/lib/format"
+import { DEFAULT_MAX_ISSUES, parseGitHubIssueRefInRepo, resolveSources, revalidateIssueDraft } from "@/lib/github-issue"
+import { safeGitHubRepoURL } from "@/lib/github-repo"
+import { fetchHome } from "@/lib/home"
+import { buildTurnFormData } from "@/lib/image-attach"
+import { refreshProducts } from "@/lib/products"
+import { plainTitle } from "@/lib/text"
+import { usePage } from "@/lib/use-page"
+import { cn } from "@/lib/utils"
+import { ProjectPageFrame, projectApi, projectPath, shortId, useProjectName } from "@/pages/project/shared"
+
+const tips = {
+  inbox: "Items on this project waiting for your decision.",
+  approvals: "Commands paused in Request Review mode on this project.",
+  requests: "Every conversation on this project that you can see, newest first, with progress and spend.",
+  github: "Repository links and live open GitHub issues. Pick an issue to launch a new conversation for it.",
+  deliveries: "The most recent conversations released to production from this project.",
+}
+
+function ProjectComposer({
+  product,
+  repoSlug,
+  initialIssues,
+  onCancel,
+}: {
+  product: string
+  repoSlug?: string
+  initialIssues?: SelectedIssue[]
+  onCancel: () => void
+}) {
+  const navigate = useNavigate()
+  const [text, setText] = useState("")
+  const [issues, setIssues] = useState<SelectedIssue[]>(initialIssues ?? [])
+  const [issueDraft, setIssueDraft] = useState("")
+  const [repoCap, setRepoCap] = useState<number>(DEFAULT_MAX_ISSUES)
+  const [issueError, setIssueError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
+  const [preview, setPreview] = useState<PreviewImage | null>(null)
+  const inFlight = useRef(false)
+  const draft = useDraftImages(sending)
+
+  const trimmedText = text.trim()
+  const trimmedDraft = issueDraft.trim()
+  const hasIssues = issues.length > 0 || Boolean(trimmedDraft)
+  const canSubmit = Boolean(trimmedText || hasIssues || draft.images.length > 0)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (inFlight.current || sending || !canSubmit) return
+    setSubmitError(null)
+
+    let issueField: string | string[] | undefined
+    if (trimmedDraft && issues.length === 0) {
+      const parsed = parseGitHubIssueRefInRepo(trimmedDraft, repoSlug)
+      if (parsed.error !== null) {
+        setIssueError(parsed.error)
+        return
+      }
+      issueField = trimmedDraft
+    } else if (hasIssues) {
+      if (repoSlug) {
+        for (const item of issues) {
+          const checked = parseGitHubIssueRefInRepo(item.ref, repoSlug)
+          if (checked.error !== null) {
+            setIssueError(checked.error)
+            return
+          }
+        }
+      }
+      const merged = mergeDraftIssue(issues, trimmedDraft, repoSlug, repoCap)
+      if (merged.error !== null) {
+        setIssueError(merged.error)
+        return
+      }
+      const [first] = merged.issues
+      issueField = merged.issues.length === 1 && first ? first.ref : merged.issues.map((i) => i.ref)
+    }
+
+    inFlight.current = true
+    setSending(true)
+    try {
+      const fields: Record<string, string | string[]> = { text: trimmedText, product }
+      if (issueField !== undefined) fields.issue = issueField
+      const payload = buildTurnFormData(fields, draft.images)
+      const { id } = await api.post<{ id: string }>("/api/conversations", payload)
+      draft.clearImages()
+      toast.success("Your conversation is started.")
+      navigate(`/c/${id}`)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "The conversation did not start."
+      setSubmitError(msg)
+      toast.error(msg)
+      setSending(false)
+    } finally {
+      inFlight.current = false
+    }
+  }
+
+  return (
+    <Tile
+      id="project-start"
+      info={`Start a new conversation targeting ${product}.`}
+      title={`Start a conversation on ${product}`}
+      action={
+        <Button type="button" variant="ghost" size="sm" disabled={sending} onClick={onCancel}>
+          Close
+        </Button>
+      }
+    >
+      <form
+        onSubmit={(e) => void submit(e)}
+        {...draft.dropProps}
+        className={cn("grid gap-3 rounded-lg transition-shadow", draft.dragging && "ring-ring ring-2 ring-offset-2")}
+      >
+        <IssuePicker
+          repo={repoSlug}
+          issues={issues}
+          onChange={(next) => {
+            setIssues(next)
+            setIssueError(null)
+            setSubmitError(null)
+          }}
+          onCapChange={(_slug, nextCap) => setRepoCap(nextCap)}
+          draftValue={issueDraft}
+          onDraftChange={(next) => {
+            setIssueDraft(next)
+            setSubmitError(null)
+            setIssueError((cur) => revalidateIssueDraft(next, cur, repoSlug))
+          }}
+          maxIssues={repoCap}
+          inputId="project-conversation-issue"
+          label="GitHub issue (optional)"
+          externalError={issueError}
+          disabled={sending}
+        />
+        <Label htmlFor="project-conversation-text" className="sr-only">
+          What do you want to change on {product}?
+        </Label>
+        <Textarea
+          id="project-conversation-text"
+          value={text}
+          disabled={sending}
+          onChange={(e) => {
+            setText(e.target.value)
+            setSubmitError(null)
+          }}
+          onPaste={draft.onPaste}
+          rows={3}
+          required={!hasIssues && draft.images.length === 0}
+          className="max-h-80"
+          placeholder={
+            hasIssues
+              ? "Optional extra notes or constraints for the issue, or attach images"
+              : `Describe what to build or change on ${product}, or attach images`
+          }
+        />
+        <DraftImageStrip images={draft.images} disabled={sending} onRemove={draft.removeImage} onPreview={setPreview} />
+        {submitError && (
+          <Alert variant="destructive">
+            <WarningCircle aria-hidden />
+            <AlertDescription>{submitError}</AlertDescription>
+          </Alert>
+        )}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <AttachImagesButton disabled={sending} count={draft.images.length} onFiles={draft.addFiles} />
+          <AttachMarkdown disabled={sending} onText={(attached) => setText((t) => withAttachment(t, attached))} />
+          <Button type="submit" disabled={sending || !canSubmit}>
+            <Plus aria-hidden /> {sending ? "Starting…" : "Start conversation"}
+          </Button>
+        </div>
+      </form>
+      <ImagePreviewDialog image={preview} onClose={() => setPreview(null)} />
+    </Tile>
+  )
+}
+
+function StatusRibbon({ product, d }: { product: string; d: ProductPage }) {
+  const activeConversations = d.active?.conversations ?? d.requests.filter((r) => !r.state.startsWith("done")).length
+  const activeBuilding = d.active?.building ?? d.requests.filter((r) => r.building).length
+  const needsYouCount = d.active?.needsYou ?? d.inbox?.length ?? 0
+  const approvalsCount = d.active?.approvals ?? d.approvals?.length ?? 0
+  const release = d.release ?? { state: "idle" as const, green: false, reasons: [], requests: [], checks: [] }
+  const obs = d.observer
+  const obsActive = Boolean(obs && (obs.watching ?? obs.on))
+  const obsConvs = obs?.conversations ?? []
+  const preview = d.preview
+
+  return (
+    <div className="bg-card grid grid-cols-1 divide-y rounded-xl border shadow-xs sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+      <div className="flex flex-col gap-1 p-3.5">
+        <div className="text-muted-foreground flex items-center justify-between text-xs font-medium">
+          <span>Active work</span>
+          <Hammer className="size-4" aria-hidden />
+        </div>
+        <p className="text-lg font-semibold tabular-nums">{formatNumber(activeConversations)} active</p>
+        <p className="text-muted-foreground text-xs tabular-nums">
+          {formatNumber(activeBuilding)} building · {formatNumber(needsYouCount)} waiting · {formatNumber(approvalsCount)} {approvalsCount === 1 ? "approval" : "approvals"}
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1 p-3.5 sm:border-l lg:border-l-0">
+        <div className="text-muted-foreground flex items-center justify-between text-xs font-medium">
+          <span>Preview</span>
+          <ArrowSquareOut className="size-4" aria-hidden />
+        </div>
+        {preview?.running ? (
+          <>
+            <p className="text-sm font-semibold">Running locally</p>
+            <a href={preview.url} target="_blank" rel="noopener noreferrer" className="text-primary truncate font-mono text-xs underline underline-offset-2">
+              {preview.url}
+            </a>
+          </>
+        ) : preview?.other ? (
+          <>
+            <p className="text-sm font-semibold">Busy on another project</p>
+            <p className="text-muted-foreground truncate text-xs">Serving {preview.other}</p>
+          </>
+        ) : preview?.failed ? (
+          <>
+            <p className="text-danger text-sm font-semibold">Preview failed</p>
+            <p className="text-muted-foreground line-clamp-2 text-xs">{preview.failed}</p>
+          </>
+        ) : (
+          <>
+            <p className="text-sm font-semibold">Idle</p>
+            <p className="text-muted-foreground text-xs">Start a preview from any built conversation.</p>
+          </>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1 border-t p-3.5 lg:border-t-0">
+        <div className="text-muted-foreground flex items-center justify-between text-xs font-medium">
+          <span>Release gate</span>
+          <Rocket className="size-4" aria-hidden />
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant={release.state === "green" ? "secondary" : release.state === "red" || release.state === "unavailable" ? "destructive" : "outline"}>
+            {release.state === "green" ? "Ready to release" : release.state === "red" ? "Blocked" : release.state === "unavailable" ? "Unavailable" : "Idle"}
+          </Badge>
+          {release.tree && <span className="text-muted-foreground truncate font-mono text-[0.6875rem]">{shortId(release.tree)}</span>}
+        </div>
+        <p className="text-muted-foreground line-clamp-2 text-xs">
+          {release.reasons.length > 0
+            ? release.reasons[0]
+            : release.state === "green"
+              ? `${formatNumber(release.checks.length)} check(s) passing on staging.`
+              : "Nothing staged for release yet."}{" "}
+          <Link to={projectPath(product, "ci")} className="text-foreground underline underline-offset-2">
+            CI
+          </Link>
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1 border-t p-3.5 sm:border-l lg:border-t-0 lg:border-l-0">
+        <div className="text-muted-foreground flex items-center justify-between text-xs font-medium">
+          <span>Observer</span>
+          {obsActive ? <Eye className="size-4" aria-hidden /> : <EyeClosed className="size-4" aria-hidden />}
+        </div>
+        <p className="text-sm font-semibold capitalize">{obsActive ? (obs?.status && obs.status !== "off" ? obs.status : "watching") : "Not observing"}</p>
+        {obs?.current ? (
+          <p className="text-muted-foreground truncate text-xs">
+            Acting on{" "}
+            <Link to={`/c/${obs.current.request}`} className="text-foreground font-mono underline underline-offset-2">
+              {obs.current.request}
+            </Link>
+          </p>
+        ) : obsActive && !obs?.watchingProduct && obsConvs.length > 0 ? (
+          <p className="text-muted-foreground text-xs tabular-nums">
+            Watching {formatNumber(obsConvs.length)} conversation{obsConvs.length === 1 ? "" : "s"} on this project.
+          </p>
+        ) : (
+          <p className="text-muted-foreground text-xs tabular-nums">{formatNumber(obs?.recent.length ?? 0)} recent decision(s) on this project.</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function GitHubIssuesTile({
+  repoSlug,
+  repoUrl,
+  canStart,
+  onWorkOnIssue,
+}: {
+  repoSlug: string
+  repoUrl?: string
+  canStart: boolean
+  onWorkOnIssue: (issue: GitHubIssueSummary) => void
+}) {
+  const cacheKey = `/api/github/issues?${new URLSearchParams({ repo: repoSlug, state: "open" }).toString()}`
+  const [cached, setCached] = useState<GitHubIssuesResponse | null>(() => readCache<GitHubIssuesResponse>(cacheKey))
+  const [loading, setLoading] = useState(false)
+
+  const refreshIssues = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await api.get<GitHubIssuesResponse>(cacheKey)
+      if (res && typeof res.authenticated === "boolean") {
+        writeCache(cacheKey, res)
+        setCached(res)
+      }
+    } catch {
+      return
+    } finally {
+      setLoading(false)
+    }
+  }, [cacheKey])
+
+  useEffect(() => {
+    const ctl = new AbortController()
+    api
+      .get<GitHubIssuesResponse>(cacheKey, ctl.signal)
+      .then((res) => {
+        if (ctl.signal.aborted) return
+        if (res && typeof res.authenticated === "boolean") {
+          writeCache(cacheKey, res)
+          setCached(res)
+        }
+      })
+      .catch(() => undefined)
+    return () => ctl.abort()
+  }, [cacheKey])
+
+  const openIssues = cached?.authenticated ? (cached.issues ?? []) : []
+
+  return (
+    <Tile
+      id="github-issues"
+      info={tips.github}
+      title="GitHub repository & issues"
+      icon={<GithubLogo aria-hidden />}
+      action={
+        <div className="flex flex-wrap items-center gap-2">
+          {repoUrl && (
+            <>
+              <Button render={<a href={`${repoUrl}/issues`} target="_blank" rel="noopener noreferrer" />} nativeButton={false} variant="outline" size="xs">
+                <ListChecks aria-hidden /> Issues
+              </Button>
+              <Button render={<a href={`${repoUrl}/pulls`} target="_blank" rel="noopener noreferrer" />} nativeButton={false} variant="outline" size="xs">
+                <GitPullRequest aria-hidden /> PRs
+              </Button>
+            </>
+          )}
+          <Button type="button" variant="outline" size="xs" disabled={loading} onClick={() => void refreshIssues()}>
+            <ArrowClockwise className={cn(loading && "animate-spin")} aria-hidden /> Refresh
+          </Button>
+        </div>
+      }
+    >
+      {openIssues.length === 0 ? (
+        <p className="text-muted-foreground text-xs">
+          {cached && !cached.authenticated
+            ? cached.error || "Sign in to GitHub in Connections to browse live open issues."
+            : "No open GitHub issues cached yet. Use Issues on GitHub or click Refresh."}
+        </p>
+      ) : (
+        <ul className="divide-y rounded-lg border">
+          {openIssues.slice(0, 8).map((iss) => (
+            <li key={iss.ref} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="text-muted-foreground shrink-0 font-mono">#{iss.number}</span>
+                <a href={iss.url} target="_blank" rel="noopener noreferrer" className="truncate font-medium hover:underline">
+                  {iss.title}
+                </a>
+                {iss.labels?.slice(0, 2).map((lb) => (
+                  <Badge key={lb} variant="outline" className="text-[0.625rem]">
+                    {lb}
+                  </Badge>
+                ))}
+              </div>
+              {canStart && (
+                <Button type="button" variant="secondary" size="xs" onClick={() => onWorkOnIssue(iss)}>
+                  Work on issue
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Tile>
+  )
+}
+
+type Filter = "all" | "active" | "needs" | "done"
+
+function ConversationsTile({ d, canStart, onStart }: { d: ProductPage; canStart: boolean; onStart: () => void }) {
+  const [q, setQ] = useState("")
+  const [filter, setFilter] = useState<Filter>("all")
+  const rows = useMemo(
+    () =>
+      d.requests.filter((r) => {
+        const done = r.state.startsWith("done")
+        const matchFilter = filter === "all" || (filter === "active" ? !done : filter === "needs" ? Boolean(r.needsYou) : done)
+        const rowSources = resolveSources(r.sources, r.source)
+        return matchFilter && matches(q, r.title, r.id, r.now ?? "", r.state, ...rowSources.map((s) => s.ref))
+      }),
+    [d.requests, q, filter],
+  )
+  const activeTotal = d.requests.filter((r) => !r.state.startsWith("done")).length
+  const needsCount = d.requests.filter((r) => r.needsYou).length
+  const doneCount = d.requests.length - activeTotal
+
+  return (
+    <Tile
+      id="requests"
+      info={tips.requests}
+      title="Conversations"
+      icon={<Tray aria-hidden />}
+      action={
+        <span className="text-muted-foreground text-xs tabular-nums" aria-live="polite">
+          {formatNumber(rows.length)} of {formatNumber(d.requests.length)}
+        </span>
+      }
+    >
+      {d.requests.length === 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Tray />
+            </EmptyMedia>
+            <EmptyTitle>No conversations yet</EmptyTitle>
+            <EmptyDescription>
+              {canStart ? "Start your first conversation on this project to plan and build the next change." : "No conversations on this project that you can see yet."}
+            </EmptyDescription>
+          </EmptyHeader>
+          {canStart && (
+            <EmptyContent>
+              <Button type="button" onClick={onStart}>
+                <Plus aria-hidden /> Start first conversation
+              </Button>
+            </EmptyContent>
+          )}
+        </Empty>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SearchInput value={q} onChange={setQ} label="Search project conversations" placeholder="Search conversations" className="w-full sm:w-80" />
+            <Chips
+              label="Conversation state"
+              value={filter}
+              onChange={(v) => setFilter(v as Filter)}
+              options={[
+                { value: "all", label: "All", count: d.requests.length },
+                ...(activeTotal > 0 ? [{ value: "active", label: "Active", count: activeTotal }] : []),
+                ...(needsCount > 0 ? [{ value: "needs", label: "Needs you", count: needsCount }] : []),
+                ...(doneCount > 0 ? [{ value: "done", label: "Done", count: doneCount }] : []),
+              ]}
+            />
+          </div>
+          {rows.length === 0 ? (
+            <p className="text-muted-foreground py-6 text-center text-sm">No conversation matches.</p>
+          ) : (
+            <ScrollRegion label="Conversations" className="max-h-[34rem] overflow-y-auto rounded-lg border">
+              <table className="w-full text-sm tabular-nums">
+                <thead>
+                  <tr className="bg-muted/50 text-muted-foreground sticky top-0 z-10 text-left text-xs backdrop-blur">
+                    <th scope="col" className="px-3.5 py-2.5 font-medium">Conversation</th>
+                    <th scope="col" className="px-3 py-2.5 font-medium">State</th>
+                    <th scope="col" className="w-36 px-3 py-2.5 font-medium">Progress</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-medium">Criteria</th>
+                    <th scope="col" className="px-3 py-2.5 text-right font-medium">Working</th>
+                    <th scope="col" className="px-3.5 py-2.5 text-right font-medium">Cost</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {rows.map((r) => {
+                    const rowSources = resolveSources(r.sources, r.source)
+                    return (
+                      <tr key={r.id} className="hover:bg-muted/40 transition-colors">
+                        <td className="max-w-lg px-3.5 py-3">
+                          <Link to={`/c/${r.id}`} className="line-clamp-2 font-medium outline-none hover:underline focus-visible:underline">
+                            {r.title}
+                          </Link>
+                          {r.now && <span className="text-muted-foreground mt-0.5 block line-clamp-1 text-xs">{r.now}</span>}
+                          <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="font-mono">{r.id}</span>
+                            {r.opener && <span>by {r.opener}</span>}
+                            {(r.snapshotCount ?? 0) > 0 && (
+                              <Badge variant="outline" className="gap-1 text-[0.625rem]">
+                                <Images className="size-3" aria-hidden />
+                                {formatNumber(r.snapshotCount ?? 0)} snapshot{r.snapshotCount === 1 ? "" : "s"}
+                              </Badge>
+                            )}
+                            {rowSources.slice(0, 2).map((src) => (
+                              <Badge key={src.ref} variant="outline" className="font-mono text-[0.625rem]">
+                                {src.ref}
+                              </Badge>
+                            ))}
+                            {r.building && <Badge variant="secondary" className="text-[0.625rem]">Building</Badge>}
+                            {r.needsYou && <Badge variant="secondary" className="text-[0.625rem]">Needs you</Badge>}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <Badge variant="secondary">{r.state}</Badge>
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="space-y-1">
+                            <Meter value={r.lanesDone} max={r.lanes} tone="bg-emerald-500" />
+                            <p className="text-muted-foreground text-xs">{r.lanesDone} of {r.lanes} parts</p>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-right">{r.criteriaMet ?? r.lanesDone} of {r.criteriaTotal ?? r.lanes}</td>
+                        <td className="px-3 py-3 text-right">{formatDuration(r.seconds)}</td>
+                        <td className="px-3.5 py-3 text-right">{r.usd > 0 || r.tokens === 0 ? formatUsd(r.usd) : "n/a"}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </ScrollRegion>
+          )}
+        </>
+      )}
+    </Tile>
+  )
+}
+
+export function ProjectOverviewPage() {
+  const product = useProjectName()
+  const page = usePage<ProductPage>(projectApi(product), 5000)
+  const [composeOpen, setComposeOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [composeIssues, setComposeIssues] = useState<SelectedIssue[]>([])
+
+  return (
+    <PageBody>
+    <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
+      {(d) => {
+        const repo = d.repository
+        const repoUrl = repo?.slug ? safeGitHubRepoURL({ slug: repo.slug, url: repo.url }) : undefined
+        const inbox = d.inbox ?? []
+        const pendingApprovals = d.approvals ?? []
+        const delivered = d.release?.delivered ?? []
+
+        return (
+          <ProjectPageFrame
+            product={product}
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="font-mono">{product}</span>
+                {d.team && (
+                  <Badge variant="outline" render={<Link to={`/t/${encodeURIComponent(d.team.slug)}`} />} className="hover:bg-muted text-xs font-normal">
+                    Team: {d.team.name}
+                  </Badge>
+                )}
+              </span>
+            }
+            description={
+              d.requests.length > 0
+                ? `First conversation opened ${formatTime(d.started)}, last activity ${formatAgo(d.updated)}.`
+                : "Repository health, conversations, active builds, and release readiness for this project."
+            }
+            actions={
+              <>
+                {d.canStart && !d.archived && (
+                  <Button type="button" size="sm" onClick={() => setComposeOpen((o) => !o)}>
+                    <Plus aria-hidden /> {composeOpen ? "Hide composer" : "New conversation"}
+                  </Button>
+                )}
+                <Button type="button" variant="outline" size="sm" onClick={() => setShareOpen(true)}>
+                  <UsersThree aria-hidden />
+                  {d.canManageAccess ? ((d.memberCount ?? 0) > 0 ? `Share (${d.memberCount})` : "Share") : "Access"}
+                </Button>
+              </>
+            }
+          >
+            <div className="space-y-4">
+              <ProductShareDialog
+                key={product}
+                product={product}
+                open={shareOpen}
+                onOpenChange={setShareOpen}
+                onChanged={() => page.refetch()}
+              />
+              {d.archived && (
+                <Alert>
+                  <Archive aria-hidden />
+                  <AlertTitle>This project is archived</AlertTitle>
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                    <span>Archived projects are hidden from the active sidebar and cannot start new conversations.</span>
+                    {d.level === "operator" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={async () => {
+                          try {
+                            const res = await api.post<{ notice: string }>(`${projectApi(product)}/archive`, { archived: "0" })
+                            toast.success(res.notice)
+                            await Promise.all([fetchHome().catch(() => undefined), refreshProducts()])
+                            page.refetch()
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : "Could not restore project.")
+                          }
+                        }}
+                      >
+                        <Archive aria-hidden /> Restore project
+                      </Button>
+                    )}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {repo && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {repo.slug ? (
+                    repoUrl ? (
+                      <Badge variant="outline" className="gap-1.5 font-mono" render={<a href={repoUrl} target="_blank" rel="noopener noreferrer" />}>
+                        <GithubLogo className="size-3.5" aria-hidden />
+                        {repo.slug}
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="gap-1.5 font-mono">
+                        <GithubLogo className="size-3.5" aria-hidden />
+                        {repo.slug}
+                      </Badge>
+                    )
+                  ) : (
+                    <Badge variant="outline">Not published to GitHub yet</Badge>
+                  )}
+                  {repo.defaultBranch && (
+                    <Badge variant="outline" className="gap-1 font-mono">
+                      <GitBranch className="size-3" aria-hidden />
+                      {repo.defaultBranch}
+                    </Badge>
+                  )}
+                  {repo.stagingBranch && (
+                    <Badge variant="outline" className="gap-1 font-mono">
+                      <GitBranch className="size-3" aria-hidden />
+                      staging: {repo.stagingBranch}
+                    </Badge>
+                  )}
+                  {(repo.stack || repo.productType) && <Badge variant="secondary">{repo.stack || repo.productType}</Badge>}
+                  <Badge variant={repo.healthy ? "secondary" : "destructive"}>{repo.healthy ? "Repository healthy" : "Repository issue"}</Badge>
+                </div>
+              )}
+
+              {repo && !repo.healthy && (
+                <Alert variant="destructive">
+                  <WarningCircle aria-hidden />
+                  <AlertTitle>Repository unavailable</AlertTitle>
+                  <AlertDescription>
+                    {repo.diagnostic || "The local Git repository for this project is missing or has unreadable configuration."} Historical conversation records remain readable below.
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {composeOpen && d.canStart && !d.archived && (
+                <ProjectComposer
+                  key={composeIssues.map((i) => i.ref).join(",")}
+                  product={product}
+                  repoSlug={repo?.slug}
+                  initialIssues={composeIssues}
+                  onCancel={() => {
+                    setComposeOpen(false)
+                    setComposeIssues([])
+                  }}
+                />
+              )}
+
+              <StatusRibbon product={product} d={d} />
+
+              {(inbox.length > 0 || pendingApprovals.length > 0) && (
+                <div className={cn("grid gap-4", inbox.length > 0 && pendingApprovals.length > 0 && "lg:grid-cols-2")}>
+                  {inbox.length > 0 && (
+                    <Tile id="project-inbox" info={tips.inbox} title="Needs you" icon={<Bell aria-hidden />} className="border-amber-500/40">
+                      <ul className="divide-y">
+                        {inbox.map((item) => (
+                          <li key={`${item.request}-${item.what}`} className="relative flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                              <Bell className="size-4" weight="fill" aria-hidden />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <Link to={`/c/${item.request}/signoff`} className="text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:underline">
+                                {item.what}
+                              </Link>
+                              <p className="text-muted-foreground truncate text-xs">{plainTitle(item.title)}</p>
+                            </div>
+                            <ArrowRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                          </li>
+                        ))}
+                      </ul>
+                    </Tile>
+                  )}
+                  {pendingApprovals.length > 0 && (
+                    <Tile id="project-approvals" info={tips.approvals} title="Command approvals" icon={<TerminalWindow aria-hidden />}>
+                      <CommandApprovals items={pendingApprovals} showRequest />
+                    </Tile>
+                  )}
+                </div>
+              )}
+
+              <ConversationsTile d={d} canStart={d.canStart && !d.archived} onStart={() => setComposeOpen(true)} />
+
+              <Tile
+                id="project-deliveries"
+                info={tips.deliveries}
+                title="Recent deliveries"
+                icon={<Rocket aria-hidden />}
+                action={
+                  <Button render={<Link to={projectPath(product, "deployments")} />} nativeButton={false} variant="ghost" size="xs">
+                    Open deployments <ArrowRight aria-hidden />
+                  </Button>
+                }
+              >
+                {delivered.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">Nothing has shipped to production from this project yet.</p>
+                ) : (
+                  <ul className="divide-y rounded-lg border">
+                    {delivered.slice(0, 5).map((row) => (
+                      <li key={`${row.request}-${row.at}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <Link to={`/c/${row.request}/signoff`} className="block truncate font-medium hover:underline">
+                            {row.title}
+                          </Link>
+                          <span className="text-muted-foreground">
+                            <span className="font-mono">{row.request}</span>
+                            {row.by ? ` · by ${row.by}` : ""}
+                            {row.at > 0 ? ` · ${formatTime(row.at)}` : ""}
+                          </span>
+                        </div>
+                        {row.promotion && <Badge variant="secondary">{row.promotion}</Badge>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Tile>
+
+              {(d.milestones?.length ?? 0) > 0 && <MilestonesTile milestones={d.milestones ?? []} />}
+
+              {repo?.slug && (
+                <GitHubIssuesTile
+                  repoSlug={repo.slug}
+                  repoUrl={repoUrl ?? undefined}
+                  canStart={d.canStart && !d.archived}
+                  onWorkOnIssue={(iss) => {
+                    setComposeIssues([{ ref: iss.ref, url: iss.url, title: iss.title, state: iss.state, author: iss.author }])
+                    setComposeOpen(true)
+                  }}
+                />
+              )}
+
+              {d.unreadable > 0 && (
+                <p className="text-muted-foreground text-sm">
+                  {formatNumber(d.unreadable)} {d.unreadable === 1 ? "conversation" : "conversations"} could not be read and {d.unreadable === 1 ? "is" : "are"} not counted.
+                </p>
+              )}
+            </div>
+          </ProjectPageFrame>
+        )
+      }}
+    </Loaded>
+    </PageBody>
+  )
+}

@@ -86,6 +86,9 @@ func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
 		prodDir = boundDir
 	}
 	base.Title, base.FullTitle, base.Source, base.Sources, base.Repository = s.title(a.ID, status.Title), full, source, sources, repoView
+	if custom := s.readConvMeta(a.ID).Title; custom != "" {
+		base.Title, base.FullTitle = custom, custom
+	}
 	base.MaxIssues = s.maxIssues(prodDir)
 	if base.Now, err = rollup.Now(s.Home, a.ID); err != nil {
 		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", a.ID, err)
@@ -335,6 +338,9 @@ type message struct {
 	Writer string      `json:"writer"`
 	TS     int64       `json:"ts"`
 	Images []imageView `json:"images,omitempty"`
+	// Questions is the batch a factory message asked; Answers is what a person message answered to it, one per question.
+	Questions []rolecontext.Question    `json:"questions,omitempty"`
+	Answers   []rolecontext.GivenAnswer `json:"answers,omitempty"`
 }
 
 type gateView struct {
@@ -366,16 +372,24 @@ type mockUIScenarioView struct {
 }
 
 type mockUIView struct {
-	Title       string             `json:"title"`
-	Summary     string             `json:"summary"`
-	ProductType string             `json:"productType,omitempty"`
-	Look        string             `json:"look,omitempty"`
-	Design      string             `json:"design,omitempty"`
-	Screens     []mockUIScreenView `json:"screens"`
-	Approved    bool               `json:"approved"`
-	ApprovedBy  string             `json:"approvedBy,omitempty"`
-	ApprovedAt  int64              `json:"approvedAt,omitempty"`
-	Tokens      map[string]string  `json:"tokens,omitempty"`
+	Title       string              `json:"title"`
+	Summary     string              `json:"summary"`
+	ProductType string              `json:"productType,omitempty"`
+	Look        string              `json:"look,omitempty"`
+	Design      string              `json:"design,omitempty"`
+	Template    string              `json:"template"`
+	Mood        string              `json:"mood,omitempty"`
+	Brand       string              `json:"brand,omitempty"`
+	Rev         int                 `json:"rev"`
+	Designed    bool                `json:"designed"`
+	Palette     []string            `json:"palette,omitempty"`
+	Screens     []mockUIScreenView  `json:"screens"`
+	Comments    []mockUICommentView `json:"comments"`
+	Pending     int                 `json:"pending"`
+	Approved    bool                `json:"approved"`
+	ApprovedBy  string              `json:"approvedBy,omitempty"`
+	ApprovedAt  int64               `json:"approvedAt,omitempty"`
+	Tokens      map[string]string   `json:"tokens,omitempty"`
 }
 
 type mockUIScreenView struct {
@@ -407,6 +421,7 @@ type conversationPage struct {
 	Questions         []rolecontext.Question `json:"questions,omitempty"`
 	MustHaves         []mustHaveStatusView   `json:"mustHaves,omitempty"`
 	MockUI            *mockUIView            `json:"mockUI,omitempty"`
+	Plan              *planView              `json:"plan,omitempty"`
 	SuggestedRepoName string                 `json:"suggestedRepoName,omitempty"`
 	RepoConfirmed     bool                   `json:"repoConfirmed,omitempty"`
 	GitHubOwner       string                 `json:"githubOwner,omitempty"`
@@ -505,6 +520,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 		Questions:         openQuestionsOf(c),
 		MustHaves:         mustHaveViewsOf(c.MustHaves),
 		MockUI:            buildMockUIView(c, events),
+		Plan:              planOf(c),
 		SuggestedRepoName: suggestedName,
 		RepoConfirmed:     repoConfirmed,
 		GitHubOwner:       ghOwner,
@@ -588,7 +604,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 				URL:      fmt.Sprintf("/api/c/%s/images/%s", a.ID, filepath.Base(im.Ref.Path)),
 			})
 		}
-		page.Messages = append(page.Messages, message{From: m.From, Text: m.Text, Turn: m.Turn, Writer: writer, TS: ts, Images: imgs})
+		page.Messages = append(page.Messages, message{From: m.From, Text: m.Text, Turn: m.Turn, Writer: writer, TS: ts, Images: imgs, Questions: m.Questions, Answers: m.Answers})
 	}
 	writeJSON(w, http.StatusOK, page)
 }
@@ -695,6 +711,13 @@ func openQuestionsOf(c rolecontext.Conversation) []rolecontext.Question {
 	return out
 }
 
+func planOf(c rolecontext.Conversation) *planView {
+	if c.Draft == nil || c.PlainPath == "" || c.Gate.Open || c.Confirmed != "" {
+		return nil
+	}
+	return planViewOf(*c.Draft)
+}
+
 func mustHaveViewsOf(mh spec.MustHaves) []mustHaveStatusView {
 	out := make([]mustHaveStatusView, 0, len(spec.MustHaveKeys))
 	for _, key := range spec.MustHaveKeys {
@@ -709,7 +732,40 @@ func mustHaveViewsOf(mh spec.MustHaves) []mustHaveStatusView {
 	return out
 }
 
+// buildMockUIView is the mock a conversation shows: the factory's template and palette when it chose one, or the
+// dashboard drawn from the draft, with the pins people left and what the person approved.
 func buildMockUIView(c rolecontext.Conversation, events []record.Event) *mockUIView {
+	mv := mockUIBase(c, events)
+	if mv == nil {
+		return nil
+	}
+	mv.Comments = rolecontext.FoldMockComments(events)
+	if mv.Comments == nil {
+		mv.Comments = []mockUICommentView{}
+	}
+	mv.Pending = len(rolecontext.PendingMockComments(mv.Comments))
+	mock, designed := mockSpecOf(c)
+	if mock == nil {
+		return mv
+	}
+	mv.Template, mv.Mood, mv.Brand, mv.Rev, mv.Designed = mock.Template, mock.Mood, mock.Brand, c.MockRev, designed
+	mv.Palette = []string{mock.Theme.Background, mock.Theme.Primary, mock.Theme.Secondary, mock.Theme.Accent}
+	if designed {
+		byID := map[string]mockUIScreenView{}
+		for _, sc := range mv.Screens {
+			byID[sc.ID] = sc
+		}
+		mv.Screens = nil
+		for _, ms := range mock.Screens {
+			sc := byID[ms.ID]
+			sc.ID, sc.Name, sc.Description = ms.ID, ms.Name, ms.Headline
+			mv.Screens = append(mv.Screens, sc)
+		}
+	}
+	return mv
+}
+
+func mockUIBase(c rolecontext.Conversation, events []record.Event) *mockUIView {
 	if c.Draft == nil {
 		return nil
 	}

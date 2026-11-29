@@ -127,7 +127,7 @@ func snippet(s string, max int) string {
 	return string(r)
 }
 
-func buildPrompt(st *state, cat loadedCatalogue, thisTurn string, handedBack, choosing bool) string {
+func buildPrompt(st *state, cat loadedCatalogue, thisTurn string, handedBack, choosing bool, pinned []MockComment) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Turn %d of the conversation. Answer by calling %s once.\n", st.Turns, ToolName)
 	lastFactory := -1
@@ -198,6 +198,7 @@ func buildPrompt(st *state, cat loadedCatalogue, thisTurn string, handedBack, ch
 		})
 		fmt.Fprintf(&b, "\n## Your earlier draft (change it as needed; keep its ids)\n\n%s\n", raw)
 	}
+	b.WriteString(mockPrompt(st.MockUI, pinned))
 	if choosing {
 		fmt.Fprintf(&b, "\n## Kinds of product (set product_type)\n\nThis is a new product. The catalogue below is for %s; if another kind fits better, choose it and the factory shows you its catalogue.\n\n", st.ProductType)
 		for _, kind := range product.ProductTypes {

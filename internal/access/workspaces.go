@@ -23,6 +23,14 @@ type WorkspaceTeam struct {
 	CreatedBy   string            `json:"created_by,omitempty"`
 	Members     map[string]string `json:"members"`
 	Products    []string          `json:"products,omitempty"`
+	// Invites marks members whose account was created by an invite and who have not signed in yet.
+	Invites map[string]TeamInvite `json:"invites,omitempty"`
+}
+
+// TeamInvite records who invited a pending member and when.
+type TeamInvite struct {
+	By      string  `json:"by"`
+	Created float64 `json:"created"`
 }
 
 // TeamInheritedMember represents a team member's inherited access level on a product in the team.
@@ -133,12 +141,10 @@ func (st State) ProductInheritedMembers(product string) (*WorkspaceTeam, []TeamI
 }
 
 func (s Store) CreateTeam(by User, slug, name, description string) (WorkspaceTeam, error) {
-	if !by.Operator {
-		return WorkspaceTeam{}, ErrDenied
-	}
 	name = strings.TrimSpace(name)
 	slug = strings.ToLower(strings.TrimSpace(slug))
-	if slug == "" && name != "" {
+	autoSlug := slug == ""
+	if autoSlug && name != "" {
 		slug = slugifyTeamName(name)
 	}
 	if name == "" && slug != "" {
@@ -152,11 +158,19 @@ func (s Store) CreateTeam(by User, slug, name, description string) (WorkspaceTea
 	}
 	var created WorkspaceTeam
 	err := s.update(func(st *State) ([]map[string]any, error) {
-		if !s.stillOperator(st, by) {
+		if _, ok := st.user(Normalize(by.Email)); !ok {
 			return nil, ErrDenied
 		}
 		if _, exists := st.Workspaces[slug]; exists {
-			return nil, inputError(fmt.Sprintf("team %q already exists", slug))
+			if !autoSlug {
+				return nil, inputError(fmt.Sprintf("team %q already exists", slug))
+			}
+			base := slug
+			for n := 2; exists; n++ {
+				suffix := fmt.Sprintf("-%d", n)
+				slug = strings.TrimRight(base[:min(len(base), 39-len(suffix))], "-") + suffix
+				_, exists = st.Workspaces[slug]
+			}
 		}
 		created = WorkspaceTeam{
 			Slug:        slug,
@@ -255,7 +269,7 @@ func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts Invi
 		}
 		idx, exists := st.user(email)
 		if !exists {
-			if !isOp {
+			if !isOp && !opts.AllowCreate {
 				if _, asking := st.Asking[email]; asking {
 					return nil, inputError(fmt.Sprintf("%s has a pending sign-up awaiting Operator approval", email))
 				}
@@ -290,6 +304,11 @@ func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts Invi
 			if lerr != nil {
 				return nil, lerr
 			}
+			if wt.Invites == nil {
+				wt.Invites = map[string]TeamInvite{}
+			}
+			wt.Invites[email] = TeamInvite{By: Normalize(by.Email), Created: unix(s.now())}
+			st.Workspaces[teamSlug] = wt
 		}
 		return []map[string]any{{"by": by.Email, "action": "invite-team-member", "team": teamSlug, "email": email, "role": role}}, nil
 	})
@@ -300,6 +319,9 @@ func (s Store) SetTeamMemberRole(by User, teamSlug, email, role string) error {
 	teamSlug = strings.TrimSpace(teamSlug)
 	email = Normalize(email)
 	role = strings.TrimSpace(role)
+	if role != TeamOwner && role != TeamMember && role != TeamViewer {
+		return inputError(fmt.Sprintf("team role %q must be owner, member, or viewer", role))
+	}
 	return s.update(func(st *State) ([]map[string]any, error) {
 		if !st.CanManageTeam(by, teamSlug) {
 			return nil, ErrDenied
@@ -312,36 +334,10 @@ func (s Store) SetTeamMemberRole(by User, teamSlug, email, role string) error {
 		if !on {
 			return nil, inputError(fmt.Sprintf("%s is not on team %s", email, teamSlug))
 		}
-		if role == "" {
-			if curRole == TeamOwner && !st.IsOperator(by.Email) {
-				owners := 0
-				for _, r := range wt.Members {
-					if r == TeamOwner {
-						owners++
-					}
-				}
-				if owners <= 1 {
-					return nil, inputError("the last team owner cannot be removed; assign another owner first")
-				}
-			}
-			delete(wt.Members, email)
-		} else {
-			if role != TeamOwner && role != TeamMember && role != TeamViewer {
-				return nil, inputError(fmt.Sprintf("team role %q must be owner, member, or viewer", role))
-			}
-			if curRole == TeamOwner && role != TeamOwner && !st.IsOperator(by.Email) {
-				owners := 0
-				for _, r := range wt.Members {
-					if r == TeamOwner {
-						owners++
-					}
-				}
-				if owners <= 1 {
-					return nil, inputError("the last team owner cannot step down; assign another owner first")
-				}
-			}
-			wt.Members[email] = role
+		if curRole == TeamOwner && role != TeamOwner && wt.ownerCount() <= 1 && !st.IsOperator(by.Email) {
+			return nil, inputError("the last team owner cannot step down; assign another owner first")
 		}
+		wt.Members[email] = role
 		st.Workspaces[teamSlug] = wt
 		return []map[string]any{{"by": by.Email, "action": "set-team-role", "team": teamSlug, "email": email, "role": role}}, nil
 	})

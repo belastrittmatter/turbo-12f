@@ -197,7 +197,7 @@ export function MilestonesTile({
     <Tile
       id="milestones"
       title="Roadmap & sprint milestones"
-      info="Progress across planned sprints and roadmap checkpoints for this product."
+      info="Progress across planned sprints and roadmap checkpoints for this project."
       className={className}
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

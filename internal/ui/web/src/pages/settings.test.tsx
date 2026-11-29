@@ -70,12 +70,12 @@ const basePrefs: PrefsPage = {
   ],
 }
 
-function mountSettings(initialEntry = "/c/r-20261126-100000-aaaa/settings", user: SignedIn = operatorUser) {
+function mountSettings(initialEntry = "/c/r-20261126-100000-aaaa/settings/preferences", user: SignedIn = operatorUser) {
   useApp.setState({ session: user })
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
-        <Route path="/c/:id/settings" element={<SettingsTab />} />
+        <Route path="/c/:id/settings/:section" element={<SettingsTab />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -90,7 +90,7 @@ afterEach(() => {
   teardownShellTestEnv()
 })
 
-test("renders inline product preferences inside conversation Settings and saves edits", async () => {
+test("renders product preferences on the Preferences settings page and saves edits", async () => {
   let prefsState = structuredClone(basePrefs)
   const getSpy = vi.spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/c/r-20261126-100000-aaaa/settings") return baseSettings as never
@@ -110,10 +110,9 @@ test("renders inline product preferences inside conversation Settings and saves 
 
   mountSettings()
 
-  expect(await screen.findByText("About this conversation")).toBeTruthy()
-  expect(screen.getByText("Preferences for shop")).toBeTruthy()
-  expect(screen.getByRole("link", { name: /Open shop workspace/ }).getAttribute("href")).toBe("/p/shop")
-  expect(screen.getByRole("link", { name: /Open full page/ }).getAttribute("href")).toBe("/p/shop/preferences")
+  expect(await screen.findByText("Preferences for shop")).toBeTruthy()
+  expect(screen.queryByText("About this conversation")).toBeNull()
+  expect(screen.getByRole("link", { name: /Open full page/ }).getAttribute("href")).toBe("/p/shop/settings")
 
   const retryInput = (await screen.findByLabelText("New value", { selector: "input" })) as HTMLInputElement
   const retryWhy = retryInput.closest("form")!.querySelector("input[id$='-why']") as HTMLInputElement
@@ -131,7 +130,7 @@ test("renders inline product preferences inside conversation Settings and saves 
   expect(getSpy.mock.calls.filter(([p]) => p === "/api/p/shop/preferences").length).toBeGreaterThanOrEqual(2)
 })
 
-test("renders waiting safety-group proposals in Settings tab and posts approval decision", async () => {
+test("renders waiting safety-group proposals on the Preferences settings page and posts approval decision", async () => {
   let prefsState: PrefsPage = {
     ...basePrefs,
     waiting: [
@@ -207,7 +206,7 @@ test("fetches detailed preferences and renders fixed rules when detailed view is
     return Promise.reject(new Error(`unexpected GET ${path}`))
   })
 
-  mountSettings("/c/r-20261126-100000-aaaa/settings?view=detailed")
+  mountSettings("/c/r-20261126-100000-aaaa/settings/preferences?view=detailed")
 
   expect(await screen.findByText("Fixed rules")).toBeTruthy()
   expect(screen.getByText("All changes merge through staging first.")).toBeTruthy()
@@ -224,14 +223,14 @@ test("renders read-only preferences for non-operators without mutation controls"
     return Promise.reject(new Error(`unexpected GET ${path}`))
   })
 
-  mountSettings("/c/r-20261126-100000-aaaa/settings", viewerUser)
+  mountSettings("/c/r-20261126-100000-aaaa/settings/preferences", viewerUser)
 
   expect(await screen.findByText("Only an Operator changes these settings; you see them as they are on staging.")).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
 })
 
-test("shows localized preferences error with retry without breaking Facts and Actions", async () => {
+test("shows localized preferences error with retry, while General and Actions stay separate pages", async () => {
   let failPrefs = true
   vi.spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/c/r-20261126-100000-aaaa/settings") return baseSettings as never
@@ -244,16 +243,33 @@ test("shows localized preferences error with retry without breaking Facts and Ac
 
   mountSettings()
 
-  expect(await screen.findByText("About this conversation")).toBeTruthy()
-  expect(screen.getByText("Actions")).toBeTruthy()
   expect(await screen.findByText("Could not load preferences for shop")).toBeTruthy()
   expect(screen.getByText(/staging's settings fail their check/)).toBeTruthy()
+  expect(screen.queryByText("About this conversation")).toBeNull()
 
   failPrefs = false
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }))
   })
   expect(await screen.findByText("Allow web documentation lookups")).toBeTruthy()
+})
+
+test("General shows the conversation facts and its project link; Actions shows the build controls", async () => {
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/c/r-20261126-100000-aaaa/settings") return baseSettings as never
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+
+  const general = mountSettings("/c/r-20261126-100000-aaaa/settings/general")
+  expect(await screen.findByText("About this conversation")).toBeTruthy()
+  expect(screen.getByRole("link", { name: /Open shop workspace/ }).getAttribute("href")).toBe("/p/shop")
+  expect(screen.queryByText("Build or rebuild")).toBeNull()
+  expect(screen.queryByText("Preferences for shop")).toBeNull()
+  general.unmount()
+
+  mountSettings("/c/r-20261126-100000-aaaa/settings/actions")
+  expect(await screen.findByText("Build or rebuild")).toBeTruthy()
+  expect(screen.queryByText("About this conversation")).toBeNull()
 })
 
 test("omits preferences editor for legacy conversations not yet bound to a product", async () => {
@@ -264,7 +280,7 @@ test("omits preferences editor for legacy conversations not yet bound to a produ
     return Promise.reject(new Error(`unexpected GET ${path}`))
   })
 
-  mountSettings("/c/r-legacy-1/settings")
+  mountSettings("/c/r-legacy-1/settings/preferences")
 
   expect(await screen.findByText("Product preferences appear here once this conversation is bound to a product.")).toBeTruthy()
   expect(getSpy.mock.calls.filter(([p]) => p.includes("/preferences"))).toHaveLength(0)

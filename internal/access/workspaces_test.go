@@ -88,10 +88,10 @@ func TestWorkspaceTeamInheritanceAndManagement(t *testing.T) {
 	}
 
 	// Lead cannot remove the last owner when non-operator.
-	if err := s.SetTeamMemberRole(lead, "platform-core", "op@example.com", ""); err != nil {
+	if err := s.RemoveTeamMember(lead, "platform-core", "op@example.com"); err != nil {
 		t.Fatal(err) // lead is still an owner
 	}
-	if err := s.SetTeamMemberRole(lead, "platform-core", "lead@example.com", ""); err == nil {
+	if err := s.RemoveTeamMember(lead, "platform-core", "lead@example.com"); err == nil {
 		t.Fatalf("expected error removing last team owner")
 	}
 }

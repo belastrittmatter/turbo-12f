@@ -6,12 +6,12 @@ import { Loaded, PageSkeleton } from "@/components/page"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/optics/table"
-import { RequestFrame } from "@/components/request-frame"
 import { ScrollRegion } from "@/components/scroll-region"
 import { toneClasses, type Tone } from "@/components/status"
 import { Chips, ClampText, Meter, SearchInput, StatTile } from "@/components/ui-kit"
 import { matches } from "@/lib/format"
-import { useRequestPage } from "@/lib/use-request"
+import { apiPath } from "@/lib/request-tabs"
+import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 import { stat } from "@/lib/tips"
 
@@ -39,8 +39,8 @@ function ResultBadge({ result }: { result: string }) {
 
 const all = "__all__"
 
-export function AcceptanceTab() {
-  const { id, detailed, page } = useRequestPage<AcceptancePage>("acceptance")
+export function ChecksSection({ id, detailed }: { id: string; detailed: boolean }) {
+  const page = usePage<AcceptancePage>(apiPath(id, "acceptance", detailed), 5000)
   const [q, setQ] = useState("")
   const [result, setResult] = useState<ResultFilter>("all")
   const [lane, setLane] = useState(all)
@@ -53,7 +53,7 @@ export function AcceptanceTab() {
   const tierItems = [{ value: all, label: "All kinds" }, ...tiers.map((t) => ({ value: t, label: t }))]
 
   return (
-    <RequestFrame id={id} tab="acceptance" page={page}>
+    <>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => {
           if (d.rows.length === 0)
@@ -168,6 +168,6 @@ export function AcceptanceTab() {
           )
         }}
       </Loaded>
-    </RequestFrame>
+    </>
   )
 }

@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, EyeClosed, PencilSimple, Sparkle, X } from "@phosphor-icons/react"
+import { ArrowRight, Eye, EyeSlash, PencilSimple, Sparkle, X } from "@phosphor-icons/react"
 import { useState, type ReactNode } from "react"
 import { Link, useLocation } from "react-router"
 
@@ -554,8 +554,8 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
   const status = observer.data?.status ?? "off"
   const on = observer.data?.on ?? false
   const pending = approvals.data?.pending ?? []
-  const Glyph = on ? Eye : EyeClosed
-  const look = observerStatusLook[status]
+  const Glyph = on ? Eye : EyeSlash
+  const aboveComposer = /^\/(?:c|r)\/[^/]+\/?$/.test(pathname)
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -564,22 +564,33 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
           <button
             type="button"
             aria-label={bubbleLabel(status, pending.length)}
+            data-on={on ? "true" : "false"}
             className={cn(
-              "focus-visible:ring-ring/50 fixed right-4 bottom-4 z-40 inline-flex h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium shadow-lg outline-none transition-[transform,background-color] focus-visible:ring-4 active:scale-95 motion-reduce:transition-none",
-              on ? "bg-primary text-primary-foreground border-transparent" : "bg-background/95 text-foreground hover:bg-accent backdrop-blur",
+              "focus-visible:ring-ring/50 fixed right-4 z-40 grid size-11 place-items-center rounded-full border shadow-lg outline-none transition-[transform,background-color] focus-visible:ring-4 active:scale-95 motion-reduce:transition-none",
+              aboveComposer ? "bottom-56" : "bottom-5",
+              on
+                ? "border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50"
+                : "bg-background/95 text-muted-foreground hover:bg-accent hover:text-foreground backdrop-blur",
             )}
           />
         }
       >
-        <Glyph className="size-4 shrink-0" weight={status === "deciding" ? "fill" : "regular"} aria-hidden />
-        <ObserverStatusDot status={status} />
-        <span className="hidden sm:inline">Observer · {look.label}</span>
+        <Glyph className="size-5" weight={on ? "fill" : "regular"} aria-hidden />
+        <span
+          aria-hidden
+          data-slot="observer-dot"
+          className={cn(
+            "ring-background absolute right-0.5 bottom-0.5 size-3 rounded-full ring-2",
+            on ? "bg-emerald-500" : "bg-neutral-400",
+            status === "deciding" && "animate-pulse motion-reduce:animate-none",
+          )}
+        />
         {pending.length > 0 && (
           <span
             aria-hidden
             data-slot="observer-count"
             className={cn(
-              "grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.6875rem] font-semibold text-amber-950 tabular-nums",
+              "absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.6875rem] font-semibold text-amber-950 tabular-nums",
               toneClasses.warn.dot,
             )}
           >

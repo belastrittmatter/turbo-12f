@@ -18,6 +18,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/product"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -484,67 +485,11 @@ func (s *Server) productObserverState(name string, idsSet map[string]bool) produ
 }
 
 func (s *Server) productRollupPage(w http.ResponseWriter, r *http.Request, v viewer) {
-	name, repoDir, st, ok := s.productWithState(w, r, v)
+	pc, ok := s.projectContext(w, r, v)
 	if !ok {
 		return
 	}
-	visible, warnings, err := access.VisibleWithWarnings(s.Home, st, v.User)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	s.logWarnings("product "+name, warnings)
-	var ids []string
-	idsSet := map[string]bool{}
-	for id, p := range visible {
-		if p == name {
-			ids = append(ids, id)
-			idsSet[id] = true
-		}
-	}
-	slices.Sort(ids)
-
-	var cpPtr *record.ConnectedProduct
-	if cp, found, _ := s.Home.FindProductByName(name); found && (s.Cloud == nil || cp.Repository != "" || cp.Archived) {
-		cpPtr = &cp
-	}
-	if cpPtr == nil && s.Cloud != nil {
-		if snap, ok := s.cloudSnapshotProducts()[name]; ok {
-			copySnap := snap
-			cpPtr = &copySnap
-		}
-	}
-	var repoView productRepoView
-	if s.Cloud != nil {
-		repoView = s.inspectCloudProductRepo(cpPtr, name)
-	} else {
-		repoView = inspectProductRepo(cpPtr, repoDir)
-	}
-
-	entryMap := map[string]*homeReqEntry{}
-	if entries, herr := s.homeEntries(); herr == nil {
-		for _, e := range entries {
-			if !idsSet[e.id] {
-				sameDir := cpPtr != nil && e.boundRepo != "" && cpPtr.RepoDir != "" && filepath.Clean(e.boundRepo) == filepath.Clean(cpPtr.RepoDir)
-				targetSlug := repoView.Slug
-				if targetSlug == "" && cpPtr != nil {
-					targetSlug = cpPtr.Repository
-				}
-				sameSlug := e.repository != nil && targetSlug != "" && strings.EqualFold(e.repository.Slug, targetSlug)
-				sameState := e.stateProduct == name && (e.boundRepo != "" || s.Cloud != nil)
-				sameBase := s.Cloud != nil && e.boundRepo != "" && filepath.Base(filepath.Clean(e.boundRepo)) == name
-				sameTail := s.Cloud != nil && e.repository != nil && repoSlugTail(e.repository.Slug) == name
-				if (sameDir || sameSlug || sameState || sameBase || sameTail) && st.CanSee(v.User, name, e.opener) {
-					ids = append(ids, e.id)
-					idsSet[e.id] = true
-				}
-			}
-			if idsSet[e.id] {
-				entryMap[e.id] = e
-			}
-		}
-		slices.Sort(ids)
-	}
+	name, repoDir, st, ids, idsSet, cpPtr, repoView, entryMap := pc.name, pc.repoDir, pc.st, pc.ids, pc.idsSet, pc.cp, pc.repo, pc.entries
 
 	roll := rollup.OfProduct(s.Home, ids)
 	inboxInputs := make([]inboxInput, 0, len(roll.Requests))
@@ -909,6 +854,10 @@ func (s *Server) deleteProduct(w http.ResponseWriter, r *http.Request, v viewer)
 		return
 	}
 	if err := s.Access.RemoveProductTeam(v.User, name); err != nil {
+		s.fail(w, err)
+		return
+	}
+	if err := projectenv.Open(s.Home).DeleteProject(name); err != nil {
 		s.fail(w, err)
 		return
 	}

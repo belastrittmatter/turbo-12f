@@ -2,20 +2,16 @@ import NumberFlow from "@number-flow/react"
 import { Bug, HandPalm, Quotes, SealCheck, XCircle } from "@phosphor-icons/react"
 
 import type { ReportPage } from "@/api/types"
-import { ModelUseTable, SpendTiles } from "@/components/lane-grid"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { Badge } from "@/components/optics/badge"
-import { RequestFrame } from "@/components/request-frame"
 import { ScrollRegion } from "@/components/scroll-region"
 import { StateChip, VerdictBadge, VerdictIcon } from "@/components/status"
-import { BentoGrid, Chips, ClampText, Meter, Tile } from "@/components/ui-kit"
+import { BentoGrid, ClampText, Meter, Tile } from "@/components/ui-kit"
 import { formatNumber, formatPercent } from "@/lib/format"
-import { type ReportSection } from "@/lib/request-tabs"
+import { apiPath } from "@/lib/request-tabs"
 import { plainTitle } from "@/lib/text"
 import { useApp } from "@/lib/store"
-import { useRequestPage, useSection } from "@/lib/use-request"
-import { DecisionsSection } from "@/pages/decisions"
-import { QualitySection } from "@/pages/quality"
+import { usePage } from "@/lib/use-page"
 import { StepLabel } from "@/components/step-name"
 import { PartRow } from "@/components/part-row"
 import { stepLabel } from "@/lib/steps"
@@ -29,7 +25,6 @@ const tips = {
   roles: "Each role's last result, with how many findings it made.",
   needsok: "Parts that wait for a person before they join the test site.",
   notdonerole: "What each role left undone, in its own words.",
-  costrole: "What each role has used: runs, tokens, time and cost.",
 }
 
 function Summary({ d, operator }: { d: ReportPage; operator: boolean }) {
@@ -180,51 +175,18 @@ function Detail({ detail }: { detail: NonNullable<ReportPage["detail"]> }) {
   )
 }
 
-const sections: readonly ReportSection[] = ["summary", "decisions", "quality", "cost"]
-
-export function ReportTab() {
-  const { id, detailed, page } = useRequestPage<ReportPage>("report")
+export function ReportSection({ id, detailed }: { id: string; detailed: boolean }) {
+  const page = usePage<ReportPage>(apiPath(id, "report", detailed), 5000)
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
-  const [section, setSection] = useSection<ReportSection>("summary", sections)
-  const active = section === "quality" && !operator ? "summary" : section
-
-  const options: { value: ReportSection; label: string }[] = [
-    { value: "summary", label: "Summary" },
-    { value: "decisions", label: "Decisions" },
-    ...(operator ? [{ value: "quality" as const, label: "Quality" }] : []),
-    { value: "cost", label: "Cost" },
-  ]
 
   return (
-    <RequestFrame id={id} tab="report" page={page}>
-      <div className="space-y-4">
-        <Chips label="Report section" value={active} onChange={setSection} options={options} />
-        {active === "decisions" ? (
-          <DecisionsSection id={id} detailed={detailed} />
-        ) : active === "quality" ? (
-          <QualitySection id={id} detailed={detailed} />
-        ) : (
-          <Loaded page={page} skeleton={<PageSkeleton rows={4} />}>
-            {(d) =>
-              active === "cost" ? (
-                <div className="space-y-4">
-                  <SpendTiles spend={d.cost} extraTries={d.cost.extraTries} />
-                  {d.detail && (
-                    <Tile id="costrole" info={tips.costrole} title="Cost per role">
-                      <ModelUseTable roles={d.detail.costPerRole} />
-                    </Tile>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <Summary d={d} operator={operator} />
-                  {d.detail && <Detail detail={d.detail} />}
-                </>
-              )
-            }
-          </Loaded>
-        )}
-      </div>
-    </RequestFrame>
+    <Loaded page={page} skeleton={<PageSkeleton rows={4} />}>
+      {(d) => (
+        <>
+          <Summary d={d} operator={operator} />
+          {d.detail && <Detail detail={d.detail} />}
+        </>
+      )}
+    </Loaded>
   )
 }

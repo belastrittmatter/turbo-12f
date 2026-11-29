@@ -348,7 +348,7 @@ export function BugbashRoute() {
   const { id, detailed, page } = useRequestPage<BugbashPage>("bugbash")
   if (page.data && !page.data.tester) return <Navigate to={sectionPath(id, "release", "bugbash", detailed)} replace />
   return (
-    <RequestFrame id={id} tab="release" page={page} tester>
+    <RequestFrame id={id} page={page} tester>
       <BugbashSection id={id} detailed={detailed} page={page} />
     </RequestFrame>
   )

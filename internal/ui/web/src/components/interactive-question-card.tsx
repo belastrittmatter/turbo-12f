@@ -1,13 +1,13 @@
-import { ArrowRight, Check, CheckCircle, MagicWand, PencilSimple, Plus, Sparkle } from "@phosphor-icons/react"
-import { useState } from "react"
+import { ArrowLeft, ArrowRight, Check, CheckCircle, MagicWand, PencilSimple, Sparkle } from "@phosphor-icons/react"
+import { useEffect, useRef, useState } from "react"
 
-import type { ContextQuestion, MustHaveStatus, QuestionOption } from "@/api/types"
+import type { ContextQuestion, QuestionOption } from "@/api/types"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
 import { Spinner } from "@/components/optics/spinner"
-import { Input } from "@/components/optics/input"
 import { Textarea } from "@/components/optics/textarea"
+import { optionLetter, optionValue } from "@/components/qa-history"
 import { cn } from "@/lib/utils"
 
 const mustHaveLabels: Record<string, string> = {
@@ -18,10 +18,6 @@ const mustHaveLabels: Record<string, string> = {
   look: "Look & feel",
   out_of_scope: "Out of scope",
   open_point: "Quick detail",
-}
-
-function defaultMultiFor(options: QuestionOption[]): string[] {
-  return options.filter((o) => o.recommended).map((o) => o.value || o.label)
 }
 
 function fallbackOptionsFor(q: ContextQuestion): { kind: NonNullable<ContextQuestion["kind"]>; options: QuestionOption[] } {
@@ -57,7 +53,6 @@ function fallbackOptionsFor(q: ContextQuestion): { kind: NonNullable<ContextQues
       if (rec) {
         opts.push({ label: "Accept suggestion", value: rec, description: rec, recommended: true })
       }
-      opts.push({ label: "Let me customize this", value: "__custom__", description: "Type your own rule instead" })
       return { kind: q.kind ?? "yes_no", options: opts }
     }
     default: {
@@ -76,15 +71,41 @@ function fallbackOptionsFor(q: ContextQuestion): { kind: NonNullable<ContextQues
           { label: "Create, edit & complete", value: "User opens the workspace, adds an item, updates its status, and sees live confirmation" },
         )
       }
-      opts.push({ label: "Write my own answer", value: "__custom__", description: "Describe it in your own words" })
       return { kind: q.kind ?? "single_choice", options: opts.slice(0, 4) }
     }
   }
 }
 
+
+type Entry = { picked: string[]; custom: string }
+
+const emptyEntry: Entry = { picked: [], custom: "" }
+
+const questionKey = (q: ContextQuestion, i: number): string => q.id ?? `${i}:${q.text}`
+
+function answerOf(kind: string, e: Entry): string {
+  const custom = e.custom.trim()
+  if (kind === "multi_select") return [...e.picked, ...(custom ? [custom] : [])].join("; ")
+  return custom || e.picked[0] || ""
+}
+
+function initialEntry(q: ContextQuestion): Entry {
+  const { kind, options } = fallbackOptionsFor(q)
+  return kind === "multi_select" ? { picked: options.filter((o) => o.recommended).map(optionValue), custom: "" } : emptyEntry
+}
+
+function isEditable(t: EventTarget | null): boolean {
+  if (!(t instanceof HTMLElement)) return false
+  return t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)
+}
+
+/** The text sent to the factory: one numbered block per question, so each answer stays with its question. */
+export function batchAnswerText(items: { question: string; answer: string }[]): string {
+  return items.map((it, i) => `${i + 1}. ${it.question}\nAnswer: ${it.answer}`).join("\n\n")
+}
+
 export function InteractiveQuestionCard({
   questions,
-  mustHaves,
   canDecide,
   hasSuggestions,
   disabled,
@@ -94,7 +115,6 @@ export function InteractiveQuestionCard({
   onAcceptAll,
 }: {
   questions: ContextQuestion[]
-  mustHaves?: MustHaveStatus[]
   canDecide: boolean
   hasSuggestions: boolean
   disabled: boolean
@@ -103,269 +123,272 @@ export function InteractiveQuestionCard({
   onDecideForMe: () => void
   onAcceptAll: () => void
 }) {
+  const total = questions.length
   const [step, setStep] = useState(0)
-  const [collected, setCollected] = useState<{ label: string; answer: string }[]>([])
-  const [selectedMulti, setSelectedMulti] = useState<string[]>(() =>
-    questions.length > 0 ? defaultMultiFor(fallbackOptionsFor(questions[0]!).options) : [],
-  )
-  const [extraItem, setExtraItem] = useState("")
-  const [customMode, setCustomMode] = useState(false)
-  const [customText, setCustomText] = useState("")
+  const [entries, setEntries] = useState<Record<string, Entry>>({})
 
-  if (questions.length === 0) return null
-  const activeIdx = Math.min(step, questions.length - 1)
-  const q = questions[activeIdx]!
-  const { kind, options } = fallbackOptionsFor(q)
-  const givenCount = mustHaves?.filter((m) => m.given).length ?? 0
-  const totalCount = mustHaves?.length ?? 0
-  const categoryLabel = mustHaveLabels[q.must_have] ?? q.must_have
-  const bestDefault =
-    q.recommended?.trim() ||
-    options.find((o) => o.recommended && o.value !== "__custom__")?.value ||
-    options.find((o) => o.recommended && o.value !== "__custom__")?.label ||
-    ""
+  const resolved = questions.map((q, i) => {
+    const { kind, options } = fallbackOptionsFor(q)
+    const entry = entries[questionKey(q, i)] ?? initialEntry(q)
+    return { q, kind, options, entry, answer: answerOf(kind, entry) }
+  })
+  const answered = resolved.filter((r) => r.answer !== "").length
+  const reviewing = total > 1 && step >= total
+  const at = Math.min(step, total - 1)
+  const current = resolved[at]
 
-  const commitQuestionAnswer = (answerValue: string) => {
-    const clean = answerValue.trim()
-    if (!clean) return
-    const nextCollected = [...collected, { label: q.text, answer: clean }]
-    if (activeIdx + 1 < questions.length) {
-      const nextQ = questions[activeIdx + 1]!
-      setCollected(nextCollected)
-      setStep(activeIdx + 1)
-      setSelectedMulti(defaultMultiFor(fallbackOptionsFor(nextQ).options))
-      setExtraItem("")
-      setCustomMode(false)
-      setCustomText("")
+  const submit = (override?: { index: number; answer: string }) => {
+    if (disabled || sending) return
+    const items = resolved.map((r, i) => ({ question: r.q.text, answer: override && override.index === i ? override.answer : r.answer }))
+    if (items.some((it) => it.answer.trim() === "")) return
+    onSubmitAnswer(batchAnswerText(items))
+  }
+
+  const advance = (override?: { index: number; answer: string }) => {
+    if (total === 1) return submit(override)
+    setStep((s) => Math.min(s + 1, total))
+  }
+
+  const update = (index: number, next: Entry) => setEntries((prev) => ({ ...prev, [questionKey(questions[index]!, index)]: next }))
+
+  const pick = (index: number, optIndex: number) => {
+    const r = resolved[index]
+    const opt = r?.options[optIndex]
+    if (!r || !opt || disabled) return
+    const value = optionValue(opt)
+    if (r.kind === "multi_select") {
+      const picked = r.entry.picked.includes(value) ? r.entry.picked.filter((p) => p !== value) : [...r.entry.picked, value]
+      update(index, { ...r.entry, picked })
       return
     }
-    const payload =
-      nextCollected.length === 1
-        ? nextCollected[0]!.answer
-        : nextCollected.map((item, i) => `${i + 1}. ${item.label}\nAnswer: ${item.answer}`).join("\n\n")
-    setCollected([])
-    setStep(0)
-    setSelectedMulti([])
-    setCustomMode(false)
-    setCustomText("")
-    onSubmitAnswer(payload)
+    update(index, { picked: [value], custom: "" })
+    advance({ index, answer: value })
   }
 
-  const toggleMulti = (val: string) => {
-    setSelectedMulti((prev) => (prev.includes(val) ? prev.filter((item) => item !== val) : [...prev, val]))
+  const takeDefault = (index: number) => {
+    const r = resolved[index]
+    if (!r) return
+    const best =
+      r.q.recommended?.trim() ||
+      (() => {
+        const o = r.options.find((opt) => opt.recommended)
+        return o ? optionValue(o) : ""
+      })()
+    if (!best) {
+      onDecideForMe()
+      return
+    }
+    const asOption = r.options.find((o) => optionValue(o) === best)
+    update(index, r.kind === "multi_select" ? { picked: asOption ? [best] : [], custom: asOption ? "" : best } : asOption ? { picked: [best], custom: "" } : { picked: [], custom: best })
+    advance({ index, answer: best })
   }
+
+  const goBack = () => setStep((s) => Math.max(0, s - 1))
+  const canForward = !reviewing && total > 1 && Boolean(current?.answer)
+  const goForward = () => {
+    if (canForward) setStep((s) => Math.min(total, s + 1))
+  }
+
+  const keys = useRef({ pick, goBack, goForward, reviewing, disabled, at })
+  useEffect(() => {
+    keys.current = { pick, goBack, goForward, reviewing, disabled, at }
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = keys.current
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isEditable(e.target) || k.disabled) return
+      if (e.key === "ArrowLeft") {
+        e.preventDefault()
+        k.goBack()
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault()
+        k.goForward()
+      } else if (!k.reviewing && /^[1-9]$/.test(e.key)) {
+        e.preventDefault()
+        k.pick(k.at, Number(e.key) - 1)
+      }
+    }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [])
+
+  if (total === 0 || !current) return null
+  const category = mustHaveLabels[current.q.must_have] ?? current.q.must_have
+  const allowCustom = current.q.allow_custom !== false
+  const multi = current.kind === "multi_select"
 
   return (
-    <Card className="border-primary/20 bg-card gap-3.5 p-4 sm:p-5" aria-label="Interactive question">
-      {mustHaves && mustHaves.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 border-b pb-2.5">
-          {mustHaves.map((mh) => {
-            const active = mh.key === q.must_have
-            return (
-              <Badge
-                key={mh.key}
-                variant={mh.given ? "default" : active ? "secondary" : "outline"}
-                className={cn("gap-1 text-[0.6875rem]", active && !mh.given && "ring-1 ring-primary/50")}
-              >
-                {mh.given && <Check className="size-3" weight="bold" aria-hidden />}
-                <span>{mh.label}</span>
-              </Badge>
-            )
-          })}
-        </div>
-      )}
-
-      <div className="space-y-1">
+    <Card className="border-primary/20 bg-card gap-4 p-4 sm:p-5" aria-label="Interactive question">
+      <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider">
+          <span className="text-muted-foreground flex items-center gap-2 text-xs font-medium uppercase tracking-wider">
             <Sparkle className="size-3.5" aria-hidden />
-            {questions.length > 1
-              ? `Question ${activeIdx + 1} of ${questions.length}`
-              : totalCount > 0
-                ? `Step ${Math.min(givenCount + 1, totalCount)} of ${totalCount}`
-                : "Quick question"}
+            {reviewing ? "Review your answers" : `Q${at + 1}`}
+            {!reviewing && (
+              <Badge variant="outline" className="text-[0.6875rem] normal-case">
+                {category}
+              </Badge>
+            )}
           </span>
           {sending ? (
             <span role="status" className="text-muted-foreground flex items-center gap-1.5 text-xs">
-              <Spinner size="size-4" aria-hidden /> Sending answer…
+              <Spinner size="size-4" aria-hidden /> Sending answers…
             </span>
-          ) : (
-            <Badge variant="outline" className="text-[0.6875rem]">{categoryLabel}</Badge>
-          )}
+          ) : total > 1 ? (
+            <span className="text-muted-foreground text-xs font-medium tabular-nums" aria-live="polite">
+              {reviewing ? `${answered} / ${total} answered` : `(${at + 1} / ${total})`}
+            </span>
+          ) : null}
         </div>
-        <h3 className="text-base font-semibold leading-snug">{q.text}</h3>
-        {q.why && <p className="text-muted-foreground text-xs">{q.why}</p>}
+        {total > 1 && (
+          <ol className="flex gap-1.5" aria-label="Questions">
+            {resolved.map((r, i) => (
+              <li key={questionKey(r.q, i)} className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  aria-label={`Go to question ${i + 1}${r.answer ? " (answered)" : ""}`}
+                  aria-current={!reviewing && i === at ? "step" : undefined}
+                  onClick={() => setStep(i)}
+                  className={cn(
+                    "focus-visible:ring-ring/50 block h-1.5 w-full rounded-full outline-none transition-colors focus-visible:ring-2",
+                    r.answer ? "bg-primary" : "bg-muted-foreground/25",
+                    !reviewing && i === at && "ring-primary/40 ring-2 ring-offset-1 ring-offset-card",
+                  )}
+                />
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
 
-      {!customMode && kind === "multi_select" && (
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Select all that apply">
-            {options.map((opt) => {
-              const val = opt.value || opt.label
-              const active = selectedMulti.includes(val)
-              return (
-                <button
-                  key={val}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => toggleMulti(val)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-                    active ? "bg-primary text-primary-foreground border-transparent" : "bg-muted/40 hover:bg-accent",
-                  )}
-                >
-                  {active && <Check className="size-3" weight="bold" aria-hidden />}
-                  <span>{opt.label}</span>
-                  {opt.recommended && (
-                    <Badge variant={active ? "secondary" : "outline"} className="px-1.5 py-0 text-[0.625rem]">
-                      suggested
-                    </Badge>
-                  )}
-                </button>
-              )
-            })}
+      {reviewing ? (
+        <ul className="divide-y rounded-xl border" aria-label="Your answers">
+          {resolved.map((r, i) => (
+            <li key={questionKey(r.q, i)} className="flex items-start gap-3 px-3 py-2.5">
+              <span className="bg-muted text-muted-foreground mt-0.5 grid h-5 min-w-7 shrink-0 place-items-center rounded-md px-1 text-[0.6875rem] font-semibold tabular-nums">Q{i + 1}</span>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-muted-foreground text-xs text-pretty">{r.q.text}</p>
+                {r.answer ? <p className="text-sm font-medium break-words whitespace-pre-wrap">{r.answer}</p> : <p className="text-danger text-sm">Needs an answer</p>}
+              </div>
+              <Button type="button" size="xs" variant="ghost" disabled={disabled} onClick={() => setStep(i)}>
+                <PencilSimple aria-hidden /> Edit
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <div className="space-y-1">
+            <h3 className="text-base leading-snug font-semibold text-pretty">{current.q.text}</h3>
+            {current.q.why && <p className="text-muted-foreground text-xs">{current.q.why}</p>}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              value={extraItem}
-              disabled={disabled}
-              onChange={(e) => setExtraItem(e.target.value)}
-              placeholder="Add another item…"
-              className="h-8 flex-1 text-xs"
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={disabled || !extraItem.trim()}
-              onClick={() => {
-                const v = extraItem.trim()
-                if (v && !selectedMulti.includes(v)) setSelectedMulti((prev) => [...prev, v])
-                setExtraItem("")
-              }}
-            >
-              <Plus aria-hidden /> Add
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={disabled || selectedMulti.length === 0}
-              onClick={() => commitQuestionAnswer(selectedMulti.join("; "))}
-            >
-              {activeIdx + 1 < questions.length ? "Next question" : "Send selection"} <ArrowRight aria-hidden />
-            </Button>
-          </div>
-        </div>
-      )}
 
-      {!customMode && kind === "style_palette" && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {options.map((opt) => {
-            const val = opt.value || opt.label
-            return (
-              <button
-                key={opt.label}
-                type="button"
-                disabled={disabled}
-                onClick={() => commitQuestionAnswer(val)}
-                className="bg-muted/25 hover:bg-accent/60 hover:border-foreground/30 flex flex-col justify-between gap-2 rounded-xl border p-3 text-left transition-colors"
-              >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="text-xs font-semibold">{opt.label}</span>
-                  {opt.recommended && <Badge variant="secondary" className="text-[0.625rem]">Recommended</Badge>}
-                </div>
-                {opt.colors && opt.colors.length > 0 && (
-                  <div className="flex items-center gap-1.5">
-                    {opt.colors.map((hex) => (
-                      <span key={hex} className="size-4 rounded-full border" style={{ backgroundColor: hex }} title={hex} aria-hidden />
-                    ))}
-                  </div>
-                )}
-                {opt.description && <p className="text-muted-foreground line-clamp-2 text-[0.75rem]">{opt.description}</p>}
-              </button>
-            )
-          })}
-        </div>
-      )}
+          {current.options.length > 0 && (
+            <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label={multi ? "Select all that apply" : "Choose one"}>
+              {current.options.map((opt, i) => {
+                const value = optionValue(opt)
+                const picked = current.entry.picked.includes(value)
+                return (
+                  <button
+                    key={`${i}-${opt.label}`}
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={picked}
+                    onClick={() => pick(at, i)}
+                    className={cn(
+                      "focus-visible:ring-ring/50 flex items-start gap-2.5 rounded-xl border p-3 text-left outline-none transition-colors focus-visible:ring-2 disabled:opacity-60",
+                      picked ? "border-primary bg-primary/10" : "bg-muted/25 hover:bg-accent/60 hover:border-foreground/30",
+                    )}
+                  >
+                    <span className={cn("grid size-6 shrink-0 place-items-center rounded-md text-xs font-semibold", picked ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>
+                      {picked ? <Check className="size-3.5" weight="bold" aria-hidden /> : optionLetter(i)}
+                    </span>
+                    <span className="grid min-w-0 flex-1 gap-1">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold">{opt.label}</span>
+                        {opt.recommended && (
+                          <Badge variant="secondary" className="text-[0.625rem]">
+                            Recommended
+                          </Badge>
+                        )}
+                      </span>
+                      {opt.colors && opt.colors.length > 0 && (
+                        <span className="flex items-center gap-1.5">
+                          {opt.colors.map((hex) => (
+                            <span key={hex} className="size-4 rounded-full border" style={{ backgroundColor: hex }} title={hex} aria-hidden />
+                          ))}
+                        </span>
+                      )}
+                      {opt.description && <span className="text-muted-foreground line-clamp-3 text-xs">{opt.description}</span>}
+                    </span>
+                    <kbd aria-hidden className="text-muted-foreground bg-background mt-0.5 hidden h-5 min-w-5 shrink-0 place-items-center rounded border px-1 font-mono text-[0.625rem] sm:grid">
+                      {i + 1}
+                    </kbd>
+                  </button>
+                )
+              })}
+            </div>
+          )}
 
-      {!customMode && kind !== "multi_select" && kind !== "style_palette" && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {options.map((opt) => {
-            const val = opt.value || opt.label
-            return (
-              <button
-                key={opt.label}
-                type="button"
+          {allowCustom && (
+            <div className="grid gap-1.5">
+              <label htmlFor="question-custom" className="text-muted-foreground text-xs font-medium">
+                {current.options.length > 0 ? (multi ? "Add your own" : "Or write your own answer") : "Your answer"}
+              </label>
+              <Textarea
+                id="question-custom"
+                rows={2}
+                value={current.entry.custom}
                 disabled={disabled}
-                onClick={() => {
-                  if (val === "__custom__") {
-                    setCustomMode(true)
-                    return
-                  }
-                  commitQuestionAnswer(val)
+                onChange={(e) => update(at, multi ? { ...current.entry, custom: e.target.value } : { picked: [], custom: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return
+                  e.preventDefault()
+                  if (answerOf(current.kind, current.entry) !== "") advance()
                 }}
-                className="bg-muted/25 hover:bg-accent/60 hover:border-foreground/30 flex flex-col justify-between gap-1 rounded-xl border p-3 text-left transition-colors"
-              >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="text-xs font-semibold">{opt.label}</span>
-                  {opt.recommended && <Badge variant="secondary" className="text-[0.625rem]">Recommended</Badge>}
-                </div>
-                {opt.description && <p className="text-muted-foreground line-clamp-2 text-[0.75rem]">{opt.description}</p>}
-              </button>
-            )
-          })}
-        </div>
+                placeholder="Type it here. Enter to continue."
+                className="min-h-10 text-sm"
+              />
+            </div>
+          )}
+        </>
       )}
 
-      {customMode && (
-        <div className="grid gap-2">
-          <Textarea
-            rows={2}
-            value={customText}
-            disabled={disabled}
-            onChange={(e) => setCustomText(e.target.value)}
-            placeholder="Write your own answer here…"
-            className="text-sm"
-          />
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => setCustomMode(false)}>
-              Back to suggestions
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={disabled || !customText.trim()}
-              onClick={() => commitQuestionAnswer(customText)}
-            >
-              {activeIdx + 1 < questions.length ? "Next question" : "Send answer"} <ArrowRight aria-hidden />
-            </Button>
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          {!customMode && (
-            <Button type="button" size="xs" variant="ghost" disabled={disabled} onClick={() => setCustomMode(true)}>
-              <PencilSimple aria-hidden /> Write custom answer
+          {total > 1 && (
+            <Button type="button" size="sm" variant="outline" disabled={disabled || step === 0} onClick={goBack}>
+              <ArrowLeft aria-hidden /> Back
             </Button>
           )}
-          {(bestDefault || canDecide) && (
-            <Button
-              type="button"
-              size="xs"
-              variant="secondary"
-              disabled={disabled}
-              onClick={() => (bestDefault ? commitQuestionAnswer(bestDefault) : onDecideForMe())}
-            >
+          {!reviewing && (current.q.recommended?.trim() || current.options.some((o) => o.recommended) || canDecide) && (
+            <Button type="button" size="xs" variant="secondary" disabled={disabled} onClick={() => takeDefault(at)}>
               <MagicWand aria-hidden /> Not sure — pick best default
             </Button>
           )}
+          {hasSuggestions && total > 1 && (
+            <Button type="button" size="xs" variant="ghost" disabled={disabled} onClick={onAcceptAll}>
+              <CheckCircle aria-hidden /> Accept all suggestions
+            </Button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {hasSuggestions && questions.length > 1 && (
-            <Button type="button" size="xs" variant="outline" disabled={disabled} onClick={onAcceptAll}>
-              <CheckCircle aria-hidden /> Accept all suggestions
+          {total > 1 && !reviewing && (
+            <span className="text-muted-foreground hidden text-[0.6875rem] sm:inline">1–9 pick · ← → move</span>
+          )}
+          {reviewing ? (
+            <Button type="button" size="sm" disabled={disabled || sending || answered < total} aria-busy={sending} onClick={() => submit()}>
+              {sending ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />} Send all {total} answers
+            </Button>
+          ) : total === 1 ? (
+            multi || allowCustom ? (
+              <Button type="button" size="sm" disabled={disabled || sending || current.answer === ""} onClick={() => submit()}>
+                Send answer <ArrowRight aria-hidden />
+              </Button>
+            ) : null
+          ) : (
+            <Button type="button" size="sm" disabled={disabled || !canForward} onClick={goForward}>
+              {step === total - 1 ? "Review answers" : "Next"} <ArrowRight aria-hidden />
             </Button>
           )}
         </div>

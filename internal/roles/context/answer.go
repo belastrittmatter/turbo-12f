@@ -78,10 +78,12 @@ func argsSchema() schema.S {
 		}), "the whole current state: every must-have the person has given so far"),
 		"refused": schema.Array(schema.Enum(spec.MustHaveKeys...), 0),
 		"questions": schema.Described(schema.Array(questionSchema, maxQuestions),
-			"this round's questions: each about a must-have still missing, or an open_point the person's words leave open; the ones the person can answer now; several may ask about pages or look, one per page"),
+			"this round's batch of questions, in the order the person answers them: one per must-have still missing and one per open_point their words leave open, up to eight; the person sees them one at a time and sends all the answers together; several may ask about pages or look, one per page"),
 		"defaults_used": schema.Described(schema.Array(schema.Text(), 0), "ids of the catalogue entries used"),
 		"change":        changeSchema,
 		"product_type":  schema.Described(schema.Enum(product.ProductTypes...), "a new product only, on its first turn: the kind of product that fits the request"),
+		"mock_ui": schema.Described(mockUISchema,
+			"the picture of the product the person approves before building: pick the template that fits their request, give it its own palette and the words each page shows; send it every turn once pages and look are known, and send a new one when the person pinned change requests on it"),
 	}, "message", "must_haves", "questions", "defaults_used", "change")
 }
 
@@ -98,11 +100,12 @@ var questionOptionSchema = schema.Object(map[string]any{
 }, "label")
 
 var questionSchema = schema.Object(map[string]any{
-	"must_have":   schema.Described(schema.Enum(append(slices.Clone(spec.MustHaveKeys), OpenPoint)...), "the must-have the question fills, or open_point"),
-	"text":        schema.Text(),
-	"recommended": schema.Described(schema.String(), "the answer itself, as the plan would say it (never starting with Yes or No); the person takes it by saying yes; required for an open_point"),
-	"kind":        schema.Described(schema.Enum("single_choice", "multi_select", "style_palette", "yes_no", "text"), "how the UI should render this question for easy interaction"),
-	"options":     schema.Described(schema.Array(questionOptionSchema, 6), "3 to 4 clickable answer suggestions for the user"),
+	"must_have":    schema.Described(schema.Enum(append(slices.Clone(spec.MustHaveKeys), OpenPoint)...), "the must-have the question fills, or open_point"),
+	"text":         schema.Text(),
+	"recommended":  schema.Described(schema.String(), "the answer itself, as the plan would say it (never starting with Yes or No); the person takes it by saying yes; required for an open_point"),
+	"kind":         schema.Described(schema.Enum("single_choice", "multi_select", "style_palette", "yes_no", "text"), "how the UI should render this question for easy interaction"),
+	"options":      schema.Described(schema.Array(questionOptionSchema, 6), "3 to 4 clickable answer suggestions for the user"),
+	"allow_custom": schema.Described(schema.Bool(), "true (the default) lets the person type their own answer next to the options; false only when the options are the whole answer space"),
 }, "must_have", "text")
 
 const ToolDescription = "Hand back this turn's answer: what the person sees (message), the must-haves they have given (each with their own words as the quote), " +
@@ -136,6 +139,7 @@ type askedQuestion struct {
 	Recommended string           `json:"recommended"`
 	Kind        string           `json:"kind"`
 	Options     []QuestionOption `json:"options"`
+	AllowCustom *bool            `json:"allow_custom"`
 }
 
 type draftChange struct {
@@ -155,6 +159,7 @@ type answer struct {
 	Questions    []askedQuestion          `json:"questions"`
 	DefaultsUsed []string                 `json:"defaults_used"`
 	Change       draftChange              `json:"change"`
+	MockUI       *MockUISpec              `json:"mock_ui"`
 }
 
 func decodeAnswer(args map[string]any) (answer, error) {
@@ -231,9 +236,10 @@ type merged struct {
 	Questions []Question
 	Used      []string
 	Warnings  []spec.Problem
+	MockUI    *MockUISpec
 }
 
-func check(cat loadedCatalogue, st *state, words, request string, asked []string, handBack string, args map[string]any) (merged, error) {
+func check(cat loadedCatalogue, st *state, words, request string, asked []string, handBack string, pinned int, args map[string]any) (merged, error) {
 	if vs := schema.Validate(argsSchema(), args); len(vs) > 0 {
 		return merged{}, fmt.Errorf("the call does not match the schema of %s:\n%s", ToolName, schema.Message(vs))
 	}
@@ -242,6 +248,14 @@ func check(cat loadedCatalogue, st *state, words, request string, asked []string
 		return merged{}, err
 	}
 	out := merged{Message: strings.TrimSpace(a.Message)}
+	if a.MockUI != nil {
+		if err := checkMockUI(a.MockUI); err != nil {
+			return merged{}, err
+		}
+		out.MockUI = a.MockUI
+	} else if pinned > 0 {
+		return merged{}, fmt.Errorf("the person pinned %d change requests on the mock UI (see your prompt); send a new mock_ui that answers them", pinned)
+	}
 
 	mh := st.MustHaves
 	for _, key := range spec.MustHaveKeys {
@@ -297,7 +311,7 @@ func check(cat loadedCatalogue, st *state, words, request string, asked []string
 			if r == "" {
 				return merged{}, fmt.Errorf("the open point %q has no recommended answer; give one the person can accept by saying yes", aq.Text)
 			}
-			out.Questions = append(out.Questions, Question{MustHave: OpenPoint, Text: strings.TrimSpace(aq.Text), Recommended: r, Kind: aq.Kind, Options: aq.Options})
+			out.Questions = append(out.Questions, Question{MustHave: OpenPoint, Text: strings.TrimSpace(aq.Text), Recommended: r, Kind: aq.Kind, Options: aq.Options, AllowCustom: aq.AllowCustom})
 			continue
 		}
 		if mh.Get(k).Given() {
@@ -307,6 +321,7 @@ func check(cat loadedCatalogue, st *state, words, request string, asked []string
 		q.Text = strings.TrimSpace(aq.Text)
 		q.Kind = aq.Kind
 		q.Options = aq.Options
+		q.AllowCustom = aq.AllowCustom
 		if r := strings.TrimSpace(aq.Recommended); r != "" {
 			q.Recommended = r
 		} else if handBack != "" {

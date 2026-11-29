@@ -3,8 +3,6 @@ import {
   Bug,
   CaretDown,
   CaretRight,
-  CheckCircle,
-  Circle,
   Eye,
   FlowArrow,
   Hammer,
@@ -13,7 +11,6 @@ import {
   Rocket,
   Sparkle,
   TerminalWindow,
-  WarningOctagon,
 } from "@phosphor-icons/react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
@@ -34,95 +31,6 @@ import { formatDuration, formatTime } from "@/lib/format"
 import { requestPath, sectionPath } from "@/lib/request-tabs"
 import type { RunAction } from "@/lib/use-actions"
 import { cn } from "@/lib/utils"
-
-type StepState = "done" | "active" | "error" | "pending"
-
-type JourneyStep = {
-  id: string
-  label: string
-  state: StepState
-}
-
-function journeySteps(d: ConversationPage): JourneyStep[] {
-  const isConfirming = d.activity?.action === "confirm"
-  const isAsking = d.job === "ask" || d.activity?.action === "ask"
-  const isBuilding = d.building || d.activity?.action === "run"
-  const isReleasing = d.activity?.action === "release"
-  const hasPlan = Boolean(d.plain) && !d.gate.open
-  const isConfirmed = Boolean(d.confirmed)
-  const isBound = d.bound
-  const isDelivered = d.release.state === "delivered"
-  const isReleaseReady = d.release.state === "green"
-  const hasLanes = d.lanes.length > 0
-  const allLanesDone =
-    hasLanes && d.lanes.every((l) => l.state === "Ready to try on the test site" || l.state === "Live")
-
-  let activeIdx = 0
-  let errored = false
-
-  if (isDelivered) {
-    activeIdx = 5
-  } else if (isReleasing || isReleaseReady || (allLanesDone && isBound && !isBuilding)) {
-    activeIdx = 4
-    errored = Boolean(d.failed && isConfirmed)
-  } else if (isBuilding || hasLanes || isBound) {
-    activeIdx = 3
-    errored = Boolean(d.buildFailed)
-  } else if (isConfirming || isConfirmed) {
-    activeIdx = 2
-    errored = Boolean(d.failed)
-  } else if (hasPlan && !isAsking) {
-    activeIdx = 1
-    errored = Boolean(d.failed)
-  } else {
-    activeIdx = 0
-    errored = Boolean(d.failed)
-  }
-
-  const labels = ["Discuss", "Confirm plan", "Setup & gate", "Build & check", "Preview & release"]
-  return labels.map((label, idx) => {
-    let state: StepState = "pending"
-    if (idx < activeIdx) state = "done"
-    else if (idx === activeIdx) state = errored ? "error" : "active"
-    return { id: `step-${idx}`, label, state }
-  })
-}
-
-export function JourneyBar({ d }: { d: ConversationPage }) {
-  const steps = journeySteps(d)
-  return (
-    <nav aria-label="Conversation journey" className="border-b pb-2">
-      <ol className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:flex-nowrap sm:justify-between">
-        {steps.map((step, i) => (
-          <li key={step.id} className={cn("flex min-w-0 items-center gap-2 sm:flex-1", step.state !== "active" && step.state !== "error" && !(step.state === "done" && i === steps.length - 1) && "hidden sm:flex")}>
-            <div
-              aria-current={step.state === "active" || step.state === "error" ? "step" : undefined}
-              className={cn(
-                "flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors",
-                step.state === "done" && "text-emerald-700 dark:text-emerald-300",
-                step.state === "active" && "bg-blue-500/10 text-blue-700 dark:text-blue-300",
-                step.state === "error" && "bg-red-500/10 text-danger",
-                step.state === "pending" && "text-muted-foreground",
-              )}
-            >
-              {step.state === "done" ? (
-                <CheckCircle className="size-4 shrink-0 text-emerald-500" weight="fill" aria-hidden />
-              ) : step.state === "active" ? (
-                <Circle className="size-4 shrink-0" weight="bold" aria-hidden />
-              ) : step.state === "error" ? (
-                <WarningOctagon className="size-4 shrink-0 text-red-500" weight="fill" aria-hidden />
-              ) : (
-                <Circle className="size-4 shrink-0 opacity-45" aria-hidden />
-              )}
-              <span className="truncate">{step.label}</span>
-            </div>
-            {i < steps.length - 1 && <div aria-hidden className="bg-border hidden h-px flex-1 sm:block" />}
-          </li>
-        ))}
-      </ol>
-    </nav>
-  )
-}
 
 export function LiveActivityCard({ d, children }: { d: ConversationPage; children?: ReactNode }) {
   const working = Boolean(d.job) || d.busy || d.building || d.working || Boolean(d.activity)

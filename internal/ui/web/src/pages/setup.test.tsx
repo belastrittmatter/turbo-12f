@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
@@ -151,7 +151,22 @@ test("ConnectionsPageView displays zero state, polls GitHub device code to conne
     </MemoryRouter>,
   )
 
-  expect(await screen.findByText(/GitHub unlocks repository-backed products/)).toBeTruthy()
+  expect(await screen.findByText(/GitHub unlocks repository-backed projects/)).toBeTruthy()
+  expect(screen.getByText("Finish setup to unlock the factory")).toBeTruthy()
+  expect(screen.getAllByRole("listitem")).toHaveLength(4)
+  for (const name of ["GitHub", "agy", "omp", "Claude Code"]) {
+    expect(screen.getByRole("group", { name })).toBeTruthy()
+  }
+  expect(screen.getAllByText("Not connected")).toHaveLength(4)
+
+  const openOptions = async (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: `More options for ${name}` }))
+    return await screen.findByRole("dialog")
+  }
+  const closeOptions = async (dialog: HTMLElement) => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  }
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in with GitHub" }))
@@ -159,53 +174,63 @@ test("ConnectionsPageView displays zero state, polls GitHub device code to conne
   expect(await screen.findByText("WXYZ-1234")).toBeTruthy()
   expect(screen.getByRole("link", { name: /Open verification page/ })).toBeTruthy()
 
-  await waitFor(() => expect(screen.getByText("@lan-dev")).toBeTruthy(), { timeout: 4000 })
-  expect(screen.getByText(/14 accessible repositories/)).toBeTruthy()
+  const github = screen.getByRole("group", { name: "GitHub" })
+  await waitFor(() => expect(within(github).getByText("@lan-dev")).toBeTruthy(), { timeout: 4000 })
+  expect(within(github).getByText("14")).toBeTruthy()
+  expect(within(github).getByText("Connected")).toBeTruthy()
 
-  fireEvent.click(screen.getByRole("button", { name: "Gemini API key" }))
-  const agyInput = await screen.findByLabelText("Gemini API key")
+  const agyDialog = await openOptions("agy")
+  fireEvent.click(within(agyDialog).getByRole("button", { name: "Gemini API key" }))
+  const agyInput = await within(agyDialog).findByLabelText("Gemini API key")
   fireEvent.change(agyInput, { target: { value: "AIzaSecret9876" } })
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Save API key" }))
+    fireEvent.click(within(agyDialog).getByRole("button", { name: "Save API key" }))
   })
-  expect(await screen.findByText("••••9876")).toBeTruthy()
-  expect((screen.getByLabelText("Gemini API key") as HTMLInputElement).value).toBe("")
+  expect(await within(agyDialog).findByText("••••9876")).toBeTruthy()
+  expect((within(agyDialog).getByLabelText("Gemini API key") as HTMLInputElement).value).toBe("")
 
-  fireEvent.click(screen.getByRole("button", { name: "Google OAuth" }))
+  fireEvent.click(within(agyDialog).getByRole("button", { name: "Google OAuth" }))
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Switch to Google OAuth" }))
+    fireEvent.click(within(agyDialog).getByRole("button", { name: "Switch to Google OAuth" }))
   })
   expect(current.agy.apiKeySet).toBe(false)
 
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Test agy connection" }))
+    fireEvent.click(within(agyDialog).getByRole("button", { name: "Run agy connection test" }))
   })
-  expect(await screen.findByText("Provider check failed with [REDACTED]")).toBeTruthy()
+  expect(await within(agyDialog).findByText("Provider check failed with [REDACTED]")).toBeTruthy()
   expect(postSpy).toHaveBeenCalledWith("/api/setup/test", { provider: "agy" })
+  await closeOptions(agyDialog)
+  expect(within(screen.getByRole("group", { name: "agy" })).getByText("Needs attention")).toBeTruthy()
 
-  fireEvent.click(screen.getByRole("button", { name: "Anthropic API key" }))
-  const claudeInput = await screen.findByLabelText("Anthropic API key")
+  const claudeDialog = await openOptions("Claude Code")
+  fireEvent.click(within(claudeDialog).getByRole("button", { name: "Anthropic API key" }))
+  const claudeInput = await within(claudeDialog).findByLabelText("Anthropic API key")
   fireEvent.change(claudeInput, { target: { value: "sk-ant-test-4321" } })
-  const saveButtons = screen.getAllByRole("button", { name: "Save API key" })
   await act(async () => {
-    fireEvent.click(saveButtons[saveButtons.length - 1]!)
+    fireEvent.click(within(claudeDialog).getByRole("button", { name: "Save API key" }))
   })
-  expect(await screen.findByText("••••4321")).toBeTruthy()
+  expect(await within(claudeDialog).findByText("••••4321")).toBeTruthy()
   expect(postSpy).toHaveBeenCalledWith("/api/setup/claude/apikey", { apiKey: "sk-ant-test-4321" })
+  await closeOptions(claudeDialog)
 
+  const ompDialog = await openOptions("omp")
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "default" }))
+    fireEvent.click(within(ompDialog).getByRole("button", { name: "default" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/setup/omp/profile", { profile: "default" })
+  await closeOptions(ompDialog)
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Connect omp" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/setup/omp/login/start", {})
   expect(await screen.findByText(/Run omp and type \/login/)).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Finish sign-in" })).toBeTruthy()
 
+  const ompPending = await openOptions("omp")
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Test omp connection" }))
+    fireEvent.click(within(ompPending).getByRole("button", { name: "Run omp connection test" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/setup/test", { provider: "omp" })
 })
@@ -252,14 +277,26 @@ test("ConnectionsPageView renders dedicated cloud setup dashboard when cloud mod
     </MemoryRouter>,
   )
 
-  expect(await screen.findByText("GitHub & State SSoT")).toBeTruthy()
+  expect(await screen.findByText("GitHub & state")).toBeTruthy()
   expect(screen.getByText(/Cloud factory ready/i)).toBeTruthy()
-  expect(screen.getByText("agy (Cloud Worker)")).toBeTruthy()
-  expect(screen.getByText("./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s")).toBeTruthy()
+  expect(screen.getAllByRole("listitem")).toHaveLength(4)
+  for (const name of ["GitHub & state", "Cloud worker", "agy", "Claude"]) {
+    expect(screen.getByRole("group", { name })).toBeTruthy()
+  }
   expect(screen.queryByRole("button", { name: "Sign in with GitHub" })).toBeNull()
 
-  fireEvent.click(screen.getByRole("button", { name: /Environment checklist/ }))
-  expect(screen.getByText(/SSoT State Repo/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "More options for agy" }))
+  const agyDialog = await screen.findByRole("dialog")
+  expect(within(agyDialog).getByText("./scripts/cloud-setup.sh --agy-oauth huyhuyhuy8s")).toBeTruthy()
+  expect(within(agyDialog).getByText(/cannot change these settings/)).toBeTruthy()
+  fireEvent.click(within(agyDialog).getByRole("button", { name: "Done" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+  fireEvent.click(screen.getByRole("button", { name: "View checklist" }))
+  const workerDialog = await screen.findByRole("dialog")
+  expect(within(workerDialog).getByText(/SSoT State Repo/)).toBeTruthy()
+  fireEvent.click(within(workerDialog).getByRole("button", { name: "Done" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Test all connections" }))

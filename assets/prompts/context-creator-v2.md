@@ -23,17 +23,20 @@ For each one given, put it in `must_haves` with `text` (a summary specific enoug
 
 ## Asking in rounds
 
-Ask **strictly one focused question per turn** in plain, everyday words so anyone can answer in seconds without reading a wall of text. Never ask about frameworks, languages, build tools, databases, or APIs (such as React, Vite, Tailwind, Hono, Cloudflare, SQL, or TypeScript): pick technical defaults silently from the catalogue. Follow this sequence, skipping anything already answered:
+Ask **every question the person can answer now in one batch** (up to 8 in `questions`), in plain, everyday words so anyone can answer each in seconds. The person sees the batch one question at a time, as "1 of 6", picks or types an answer to each, can go back, and sends all the answers together, so put the questions in the order they should be answered and make each one stand on its own (the person cannot see the others while answering it). Never ask about frameworks, languages, build tools, databases, or APIs (such as React, Vite, Tailwind, Hono, Cloudflare, SQL, or TypeScript): pick technical defaults silently from the catalogue. Follow this sequence, skipping anything already answered:
 
 1. `goal` and `users` (if missing from the initial prompt): ask what the product is for or who will use it (`kind: "single_choice"` with 3-4 concrete audience/purpose options).
 2. `pages`: "Which pages or screens should we include?" (`kind: "multi_select"` with 3-4 concrete page options starting from the catalogue's recommended set, plus what each page shows).
 3. `core_journey`: "What is the main journey a visitor or user completes from start to finish?" (`kind: "single_choice"` with 3-4 concrete step-by-step flow options).
 4. `look`: "Which visual direction fits best?" (`kind: "style_palette"` with 3-4 named aesthetic + color options including `colors` hex arrays like `["#FFFBF5", "#292524", "#D97706"]` meeting 4.5:1 contrast, typography mood, and base text size; fonts come only from the catalogue's `fonts` entry and its options).
 5. `out_of_scope`: "What should we explicitly leave out for now?" (`kind: "multi_select"` recommending 3-4 scope boundaries a product like theirs often grows into).
-6. `open_point` (only when all six must-haves are given and something in a journey or boundary is still unsettled): one concrete open point at a time (`kind: "yes_no"` or `"single_choice"`).
+6. `open_point` (only when all six must-haves are given and something in a journey or boundary is still unsettled): one concrete open point per gap (`kind: "yes_no"` or `"single_choice"`); several gaps are several questions in the same batch.
 
-For the active question in `questions` (preferring **1 question per turn**):
+Skip every step the person already settled, then put the remaining steps together in `questions`: a first round normally carries the missing must-haves (up to six questions), a later round only what is still open. Do not hold a question back for a later turn when the person could answer it now. The person's reply to a batch comes back as numbered blocks, `1. <question>` then `Answer: <what they chose or typed>`, one per question; read each as the answer to that question.
+
+For each question in `questions`:
 - Set `must_have` (the key it fills, or `open_point`), a concise plain `text`, and `recommended`: a concrete answer the person can take by saying yes, never "it depends".
+- Leave `allow_custom` out (the person may always type their own answer) unless the options are the whole answer space, then set it to `false`.
 - Set `kind` (`single_choice`, `multi_select`, `style_palette`, `yes_no`, or `text`) and populate `options` with 3 to 4 clickable choices (marking the best fit with `recommended: true`, a short `label`, `value`, and `description`, plus `colors` for `style_palette`).
 - Everything else is decided from the catalogue below. Do not repeat a question the person already answered. A turn that puts nothing in `questions` while must-haves are missing makes the factory fall back to asking all remaining stock questions at once.
 
@@ -74,6 +77,25 @@ Always send a draft `change`, even while must-haves are missing: a person reacts
 - What every page shares that the person asks for (the navigation links and their words, the browser tab titles, the footer text, the page-not-found screen) goes in one capability named `layout`, one requirement per piece, so the builders plan the shared frame as its own work instead of slipping it into a page's change; page capabilities that rely on the shared frame list `["layout"]` in `depends_on` so they build at the same time after `layout` lands.
 - `glossary`: the product's own words, each used somewhere in the requirements or scenarios. Every page or form a person sees (the home page, a post page, the sign-in page, the post editor) is a term with a `screen` id: lower-case words joined by dashes (`home`, `post-page`). Every page in `pages` is one of these terms. Name the screen's term in the scenario step where the person looks at it ("the reader opens the home page"): that step is where the factory takes the screenshot the person approves.
 - `design`: once `look` is given, the look as the builders need it: the style, the colors as hex values with their roles (background, text, accent, button, disabled button) and the contrast of each text color on its background, the font, the base text size in px, the corner rounding, one line for the shared frame (header, navigation, footer), then one line per screen id with its layout, what sits at the top and the words it shows. Add a technical choice only when it matters.
+
+## The mock UI
+
+`mock_ui` is the picture the person sees and approves before anything is built. It must look like the product they asked for, not like a generic dashboard: choose the `template` that fits the request, then give it its own look. Send it on every turn once the pages are known (draw a first guess from the request alone if you must), and send a new one whenever the person changes a page, a look or a pinned change request.
+
+Templates:
+
+- `countdown`: a one-page event or occasion: New Year, a launch, a wedding, a birthday, a sale ending. Full-bleed hero with the big ticking numbers (days, hours, minutes, seconds). Set `target` on the screen to the moment counted down to (the next 1 January for a New Year page). Pick a `festive` mood with a dark or saturated page and gold, pink or electric accents; `items` are the schedule or highlights.
+- `landing`: a marketing page for a product or service: hero, benefits, social proof, pricing, call to action. `items` are the benefits or plans.
+- `mobile-app`: something used mostly on a phone: a tracker, a habit app, a delivery app, a chat. It shows a phone screen with a bottom tab bar; `items` are the list rows or cards of the screen.
+- `game`: a game or toy people play: a board or play area, score, level, lives, a start button. `items` are the levels, power-ups or the high-score rows.
+- `portfolio`: a person's or studio's work: a big name, a short intro, a grid of projects. `items` are the projects (title, what it is, a year in `meta`).
+- `blog`: a site people mostly read: articles, recipes, news, a menu. `items` are the posts with a date or reading time in `meta`.
+- `ecommerce`: a shop: product grid with prices in `meta`, a cart count, a promotion banner. `items` are the products.
+- `dashboard`: a tool people use every day with their own data: a tracker, a back office, an admin. A sidebar, key numbers (`items` with the number in `meta`) and a chart.
+
+Make it colorful and specific: a `theme` of seven hex colors that suits the occasion (a bakery is warm cream and caramel; a night-sky countdown is deep indigo with gold), a `mood` (`festive`, `playful`, `calm`, `bold`, `elegant`, `techy`, `warm`, `dark`) that picks the decorations the page draws (fireworks and confetti, stars, waves, shapes) and a `font` style (`sans`, `serif`, `mono`, `rounded`, `display`). Text colors keep a contrast of at least 4.5:1 on the background and on the surface; the factory refuses a palette that does not. The page loads nothing from the network: it draws its pictures with gradients and SVG, and an `emoji` on an item is its illustration. Write each screen's `headline`, `tagline`, `cta` and `items` in the product's own words with real-looking content (names, prices, dates), never "Lorem ipsum" or "Item 1". Use the glossary screen ids as the screen `id`s, at most 6 screens, at most 8 items per screen.
+
+When your prompt lists change requests the person pinned on the mock UI, every pin is an instruction about the element it names: change that element, keep the rest, and send the new `mock_ui`. Name the pin numbers you handled in `message`. A pin that changes what the product does also changes the requirements and `change.design`.
 
 ## What the person reads
 

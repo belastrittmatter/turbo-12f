@@ -90,10 +90,29 @@ type AppState = {
 
 const initialPref = readThemePref()
 
+const activeTeamKey = "t12:active-team"
+
+function readActiveTeam(): string | null {
+  try {
+    return localStorage.getItem(activeTeamKey)
+  } catch {
+    return null
+  }
+}
+
+function saveActiveTeam(slug: string | null) {
+  try {
+    if (slug) localStorage.setItem(activeTeamKey, slug)
+    else localStorage.removeItem(activeTeamKey)
+  } catch {
+    // The choice then lasts only for this page load.
+  }
+}
+
 const clearedCache = {
   home: null as Home | null,
   homeAt: 0,
-  activeTeam: null as string | null,
+  activeTeam: readActiveTeam(),
   seen: [] as string[],
   seenSeq: 0,
   commandOpen: false,
@@ -170,7 +189,10 @@ export const useApp = create<AppState>((set) => ({
         },
       }
     }),
-  setActiveTeam: (activeTeam) => set({ activeTeam }),
+  setActiveTeam: (activeTeam) => {
+    saveActiveTeam(activeTeam)
+    set({ activeTeam })
+  },
   setSeen: (seen, epoch, seq = nextSeenSeq()) =>
     set((s) => {
       if (epoch !== s.homeEpoch || seq <= s.seenSeq) return s

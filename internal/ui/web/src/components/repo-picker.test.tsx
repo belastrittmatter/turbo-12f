@@ -83,12 +83,12 @@ test("operator deduplicates connected repos and refreshes list on demand", async
   )
 
   fireEvent.click(screen.getByRole("combobox", { name: "On" }))
-  expect(await screen.findByText("acme/first-extra")).toBeTruthy()
+  expect(await screen.findByRole("option", { name: /acme\/first-extra/ })).toBeTruthy()
   expect(screen.getAllByRole("option", { name: /shop/ })).toHaveLength(1)
 
   fireEvent.click(screen.getByRole("button", { name: "Refresh repositories" }))
   await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(2))
-  expect(await screen.findByText("acme/refreshed-extra")).toBeTruthy()
+  expect(await screen.findByRole("option", { name: /acme\/refreshed-extra/ })).toBeTruthy()
 })
 
 test("renders empty placeholder when unselected and invokes onCreateProject / onConnectProduct for operators only", () => {
@@ -108,7 +108,7 @@ test("renders empty placeholder when unselected and invokes onCreateProject / on
   )
 
   const combo = screen.getByRole("combobox", { name: "On" })
-  expect(combo.textContent).toContain("Select a product or repo")
+  expect(combo.textContent).toContain("New project")
   fireEvent.click(combo)
   expect(screen.queryByRole("option", { name: "New Project" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: /Create new project/ }))
@@ -134,4 +134,45 @@ test("renders empty placeholder when unselected and invokes onCreateProject / on
   fireEvent.click(screen.getByRole("combobox", { name: "On" }))
   expect(screen.queryByRole("button", { name: /Create new project/ })).toBeNull()
   expect(screen.queryByRole("button", { name: /Connect repo/ })).toBeNull()
+})
+
+test("repo rows show the top four languages with marks, linguist colors and a proportional bar", async () => {
+  vi.spyOn(api, "get").mockResolvedValue({
+    authenticated: true,
+    repos: [
+      {
+        fullName: "acme/polyglot",
+        owner: "acme",
+        name: "polyglot",
+        defaultBranch: "main",
+        htmlUrl: "https://github.com/acme/polyglot",
+        private: true,
+        pushedAt: "2026-01-01T00:00:00Z",
+        languages: [
+          { name: "Go", color: "#00ADD8", share: 0.5 },
+          { name: "TypeScript", color: "#3178c6", share: 0.25 },
+          { name: "Shell", color: "#89e051", share: 0.1 },
+          { name: "HTML", color: "#e34c26", share: 0.05 },
+          { name: "CSS", color: "#563d7c", share: 0.04 },
+        ],
+      },
+    ],
+  } as never)
+
+  render(
+    <MemoryRouter>
+      <RepoPicker target={{ kind: "none" }} onChange={vi.fn()} products={[]} operator />
+    </MemoryRouter>,
+  )
+  fireEvent.click(screen.getByRole("combobox", { name: "On" }))
+  const row = (await screen.findByRole("option", { name: /acme\/polyglot/ })) as HTMLElement
+  const languages = row.querySelector("[data-testid='repo-languages']") as HTMLElement
+  expect(languages.querySelectorAll("svg[role='img']")).toHaveLength(4)
+  expect(languages.querySelector("svg[aria-label='CSS']")).toBeNull()
+  const bar = languages.querySelector("div[role='img']") as HTMLElement
+  expect(bar.getAttribute("aria-label")).toBe("Go 50%, TypeScript 25%, Shell 10%, HTML 5%")
+  const first = bar.firstElementChild as HTMLElement
+  expect(first.style.width).toBe("50%")
+  expect(first.style.backgroundColor).toBe("rgb(0, 173, 216)")
+  expect(row.textContent).toContain("Private")
 })

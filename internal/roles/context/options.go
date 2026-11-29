@@ -71,8 +71,8 @@ type Options struct {
 	BunBin          string
 	Environ         []string
 	DirectSession   bool
-	Session   func(omprpc.Spec) omprpc.Outcome
-	Now       func() time.Time
+	Session         func(omprpc.Spec) omprpc.Outcome
+	Now             func() time.Time
 }
 
 type QuestionOption struct {
@@ -84,12 +84,14 @@ type QuestionOption struct {
 }
 
 type Question struct {
+	ID          string           `json:"id,omitempty"`
 	MustHave    string           `json:"must_have"`
 	Text        string           `json:"text"`
 	Why         string           `json:"why,omitempty"`
 	Recommended string           `json:"recommended,omitempty"`
 	Kind        string           `json:"kind,omitempty"`
 	Options     []QuestionOption `json:"options,omitempty"`
+	AllowCustom *bool            `json:"allow_custom,omitempty"`
 }
 
 type Result struct {

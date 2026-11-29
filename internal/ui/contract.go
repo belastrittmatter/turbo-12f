@@ -16,6 +16,7 @@ func ContractTypes() []ContractBinding {
 	return []ContractBinding{
 		{Route: "GET /api/session", TSType: "Session", Types: []reflect.Type{reflect.TypeFor[signedOutSession](), reflect.TypeFor[signedInSession]()}},
 		{Route: "GET /api/account/profile", TSType: "ProfileResponse", Types: []reflect.Type{reflect.TypeFor[profileResponse]()}},
+		{Route: "GET /api/account/settings", TSType: "AccountSettingsPage", Types: []reflect.Type{reflect.TypeFor[accountSettingsPage]()}},
 		{Route: "GET /api/home", TSType: "Home", Types: []reflect.Type{reflect.TypeFor[homePage]()}},
 		{Route: "GET /api/products", TSType: "ProductsPage", Types: []reflect.Type{reflect.TypeFor[productsView]()}},
 		{Route: "GET /api/access", TSType: "AccessPage", Types: []reflect.Type{reflect.TypeFor[accessPage]()}},
@@ -32,6 +33,7 @@ func ContractTypes() []ContractBinding {
 		{Route: "GET /api/r/{id}/settings", TSType: "SettingsPage", Types: []reflect.Type{reflect.TypeFor[settingsPage]()}},
 		{Route: "GET /api/r/{id}/conversation", TSType: "ConversationPage", Types: []reflect.Type{reflect.TypeFor[conversationPage]()}},
 		{Route: "GET /api/r/{id}/decisions", TSType: "DecisionsPage", Types: []reflect.Type{reflect.TypeFor[decisionsPage]()}},
+		{Route: "GET /api/r/{id}/questions", TSType: "QuestionsPage", Types: []reflect.Type{reflect.TypeFor[questionsPage]()}},
 		{Route: "GET /api/r/{id}/report", TSType: "ReportPage", Types: []reflect.Type{reflect.TypeFor[reportPage]()}},
 		{Route: "GET /api/r/{id}/acceptance", TSType: "AcceptancePage", Types: []reflect.Type{reflect.TypeFor[acceptancePage]()}},
 		{Route: "GET /api/r/{id}/trace", TSType: "TracePage", Types: []reflect.Type{reflect.TypeFor[tracePage]()}},
@@ -42,7 +44,12 @@ func ContractTypes() []ContractBinding {
 		{Route: "GET /api/p/{product}", TSType: "ProductPage", Types: []reflect.Type{reflect.TypeFor[productPage]()}},
 		{Route: "GET /api/p/{product}/access", TSType: "ProductAccessPage", Types: []reflect.Type{reflect.TypeFor[productAccessPage]()}},
 		{Route: "GET /api/p/{product}/preferences", TSType: "PrefsPage", Types: []reflect.Type{reflect.TypeFor[prefsPage]()}},
-		{Route: "GET /api/teams", TSType: "TeamsPage", Types: []reflect.Type{reflect.TypeFor[teamsPage]()}},
+		{Route: "GET /api/p/{product}/deployments", TSType: "DeploymentsPage", Types: []reflect.Type{reflect.TypeFor[projectDeploymentsPage]()}},
+		{Route: "GET /api/p/{product}/ci", TSType: "CIPage", Types: []reflect.Type{reflect.TypeFor[projectCIPage]()}},
+		{Route: "GET /api/p/{product}/logs", TSType: "LogsPage", Types: []reflect.Type{reflect.TypeFor[projectLogsPage]()}},
+		{Route: "GET /api/p/{product}/env", TSType: "EnvPage", Types: []reflect.Type{reflect.TypeFor[projectEnvPage]()}},
+		{Route: "GET /api/p/{product}/storage", TSType: "StoragePage", Types: []reflect.Type{reflect.TypeFor[projectStoragePage]()}},
+		{Route: "GET /api/p/{product}/usage", TSType: "ScorecardPage", Types: []reflect.Type{reflect.TypeFor[scorecardPage]()}},
 		{Route: "GET /api/t/{team}", TSType: "TeamPage", Types: []reflect.Type{reflect.TypeFor[teamDetailPage]()}},
 	}
 }

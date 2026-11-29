@@ -173,7 +173,7 @@ test("updates left sidebar and CommandMenu on head change and avoids duplicate p
   await flush()
   expect(countRequests(fetchSpy, "/api/home")).toBe(1)
   expect(countRequests(fetchSpy, "/api/products")).toBe(1)
-  expect(screen.queryByRole("link", { name: "bakery-blog" })).toBeNull()
+  expect(screen.queryByRole("option", { name: "bakery-blog" })).toBeNull()
 
   step = 1
   await advance(2000)
@@ -182,8 +182,7 @@ test("updates left sidebar and CommandMenu on head change and avoids duplicate p
   step = 2
   await advance(2000)
   expect(countRequests(fetchSpy, "/api/products")).toBe(2)
-  const productLink = screen.getByRole("link", { name: "bakery-blog" })
-  expect(productLink.getAttribute("href")).toBe("/p/bakery-blog")
+  expect(screen.getByRole("button", { name: /Project: bakery-blog/ })).toBeTruthy()
 
   act(() => {
     useApp.getState().setCommandOpen(true)

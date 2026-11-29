@@ -5,8 +5,8 @@ import { afterEach, expect, test, vi } from "vite-plus/test"
 import { api } from "@/api/client"
 import type { ProductPage, ReleasePage, ScorecardPage } from "@/api/types"
 import { useApp } from "@/lib/store"
-import { ProductPageView } from "@/pages/product"
-import { ReleaseTab } from "@/pages/release"
+import { ProjectAnalyticsPage } from "@/pages/project/analytics"
+import { SignoffTab } from "@/pages/release"
 import { ScorecardPageView } from "@/pages/scorecard"
 
 afterEach(() => {
@@ -16,7 +16,7 @@ afterEach(() => {
   useApp.setState({ session: null })
 })
 
-test("ReleaseTab renders AI authorship disclosure, incomplete slop warnings, and bounded deduplicated review focus", async () => {
+test("SignoffTab renders AI authorship disclosure, incomplete slop warnings, and bounded deduplicated review focus", async () => {
   Element.prototype.scrollIntoView = () => undefined
   vi.stubGlobal(
     "ResizeObserver",
@@ -95,9 +95,9 @@ test("ReleaseTab renders AI authorship disclosure, incomplete slop warnings, and
   })
 
   render(
-    <MemoryRouter initialEntries={["/c/r1/release"]}>
+    <MemoryRouter initialEntries={["/c/r1/signoff"]}>
       <Routes>
-        <Route path="/c/:id/release" element={<ReleaseTab />} />
+        <Route path="/c/:id/signoff" element={<SignoffTab />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -122,9 +122,9 @@ test("ReleaseTab renders AI authorship disclosure, incomplete slop warnings, and
     return Promise.resolve(duplicateKeyRelease as never)
   })
   render(
-    <MemoryRouter initialEntries={["/c/r1/release"]}>
+    <MemoryRouter initialEntries={["/c/r1/signoff"]}>
       <Routes>
-        <Route path="/c/:id/release" element={<ReleaseTab />} />
+        <Route path="/c/:id/signoff" element={<SignoffTab />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -134,7 +134,7 @@ test("ReleaseTab renders AI authorship disclosure, incomplete slop warnings, and
   expect(keyErrors).toHaveLength(0)
 })
 
-test("ProductPageView and ScorecardPageView foreground outcomes and handle zero baselines and guardrail warnings cleanly", async () => {
+test("ProjectAnalyticsPage and ScorecardPageView foreground outcomes and handle zero baselines and guardrail warnings cleanly", async () => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -198,7 +198,7 @@ test("ProductPageView and ScorecardPageView foreground outcomes and handle zero 
   render(
     <MemoryRouter initialEntries={["/p/fresh-blog"]}>
       <Routes>
-        <Route path="/p/:product" element={<ProductPageView />} />
+        <Route path="/p/:product" element={<ProjectAnalyticsPage />} />
       </Routes>
     </MemoryRouter>,
   )

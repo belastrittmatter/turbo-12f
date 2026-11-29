@@ -24,6 +24,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
 import { Textarea } from "@/components/optics/textarea"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
 import { RepoPicker, type RepoTarget } from "@/components/repo-picker"
 import { attachAccept, readAttachment, withAttachment } from "@/lib/attach"
 import { buildTurnFormData, formatImageBytes, IMAGE_ACCEPT, IMAGE_MAX_PER_TURN, type DraftImage } from "@/lib/image-attach"
@@ -48,6 +49,8 @@ type PromptBarSharedProps = {
   textLabel?: string
   placeholder?: string
   disabled?: boolean
+  locked?: boolean
+  lockedReason?: string
 }
 
 type PromptBarNewProps = PromptBarSharedProps & {
@@ -60,6 +63,7 @@ type PromptBarNewProps = PromptBarSharedProps & {
   onTargetOverrideConsumed?: () => void
   onConnectProduct?: () => void
   onCreateProject?: () => void
+  initialProject?: string
 }
 
 type PromptBarReplyProps = PromptBarSharedProps & {
@@ -83,6 +87,16 @@ function resizeTextarea(el: HTMLTextAreaElement | null) {
   el.style.height = `${Math.min(el.scrollHeight, 256)}px`
 }
 
+function LockTip({ reason, className, children }: { reason: string | null; className: string; children: ReactNode }) {
+  // The tree must not change shape when the lock toggles, or the controls inside would remount and lose state.
+  return (
+    <Tooltip disabled={!reason}>
+      <TooltipTrigger render={<span className={className} />}>{children}</TooltipTrigger>
+      <TooltipContent side="top">{reason}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 export function PromptBar(props: PromptBarProps) {
   const {
     operator,
@@ -92,6 +106,8 @@ export function PromptBar(props: PromptBarProps) {
     inputId = props.mode === "new" ? "conversation-text" : "answer",
     textLabel = props.mode === "new" ? "What do you want?" : "Your answer",
     disabled = false,
+    locked = false,
+    lockedReason = "The factory is working on this. Buttons unlock when it finishes; you can keep typing.",
   } = props
 
   const navigate = useNavigate()
@@ -109,9 +125,11 @@ export function PromptBar(props: PromptBarProps) {
 
   const newTargetProducts = props.mode === "new" ? props.products : []
   const newProductRepos = props.mode === "new" ? props.productRepos : undefined
-  const defaultTarget: RepoTarget = newTargetProducts[0]
-    ? { kind: "product", product: newTargetProducts[0], repo: newProductRepos?.[newTargetProducts[0]] }
-    : { kind: "none" }
+  const initialProject = props.mode === "new" ? props.initialProject : undefined
+  const defaultTarget: RepoTarget =
+    initialProject && newTargetProducts.includes(initialProject)
+      ? { kind: "product", product: initialProject, repo: newProductRepos?.[initialProject] }
+      : { kind: "none" }
   const [target, setTarget] = useState<RepoTarget>(defaultTarget)
   const currentTarget = props.mode === "new" ? (props.targetOverride ?? target) : { kind: "none" as const }
   const effectiveTarget: RepoTarget =
@@ -121,9 +139,7 @@ export function PromptBar(props: PromptBarProps) {
         ? newTargetProducts.includes(currentTarget.product)
           ? { ...currentTarget, repo: newProductRepos?.[currentTarget.product] ?? currentTarget.repo }
           : defaultTarget
-        : currentTarget.kind === "none" && newTargetProducts[0]
-          ? defaultTarget
-          : currentTarget
+        : currentTarget
 
   const activeRepo =
     effectiveTarget.kind === "repo"
@@ -141,7 +157,8 @@ export function PromptBar(props: PromptBarProps) {
     (activeProduct ? productMaxIssues?.[activeProduct] : undefined) ??
     (maxIssuesProp > 0 ? maxIssuesProp : DEFAULT_MAX_ISSUES)
 
-  const blocked = disabled || sending
+  const blocked = disabled || sending || locked
+  const lockReason = locked && !disabled ? lockedReason : null
   const draft = useDraftImages(blocked)
   const inFlight = useRef(false)
   const imageInputRef = useRef<HTMLInputElement>(null)
@@ -162,7 +179,9 @@ export function PromptBar(props: PromptBarProps) {
         : "Describe what you want to build or change, or press + to attach files, images, or issues"
       : disabled
         ? "The factory is working on this…"
-        : "Your answer")
+        : locked
+          ? "The factory is working — keep typing; sending unlocks when it finishes"
+          : "Your answer")
 
   const addTextFiles = async (raw: readonly File[]) => {
     if (blocked || raw.length === 0) return
@@ -538,6 +557,7 @@ export function PromptBar(props: PromptBarProps) {
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5">
             <div className="flex min-w-0 items-center gap-1">
+              <LockTip reason={lockReason} className="flex min-w-0 items-center gap-1">
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
@@ -590,11 +610,13 @@ export function PromptBar(props: PromptBarProps) {
                 disabled={blocked}
                 readOnly={props.mode === "reply"}
               />
+              </LockTip>
             </div>
 
             <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1.5">
+              <LockTip reason={lockReason} className="flex flex-wrap items-center gap-1.5">
               {props.mode === "reply" && props.replyActions}
-              <ModeSwitch compact />
+              <ModeSwitch compact disabled={blocked} />
               <Button
                 type="submit"
                 size="icon"
@@ -606,6 +628,7 @@ export function PromptBar(props: PromptBarProps) {
               >
                 {sending ? <SpinnerGap className="size-4 animate-spin" aria-hidden /> : <ArrowUp className="size-4" weight="bold" aria-hidden />}
               </Button>
+              </LockTip>
             </div>
           </div>
         </div>

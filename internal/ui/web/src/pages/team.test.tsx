@@ -1,13 +1,13 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
-import type { TeamPage, TeamsPage } from "@/api/types"
+import type { AccessPage, Home, TeamPage } from "@/api/types"
 import { AppShell } from "@/components/app-shell"
-import { emptyHome, observerOff, operatorUser, setupShellTestEnv, teardownShellTestEnv } from "@/lib/test-utils"
-import { resetAppStore } from "@/lib/store"
-import { TeamDetailPageView, TeamsPageView } from "@/pages/team"
+import { emptyHome, observerOff, operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser } from "@/lib/test-utils"
+import { resetAppStore, useApp } from "@/lib/store"
+import { AccessRedirect, TeamDetailPageView, TeamsRedirect } from "@/pages/team"
 
 beforeEach(() => {
   setupShellTestEnv("2026-11-28T20:00:00Z")
@@ -20,23 +20,6 @@ afterEach(() => {
   teardownShellTestEnv()
 })
 
-const sampleTeams: TeamsPage = {
-  canCreate: true,
-  teams: [
-    {
-      slug: "core-platform",
-      name: "Core Platform",
-      description: "Internal platform repos",
-      role: "operator",
-      canManage: true,
-      memberCount: 2,
-      productCount: 1,
-      products: ["api-gateway"],
-    },
-  ],
-  unassignedProducts: ["legacy-docs"],
-}
-
 const sampleTeamPage: TeamPage = {
   slug: "core-platform",
   name: "Core Platform",
@@ -47,8 +30,9 @@ const sampleTeamPage: TeamPage = {
   canManage: true,
   mail: false,
   members: [
-    { email: "op@example.com", role: "owner", operator: true },
+    { email: "lan@example.com", name: "Lan Tran", handle: "lan", role: "owner", operator: true },
     { email: "dev@example.com", role: "member", operator: false },
+    { email: "new@example.com", role: "viewer", operator: false, pending: { by: "lan@example.com", created: 1700000500 } },
   ],
   products: [
     {
@@ -104,66 +88,159 @@ const sampleTeamPage: TeamPage = {
   released: 2,
   criteriaMet: 5,
   criteriaTotal: 6,
-  knownContacts: [{ email: "alice@example.com", source: "member" }],
+  knownContacts: [{ email: "alice@example.com", handle: "alice", source: "member" }],
 }
 
-test("renders Teams directory and creates a new Vercel-style team", async () => {
-  vi.spyOn(api, "get").mockImplementation(((path: string) => {
-    if (path === "/api/teams") return Promise.resolve(sampleTeams)
+const sampleAccess: AccessPage = {
+  users: [
+    { email: "lan@example.com", operator: true, hasPassword: true },
+    { email: "dev@example.com", operator: false, hasPassword: false },
+  ],
+  teams: [],
+  pending: [{ email: "stranger@example.com", code: "ABC123", created: 1700000600, existing: false, operator: false }],
+  products: [],
+}
+
+function mockTeamApi(page: TeamPage = sampleTeamPage) {
+  return vi.spyOn(api, "get").mockImplementation(((path: string) => {
+    if (path === "/api/t/core-platform") return Promise.resolve(page)
+    if (path === "/api/access") return Promise.resolve(sampleAccess)
     return Promise.resolve(emptyHome)
   }) as typeof api.get)
-  const postSpy = vi.spyOn(api, "post").mockResolvedValue({
-    ok: true,
-    notice: "Created team Growth.",
-    team: { slug: "growth", name: "Growth", role: "owner", canManage: true, memberCount: 1, productCount: 0, products: [] },
-  } as never)
+}
 
-  render(
-    <MemoryRouter initialEntries={["/teams"]}>
-      <Routes>
-        <Route path="/teams" element={<TeamsPageView />} />
-        <Route path="/t/:team" element={<div data-testid="team-route">Team Route</div>} />
-      </Routes>
-    </MemoryRouter>,
-  )
-
-  expect(await screen.findByText("Core Platform")).toBeTruthy()
-  expect(screen.getByText("legacy-docs")).toBeTruthy()
-
-  fireEvent.click(screen.getByRole("button", { name: /Create team/i }))
-  fireEvent.change(screen.getByLabelText("Team name"), { target: { value: "Growth" } })
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Create team" }))
-  })
-  expect(postSpy).toHaveBeenCalledWith("/api/teams", { name: "Growth", slug: "", description: "" })
-})
-
-test("renders Team detail with products, member invitation, and performance leaderboard", async () => {
-  vi.spyOn(api, "get").mockResolvedValue(sampleTeamPage as never)
-  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Added alice@example.com" } as never)
-
-  render(
-    <MemoryRouter initialEntries={["/t/core-platform"]}>
+function renderTeam(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/t/:team" element={<TeamDetailPageView />} />
+        <Route path="/t/:team/people" element={<TeamDetailPageView />} />
       </Routes>
     </MemoryRouter>,
   )
+}
+
+function Where() {
+  return <div data-testid="where">{useLocation().pathname}</div>
+}
+
+const homeWith = (slugs: string[]): Home => ({
+  ...emptyHome,
+  teams: slugs.map((slug) => ({ slug, name: slug, role: "owner", canManage: true, memberCount: 1, productCount: 0, products: [] })),
+})
+
+function renderRedirect(path: string, home: Home) {
+  vi.spyOn(api, "get").mockResolvedValue(home as never)
+  useApp.getState().setHome(home)
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/teams" element={<TeamsRedirect />} />
+        <Route path="/access" element={<AccessRedirect />} />
+        <Route path="*" element={<Where />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+test("/teams and /access redirect to the current team, or to team setup when there is none", async () => {
+  renderRedirect("/teams", homeWith(["core-platform", "labs"]))
+  expect((await screen.findByTestId("where")).textContent).toBe("/t/core-platform")
+  cleanup()
+
+  useApp.getState().setActiveTeam("labs")
+  renderRedirect("/access", homeWith(["core-platform", "labs"]))
+  expect((await screen.findByTestId("where")).textContent).toBe("/t/labs/people")
+  cleanup()
+
+  useApp.getState().setActiveTeam(null)
+  renderRedirect("/teams", homeWith([]))
+  expect((await screen.findByTestId("where")).textContent).toBe("/welcome/team")
+})
+
+test("Overview tab shows team info, projects and metrics, with no team directory", async () => {
+  mockTeamApi()
+  renderTeam("/t/core-platform")
 
   expect(await screen.findByText("acme/api-gateway")).toBeTruthy()
-  expect(screen.getByText("dev@example.com")).toBeTruthy()
+  expect(screen.getByRole("tab", { name: /Overview/ }).getAttribute("aria-selected")).toBe("true")
+  expect(screen.getByRole("tab", { name: /People/ }).getAttribute("href")).toBe("/t/core-platform/people")
+  expect((screen.getByLabelText("Team name") as HTMLInputElement).value).toBe("Core Platform")
   expect(screen.getByText("Software Engineer")).toBeTruthy()
   expect(screen.getByText("Most Effective")).toBeTruthy()
+  expect(screen.queryByText(/All teams/i)).toBeNull()
+  expect(screen.queryByRole("link", { name: /Open team/i })).toBeNull()
+})
 
-  const emailInput = screen.getByPlaceholderText("teammate@example.com")
-  fireEvent.change(emailInput, { target: { value: "alice@example.com" } })
+test("People tab invites by handle, removes members, revokes pending invites and shows operator tools", async () => {
+  mockTeamApi()
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Done." } as never)
+  renderTeam("/t/core-platform/people")
+
+  expect(await screen.findByText("Lan Tran")).toBeTruthy()
+  expect(screen.getByRole("tab", { name: /People/ }).getAttribute("aria-selected")).toBe("true")
+  expect(screen.getByText("@lan")).toBeTruthy()
+  expect(screen.getByRole("list", { name: "Pending invites" }).textContent).toContain("new@example.com")
+  expect(screen.getByRole("list", { name: "Team members" }).textContent).not.toContain("new@example.com")
+
+  fireEvent.change(screen.getByPlaceholderText("teammate@example.com or @handle"), { target: { value: "@alice" } })
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: /Add member/i }))
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }))
   })
-  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/members/invite", {
-    email: "alice@example.com",
-    role: "member",
+  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/members/invite", { email: "@alice", role: "member" })
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove dev@example.com" }))
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Remove member" }))
   })
+  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/members/remove", { email: "dev@example.com" })
+
+  fireEvent.click(screen.getByRole("button", { name: "Revoke invite" }))
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/invites/revoke", { email: "new@example.com" })
+
+  expect(await screen.findByText("stranger@example.com")).toBeTruthy()
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/access/approve", { email: "stranger@example.com", code: "ABC123" })
+
+  expect(screen.getByRole("button", { name: "Set password" })).toBeTruthy()
+})
+
+test("operators reset a member's password through a masked dialog that clears on cancel", async () => {
+  mockTeamApi()
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderTeam("/t/core-platform/people")
+
+  fireEvent.click(await screen.findByRole("button", { name: "Set password" }))
+  const input = screen.getByLabelText("New password (8+ characters)") as HTMLInputElement
+  expect(input.type).toBe("password")
+  fireEvent.change(input, { target: { value: "  secret-123  " } })
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+
+  fireEvent.click(screen.getByRole("button", { name: "Set password" }))
+  const reopened = screen.getByLabelText("New password (8+ characters)") as HTMLInputElement
+  expect(reopened.value).toBe("")
+  fireEvent.change(reopened, { target: { value: "  secret-123  " } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/access/password", { email: "dev@example.com", password: "  secret-123  " })
+})
+
+test("non-owners see the roster read-only and no invite form", async () => {
+  resetAppStore({ ...viewerUser })
+  mockTeamApi({ ...sampleTeamPage, canManage: false, role: "viewer" })
+  renderTeam("/t/core-platform/people")
+
+  expect(await screen.findByText("Lan Tran")).toBeTruthy()
+  expect(screen.queryByPlaceholderText("teammate@example.com or @handle")).toBeNull()
+  expect(screen.queryByRole("button", { name: "Remove dev@example.com" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Revoke invite" })).toBeNull()
+  expect(screen.queryByText("stranger@example.com")).toBeNull()
 })
 
 test("renders STAGING SANDBOX banner inside AppShell when environment is staging", async () => {

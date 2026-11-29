@@ -13,9 +13,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ScrollRegion } from "@/components/scroll-region"
 import { ClampText, SearchInput } from "@/components/ui-kit"
 import { matches } from "@/lib/format"
-import { apiPath } from "@/lib/request-tabs"
 import { useActions, type RunAction } from "@/lib/use-actions"
-import { usePage } from "@/lib/use-page"
+import { useRequestPage } from "@/lib/use-request"
+import { RequestFrame } from "@/components/request-frame"
 
 type Decision = DecisionsPage["decisions"][number]
 
@@ -46,12 +46,13 @@ function ChangeForm({ d, id, pending, run }: { d: Decision; id: string; pending:
   )
 }
 
-export function DecisionsSection({ id, detailed }: { id: string; detailed: boolean }) {
-  const page = usePage<DecisionsPage>(apiPath(id, "decisions", detailed), 5000)
+export function DecisionsTab() {
+  const { id, detailed, page } = useRequestPage<DecisionsPage>("decisions")
   const { pending, run } = useActions(page.refetch)
   const [q, setQ] = useState("")
 
   return (
+    <RequestFrame id={id} page={page}>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => {
           const rows = d.decisions.filter((x) => matches(q, x.question, x.choice, x.reason, x.by))
@@ -135,5 +136,6 @@ export function DecisionsSection({ id, detailed }: { id: string; detailed: boole
           )
         }}
       </Loaded>
+    </RequestFrame>
   )
 }

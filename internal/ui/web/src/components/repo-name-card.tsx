@@ -78,7 +78,7 @@ export function RepoNameCard({
         <span className="text-muted-foreground font-mono text-xs">{fullSlug}</span>
       </div>
       <p className="text-muted-foreground text-xs text-pretty">
-        No existing project was selected, so we started a local draft workspace automatically. Confirm the suggested GitHub repository name or customize it below.
+        No project was selected, so a new project was started automatically. Confirm the suggested GitHub repository name or customize it below.
       </p>
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="grid flex-1 gap-1">

@@ -9,38 +9,47 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { Button } from "@/components/optics/button"
 import { LinkPage, SignInPage } from "@/pages/auth"
 import { HomePage } from "@/pages/home"
-import { requestPath, sectionPath, type TabSlug } from "@/lib/request-tabs"
+import { sectionPath, type TabSlug } from "@/lib/request-tabs"
 import { useApp } from "@/lib/store"
 
 const lazyPage = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })))
 
-const AccessPageView = lazyPage(() => import("@/pages/access"), "AccessPageView")
-const AcceptanceTab = lazyPage(() => import("@/pages/acceptance"), "AcceptanceTab")
+const DecisionsTab = lazyPage(() => import("@/pages/decisions"), "DecisionsTab")
 const BugbashRoute = lazyPage(() => import("@/pages/bugbash"), "BugbashRoute")
 const ConnectionsPageView = lazyPage(() => import("@/pages/setup"), "ConnectionsPageView")
 const ConversationTab = lazyPage(() => import("@/pages/conversation"), "ConversationTab")
 const ObserverPageView = lazyPage(() => import("@/pages/observer"), "ObserverPageView")
 const OverviewTab = lazyPage(() => import("@/pages/overview"), "OverviewTab")
 const OnboardingPage = lazyPage(() => import("@/pages/profile"), "OnboardingPage")
-const PrefsPageView = lazyPage(() => import("@/pages/prefs"), "PrefsPageView")
-const ProductPageView = lazyPage(() => import("@/pages/product"), "ProductPageView")
+const ProjectOverviewPage = lazyPage(() => import("@/pages/project/overview"), "ProjectOverviewPage")
+const ProjectDeploymentsPage = lazyPage(() => import("@/pages/project/deployments"), "ProjectDeploymentsPage")
+const ProjectCIPage = lazyPage(() => import("@/pages/project/ci"), "ProjectCIPage")
+const ProjectLogsPage = lazyPage(() => import("@/pages/project/logs"), "ProjectLogsPage")
+const ProjectAnalyticsPage = lazyPage(() => import("@/pages/project/analytics"), "ProjectAnalyticsPage")
+const ProjectEnvPage = lazyPage(() => import("@/pages/project/env"), "ProjectEnvPage")
+const ProjectStoragePage = lazyPage(() => import("@/pages/project/storage"), "ProjectStoragePage")
+const ProjectUsagePage = lazyPage(() => import("@/pages/project/usage"), "ProjectUsagePage")
+const ProjectSettingsPage = lazyPage(() => import("@/pages/project/settings"), "ProjectSettingsPage")
 const ProfilePageView = lazyPage(() => import("@/pages/profile"), "ProfilePageView")
-const ProgressTab = lazyPage(() => import("@/pages/progress"), "ProgressTab")
-const ReleaseTab = lazyPage(() => import("@/pages/release"), "ReleaseTab")
-const ReportTab = lazyPage(() => import("@/pages/report"), "ReportTab")
+const QuestionsTab = lazyPage(() => import("@/pages/evidence"), "QuestionsTab")
+const PlanTab = lazyPage(() => import("@/pages/evidence"), "PlanTab")
+const FactoryTab = lazyPage(() => import("@/pages/evidence"), "FactoryTab")
+const LogsTab = lazyPage(() => import("@/pages/evidence"), "LogsTab")
+const SignoffTab = lazyPage(() => import("@/pages/release"), "SignoffTab")
 const ScorecardPageView = lazyPage(() => import("@/pages/scorecard"), "ScorecardPageView")
 const SettingsTab = lazyPage(() => import("@/pages/settings"), "SettingsTab")
 const TeamDetailPageView = lazyPage(() => import("@/pages/team"), "TeamDetailPageView")
-const TeamsPageView = lazyPage(() => import("@/pages/team"), "TeamsPageView")
+const TeamsRedirect = lazyPage(() => import("@/pages/team"), "TeamsRedirect")
+const AccessRedirect = lazyPage(() => import("@/pages/team"), "AccessRedirect")
+const TeamSetupPageView = lazyPage(() => import("@/pages/team"), "TeamSetupPageView")
 const UserSettingsPageView = lazyPage(() => import("@/pages/user-settings"), "UserSettingsPageView")
 
-function Move({ slug, section, detailed = false }: { slug: TabSlug; section?: string; detailed?: boolean }) {
+function Move({ slug }: { slug: TabSlug }) {
   const { id = "" } = useParams()
   const [params] = useSearchParams()
   const { hash } = useLocation()
-  const view = detailed || params.get("view") === "detailed"
-  const base = section ? sectionPath(id, slug, section, view) : requestPath(id, slug, view)
-  return <Navigate replace to={`${base}${hash}`} />
+  const to = sectionPath(id, slug, params.get("section") ?? "", params.get("view") === "detailed")
+  return <Navigate replace to={to.includes("#") ? to : `${to}${hash}`} />
 }
 
 function LegacyRequestRedirect() {
@@ -48,6 +57,15 @@ function LegacyRequestRedirect() {
   const { search, hash } = useLocation()
   const path = rest ? `/c/${id}/${rest}` : `/c/${id}`
   return <Navigate replace to={`${path}${search}${hash}`} />
+}
+
+function ProjectPreferencesRedirect() {
+  const { product = "" } = useParams()
+  const [params] = useSearchParams()
+  const { hash } = useLocation()
+  const next = new URLSearchParams({ tab: "preferences" })
+  if (params.get("view") === "detailed") next.set("view", "detailed")
+  return <Navigate replace to={`/p/${encodeURIComponent(product)}/settings?${next.toString()}${hash}`} />
 }
 
 function NotFound() {
@@ -137,7 +155,7 @@ export function App() {
         <Route path="/onboarding" element={<ProtectedOnboarding />} />
         <Route element={<Protected />}>
           <Route index element={<HomePage />} />
-          <Route path="access" element={<AccessPageView />} />
+          <Route path="access" element={<AccessRedirect />} />
           <Route path="connections" element={<ConnectionsPageView />} />
           <Route path="observer" element={<ObserverPageView />} />
           <Route path="profile" element={<ProfilePageView />} />
@@ -146,23 +164,40 @@ export function App() {
           <Route path="scorecard" element={<ScorecardPageView />} />
           <Route path="c/:id" element={<ConversationTab />} />
           <Route path="c/:id/overview" element={<OverviewTab />} />
-          <Route path="c/:id/progress" element={<ProgressTab />} />
-          <Route path="c/:id/conversation" element={<Move slug="" />} />
-          <Route path="c/:id/report" element={<ReportTab />} />
-          <Route path="c/:id/acceptance" element={<AcceptanceTab />} />
-          <Route path="c/:id/release" element={<ReleaseTab />} />
-          <Route path="c/:id/settings" element={<SettingsTab />} />
+          <Route path="c/:id/evidence" element={<Move slug="evidence" />} />
+          <Route path="c/:id/evidence/questions" element={<QuestionsTab />} />
+          <Route path="c/:id/evidence/decisions" element={<DecisionsTab />} />
+          <Route path="c/:id/evidence/plan" element={<PlanTab />} />
+          <Route path="c/:id/evidence/factory" element={<FactoryTab />} />
+          <Route path="c/:id/evidence/logs" element={<LogsTab />} />
+          <Route path="c/:id/signoff" element={<SignoffTab />} />
+          <Route path="c/:id/settings" element={<Move slug="settings" />} />
+          <Route path="c/:id/settings/:section" element={<SettingsTab />} />
           <Route path="c/:id/bugbash" element={<BugbashRoute />} />
-          <Route path="c/:id/decisions" element={<Move slug="report" section="decisions" />} />
-          <Route path="c/:id/quality" element={<Move slug="report" section="quality" />} />
-          <Route path="c/:id/trace" element={<Move slug="progress" detailed />} />
+          <Route path="c/:id/conversation" element={<Move slug="conversation" />} />
+          <Route path="c/:id/progress" element={<Move slug="progress" />} />
+          <Route path="c/:id/report" element={<Move slug="report" />} />
+          <Route path="c/:id/acceptance" element={<Move slug="acceptance" />} />
+          <Route path="c/:id/release" element={<Move slug="release" />} />
+          <Route path="c/:id/decisions" element={<Move slug="decisions" />} />
+          <Route path="c/:id/quality" element={<Move slug="quality" />} />
+          <Route path="c/:id/trace" element={<Move slug="trace" />} />
           <Route path="r/:id" element={<LegacyRequestRedirect />} />
           <Route path="r/:id/*" element={<LegacyRequestRedirect />} />
-          <Route path="p/:product" element={<ProductPageView />} />
-          <Route path="p/:product/preferences" element={<PrefsPageView />} />
-          <Route path="teams" element={<TeamsPageView />} />
+          <Route path="p/:product" element={<ProjectOverviewPage />} />
+          <Route path="p/:product/deployments" element={<ProjectDeploymentsPage />} />
+          <Route path="p/:product/ci" element={<ProjectCIPage />} />
+          <Route path="p/:product/logs" element={<ProjectLogsPage />} />
+          <Route path="p/:product/analytics" element={<ProjectAnalyticsPage />} />
+          <Route path="p/:product/env" element={<ProjectEnvPage />} />
+          <Route path="p/:product/storage" element={<ProjectStoragePage />} />
+          <Route path="p/:product/usage" element={<ProjectUsagePage />} />
+          <Route path="p/:product/preferences" element={<ProjectPreferencesRedirect />} />
+          <Route path="teams" element={<TeamsRedirect />} />
+          <Route path="welcome/team" element={<TeamSetupPageView />} />
           <Route path="t/:team" element={<TeamDetailPageView />} />
-          <Route path="p/:product/settings" element={<PrefsPageView />} />
+          <Route path="t/:team/people" element={<TeamDetailPageView />} />
+          <Route path="p/:product/settings" element={<ProjectSettingsPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

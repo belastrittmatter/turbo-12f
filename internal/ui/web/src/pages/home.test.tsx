@@ -168,7 +168,7 @@ test("renders cached home immediately on return navigation, keeps content on ref
   render(<ShellWithRoutes user={operatorUser} />)
   await act(async () => {})
   expect(screen.getByLabelText("What do you want?")).toBeTruthy()
-  expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("bakery-blog")
+  expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("New project")
   expect(screen.queryByPlaceholderText("Search conversations")).toBeNull()
   expect(homeCalls(spy)).toBe(1)
 
@@ -190,7 +190,31 @@ test("renders cached home immediately on return navigation, keeps content on ref
   await act(async () => {})
   expect(homeCalls(spy)).toBe(3)
   expect(screen.queryByText(/The page could not be refreshed/)).toBeNull()
-  expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("updated-bakery")
+  fireEvent.click(screen.getByRole("combobox", { name: "Project" }))
+  await act(async () => {})
+  expect(screen.getByRole("option", { name: /updated-bakery/ })).toBeTruthy()
+})
+
+test("preselects the project named in the ?project= param and ignores unknown names", async () => {
+  vi.useRealTimers()
+  resetAppStore({ ...operatorUser, mail: false, email: "op@example.com", operator: true })
+  stubApi(() => Promise.resolve(sampleHome))
+  const view = render(
+    <MemoryRouter initialEntries={["/?project=bakery-blog"]}>
+      <HomePage />
+    </MemoryRouter>,
+  )
+  await act(async () => {})
+  expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("bakery-blog")
+
+  view.unmount()
+  render(
+    <MemoryRouter initialEntries={["/?project=nope"]}>
+      <HomePage />
+    </MemoryRouter>,
+  )
+  await act(async () => {})
+  expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("New project")
 })
 
 test("aborts underlying fetchHome only after all waiters abort and resets across user switch", async () => {
@@ -241,9 +265,10 @@ test("renders empty home cleanly for operator and non-operator viewer", async ()
     </MemoryRouter>,
   )
   await act(async () => {})
-  expect(screen.getByText("Connect your first repository")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Connect GitHub repo" })).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Create new project" })).toBeTruthy()
+  expect(screen.queryByText("Connect your first repository")).toBeNull()
+  expect(screen.queryByText(/No project selected/)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Connect GitHub repo" })).toBeNull()
+  expect(screen.getByRole("combobox", { name: "Project" }).textContent).toContain("New project")
   expect(screen.getByText("What would you like to build?")).toBeTruthy()
   expect(screen.getByLabelText("What do you want?")).toBeTruthy()
   expect(screen.queryByPlaceholderText("Search conversations")).toBeNull()
@@ -258,7 +283,7 @@ test("renders empty home cleanly for operator and non-operator viewer", async ()
     </MemoryRouter>,
   )
   await act(async () => {})
-  expect(screen.getByText("No product access yet")).toBeTruthy()
+  expect(screen.getByText("No project access yet")).toBeTruthy()
   expect(screen.queryByLabelText("What do you want?")).toBeNull()
 })
 
@@ -299,7 +324,7 @@ function mountHome(operator = true) {
     return homeData
   })
   render(
-    <MemoryRouter initialEntries={["/"]}>
+    <MemoryRouter initialEntries={["/?project=shop"]}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/c/:id" element={<div data-testid="conv-route">Conversation</div>} />
@@ -662,7 +687,8 @@ test("connects GitHub repository and initializes local repository via ConnectPro
     </MemoryRouter>,
   )
 
-  fireEvent.click(await screen.findByRole("button", { name: "Create new project" }))
+  fireEvent.click(await screen.findByRole("combobox", { name: "Project" }))
+  fireEvent.click(await screen.findByRole("button", { name: /Create new project/ }))
   fireEvent.change(await screen.findByLabelText("Product name"), { target: { value: "bakery-blog" } })
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Create repository" }))
@@ -673,7 +699,8 @@ test("connects GitHub repository and initializes local repository via ConnectPro
     ok: true,
     product: { name: "shop", repository: "acme/storefront", defaultBranch: "main", stagingBranch: "staging", productType: "web-app" },
   } as never)
-  fireEvent.click(await screen.findByRole("button", { name: "Connect GitHub repo" }))
+  fireEvent.click(await screen.findByRole("combobox", { name: "Project" }))
+  fireEvent.click(await screen.findByRole("button", { name: /Connect repo/ }))
   fireEvent.change(await screen.findByLabelText("GitHub repository"), { target: { value: "acme/storefront" } })
   fireEvent.change(screen.getByLabelText("Product name (optional)"), { target: { value: "shop" } })
   await act(async () => {
@@ -797,7 +824,7 @@ test("respects per-product productMaxIssues cap above default 5 in StartRequest"
   })
 
   render(
-    <MemoryRouter initialEntries={["/"]}>
+    <MemoryRouter initialEntries={["/?project=shop"]}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/c/:id" element={<div data-testid="conv-route">Conversation</div>} />

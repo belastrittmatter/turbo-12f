@@ -33,8 +33,12 @@ vi.mock("@/pages/overview", () => ({
   OverviewTab: () => <LocationProbe tag="overview-loc" />,
 }))
 
-vi.mock("@/pages/report", () => ({
-  ReportTab: () => <LocationProbe tag="report-loc" />,
+vi.mock("@/pages/decisions", () => ({
+  DecisionsTab: () => <LocationProbe tag="decisions-loc" />,
+}))
+
+vi.mock("@/pages/release", () => ({
+  SignoffTab: () => <LocationProbe tag="signoff-loc" />,
 }))
 
 vi.mock("@/pages/profile", () => ({
@@ -51,8 +55,8 @@ vi.mock("@/pages/user-settings", () => ({
   UserSettingsPageView: () => <LocationProbe tag="settings-loc" />,
 }))
 
-vi.mock("@/pages/prefs", () => ({
-  PrefsPageView: () => <LocationProbe tag="prefs-loc" />,
+vi.mock("@/pages/project/settings", () => ({
+  ProjectSettingsPage: () => <LocationProbe tag="project-settings-loc" />,
 }))
 
 afterEach(() => {
@@ -120,7 +124,27 @@ test("App serves /c/:id as Conversation, /c/:id/overview as Overview, redirects 
     </MemoryRouter>,
   )
   await act(async () => {})
-  expect((await screen.findByTestId("report-loc")).textContent).toBe("/c/r1/report?section=decisions&view=detailed#flow")
+  expect((await screen.findByTestId("decisions-loc")).textContent).toBe("/c/r1/evidence/decisions?view=detailed#flow")
+  cleanup()
+
+  stubSignedInSession()
+  render(
+    <MemoryRouter initialEntries={["/c/r1/progress"]}>
+      <App />
+    </MemoryRouter>,
+  )
+  await act(async () => {})
+  expect((await screen.findByTestId("overview-loc")).textContent).toBe("/c/r1/overview")
+  cleanup()
+
+  stubSignedInSession()
+  render(
+    <MemoryRouter initialEntries={["/c/r1/acceptance"]}>
+      <App />
+    </MemoryRouter>,
+  )
+  await act(async () => {})
+  expect((await screen.findByTestId("signoff-loc")).textContent).toBe("/c/r1/signoff?section=checks")
   cleanup()
 
   stubSignedInSession()
@@ -191,5 +215,15 @@ test("App sends signed-in users with needsOnboarding to /onboarding and serves /
     </MemoryRouter>,
   )
   await act(async () => {})
-  expect((await screen.findByTestId("prefs-loc")).textContent).toBe("/p/shop/settings")
+  expect((await screen.findByTestId("project-settings-loc")).textContent).toBe("/p/shop/settings")
+  cleanup()
+
+  stubSignedInSession()
+  render(
+    <MemoryRouter initialEntries={["/p/shop/preferences?view=detailed"]}>
+      <App />
+    </MemoryRouter>,
+  )
+  await act(async () => {})
+  expect((await screen.findByTestId("project-settings-loc")).textContent).toBe("/p/shop/settings?tab=preferences&view=detailed")
 })

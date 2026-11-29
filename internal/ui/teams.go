@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -28,16 +29,18 @@ type teamSummaryView struct {
 	Products     []string `json:"products"`
 }
 
-type teamsPage struct {
-	CanCreate          bool              `json:"canCreate"`
-	Teams              []teamSummaryView `json:"teams"`
-	UnassignedProducts []string          `json:"unassignedProducts"`
+type teamPendingView struct {
+	By      string `json:"by"`
+	Created int64  `json:"created"`
 }
 
 type teamMemberView struct {
-	Email    string `json:"email"`
-	Role     string `json:"role"`
-	Operator bool   `json:"operator"`
+	Email    string           `json:"email"`
+	Name     string           `json:"name,omitempty"`
+	Handle   string           `json:"handle,omitempty"`
+	Role     string           `json:"role"`
+	Operator bool             `json:"operator"`
+	Pending  *teamPendingView `json:"pending,omitempty"`
 }
 
 type teamProductRow struct {
@@ -75,7 +78,7 @@ type teamDetailPage struct {
 	KnownContacts     []knownContact           `json:"knownContacts,omitempty"`
 }
 
-func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv productInventory) ([]teamSummaryView, map[string]string, []string) {
+func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv productInventory) ([]teamSummaryView, map[string]string) {
 	visibleProdSet := map[string]bool{}
 	seenProds, _ := visibleProducts(st, v.User, inv.active)
 	for _, p := range seenProds {
@@ -113,39 +116,7 @@ func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv productIn
 			Products:     prods,
 		})
 	}
-	unassigned := make([]string, 0, len(seenProds))
-	for _, p := range seenProds {
-		if prodToTeam[p] == "" {
-			unassigned = append(unassigned, p)
-		}
-	}
-	slices.Sort(unassigned)
-	return summaries, prodToTeam, unassigned
-}
-
-func (s *Server) teamsPage(w http.ResponseWriter, r *http.Request, v viewer) {
-	st, err := s.Access.Read()
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	entries, err := s.homeEntries()
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	connected, err := s.Home.ConnectedProducts()
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	inv := s.buildProductInventory(entries, connected)
-	summaries, _, unassigned := s.teamSummariesForViewer(st, v, inv)
-	writeJSON(w, http.StatusOK, teamsPage{
-		CanCreate:          st.IsOperator(v.User.Email),
-		Teams:              summaries,
-		UnassignedProducts: unassigned,
-	})
+	return summaries, prodToTeam
 }
 
 func (s *Server) createTeam(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -159,7 +130,7 @@ func (s *Server) createTeam(w http.ResponseWriter, r *http.Request, v viewer) {
 	desc := strings.TrimSpace(r.PostFormValue("description"))
 	wt, err := s.Access.CreateTeam(v.User, slug, name, desc)
 	if err != nil {
-		s.denyAccessErr(w, err, "only an Operator can create teams")
+		s.denyAccessErr(w, err, "sign in with an existing account to create a team")
 		return
 	}
 	okJSON(w, fields{
@@ -291,13 +262,25 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 		totalSpend.Seconds += roll.Spend.Seconds
 	}
 
+	handles := make(map[string]string, len(st.Users))
+	for _, u := range st.Users {
+		handles[u.Email] = u.Handle
+	}
 	members := make([]teamMemberView, 0, len(wt.Members))
 	for email, role := range wt.Members {
-		members = append(members, teamMemberView{
+		m := teamMemberView{
 			Email:    email,
+			Handle:   handles[email],
 			Role:     role,
 			Operator: st.IsOperator(email),
-		})
+		}
+		if prof, found, perr := s.Access.ReadProfile(email); perr == nil && found {
+			m.Name = prof.DisplayName
+		}
+		if inv, pending := wt.Invites[email]; pending {
+			m.Pending = &teamPendingView{By: inv.By, Created: int64(inv.Created)}
+		}
+		members = append(members, m)
 	}
 	slices.SortFunc(members, func(a, b teamMemberView) int { return strings.Compare(a.Email, b.Email) })
 
@@ -367,9 +350,18 @@ func (s *Server) inviteTeamMember(w http.ResponseWriter, r *http.Request, v view
 		return
 	}
 	slug := strings.TrimSpace(r.PathValue("team"))
-	email := access.Normalize(r.PostFormValue("email"))
+	st, err := s.Access.Read()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	email, err := resolveInvitee(st, r.PostFormValue("email"))
+	if err != nil {
+		deny(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	role := cmp.Or(strings.TrimSpace(r.PostFormValue("role")), access.TeamMember)
-	var opts access.InviteOptions
+	opts := access.InviteOptions{AllowCreate: s.Mail != nil}
 	if v.User.Operator {
 		opts.Password = r.PostFormValue("password")
 		opts.Tailscale = r.PostFormValue("tailscale")
@@ -417,10 +409,53 @@ func (s *Server) setTeamMemberRole(w http.ResponseWriter, r *http.Request, v vie
 		return
 	}
 	notice := fmt.Sprintf("%s is now %s on team %s.", email, role, slug)
-	if role == "" {
-		notice = fmt.Sprintf("Removed %s from team %s.", email, slug)
-	}
 	okJSON(w, fields{"notice": notice})
+}
+
+func (s *Server) removeTeamMember(w http.ResponseWriter, r *http.Request, v viewer) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	if err := r.ParseForm(); err != nil {
+		deny(w, http.StatusBadRequest, "could not read form")
+		return
+	}
+	slug := strings.TrimSpace(r.PathValue("team"))
+	email := access.Normalize(r.PostFormValue("email"))
+	if err := s.Access.RemoveTeamMember(v.User, slug, email); err != nil {
+		s.denyAccessErr(w, err, "only an Operator or team Owner can remove team members")
+		return
+	}
+	okJSON(w, fields{"notice": fmt.Sprintf("Removed %s from team %s.", email, slug)})
+}
+
+func (s *Server) revokeTeamInvite(w http.ResponseWriter, r *http.Request, v viewer) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
+	if err := r.ParseForm(); err != nil {
+		deny(w, http.StatusBadRequest, "could not read form")
+		return
+	}
+	slug := strings.TrimSpace(r.PathValue("team"))
+	email := access.Normalize(r.PostFormValue("email"))
+	if err := s.Access.RevokeTeamInvite(v.User, slug, email); err != nil {
+		s.denyAccessErr(w, err, "only an Operator or team Owner can revoke invites")
+		return
+	}
+	okJSON(w, fields{"notice": fmt.Sprintf("Revoked the invite for %s to team %s.", email, slug)})
+}
+
+// resolveInvitee turns what the person typed into an account address: an email as is, or a handle such as @ada.
+func resolveInvitee(st access.State, raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", errors.New("enter an email address or @handle")
+	}
+	if strings.Contains(raw, "@") && !strings.HasPrefix(raw, "@") {
+		return access.Normalize(raw), nil
+	}
+	email, ok := st.HandleOwner(raw)
+	if !ok {
+		return "", fmt.Errorf("nobody has the handle @%s; invite them by email address instead", access.NormalizeHandle(raw))
+	}
+	return email, nil
 }
 
 func (s *Server) assignTeamProduct(w http.ResponseWriter, r *http.Request, v viewer) {

@@ -12,12 +12,16 @@ import { Dialog, DialogDescription, DialogHeader, DialogPopup, DialogTitle } fro
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { RequestFrame } from "@/components/request-frame"
 import { BugbashSection } from "@/pages/bugbash"
+import { ChecksSection } from "@/pages/acceptance"
+import { QualitySection } from "@/pages/quality"
+import { ReportSection } from "@/pages/report"
 import { toneClasses } from "@/components/status"
 import { Chips, StatTile, Tile } from "@/components/ui-kit"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
 import { formatNumber, formatPercent } from "@/lib/format"
 import { stat } from "@/lib/tips"
-import { apiPath, type ReleaseSection } from "@/lib/request-tabs"
+import { apiPath, type SignoffSection } from "@/lib/request-tabs"
+import { useApp } from "@/lib/store"
 import { useActions, type RunAction } from "@/lib/use-actions"
 import { usePage } from "@/lib/use-page"
 import { useRequestPage, useSection } from "@/lib/use-request"
@@ -391,23 +395,38 @@ function YourPart({ d, id, pending, run }: { d: ReleasePage; id: string; pending
   )
 }
 
-const sections: readonly ReleaseSection[] = ["gate", "bugbash"]
+const sections: readonly SignoffSection[] = ["gate", "report", "checks", "bugbash", "quality"]
 
-export function ReleaseTab() {
+export function SignoffTab() {
   const { id, detailed, page } = useRequestPage<ReleasePage>("release")
   const bugbash = usePage<BugbashPage>(apiPath(id, "bugbash", detailed), 5000)
   const { pending, run } = useActions(page.refetch)
-  const [section, setSection] = useSection<ReleaseSection>("gate", sections)
+  const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
+  const [requested, setSection] = useSection<SignoffSection>("gate", sections)
+  const section = requested === "quality" && !operator ? "gate" : requested
   const bb = bugbash.data
   const tried = bb ? bb.steps.filter((s) => s.result !== "").length : 0
   const bugbashLabel = bb && !bb.notYet && bb.steps.length > 0 ? `Bug bash ${formatNumber(tried)}/${formatNumber(bb.steps.length)}` : "Bug bash"
+  const options: { value: SignoffSection; label: string }[] = [
+    { value: "gate", label: "Gate and screens" },
+    { value: "report", label: "Report" },
+    { value: "checks", label: "Checks" },
+    { value: "bugbash", label: bugbashLabel },
+    ...(operator ? [{ value: "quality" as const, label: "Quality" }] : []),
+  ]
 
   return (
-    <RequestFrame id={id} tab="release" page={page}>
+    <RequestFrame id={id} page={page}>
       <div className="space-y-4">
-        <Chips label="Release section" value={section} onChange={setSection} options={[{ value: "gate", label: "Gate and screens" }, { value: "bugbash", label: bugbashLabel }]} />
+        <Chips label="Sign-off section" value={section} onChange={setSection} options={options} />
         {section === "bugbash" ? (
           <BugbashSection id={id} detailed={detailed} page={bugbash} />
+        ) : section === "report" ? (
+          <ReportSection id={id} detailed={detailed} />
+        ) : section === "checks" ? (
+          <ChecksSection id={id} detailed={detailed} />
+        ) : section === "quality" ? (
+          <QualitySection id={id} detailed={detailed} />
         ) : (
           <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
             {(d) => (

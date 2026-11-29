@@ -1,5 +1,5 @@
 import NumberFlow from "@number-flow/react"
-import { ArrowRight, Brain, ChartBar, ChartLineUp, Eye, FlowArrow, Gauge as GaugeIcon, Hammer, Pulse, Scales, ShieldWarning } from "@phosphor-icons/react"
+import { ArrowRight, Brain, ChartBar, ChartLineUp, Eye, FlowArrow, Gauge as GaugeIcon, Hammer, Pulse, Rows, Scales, ShieldWarning } from "@phosphor-icons/react"
 import { Link } from "react-router"
 
 import type { OverviewPage } from "@/api/types"
@@ -15,9 +15,10 @@ import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { RequestFrame } from "@/components/request-frame"
 import { toneClasses } from "@/components/status"
+import { PartRow } from "@/components/part-row"
 import { BentoGrid, Meter, Tile } from "@/components/ui-kit"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
-import { requestPath, sectionPath } from "@/lib/request-tabs"
+import { conversationPath } from "@/lib/request-tabs"
 import { stepLabel } from "@/lib/steps"
 import { useApp } from "@/lib/store"
 import { useActions } from "@/lib/use-actions"
@@ -26,7 +27,7 @@ import { cn } from "@/lib/utils"
 
 const tips = {
   status: "What the factory is doing now, the current conversation state, and release readiness.",
-  flow: "Live preview focused on what is running now, or zoomed out once finished. Drag to pan, click any node to inspect, or open the full map on Progress.",
+  flow: "Live preview focused on what is running now, or zoomed out once finished. Drag to pan, click any node to inspect, or open the full map under Evidence.",
   pipeline: "How many parts of the plan are in each state, plus criteria shipped.",
   findings: "Blocking problems found by the checks that are not fixed yet.",
   verification: "Bug bash progress and decisions the factory resolved on its own.",
@@ -35,6 +36,7 @@ const tips = {
   quality: "How many problems the factory caught before release. Higher is better.",
   models: "Which AI model each step used and how hard it was asked to think (its reasoning level), with runs, tokens, time and cost. Steps done by a script, with no model, show Script. A default effort is the harness's own level when the factory set none.",
   grid: "Every part against every step. Hover an icon for the step and its result.",
+  parts: "The parts of the plan and where each one stands.",
 }
 
 function More({ to, children }: { to: string; children: string }) {
@@ -58,12 +60,12 @@ export function OverviewTab() {
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
 
   return (
-    <RequestFrame id={id} tab="overview" page={page}>
+    <RequestFrame id={id} page={page}>
       <Loaded page={page} skeleton={<PageSkeleton rows={4} />}>
         {(d) => {
           const working = d.busy || d.building
-          const to = (slug: Parameters<typeof requestPath>[1]) => requestPath(id, slug, detailed)
-          const sec = (slug: Parameters<typeof requestPath>[1], section: string) => sectionPath(id, slug, section, detailed)
+          const factory = conversationPath(id, "evidence/factory", detailed)
+          const signoff = conversationPath(id, "signoff", detailed)
           const gateTone = d.release.state === "red" ? toneClasses.danger : d.release.state === "none" ? toneClasses.neutral : toneClasses.success
           const roleSpend = d.roles
             .map((r) => ({
@@ -85,7 +87,7 @@ export function OverviewTab() {
               <FailedBanner failed={d.failed} />
               <NeedsYou id={id} lanes={d.lanes} access={d.access} working={working} pending={pending} run={run} />
               <BentoGrid>
-                <Tile id="status" info={tips.status} title="Status" icon={<Pulse aria-hidden />} action={<More to={`${to("progress")}#flow`}>Live map</More>} className="md:col-span-6 xl:col-span-7">
+                <Tile id="status" info={tips.status} title="Status" icon={<Pulse aria-hidden />} action={<More to="#flow">Live map</More>} className="md:col-span-6 xl:col-span-7">
                   <p className="font-serif text-2xl leading-snug text-balance md:text-3xl">{d.now || "Waiting for the first update."}</p>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="secondary" className="h-6 px-2.5 text-xs capitalize">{d.state}</Badge>
@@ -118,7 +120,7 @@ export function OverviewTab() {
                           <span className="text-muted-foreground font-normal">· {d.release.standing}</span>
                         )}
                       </p>
-                      <More to={to("release")}>Release</More>
+                      <More to={signoff}>Sign-off</More>
                     </div>
                     {d.release.reasons.length > 0 && (
                       <ul className="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs">
@@ -130,7 +132,7 @@ export function OverviewTab() {
                   </div>
                 </Tile>
 
-                <Tile id="pipeline" info={tips.pipeline} title="Parts" icon={<ChartLineUp aria-hidden />} action={<More to={to("progress")}>Progress</More>} className="md:col-span-6 xl:col-span-5">
+                <Tile id="pipeline" info={tips.pipeline} title="Parts" icon={<ChartLineUp aria-hidden />} action={<More to={factory}>Inside the factory</More>} className="md:col-span-6 xl:col-span-5">
                   <PipelineSummary lanes={d.lanes} />
                   {d.outcomes && (
                     <div className="mt-auto space-y-2 border-t pt-3">
@@ -163,11 +165,21 @@ export function OverviewTab() {
                   </Alert>
                 )}
 
-                <Tile id="flow-preview" info={tips.flow} title="Live pipeline" icon={<FlowArrow aria-hidden />} action={<More to={`${to("progress")}#flow`}>Open full map</More>} className="md:col-span-6 xl:col-span-12">
+                <Tile id="flow" info={tips.flow} title="Live pipeline" icon={<FlowArrow aria-hidden />} action={<More to={factory}>Open full map</More>} className="md:col-span-6 xl:col-span-12">
                   <FactoryDiagram id={id} detailed={false} variant="preview" onSeqAdvance={page.refetch} />
                 </Tile>
 
-                <Tile id="quality" info={tips.quality} title="Quality" icon={<GaugeIcon aria-hidden />} action={operator ? <More to={sec("report", "quality")}>Open</More> : undefined} className="md:col-span-3 xl:col-span-4">
+                {d.lanes.length > 0 && (
+                  <Tile id="parts" info={tips.parts} title="Part by part" icon={<Rows aria-hidden />} className="md:col-span-6 xl:col-span-12">
+                    <ul className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(20rem,1fr))]">
+                      {d.lanes.map((l) => (
+                        <PartRow key={l.lane} title={l.title} lane={l.lane} state={l.state} reason={l.reason} />
+                      ))}
+                    </ul>
+                  </Tile>
+                )}
+
+                <Tile id="quality" info={tips.quality} title="Quality" icon={<GaugeIcon aria-hidden />} action={operator ? <More to={conversationPath(id, "signoff?section=quality", detailed)}>Open</More> : undefined} className="md:col-span-3 xl:col-span-4">
                   <Gauge value={d.quality.catchRate} label="catch rate" />
                   <div className="mt-auto grid grid-cols-3 divide-x rounded-lg border py-2.5 text-center text-xs tabular-nums">
                     <div className="px-2">
@@ -189,7 +201,7 @@ export function OverviewTab() {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium">Bug bash</span>
-                      <More to={sec("release", "bugbash")}>Open</More>
+                      <More to={conversationPath(id, "signoff?section=bugbash", detailed)}>Open</More>
                     </div>
                     {bb ? (
                       <div className="space-y-2">
@@ -214,7 +226,7 @@ export function OverviewTab() {
                   <div className="mt-auto space-y-2 border-t pt-3">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium">Decisions</span>
-                      <More to={sec("report", "decisions")}>Open</More>
+                      <More to={conversationPath(id, "evidence/decisions", detailed)}>Open</More>
                     </div>
                     <p className="text-muted-foreground text-sm">
                       <span className="text-foreground text-xl font-semibold tabular-nums">{d.decisions.chosen.toLocaleString("en-US")}</span> of {d.decisions.total.toLocaleString("en-US")} chosen for you
@@ -223,7 +235,7 @@ export function OverviewTab() {
                   </div>
                 </Tile>
 
-                <Tile id="spend" info={tips.spend} title="Spend & role effort" icon={<ChartBar aria-hidden />} action={<More to={sec("report", "cost")}>Cost</More>} className="md:col-span-6 xl:col-span-4">
+                <Tile id="spend" info={tips.spend} title="Spend & role effort" icon={<ChartBar aria-hidden />} className="md:col-span-6 xl:col-span-4">
                   <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-lg border p-3 text-xs tabular-nums">
                     <div>
                       <p className="text-muted-foreground">Tokens used</p>
@@ -245,16 +257,16 @@ export function OverviewTab() {
                   <BarList rows={roleSpend} empty="No spend yet." />
                 </Tile>
 
-                <Tile id="findings" info={tips.findings} title="Open blocking findings" icon={<ShieldWarning aria-hidden />} action={<More to={to("progress")}>Details</More>} className="md:col-span-3 xl:col-span-5">
+                <Tile id="findings" info={tips.findings} title="Open blocking findings" icon={<ShieldWarning aria-hidden />} action={<More to={factory}>Details</More>} className="md:col-span-3 xl:col-span-5">
                   <FindingsList findings={d.openFindings.slice(0, 4)} />
                   {d.openFindings.length > 4 && <p className="text-muted-foreground text-xs">and {(d.openFindings.length - 4).toLocaleString("en-US")} more</p>}
                 </Tile>
 
-                <Tile id="recent" info={tips.recent} title="Recent activity" icon={<Pulse aria-hidden />} action={<More to={requestPath(id, "progress", true)}>All activity</More>} className="md:col-span-3 xl:col-span-7">
+                <Tile id="recent" info={tips.recent} title="Recent activity" icon={<Pulse aria-hidden />} action={<More to={conversationPath(id, "evidence/logs", detailed)}>All activity</More>} className="md:col-span-3 xl:col-span-7">
                   {d.recent.length === 0 ? <p className="text-muted-foreground text-sm">Nothing has happened yet.</p> : <ActivityLog events={d.recent} filters={false} pageSize={8} />}
                 </Tile>
 
-                <Tile id="models" info={tips.models} title="Models and reasoning" icon={<Brain aria-hidden />} action={<More to={to("progress")}>Progress</More>} className="md:col-span-6 xl:col-span-12">
+                <Tile id="models" info={tips.models} title="Models and reasoning" icon={<Brain aria-hidden />} action={<More to={factory}>Inside the factory</More>} className="md:col-span-6 xl:col-span-12">
                   <ModelUseTable roles={d.roles} />
                 </Tile>
               </BentoGrid>

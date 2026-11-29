@@ -361,3 +361,45 @@ func TestListReposWithPaginatesBeyondFirstPage(t *testing.T) {
 		t.Fatalf("paginated search failed: got=%+v err=%v", found, err)
 	}
 }
+
+func TestWithLanguagesBatchesTopFourSharesAndCaches(t *testing.T) {
+	t.Parallel()
+	calls := 0
+	run := func(_ context.Context, args ...string) (string, string, error) {
+		calls++
+		query := args[len(args)-1]
+		if args[1] != "graphql" || !strings.Contains(query, `repository(owner:"langco",name:"svc")`) || !strings.Contains(query, "first:4") {
+			t.Errorf("unexpected query args: %v", args)
+		}
+		return `{"data":{"r0":{"languages":{"totalSize":1000,"edges":[` +
+			`{"size":600,"node":{"name":"Go","color":"#00ADD8"}},` +
+			`{"size":250,"node":{"name":"TypeScript","color":"#3178c6"}}]}},` +
+			`"r1":null}}`, "", nil
+	}
+	repos := []ghrepo.Repo{
+		{FullName: "langco/svc", Owner: "langco", Name: "svc", PushedAt: "2026-01-01T00:00:00Z"},
+		{FullName: "langco/gone", Owner: "langco", Name: "gone", PushedAt: "2026-01-01T00:00:00Z"},
+		{FullName: "bad/na me", Owner: "bad", Name: "na me"},
+	}
+	got := ghrepo.WithLanguages(context.Background(), run, repos)
+	langs := got[0].Languages
+	if len(langs) != 2 || langs[0].Name != "Go" || langs[0].Color != "#00ADD8" || langs[0].Share != 0.6 || langs[1].Name != "TypeScript" {
+		t.Fatalf("unexpected languages: %+v", langs)
+	}
+	if len(got[1].Languages) != 0 || len(got[2].Languages) != 0 {
+		t.Fatalf("missing/invalid repos must have no languages: %+v %+v", got[1], got[2])
+	}
+
+	again := ghrepo.WithLanguages(context.Background(), run, []ghrepo.Repo{repos[0]})
+	if len(again[0].Languages) != 2 || calls != 1 {
+		t.Fatalf("second lookup must be served from cache: calls=%d langs=%+v", calls, again[0].Languages)
+	}
+
+	failing := func(context.Context, ...string) (string, string, error) {
+		return "", "boom", errors.New("exit status 1")
+	}
+	out := ghrepo.WithLanguages(context.Background(), failing, []ghrepo.Repo{{FullName: "langco/other", Owner: "langco", Name: "other"}})
+	if len(out) != 1 || len(out[0].Languages) != 0 {
+		t.Fatalf("failures must degrade to no languages: %+v", out)
+	}
+}

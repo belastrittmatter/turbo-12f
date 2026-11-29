@@ -1,20 +1,22 @@
-import { CheckCircle, MagicWand, Pause, Play, Sparkle, Stop } from "@phosphor-icons/react"
+import { CheckCircle, MagicWand, Pause, PencilSimple, Play, Sparkle, Stop } from "@phosphor-icons/react"
 import { useReducedMotion } from "motion/react"
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
 
 import type { Form } from "@/api/client"
 import { useLive } from "@/api/live"
-import type { ConversationPage } from "@/api/types"
+import type { ContextQuestion, ConversationPage } from "@/api/types"
 import { type Agent } from "@/components/agent-tile"
 import { FailedBanner } from "@/components/banners"
 import { BrandMark } from "@/components/brand"
 import { Confirm } from "@/components/confirm"
-import { ConfirmedPlanCard, DeliveryWorkspace, JourneyBar, LiveActivityCard } from "@/components/conversation-workspace"
+import { ConfirmedPlanCard, DeliveryWorkspace, LiveActivityCard } from "@/components/conversation-workspace"
 import { GitHubProjectCard } from "@/components/github-project-card"
 import { InteractiveQuestionCard } from "@/components/interactive-question-card"
 import { Markdown } from "@/components/markdown"
 import { MockUIStudio } from "@/components/mock-ui-studio"
 import { NeedsYou } from "@/components/needs-you"
+import { PlanOverview } from "@/components/plan-overview"
+import { QABlock } from "@/components/qa-history"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { PromptBar } from "@/components/prompt-bar"
 import { RepoNameCard } from "@/components/repo-name-card"
@@ -23,6 +25,7 @@ import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
 import { MessageAvatar } from "@/components/optics/message"
 import { Spinner } from "@/components/optics/spinner"
+import { Textarea } from "@/components/optics/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
 import { InfoTip } from "@/components/ui-kit"
 import { Input } from "@/components/optics/input"
@@ -105,9 +108,48 @@ function cleanFactoryMessage(text: string, hasInlinePlan: boolean, stripQuestion
   return cleaned.trim() || text
 }
 
-function Turn({ m, hasInlinePlan, stripQuestions = false, onPreview }: { m: Message; hasInlinePlan: boolean; stripQuestions?: boolean; onPreview: (img: PreviewImage) => void }) {
+type QuestionIndex = Map<string, ContextQuestion>
+
+function questionIndex(messages: Message[]): QuestionIndex {
+  const byId: QuestionIndex = new Map()
+  for (const m of messages) for (const q of m.questions ?? []) if (q.id) byId.set(q.id, q)
+  return byId
+}
+
+function askedUnanswered(messages: Message[], i: number): boolean {
+  const next = messages[i + 1]
+  return next?.from === "person" && !(next.answers && next.answers.length > 0)
+}
+
+function messageTitle(m: Message): string {
+  return m.answers && m.answers.length > 0 ? `Answered ${m.answers.length} ${m.answers.length === 1 ? "question" : "questions"}` : plainTitle(m.text)
+}
+
+function Turn({
+  m,
+  hasInlinePlan,
+  stripQuestions = false,
+  questionsById,
+  showAsked = false,
+  onPreview,
+}: {
+  m: Message
+  hasInlinePlan: boolean
+  stripQuestions?: boolean
+  questionsById: QuestionIndex
+  showAsked?: boolean
+  onPreview: (img: PreviewImage) => void
+}) {
   if (m.from === "person") {
     const hasImages = Boolean(m.images && m.images.length > 0)
+    if (m.answers && m.answers.length > 0) {
+      return (
+        <div className="grid min-w-0 gap-2">
+          <QABlock answers={m.answers} byId={questionsById} writer={m.writer} ts={m.ts} />
+          {hasImages && m.images && <MessageImages images={m.images} hasText={false} onPreview={onPreview} />}
+        </div>
+      )
+    }
     return (
       <AIMessage from="user">
         <MessageAvatar className="bg-secondary text-secondary-foreground size-7 min-w-7 self-start text-xs font-semibold uppercase" aria-hidden>
@@ -128,17 +170,21 @@ function Turn({ m, hasInlinePlan, stripQuestions = false, onPreview }: { m: Mess
       </AIMessage>
     )
   }
+  const asked = m.questions ?? []
   return (
-    <AIMessage from="assistant">
-      <FactoryAvatar />
-      <AIMessageContent header={m.writer}>
-        <Bubble variant="outline">
-          <BubbleContent>
-            <Clamped fade="from-background">{cleanFactoryMessage(m.text, hasInlinePlan, stripQuestions)}</Clamped>
-          </BubbleContent>
-        </Bubble>
-      </AIMessageContent>
-    </AIMessage>
+    <div className="grid min-w-0 gap-3">
+      <AIMessage from="assistant">
+        <FactoryAvatar />
+        <AIMessageContent header={m.writer}>
+          <Bubble variant="outline">
+            <BubbleContent>
+              <Clamped fade="from-background">{cleanFactoryMessage(m.text, hasInlinePlan, stripQuestions || asked.length > 0)}</Clamped>
+            </BubbleContent>
+          </Bubble>
+        </AIMessageContent>
+      </AIMessage>
+      {showAsked && asked.length > 0 && <QABlock questions={asked} byId={questionsById} />}
+    </div>
   )
 }
 
@@ -163,6 +209,18 @@ function Plan({
   name: string
   onNameChange: (v: string) => void
 }) {
+  const [showFull, setShowFull] = useState(false)
+  const [changing, setChanging] = useState(false)
+  const [change, setChange] = useState("")
+  const sendChange = async (e: FormEvent) => {
+    e.preventDefault()
+    const text = change.trim()
+    if (!text) return
+    if (await run(`/api/c/${id}/answer`, buildTurnFormData({ text: `Change the plan: ${text}` }, []), "Change request sent.")) {
+      setChange("")
+      setChanging(false)
+    }
+  }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const form: Form = d.needsName ? { name } : {}
@@ -181,13 +239,34 @@ function Plan({
         </h2>
         <InfoTip label="The plan in plain words">The factory's plan, written without jargon. Read it and confirm only if it matches what you want.</InfoTip>
       </div>
-      <Markdown>{d.plain ?? ""}</Markdown>
+      {d.plan ? (
+        <>
+          <PlanOverview plan={d.plan} />
+          <div className="grid gap-2">
+            <button
+              type="button"
+              aria-expanded={showFull}
+              onClick={() => setShowFull((v) => !v)}
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 w-fit rounded text-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-2"
+            >
+              {showFull ? "Hide the full plan text" : "Read the full plan in plain words"}
+            </button>
+            {showFull && (
+              <div className="bg-muted/30 rounded-xl border p-4">
+                <Markdown>{d.plain ?? ""}</Markdown>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <Markdown>{d.plain ?? ""}</Markdown>
+      )}
       {d.access.acceptor ? (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <form onSubmit={submit} className="bg-muted/50 flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-end">
             {d.needsName && (
               <div className="grid flex-1 gap-1.5">
-                <Label htmlFor="product-name">Name the product (lower-case, dashes)</Label>
+                <Label htmlFor="product-name">Name the project (lower-case, dashes)</Label>
                 <Input
                   id="product-name"
                   value={name}
@@ -200,11 +279,38 @@ function Plan({
                 />
               </div>
             )}
-            <Button type="submit" size="lg" className="h-10 px-5 text-sm" disabled={pending} aria-busy={confirming}>
-              {confirming ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />} {d.access.run ? "Confirm & start build" : "This is right: start"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+              {d.access.editor && (
+                <Button type="button" variant="outline" size="lg" className="h-10 px-4 text-sm" disabled={pending} aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
+                  <PencilSimple aria-hidden /> Request a change
+                </Button>
+              )}
+              <Button type="submit" size="lg" className="h-10 px-5 text-sm" disabled={pending} aria-busy={confirming}>
+                {confirming ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />} {d.access.run ? "Confirm & start build" : "This is right: start"}
+              </Button>
+            </div>
           </form>
-          <p className="text-muted-foreground text-xs">Need changes? Reply in the chat box below before confirming.</p>
+          {changing && (
+            <form onSubmit={sendChange} className="grid gap-2 rounded-xl border p-4">
+              <Label htmlFor="plan-change">What should change in the plan?</Label>
+              <Textarea
+                id="plan-change"
+                rows={3}
+                value={change}
+                disabled={pending}
+                onChange={(e) => setChange(e.target.value)}
+                placeholder="For example: add a wishlist page, and leave out the newsletter."
+              />
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => setChanging(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={pending || !change.trim()}>
+                  Send change request
+                </Button>
+              </div>
+            </form>
+          )}
         </div>
       ) : (
         <p className="text-muted-foreground text-sm">The person who accepts this conversation confirms the plan.</p>
@@ -220,23 +326,27 @@ function MessageNav({ messages }: { messages: Message[] }) {
   const people = messages.flatMap((m, i) => (m.from === "person" ? [{ m, i }] : []))
   if (people.length < 2) return null
 
-  const top = visibleMessageIds.find((v) => v.startsWith(turnPrefix))
-  const topIndex = top ? Number(top.slice(turnPrefix.length)) : -1
-  let active = topIndex >= 0 ? (people[0]?.i ?? -1) : -1
-  for (const p of people) if (p.i <= topIndex) active = p.i
+  // A message's dot is lit while the message or any reply of its turn (everything up to the next message of the
+  // person; the cards after the last message belong to the last one) is on screen.
+  const inView = new Set(visibleMessageIds)
+  const lit = people.map(({ i }, n) => {
+    const end = people[n + 1]?.i ?? messages.length
+    for (let k = i; k < end; k++) if (inView.has(`${turnPrefix}${k}`)) return true
+    return n === people.length - 1 && inView.has("last")
+  })
 
   return (
     <nav aria-label="Your messages" className="absolute top-1/2 left-0 z-10 flex max-h-full -translate-y-1/2 flex-col items-center gap-0.5 overflow-y-auto py-2 [scrollbar-width:none]">
       {people.map(({ m, i }, n) => {
         const reply = messages.slice(i + 1, people[n + 1]?.i ?? messages.length).find((r) => r.from === "factory")
-        const current = i === active
+        const current = lit[n] === true
         return (
           <Tooltip key={i}>
             <TooltipTrigger
               render={
                 <button
                   type="button"
-                  aria-label={`Message ${n + 1} of ${people.length}: ${plainTitle(m.text).slice(0, 80)}`}
+                  aria-label={`Message ${n + 1} of ${people.length}: ${messageTitle(m).slice(0, 80)}`}
                   aria-current={current ? "true" : undefined}
                   onClick={() => scrollToMessage(`${turnPrefix}${i}`, { align: "start", behavior: reduce ? "auto" : "smooth" })}
                   className="group/dot focus-visible:ring-ring/50 grid size-5 place-items-center rounded-full outline-none focus-visible:ring-2"
@@ -252,7 +362,7 @@ function MessageNav({ messages }: { messages: Message[] }) {
               />
             </TooltipTrigger>
             <TooltipContent side="right" align="center" className="w-72">
-              <p className="line-clamp-2 font-semibold">{plainTitle(m.text)}</p>
+              <p className="line-clamp-2 font-semibold">{messageTitle(m)}</p>
               {reply && <p className="text-muted-foreground line-clamp-3">{plainTitle(reply.text)}</p>}
               <p className="text-muted-foreground flex justify-between gap-3 text-[0.7rem]">
                 <span>
@@ -511,6 +621,7 @@ function Conversation({
   const showPlanCard = Boolean(d.plain) && mockUIGatePassed
   const activeQuestions = d.questions ?? []
   const stripActiveQuestionWall = !d.busy && !working && !d.plain && activeQuestions.length > 0
+  const questionsById = questionIndex(d.messages)
   const lastFactoryIdx = d.messages.reduce((acc, m, i) => (m.from !== "person" ? i : acc), -1)
 
   const sendQuick = (form: { text: string; decide?: string }, notice: string) => {
@@ -543,7 +654,6 @@ function Conversation({
   if (!composer) {
     return (
       <div className="w-full min-w-0 space-y-4 pb-18">
-        <JourneyBar d={d} />
         {!d.job && workControls}
         <FailedBanner
           failed={d.failed}
@@ -597,7 +707,7 @@ function Conversation({
             <h2 className="text-muted-foreground text-xs font-medium uppercase tracking-wider">Conversation transcript</h2>
             <div className="space-y-4">
               {d.messages.map((m, i) => (
-                <Turn key={`${m.turn}-${i}`} m={m} hasInlinePlan={hasInlinePlan} onPreview={setPreview} />
+                <Turn key={`${m.turn}-${i}`} m={m} hasInlinePlan={hasInlinePlan} questionsById={questionsById} showAsked={askedUnanswered(d.messages, i)} onPreview={setPreview} />
               ))}
             </div>
           </Card>
@@ -614,9 +724,6 @@ function Conversation({
 
   return (
     <div className="@container flex min-h-0 w-full flex-1 flex-col">
-      <div className="w-full shrink-0">
-        <JourneyBar d={d} />
-      </div>
       <Chat className="min-w-0 flex-1">
         <div className="relative flex min-h-0 flex-1 flex-col">
           <MessageNav messages={d.messages} />
@@ -628,6 +735,8 @@ function Conversation({
                     m={m}
                     hasInlinePlan={hasInlinePlan}
                     stripQuestions={stripActiveQuestionWall && i === lastFactoryIdx}
+                    questionsById={questionsById}
+                    showAsked={askedUnanswered(d.messages, i)}
                     onPreview={setPreview}
                   />
                 </ChatTurn>
@@ -688,9 +797,8 @@ function Conversation({
                   ))}
                 {!d.busy && !working && !d.plain && activeQuestions.length > 0 && (
                   <InteractiveQuestionCard
-                    key={`${d.messages.length}-${activeQuestions[0]?.text ?? ""}`}
+                    key={`${d.messages.length}-${activeQuestions.map((q) => q.id ?? q.text).join("|")}`}
                     questions={activeQuestions}
-                    mustHaves={d.mustHaves}
                     canDecide={d.canDecide}
                     hasSuggestions={d.hasSuggestions}
                     disabled={blocked}
@@ -712,7 +820,7 @@ function Conversation({
           </ChatViewport>
         </div>
         <ChatScrollButton />
-        <ChatFooter className="px-0 pb-18 @min-[53rem]:pb-3 @min-[53rem]:pr-44">
+        <ChatFooter className="px-0 pb-3">
           {!d.job && workControls}
           <>
             {editingIssues && (
@@ -731,7 +839,12 @@ function Conversation({
               operator={operator}
               agent={liveAgent}
               lockedProduct={d.product}
-              disabled={blocked}
+              locked={blocked}
+              lockedReason={
+                d.busy
+                  ? "The factory is working on this. Buttons unlock when it finishes; you can keep typing."
+                  : "Sending your last message. Buttons unlock in a moment; you can keep typing."
+              }
               onPreview={setPreview}
               note={action.kind === "human" ? action.hint : null}
               onEditIssues={() => setEditingIssues((o) => !o)}
@@ -781,7 +894,7 @@ export function ConversationTab() {
   const fill = Boolean(page.data && !page.data.confirmed && page.data.access.editor)
 
   return (
-    <RequestFrame id={id} tab="" page={page} fill={fill}>
+    <RequestFrame id={id} page={page} fill={fill}>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => <Conversation key={id} d={d} id={id} detailed={detailed} pendingPath={pendingPath} run={run} onRefetch={page.refetch} />}
       </Loaded>

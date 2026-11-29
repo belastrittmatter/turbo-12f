@@ -60,6 +60,7 @@ type User struct {
 	PasswordHash    string  `json:"password_hash,omitempty"`
 	Tailscale       string  `json:"tailscale,omitempty"`
 	NeedsOnboarding bool    `json:"needs_onboarding,omitempty"`
+	Handle          string  `json:"handle,omitempty"`
 }
 
 func (u User) HasPassword() bool { return u.PasswordHash != "" }

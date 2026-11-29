@@ -33,6 +33,7 @@ export function EmailCombobox({
   disabled,
   required,
   className,
+  allowHandle = false,
 }: {
   id: string
   value: string
@@ -43,6 +44,7 @@ export function EmailCombobox({
   disabled?: boolean
   required?: boolean
   className?: string
+  allowHandle?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -52,8 +54,13 @@ export function EmailCombobox({
     const q = normalize(value)
     const list = contacts.filter((c) => c.email.trim() !== "")
     if (!q) return list
-    return list.filter((c) => normalize(c.email).includes(q) || (c.tailscale ? normalize(c.tailscale).includes(q) : false))
-  }, [contacts, value])
+    return list.filter(
+      (c) =>
+        normalize(c.email).includes(q) ||
+        (c.tailscale ? normalize(c.tailscale).includes(q) : false) ||
+        (allowHandle && c.handle ? normalize(c.handle).includes(q.replace(/^@/, "")) : false),
+    )
+  }, [allowHandle, contacts, value])
 
   const hasSuggestions = contacts.length > 0
   const showDropdown = open && hasSuggestions && !disabled
@@ -62,7 +69,7 @@ export function EmailCombobox({
     <div ref={wrapRef} className={cn("relative", className)}>
       <Input
         id={id}
-        type="email"
+        type={allowHandle ? "text" : "email"}
         value={value}
         onFocus={() => {
           if (hasSuggestions && !disabled) setOpen(true)
@@ -133,6 +140,7 @@ export function EmailCombobox({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-medium">{c.email}</div>
+                        {allowHandle && c.handle && <div className="text-muted-foreground truncate font-mono text-[0.6875rem]">@{c.handle}</div>}
                         {c.tailscale && <div className="text-muted-foreground truncate font-mono text-[0.6875rem]">{c.tailscale}</div>}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">

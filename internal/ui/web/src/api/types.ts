@@ -23,6 +23,7 @@ export type Session =
       needsOnboarding?: boolean
       profileReady?: boolean
       displayName?: string
+      handle?: string
       tailscale?: string
       currentTailscale?: string
       csrf: string
@@ -77,6 +78,12 @@ export type RequestRepository = {
   defaultBranch?: string
 }
 
+export type GitHubRepoLanguage = {
+  name: string
+  color?: string
+  share: number
+}
+
 export type GitHubRepo = {
   fullName: string
   owner: string
@@ -89,6 +96,7 @@ export type GitHubRepo = {
   private: boolean
   archived?: boolean
   canPush?: boolean
+  languages?: GitHubRepoLanguage[]
   connectedProduct?: string
 }
 
@@ -137,6 +145,7 @@ export type ArchivedProduct = {
 
 export type KnownContact = {
   email: string
+  handle?: string
   tailscale?: string
   operator?: boolean
   source?: string
@@ -160,16 +169,45 @@ export type TeamSummary = {
   products: string[]
 }
 
-export type TeamsPage = {
-  canCreate: boolean
-  teams: TeamSummary[]
-  unassignedProducts: string[]
-}
+export type TeamMemberPending = { by: string; created: number }
 
 export type TeamMemberView = {
   email: string
+  name?: string
+  handle?: string
   role: string
   operator: boolean
+  pending?: TeamMemberPending
+}
+
+export type AccountTeam = {
+  slug: string
+  name: string
+  role: string
+  memberCount: number
+  canManage: boolean
+}
+
+export type AccountProject = {
+  name: string
+  level: Level
+  via: "direct" | "team" | "operator"
+  team?: { slug: string; name: string }
+}
+
+export type AccountSettingsPage = {
+  email: string
+  handle?: string
+  displayName?: string
+  created: number
+  operator: boolean
+  hasPassword: boolean
+  tailscale?: string
+  currentTailscale?: string
+  otherSessions: number
+  teams: AccountTeam[]
+  projects: AccountProject[]
+  deleteBlockers: string[]
 }
 
 export type TeamProductRow = {
@@ -213,21 +251,26 @@ export type ProductInheritedMember = {
   level: string
 }
 
+export type HomeRequest = {
+  id: string
+  title: string
+  fullTitle: string
+  product: string
+  repository?: RequestRepository
+  now: string
+  state: string
+  tasksDone: number
+  tasksTotal: number
+  updated: number
+  running?: boolean
+  pinned?: boolean
+  source?: RequestSource
+  sources?: RequestSource[]
+}
+
 export type Home = {
-  requests: {
-    id: string
-    title: string
-    fullTitle: string
-    product: string
-    repository?: RequestRepository
-    now: string
-    state: string
-    tasksDone: number
-    tasksTotal: number
-    updated: number
-    source?: RequestSource
-    sources?: RequestSource[]
-  }[]
+  requests: HomeRequest[]
+  archivedRequests?: HomeRequest[]
   products: string[]
   productRepos?: Record<string, string>
   productTeams?: Record<string, string>
@@ -462,12 +505,21 @@ export type QuestionOption = {
 }
 
 export type ContextQuestion = {
+  id?: string
   must_have: string
   text: string
   why?: string
   recommended?: string
   kind?: QuestionKind
   options?: QuestionOption[]
+  allow_custom?: boolean
+}
+
+export type GivenAnswer = {
+  id?: string
+  must_have?: string
+  question: string
+  answer: string
 }
 
 export type MustHaveStatus = {
@@ -496,13 +548,42 @@ export type MockUIScreen = {
   scenarios?: MockUIScenario[]
 }
 
+export type MockUIComment = {
+  id: string
+  n: number
+  screen: string
+  device: string
+  selector: string
+  label?: string
+  x: number
+  y: number
+  pageX: number
+  pageY: number
+  viewW: number
+  viewH: number
+  note: string
+  by: string
+  at: number
+  resolved?: boolean
+  submitted?: boolean
+  addressed?: number
+}
+
 export type MockUI = {
   title: string
   summary: string
   productType?: string
   look?: string
   design?: string
+  template: string
+  mood?: string
+  brand?: string
+  rev: number
+  designed: boolean
+  palette?: string[]
   screens: MockUIScreen[]
+  comments: MockUIComment[]
+  pending: number
   approved: boolean
   approvedBy?: string
   approvedAt?: number
@@ -534,9 +615,38 @@ export type VisualPair = {
   height: number
 }
 
+export type PlanScopeRow = { in: boolean; name: string; detail: string }
+
+export type PlanStep = { title: string; detail: string; owner: string; role: string }
+
+export type PlanAssumption = { question: string; choice: string; reason: string; changeable: boolean }
+
+export type PlanAcceptItem = { id: string; text: string; priority: string; keeps?: boolean; scenarios: string[] }
+
+export type PlanAcceptGroup = { name: string; items: PlanAcceptItem[] }
+
+export type ConversationPlan = {
+  title: string
+  summary: string
+  scope: PlanScopeRow[]
+  steps: PlanStep[]
+  risks: string[]
+  assumptions: PlanAssumption[]
+  acceptance: PlanAcceptGroup[]
+}
+
 export type ConversationPage = PageBase &
   Job & {
-    messages: { from: "person" | "factory"; text: string; turn: number; writer: string; ts: number; images?: ImageAttachment[] }[]
+    messages: {
+      from: "person" | "factory"
+      text: string
+      turn: number
+      writer: string
+      ts: number
+      images?: ImageAttachment[]
+      questions?: ContextQuestion[]
+      answers?: GivenAnswer[]
+    }[]
     pending: boolean
     gate: { open: boolean; reason: string }
     canDecide: boolean
@@ -544,6 +654,7 @@ export type ConversationPage = PageBase &
     questions?: ContextQuestion[]
     mustHaves?: MustHaveStatus[]
     mockUI?: MockUI
+    plan?: ConversationPlan
     suggestedRepoName?: string
     repoConfirmed?: boolean
     githubOwner?: string
@@ -582,6 +693,24 @@ export type DecisionsPage = PageBase &
       changeable: boolean
     }[]
   }
+
+export type QuestionChoice = { label: string; description?: string; recommended?: boolean; chosen?: boolean }
+
+export type QuestionEntry = {
+  id: string
+  asker: string
+  lane?: string
+  turn?: number
+  text: string
+  why?: string
+  options: QuestionChoice[]
+  recommended?: string
+  status: string
+  answer: string
+  by?: string
+}
+
+export type QuestionsPage = PageBase & Job & { questions: QuestionEntry[] }
 
 export type ReportPage = PageBase & {
   asked: string[]
@@ -939,6 +1068,137 @@ export type PrefsPage = Job & {
   waiting: { name: string; key: string; value: string; by: string; why: string }[]
   soleOperator: boolean
   editableFile: string
+}
+
+export type ProjectPromotion = {
+  tree: string
+  commit: string
+  deployer: string
+  outcome: string
+  class?: string
+  previous?: string
+  detail?: string
+  at: number
+}
+
+export type ProjectBuild = {
+  tree: string
+  commit: string
+  request?: string
+  at: number
+}
+
+export type DeploymentsPage = {
+  product: string
+  target: string
+  preview: Preview
+  live: ProjectPromotion | null
+  promotions: ProjectPromotion[]
+  builds: ProjectBuild[]
+  releases: ProductDeliveryRow[]
+}
+
+export type CICheck = {
+  name: string
+  verdict: string
+  findings: number
+  failed: string[]
+}
+
+export type CICandidate = {
+  tree: string
+  commit: string
+  at: number
+  pass: boolean
+  checks: CICheck[]
+  signedOff: string[]
+}
+
+export type CIWorkflowRun = {
+  id: number
+  name: string
+  title: string
+  status: string
+  conclusion: string
+  url: string
+  branch: string
+  commit: string
+  event: string
+  actor: string
+  number: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type CIPage = {
+  product: string
+  repository: string
+  repositoryUrl: string
+  candidates: CICandidate[]
+  workflows: { available: boolean; reason: string; runs: CIWorkflowRun[] }
+}
+
+export type ProjectLogRow = {
+  request: string
+  title: string
+  seq: number
+  ts: number
+  lane?: string
+  role?: string
+  step?: string
+  kind: string
+  summary: string
+}
+
+export type LogsPage = {
+  product: string
+  total: number
+  offset: number
+  limit: number
+  conversation: string
+  kind: string
+  rows: ProjectLogRow[]
+  kinds: { kind: string; count: number }[]
+  conversations: { id: string; title: string; count: number }[]
+}
+
+export type ProjectEnvironment = "development" | "preview" | "production"
+
+export type ProjectEnvVar = {
+  name: string
+  environments: ProjectEnvironment[]
+  updatedAt: string
+  updatedBy: string
+}
+
+export type EnvPage = {
+  product: string
+  canEdit: boolean
+  environments: ProjectEnvironment[]
+  maxVars: number
+  maxBytes: number
+  vars: ProjectEnvVar[]
+}
+
+export type ProjectStorageItem = {
+  key: string
+  label: string
+  detail: string
+  bytes: number
+  files: number
+  cleanable: boolean
+  blocked: string
+}
+
+export type StoragePage = {
+  product: string
+  total: number
+  partial: boolean
+  diskFree: number
+  diskTotal: number
+  canClean: boolean
+  items: ProjectStorageItem[]
+  conversations: { id: string; title: string; bytes: number }[]
 }
 
 export type HarnessAvailability = {

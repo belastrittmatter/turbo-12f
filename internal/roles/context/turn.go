@@ -250,7 +250,12 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 	handedBack := handBack != ""
 	asked := questionKeys(st.Questions)
 	choosing := st.Turns == 1 && st.Product == nil && !st.TypeGiven && st.Draft == nil
-	prompt := buildPrompt(st, cat, thisTurn, handedBack, choosing)
+	events, err := home.Events(req)
+	if err != nil {
+		return Result{}, err
+	}
+	pinned := PendingMockComments(FoldMockComments(events))
+	prompt := buildPrompt(st, cat, thisTurn, handedBack, choosing, pinned)
 	var got *merged
 	var lastRefusal string
 	onCall := func(tool string, args map[string]any) (bool, string, bool) {
@@ -273,7 +278,7 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 				"(id | question | default | other options | reason):\n\n%s", kind, next.prompt())
 			return false, lastRefusal, false
 		}
-		m, err := check(cat, st, words, request, asked, handBack, args)
+		m, err := check(cat, st, words, request, asked, handBack, len(pinned), args)
 		if err != nil {
 			lastRefusal = err.Error()
 			return false, lastRefusal, false
@@ -305,11 +310,11 @@ func executeTurn(home record.Home, req string, st *state, cat loadedCatalogue, o
 	if err != nil {
 		return Result{}, failTurn(home, req, st, opts, outcome, started, ended, err)
 	}
-	return finishTurn(home, req, st, cat, opts, *got, outcome, handedBack, thisTurn, started, ended)
+	return finishTurn(home, req, st, cat, opts, *got, outcome, handedBack, thisTurn, mockCommentIDs(pinned), started, ended)
 }
 
 func finishTurn(home record.Home, req string, st *state, cat loadedCatalogue, opts Options, m merged, outcome omprpc.Outcome,
-	handedBack bool, thisTurn string, started, ended time.Time) (Result, error) {
+	handedBack bool, thisTurn string, addressed []string, started, ended time.Time) (Result, error) {
 	m.Change.Attachments = allAttachments(st)
 	draftDir := filepath.Join(home.RequestDir(req), filepath.FromSlash(draftRel))
 	if err := os.RemoveAll(draftDir); err != nil {
@@ -371,26 +376,39 @@ func finishTurn(home record.Home, req string, st *state, cat loadedCatalogue, op
 	st.MustHaves = m.MustHaves
 	st.Used = m.Used
 	st.Refused = m.Refused
+	for i := range m.Questions {
+		m.Questions[i].ID = questionID(st.Turns, i)
+	}
 	st.Questions = m.Questions
 	st.Draft = &m.Change
-	st.Messages = append(st.Messages, message{From: "factory", Text: text, Turn: st.Turns})
+	if m.MockUI != nil {
+		st.MockUI = m.MockUI
+		st.MockRev++
+	}
+	st.Messages = append(st.Messages, message{From: "factory", Text: text, Turn: st.Turns, Questions: slices.Clone(m.Questions)})
 	if err := saveState(home, req, st); err != nil {
 		return Result{}, err
 	}
 
+	if err := markMockAddressed(home, req, st.Turns, addressed); err != nil {
+		return Result{}, err
+	}
 	for _, q := range m.Questions {
 		refused := false
 		for _, k := range m.Refused {
 			refused = refused || k == q.MustHave
 		}
 		qDetail := map[string]any{
-			"turn": st.Turns, "must_have": q.MustHave, "text": q.Text, "why": q.Why, "recommended": q.Recommended, "refused": refused,
+			"id": q.ID, "turn": st.Turns, "must_have": q.MustHave, "text": q.Text, "why": q.Why, "recommended": q.Recommended, "refused": refused,
 		}
 		if q.Kind != "" {
 			qDetail["kind"] = q.Kind
 		}
 		if len(q.Options) > 0 {
 			qDetail["options"] = q.Options
+		}
+		if q.AllowCustom != nil {
+			qDetail["allow_custom"] = *q.AllowCustom
 		}
 		if _, err := home.Append(req, record.Event{Role: Role, Type: record.EvQuestion, Detail: qDetail}); err != nil {
 			return Result{}, err

@@ -240,7 +240,7 @@ export function NotificationMenu() {
             <ul className="space-y-1">
               {filtered.map((item) => {
                 const isTesting = item.kind === "testing"
-                const href = isTesting ? `/c/${item.request}/bugbash` : `/c/${item.request}/release`
+                const href = isTesting ? `/c/${item.request}/bugbash` : `/c/${item.request}/signoff`
                 const heading = isTesting ? `Help test ${item.request}` : item.what
                 const subtitle = isTesting
                   ? item.title && item.title !== item.request

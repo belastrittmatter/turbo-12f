@@ -4,14 +4,14 @@ import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
 import { useApp } from "@/lib/store"
-import { PrefsPageView } from "@/pages/prefs"
+import { ProjectSettingsPage } from "@/pages/project/settings"
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
 })
 
-test("PrefsPageView renders Harness default and formatted reasoning labels for roles.default.thinking", async () => {
+test("ProjectSettingsPage renders Harness default and formatted reasoning labels for roles.default.thinking", async () => {
   useApp.setState({
     session: { signedIn: true, mail: false, email: "op@example.com", operator: true, hasPassword: false, csrf: "tok" },
   })
@@ -43,9 +43,9 @@ test("PrefsPageView renders Harness default and formatted reasoning labels for r
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({})
 
   render(
-    <MemoryRouter initialEntries={["/p/shop/preferences"]}>
+    <MemoryRouter initialEntries={["/p/shop/settings?tab=preferences"]}>
       <Routes>
-        <Route path="/p/:product/preferences" element={<PrefsPageView />} />
+        <Route path="/p/:product/settings" element={<ProjectSettingsPage />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -74,7 +74,7 @@ test("PrefsPageView renders Harness default and formatted reasoning labels for r
   })
 })
 
-test("PrefsPageView renders People & access and Danger zone tabs with archive and delete project actions", async () => {
+test("ProjectSettingsPage renders Access & sharing and Archive & delete tabs with archive and delete project actions", async () => {
   useApp.setState({
     session: { signedIn: true, mail: false, email: "op@example.com", operator: true, hasPassword: false, csrf: "tok" },
   })
@@ -109,18 +109,17 @@ test("PrefsPageView renders People & access and Danger zone tabs with archive an
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, archived: true, notice: "Done." } as never)
 
   render(
-    <MemoryRouter initialEntries={["/p/shop/settings"]}>
+    <MemoryRouter initialEntries={["/p/shop/settings?tab=access"]}>
       <Routes>
         <Route path="/" element={<div data-testid="home-landed">Home</div>} />
-        <Route path="/p/:product/settings" element={<PrefsPageView />} />
+        <Route path="/p/:product/settings" element={<ProjectSettingsPage />} />
       </Routes>
     </MemoryRouter>,
   )
 
-  fireEvent.click(await screen.findByRole("tab", { name: "People & access" }))
   expect(await screen.findByText("member@example.com")).toBeTruthy()
 
-  fireEvent.click(screen.getByRole("tab", { name: "Danger zone" }))
+  fireEvent.click(screen.getByRole("tab", { name: "Archive & delete" }))
   fireEvent.click(await screen.findByRole("button", { name: "Archive project" }))
   await act(async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Archive project" }))

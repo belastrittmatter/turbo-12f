@@ -63,7 +63,7 @@ func seedGitHubReposApp(t *testing.T) (*app, string, func(string)) {
 				return nil, errors.New("network timeout")
 			}
 			all := []ghrepo.Repo{
-				{FullName: "acme/shop-web", Owner: "acme", Name: "shop-web", DefaultBranch: "main", Language: "TypeScript"},
+				{FullName: "acme/shop-web", Owner: "acme", Name: "shop-web", DefaultBranch: "main", Language: "TypeScript", Languages: []ghrepo.Language{{Name: "TypeScript", Color: "#3178c6", Share: 0.8}}},
 				{FullName: "acme/docs", Owner: "acme", Name: "docs", DefaultBranch: "main", Private: true, Description: "Handbook"},
 			}
 			if q == "" {
@@ -99,9 +99,15 @@ func TestGitHubReposEndpointNeverReturns401(t *testing.T) {
 		Repos         []struct {
 			FullName         string `json:"fullName"`
 			ConnectedProduct string `json:"connectedProduct"`
+			Languages        []struct {
+				Name  string  `json:"name"`
+				Color string  `json:"color"`
+				Share float64 `json:"share"`
+			} `json:"languages"`
 		} `json:"repos"`
 	}](t, rec)
-	if !list.Authenticated || len(list.Repos) != 1 || list.Repos[0].ConnectedProduct != "shop-web" {
+	if !list.Authenticated || len(list.Repos) != 1 || list.Repos[0].ConnectedProduct != "shop-web" ||
+		len(list.Repos[0].Languages) != 1 || list.Repos[0].Languages[0].Name != "TypeScript" || list.Repos[0].Languages[0].Share != 0.8 {
 		t.Fatalf("unexpected repos response: %+v", list)
 	}
 

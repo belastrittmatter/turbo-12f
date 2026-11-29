@@ -66,7 +66,7 @@ func TestSecurityHeadersAndHowTheAppIsServed(t *testing.T) {
 			t.Errorf("%s = %q", header, rec.Header().Get(header))
 		}
 	}
-	const csp = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+	const csp = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'"
 	if got := rec.Header().Get("Content-Security-Policy"); got != csp {
 		t.Errorf("CSP %q", got)
 	}

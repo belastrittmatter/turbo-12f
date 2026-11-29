@@ -16,6 +16,9 @@ import (
 type InviteOptions struct {
 	Password  string
 	Tailscale string
+	// AllowCreate lets a non-Operator team owner create an account for a new address; the caller must only set it when
+	// the invite link reaches the invitee by mail and never the inviter.
+	AllowCreate bool
 }
 
 type ProductMember struct {

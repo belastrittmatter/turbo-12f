@@ -1,4 +1,4 @@
-import { Cube, Eye, Gauge, GearSix, Monitor, Moon, NotePencil, PlugsConnected, Sun, UserCircle, UsersThree } from "@phosphor-icons/react"
+import { Eye, FolderSimple, Gauge, GearSix, Monitor, Moon, NotePencil, PlugsConnected, Sun, UserCircle } from "@phosphor-icons/react"
 import { useEffect, type ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router"
 
@@ -13,7 +13,8 @@ import {
 } from "@/components/optics/command"
 import { TitleTip } from "@/components/title-tip"
 import { ensureFreshHome } from "@/lib/home"
-import { requestPath, requestShortcuts, sectionPath } from "@/lib/request-tabs"
+import { parseNavPath } from "@/lib/nav-context"
+import { conversationLinks, conversationPath, projectLinks, projectPath } from "@/lib/request-tabs"
 import { plainTitle } from "@/lib/text"
 import { useApp } from "@/lib/store"
 
@@ -28,7 +29,7 @@ export function CommandMenu({ user }: { user: SignedIn }) {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const detailed = new URLSearchParams(search).get("view") === "detailed"
-  const current = /^\/(?:c|r)\/([^/]+)/.exec(pathname)?.[1]
+  const here = parseNavPath(pathname)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -56,15 +57,57 @@ export function CommandMenu({ user }: { user: SignedIn }) {
     setOpen(false)
     action()
   }
+  const conversations = [...(home?.requests ?? []), ...(home?.archivedRequests ?? [])]
+  const archivedIds = new Set((home?.archivedRequests ?? []).map((r) => r.id))
 
   return (
-    <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Jump to a conversation, a tab or a page">
-      <CommandInput placeholder="Search conversations, tabs and pages…" />
+    <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Jump to a project, a conversation or a page">
+      <CommandInput placeholder="Search projects and conversations…" />
       <CommandList>
         <CommandEmpty>Nothing matches.</CommandEmpty>
+        {seen.length > 0 && (
+          <CommandGroup heading="Projects">
+            {seen.map((p) => (
+              <Item key={p} icon={<FolderSimple />} value={`${p} project`} onSelect={() => go(projectPath(p))}>
+                {p}
+              </Item>
+            ))}
+          </CommandGroup>
+        )}
+        {conversations.length > 0 && (
+          <CommandGroup heading="Conversations">
+            {conversations.slice(0, 200).map((r) => (
+              <CommandItem key={r.id} value={`${plainTitle(r.title)} ${r.id} ${r.product}`} onSelect={() => go(`/c/${r.id}`)}>
+                <TitleTip shown={r.title} full={r.fullTitle} focusable={false} className="min-w-0 flex-1 truncate">
+                  {plainTitle(r.title)}
+                </TitleTip>
+                {archivedIds.has(r.id) && <span className="text-muted-foreground text-[0.6875rem]">archived</span>}
+                {r.product && <span className="text-muted-foreground font-mono text-[0.6875rem]">{r.product}</span>}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+        {here.kind === "conversation" && (
+          <CommandGroup heading={`This conversation: ${here.id}`}>
+            {conversationLinks.map((t) => (
+              <Item key={t.path} icon={<t.icon />} value={`${t.label} of this conversation`} onSelect={() => go(conversationPath(here.id, t.path, detailed))}>
+                {t.label}
+              </Item>
+            ))}
+          </CommandGroup>
+        )}
+        {here.kind === "project" && (
+          <CommandGroup heading={`This project: ${here.product}`}>
+            {projectLinks.map((t) => (
+              <Item key={t.path} icon={<t.icon />} value={`${t.label} of this project`} onSelect={() => go(projectPath(here.product, t.path))}>
+                {t.label}
+              </Item>
+            ))}
+          </CommandGroup>
+        )}
         <CommandGroup heading="Pages">
-          <Item icon={<NotePencil />} onSelect={() => go("/")} value="New Conversation Conversations home">
-            New Conversation
+          <Item icon={<NotePencil />} onSelect={() => go("/")} value="New conversation New project home">
+            New conversation
           </Item>
           <Item icon={<Eye />} onSelect={() => go("/observer")} value="Observer activity approvals scope">
             Observer
@@ -83,49 +126,9 @@ export function CommandMenu({ user }: { user: SignedIn }) {
               <Item icon={<PlugsConnected />} onSelect={() => go("/connections")} value="Connections GitHub agy omp Claude Code OAuth API key">
                 Connections
               </Item>
-              <Item icon={<UsersThree />} onSelect={() => go("/access")} value="People and teams access">
-                People and teams
-              </Item>
             </>
           )}
         </CommandGroup>
-        {current && (
-          <CommandGroup heading={`This conversation: ${current}`}>
-            {requestShortcuts
-              .filter((t) => !t.operatorOnly || user.operator)
-              .map((t) => (
-                <Item
-                  key={`${t.slug}-${t.section ?? ""}-${t.label}`}
-                  icon={<t.icon />}
-                  value={`${t.label} of this conversation`}
-                  onSelect={() => go(t.section ? sectionPath(current, t.slug, t.section, detailed) : requestPath(current, t.slug, detailed || t.detailed === true))}
-                >
-                  {t.label}
-                </Item>
-              ))}
-          </CommandGroup>
-        )}
-        {home && home.requests.length > 0 && (
-          <CommandGroup heading="Conversations">
-            {home.requests.slice(0, 30).map((r) => (
-              <CommandItem key={r.id} value={`${plainTitle(r.title)} ${r.id} ${r.product}`} onSelect={() => go(`/c/${r.id}`)}>
-                <TitleTip shown={r.title} full={r.fullTitle} focusable={false} className="min-w-0 flex-1 truncate">
-                  {plainTitle(r.title)}
-                </TitleTip>
-                <span className="text-muted-foreground font-mono text-[0.6875rem]">{r.id}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
-        {seen.length > 0 && (
-          <CommandGroup heading="Products">
-            {seen.map((p) => (
-              <Item key={p} icon={<Cube />} value={`${p} product`} onSelect={() => go(`/p/${encodeURIComponent(p)}`)}>
-                {p}
-              </Item>
-            ))}
-          </CommandGroup>
-        )}
         <CommandGroup heading="Theme">
           <Item icon={<Sun />} value="Light theme" onSelect={() => pick(() => setTheme("light"))}>
             Light

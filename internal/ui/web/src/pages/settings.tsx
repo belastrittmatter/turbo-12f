@@ -1,6 +1,6 @@
 import { ArrowSquareOut, Eye, GearSix, Hammer, UserPlus } from "@phosphor-icons/react"
 import { useState } from "react"
-import { Link } from "react-router"
+import { Link, useParams } from "react-router"
 
 import type { SettingsPage } from "@/api/types"
 import { BusyBanner, FailedBanner } from "@/components/banners"
@@ -15,6 +15,7 @@ import { BentoGrid, CopyButton, Tile } from "@/components/ui-kit"
 import { formatTime } from "@/lib/format"
 import { useActions } from "@/lib/use-actions"
 import { useRequestPage } from "@/lib/use-request"
+import type { SettingsSection } from "@/lib/request-tabs"
 
 const tips = {
   facts: "Basic facts about this conversation.",
@@ -36,11 +37,13 @@ function Fact({ label, value, mono = true, copy }: { label: string; value: strin
 
 export function SettingsTab() {
   const { id, detailed, page } = useRequestPage<SettingsPage>("settings")
+  const { section } = useParams()
+  const active: SettingsSection = section === "actions" || section === "preferences" ? section : "general"
   const { pending, run } = useActions(page.refetch)
   const [email, setEmail] = useState("")
 
   return (
-    <RequestFrame id={id} tab="settings" page={page}>
+    <RequestFrame id={id} page={page}>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => {
           const working = d.busy || d.building
@@ -49,7 +52,8 @@ export function SettingsTab() {
               {working && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
               <FailedBanner failed={d.failed} />
               <BentoGrid>
-                <Tile id="facts" info={tips.facts} title="About this conversation" className="md:col-span-6 xl:col-span-5">
+                {active === "general" && (
+                <Tile id="facts" info={tips.facts} title="About this conversation" className="md:col-span-6 xl:col-span-12">
                   <dl>
                     <Fact label="Conversation id" value={d.id} copy={d.id} />
                     <Fact label="Product" value={d.product} />
@@ -69,8 +73,10 @@ export function SettingsTab() {
                     </Link>
                   )}
                 </Tile>
+                )}
 
-                <Tile id="actions" info={tips.actions} title="Actions" className="md:col-span-6 xl:col-span-7">
+                {active === "actions" && (
+                <Tile id="actions" info={tips.actions} title="Actions" className="md:col-span-6 xl:col-span-12">
                   <ul className="divide-y">
                     <li className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0">
                       <div className="min-w-0">
@@ -139,8 +145,9 @@ export function SettingsTab() {
                     </li>
                   </ul>
                 </Tile>
+                )}
               </BentoGrid>
-              {d.product ? (
+              {active === "preferences" && (d.product ? (
                 <Tile
                   id="product-preferences"
                   info={tips.preferences}
@@ -148,7 +155,7 @@ export function SettingsTab() {
                   icon={<GearSix aria-hidden />}
                   action={
                     <Link
-                      to={`/p/${encodeURIComponent(d.product)}/preferences${detailed ? "?view=detailed" : ""}`}
+                      to={`/p/${encodeURIComponent(d.product)}/settings${detailed ? "?view=detailed" : ""}`}
                       className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 rounded text-xs underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                       <ArrowSquareOut className="size-3.5" aria-hidden /> Open full page
@@ -163,7 +170,7 @@ export function SettingsTab() {
                     Product preferences appear here once this conversation is bound to a product.
                   </p>
                 </Tile>
-              )}
+              ))}
             </div>
           )
         }}

@@ -104,11 +104,11 @@ All in the app, on the machine that runs the factory (the blog opens at `127.0.0
    Operator.
 3. **Ask:** on the home page, type "Create a web blog for my bakery", plus what matters ("customers read it, I
    write posts with a photo, no online orders"). Choose a new product and press Start.
-4. **Answer:** on the Conversation tab, answer the questions. "You decide" is a fine answer.
+4. **Answer:** in the conversation, answer the questions. "You decide" is a fine answer.
 5. **Confirm:** when the plan is ready, read the plain view, name the product (`bakery-blog`) and confirm.
 6. **Build:** press Build it on the Request tab. The page refreshes while the factory works (about 1–2 hours on
-   a laptop). A part that touches sign-in or data waits for an OK on the Release tab.
-7. **Release:** on the Release tab, when the gate is green, sign off, then Release to everyone.
+   a laptop). A part that touches sign-in or data waits for an OK on the Sign-off page.
+7. **Release:** on the Sign-off page, when the gate is green, sign off, then Release to everyone.
 8. **See it:** press Open the blog on the Request tab and open the address it shows (`http://127.0.0.1:8800`).
 
 **Warm start:** to show the result without waiting, open an already built product's request and press Open

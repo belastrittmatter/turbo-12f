@@ -91,7 +91,7 @@ factory/bin/t12 run --home <HOME> --conversation <ID>
 
 - **Symptom:** `ui-check` fails with `ui-unpredicted` blocking findings across pages or viewports.
 - **Cause:** A shared layout or CSS change altered screens missing from `Predicted` (`factory/internal/roles/uicheck/uicheck.go`).
-- **Fix:** Compare the before/after screenshot pairs on the Release tab in `t12 ui`. Add affected screen IDs to the plan if intentional, or revert the side effect.
+- **Fix:** Compare the before/after screenshot pairs on the Sign-off page in `t12 ui`. Add affected screen IDs to the plan if intentional, or revert the side effect.
 
 </Accordion>
 <Accordion id="broken-hash-chain" title="t12 conversation verify reports a broken hash chain">

@@ -9,12 +9,16 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
 const defaultCommandTimeout = 10 * time.Minute
+
+// deployTargetStep is the step whose commands run with the project's production variables.
+const deployTargetStep = "deploy-dry-run"
 
 const InstallTimeoutRetries = 2
 
@@ -87,6 +91,10 @@ func (s *session) initSandbox(adapter, image string) error {
 		return err
 	}
 	maps.Copy(env, toolEnv)
+	if err := s.injectProjectEnv(env); err != nil {
+		_ = sandbox.RemoveTempDir(s.home.Dir, s.taskID)
+		return err
+	}
 	cache := filepath.Join(env["HOME"], ".npm")
 	if resolved != "docker" {
 		cache = filepath.Join(s.home.Dir, "cache", "npm")
@@ -119,6 +127,17 @@ func (s *session) close() {
 	if s.sandboxReady {
 		_ = sandbox.RemoveTempDir(s.home.Dir, s.taskID)
 	}
+}
+
+// injectProjectEnv puts the project's saved variables into the environment of this session's
+// commands: the production ones for the deploy step, the development ones for every other step.
+// The runner scrubs their values from the output it records, so they never reach the evidence.
+func (s *session) injectProjectEnv(env map[string]string) error {
+	environment := projectenv.Development
+	if s.step == deployTargetStep {
+		environment = projectenv.Production
+	}
+	return projectenv.Open(s.home).InjectForRequest(env, s.request, environment)
 }
 
 func (s *session) checkoutDir(step string) string {

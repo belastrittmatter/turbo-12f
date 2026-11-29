@@ -52,6 +52,7 @@ type team struct {
 
 type knownContact struct {
 	Email     string `json:"email"`
+	Handle    string `json:"handle,omitempty"`
 	Tailscale string `json:"tailscale,omitempty"`
 	Operator  bool   `json:"operator,omitempty"`
 	Source    string `json:"source,omitempty"`
@@ -97,6 +98,11 @@ func (s *Server) collectKnownContacts(st access.State) []knownContact {
 			src = "operator"
 		}
 		merge(u.Email, u.Tailscale, src, u.Operator)
+		if u.Handle != "" {
+			c := byEmail[u.Email]
+			c.Handle = u.Handle
+			byEmail[u.Email] = c
+		}
 	}
 	for email, p := range st.Asking {
 		merge(email, p.Tailscale, "pending", false)
