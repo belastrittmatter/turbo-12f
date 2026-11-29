@@ -1,6 +1,7 @@
 import { source } from '@/lib/source';
 import { notFound } from 'next/navigation';
 import { generateOGImage } from 'fumadocs-ui/og';
+import { TURBO_MARK_PATH } from '@/components/turbo-mark';
 import { appName, getPageImageUrl } from '@/lib/shared';
 
 export const revalidate = false;
@@ -14,6 +15,11 @@ export async function GET(_req: Request, { params }: RouteContext<'/og/docs/[...
     title: page.data.title,
     description: page.data.description,
     site: appName,
+    icon: (
+      <svg width="48" height="24" viewBox="0 0 240 120" fill="none">
+        <path fill="currentColor" d={TURBO_MARK_PATH} />
+      </svg>
+    ),
   });
 }
 

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { TURBO_MARK_OUTLINE_PATH, TurboMark } from '@/components/turbo-mark';
 
 const DOCS_LINKS = [
   { label: 'Introduction', href: '/', external: false },
@@ -24,28 +25,6 @@ const RESOURCE_LINKS = [
   { label: 'AGENTS.md', href: '/agents.md', external: true },
   { label: 'Troubleshooting', href: '/docs/development/troubleshooting', external: false },
 ] as const;
-
-function BrandMark({ className = 'h-7 w-7' }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className={className}>
-      <rect
-        x="2"
-        y="2"
-        width="20"
-        height="20"
-        rx="5.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path
-        d="M7 8.5H17M12 8.5V16.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
 
 function FooterLink({
   href,
@@ -88,7 +67,7 @@ export function DocsFooter() {
               aria-label="turbo-12f home"
               className="inline-flex items-center gap-2.5 text-zinc-100 transition-opacity hover:opacity-80"
             >
-              <BrandMark className="h-7 w-7" />
+              <TurboMark className="h-5 w-10" />
             </Link>
           </div>
 
@@ -156,12 +135,12 @@ export function DocsFooter() {
               turbo-12f
             </text>
             <g
-              transform="translate(920 12)"
+              transform="translate(914 16) scale(0.38)"
               stroke="rgba(255,255,255,0.18)"
-              strokeWidth="1.3"
+              strokeWidth="3.2"
+              strokeLinejoin="round"
             >
-              <rect x="2" y="2" width="56" height="56" rx="14" />
-              <path d="M16 21H44M30 21V42" strokeLinecap="round" />
+              <path d={TURBO_MARK_OUTLINE_PATH} />
             </g>
           </svg>
         </div>

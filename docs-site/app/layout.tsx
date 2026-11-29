@@ -36,6 +36,14 @@ export const metadata: Metadata = {
   },
   description:
     'Developer documentation for turbo-12f, a local Go software factory that turns plain requests into verified, human-signed releases.',
+  icons: {
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/favicon-32.png', sizes: '32x32', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    shortcut: '/favicon.svg',
+  },
 };
 
 export default function Layout({ children }: LayoutProps<'/'>) {

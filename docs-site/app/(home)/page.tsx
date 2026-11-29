@@ -2,6 +2,7 @@ import { Card, Cards } from 'fumadocs-ui/components/card';
 import { DocsBody, DocsPage } from 'fumadocs-ui/layouts/docs/page';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import { TurboMark } from '@/components/turbo-mark';
 
 const homeToc = [
   { title: 'Introduction', url: '#introduction', depth: 2 },
@@ -28,30 +29,7 @@ export default function HomePage() {
           </Link>
 
           <div className="mb-4 flex items-center justify-center gap-3">
-            <svg
-              aria-hidden="true"
-              width="38"
-              height="38"
-              viewBox="0 0 18 18"
-              fill="none"
-              className="shrink-0 text-fd-foreground"
-            >
-              <rect
-                x="1.5"
-                y="1.5"
-                width="15"
-                height="15"
-                rx="4"
-                stroke="currentColor"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M5.5 6.5H12.5M9 6.5V12.5"
-                className="stroke-fd-primary"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
-            </svg>
+            <TurboMark className="h-8 w-16 shrink-0 text-fd-foreground sm:h-9 sm:w-[72px]" />
             <h1 className="font-serif text-4xl font-semibold tracking-tight text-fd-foreground sm:text-5xl">
               turbo-12f
             </h1>

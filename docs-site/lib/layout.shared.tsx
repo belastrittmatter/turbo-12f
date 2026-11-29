@@ -1,4 +1,5 @@
 import type { BaseLayoutProps, LinkItemType } from 'fumadocs-ui/layouts/shared';
+import { TurboMark } from '@/components/turbo-mark';
 import { appName, gitConfig } from './shared';
 
 export const homeLinks: LinkItemType[] = [
@@ -57,30 +58,7 @@ export function baseOptions(): BaseLayoutProps {
     nav: {
       title: (
         <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
-          <svg
-            aria-hidden="true"
-            width="18"
-            height="18"
-            viewBox="0 0 18 18"
-            fill="none"
-            className="shrink-0"
-          >
-            <rect
-              x="1.5"
-              y="1.5"
-              width="15"
-              height="15"
-              rx="4"
-              stroke="currentColor"
-              strokeWidth="1.5"
-            />
-            <path
-              d="M5.5 6.5H12.5M9 6.5V12.5"
-              className="stroke-fd-primary"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-            />
-          </svg>
+          <TurboMark className="h-4 w-8 shrink-0" />
           <span>{appName}</span>
         </span>
       ),
