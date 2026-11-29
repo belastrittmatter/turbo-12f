@@ -54,6 +54,9 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
+    # Each factory environment has its own database: DATABASE_URL is an environment secret of the GitHub
+    # environments "production" and "staging" and overrides the repository secret of the same name.
+    environment: ${{ inputs.environment == 'staging' && 'staging' || 'production' }}
     timeout-minutes: 360
     steps:
       - name: Checkout factory

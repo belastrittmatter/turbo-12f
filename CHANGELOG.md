@@ -13,7 +13,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 - Postgres (`DATABASE_URL`, Neon) is the only source of truth: runs, events, evidence, accounts, roles, approvals, UI
   and cloud state; `<home>` is scratch. Import an old home once with `t12 db import --home DIR`.
 - The cloud state repo (`ghstate`, `T12_STATE_*`, `state_repo`/`state_branch`) is gone; the Vercel function and worker
-  share the database. Set the `DATABASE_URL` worker secret and re-copy `t12-worker.yml`.
+  share the database. The worker job runs in GitHub environment `production` or `staging`: set `DATABASE_URL` on each.
 - Project variables are `project_env_vars` rows sealed with `T12_PROJECT_ENV_KEY` (base64 of 32 bytes), not a key file.
 - FactoryBench events go through the `outbox` table; `fbreport.NewSender` takes the database client.
 - `approvals` functions take `record.Home`; sandboxed guard hooks reach the table through a per-session bridge.

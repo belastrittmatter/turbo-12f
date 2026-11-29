@@ -13,6 +13,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db/importer"
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	// Every store registers its import step from its own package; these are the ones the CLI does not link otherwise.
+	_ "github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
+	_ "github.com/huyle-gradion/turbo-12f/internal/contextcreator"
+	_ "github.com/huyle-gradion/turbo-12f/internal/observer"
 	_ "github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
