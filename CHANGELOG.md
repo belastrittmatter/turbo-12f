@@ -388,6 +388,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 - `t12` links HTTP only through the database client again: context7 lookups go through `t12-adapter context7 call`,
   and the credential-home and Context creator import helpers live in network-free packages.
+- Cloud builds verify in the project's Docker cage (`T12_SANDBOX_ADAPTER=docker`), so a web project's E2E server
+  can listen on 127.0.0.1; under Landlock it failed with "listen EACCES".
 - agy's "unsandboxed" refusals (agy 1.5's name for a refused caged command) get the refused-command nudge, so an
   Analyzer can still finish its plan; a session that ends anyway says how many commands agy refused.
 - A cloud build continues on a new runner: lanes whose worktree is gone are checked out again from their branch

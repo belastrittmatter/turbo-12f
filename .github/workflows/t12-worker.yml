@@ -181,6 +181,9 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           T12_PROJECT_ENV_KEY: ${{ secrets.T12_PROJECT_ENV_KEY }}
           T12_OSV_CACHE: /tmp/t12-osv
+          # Verification runs in the project's Docker cage, as on macOS. Landlock (the Linux default) denies every
+          # TCP bind, so a web project's E2E server (wrangler dev on 127.0.0.1:8787) cannot start under it.
+          T12_SANDBOX_ADAPTER: ${{ (inputs.action == 'run' || inputs.action == 'confirm' || inputs.action == 'release-merge') && 'docker' || '' }}
           FACTORYBENCH_URL: ${{ vars.FACTORYBENCH_URL || '' }}
           FACTORYBENCH_TOKEN: ${{ secrets.FACTORYBENCH_TOKEN }}
           T12_GITHUB_OWNER: ${{ vars.T12_GITHUB_OWNER || github.repository_owner }}
