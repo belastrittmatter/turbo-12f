@@ -388,6 +388,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 - A lane paused as a Problem runs again after a person answers or presses Try again, with fresh fix attempts, and
   lanes that only waited on it start too; before, "every task is paused" could not be undone.
+- A paused part offers Try again instead of "an Operator has to reset it"; parts that only wait on it read as
+  waiting, and the cloud worker treats a person's plain Try again on a paused conversation as their go-ahead.
 - A lane installs its dependencies before its first step in every run, not only in its Analyzer step, so a lane
   resumed on a new cloud runner no longer fails with "vite: not found".
 - A conversation shows only its latest job's error; an older setup error no longer stays red after a later build.

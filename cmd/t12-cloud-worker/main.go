@@ -797,7 +797,15 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 		if lane := cfg.Args["lane"]; lane != "" {
 			args = append(args, "--lane", lane)
 		}
-		if ans := cfg.Args["answer"]; ans != "" {
+		ans := cfg.Args["answer"]
+		if ans == "" && cfg.Args["by"] != "observer" {
+			// A person pressed Try again on a conversation whose lanes are paused as Problems: that is their
+			// go-ahead, recorded as an answer so the paused lanes run again (a run with no answer stops at once).
+			if paused, perr := orchestrator.Paused(home, cfg.RequestID); perr == nil && len(paused) > 0 {
+				ans = "Try again."
+			}
+		}
+		if ans != "" {
 			args = append(args, "--answer", ans)
 		}
 		if by := cfg.Args["by"]; by != "" {

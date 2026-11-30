@@ -200,7 +200,8 @@ func TestAStuckPartSaysWhetherAnotherTryHelpsAndTheReasonEndsWhenItMovesOn(t *te
 	if g := got["t1"]; g.State != rollup.StateStuck || !g.Resumable || g.Reason != "the session ended at its turn cap" {
 		t.Errorf("a blocked part: %+v", g)
 	}
-	if g := got["t2"]; g.State != rollup.StateStuck || g.Resumable || g.Reason != "fix attempts used up" {
+	// A part that used up its tries is resumable too: a person's Try again reopens it with fresh fix attempts.
+	if g := got["t2"]; g.State != rollup.StateStuck || !g.Resumable || g.Reason != "fix attempts used up" {
 		t.Errorf("a part that used up its tries: %+v", g)
 	}
 	if g := got["t3"]; g.State != rollup.StateYourOK || g.Resumable || g.Reason != "a person's OK on sign-in" {
@@ -220,7 +221,7 @@ func TestAStuckPartSaysWhetherAnotherTryHelpsAndTheReasonEndsWhenItMovesOn(t *te
 			t.Errorf("part %s kept its old reason after moving on: %+v", lane, g)
 		}
 	}
-	if g := got["t2"]; g.Reason == "" || g.Resumable {
+	if g := got["t2"]; g.Reason == "" || !g.Resumable {
 		t.Errorf("an untouched part lost its reason: %+v", g)
 	}
 }

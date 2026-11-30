@@ -513,7 +513,7 @@ func Paused(h record.Home, req string) (map[string]string, error) {
 		}
 		switch e.Type {
 		case record.EvProblem:
-			if _, isWait := dependencyWait(e); isWait {
+			if _, isWait := DependencyWait(e); isWait {
 				waiting[e.Lane] = e
 				continue
 			}
@@ -526,7 +526,7 @@ func Paused(h record.Home, req string) (map[string]string, error) {
 	}
 	out := maps.Clone(stuck)
 	for id, e := range waiting {
-		waits, _ := dependencyWait(e)
+		waits, _ := DependencyWait(e)
 		for _, dep := range strings.Split(waits, ", ") {
 			if _, ok := stuck[dep]; ok {
 				out[id], _ = e.Detail["reason"].(string)
@@ -980,7 +980,7 @@ func laneState(h record.Home, req, id string) (lane, error) {
 			st.finished = true
 		case record.EvProblem:
 			// A lane held back by a paused dependency is not itself stuck: it starts once the dependency runs again.
-			if waits, isWait := dependencyWait(e); isWait {
+			if waits, isWait := DependencyWait(e); isWait {
 				st.waitsOn = waits
 				continue
 			}
@@ -990,9 +990,9 @@ func laneState(h record.Home, req, id string) (lane, error) {
 	return st, nil
 }
 
-// dependencyWait reports a Problem that only says the lane waits on a paused dependency; older logs say so in the
+// DependencyWait reports a Problem that only says the lane waits on a paused dependency; older logs say so in the
 // reason alone.
-func dependencyWait(e record.Event) (string, bool) {
+func DependencyWait(e record.Event) (string, bool) {
 	if w, ok := e.Detail["waits_on"].(string); ok {
 		return w, true
 	}
@@ -1023,7 +1023,7 @@ func AnswerLane(h record.Home, req, targetLane, text, by string) error {
 					lane = e.Lane
 				}
 			case record.EvProblem:
-				if _, isWait := dependencyWait(e); !isWait && e.Lane != "" {
+				if _, isWait := DependencyWait(e); !isWait && e.Lane != "" {
 					lane = e.Lane
 				}
 			case EvSendBack:

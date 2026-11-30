@@ -193,16 +193,27 @@ func (r *laneReducer) step(e record.Event) {
 			} else {
 				r.move(l, StateChecking)
 			}
+		case e.Type == record.EvProblem && isDependencyWait(e):
+			r.move(l, StateWaiting)
+			l.reason = detailString(e.Detail, "reason")
 		case e.Type == record.EvProblem || e.Type == record.EvRequestBlocked:
 			r.move(l, StateStuck)
 			l.reason = detailString(e.Detail, "reason")
-			l.resumable = e.Type == record.EvRequestBlocked
+			// A person's Try again (or answer) reopens a lane paused as a Problem with fresh fix attempts.
+			l.resumable = true
 			if e.Step != "" {
 				idx := l.ensureStep(e.Step)
 				l.steps[idx].status = NodeStopped
 			}
+		case e.Type == record.EvAnswer && l.state == StateStuck && e.Detail["by"] != "factory":
+			r.move(l, StateBuilding)
 		}
 	}
+}
+
+func isDependencyWait(e record.Event) bool {
+	_, ok := orchestrator.DependencyWait(e)
+	return ok
 }
 
 func (r *laneReducer) tasks() []Task {

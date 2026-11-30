@@ -154,7 +154,7 @@ function LaneQuestion({ id, question, disabled, run }: { id: string; question: Q
 
 function Actions({ id, lane, question, access, working, pending, run }: Omit<Props, "lanes"> & { lane: Task; question?: QuestionEntry }) {
   if (lane.state === STUCK) {
-    if (!lane.resumable) return <Hint>This part stopped after repeated tries. An Operator has to reset it at the command line.</Hint>
+    if (!lane.resumable) return <Hint>This part waits for the factory. Try again from the conversation when it stops.</Hint>
     if (!access.run) return <Hint>Only the person who opened this conversation, or an Operator, can try again.</Hint>
     if (question) return <LaneQuestion id={id} question={question} disabled={working || pending} run={run} />
     return <TryAgain id={id} disabled={working || pending} run={run} />
