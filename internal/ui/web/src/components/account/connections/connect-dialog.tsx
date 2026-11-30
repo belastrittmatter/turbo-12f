@@ -12,7 +12,12 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Textarea } from "@/components/optics/textarea"
+import { CopyButton } from "@/components/ui-kit"
 import { cn } from "@/lib/utils"
+
+/** agy writes its sign-in to ~/.gemini/antigravity-cli/antigravity-oauth-token only when no D-Bus session bus (and so
+ * no keyring) is reachable; pointing the bus at nothing for one run makes a desktop sign-in land in that file. */
+const agyFileCommand = "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent agy"
 
 export type PastedKind = "agy" | "omp"
 
@@ -245,9 +250,22 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                         label="agy sign-in file"
                         as="base64"
                         path="~/.gemini/antigravity-cli/antigravity-oauth-token"
-                        hint="agy saves this file after you sign in once with agy on your computer."
+                        hint="agy writes this file only when it cannot use your system keyring. If the folder has no such file, see below."
                         onValue={(v) => set({ tokenFile: v })}
                       />
+                    )}
+                    {!pasteInstead && (
+                      <div className="grid gap-1 rounded-md border px-3 py-2">
+                        <p className="text-xs font-medium">No antigravity-oauth-token file?</p>
+                        <p className="text-muted-foreground text-xs text-pretty">
+                          On a desktop, agy keeps its sign-in in the system keyring, not in a file. Sign in once with the keyring turned off for that one run, and agy saves the file instead:
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <code className="min-w-0 flex-1 font-mono text-xs break-all">{agyFileCommand}</code>
+                          <CopyButton text={agyFileCommand} label="Copy the sign-in command" />
+                        </div>
+                        <p className="text-muted-foreground text-xs text-pretty">Type /login in agy, finish in the browser, quit, then choose the file above. Your keyring sign-in is left as it is.</p>
+                      </div>
                     )}
                     <button type="button" className="text-muted-foreground w-fit text-xs underline underline-offset-4" onClick={() => setPasteInstead((p) => !p)}>
                       {pasteInstead ? "Choose the file instead" : "Paste its contents instead"}

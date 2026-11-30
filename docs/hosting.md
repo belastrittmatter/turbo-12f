@@ -420,6 +420,11 @@ person who asked for it, end to end: locally and on the cloud worker.
 | agy | A Gemini API key (recommended), or their Google sign-in file chosen from disk, on their personal Google account or under a Google Cloud project's Gemini Enterprise licence (project ID and optional location) | Runs on the agy agent |
 | omp | An Anthropic key and/or an OpenAI key, or omp's own sign-in file (`~/.omp/profiles/t12-worker/auth.json`) | Runs on the omp agent, direct conversation turns |
 
+**Where the agy sign-in file is.** agy writes `~/.gemini/antigravity-cli/antigravity-oauth-token` only when it cannot
+reach the system keyring; on a desktop it keeps the sign-in in the keyring and there is no file. Sign in once with
+`DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent agy` (then `/login`) to have agy write the file; the keyring sign-in
+is untouched.
+
 **agy and Google Cloud licences.** A Google sign-in alone uses the person's personal entitlement. Choosing *Google Cloud
 project* on the agy connection adds the project ID and an optional location (default `global`); each run then gets
 `{"gcp": {"project": …, "location": …}}` in the agy `settings.json` of its credential home, the setting agy reads to find
