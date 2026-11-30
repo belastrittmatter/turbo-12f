@@ -185,7 +185,8 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                         id="connection-agy-file"
                         label="agy sign-in file"
                         as="base64"
-                        hint="Sign in once with agy on your computer, then choose antigravity-oauth-token from ~/.gemini/antigravity-cli/. If your file picker hides dot folders, press Ctrl+H (⌘⇧. on a Mac)."
+                        path="~/.gemini/antigravity-cli/antigravity-oauth-token"
+                        hint="agy saves this file after you sign in once with agy on your computer."
                         onValue={(v) => set({ tokenFile: v })}
                       />
                     )}
@@ -196,7 +197,8 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                       id="connection-agy-scope"
                       label="Credential scope (only if agy created one)"
                       as="base64"
-                      hint="credential-user-scope in ~/.config/antigravity/. Most people do not have this file."
+                      path="~/.config/antigravity/credential-user-scope"
+                      hint="Most people do not have this file; skip it if the path is not there."
                       onValue={(v) => set({ scopeFile: v })}
                     />
                     <p className="text-muted-foreground text-xs text-pretty">A sign-in file gives the factory the same access as your Google sign-in on this machine. Prefer an API key if you can.</p>
@@ -233,7 +235,8 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                   id="connection-omp-file"
                   label="Or omp's own sign-in file"
                   as="text"
-                  hint="After running `omp --profile t12-worker` and typing /login, choose auth.json from ~/.omp/profiles/t12-worker/. A key above is safer: a sign-in file carries everything that sign-in can do."
+                  path="~/.omp/profiles/t12-worker/auth.json"
+                  hint="omp saves it after `omp --profile t12-worker` and /login. A key above is safer: a sign-in file carries everything that sign-in can do."
                   onValue={(v) => set({ authJson: v })}
                 />
               </>

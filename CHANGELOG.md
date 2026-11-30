@@ -81,8 +81,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 - Profile pages at `/u/<handle>` (bio, teams, pinned projects) with a GitHub-style activity heat map and feed, and a
   team heat map on `/t/<team>` (`/api/people/{handle}[/activity]`, `/api/t/{team}/activity`).
-- Connections are agy (Gemini key or Google sign-in) and omp (Anthropic/OpenAI keys or sign-in); last use, a test
-  that runs nothing, per-key removal, and [how it is secured](docs/connections-security.md).
+- Connections are agy (Gemini key or Google sign-in) and omp (Anthropic/OpenAI keys or sign-in); sign-in files show
+  their path to copy and the keys that open hidden folders; last use, a test, [security](docs/connections-security.md).
 - The board is the working surface for team and clients: tickets (**N**) become Backlog cards and GitHub issues; the
   team starts, answers, retries and signs off from a card; clients file and comment but never start runs.
 - Mock UI designs (Circuit, Paddock, Pit wall, Brand colours) with per-screen layouts chosen from what each screen is
