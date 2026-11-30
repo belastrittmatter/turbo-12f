@@ -63,7 +63,7 @@ It keeps the normalized fingerprints of each project in the `sre-fingerprints` d
 | 8 | `hold` | `hold`, `wait` | `acceptor` | `action` job |
 | 9 | `release` | `release`, `wait` | `acceptor` | `action` or `build` |
 
-The rights come from the acting person's access to the request. `acceptor` is the opener, or any team owner or member on a team project. `editor` and `run` belong to team owners and members (and Operators), so a client who opened the request only has `acceptor` kinds. A `confirm` item needs a project name when the request has none, and `release` only appears for a person who made the latest sign-off.
+The rights come from the acting person's access to the request. On a team project, `acceptor`, `editor` and `run` belong to its owners, members and Operators; a client who opened the request has only `acceptor`, so only `acceptor` kinds. On a request with no project, the opener has all three. A `confirm` item needs a project name when the request has none, and `release` only appears for a person who made the latest sign-off.
 
 <Accordions>
 <Accordion id="observer-mechanics" title="Observer gating, CLI attribution, and crash recovery">

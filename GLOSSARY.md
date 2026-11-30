@@ -411,8 +411,8 @@ What a Member may do on a team's project: a Viewer reads every request; an Edito
 _Avoid_: role (one of the factory's 11), permission
 
 **Acceptor**:
-The Editor who takes a request's binding actions (confirm, approve "Needs your OK", "change this", sign off the UAT): the person named in "who accepts it", or the opener if no one is named.
-_Avoid_: owner, approver, opener (unless no one else is named)
+Whoever may take a request's binding actions (confirm, approve "Needs your OK", "change this", sign off the UAT, invite bug-bash testers). Not a granted role: on a team project, its owners, members and Operators, and a client only on requests they opened; on a request with no project, its opener (or an Operator when no person opened it).
+_Avoid_: owner, approver
 
 **Bug-bash tester**:
 A person an acceptor invites by email to one request's bug bash; they see only its UAT script, the `staging` link and their own reports, are not Members, and lose access when the release PR merges.

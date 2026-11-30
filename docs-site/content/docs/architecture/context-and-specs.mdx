@@ -20,7 +20,7 @@ mode: explanation
 
 ## How Context knows context is enough to start
 
-The Context creator LLM never decides when a project is ready ([context-creator-v2.md](https://github.com/cone-labs/turbo-12f/blob/main/assets/prompts/context-creator-v2.md)). The person who opened the request accepts it, so there is no separate acceptor must-have. Instead, `gateOf` in [state.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/state.go) enforces three ordered checks on `*st.Draft`:
+The Context creator LLM never decides when a project is ready ([context-creator-v2.md](https://github.com/cone-labs/turbo-12f/blob/main/assets/prompts/context-creator-v2.md)). Who accepts follows from the person's access to the request (see [Autonomy and people](/docs/fundamentals/autonomy-and-people)), so there is no acceptor must-have. Instead, `gateOf` in [state.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/state.go) enforces three ordered checks on `*st.Draft`:
 
 1. **Six must-haves backed by verbatim quotes:** `st.MustHaves.Missing()` must be empty, and `said(words, given.Quote)` ([answer.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/answer.go)) verifies every quote appears in human messages (case- and whitespace-normalized). The six are `goal`, `users`, `pages`, `core_journey`, `look`, and `out_of_scope`.
 2. **Zero open points remaining:** Behavioral gaps (`open_point`) keep the plan unconfirmed (`still open with the person: ...`) and block confirmation.

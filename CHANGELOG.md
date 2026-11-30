@@ -34,8 +34,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
   (`/api/account/audience`, `audienceView`). `T12_OPERATOR_EMAIL` promotes an account that already exists.
 - `product` is now `project`: flags (`--project-dir`), `/api/projects`, JSON keys, `.t12/product.json` to `config.json`;
   run records are `Version` 8.
-- Must-haves are goal, users, pages, core journey, look and what is out; `acceptor` is gone (the opener accepts).
-  Catalogues: `web-blog` 3 (no `pages` default), `web-app` 2, `desktop` 2; `pages` and `look` need a `recommended`.
+- Must-haves are goal, users, pages, core journey, look and what is out (no `acceptor` must-have). Catalogues:
+  `web-blog` 3 (no `pages` default), `web-app` 2, `desktop` 2; `pages` and `look` need a `recommended`.
+- Who accepts follows the request: a team project's owners, members and Operators; a client only their own requests;
+  otherwise the opener. `t12 confirm --acceptor` still records who confirmed.
 - An automatic `rolled-back` row in `<home>/artifacts/<product>/promotions.jsonl` had `tree` and `previous` swapped. In
   each one whose `detail` is not "rolled back by SRE after an alert", swap them before promoting again. (#187)
 - Config proposals now keep their repo. Reject proposals made before and set the value again: they show on no page and

@@ -114,8 +114,8 @@ mode: reference
 | Check code | Six characters a person who asks to join a team reads out to its admins, who see the same code next to the request. | `PIN`, `token` |
 | Team | People with a role each, plus the projects they work on; anyone can create one, and a personal team is made with the first project. | `group`, `workspace` |
 | Access level | Project permission a team role maps to: `viewer` reads, `editor` (owner or member) works in requests, `client` asks and signs off its own. | `role`, `permission` |
-| Opener | The person who opened a request and, unless a team project widens it, the one who accepts it. | `author`, `owner` |
-| Acceptor | Whoever may take a request's binding actions (`confirm`, `approve`, `change`, sign-off, tester invites): its opener, plus every owner and member in a team project. Not a granted role. | `approver` |
+| Opener | The person who opened a request. They accept it when it has no project, and a client accepts only what they opened. | `author`, `owner` |
+| Acceptor | Whoever may take a request's binding actions (`confirm`, `approve`, `change`, sign-off, tester invites): a team project's owners, members and Operators, a client on their own requests, otherwise the opener. | `approver` |
 | Handle | A person's unique `@name` (2-30 lowercase letters, digits, hyphens, underscores); names that pass for the factory are reserved. | `username`, `login` |
 | Person page | `/u/<handle>`: picture, bio, teams, pinned projects, and a 52-week activity heat map, showing only what the viewer may already see. | `profile`, `dashboard` |
 | Connection | A person's own credential for GitHub, `agy`, or `omp`, sealed in the database. A run uses the connection of the person who asked. | `integration`, `shared login` |
