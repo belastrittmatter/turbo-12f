@@ -20,14 +20,15 @@ const nav = [
       {nav.map((n) => <a href={n.href} class="text-muted-foreground hover:text-foreground rounded-md px-3 py-2 text-sm transition-colors">{n.label}</a>)}
     </nav>
     <a href={links.app} class="btn btn-primary btn-sm ml-auto md:ml-2">Sign in</a>
-    <details class="relative md:hidden">
-      <summary class="text-muted-foreground hover:text-foreground flex size-9 cursor-pointer list-none items-center justify-center rounded-md border" aria-label="Menu">
+    <nav class="md:hidden" aria-label="Menu">
+      <button type="button" class="menu-button text-muted-foreground hover:text-foreground flex size-9 cursor-pointer items-center justify-center rounded-md border" popovertarget="site-menu" aria-controls="site-menu">
         <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 5h11M2.5 11h11"></path></svg>
-      </summary>
-      <nav class="bg-popover absolute right-0 top-11 w-52 rounded-lg border p-1.5 shadow-xl" aria-label="Menu">
-        {nav.map((n) => <a href={n.href} class="hover:bg-accent block rounded-md px-3 py-2.5 text-sm">{n.label}</a>)}
-      </nav>
-    </details>
+        <span class="sr-only">Menu</span>
+      </button>
+      <ul id="site-menu" class="site-menu bg-popover text-foreground w-52 rounded-lg border p-1.5 shadow-xl" popover="auto">
+        {nav.map((n) => <li><a href={n.href} class="hover:bg-accent block rounded-md px-3 py-2.5 text-sm">{n.label}</a></li>)}
+      </ul>
+    </nav>
   </div>
   <hr class="plum-dash" />
 </header>

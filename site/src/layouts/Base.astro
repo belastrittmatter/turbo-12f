@@ -43,19 +43,19 @@ const image = `${links.site}/og.png`
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>
     <slot />
     <script>
-      const loops = document.querySelectorAll("[data-loop]")
-      if ("IntersectionObserver" in window) {
-        const io = new IntersectionObserver(
-          (entries) => entries.forEach((e) => e.target.classList.toggle("in-view", e.isIntersecting)),
-          { rootMargin: "80px" },
-        )
-        loops.forEach((el) => io.observe(el))
-      } else {
-        loops.forEach((el) => el.classList.add("in-view"))
+      if (!Object.hasOwn(HTMLElement.prototype, "popover")) {
+        import("@oddbird/popover-polyfill")
       }
-      document.querySelectorAll("header details a").forEach((a) =>
-        a.addEventListener("click", () => a.closest("details")?.removeAttribute("open")),
+
+      const io = new IntersectionObserver(
+        (entries) => entries.forEach((e) => e.target.classList.toggle("in-view", e.isIntersecting)),
+        { rootMargin: "80px" },
       )
+      document.querySelectorAll("[data-loop]").forEach((el) => io.observe(el))
+
+      // Same-page links don't light-dismiss the popover, so close it on navigation.
+      const menu = document.getElementById("site-menu")
+      menu?.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => menu.hidePopover()))
     </script>
   </body>
 </html>
