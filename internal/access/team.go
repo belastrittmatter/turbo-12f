@@ -533,6 +533,11 @@ func projectFromEvents(h record.Home, req string, events []record.Event) (string
 		if stateName, serr := projectNameFromState(h, req); serr == nil && stateName != "" {
 			return stateName, nil
 		}
+		// The repo was checked out on another machine (the cloud worker's runner); the name recorded at confirm
+		// still identifies the project.
+		if name := h.ConversationProject(req); name != "" {
+			return name, nil
+		}
 		return "", fmt.Errorf("request %s: project at %s: %w", req, repo, err)
 	}
 	return name, nil

@@ -384,6 +384,9 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- Confirming a cloud project fails with GitHub's reason when its repository cannot be created, instead of building
+  on the runner's disk only; a project confirmed that way is set up again in a new repository on the next build.
+- A conversation whose project repo is on another machine no longer fails to load (500); the recorded name is used.
 - The worker crashed when an agy session with no clock (the Strategist's plan) used a tool; tool steps now use the
   worker's clock.
 - A silent agy or omp no longer hangs a run: it fails after 2 minutes, agy stops after 5 refused model requests

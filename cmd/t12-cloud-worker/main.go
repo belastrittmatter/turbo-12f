@@ -680,11 +680,16 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 
 	case "confirm":
 		if cfg.Repository == "" && cfg.Project != "" {
+			// A cloud project lives on GitHub: confirming into the runner's scratch disk alone would leave the
+			// conversation bound to a path that vanishes with the runner.
 			gh := &ghapi.Client{Token: cfg.Token}
-			created, err := gh.CreateRepo(context.Background(), cfg.repoOwner(home), cfg.Project, true, false)
-			if err == nil {
-				cfg.Repository = created.FullName
+			owner := cfg.repoOwner(home)
+			created, err := gh.CreateRepo(context.Background(), owner, cfg.Project, true, false)
+			if err != nil {
+				return fmt.Errorf("creating the GitHub repository %s: %w", cmp.Or(owner, "(your account)")+"/"+cfg.Project, err)
 			}
+			cfg.Repository = created.FullName
+			_, _ = fmt.Fprintf(tail, "Created GitHub repository %s\n", created.FullName)
 		} else if cfg.Repository != "" {
 			if err := cfg.prepareProjectRepo(prodDir); err != nil {
 				return err
@@ -763,6 +768,20 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 	case "run":
 		if prodDir == "" && cfg.RequestID != "" {
 			prodDir, cfg.Project, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Project, cfg.Repository)
+		}
+		if cfg.Repository == "" && cfg.RequestID != "" {
+			_, _, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Project, "")
+		}
+		if cfg.Repository == "" && cfg.Project != "" {
+			// Confirmed before its repository reached GitHub (it lived only on a runner's scratch disk): set the
+			// project up again in a new GitHub repository, then build.
+			_, _ = fmt.Fprintln(tail, "The project has no GitHub repository yet; creating it before the build...")
+			args := map[string]string{"autostart": "1"}
+			if sprint := cfg.Args["sprint"]; sprint != "" {
+				args["sprint"] = sprint
+			}
+			cfg.Action, cfg.Args = "confirm", args
+			return executeAction(cfg, home, rec, tail)
 		}
 		if err := cfg.prepareProjectRepo(prodDir); err != nil {
 			return err

@@ -95,6 +95,19 @@ func (h Home) EventsStat(req string) (seq, modNano int64, ok bool) {
 	return seq, modNano, true
 }
 
+// ConversationProject is the project SetProject recorded for a conversation ("" when none or unknown request).
+func (h Home) ConversationProject(req string) string {
+	row, err := h.DB.QueryRow(h.ctx(), `SELECT project FROM conversations WHERE request_id = $1`, req)
+	if err != nil {
+		return ""
+	}
+	var project string
+	if row.Scan(&project) != nil {
+		return ""
+	}
+	return project
+}
+
 // Requests lists every request id, sorted.
 func (h Home) Requests() ([]string, error) {
 	res, err := h.DB.Query(h.ctx(), `SELECT request_id FROM conversations ORDER BY request_id`)

@@ -574,6 +574,33 @@ func testConfirm(t *testing.T, checkedOut string) {
 	}
 }
 
+// A conversation confirmed into a repo that was lost (the cloud runner's scratch disk) is confirmed again into the new
+// repo: the spec lands on its staging branch instead of being reported as already done.
+func TestConfirmAgainIntoANewRepoCommitsTheSpecThere(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
+	h := newHome(t)
+	completeConversation(t, h, "r-1")
+	if _, err := rolecontext.Confirm(h, "r-1", "Rosa", projectRepo(t, "main")); err != nil {
+		t.Fatal(err)
+	}
+	fresh := projectRepo(t, "main")
+	again, err := rolecontext.Confirm(h, "r-1", "Rosa", fresh)
+	if err != nil || again.Already || again.Commit == "" {
+		t.Fatalf("confirm into the new repo %+v %v", again, err)
+	}
+	if got := git(t, fresh, "rev-parse", "staging"); got != again.Commit {
+		t.Fatalf("staging is %s, commit %s", got, again.Commit)
+	}
+	git(t, fresh, "cat-file", "-e", "staging:openspec/changes/bakery-blog/proposal.md")
+	if third, err := rolecontext.Confirm(h, "r-1", "Rosa", fresh); err != nil || !third.Already {
+		t.Fatalf("third confirm %+v %v", third, err)
+	}
+	if problems := h.Verify("r-1"); len(problems) != 0 {
+		t.Fatalf("verify: %v", problems)
+	}
+}
+
 func repoCheckout(t *testing.T, repo string) string {
 	t.Helper()
 	dir := t.TempDir()
