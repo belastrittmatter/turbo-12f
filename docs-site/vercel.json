@@ -3,11 +3,17 @@
   "framework": null,
   "installCommand": "bun install",
   "buildCommand": "bun run build",
+  "ignoreCommand": "git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ../AGENTS.md ../README.md ../llms.txt",
   "outputDirectory": "out",
   "functions": {
     "api/**/*.ts": {
       "maxDuration": 60,
       "includeFiles": "{out/llms-full.txt,out/llms.txt,content/docs/**}"
+    }
+  },
+  "git": {
+    "deploymentEnabled": {
+      "staging": false
     }
   }
 }
