@@ -248,6 +248,13 @@ func (c workerConfig) pushProjectRepo(prodDir string) error {
 			refs = append(refs, "refs/heads/"+b)
 		}
 	}
+	// Lane branches carry work in progress; a later run on a new runner restores its lanes from them. They are
+	// rewritten as lanes reset, so they are force-pushed.
+	if out, err := runGit(env, prodDir, "for-each-ref", "--format=%(refname)", "refs/heads/t12/"); err == nil {
+		for _, ref := range strings.Fields(out) {
+			refs = append(refs, "+"+ref)
+		}
+	}
 	if len(refs) == 0 {
 		return nil
 	}

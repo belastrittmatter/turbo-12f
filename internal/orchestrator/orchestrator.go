@@ -1005,7 +1005,9 @@ func openLane(cfg Config, task strategist.Task) (Ctx, error) {
 	}
 	if ctx.Base != "" {
 		if _, err := os.Stat(wt); err != nil {
-			return ctx, fmt.Errorf("lane %s worktree %s is gone; reopen the request", id, wt)
+			if err := restoreLaneWorktree(cfg.Repo, wt, branch, ctx.Base); err != nil {
+				return ctx, fmt.Errorf("lane %s worktree %s is gone and could not be restored: %v", id, wt, err)
+			}
 		}
 		ctx.Base = gitio.AdvanceBase(cfg.Repo, branch, cfg.Staging, ctx.Base)
 		return ctx, nil
@@ -1033,4 +1035,25 @@ func openLane(cfg Config, task strategist.Task) (Ctx, error) {
 		"base": base, "branch": branch, "worktree": wt, "task": id,
 	}})
 	return ctx, err
+}
+
+// restoreLaneWorktree checks an opened lane out again on a machine that does not have its worktree (a new cloud
+// runner): from the lane branch when this clone has it, else from the copy pushed to origin, else afresh from the
+// lane's base commit.
+func restoreLaneWorktree(repo, wt, branch, base string) error {
+	_, _ = gitio.Run(repo, "worktree", "prune")
+	if !gitio.Exec.BranchExists(repo, branch) {
+		from := base
+		if _, err := gitio.Run(repo, "rev-parse", "--verify", "refs/remotes/origin/"+branch); err == nil {
+			from = "refs/remotes/origin/" + branch
+		}
+		if _, err := gitio.Run(repo, "branch", branch, from); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(wt), 0o700); err != nil {
+		return err
+	}
+	_, err := gitio.Run(repo, "worktree", "add", wt, branch)
+	return err
 }

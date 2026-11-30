@@ -388,6 +388,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 - `t12` links HTTP only through the database client again: context7 lookups go through `t12-adapter context7 call`,
   and the credential-home and Context creator import helpers live in network-free packages.
+- A cloud build continues on a new runner: lanes whose worktree is gone are checked out again from their branch
+  (pushed to the project repo after each run), not stopped with "worktree is gone; reopen the request".
 - Cloud builds no longer block on "Unable to find image t12-web-blog:2": the worker prepares the lane cages first
   (web cage cached in GHCR by Dockerfile hash, pinned runtime and scanner images, offline npm database).
 - The repo card and Connections page warn, with an install link, when the GitHub App is not on your own account

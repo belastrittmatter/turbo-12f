@@ -291,6 +291,27 @@ func TestARestartResumesAfterTheLastFinishedStep(t *testing.T) {
 	}
 }
 
+// A cloud run continues on a new runner, where the lane worktrees of the last run do not exist: the lane is checked
+// out again from its branch and resumes where it stopped (production: "lane t1 worktree ... is gone").
+func TestARestartOnAMachineWithoutTheLaneWorktreeChecksTheLaneOutAgain(t *testing.T) {
+	cfg, _ := setup(t)
+	first := &script{fail: map[string][]record.Verdict{"t1/engineer": {record.Blocked}}}
+	if err := orchestrator.Run(cfg, first.steps()); !errors.Is(err, orchestrator.ErrBlocked) {
+		t.Fatalf("want blocked at engineer, got %v", err)
+	}
+	wt := filepath.Join(cfg.Home.Dir, "worktrees", "r-1@t1")
+	if err := os.RemoveAll(wt); err != nil {
+		t.Fatal(err)
+	}
+	second := &script{}
+	if err := orchestrator.Run(cfg, second.steps()); err != nil {
+		t.Fatal(err)
+	}
+	if second.calls[0] != "t1/engineer" {
+		t.Fatalf("restart began at %s, want engineer: %v", second.calls[0], second.calls)
+	}
+}
+
 func lastAnswer(t *testing.T, home record.Home) map[string]any {
 	t.Helper()
 	events, err := home.Events("r-1")
