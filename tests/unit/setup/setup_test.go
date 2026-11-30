@@ -14,7 +14,6 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
-	"github.com/huyle-gradion/turbo-12f/internal/ccrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/envfile"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
 )
@@ -102,10 +101,10 @@ func TestStatusDetectsZeroStateExistingTerminalLoginsAndMissingBinaries(t *testi
 	}
 
 	empty := m.Status(context.Background())
-	if !empty.NeedsSetup || empty.GitHub.Connected || empty.Agy.Connected || empty.Claude.Connected {
+	if !empty.NeedsSetup || empty.GitHub.Connected || empty.Agy.Connected || empty.Omp.Connected {
 		t.Fatalf("expected unconfigured needsSetup status: %+v", empty)
 	}
-	if empty.GitHub.Installed || empty.Agy.Installed || empty.Claude.ClaudeInstalled || empty.Agy.Mode != "none" || empty.Claude.Mode != "none" {
+	if empty.GitHub.Installed || empty.Agy.Installed || empty.Agy.Mode != "none" {
 		t.Fatalf("expected missing binaries and mode=none: %+v", empty)
 	}
 
@@ -124,15 +123,12 @@ func TestStatusDetectsZeroStateExistingTerminalLoginsAndMissingBinaries(t *testi
 		t.Fatal(err)
 	}
 	m.RunCmd = func(_ context.Context, name string, args []string, _ []string) (string, string, error) {
-		if name == "claude" && slices.Equal(args, []string{"auth", "status", "--json"}) {
-			return `{"loggedIn":true,"email":"lan@example.com","authMethod":"claude.ai"}`, "", nil
-		}
 		return "", "", errors.New("unexpected command")
 	}
 
 	ready := m.Status(context.Background())
 	if ready.NeedsSetup {
-		t.Fatalf("expected NeedsSetup=false when GitHub, agy, and claude are connected: %+v", ready)
+		t.Fatalf("expected NeedsSetup=false when GitHub and agy are connected: %+v", ready)
 	}
 	if !ready.GitHub.Connected || ready.GitHub.Login != "lan" || ready.GitHub.RepoCount != 2 {
 		t.Fatalf("unexpected GitHub status: %+v", ready.GitHub)
@@ -142,9 +138,6 @@ func TestStatusDetectsZeroStateExistingTerminalLoginsAndMissingBinaries(t *testi
 	}
 	if !ready.Omp.Installed || ready.Omp.Profile != "t12-worker" || ready.Omp.Connected {
 		t.Fatalf("unexpected initial omp status: %+v", ready.Omp)
-	}
-	if !ready.Claude.Connected || ready.Claude.Mode != "oauth" || ready.Claude.Account != "lan@example.com" {
-		t.Fatalf("unexpected claude status: %+v", ready.Claude)
 	}
 }
 
@@ -361,75 +354,6 @@ func TestAgyAPIKeyModeSwitchSSHStrippingAndOAuthPolling(t *testing.T) {
 	}
 	waitFlowState(t, func() setup.FlowState { return m.Status(context.Background()).Agy.Flow.State }, setup.FlowSucceeded)
 	<-stopFakeAgy
-}
-
-func TestClaudeAPIKeyModeSwitchAndOAuthFlowAndRedaction(t *testing.T) {
-	t.Parallel()
-	m, _ := newTestManager(t)
-	m.LookPath = func(string) (string, error) { return "/usr/bin/claude", nil }
-
-	rawKey := "sk-ant-api03-live-secret-9999"
-	if err := m.SaveClaudeAPIKey(rawKey); err != nil {
-		t.Fatalf("SaveClaudeAPIKey: %v", err)
-	}
-	fileMap, err := envfile.ReadMap(m.EnvFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fileMap[ccrpc.AuthModeEnv] != "api_key" || fileMap["ANTHROPIC_API_KEY"] != rawKey {
-		t.Fatalf("unexpected envfile values: %+v", fileMap)
-	}
-	st := m.Status(context.Background())
-	if !st.Claude.Connected || st.Claude.Mode != "api_key" || !st.Claude.APIKeySet || st.Claude.APIKeyMask != "••••9999" {
-		t.Fatalf("unexpected claude api_key status: %+v", st.Claude)
-	}
-
-	m.RunCmd = func(_ context.Context, name string, args []string, env []string) (string, string, error) {
-		if name == "claude" && slices.Contains(args, "-p") {
-			if envValue(env, "ANTHROPIC_API_KEY") != rawKey || envValue(env, "CLAUDE_CONFIG_DIR") == "" {
-				t.Fatalf("expected isolated CLAUDE_CONFIG_DIR and ANTHROPIC_API_KEY, got %v", env)
-			}
-			return "ready", "", nil
-		}
-		return "", "", nil
-	}
-	res, err := m.TestProvider(context.Background(), "claude")
-	if err != nil || !res.OK {
-		t.Fatalf("claude api_key TestProvider = %+v err=%v", res, err)
-	}
-
-	if err := m.SetClaudeMode("oauth"); err != nil {
-		t.Fatalf("SetClaudeMode(oauth): %v", err)
-	}
-	fileMap, _ = envfile.ReadMap(m.EnvFile)
-	if fileMap[ccrpc.AuthModeEnv] != "oauth" || fileMap["ANTHROPIC_API_KEY"] != "" || fileMap["CLAUDE_CONFIG_DIR"] == "" {
-		t.Fatalf("expected clean OAuth switch in envfile, got %+v", fileMap)
-	}
-
-	var gotLoginURL bool
-	m.StartFlowCmd = func(_ context.Context, name string, args []string, env []string, _ string) (io.ReadCloser, io.ReadCloser, func() error, error) {
-		if name != "claude" || !slices.Equal(args, []string{"auth", "login"}) || envValue(env, "CLAUDE_CONFIG_DIR") == "" {
-			t.Fatalf("unexpected claude auth login call: %s %v env=%v", name, args, env)
-		}
-		outR, outW := io.Pipe()
-		errR, errW := io.Pipe()
-		go func() {
-			_, _ = io.WriteString(outW, "Visit https://claude.ai/oauth/authorize?code=1 to continue\n")
-			_ = outW.Close()
-			_ = errW.Close()
-		}()
-		return outR, errR, func() error { return nil }, nil
-	}
-	if _, err := m.StartClaudeOAuth(); err != nil {
-		t.Fatalf("StartClaudeOAuth: %v", err)
-	}
-	waitFlowState(t, func() setup.FlowState { return m.Status(context.Background()).Claude.Flow.State }, setup.FlowSucceeded)
-	if snap := m.Status(context.Background()).Claude.Flow; snap != nil && snap.VerificationURL == "https://claude.ai/oauth/authorize?code=1" {
-		gotLoginURL = true
-	}
-	if !gotLoginURL {
-		t.Fatalf("expected Claude OAuth verification URL captured, got %+v", m.Status(context.Background()).Claude.Flow)
-	}
 }
 
 func TestOmpProfileSwitchLoginPollingAndProviderTest(t *testing.T) {

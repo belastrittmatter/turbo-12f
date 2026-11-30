@@ -129,7 +129,7 @@ test("Settings opens a panel in place of the list, with a way back", () => {
   expect(within(panel).getByRole("link", { name: "People" }).getAttribute("href")).toBe("/t/alpha/people")
   expect(within(nav).queryByRole("link", { name: "All projects" })).toBeNull()
 
-  fireEvent.click(within(nav).getByRole("button", { name: "Back" }))
+  fireEvent.click(within(nav).getByRole("button", { name: /^Back from/ }))
   expect(within(nav).getByRole("link", { name: "All projects" })).toBeTruthy()
   expect(within(nav).queryByRole("group", { name: "Settings" })).toBeNull()
 })
@@ -296,7 +296,7 @@ test("inside a project the list is the project's sections; its conversations are
   })
   expect(postSpy).toHaveBeenCalledWith("/api/c/c-4/archive", { archived: "0" })
 
-  fireEvent.click(within(nav).getByRole("button", { name: "Back" }))
+  fireEvent.click(within(nav).getByRole("button", { name: /^Back from/ }))
   expect(within(nav).getByRole("link", { name: "Board" })).toBeTruthy()
 })
 
@@ -333,7 +333,7 @@ test("inside a conversation the Conversations panel is open, and the conversatio
   expect(within(nav).queryByRole("link", { name: "Deployment" })).toBeNull()
   expect(within(nav).queryByRole("link", { name: "Usage" })).toBeNull()
 
-  fireEvent.click(within(nav).getByRole("button", { name: "Back" }))
+  fireEvent.click(within(nav).getByRole("button", { name: /^Back from/ }))
   expect(within(nav).getByRole("link", { name: "Deployment" }).getAttribute("href")).toBe("/p/shop/deployments")
 })
 
@@ -423,7 +423,11 @@ test("inside such a conversation the top bar names the draft; once the project e
   expect(trigger.textContent).toContain("bakery-orders")
   expect(trigger.textContent).toContain("Draft")
   const panel = within(nav).getByRole("group", { name: "Draft project" })
-  expect(within(panel).getByText("bakery-orders")).toBeTruthy()
+  const back = within(panel).getByRole("button", { name: "Back from bakery-orders" })
+  expect(back.textContent).toContain("bakery-orders")
+  expect(back.textContent).toContain("Draft")
+  expect(within(panel).getAllByRole("button", { name: /More actions for/ })).toHaveLength(1)
+  expect(nav.querySelector(".racing-line")).toBeNull()
   expect(within(nav).getByRole("list", { name: "Conversation pages" })).toBeTruthy()
 
   const confirmed: Home = {

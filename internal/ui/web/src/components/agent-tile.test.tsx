@@ -99,21 +99,18 @@ test("AgentTile lists unconnected harnesses/models and unsupported reasoning as 
     thinking: "medium",
     set: true,
     error: "",
-    harnesses: ["agy", "omp", "claude"],
+    harnesses: ["agy", "omp"],
     models: {
       agy: ["gemini-4-neon"],
       omp: ["anthropic/claude-sonnet-5-5"],
-      claude: ["claude-sonnet-5-5"],
     },
     thinkingLevels: {
       agy: ["low", "medium", "high", "xhigh"],
       omp: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
-      claude: ["low", "medium", "high", "xhigh", "max"],
     },
     availability: {
       agy: { connected: true, installed: true },
       omp: { connected: false, installed: true, reason: "Sign in via omp or connect in Connections" },
-      claude: { connected: false, installed: false, reason: "Claude CLI not installed" },
     },
   }
 
@@ -126,7 +123,7 @@ test("AgentTile lists unconnected harnesses/models and unsupported reasoning as 
   })
   const ompOpt = await screen.findByRole("option", { name: /Omp.*Not connected/i })
   expect(ompOpt.getAttribute("aria-disabled")).toBe("true")
-  expect(screen.getByRole("option", { name: /Claude Code.*Not connected/i }).getAttribute("aria-disabled")).toBe("true")
+  expect(screen.queryByRole("option", { name: /Claude/i })).toBeNull()
 
   const reasoning = screen.getByRole("combobox", { name: "Reasoning" })
   await act(async () => {

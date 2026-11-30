@@ -27,29 +27,28 @@ export type Session =
       profileReady?: boolean
       displayName?: string
       handle?: string
+      /** "" (initials), "preset:<name>" or "blob:<sha256>". */
+      avatar?: string
       tailscale?: string
       currentTailscale?: string
       csrf: string
     }
 
+export type LearnedItem = { id: string; text: string; at: string }
+
 export type UserProfile = {
   displayName?: string
   role?: string
-  typicalAudience?: string
-  generalContext?: string
-  writingTone?: string
-  conciseness?: "brief" | "balanced" | "thorough" | ""
-  formality?: "casual" | "neutral" | "formal" | ""
-  formattingNotes?: string
-  writingSample?: string
   tradeoffPriority?: string
-  decisionHeuristics?: string
+  riskTolerance?: "careful" | "balanced" | "bold" | ""
+  askStyle?: "recommend" | "options" | "rarely" | ""
+  alwaysAccept?: string
   nonNegotiables?: string
-  favoriteColors?: string[]
-  visualMood?: string
-  themeTone?: "light" | "dark" | "system" | ""
   observerMayAnswer?: string
   observerMustWait?: string
+  generalContext?: string
+  learned?: LearnedItem[]
+  dismissed?: string[]
   updatedAt?: string
 }
 
@@ -62,9 +61,16 @@ export type ProfileResponse = {
   limits: {
     short: number
     long: number
-    sample: number
-    colors: number
+    learned: number
   }
+}
+
+export type LearnedSuggestion = { id: string; text: string; request?: string }
+
+export type LearnedPage = {
+  confirmed: LearnedItem[]
+  suggestions: LearnedSuggestion[]
+  answers: number
 }
 
 export type RequestSource = {
@@ -170,6 +176,8 @@ export type TeamSummary = {
   slug: string
   name: string
   description?: string
+  /** The team's picture, like a person's avatar. */
+  icon?: string
   role: string
   canManage: boolean
   memberCount: number
@@ -197,6 +205,7 @@ export type TeamMemberView = {
 export type AccountTeam = {
   slug: string
   name: string
+  icon?: string
   role: string
   memberCount: number
   canManage: boolean
@@ -212,6 +221,7 @@ export type AccountProject = {
 export type AccountSettingsPage = {
   email: string
   handle?: string
+  avatar?: string
   displayName?: string
   created: number
   operator: boolean
@@ -244,6 +254,7 @@ export type TeamPage = {
   slug: string
   name: string
   description?: string
+  icon?: string
   created: number
   createdBy?: string
   role: string
@@ -1436,21 +1447,6 @@ export type AgySetupStatus = {
   flow?: SetupFlow
 }
 
-export type ClaudeSetupStatus = {
-  claudeInstalled: boolean
-  ompInstalled: boolean
-  connected: boolean
-  mode: "oauth" | "api_key" | "omp" | "none"
-  oauthPresent: boolean
-  ompPresent: boolean
-  configDir?: string
-  account?: string
-  apiKeySet: boolean
-  apiKeyMask?: string
-  error?: string
-  flow?: SetupFlow
-}
-
 export type OmpSetupStatus = {
   installed: boolean
   connected: boolean
@@ -1479,7 +1475,6 @@ export type SetupStatus = {
   github: GitHubSetupStatus
   agy: AgySetupStatus
   omp: OmpSetupStatus
-  claude: ClaudeSetupStatus
 }
 
 export type SetupTestResult = {
@@ -1756,17 +1751,23 @@ export type ProjectMetricsPage = {
   sloppiness: SloppinessMetric[]
 }
 
-export type ConnectionKind = "github" | "agy" | "omp" | "claude"
+export type ConnectionKind = "github" | "agy" | "omp"
+
+export type ConnectionPart = { field: string; title: string }
 
 export type ConnectionView = {
   kind: ConnectionKind
   name: string
   connected: boolean
   label?: string
+  provides?: ConnectionPart[]
   updatedAt?: string
   expiresAt?: string
+  lastUsedAt?: string
   reconnect?: boolean
 }
+
+export type ConnectionTestResult = { field: string; title: string; ok: boolean; verified: boolean; message: string }
 
 export type ConnectionsPage = {
   connections: ConnectionView[]
@@ -1774,3 +1775,10 @@ export type ConnectionsPage = {
   sealing: boolean
   shared: boolean
 }
+
+/** The people the viewer shares a team with, and themselves: whose picture and handle they may show anywhere. */
+export type PersonView = { email: string; handle?: string; avatar?: string }
+export type PeoplePage = { people: PersonView[] }
+
+/** Whether a handle can be claimed, answered while the person types it. */
+export type HandleCheck = { handle: string; ok: boolean; reason?: string; suggestion?: string }

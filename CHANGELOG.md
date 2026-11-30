@@ -10,7 +10,11 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Breaking
 
-- Runs use the requesting person's own GitHub, agy, omp and Claude connections; factory-wide credentials only with
+- Anyone starts or connects a project in their own team (a personal one if they have none) with their own GitHub;
+  `POST /api/projects` and `GET /api/github/repos` are open to every signed-in person.
+- Unique handles checked as you type; pictures for people and teams (`users.avatar`, migration 0012,
+  `POST /api/account/avatar`, `POST /api/t/{team}/icon`, `GET /api/avatar/{sha}`, `GET /api/people`).
+- Runs use the requesting person's own GitHub, agy and omp connections; factory-wide credentials only with
   `T12_SHARED_CREDENTIALS=1`. Copy the new `t12-worker.yml` and grant the GitHub App repo permissions (hosting.md).
 - Postgres (`DATABASE_URL`, Neon) is the only source of truth: runs, events, evidence, accounts, roles, approvals, UI
   and cloud state; `<home>` is scratch. Import an old home once with `t12 db import --home DIR`.
@@ -24,6 +28,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
   documents); `T12_UI_SUMMARY_STORE=off` turns the stored summaries off.
 - Sign-up is open (GitHub, or email proved by a one-time link); asking an Operator for factory access is gone
   (`/api/access/*` approve/deny, `/api/signup/cancel`, `access_pending`; migration 0009).
+- The Observer profile is three questions plus optional rules and learns from the person's own answers; only
+  confirmed items are used (`/api/account/learned`). Writing, visual and audience fields are gone.
 - Teams have a `client` role; a project's view follows the viewer's team role, and the client/factory switch is gone
   (`/api/account/audience`, `audienceView`). `T12_OPERATOR_EMAIL` promotes an account that already exists.
 - `product` is now `project`: flags (`--project-dir`), `/api/projects`, JSON keys, `.t12/product.json` to `config.json`;
@@ -73,11 +79,13 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Connections are agy (Gemini key or Google sign-in) and omp (Anthropic/OpenAI keys or sign-in); last use, a test
+  that runs nothing, per-key removal, and [how it is secured](docs/connections-security.md).
 - The board is the working surface for team and clients: tickets (**N**) become Backlog cards and GitHub issues; the
   team starts, answers, retries and signs off from a card; clients file and comment but never start runs.
 - Mock UI designs (Circuit, Paddock, Pit wall, Brand colours) with per-screen layouts chosen from what each screen is
   for; the viewer closes on Esc, keeps focus inside and switches screens with the arrow keys.
-- Per-user connections (GitHub App user token, agy, omp, Claude) under "Your connections", sealed per person
+- Per-user connections (GitHub App user token, agy, omp) under "Your connections", sealed per person
   (migration 0010); runs carry only a per-run reference that the worker resolves.
 - Marketing site in `site/` (Astro, React islands, Tailwind v4 on `design/tokens`) with an animated factory run and a
   browser demo of the Context creator; its own Vercel project, root directory `site`.
@@ -287,7 +295,9 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 - `t12 ui` redesign: every page leads with what needs you and its action; Simple shows essentials, Detailed the rest.
   Racing cues carry status: kerb = needs you, racing line = progress, chequered = released.
 - Vercel-style sidebar (scope switcher, Find with **F**, flat sections per scope, drill-in panels); draft project names
-  for new-project conversations; a new All projects page; New conversation is just the composer.
+  for new-project conversations; a new All projects page; New conversation is just the composer, centred in the page.
+- Sidebar panels share one look: no vertical guide bars; a panel header is one back button, and a draft project's
+  conversation menu (Rename, Pin, Archive, Delete) sits in that header row.
 - The Observer opens beside the conversation; the conversation overview shows the agent timeline in Simple view and
   offers every action the conversation does. Answered questions fold into "N questions answered".
 - The Context creator asks a batch of questions at once; the page shows a `Q1 (1 / 6)` stepper with back/forward and one

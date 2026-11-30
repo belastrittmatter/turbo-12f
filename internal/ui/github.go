@@ -11,6 +11,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghcli"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
@@ -120,7 +121,22 @@ func githubErrorStatus(err error) int {
 	}
 }
 
-func (s *Server) githubRepos(w http.ResponseWriter, r *http.Request, _ viewer) {
+// denyGitHub answers a failed GitHub read: a missing connection is the person's to fix, so it says how.
+func (s *Server) denyGitHub(w http.ResponseWriter, err error) {
+	var nc *connections.NotConnectedError
+	if errors.As(err, &nc) || strings.Contains(err.Error(), "sign in with GitHub again") {
+		deny(w, http.StatusConflict, err.Error())
+		return
+	}
+	s.fail(w, err)
+}
+
+func (s *Server) githubRepos(w http.ResponseWriter, r *http.Request, v viewer) {
+	calls, err := s.githubAs(v)
+	if err != nil {
+		s.denyGitHub(w, err)
+		return
+	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	limit := ghrepo.DefaultLimit
 	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
@@ -128,7 +144,7 @@ func (s *Server) githubRepos(w http.ResponseWriter, r *http.Request, _ viewer) {
 			limit = min(n, ghrepo.MaxLimit)
 		}
 	}
-	repos, err := s.listGitHubRepos(query, limit)
+	repos, err := calls.repos(query, limit)
 	if err != nil {
 		var gerr *ghrepo.Error
 		if errors.As(err, &gerr) && gerr.Kind == ghrepo.KindAuth {
@@ -218,11 +234,16 @@ func (s *Server) githubIssues(w http.ResponseWriter, r *http.Request, v viewer) 
 		s.fail(w, perr)
 		return
 	}
-	if !v.User.Operator {
-		if !known {
-			deny(w, http.StatusForbidden, "only an Operator can browse issues for an unconnected repository")
+	calls := githubCalls{issues: s.listGitHubIssues}
+	if !known {
+		// A repository nobody connected yet is read with the viewer's own GitHub: they see what their account sees.
+		var cerr error
+		if calls, cerr = s.githubAs(v); cerr != nil {
+			s.denyGitHub(w, cerr)
 			return
 		}
+	}
+	if !v.User.Operator && known {
 		st, aerr := s.Access.Read()
 		if aerr != nil {
 			s.fail(w, aerr)
@@ -255,7 +276,7 @@ func (s *Server) githubIssues(w http.ResponseWriter, r *http.Request, v viewer) 
 	}
 	maxN := s.maxIssues(projectDir)
 
-	issues, err := s.listGitHubIssues(ref.Slug(), state, query, limit)
+	issues, err := calls.issues(ref.Slug(), state, query, limit)
 	if err != nil {
 		var ierr *ghissue.Error
 		if errors.As(err, &ierr) && ierr.Kind == ghissue.KindAuth {

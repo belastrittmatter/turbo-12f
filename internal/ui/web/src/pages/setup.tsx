@@ -3,10 +3,11 @@ import { useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 
 import { ApiError, api } from "@/api/client"
-import type { ConnectionView, ConnectionsPage } from "@/api/types"
-import { ConnectDialog } from "@/components/account/connections/connect-dialog"
+import type { ConnectionKind, ConnectionTestResult, ConnectionView, ConnectionsPage } from "@/api/types"
+import { ConnectDialog, type PastedKind } from "@/components/account/connections/connect-dialog"
 import { copy, personalHeadline } from "@/components/account/connections/model"
-import { ConnectionRow } from "@/components/account/connections/row"
+import { ConnectionRow, TestOutcome } from "@/components/account/connections/row"
+import { TrustNotes, securityDocsUrl } from "@/components/account/connections/trust"
 import { EvidenceHeadline, Row, Rows } from "@/components/evidence/frame"
 import { ErrorState, PageBody, PageHeader, PageSkeleton } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
@@ -29,7 +30,8 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
   const [page, setPage] = useState<ConnectionsPage | null>(() => readCache<ConnectionsPage>(path))
   const [loadError, setLoadError] = useState<ApiError | null>(null)
   const [reloadGen, setReloadGen] = useState(0)
-  const [editing, setEditing] = useState<ConnectionView | null>(null)
+  const [editing, setEditing] = useState<PastedKind | null>(null)
+  const [tests, setTests] = useState<Partial<Record<ConnectionKind, ConnectionTestResult[] | "testing">>>({})
   const returned = githubOutcome(params.get("github"))
 
   useEffect(() => {
@@ -53,7 +55,16 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
   if (!page) return <PageSkeleton rows={3} />
   const list = page.connections ?? []
 
-  const pasted = editing && editing.kind !== "github" ? (editing as ConnectionView & { kind: Exclude<ConnectionView["kind"], "github"> }) : null
+  const pasted = editing ? list.find((c) => c.kind === editing) : undefined
+  const test = async (kind: ConnectionKind) => {
+    setTests((t) => ({ ...t, [kind]: "testing" }))
+    try {
+      const res = await api.post<{ results: ConnectionTestResult[] }>(`/api/connections/${kind}/test`)
+      setTests((t) => ({ ...t, [kind]: res.results }))
+    } catch (err) {
+      setTests((t) => ({ ...t, [kind]: [{ field: kind, title: "Test", ok: false, verified: false, message: err instanceof Error ? err.message : "The test did not run." }] }))
+    }
+  }
   const dismissReturn = () => {
     const next = new URLSearchParams(params)
     next.delete("github")
@@ -70,18 +81,29 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
   }
 
   const actionOf = (c: ConnectionView) => {
+    const check = c.connected && !c.reconnect && (
+      <Button type="button" variant="ghost" size="sm" disabled={tests[c.kind] === "testing"} onClick={() => void test(c.kind)} aria-label={`Test ${c.name} connection`}>
+        Test
+      </Button>
+    )
     if (c.kind === "github") {
       if (!page.githubSignIn) return null
       return (
-        <Button render={<a href={githubConnectUrl} />} nativeButton={false} variant={c.connected && !c.reconnect ? "outline" : "default"} size="sm">
-          {c.reconnect ? "Sign in again" : c.connected ? "Reconnect" : "Connect GitHub"}
-        </Button>
+        <>
+          {check}
+          <Button render={<a href={githubConnectUrl} />} nativeButton={false} variant={c.connected && !c.reconnect ? "outline" : "default"} size="sm">
+            {c.reconnect ? "Sign in again" : c.connected ? "Reconnect" : "Connect GitHub"}
+          </Button>
+        </>
       )
     }
     return (
-      <Button type="button" variant={c.connected ? "outline" : "default"} size="sm" disabled={!page.sealing} onClick={() => setEditing(c)} aria-label={`${c.connected ? "Replace" : "Connect"} ${c.name}`}>
-        {c.connected ? "Replace" : "Connect"}
-      </Button>
+      <>
+        {check}
+        <Button type="button" variant={c.connected ? "outline" : "default"} size="sm" disabled={!page.sealing} onClick={() => setEditing(c.kind as PastedKind)} aria-label={`${c.connected ? "Manage" : "Connect"} ${c.name}`}>
+          {c.connected ? "Manage" : "Connect"}
+        </Button>
+      </>
     )
   }
 
@@ -107,9 +129,27 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
       )}
       <Rows label="Your connections">
         {list.map((c) => (
-          <ConnectionRow key={c.kind} connection={c} summary={summaryOf(c)} detailed={detailed} action={actionOf(c)} />
+          <ConnectionRow
+            key={c.kind}
+            connection={c}
+            summary={summaryOf(c)}
+            detailed={detailed}
+            action={actionOf(c)}
+            outcome={<TestOutcome results={Array.isArray(tests[c.kind]) ? (tests[c.kind] as ConnectionTestResult[]) : undefined} testing={tests[c.kind] === "testing"} />}
+          />
         ))}
       </Rows>
+      {!compact &&
+        (detailed ? (
+          <TrustNotes />
+        ) : (
+          <p className="text-muted-foreground text-xs text-pretty">
+            Credentials are sealed on the server, used only for runs you start, and removed the moment you disconnect.{" "}
+            <a href={securityDocsUrl} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-4">
+              How connections are secured
+            </a>
+          </p>
+        ))}
       {detailed && (
         <p className="text-muted-foreground text-xs text-pretty">
           {page.shared
@@ -117,15 +157,16 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
             : "Runs use only your own connections. The factory's credentials are never lent to a run unless the Operator turns that on."}
         </p>
       )}
-      {pasted && (
+      {pasted && editing && (
         <ConnectDialog
           connection={pasted}
-          open
+          kind={editing}
           onOpenChange={(open) => {
             if (!open) setEditing(null)
           }}
           onChanged={(notice) => {
             toast.success(notice)
+            setTests({})
             setReloadGen((n) => n + 1)
           }}
         />

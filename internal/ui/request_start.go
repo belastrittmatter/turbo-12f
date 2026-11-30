@@ -195,9 +195,6 @@ func (s *Server) resolveStartTarget(st access.State, v viewer, sub turnSubmissio
 	case sub.repo != "":
 		return s.resolveStartRepoTarget(st, v, sub.repo, sub.project)
 	case sub.project == "":
-		if !v.User.Operator {
-			return startTarget{}, forbid("only an Operator starts a new project")
-		}
 		return startTarget{args: []string{"--draft"}}, nil
 	default:
 		return s.resolveStartProjectTarget(st, v, sub.project)
@@ -226,24 +223,33 @@ func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, proj
 			}
 			return cp.RepoDir, nil
 		}
-		if !v.User.Operator {
-			return "", forbid("only an Operator connects a new GitHub repository")
-		}
+		// A repository nobody connected yet: whoever starts the conversation connects it. Their own GitHub
+		// (below) proves they can read it, and the project lands in their team when the plan is confirmed.
 		return "", nil
 	}
 	projectDir, err := checkRepoAccess(ref.Slug())
 	if err != nil {
 		return startTarget{}, err
 	}
-	repoMeta, gerr := s.getGitHubRepo(ref.Slug())
+	calls, cerr := s.githubAs(v)
+	if cerr != nil {
+		return startTarget{}, conflictErr(cerr)
+	}
+	repoMeta, gerr := calls.repo(ref.Slug())
 	if gerr != nil {
 		return startTarget{}, &actionError{status: githubErrorStatus(gerr), err: gerr}
 	}
 	canonicalSlug := cmp.Or(strings.TrimSpace(repoMeta.FullName), ref.Slug())
 	if !strings.EqualFold(canonicalSlug, ref.Slug()) {
+		// GitHub redirected the name to another repository (a rename or transfer). The person asked for the
+		// old name, so only a repository they may already start in is accepted under the new one; anything
+		// else must be asked for by its own name.
 		projectDir, err = checkRepoAccess(canonicalSlug)
 		if err != nil {
 			return startTarget{}, err
+		}
+		if projectDir == "" && !v.User.Operator {
+			return startTarget{}, forbid(fmt.Sprintf("%s now lives at %s; ask for it by its new name", ref.Slug(), canonicalSlug))
 		}
 	}
 	args := []string{"--repo", canonicalSlug}

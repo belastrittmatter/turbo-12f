@@ -1,5 +1,5 @@
 // Package connections is the per-user store of factory credentials: each person's own GitHub (the GitHub App's
-// user-to-server token from sign-in, refreshed before it expires), agy, omp and Claude credentials. A credential is
+// user-to-server token from sign-in, refreshed before it expires), agy and omp credentials (API keys or sign-in files). A credential is
 // sealed with the master key the project variables use (T12_PROJECT_ENV_KEY, see internal/projectenv), bound to its
 // owner and kind, never logged and never read back to a browser: the only readers are the processes a run starts.
 //
@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,16 +28,16 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// The kinds of connection. One row per person and kind.
+// The kinds of connection. One row per person and kind. GitHub comes from signing in; agy holds a Gemini API key or
+// a Google sign-in file; omp holds an Anthropic key, an OpenAI key and/or its own sign-in file.
 const (
 	GitHub = "github"
 	Agy    = "agy"
 	Omp    = "omp"
-	Claude = "claude"
 )
 
 // Kinds lists them in the order the page shows them.
-var Kinds = []string{GitHub, Agy, Omp, Claude}
+var Kinds = []string{GitHub, Agy, Omp}
 
 // SharedEnv names the environment variable the Operator sets to 1 to let runs fall back to the factory's own
 // credentials (GITHUB_TOKEN, ANTHROPIC_API_KEY, the host's agy/omp sign-in) when a person has not connected theirs.
@@ -48,11 +49,42 @@ const (
 	FieldRefreshToken  = "refresh_token"
 	FieldExpiresAt     = "expires_at"
 	FieldRefreshExpiry = "refresh_expires_at"
-	FieldOAuthToken    = "oauth_token"
-	FieldScope         = "credential_scope"
-	FieldAuthJSON      = "auth_json"
-	FieldAPIKey        = "api_key"
+	// FieldOAuthToken and FieldScope are the bytes of agy's sign-in files, base64 encoded (a file need not be text).
+	FieldOAuthToken = "oauth_token"
+	FieldScope      = "credential_scope"
+	FieldGeminiKey  = "gemini_api_key"
+	// FieldAuthJSON is omp's sign-in file (JSON text).
+	FieldAuthJSON     = "auth_json"
+	FieldAnthropicKey = "anthropic_api_key"
+	FieldOpenAIKey    = "openai_api_key"
 )
+
+// Fields lists what a connection of a kind can hold, in the order the page names them. A field is also what a person
+// removes on its own, so a key they no longer want goes without disconnecting the rest.
+var Fields = map[string][]string{
+	GitHub: {FieldAccessToken},
+	Agy:    {FieldGeminiKey, FieldOAuthToken},
+	Omp:    {FieldAnthropicKey, FieldOpenAIKey, FieldAuthJSON},
+}
+
+// FieldTitle is a field as the page names it.
+func FieldTitle(field string) string {
+	switch field {
+	case FieldAccessToken:
+		return "GitHub sign-in"
+	case FieldGeminiKey:
+		return "Gemini API key"
+	case FieldOAuthToken:
+		return "Google sign-in"
+	case FieldAuthJSON:
+		return "omp sign-in"
+	case FieldAnthropicKey:
+		return "Anthropic API key"
+	case FieldOpenAIKey:
+		return "OpenAI API key"
+	}
+	return field
+}
 
 // MaxValueBytes bounds one field of a credential.
 const MaxValueBytes = 64 << 10
@@ -84,8 +116,6 @@ func Title(kind string) string {
 		return "agy"
 	case Omp:
 		return "omp"
-	case Claude:
-		return "Claude"
 	}
 	return kind
 }
@@ -110,6 +140,10 @@ type Status struct {
 	UpdatedAt string `json:"updatedAt,omitempty"`
 	// ExpiresAt is when the credential stops working without a refresh (GitHub only); empty when it does not expire.
 	ExpiresAt string `json:"expiresAt,omitempty"`
+	// Provides names what the connection holds (Fields), never a value.
+	Provides []string `json:"provides,omitempty"`
+	// LastUsedAt is when a run last opened the connection; empty when none did.
+	LastUsedAt string `json:"lastUsedAt,omitempty"`
 	// Reconnect is set when the GitHub sign-in can no longer be refreshed: the person signs in with GitHub again.
 	Reconnect bool `json:"reconnect,omitempty"`
 }
@@ -160,9 +194,25 @@ func (c credential) validate(kind string) error {
 			delete(c, k)
 		}
 	}
-	need := map[string]string{GitHub: FieldAccessToken, Agy: FieldOAuthToken, Omp: FieldAuthJSON, Claude: FieldAPIKey}[kind]
-	if strings.TrimSpace(c[need]) == "" {
-		return fmt.Errorf("%w: paste your %s credential first", ErrBadInput, Title(kind))
+	allowed := Fields[kind]
+	held := 0
+	for k := range c {
+		if slices.Contains(allowed, k) || slices.Contains([]string{FieldRefreshToken, FieldExpiresAt, FieldRefreshExpiry, FieldScope}, k) {
+			if slices.Contains(allowed, k) {
+				held++
+			}
+			continue
+		}
+		return fmt.Errorf("%w: %s does not hold %q", ErrBadInput, Title(kind), k)
+	}
+	if held == 0 {
+		return fmt.Errorf("%w: give your %s credential first", ErrBadInput, Title(kind))
+	}
+	if kind == Agy && c[FieldGeminiKey] != "" && c[FieldOAuthToken] != "" {
+		return fmt.Errorf("%w: agy takes a Gemini API key or a Google sign-in, not both", ErrBadInput)
+	}
+	if c[FieldScope] != "" && c[FieldOAuthToken] == "" {
+		return fmt.Errorf("%w: a credential scope belongs with a Google sign-in", ErrBadInput)
 	}
 	return nil
 }
@@ -231,6 +281,81 @@ ON CONFLICT (email, kind) DO UPDATE SET nonce = EXCLUDED.nonce, cipher = EXCLUDE
 	return err
 }
 
+// Merge adds fields to what the person already has of a kind and keeps the rest: an omp connection can gain an OpenAI
+// key without losing its Anthropic key. A field given empty is left as it is.
+func (s Store) Merge(email, kind string, fields map[string]string) error {
+	email = normalize(email)
+	if email == "" || !validKind(kind) {
+		return fmt.Errorf("%w: unknown connection %q", ErrBadInput, kind)
+	}
+	merged := credential{}
+	var label string
+	var expires time.Time
+	if r, ok, err := s.read(email, kind); err != nil {
+		return err
+	} else if ok {
+		if merged, err = s.open(email, kind, r); err != nil {
+			return err
+		}
+		label = r.label
+		if r.expires > 0 {
+			expires = time.Unix(int64(r.expires), 0)
+		}
+	}
+	for k, v := range fields {
+		if strings.TrimSpace(v) != "" {
+			merged[k] = v
+		}
+	}
+	return s.Save(email, kind, merged, label, expires)
+}
+
+// RemoveField drops one thing a connection holds (an API key) and keeps the rest; a connection left holding nothing
+// is deleted. It reports whether the person had it.
+func (s Store) RemoveField(email, kind, field string) (bool, error) {
+	email = normalize(email)
+	if !slices.Contains(Fields[kind], field) {
+		return false, fmt.Errorf("%w: %s does not hold %q", ErrBadInput, Title(kind), field)
+	}
+	r, ok, err := s.read(email, kind)
+	if err != nil || !ok {
+		return false, err
+	}
+	c, err := s.open(email, kind, r)
+	if err != nil {
+		return false, err
+	}
+	if c[field] == "" {
+		return false, nil
+	}
+	delete(c, field)
+	if field == FieldOAuthToken {
+		delete(c, FieldScope)
+	}
+	var expires time.Time
+	if r.expires > 0 {
+		expires = time.Unix(int64(r.expires), 0)
+	}
+	if err := s.Save(email, kind, c, r.label, expires); err != nil {
+		if errors.Is(err, ErrBadInput) {
+			_, derr := s.Delete(email, kind)
+			return derr == nil, derr
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+// Touch records that a run opened the connections of these kinds, for the "last used" the owner sees. It is
+// best effort: a run is never refused for want of a timestamp.
+func (s Store) Touch(email string, kinds []string) {
+	if len(kinds) == 0 {
+		return
+	}
+	_, _ = s.Home.DB.Exec(s.ctx(), `UPDATE user_connections SET last_used_at = $3::timestamptz WHERE email = $1::text AND kind = ANY(string_to_array($2::text, ','))`,
+		normalize(email), strings.Join(kinds, ","), s.now().UTC())
+}
+
 // Delete removes one connection; it reports whether the person had it.
 func (s Store) Delete(email, kind string) (bool, error) {
 	res, err := s.Home.DB.ExecIdem(s.ctx(), `DELETE FROM user_connections WHERE email = $1 AND kind = $2`, normalize(email), kind)
@@ -243,22 +368,32 @@ func (s Store) Delete(email, kind string) (bool, error) {
 // List is the status of every kind for the person, in Kinds order, without any credential.
 func (s Store) List(email string) ([]Status, error) {
 	email = normalize(email)
-	res, err := s.Home.DB.Query(s.ctx(), `SELECT kind, label, coalesce(extract(epoch FROM expires_at), 0)::float8, updated_at, nonce, cipher
-FROM user_connections WHERE email = $1`, email)
+	res, err := s.Home.DB.Query(s.ctx(), `SELECT kind, label, coalesce(extract(epoch FROM expires_at), 0)::float8, updated_at, nonce, cipher,
+coalesce(extract(epoch FROM last_used_at), 0)::float8 FROM user_connections WHERE email = $1`, email)
 	if err != nil {
 		return nil, err
 	}
 	have := map[string]Status{}
 	for i := range res.Len() {
 		var kind, label, nonce, ct string
-		var exp float64
+		var exp, used float64
 		var upd time.Time
-		if err := res.Row(i).Scan(&kind, &label, &exp, &upd, &nonce, &ct); err != nil {
+		if err := res.Row(i).Scan(&kind, &label, &exp, &upd, &nonce, &ct, &used); err != nil {
 			return nil, err
 		}
 		st := Status{Kind: kind, Connected: true, Label: label, UpdatedAt: upd.UTC().Format(time.RFC3339)}
 		if exp > 0 {
 			st.ExpiresAt = time.Unix(int64(exp), 0).UTC().Format(time.RFC3339)
+		}
+		if used > 0 {
+			st.LastUsedAt = time.Unix(int64(used), 0).UTC().Format(time.RFC3339)
+		}
+		if c, err := s.open(email, kind, row{nonce: nonce, cipher: ct}); err == nil {
+			for _, f := range Fields[kind] {
+				if c[f] != "" {
+					st.Provides = append(st.Provides, f)
+				}
+			}
 		}
 		if kind == GitHub {
 			st.Reconnect = s.githubNeedsReconnect(email, row{nonce: nonce, cipher: ct})

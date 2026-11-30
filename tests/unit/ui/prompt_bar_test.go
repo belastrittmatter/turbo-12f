@@ -38,8 +38,8 @@ func TestConversationStartAcceptsAgentOverrideWithValidation(t *testing.T) {
 	rec := a.post("/api/conversations", url.Values{
 		"text":     {"Build recipe search"},
 		"project":  {"bakery-blog"},
-		"harness":  {"claude"},
-		"model":    {"claude-opus-5-5"},
+		"harness":  {"omp"},
+		"model":    {"anthropic/claude-opus-5-5"},
 		"thinking": {"high"},
 	}, op)
 	if rec.Code != http.StatusOK {
@@ -50,8 +50,8 @@ func TestConversationStartAcceptsAgentOverrideWithValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(envBytes), "claude claude-opus-5-5 high") {
-		t.Fatalf("calls.env = %q, want overridden claude claude-opus-5-5 high", string(envBytes))
+	if !strings.Contains(string(envBytes), "omp anthropic/claude-opus-5-5 high") {
+		t.Fatalf("calls.env = %q, want overridden omp anthropic/claude-opus-5-5 high", string(envBytes))
 	}
 	agentAfter := decode[struct {
 		Harness  string `json:"harness"`

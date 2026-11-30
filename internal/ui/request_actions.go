@@ -174,7 +174,17 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 			if !slugRe.MatchString(projectName) || record.ReservedProjectNames[projectName] {
 				return conflictErr(errors.New("name the project in lower-case letters, digits and dashes, like bakery-blog (not a reserved folder name)"))
 			}
+			st, serr := s.Access.Read()
+			if serr != nil {
+				return serr
+			}
+			if terr := s.refuseTakenName(st, v.User, projectName); terr != nil {
+				return terr
+			}
 			dir = record.ProjectDir(s.Home.Dir, projectName)
+			if cerr := s.claimNewProject(v.User, projectName, ""); cerr != nil {
+				return conflictErr(cerr)
+			}
 		}
 	}
 	if s.Cloud != nil {

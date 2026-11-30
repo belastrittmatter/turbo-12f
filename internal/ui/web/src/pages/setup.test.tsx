@@ -20,7 +20,7 @@ const none: ConnectionsPage = {
   githubSignIn: true,
   sealing: true,
   shared: false,
-  connections: [idle("github", "GitHub"), idle("agy", "agy"), idle("omp", "omp"), idle("claude", "Claude")],
+  connections: [idle("github", "GitHub"), idle("agy", "agy"), idle("omp", "omp")],
 }
 
 function renderPage(page: ConnectionsPage, url = "/connections") {
@@ -41,45 +41,100 @@ test("every signed-in person sees their own connections, not an Operator gate", 
   expect(await screen.findByText("Connect your accounts to run conversations")).toBeTruthy()
   expect(screen.queryByText("Operator access required")).toBeNull()
   const list = screen.getByRole("list", { name: "Your connections" })
-  expect(within(list).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["GitHub", "agy", "omp", "Claude"])
-  expect(within(list).getAllByText("Not connected")).toHaveLength(4)
+  expect(within(list).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["GitHub", "agy", "omp"])
+  expect(within(list).getAllByText("Not connected")).toHaveLength(3)
+  expect(screen.queryByText("Claude")).toBeNull()
   const github = screen.getByText("Connect GitHub").closest("a")
   expect(github?.getAttribute("href")).toBe("/api/signin/github?intent=link&return=connections")
 })
 
-test("a pasted credential is sent once and never shown back", async () => {
+test("an API key is sent once, sealed, and never shown back", async () => {
   resetAppStore(viewerUser)
   renderPage(none)
-  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Claude is connected to your account." } as never)
-  fireEvent.click(await screen.findByRole("button", { name: "Connect Claude" }))
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "omp is connected to your account." } as never)
+  fireEvent.click(await screen.findByRole("button", { name: "Connect omp" }))
   const dialog = await screen.findByRole("dialog")
+  expect(within(dialog).getByText("How your credentials are protected")).toBeTruthy()
+  expect(within(dialog).getByText("Read how connections are secured").closest("a")?.getAttribute("href")).toContain("connections-security.md")
   const key = within(dialog).getByLabelText("Anthropic API key") as HTMLInputElement
   expect(key.type).toBe("password")
   fireEvent.change(key, { target: { value: "sk-ant-test-key-0123456789" } })
   fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/claude", { apiKey: "sk-ant-test-key-0123456789" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/omp", { anthropicKey: "sk-ant-test-key-0123456789" }))
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   expect(document.body.textContent).not.toContain("sk-ant-test-key-0123456789")
 })
 
-test("a connected tool shows its status, can be replaced or disconnected, and the sealed credential is not displayed", async () => {
+test("agy offers an API key first and a sign-in file chosen from disk, not pasted base64", async () => {
+  resetAppStore(viewerUser)
+  renderPage(none)
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  fireEvent.click(await screen.findByRole("button", { name: "Connect agy" }))
+  const dialog = await screen.findByRole("dialog")
+  expect(within(dialog).getByLabelText("Gemini API key")).toBeTruthy()
+  expect(dialog.textContent).not.toContain("base64")
+  fireEvent.click(within(dialog).getByRole("button", { name: /Google sign-in/ }))
+  const file = within(dialog).getByLabelText("agy sign-in file") as HTMLInputElement
+  const token = new File([new Uint8Array([123, 34, 116, 34, 58, 49, 125])], "antigravity-oauth-token")
+  fireEvent.change(file, { target: { files: [token] } })
+  expect(await within(dialog).findByText(/ready to seal/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/agy", { tokenFile: btoa('{"t":1}') }))
+})
+
+test("a connected tool shows what it holds and when a run used it, and a single key can be removed or the whole connection dropped", async () => {
   resetAppStore(viewerUser)
   renderPage({
     ...none,
-    connections: [{ kind: "github", name: "GitHub", connected: true, label: "lan-dev", updatedAt: "2026-11-30T08:00:00Z", expiresAt: "2026-11-30T16:00:00Z" }, { ...idle("agy", "agy"), connected: true, updatedAt: "2026-11-30T08:00:00Z" }, idle("omp", "omp"), idle("claude", "Claude")],
+    connections: [
+      { kind: "github", name: "GitHub", connected: true, label: "lan-dev", updatedAt: "2026-11-30T08:00:00Z", expiresAt: "2026-11-30T16:00:00Z" },
+      idle("agy", "agy"),
+      {
+        kind: "omp",
+        name: "omp",
+        connected: true,
+        updatedAt: "2026-11-30T08:00:00Z",
+        lastUsedAt: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
+        provides: [
+          { field: "anthropic_api_key", title: "Anthropic API key" },
+          { field: "openai_api_key", title: "OpenAI API key" },
+        ],
+      },
+    ],
   })
   expect(await screen.findByText("Your connections are ready")).toBeTruthy()
   expect(screen.getByText(/Signed in as @lan-dev/)).toBeTruthy()
-  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "agy is disconnected from your account." } as never)
-  fireEvent.click(screen.getByRole("button", { name: "Replace agy" }))
+  expect(screen.getByText("Last used 3 hours ago")).toBeTruthy()
+  expect(screen.getByText("Anthropic API key · OpenAI API key")).toBeTruthy()
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "done" } as never)
+  fireEvent.click(screen.getByRole("button", { name: "Manage omp" }))
   const dialog = await screen.findByRole("dialog")
-  fireEvent.click(within(dialog).getByRole("button", { name: "Disconnect agy" }))
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/agy/remove", {}))
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove OpenAI API key" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/omp/remove", { part: "openai_api_key" }))
+  expect(screen.queryByRole("dialog")).not.toBeNull()
+  fireEvent.click(within(dialog).getByRole("button", { name: "Disconnect omp" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/omp/remove", {}))
+})
+
+test("Test connection asks the provider and says what it found, in words", async () => {
+  resetAppStore(viewerUser)
+  renderPage({ ...none, connections: [idle("github", "GitHub"), idle("agy", "agy"), { kind: "omp", name: "omp", connected: true, provides: [{ field: "anthropic_api_key", title: "Anthropic API key" }] }] })
+  const post = vi.spyOn(api, "post").mockResolvedValue({
+    results: [
+      { field: "anthropic_api_key", title: "Anthropic API key", ok: false, verified: true, message: "Anthropic refused it. Replace it with a working one." },
+      { field: "auth_json", title: "omp sign-in", ok: true, verified: false, message: "The file looks complete." },
+    ],
+  } as never)
+  fireEvent.click(await screen.findByRole("button", { name: "Test omp connection" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/omp/test"))
+  const results = await screen.findByRole("list", { name: "Test results" })
+  expect(within(results).getByText(/Anthropic refused it/)).toBeTruthy()
+  expect(within(results).getByText(/looks complete/)).toBeTruthy()
 })
 
 test("an expired GitHub sign-in is called out with the way to fix it", async () => {
   resetAppStore(viewerUser)
-  renderPage({ ...none, connections: [{ kind: "github", name: "GitHub", connected: true, reconnect: true }, idle("agy", "agy"), idle("omp", "omp"), idle("claude", "Claude")] })
+  renderPage({ ...none, connections: [{ kind: "github", name: "GitHub", connected: true, reconnect: true }, idle("agy", "agy"), idle("omp", "omp")] })
   expect(await screen.findByText("Sign in with GitHub again")).toBeTruthy()
   expect(screen.getByText("Sign in again", { selector: "a" })).toBeTruthy()
 })
@@ -88,14 +143,15 @@ test("a factory without a sealing key says so and keeps the paste buttons off", 
   resetAppStore(viewerUser)
   renderPage({ ...none, sealing: false })
   expect(await screen.findByText("Connections cannot be saved yet")).toBeTruthy()
-  expect((screen.getByRole("button", { name: "Connect Claude" }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole("button", { name: "Connect omp" }) as HTMLButtonElement).disabled).toBe(true)
 })
 
 test("the way back from GitHub is announced and the detailed view adds what is stored", async () => {
   resetAppStore(viewerUser)
   renderPage(none, "/connections?view=detailed&github=denied")
   expect(await screen.findByText("You cancelled the GitHub sign-in, so nothing changed.")).toBeTruthy()
-  expect(screen.getAllByText("Sealed on the server, never shown again").length).toBe(4)
+  expect(screen.getAllByText("Sealed on the server, never shown again").length).toBe(3)
+  expect(screen.getByText("How your credentials are protected")).toBeTruthy()
   expect(screen.getByText(/never lent to a run unless the Operator turns that on/)).toBeTruthy()
 })
 

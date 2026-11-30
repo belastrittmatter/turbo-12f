@@ -87,7 +87,7 @@ export function SettingsPanel({ team, onBack, onNavigate }: { team: string; onBa
   const people = pathname.endsWith("/people")
   return (
     <Panel label="Settings">
-      <BackHeader title="Settings" onBack={onBack} />
+      <BackHeader title="Settings" name="Settings" onBack={onBack} />
       <SidebarMenu className="gap-0.5">
         <NavLink {...link} to="/settings" label="Account" icon={UserCircle} active={pathname === "/settings" || pathname === "/profile"} />
         {base && <NavLink {...link} to={base} label="Team" icon={Buildings} active={pathname.startsWith("/t/") && !people} />}

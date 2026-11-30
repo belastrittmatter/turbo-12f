@@ -47,9 +47,16 @@ Every response sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`
 | `GET /api/signin/github` | Public | Starts GitHub sign-in or sign-up; the callback creates the account from the primary verified email when no account matches. |
 | `POST /api/signout` | `signedIn` + CSRF | Revokes session, clears `t12_session`, and sets `t12_ts_out=1` if Tailscale trust is enabled. |
 | `POST /api/account/password` | `signedIn` + CSRF | Form optional `current`, `password`. Sets or updates caller's password. |
+| `POST /api/account/avatar` | `signedIn` + CSRF | Multipart `file` (PNG, JPEG or GIF, under 4 MB; stored as a 256x256 PNG blob), or form `preset` (a generated avatar name), or `clear=1`. |
+| `GET /api/account/handle-check` | `signedIn` | Query `handle`. `{ok, reason?, suggestion?}`: whether the handle is valid and free for the caller. |
+| `GET /api/people` | `signedIn` | People the caller shares a team with, and themselves: `{email, handle?, avatar?}`. |
+| `GET /api/avatar/{sha}` | `signedIn` | The PNG of an uploaded avatar or team icon; only hashes some account or team uses are served. |
+| `POST /api/t/{team}/icon` | team owner or Operator + CSRF | Same form as `/api/account/avatar`, for the team's icon. |
 | `POST /api/account/tailscale` | `signedIn` + CSRF | Links active loopback `Tailscale-User-Login` header to caller's account (`unlink=1` clears). |
-| `GET /api/account/profile` | `signedIn` | Returns caller's Observer `UserProfile`, `profileReady`, `needsOnboarding`, and field length `limits`. |
-| `POST /api/account/profile` | `signedIn` + CSRF | Saves Observer profile fields (`displayName`, `writingTone`, `observerMayAnswer`, `observerMustWait`, hex colors) and marks onboarding done. |
+| `GET /api/account/profile` | `signedIn` | Returns caller's Observer `UserProfile` (how they decide, standards, boundaries, and confirmed `learned` items), `profileReady`, `needsOnboarding`, and field length `limits`. |
+| `POST /api/account/profile` | `signedIn` + CSRF | Saves Observer profile fields (`tradeoffPriority`, `riskTolerance`, `askStyle`, `alwaysAccept`, `nonNegotiables`, `observerMayAnswer`, `observerMustWait`, `generalContext`, `displayName`, `role`) and marks onboarding done. Confirmed `learned` items are kept. |
+| `GET /api/account/learned` | `signedIn` | `confirmed` items, `suggestions` the Observer drew from the caller's own answers (a habit with recommendations, recent choices), and how many `answers` it read. |
+| `POST /api/account/learned` | `signedIn` + CSRF | Form `action` (`confirm` with `id` and `text`, which also edits; `dismiss` forgets and is not suggested again). Only confirmed items reach the Observer. |
 | `POST /api/account/onboarding/skip` | `signedIn` + CSRF | Marks caller's guided onboarding completed without saving a profile. |
 
 </Tab>
@@ -61,8 +68,8 @@ Every response sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`
 | `GET /api/home` | `signedIn` | Returns `requests`, `projects`, `projectRepos`, `projectMaxIssues`, `maxIssues`, `seen`, `projectStats`, `inbox`, `notifications`, `testing`, and Operator `archivedProjects`. |
 | `POST /api/notifications/state` | `signedIn` + CSRF | Form `action` (`read`\|`unread`\|`remove`\|`read-all`\|`clear-all`), `id`/`ids`. Persists per-user notification state. |
 | `GET /api/projects` | `signedIn` | Returns sorted visible project names (`{"seen": [...]}`) with zero git subprocess calls. |
-| `POST /api/projects` | `signedIn` + `operator` + CSRF | Form `repo` (connect GitHub repo) or `name` + `type` (init local starter repo via `devops.InitLocalProject`). |
-| `GET /api/github/repos` | `signedIn` + `operator` | Query `q`, `limit`. Lists accessible GitHub repos tagged with `connectedProject`. |
+| `POST /api/projects` | `signedIn` + CSRF | Form `repo` (connect a GitHub repo, read with the caller's own GitHub connection) or `name` + `type` (init a starter repo), optional `team`. The project joins the caller's team (`team`, else their earliest team, else a new personal one); an Operator may leave `team` empty. |
+| `GET /api/github/repos` | `signedIn` | Query `q`, `limit`. Lists the repos the caller's own GitHub connection sees, tagged with `connectedProject` (`409` when they have not connected GitHub, unless they are an Operator or shared credentials are on). |
 | `GET /api/github/issues` | `signedIn` | Query `repo` (required), `state` (`open\|closed\|all`), `q`, `limit`. Lists PR-filtered issues and `maxIssues`. |
 | `GET /api/agent` | `signedIn` | Returns `harness`, `model`, `thinking`, `set`, `error`, `harnesses`, `models`, `thinkingLevels`, and per-harness `availability`. |
 | `POST /api/agent` | `signedIn` + `operator` + CSRF | Form `harness` (`agy`, `omp`, `claude`), `model`, `thinking`. Writes `access/agent.json`. |
@@ -166,7 +173,7 @@ Every response sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`
 | Path | Auth | Target component or redirect |
 | --- | --- | --- |
 | `/signin`, `/link` | Public | `SignInPage` and `LinkPage` (`?t=` and `?b=1` bootstrap) |
-| `/onboarding` | Protected | `OnboardingPage` (guided Operator setup + Observer personal profile wizard) |
+| `/onboarding` | Protected | `OnboardingPage` (everyone's own connections, then three optional Observer questions) |
 | `/` | Protected | `HomePage` (centered AI chat entry with `PromptBar` and `ModeMenu`) |
 | `/access`, `/connections`, `/observer` | Protected | `AccessPageView`, `ConnectionsPageView`, and `ObserverPageView` |
 | `/profile`, `/settings`, `/scorecard` | Protected | `ProfilePageView`, `UserSettingsPageView`, and `ScorecardPageView` (`?days=7\|30\|90`, `?view=detailed`) |

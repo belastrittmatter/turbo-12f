@@ -22,10 +22,9 @@ func (s *Server) readProfile(scope, email string) (access.UserProfile, bool, err
 }
 
 type profileLimits struct {
-	Short  int `json:"short"`
-	Long   int `json:"long"`
-	Sample int `json:"sample"`
-	Colors int `json:"colors"`
+	Short   int `json:"short"`
+	Long    int `json:"long"`
+	Learned int `json:"learned"`
 }
 
 type profileResponse struct {
@@ -50,10 +49,9 @@ func (s *Server) accountProfile(w http.ResponseWriter, _ *http.Request, v viewer
 		Profile:         prof,
 		Warning:         warning,
 		Limits: profileLimits{
-			Short:  access.MaxShortFieldLen,
-			Long:   access.MaxLongFieldLen,
-			Sample: access.MaxSampleLen,
-			Colors: access.MaxFavoriteColors,
+			Short:   access.MaxShortFieldLen,
+			Long:    access.MaxLongFieldLen,
+			Learned: access.MaxLearnedLen,
 		},
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -105,22 +103,15 @@ func decodeProfileRequest(r *http.Request) (access.UserProfile, error) {
 		return access.UserProfile{}, errors.New("could not read profile form")
 	}
 	return access.UserProfile{
-		DisplayName:        r.PostFormValue("displayName"),
-		Role:               r.PostFormValue("role"),
-		TypicalAudience:    r.PostFormValue("typicalAudience"),
-		GeneralContext:     r.PostFormValue("generalContext"),
-		WritingTone:        r.PostFormValue("writingTone"),
-		Conciseness:        r.PostFormValue("conciseness"),
-		Formality:          r.PostFormValue("formality"),
-		FormattingNotes:    r.PostFormValue("formattingNotes"),
-		WritingSample:      r.PostFormValue("writingSample"),
-		TradeoffPriority:   r.PostFormValue("tradeoffPriority"),
-		DecisionHeuristics: r.PostFormValue("decisionHeuristics"),
-		NonNegotiables:     r.PostFormValue("nonNegotiables"),
-		FavoriteColors:     r.PostForm["favoriteColors"],
-		VisualMood:         r.PostFormValue("visualMood"),
-		ThemeTone:          r.PostFormValue("themeTone"),
-		ObserverMayAnswer:  r.PostFormValue("observerMayAnswer"),
-		ObserverMustWait:   r.PostFormValue("observerMustWait"),
+		DisplayName:       r.PostFormValue("displayName"),
+		Role:              r.PostFormValue("role"),
+		TradeoffPriority:  r.PostFormValue("tradeoffPriority"),
+		RiskTolerance:     r.PostFormValue("riskTolerance"),
+		AskStyle:          r.PostFormValue("askStyle"),
+		AlwaysAccept:      r.PostFormValue("alwaysAccept"),
+		NonNegotiables:    r.PostFormValue("nonNegotiables"),
+		ObserverMayAnswer: r.PostFormValue("observerMayAnswer"),
+		ObserverMustWait:  r.PostFormValue("observerMustWait"),
+		GeneralContext:    r.PostFormValue("generalContext"),
 	}, nil
 }

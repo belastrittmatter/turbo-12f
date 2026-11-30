@@ -7,6 +7,12 @@ import (
 	"strings"
 )
 
+// reservedHandles are names that would pass for the factory or for everyone.
+var reservedHandles = map[string]bool{
+	"admin": true, "administrator": true, "operator": true, "system": true, "factory": true, "observer": true,
+	"everyone": true, "here": true, "team": true, "support": true, "root": true, "t12": true, "turbo-12f": true,
+}
+
 var handleRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,29}$`)
 
 // NormalizeHandle trims, lowercases and drops one leading "@".
@@ -33,6 +39,9 @@ func (s Store) SetHandle(by User, handle string) error {
 	handle = NormalizeHandle(handle)
 	if handle != "" && !handleRe.MatchString(handle) {
 		return inputError("a handle is 2-30 characters: lowercase letters, digits, hyphens or underscores, starting with a letter or digit")
+	}
+	if reservedHandles[handle] {
+		return inputError(fmt.Sprintf("the handle @%s is reserved; choose another", handle))
 	}
 	email := Normalize(by.Email)
 	return s.update(func(st *State) ([]map[string]any, error) {

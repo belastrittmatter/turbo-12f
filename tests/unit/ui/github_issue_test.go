@@ -55,11 +55,9 @@ func TestStartingRequestFromGitHubIssueEnforcesPermissionsAndPassesSnapshot(t *t
 		form    url.Values
 		want    int
 	}{
-		"editor cannot start new project": {editor, url.Values{"issue": {"acme/shop#42"}}, http.StatusForbidden},
-		"editor cannot start new repo":    {editor, url.Values{"issue": {"acme/shop#42"}, "repo": {"acme/shop"}}, http.StatusForbidden},
-		"viewer cannot start on project":  {viewer, url.Values{"issue": {"acme/shop#42"}, "project": {"bakery-blog"}}, http.StatusForbidden},
-		"editor cannot start on florist":  {editor, url.Values{"issue": {"acme/shop#42"}, "project": {"florist"}}, http.StatusForbidden},
-		"empty text and empty issue":      {op, url.Values{"text": {"  "}, "issue": {"  "}}, http.StatusBadRequest},
+		"viewer cannot start on project": {viewer, url.Values{"issue": {"acme/shop#42"}, "project": {"bakery-blog"}}, http.StatusForbidden},
+		"editor cannot start on florist": {editor, url.Values{"issue": {"acme/shop#42"}, "project": {"florist"}}, http.StatusForbidden},
+		"empty text and empty issue":     {op, url.Values{"text": {"  "}, "issue": {"  "}}, http.StatusBadRequest},
 	} {
 		if rec := a.post("/api/requests", tc.form, tc.session); rec.Code != tc.want {
 			t.Errorf("%s: got %d %s, want %d", name, rec.Code, rec.Body.String(), tc.want)
@@ -93,6 +91,12 @@ func TestStartingRequestFromGitHubIssueEnforcesPermissionsAndPassesSnapshot(t *t
 	calls = a.callsAfter(2, op, "/api/home")
 	if !strings.HasSuffix(calls[1], "|--|Prioritize mobile|") {
 		t.Fatalf("expected extra text after --, got: %s", calls[1])
+	}
+
+	// Anyone may start a project of their own from an issue; only now is the issue read.
+	called = false
+	if rec := a.post("/api/requests", url.Values{"issue": {"acme/shop#42"}}, editor); rec.Code != http.StatusOK || !called {
+		t.Fatalf("editor starts a new project from an issue: %d %s (issue read: %v)", rec.Code, rec.Body.String(), called)
 	}
 }
 

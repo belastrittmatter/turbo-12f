@@ -796,7 +796,6 @@ func TestStartingARequestChecksTheProjectAndTheRole(t *testing.T) {
 		want    int
 	}{
 		"no text":                {op, url.Values{"text": {" "}, "project": {"bakery-blog"}}, http.StatusBadRequest},
-		"a Member, new project":  {editor, url.Values{"text": {"x"}}, http.StatusForbidden},
 		"a Viewer":               {viewer, url.Values{"text": {"x"}, "project": {"bakery-blog"}}, http.StatusForbidden},
 		"another team's project": {editor, url.Values{"text": {"x"}, "project": {"florist"}}, http.StatusForbidden},
 		"a project with no name": {op, url.Values{"text": {"x"}, "project": {"nothing"}}, http.StatusBadRequest},
@@ -804,6 +803,9 @@ func TestStartingARequestChecksTheProjectAndTheRole(t *testing.T) {
 		if rec := a.post("/api/requests", c.form, c.session); rec.Code != c.want {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
 		}
+	}
+	if rec := a.post("/api/requests", url.Values{"text": {"x"}}, editor); rec.Code == http.StatusForbidden {
+		t.Errorf("a Member may start a new project of their own: %d %s", rec.Code, rec.Body.String())
 	}
 	rec := a.post("/api/requests", url.Values{"text": {"Build a tea timer"}}, op)
 	if id := decode[struct {

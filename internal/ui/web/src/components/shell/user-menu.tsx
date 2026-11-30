@@ -4,10 +4,12 @@ import { useNavigate } from "react-router"
 
 import { api } from "@/api/client"
 import type { Session } from "@/api/types"
+import { Avatar } from "@/components/avatar"
 import { Badge } from "@/components/optics/badge"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
 import { toast } from "@/components/optics/sonner"
 import { themeIcons, themeLabels, themeOrder } from "@/components/shell/theme-options"
+import { resetPeople } from "@/lib/people"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
@@ -23,6 +25,7 @@ function useSignOut() {
       toast.error(err instanceof Error ? err.message : "Sign out did not go through.")
       return
     }
+    resetPeople()
     setSession(await api.session())
     navigate("/signin")
   }
@@ -64,12 +67,12 @@ export function UserMenu({ user, collapsed = false }: { user: SignedIn; collapse
               collapsed && "size-10 justify-center p-0",
             )}
           >
-            <span className="bg-secondary text-secondary-foreground grid size-7 shrink-0 place-items-center rounded-full border text-xs font-semibold uppercase">{shownName.slice(0, 1)}</span>
+            <Avatar descriptor={user.avatar} label={shownName} className="size-7" />
             {!collapsed && (
               <>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{shownName}</span>
-                  {shownName !== user.email && <span className="text-muted-foreground block truncate text-xs">{user.email}</span>}
+                  {(user.handle || shownName !== user.email) && <span className="text-muted-foreground block truncate text-xs">{user.handle ? `@${user.handle}` : user.email}</span>}
                 </span>
                 <CaretUpDown className="text-muted-foreground size-4 shrink-0" aria-hidden />
               </>
@@ -80,7 +83,9 @@ export function UserMenu({ user, collapsed = false }: { user: SignedIn; collapse
       <DropdownMenuContent side={collapsed ? "right" : "top"} align={collapsed ? "end" : "start"} className="min-w-56">
         <DropdownMenuLabel>
           <span className="text-foreground block truncate text-sm">{shownName}</span>
-          {shownName !== user.email && <span className="text-muted-foreground block truncate text-xs font-normal">{user.email}</span>}
+          {(user.handle || shownName !== user.email) && (
+            <span className="text-muted-foreground block truncate text-xs font-normal">{user.handle ? `@${user.handle} · ${user.email}` : user.email}</span>
+          )}
           {user.operator && <Badge variant="secondary" className="mt-1">Operator</Badge>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

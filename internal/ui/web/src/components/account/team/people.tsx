@@ -3,10 +3,10 @@ import { useCallback, useState, type FormEvent, type ReactNode } from "react"
 
 import { api } from "@/api/client"
 import type { AccessPage, KnownContact, TeamMemberView, TeamPage, TeamRole } from "@/api/types"
-import { Initials } from "@/components/account/initials"
 import { MemberActions } from "@/components/account/team/member-actions"
 import { agoInWords, PersonRow } from "@/components/account/team/person-row"
 import { TeamRequests } from "@/components/account/team/requests"
+import { PersonAvatar } from "@/components/avatar"
 import { Confirm } from "@/components/confirm"
 import { EmailCombobox } from "@/components/contact-combobox"
 import { Rows } from "@/components/evidence/frame"
@@ -116,7 +116,7 @@ function MemberRow({
   const who = m.name || m.email
   return (
     <PersonRow
-      avatar={<Initials label={who} />}
+      avatar={<PersonAvatar email={m.email} label={who} />}
       trailing={
         <>
           {d.canManage ? (

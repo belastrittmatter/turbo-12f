@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
@@ -20,10 +21,13 @@ func TestAgentListsAllHarnessesModelsAndAvailability(t *testing.T) {
 		Availability map[string]setup.HarnessAvailability `json:"availability"`
 	}](t, a.get("/api/agent", op))
 
-	if len(body.Harnesses) < 3 {
-		t.Fatalf("harnesses = %v, want at least 3 (agy, omp, claude)", body.Harnesses)
+	if strings.Join(body.Harnesses, ",") != "agy,omp" {
+		t.Fatalf("harnesses = %v, want agy and omp (there is no Claude connection)", body.Harnesses)
 	}
-	for _, h := range []string{"agy", "omp", "claude"} {
+	if body.Models["claude"] != nil {
+		t.Fatalf("the picker still offers Claude Code: %+v", body.Models)
+	}
+	for _, h := range []string{"agy", "omp"} {
 		if len(body.Models[h]) == 0 {
 			t.Fatalf("models[%q] empty: %+v", h, body.Models)
 		}

@@ -22,6 +22,7 @@ type teamSummaryView struct {
 	Slug         string   `json:"slug"`
 	Name         string   `json:"name"`
 	Description  string   `json:"description,omitempty"`
+	Icon         string   `json:"icon,omitempty"`
 	Role         string   `json:"role"`
 	CanManage    bool     `json:"canManage"`
 	MemberCount  int      `json:"memberCount"`
@@ -60,6 +61,7 @@ type teamDetailPage struct {
 	Slug              string                   `json:"slug"`
 	Name              string                   `json:"name"`
 	Description       string                   `json:"description,omitempty"`
+	Icon              string                   `json:"icon,omitempty"`
 	Created           int64                    `json:"created"`
 	CreatedBy         string                   `json:"createdBy,omitempty"`
 	Role              string                   `json:"role"`
@@ -111,6 +113,7 @@ func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv projectIn
 			Slug:         wt.Slug,
 			Name:         wt.Name,
 			Description:  wt.Description,
+			Icon:         wt.Icon,
 			Role:         cmp.Or(role, access.TeamViewer),
 			CanManage:    st.CanManageTeam(v.User, wt.Slug),
 			MemberCount:  len(wt.Members),
@@ -306,6 +309,7 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 		Slug:              wt.Slug,
 		Name:              wt.Name,
 		Description:       wt.Description,
+		Icon:              wt.Icon,
 		Created:           int64(wt.Created),
 		CreatedBy:         wt.CreatedBy,
 		Role:              cmp.Or(viewerRole, access.TeamViewer),

@@ -283,8 +283,9 @@ test("renders empty home cleanly for operator and non-operator viewer", async ()
     </MemoryRouter>,
   )
   await act(async () => {})
-  expect(screen.getByText("No project access yet")).toBeTruthy()
-  expect(screen.queryByLabelText("What do you want?")).toBeNull()
+  // A member with no project yet is not turned away: anyone starts a project in their own team.
+  expect(screen.queryByText("No project access yet")).toBeNull()
+  expect(screen.getByLabelText("What do you want?")).toBeTruthy()
 })
 
 test("New conversation is the composer alone: no needs-you, in-progress or finished lists, only a pointer to All projects", async () => {

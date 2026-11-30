@@ -9,13 +9,35 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 )
 
+// agentHarnesses are the agents a person picks from: one per connection that runs them (agy, omp). The retired
+// claude harness is not offered; a stored setting that names it is read as omp on the same Anthropic model.
+var agentHarnesses = []string{"agy", "omp"}
+
 var agentModels = map[string][]string{
-	"agy":    {"gemini-4-neon", "gemini-4-hydrogen", "gemini-2.5-pro", "gemini-2.5-flash"},
-	"omp":    {"anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5", "anthropic/claude-haiku-4-5", "openai/gpt-5", "openai/o3"},
-	"claude": {"claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5"},
+	"agy": {"gemini-4-neon", "gemini-4-hydrogen", "gemini-2.5-pro", "gemini-2.5-flash"},
+	"omp": {"anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5", "anthropic/claude-haiku-4-5", "openai/gpt-5", "openai/o3"},
+}
+
+// agentModelsFor is the models of each agent the person can use: omp's are the providers whose key they added (all
+// of them with an omp sign-in file, or when nothing is connected yet, so the choice still shows what exists).
+func agentModelsFor(conn map[string]connections.Status) map[string][]string {
+	out := map[string][]string{"agy": agentModels["agy"]}
+	omp := conn[connections.Omp]
+	if !omp.Connected || slices.Contains(omp.Provides, connections.FieldAuthJSON) {
+		out["omp"] = agentModels["omp"]
+		return out
+	}
+	for _, m := range agentModels["omp"] {
+		if (strings.HasPrefix(m, "anthropic/") && slices.Contains(omp.Provides, connections.FieldAnthropicKey)) ||
+			(strings.HasPrefix(m, "openai/") && slices.Contains(omp.Provides, connections.FieldOpenAIKey)) {
+			out["omp"] = append(out["omp"], m)
+		}
+	}
+	return out
 }
 
 func (s *Server) agentSetting() (project.RoleModel, bool, error) {
@@ -27,7 +49,14 @@ func (s *Server) agentSetting() (project.RoleModel, bool, error) {
 		return project.HostRoleModel(), false, nil
 	}
 	var rm project.RoleModel
-	if err := json.Unmarshal(data, &rm); err != nil || !slices.Contains(project.Harnesses, rm.Harness) ||
+	err = json.Unmarshal(data, &rm)
+	if err == nil && rm.Harness == "claude" {
+		rm.Harness, rm.Model = "omp", "anthropic/"+strings.TrimPrefix(rm.Model, "anthropic/")
+		if rm.Thinking != "" && !project.ValidThinkingFor("omp", rm.Thinking) {
+			rm.Thinking = ""
+		}
+	}
+	if err != nil || !slices.Contains(agentHarnesses, rm.Harness) ||
 		(strings.TrimSpace(rm.Thinking) != "" && !project.ValidThinkingFor(rm.Harness, strings.TrimSpace(rm.Thinking))) {
 		return project.RoleModel{}, false, errors.New("the agent setting is unreadable; choose the agent again")
 	}
@@ -96,24 +125,55 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		rm, set, problem = project.HostRoleModel(), false, err.Error()
 	}
 	wg.Wait()
+	mine := map[string]connections.Status{}
+	if list, lerr := connections.Open(s.Home).List(v.User.Email); lerr == nil {
+		for _, st := range list {
+			mine[st.Kind] = st
+		}
+	}
+	thinking := map[string][]string{}
+	for _, h := range agentHarnesses {
+		thinking[h] = project.HarnessThinkingLevels[h]
+	}
 	writeJSON(w, http.StatusOK, agentPage{
 		Harness:        rm.Harness,
 		Model:          rm.Model,
 		Thinking:       rm.Thinking,
 		Set:            set,
 		Error:          problem,
-		Harnesses:      project.Harnesses,
-		Models:         agentModels,
-		ThinkingLevels: project.HarnessThinkingLevels,
-		Availability:   avail,
+		Harnesses:      agentHarnesses,
+		Models:         agentModelsFor(mine),
+		ThinkingLevels: thinking,
+		Availability:   personalAvailability(avail, mine),
 	})
+}
+
+// personalAvailability is whether each agent can run for this person: they connected it. With the Operator's shared
+// credentials on, an agent the factory itself has connected also counts.
+func personalAvailability(host map[string]harnessAvailability, mine map[string]connections.Status) map[string]harnessAvailability {
+	out := make(map[string]harnessAvailability, len(agentHarnesses))
+	shared := connections.SharedAllowed()
+	for _, h := range agentHarnesses {
+		a := harnessAvailability{Installed: true, Connected: mine[h].Connected}
+		if st, ok := host[h]; ok {
+			a.Installed = st.Installed
+			if shared && st.Connected {
+				a.Connected = true
+			}
+		}
+		if !a.Connected {
+			a.Reason = "Connect " + connections.Title(h) + " under Your connections."
+		}
+		out[h] = a
+	}
+	return out
 }
 
 func validateRoleModel(harness, model, thinking string) (project.RoleModel, error) {
 	model = strings.TrimSpace(model)
 	thinking = strings.TrimSpace(thinking)
-	if !slices.Contains(project.Harnesses, harness) {
-		return project.RoleModel{}, errors.New("choose one of " + strings.Join(project.Harnesses, ", "))
+	if !slices.Contains(agentHarnesses, harness) {
+		return project.RoleModel{}, errors.New("choose one of " + strings.Join(agentHarnesses, ", "))
 	}
 	if thinking != "" && !project.ValidThinkingFor(harness, thinking) {
 		return project.RoleModel{}, errors.New("choose thinking for " + harness + " from " + strings.Join(project.ThinkingLevelsFor(harness), ", "))

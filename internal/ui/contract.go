@@ -17,6 +17,7 @@ func ContractTypes() []ContractBinding {
 	return []ContractBinding{
 		{Route: "GET /api/session", TSType: "Session", Types: []reflect.Type{reflect.TypeFor[signedOutSession](), reflect.TypeFor[signedInSession]()}},
 		{Route: "GET /api/account/profile", TSType: "ProfileResponse", Types: []reflect.Type{reflect.TypeFor[profileResponse]()}},
+		{Route: "GET /api/account/learned", TSType: "LearnedPage", Types: []reflect.Type{reflect.TypeFor[learnedPage]()}},
 		{Route: "GET /api/account/settings", TSType: "AccountSettingsPage", Types: []reflect.Type{reflect.TypeFor[accountSettingsPage]()}},
 		{Route: "GET /api/home", TSType: "Home", Types: []reflect.Type{reflect.TypeFor[homePage]()}},
 		{Route: "GET /api/projects", TSType: "ProjectsPage", Types: []reflect.Type{reflect.TypeFor[projectsView]()}},
@@ -58,6 +59,8 @@ func ContractTypes() []ContractBinding {
 		{Route: "GET /api/p/{project}/board", TSType: "BoardPage", Types: []reflect.Type{reflect.TypeFor[boardPage]()}},
 		{Route: "GET /api/p/{project}/board/issues/{issue}", TSType: "BoardIssuePage", Types: []reflect.Type{reflect.TypeFor[boardIssuePage]()}},
 		{Route: "GET /api/t/{team}", TSType: "TeamPage", Types: []reflect.Type{reflect.TypeFor[teamDetailPage]()}},
+		{Route: "GET /api/people", TSType: "PeoplePage", Types: []reflect.Type{reflect.TypeFor[peoplePage]()}},
+		{Route: "GET /api/account/handle-check", TSType: "HandleCheck", Types: []reflect.Type{reflect.TypeFor[handleCheck]()}},
 		{Route: "GET /api/t/{team}/request", TSType: "TeamAskPage", Types: []reflect.Type{reflect.TypeFor[teamAskPage]()}},
 	}
 }

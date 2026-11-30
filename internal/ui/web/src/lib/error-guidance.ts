@@ -205,7 +205,7 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
       summary: "The agent session could not complete, often due to expired login, missing API key, or model quota.",
       steps: [
         isOperator
-          ? "Open Connections to check your agy, omp, or Claude sign-in and test the provider, or switch to another model."
+          ? "Open Connections to check your agy or omp connection and test the provider, or switch to another model."
           : "Ask an Operator to check the model credentials or quota in Connections.",
         "Once credentials or quota are ready, retry the step.",
       ],

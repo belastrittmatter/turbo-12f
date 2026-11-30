@@ -14,7 +14,7 @@ import (
 )
 
 // Runs and GitHub writes use the credentials of the person who asked: their GitHub App token for repositories,
-// issues and pull requests, their Claude key for direct turns, and for worker runs a Grant the worker resolves from
+// issues and pull requests, their omp Anthropic key for direct turns, and for worker runs a Grant the worker resolves from
 // the database. The factory's own GITHUB_TOKEN dispatches the worker workflow and nothing else, unless the Operator
 // turned T12_SHARED_CREDENTIALS on.
 
@@ -88,8 +88,8 @@ func (b *Backend) readClient(ctx context.Context, home record.Home, repoSlug str
 }
 
 // askRoute decides how a conversation turn runs and with what key. With the Operator's shared credentials on it is
-// the factory's old decision. Otherwise a turn runs directly only on the person's own Claude key; anything else
-// (agy, omp, a person without a Claude key) runs on the worker, which uses their own sign-ins.
+// the factory's old decision. Otherwise a turn runs directly only on the Anthropic key of the person's own omp connection; anything else
+// (agy, a person without an Anthropic key) runs on the worker, which uses their own sign-ins.
 func (b *Backend) askRoute(home record.Home, by string, agent *project.RoleModel) (llm.Config, bool) {
 	cfg := b.llmConfig(agent)
 	if connections.SharedAllowed() {
@@ -103,10 +103,10 @@ func (b *Backend) askRoute(home record.Home, by string, agent *project.RoleModel
 		return cfg, true
 	}
 	creds, err := connections.Open(home).Load(who)
-	if err != nil || !creds.Has(connections.Claude) {
+	if err != nil || creds.Get(connections.Omp, connections.FieldAnthropicKey) == "" {
 		return cfg, true
 	}
 	cfg.Provider = "anthropic"
-	cfg.APIKey = creds.Get(connections.Claude, connections.FieldAPIKey)
+	cfg.APIKey = creds.Get(connections.Omp, connections.FieldAnthropicKey)
 	return llm.ResolveConfig(cfg), false
 }

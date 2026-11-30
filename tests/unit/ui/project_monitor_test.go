@@ -88,8 +88,14 @@ func TestPostProjectsInitializesLocalAndConnectsGitHubWithZeroHostPathsInJSON(t 
 	editor := a.member(op, "ed@example.com", "shop", "editor")
 	parentDir := filepath.Dir(a.home.Dir)
 
-	if rec := a.post("/api/projects", url.Values{"name": {"denied-prod"}, "type": {"web-app"}}, editor); rec.Code != http.StatusForbidden {
-		t.Fatalf("non-operator POST /api/projects = %d %s, want 403", rec.Code, rec.Body.String())
+	if rec := a.post("/api/projects", url.Values{"name": {"ed-app"}, "type": {"web-app"}}, editor); rec.Code != http.StatusOK {
+		t.Fatalf("a Member's POST /api/projects = %d %s, want 200: anyone starts a project in their own team", rec.Code, rec.Body.String())
+	}
+	if rec := a.post("/api/teams", url.Values{"name": {"x"}}, ""); rec.Code == http.StatusOK {
+		t.Fatal("a team was created without a session")
+	}
+	if rec := a.post("/api/projects", url.Values{"name": {"ed-app"}, "type": {"web-app"}}, a.member(op, "other@example.com", "shop", "editor")); rec.Code == http.StatusOK {
+		t.Fatalf("another person started a project under a name that is taken: %d", rec.Code)
 	}
 
 	localRec := a.post("/api/projects", url.Values{"name": {"local-app"}, "type": {"web-app"}}, op)
@@ -191,9 +197,6 @@ func TestConversationsRequireValidRepoAndSupportMultiplePerProject(t *testing.T)
 	}
 	beforeCount := len(before)
 
-	if rec := a.post("/api/conversations", url.Values{"text": {"Create something"}}, editor); rec.Code != http.StatusForbidden {
-		t.Fatalf("member empty project+repo = %d %s, want 403", rec.Code, rec.Body.String())
-	}
 	if rec := a.post("/api/conversations", url.Values{"text": {"Start on florist"}, "project": {"florist"}}, op); rec.Code != http.StatusBadRequest {
 		t.Fatalf("non-git project start = %d %s, want 400", rec.Code, rec.Body.String())
 	}
@@ -206,6 +209,10 @@ func TestConversationsRequireValidRepoAndSupportMultiplePerProject(t *testing.T)
 		t.Fatalf("rejected conversation starts created conversations: before=%d after=%d", beforeCount, len(after))
 	}
 
+	// A member may start a new project of their own: an empty project and repo is a draft.
+	if rec := a.post("/api/conversations", url.Values{"text": {"Create something"}}, editor); rec.Code != http.StatusOK {
+		t.Fatalf("member empty project+repo = %d %s, want 200", rec.Code, rec.Body.String())
+	}
 	draftRec := a.post("/api/conversations", url.Values{"text": {"Create something"}}, op)
 	if draftID := decode[struct{ ID string }](t, draftRec).ID; draftRec.Code != http.StatusOK || draftID == "" {
 		t.Fatalf("operator empty project+repo = %d %s, want 200 with ID", draftRec.Code, draftRec.Body.String())

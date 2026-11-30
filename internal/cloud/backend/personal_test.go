@@ -192,7 +192,7 @@ func TestATurnRunsOnThePersonsOwnClaudeKeyOrTheWorker(t *testing.T) {
 	home := recordtest.New(t)
 	connectUser(t, home, "ada@x.test", "")
 	connectUser(t, home, "bob@x.test", "")
-	if err := connections.Open(home).Save("ada@x.test", connections.Claude, map[string]string{connections.FieldAPIKey: "sk-ant-ada-own-key-123456"}, "", time.Time{}); err != nil {
+	if err := connections.Open(home).Save("ada@x.test", connections.Omp, map[string]string{connections.FieldAnthropicKey: "sk-ant-ada-own-key-123456"}, "", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	b := &Backend{WorkflowRepo: "cone-labs/turbo-12f"}

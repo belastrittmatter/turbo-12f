@@ -21,7 +21,6 @@ export function ProjectsPageView() {
   const cachedHome = useApp((s) => s.home)
   const fetched = usePage<Home>("/api/home", 15000, { initial: cachedHome, load: fetchHome })
   const page = { ...fetched, data: cachedHome ?? fetched.data }
-  const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const scope = useTeamScope()
   const { drafts } = useSidebarModel()
   const [connectOpen, setConnectOpen] = useState(false)
@@ -35,11 +34,9 @@ export function ProjectsPageView() {
         title="All projects"
         description={scope.current ? `What needs you, what the factory is working on, and where each ${scope.current.name} project stands.` : "What needs you, what the factory is working on, and where each project stands."}
         actions={
-          operator && (
-            <Button type="button" variant="outline" onClick={() => setConnectOpen(true)}>
-              <Plus aria-hidden /> Connect or create project
-            </Button>
-          )
+          <Button type="button" variant="outline" onClick={() => setConnectOpen(true)}>
+            <Plus aria-hidden /> Connect or create project
+          </Button>
         }
       />
       <Loaded page={page} skeleton={<PageSkeleton rows={4} />}>
@@ -57,18 +54,14 @@ export function ProjectsPageView() {
                     <EmptyMedia variant="icon">
                       <FolderPlus />
                     </EmptyMedia>
-                    <EmptyTitle>{operator ? "No projects yet" : "No project access yet"}</EmptyTitle>
-                    <EmptyDescription>
-                      {operator ? "Connect a GitHub repository or create a new project, then start a conversation about it." : "Every conversation belongs to a project. Ask an Operator to create or connect one and give you access."}
-                    </EmptyDescription>
+                    <EmptyTitle>No projects yet</EmptyTitle>
+                    <EmptyDescription>Connect one of your GitHub repositories or create a new project, then start a conversation about it. It joins your team.</EmptyDescription>
                   </EmptyHeader>
-                  {operator && (
-                    <EmptyContent>
-                      <Button type="button" onClick={() => setConnectOpen(true)}>
-                        Connect or create project
-                      </Button>
-                    </EmptyContent>
-                  )}
+                  <EmptyContent>
+                    <Button type="button" onClick={() => setConnectOpen(true)}>
+                      Connect or create project
+                    </Button>
+                  </EmptyContent>
                 </Empty>
               ) : (
                 <div className="grid items-start gap-x-12 gap-y-9 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
@@ -90,7 +83,7 @@ export function ProjectsPageView() {
           )
         }}
       </Loaded>
-      {operator && page.data && (
+      {page.data && (
         <ConnectProjectDialog
           open={connectOpen}
           onOpenChange={setConnectOpen}

@@ -14,14 +14,6 @@ import { cn } from "@/lib/utils"
 
 const focusRing = "ring-sidebar-ring outline-none focus-visible:ring-2"
 
-/**
- * The vertical guide of a nested list. On the way to the place you are at it turns orchid, and the list that holds
- * the page you are on draws the racing line itself.
- */
-export function Rail({ onPath, strong = false }: { onPath: boolean; strong?: boolean }) {
-  return <span aria-hidden className={cn("absolute inset-y-0.5 left-0 rounded-full", onPath && strong ? "racing-line w-0.5" : onPath ? "bg-primary/40 w-px" : "bg-sidebar-border w-px")} />
-}
-
 export function PageRow({
   to,
   link,
@@ -73,8 +65,7 @@ function ConversationPages({ id, pathname, signoffNeeds, onNavigate }: { id: str
   const settingsOpen = within("settings")
 
   const children = (links: ConversationLink[]) => (
-    <ul className="relative mt-px mb-0.5 ml-4 flex flex-col gap-px pl-2">
-      <Rail onPath strong />
+    <ul className="mt-px mb-0.5 ml-3 flex flex-col gap-px">
       {links.map((l) => (
         <PageRow key={l.path} to={at(l)} link={l} active={here(l)} onNavigate={onNavigate} />
       ))}
@@ -82,8 +73,7 @@ function ConversationPages({ id, pathname, signoffNeeds, onNavigate }: { id: str
   )
 
   return (
-    <ul aria-label="Conversation pages" className="relative mt-0.5 mb-1.5 ml-[1.125rem] flex flex-col gap-px pl-2">
-      <Rail onPath strong />
+    <ul aria-label="Conversation pages" className="mt-0.5 mb-1.5 ml-3 flex flex-col gap-px">
       <PageRow to={at(overviewLink)} link={overviewLink} active={here(overviewLink)} onNavigate={onNavigate} />
       <PageRow to={at(chatLink)} link={chatLink} active={here(chatLink)} onNavigate={onNavigate} />
       <PageRow to={at(evidenceLink)} link={evidenceLink} active={evidenceOpen} caret onNavigate={onNavigate} />
@@ -103,22 +93,8 @@ function RowAction({ icon: Glyph, label, onSelect, destructive = false }: { icon
   )
 }
 
-/** A conversation in the tree. The one you are in opens its pages under it. */
-export function ConversationNode({
-  conv,
-  project,
-  current,
-  pathname,
-  actions,
-  onNavigate,
-}: {
-  conv: SidebarConv
-  project: string
-  current: boolean
-  pathname: string
-  actions: ConversationActions
-  onNavigate: () => void
-}) {
+/** What can be done to a conversation: rename, pin, stop or archive, delete. `className` places the trigger. */
+export function ConversationMenu({ conv, project, actions, className }: { conv: SidebarConv; project: string; actions: ConversationActions; className?: string }) {
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null)
   const [busy, setBusy] = useState(false)
   const label = plainTitle(conv.title)
@@ -130,7 +106,60 @@ export function ConversationNode({
       setBusy(false)
     }
   }
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <button
+              type="button"
+              aria-label={`More actions for ${label}`}
+              title="More"
+              className={cn("text-muted-foreground hover:bg-sidebar-border hover:text-foreground grid size-7 shrink-0 place-items-center rounded-md transition-opacity data-popup-open:opacity-100", focusRing, className)}
+            />
+          }
+        >
+          <DotsThree className="size-4" weight="bold" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-44">
+          <RowAction icon={PencilSimple} label="Rename" onSelect={() => setDialog("rename")} />
+          <RowAction icon={conv.pinned ? PushPinSlash : PushPin} label={conv.pinned ? "Unpin" : "Pin"} onSelect={() => void act(() => actions.pin(conv.id, !conv.pinned))} />
+          {conv.running ? (
+            <RowAction icon={Stop} label="Stop the factory" onSelect={() => void act(() => actions.stop(conv.id))} />
+          ) : (
+            <RowAction icon={Archive} label="Archive" onSelect={() => void act(() => actions.archive(conv.id, true, project))} />
+          )}
+          <DropdownMenuSeparator />
+          <RowAction icon={Trash} label="Delete" destructive onSelect={() => setDialog("delete")} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {busy && <span className="sr-only" role="status">Working</span>}
+      {dialog === "rename" && <RenameDialog id={conv.id} title={conv.title} onClose={() => setDialog(null)} actions={actions} />}
+      {dialog === "delete" && <DeleteDialog id={conv.id} title={conv.title} project={project} onClose={() => setDialog(null)} actions={actions} />}
+    </>
+  )
+}
 
+/** A conversation in the list. The one you are in opens its pages under it, and keeps its menu in view. */
+export function ConversationNode({
+  conv,
+  project,
+  current,
+  pathname,
+  actions,
+  onNavigate,
+  menu = true,
+}: {
+  conv: SidebarConv
+  project: string
+  current: boolean
+  pathname: string
+  actions: ConversationActions
+  onNavigate: () => void
+  /** False when the menu already sits in the title row above, as in a draft project's panel. */
+  menu?: boolean
+}) {
+  const label = plainTitle(conv.title)
   return (
     <li className="group/conv relative">
       <Link
@@ -152,39 +181,16 @@ export function ConversationNode({
           {conv.needs && <span className="text-muted-foreground mt-0.5 block truncate text-xs font-normal">{conv.needs}</span>}
         </span>
       </Link>
-      {conv.pinned && <PushPin className="text-muted-foreground pointer-events-none absolute top-3 right-3 size-3 group-focus-within/conv:hidden group-hover/conv:hidden" weight="fill" aria-hidden />}
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <button
-              type="button"
-              aria-label={`More actions for ${label}`}
-              title="More"
-              className={cn(
-                "text-muted-foreground hover:bg-sidebar-border hover:text-foreground absolute top-1.5 right-1 grid size-7 place-items-center rounded-md opacity-0 transition-opacity group-focus-within/conv:opacity-100 group-hover/conv:opacity-100 data-popup-open:opacity-100",
-                focusRing,
-              )}
-            />
-          }
-        >
-          <DotsThree className="size-4" weight="bold" aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto min-w-44">
-          <RowAction icon={PencilSimple} label="Rename" onSelect={() => setDialog("rename")} />
-          <RowAction icon={conv.pinned ? PushPinSlash : PushPin} label={conv.pinned ? "Unpin" : "Pin"} onSelect={() => void act(() => actions.pin(conv.id, !conv.pinned))} />
-          {conv.running ? (
-            <RowAction icon={Stop} label="Stop the factory" onSelect={() => void act(() => actions.stop(conv.id))} />
-          ) : (
-            <RowAction icon={Archive} label="Archive" onSelect={() => void act(() => actions.archive(conv.id, true, project))} />
-          )}
-          <DropdownMenuSeparator />
-          <RowAction icon={Trash} label="Delete" destructive onSelect={() => setDialog("delete")} />
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {busy && <span className="sr-only" role="status">Working</span>}
+      {conv.pinned && !current && menu && <PushPin className="text-muted-foreground pointer-events-none absolute top-3 right-3 size-3 group-focus-within/conv:hidden group-hover/conv:hidden" weight="fill" aria-hidden />}
+      {menu && (
+        <ConversationMenu
+          conv={conv}
+          project={project}
+          actions={actions}
+          className={cn("absolute top-1.5 right-1", !current && "opacity-0 group-focus-within/conv:opacity-100 group-hover/conv:opacity-100")}
+        />
+      )}
       {current && <ConversationPages id={conv.id} pathname={pathname} signoffNeeds={conv.needs ? 1 : 0} onNavigate={onNavigate} />}
-      {dialog === "rename" && <RenameDialog id={conv.id} title={conv.title} onClose={() => setDialog(null)} actions={actions} />}
-      {dialog === "delete" && <DeleteDialog id={conv.id} title={conv.title} project={project} onClose={() => setDialog(null)} actions={actions} />}
     </li>
   )
 }

@@ -168,10 +168,9 @@ func TestStartingRequestWithRepoEnforcesPermissionsAndPassesRepoFlag(t *testing.
 		form    url.Values
 		want    int
 	}{
-		"invalid repo ref":               {op, url.Values{"repo": {"https://github.com/acme/shop/issues/9"}, "text": {"Fix bug"}}, http.StatusBadRequest},
-		"conflicting project and repo":   {op, url.Values{"project": {"bakery-blog"}, "repo": {"acme/shop-web"}, "text": {"Fix bug"}}, http.StatusBadRequest},
-		"editor cannot connect new repo": {editor, url.Values{"repo": {"acme/brand-new"}, "text": {"Add page"}}, http.StatusForbidden},
-		"viewer cannot use connected":    {viewer, url.Values{"repo": {"acme/shop-web"}, "text": {"Fix bug"}}, http.StatusForbidden},
+		"invalid repo ref":             {op, url.Values{"repo": {"https://github.com/acme/shop/issues/9"}, "text": {"Fix bug"}}, http.StatusBadRequest},
+		"conflicting project and repo": {op, url.Values{"project": {"bakery-blog"}, "repo": {"acme/shop-web"}, "text": {"Fix bug"}}, http.StatusBadRequest},
+		"viewer cannot use connected":  {viewer, url.Values{"repo": {"acme/shop-web"}, "text": {"Fix bug"}}, http.StatusForbidden},
 	} {
 		rec := a.post("/api/requests", tc.form, tc.session)
 		if rec.Code != tc.want {
@@ -181,7 +180,16 @@ func TestStartingRequestWithRepoEnforcesPermissionsAndPassesRepoFlag(t *testing.
 	if getCalls != 0 {
 		t.Fatalf("GetGitHubRepo called %d times on validation/permission errors", getCalls)
 	}
+	getCalls = 0
 
+	// A repository nobody connected is the person's to start on only if their own GitHub reaches it.
+	getErr = &ghrepo.Error{Kind: ghrepo.KindNotFound, Msg: "not found"}
+	if rec := a.post("/api/requests", url.Values{"repo": {"acme/brand-new"}, "text": {"Add page"}}, editor); rec.Code != http.StatusNotFound {
+		t.Errorf("editor, a repo their GitHub cannot reach: got %d %s, want 404", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(a.calls); err == nil {
+		t.Fatal("t12 was invoked for a repository GitHub could not reach")
+	}
 	getErr = &ghrepo.Error{Kind: ghrepo.KindAuth, Msg: "run gh auth login"}
 	rec := a.post("/api/requests", url.Values{"repo": {"acme/new-app"}, "text": {"Improve header"}}, op)
 	if rec.Code != http.StatusBadGateway {
@@ -340,8 +348,9 @@ func TestGitHubRoutesRequireOperatorHideProjectDirAndPreventRedirectTOCTOU(t *te
 		},
 	)
 
-	if rec := a.get("/api/github/repos", editor); rec.Code != http.StatusNotFound {
-		t.Errorf("/api/github/repos for non-operator: got %d, want 404", rec.Code)
+	// Anyone lists the repositories their own GitHub sees; the project folder never leaks.
+	if rec := a.get("/api/github/repos", editor); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "projectDir") || strings.Contains(rec.Body.String(), a.home.Dir) {
+		t.Errorf("/api/github/repos for a member: got %d %s", rec.Code, rec.Body.String())
 	}
 
 	rec := a.get("/api/github/repos", op)

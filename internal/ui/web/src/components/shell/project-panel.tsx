@@ -3,7 +3,7 @@ import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { SidebarMenu } from "@/components/optics/sidebar"
-import { ConversationNode } from "@/components/shell/conversation-node"
+import { ConversationMenu, ConversationNode } from "@/components/shell/conversation-node"
 import { DraftPill } from "@/components/shell/marks"
 import { BackHeader, DrillRow, NavLink, NewConversationRow, Panel, focusRing } from "@/components/shell/nav-rows"
 import type { DraftEntry, ProjectEntry } from "@/components/shell/sidebar-model"
@@ -88,7 +88,7 @@ export function ConversationsPanel({ entry, pathname, actions, onBack, onNavigat
   const hidden = entry.convs.length - listed.length
   return (
     <Panel label="Conversations">
-      <BackHeader title="Conversations" onBack={onBack} />
+      <BackHeader title="Conversations" name="Conversations" onBack={onBack} />
       <ul className="flex flex-col gap-px">
         <li>
           <Link
@@ -124,19 +124,21 @@ export function DraftPanel({ entry, pathname, actions, onNavigate }: Omit<Shared
   return (
     <Panel label="Draft project">
       <BackHeader
+        name={entry.name}
         title={
           <>
             <span className="truncate font-mono text-[0.8125rem]">{entry.name}</span>
             <DraftPill />
           </>
         }
+        actions={<ConversationMenu conv={entry.conv} project="" actions={actions} />}
         onBack={() => {
           onNavigate()
           navigate("/projects")
         }}
       />
       <ul className="flex flex-col gap-px">
-        <ConversationNode conv={entry.conv} project="" current={current} pathname={pathname} actions={actions} onNavigate={onNavigate} />
+        <ConversationNode conv={entry.conv} project="" current={current} pathname={pathname} actions={actions} onNavigate={onNavigate} menu={false} />
       </ul>
     </Panel>
   )

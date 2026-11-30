@@ -26,7 +26,6 @@ export type AgentSelection = {
 export const HARNESS_LABELS: Record<string, string> = {
   agy: "Agy",
   omp: "Omp",
-  claude: "Claude Code",
 }
 
 const UPPER_WORDS = new Set(["gpt", "oss", "llm", "ai"])

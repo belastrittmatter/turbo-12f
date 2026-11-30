@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +19,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/ccrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
-	"github.com/huyle-gradion/turbo-12f/internal/envfile"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
@@ -60,7 +58,7 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 	envPath := filepath.Join(dir, "config", "t12", "env")
 	seenFile := filepath.Join(dir, "seen-job-env.txt")
 	fakeT12 := filepath.Join(dir, "t12")
-	if err := exefile.Write(fakeT12, []byte("#!/bin/sh\nprintf '%s|%s|%s\\n' \"$GEMINI_API_KEY\" \"$T12_CLAUDE_AUTH\" \"$ANTHROPIC_API_KEY\" > '"+seenFile+"'\n"), 0o755); err != nil {
+	if err := exefile.Write(fakeT12, []byte("#!/bin/sh\nprintf '%s\\n' \"$GEMINI_API_KEY\" > '"+seenFile+"'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -82,9 +80,6 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 			return []ghrepo.Repo{{FullName: "lan/one"}, {FullName: "lan/two"}}, nil
 		},
 		RunCmd: func(_ context.Context, name string, args []string, _ []string) (string, string, error) {
-			if name == "claude" && slices.Equal(args, []string{"auth", "status", "--json"}) {
-				return `{"loggedIn":false}`, "", nil
-			}
 			mu.Lock()
 			fail := failTestWithSecret
 			mu.Unlock()
@@ -100,7 +95,7 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 				if name == "gh" {
 					_, _ = io.WriteString(errW, "code: WXYZ-1234 https://github.com/login/device\n")
 				} else {
-					_, _ = io.WriteString(outW, "https://claude.ai/oauth/authorize?s=1\n")
+					_, _ = io.WriteString(outW, "https://omp.example/oauth/authorize?s=1\n")
 				}
 				<-ctx.Done()
 				_ = outW.Close()
@@ -161,10 +156,6 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 		{"/api/setup/omp/profile", url.Values{"profile": {"default"}}},
 		{"/api/setup/omp/login/start", nil},
 		{"/api/setup/omp/login/cancel", nil},
-		{"/api/setup/claude/oauth/start", nil},
-		{"/api/setup/claude/oauth/cancel", nil},
-		{"/api/setup/claude/apikey", url.Values{"apiKey": {"sk-ant-forbidden"}}},
-		{"/api/setup/claude/mode", url.Values{"mode": {"oauth"}}},
 		{"/api/setup/test", url.Values{"provider": {"github"}}},
 	} {
 		rec := a.post(ep.path, ep.form, editor)
@@ -214,11 +205,6 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 		t.Fatalf("test error failed to redact raw key: %s", testRec.Body.String())
 	}
 
-	claudeKey := "sk-ant-live-key-4321"
-	if saveClaude := a.post("/api/setup/claude/apikey", url.Values{"apiKey": {claudeKey}}, op); saveClaude.Code != http.StatusOK || strings.Contains(saveClaude.Body.String(), claudeKey) {
-		t.Fatalf("save claude key = %d %s", saveClaude.Code, saveClaude.Body.String())
-	}
-
 	if conv := a.post("/api/conversations", url.Values{"text": {"Build a status page"}, "project": {"bakery-blog"}}, op); conv.Code != http.StatusOK {
 		t.Fatalf("start conversation after credential update = %d %s", conv.Code, conv.Body.String())
 	}
@@ -226,8 +212,8 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 	for time.Now().Before(deadline) {
 		if raw, err := os.ReadFile(seenFile); err == nil && len(raw) > 0 {
 			got := strings.TrimSpace(string(raw))
-			if got != rawKey+"|api_key|"+claudeKey {
-				t.Fatalf("child t12 saw env %q, want %q", got, rawKey+"|api_key|"+claudeKey)
+			if got != rawKey {
+				t.Fatalf("child t12 saw env %q, want %q", got, rawKey)
 			}
 			break
 		}
@@ -237,28 +223,11 @@ func TestOperatorSetupEndpointsPermissionsMaskingAndLiveJobEnv(t *testing.T) {
 		t.Fatalf("child t12 did not run: %v", err)
 	}
 
-	if swClaude := a.post("/api/setup/claude/mode", url.Values{"mode": {"oauth"}}, op); swClaude.Code != http.StatusOK {
-		t.Fatalf("switch claude to oauth = %d %s", swClaude.Code, swClaude.Body.String())
-	}
-	mEnv, err := envfile.ReadMap(envPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if mEnv[ccrpc.AuthModeEnv] != "oauth" || mEnv["ANTHROPIC_API_KEY"] != "" {
-		t.Fatalf("expected ANTHROPIC_API_KEY cleared after switching to oauth: %+v", mEnv)
-	}
-
 	if startGH := a.post("/api/setup/github/start", nil, op); startGH.Code != http.StatusOK {
 		t.Fatalf("start github = %d %s", startGH.Code, startGH.Body.String())
 	}
 	if cancelGH := a.post("/api/setup/github/cancel", nil, op); cancelGH.Code != http.StatusOK {
 		t.Fatalf("cancel github = %d %s", cancelGH.Code, cancelGH.Body.String())
-	}
-	if startClaude := a.post("/api/setup/claude/oauth/start", nil, op); startClaude.Code != http.StatusOK {
-		t.Fatalf("start claude oauth = %d %s", startClaude.Code, startClaude.Body.String())
-	}
-	if cancelClaude := a.post("/api/setup/claude/oauth/cancel", nil, op); cancelClaude.Code != http.StatusOK {
-		t.Fatalf("cancel claude oauth = %d %s", cancelClaude.Code, cancelClaude.Body.String())
 	}
 	if swAgy := a.post("/api/setup/agy/mode", url.Values{"mode": {"oauth"}}, op); swAgy.Code != http.StatusOK {
 		t.Fatalf("switch agy to oauth = %d %s", swAgy.Code, swAgy.Body.String())

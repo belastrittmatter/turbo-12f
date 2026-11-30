@@ -286,22 +286,25 @@
 /* Racing motif (DESIGN.md §5). Each utility means one thing; use it only for that meaning. */
 
 /* Kerb: the edge of something that needs a person now (decision, sign-off, failed gate). The stripes run
-   downward in a seamless loop (one vertical period of the -63.435deg, 12px pattern is 12px / cos 63.435deg);
-   the reduced-motion rule in the base layer stops it. */
+   downward in a loop. They are drawn in a 12x24px tile: at the brand slant (-63.435deg, dx/dy = 0.5) both tile
+   sides project onto exactly one 10.733px stripe period, so the tile repeats without seams at any element size,
+   and moving it by one tile height (24px) loops without a jump. The reduced-motion rule in the base layer stops it. */
 @utility kerb {
   background-image: repeating-linear-gradient(
     -63.435deg,
-    var(--primary) 0 6px,
-    color-mix(in oklab, var(--primary) 18%, transparent) 6px 12px
+    var(--primary) 0 5.3666px,
+    color-mix(in oklab, var(--primary) 18%, transparent) 5.3666px 10.7331px
   );
+  background-size: 12px 24px;
   animation: kerb-run 1.1s linear infinite;
 }
 @utility kerb-danger {
   background-image: repeating-linear-gradient(
     -63.435deg,
-    var(--danger) 0 6px,
-    color-mix(in oklab, var(--danger) 18%, transparent) 6px 12px
+    var(--danger) 0 5.3666px,
+    color-mix(in oklab, var(--danger) 18%, transparent) 5.3666px 10.7331px
   );
+  background-size: 12px 24px;
   animation: kerb-run 0.8s linear infinite;
 }
 @keyframes kerb-run {
@@ -309,7 +312,7 @@
     background-position: 0 0;
   }
   to {
-    background-position: 0 26.833px;
+    background-position: 0 24px;
   }
 }
 

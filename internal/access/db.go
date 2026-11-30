@@ -38,7 +38,7 @@ const snapshotSQL = `SELECT
  (SELECT rev FROM access_head),
  (SELECT coalesce(json_agg(json_build_object('email', email, 'operator', operator,
     'created', extract(epoch FROM created_at)::float8, 'password_hash', password_hash, 'tailscale', tailscale,
-    'needs_onboarding', needs_onboarding, 'handle', handle, 'github_id', github_id, 'github_login', github_login,
+    'needs_onboarding', needs_onboarding, 'handle', handle, 'avatar', avatar, 'github_id', github_id, 'github_login', github_login,
     'github_linked', extract(epoch FROM github_linked_at)::float8) ORDER BY created_at, email), '[]'::json) FROM users),
  (SELECT coalesce(json_agg(json_build_object('team', team, 'email', email, 'level', level)), '[]'::json) FROM team_members),
  (SELECT coalesce(json_agg(json_build_object('slug', name, 'doc', doc)), '[]'::json) FROM workspaces),
@@ -69,6 +69,7 @@ type (
 	wsDoc struct {
 		Name        string  `json:"name"`
 		Description string  `json:"description"`
+		Icon        string  `json:"icon,omitempty"`
 		Created     float64 `json:"created"`
 		CreatedBy   string  `json:"created_by"`
 	}
@@ -151,7 +152,7 @@ func (s Store) load(ctx context.Context, withSecrets bool) (State, int64, error)
 	}
 	for _, w := range wss {
 		st.Workspaces[w.Slug] = WorkspaceTeam{
-			Slug: w.Slug, Name: w.Doc.Name, Description: w.Doc.Description, Created: w.Doc.Created, CreatedBy: w.Doc.CreatedBy,
+			Slug: w.Slug, Name: w.Doc.Name, Description: w.Doc.Description, Icon: w.Doc.Icon, Created: w.Doc.Created, CreatedBy: w.Doc.CreatedBy,
 			Members: map[string]string{}, Projects: []string{},
 		}
 	}
@@ -287,7 +288,7 @@ func (st State) rows() rows {
 	slices.Sort(slugs)
 	for _, slug := range slugs {
 		wt := st.Workspaces[slug]
-		r.workspaces[slug] = wsDoc{Name: wt.Name, Description: wt.Description, Created: wt.Created, CreatedBy: wt.CreatedBy}
+		r.workspaces[slug] = wsDoc{Name: wt.Name, Description: wt.Description, Icon: wt.Icon, Created: wt.Created, CreatedBy: wt.CreatedBy}
 		for email, role := range wt.Members {
 			v := memberVal{role: role}
 			if inv, ok := wt.Invites[email]; ok {
@@ -335,14 +336,15 @@ func putUser(u User) db.Stmt {
 		githubLinked = u.GitHubLinked
 	}
 	return db.Idem(`INSERT INTO users (email, operator, password_hash, tailscale, needs_onboarding, handle, created_at,
-  github_id, github_login, github_linked_at)
+  github_id, github_login, github_linked_at, avatar)
 VALUES ($1::text, $2::boolean, $3::text, $4::text, $5::boolean, $6::text, to_timestamp($7::float8),
-  $8::bigint, $9::text, to_timestamp($10::float8))
+  $8::bigint, $9::text, to_timestamp($10::float8), $11::text)
 ON CONFLICT (email) DO UPDATE SET operator = EXCLUDED.operator, password_hash = EXCLUDED.password_hash,
   tailscale = EXCLUDED.tailscale, needs_onboarding = EXCLUDED.needs_onboarding, handle = EXCLUDED.handle,
-  github_id = EXCLUDED.github_id, github_login = EXCLUDED.github_login, github_linked_at = EXCLUDED.github_linked_at`,
+  github_id = EXCLUDED.github_id, github_login = EXCLUDED.github_login, github_linked_at = EXCLUDED.github_linked_at,
+  avatar = EXCLUDED.avatar`,
 		u.Email, u.Operator, u.PasswordHash, u.Tailscale, u.NeedsOnboarding, u.Handle, u.Created,
-		githubID, u.GitHubLogin, githubLinked)
+		githubID, u.GitHubLogin, githubLinked, u.Avatar)
 }
 
 func putWorkspace(slug string, d wsDoc) db.Stmt {
@@ -526,12 +528,12 @@ func mapWriteErr(err error) error {
 }
 
 const userCols = `u.email, u.operator, extract(epoch FROM u.created_at)::float8, u.password_hash, u.tailscale, u.needs_onboarding, u.handle,
-  coalesce(u.github_id, 0), u.github_login, coalesce(extract(epoch FROM u.github_linked_at)::float8, 0)`
+  coalesce(u.github_id, 0), u.github_login, coalesce(extract(epoch FROM u.github_linked_at)::float8, 0), u.avatar`
 
 func scanUser(r db.Row) (User, error) {
 	var u User
 	return u, r.Scan(&u.Email, &u.Operator, &u.Created, &u.PasswordHash, &u.Tailscale, &u.NeedsOnboarding, &u.Handle,
-		&u.GitHubID, &u.GitHubLogin, &u.GitHubLinked)
+		&u.GitHubID, &u.GitHubLogin, &u.GitHubLinked, &u.Avatar)
 }
 
 func (s Store) oneUser(query string, args ...any) (User, bool, error) {

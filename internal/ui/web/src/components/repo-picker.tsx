@@ -37,7 +37,7 @@ export function RepoPicker({
   onChange,
   projects,
   projectRepos,
-  operator,
+  canConnect,
   disabled = false,
   variant = "field",
   pasteText: pasteTextProp,
@@ -51,7 +51,7 @@ export function RepoPicker({
   onChange: (next: RepoTarget) => void
   projects: string[]
   projectRepos?: Record<string, string>
-  operator: boolean
+  canConnect: boolean
   disabled?: boolean
   variant?: "field" | "inline"
   pasteText?: string
@@ -62,12 +62,12 @@ export function RepoPicker({
   onCreateProject?: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const initialCache = operator ? readCache<GitHubReposResponse>("/api/github/repos") : null
+  const initialCache = canConnect ? readCache<GitHubReposResponse>("/api/github/repos") : null
   const [repos, setRepos] = useState<GitHubRepo[]>(() => (initialCache?.authenticated ? (initialCache.repos ?? []) : []))
   const [loaded, setLoaded] = useState(() => initialCache !== null)
   const [loading, setLoading] = useState(false)
   const [authNotice, setAuthNotice] = useState<string | null>(() =>
-    initialCache && !initialCache.authenticated ? initialCache.error || "Sign in with gh auth login to browse your GitHub repositories." : null,
+    initialCache && !initialCache.authenticated ? initialCache.error || "Connect GitHub under Your connections to browse your repositories." : null,
   )
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [internalPasteText, setInternalPasteText] = useState("")
@@ -103,7 +103,7 @@ export function RepoPicker({
     setLoaded(true)
     if (!res.authenticated) {
       setRepos([])
-      setAuthNotice(res.error || "Sign in with gh auth login to browse your GitHub repositories.")
+      setAuthNotice(res.error || "Connect GitHub under Your connections to browse your repositories.")
     } else {
       setAuthNotice(null)
       setRepos(res.repos ?? [])
@@ -112,7 +112,7 @@ export function RepoPicker({
 
   const loadRepos = useCallback(
     async (background = false) => {
-      if (!operator) return
+      if (!canConnect) return
       const cached = readCache<GitHubReposResponse>("/api/github/repos")
       if (cached) {
         applyReposResult(cached)
@@ -142,12 +142,12 @@ export function RepoPicker({
         }
       }
     },
-    [applyReposResult, operator],
+    [applyReposResult, canConnect],
   )
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen)
-    if (nextOpen && operator && !loading) {
+    if (nextOpen && canConnect && !loading) {
       void loadRepos(loaded)
     }
   }
@@ -185,7 +185,7 @@ export function RepoPicker({
   }
 
   const connectedSet = new Set(projects)
-  const visibleGitHubRepos = operator
+  const visibleGitHubRepos = canConnect
     ? repos.filter((r) => !(r.connectedProject && connectedSet.has(r.connectedProject)))
     : []
 
@@ -199,7 +199,7 @@ export function RepoPicker({
     return ok
   }
 
-  const pasteControls = operator ? (
+  const pasteControls = canConnect ? (
     <div className={cn("flex items-center gap-1.5", inline ? "min-w-0 flex-1" : "min-w-0 flex-1 sm:min-w-60")}>
       <Input
         aria-label="Paste GitHub repository"
@@ -306,7 +306,7 @@ export function RepoPicker({
           <CommandInput
             placeholder="Search projects or GitHub repos…"
             endAdornment={
-              operator ? (
+              canConnect ? (
                 <button
                   type="button"
                   disabled={loading}
@@ -357,7 +357,7 @@ export function RepoPicker({
               </div>
             )}
             {!loading && !authNotice && !fetchError && <CommandEmpty>No matching project or repository.</CommandEmpty>}
-            {(projects.length > 0 || operator) && (
+            {(projects.length > 0 || canConnect) && (
               <CommandGroup heading="New">
                 <CommandItem
                   value="new project auto suggested name"
@@ -402,7 +402,7 @@ export function RepoPicker({
                 })}
               </CommandGroup>
             )}
-            {operator && loading && repos.length === 0 && !authNotice && !fetchError && (
+            {canConnect && loading && repos.length === 0 && !authNotice && !fetchError && (
               <CommandGroup heading="GitHub repositories">
                 <div className="space-y-1.5 px-2 py-1.5" aria-busy="true" aria-label="Loading GitHub repositories">
                   <div className="bg-muted h-7 animate-pulse rounded-md" />
@@ -464,7 +464,7 @@ export function RepoPicker({
             )}
           </CommandList>
         </Command>
-        {operator && (onCreateProject || onConnectProject) && (
+        {canConnect && (onCreateProject || onConnectProject) && (
           <div className={cn("bg-muted/25 grid gap-2 border-t p-2.5", onCreateProject && onConnectProject ? "grid-cols-2" : "grid-cols-1")}>
             {onCreateProject && (
               <Button
@@ -500,7 +500,7 @@ export function RepoPicker({
             )}
           </div>
         )}
-        {inline && operator && (
+        {inline && canConnect && (
           <div className="grid gap-1.5 border-t p-2">
             {pasteControls}
             {pasteError && (

@@ -56,7 +56,7 @@ func TestAnOperatorChoosesTheAgentNewWorkRunsOn(t *testing.T) {
 	}
 	if !slices.Equal(agentPage.ThinkingLevels["agy"], []string{"low", "medium", "high", "xhigh"}) ||
 		!slices.Equal(agentPage.ThinkingLevels["omp"], []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}) ||
-		!slices.Equal(agentPage.ThinkingLevels["claude"], []string{"low", "medium", "high", "xhigh", "max"}) {
+		agentPage.ThinkingLevels["claude"] != nil {
 		t.Fatalf("unexpected thinkingLevels: %+v", agentPage.ThinkingLevels)
 	}
 	if rec := a.post("/api/agent", url.Values{"harness": {"agy"}, "model": {""}}, op); rec.Code != http.StatusOK {

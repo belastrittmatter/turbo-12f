@@ -20,6 +20,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/board"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
@@ -43,12 +44,14 @@ const (
 const notBuilt = "The UI is not built: run factory/scripts/build-ui.sh"
 
 type Server struct {
-	Home             record.Home
-	Access           access.Store
-	BaseURL          string
-	TrustTailscale   bool
-	Mail             func(to, subject, body string) error
-	GitHub           *GitHubOAuth // the GitHub App behind "Sign in with GitHub"; nil turns the button and both flows off
+	Home           record.Home
+	Access         access.Store
+	BaseURL        string
+	TrustTailscale bool
+	Mail           func(to, subject, body string) error
+	GitHub         *GitHubOAuth // the GitHub App behind "Sign in with GitHub"; nil turns the button and both flows off
+	// ConnVerifier is where "Test connection" asks (the providers' own endpoints unless a test points it elsewhere).
+	ConnVerifier     connections.Verifier
 	Log              io.Writer
 	T12              string
 	ReadIssue        func(ref string) (ghissue.Issue, error)
@@ -112,7 +115,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/account/tailscale", s.signedIn(s.linkOwnTailscale))
 	mux.HandleFunc("GET /api/account/profile", s.signedIn(s.accountProfile))
 	mux.HandleFunc("POST /api/account/profile", s.signedIn(s.saveAccountProfile))
+	mux.HandleFunc("GET /api/account/learned", s.signedIn(s.accountLearned))
+	mux.HandleFunc("POST /api/account/learned", s.signedIn(s.saveAccountLearned))
 	mux.HandleFunc("POST /api/account/onboarding/skip", s.signedIn(s.skipOnboarding))
+	mux.HandleFunc("POST /api/account/avatar", s.signedIn(s.setAccountAvatar))
+	mux.HandleFunc("GET /api/account/handle-check", s.signedIn(s.handleCheckPage))
+	mux.HandleFunc("GET /api/avatar/{sha}", s.signedIn(s.servePicture))
+	mux.HandleFunc("GET /api/people", s.signedIn(s.peoplePage))
+	mux.HandleFunc("POST /api/t/{team}/icon", s.signedIn(s.setTeamIcon))
 	mux.HandleFunc("GET /api/account/settings", s.signedIn(s.accountSettingsPage))
 	mux.HandleFunc("POST /api/account/general", s.signedIn(s.saveAccountGeneral))
 	mux.HandleFunc("POST /api/account/sessions/revoke", s.signedIn(s.signOutOtherSessions))
@@ -120,7 +130,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/home", s.signedIn(s.home))
 	mux.HandleFunc("POST /api/notifications/state", s.signedIn(s.updateNotificationState))
 	mux.HandleFunc("GET /api/projects", s.signedIn(s.projectsPage))
-	mux.HandleFunc("POST /api/projects", s.signedIn(s.operator(s.createProject)))
+	mux.HandleFunc("POST /api/projects", s.signedIn(s.createProject))
 	mux.HandleFunc("GET /api/access", s.signedIn(s.operator(s.accessPage)))
 	mux.HandleFunc("POST /api/access/invite", s.signedIn(s.operator(s.invite)))
 	mux.HandleFunc("POST /api/access/password", s.signedIn(s.operator(s.setUserPassword)))
@@ -136,11 +146,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/approvals/{id}", s.signedIn(s.decideApproval))
 	mux.HandleFunc("GET /api/observer", s.signedIn(s.observerPage))
 	mux.HandleFunc("POST /api/observer", s.signedIn(s.operator(s.setObserver)))
-	mux.HandleFunc("GET /api/github/repos", s.signedIn(s.operator(s.githubRepos)))
+	mux.HandleFunc("GET /api/github/repos", s.signedIn(s.githubRepos))
 	mux.HandleFunc("GET /api/github/issues", s.signedIn(s.githubIssues))
 	mux.HandleFunc("GET /api/connections", s.signedIn(s.connectionsPage))
 	mux.HandleFunc("POST /api/connections/{kind}", s.signedIn(s.connectionSave))
 	mux.HandleFunc("POST /api/connections/{kind}/remove", s.signedIn(s.connectionRemove))
+	mux.HandleFunc("POST /api/connections/{kind}/test", s.signedIn(s.connectionTest))
 	mux.HandleFunc("GET /api/setup/status", s.signedIn(s.operator(s.setupStatus)))
 	mux.HandleFunc("POST /api/setup/github/start", s.signedIn(s.operator(s.setupStart("github", (*setup.Manager).StartGitHubOAuth))))
 	mux.HandleFunc("POST /api/setup/github/cancel", s.signedIn(s.operator(s.setupCancel("github", "GitHub"))))
@@ -151,10 +162,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/setup/omp/profile", s.signedIn(s.operator(s.setupSetOmpProfile)))
 	mux.HandleFunc("POST /api/setup/omp/login/start", s.signedIn(s.operator(s.setupStart("omp", (*setup.Manager).StartOmpLogin))))
 	mux.HandleFunc("POST /api/setup/omp/login/cancel", s.signedIn(s.operator(s.setupCancel("omp", "omp"))))
-	mux.HandleFunc("POST /api/setup/claude/oauth/start", s.signedIn(s.operator(s.setupStart("claude", (*setup.Manager).StartClaudeOAuth))))
-	mux.HandleFunc("POST /api/setup/claude/oauth/cancel", s.signedIn(s.operator(s.setupCancel("claude", "Claude"))))
-	mux.HandleFunc("POST /api/setup/claude/apikey", s.signedIn(s.operator(s.setupSaveClaudeKey)))
-	mux.HandleFunc("POST /api/setup/claude/mode", s.signedIn(s.operator(s.setupSetMode("Switched Claude to OAuth mode.", (*setup.Manager).SetClaudeMode))))
 	mux.HandleFunc("POST /api/setup/test", s.signedIn(s.operator(s.setupTestProvider)))
 	mux.HandleFunc("POST /api/conversations", s.signedIn(s.startRequest))
 	mux.HandleFunc("POST /api/requests", s.signedIn(s.startRequest))
@@ -617,6 +624,7 @@ type signedInSession struct {
 	ProfileReady     bool   `json:"profileReady,omitempty"`
 	DisplayName      string `json:"displayName,omitempty"`
 	Handle           string `json:"handle,omitempty"`
+	Avatar           string `json:"avatar,omitempty"`
 	Tailscale        string `json:"tailscale,omitempty"`
 	CurrentTailscale string `json:"currentTailscale,omitempty"`
 	CSRF             string `json:"csrf"`
@@ -672,6 +680,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 				NeedsOnboarding: u.NeedsOnboarding,
 				Tailscale:       u.Tailscale,
 				Handle:          u.Handle,
+				Avatar:          u.Avatar,
 				CSRF:            csrf(c.Value),
 			}
 			if prof, ready, perr := s.readProfile("profile", u.Email); perr == nil {

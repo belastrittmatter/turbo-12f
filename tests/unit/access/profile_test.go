@@ -59,84 +59,121 @@ func TestUserProfileSaveReadIsolationValidationAndBounds(t *testing.T) {
 		}
 	}
 
-	badColors := make([]string, access.MaxFavoriteColors+1)
-	for i := range badColors {
-		badColors[i] = "#11223" + string(rune('0'+i))
-	}
 	_, err = s.SaveProfile("alice@example.com", access.UserProfile{
-		DisplayName:   strings.Repeat("x", access.MaxShortFieldLen+1),
-		Conciseness:   "verbose",
-		Formality:     "slang",
-		ThemeTone:     "neon",
-		WritingSample: strings.Repeat("y", access.MaxSampleLen+1),
-		FavoriteColors: []string{
-			"not-hex",
-		},
+		DisplayName:      strings.Repeat("x", access.MaxShortFieldLen+1),
+		TradeoffPriority: strings.Repeat("t", access.MaxShortFieldLen+1),
+		RiskTolerance:    "reckless",
+		AskStyle:         "shout",
+		NonNegotiables:   strings.Repeat("n", access.MaxLongFieldLen+1),
+		GeneralContext:   strings.Repeat("g", access.MaxLongFieldLen+1),
 	}, false)
 	var vErr *access.ProfileValidationError
 	if !errors.As(err, &vErr) || !errors.Is(err, access.ErrBadInput) {
 		t.Fatalf("invalid profile error = %T (%v), want *ProfileValidationError wrapping ErrBadInput", err, err)
 	}
-	for _, key := range []string{"displayName", "conciseness", "formality", "themeTone", "writingSample", "favoriteColors"} {
+	for _, key := range []string{"displayName", "tradeoffPriority", "riskTolerance", "askStyle", "nonNegotiables", "generalContext"} {
 		if vErr.Fields[key] == "" {
 			t.Errorf("missing validation error for %s in %v", key, vErr.Fields)
 		}
 	}
 
-	if _, err := s.SaveProfile("alice@example.com", access.UserProfile{FavoriteColors: badColors}, false); !errors.As(err, &vErr) || vErr.Fields["favoriteColors"] == "" {
-		t.Fatalf("expected favoriteColors count error, got %v", err)
-	}
-
-	sample := "Line 1 with \"quotes\" & <tags>\n## Heading\nKeep ```fences``` safe."
 	savedAlice, err := s.SaveProfile("ALICE@example.com", access.UserProfile{
-		DisplayName:        "  Alice Chen  ",
-		Role:               "Founder",
-		WritingTone:        "Crisp and direct",
-		Conciseness:        "BRIEF",
-		Formality:          "Neutral",
-		WritingSample:      sample,
-		DecisionHeuristics: "Simplicity over options",
-		FavoriteColors:     []string{" #abc ", "#2563eb", "#ABC"},
-		VisualMood:         "Editorial",
-		ThemeTone:          "LIGHT",
-		ObserverMayAnswer:  "UI copy and layout",
-		ObserverMustWait:   "Billing changes",
+		DisplayName:       "  Alice Chen  ",
+		Role:              "Founder",
+		TradeoffPriority:  "Simple over feature-rich",
+		RiskTolerance:     "CAREFUL",
+		AskStyle:          "Recommend",
+		AlwaysAccept:      "Copy tweaks",
+		NonNegotiables:    "Losing data",
+		ObserverMayAnswer: "UI copy and layout",
+		ObserverMustWait:  "Billing changes",
+		// The form cannot set what was learned; saving must not smuggle it in or drop it.
+		Learned: []access.LearnedItem{{ID: "smuggled", Text: "not confirmed by the person"}},
 	}, true)
 	if err != nil {
 		t.Fatalf("SaveProfile alice: %v", err)
 	}
-	if savedAlice.DisplayName != "Alice Chen" || savedAlice.Conciseness != "brief" || savedAlice.ThemeTone != "light" {
+	if savedAlice.DisplayName != "Alice Chen" || savedAlice.RiskTolerance != "careful" || savedAlice.AskStyle != "recommend" {
 		t.Fatalf("unexpected normalized alice profile: %+v", savedAlice)
 	}
-	if len(savedAlice.FavoriteColors) != 2 || savedAlice.FavoriteColors[0] != "#ABC" || savedAlice.FavoriteColors[1] != "#2563EB" {
-		t.Fatalf("unexpected colors: %v", savedAlice.FavoriteColors)
-	}
 
-	if _, err := s.SaveProfile("bob@example.com", access.UserProfile{DisplayName: "Bob", VisualMood: "Playful"}, false); err != nil {
+	if _, err := s.SaveProfile("bob@example.com", access.UserProfile{DisplayName: "Bob", TradeoffPriority: "Fast over polished"}, false); err != nil {
 		t.Fatalf("SaveProfile bob: %v", err)
 	}
 	gotAlice, ok, err := s.ReadProfile("alice@example.com")
-	if err != nil || !ok || gotAlice.DisplayName != "Alice Chen" {
+	if err != nil || !ok || gotAlice.DisplayName != "Alice Chen" || gotAlice.TradeoffPriority != "Simple over feature-rich" || gotAlice.ObserverMustWait != "Billing changes" {
 		t.Fatalf("ReadProfile alice = %+v ok=%v err=%v", gotAlice, ok, err)
 	}
 	gotBob, ok, err := s.ReadProfile("bob@example.com")
-	if err != nil || !ok || gotBob.DisplayName != "Bob" || len(gotBob.FavoriteColors) != 0 {
+	if err != nil || !ok || gotBob.DisplayName != "Bob" || gotBob.RiskTolerance != "" {
 		t.Fatalf("ReadProfile bob = %+v ok=%v err=%v", gotBob, ok, err)
 	}
 
+	// What the person confirmed is kept across saves of the form; what is dismissed or forgotten is not suggested again.
+	if _, err := s.ConfirmLearned("alice@example.com", "follows-recommendation", "I usually go with the recommendation."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveProfile("alice@example.com", access.UserProfile{DisplayName: "Alice Chen", RiskTolerance: "bold"}, false); err != nil {
+		t.Fatal(err)
+	}
+	gotAlice, _, _ = s.ReadProfile("alice@example.com")
+	if len(gotAlice.Learned) != 1 || gotAlice.Learned[0].ID != "follows-recommendation" || gotAlice.RiskTolerance != "bold" || gotAlice.TradeoffPriority != "" {
+		t.Fatalf("after a second save alice = %+v", gotAlice)
+	}
+	if _, err := s.DismissLearned("alice@example.com", "follows-recommendation"); err != nil {
+		t.Fatal(err)
+	}
+	gotAlice, _, _ = s.ReadProfile("alice@example.com")
+	if len(gotAlice.Learned) != 0 || len(gotAlice.Dismissed) != 1 {
+		t.Fatalf("after forgetting alice = %+v", gotAlice)
+	}
+
+	// Learned items are bounded in number and length, and need a valid id and a text.
+	for i := range access.MaxLearned {
+		if _, err := s.ConfirmLearned("bob@example.com", "item-"+strings.Repeat("a", i%5)+string(rune('a'+i%26))+string(rune('a'+i/26)), "fact"); err != nil {
+			t.Fatalf("confirm %d: %v", i, err)
+		}
+	}
+	for name, call := range map[string]func() error{
+		"over the cap": func() error { _, err := s.ConfirmLearned("bob@example.com", "one-more", "fact"); return err },
+		"too long": func() error {
+			_, err := s.ConfirmLearned("alice@example.com", "long", strings.Repeat("x", access.MaxLearnedLen+1))
+			return err
+		},
+		"empty text":    func() error { _, err := s.ConfirmLearned("alice@example.com", "empty", "  "); return err },
+		"bad id":        func() error { _, err := s.ConfirmLearned("alice@example.com", "Bad Id!", "fact"); return err },
+		"bad id forget": func() error { _, err := s.DismissLearned("alice@example.com", ""); return err },
+	} {
+		if err := call(); !errors.Is(err, access.ErrBadInput) {
+			t.Errorf("%s: err = %v, want ErrBadInput", name, err)
+		}
+	}
+	// Editing an item that exists is not adding one, even at the cap.
+	if _, err := s.ConfirmLearned("bob@example.com", "item-aa", "edited fact"); err != nil {
+		t.Fatalf("editing at the cap: %v", err)
+	}
+
 	summary := gotAlice.PromptSummary()
-	rawSummary, err := json.Marshal(summary)
+	if _, ok := summary["learned_from_their_answers"]; ok {
+		t.Fatalf("a forgotten item reached the Observer: %v", summary)
+	}
+	rawSummary, err := json.Marshal(savedAlice.PromptSummary())
 	if err != nil {
 		t.Fatalf("PromptSummary JSON marshal: %v", err)
 	}
-	if !strings.Contains(string(rawSummary), "Editorial") || !strings.Contains(string(rawSummary), "#2563EB") {
-		t.Fatalf("unexpected PromptSummary JSON: %s", rawSummary)
+	for _, want := range []string{"Simple over feature-rich", "Losing data", "Billing changes", "careful"} {
+		if !strings.Contains(string(rawSummary), want) {
+			t.Errorf("PromptSummary lacks %q: %s", want, rawSummary)
+		}
+	}
+	if strings.Contains(string(rawSummary), "smuggled") {
+		t.Fatalf("an item the person never confirmed reached the Observer: %s", rawSummary)
 	}
 
-	oversized := access.UserProfile{WritingSample: strings.Repeat("z", access.MaxSampleLen+200)}
-	clampedWriting := oversized.PromptSummary()["writing_style"].(map[string]any)["sample"].(string)
-	if len(clampedWriting) != access.MaxSampleLen {
-		t.Fatalf("PromptSummary sample len = %d, want %d", len(clampedWriting), access.MaxSampleLen)
+	oversized := access.UserProfile{GeneralContext: strings.Repeat("z", access.MaxLongFieldLen+200)}
+	clamped := oversized.PromptSummary()["identity"].(map[string]any)["general_context"].(string)
+	if len(clamped) != access.MaxLongFieldLen {
+		t.Fatalf("PromptSummary general_context len = %d, want %d", len(clamped), access.MaxLongFieldLen)
 	}
 
 	if err := s.MarkOnboardingDone("bob@example.com"); err != nil {

@@ -418,7 +418,7 @@ export function PromptBar(props: PromptBarProps) {
                 onChange={handleTargetChange}
                 projects={props.projects}
                 projectRepos={props.projectRepos}
-                operator={operator}
+                canConnect
                 disabled={blocked}
                 onConnectProject={props.onConnectProject}
                 onCreateProject={props.onCreateProject}

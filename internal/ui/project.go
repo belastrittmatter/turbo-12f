@@ -165,6 +165,24 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, v viewer)
 	projectType := strings.TrimSpace(r.PostFormValue("type"))
 	teamSlug := strings.TrimSpace(r.PostFormValue("team"))
 
+	st, aerr := s.Access.Read()
+	if aerr != nil {
+		s.fail(w, aerr)
+		return
+	}
+	if !v.User.Operator {
+		if teamSlug != "" && !slices.ContainsFunc(st.TeamsToBuildIn(v.User), func(t access.WorkspaceTeam) bool { return t.Slug == teamSlug }) {
+			deny(w, http.StatusForbidden, "you can start projects only in a team where you are an owner or member")
+			return
+		}
+		if name != "" {
+			if terr := s.refuseTakenName(st, v.User, name); terr != nil {
+				deny(w, http.StatusForbidden, terr.Error())
+				return
+			}
+		}
+	}
+
 	var res devops.ConnectResult
 	var err error
 	if repo != "" {
@@ -181,10 +199,23 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, v viewer)
 			deny(w, http.StatusBadRequest, verr.Error())
 			return
 		}
-		meta, gerr := s.getGitHubRepo(ref.Slug())
+		calls, cerr := s.githubAs(v)
+		if cerr != nil {
+			s.denyGitHub(w, cerr)
+			return
+		}
+		meta, gerr := calls.repo(ref.Slug())
 		if gerr != nil {
 			deny(w, githubErrorStatus(gerr), gerr.Error())
 			return
+		}
+		if !v.User.Operator {
+			if cp, known, _ := s.Home.FindProjectByRepo(meta.FullName); known {
+				if _, granted := st.Level(v.User, cp.Name); !granted {
+					deny(w, http.StatusForbidden, "that repository is already a project; ask its team for access")
+					return
+				}
+			}
 		}
 		if s.Cloud != nil {
 			res, err = s.Cloud.ConnectProject(s.Home, meta, name, projectType, v.User.Email)
@@ -218,10 +249,10 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, v viewer)
 		return
 	}
 	s.homeCache.deleteProject(s.Home.Dir, res.RepoDir)
-	if teamSlug != "" {
-		if terr := s.Access.AssignProjectToTeam(v.User, res.Slug, teamSlug); terr != nil && s.Log != nil {
-			fmt.Fprintf(s.Log, "t12 ui: assign %s to team %s: %v\n", res.Slug, teamSlug, terr)
-		}
+	if terr := s.claimNewProject(v.User, res.Slug, teamSlug); terr != nil {
+		fmt.Fprintf(s.Log, "t12 ui: put %s into a team for %s: %v\n", res.Slug, v.User.Email, terr)
+		deny(w, http.StatusInternalServerError, "the project was created but could not be put into your team; ask a team owner to add it")
+		return
 	}
 	okJSON(w, fields{"project": projectCreatedView{
 		Name:          res.Slug,

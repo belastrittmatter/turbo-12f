@@ -14,6 +14,7 @@ import (
 type accountTeamView struct {
 	Slug        string `json:"slug"`
 	Name        string `json:"name"`
+	Icon        string `json:"icon,omitempty"`
 	Role        string `json:"role"`
 	MemberCount int    `json:"memberCount"`
 	CanManage   bool   `json:"canManage"`
@@ -29,6 +30,7 @@ type accountProjectView struct {
 type accountSettingsPage struct {
 	Email            string               `json:"email"`
 	Handle           string               `json:"handle,omitempty"`
+	Avatar           string               `json:"avatar,omitempty"`
 	DisplayName      string               `json:"displayName,omitempty"`
 	Created          int64                `json:"created"`
 	Operator         bool                 `json:"operator"`
@@ -72,6 +74,7 @@ func (s *Server) accountSettingsPage(w http.ResponseWriter, r *http.Request, v v
 		teams = append(teams, accountTeamView{
 			Slug:        wt.Slug,
 			Name:        wt.Name,
+			Icon:        wt.Icon,
 			Role:        role,
 			MemberCount: len(wt.Members),
 			CanManage:   st.CanManageTeam(v.User, wt.Slug),
@@ -111,6 +114,7 @@ func (s *Server) accountSettingsPage(w http.ResponseWriter, r *http.Request, v v
 	out := accountSettingsPage{
 		Email:          email,
 		Handle:         v.User.Handle,
+		Avatar:         v.User.Avatar,
 		Created:        int64(v.User.Created),
 		Operator:       v.User.Operator,
 		HasPassword:    v.User.HasPassword(),

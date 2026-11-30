@@ -68,21 +68,25 @@ export function DrillRow({ onOpen, ...props }: RowProps & { onOpen: () => void }
   )
 }
 
-/** The way out of a panel: its title, and a caret that leads back to the list it replaced. */
-export function BackHeader({ title, onBack, children }: { title: ReactNode; onBack: () => void; children?: ReactNode }) {
+/** The way out of a panel: the whole header is one button, a caret and the title. `actions` sit in the same row, outside the button. */
+export function BackHeader({ title, name, onBack, actions }: { title: ReactNode; name: string; onBack: () => void; actions?: ReactNode }) {
   return (
-    <div className="mb-1 flex h-9 items-center gap-1">
+    <div className="relative mb-1">
       <button
         type="button"
         onClick={onBack}
-        aria-label="Back"
+        aria-label={`Back from ${name}`}
         title="Back"
-        className="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground grid size-8 shrink-0 place-items-center rounded-md outline-hidden transition-colors focus-visible:ring-2 ring-sidebar-ring"
+        className={cn(
+          "text-foreground hover:bg-sidebar-accent flex h-9 w-full items-center gap-2 rounded-lg pl-1.5 text-left text-sm font-semibold transition-colors",
+          actions ? "pr-9" : "pr-2.5",
+          focusRing,
+        )}
       >
-        <CaretLeft className="size-4" aria-hidden />
+        <CaretLeft className="text-muted-foreground size-4 shrink-0" aria-hidden />
+        <span className="flex min-w-0 flex-1 items-center gap-2">{title}</span>
       </button>
-      <h2 className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">{title}</h2>
-      {children}
+      {actions && <div className="absolute top-1 right-1">{actions}</div>}
     </div>
   )
 }

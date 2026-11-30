@@ -1,16 +1,15 @@
-import { FolderPlus } from "@phosphor-icons/react"
 import { useMemo, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 
 import type { Home } from "@/api/types"
 import { type Agent } from "@/components/agent-tile"
 import { ConnectProjectDialog } from "@/components/connect-project-dialog"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { PromptBar } from "@/components/prompt-bar"
 import { type RepoTarget } from "@/components/repo-picker"
 import { fetchHome } from "@/lib/home"
 import { useApp } from "@/lib/store"
+import { useTeamScope } from "@/lib/team-scope"
 import { usePage } from "@/lib/use-page"
 
 export function HomePage() {
@@ -26,32 +25,21 @@ export function HomePage() {
   const initialProject = params.get("project") ?? undefined
   const [connectOpen, setConnectOpen] = useState(false)
   const [connectMode, setConnectMode] = useState<"github" | "init">("github")
+  const scope = useTeamScope()
   const [createdTarget, setCreatedTarget] = useState<RepoTarget | null>(null)
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8 md:px-6 md:py-[12vh]">
-      <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
-        {(d) => {
-          return (
-            <div className="w-full space-y-6">
-              <header className="space-y-2">
-                <h1 className="text-3xl leading-tight font-semibold text-balance md:text-4xl">What would you like to build?</h1>
-                <p className="text-muted-foreground text-sm text-pretty">Start a conversation, attach files or issues, and let the factory plan and build it.</p>
-              </header>
+    <div className="flex min-h-full flex-col px-4 py-8 md:px-6">
+      <div className="mx-auto my-auto w-full max-w-3xl">
+        <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
+          {(d) => {
+            return (
+              <div className="w-full space-y-6">
+                <header className="space-y-2">
+                  <h1 className="text-3xl leading-tight font-semibold text-balance md:text-4xl">What would you like to build?</h1>
+                  <p className="text-muted-foreground text-sm text-pretty">Start a conversation, attach files or issues, and let the factory plan and build it.</p>
+                </header>
 
-              {!operator && d.seen.length === 0 && d.projects.length === 0 && d.projectStats.length === 0 && (
-                <Empty className="border">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <FolderPlus />
-                    </EmptyMedia>
-                    <EmptyTitle>No project access yet</EmptyTitle>
-                    <EmptyDescription>Every conversation belongs to a project. Ask an Operator to create or connect one and grant you access.</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              )}
-
-              {(d.projects.length > 0 || operator) && (
                 <PromptBar
                   key={initialProject ?? ""}
                   mode="new"
@@ -65,51 +53,42 @@ export function HomePage() {
                   initialProject={initialProject}
                   targetOverride={createdTarget}
                   onTargetOverrideConsumed={() => setCreatedTarget(null)}
-                  onConnectProject={
-                    operator
-                      ? () => {
-                          setConnectMode("github")
-                          setConnectOpen(true)
-                        }
-                      : undefined
-                  }
-                  onCreateProject={
-                    operator
-                      ? () => {
-                          setConnectMode("init")
-                          setConnectOpen(true)
-                        }
-                      : undefined
-                  }
+                  onConnectProject={() => {
+                    setConnectMode("github")
+                    setConnectOpen(true)
+                  }}
+                  onCreateProject={() => {
+                    setConnectMode("init")
+                    setConnectOpen(true)
+                  }}
                 />
-              )}
 
-              {d.requests.length > 0 && (
-                <p className="text-muted-foreground text-sm">
-                  Already started something? Find it under{" "}
-                  <Link to="/projects" className="text-foreground focus-visible:ring-ring/50 rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2">
-                    All projects
-                  </Link>
-                  .
-                </p>
-              )}
+                {d.requests.length > 0 && (
+                  <p className="text-muted-foreground text-sm">
+                    Already started something? Find it under{" "}
+                    <Link to="/projects" className="text-foreground focus-visible:ring-ring/50 rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2">
+                      All projects
+                    </Link>
+                    .
+                  </p>
+                )}
 
-              {operator && (
                 <ConnectProjectDialog
                   open={connectOpen}
                   onOpenChange={setConnectOpen}
                   initialMode={connectMode}
                   connectedProjects={d.seen.length > 0 ? d.seen : d.projects}
+                  defaultTeam={scope.current?.slug}
                   onCreated={(name) => {
                     setCreatedTarget({ kind: "project", project: name })
                     page.refetch()
                   }}
                 />
-              )}
-            </div>
-          )
-        }}
-      </Loaded>
+              </div>
+            )
+          }}
+        </Loaded>
+      </div>
     </div>
   )
 }

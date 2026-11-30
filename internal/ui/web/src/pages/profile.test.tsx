@@ -1,12 +1,15 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import { ApiError, api } from "@/api/client"
 import { resetAppStore } from "@/lib/store"
-import type { Home } from "@/api/types"
+import type { Home, LearnedPage } from "@/api/types"
 import { emptyHome, operatorUser, viewerUser } from "@/lib/test-utils"
 import { OnboardingPage, ProfilePageView } from "@/pages/profile"
+
+// The connections themselves are tested with their page; onboarding only has to show them.
+vi.mock("@/pages/setup", () => ({ ConnectionsPanel: () => <div data-testid="connections-panel" /> }))
 
 const homeWithTeam: Home = {
   ...emptyHome,
@@ -14,14 +17,18 @@ const homeWithTeam: Home = {
 }
 
 afterEach(() => {
+  learned = { confirmed: [], suggestions: [], answers: 0 }
   cleanup()
   vi.restoreAllMocks()
   resetAppStore()
 })
 
+let learned: LearnedPage = { confirmed: [], suggestions: [], answers: 0 }
+
 function stubProfileLoad(profile: Record<string, unknown> = {}, home: Home = homeWithTeam) {
   return vi.spyOn(api, "get").mockImplementation((path: string) => {
     if (path === "/api/home") return Promise.resolve(home as never)
+    if (path === "/api/account/learned") return Promise.resolve(learned as never)
     if (path === "/api/connections") {
       return Promise.resolve({
         githubSignIn: true,
@@ -31,7 +38,6 @@ function stubProfileLoad(profile: Record<string, unknown> = {}, home: Home = hom
           { kind: "github", name: "GitHub", connected: false },
           { kind: "agy", name: "agy", connected: false },
           { kind: "omp", name: "omp", connected: false },
-          { kind: "claude", name: "Claude", connected: false },
         ],
       } as never)
     }
@@ -40,12 +46,12 @@ function stubProfileLoad(profile: Record<string, unknown> = {}, home: Home = hom
       needsOnboarding: true,
       profileReady: Object.keys(profile).length > 0,
       profile,
-      limits: { short: 120, long: 600, sample: 1200, colors: 8 },
+      limits: { short: 120, long: 600, learned: 240 },
     } as never)
   })
 }
 
-test("OnboardingPage offers every new user their own connections first, then walks 5 profile steps, validates hex colors, and saves the profile", async () => {
+test("OnboardingPage offers every new user their own connections first, then three quick questions, and saves the profile", async () => {
   resetAppStore(viewerUser)
   const getSpy = stubProfileLoad()
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
@@ -62,53 +68,29 @@ test("OnboardingPage offers every new user their own connections first, then wal
 
   expect(await screen.findByRole("heading", { name: "Connect your tools" })).toBeTruthy()
   expect(screen.getByText(/Runs need at least one agent connection/)).toBeTruthy()
-  expect(await screen.findByRole("button", { name: "Connect Claude" })).toBeTruthy()
+  expect(await screen.findByTestId("connections-panel")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: /Next: Your preferences/ }))
 
-  fireEvent.change(await screen.findByLabelText("Display name"), { target: { value: "Lan Tran" } })
-  fireEvent.change(screen.getByLabelText("Your role"), { target: { value: "Project lead" } })
-  fireEvent.click(screen.getByRole("button", { name: "Next" }))
+  expect(await screen.findByRole("heading", { name: "How you decide" })).toBeTruthy()
+  expect(screen.queryByText(/Step 1 of/)).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Simple over feature-rich" }))
+  fireEvent.click(screen.getByRole("radio", { name: /Careful/ }))
+  fireEvent.click(screen.getByRole("radio", { name: /One recommendation/ }))
+  expect(screen.getByText(/The Observer also learns from the answers you give/)).toBeTruthy()
+  expect(getSpy).not.toHaveBeenCalledWith("/api/account/learned", expect.anything())
 
-  fireEvent.change(await screen.findByLabelText("Writing tone"), { target: { value: "Direct and calm" } })
-  fireEvent.click(screen.getByRole("button", { name: "Brief" }))
-  fireEvent.click(screen.getByRole("button", { name: "Next" }))
-
-  fireEvent.change(await screen.findByLabelText("Default tradeoff priority"), { target: { value: "Simplicity first" } })
-  fireEvent.click(screen.getByRole("button", { name: "Next" }))
-
-  const hexInput = await screen.findByLabelText("Favorite colors and accents")
-  fireEvent.change(hexInput, { target: { value: "not-a-color" } })
-  fireEvent.click(screen.getByRole("button", { name: "Add color" }))
-  expect(screen.getByRole("alert").textContent).toMatch(/hex color/i)
-
-  fireEvent.change(hexInput, { target: { value: "#059669" } })
-  fireEvent.click(screen.getByRole("button", { name: "Add color" }))
-  expect(screen.queryByRole("alert")).toBeNull()
-  fireEvent.click(screen.getByRole("button", { name: "Next" }))
-
-  fireEvent.change(await screen.findByLabelText("Questions Observer may answer for you"), { target: { value: "Palette and headings" } })
-  expect(getSpy).toHaveBeenCalledWith("/api/connections", expect.anything())
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Finish setup" }))
   })
-
   expect(postSpy).toHaveBeenCalledWith(
     "/api/account/profile",
-    expect.objectContaining({
-      displayName: "Lan Tran",
-      role: "Project lead",
-      writingTone: "Direct and calm",
-      conciseness: "brief",
-      tradeoffPriority: "Simplicity first",
-      favoriteColors: ["#059669"],
-      observerMayAnswer: "Palette and headings",
-    }),
+    expect.objectContaining({ tradeoffPriority: "Simple over feature-rich", riskTolerance: "careful", askStyle: "recommend" }),
   )
   expect(sessSpy).toHaveBeenCalled()
   expect(await screen.findByTestId("home-landed")).toBeTruthy()
 })
 
-test("Operator sign-up opens straight on GitHub, agy, omp, and Claude Code connections before optional personal preferences", async () => {
+test("Operator sign-up opens straight on the connections before the optional preferences", async () => {
   resetAppStore(operatorUser)
   stubProfileLoad()
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
@@ -124,14 +106,10 @@ test("Operator sign-up opens straight on GitHub, agy, omp, and Claude Code conne
   )
 
   expect(await screen.findByRole("heading", { name: "Connect your tools" })).toBeTruthy()
-  expect(await screen.findByRole("button", { name: "Connect GitHub" })).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Connect agy" })).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Connect omp" })).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Connect Claude" })).toBeTruthy()
+  expect(await screen.findByTestId("connections-panel")).toBeTruthy()
 
   fireEvent.click(screen.getByRole("button", { name: /Next: Your preferences/ }))
   expect(await screen.findByRole("heading", { name: "Your preferences" })).toBeTruthy()
-  expect(screen.getByText("Step 1 of 5")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Back to connections" })).toBeTruthy()
 
   await act(async () => {
@@ -146,18 +124,14 @@ test("Operator sign-up opens straight on GitHub, agy, omp, and Claude Code conne
   expect(await screen.findByTestId("home-landed")).toBeTruthy()
 })
 
-test("ProfilePageView loads only the 5 Observer profile steps with zero host setup requests", async () => {
+test("ProfilePageView keeps the form short, folds the optional lines away, and keeps what the person already said", async () => {
   resetAppStore(operatorUser)
-  const getSpy = stubProfileLoad({
-    displayName: "Existing User",
-    favoriteColors: ["#2563EB"],
-    visualMood: "Minimal editorial",
-  })
+  const getSpy = stubProfileLoad({ displayName: "Existing User", tradeoffPriority: "Fast over polished", riskTolerance: "bold" })
   const postSpy = vi
     .spyOn(api, "post")
-    .mockRejectedValueOnce(new ApiError(400, "writingTone: keep under 120 characters.", { writingTone: "Keep under 120 characters." }))
+    .mockRejectedValueOnce(new ApiError(400, "askStyle: choose one.", { askStyle: "Choose one of: recommend, options, rarely." }))
     .mockResolvedValueOnce({ ok: true } as never)
-  vi.spyOn(api, "session").mockResolvedValue({ ...operatorUser, needsOnboarding: false, profileReady: true, displayName: "Updated User" })
+  vi.spyOn(api, "session").mockResolvedValue({ ...operatorUser, needsOnboarding: false, profileReady: true, displayName: "Existing User" })
 
   render(
     <MemoryRouter initialEntries={["/profile"]}>
@@ -167,44 +141,87 @@ test("ProfilePageView loads only the 5 Observer profile steps with zero host set
     </MemoryRouter>,
   )
 
-  const nameInput = (await screen.findByLabelText("Display name")) as HTMLInputElement
-  expect(nameInput.value).toBe("Existing User")
-  expect(screen.getByText("Step 1 of 5")).toBeTruthy()
+  const tradeoff = (await screen.findByLabelText("When there is a trade-off, what wins?")) as HTMLInputElement
+  expect(tradeoff.value).toBe("Fast over polished")
+  expect((screen.getByRole("radio", { name: /Bold/ }) as HTMLInputElement).checked).toBe(true)
+  expect(screen.getAllByRole("radio")).toHaveLength(6)
   expect(screen.queryByRole("button", { name: /Connections/i })).toBeNull()
   expect(getSpy).not.toHaveBeenCalledWith("/api/connections", expect.anything())
+  expect(screen.getByText("Your rules").closest("details")?.hasAttribute("open")).toBe(false)
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }))
   })
-  expect(await screen.findByText("Keep under 120 characters.")).toBeTruthy()
+  expect(await screen.findByText("Choose one of: recommend, options, rarely.")).toBeTruthy()
 
-  fireEvent.click(screen.getByRole("button", { name: /Identity/i }))
-  fireEvent.click(screen.getByRole("button", { name: /Engineering lead/ }))
-  expect((screen.getByLabelText("Your role") as HTMLInputElement).value).toBe("Engineering lead")
-
-  fireEvent.click(screen.getByRole("button", { name: /Visual taste/i }))
-  fireEvent.click(screen.getByRole("button", { name: /Warm Bakery/ }))
-  expect((screen.getByLabelText("Visual mood") as HTMLInputElement).value).toBe("Warm and tactile")
-
-  fireEvent.click(screen.getByRole("button", { name: /Boundaries/i }))
-  fireEvent.click(screen.getByRole("button", { name: /Pricing, billing, or plan copy/ }))
-
-  fireEvent.click(screen.getByRole("button", { name: /Identity/i }))
-  fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Updated User" } })
+  fireEvent.click(screen.getByRole("radio", { name: /Only when it matters/ }))
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }))
   })
   await waitFor(() =>
-    expect(postSpy).toHaveBeenCalledWith(
+    expect(postSpy).toHaveBeenLastCalledWith(
       "/api/account/profile",
-      expect.objectContaining({
-        displayName: "Updated User",
-        role: "Engineering lead",
-        visualMood: "Warm and tactile",
-        observerMustWait: "Pricing, billing, or plan copy",
-      }),
+      expect.objectContaining({ displayName: "Existing User", tradeoffPriority: "Fast over polished", riskTolerance: "bold", askStyle: "rarely" }),
     ),
   )
+})
+
+test("what the Observer learned waits for the person: confirm as written, edit before confirming, dismiss, forget", async () => {
+  resetAppStore(operatorUser)
+  learned = {
+    confirmed: [{ id: "follows-recommendation", text: "You usually go with the recommended option (5 of 6 times).", at: "2026-11-30T10:00:00Z" }],
+    suggestions: [
+      { id: "ex-aaa", text: "When asked “Which palette?”, you chose “Warm”.", request: "r-1" },
+      { id: "ex-bbb", text: "When asked “How many posts per page?”, you chose “10”.", request: "r-1" },
+    ],
+    answers: 9,
+  }
+  stubProfileLoad()
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+
+  render(
+    <MemoryRouter initialEntries={["/profile"]}>
+      <Routes>
+        <Route path="/profile" element={<ProfilePageView />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByRole("heading", { name: "Learned from your answers" })).toBeTruthy()
+  expect(await screen.findByText("The Observer remembers")).toBeTruthy()
+  expect(postSpy).not.toHaveBeenCalled()
+
+  const first = screen.getByText(/Which palette/).closest("li")!
+  await act(async () => {
+    fireEvent.click(within(first).getByRole("button", { name: "Confirm" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/account/learned", { action: "confirm", id: "ex-aaa", text: "When asked “Which palette?”, you chose “Warm”." })
+
+  const second = screen.getByText(/How many posts/).closest("li")!
+  fireEvent.click(within(second).getByRole("button", { name: "Edit" }))
+  fireEvent.change(screen.getByLabelText("What the Observer remembers"), { target: { value: "I like 12 posts per page." } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/account/learned", { action: "confirm", id: "ex-bbb", text: "I like 12 posts per page." })
+
+  await act(async () => {
+    fireEvent.click(within(screen.getByText(/5 of 6 times/).closest("li")!).getByRole("button", { name: "Forget" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/account/learned", { action: "dismiss", id: "follows-recommendation", text: "" })
+})
+
+test("with no answers yet the Observer says what to do instead of showing an empty list", async () => {
+  resetAppStore(operatorUser)
+  stubProfileLoad()
+  render(
+    <MemoryRouter initialEntries={["/profile"]}>
+      <Routes>
+        <Route path="/profile" element={<ProfilePageView />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText(/Answer a few questions in your conversations/)).toBeTruthy()
 })
 
 test("after onboarding a user without a team is asked to set one up, and the team is persisted and invited through the API", async () => {

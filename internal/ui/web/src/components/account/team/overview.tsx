@@ -4,8 +4,8 @@ import { Link, useNavigate } from "react-router"
 
 import { api } from "@/api/client"
 import type { TeamPage, TeamProjectRow } from "@/api/types"
-import { Initials } from "@/components/account/initials"
 import { PersonRow } from "@/components/account/team/person-row"
+import { PersonAvatar } from "@/components/avatar"
 import { Confirm } from "@/components/confirm"
 import { ConnectProjectDialog } from "@/components/connect-project-dialog"
 import { Row, Rows, Section } from "@/components/evidence/frame"
@@ -134,7 +134,7 @@ function Members({ d }: { d: TeamPage }) {
         <ul aria-label="Members" className="flex -space-x-2">
           {shown.map((m) => (
             <li key={m.email} title={m.name || m.email}>
-              <Initials label={m.name || m.email} className="ring-background ring-2" />
+              <PersonAvatar email={m.email} label={m.name || m.email} className="ring-background ring-2" />
             </li>
           ))}
         </ul>

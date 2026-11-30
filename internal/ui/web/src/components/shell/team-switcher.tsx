@@ -2,6 +2,7 @@ import { Buildings, Check, CaretUpDown, Plus } from "@phosphor-icons/react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 
+import { TeamIcon } from "@/components/avatar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
 import { useApp } from "@/lib/store"
 import { useTeamScope } from "@/lib/team-scope"
@@ -24,7 +25,7 @@ export function TeamSwitcher({ onNavigate }: { onNavigate: () => void }) {
             render={
               <button type="button" aria-label="Switch team workspace" className={trigger}>
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <span className="bg-sidebar-accent text-sidebar-foreground grid size-5 shrink-0 place-items-center rounded text-[0.6875rem] font-semibold uppercase">{current.name.slice(0, 1)}</span>
+                  <TeamIcon icon={current.icon} name={current.name} className="size-5 text-[0.6875rem]" />
                   <span className="truncate">{current.name}</span>
                 </span>
                 <CaretUpDown className="text-muted-foreground size-4 shrink-0" aria-hidden />
@@ -43,7 +44,10 @@ export function TeamSwitcher({ onNavigate }: { onNavigate: () => void }) {
                 }}
               >
                 <span className="flex flex-1 items-center justify-between gap-2">
-                  <span className="truncate">{t.name}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <TeamIcon icon={t.icon} name={t.name} className="size-5 text-[0.6875rem]" />
+                    <span className="truncate">{t.name}</span>
+                  </span>
                   <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
                     <span>{t.projectCount}</span>
                     {current.slug === t.slug && <Check className="size-3.5" aria-hidden />}

@@ -73,13 +73,13 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 		if _, _, err := acc.Redeem(link, "", ""); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := acc.SaveProfile(op, access.UserProfile{DisplayName: "OpOnly", WritingTone: "Formal"}, true); err != nil {
+		if _, err := acc.SaveProfile(op, access.UserProfile{DisplayName: "OpOnly", TradeoffPriority: "Polish first"}, true); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := acc.SaveProfile(author, access.UserProfile{
 			DisplayName:       "AuthorName",
-			WritingTone:       "Warm concise",
-			FavoriteColors:    []string{"#059669"},
+			TradeoffPriority:  "Simple over feature-rich",
+			AlwaysAccept:      "Green accents",
 			ObserverMayAnswer: "Colors and copy tone",
 		}, true); err != nil {
 			t.Fatal(err)
@@ -109,9 +109,9 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 				}
 				ok, msg, _ := spec.OnCall(observer.Tool, map[string]any{
 					"action":   "answer",
-					"text":     "Use #059669 accent green in a warm concise tone.",
-					"options":  []any{"answer using profile color and tone", "decide-for-me"},
-					"reason":   "Author profile prefers #059669 and warm concise writing.",
+					"text":     "Keep it simple and use the green accent.",
+					"options":  []any{"answer using the profile", "decide-for-me"},
+					"reason":   "Author profile prefers simple over feature-rich and accepts green accents.",
 					"evidence": []any{payload.Read[0]},
 				})
 				if !ok {
@@ -134,10 +134,10 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 		if err := loop.Tick(); err != nil {
 			t.Fatalf("Tick failed: %v", err)
 		}
-		if actedText != "Use #059669 accent green in a warm concise tone." {
+		if actedText != "Keep it simple and use the green accent." {
 			t.Fatalf("acted answer = %q", actedText)
 		}
-		if !strings.Contains(capturedPrompt, "AuthorName") || !strings.Contains(capturedPrompt, "#059669") || strings.Contains(capturedPrompt, "OpOnly") {
+		if !strings.Contains(capturedPrompt, "AuthorName") || !strings.Contains(capturedPrompt, "Simple over feature-rich") || strings.Contains(capturedPrompt, "OpOnly") {
 			t.Fatalf("prompt did not prefer author profile over operator profile:\n%s", capturedPrompt)
 		}
 	})
@@ -145,7 +145,7 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 	t.Run("falls back to operator profile when opener has none", func(t *testing.T) {
 		t.Parallel()
 		h, acc := setupObserverProfileHome(t, "person:author@example.com")
-		if _, err := acc.SaveProfile(op, access.UserProfile{DisplayName: "FallbackOp", WritingTone: "Playful"}, true); err != nil {
+		if _, err := acc.SaveProfile(op, access.UserProfile{DisplayName: "FallbackOp", TradeoffPriority: "Speed first"}, true); err != nil {
 			t.Fatal(err)
 		}
 
@@ -161,7 +161,7 @@ func TestObserverInjectsActingUserProfileFallbackAndDegradesGracefully(t *testin
 					Action:   observer.ActAnswer,
 					Text:     "Playful copy",
 					Options:  []string{"answer playful", "decide-for-me"},
-					Reason:   "Fallback operator profile prefers Playful tone.",
+					Reason:   "Fallback operator profile prefers speed first.",
 					Evidence: []string{it.Evidence[0]},
 				}, nil
 			},

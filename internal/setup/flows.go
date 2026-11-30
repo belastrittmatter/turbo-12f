@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
-	"github.com/huyle-gradion/turbo-12f/internal/ccrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/envfile"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/procgroup"
@@ -531,51 +530,6 @@ func (m *Manager) StartAgyOAuth() (FlowView, error) {
 	return *m.flowSnapshot("agy"), nil
 }
 
-func (m *Manager) resolvedClaudeConfigDir(envMap map[string]string) (string, error) {
-	if d := strings.TrimSpace(envMap["CLAUDE_CONFIG_DIR"]); d != "" {
-		return d, nil
-	}
-	home := m.realHome()
-	if home == "" {
-		return "", errors.New("could not locate user home directory for CLAUDE_CONFIG_DIR")
-	}
-	return filepath.Join(home, ".config", "t12", "claude"), nil
-}
-
-func (m *Manager) StartClaudeOAuth() (FlowView, error) {
-	if err := m.requireBinary("claude"); err != nil {
-		return FlowView{}, err
-	}
-	if err := m.SetClaudeMode("oauth"); err != nil {
-		return FlowView{}, err
-	}
-	envMap, err := m.envMap()
-	if err != nil {
-		return FlowView{}, err
-	}
-	cfgDir, err := m.resolvedClaudeConfigDir(envMap)
-	if err != nil {
-		return FlowView{}, err
-	}
-	secrets := knownSecrets(envMap)
-	env := ccrpc.Environ(envSliceFromMap(envMap))
-	env = stripEnvKeys(env, "CLAUDE_CONFIG_DIR")
-	env = append(env, "CLAUDE_CONFIG_DIR="+cfgDir)
-	return m.streamFlow(
-		"claude",
-		"claude",
-		[]string{"auth", "login"},
-		env,
-		"",
-		fmt.Sprintf("CLAUDE_CONFIG_DIR=%s claude auth login", cfgDir),
-		"Open the Claude sign-in link in your browser to connect your Anthropic account.",
-		func(ctx context.Context) string {
-			return "Claude OAuth connected."
-		},
-		secrets,
-	)
-}
-
 func validateSecretInput(label, raw string) (string, error) {
 	val := strings.TrimSpace(raw)
 	if val == "" {
@@ -641,22 +595,6 @@ func (m *Manager) SetAgyMode(mode string) error {
 		return err
 	}
 	return agyrpc.SetModelProvider(realHome, "")
-}
-
-func (m *Manager) SaveClaudeAPIKey(apiKey string) error {
-	key, err := validateSecretInput("Anthropic API key", apiKey)
-	if err != nil {
-		return err
-	}
-	m.CancelFlow("claude")
-	setVars := map[string]string{
-		ccrpc.AuthModeEnv:   "api_key",
-		"ANTHROPIC_API_KEY": key,
-	}
-	if err := envfile.Update(m.envPath(), setVars, nil); err != nil {
-		return err
-	}
-	return m.syncProcess(setVars, nil)
 }
 
 func (m *Manager) SetOmpProfile(profile string) error {
@@ -740,34 +678,6 @@ func (m *Manager) StartOmpLogin() (FlowView, error) {
 		}
 	}()
 	return *m.flowSnapshot("omp"), nil
-}
-
-func (m *Manager) SetClaudeMode(mode string) error {
-	mode = strings.ToLower(strings.TrimSpace(mode))
-	if mode != "oauth" {
-		return fmt.Errorf("%w: claude mode switch only accepts oauth (save an API key to use api_key mode)", ErrBadInput)
-	}
-	envMap, err := m.envMap()
-	if err != nil {
-		return err
-	}
-	cfgDir, err := m.resolvedClaudeConfigDir(envMap)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
-		return fmt.Errorf("create CLAUDE_CONFIG_DIR: %w", err)
-	}
-	m.CancelFlow("claude")
-	setVars := map[string]string{
-		ccrpc.AuthModeEnv:   "oauth",
-		"CLAUDE_CONFIG_DIR": cfgDir,
-	}
-	unsetVars := []string{"ANTHROPIC_API_KEY"}
-	if err := envfile.Update(m.envPath(), setVars, unsetVars); err != nil {
-		return err
-	}
-	return m.syncProcess(setVars, unsetVars)
 }
 
 func cmdFailure(provider, stdout, stderr string, err error, secrets []string) TestResult {
@@ -855,50 +765,6 @@ func (m *Manager) TestProvider(ctx context.Context, provider string) (TestResult
 			return cmdFailure("omp", stdout, stderr, err, secrets), nil
 		}
 		return TestResult{Provider: "omp", OK: true, Message: "omp responded cleanly using profile " + omp.Profile + "."}, nil
-
-	case "claude":
-		claude := m.claudeStatus(ctx, envMap, nil)
-		if !claude.Connected {
-			msg := claude.Error
-			if msg == "" {
-				msg = "Claude has no active OAuth, API key, or omp session."
-			}
-			return TestResult{Provider: "claude", OK: false, Error: RedactSecrets(msg, secrets...)}, nil
-		}
-		cCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-		defer cancel()
-		if claude.ClaudeInstalled && (claude.Mode == "api_key" || claude.Mode == "oauth") {
-			env := ccrpc.Environ(envSliceFromMap(envMap))
-			if claude.Mode == "api_key" {
-				scratch, err := os.MkdirTemp("", "t12-claude-test-")
-				if err != nil {
-					return TestResult{Provider: "claude", OK: false, Error: err.Error()}, nil
-				}
-				defer os.RemoveAll(scratch)
-				env = stripEnvKeys(env, "CLAUDE_CONFIG_DIR")
-				env = append(env, "CLAUDE_CONFIG_DIR="+scratch, "ANTHROPIC_API_KEY="+envMap["ANTHROPIC_API_KEY"])
-			} else if claude.ConfigDir != "" {
-				env = stripEnvKeys(env, "CLAUDE_CONFIG_DIR")
-				env = append(env, "CLAUDE_CONFIG_DIR="+claude.ConfigDir)
-			}
-			stdout, stderr, err := m.runCmd(cCtx, "claude", []string{"-p", "Reply with the single word: ready", "--output-format", "text", "--max-turns", "1"}, env)
-			if err != nil {
-				return cmdFailure("claude", stdout, stderr, err, secrets), nil
-			}
-			return TestResult{Provider: "claude", OK: true, Message: "Claude Code responded cleanly using " + claude.Mode + "."}, nil
-		}
-		if claude.OmpInstalled && claude.OmpPresent {
-			args := []string{"-p", "--model", "anthropic/claude-sonnet-5-5", "Reply with the single word: ready"}
-			if prof := resolveOmpProfile(envMap); prof != "" {
-				args = append([]string{"--profile", prof}, args...)
-			}
-			stdout, stderr, err := m.runCmd(cCtx, "omp", args, envSliceFromMap(envMap))
-			if err != nil {
-				return cmdFailure("claude", stdout, stderr, err, secrets), nil
-			}
-			return TestResult{Provider: "claude", OK: true, Message: "omp responded cleanly with Claude."}, nil
-		}
-		return TestResult{Provider: "claude", OK: false, Error: "No compatible `claude` or `omp` binary found to test."}, nil
 
 	default:
 		return TestResult{}, fmt.Errorf("%w: unknown provider %q", ErrBadInput, provider)

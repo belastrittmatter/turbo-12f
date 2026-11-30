@@ -3,7 +3,6 @@ package access
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -13,38 +12,42 @@ import (
 )
 
 const (
-	MaxShortFieldLen  = 120
-	MaxLongFieldLen   = 600
-	MaxSampleLen      = 1200
-	MaxFavoriteColors = 8
+	MaxShortFieldLen = 120
+	MaxLongFieldLen  = 600
+	// MaxLearned bounds what the Observer remembers about a person from their own answers.
+	MaxLearned    = 30
+	MaxLearnedLen = 240
 )
 
 var (
-	hexColorRe         = regexp.MustCompile(`^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$`)
-	allowedConciseness = []string{"brief", "balanced", "thorough"}
-	allowedFormality   = []string{"casual", "neutral", "formal"}
-	allowedThemeTone   = []string{"light", "dark", "system"}
+	allowedRisk     = []string{"careful", "balanced", "bold"}
+	allowedAskStyle = []string{"recommend", "options", "rarely"}
 )
 
+// UserProfile is what the Observer knows about a person so it can answer routine questions the way they would: a few
+// answers they gave themselves, and what it learned from their past answers that they confirmed.
 type UserProfile struct {
-	DisplayName        string   `json:"displayName,omitempty"`
-	Role               string   `json:"role,omitempty"`
-	TypicalAudience    string   `json:"typicalAudience,omitempty"`
-	GeneralContext     string   `json:"generalContext,omitempty"`
-	WritingTone        string   `json:"writingTone,omitempty"`
-	Conciseness        string   `json:"conciseness,omitempty"`
-	Formality          string   `json:"formality,omitempty"`
-	FormattingNotes    string   `json:"formattingNotes,omitempty"`
-	WritingSample      string   `json:"writingSample,omitempty"`
-	TradeoffPriority   string   `json:"tradeoffPriority,omitempty"`
-	DecisionHeuristics string   `json:"decisionHeuristics,omitempty"`
-	NonNegotiables     string   `json:"nonNegotiables,omitempty"`
-	FavoriteColors     []string `json:"favoriteColors,omitempty"`
-	VisualMood         string   `json:"visualMood,omitempty"`
-	ThemeTone          string   `json:"themeTone,omitempty"`
-	ObserverMayAnswer  string   `json:"observerMayAnswer,omitempty"`
-	ObserverMustWait   string   `json:"observerMustWait,omitempty"`
-	UpdatedAt          string   `json:"updatedAt,omitempty"`
+	DisplayName       string `json:"displayName,omitempty"`
+	Role              string `json:"role,omitempty"`
+	TradeoffPriority  string `json:"tradeoffPriority,omitempty"`
+	RiskTolerance     string `json:"riskTolerance,omitempty"`
+	AskStyle          string `json:"askStyle,omitempty"`
+	AlwaysAccept      string `json:"alwaysAccept,omitempty"`
+	NonNegotiables    string `json:"nonNegotiables,omitempty"`
+	ObserverMayAnswer string `json:"observerMayAnswer,omitempty"`
+	ObserverMustWait  string `json:"observerMustWait,omitempty"`
+	GeneralContext    string `json:"generalContext,omitempty"`
+	// Learned and Dismissed are kept by the learning flow, never by the profile form.
+	Learned   []LearnedItem `json:"learned,omitempty"`
+	Dismissed []string      `json:"dismissed,omitempty"`
+	UpdatedAt string        `json:"updatedAt,omitempty"`
+}
+
+// LearnedItem is one thing the Observer learned from a person's answers, in the words the person confirmed.
+type LearnedItem struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	At   string `json:"at"`
 }
 
 type ProfileValidationError struct {
@@ -69,33 +72,6 @@ func (e *ProfileValidationError) Error() string {
 
 func (e *ProfileValidationError) Unwrap() error { return ErrBadInput }
 
-func cleanColors(raw []string, clamp bool) ([]string, string) {
-	var clean []string
-	for _, item := range raw {
-		c := strings.TrimSpace(item)
-		if c == "" {
-			continue
-		}
-		if !hexColorRe.MatchString(c) {
-			if clamp {
-				continue
-			}
-			return nil, "enter hex colors like #3B82F6 or #0F0"
-		}
-		norm := strings.ToUpper(c)
-		if !slices.Contains(clean, norm) {
-			clean = append(clean, norm)
-			if clamp && len(clean) == MaxFavoriteColors {
-				break
-			}
-		}
-	}
-	if !clamp && len(clean) > MaxFavoriteColors {
-		return nil, fmt.Sprintf("choose at most %d colors", MaxFavoriteColors)
-	}
-	return clean, ""
-}
-
 func (p UserProfile) HasContent() bool {
 	return len(p.PromptSummary()) > 0
 }
@@ -109,20 +85,14 @@ func (p UserProfile) SanitizeAndValidate() (UserProfile, error) {
 	}{
 		{"displayName", &p.DisplayName, MaxShortFieldLen},
 		{"role", &p.Role, MaxShortFieldLen},
-		{"typicalAudience", &p.TypicalAudience, MaxShortFieldLen},
-		{"generalContext", &p.GeneralContext, MaxLongFieldLen},
-		{"writingTone", &p.WritingTone, MaxShortFieldLen},
-		{"conciseness", &p.Conciseness, MaxShortFieldLen},
-		{"formality", &p.Formality, MaxShortFieldLen},
-		{"formattingNotes", &p.FormattingNotes, MaxLongFieldLen},
-		{"writingSample", &p.WritingSample, MaxSampleLen},
 		{"tradeoffPriority", &p.TradeoffPriority, MaxShortFieldLen},
-		{"decisionHeuristics", &p.DecisionHeuristics, MaxLongFieldLen},
+		{"riskTolerance", &p.RiskTolerance, MaxShortFieldLen},
+		{"askStyle", &p.AskStyle, MaxShortFieldLen},
+		{"alwaysAccept", &p.AlwaysAccept, MaxLongFieldLen},
 		{"nonNegotiables", &p.NonNegotiables, MaxLongFieldLen},
-		{"visualMood", &p.VisualMood, MaxShortFieldLen},
-		{"themeTone", &p.ThemeTone, MaxShortFieldLen},
 		{"observerMayAnswer", &p.ObserverMayAnswer, MaxLongFieldLen},
 		{"observerMustWait", &p.ObserverMustWait, MaxLongFieldLen},
+		{"generalContext", &p.GeneralContext, MaxLongFieldLen},
 	}
 	for _, tf := range textFields {
 		trimmed := strings.TrimSpace(*tf.val)
@@ -136,9 +106,8 @@ func (p UserProfile) SanitizeAndValidate() (UserProfile, error) {
 		val     *string
 		allowed []string
 	}{
-		{"conciseness", &p.Conciseness, allowedConciseness},
-		{"formality", &p.Formality, allowedFormality},
-		{"themeTone", &p.ThemeTone, allowedThemeTone},
+		{"riskTolerance", &p.RiskTolerance, allowedRisk},
+		{"askStyle", &p.AskStyle, allowedAskStyle},
 	}
 	for _, ec := range enumChecks {
 		*ec.val = strings.ToLower(*ec.val)
@@ -147,15 +116,6 @@ func (p UserProfile) SanitizeAndValidate() (UserProfile, error) {
 		}
 	}
 	p.UpdatedAt = strings.TrimSpace(p.UpdatedAt)
-
-	if len(p.FavoriteColors) > 0 {
-		colors, colorErr := cleanColors(p.FavoriteColors, false)
-		if colorErr != "" {
-			fields["favoriteColors"] = colorErr
-		} else {
-			p.FavoriteColors = colors
-		}
-	}
 	if len(fields) > 0 {
 		return UserProfile{}, &ProfileValidationError{Fields: fields}
 	}
@@ -190,8 +150,13 @@ func (s Store) SaveProfile(email string, p UserProfile, completeOnboarding bool)
 	if err != nil {
 		return UserProfile{}, err
 	}
+	// What was learned is kept by the learning flow alone: the form neither sets it nor drops it.
+	clean.Learned, clean.Dismissed = nil, nil
+	if prev, ok, err := s.ReadProfile(email); err == nil && ok {
+		clean.Learned, clean.Dismissed = prev.Learned, prev.Dismissed
+	}
 	clean.UpdatedAt = s.now().UTC().Format(time.RFC3339)
-	if _, err := s.DB.PutDoc(bg(), docProfile, email, clean, db.Any); err != nil {
+	if err := s.writeProfile(email, clean); err != nil {
 		return UserProfile{}, err
 	}
 	if completeOnboarding {
@@ -200,6 +165,11 @@ func (s Store) SaveProfile(email string, p UserProfile, completeOnboarding bool)
 		}
 	}
 	return clean, nil
+}
+
+func (s Store) writeProfile(email string, p UserProfile) error {
+	_, err := s.DB.PutDoc(bg(), docProfile, email, p, db.Any)
+	return err
 }
 
 func clampRunes(s string, max int) string {
@@ -223,52 +193,54 @@ func addBounded(m map[string]any, key, val string, max int) {
 	}
 }
 
+var riskWords = map[string]string{
+	"careful":  "careful: takes the safe option and asks before anything hard to undo",
+	"balanced": "balanced: moves on routine things and asks about the ones that are costly to undo",
+	"bold":     "bold: moves fast and fixes forward; asks only about what cannot be undone",
+}
+
+var askWords = map[string]string{
+	"recommend": "wants one recommended answer to approve",
+	"options":   "wants to see the options and choose",
+	"rarely":    "wants to be asked only when it matters",
+}
+
+// PromptSummary is the profile in the shape the Observer reads: only what the person said or confirmed.
 func (p UserProfile) PromptSummary() map[string]any {
 	out := map[string]any{}
-
-	identity := map[string]any{}
-	addBounded(identity, "display_name", p.DisplayName, MaxShortFieldLen)
-	addBounded(identity, "role", p.Role, MaxShortFieldLen)
-	addBounded(identity, "typical_audience", p.TypicalAudience, MaxShortFieldLen)
-	addBounded(identity, "general_context", p.GeneralContext, MaxLongFieldLen)
-	if len(identity) > 0 {
-		out["identity"] = identity
+	group := func(key string, fill func(m map[string]any)) {
+		m := map[string]any{}
+		fill(m)
+		if len(m) > 0 {
+			out[key] = m
+		}
 	}
-
-	writing := map[string]any{}
-	addBounded(writing, "tone", p.WritingTone, MaxShortFieldLen)
-	addBounded(writing, "conciseness", p.Conciseness, MaxShortFieldLen)
-	addBounded(writing, "formality", p.Formality, MaxShortFieldLen)
-	addBounded(writing, "formatting_notes", p.FormattingNotes, MaxLongFieldLen)
-	addBounded(writing, "sample", p.WritingSample, MaxSampleLen)
-	if len(writing) > 0 {
-		out["writing_style"] = writing
+	group("identity", func(m map[string]any) {
+		addBounded(m, "display_name", p.DisplayName, MaxShortFieldLen)
+		addBounded(m, "role", p.Role, MaxShortFieldLen)
+		addBounded(m, "general_context", p.GeneralContext, MaxLongFieldLen)
+	})
+	group("how_they_decide", func(m map[string]any) {
+		addBounded(m, "tradeoff_priority", p.TradeoffPriority, MaxShortFieldLen)
+		addBounded(m, "risk_tolerance", riskWords[p.RiskTolerance], MaxShortFieldLen)
+		addBounded(m, "likes_to_be_asked", askWords[p.AskStyle], MaxShortFieldLen)
+	})
+	group("standards", func(m map[string]any) {
+		addBounded(m, "always_accepts", p.AlwaysAccept, MaxLongFieldLen)
+		addBounded(m, "never_accepts", p.NonNegotiables, MaxLongFieldLen)
+	})
+	group("observer_boundaries", func(m map[string]any) {
+		addBounded(m, "may_answer", p.ObserverMayAnswer, MaxLongFieldLen)
+		addBounded(m, "must_wait", p.ObserverMustWait, MaxLongFieldLen)
+	})
+	var learned []string
+	for _, it := range p.Learned {
+		if t := clampRunes(it.Text, MaxLearnedLen); t != "" {
+			learned = append(learned, t)
+		}
 	}
-
-	thinking := map[string]any{}
-	addBounded(thinking, "tradeoff_priority", p.TradeoffPriority, MaxShortFieldLen)
-	addBounded(thinking, "heuristics", p.DecisionHeuristics, MaxLongFieldLen)
-	addBounded(thinking, "non_negotiables", p.NonNegotiables, MaxLongFieldLen)
-	if len(thinking) > 0 {
-		out["thinking"] = thinking
+	if len(learned) > 0 {
+		out["learned_from_their_answers"] = learned
 	}
-
-	visual := map[string]any{}
-	if colors, _ := cleanColors(p.FavoriteColors, true); len(colors) > 0 {
-		visual["favorite_colors"] = colors
-	}
-	addBounded(visual, "mood", p.VisualMood, MaxShortFieldLen)
-	addBounded(visual, "theme_tone", p.ThemeTone, MaxShortFieldLen)
-	if len(visual) > 0 {
-		out["visual"] = visual
-	}
-
-	boundaries := map[string]any{}
-	addBounded(boundaries, "may_answer", p.ObserverMayAnswer, MaxLongFieldLen)
-	addBounded(boundaries, "must_wait", p.ObserverMustWait, MaxLongFieldLen)
-	if len(boundaries) > 0 {
-		out["observer_boundaries"] = boundaries
-	}
-
 	return out
 }

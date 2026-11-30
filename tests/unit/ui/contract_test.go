@@ -847,6 +847,7 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			"GET /api/r/{id}/images/{name}":                        true,
 			"GET /api/p/{project}/board/issues/{issue}/images/{n}": true,
 			"GET /api/signin/github":                               true, // a browser navigation that redirects to GitHub
+			"GET /api/avatar/{sha}":                                true, // a PNG picture
 		}
 		var serverRoutes []string
 		for _, m := range re.FindAllStringSubmatch(string(serverSrc), -1) {

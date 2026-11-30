@@ -2,17 +2,20 @@ package connections
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
 // HomeEnv names the environment variable a run process reads its credential files from instead of the host's home
-// directory: the agy, omp and Claude sign-in files of the person the run is for. See RealHome.
+// directory: the agy and omp sign-in files of the person the run is for. See RealHome.
 const HomeEnv = "T12_CREDENTIALS_HOME"
 
 // RealHome is the directory the harnesses look for sign-in files in: the run's credential home when there is one,
@@ -32,7 +35,7 @@ func RealHome() string {
 // without them; the person's connections put theirs back.
 var hostSecretVars = []string{
 	"GITHUB_TOKEN", "GH_TOKEN", "T12_GH_TOKEN", "TURBO_GITHUB_TOKEN", "GIT_ASKPASS",
-	"ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR", "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL",
+	"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDE_CONFIG_DIR", "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL",
 }
 
 // Resolve opens the person's connections for a run, refreshing the GitHub token first. A GitHub sign-in that cannot
@@ -54,6 +57,11 @@ func (s Store) Resolve(ctx context.Context, email string, app GitHubApp) (Creden
 			return Credentials{}, err
 		}
 	}
+	kinds := make([]string, 0, len(c.Fields))
+	for k := range c.Fields {
+		kinds = append(kinds, k)
+	}
+	s.Touch(email, kinds)
 	return c, nil
 }
 
@@ -70,18 +78,13 @@ func (c Credentials) Need(shared bool, kinds ...string) error {
 	return nil
 }
 
-// NeedHarness is Need for the agent a run uses: agy needs agy, claude needs the Claude key, omp needs omp or the
-// Claude key.
+// NeedHarness is Need for the agent a run uses: agy needs the agy connection, omp needs the omp connection. The
+// retired claude harness runs through omp, on its Anthropic key or sign-in.
 func (c Credentials) NeedHarness(shared bool, harness string) error {
 	switch harness {
 	case "agy":
 		return c.Need(shared, Agy)
-	case "claude":
-		return c.Need(shared, Claude)
-	case "omp":
-		if c.Has(Omp) || c.Has(Claude) {
-			return nil
-		}
+	case "omp", "claude":
 		return c.Need(shared, Omp)
 	}
 	return nil
@@ -121,37 +124,56 @@ func (c Credentials) Prepare(dir string, shared bool, hostHome, ompProfile strin
 		re.Drop = append(re.Drop, "GITHUB_TOKEN", "GH_TOKEN", "T12_GH_TOKEN", "GIT_ASKPASS")
 		re.Set = append(re.Set, "GITHUB_TOKEN="+gh, "GH_TOKEN="+gh, "T12_GH_TOKEN="+gh, "GIT_ASKPASS="+askpass, "GIT_TERMINAL_PROMPT=0")
 	}
-	if key := c.Get(Claude, FieldAPIKey); key != "" {
-		runner.RegisterSecret(key)
-		re.Drop = append(re.Drop, "ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR")
-		re.Set = append(re.Set, "ANTHROPIC_API_KEY="+key)
-	}
-	files := map[string]string{}
-	if t := c.Get(Agy, FieldOAuthToken); t != "" {
-		runner.RegisterSecret(t)
-		files[filepath.Join(".gemini", "antigravity-cli", "antigravity-oauth-token")] = t
-		if sc := c.Get(Agy, FieldScope); sc != "" {
-			files[filepath.Join(".config", "antigravity", "credential-user-scope")] = sc
+	if c.Has(Omp) {
+		re.Drop = append(re.Drop, "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDE_CONFIG_DIR")
+		for field, env := range map[string]string{FieldAnthropicKey: "ANTHROPIC_API_KEY", FieldOpenAIKey: "OPENAI_API_KEY"} {
+			if key := c.Get(Omp, field); key != "" {
+				runner.RegisterSecret(key)
+				re.Set = append(re.Set, env+"="+key)
+			}
 		}
+	}
+	files := map[string][]byte{}
+	if t := c.Get(Agy, FieldOAuthToken); t != "" {
+		registerFile(t)
+		files[filepath.Join(".gemini", "antigravity-cli", "antigravity-oauth-token")] = fileBytes(t)
+		if sc := c.Get(Agy, FieldScope); sc != "" {
+			registerFile(sc)
+			files[filepath.Join(".config", "antigravity", "credential-user-scope")] = fileBytes(sc)
+		}
+	}
+	if c.Has(Agy) {
 		re.Drop = append(re.Drop, "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL")
+		if key := c.Get(Agy, FieldGeminiKey); key != "" {
+			runner.RegisterSecret(key)
+			re.Set = append(re.Set, "GEMINI_API_KEY="+key)
+		}
+		settings, err := agySettings(hostHome, c.Get(Agy, FieldGeminiKey) != "")
+		if err != nil {
+			return RunEnv{}, err
+		}
+		files[filepath.Join(".gemini", "antigravity-cli", "settings.json")] = settings
 	}
 	if a := c.Get(Omp, FieldAuthJSON); a != "" {
 		runner.RegisterSecret(a)
-		files[filepath.Join(OmpProfileDir(ompProfile), "auth.json")] = a
+		files[filepath.Join(OmpProfileDir(ompProfile), "auth.json")] = []byte(a)
 	}
 	for rel, content := range files {
 		path := filepath.Join(dir, rel)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return RunEnv{}, err
 		}
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		if err := os.WriteFile(path, content, 0o600); err != nil {
 			return RunEnv{}, err
 		}
 	}
 	if hostHome != "" {
 		// Settings the harnesses read next to the credentials but that hold none: the host's agy settings and the
 		// docker contexts the agy sandbox uses. Linked, not copied.
-		hostFiles := []string{filepath.Join(".gemini", "antigravity-cli", "settings.json"), ".docker"}
+		hostFiles := []string{".docker"}
+		if !c.Has(Agy) {
+			hostFiles = append(hostFiles, filepath.Join(".gemini", "antigravity-cli", "settings.json"))
+		}
 		if shared && !c.Has(Agy) {
 			hostFiles = append(hostFiles, filepath.Join(".gemini", "antigravity-cli", "antigravity-oauth-token"), filepath.Join(".config", "antigravity", "credential-user-scope"))
 		}
@@ -209,6 +231,11 @@ func (c Credentials) Secrets() []string {
 			if name == FieldExpiresAt || name == FieldRefreshExpiry {
 				continue
 			}
+			if name == FieldOAuthToken || name == FieldScope {
+				if b := fileBytes(v); utf8.Valid(b) {
+					v += "\n" + string(b)
+				}
+			}
 			for line := range strings.SplitSeq(v, "\n") {
 				if line = strings.TrimSpace(line); len(line) >= 8 {
 					out = append(out, line)
@@ -218,4 +245,42 @@ func (c Credentials) Secrets() []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// fileBytes is a stored file credential: the bytes it was base64 encoded from. A value that is not base64 is taken as
+// the text itself.
+func fileBytes(v string) []byte {
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding} {
+		if b, err := enc.DecodeString(strings.TrimSpace(v)); err == nil {
+			return b
+		}
+	}
+	return []byte(v)
+}
+
+// registerFile has the runner scrub a file credential, in its stored form and as the text it decodes to.
+func registerFile(v string) {
+	runner.RegisterSecret(v)
+	if b := fileBytes(v); utf8.Valid(b) && len(b) >= 8 {
+		runner.RegisterSecret(strings.TrimSpace(string(b)))
+	}
+}
+
+// agySettings is the settings file of a run's agy: the host's own settings (docker, defaults) with the model
+// provider set for the way the person signs in: "gemini" for an API key, none for a Google sign-in.
+func agySettings(hostHome string, apiKey bool) ([]byte, error) {
+	cfg := map[string]any{}
+	if hostHome != "" {
+		if raw, err := os.ReadFile(filepath.Join(hostHome, ".gemini", "antigravity-cli", "settings.json")); err == nil {
+			if json.Unmarshal(raw, &cfg) != nil || cfg == nil {
+				cfg = map[string]any{}
+			}
+		}
+	}
+	if apiKey {
+		cfg["modelProvider"] = "gemini"
+	} else {
+		delete(cfg, "modelProvider")
+	}
+	return json.Marshal(cfg)
 }

@@ -15,16 +15,14 @@ const sampleAgent: Agent = {
   thinking: "xhigh",
   set: true,
   error: "",
-  harnesses: ["agy", "omp", "claude"],
+  harnesses: ["agy", "omp"],
   models: {
     agy: ["gemini-4-neon", "gemini-4-hydrogen"],
-    omp: ["anthropic/claude-sonnet-5-5"],
-    claude: ["claude-sonnet-5-5", "claude-opus-5-5"],
+    omp: ["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5"],
   },
   thinkingLevels: {
     agy: ["low", "medium", "high", "xhigh"],
     omp: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
-    claude: ["low", "medium", "high", "xhigh", "max"],
   },
 }
 
@@ -91,8 +89,8 @@ test("renders two-tier composer with project, + menu, agent picker, mode switch,
   expect(startBtn.disabled).toBe(true)
 
   fireEvent.click(screen.getByRole("button", { name: /Agent:/ }))
-  fireEvent.click(await screen.findByRole("button", { name: "Claude Code" }))
-  fireEvent.click(await screen.findByRole("option", { name: "Claude Opus 5 5" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Omp" }))
+  fireEvent.click(await screen.findByRole("option", { name: /Claude Opus 5 5/ }))
   fireEvent.click(screen.getByRole("button", { name: "High" }))
 
   fireEvent.click(screen.getByRole("button", { name: "Add attachment" }))
@@ -125,8 +123,8 @@ test("renders two-tier composer with project, + menu, agent picker, mode switch,
   expect(postSpy).toHaveBeenCalledWith("/api/conversations", {
     text: "Improve checkout speed\n\nNotes for context creator",
     project: "shop",
-    harness: "claude",
-    model: "claude-opus-5-5",
+    harness: "omp",
+    model: "anthropic/claude-opus-5-5",
     thinking: "high",
   })
   expect(await screen.findByTestId("conv-route")).toBeTruthy()

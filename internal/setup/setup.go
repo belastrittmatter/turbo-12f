@@ -2,7 +2,6 @@ package setup
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"maps"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
-	"github.com/huyle-gradion/turbo-12f/internal/ccrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/envfile"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
@@ -74,21 +72,6 @@ type AgySetupStatus struct {
 	Flow         *FlowView `json:"flow,omitempty"`
 }
 
-type ClaudeSetupStatus struct {
-	ClaudeInstalled bool      `json:"claudeInstalled"`
-	OmpInstalled    bool      `json:"ompInstalled"`
-	Connected       bool      `json:"connected"`
-	Mode            string    `json:"mode"`
-	OAuthPresent    bool      `json:"oauthPresent"`
-	OmpPresent      bool      `json:"ompPresent"`
-	ConfigDir       string    `json:"configDir,omitempty"`
-	Account         string    `json:"account,omitempty"`
-	APIKeySet       bool      `json:"apiKeySet"`
-	APIKeyMask      string    `json:"apiKeyMask,omitempty"`
-	Error           string    `json:"error,omitempty"`
-	Flow            *FlowView `json:"flow,omitempty"`
-}
-
 type OmpSetupStatus struct {
 	Installed   bool      `json:"installed"`
 	Connected   bool      `json:"connected"`
@@ -117,7 +100,6 @@ type StatusResponse struct {
 	GitHub     GitHubSetupStatus `json:"github"`
 	Agy        AgySetupStatus    `json:"agy"`
 	Omp        OmpSetupStatus    `json:"omp"`
-	Claude     ClaudeSetupStatus `json:"claude"`
 }
 
 type TestResult struct {
@@ -472,58 +454,6 @@ func (m *Manager) agyStatus(envMap map[string]string, envErr error) AgySetupStat
 	return out
 }
 
-func (m *Manager) claudeStatus(ctx context.Context, envMap map[string]string, envErr error) ClaudeSetupStatus {
-	realHome := m.realHome()
-	out := ClaudeSetupStatus{
-		ClaudeInstalled: m.hasBinary("claude"),
-		OmpInstalled:    m.hasBinary("omp"),
-		Mode:            "none",
-		Flow:            m.flowSnapshot("claude"),
-	}
-	if envErr != nil {
-		out.Error = envErr.Error()
-	}
-	claudeKey := strings.TrimSpace(envMap["ANTHROPIC_API_KEY"])
-	out.APIKeySet = claudeKey != ""
-	out.APIKeyMask = envfile.MaskSecret(claudeKey)
-	cfgDir := strings.TrimSpace(envMap["CLAUDE_CONFIG_DIR"])
-	if cfgDir == "" && realHome != "" {
-		defaultCfg := filepath.Join(realHome, ".config", "t12", "claude")
-		if dirExists(defaultCfg) {
-			cfgDir = defaultCfg
-		}
-	}
-	out.ConfigDir = cfgDir
-	out.OmpPresent = ompHostAuthPresent(realHome, resolveOmpProfile(envMap))
-	if out.ClaudeInstalled {
-		oauthOK, account := m.probeClaudeAuth(ctx, envMap, cfgDir)
-		out.OAuthPresent = oauthOK
-		out.Account = account
-	}
-	claudeMode := strings.ToLower(strings.TrimSpace(envMap[ccrpc.AuthModeEnv]))
-	switch {
-	case claudeMode == "api_key":
-		out.Mode = "api_key"
-		out.Connected = out.APIKeySet
-		if !out.Connected && out.Error == "" {
-			out.Error = "Claude API key mode is active, but ANTHROPIC_API_KEY is missing."
-		}
-	case out.OAuthPresent:
-		out.Mode = "oauth"
-		out.Connected = true
-	case out.OmpPresent:
-		out.Mode = "omp"
-		out.Connected = true
-	case out.APIKeySet:
-		if out.Error == "" {
-			out.Error = "ANTHROPIC_API_KEY is saved, but API key mode is not enabled."
-		}
-	case !out.ClaudeInstalled && !out.OmpInstalled && out.Error == "":
-		out.Error = "Neither `claude` nor `omp` is installed on this host."
-	}
-	return out
-}
-
 func (m *Manager) ompStatus(envMap map[string]string, envErr error) OmpSetupStatus {
 	realHome := m.realHome()
 	prof := resolveOmpProfile(envMap)
@@ -558,9 +488,8 @@ func (m *Manager) Status(ctx context.Context) StatusResponse {
 		GitHub:  m.githubStatus(ctx, secrets),
 		Agy:     m.agyStatus(envMap, envErr),
 		Omp:     m.ompStatus(envMap, envErr),
-		Claude:  m.claudeStatus(ctx, envMap, envErr),
 	}
-	res.NeedsSetup = !res.GitHub.Connected || (!res.Agy.Connected && !res.Omp.Connected && !res.Claude.Connected)
+	res.NeedsSetup = !res.GitHub.Connected || (!res.Agy.Connected && !res.Omp.Connected)
 	return res
 }
 
@@ -571,9 +500,6 @@ func (m *Manager) HarnessStatus(ctx context.Context) map[string]HarnessAvailabil
 	}
 	agy := m.agyStatus(envMap, envErr)
 	omp := m.ompStatus(envMap, envErr)
-	cCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-	defer cancel()
-	claude := m.claudeStatus(cCtx, envMap, envErr)
 
 	reasonOr := func(errStr, fallback string) string {
 		if strings.TrimSpace(errStr) != "" {
@@ -590,10 +516,6 @@ func (m *Manager) HarnessStatus(ctx context.Context) map[string]HarnessAvailabil
 			Connected: omp.Connected,
 			Installed: omp.Installed,
 		},
-		"claude": {
-			Connected: claude.Connected,
-			Installed: claude.ClaudeInstalled || claude.OmpInstalled,
-		},
 	}
 	if !agy.Connected {
 		item := out["agy"]
@@ -605,38 +527,5 @@ func (m *Manager) HarnessStatus(ctx context.Context) map[string]HarnessAvailabil
 		item.Reason = reasonOr(omp.Error, "Connect omp in Connections.")
 		out["omp"] = item
 	}
-	if !claude.Connected {
-		item := out["claude"]
-		item.Reason = reasonOr(claude.Error, "Connect Claude Code in Connections.")
-		out["claude"] = item
-	}
 	return out
-}
-
-func (m *Manager) probeClaudeAuth(ctx context.Context, envMap map[string]string, cfgDir string) (bool, string) {
-	cCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	env := ccrpc.Environ(envSliceFromMap(envMap))
-	if cfgDir != "" {
-		env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") })
-		env = append(env, "CLAUDE_CONFIG_DIR="+cfgDir)
-	}
-	stdout, stderr, err := m.runCmd(cCtx, "claude", []string{"auth", "status", "--json"}, env)
-	trimmed := strings.TrimSpace(stdout)
-	if trimmed != "" {
-		var parsed struct {
-			LoggedIn bool   `json:"loggedIn"`
-			Email    string `json:"email"`
-		}
-		if jErr := json.Unmarshal([]byte(trimmed), &parsed); jErr == nil {
-			return parsed.LoggedIn, strings.TrimSpace(parsed.Email)
-		}
-	}
-	if err != nil {
-		return false, ""
-	}
-	if strings.Contains(strings.ToLower(stdout+stderr), "logged in") {
-		return true, ""
-	}
-	return false, ""
 }

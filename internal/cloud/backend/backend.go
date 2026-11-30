@@ -575,11 +575,6 @@ func (b *Backend) AgentAvailability() map[string]ui.HarnessAvailabilityExport {
 			Connected: agyConnected,
 			Reason:    reasonIf(!agyConnected, "Set T12_AGY_OAUTH=1 on Vercel (with AGY_OAUTH_TOKEN_B64 in GitHub Actions secrets), or set GEMINI_API_KEY."),
 		},
-		"claude": {
-			Installed: true,
-			Connected: hasAnt,
-			Reason:    reasonIf(!hasAnt, "Set ANTHROPIC_API_KEY in Vercel and GitHub Actions secrets."),
-		},
 		"omp": {
 			Installed: true,
 			Connected: hasAnt,
@@ -630,10 +625,6 @@ func (b *Backend) SetupStatus(ctx context.Context) setup.StatusResponse {
 		agyStatus.Mode = "oauth"
 		agyStatus.OAuthPresent = true
 	}
-	claudeMode := "none"
-	if avail["claude"].Connected {
-		claudeMode = "api_key"
-	}
 	askMode := strings.TrimSpace(b.AskMode)
 	if askMode == "" {
 		if b.useWorkerForAsk(nil) {
@@ -656,11 +647,10 @@ func (b *Backend) SetupStatus(ctx context.Context) setup.StatusResponse {
 	}
 	return setup.StatusResponse{
 		EnvFile:    "Vercel + GitHub Actions Environment",
-		NeedsSetup: !gh.Connected || (!avail["agy"].Connected && !avail["claude"].Connected),
+		NeedsSetup: !gh.Connected || (!avail["agy"].Connected && !avail["omp"].Connected),
 		Cloud:      cloud,
 		GitHub:     gh,
 		Agy:        agyStatus,
-		Claude:     setup.ClaudeSetupStatus{ClaudeInstalled: true, OmpInstalled: true, Connected: avail["claude"].Connected, Mode: claudeMode, APIKeySet: avail["claude"].Connected, Error: avail["claude"].Reason},
 		Omp:        setup.OmpSetupStatus{Installed: true, Connected: avail["omp"].Connected, Profile: "cloud", AuthPresent: avail["omp"].Connected, Error: avail["omp"].Reason},
 	}
 }
@@ -693,7 +683,7 @@ func (b *Backend) TestProvider(ctx context.Context, provider string) (setup.Test
 			return setup.TestResult{Provider: "agy", OK: true, Message: "agy Google OAuth worker mode is active; runs execute on GitHub Actions with AGY_OAUTH_TOKEN_B64."}, nil
 		}
 		return setup.TestResult{Provider: "agy", OK: false, Error: "Set T12_AGY_OAUTH=1 on Vercel and upload AGY_OAUTH_TOKEN_B64 via ./scripts/cloud-setup.sh --agy-oauth."}, nil
-	case "claude", "omp":
+	case "omp":
 		if b.hasAnthropicKey() {
 			return setup.TestResult{Provider: provider, OK: true, Message: "ANTHROPIC_API_KEY is configured."}, nil
 		}

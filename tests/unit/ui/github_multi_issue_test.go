@@ -109,9 +109,16 @@ func TestGitHubIssuesEndpointFiltersAuthErrorsAndProjectCap(t *testing.T) {
 		nil,
 	)
 
-	if rec := a.get("/api/github/issues?repo=acme/other", outsider); rec.Code != http.StatusForbidden {
-		t.Fatalf("unconnected repo for non-operator: got %d, want 403", rec.Code)
+	// A repository nobody connected is read with the person's own GitHub: what their account reaches, they see;
+	// what it cannot reach is the error GitHub gives, not the factory's login.
+	if rec := a.get("/api/github/issues?repo=acme/other", outsider); rec.Code != http.StatusOK {
+		t.Fatalf("unconnected repo their GitHub reaches: got %d, want 200", rec.Code)
 	}
+	hookErr = &ghissue.Error{Kind: ghissue.KindNotFound, Msg: "repo not found"}
+	if rec := a.get("/api/github/issues?repo=acme/other", outsider); rec.Code != http.StatusNotFound {
+		t.Fatalf("unconnected repo their GitHub cannot reach: got %d, want 404", rec.Code)
+	}
+	hookErr = nil
 	if rec := a.get("/api/github/issues?repo=acme/shop-custom", outsider); rec.Code != http.StatusForbidden {
 		t.Fatalf("non-member on connected repo: got %d, want 403", rec.Code)
 	}

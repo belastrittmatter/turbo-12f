@@ -70,6 +70,8 @@ type User struct {
 	NeedsOnboarding bool    `json:"needs_onboarding,omitempty"`
 	Handle          string  `json:"handle,omitempty"`
 	// GitHubID is the numeric GitHub user id this account is linked to (0 when none). The login is for display only.
+	// Avatar is "" (initials), "preset:<name>" or "blob:<sha256>"; see avatar.go.
+	Avatar       string  `json:"avatar,omitempty"`
 	GitHubID     int64   `json:"github_id,omitempty"`
 	GitHubLogin  string  `json:"github_login,omitempty"`
 	GitHubLinked float64 `json:"github_linked,omitempty"`

@@ -37,6 +37,25 @@ The first sign-up on a loopback address with no Operator yet becomes the Operato
 teams: a person who opens a team they are not on asks to join it, and that team's admins answer
 (see [Teams and roles](#teams-and-roles)).
 
+### Projects of your own
+
+Nobody needs an Operator to start work. A person who signed up starts a new-project conversation, creates a project,
+or connects a repository from the New conversation page; the project joins their team (a personal "<name>'s
+workspace" team is made when they have none), so the whole team can work in it. Browsing and connecting repositories
+uses the person's own GitHub connection (Settings → Connections), never the Operator's login, so each person sees only
+what their own account sees. An Operator without a connection of their own, or any person while
+`T12_SHARED_CREDENTIALS` is on, still falls back to the factory's login.
+
+### Handles, pictures and team icons
+
+A handle is `@name`: 2-30 lowercase letters, digits, hyphens or underscores, unique across the factory (the page
+checks it as you type and suggests `name-2` when it is taken); a few names that would pass for the factory itself
+(`@admin`, `@operator`, `@everyone`…) are reserved. A picture is either one of twelve generated avatars or an
+upload: PNG, JPEG or GIF under 4 MB, cropped to a square and stored as a 256x256 PNG in the database's blob store, so
+the original and its metadata are never kept or served. Team owners rename the team and choose its icon the same way.
+Pictures show in the sidebar account menu, the team switcher, people lists and board comments; a person's picture
+and handle are visible only to people they share a team with.
+
 ### Teams and roles
 
 A new account lands in its own workspace and onboarding; it sees only what it creates until a team lets it in. A person
@@ -385,9 +404,12 @@ person who asked for it, end to end: locally and on the cloud worker.
 | Connection | How a person connects it | What it is used for |
 | --- | --- | --- |
 | GitHub | Signing in or "Connect GitHub" (the App's user token, refreshed automatically) | Their repositories: create, push branches, pull requests, issues |
-| agy | Paste the contents of `~/.gemini/antigravity-cli/antigravity-oauth-token` (raw or `base64 -w0`), and `~/.config/antigravity/credential-user-scope` if agy created one | Runs on the agy agent |
-| omp | Paste `~/.omp/profiles/t12-worker/auth.json` after `omp --profile t12-worker` → `/login` | Runs on the omp agent |
-| Claude | Paste an Anthropic API key | Runs on the Claude agent, direct conversation turns |
+| agy | A Gemini API key (recommended), or their Google sign-in file chosen from disk | Runs on the agy agent |
+| omp | An Anthropic key and/or an OpenAI key, or omp's own sign-in file (`~/.omp/profiles/t12-worker/auth.json`) | Runs on the omp agent, direct conversation turns |
+
+There is no separate Claude connection: Claude models run through omp on an Anthropic key. Each connection shows when a
+run last used it and has a *Test connection* that asks the provider without running anything. How credentials are
+protected: [connections-security.md](connections-security.md).
 
 A credential is sealed with AES-256-GCM under `T12_PROJECT_ENV_KEY` (the key project variables use), bound to its owner
 and kind, never logged and never sent back to a browser. Saving needs that key; without it the page says so.

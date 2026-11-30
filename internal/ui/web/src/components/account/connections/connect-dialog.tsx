@@ -1,81 +1,72 @@
-import { useState, type SyntheticEvent } from "react"
+import { ArrowSquareOut, X } from "@phosphor-icons/react"
+import { useState, type ReactNode, type SyntheticEvent } from "react"
 
 import { api, ApiError } from "@/api/client"
-import type { ConnectionKind, ConnectionView } from "@/api/types"
-import { CommandCopyBar } from "@/components/account/connections/command"
+import type { ConnectionView } from "@/api/types"
+import { FilePick } from "@/components/account/connections/file-pick"
+import { TrustNotes } from "@/components/account/connections/trust"
 import { Alert, AlertDescription } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Textarea } from "@/components/optics/textarea"
+import { cn } from "@/lib/utils"
 
-type Pasted = Exclude<ConnectionKind, "github">
+export type PastedKind = "agy" | "omp"
 
-const forms: Record<Pasted, { description: string; steps: { text: string; command?: string }[] }> = {
-  agy: {
-    description: "Runs that use agy sign in with your Google account. Paste the token file agy saved when you signed in.",
-    steps: [
-      { text: "Sign in once with agy on your computer. Then print its token file as one line:", command: "base64 -w0 ~/.gemini/antigravity-cli/antigravity-oauth-token" },
-    ],
-  },
-  omp: {
-    description: "Runs that use omp sign in with your own models. Paste the sign-in file omp saved.",
-    steps: [
-      { text: "Run omp with the factory's profile, type /login and sign in:", command: "omp --profile t12-worker" },
-      { text: "Then print the sign-in file:", command: "cat ~/.omp/profiles/t12-worker/auth.json" },
-    ],
-  },
-  claude: {
-    description: "Runs that use Claude, and direct conversation turns, are billed to your Anthropic account.",
-    steps: [{ text: "Create a key in the Anthropic console (Settings, API keys) and paste it here. It starts with sk-ant-." }],
-  },
+type Draft = { apiKey: string; anthropicKey: string; openaiKey: string; authJson: string; tokenFile: string; token: string; scopeFile: string }
+const empty: Draft = { apiKey: "", anthropicKey: "", openaiKey: "", authJson: "", tokenFile: "", token: "", scopeFile: "" }
+
+function Link({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-foreground inline-flex items-center gap-1 underline underline-offset-4">
+      {children} <ArrowSquareOut className="size-3" aria-hidden />
+    </a>
+  )
 }
 
-/** Paste one connection. The credential is sent once, sealed on the server, and never shown again. */
-export function ConnectDialog({
-  connection,
-  open,
-  onOpenChange,
-  onChanged,
-}: {
-  connection: ConnectionView & { kind: Pasted }
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onChanged: (notice: string) => void
-}) {
-  const [secret, setSecret] = useState("")
-  const [scope, setScope] = useState("")
+function Key({ id, label, value, onChange, placeholder, help }: { id: string; label: string; value: string; onChange: (v: string) => void; placeholder: string; help: ReactNode }) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} type="password" value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" spellCheck={false} placeholder={placeholder} />
+      <p className="text-muted-foreground text-xs text-pretty">{help}</p>
+    </div>
+  )
+}
+
+/**
+ * Connect agy or omp. An API key is the recommended way: a person makes one for the factory, limits its spending and
+ * deletes it whenever they like. A sign-in file is the other way, chosen from disk, never typed out. Whatever is sent
+ * is sealed on the server and never shown again.
+ */
+export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { connection: ConnectionView; kind: PastedKind; onOpenChange: (open: boolean) => void; onChanged: (notice: string) => void }) {
+  const [draft, setDraft] = useState<Draft>(empty)
+  const [agyWay, setAgyWay] = useState<"key" | "signin">("key")
+  const [pasteInstead, setPasteInstead] = useState(false)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState("")
-  const { kind, name } = connection
-  const spec = forms[kind]
+  const name = connection.name
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
 
   const close = (next: boolean) => {
     if (working) return
     if (!next) {
-      setSecret("")
-      setScope("")
+      setDraft(empty)
       setError("")
     }
     onOpenChange(next)
   }
 
-  const form = (): Record<string, string> => {
-    if (kind === "agy") return { token: secret, scope }
-    if (kind === "omp") return { authJson: secret }
-    return { apiKey: secret }
-  }
-
-  const run = async (path: string, body: Record<string, string>) => {
+  const run = async (path: string, body: Record<string, string>, closeAfter: boolean) => {
     setWorking(true)
     setError("")
     try {
       const res = await api.post<{ notice?: string }>(path, body)
-      setSecret("")
-      setScope("")
+      setDraft(empty)
       onChanged(res.notice ?? `${name} is connected.`)
-      onOpenChange(false)
+      if (closeAfter) onOpenChange(false)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "That did not save. Try again.")
     } finally {
@@ -85,56 +76,170 @@ export function ConnectDialog({
 
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (secret.trim() === "") {
-      setError(`Paste your ${name} credential first.`)
+    const body: Record<string, string> = {}
+    if (kind === "agy") {
+      if (agyWay === "key") body.apiKey = draft.apiKey
+      else {
+        if (draft.tokenFile) body.tokenFile = draft.tokenFile
+        else if (draft.token.trim()) body.token = draft.token
+        if (draft.scopeFile) body.scopeFile = draft.scopeFile
+      }
+    } else {
+      if (draft.anthropicKey.trim()) body.anthropicKey = draft.anthropicKey
+      if (draft.openaiKey.trim()) body.openaiKey = draft.openaiKey
+      if (draft.authJson.trim()) body.authJson = draft.authJson
+    }
+    if (Object.keys(body).length === 0 || Object.values(body).every((v) => v.trim() === "")) {
+      setError(kind === "agy" ? (agyWay === "key" ? "Paste your Gemini API key first." : "Choose your Google sign-in file first.") : "Add a key or choose a sign-in file first.")
       return
     }
-    void run(`/api/connections/${kind}`, form())
+    void run(`/api/connections/${kind}`, body, true)
   }
 
-  const fieldId = `connection-${kind}`
+  const holds = connection.provides ?? []
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogPopup containerClassName="max-w-lg gap-5">
+    <Dialog open onOpenChange={close}>
+      <DialogPopup containerClassName="max-w-xl gap-5">
         <form onSubmit={submit} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4" autoComplete="off">
           <DialogHeader>
-            <DialogTitle>{connection.connected ? `Replace your ${name} connection` : `Connect ${name}`}</DialogTitle>
-            <DialogDescription>{spec.description}</DialogDescription>
+            <DialogTitle>{connection.connected ? `Manage your ${name} connection` : `Connect ${name}`}</DialogTitle>
+            <DialogDescription>
+              {kind === "agy"
+                ? "agy runs on Gemini. Give it a key made for this factory, or sign in with your Google account."
+                : "omp runs on Anthropic and OpenAI models. Add a key for each provider you want to use, or use omp's own sign-in."}
+            </DialogDescription>
           </DialogHeader>
-          <ol className="grid grid-cols-[minmax(0,1fr)] gap-2 text-sm">
-            {spec.steps.map((step) => (
-              <li key={step.text} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
-                <span className="text-muted-foreground text-pretty">{step.text}</span>
-                {step.command && <CommandCopyBar command={step.command} label={`Copy the ${name} command`} className="bg-muted/40" />}
-              </li>
-            ))}
-          </ol>
-          <div className="grid gap-1.5">
-            <Label htmlFor={fieldId}>{kind === "claude" ? "Anthropic API key" : kind === "agy" ? "agy token" : "omp sign-in file"}</Label>
-            {kind === "claude" ? (
-              <Input id={fieldId} type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" spellCheck={false} placeholder="sk-ant-…" autoFocus />
-            ) : (
-              <Textarea id={fieldId} value={secret} onChange={(e) => setSecret(e.target.value)} rows={4} spellCheck={false} autoComplete="off" className="field-sizing-fixed font-mono text-xs break-all" autoFocus />
+
+          <div className="grid max-h-[calc(100dvh-16rem)] min-w-0 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto pr-1">
+            <TrustNotes compact />
+
+            {connection.connected && holds.length > 0 && (
+              <div className="grid gap-1.5">
+                <span className="text-sm font-medium">Connected now</span>
+                <ul className="flex flex-wrap gap-2" aria-label="What is connected">
+                  {holds.map((p) => (
+                    <li key={p.field} className="bg-muted/50 inline-flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-3 text-xs">
+                      {p.title}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={working}
+                        aria-label={`Remove ${p.title}`}
+                        onClick={() => void run(`/api/connections/${kind}/remove`, { part: p.field }, holds.length === 1)}
+                      >
+                        <X className="size-3" aria-hidden />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
+
+            {kind === "agy" ? (
+              <>
+                <div role="group" aria-label="How to connect agy" className="bg-muted/60 grid grid-cols-2 rounded-lg border p-0.5">
+                  {(
+                    [
+                      ["key", "Gemini API key"],
+                      ["signin", "Google sign-in"],
+                    ] as const
+                  ).map(([way, text]) => (
+                    <button
+                      key={way}
+                      type="button"
+                      aria-pressed={agyWay === way}
+                      onClick={() => setAgyWay(way)}
+                      className={cn(
+                        "focus-visible:ring-ring/50 rounded-md px-2.5 py-1.5 text-xs font-medium outline-none focus-visible:ring-2",
+                        agyWay === way ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {text}
+                      {way === "key" && <span className="text-muted-foreground ml-1 font-normal">(recommended)</span>}
+                    </button>
+                  ))}
+                </div>
+                {agyWay === "key" ? (
+                  <Key
+                    id="connection-agy-key"
+                    label="Gemini API key"
+                    value={draft.apiKey}
+                    onChange={(v) => set({ apiKey: v })}
+                    placeholder="AIza…"
+                    help={
+                      <>
+                        Create one in <Link href="https://aistudio.google.com/apikey">Google AI Studio</Link>, just for this factory. You can set a quota and delete it any time.
+                      </>
+                    }
+                  />
+                ) : (
+                  <div className="grid gap-3">
+                    {pasteInstead ? (
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="connection-agy-token">agy sign-in file contents</Label>
+                        <Textarea id="connection-agy-token" value={draft.token} onChange={(e) => set({ token: e.target.value })} rows={4} spellCheck={false} className="field-sizing-fixed font-mono text-xs break-all" />
+                      </div>
+                    ) : (
+                      <FilePick
+                        id="connection-agy-file"
+                        label="agy sign-in file"
+                        as="base64"
+                        hint="Sign in once with agy on your computer, then choose antigravity-oauth-token from ~/.gemini/antigravity-cli/. If your file picker hides dot folders, press Ctrl+H (⌘⇧. on a Mac)."
+                        onValue={(v) => set({ tokenFile: v })}
+                      />
+                    )}
+                    <button type="button" className="text-muted-foreground w-fit text-xs underline underline-offset-4" onClick={() => setPasteInstead((p) => !p)}>
+                      {pasteInstead ? "Choose the file instead" : "Paste its contents instead"}
+                    </button>
+                    <FilePick
+                      id="connection-agy-scope"
+                      label="Credential scope (only if agy created one)"
+                      as="base64"
+                      hint="credential-user-scope in ~/.config/antigravity/. Most people do not have this file."
+                      onValue={(v) => set({ scopeFile: v })}
+                    />
+                    <p className="text-muted-foreground text-xs text-pretty">A sign-in file gives the factory the same access as your Google sign-in on this machine. Prefer an API key if you can.</p>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <Key
+                  id="connection-omp-anthropic"
+                  label="Anthropic API key"
+                  value={draft.anthropicKey}
+                  onChange={(v) => set({ anthropicKey: v })}
+                  placeholder="sk-ant-…"
+                  help={
+                    <>
+                      For Claude models. Create one in the <Link href="https://console.anthropic.com/settings/keys">Anthropic console</Link>, just for this factory.
+                    </>
+                  }
+                />
+                <Key
+                  id="connection-omp-openai"
+                  label="OpenAI API key"
+                  value={draft.openaiKey}
+                  onChange={(v) => set({ openaiKey: v })}
+                  placeholder="sk-…"
+                  help={
+                    <>
+                      For GPT models. Create one on <Link href="https://platform.openai.com/api-keys">OpenAI's API keys page</Link>, with only the permissions it needs.
+                    </>
+                  }
+                />
+                <FilePick
+                  id="connection-omp-file"
+                  label="Or omp's own sign-in file"
+                  as="text"
+                  hint="After running `omp --profile t12-worker` and typing /login, choose auth.json from ~/.omp/profiles/t12-worker/. A key above is safer: a sign-in file carries everything that sign-in can do."
+                  onValue={(v) => set({ authJson: v })}
+                />
+              </>
+            )}
+
           </div>
-          {kind === "agy" && (
-            <div className="grid gap-1.5">
-              <Label htmlFor="connection-agy-scope">
-                Credential scope <span className="text-muted-foreground font-normal">(only if agy created one)</span>
-              </Label>
-              <Textarea
-                id="connection-agy-scope"
-                value={scope}
-                onChange={(e) => setScope(e.target.value)}
-                rows={2}
-                spellCheck={false}
-                autoComplete="off"
-                className="field-sizing-fixed font-mono text-xs break-all"
-                placeholder="base64 -w0 ~/.config/antigravity/credential-user-scope"
-              />
-            </div>
-          )}
-          <p className="text-muted-foreground text-xs text-pretty">It is sealed on the server and used only for runs you start. It is never shown again.</p>
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
@@ -142,13 +247,13 @@ export function ConnectDialog({
           )}
           <DialogFooter>
             {connection.connected && (
-              <Button type="button" variant="ghost" className="text-danger sm:mr-auto" disabled={working} onClick={() => void run(`/api/connections/${kind}/remove`, {})}>
+              <Button type="button" variant="ghost" className="text-danger sm:mr-auto" disabled={working} onClick={() => void run(`/api/connections/${kind}/remove`, {}, true)}>
                 Disconnect {name}
               </Button>
             )}
             <DialogClose render={<Button type="button" variant="outline" disabled={working} />}>Cancel</DialogClose>
             <Button type="submit" disabled={working}>
-              {working ? "Saving…" : connection.connected ? "Replace" : "Connect"}
+              {working ? "Sealing…" : connection.connected ? "Save changes" : "Connect"}
             </Button>
           </DialogFooter>
         </form>

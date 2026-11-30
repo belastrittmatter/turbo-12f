@@ -108,20 +108,6 @@ func (s *Server) setupSaveAgyKey(w http.ResponseWriter, r *http.Request, _ viewe
 	okJSON(w, fields{"notice": "Gemini API key saved for agy.", "status": m.Status(r.Context())})
 }
 
-func (s *Server) setupSaveClaudeKey(w http.ResponseWriter, r *http.Request, _ viewer) {
-	if s.Cloud != nil {
-		deny(w, http.StatusBadRequest, cloudSetupReadOnlyErr)
-		return
-	}
-	apiKey := r.PostFormValue("apiKey")
-	m := s.setupManager()
-	if err := m.SaveClaudeAPIKey(apiKey); err != nil {
-		writeSetupError(w, err, apiKey)
-		return
-	}
-	okJSON(w, fields{"notice": "Anthropic API key saved for Claude.", "status": m.Status(r.Context())})
-}
-
 func (s *Server) setupSetMode(notice string, set func(*setup.Manager, string) error) handler {
 	return func(w http.ResponseWriter, r *http.Request, _ viewer) {
 		if s.Cloud != nil {

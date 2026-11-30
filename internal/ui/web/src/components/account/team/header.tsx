@@ -4,6 +4,8 @@ import { Link } from "react-router"
 
 import { api } from "@/api/client"
 import type { TeamPage } from "@/api/types"
+import { PictureEditor } from "@/components/account/avatar-editor"
+import { TeamIcon } from "@/components/avatar"
 import { Button } from "@/components/optics/button"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
@@ -47,7 +49,12 @@ export function TeamHeader({ d, syncAfterMutation }: { d: TeamPage; syncAfterMut
   if (!editing) {
     return (
       <PageHeader
-        title={d.name}
+        title={
+          <span className="flex items-center gap-3">
+            <TeamIcon icon={d.icon} name={d.name} className="size-9 text-sm" />
+            <span className="min-w-0 truncate">{d.name}</span>
+          </span>
+        }
         description={d.description}
         actions={
           d.canManage && (
@@ -65,7 +72,11 @@ export function TeamHeader({ d, syncAfterMutation }: { d: TeamPage; syncAfterMut
       <form onSubmit={(e) => void save(e)} className="grid max-w-2xl gap-3 pb-5">
         <div className="grid gap-1.5">
           <Label htmlFor="team-edit-name">Team name</Label>
-          <Input id="team-edit-name" value={name} onChange={(e) => setName(e.target.value)} disabled={saving} required ref={nameInput} className="h-11 text-xl font-semibold" />
+          <div className="flex items-center gap-3">
+            <TeamIcon icon={d.icon} name={name || d.name} className="size-11 text-base" />
+            <Input id="team-edit-name" value={name} onChange={(e) => setName(e.target.value)} disabled={saving} required maxLength={60} ref={nameInput} className="h-11 flex-1 text-xl font-semibold" />
+            <PictureEditor path={`/api/t/${encodeURIComponent(d.slug)}/icon`} current={d.icon} label={name || d.name} square noun="icon" onSaved={() => void syncAfterMutation()} />
+          </div>
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="team-edit-desc">Description</Label>

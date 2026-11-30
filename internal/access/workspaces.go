@@ -28,13 +28,15 @@ func validTeamRole(role string) bool {
 
 // WorkspaceTeam groups related projects (repositories) and people together with Vercel-style permission inheritance.
 type WorkspaceTeam struct {
-	Slug        string            `json:"slug"`
-	Name        string            `json:"name"`
-	Description string            `json:"description,omitempty"`
-	Created     float64           `json:"created"`
-	CreatedBy   string            `json:"created_by,omitempty"`
-	Members     map[string]string `json:"members"`
-	Projects    []string          `json:"projects,omitempty"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	// Icon is the team's picture, kept like a person's Avatar: "", "preset:<name>" or "blob:<sha256>".
+	Icon      string            `json:"icon,omitempty"`
+	Created   float64           `json:"created"`
+	CreatedBy string            `json:"created_by,omitempty"`
+	Members   map[string]string `json:"members"`
+	Projects  []string          `json:"projects,omitempty"`
 	// Invites marks members whose account was created by an invite and who have not signed in yet.
 	Invites map[string]TeamInvite `json:"invites,omitempty"`
 }
@@ -164,8 +166,8 @@ func (s Store) CreateTeam(by User, slug, name, description string) (WorkspaceTea
 	if name == "" && slug != "" {
 		name = slug
 	}
-	if name == "" {
-		return WorkspaceTeam{}, inputError("enter a team name")
+	if err := ValidTeamName(name); err != nil {
+		return WorkspaceTeam{}, err
 	}
 	if !teamSlugRe.MatchString(slug) {
 		return WorkspaceTeam{}, inputError("team slug must use lowercase letters, digits, or hyphens (e.g. core-platform)")
@@ -208,8 +210,8 @@ func (s Store) UpdateTeam(by User, slug, name, description string) (WorkspaceTea
 	slug = strings.TrimSpace(slug)
 	name = strings.TrimSpace(name)
 	description = strings.TrimSpace(description)
-	if name == "" {
-		return WorkspaceTeam{}, inputError("enter a team name")
+	if err := ValidTeamName(name); err != nil {
+		return WorkspaceTeam{}, err
 	}
 	var updated WorkspaceTeam
 	err := s.update(func(st *State) ([]map[string]any, error) {

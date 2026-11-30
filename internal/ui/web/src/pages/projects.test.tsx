@@ -99,13 +99,14 @@ test("an Operator can restore an archived project", async () => {
   expect(postSpy).toHaveBeenCalledWith("/api/p/legacy-site/archive", { archived: "0" })
 })
 
-test("with no project an Operator is offered to connect one, and a member is told to ask", () => {
+test("with no project anyone, an Operator or a member, is offered to connect or create one", () => {
   const first = mount({ ...emptyHome })
   expect(screen.getByText("No projects yet")).toBeTruthy()
   expect(screen.getAllByRole("button", { name: "Connect or create project" }).length).toBeGreaterThan(0)
   first.unmount()
 
   mount({ ...emptyHome }, viewerUser)
-  expect(screen.getByText("No project access yet")).toBeTruthy()
-  expect(screen.queryByRole("button", { name: "Connect or create project" })).toBeNull()
+  expect(screen.getByText("No projects yet")).toBeTruthy()
+  expect(screen.queryByText("No project access yet")).toBeNull()
+  expect(screen.getAllByRole("button", { name: "Connect or create project" }).length).toBeGreaterThan(0)
 })

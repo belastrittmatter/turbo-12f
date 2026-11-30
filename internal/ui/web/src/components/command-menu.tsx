@@ -145,7 +145,7 @@ export function CommandMenu({ user }: { user: SignedIn }) {
               Usage
             </Item>
           )}
-          <Item icon={<PlugsConnected />} onSelect={() => go("/connections")} value="Connections GitHub agy omp Claude Code OAuth API key">
+          <Item icon={<PlugsConnected />} onSelect={() => go("/connections")} value="Connections GitHub agy omp OAuth API key credentials">
             Connections
           </Item>
         </CommandGroup>

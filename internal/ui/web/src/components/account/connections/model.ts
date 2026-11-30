@@ -15,19 +15,14 @@ export const copy: Record<ConnectionKind, ConnectionCopy> = {
     connected: "Runs push branches and open pull requests as you.",
   },
   agy: {
-    usedFor: "Runs that use the agy agent (Gemini through your Google account)",
-    idle: "Paste your agy sign-in so runs use your Google account.",
-    connected: "Runs that use agy sign in as you.",
+    usedFor: "Runs on the agy agent (Gemini)",
+    idle: "Add a Gemini API key, or sign in with Google, so agy runs use your own account.",
+    connected: "agy runs use your own Gemini access.",
   },
   omp: {
-    usedFor: "Runs that use the omp agent",
-    idle: "Paste your omp sign-in so runs use your own models.",
-    connected: "Runs that use omp sign in as you.",
-  },
-  claude: {
-    usedFor: "Runs that use Claude, and direct conversation turns",
-    idle: "Add your Anthropic API key so Claude runs are billed to you.",
-    connected: "Claude runs use your key.",
+    usedFor: "Runs on the omp agent (Anthropic and OpenAI models) and direct conversation turns",
+    idle: "Add an Anthropic or OpenAI key, or omp's sign-in, so omp runs use your own models.",
+    connected: "omp runs use your own keys.",
   },
 }
 
@@ -44,7 +39,7 @@ export function personalHeadline(connections: ConnectionView[]): Headline {
     return { headline: "Your connections are ready", sub: `Runs use your own GitHub and ${list(tools)}.`, attention: "none" }
   }
   if (github?.connected) {
-    return { headline: "Connect an AI tool to run conversations", sub: "GitHub is connected. Add agy, omp or Claude so runs use your own account.", attention: "needs-you" }
+    return { headline: "Connect an AI tool to run conversations", sub: "GitHub is connected. Add agy or omp so runs use your own account.", attention: "needs-you" }
   }
   if (tools.length > 0) {
     return { headline: "Connect GitHub so runs use your repositories", sub: `${list(tools)} can already run conversations for you.`, attention: "needs-you" }
@@ -56,4 +51,25 @@ export function when(iso?: string): string {
   if (!iso) return "—"
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
+}
+
+/** "3 hours ago", "just now": when a run last used a connection. */
+export function ago(iso: string | undefined, now = Date.now()): string {
+  if (!iso) return ""
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t)) return ""
+  const s = Math.max(0, Math.round((now - t) / 1000))
+  if (s < 60) return "just now"
+  const units: [number, string][] = [
+    [86400, "day"],
+    [3600, "hour"],
+    [60, "minute"],
+  ]
+  for (const [size, unit] of units) {
+    if (s >= size) {
+      const n = Math.floor(s / size)
+      return `${n.toLocaleString("en-US")} ${unit}${n === 1 ? "" : "s"} ago`
+    }
+  }
+  return "just now"
 }

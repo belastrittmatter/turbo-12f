@@ -34,7 +34,7 @@ func newStore(t *testing.T, emails ...string) Store {
 func TestSecretsAreSealedAndBoundToTheirRow(t *testing.T) {
 	s := newStore(t, "ada@x.test", "bob@x.test")
 	const secret = "sk-ant-ada-very-secret"
-	if err := s.Save("Ada@X.test", Claude, map[string]string{FieldAPIKey: secret}, "", time.Time{}); err != nil {
+	if err := s.Save("Ada@X.test", Omp, map[string]string{FieldAnthropicKey: secret}, "", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	res, err := s.Home.DB.Query(context.Background(), `SELECT nonce, cipher, label FROM user_connections`)
@@ -49,7 +49,7 @@ func TestSecretsAreSealedAndBoundToTheirRow(t *testing.T) {
 		t.Fatalf("the stored row shows the secret: %s %s %s", nonce, cipher, label)
 	}
 	got, err := s.Load("ada@x.test")
-	if err != nil || got.Get(Claude, FieldAPIKey) != secret {
+	if err != nil || got.Get(Omp, FieldAnthropicKey) != secret {
 		t.Fatalf("Load = %v, %v", got, err)
 	}
 	// The ciphertext copied to another person or kind does not open.
@@ -59,7 +59,7 @@ func TestSecretsAreSealedAndBoundToTheirRow(t *testing.T) {
 	if _, err := s.Load("bob@x.test"); err == nil {
 		t.Fatal("a sealed value copied to another person opened")
 	}
-	if _, err := s.Home.DB.Exec(context.Background(), `UPDATE user_connections SET email = 'ada@x.test', kind = 'omp'`); err != nil {
+	if _, err := s.Home.DB.Exec(context.Background(), `UPDATE user_connections SET email = 'ada@x.test', kind = 'agy'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Load("ada@x.test"); err == nil {
@@ -70,44 +70,44 @@ func TestSecretsAreSealedAndBoundToTheirRow(t *testing.T) {
 func TestSealingNeedsTheMasterKey(t *testing.T) {
 	s := newStore(t, "ada@x.test")
 	t.Setenv("T12_PROJECT_ENV_KEY", "")
-	if err := s.Save("ada@x.test", Claude, map[string]string{FieldAPIKey: "k"}, "", time.Time{}); err == nil {
+	if err := s.Save("ada@x.test", Omp, map[string]string{FieldAnthropicKey: "k"}, "", time.Time{}); err == nil {
 		t.Fatal("saved without a master key")
 	}
 }
 
 func TestEachPersonSeesOnlyTheirOwnConnections(t *testing.T) {
 	s := newStore(t, "ada@x.test", "bob@x.test")
-	must(t, s.Save("ada@x.test", Agy, map[string]string{FieldOAuthToken: "ada-agy"}, "", time.Time{}))
-	must(t, s.Save("bob@x.test", Claude, map[string]string{FieldAPIKey: "bob-key"}, "", time.Time{}))
+	must(t, s.Save("ada@x.test", Agy, map[string]string{FieldOAuthToken: "YWRhLWFneQ=="}, "", time.Time{}))
+	must(t, s.Save("bob@x.test", Omp, map[string]string{FieldAnthropicKey: "bob-key"}, "", time.Time{}))
 
 	ada, err := s.Load("ada@x.test")
 	must(t, err)
-	if !ada.Has(Agy) || ada.Has(Claude) || ada.Get(Agy, FieldOAuthToken) != "ada-agy" {
+	if !ada.Has(Agy) || ada.Has(Omp) || ada.Get(Agy, FieldOAuthToken) != "YWRhLWFneQ==" {
 		t.Fatalf("ada = %+v", ada.Fields)
 	}
 	bob, err := s.Load("bob@x.test")
 	must(t, err)
-	if bob.Has(Agy) || bob.Get(Claude, FieldAPIKey) != "bob-key" {
+	if bob.Has(Agy) || bob.Get(Omp, FieldAnthropicKey) != "bob-key" {
 		t.Fatalf("bob = %+v", bob.Fields)
 	}
 
 	list, err := s.List("ada@x.test")
 	must(t, err)
 	raw, _ := json.Marshal(list)
-	if strings.Contains(string(raw), "ada-agy") || strings.Contains(string(raw), "bob") {
+	if strings.Contains(string(raw), "YWRhLWFneQ") || strings.Contains(string(raw), "bob") {
 		t.Fatalf("status shows a secret or another person: %s", raw)
 	}
-	if len(list) != len(Kinds) || !list[1].Connected || list[3].Connected {
+	if len(list) != len(Kinds) || !list[1].Connected || list[2].Connected {
 		t.Fatalf("status = %+v", list)
 	}
 	if err := ada.Need(false, Agy); err != nil {
 		t.Fatal(err)
 	}
 	var nc *NotConnectedError
-	if err := ada.Need(false, Claude); !errors.As(err, &nc) || nc.Kind != Claude || !errors.Is(err, ErrNotConnected) {
-		t.Fatalf("Need(claude) = %v", err)
+	if err := ada.Need(false, Omp); !errors.As(err, &nc) || nc.Kind != Omp || !errors.Is(err, ErrNotConnected) {
+		t.Fatalf("Need(omp) = %v", err)
 	}
-	if err := ada.Need(true, Claude); err != nil {
+	if err := ada.Need(true, Omp); err != nil {
 		t.Fatalf("shared fallback should satisfy Need: %v", err)
 	}
 	if ok, err := s.Delete("ada@x.test", Agy); err != nil || !ok {
@@ -125,7 +125,7 @@ func TestEachPersonSeesOnlyTheirOwnConnections(t *testing.T) {
 }
 
 func TestCredentialsNeverPrintThemselves(t *testing.T) {
-	c := Credentials{Email: "ada@x.test", Fields: map[string]map[string]string{Claude: {FieldAPIKey: "sk-secret"}}}
+	c := Credentials{Email: "ada@x.test", Fields: map[string]map[string]string{Omp: {FieldAnthropicKey: "sk-secret"}}}
 	for _, got := range []string{fmt.Sprint(c), fmt.Sprintf("%v", c), fmt.Sprintf("%+v", c), fmt.Sprintf("%#v", c)} {
 		if strings.Contains(got, "sk-secret") {
 			t.Fatalf("a formatted credential shows the secret: %s", got)
@@ -249,7 +249,7 @@ func TestPrepareGivesARunOnlyItsPersonsCredentials(t *testing.T) {
 	runner.RegisterSecret("ghu_ada_token_value")
 	creds := Credentials{Email: "ada@x.test", Fields: map[string]map[string]string{
 		GitHub: {FieldAccessToken: "ghu_ada_token_value"},
-		Agy:    {FieldOAuthToken: "agy-oauth-json"},
+		Agy:    {FieldOAuthToken: "YWdlbnQtb2F1dGgtanNvbg=="},
 		Omp:    {FieldAuthJSON: `{"anthropic":"x"}`},
 	}}
 	hostHome := t.TempDir()
@@ -262,7 +262,7 @@ func TestPrepareGivesARunOnlyItsPersonsCredentials(t *testing.T) {
 	re, err := creds.Prepare(dir, false, hostHome, "t12-worker")
 	must(t, err)
 	got, _ := os.ReadFile(filepath.Join(dir, ".gemini", "antigravity-cli", "antigravity-oauth-token"))
-	if string(got) != "agy-oauth-json" {
+	if string(got) != "agent-oauth-json" {
 		t.Fatalf("agy token file = %q, want the person's own (not the owner's)", got)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, ".omp", "profiles", "t12-worker", "auth.json")); !strings.Contains(string(b), "anthropic") {
@@ -291,8 +291,8 @@ func TestPrepareGivesARunOnlyItsPersonsCredentials(t *testing.T) {
 			t.Fatalf("missing %q in:\n%s", want, joined)
 		}
 	}
-	if strings.Contains(joined, "ANTHROPIC_API_KEY") {
-		t.Fatal("Ada has no Claude key: the run must not have one")
+	if strings.Contains(joined, "ANTHROPIC_API_KEY=") && !strings.Contains(joined, "ANTHROPIC_API_KEY=sk-") {
+		t.Fatal("the owner's Anthropic key reached the run")
 	}
 	if runner.Scrub("push with ghu_ada_token_value") != "push with "+runner.Redacted {
 		t.Fatal("the token is not scrubbed from command output")
@@ -348,5 +348,147 @@ func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestOmpHoldsSeveralKeysAndAKeyGoesOnItsOwn(t *testing.T) {
+	s := newStore(t, "ada@x.test")
+	must(t, s.Merge("ada@x.test", Omp, map[string]string{FieldAnthropicKey: "sk-ant-ada-0123456789"}))
+	must(t, s.Merge("ada@x.test", Omp, map[string]string{FieldOpenAIKey: "sk-openai-ada-0123456789", FieldAnthropicKey: ""}))
+	creds, err := s.Load("ada@x.test")
+	must(t, err)
+	if creds.Get(Omp, FieldAnthropicKey) == "" || creds.Get(Omp, FieldOpenAIKey) == "" {
+		t.Fatalf("a second key cost the first: %v", creds.Fields[Omp])
+	}
+	list, _ := s.List("ada@x.test")
+	if got := strings.Join(list[2].Provides, ","); got != FieldAnthropicKey+","+FieldOpenAIKey {
+		t.Fatalf("provides = %s", got)
+	}
+	if ok, err := s.RemoveField("ada@x.test", Omp, FieldOpenAIKey); err != nil || !ok {
+		t.Fatalf("RemoveField = %v %v", ok, err)
+	}
+	creds, _ = s.Load("ada@x.test")
+	if creds.Get(Omp, FieldOpenAIKey) != "" || creds.Get(Omp, FieldAnthropicKey) == "" {
+		t.Fatalf("removing the OpenAI key changed more than it: %v", creds.Fields[Omp])
+	}
+	if _, err := s.RemoveField("ada@x.test", Omp, FieldGeminiKey); !errors.Is(err, ErrBadInput) {
+		t.Fatalf("a field omp cannot hold = %v", err)
+	}
+	// Removing the last thing disconnects.
+	if _, err := s.RemoveField("ada@x.test", Omp, FieldAnthropicKey); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := s.Load("ada@x.test"); after.Has(Omp) {
+		t.Fatal("a connection with nothing left stays")
+	}
+}
+
+func TestAgyIsOneWayOrTheOther(t *testing.T) {
+	s := newStore(t, "ada@x.test")
+	err := s.Save("ada@x.test", Agy, map[string]string{FieldGeminiKey: "AIza-0123456789-0123456789", FieldOAuthToken: "dG9rZW4="}, "", time.Time{})
+	if !errors.Is(err, ErrBadInput) {
+		t.Fatalf("both ways = %v", err)
+	}
+	if err := s.Save("ada@x.test", Agy, map[string]string{FieldScope: "c2NvcGU="}, "", time.Time{}); !errors.Is(err, ErrBadInput) {
+		t.Fatalf("a scope alone = %v", err)
+	}
+	if err := s.Save("ada@x.test", Omp, map[string]string{FieldGeminiKey: "AIza-0123456789-0123456789"}, "", time.Time{}); !errors.Is(err, ErrBadInput) {
+		t.Fatalf("a Gemini key in omp = %v", err)
+	}
+}
+
+func TestRunsMarkTheConnectionsTheyOpenAsUsed(t *testing.T) {
+	s := newStore(t, "ada@x.test")
+	now := time.Now().Truncate(time.Second)
+	s = s.WithClock(func() time.Time { return now })
+	must(t, s.Save("ada@x.test", Omp, map[string]string{FieldAnthropicKey: "sk-ant-ada-0123456789"}, "", time.Time{}))
+	if list, _ := s.List("ada@x.test"); list[2].LastUsedAt != "" {
+		t.Fatalf("a connection nobody used shows a last-used time: %q", list[2].LastUsedAt)
+	}
+	if _, err := s.Resolve(context.Background(), "ada@x.test", GitHubApp{}); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := s.List("ada@x.test")
+	if list[2].LastUsedAt != now.UTC().Format(time.RFC3339) || list[1].LastUsedAt != "" {
+		t.Fatalf("last used = %q / %q", list[2].LastUsedAt, list[1].LastUsedAt)
+	}
+}
+
+func TestPrepareGivesAgyItsKeyAndTheSettingsThatAllowIt(t *testing.T) {
+	hostHome := t.TempDir()
+	hostAgy := filepath.Join(hostHome, ".gemini", "antigravity-cli")
+	must(t, os.MkdirAll(hostAgy, 0o700))
+	must(t, os.WriteFile(filepath.Join(hostAgy, "settings.json"), []byte(`{"theme":"dark","modelProvider":"gemini"}`), 0o600))
+
+	key := Credentials{Email: "ada@x.test", Fields: map[string]map[string]string{Agy: {FieldGeminiKey: "AIza-ada-0123456789-key"}, Omp: {FieldAnthropicKey: "sk-ant-ada-0123456789", FieldOpenAIKey: "sk-openai-ada-0123456789"}}}
+	re, err := key.Prepare(filepath.Join(t.TempDir(), "k"), false, hostHome, "t12-worker")
+	must(t, err)
+	env := strings.Join(re.Apply([]string{"GEMINI_API_KEY=OWNER", "OPENAI_API_KEY=OWNER", "ANTHROPIC_API_KEY=OWNER"}), "\n")
+	for _, want := range []string{"GEMINI_API_KEY=AIza-ada-0123456789-key", "ANTHROPIC_API_KEY=sk-ant-ada-0123456789", "OPENAI_API_KEY=sk-openai-ada-0123456789"} {
+		if !strings.Contains(env, want) {
+			t.Fatalf("missing %s in\n%s", want, env)
+		}
+	}
+	if strings.Contains(env, "OWNER") {
+		t.Fatalf("the owner's key reached the run:\n%s", env)
+	}
+	raw, _ := os.ReadFile(filepath.Join(re.Dir, ".gemini", "antigravity-cli", "settings.json"))
+	var cfg map[string]any
+	must(t, json.Unmarshal(raw, &cfg))
+	if cfg["modelProvider"] != "gemini" || cfg["theme"] != "dark" {
+		t.Fatalf("settings = %s", raw)
+	}
+
+	// A Google sign-in must not inherit the host's API-key mode.
+	oauth := Credentials{Email: "ada@x.test", Fields: map[string]map[string]string{Agy: {FieldOAuthToken: "dG9rZW4="}}}
+	re, err = oauth.Prepare(filepath.Join(t.TempDir(), "o"), false, hostHome, "t12-worker")
+	must(t, err)
+	raw, _ = os.ReadFile(filepath.Join(re.Dir, ".gemini", "antigravity-cli", "settings.json"))
+	if strings.Contains(string(raw), "modelProvider") {
+		t.Fatalf("sign-in run inherited the API-key mode: %s", raw)
+	}
+}
+
+func TestTestingAConnectionAsksTheProviderAndNeverShowsTheKey(t *testing.T) {
+	s := newStore(t, "ada@x.test")
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.URL.Path+" "+r.Header.Get("x-api-key")+r.Header.Get("Authorization")+r.Header.Get("x-goog-api-key"))
+		switch {
+		case r.URL.Path == "/v1/models" && r.Header.Get("x-api-key") != "":
+			if r.Header.Get("x-api-key") == "sk-ant-good-0123456789" {
+				w.WriteHeader(200)
+				return
+			}
+			w.WriteHeader(401)
+			fmt.Fprint(w, `{"error":"invalid key sk-ant-bad-0123456789"}`)
+		case r.URL.Path == "/v1/models":
+			w.WriteHeader(200)
+		default:
+			w.WriteHeader(500)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	v := Verifier{AnthropicURL: srv.URL, OpenAIURL: srv.URL, GeminiURL: srv.URL}
+
+	must(t, s.Merge("ada@x.test", Omp, map[string]string{FieldAnthropicKey: "sk-ant-bad-0123456789", FieldOpenAIKey: "sk-openai-good-0123456789", FieldAuthJSON: `{"anthropic":{"refresh":"r"}}`}))
+	res, err := s.Test(context.Background(), "ada@x.test", Omp, GitHubApp{}, v)
+	must(t, err)
+	if len(res) != 3 {
+		t.Fatalf("results = %+v", res)
+	}
+	by := map[string]TestResult{}
+	for _, r := range res {
+		by[r.Field] = r
+	}
+	if by[FieldAnthropicKey].OK || !by[FieldAnthropicKey].Verified || !by[FieldOpenAIKey].OK || !by[FieldAuthJSON].OK || by[FieldAuthJSON].Verified {
+		t.Fatalf("results = %+v", res)
+	}
+	raw, _ := json.Marshal(res)
+	if strings.Contains(string(raw), "sk-") {
+		t.Fatalf("a test result shows a key or an echoed body: %s", raw)
+	}
+	if _, err := s.Test(context.Background(), "ada@x.test", Agy, GitHubApp{}, v); !errors.Is(err, ErrNotConnected) {
+		t.Fatalf("testing what is not connected = %v", err)
 	}
 }

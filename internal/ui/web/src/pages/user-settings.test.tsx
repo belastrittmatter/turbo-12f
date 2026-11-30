@@ -174,10 +174,11 @@ test("ObserverPageView handles Observer profile tab cleanly", async () => {
         email: "lan@example.com",
         needsOnboarding: false,
         profileReady: true,
-        profile: { displayName: "Alice" },
-        limits: { short: 120, long: 600, sample: 1200, colors: 8 },
+        profile: { displayName: "Alice", tradeoffPriority: "Simple over feature-rich", riskTolerance: "careful" },
+        limits: { short: 120, long: 600, learned: 240 },
       } as never
     }
+    if (path === "/api/account/learned") return { confirmed: [], suggestions: [], answers: 0 } as never
     throw new Error(`unexpected GET ${path}`)
   })
 
@@ -190,7 +191,9 @@ test("ObserverPageView handles Observer profile tab cleanly", async () => {
   )
 
   fireEvent.click(await screen.findByRole("tab", { name: "Observer profile" }))
-  expect(await screen.findByLabelText("Display name")).toBeTruthy()
+  expect(((await screen.findByLabelText("When there is a trade-off, what wins?")) as HTMLInputElement).value).toBe("Simple over feature-rich")
+  expect((screen.getByRole("radio", { name: /Careful/ }) as HTMLInputElement).checked).toBe(true)
+  expect(await screen.findByRole("heading", { name: "Learned from your answers" })).toBeTruthy()
 })
 
 test("signing-in group offers Connect GitHub only when the factory has GitHub sign-in", async () => {
