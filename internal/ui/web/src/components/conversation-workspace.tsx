@@ -26,7 +26,7 @@ import { Card } from "@/components/optics/card"
 import { Dialog, DialogDescription, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
 import { Spinner } from "@/components/optics/spinner"
 import { PartRow } from "@/components/part-row"
-import { toneClasses } from "@/components/status"
+import { stateInfo, toneClasses } from "@/components/status"
 import { formatDuration, formatTime } from "@/lib/format"
 import { requestPath, sectionPath } from "@/lib/request-tabs"
 import type { RunAction } from "@/lib/use-actions"
@@ -160,6 +160,7 @@ export function DeliveryWorkspace({
   detailed,
   pending,
   working,
+  needsYou = false,
   run,
   onRefetch,
 }: {
@@ -168,6 +169,7 @@ export function DeliveryWorkspace({
   detailed: boolean
   pending: boolean
   working: boolean
+  needsYou?: boolean
   run: RunAction
   onRefetch: () => void
 }) {
@@ -175,6 +177,8 @@ export function DeliveryWorkspace({
   const show = Boolean(d.confirmed) || d.bound || d.lanes.length > 0 || d.activity?.action === "confirm"
   if (!show) return null
 
+  const anyDone = d.lanes.some((l) => stateInfo(l.state).tone === "success")
+  const releaseNotYet = d.release.state === "red" && !anyDone
   const gateTone = d.release.state === "red" ? toneClasses.danger : d.release.state === "none" ? toneClasses.neutral : toneClasses.success
   const pairs = d.pairs ?? []
   const evidenceUrl = (name: string) => `/api/c/${id}/evidence/${encodeURIComponent(name)}`
@@ -185,7 +189,7 @@ export function DeliveryWorkspace({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <p className="text-muted-foreground text-xs font-medium">Current status</p>
-            <p className="text-xl font-medium leading-snug text-balance sm:text-2xl">{d.now || "Setting up the build."}</p>
+            {!needsYou && <p className="text-xl font-medium leading-snug text-balance sm:text-2xl">{d.now || "Setting up the build."}</p>}
           </div>
           <Badge variant="secondary" className="h-6 px-2.5 text-xs capitalize">
             {d.state}
@@ -193,7 +197,7 @@ export function DeliveryWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {d.access.run && d.bound && !working && d.release.state !== "delivered" && (
+          {d.access.run && d.bound && !working && !needsYou && d.release.state !== "delivered" && (
             <Button size="sm" disabled={pending} onClick={() => void run(`/api/c/${id}/build`, {}, "The build has started.")}>
               <Hammer aria-hidden /> {d.lanes.length > 0 ? "Continue build" : "Build it"}
             </Button>
@@ -232,7 +236,16 @@ export function DeliveryWorkspace({
           retryDisabled={pending}
         />
 
-        {d.release.state !== "none" && (
+        {releaseNotYet && (
+          <div className="border-t pt-3">
+            <p className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
+              <span aria-hidden className={cn("size-2.5 rounded-full opacity-40", toneClasses.neutral.dot)} />
+              Release: not yet
+            </p>
+          </div>
+        )}
+
+        {d.release.state !== "none" && !releaseNotYet && (
           <div className="space-y-3 border-t pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-2 text-sm font-medium">

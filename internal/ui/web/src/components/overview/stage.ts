@@ -37,6 +37,8 @@ export type Need =
   | { kind: "build" }
   | { kind: "signoff"; reason: string }
 
+const bareExit = /^exit status \d+$/i
+
 export type Reading = {
   sectors: Sector[]
   /** Index of the sector the work stands in; 4 once it is released. */
@@ -55,17 +57,24 @@ export type Reading = {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** The sectors Ask, Confirm, Run and Release, and where the conversation stands among them. */
-export function readConversation(d: OverviewPage, ask: AskFacts | null): Reading {
+/**
+ * The sectors Ask, Confirm, Run and Release, and where the conversation stands among them. `asked` holds the parts
+ * that stopped to ask a person a question: they wait for an answer and are not stuck.
+ */
+export function readConversation(d: OverviewPage, ask: AskFacts | null, asked: ReadonlySet<string> = new Set()): Reading {
   const lanes = d.lanes
-  const stuck = lanes.filter((l) => l.state === STUCK)
+  const isAsking = (l: Task) => l.state === STUCK && l.resumable && asked.has(l.lane)
+  const asking = lanes.filter(isAsking)
+  const stuck = lanes.filter((l) => l.state === STUCK && !isAsking(l))
   const approvals = lanes.filter((l) => l.state === YOUR_OK)
   const total = lanes.length
   const ready = lanes.filter(isReady).length
   const running = d.busy || d.building || lanes.some((l) => movingStates[l.state] === true)
   const confirmed = d.state !== "asking" || total > 0
   const delivered = d.release.state === "delivered"
-  const problem = stuck.length > 0 || d.failed !== ""
+  const explained = bareExit.test(d.failed.trim()) && (asking.length > 0 || lanes.some((l) => l.state === STUCK && l.reason !== ""))
+  const failed = explained ? "" : d.failed
+  const problem = stuck.length > 0 || failed !== ""
   const allReady = total > 0 && ready === total
   const { acceptor, editor, run } = d.access
 
@@ -77,10 +86,11 @@ export function readConversation(d: OverviewPage, ask: AskFacts | null): Reading
 
   const questions = ask?.questions ?? null
   const hereMood = (): Mood => {
-    if (here === 0) return d.failed ? "blocked" : running ? "working" : editor ? "you" : "waiting"
-    if (here === 1) return d.failed ? "blocked" : running ? "working" : acceptor ? "you" : "waiting"
+    if (here === 0) return failed ? "blocked" : running ? "working" : editor ? "you" : "waiting"
+    if (here === 1) return failed ? "blocked" : running ? "working" : acceptor ? "you" : "waiting"
     if (here === 2) {
       if (problem) return "blocked"
+      if (asking.length > 0) return run ? "you" : "waiting"
       if (approvals.length > 0) return acceptor ? "you" : "waiting"
       if (running) return "working"
       return run && d.bound ? "you" : "waiting"
@@ -88,6 +98,7 @@ export function readConversation(d: OverviewPage, ask: AskFacts | null): Reading
     if (running) return "working"
     return acceptor ? "you" : "waiting"
   }
+
   const mood = here >= 4 ? null : hereMood()
 
   const words: Record<SectorKey, Record<Mood, string>> = {
@@ -100,9 +111,9 @@ export function readConversation(d: OverviewPage, ask: AskFacts | null): Reading
     confirm: { working: "Setting up", you: "Waiting for you", blocked: "Stopped", waiting: "Waiting for someone else" },
     run: {
       working: total > 0 ? `Building · ${ready} of ${total}` : "Planning the work",
-      you: approvals.length > 0 ? "Waiting for you" : "Ready to build",
+      you: asking.length > 0 ? `${plural(asking.length, "question", "questions")} for you` : approvals.length > 0 ? "Waiting for you" : "Ready to build",
       blocked: stuck.length > 0 ? `Stuck · ${plural(stuck.length, "part", "parts")}` : "Stopped",
-      waiting: approvals.length > 0 ? "Waiting for someone else" : "Waiting to start",
+      waiting: asking.length > 0 || approvals.length > 0 ? "Waiting for someone else" : "Waiting to start",
     },
     release: { working: "Releasing", you: "Ready for sign-off", blocked: "Stopped", waiting: "Waits for sign-off" },
   }
@@ -137,10 +148,10 @@ export function readConversation(d: OverviewPage, ask: AskFacts | null): Reading
   const position = here >= 4 ? 1 : (here + share) / 4
 
   const needs: Need[] = []
-  if (d.failed) needs.push({ kind: "failed", message: d.failed, retry: here >= 2 && run && d.bound })
+  if (failed) needs.push({ kind: "failed", message: failed, retry: here >= 2 && run && d.bound })
   if (here === 0 && mood === "you") needs.push({ kind: "ask", questions })
   if (here === 1 && mood === "you") needs.push({ kind: "confirm" })
-  if (here === 2 && !problem && !running && run && d.bound && approvals.length === 0) needs.push({ kind: "build" })
+  if (here === 2 && !problem && !running && run && d.bound && approvals.length === 0 && asking.length === 0) needs.push({ kind: "build" })
   if (here === 3 && mood === "you") needs.push({ kind: "signoff", reason: d.release.reasons[0] ?? "" })
 
   return { sectors, here, position, finished: here >= 4, mood: here >= 4 ? "done" : mood!, stuck, approvals, needs, ready, total, running }

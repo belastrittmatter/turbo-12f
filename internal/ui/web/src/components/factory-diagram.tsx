@@ -1,5 +1,6 @@
 import { ArrowsInSimple, ArrowsOutSimple, Crosshair, FrameCorners, Minus, Plus } from "@phosphor-icons/react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 
 import type { FlowGraphPage, NodeStatus } from "@/api/types"
 import { DiagramInspector, NodeGlyph, statusMeta, type ResolvedSelection, type SelectedNode } from "@/components/diagram-inspector"
@@ -9,7 +10,7 @@ import { Skeleton } from "@/components/optics/skeleton"
 import { StateChip, toneClasses } from "@/components/status"
 import { useModalFocus, wrapTab } from "@/lib/modal-focus"
 import { computeFocusBox, layoutFlowGraph, type EdgeKind } from "@/lib/flow-layout"
-import { formatDuration } from "@/lib/format"
+import { formatAgo, formatDuration } from "@/lib/format"
 import { stepInfo } from "@/lib/steps"
 import { useDiagramCamera } from "@/lib/use-diagram-camera"
 import { useFlowStream, type StreamConnection } from "@/lib/use-flow-stream"
@@ -33,13 +34,12 @@ const markerIdByStatus: Record<NodeStatus, string> = {
   pending: "flow-arrow-muted",
 }
 
-function connectionPill(connection: StreamConnection, data: FlowGraphPage | null): { label: string; dot: string; chip: string } {
+function connectionPill(connection: StreamConnection, data: FlowGraphPage | null, updatedAt: number | null, now: number): { label: string; dot: string; chip: string } {
   if (data?.stopped) return { label: "Stopped", dot: toneClasses.danger.dot, chip: toneClasses.danger.chip }
   if (data?.paused) return { label: "Paused", dot: toneClasses.warn.dot, chip: toneClasses.warn.chip }
-  if (connection === "reconnecting") return { label: "Reconnecting", dot: toneClasses.warn.dot, chip: toneClasses.warn.chip }
   if (connection === "live") return { label: "Live", dot: toneClasses.success.dot, chip: toneClasses.success.chip }
-  if (connection === "polling") return { label: "Polling", dot: toneClasses.info.dot, chip: toneClasses.info.chip }
-  return { label: "Connecting", dot: toneClasses.neutral.dot, chip: toneClasses.neutral.chip }
+  if (updatedAt === null) return { label: "Connecting", dot: toneClasses.neutral.dot, chip: toneClasses.neutral.chip }
+  return { label: `Updated ${formatAgo(updatedAt / 1000, now / 1000)}`, dot: toneClasses.neutral.dot, chip: toneClasses.neutral.chip }
 }
 
 function edgeDash(kind: EdgeKind): string | undefined {
@@ -52,7 +52,7 @@ function FullscreenFrame({ title, subtitle, onExit, children }: { title: string;
   const root = useRef<HTMLDivElement>(null)
   const exit = useRef<HTMLButtonElement>(null)
   useModalFocus(root, exit)
-  return (
+  return createPortal(
     <div
       ref={root}
       role="dialog"
@@ -73,7 +73,8 @@ function FullscreenFrame({ title, subtitle, onExit, children }: { title: string;
         </Button>
       </div>
       {children}
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -89,7 +90,7 @@ export function FactoryDiagram({
   onSeqAdvance?: () => void
 }) {
   const mode = variant === "preview" ? "simple" : detailed ? "detailed" : "simple"
-  const { data, error, loading, connection, refetch } = useFlowStream(id, mode === "detailed", onSeqAdvance)
+  const { data, error, loading, connection, updatedAt, refetch } = useFlowStream(id, mode === "detailed", onSeqAdvance)
   const layout = useMemo(() => (data ? layoutFlowGraph(data, mode) : null), [data, mode])
   const focus = useMemo(() => (layout ? computeFocusBox(layout, mode) : null), [layout, mode])
 
@@ -98,6 +99,13 @@ export function FactoryDiagram({
   const fullscreenToggle = useRef<HTMLButtonElement>(null)
   const wasFullscreen = useRef(false)
   const [selected, setSelected] = useState<SelectedNode>(null)
+
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (connection === "live") return
+    const timer = setInterval(() => setNow(Date.now()), 15000)
+    return () => clearInterval(timer)
+  }, [connection])
 
   const camera = useDiagramCamera({ id, mode, fullscreen, layout, focus, viewportRef })
 
@@ -145,7 +153,7 @@ export function FactoryDiagram({
 
   if (!layout) return null
 
-  const pill = connectionPill(connection, data)
+  const pill = connectionPill(connection, data, updatedAt, now)
   const compact = variant === "preview" && !fullscreen
 
   const canvas = (

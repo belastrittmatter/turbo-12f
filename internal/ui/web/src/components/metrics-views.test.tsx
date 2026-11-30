@@ -68,6 +68,16 @@ test("the Gantt chart draws a focusable bar per session and a hatched bar per wa
   expect(within(legend).getByText("Did not finish cleanly")).toBeTruthy()
 })
 
+test("thin decorative lines join each bar to the one that came next, and stay when zoomed", () => {
+  render(<GanttChart page={timeline} now={t0 + 30 * 60_000} />)
+  const chart = screen.getByRole("group", { name: /Agent timeline/ })
+  const lines = () => chart.querySelectorAll("g[aria-hidden='true'].pointer-events-none path")
+  expect(lines()).toHaveLength(3)
+
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }))
+  expect(lines().length).toBeGreaterThan(0)
+})
+
 test("focusing a bar shows its tokens, cost and tool calls", () => {
   render(<GanttChart page={timeline} now={t0 + 30 * 60_000} />)
   const engineer = screen.getAllByRole("img").find((b) => b.getAttribute("aria-label")?.startsWith("Engineer"))

@@ -270,3 +270,74 @@ test("retry reopens EventSource after initial failure and polling continues afte
   expect(pollFetch).toHaveBeenCalledTimes(3)
   vi.useRealTimers()
 })
+
+test("fullscreen pipeline stays interactive while the stream is reconnecting", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => {})))
+  const { container } = render(
+    <MemoryRouter>
+      <FactoryDiagram id="r-20261124-100000-aaaa" detailed />
+    </MemoryRouter>,
+  )
+  const es = MockEventSource.latest
+  await act(async () => {
+    es?.emitGraph(sampleGraph(5))
+  })
+  await act(async () => {
+    es?.onerror?.(new Event("error"))
+  })
+  expect(screen.queryByText("Reconnecting")).toBeNull()
+
+  fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }))
+  const dialog = screen.getByRole("dialog", { name: "Live pipeline" })
+  expect(dialog.closest("[inert]")).toBeNull()
+  expect(container.hasAttribute("inert")).toBe(true)
+
+  const percent = () => screen.getByText(/^\d+%$/).textContent
+  const before = percent()
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }))
+  expect(percent()).not.toBe(before)
+  fireEvent.click(screen.getByRole("button", { name: "Fit diagram" }))
+  fireEvent.click(screen.getByRole("button", { name: "Focus active" }))
+  fireEvent.click(screen.getByRole("button", { name: /Tests/i }))
+  expect(await screen.findByText("Running unit tests.")).toBeTruthy()
+})
+
+test("when the stream ends the diagram keeps refreshing by polling and shows when it was last updated", async () => {
+  vi.useFakeTimers()
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify(sampleGraph(6)), { status: 200, headers: { "Content-Type": "application/json" } }))
+    .mockResolvedValue(new Response(JSON.stringify(sampleGraph(7)), { status: 200, headers: { "Content-Type": "application/json" } }))
+  vi.stubGlobal("fetch", fetchMock)
+
+  render(
+    <MemoryRouter>
+      <FactoryDiagram id="r-20261124-100000-aaaa" detailed={false} />
+    </MemoryRouter>,
+  )
+  const es = MockEventSource.latest
+  await act(async () => {
+    es?.emitGraph(sampleGraph(5))
+  })
+  expect(screen.queryByText(/^Updated/)).toBeNull()
+
+  await act(async () => {
+    es?.onerror?.(new Event("error"))
+  })
+  expect(es?.closed).toBe(true)
+  expect(screen.queryByText("Reconnecting")).toBeNull()
+  expect(screen.getByText("Updated just now")).toBeTruthy()
+  expect(fetchMock).not.toHaveBeenCalled()
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+  })
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(MockEventSource.latest).toBe(es)
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+  })
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
+})

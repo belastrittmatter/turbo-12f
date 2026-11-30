@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test"
 
 import type { TimelineSpan, TimelineWait } from "@/api/types"
-import { clampWindow, endOf, failedExit, fitDomain, ganttRows, harnessTone, panWindow, roleLabel, ticks, zoomWindow } from "@/lib/gantt"
+import { clampWindow, endOf, failedExit, fitDomain, ganttLinks, ganttRows, harnessTone, panWindow, roleLabel, ticks, zoomWindow } from "@/lib/gantt"
 
 const t0 = Date.parse("2026-11-20T10:00:00Z")
 
@@ -100,4 +100,20 @@ test("only a finished span that did not end cleanly counts as failed", () => {
 test("role labels read as words", () => {
   expect(roleLabel("context-creator")).toBe("Context creator")
   expect(roleLabel("")).toBe("Unknown")
+})
+
+test("each finished bar is joined to the first one that starts after it ends, across rows and waits", () => {
+  const links = ganttLinks({
+    spans: [
+      span({ id: "c", role: "context-creator", lane: "", startMs: t0, endMs: t0 + 60_000 }),
+      span({ id: "s", role: "strategist", lane: "", startMs: t0 + 90_000, endMs: t0 + 150_000 }),
+      span({ id: "e", role: "engineer", lane: "t1", startMs: t0 + 200_000, endMs: null }),
+    ],
+    waits: [wait({ id: "w", startMs: t0 + 60_000, endMs: t0 + 90_000 })],
+  })
+  expect(links).toEqual([
+    { from: "span:c", to: "wait:w" },
+    { from: "wait:w", to: "span:s" },
+    { from: "span:s", to: "span:e" },
+  ])
 })

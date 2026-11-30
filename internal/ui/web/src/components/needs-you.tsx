@@ -1,13 +1,16 @@
-import { Hammer, HandWaving } from "@phosphor-icons/react"
+import { Check, Hammer, HandWaving } from "@phosphor-icons/react"
 import { useId, useState, type ReactNode } from "react"
 
+import { refreshLive, useLive } from "@/api/live"
 import { useApprovals } from "@/api/observer"
-import type { Approval, ReqAccess, Task } from "@/api/types"
+import type { Approval, QuestionEntry, QuestionsPage, ReqAccess, Task } from "@/api/types"
 import { CommandApprovals } from "@/components/command-approvals"
 import { Confirm } from "@/components/confirm"
 import { Button } from "@/components/optics/button"
+import { Badge } from "@/components/optics/badge"
 import { Label } from "@/components/optics/label"
 import { Textarea } from "@/components/optics/textarea"
+import { optionLetter } from "@/components/qa-history"
 import { stateInfo, toneClasses } from "@/components/status"
 import { STUCK, YOUR_OK } from "@/components/overview/stage"
 import type { RunAction } from "@/lib/use-actions"
@@ -22,6 +25,18 @@ export function useNeeds(id: string, lanes: Task[]): { parts: Task[]; commands: 
     parts: lanes.filter((l) => l.state === STUCK || l.state === YOUR_OK),
     commands: Array.isArray(rawPending) ? rawPending.filter((a) => a.request === id) : [],
   }
+}
+
+const questionsPath = (id: string) => `/api/c/${id}/questions`
+
+/** The questions a part has asked a person and nobody has answered yet. */
+export function useLaneQuestions(id: string): QuestionEntry[] {
+  const rows = useLive<QuestionsPage>(questionsPath(id), 5000).data?.questions
+  return Array.isArray(rows) ? rows.filter((q) => Boolean(q.lane) && q.status === "open" && Array.isArray(q.options)) : []
+}
+
+export function laneQuestion(questions: QuestionEntry[], lane: string): QuestionEntry | undefined {
+  return questions.filter((q) => q.lane === lane).at(-1)
 }
 
 function Hint({ children }: { children: string }) {
@@ -65,10 +80,83 @@ function TryAgain({ id, disabled, run }: { id: string; disabled: boolean; run: R
   )
 }
 
-function Actions({ id, lane, access, working, pending, run }: Omit<Props, "lanes"> & { lane: Task }) {
+function LaneQuestion({ id, question, disabled, run }: { id: string; question: QuestionEntry; disabled: boolean; run: RunAction }) {
+  const [picked, setPicked] = useState("")
+  const [text, setText] = useState("")
+  const fieldId = useId()
+  const answer = text.trim() || picked
+  const hasOptions = question.options.length > 0
+  return (
+    <div className="grid w-full min-w-0 gap-3">
+      <p className="text-sm font-medium text-pretty break-words">{question.text}</p>
+      {hasOptions && (
+        <div role="group" aria-label="Options" className="grid gap-2 sm:grid-cols-2">
+          {question.options.map((option, i) => {
+            const chosen = picked === option.label && !text.trim()
+            return (
+              <button
+                key={`${i}-${option.label}`}
+                type="button"
+                disabled={disabled}
+                aria-pressed={chosen}
+                onClick={() => {
+                  setPicked(option.label)
+                  setText("")
+                }}
+                className={cn(
+                  "focus-visible:ring-ring/50 flex items-start gap-2.5 rounded-xl border p-3 text-left outline-none transition-colors focus-visible:ring-2 disabled:opacity-60",
+                  chosen ? "border-foreground/60 bg-secondary" : "bg-muted/25 hover:bg-accent/60 hover:border-foreground/30",
+                )}
+              >
+                <span className={cn("grid size-6 shrink-0 place-items-center rounded-md text-xs font-semibold", chosen ? "bg-foreground text-background" : "bg-muted text-muted-foreground")}>
+                  {chosen ? <Check className="size-3.5" weight="bold" aria-hidden /> : optionLetter(i)}
+                </span>
+                <span className="grid min-w-0 flex-1 gap-1">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-semibold break-words">{option.label}</span>
+                    {option.recommended && (
+                      <Badge variant="secondary" className="text-[0.625rem]">
+                        Recommended
+                      </Badge>
+                    )}
+                  </span>
+                  {option.description && <small className="text-muted-foreground text-xs text-pretty break-words">{option.description}</small>}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <div className="grid gap-1.5">
+        <Label htmlFor={fieldId}>{hasOptions ? "Or answer in your own words" : "Your answer"}</Label>
+        <Textarea id={fieldId} value={text} onChange={(e) => setText(e.target.value)} rows={3} disabled={disabled} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          disabled={disabled || !answer}
+          onClick={() =>
+            void run(`/api/c/${id}/build`, { text: answer }, "Answer sent. The factory is going on.").then((ok) => {
+              if (ok) {
+                setPicked("")
+                setText("")
+                refreshLive(questionsPath(id))
+              }
+            })
+          }
+        >
+          <Hammer aria-hidden /> Send answer and go on
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function Actions({ id, lane, question, access, working, pending, run }: Omit<Props, "lanes"> & { lane: Task; question?: QuestionEntry }) {
   if (lane.state === STUCK) {
     if (!lane.resumable) return <Hint>This part stopped after repeated tries. An Operator has to reset it at the command line.</Hint>
     if (!access.run) return <Hint>Only the person who opened this conversation, or an Operator, can try again.</Hint>
+    if (question) return <LaneQuestion id={id} question={question} disabled={working || pending} run={run} />
     return <TryAgain id={id} disabled={working || pending} run={run} />
   }
   if (!access.acceptor) return <Hint>Only the person who opened this conversation can give this OK.</Hint>
@@ -93,34 +181,43 @@ function Actions({ id, lane, access, working, pending, run }: Omit<Props, "lanes
   )
 }
 
+function PartNeed({ lane, ...props }: Omit<Props, "lanes"> & { lane: Task }) {
+  const questions = useLaneQuestions(props.id)
+  const question = lane.state === STUCK && props.access.run && lane.resumable ? laneQuestion(questions, lane.lane) : undefined
+  const info = stateInfo(question ? YOUR_OK : lane.state)
+  const asking = question !== undefined
+  return (
+    <li className={cn(asking ? "grid gap-3" : "flex flex-wrap items-start justify-between gap-x-6 gap-y-3")}>
+      <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+        <span className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-full", toneClasses[info.tone].chip)}>
+          <info.icon className="size-4.5" weight="bold" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <p title={lane.title} className="line-clamp-2 text-sm leading-snug font-medium break-words">
+            {lane.title}
+          </p>
+          <p className={cn("text-xs font-medium", toneClasses[info.tone].text)}>{asking ? "Waiting for your answer" : lane.state}</p>
+          {lane.reason && !asking && (
+            <p title={lane.reason} className="text-muted-foreground mt-1 line-clamp-2 text-xs break-words">
+              {lane.reason}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className={cn(asking && "min-w-0 sm:pl-11")}>
+        <Actions {...props} lane={lane} question={question} />
+      </div>
+    </li>
+  )
+}
+
 /** One row per part that waits for a person: what it is, why it waits, and what to do about it. */
 export function PartNeeds({ parts, ...props }: Omit<Props, "lanes"> & { parts: Task[] }) {
   return (
     <>
-      {parts.map((lane) => {
-        const info = stateInfo(lane.state)
-        return (
-          <li key={lane.lane} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
-              <span className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-full", toneClasses[info.tone].chip)}>
-                <info.icon className="size-4.5" weight="bold" aria-hidden />
-              </span>
-              <div className="min-w-0">
-                <p title={lane.title} className="line-clamp-2 text-sm leading-snug font-medium break-words">
-                  {lane.title}
-                </p>
-                <p className={cn("text-xs font-medium", toneClasses[info.tone].text)}>{lane.state}</p>
-                {lane.reason && (
-                  <p title={lane.reason} className="text-muted-foreground mt-1 line-clamp-2 text-xs break-words">
-                    {lane.reason}
-                  </p>
-                )}
-              </div>
-            </div>
-            <Actions {...props} lane={lane} />
-          </li>
-        )
-      })}
+      {parts.map((lane) => (
+        <PartNeed key={lane.lane} lane={lane} {...props} />
+      ))}
     </>
   )
 }
@@ -138,10 +235,12 @@ export function NeedsFrame({ label, danger = false, children }: { label: string;
 /** The needs of a conversation as its own card, for pages that show nothing else about the work. */
 export function NeedsYou(props: Props) {
   const { parts, commands } = useNeeds(props.id, props.lanes)
+  const questions = useLaneQuestions(props.id)
   if (parts.length === 0 && commands.length === 0) return null
+  const failing = parts.some((p) => p.state === STUCK && !laneQuestion(questions, p.lane))
   return (
     <div className="mb-4">
-      <NeedsFrame label="We need you" danger={parts.some((p) => p.state === STUCK)}>
+      <NeedsFrame label="We need you" danger={failing}>
         <h2 className="flex items-center gap-2 text-base font-medium">
           <HandWaving className="size-5" aria-hidden /> We need you
         </h2>

@@ -386,6 +386,13 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A conversation shows only its latest job's error; an older setup error no longer stays red after a later build.
+- A cloud conversation's preview opens its GitHub repo ("Open on GitHub") instead of a red "preview did not start".
+- After a plan is accepted the conversation reads like a chat: messages first, then one next-step block at the end;
+  a part's question shows with its options and an answer box instead of a red error and "Try again".
+- Agent timeline joins its sessions with connector lines, grows running sessions live, and has the Live map below it.
+- The Live pipeline works in fullscreen (the page behind it no longer makes it inert) and polls when its stream
+  ends, showing "Updated … ago" instead of a permanent "Reconnecting".
 - `t12` links HTTP only through the database client again: context7 lookups go through `t12-adapter context7 call`,
   and the credential-home and Context creator import helpers live in network-free packages.
 - Cloud builds verify in the project's Docker cage (`T12_SANDBOX_ADAPTER=docker`), so a web project's E2E server

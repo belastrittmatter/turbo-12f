@@ -1,6 +1,6 @@
 import { CheckCircle, MagicWand } from "@phosphor-icons/react"
 import { useReducedMotion } from "motion/react"
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 
 import type { Form } from "@/api/client"
 import { useLive } from "@/api/live"
@@ -19,7 +19,8 @@ import { GitHubBoardCard } from "@/components/github-board-card"
 import { InteractiveQuestionCard } from "@/components/interactive-question-card"
 import { Markdown } from "@/components/markdown"
 import { MockUIStudio } from "@/components/mock-ui-studio"
-import { NeedsYou } from "@/components/needs-you"
+import { NeedsYou, useLaneQuestions, useNeeds } from "@/components/needs-you"
+import { STUCK } from "@/components/overview/stage"
 import { QABlock } from "@/components/qa-history"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { PromptBar } from "@/components/prompt-bar"
@@ -422,6 +423,19 @@ function Conversation({
   const stripActiveQuestionWall = !d.busy && !working && !d.plain && activeQuestions.length > 0
   const questionsById = questionIndex(d.messages)
   const lastFactoryIdx = d.messages.reduce((acc, m, i) => (m.from !== "person" ? i : acc), -1)
+  const reduceMotion = useReducedMotion() ?? false
+  const { parts, commands } = useNeeds(id, d.lanes)
+  const laneQuestions = useLaneQuestions(id)
+  const needsYou = parts.length > 0 || commands.length > 0
+  const showFailures = !anyWorking && laneQuestions.length === 0
+  const stuckShown = parts.some((p) => p.state === STUCK)
+  const failedPhase = d.confirmed && d.lanes.length > 0 ? "build" : d.confirmed || d.plain ? "confirm" : "ask"
+  const nextAnchor = useRef<HTMLDivElement>(null)
+  const nextKey = `${d.messages.length}|${laneQuestions.map((q) => q.id).join(",")}`
+  useEffect(() => {
+    if (composer) return
+    nextAnchor.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" })
+  }, [composer, nextKey, reduceMotion])
 
   const sendQuick = (form: { text: string; decide?: string }, notice: string) => {
     if (blocked) return
@@ -439,50 +453,6 @@ function Conversation({
       <div className="@container w-full min-w-0 pb-18">
         <ConversationColumns>
           <div className="w-full min-w-0 space-y-4">
-            {!d.job && workControls}
-            <FailedBanner
-              failed={d.failed}
-              phase={d.confirmed ? "confirm" : d.plain ? "confirm" : "ask"}
-              details={d.activity?.lines}
-              onRetry={onRetryFailed}
-              retryLabel={retryLabel}
-              retryDisabled={blocked}
-            />
-            <FailedBanner
-              failed={d.buildFailed ?? ""}
-              lead="The build stopped with an error"
-              phase="build"
-              details={d.activity?.lines}
-              onRetry={d.access.run && d.bound && !anyWorking ? () => void run(`/api/c/${id}/build`, {}, "The build has started.") : undefined}
-              retryLabel="Retry build"
-              retryDisabled={pending}
-            />
-            <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
-            <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
-            <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
-            {(Boolean(d.confirmed) || Boolean(d.githubBoard)) && (
-              <GitHubBoardCard id={id} board={d.githubBoard} canManage={d.access.acceptor || d.access.editor} disabled={blocked} run={run} />
-            )}
-            <ConfirmedPlanCard d={d} />
-            {!d.confirmed && !d.busy && d.plain && d.mockUI && (
-              <MockUIStudio
-                id={id}
-                mockUI={d.mockUI}
-                repoSlug={projectName || d.suggestedRepoName || "preview"}
-                canApprove={d.access.acceptor}
-                disabled={blocked}
-                run={run}
-                onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
-                onSkipToPlan={() => setSkipMockUI(true)}
-              />
-            )}
-            {!d.confirmed &&
-              !d.busy &&
-              (showPlanCard ? (
-                <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={projectName} onNameChange={setProjectName} />
-              ) : (
-                !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
-              ))}
             {d.messages.length > 0 && (
               <Card className="gap-4 p-4 sm:p-5">
                 <h2 className="text-muted-foreground text-xs font-medium">Conversation transcript</h2>
@@ -500,6 +470,65 @@ function Conversation({
                   ))}
                 </div>
               </Card>
+            )}
+            <ConfirmedPlanCard d={d} />
+            <div ref={nextAnchor} className="scroll-mt-4 space-y-4 empty:hidden">
+              {!d.job && workControls}
+              {showFailures && (
+                <FailedBanner
+                  failed={d.failed}
+                  phase={failedPhase}
+                  details={d.activity?.lines}
+                  onRetry={onRetryFailed}
+                  retryLabel={retryLabel}
+                  retryDisabled={blocked}
+                />
+              )}
+              {showFailures && d.buildFailed !== d.failed && (
+                <FailedBanner
+                  failed={d.buildFailed ?? ""}
+                  lead="The build stopped with an error"
+                  phase="build"
+                  details={d.activity?.lines}
+                  onRetry={d.access.run && d.bound && !stuckShown ? () => void run(`/api/c/${id}/build`, {}, "The build has started.") : undefined}
+                  retryLabel="Retry build"
+                  retryDisabled={pending}
+                />
+              )}
+              <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
+              <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
+              {!d.confirmed && !d.busy && d.plain && d.mockUI && (
+                <MockUIStudio
+                  id={id}
+                  mockUI={d.mockUI}
+                  repoSlug={projectName || d.suggestedRepoName || "preview"}
+                  canApprove={d.access.acceptor}
+                  disabled={blocked}
+                  run={run}
+                  onSendFeedback={(txt) => sendQuick({ text: txt }, "Sent UI feedback.")}
+                  onSkipToPlan={() => setSkipMockUI(true)}
+                />
+              )}
+              {!d.confirmed &&
+                !d.busy &&
+                (showPlanCard ? (
+                  <Plan d={d} id={id} pending={pending} confirming={confirming} run={run} name={projectName} onNameChange={setProjectName} />
+                ) : (
+                  !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
+                ))}
+              <DeliveryWorkspace
+                d={d}
+                id={id}
+                detailed={detailed}
+                pending={pending}
+                working={anyWorking}
+                needsYou={needsYou}
+                run={run}
+                onRefetch={onRefetch}
+              />
+            </div>
+            {(Boolean(d.confirmed) || Boolean(d.githubBoard)) && (
+              <GitHubBoardCard id={id} board={d.githubBoard} canManage={d.access.acceptor || d.access.editor} disabled={blocked} run={run} />
             )}
             {detailed && d.draft && (
               <p className="text-muted-foreground text-sm">

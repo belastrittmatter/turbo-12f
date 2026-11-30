@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api, ApiError } from "@/api/client"
-import type { ConversationPage, MockUI, OverviewPage, TimelinePage } from "@/api/types"
+import type { ConversationPage, MockUI, OverviewPage, QuestionEntry, TimelinePage } from "@/api/types"
 import { resetAppStore } from "@/lib/store"
 import { operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser } from "@/lib/test-utils"
 import { OverviewTab } from "@/pages/overview"
@@ -59,10 +59,13 @@ const timeline: TimelinePage = {
 /** What the conversation endpoint answers; null leaves the overview with only its own payload. */
 let conversation: ConversationPage | null = null
 
+let laneQuestions: QuestionEntry[] = []
+
 function renderOverview(page: OverviewPage = overview) {
   vi.spyOn(api, "get").mockImplementation(((path: string) => {
     if (path.startsWith("/api/c/r1/overview")) return Promise.resolve(page)
     if (path.startsWith("/api/c/r1/timeline")) return Promise.resolve(timeline)
+    if (path.startsWith("/api/c/r1/questions")) return Promise.resolve({ questions: laneQuestions })
     if (path.startsWith("/api/c/r1/conversation") && conversation) return Promise.resolve(conversation)
     return Promise.reject(new ApiError(404, "not found"))
   }) as typeof api.get)
@@ -79,6 +82,7 @@ beforeEach(() => {
   setupShellTestEnv("2026-11-22T20:00:00Z")
   vi.useRealTimers()
   conversation = null
+  laneQuestions = []
 })
 
 afterEach(() => {
@@ -90,6 +94,7 @@ function renderAt(page: OverviewPage, path: string) {
   vi.spyOn(api, "get").mockImplementation(((p: string) => {
     if (p.startsWith("/api/c/r1/overview")) return Promise.resolve(page)
     if (p.startsWith("/api/c/r1/timeline")) return Promise.resolve(timeline)
+    if (p.startsWith("/api/c/r1/questions")) return Promise.resolve({ questions: laneQuestions })
     if (p.startsWith("/api/c/r1/conversation") && conversation) return Promise.resolve(conversation)
     return Promise.reject(new ApiError(404, "not found"))
   }) as typeof api.get)
@@ -348,10 +353,52 @@ test("a conversation ready for sign-off is signed off, released or held from the
 test("a preview that did not start is retried beside the message", async () => {
   resetAppStore(viewerUser)
   const post = vi.spyOn(api, "post").mockResolvedValue({})
-  renderOverview({ ...overview, lanes: [lane("Being built")], preview: { running: false, url: "", other: "", failed: "port busy" } })
+  renderOverview({ ...overview, lanes: [lane("Being built")], preview: { running: false, url: "http://127.0.0.1:8800", other: "", failed: "port busy" } })
 
   expect(await screen.findByText(/The preview did not start: port busy/)).toBeTruthy()
   const alert = screen.getByRole("alert")
   fireEvent.click(alert.querySelector("button")!)
   await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/preview", {}), { timeout: 4000 })
+})
+
+test("a cloud conversation's preview is its GitHub repository, not a failed preview", async () => {
+  resetAppStore(viewerUser)
+  renderOverview({ ...overview, lanes: [lane("Being built")], preview: { running: false, url: "https://github.com/acme/planner", other: "", failed: "" } })
+
+  const link = await screen.findByRole("button", { name: /Open on GitHub/ })
+  expect(link.getAttribute("href")).toBe("https://github.com/acme/planner")
+  expect(screen.queryByRole("button", { name: /Start the preview/ })).toBeNull()
+  expect(screen.queryByRole("alert")).toBeNull()
+})
+
+test("a preview that cannot exist here is said calmly, without a red alert or a retry", async () => {
+  resetAppStore(viewerUser)
+  renderOverview({ ...overview, lanes: [lane("Being built")], preview: { running: false, url: "", other: "", failed: "Local preview port is unavailable in cloud mode." } })
+
+  expect(await screen.findByText("Local preview port is unavailable in cloud mode.")).toBeTruthy()
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(screen.queryByRole("button", { name: /Start the preview/ })).toBeNull()
+})
+
+test("a part that stopped to ask a question is the one thing to do, with no build error above it", async () => {
+  resetAppStore(viewerUser)
+  const asked = { ...lane("Stuck: needs you"), reason: "- [blocking] question for a person: How should we resolve the server permission block?" }
+  laneQuestions = [{ id: "q1", asker: "engineer", lane: "L1", text: "How should we resolve the server permission block?", options: [], status: "open", answer: "" }]
+  renderOverview({ ...overview, lanes: [asked], failed: "exit status 2" })
+
+  expect(await screen.findByText("How should we resolve the server permission block?")).toBeTruthy()
+  expect(screen.getByText("Waiting for your answer")).toBeTruthy()
+  expect(screen.queryByText("exit status 2")).toBeNull()
+  expect(screen.queryByText("The build stopped with an error")).toBeNull()
+  expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull()
+  expect(screen.getByText(/1 question for you/)).toBeTruthy()
+})
+
+test("a bare exit status does not stand alone when a stuck part says why", async () => {
+  resetAppStore(viewerUser)
+  renderOverview({ ...overview, lanes: [{ ...lane("Stuck: needs you"), reason: "tests keep failing" }], failed: "exit status 2" })
+
+  expect(await screen.findByText("tests keep failing")).toBeTruthy()
+  expect(screen.queryByText("exit status 2")).toBeNull()
+  expect(screen.queryByText("The build stopped with an error")).toBeNull()
 })

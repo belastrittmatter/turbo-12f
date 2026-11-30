@@ -10,10 +10,12 @@ export type FlowStreamState = {
   error: string | null
   loading: boolean
   connection: StreamConnection
+  updatedAt: number | null
   refetch: () => void
 }
 
 const POLL_MS = 5000
+const CONNECT_MS = 8000
 const SEQ_THROTTLE_MS = 300
 
 export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () => void): FlowStreamState {
@@ -22,6 +24,7 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
     data: FlowGraphPage | null
     error: string | null
     connection: StreamConnection
+    updatedAt: number | null
   } | null>(null)
   const [tick, setTick] = useState(0)
   const [pollGen, setPollGen] = useState(0)
@@ -29,7 +32,7 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
   const key = `${id}|${detailed ? "detailed" : "simple"}`
   const query = detailed ? "?view=detailed" : ""
   const prevSeqRef = useRef<{ id: string; seq: number | null }>({ id, seq: null })
-  const hasDataRef = useRef(false)
+  const pollOnlyKeyRef = useRef<string | null>(null)
   const onSeqAdvanceRef = useRef(onSeqAdvance)
   const lastSeqNotifyRef = useRef(0)
   const seqTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -69,72 +72,64 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
 
   const applyGraph = useCallback(
     (next: FlowGraphPage, connection: StreamConnection) => {
-      hasDataRef.current = true
       const prev = prevSeqRef.current.id === id ? prevSeqRef.current.seq : null
       prevSeqRef.current = { id, seq: next.lastSeq }
       if (prev !== null && next.lastSeq > prev) {
         notifySeqAdvance()
       }
-      setState({ key, data: next, error: null, connection })
+      setState({ key, data: next, error: null, connection, updatedAt: Date.now() })
     },
     [id, key, notifySeqAdvance],
   )
 
   useEffect(() => {
-    hasDataRef.current = false
     const ctl = new AbortController()
-    const hasSSE = typeof EventSource !== "undefined"
-    let retryTimer: ReturnType<typeof setTimeout> | undefined
 
-    const scheduleReconnect = () => {
-      if (ctl.signal.aborted || retryTimer !== undefined) return
-      retryTimer = setTimeout(() => {
-        retryTimer = undefined
-        if (!ctl.signal.aborted) setTick((n) => n + 1)
-      }, POLL_MS)
-    }
-
-    const fetchOnce = (conn: StreamConnection) => {
+    const fetchOnce = () => {
       api
         .get<FlowGraphPage>(`/api/c/${id}/graph${query}`, ctl.signal)
         .then(
           (next) => {
-            if (!ctl.signal.aborted) applyGraph(next, conn)
+            if (!ctl.signal.aborted) applyGraph(next, "polling")
           },
           (err: unknown) => {
             if (ctl.signal.aborted) return
-            const apiErr = err instanceof ApiError ? err : null
-            const msg = apiErr ? apiErr.message : "Could not load the live map."
+            const msg = err instanceof ApiError ? err.message : "Could not load the live map."
             setState((prev) => ({
               key,
               data: prev?.key === key ? prev.data : null,
               error: msg,
-              connection: conn,
+              connection: "polling",
+              updatedAt: prev?.key === key ? prev.updatedAt : null,
             }))
-            if (conn === "reconnecting" && (!apiErr || (apiErr.status !== 401 && apiErr.status !== 403 && apiErr.status !== 404))) {
-              scheduleReconnect()
-            }
           },
         )
         .finally(() => {
-          if (!ctl.signal.aborted && (!hasSSE || conn === "polling")) {
-            setPollGen((n) => n + 1)
-          }
+          if (!ctl.signal.aborted) setPollGen((n) => n + 1)
         })
     }
 
-    if (!hasSSE) {
-      fetchOnce("polling")
+    if (typeof EventSource === "undefined" || pollOnlyKeyRef.current === key) {
+      fetchOnce()
       return () => ctl.abort()
     }
 
-    const closedState = typeof EventSource.CLOSED === "number" ? EventSource.CLOSED : 2
+    let gotGraph = false
     const es = new EventSource(`/api/c/${id}/stream${query}`, { withCredentials: true })
+
+    const giveUpOnStream = () => {
+      pollOnlyKeyRef.current = key
+      es.close()
+    }
+
+    const connectTimer = setTimeout(() => {
+      if (ctl.signal.aborted || gotGraph) return
+      giveUpOnStream()
+      fetchOnce()
+    }, CONNECT_MS)
 
     es.onopen = () => {
       if (ctl.signal.aborted) return
-      clearTimeout(retryTimer)
-      retryTimer = undefined
       setState((prev) => (prev?.key === key ? { ...prev, connection: "live", error: null } : prev))
     }
 
@@ -142,6 +137,8 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
       if (ctl.signal.aborted || !(ev instanceof MessageEvent)) return
       try {
         const parsed = JSON.parse(ev.data) as FlowGraphPage
+        gotGraph = true
+        clearTimeout(connectTimer)
         applyGraph(parsed, "live")
       } catch {
         return
@@ -150,19 +147,19 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
 
     es.onerror = () => {
       if (ctl.signal.aborted) return
-      if (hasDataRef.current && es.readyState === closedState) {
-        es.close()
-        fetchOnce("polling")
+      clearTimeout(connectTimer)
+      giveUpOnStream()
+      if (gotGraph) {
+        setState((prev) => (prev?.key === key ? { ...prev, connection: "polling" } : prev))
+        setPollGen((n) => n + 1)
         return
       }
       setState((prev) => (prev?.key === key ? { ...prev, connection: "reconnecting" } : prev))
-      if (!hasDataRef.current || es.readyState === closedState) {
-        fetchOnce("reconnecting")
-      }
+      fetchOnce()
     }
 
     return () => {
-      clearTimeout(retryTimer)
+      clearTimeout(connectTimer)
       ctl.abort()
       es.close()
     }
@@ -179,6 +176,7 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
   }, [active, isPolling, pollGen])
 
   const refetch = useCallback(() => {
+    pollOnlyKeyRef.current = null
     setTick((n) => n + 1)
   }, [])
 
@@ -187,6 +185,7 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
     error: current?.error ?? null,
     loading: current === null || (current.data === null && current.error === null),
     connection: current?.connection ?? (typeof EventSource === "undefined" ? "polling" : "connecting"),
+    updatedAt: current?.updatedAt ?? null,
     refetch,
   }
 }

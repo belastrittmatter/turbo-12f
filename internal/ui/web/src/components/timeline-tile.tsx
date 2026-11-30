@@ -9,7 +9,7 @@ import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
 import { usePage, type Page } from "@/lib/use-page"
 
 const info =
-  "One bar per agent session, grouped by lane and role and coloured by harness. Hatched bars are time spent waiting on a person. Hover or focus a bar for its tokens, cost and tool calls; zoom and pan to look closer."
+  "One bar per agent session, grouped by lane and role and coloured by harness. Hatched bars are time spent waiting on a person. Thin lines join each bar to the one that came next. Hover or focus a bar for its tokens, cost and tool calls; zoom and pan to look closer."
 
 function Figure({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -35,16 +35,17 @@ export function TimelineSummary({ page }: { page: TimelinePage }) {
   )
 }
 
-/** The agent timeline of a page that already holds the timeline: totals above the Gantt chart. A conversation with a
- * session still running is refreshed every ten seconds. */
-export function TimelineView({ page, className }: { page: Page<TimelinePage>; className?: string }) {
-  const running = page.data?.running === true
+/** The agent timeline of a page that already holds the timeline: totals above the Gantt chart. It is refreshed every
+ * ten seconds, as often as the overview itself, while a session is still running or the page says the conversation
+ * is working. */
+export function TimelineView({ page, working = false, className }: { page: Page<TimelinePage>; working?: boolean; className?: string }) {
+  const live = working || page.data?.running === true
   const refetch = page.refetch
   useEffect(() => {
-    if (!running) return
+    if (!live) return
     const timer = setInterval(refetch, 10_000)
     return () => clearInterval(timer)
-  }, [running, refetch])
+  }, [live, refetch])
 
   return (
     <Tile id="timeline" title="Agent timeline" info={info} icon={<ChartBar aria-hidden />} className={className}>

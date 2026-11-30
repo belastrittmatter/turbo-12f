@@ -132,6 +132,17 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
     }
   }
 
+  if (/^exit status \d+$/i.test(message)) {
+    return {
+      category: "run-stopped",
+      title: defaultTitle(phase),
+      summary: "The run stopped before it finished.",
+      steps: ["Open Technical details below to see what it printed.", "Try again once you have read it."],
+      canRetry: true,
+      raw: message,
+    }
+  }
+
   if (/project gate|is red on the base|bootstrap|not a git repository|has no .* branch|half bootstrapped|spec files were not committed/i.test(message)) {
     return {
       category: "project-gate",
@@ -173,6 +184,27 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
           : "Ask an Operator to inspect the cloud worker logs and retry this step.",
       ],
       suggestedLink: isOperator ? { label: "Open Connections", to: "/connections" } : undefined,
+      canRetry: true,
+      raw: message,
+    }
+  }
+
+  if (phase === "preview" && !/gh auth|authenticat|not logged in/i.test(message)) {
+    if (/unavailable in cloud mode/i.test(message)) {
+      return {
+        category: "preview-cloud",
+        title: "There is no live preview in the cloud",
+        summary: "In the cloud, the project is viewed through its GitHub repository.",
+        steps: ["Open the project's repository on GitHub from the project page."],
+        canRetry: false,
+        raw: message,
+      }
+    }
+    return {
+      category: "preview",
+      title: defaultTitle(phase),
+      summary: message || "The preview could not be started.",
+      steps: ["Open Technical details below for the exact message.", "Try again once you have read it."],
       canRetry: true,
       raw: message,
     }

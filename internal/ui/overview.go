@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"cmp"
 	"context"
 	"net/http"
 	"strconv"
@@ -21,6 +20,12 @@ type previewView struct {
 }
 
 func (s *Server) previewOf(a reqAccess) previewView {
+	// A cloud conversation's repository is on GitHub even when this server has no registered project for it.
+	if s.Cloud != nil {
+		if b, ok := s.cloudBound(a.ID); ok && b.GitHub != "" {
+			return previewView{URL: "https://github.com/" + b.GitHub}
+		}
+	}
 	return s.previewOfProject(a.Project)
 }
 
@@ -39,9 +44,19 @@ func (s *Server) previewOfProject(projectName string) previewView {
 }
 
 func (s *Server) jobOf(a reqAccess) (jobView, bool) {
-	run, jb := s.cloudJob(runJob(a.ID)), s.cloudJob(a.ID)
 	building := s.buildBusy(a.ID)
-	return jobView{Busy: building || s.actionBusy(a.ID), Failed: cmp.Or(run.failed, jb.failed)}, building
+	return jobView{Busy: building || s.actionBusy(a.ID), Failed: s.latestFailure(a.ID)}, building
+}
+
+// latestFailure is the error of the conversation's most recent job: its build (run) or its last action, whichever
+// started last. An older job's error is history once a newer job ran (a setup that failed, then a build that
+// started anyway), so it is not shown as the conversation's state.
+func (s *Server) latestFailure(id string) string {
+	run, act := s.cloudJob(runJob(id)), s.cloudJob(id)
+	if run.startedAt >= act.startedAt {
+		return run.failed
+	}
+	return act.failed
 }
 
 type progressPage struct {

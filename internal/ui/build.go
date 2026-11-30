@@ -76,7 +76,7 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request, v viewer) {
 		return
 	}
 	if s.Cloud != nil {
-		pv := s.cloudPreviewView(a.Project)
+		pv := s.previewOf(a)
 		if pv.URL == "" {
 			done(w, errors.New(pv.Failed))
 			return

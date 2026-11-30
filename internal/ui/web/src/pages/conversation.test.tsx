@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
-import type { ConversationPage } from "@/api/types"
+import type { ConversationPage, QuestionEntry } from "@/api/types"
 import { ConversationTab } from "@/pages/conversation"
 
 afterEach(() => {
@@ -45,7 +45,7 @@ const conversation: ConversationPage = {
   releaseActions: { canSignOff: false, canHold: false, canRelease: false },
 }
 
-function renderConversation(page: ConversationPage = conversation) {
+function renderConversation(page: ConversationPage = conversation, laneQuestions: QuestionEntry[] = []) {
   Element.prototype.scrollIntoView = () => undefined
   vi.stubGlobal(
     "ResizeObserver",
@@ -60,6 +60,9 @@ function renderConversation(page: ConversationPage = conversation) {
   vi.spyOn(api, "get").mockImplementation(((path: string) => {
     if (path === "/api/approvals") {
       return Promise.resolve({ pending: [], recent: [] })
+    }
+    if (path === "/api/c/r1/questions") {
+      return Promise.resolve({ questions: laneQuestions })
     }
     if (path === "/api/github/owners") {
       return Promise.resolve({ login: "huyhuyhuy8s", login_ready: true, install_url: "", orgs: ["cone-labs", "acme-org"] })
@@ -919,4 +922,103 @@ test("the plan reads as a summary, a scope table, a step timeline, risks and ass
     fireEvent.click(screen.getByRole("button", { name: "Send change request" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/c/r1/answer", { text: "Change the plan: Add a wishlist" })
+})
+
+const stuckLane = { lane: "t1", title: "Shared layout", state: "Stuck: needs you", reason: "- [blocking] question for a person: Which port?", resumable: true, cells: [] }
+
+const laneQuestion: QuestionEntry = {
+  id: "e7",
+  asker: "engineer",
+  lane: "t1",
+  text: "Which port should the dev server use?",
+  options: [
+    { label: "3000", description: "The usual one" },
+    { label: "8080", recommended: true },
+  ],
+  status: "open",
+  answer: "",
+}
+
+test("after the plan is confirmed the messages come first and the status and next action follow them", async () => {
+  renderConversation({
+    ...conversation,
+    confirmed: "alice@example.com",
+    confirmedPlain: "## Summary\n\nPlan.",
+    bound: true,
+    messages: [
+      { from: "person", text: "Build me a basket", turn: 1, writer: "alice", ts: 0 },
+      { from: "factory", text: "What should the basket hold?", turn: 2, writer: "", ts: 0 },
+    ],
+  })
+  await act(async () => {})
+
+  const transcript = await screen.findByText("Conversation transcript")
+  const status = screen.getByText("Current status")
+  expect(transcript.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test("a part's open question is the one next step: the question, its options and an answer box, without a stale setup error or red release", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation(
+    {
+      ...conversation,
+      confirmed: "alice@example.com",
+      bound: true,
+      failed: "exit status 2",
+      now: "Shared layout is stuck and needs you.",
+      state: "Blocked",
+      lanes: [stuckLane],
+      release: { state: "red", standing: "", reasons: ["the release checks have not run"] },
+    },
+    [laneQuestion],
+  )
+  await act(async () => {})
+
+  expect(await screen.findByText("Which port should the dev server use?")).toBeTruthy()
+  expect(screen.getByRole("button", { name: /8080/ })).toBeTruthy()
+  expect(screen.queryByText("Setup and confirmation could not finish")).toBeNull()
+  expect(screen.queryByText("exit status 2")).toBeNull()
+  expect(screen.queryByText("Shared layout is stuck and needs you.")).toBeNull()
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Continue build" })).toBeNull()
+  expect(screen.queryByText("Not ready to release")).toBeNull()
+  expect(screen.getByText("Release: not yet")).toBeTruthy()
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /8080/ }))
+  })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Send answer/ }))
+  })
+  expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "8080" })
+})
+
+test("an own-words answer replaces the picked option for a part's question", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  renderConversation({ ...conversation, confirmed: "alice@example.com", bound: true, lanes: [stuckLane] }, [laneQuestion])
+  await act(async () => {})
+
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: /3000/ }))
+  })
+  fireEvent.change(screen.getByLabelText("Or answer in your own words"), { target: { value: "Use 5173" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Send answer/ }))
+  })
+  expect(post).toHaveBeenCalledWith("/api/c/r1/build", { text: "Use 5173" })
+})
+
+test("once parts exist, a failed run is the build that stopped, never a setup error that finished long ago", async () => {
+  renderConversation({
+    ...conversation,
+    confirmed: "alice@example.com",
+    bound: true,
+    failed: "exit status 2",
+    lanes: [{ ...stuckLane, state: "Being built", reason: "" }],
+  })
+  await act(async () => {})
+
+  expect(await screen.findByText("The build stopped with an error")).toBeTruthy()
+  expect(screen.queryByText("Setup and confirmation could not finish")).toBeNull()
+  expect(screen.getByText("The run stopped before it finished.")).toBeTruthy()
 })

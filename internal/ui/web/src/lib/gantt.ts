@@ -48,6 +48,25 @@ export function ganttRows(page: Pick<TimelinePage, "spans" | "waits">): GanttRow
 /** The time a bar ends at: its own end, or the end of the timeline while it still runs. */
 export const endOf = (item: { endMs: number | null }, domainEnd: number): number => item.endMs ?? domainEnd
 
+/** A connector from one bar to the one that came next. Keys are `span:<id>` or `wait:<id>`. */
+export type GanttLink = { from: string; to: string }
+
+export const spanKey = (s: Pick<TimelineSpan, "id">): string => `span:${s.id}`
+export const waitKey = (w: Pick<TimelineWait, "id">): string => `wait:${w.id}`
+
+/** Each finished span or wait joined to the first one that starts once it has ended, so the work reads as one chain. A bar still running has nothing after it yet. */
+export function ganttLinks(page: Pick<TimelinePage, "spans" | "waits">): GanttLink[] {
+  const items = [...page.spans.map((s) => ({ key: spanKey(s), startMs: s.startMs, endMs: s.endMs })), ...page.waits.map((w) => ({ key: waitKey(w), startMs: w.startMs, endMs: w.endMs }))].sort((a, b) => a.startMs - b.startMs)
+  const links: GanttLink[] = []
+  for (const from of items) {
+    const ended = from.endMs
+    if (ended === null) continue
+    const to = items.find((t) => t !== from && t.startMs >= ended)
+    if (to) links.push({ from: from.key, to: to.key })
+  }
+  return links
+}
+
 /** The span of time the chart fits: first start to last end, with a little air, never empty. */
 export function fitDomain(page: Pick<TimelinePage, "spans" | "waits" | "startMs" | "endMs">, now: number): Domain {
   let start = page.startMs ?? now

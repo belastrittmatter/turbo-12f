@@ -9,14 +9,17 @@ import {
   endOf,
   failedExit,
   fitDomain,
+  ganttLinks,
   ganttRows,
   harnessTone,
   laneLabel,
   panWindow,
   roleLabel,
+  spanKey,
   spanTokens,
   tickLabel,
   ticks,
+  waitKey,
   waitLabel,
   zoomWindow,
   type Domain,
@@ -135,12 +138,34 @@ function rowHeight(r: GanttRow): number {
 /** The agent timeline of a conversation: one bar per agent invocation, grouped by lane then role, coloured by
  * harness, with the time spent waiting on people hatched. Zoom with the buttons, ctrl + wheel, or + and -; pan by
  * dragging or with the arrow keys; every bar can be focused to read its numbers. */
-export function GanttChart({ page, now = Date.now() }: { page: TimelinePage; now?: number }) {
+export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: number }) {
+  const running = page.spans.some((s) => s.endMs === null) || page.waits.some((w) => w.endMs === null)
+  const [tick, setTick] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running || nowProp !== undefined) return
+    const timer = setInterval(() => setTick(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [running, nowProp])
+  const now = nowProp ?? tick
   const patternId = useId()
   const [measure, measured] = useWidth()
   const width = measured > 0 ? measured : 720
   const plotW = Math.max(width - LABEL_W, 120)
   const rows = useMemo(() => ganttRows(page), [page])
+  const links = useMemo(() => ganttLinks(page), [page])
+  const { tops, centres } = useMemo(() => {
+    const tops: number[] = []
+    const centres = new Map<string, { y: number; startMs: number; endMs: number | null }>()
+    let at = AXIS_H
+    for (const r of rows) {
+      tops.push(at)
+      const y = at + ROW_H / 2
+      if (r.kind === "spans") for (const s of r.spans) centres.set(spanKey(s), { y, startMs: s.startMs, endMs: s.endMs })
+      if (r.kind === "waits") for (const w of r.waits) centres.set(waitKey(w), { y, startMs: w.startMs, endMs: w.endMs })
+      at += rowHeight(r)
+    }
+    return { tops, centres }
+  }, [rows])
   const full = useMemo(() => fitDomain(page, now), [page, now])
   const [win, setWin] = useState<Domain | null>(null)
   const view = win ?? full
@@ -214,7 +239,16 @@ export function GanttChart({ page, now = Date.now() }: { page: TimelinePage; now
 
   const harnesses = useMemo(() => [...new Set(page.spans.map((s) => s.harness))].sort(), [page.spans])
   const axis = ticks(view, plotW)
-  let y = AXIS_H
+  const connectors = links.flatMap((l) => {
+    const a = centres.get(l.from)
+    const b = centres.get(l.to)
+    if (!a || !b || a.endMs === null) return []
+    const x1 = Math.max(x(a.endMs), x(a.startMs) + 3)
+    const x2 = Math.max(x(b.startMs), x1)
+    if (x2 < LABEL_W || x1 > LABEL_W + plotW) return []
+    const mid = (x1 + x2) / 2
+    return [{ key: `${l.from}>${l.to}`, d: a.y === b.y ? `M${x1} ${a.y}H${x2}` : `M${x1} ${a.y}H${mid}V${b.y}H${x2}` }]
+  })
 
   return (
     <div className="space-y-3">
@@ -306,13 +340,19 @@ export function GanttChart({ page, now = Date.now() }: { page: TimelinePage; now
             <line x1={0} x2={width} y1={AXIS_H} y2={AXIS_H} className="stroke-border" />
           </g>
 
-          {rows.map((r) => {
-            const top = y
-            y += rowHeight(r)
+          {rows.map((r, i) => r.kind === "lane" && <rect key={r.key} x={0} y={tops[i]} width={width} height={LANE_H} className="fill-muted/50" aria-hidden />)}
+
+          <g aria-hidden className="pointer-events-none" clipPath={`url(#${patternId}-plot)`}>
+            {connectors.map((c) => (
+              <path key={c.key} d={c.d} fill="none" strokeWidth={1} className="stroke-muted-foreground/50" />
+            ))}
+          </g>
+
+          {rows.map((r, i) => {
+            const top = tops[i] ?? 0
             if (r.kind === "lane") {
               return (
                 <g key={r.key}>
-                  <rect x={0} y={top} width={width} height={LANE_H} className="fill-muted/50" aria-hidden />
                   <text x={10} y={top + LANE_H / 2 + 4} className="fill-foreground text-xs font-medium">
                     {laneLabel(r.lane)}
                   </text>

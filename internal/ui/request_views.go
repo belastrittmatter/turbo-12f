@@ -525,7 +525,6 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 		s.fail(w, err)
 		return
 	}
-	jb := s.cloudJob(a.ID)
 	runJb := s.cloudJob(runJob(a.ID))
 	rel := s.releaseStateOf(a.ID, events)
 	needsName := c.ProjectDir == ""
@@ -542,7 +541,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 	ghOwner := cmp.Or(rollup.RepoOwner(events), s.defaultRepoOwner(v))
 	page := conversationPage{
 		pageBase:          base,
-		jobView:           jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed},
+		jobView:           jobView{Busy: s.actionBusy(a.ID), Failed: s.latestFailure(a.ID)},
 		controlView:       s.controlOf(a.ID),
 		Messages:          []message{},
 		Pending:           c.Pending,

@@ -43,3 +43,21 @@ test("classifyError classifies container runtime, github, network, auth, csrf, c
   expect(unknown.title).toBe("The build stopped with an error")
   expect(unknown.canRetry).toBe(true)
 })
+
+test("a bare exit status says the run stopped and points to the details without guessing a cause", () => {
+  const g = classifyError("exit status 2", { phase: "confirm" })
+  expect(g.category).toBe("run-stopped")
+  expect(g.summary).toBe("The run stopped before it finished.")
+  expect(g.steps[0]).toMatch(/Technical details/)
+})
+
+test("a preview message about the GitHub repository is not a GitHub sign-in problem", () => {
+  const cloud = classifyError("Local preview port is unavailable in cloud mode; view the project via its GitHub repository.", { phase: "preview", isOperator: true })
+  expect(cloud.category).toBe("preview-cloud")
+  expect(cloud.suggestedLink).toBeUndefined()
+  expect(cloud.canRetry).toBe(false)
+
+  const other = classifyError("port 5173 is busy", { phase: "preview" })
+  expect(other.category).toBe("preview")
+  expect(other.summary).toBe("port 5173 is busy")
+})

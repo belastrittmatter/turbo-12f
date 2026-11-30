@@ -5,7 +5,7 @@ import { Link } from "react-router"
 import type { ConversationPage, OverviewPage } from "@/api/types"
 import { CommandApprovals } from "@/components/command-approvals"
 import { ConnectGate, useCan } from "@/components/connect-gate"
-import { NeedsFrame, PartNeeds, useNeeds } from "@/components/needs-you"
+import { laneQuestion, NeedsFrame, PartNeeds, useLaneQuestions, useNeeds } from "@/components/needs-you"
 import { Button } from "@/components/optics/button"
 import { AskPanel } from "@/components/overview/actions/ask-panel"
 import { ConfirmPanel, mockComesFirst } from "@/components/overview/actions/confirm-panel"
@@ -183,9 +183,10 @@ const nextLine = ["Next: you confirm the plan.", "Next: the factory builds it.",
 export function NextBand({ reading, eta, ...ctx }: Ctx & { reading: Reading; eta: number | null }) {
   const { id, d, pending, run } = ctx
   const { parts, commands } = useNeeds(id, d.lanes)
+  const questions = useLaneQuestions(id)
   const rows = reading.needs.length + parts.length + commands.length
   if (rows === 0) return <CalmBand reading={reading} eta={eta} d={d} id={id} detailed={ctx.detailed} />
-  const danger = reading.needs.some((n) => n.kind === "failed") || parts.some((p) => p.state === STUCK)
+  const danger = reading.needs.some((n) => n.kind === "failed") || parts.some((p) => p.state === STUCK && !laneQuestion(questions, p.lane))
   return (
     <NeedsFrame label="Needs you" danger={danger}>
       <ul className="grid gap-5 [&>li+li]:border-t [&>li+li]:pt-5">

@@ -1,4 +1,4 @@
-import { ChartLineUp, Eye, ShieldWarning } from "@phosphor-icons/react"
+import { ChartLineUp, Eye, GithubLogo, ShieldWarning } from "@phosphor-icons/react"
 import { useCallback, useState } from "react"
 
 import type { ConversationPage, OverviewPage } from "@/api/types"
@@ -6,6 +6,7 @@ import { Loaded, PageSkeleton } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
 import { GitHubBoardCard } from "@/components/github-board-card"
+import { useLaneQuestions } from "@/components/needs-you"
 import { RequestFrame } from "@/components/request-frame"
 import { ActivityTile, CostTile, FailingRunsTile, FindingsTile, HealthTile, MapTile, ModelsTile, PartsByStep, ReleaseTile } from "@/components/overview/detail-tiles"
 import { JobButtons, WorkStatus, isInterrupted } from "@/components/overview/actions/work-controls"
@@ -46,8 +47,23 @@ export function OverviewTab() {
   )
 }
 
+function onGitHub(url: string): boolean {
+  try {
+    return new URL(url).hostname === "github.com"
+  } catch {
+    return false
+  }
+}
+
 function PreviewAction({ id, d, pending, run }: { id: string; d: OverviewPage; pending: boolean; run: RunAction }) {
-  if (!d.bound) return null
+  if (onGitHub(d.preview.url)) {
+    return (
+      <Button variant="ghost" size="sm" render={<a href={d.preview.url} target="_blank" rel="noopener noreferrer" />} nativeButton={false}>
+        <GithubLogo aria-hidden /> Open on GitHub
+      </Button>
+    )
+  }
+  if (!d.bound || d.preview.url === "") return null
   if (d.preview.running) {
     return (
       <Button variant="ghost" size="sm" render={<a href={d.preview.url} target="_blank" rel="noopener noreferrer" />} nativeButton={false}>
@@ -64,7 +80,8 @@ function PreviewAction({ id, d, pending, run }: { id: string; d: OverviewPage; p
 }
 
 function PreviewFailed({ id, d, pending, run }: { id: string; d: OverviewPage; pending: boolean; run: RunAction }) {
-  if (!d.preview.failed) return null
+  if (!d.preview.failed || onGitHub(d.preview.url)) return null
+  if (d.preview.url === "") return <p className="text-muted-foreground text-sm text-pretty break-words">{d.preview.failed}</p>
   return (
     <div role="alert" className="text-danger flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span className="min-w-0 text-pretty break-words">The preview did not start: {d.preview.failed}</span>
@@ -108,7 +125,8 @@ function OverviewBody({
   const asking = d.state === "asking" && d.lanes.length === 0
   const ask = asking && conv ? { planReady: Boolean(conv.plain), questions: conv.questions?.length ?? 0 } : null
   const timeline = useTimeline(id)
-  const reading = readConversation(d, ask)
+  const laneQuestions = useLaneQuestions(id)
+  const reading = readConversation(d, ask, new Set(laneQuestions.map((q) => q.lane ?? "")))
   const eta = reading.running ? etaSeconds(timeline.data?.spans ?? [], reading.ready, reading.total, Date.now()) : null
   const failing = timeline.data ? failingSpans(timeline.data.spans).length > 0 : false
   const series = stepSeries(timeline.data?.spans.map((s) => s.endMs) ?? [], Date.now())
@@ -152,7 +170,9 @@ function OverviewBody({
         setName={setName}
       />
 
-      <TimelineView page={timeline} />
+      <TimelineView page={timeline} working={reading.running} />
+
+      {factory && layout !== "checks" && <MapTile id={id} detailed={detailed} onSeqAdvance={refetch} />}
 
       {d.warnings && d.warnings.length > 0 && (
         <Alert variant="destructive">
@@ -200,7 +220,6 @@ function OverviewBody({
             </div>
           )}
           {ops && <ModelsTile id={id} d={d} detailed={detailed} />}
-          {factory && layout !== "checks" && <MapTile id={id} detailed={detailed} onSeqAdvance={refetch} />}
         </>
       )}
 
