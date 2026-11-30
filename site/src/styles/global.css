@@ -276,6 +276,28 @@
   animation-play-state: paused;
 }
 
+/* Mobile menu popover */
+.menu-button {
+  anchor-name: --menu-button;
+}
+.site-menu {
+  position: fixed;
+  inset: auto;
+  /* Browsers without anchor() keep these */
+  top: 4.5rem;
+  right: 1rem;
+  top: anchor(--menu-button bottom);
+  right: anchor(--menu-button right);
+  margin: 0.5rem 0 0;
+  max-block-size: calc(100dvh - 6rem);
+  overflow: auto;
+}
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
 /* FAQ */
 .faq details {
   border-bottom: 1px solid var(--border);
@@ -287,23 +309,24 @@
 .faq summary::-webkit-details-marker {
   display: none;
 }
-.faq .plus {
-  transition: transform 0.25s ease;
-}
 .faq details[open] .plus {
-  transform: rotate(45deg);
+  rotate: 45deg;
 }
 .faq details::details-content {
-  block-size: 0;
+  interpolate-size: allow-keywords;
   overflow: clip;
-  transition: block-size 0.28s ease, content-visibility 0.28s allow-discrete;
+  contain: layout;
 }
-.faq details[open]::details-content {
-  block-size: auto;
+.faq details:not([open])::details-content {
+  block-size: 0;
 }
-@supports (interpolate-size: allow-keywords) {
-  :root {
-    interpolate-size: allow-keywords;
+@media (prefers-reduced-motion: no-preference) {
+  .faq .plus {
+    transition: rotate 0.25s ease;
+  }
+  .faq details::details-content {
+    transition: block-size 0.28s ease, content-visibility 0.28s;
+    transition-behavior: allow-discrete;
   }
 }
 

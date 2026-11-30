@@ -41,10 +41,10 @@ const items = [
     </div>
     <div class="faq border-t">
       {items.map((it, i) => (
-        <details name="faq" open={i === 0}>
-          <summary class="flex items-center justify-between gap-6 py-5 text-left text-lg font-medium tracking-[-0.01em]">
-            {it.q}
+        <details open={i === 0}>
+          <summary class="flex items-center gap-3 py-5 text-left text-lg font-medium tracking-[-0.01em]">
             <svg class="plus text-muted-foreground size-5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
+            {it.q}
           </summary>
           <p class="text-muted-foreground max-w-[62ch] pb-6 leading-relaxed">{it.a}</p>
         </details>
