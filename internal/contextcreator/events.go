@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/ccstate"
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
 )
 
@@ -62,13 +63,13 @@ func validateEvent(ev Event) error {
 
 func (e *Engine) logEvent(st *State, ev LogEvent, at time.Time) error {
 	ev.At = at.UTC().Format(time.RFC3339)
-	_, err := e.store.DB.AppendLog(context.Background(), eventsStream(st.ID), ev)
+	_, err := e.store.DB.AppendLog(context.Background(), ccstate.EventsStream(st.ID), ev)
 	return err
 }
 
 // Events reads the events of a conversation, in order.
 func (s Store) Events(id string) ([]LogEvent, error) {
-	lines, err := s.DB.ReadLog(context.Background(), eventsStream(id), 0, 0)
+	lines, err := s.DB.ReadLog(context.Background(), ccstate.EventsStream(id), 0, 0)
 	if err != nil {
 		return nil, err
 	}

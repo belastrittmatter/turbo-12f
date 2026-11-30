@@ -12,7 +12,7 @@ import (
 	"time"
 
 	factory "github.com/huyle-gradion/turbo-12f/assets"
-	"github.com/huyle-gradion/turbo-12f/internal/connections"
+	"github.com/huyle-gradion/turbo-12f/internal/credhome"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
@@ -193,7 +193,7 @@ func (in *Input) normalize() error {
 		in.Environ = os.Environ()
 	}
 	if in.RealHome == "" {
-		in.RealHome = connections.RealHome()
+		in.RealHome = credhome.Dir()
 	}
 	if in.Deps == nil {
 		if _, err := os.Lstat(filepath.Join(in.Worktree, "node_modules")); err == nil {

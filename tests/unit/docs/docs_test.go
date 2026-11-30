@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -137,7 +138,12 @@ func TestAForwarderThatCannotStartLeavesTheSessionWithoutDocsAndSaysSo(t *testin
 }
 
 func TestCallSocketAndAttachAgainstLiveForwarder(t *testing.T) {
-	t.Parallel()
+	// The core makes the call through `t12-adapter context7 call`; build it and put it on PATH.
+	bin := t.TempDir()
+	if out, err := exec.Command("go", "build", "-o", bin, "../../../cmd/t12-adapter").CombinedOutput(); err != nil {
+		t.Fatalf("build t12-adapter: %v\n%s", err, out)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	up := &upstream{}
 	upSrv := httptest.NewServer(up)
 	defer upSrv.Close()

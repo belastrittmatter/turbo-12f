@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
+	"github.com/huyle-gradion/turbo-12f/internal/credhome"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -64,7 +65,7 @@ func (c *workerConfig) resolveCredentials(ctx context.Context, home record.Home,
 		// GitHub Actions masks one line per command.
 		fmt.Fprintf(masks, "::add-mask::%s\n", v)
 	}
-	realHome := connections.RealHome()
+	realHome := credhome.Dir()
 	re, err := creds.Prepare(filepath.Join(c.HomeDir, "credentials"), shared, realHome, omprpc.HostProfile())
 	if err != nil {
 		return err

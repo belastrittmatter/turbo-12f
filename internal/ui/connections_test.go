@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
+	"github.com/huyle-gradion/turbo-12f/internal/credhome"
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv/projectenvtest"
 )
 
@@ -188,7 +189,7 @@ func TestALocalJobStartsWithTheRequestingPersonsCredentials(t *testing.T) {
 	if strings.Contains(joined, "OWNER-") || !strings.Contains(joined, "GITHUB_TOKEN=ghu_ada_local_token") {
 		t.Fatalf("job env = %s", joined)
 	}
-	dir := envValue(env, connections.HomeEnv)
+	dir := envValue(env, credhome.Env)
 	if b, _ := os.ReadFile(filepath.Join(dir, ".gemini", "antigravity-cli", "antigravity-oauth-token")); string(b) != "ada-agy-file" {
 		t.Fatalf("agy token file = %q", b)
 	}

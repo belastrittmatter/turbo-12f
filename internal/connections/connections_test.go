@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/credhome"
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv/projectenvtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
@@ -278,7 +279,7 @@ func TestPrepareGivesARunOnlyItsPersonsCredentials(t *testing.T) {
 
 	env := re.Apply([]string{
 		"PATH=/bin", "GITHUB_TOKEN=OWNER-gh", "GH_TOKEN=OWNER-gh", "ANTHROPIC_API_KEY=OWNER-ant", "GEMINI_API_KEY=OWNER-gem",
-		HomeEnv + "=/elsewhere",
+		credhome.Env + "=/elsewhere",
 	})
 	joined := strings.Join(env, "\n")
 	for _, bad := range []string{"OWNER-gh", "OWNER-ant", "OWNER-gem", "/elsewhere"} {
@@ -286,7 +287,7 @@ func TestPrepareGivesARunOnlyItsPersonsCredentials(t *testing.T) {
 			t.Fatalf("the owner's %s reached the run:\n%s", bad, joined)
 		}
 	}
-	for _, want := range []string{"GITHUB_TOKEN=ghu_ada_token_value", "GH_TOKEN=ghu_ada_token_value", HomeEnv + "=" + dir, "PATH=/bin"} {
+	for _, want := range []string{"GITHUB_TOKEN=ghu_ada_token_value", "GH_TOKEN=ghu_ada_token_value", credhome.Env + "=" + dir, "PATH=/bin"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing %q in:\n%s", want, joined)
 		}

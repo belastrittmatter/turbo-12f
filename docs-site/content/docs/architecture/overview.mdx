@@ -97,16 +97,16 @@ External Node tooling is isolated to `internal/ui/web` (`bun` and `vite-plus` fo
 
 | Program group | Binaries | Network and model policy |
 | --- | --- | --- |
-| Core & cages | `cmd/t12`, `cmd/t12-cage`, `cmd/t12-container` | `t12-cage` and `t12-container` import `net/http` only through `internal/db`; cages run offline; `t12` invokes local harnesses and subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`) |
+| Core & cages | `cmd/t12`, `cmd/t12-cage`, `cmd/t12-container` | Import `net/http` only through `internal/db`; cages run offline; `t12` invokes local harnesses and subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`, `t12-adapter context7 call`) |
 | Web UI server | `cmd/t12-ui` | Serves SPA, auth, approvals, and Observer; forks sibling `t12` for mutations |
 | Cloud worker | `cmd/t12-cloud-worker` | Runs in GitHub Actions against the shared database; resolves the requesting person's credentials from a per-run reference |
 | Network adapters | `cmd/t12-adapter`, plus v1 `t12-runner`, `t12-cc`, `t12-job`, `t12-queue` | Links `net/http` directly or transitively (`internal/adapters/common`, `internal/skills`); handles the Context7 Unix-socket proxy, intake, delivery, and SRE HTTP probes |
 | Helper tools | `cmd/t12-mutate`, `cmd/t12-wizard`, `cmd/t12-bench`, `cmd/t12-neon-local` | Mutation testing, host setup, and FactoryBench grading link HTTP only through `internal/db`; `t12-neon-local` is the test-only Neon SQL shim |
 
-When a cage binary needs direct HTTP calls or UI actions, it calls a sibling binary across an OS process or Unix-socket boundary (`sibling("t12")` in `cmd/t12-ui`, `t12-adapter sre probe --url` in SRE, `t12-adapter context7 serve` for caged docs lookups, `db.Broker` for the database).
+When a core or cage binary needs direct HTTP calls or UI actions, it calls a sibling binary across an OS process or Unix-socket boundary (`sibling("t12")` in `cmd/t12-ui`, `t12-adapter sre probe --url` in SRE, `t12-adapter context7 serve` and `call` for docs lookups, `db.Broker` for the database).
 
-<Callout type="warn" title="Boundary check and the t12 binary">
-`TestTheCoreAndTheCageProgramsLinkNoNetworkCodeButTheDatabaseClient` in [naming_test.go](https://github.com/cone-labs/turbo-12f/blob/main/tests/e2e/system/naming_test.go) runs `go list -buildvcs=false -deps` on `t12`, `t12-cage`, and `t12-container` and allows `net/http` only in `internal/db`. Today `cmd/t12` also links it through `internal/docs`, `internal/connections`, `internal/adapters/common`, and `internal/skills`, so that test fails for `t12`; the two cage binaries meet the rule.
+<Callout type="info" title="Boundary check">
+`TestTheCoreAndTheCageProgramsLinkNoNetworkCodeButTheDatabaseClient` in [naming_test.go](https://github.com/cone-labs/turbo-12f/blob/main/tests/e2e/system/naming_test.go) runs `go list -buildvcs=false -deps` on `t12`, `t12-cage`, and `t12-container` and allows `net/http` only in `internal/db`. Helpers the core needs live in network-free packages (`internal/credhome`, `internal/contextcreator/ccstate`) beside the packages that make HTTP calls.
 </Callout>
 
 <FactoryDiagram name="binaries-and-boundary" />

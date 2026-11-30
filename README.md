@@ -23,10 +23,10 @@ For the full architecture, role catalogue, and CLI reference, read
 
 > [!NOTE]
 > The Go module has zero external dependencies (`go.mod` uses the Go standard
-> library only). `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` are meant to
-> reach the network only through the database client `internal/db`
+> library only). `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` reach the
+> network only through the database client `internal/db`
 > (`TestTheCoreAndTheCageProgramsLinkNoNetworkCodeButTheDatabaseClient` in
-> `tests/e2e/system`; it currently fails for `cmd/t12`). Model harnesses (`agy`,
+> `tests/e2e/system`). Model harnesses (`agy`,
 > `omp`) run as subprocesses, and direct HTTP servers and API clients live in
 > `t12-ui`, `t12-adapter`, and the other helper binaries.
 

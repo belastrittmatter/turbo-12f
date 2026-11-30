@@ -1,4 +1,4 @@
-package contextcreator
+package ccstate
 
 import (
 	"context"
@@ -22,7 +22,7 @@ func importConversations(ctx context.Context, e *importer.Env) error {
 		return err
 	}
 	for _, d := range dirs {
-		if !d.IsDir() || checkConversationID(d.Name()) != nil {
+		if !d.IsDir() || CheckID(d.Name()) != nil {
 			continue
 		}
 		id, base := d.Name(), "context/"+d.Name()
@@ -38,10 +38,10 @@ func importConversations(ctx context.Context, e *importer.Env) error {
 		if err := e.PutDoc(ctx, StateKind, id, doc); err != nil {
 			return err
 		}
-		if err := e.ImportLog(ctx, transcriptStream(id), base+"/transcript.jsonl"); err != nil {
+		if err := e.ImportLog(ctx, TranscriptStream(id), base+"/transcript.jsonl"); err != nil {
 			return err
 		}
-		if err := e.ImportLog(ctx, eventsStream(id), base+"/events.jsonl"); err != nil {
+		if err := e.ImportLog(ctx, EventsStream(id), base+"/events.jsonl"); err != nil {
 			return err
 		}
 		for _, sub := range []string{"inputs", "draft", "frame"} {
@@ -61,7 +61,7 @@ func importConversations(ctx context.Context, e *importer.Env) error {
 				if err != nil {
 					return err
 				}
-				return e.ImportFile(ctx, scopeOf(id), filepath.ToSlash(rel), data)
+				return e.ImportFile(ctx, Scope(id), filepath.ToSlash(rel), data)
 			})
 			if err != nil {
 				return err

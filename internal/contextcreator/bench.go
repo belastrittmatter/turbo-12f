@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/ccstate"
 	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/change"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -44,7 +45,7 @@ func BenchConversation(state string) (id string, ok bool, err error) {
 		return "", false, err
 	}
 	id = strings.TrimSpace(string(b))
-	return id, checkConversationID(id) == nil && id != "", nil
+	return id, ccstate.CheckID(id) == nil && id != "", nil
 }
 
 // benchProtocolVersion is the version of the input the benchmark writes.

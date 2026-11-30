@@ -24,7 +24,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/decisions"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
-	"github.com/huyle-gradion/turbo-12f/internal/connections"
+	"github.com/huyle-gradion/turbo-12f/internal/credhome"
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
@@ -412,7 +412,7 @@ func (c workerConfig) buildContextOptions(task cloudstate.AskTask, prodDir strin
 		}
 	}
 	rm = project.NormalizeRoleModel(rm)
-	realHome := connections.RealHome()
+	realHome := credhome.Dir()
 	imgs, err := c.stageImages(task)
 	if err != nil {
 		return rolecontext.Options{}, err

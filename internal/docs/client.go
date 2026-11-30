@@ -6,12 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
-	"net/http"
+	"os/exec"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
@@ -51,6 +48,8 @@ func IsTool(name string) bool {
 	return slices.Contains(Tools, name)
 }
 
+// CallSocket asks the forwarder listening on socket to run one context7 tool and returns its text. The HTTP request
+// is made by `t12-adapter context7 call`: the core links no HTTP client.
 func CallSocket(ctx context.Context, socket, tool string, args map[string]any) (string, error) {
 	if socket == "" {
 		return "", errors.New("context7 socket path is empty")
@@ -61,119 +60,24 @@ func CallSocket(ctx context.Context, socket, tool string, args map[string]any) (
 	if args == nil {
 		args = map[string]any{}
 	}
-	reqBody, err := json.Marshal(map[string]any{
-		"jsonrpc": "2.0",
-		"id":      1,
-		"method":  "tools/call",
-		"params":  map[string]any{"name": tool, "arguments": args},
-	})
+	in, err := json.Marshal(args)
 	if err != nil {
 		return "", err
 	}
-	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	tr := &http.Transport{
-		DialContext: func(dctx context.Context, _, _ string) (net.Conn, error) {
-			return dialer.DialContext(dctx, "unix", socket)
-		},
-	}
-	defer tr.CloseIdleConnections()
-	client := &http.Client{Transport: tr, Timeout: 30 * time.Second}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+Server+"/mcp", bytes.NewReader(reqBody))
+	adapter, err := adapterPath()
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("context7 request failed: %w", err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return "", fmt.Errorf("reading context7 reply: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		msg := strings.TrimSpace(string(body))
-		if msg == "" {
-			msg = resp.Status
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, adapter, Server, "call", "--socket", socket, "--tool", tool)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(in), &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return stdout.String(), errors.New(msg)
 		}
-		return "", fmt.Errorf("context7 HTTP %d: %s", resp.StatusCode, msg)
+		return stdout.String(), fmt.Errorf("t12-adapter %s call: %w", Server, err)
 	}
-	msg, err := decodeRPCMessage(body, resp.Header.Get("Content-Type"))
-	if err != nil {
-		return "", err
-	}
-	if len(msg.Error) > 0 && string(msg.Error) != "null" {
-		var rpcErr struct {
-			Message string `json:"message"`
-		}
-		if json.Unmarshal(msg.Error, &rpcErr) == nil && rpcErr.Message != "" {
-			return "", errors.New(rpcErr.Message)
-		}
-		return "", errors.New(string(msg.Error))
-	}
-	var res struct {
-		IsError bool `json:"isError"`
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-	}
-	if err := json.Unmarshal(msg.Result, &res); err != nil {
-		return string(msg.Result), nil
-	}
-	var texts []string
-	for _, c := range res.Content {
-		if c.Type == "text" && c.Text != "" {
-			texts = append(texts, c.Text)
-		}
-	}
-	text := strings.Join(texts, "\n")
-	if text == "" {
-		text = string(msg.Result)
-	}
-	if res.IsError {
-		return text, errors.New(text)
-	}
-	return text, nil
-}
-
-type rpcResponse struct {
-	Result json.RawMessage `json:"result"`
-	Error  json.RawMessage `json:"error"`
-}
-
-func decodeRPCMessage(body []byte, ctype string) (rpcResponse, error) {
-	if !strings.HasPrefix(ctype, "text/event-stream") {
-		var out rpcResponse
-		if err := json.Unmarshal(bytes.TrimSpace(body), &out); err != nil {
-			return rpcResponse{}, fmt.Errorf("invalid context7 JSON: %w", err)
-		}
-		return out, nil
-	}
-	var last rpcResponse
-	found := false
-	for _, line := range strings.Split(string(body), "\n") {
-		line = strings.TrimRight(line, "\r")
-		data, ok := strings.CutPrefix(line, "data:")
-		if !ok {
-			continue
-		}
-		data = strings.TrimSpace(data)
-		if data == "" {
-			continue
-		}
-		var msg rpcResponse
-		if err := json.Unmarshal([]byte(data), &msg); err == nil {
-			last = msg
-			found = true
-		}
-	}
-	if !found {
-		return rpcResponse{}, errors.New("context7 event stream had no JSON-RPC payload")
-	}
-	return last, nil
+	return stdout.String(), nil
 }
 
 func Attach(spec *omprpc.Spec, socket string) {

@@ -16,7 +16,7 @@ import (
 	factory "github.com/huyle-gradion/turbo-12f/assets"
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/ccrpc"
-	"github.com/huyle-gradion/turbo-12f/internal/connections"
+	"github.com/huyle-gradion/turbo-12f/internal/credhome"
 	"github.com/huyle-gradion/turbo-12f/internal/docs"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
@@ -121,7 +121,7 @@ func Prepare(spec *omprpc.Spec, cfg Config) (Prepared, error) {
 		}
 		realHome := cfg.RealHome
 		if realHome == "" {
-			realHome = connections.RealHome()
+			realHome = credhome.Dir()
 		}
 		if agyHome, err = os.MkdirTemp("", "t12-agy-"); err != nil {
 			finish()

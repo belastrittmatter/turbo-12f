@@ -12,6 +12,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
+	"github.com/huyle-gradion/turbo-12f/internal/credhome"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv/projectenvtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -38,7 +39,7 @@ func workerWithPeople(t *testing.T) (workerConfig, record.Home, connections.Stor
 	// The environment the workflow hands the worker: the factory's own credentials.
 	for k, v := range map[string]string{
 		"GITHUB_TOKEN": "FACTORY-GH", "ANTHROPIC_API_KEY": "FACTORY-ANT", "GEMINI_API_KEY": "FACTORY-GEM",
-		connections.SharedEnv: "", credentialsEnv: "", connections.HomeEnv: "",
+		connections.SharedEnv: "", credentialsEnv: "", credhome.Env: "",
 	} {
 		t.Setenv(k, v)
 	}
@@ -73,12 +74,12 @@ func TestWorkerRunsWithTheRequestingPersonsCredentials(t *testing.T) {
 	if !strings.Contains(env, "GITHUB_TOKEN=ghu_ada_worker_token") {
 		t.Fatal("the run does not have the person's GitHub token")
 	}
-	dir := os.Getenv(connections.HomeEnv)
+	dir := os.Getenv(credhome.Env)
 	if tok, _ := os.ReadFile(filepath.Join(dir, ".gemini", "antigravity-cli", "antigravity-oauth-token")); !strings.Contains(string(tok), "ada-agy-oauth-json") {
 		t.Fatalf("agy sign-in file = %q", tok)
 	}
-	if connections.RealHome() != dir {
-		t.Fatalf("the harnesses read sign-ins from %q, want the person's credential home %q", connections.RealHome(), dir)
+	if credhome.Dir() != dir {
+		t.Fatalf("the harnesses read sign-ins from %q, want the person's credential home %q", credhome.Dir(), dir)
 	}
 	if !strings.Contains(masks.String(), "::add-mask::ghu_ada_worker_token") {
 		t.Fatalf("the token is not masked in the Actions log:\n%s", masks.String())
@@ -142,7 +143,7 @@ func TestWorkerRunsAgyOnTheGoogleCloudProjectThePersonChose(t *testing.T) {
 	if err := cfg.resolveCredentials(context.Background(), home, &masks); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(os.Getenv(connections.HomeEnv), ".gemini", "antigravity-cli", "settings.json"))
+	raw, err := os.ReadFile(filepath.Join(os.Getenv(credhome.Env), ".gemini", "antigravity-cli", "settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

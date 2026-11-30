@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/huyle-gradion/turbo-12f/internal/contextcreator"
+	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/ccstate"
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
@@ -171,7 +171,7 @@ func (p *project) ccArgs(args []string) []string {
 
 func (p *project) conversation() string {
 	p.t.Helper()
-	docs, err := p.H.DB.ListDocs(context.Background(), contextcreator.StateKind, "")
+	docs, err := p.H.DB.ListDocs(context.Background(), ccstate.StateKind, "")
 	if err != nil || len(docs) != 1 {
 		p.t.Fatalf("conversations: %d %v", len(docs), err)
 	}
@@ -181,7 +181,7 @@ func (p *project) conversation() string {
 // state is the conversation's state document.
 func (p *project) state(id string) map[string]any {
 	p.t.Helper()
-	doc, err := p.H.DB.GetDoc(context.Background(), contextcreator.StateKind, id)
+	doc, err := p.H.DB.GetDoc(context.Background(), ccstate.StateKind, id)
 	if err != nil {
 		p.t.Fatal(err)
 	}

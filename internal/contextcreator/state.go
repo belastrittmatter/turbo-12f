@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/ccstate"
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -259,21 +260,6 @@ const (
 	SpeakerCreator = "creator"
 )
 
-// The conversations live in the database: the state is a document (kind StateKind, key the conversation id), the
-// transcript and the event log are log streams, and the converted inputs, the draft and the benchmark's frame are
-// files of the scope "context:<id>". Only the scratch folder of a conversation (omp sessions, the working
-// directory) is on disk.
-const (
-	// StateKind is the documents kind of a conversation's state.
-	StateKind = "context-creator"
-)
-
-func scopeOf(id string) string { return "context:" + id }
-
-func transcriptStream(id string) string { return "context:" + id + ":transcript" }
-
-func eventsStream(id string) string { return "context:" + id + ":events" }
-
 // Store is the conversations of a state home. Home is the state home's scratch folder; a store with Root set
 // uses that folder as the scratch of its conversation (the benchmark's `--state DIR`).
 type Store struct {
@@ -293,7 +279,7 @@ func (s Store) Dir(id string) string {
 
 // Exists says the conversation has a state.
 func (s Store) Exists(id string) (bool, error) {
-	_, err := s.DB.GetDoc(context.Background(), StateKind, id)
+	_, err := s.DB.GetDoc(context.Background(), ccstate.StateKind, id)
 	if errors.Is(err, db.ErrNotFound) {
 		return false, nil
 	}
@@ -302,10 +288,10 @@ func (s Store) Exists(id string) (bool, error) {
 
 // Load reads the state of a conversation.
 func (s Store) Load(id string) (*State, error) {
-	if err := checkConversationID(id); err != nil {
+	if err := ccstate.CheckID(id); err != nil {
 		return nil, err
 	}
-	doc, err := s.DB.GetDoc(context.Background(), StateKind, id)
+	doc, err := s.DB.GetDoc(context.Background(), ccstate.StateKind, id)
 	if errors.Is(err, db.ErrNotFound) {
 		return nil, fmt.Errorf("no conversation %s", id)
 	}
@@ -324,13 +310,6 @@ func decodeState(id string, raw []byte) (*State, error) {
 		return nil, fmt.Errorf("conversation %s has state version %d, this t12-cc reads version %d", id, st.Version, Version)
 	}
 	return &st, nil
-}
-
-func checkConversationID(id string) error {
-	if id == "" || strings.ContainsAny(id, "/\\") || id == "." || id == ".." || strings.HasPrefix(id, "-") {
-		return fmt.Errorf("invalid conversation id %q", id)
-	}
-	return nil
 }
 
 // Save writes the state. The conversation's lease keeps two commands from saving at once.
@@ -357,13 +336,13 @@ func (s Store) Save(st *State, now time.Time) error {
 	if st.Inputs == nil {
 		st.Inputs = []Input{}
 	}
-	_, err := s.DB.PutDoc(context.Background(), StateKind, st.ID, st, db.Any)
+	_, err := s.DB.PutDoc(context.Background(), ccstate.StateKind, st.ID, st, db.Any)
 	return err
 }
 
 // List reads every conversation, oldest first; a state that does not read is reported by name.
 func (s Store) List() ([]*State, []error) {
-	docs, err := s.DB.ListDocs(context.Background(), StateKind, "")
+	docs, err := s.DB.ListDocs(context.Background(), ccstate.StateKind, "")
 	if err != nil {
 		return nil, []error{err}
 	}
@@ -383,13 +362,13 @@ func (s Store) List() ([]*State, []error) {
 
 // Append adds one line to the transcript.
 func (s Store) Append(id string, t Turn) error {
-	_, err := s.DB.AppendLog(context.Background(), transcriptStream(id), t)
+	_, err := s.DB.AppendLog(context.Background(), ccstate.TranscriptStream(id), t)
 	return err
 }
 
 // Transcript reads the whole transcript.
 func (s Store) Transcript(id string) ([]Turn, error) {
-	lines, err := s.DB.ReadLog(context.Background(), transcriptStream(id), 0, 0)
+	lines, err := s.DB.ReadLog(context.Background(), ccstate.TranscriptStream(id), 0, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -406,13 +385,13 @@ func (s Store) Transcript(id string) ([]Turn, error) {
 
 // PutFile keeps data as the conversation's file name (inputs/<name>, draft/<path>, frame/<path>).
 func (s Store) PutFile(id, name string, data []byte) error {
-	_, err := s.home().WriteFile(scopeOf(id), name, data)
+	_, err := s.home().WriteFile(ccstate.Scope(id), name, data)
 	return err
 }
 
 // File reads one of the conversation's files; ok is false when it does not exist.
 func (s Store) File(id, name string) (data []byte, ok bool, err error) {
-	data, err = s.home().ReadFile(scopeOf(id), name)
+	data, err = s.home().ReadFile(ccstate.Scope(id), name)
 	if errors.Is(err, record.ErrNoFile) {
 		return nil, false, nil
 	}
@@ -422,7 +401,7 @@ func (s Store) File(id, name string) (data []byte, ok bool, err error) {
 // Files reads every file of the conversation under the folder prefix, by path relative to it.
 func (s Store) Files(id, prefix string) (map[string]string, error) {
 	h := s.home()
-	names, err := h.ListFiles(scopeOf(id), prefix)
+	names, err := h.ListFiles(ccstate.Scope(id), prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +409,7 @@ func (s Store) Files(id, prefix string) (map[string]string, error) {
 	if len(names) == 0 {
 		return out, nil
 	}
-	data, err := h.ReadFiles(scopeOf(id), names)
+	data, err := h.ReadFiles(ccstate.Scope(id), names)
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +422,7 @@ func (s Store) Files(id, prefix string) (map[string]string, error) {
 // ReplaceFiles makes the files under the folder prefix exactly files.
 func (s Store) ReplaceFiles(id, prefix string, files map[string]string) error {
 	h := s.home()
-	if err := h.DeleteFiles(scopeOf(id), prefix); err != nil {
+	if err := h.DeleteFiles(ccstate.Scope(id), prefix); err != nil {
 		return err
 	}
 	for p, text := range files {
@@ -463,7 +442,7 @@ func leaseName(id string) string { return "context:" + id }
 // Lock takes the conversation's lease; the returned function releases it. A busy conversation is waited for a
 // moment (a command that just ended may not have released yet) before it is called busy.
 func (s Store) Lock(id string) (func(), error) {
-	if err := checkConversationID(id); err != nil {
+	if err := ccstate.CheckID(id); err != nil {
 		return nil, err
 	}
 	release, err := s.home().HoldLease(leaseName(id), leaseTTL, lockWait)

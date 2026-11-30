@@ -238,8 +238,12 @@ func (f *Forwarder) log(c core.Call, start time.Time) {
 }
 
 func Main(args []string, env common.Env) int {
+	if len(args) > 0 && args[0] == "call" {
+		return mainCall(args[1:], env)
+	}
 	if len(args) == 0 || args[0] != "serve" {
-		fmt.Fprintln(env.Stderr, "usage: t12-adapter context7 serve --socket PATH --log FILE [--upstream URL]")
+		fmt.Fprintln(env.Stderr, "usage: t12-adapter context7 serve --socket PATH --log FILE [--upstream URL]\n"+
+			"       t12-adapter context7 call --socket PATH --tool NAME < ARGS.json")
 		return 2
 	}
 	fs := flag.NewFlagSet("context7 serve", flag.ContinueOnError)
@@ -257,6 +261,35 @@ func Main(args []string, env common.Env) int {
 		fmt.Fprintf(env.Stderr, "context7 forwarder: %v\n", err)
 		return 1
 	}
+	return 0
+}
+
+// mainCall runs one tool through the forwarder on --socket: the arguments are a JSON object on stdin, the tool's text
+// goes to stdout, and a failure (the tool's own error text included) goes to stderr with exit 1.
+func mainCall(args []string, env common.Env) int {
+	fs := flag.NewFlagSet("context7 call", flag.ContinueOnError)
+	fs.SetOutput(env.Stderr)
+	socket := fs.String("socket", "", "unix socket of the forwarder")
+	tool := fs.String("tool", "", "the context7 tool to run")
+	if err := fs.Parse(args); err != nil || *socket == "" || *tool == "" {
+		fmt.Fprintln(env.Stderr, "--socket and --tool are required")
+		return 2
+	}
+	in := env.Stdin
+	if in == nil {
+		in = os.Stdin
+	}
+	var toolArgs map[string]any
+	if err := json.NewDecoder(in).Decode(&toolArgs); err != nil && !errors.Is(err, io.EOF) {
+		fmt.Fprintf(env.Stderr, "context7 call: arguments on stdin are not a JSON object: %v\n", err)
+		return 2
+	}
+	text, err := CallSocket(context.Background(), *socket, *tool, toolArgs)
+	if err != nil {
+		fmt.Fprintln(env.Stderr, err.Error())
+		return 1
+	}
+	fmt.Fprint(env.Stdout, text)
 	return 0
 }
 

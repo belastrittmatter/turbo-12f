@@ -11,25 +11,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/huyle-gradion/turbo-12f/internal/credhome"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
-
-// HomeEnv names the environment variable a run process reads its credential files from instead of the host's home
-// directory: the agy and omp sign-in files of the person the run is for. See RealHome.
-const HomeEnv = "T12_CREDENTIALS_HOME"
-
-// RealHome is the directory the harnesses look for sign-in files in: the run's credential home when there is one,
-// else the process's home directory. Code that used to read $HOME for credentials calls this.
-func RealHome() string {
-	if d := strings.TrimSpace(os.Getenv(HomeEnv)); d != "" {
-		return d
-	}
-	if h := strings.TrimSpace(os.Getenv("HOME")); h != "" {
-		return h
-	}
-	h, _ := os.UserHomeDir()
-	return h
-}
 
 // hostSecretVars are the environment variables that carry the factory's own credentials. A run for a person starts
 // without them; the person's connections put theirs back.
@@ -108,7 +92,7 @@ func (c Credentials) Prepare(dir string, shared bool, hostHome, ompProfile strin
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return RunEnv{}, err
 	}
-	re := RunEnv{Dir: dir, Set: []string{HomeEnv + "=" + dir}}
+	re := RunEnv{Dir: dir, Set: []string{credhome.Env + "=" + dir}}
 	for _, v := range hostSecretVars {
 		if !shared {
 			re.Drop = append(re.Drop, v)
@@ -211,7 +195,7 @@ func OmpProfileDir(profile string) string {
 func (re RunEnv) Apply(base []string) []string {
 	out := slices.DeleteFunc(slices.Clone(base), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(re.Drop, name) || name == HomeEnv
+		return slices.Contains(re.Drop, name) || name == credhome.Env
 	})
 	return append(out, re.Set...)
 }
