@@ -1,6 +1,6 @@
 ---
 title: Safety, cages, and gates
-description: How turbo-12f separates AI code generation from deterministic gates, offline cages, and tamper-evident audit logs.
+description: How turbo-12f separates AI code generation from deterministic gates, offline cages, per-person credentials, and tamper-evident audit logs kept in the database.
 mode: explanation
 ---
 
@@ -25,7 +25,7 @@ mode: explanation
 | --- | --- | --- |
 | **Spec gate** | Before you can confirm a request | Missing user quotes, unresolved open points, vague words, or OpenSpec lint failures |
 | **Project gate** | On `t12 confirm` | Dirty git branches, invalid settings, tampered skill bundles, or broken base builds and tests |
-| **Release gate** | Before merging `staging` to `main` | Failing staging checks, missing acceptor sign-off, held requests, or open high-severity bug-bash bugs |
+| **Release gate** | Before merging `staging` to `main` | Failing staging checks, requests not signed off by the person who accepts them, held requests, or open high-severity bug-bash bugs |
 
 ## What checks every lane
 
@@ -40,7 +40,7 @@ Before any lane merges into `staging`, it passes six automated layers inside off
 
 ## Offline cages and merge policy
 
-Agent coding and verification commands run inside **Landlock cages on Linux** or **network-disabled Docker containers**. Secrets, API tokens, and git override environment variables are stripped before any child process starts.
+Agent coding and verification commands run inside **Landlock cages on Linux** or **network-disabled Docker containers**. Secrets, API tokens, and git override environment variables are stripped before any child process starts. A run uses the credentials of the person who asked for it, never another person's. A Docker cage reaches the database only through a unix socket on the host, so no connection string enters it.
 
 Even after all automated checks pass, **merge policy** inspects the patch for four sensitive areas:
 
@@ -49,7 +49,7 @@ Even after all automated checks pass, **merge policy** inspects the patch for fo
 - **`licence`:** New packages with dependencies outside the allowed license list.
 - **`delivery`:** Changes to deployment, monitoring, or credential settings.
 
-Every step, verdict, cost, and decision writes to an **append-only, hash-chained event log** that `t12 conversation verify` checks end to end. Twelve fixed factory rules, including caged commands and human merges to `main`, cannot be disabled by project settings.
+Every step, verdict, cost, and decision writes to an **append-only, hash-chained event log** kept in the database, which `t12 conversation verify` checks end to end. Twelve fixed factory rules, including caged commands and human merges to `main`, cannot be disabled by project settings.
 
 <Takeaway>
   No single AI model can waive a failing test, hide an unverified edit, or push code to `main` on its own.

@@ -1,22 +1,65 @@
 ---
 title: Troubleshoot host and run issues
-description: Diagnose and fix macOS, Colima cage, SSH auth, mode.json, Request Review approval, merge sync, verification, mail, and Operator lockout issues.
+description: Diagnose and fix missing DATABASE_URL, a spent Neon quota, held leases, broken event chains, missing AI or GitHub connections (409), agy sign-in files, macOS and Colima cage problems, approvals, mail, and Operator lockout.
 mode: how-to
 ---
 
-Use these entries to diagnose and fix common host, cage, run, and web app failures in `factory/`.
+Use these entries to diagnose and fix common database, host, cage, run, and web app failures in the factory. State lives in Neon Postgres, so most "file" problems are now database or connection problems.
 
-<StageStrip cols={3}>
+<StageStrip cols={4}>
+  <StageItem step="Database" title="Neon & leases">
+    Fix a missing `DATABASE_URL`, a spent Neon quota, and a lease another command holds.
+  </StageItem>
   <StageItem step="Host & cages" title="Timeouts & auth">
-    Fix Intel Mac unit timeouts, wedged Colima VMs, and `agy` SSH logins.
+    Fix Intel Mac unit timeouts, wedged Colima VMs, and `agy` sign-ins.
   </StageItem>
   <StageItem step="Runs & checks" title="Blocked lanes">
     Resolve failed installs, `ui-unpredicted` shots, `409` approvals, and conflicts.
   </StageItem>
-  <StageItem step="App & mail" title="SMTP & lockout">
-    Debug missing sign-in emails and recover locked-out Operator accounts.
+  <StageItem step="People & mail" title="Connections & lockout">
+    Connect AI and GitHub (`409`), debug sign-in email, and recover Operator accounts.
   </StageItem>
 </StageStrip>
+
+## Database issues
+
+<Accordions>
+<Accordion id="no-database-url" title="A command or t12 ui stops with DATABASE_URL is not set">
+
+- **Symptom:** `t12`, `t12 ui` or the worker exits with `DATABASE_URL is not set: the factory keeps all state in Neon Postgres and has no local mode; set DATABASE_URL to the pooled Neon connection string`.
+- **Cause:** Every process needs the database. `db.ErrNoDatabaseURL` is returned before anything else runs; there is no local mode. Only `t12 profile-check` and `t12 db` skip the startup connection.
+- **Fix:** Export the pooled Neon connection string, or put it in `~/.config/t12/env` (mode `0600`; `t12` refuses a file others can read), then check the schema:
+
+```sh
+export DATABASE_URL='<POOLED_NEON_URL>'
+bin/t12 db status
+```
+
+On Vercel the function answers `missing cloud configuration: set DATABASE_URL (the Neon Postgres pooled connection string)`. The GitHub Actions worker fails with `The DATABASE_URL secret is not set on this repository`; add the secret to the repository and to the `production` and `staging` environments.
+
+</Accordion>
+<Accordion id="neon-quota" title="The app says the factory cannot work right now (Neon quota)">
+
+- **Symptom:** The start screen is titled **The factory is up but cannot work right now** and says `The factory's database is over its plan limit (Neon quota); it works again once the limit resets or the plan is upgraded.`
+- **Cause:** Neon refuses every connection once the plan's monthly limits are spent. `db.ErrQuota` marks this as permanent, so the client never retries it.
+- **Fix:** Waiting does not help. Upgrade the Neon plan or wait for the monthly reset, then reload the page. Locally, `t12 ui` exits with the database error text instead of a start screen.
+
+</Accordion>
+<Accordion id="lease-held" title="A command says another t12 command holds the lock or lease">
+
+- **Symptom:** A command fails with `<name> is held by another t12 command`, or `lane "<unit>" of run "<id>" is busy: another t12 command holds <lease>; retry when it finishes`. The error text reads `db: lease held by another owner`.
+- **Cause:** Locks are rows in the `leases` table (`run:<id>`, `lane:<id>:<unit>`, `integration:<id>`, `req:<kind>:<id>`, `home:<name>`). Another command, a UI job, or the worker on another machine really holds it.
+- **Fix:** Wait for the other command and rerun. A crashed holder frees its lease on its own when the TTL passes, within `1` to `2` minutes for run, lane and request leases. Check `t12 ui` and the GitHub Actions run for a live job before assuming a stale lease.
+
+</Accordion>
+<Accordion id="broken-hash-chain" title="t12 conversation verify reports a broken hash chain">
+
+- **Symptom:** `t12 conversation verify --home <HOME> --conversation <ID>` exits `1` and prints lines such as `event 7 was edited (hash mismatch)`, `event 7 does not link to the event before it`, `event 7: the stored line and its hash columns disagree`, or `blob "<path>" was changed`.
+- **Cause:** An `events` row or a blob under `reports/`, `evidence/`, or `decisions/` no longer matches its hash. The table refuses `UPDATE`, `DELETE` and `TRUNCATE`, so someone changed it with the trigger off or edited a log before `t12 db import`, which refuses logs that fail verification.
+- **Fix:** Do not patch hashes back into sync. The record is no longer evidence: start a fresh conversation, and re-import from an untouched home if the damage came from an import.
+
+</Accordion>
+</Accordions>
 
 ## Host and cage issues
 
@@ -24,7 +67,7 @@ Use these entries to diagnose and fix common host, cage, run, and web app failur
 <Accordion id="intel-mac-timeouts" title="Unit tests time out on an Intel Mac">
 
 - **Symptom:** QC unit checks inside the cage time out on an Intel Mac even when tests run in under a second.
-- **Cause:** `UnitLimit` (`factory/internal/runner/timed.go`) defaults to `10 s`, while starting `npm` and `vitest` inside Colima on an Intel Mac takes `5–9 s`.
+- **Cause:** `UnitLimit` (`internal/runner/timed.go`) defaults to `10 s`, while starting `npm` and `vitest` inside Colima on an Intel Mac takes `5–9 s`.
 - **Fix:** Set `T12_UNIT_LIMIT_S=30` (`1..300`) in `~/.config/t12/env` (`0600`) and restart `t12` or `t12 ui`. On 4-CPU Intel Macs, stop other test suites and exclude demo/state folders from Spotlight.
 
 </Accordion>
@@ -50,11 +93,22 @@ colima start t12 --runtime docker --vm-type vz --mount-type virtiofs --cpu 4 --m
 <Accordion id="agy-over-ssh" title="agy appears signed out over SSH">
 
 - **Symptom:** Commands using `agy` prompt for auth over SSH on a machine already signed in at the desktop.
-- **Cause:** `agy` reads the desktop keyring locally, but switches to a separate token file whenever `SSH_CONNECTION`, `SSH_CLIENT`, or `SSH_TTY` is set.
+- **Cause:** `agy` reads the desktop keyring locally, but switches to a separate token file whenever `SSH_CONNECTION`, `SSH_CLIENT`, or `SSH_TTY` is set. `t12 ui` and the worker drop these variables for `agy` runs; a command you start yourself does not.
 - **Fix:** Strip the SSH environment markers before running `t12` or `t12 ui` (or sign in once via `ssh -t <host> agy`):
 
 ```sh
-env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY factory/bin/t12 run --home <HOME> --conversation <ID>
+env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY bin/t12 run --home <HOME> --conversation <ID>
+```
+
+</Accordion>
+<Accordion id="agy-signin-file-missing" title="There is no agy sign-in file to upload under Connections">
+
+- **Symptom:** The agy connection dialog asks for `~/.gemini/antigravity-cli/antigravity-oauth-token`, but the folder has no such file.
+- **Cause:** agy writes that file only when it cannot reach the system keyring. On a desktop it keeps the sign-in in the keyring and writes no file.
+- **Fix:** Sign in once with the keyring turned off for that single run, type `/login`, finish in the browser, quit, then choose the file in the dialog. Your keyring sign-in is untouched:
+
+```sh
+DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent agy
 ```
 
 </Accordion>
@@ -67,11 +121,11 @@ env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY factory/bin/t12 run --home <HOME>
 
 - **Symptom:** A lane stops during `install-deps`, or later steps fail on missing packages even though `node_modules` exists.
 - **Cause:** `npm ci` timed out or was interrupted mid-extract (or a Linux `/tmp` `tmpfs` filled up, causing `TAR_ENTRY_ERROR` `-122`).
-- **Fix:** Keep state homes and project repos off `tmpfs`, clear incomplete `node_modules` if needed, reinstall inside the cage image, and resume:
+- **Fix:** Keep scratch homes (`T12_HOME`) and project repos off `tmpfs`, clear incomplete `node_modules` if needed, reinstall inside the cage image, and resume:
 
 ```sh
 docker run --rm -v <WORKTREE>:/work -w /work <CAGE_IMAGE> npm ci
-factory/bin/t12 run --home <HOME> --conversation <ID>
+bin/t12 run --home <HOME> --conversation <ID>
 ```
 
 </Accordion>
@@ -82,36 +136,29 @@ factory/bin/t12 run --home <HOME> --conversation <ID>
 - **Fix:** Inspect the full report, fix the underlying issue (pass `--answer "<REPLY>"` if an Engineer question blocked), and resume from the last checkpoint:
 
 ```sh
-factory/bin/t12 report --home <HOME> --conversation <ID> --detailed
-factory/bin/t12 run --home <HOME> --conversation <ID>
+bin/t12 report --home <HOME> --conversation <ID> --detailed
+bin/t12 run --home <HOME> --conversation <ID>
 ```
 
 </Accordion>
 <Accordion id="ui-check-unpredicted" title="The UI check fails with unpredicted shots">
 
 - **Symptom:** `ui-check` fails with `ui-unpredicted` blocking findings across pages or viewports.
-- **Cause:** A shared layout or CSS change altered screens missing from `Predicted` (`factory/internal/roles/uicheck/uicheck.go`).
+- **Cause:** A shared layout or CSS change altered screens missing from `Predicted` (`internal/roles/uicheck/uicheck.go`).
 - **Fix:** Compare the before/after screenshot pairs on the Sign-off page in `t12 ui`. Add affected screen IDs to the plan if intentional, or revert the side effect.
 
 </Accordion>
-<Accordion id="broken-hash-chain" title="t12 conversation verify reports a broken hash chain">
+<Accordion id="unreadable-mode" title="An unreadable approval mode blocks agent commands">
 
-- **Symptom:** `t12 conversation verify --home <HOME> --conversation <ID>` exits `1` with a hash mismatch or modified blob.
-- **Cause:** `events.jsonl` or a write-once file under `reports/`, `evidence/`, or `decisions/` was edited manually after `factory/internal/record` wrote it.
-- **Fix:** Do not try to patch hashes back into sync. Start a fresh conversation with `t12 ask --home <HOME>`.
-
-</Accordion>
-<Accordion id="unreadable-mode-json" title="Unreadable access/mode.json blocks agent commands">
-
-- **Symptom:** Worker commands stall or deny execution, and the **Conversation permission** menu in `t12 ui` shows an error banner.
-- **Cause:** `<home>/access/mode.json` has invalid JSON or an unknown mode; harness guard hooks fail closed when unreadable.
-- **Fix:** Select a valid mode (`review`, `default`, `auto`, or `turbo`) from the **Conversation permission** menu in `t12 ui` (or via `POST /api/mode`).
+- **Symptom:** Worker commands stall or deny execution, and the **Conversation permission** menu in `t12 ui` shows `the mode setting is unreadable; choose the mode again` or `the mode setting names no mode; choose the mode again`.
+- **Cause:** The `approval-mode` document in the database is not valid JSON or names an unknown mode. The session bridge mirrors it into the scratch spool file `mode.json`, and harness guard hooks fail closed when it is unreadable.
+- **Fix:** Select a valid mode (`review`, `default`, `auto`, or `turbo`) from the **Conversation permission** menu in `t12 ui` (or via `POST /api/mode`); only an Operator can change it.
 
 </Accordion>
 <Accordion id="command-approval-409" title="Command approval returns 409 or times out in Request Review">
 
-- **Symptom:** Clicking Allow/Deny in `Request Review` returns HTTP `409` (`the session that asked has ended` or `already decided`), or the session stops waiting.
-- **Cause:** Command asks bind to the caller session (`approvals.GuardFor` + `defer approvals.EndSession`). Shorter role timers (`15m` `analyzer`/`explorer`, `10m` `codereview`/`redteam`/`sre`, `5m` `deslop`, `3m` `strategist`) close pending asks on exit even though `WaitTimeout` is `30m`.
+- **Symptom:** Clicking Allow/Deny in `Request Review` returns HTTP `409` (`the session that asked has ended` or `this command was already decided`), or the session stops waiting.
+- **Cause:** Command asks bind to the caller session (`approvals.GuardFor` + `approvals.EndSession`). Shorter role timers (`15m` `analyzer`/`explorer`, `10m` `redteam`, `5m` `deslop`, `3m` `strategist`) close pending asks on exit even though `WaitTimeout` is `30m`.
 - **Fix:** Approve asks promptly while active, or switch away from `Request Review` for unattended runs; retry paused steps from **Needs you**.
 
 </Accordion>
@@ -124,9 +171,23 @@ factory/bin/t12 run --home <HOME> --conversation <ID>
 </Accordion>
 </Accordions>
 
-## App and mail issues
+## Connections, mail, and access
 
 <Accordions>
+<Accordion id="no-connected-ai" title="Starting a conversation returns 409: connect agy or omp">
+
+- **Symptom:** Starting or building a conversation fails with HTTP `409` and `Connect agy or omp under Your connections to start a conversation.`
+- **Cause:** Runs use the requesting person's own connections. Without a connected agy or omp, the server refuses (`requireAI`). Shared factory credentials stand in only for an Operator, and only when `T12_SHARED_CREDENTIALS=1`.
+- **Fix:** Open **Your connections** and connect agy (a Gemini key or Google sign-in) or omp (Anthropic or OpenAI keys, or sign-in), then retry.
+
+</Accordion>
+<Accordion id="no-own-github" title="Creating a project returns 409: connect GitHub">
+
+- **Symptom:** Creating a project fails with HTTP `409` and `Connect GitHub under Your connections to create the project.` or `Sign in with GitHub again under Your connections to create the project.`
+- **Cause:** The repository is created in the requester's own GitHub account, so the server needs their GitHub connection. The second message means the stored user token expired.
+- **Fix:** Connect GitHub, or sign in with GitHub again, under **Your connections**, then retry.
+
+</Accordion>
 <Accordion id="smtp-mail-missing" title="SMTP sign-in or invite mail does not arrive">
 
 - **Symptom:** Submitting an email on `t12 ui` shows confirmation, but no sign-in or invite email arrives.
@@ -136,13 +197,13 @@ factory/bin/t12 run --home <HOME> --conversation <ID>
 </Accordion>
 <Accordion id="operator-lockout" title="Every Operator account is lost or locked out">
 
-- **Symptom:** Nobody can approve access requests, manage teams, or approve safety-group preferences in `t12 ui`.
-- **Cause:** Existing Operator accounts were removed or sessions expired, and `--url` tunnel setups disable first-signup auto-promotion.
+- **Symptom:** Nobody can change the agent, the approval mode, the Observer, or the factory-wide connections setup in `t12 ui`; those pages and actions are Operator-only.
+- **Cause:** Existing Operator accounts were removed or sessions expired, and `--url` tunnel setups disable first-signup auto-promotion. On Vercel, `T12_OPERATOR_EMAIL` and `T12_OPERATOR_PASSWORD` create the first Operator only while the database has none.
 - **Fix:** Generate a 15-minute Operator recovery link (`<URL>/link?b=1&t=<TOKEN>`) or set an Operator password from the host shell (omit `--url` for localhost):
 
 ```sh
-factory/bin/t12 ui --home <HOME> --bootstrap --url <URL>
-factory/bin/t12 access set-password --home <HOME> --email <EMAIL> --operator
+bin/t12 ui --home <HOME> --bootstrap --url <URL>
+bin/t12 access set-password --home <HOME> --email <EMAIL> --operator
 ```
 
 </Accordion>

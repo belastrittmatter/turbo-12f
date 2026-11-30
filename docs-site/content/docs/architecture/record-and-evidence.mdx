@@ -1,14 +1,14 @@
 ---
 title: Record and evidence
-description: How turbo-12f maintains tamper-evident hash-chained event logs, typed evidence reports, read-side rollups, and legacy v1 state models.
+description: How turbo-12f keeps tamper-evident hash-chained event streams, evidence blobs, documents, and leases in Postgres, typed evidence reports, read-side rollups, and the legacy v1 model.
 mode: explanation
 ---
 
-Every state transition, test verdict, decision, and token count under a request home appends to an immutable trail in `requests/<id>/`. Read models in `internal/rollup` fold that log into UI pages and CLI summaries with no separate mutable state files.
+Every state transition, test verdict, decision, and token count in a request appends to an immutable trail in Postgres: the `request:<id>` stream of the `events` table plus its evidence blobs. Read models in `internal/rollup` fold that log into UI pages and CLI summaries with no separate mutable status store.
 
 <StageStrip cols={3}>
-  <StageItem step="Write" title="Append-only event log">
-    Canonical JSON entries chained by SHA-256 under exclusive file locks.
+  <StageItem step="Write" title="Append-only event stream">
+    Canonical JSON lines chained by SHA-256, checked inside one INSERT.
   </StageItem>
   <StageItem step="Store" title="Typed immutable blobs">
     Sequenced `RoleReport`, `Decision`, and `Session` records verified by digest.
@@ -18,40 +18,60 @@ Every state transition, test verdict, decision, and token count under a request 
   </StageItem>
 </StageStrip>
 
+## Where each kind of state lives
+
+[ADR 0005](https://github.com/cone-labs/turbo-12f/blob/main/docs/adr/0005-neon-source-of-truth.md) fixes one table or document kind for every record. `<home>` (`T12_HOME`) only holds scratch.
+
+| Table or kind | What it holds | Mutability |
+| --- | --- | --- |
+| `events` | Hash-chained logs for streams `request:<id>` and `run:<name>` | Append-only; a trigger refuses UPDATE and DELETE |
+| `blobs`, `blob_chunks`, `files` | Evidence and reports in 1 MiB chunks (gzip when it saves 10 percent), named per scope such as `request:<id>` | Blobs are content-addressed; a file name points at one hash, and freshly sequenced names never collide |
+| `documents(kind, key)` | Small mutable JSON with a revision: `context-state`, `approval-mode`, `observer-setting`, `proposal`, `release-checks`, `artifact` | Compare-and-swap on `rev` |
+| `log_entries` | Plain append logs: `access`, `observer`, `release:<project>:signoffs`, `promotions:<project>` | Append-only |
+| `leases` | Locks with a TTL on the database clock | Renewed while held, freed when the holder dies |
+| `runs`, `lanes`, `decisions`, `role_reports`, `approvals`, `outbox` | Structured copies and queues derived from or beside the event log | Row operations |
+
 ## Hash-chained event logs
 
-`internal/record` ([record.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/record/record.go)) chains events under `requests/<id>/events.jsonl` using canonical JSON from `internal/store`:
+`internal/record` ([record.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/record/record.go)) chains events into the `request:<id>` stream using canonical JSON from `internal/store`:
 
-- **Genesis & chaining:** Sequence `0` anchors on `SHA256("t12-request-genesis:" + req)`. Each event strips `hash`, encodes via `store.Canonical`, writes its SHA-256 into `hash`, and links the prior digest in `prev`.
-- **Crash-safe appending:** `appendLocked` holds an exclusive `flock` on `events.lock` and truncates any torn trailing line without a newline before writing.
-- **Sequenced blobs & fast statting:** `freshName` prefixes evidence and reports with a 4-digit sequence (`0001-...`); `EventsStat` checks `(size, modNano)` for SSE ticks; `StatusTracker` reads state in one pass.
-- **Full verification (`Home.Verify`):** Replays `Seq`, `Request`, `Prev`, and `Hash`, verifies every blob digest via `VerifyRef`, and rejects symlinks or path traversal.
+- **Genesis & chaining:** Sequence `1` links to `SHA256("t12-request-genesis:" + req)`. Each event strips `hash`, encodes via `store.Canonical`, writes its SHA-256 into `hash`, and links the prior digest in `prev`.
+- **Atomic appending:** One statement inserts the event only if it extends the chain, writes the event's blobs, and bumps `conversations.last_seq`. A lost race retries; repeated losers queue on a short `append:<stream>` lease.
+- **Sequenced blobs & cache keys:** `freshName` prefixes evidence and reports with a 4-digit sequence (`0001-...`); `EventsStat` returns `(last seq, last event time)` for SSE ticks; `StatusTracker` reads state in one pass.
+- **Full verification (`Home.Verify`):** Replays `Seq`, `Request`, `Prev`, and `Hash`, checks that the stored hash columns match the verbatim line, verifies every blob digest, and rejects paths that leave the request.
 
 <Accordions>
-<Accordion id="record-locks" title="Locking hierarchy and home registries (active.go, projects.go)">
+<Accordion id="record-locks" title="Leases that replaced lock files (lease.go, projects.go)">
 
-| Lock / file | Scope and ordering |
+| Lease | Scope and ordering |
 | --- | --- |
-| `<home>/active.lock` (`Home.WithActivity`) | Shared `flock` held by mutating CLI verbs so `t12-ui --drain` waits for idle |
-| Per-request `flock` files | Typed locks (`LockContext`, `LockAsk`, `LockConfirm`, `LockRun`, `LockRunMerge`, `LockRelease`), nested `LockConfirm -> LockContext -> LockAsk` and `LockRelease -> LockRunMerge -> LockRun` |
-| `IsLocked` / `RequestLocked` | Exposes active external CLI work to `t12-ui` and Observer |
-| `<home>/projects.json` (`projects.lock`) | Connected GitHub repository registry managed via `Home.ConnectedProjects` ([projects.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/record/projects.go)) |
+| `activity:<owner>` (`Home.WithActivity`) | One per running CLI command; `t12-ui --drain` takes `home:activity-drain` and reports busy while any activity lease is live |
+| `req:<kind>:<id>` | Typed locks (`LockContext`, `LockAsk`, `LockConfirm`, `LockRun`, `LockRunMerge`, `LockRelease`), nested `LockConfirm -> LockContext -> LockAsk` and `LockRelease -> LockRunMerge -> LockRun` |
+| `RequestLocked` / `IsLocked` | Expose active external CLI work to `t12-ui` and Observer by reading live leases |
+| `projects` table | Connected GitHub repository registry managed via `Home.ConnectedProjects` ([projects.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/record/projects.go)); no registry file or lock |
+
+A holder that dies stops renewing, so its lease frees itself and no stale lock file needs cleaning up.
+
+</Accordion>
+<Accordion id="record-import" title="Importing an old state home">
+
+`t12 db import --home DIR` is the only code that reads the old file layout. It verifies each `events.jsonl` chain first, copies lines byte-exact into `events.line`, loads `requests/<id>/` files into `blobs` and `files` with unchanged hashes, and is safe to rerun. Stop the factory before importing and do not re-import after cutover.
 
 </Accordion>
 </Accordions>
 
 <Callout type="info" title="Design target vs. current writers">
-[design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/docs/factory/design.md) restricts event appends to the orchestrator alone. Today, `approve`, `bugbash`, `confirm`, `release`, and `internal/roles/context` also call `Home.Append` directly.
+[design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/docs/factory/design.md) restricts event appends to the orchestrator alone. Today several CLI verbs (`approve`, `bugbash`, `confirm`, `release`), `internal/roles/context`, the merge queue, and the cloud backend also call `Home.Append` directly.
 </Callout>
 
 ## Typed evidence records
 
 | Record type | What it captures |
 | --- | --- |
-| **`RoleReport`** | Step execution (`Did`, `Done`, `NotDone`, `Next`), `Verdict`, `Findings`, `Checks` (`CheckCoverage`: `ran`/`skipped`/`noop-true`), `Cost`, `Context`, `Cage`, `Preferences`, and Context7 `Docs` |
-| **`Decision`** | Strategist rules, `"answered-for-you"`, Observer actions (`observer-<kind>`, `By: "observer"`), and rule proposals (plus `observer/log.jsonl` & `inflight.json`) |
-| **`Session` (`EvSession`)** | Harness runs, `SessionTool` calls, `SessionUsage` tokens, numbered `TranscriptRef` links (`transcript-<id>[-N].jsonl`), plus `approval-asked` / `approval-decided` outcomes from `approvals.EndSession` |
-| **FactoryBench (`internal/benchreport`)** | Maps `events.jsonl` to `attempt.started` (`+autonomy:<level>`), `usage`, `activity`, `gate`, `send_back`, `check_coverage`, `noop_checks`, and `human.waiting`/`resumed` |
+| **`RoleReport`** | Step execution (`Did`, `Done`, `NotDone`, `Next`), `Verdict`, `Findings`, `Checks` (`CheckCoverage`: `ran`/`skipped`/`noop-true`), `Cost`, `Context`, `Cage`, `Preferences`, and Context7 `Docs`; also copied to `role_reports` |
+| **`Decision`** | Strategist rules, `"answered-for-you"`, Observer actions (`observer-<kind>`, `By: "observer"`), and rule proposals; Observer state lives in `log_entries` stream `observer` and the `observer-inflight` document |
+| **`Session` (`EvSession`)** | Harness runs with `Tools` calls and `SessionUsage` tokens; read-only sessions keep numbered transcripts (`transcript-<id>[-N].jsonl`) behind a `TranscriptRef`; `approval-asked` / `approval-decided` outcomes come from `approvals.EndSession` |
+| **FactoryBench (`internal/benchreport`)** | Maps the request stream to `attempt.started` (`+autonomy:<level>`), `usage`, `activity`, `gate`, `send_back`, `check_coverage`, `noop_checks`, and `human.waiting`/`resumed`; delivery goes through the `outbox` table |
 
 ## Read-side projections in internal/rollup
 
@@ -60,24 +80,37 @@ Every state transition, test verdict, decision, and token count under a request 
 - **Twelve lane states:** `StateWaiting`, `StateBuilding`, `StateChecking`, `StateFixing`, `StateYourOK`, `StateOnTest`, `StateHeldBack`, `StateStuck`, `StateLive`, `StateUndone`, `StateLiveFixes`, and `StateSplit` power UI and CLI summaries via single-pass helpers (`TasksFromEvents`, `Summarize`, `NowFromEvents`, `PlanFromEvents`, `QualityFromEvents`).
 - **Flow graph (`GraphOf` & `ApplyLiveJob` in [graph.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/rollup/graph.go)):** Folds events into `FlowGraph`; only `EvStepDone` with `Detail["by"] == "orchestrator"` advances lane steps, and `EvSendBack` emits `ReworkEdge` only when `from` exists in `stepIndex`.
 - **Acceptance & quality:** `Acceptance` maps scenarios to tests and files; `QualityOf` computes catch rate from pre-merge versus escaped bugs.
-- **Scorecards & outcomes:** `Score`/`Outcomes` run `RecordOutcomesFor` on `t12 run` and `t12 release merge`, aggregate `CheckCoverage`, and propose `guardrail-*.json` after `EscapedGuardrailMin = 2` escaped bugs.
+- **Scorecards & outcomes:** `Score`/`Outcomes` run `RecordOutcomesFor` on `t12 run` and `t12 release merge`, aggregate `CheckCoverage`, and propose `guardrail-*` documents after `EscapedGuardrailMin = 2` escaped bugs.
+
+<Accordions>
+<Accordion id="record-round-trips" title="Bounded database round trips for pages">
+
+Each network call costs a round trip, so the web server keeps two process-local caches in `db.Client.Memo`: an event cache holding the verified prefix of each log (`PrimeEvents` fills many logs in one query) and a blob cache keyed by SHA-256. A miss is always correct. The home page also stores derived summaries as `ui-home-summary` documents stamped with `last_seq`; `T12_UI_SUMMARY_STORE=off` disables them.
+
+</Accordion>
+<Accordion id="record-metrics" title="Metrics derived from the record">
+
+`record.Home.observe` tells the metrics recorder about events that change waits or samples. `agent_spans`, `human_waits`, and `sloppiness_samples` rows are keyed by stable ids, so a replayed event upserts instead of duplicating. They are derived views that can be rebuilt from the log.
+
+</Accordion>
+</Accordions>
 
 ## Legacy v1 model contrast
 
-Before `internal/record` introduced request-scoped streams, turbo-12f v1 stored per-task state in `internal/model` (`Version = 8`).
+Before `internal/record` introduced request-scoped streams, turbo-12f v1 stored per-task state in `internal/model` (`Version = 8`). That state now lives in Postgres too.
 
 | Aspect | v2 (`internal/record` and `internal/rollup`) | Legacy v1 (`internal/model`) |
 | --- | --- | --- |
-| Primary log layout | `requests/<id>/events.jsonl` + immutable blobs | `runs/<task-id>.json` + `runs/<task-id>.events.jsonl` |
+| Primary log layout | `events` stream `request:<id>` plus immutable blobs | `runs` row plus `events` stream `run:<name>` |
 | Integrity hash | `prev` and `hash` chain over `store.Canonical` JSON | `state_sha` chained across snapshots and event rows |
-| Concurrency safety | Exclusive `events.lock` and request worktrees | Fixed lock order `lane -> integration -> run` |
+| Concurrency safety | Chain check inside the INSERT; `req:` leases | `run:`, `lane:` and `integration:` leases, fixed order lane -> integration -> run |
 | State updates | Append events and fold projections in `rollup` | Three-way JSON merge (`ApplyChanges`) with `runMoved` guards |
-| Crash recovery | Automatic torn-tail truncation in `appendLocked` | Explicit `t12 repair` CLI pass |
+| Crash recovery | A crash leaves the whole statement or none | Explicit `t12 repair` CLI pass |
 
 <FactoryDiagram name="record-and-state" />
 
 <Takeaway>
-Because every view in `t12` and `t12 ui` is folded from one hash-chained log, there is no split-brain status database to repair. If `t12 conversation verify` passes, the history is intact.
+Because every view in `t12` and `t12 ui` is folded from one hash-chained log in one database, there is no split-brain status store to repair. If `t12 conversation verify` passes, the history is intact.
 </Takeaway>
 
 ## Next steps
@@ -85,12 +118,12 @@ Because every view in `t12` and `t12 ui` is folded from one hash-chained log, th
 <Cards>
   <Card
     title="State home layout"
-    description="Browse every directory, lock file, and artifact path under ~/t12/home."
+    description="See what the scratch home holds, and which database table replaced each old path."
     href="/docs/reference/state-home"
   />
   <Card
     title="UI and access"
-    description="See how t12-ui streams GraphOf updates over SSE and caches home projections."
+    description="See how t12-ui streams GraphOf updates over SSE and caches projections."
     href="/docs/architecture/ui-and-access"
   />
 </Cards>

@@ -1,22 +1,29 @@
 ---
 title: Autonomy, people, and Observer
-description: Understand team roles, the four factory autonomy modes, two-operator safety rules, and the optional Observer assistant.
+description: Understand the Operator and team roles, who accepts a request, the four factory autonomy modes, two-operator safety rules, and the optional Observer assistant.
 mode: explanation
 ---
 
-`turbo-12f` separates who can **operate the factory**, **edit project conversations**, **accept deliverables**, and **test releases**. You can tune how often the factory pauses for approval, or enable the optional **Observer** to handle routine stops.
+`turbo-12f` separates who can **run the factory**, **work in a team's projects**, **ask for work**, and **accept deliverables**. You can tune how often the factory pauses for approval, or let an Operator enable the optional **Observer** to handle routine stops.
 
 ## People and permissions
 
+Anyone can sign up, with GitHub or with an email address, and nobody waits for an Operator to let them in. A new account lands in its own workspace. To work in someone else's team, a person asks to join it, and that team's owners compare a check code and choose a role.
+
 | Role | Scope | What they can do |
 | --- | --- | --- |
-| **Operator** | Entire factory host | Manage users, teams, AI models, host autonomy mode, Observer, and safety-group preference approvals |
-| **Team owner** | One team | Manage the team's people and projects, answer requests to join with their check code, choose each person's role |
-| **Client** | One team's projects | Pay for and ask the team to deliver: open requests, answer questions, sign off their own requests, and read the client view. Does not run builds |
-| **Editor** | Assigned projects | Open new requests, answer Context creator questions, and file bug-bash reports |
-| **Viewer** | Assigned projects or a team | Read request progress, reports, and release status without mutating state |
-| **Acceptor** | Specific request | Confirm specs, approve `data-loss` or `review` lanes, change recorded decisions, and sign off or merge to `main` |
+| **Operator** | Entire factory host | Manage users and teams, the host autonomy mode, the Observer, and safety-group approvals. The first sign-up on the machine itself, or `T12_OPERATOR_EMAIL` on the cloud, becomes the Operator |
+| **Team owner** | One team | Run and work in the team's projects, answer requests to join with their check code, choose each person's role, rename the team |
+| **Team member** | One team's projects | Open requests, answer Context creator questions, start builds, and file bug-bash reports |
+| **Team viewer** | One team's projects | Read request progress, reports, and release status without changing anything |
+| **Client** | One team's projects | Ask the team to deliver: open requests, file and comment on the board, confirm and sign off their own requests, and read the client view. Never starts builds |
 | **Bug-bash tester** | Invited request only | Run the manual UAT script on `staging` and file bug reports until the release merges |
+
+Anyone can start a project in their own team (a personal one is made if they have none) using their own GitHub connection, with no Operator involved.
+
+<Callout type="info" title="The opener and the Acceptor">
+  **Acceptor** is not a role anyone is granted. The person who opened a request accepts it: confirms the spec, approves `data-loss` or `review` lanes, changes recorded decisions, signs off, and invites bug-bash testers. In a team project every owner and member can take those actions too.
+</Callout>
 
 ## Four autonomy levels
 
@@ -31,15 +38,21 @@ Set **Conversation permission** in the `t12 ui` prompt composer, or configure `a
 
 <Callout type="warn" title="Safeguards that never turn off">
   - **`data-loss` changes** always require Acceptor approval, even in `turbo` mode.
-  - **Safety-group settings** (such as retry budgets, autonomy levels, and merge rules) require Operator approval; when a host has two or more Operators, an Operator cannot approve their own safety change.
+  - **Safety-group settings** (such as retry budgets, autonomy levels, and merge rules) require an Operator; when a host has two or more Operators, an Operator cannot approve their own safety change.
 </Callout>
 
 ## The Observer assistant
 
-When an Operator enables the **Observer** in `t12 ui` for at least one scoped project or conversation, a read-only background loop checks every 10 seconds for waiting items such as pending commands, parked lanes, open questions, or ready sign-offs.
+When an Operator enables the **Observer** for at least one scoped project or conversation, a read-only background loop checks every 10 seconds for waiting items such as pending commands, parked lanes, open questions, or ready sign-offs. It runs inside `t12 ui` on your own host, not on the cloud function.
 
 - **Conservative decisions:** Observer has no shell tools and defaults to `wait` or `deny` whenever evidence is incomplete or a change weakens security or risks data loss.
 - **Full attribution:** Every automated choice is recorded in the request's decisions log and marked as decided by `observer` so people can audit or reverse it later.
+
+### What the Observer knows about you
+
+Each person keeps an **Observer profile** that tells the Observer how they would decide. It has three questions: what wins in a trade-off, how risk-tolerant you are, and how you like to be asked. You can add optional rules: what you always accept, never accept, what must wait for you, and what the Observer may answer for you.
+
+The Observer also learns from the choices you make in answers, but it only uses a learned item after you confirm it. Profile, setting, and Observer log are stored in the database, not in files on the host.
 
 <Takeaway>
   Autonomy in `turbo-12f` is explicit and reversible: teams can dial human checkpoints from per-command review up to unattended Observer runs while keeping `data-loss` and `main` merges protected.
@@ -60,7 +73,7 @@ When an Operator enables the **Observer** in `t12 ui` for at least one scoped pr
   />
   <Card
     title="UI and access internals"
-    description="Inspect the Go access store, approval files, and Observer priority loop."
+    description="Inspect the access tables, per-user connections, and the Observer loop."
     href="/docs/architecture/ui-and-access"
   />
 </Cards>

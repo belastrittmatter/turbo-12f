@@ -4,7 +4,9 @@ description: Follow how a plain-English request moves through intake, parallel l
 mode: explanation
 ---
 
-`turbo-12f` connects your project ideas, AI coding harnesses, automated test cages, and human approvals into one local workflow. You steer what gets built and when it ships; the factory handles planning, execution, and verification in between.
+`turbo-12f` connects your project ideas, AI coding harnesses, automated test cages, and human approvals into one workflow. You steer what gets built and when it ships; the factory handles planning, execution, and verification in between.
+
+It runs the same way on your own machine or hosted in the cloud. Every record lives in one Neon Postgres database, and every run uses the connections of the person who started it.
 
 ## Four stages from request to release
 
@@ -23,7 +25,7 @@ The normal path asks for your input twice: once to confirm the specification bef
 
 <CompareGrid>
   <CompareCard title="What you decide">
-    - **Project scope:** Define users, pages, visual look, and what stays out of scope.
+    - **Project scope:** Define the goal, users, pages, core journey, visual look, and what stays out of scope.
     - **Risky changes:** Approve lanes flagged for data loss, auth changes, new licenses, or delivery config.
     - **Bug bash & release:** Walk through acceptance steps on `staging` and sign off the merge to `main`.
   </CompareCard>
@@ -38,7 +40,7 @@ The normal path asks for your input twice: once to confirm the specification bef
 
 Suppose you ask for *"a bakery blog with a public post list, post detail pages, and an author editor"*:
 
-1. **Context creator asks targeted questions.** Once you answer who uses it, what pages exist, and what stays out, it locks an unambiguous spec.
+1. **Context creator asks targeted questions.** Once you answer the goal, who uses it, which pages exist, the main journey, the look, and what stays out, it locks an unambiguous spec.
 2. **Confirmation prepares the workspace.** Once your project repo is created or connected, `confirm` verifies the base build in Docker and commits the spec to `staging`.
 3. **Lanes build and verify in parallel.** Independent features (like layout, public pages, and the author editor) run in separate worktrees, then merge one by one into `staging`.
 4. **You test and release.** After automated release checks pass on `staging`, you run the generated bug-bash checklist, sign off, and preview the released `main` build.
@@ -46,6 +48,8 @@ Suppose you ask for *"a bakery blog with a public post list, post detail pages, 
 ## Key terms
 
 - **Request:** One confirmed project or feature conversation, tracked with its own event log and retry budget.
+- **Project:** The repository the factory builds in. Anyone signed in can start or connect one in their own team.
+- **Connection:** Your own GitHub, `agy`, or `omp` credentials, which the factory uses for the runs you start.
 - **Lane:** An isolated worktree pipeline taking a single task from analysis through tests, review, and merge into `staging`.
 - **Cage:** An offline Landlock or Docker boundary that confines agent commands and blocks network access and host secrets.
 - **`staging`:** The integration branch where verified lanes land and run full-project checks before release.
@@ -62,7 +66,7 @@ See the [Glossary](/docs/reference/glossary) for every domain term and system gu
 <Cards>
   <Card
     title="Install turbo-12f"
-    description="Set up the pinned toolchain, Docker cages, and AI harness on macOS or Linux."
+    description="Set up the pinned toolchain, Docker cages, a Neon database, and your AI harness on macOS or Linux."
     href="/docs/getting-started/installation"
   />
   <Card

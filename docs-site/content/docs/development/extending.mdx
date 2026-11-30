@@ -1,25 +1,26 @@
 ---
 title: Extend the factory
-description: Step-by-step recipes to add CLI verbs, UI actions, project settings, prompts, role skills, review rules, catalogues, and diagrams.
+description: Step-by-step recipes to add CLI verbs, UI actions, database stores, project settings, prompts, role skills, review rules, catalogues, and diagrams.
 mode: how-to
 ---
 
-Follow these code-anchored recipes to add commands, settings, prompts, rule packs, catalogues, and diagrams to `factory/`. Run the matching unit test package after each change.
+Follow these code-anchored recipes to add commands, stores, settings, prompts, rule packs, catalogues, and diagrams to the factory. Paths are relative to the repository root. Run the matching test package after each change.
 
 ## Pick your recipe
 
 | What you want to add | Primary files touched | Verification test |
 | --- | --- | --- |
-| [CLI verb & UI action](#add-a-cli-verb-and-ui-action) | `internal/cli/`, `internal/ui/`, `internal/ui/web/` | `go -C factory test -short ./tests/unit/cli/... ./tests/unit/ui/...` |
-| [Project preference](#add-a-project-preference) | `internal/project/{project,schema}.go`, `internal/ui/prefs.go` | `go -C factory test ./tests/unit/project/...` |
-| [Prompt or role skill](#add-or-edit-a-prompt-or-role-skill) | `prompts/*.md`, `skills/*/SKILL.md`, `skills/map.json` | `go -C factory test ./tests/unit/skillmap/...` |
-| [Deslop or Code review rule](#add-a-deslop-or-code-review-rule) | `deslop/*/rules.json`, `codereview/packs/*.json` | `go -C factory test ./tests/unit/{deslop,codereview}/...` |
-| [Project catalogue](#add-a-project-catalogue) | `catalogue/<type>.json`, `catalogue/templates/`, `project.go` | `go -C factory test ./tests/unit/project/...` |
+| [CLI verb & UI action](#add-a-cli-verb-and-ui-action) | `internal/cli/`, `internal/ui/`, `internal/ui/web/` | `go test -short ./tests/unit/cli/... ./tests/unit/ui/...` |
+| [Database store](#add-a-store) | `internal/db/schema/migrations/`, your package, an `internal/db/importer` hook | `go test ./internal/<pkg>/...` with `T12_TEST_DATABASE_URL` set |
+| [Project preference](#add-a-project-preference) | `internal/project/{project,schema}.go`, `internal/ui/prefs.go` | `go test ./tests/unit/project/...` |
+| [Prompt or role skill](#add-or-edit-a-prompt-or-role-skill) | `assets/prompts/*.md`, `assets/skills/*/SKILL.md`, `assets/skills/map.json` | `go test ./tests/unit/skillmap/...` |
+| [Deslop or Code review rule](#add-a-deslop-or-code-review-rule) | `assets/deslop/*/rules.json`, `assets/codereview/packs/*.json` | `go test ./tests/unit/{deslop,codereview}/...` |
+| [Project catalogue](#add-a-project-catalogue) | `catalogue/<type>.json`, `catalogue/templates/`, `internal/project/project.go` | `go test ./tests/unit/project/...` |
 | [Architecture diagram](#add-or-update-an-architecture-diagram) | `docs-site/components/mdx/diagrams/specs/` | `bun run verify:diagrams && bun run check:llms` |
 
 ## Add a CLI verb and UI action
 
-CLI-backed UI actions shell out to `t12` with `--by <email>`, while `t12-ui` writes host control files (`access/`, `approvals/`, `observer/`) directly. Implement and test the CLI verb first.
+State lives in Postgres, so a UI action never writes files. It either shells out to `t12` with `--by <email>` or, in cloud mode (`s.Cloud != nil`), dispatches the same verb to the GitHub Actions worker. Implement and test the CLI verb first.
 
 <Steps>
 
@@ -27,19 +28,30 @@ CLI-backed UI actions shell out to `t12` with `--by <email>`, while `t12-ui` wri
 
 ### Implement and register the CLI verb
 
-1. Add the verb under `factory/internal/cli/` using `flag.FlagSet` and `parse(set, args, ...)` (`cli.go`), accepting `--home` and `--by`.
-2. Keep `net/http` out of `internal/cli/` so `TestTheCoreAndTheCageProgramsLinkNoNetworkCode` keeps passing; place direct HTTP calls under `factory/cmd/t12-adapter/` or `factory/cmd/t12-<name>/` (`v2` `t12` invokes local harnesses and subprocess adapters).
-3. Register the verb in `commands` in `cli.go` or via `init()`, matching `ask.go` (`ask`), `confirm.go` (`confirm`), `factory.go` (`run`), and `requests.go` (`conversation`, `request`).
+1. Add the verb under `internal/cli/` using `flag.FlagSet` and `parse(set, args, ...)` (`cli.go`), accepting `--home` and, where the action is attributed to a person, `--by`.
+2. Open the home with `e.openHome(*home)`. `Main` already opened the database for every verb not listed in `noDatabase`, so the verb gets it through `e.DB`.
+3. Keep `net/http` out of `internal/cli/` so `TestTheCoreAndTheCageProgramsLinkNoNetworkCodeButTheDatabaseClient` keeps passing; place direct HTTP calls under `cmd/t12-adapter/` or `cmd/t12-<name>/`.
+4. Register the verb with `commands["<verb>"] = command{usage, run}` in an `init()`, matching `ask.go`, `confirm.go` and `run` in `factory.go`, `requests.go` (`conversation`, `request`) and `db.go` (`db`).
 
 </Step>
 
 <Step>
 
-### Add the UI handler and control
+### Add the UI route and guards
 
-1. Add a `POST` route to `Server.Handler()` in `factory/internal/ui/server.go` wrapped with `s.signedIn(...)` (plus `s.operator(...)` if Operator-only).
-2. In `factory/internal/ui/`, resolve `s.requestOf` or `s.projectOf`, check `a.Editor`/`a.Acceptor`/`a.Run`, and call `s.command(...)` or `s.start(...)` with `--by` set to `v.User.Email`.
-3. Update types in `factory/internal/ui/web/src/api/types.ts` and add a `<Button>` or `<Confirm>` in `src/pages/` calling `run(path, form, success)` from `useActions` (`lib/use-actions.ts`).
+1. Add the route to `Server.Handler()` in `internal/ui/server.go`. Conversation routes go in `registerConversationRoutes`, which serves both `/api/c/{id}` and `/api/r/{id}`.
+2. Wrap the handler in `s.signedIn(...)`, which answers `401` without a session and `403` for a `POST` without the matching `X-CSRF-Token`. Add `s.operator(...)` for Operator-only routes, or `s.teamOnly(...)` for project pages a `client` must not see.
+3. Resolve access in the handler: `s.requestOf` returns a `reqAccess` with `Editor`, `Acceptor` and `Run`; `s.projectOf` returns the project name and repository and answers `404` unless the person has access.
+4. Refuse with `forbid(...)` and return errors through `s.writeActionResult`. Call `s.requireAI(email)` or `s.requireGitHub(email)` first when the action starts a conversation or project: they answer `409` when the person has no connected AI or GitHub.
+5. Start the work with `s.command(v.User.Email, a.ID, "<verb>", "--home", s.Home.Dir, ..., "--by", v.User.Email)` or `s.start(...)`. Branch on `s.Cloud != nil` and call `s.Cloud.Dispatch(...)` the way `startBuild` in `build.go` does.
+
+</Step>
+
+<Step>
+
+### Add the web control
+
+Update types in `internal/ui/web/src/api/types.ts` and add a button or `<Confirm>` in `src/pages/` or `src/components/` that calls `run(path, form, success)` from `useActions` (`src/lib/use-actions.ts`). `run` shows the server's error text, and a `409` refetches the page.
 
 </Step>
 
@@ -48,9 +60,62 @@ CLI-backed UI actions shell out to `t12` with `--by <email>`, while `t12-ui` wri
 ### Rebuild and test
 
 ```sh
-factory/scripts/build-ui.sh
-go -C factory build -o bin/ ./cmd/...
-go -C factory test -short ./tests/unit/cli/... ./tests/unit/ui/...
+scripts/build-ui.sh
+go build -o bin/ ./cmd/...
+go test -short ./tests/unit/cli/... ./tests/unit/ui/...
+```
+
+</Step>
+
+</Steps>
+
+<Callout type="info" title="Where each guard lives">
+`signedIn`, `operator` and `Handler()` are in `internal/ui/server.go`; `teamOnly` is in `internal/ui/team_only.go`; `reqAccess`, `requestOf` and `accessTo` are in `internal/ui/requests.go`; `requireAI` and `requireGitHub` are in `internal/ui/capabilities.go`.
+</Callout>
+
+## Add a store
+
+Every durable record lives in Neon Postgres ([ADR 0005](/docs/development/adrs#adr-0005-makes-neon-the-only-source-of-truth)); the state home holds scratch only. A new store follows the ADR's store contract.
+
+<Steps>
+
+<Step>
+
+### Take a client and add a migration
+
+1. Accept a `*db.Client` in the constructor, never a path. `schema.Open(ctx)` runs once in `main`, reads `DATABASE_URL`, migrates, and returns `db.ErrNoDatabaseURL` when it is unset; pass the client down.
+2. Add a new file `internal/db/schema/migrations/NNNN_name.sql` numbered after the last one (names match `^\d{4}_[a-z0-9_]+\.sql$`, without gaps). A merged migration is never edited: its checksum is recorded and an edited file is refused.
+3. Pick the right shape: a few KB of mutable JSON is a `documents` row, an unbounded list is a table or `log_entries` stream, and anything hashed or binary is a blob.
+
+</Step>
+
+<Step>
+
+### Replace locks with database primitives
+
+| Need | Use |
+| --- | --- |
+| Read-modify-write one small record | `UpdateDoc`, or an `UPDATE ... WHERE rev = $n` compare-and-swap |
+| Append to a hash chain | `AppendChained(ctx, stream, genesis, build)` with a pure `build(seq, prev)` |
+| Several rows that change together | `Batch`, one transaction; put guards in SQL |
+| Exclusion over long work | `WithLease(ctx, name, ttl, wait, fn)` |
+
+Mark a write `Idem` only if repeating it leaves the same state; `Exec` is never retried. Map `errors.Is(err, db.ErrUnique | ErrNotFound | ErrLeaseHeld ...)` to your package's errors at the boundary.
+
+</Step>
+
+<Step>
+
+### Import old files and test
+
+1. If the store replaces files in an old home, register an import step in `init()` with `importer.Register("<name>", importer.Order<Band>, hook)` and write only through `e.Exec` with `db.Idem` statements, so `t12 db import --home DIR --dry-run` stays side-effect free.
+2. Delete the file store in the same change: no dual write and no `if file exists`.
+3. Test with `dbtest.New(t)` or `recordtest.New(t)`, which skip when `T12_TEST_DATABASE_URL` is unset:
+
+```sh
+scripts/test-db.sh start
+eval "$(scripts/test-db.sh env)"
+go test ./internal/<pkg>/...
 ```
 
 </Step>
@@ -59,42 +124,42 @@ go -C factory test -short ./tests/unit/cli/... ./tests/unit/ui/...
 
 ## Add a project preference
 
-1. **Add struct field:** Add the exported field and `json` tag to `Preferences` in `factory/internal/project/project.go` and set any non-zero default in `DefaultPreferences()`.
-2. **Register schema rule:** Add a `setting` entry to `preferenceSettings` in `factory/internal/project/schema.go` (`key`, `kind` in `kString`/`kSlug`/`kInt`/`kEnum`/`kArgv`/`kStrings`/`kGlobs`/`kBool`, bounds/`enum`, `help`).
-3. **Mark safety keys:** Set `safety: true` whenever relaxing the key could hide defects (non-Operator edits write `<home>/proposals/` until approved).
-4. **Expose in UI (optional):** Add the key to `plainKeys` in `factory/internal/ui/prefs.go` to show it on the plain Preferences tab.
+1. **Add struct field:** Add the exported field and `json` tag to `Preferences` in `internal/project/project.go` and set any non-zero default in `DefaultPreferences()`.
+2. **Register schema rule:** Add a `setting` entry to `preferenceSettings` in `internal/project/schema.go` (`key`, `kind` in `kString`/`kSlug`/`kInt`/`kEnum`/`kArgv`/`kStrings`/`kGlobs`/`kBool`, bounds/`enum`, `help`).
+3. **Mark safety keys:** Set `safety: true` whenever relaxing the key could hide defects. `t12 config set` then stores the change as a `proposal` document (`config-<key>-<timestamp>.json`) until an Operator approves it with `t12 config approve`.
+4. **Expose in UI (optional):** Add the key to `plainKeys` in `internal/ui/prefs.go` to show it on the plain Preferences tab.
 5. **Test:**
 
 ```sh
-go -C factory test ./tests/unit/project/...
+go test ./tests/unit/project/...
 ```
 
 ## Add or edit a prompt or role skill
 
-`factory/factory.go` embeds `prompts/` and `skills/` into `factory.Files`. Keep phrasing neutral so `wording_test.go` passes.
+`assets/embed.go` embeds `prompts/`, `skills/`, `strategist/`, `codereview/`, `deslop/` and the harness guard hooks into `assets.Files`. Keep phrasing neutral so `tests/unit/skillmap/wording_test.go` passes.
 
 <Tabs items={['Prompts', 'Role skills']}>
 
 <Tab value="Prompts">
 
-1. Start `factory/prompts/<name>.md` with `# <Title>` on line 1, a blank line on line 2, and `Version: <N>` on line 3 (`promptinfo.go`).
-2. Increment `<N>` on every edit; if editing a prompt in `lockedPrompts`, update its version and 12-char SHA-256 prefix in `factory/tests/unit/contextcreator/prompts_test.go`.
+1. Add or edit `assets/prompts/<name>.md`. Start it with `# <Title>`, a blank line, then `Version: <N>` on line 3 (`internal/contextcreator/promptinfo.go`); the eight Context creator prompts require it, and several role prompts carry it too.
+2. Increment `<N>` on every edit of a Context creator prompt, then update its version and 12-character SHA-256 prefix in `lockedPrompts` in `tests/unit/contextcreator/prompts_test.go`; the failing test prints the new values.
 3. Test:
 
 ```sh
-go -C factory test ./tests/unit/contextcreator/... ./tests/unit/skillmap/...
+go test ./tests/unit/contextcreator/... ./tests/unit/skillmap/...
 ```
 
 </Tab>
 
 <Tab value="Role skills">
 
-1. Include a `SOURCE: ` blockquote in `factory/skills/<name>/SKILL.md` (for example `> **Factory note (adapted for the role).** SOURCE: <upstream skill>.`).
-2. Compute `sha256sum factory/skills/<name>/SKILL.md`, update `"skills"` in `factory/skills/map.json`, and add `<name>` under `"roles"` while staying under `budget_words` (`9000`).
+1. Include a `SOURCE: ` blockquote in `assets/skills/<name>/SKILL.md` (for example `> **Factory note (adapted for the role).** SOURCE: <upstream skill>.`).
+2. Compute `sha256sum assets/skills/<name>/SKILL.md`, update `"skills"` in `assets/skills/map.json`, and add `<name>` under `"roles"` while staying under `budget_words` (`9000`).
 3. Test:
 
 ```sh
-go -C factory test ./tests/unit/skillmap/...
+go test ./tests/unit/skillmap/...
 ```
 
 </Tab>
@@ -107,31 +172,31 @@ go -C factory test ./tests/unit/skillmap/...
 
 <Tab value="Deslop rules">
 
-1. Add a rule to `"rules"` in `factory/deslop/typescript/rules.json` (or `factory/deslop/<stack>/rules.json` matching `project.Stack`) with `"fixtures": { "must_catch": [...], "must_not_catch": [...] }`:
+1. Add a rule to `"rules"` in `assets/deslop/typescript/rules.json` (or `assets/deslop/<stack>/rules.json` for `go`, `python`, `rust`, matching `ResolveStack`) with `"fixtures": { "must_catch": [...], "must_not_catch": [...] }`:
 
 | Field | Allowed values |
 | --- | --- |
-| `id` | `^DS-[A-F]\d+-[a-z][a-z-]*$` |
+| `id` | `^DS-[A-F]\d+-[a-z][a-z-]*$`, unique in the pack |
 | `manifesto` | Non-empty array from `#2`, `#5`, `#6`, `#8`, `#14`, `#15`, `#17`, `#18`, `#19`, `#21` |
 | `tool` | `diff-regex`, `test-literal`, `vi-mock`, `clone`, `dead-weight`, `prose` |
-| `action` / `severity` | `action`: `finding` \| `autofix`; `severity`: `blocking` \| `should-fix` |
+| `status` | `advisory` or `blocking`; at least one `must_catch` fixture is required |
 
-2. Set `"status": "advisory"` so `Rule.FindingSeverity()` emits `should-fix` while `<home>/deslop/stats.json` tracks precision (proposes promotion at `>= 20` hits with `80%` kept, demotion at `> 25%` dismissed across `>= 10` hits, and `guardrail-*.json` after `>= 3` recurring runs).
+2. Set `"status": "advisory"` so `Rule.FindingSeverity()` emits `should-fix` while the `deslop-stats` document tracks precision. It proposes promotion at 20 or more hits with `80%` kept, and demotion when more than `25%` of at least 10 judged hits are dismissed. Runs recurring across 3 requests (`RecurringRunsMin`) raise `guardrail-slop` proposals.
 3. Test:
 
 ```sh
-go -C factory test ./tests/unit/deslop/...
+go test ./tests/unit/deslop/...
 ```
 
 </Tab>
 
 <Tab value="Code review packs">
 
-1. Add `{ "id", "severity", "check" }` (`blocking`, `should-fix`, or `note`) to a pack in `factory/codereview/packs/` (`lean.json`, `security-web.json`, `tests.json`, `typescript.json`), or create `<pack>.json` (`id`, `version`, `title`, `applies`, `rules`). `codereview.Packs()` discovers packs automatically.
+1. Add `{ "id", "severity", "check" }` (`blocking`, `should-fix`, or `note`) to a pack in `assets/codereview/packs/` (`lean.json`, `security-web.json`, `tests.json`, `typescript.json`), or create `<pack>.json` (`id`, `version`, `title`, `applies`, `rules`). Optional `stacks` and `exclude_stacks` take known stack tags. `codereview.Packs()` discovers packs automatically.
 2. Test:
 
 ```sh
-go -C factory test ./tests/unit/codereview/...
+go test ./tests/unit/codereview/...
 ```
 
 </Tab>
@@ -140,29 +205,29 @@ go -C factory test ./tests/unit/codereview/...
 
 ## Add a project catalogue
 
-1. Create `factory/catalogue/<type>.json` (`^[a-z0-9][a-z0-9-]*$`) with `type`, `version` (`1` or higher), `title`, `template`, `project`, `defaults`, and `must_haves`.
-2. List `must_haves` in exact order (`goal`, `users`, `pages`, `core-journey`, `look`, `out-of-scope`), each with `question` and `why_ask` plus `recommended` on `pages` and `look`. Populate `defaults` with `id`, `topic`, `question`, `default`, `alternatives`, `reason`, and `evidence` (keeping strings compliant with `wording_test.go`).
-3. For buildable types, add `factory/catalogue/templates/<template-name>/` (`package.json`, no `node_modules/`); leave `template` empty for plan-only types like `desktop.json`. Register `<type>` in `ProjectTypes` (`factory/internal/project/project.go`).
+1. Create `catalogue/<type>.json` (`^[a-z0-9][a-z0-9-]*$`) with `type`, `version` (`1` or higher), `title`, `template`, `project`, `defaults`, and `must_haves`.
+2. List `must_haves` in exact order (`goal`, `users`, `pages`, `core-journey`, `look`, `out-of-scope`), each with `question` and `why_ask` plus `recommended` on `pages` and `look`. Give each `defaults` entry an `id` slug, `topic`, `question`, `default`, `reason` and at least one `alternatives` value other than the default (keeping strings compliant with `wording_test.go`).
+3. For buildable types, add `catalogue/templates/<template-name>/` with a `package.json` and set `template` to `templates/<template-name>`. Leave `template` empty for plan-only types like `desktop.json`. Add `<type>` to `ProjectTypes` (`internal/project/project.go`) so a project's `type` setting accepts it (`t12 ask --type` takes the catalogue name).
 4. Test:
 
 ```sh
-go -C factory test ./tests/unit/project/...
+go test ./tests/unit/project/...
 ```
 
 ## Add or update an architecture diagram
 
-Architecture diagrams render as theme-matched animated SVGs defined under `factory/docs-site/components/mdx/diagrams/` and embed via `<FactoryDiagram />`.
+Architecture diagrams render as theme-matched animated SVGs defined under `docs-site/components/mdx/diagrams/` and embed via `<FactoryDiagram />`.
 
-1. Create `factory/docs-site/components/mdx/diagrams/specs/<name>.ts` (or edit an existing spec) and register it in `factory/docs-site/components/mdx/diagrams/index.ts`.
+1. Create `docs-site/components/mdx/diagrams/specs/<name>.ts` (or edit an existing spec) and register it in `docs-site/components/mdx/diagrams/index.ts`.
 2. Keep zones, nodes, edges, and playback scenarios inside `viewBox` with zero overlaps and valid `codeRef` targets.
-3. Embed `<FactoryDiagram name="<name>" />` (optionally with `caption="..."`) in an MDX page, then run `bun run verify:diagrams` and `bun run check:llms` from `factory/docs-site/`.
+3. Embed `<FactoryDiagram name="<name>" />` (optionally with `caption="..."`) in an MDX page, then run `bun run verify:diagrams` and `bun run check:llms` from `docs-site/`.
 
 ## Next steps
 
 <Cards>
   <Card
     title="Contributing and testing"
-    description="Review build safety, Go test rules, and PR submission requirements."
+    description="Review build safety, Go and database test rules, and PR submission requirements."
     href="/docs/development/contributing"
   />
   <Card

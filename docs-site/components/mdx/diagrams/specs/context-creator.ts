@@ -17,7 +17,7 @@ export const contextCreatorDiagram: DiagramSpec = {
       title: 'Conversation turn',
       subtitle: 'context_turn · read-only',
       tone: 'primary',
-      codeRef: 'factory/internal/roles/context',
+      codeRef: 'internal/roles/context',
       description: 'Reads prompt and turns, updates OpenSpec draft files, and returns quoted must-haves plus open_point questions.',
     },
     {
@@ -29,7 +29,7 @@ export const contextCreatorDiagram: DiagramSpec = {
       title: 'Quotes + OpenSpec lint',
       subtitle: '6 musts · open_point · lint',
       tone: 'info',
-      codeRef: 'factory/internal/spec',
+      codeRef: 'internal/spec',
       description: 'Verifies verbatim quotes, zero open_point items, and 25 OpenSpec/plain lint rules in Go.',
     },
     {
@@ -53,7 +53,7 @@ export const contextCreatorDiagram: DiagramSpec = {
       title: 'Confirmed',
       subtitle: 'changes/<id> + queue',
       tone: 'success',
-      codeRef: 'factory/internal/cli/confirm.go',
+      codeRef: 'internal/cli/confirm.go',
       description: 'Commits OpenSpec change folder to project staging and creates task queue entries.',
     },
     {

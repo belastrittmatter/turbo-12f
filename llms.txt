@@ -30,46 +30,46 @@ Before modifying code under `factory/`, follow these invariants:
 ## Getting started
 
 - [How turbo-12f works](docs-site/content/docs/getting-started/how-it-works.mdx): Follow how a plain-English request moves through intake, parallel lanes, automated checks, and human sign-off.
-- [Install turbo-12f](docs-site/content/docs/getting-started/installation.mdx): Set up the pinned toolchain, Docker cages, credentials file, and factory binaries on macOS or Linux.
+- [Install turbo-12f](docs-site/content/docs/getting-started/installation.mdx): Set up the pinned toolchain, Docker cages, the Neon database, credentials file, and factory binaries on macOS or Linux.
 - [Build your first project](docs-site/content/docs/getting-started/first-request.mdx): Walk through creating, confirming, building, releasing, and previewing a bakery blog request with t12.
-- [Host and share the web app](docs-site/content/docs/getting-started/hosting-ui.mdx): Run t12 ui locally, on an always-on Linux or macOS host with idle-safe auto-updates, or in Docker Compose behind Tailscale and HTTPS tunnels.
+- [Host and share the web app](docs-site/content/docs/getting-started/hosting-ui.mdx): Run t12 ui locally, on an always-on host, or in the cloud on Vercel, GitHub Actions, and Neon, with open sign-up, Sign in with GitHub, per-person connections, and teams.
 
 ## Factory fundamentals
 
 - [The factory pipeline](docs-site/content/docs/fundamentals/pipeline.mdx): How a plain-English request moves through specification, parallel lanes, failure recovery, and staging release checks.
-- [Safety, cages, and gates](docs-site/content/docs/fundamentals/safety-and-gates.mdx): How turbo-12f separates AI code generation from deterministic gates, offline cages, and tamper-evident audit logs.
-- [Autonomy, people, and Observer](docs-site/content/docs/fundamentals/autonomy-and-people.mdx): Understand team roles, the four factory autonomy modes, two-operator safety rules, and the optional Observer assistant.
+- [Safety, cages, and gates](docs-site/content/docs/fundamentals/safety-and-gates.mdx): How turbo-12f separates AI code generation from deterministic gates, offline cages, per-person credentials, and tamper-evident audit logs kept in the database.
+- [Autonomy, people, and Observer](docs-site/content/docs/fundamentals/autonomy-and-people.mdx): Understand the Operator and team roles, who accepts a request, the four factory autonomy modes, two-operator safety rules, and the optional Observer assistant.
 
 ## Architecture
 
-- [System overview](docs-site/content/docs/architecture/overview.mdx): How turbo-12f stacks its Go packages, enforces zero external Go dependencies, and separates no-net/http core binaries from HTTP companion and driver processes.
+- [System overview](docs-site/content/docs/architecture/overview.mdx): How turbo-12f stacks its Go packages on Postgres (the only store), enforces zero external Go dependencies, and separates cage binaries that reach the network only through the database client from HTTP companion and cloud processes.
 - [Request lifecycle and orchestration](docs-site/content/docs/architecture/request-lifecycle.mdx): End-to-end execution from ask and confirm through Strategist DAG lanes, capacity scheduling, autonomy modes, and failure recovery ladders.
 - [Agent roles](docs-site/content/docs/architecture/roles.mdx): How the thirteen role packages under internal/roles and the internal/observer loop combine deterministic scripts with bounded LLM sessions.
-- [Context and specs](docs-site/content/docs/architecture/context-and-specs.mdx): How Context creator decides readiness via a 3-part Go gate, ingests existing GitHub repositories, multi-issue tickets, and image attachments, enforces 25 lint rules, and exports OpenSpec files plus SRS, Plain, and UAT views.
+- [Context and specs](docs-site/content/docs/architecture/context-and-specs.mdx): How Context creator decides readiness via a 3-part Go gate, ingests existing GitHub repositories, multi-issue tickets, and image attachments, draws the mock UI, enforces 25 lint rules, and exports OpenSpec files plus SRS, Plain, and UAT views.
 - [Planning and build roles](docs-site/content/docs/architecture/roles-planning-and-build.mdx): Deep dive into Strategist DAG lane planning and routing, Analyzer repro creation and split plans, and Engineer caged edits, turn limits, and verify gates.
 - [Quality, hygiene, and review roles](docs-site/content/docs/architecture/roles-quality-and-security.mdx): Deterministic checks and read-only audits across QC, UI check, Explorer, Deslop, Red team, and Code review before merge policy evaluates a lane.
 - [Delivery, operations, and Observer](docs-site/content/docs/architecture/roles-delivery-and-observer.mdx): How DevOps manages bootstraps and dry-run promotions, Release gates and bisects staging, SRE watches live URLs, and Observer resolves waiting items.
-- [Record and evidence](docs-site/content/docs/architecture/record-and-evidence.mdx): How turbo-12f maintains tamper-evident hash-chained event logs, typed evidence reports, read-side rollups, and legacy v1 state models.
-- [Sandbox and harnesses](docs-site/content/docs/architecture/sandbox-and-harnesses.mdx): How Landlock, Docker cages, Request Review command approvals, read-only guards, prompt budgets, and Context7 socket forwarding isolate execution.
-- [Release and SRE](docs-site/content/docs/architecture/release-and-sre.mdx): How lanes enter staging through the serialized merge queue, clear merge policies and proof bisection, and stay monitored after promotion.
-- [UI and access](docs-site/content/docs/architecture/ui-and-access.mdx): How t12-ui serves an embedded React SPA and live SSE flow graphs, enforces CSP/CSRF, manages mode/approvals/Observer, and delegates git and pipeline writes to t12.
+- [Record and evidence](docs-site/content/docs/architecture/record-and-evidence.mdx): How turbo-12f keeps tamper-evident hash-chained event streams, evidence blobs, documents, and leases in Postgres, typed evidence reports, read-side rollups, and the legacy v1 model.
+- [Sandbox and harnesses](docs-site/content/docs/architecture/sandbox-and-harnesses.mdx): How Landlock, Docker cages, Request Review command approvals through a spool bridge, read-only guards, per-person run credentials, the container database broker, and Context7 socket forwarding isolate execution.
+- [Release and SRE](docs-site/content/docs/architecture/release-and-sre.mdx): How lanes enter staging through the lease-serialized merge queue, clear merge policies and proof bisection, record sign-offs and promotions in Postgres, and stay monitored after promotion.
+- [UI and access](docs-site/content/docs/architecture/ui-and-access.mdx): How t12-ui serves an embedded React SPA and live SSE flow graphs, enforces CSP/CSRF, keeps accounts, teams, per-user connections and Observer state in Postgres, and delegates git and pipeline writes to t12.
 
 ## Reference
 
-- [CLI reference](docs-site/content/docs/reference/cli.mdx): Every binary under cmd/, exit codes, signal handling, v2 t12 subcommands, and legacy v1 commands.
+- [CLI reference](docs-site/content/docs/reference/cli.mdx): Every binary under cmd/, exit codes, signal handling, v2 t12 subcommands (including t12 db), and legacy v1 commands.
 - [Configuration reference](docs-site/content/docs/reference/configuration.mdx): Schemas for .t12/config.json and .t12/preferences.json, fixed rules, env file format, and environment variables.
-- [State home layout](docs-site/content/docs/reference/state-home.mdx): Directory trees and lock files inside the v2 request state home, host paths outside --home, the one-time layout migration, and legacy v1 state layout.
+- [State home layout](docs-site/content/docs/reference/state-home.mdx): What stays on disk under --home (scratch only), where durable state lives in Postgres (tables, document kinds, leases), and how t12 db import loads an older file-based home.
 - [Catalogues and templates](docs-site/content/docs/reference/catalogues.mdx): Embedded project catalogues, the must-have and default schema contracts, and the web-react starter stack.
-- [UI HTTP API and SPA routes](docs-site/content/docs/reference/ui-api.mdx): Complete t12-ui HTTP, SSE flow graph, factory mode, command approval, and Observer endpoint reference plus React SPA routes.
-- [Glossary and truth boundaries](docs-site/content/docs/reference/glossary.mdx): Authoritative v2 domain vocabulary with avoided synonyms and explicit system truth boundaries.
+- [UI HTTP API and SPA routes](docs-site/content/docs/reference/ui-api.mdx): Complete t12-ui HTTP, SSE flow graph, team, connection, board, metrics, and Observer endpoint reference, the GitHub webhook of the cloud function, plus the React SPA routes.
+- [Glossary and truth boundaries](docs-site/content/docs/reference/glossary.mdx): Authoritative v2 domain vocabulary with avoided synonyms and explicit system truth boundaries, including people, teams, connections, and the database as source of truth.
 - [LLMs and agents (llms.txt & AGENTS.md)](docs-site/content/docs/reference/llms-and-agents.mdx): Machine-readable docs endpoints (/llms.txt, /llms-full.txt, /llms.mdx/*, /agents.md) and coding-agent setup for turbo-12f.
 
 ## Development
 
-- [Contributing and testing](docs-site/content/docs/development/contributing.mdx): Build turbo-12f binaries safely, run and author Go and TypeScript tests, and follow repository rules.
-- [Extend the factory](docs-site/content/docs/development/extending.mdx): Step-by-step recipes to add CLI verbs, UI actions, project settings, prompts, role skills, review rules, catalogues, and diagrams.
-- [Architecture decisions and status](docs-site/content/docs/development/adrs.mdx): Why turbo-12f keeps host tools, replaces the v1 QC stage, gates features on FactoryBench, budgets per-test CPU, and what remains open.
-- [Troubleshoot host and run issues](docs-site/content/docs/development/troubleshooting.mdx): Diagnose and fix macOS, Colima cage, SSH auth, mode.json, Request Review approval, merge sync, verification, mail, and Operator lockout issues.
+- [Contributing and testing](docs-site/content/docs/development/contributing.mdx): Build turbo-12f binaries safely, run Go, TypeScript and database tests (scripts/test-db.sh, T12_TEST_DATABASE_URL), use t12-mutate, and follow repository and changelog rules.
+- [Extend the factory](docs-site/content/docs/development/extending.mdx): Step-by-step recipes to add CLI verbs, UI actions, database stores, project settings, prompts, role skills, review rules, catalogues, and diagrams.
+- [Architecture decisions and status](docs-site/content/docs/development/adrs.mdx): Why turbo-12f keeps host tools, replaces the v1 QC stage, gates features on FactoryBench, budgets per-test CPU, keeps all state in Neon Postgres, and what remains open.
+- [Troubleshoot host and run issues](docs-site/content/docs/development/troubleshooting.mdx): Diagnose and fix missing DATABASE_URL, a spent Neon quota, held leases, broken event chains, missing AI or GitHub connections (409), agy sign-in files, macOS and Colima cage problems, approvals, mail, and Operator lockout.
 
 ## Optional
 

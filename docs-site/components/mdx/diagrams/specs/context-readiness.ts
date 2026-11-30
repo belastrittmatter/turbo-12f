@@ -29,7 +29,7 @@ export const contextReadinessDiagram: DiagramSpec = {
       title: 'Agent turn',
       subtitle: 'draft + reply JSON',
       tone: 'warning',
-      codeRef: 'factory/internal/roles/context',
+      codeRef: 'internal/roles/context',
       description: 'Updates draft OpenSpec files and returns structured must-have quotes.',
     },
     {
@@ -41,7 +41,7 @@ export const contextReadinessDiagram: DiagramSpec = {
       title: 'Check the call',
       subtitle: '6 musts · open_point · lint',
       tone: 'info',
-      codeRef: 'factory/internal/spec',
+      codeRef: 'internal/spec',
       description: 'Verifies quoted must-haves, zero open_point items, and 25 OpenSpec lint checks in Go.',
     },
     {
@@ -54,7 +54,7 @@ export const contextReadinessDiagram: DiagramSpec = {
       title: 'Confirm',
       subtitle: 'gate closed',
       tone: 'success',
-      codeRef: 'factory/internal/cli/confirm.go',
+      codeRef: 'internal/cli/confirm.go',
       description: 'Commits confirmed spec change to staging; refused while any gate check or open_point stays open.',
     },
     {

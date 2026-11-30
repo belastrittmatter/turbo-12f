@@ -27,15 +27,17 @@ While [design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/mai
 
 | Mode | Roles and timeouts | Workspace access |
 | --- | --- | --- |
-| **No workspace tools** | `context`, `strategist` plan (`3m`), `sre` triage (`10m`), `observer` (`5m`) | `NoCommands: true` (JSON tool output only; `context` uses `Settings(nil, nil)`) |
+| **No commands** | `context`, `strategist` plan (`3m`), `sre` triage (`10m`), `observer` (`5m`) | `NoCommands: true` denies `bash`. `context` runs in an empty scratch folder; `observer` reads only the evidence files staged for the item |
 | **Read-only (`guardTree`)** | `deslop` (`5m`), `redteam` (`10m`), `codereview` (`10m`), `strategist` route (`3m`), `explorer` (`15m`) | `readonlysession.Run` (`confine: true`, optional `allow_read`) reverts edits on exit |
-| **Scoped write cage** | `analyzer` (`15m`), `engineer` (`20m`), `devops` (bootstrap only) | `analyzer` writes `TestGlobs`; `engineer` uses a Docker lane cage; `devops` writes CI YAML |
+| **Scoped write cage** | `analyzer` (`15m`), `engineer` (`20m`) | `analyzer` writes `TestGlobs`; `engineer` uses a Docker lane cage |
+
+`devops`, `release`, and `qc` run no LLM session. `devops` bootstrap writes the starter template, `.t12/` config, and the CI workflow into a fresh repository on the host.
 
 ## Intake and routing
 
 | Role | Package | Trigger | Key deterministic guard | Details |
 | --- | --- | --- | --- | --- |
-| Context creator | `internal/roles/context` | `t12 ask`, UI | Verbatim quote check, zero open points, 25 lint rules | [Context and specs](/docs/architecture/context-and-specs) |
+| Context creator | `internal/roles/context` | `t12 ask`, UI | Verbatim quote check, zero open points, 25 lint rules, mock UI contrast check | [Context and specs](/docs/architecture/context-and-specs) |
 | Strategist | `internal/roles/strategist` | `t12 run`, splits, errors | `rules.json` table, DAG partition check, `Tasks` fallback | [Strategist](/docs/architecture/roles-planning-and-build#strategist-internalrolesstrategist) |
 
 ## Build and check
@@ -45,7 +47,7 @@ While [design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/mai
 | Analyzer | `internal/roles/analyzer` | Lane step 1 | `FinalSchema()`, `diffCap`, `reproFailsOnBase` | [Analyzer](/docs/architecture/roles-planning-and-build#analyzer-internalrolesanalyzer) |
 | Engineer | `internal/roles/engineer` | Lane step 2 | Docker lane cage, `turn-cap`, 7 `verify.go` gates | [Engineer](/docs/architecture/roles-planning-and-build#engineer-internalrolesengineer) |
 | QC | `internal/roles/qc` | Lane step 3, release | Sequential `build`–`mutation` + `ui-capture` (`qc-cache`) | [QC](/docs/architecture/roles-quality-and-security#qc-internalrolesqc) |
-| UI check | `internal/roles/uicheck` | Lane step 4, release | Settled PNG SHA-256 baselines, overflow/unstyled rules | [UI check](/docs/architecture/roles-quality-and-security#ui-check-internalrolesuicheck) |
+| UI check | `internal/roles/uicheck` | Lane step 4, release | Settled PNG SHA-256 baselines, overflow/unstyled rules, advisory axe-core findings | [UI check](/docs/architecture/roles-quality-and-security#ui-check-internalrolesuicheck) |
 | Explorer | `internal/roles/explorer` | Release (`qc.explorer`) | Fresh `served.App` replay of Playwright/`curl` recipes | [Explorer](/docs/architecture/roles-quality-and-security#explorer-internalrolesexplorer) |
 
 ## Security and review
@@ -60,10 +62,10 @@ While [design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/mai
 
 | Role | Package | Trigger | Key deterministic guard | Details |
 | --- | --- | --- | --- | --- |
-| DevOps | `internal/roles/devops` | `confirm`, dry-run, `merge` | Pure Go: `InstallTimeoutRetries`, `DryRunOnly{}` promotions | [DevOps](/docs/architecture/roles-delivery-and-observer#devops-internalrolesdevops) |
+| DevOps | `internal/roles/devops` | `confirm`, dry-run, `merge` | Pure Go: empty-repo bootstrap, `InstallTimeoutRetries`, `DryRunOnly{}` promotions | [DevOps](/docs/architecture/roles-delivery-and-observer#devops-internalrolesdevops) |
 | Release | `internal/roles/release` | `release` lane, `gate`, `merge` | Pure Go: tree-pinned ledgers, proof `Bisect`, `--no-ff` merge | [Release and SRE](/docs/architecture/release-and-sre) |
 | SRE | `internal/roles/sre` | `sre` step, `watch`, `triage` | `t12-adapter sre probe`, fingerprints, `24h` `RollBack` | [Release and SRE](/docs/architecture/release-and-sre) |
-| Observer | `internal/observer` | `t12 ui` loop (`10s`) | `NoCommands: true`, 9-kind priority via UI handlers | [Observer](/docs/architecture/roles-delivery-and-observer#observer-internalobserver) |
+| Observer | `internal/observer` | `t12 ui` loop (`10s`) | `NoCommands: true`, 9-kind priority, acts with the opener's rights | [Observer](/docs/architecture/roles-delivery-and-observer#observer-internalobserver) |
 
 <Takeaway>
 Every role isolates AI judgment inside a Go harness: scripts supply exact context, enforce workspace confinement, and compute the final `RoleReport` verdict.

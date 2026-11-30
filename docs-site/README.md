@@ -1,10 +1,10 @@
 # turbo-12f documentation site
 
-Static [Fumadocs](https://fumadocs.dev) site for `factory/` (`turbo-12f`). MDX pages live under `content/docs/`, embed interactive animated diagrams defined in `components/mdx/diagrams/`, follow [WRITING_STYLE.md](./WRITING_STYLE.md), and publish agent guides at `../llms.txt`, `/llms.txt`, `/llms-full.txt`, and `/llms.mdx/docs/<slug>.md`.
+Static [Fumadocs](https://fumadocs.dev) site for `turbo-12f` (the repository root). MDX pages live under `content/docs/`, embed interactive animated diagrams defined in `components/mdx/diagrams/`, follow [WRITING_STYLE.md](./WRITING_STYLE.md), and publish agent guides at `../llms.txt`, `/llms.txt`, `/llms-full.txt`, and `/llms.mdx/docs/<slug>.md`.
 
 ## Commands
 
-Run from `factory/docs-site/` using Bun (`1.4.5` in `../../mise.toml`):
+Run from `docs-site/` using Bun (`1.4.5` in `../mise.toml`):
 
 ```sh
 bun install

@@ -15,10 +15,10 @@ export const releaseAndSreDiagram: DiagramSpec = {
       width: 158,
       height: 64,
       title: '1. Merge queue',
-      subtitle: 'lock · overlap wait',
+      subtitle: 'lease · overlap wait',
       tone: 'info',
-      codeRef: 'factory/internal/mergequeue',
-      description: 'Serializes lane merges into staging and bisects failing multi-lane tips.',
+      codeRef: 'internal/mergequeue',
+      description: 'Serializes lane merges into staging under the home:merge-queue lease and rechecks a rebased tree that changed.',
     },
     {
       id: 're-dry',
@@ -27,8 +27,8 @@ export const releaseAndSreDiagram: DiagramSpec = {
       width: 158,
       height: 64,
       title: '2. Dry-run deploy',
-      subtitle: 'artifacts/<tree>',
-      description: 'Stages deployable output and verification evidence keyed by staging tree hash.',
+      subtitle: 'artifact per tree',
+      description: 'Builds a deployable artifact keyed by staging tree hash: the record is a document, the built files a host-local cache.',
     },
     {
       id: 're-gate',
@@ -39,8 +39,8 @@ export const releaseAndSreDiagram: DiagramSpec = {
       title: '3. Release gate',
       subtitle: 'checks by tree hash',
       tone: 'info',
-      codeRef: 'factory/internal/roles/release',
-      description: 'Runs release checks once across all merged lanes and compiles PR evidence.',
+      codeRef: 'internal/roles/release',
+      description: 'Runs release checks once across all merged lanes, saves them as a release-checks document per tree, and compiles PR evidence.',
     },
     {
       id: 're-bash',
@@ -51,8 +51,8 @@ export const releaseAndSreDiagram: DiagramSpec = {
       title: '4. Bug bash',
       subtitle: 'acceptor or Observer',
       tone: 'primary',
-      codeRef: 'factory/internal/cli/bugbash.go',
-      description: 'Testers verify the staged app and the Acceptor (or an Operator-enabled Observer) signs off or holds.',
+      codeRef: 'internal/cli/bugbash.go',
+      description: 'Testers verify the staged app and the acceptor (the opener, or a team owner or member) or an Operator-enabled Observer signs off or holds; both land in the project ledger.',
     },
     {
       id: 're-merge',
@@ -63,7 +63,7 @@ export const releaseAndSreDiagram: DiagramSpec = {
       title: '5. Release merge',
       subtitle: 'no-ff into main',
       tone: 'success',
-      codeRef: 'factory/internal/cli/releasing.go',
+      codeRef: 'internal/cli/releasing.go',
       description: 'Refuses if staging moved since release gate; otherwise creates a no-ff commit on main.',
     },
     {
@@ -75,7 +75,7 @@ export const releaseAndSreDiagram: DiagramSpec = {
       title: '6. Promote',
       subtitle: 'dry-run · 3x retry',
       tone: 'success',
-      description: 'Promotes approved tree and records promotion rows under artifacts/<project>.',
+      description: 'Promotes the approved tree and appends promotion rows to the promotions:<project> log.',
     },
     {
       id: 're-watch',
@@ -86,7 +86,7 @@ export const releaseAndSreDiagram: DiagramSpec = {
       title: '7. SRE watch',
       subtitle: 'probes · 2s budget',
       tone: 'warning',
-      codeRef: 'factory/internal/roles/sre',
+      codeRef: 'internal/roles/sre',
       description: 'Triggers alert after 3 failed probes or latency responses over 2 seconds.',
     },
     {

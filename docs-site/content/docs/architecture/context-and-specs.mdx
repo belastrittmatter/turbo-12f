@@ -1,6 +1,6 @@
 ---
 title: Context and specs
-description: How Context creator decides readiness via a 3-part Go gate, ingests existing GitHub repositories, multi-issue tickets, and image attachments, enforces 25 lint rules, and exports OpenSpec files plus SRS, Plain, and UAT views.
+description: How Context creator decides readiness via a 3-part Go gate, ingests existing GitHub repositories, multi-issue tickets, and image attachments, draws the mock UI, enforces 25 lint rules, and exports OpenSpec files plus SRS, Plain, and UAT views.
 mode: explanation
 ---
 
@@ -8,7 +8,7 @@ mode: explanation
 
 <StageStrip cols={3}>
   <StageItem step="Gate 1" title="Verbatim quotes">
-    All six must-haves must be populated and matched to exact human quotes.
+    All six must-haves (goal, users, pages, core journey, look, what is out) must be populated and matched to exact human quotes.
   </StageItem>
   <StageItem step="Gate 2" title="Zero open points">
     Every behavioral edge case (`open_point`) must be answered or accepted.
@@ -20,11 +20,11 @@ mode: explanation
 
 ## How Context knows context is enough to start
 
-The Context creator LLM never decides when a project is ready ([context-creator-v2.md](https://github.com/cone-labs/turbo-12f/blob/main/prompts/context-creator-v2.md)). Instead, `gateOf` in [state.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/state.go) enforces three ordered checks on `*st.Draft`:
+The Context creator LLM never decides when a project is ready ([context-creator-v2.md](https://github.com/cone-labs/turbo-12f/blob/main/assets/prompts/context-creator-v2.md)). The person who opened the request accepts it, so there is no separate acceptor must-have. Instead, `gateOf` in [state.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/state.go) enforces three ordered checks on `*st.Draft`:
 
-1. **Six must-haves backed by verbatim quotes:** `st.MustHaves.Missing()` must be empty, and `said(words, given.Quote)` ([answer.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/answer.go)) verifies every quote appears in human messages (case- and whitespace-normalized).
+1. **Six must-haves backed by verbatim quotes:** `st.MustHaves.Missing()` must be empty, and `said(words, given.Quote)` ([answer.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/answer.go)) verifies every quote appears in human messages (case- and whitespace-normalized). The six are `goal`, `users`, `pages`, `core_journey`, `look`, and `out_of_scope`.
 2. **Zero open points remaining:** Behavioral gaps (`open_point`) keep the plan unconfirmed (`still open with the person: ...`) and block confirmation.
-3. **Zero structural contract violations:** `spec.Lint` ([lint.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/spec/lint.go)) checks 25 OpenSpec rules on `*st.Draft`; `spec.LintPlain` checks turn replies and `plain.md`.
+3. **Zero structural contract violations:** `spec.Lint` ([lint.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/spec/lint.go)) checks 25 OpenSpec rules on `*st.Draft`. Before a turn is accepted, `spec.LintPlain` also checks the turn reply and the plain view, and refuses words the person did not use themselves.
 
 `spec.MustHaveKeys` uses underscores in Go (`core_journey`, `out_of_scope`), while `catalogue/*.json` uses hyphens (`core-journey`, `out-of-scope`).
 
@@ -32,13 +32,17 @@ The Context creator LLM never decides when a project is ready ([context-creator-
 | --- | --- | --- |
 | `goal` | Core outcome the project exists to deliver | Refused (`refusalRe` check) |
 | `users` | Target audience and operator roles | Refused |
-| `pages` | Every page or screen, content, and actions | Allowed (`catalogue/<type>.json` default) |
+| `pages` | Every page or screen, content, and actions | Allowed (the type's recommended page set) |
 | `core_journey` | Main step-by-step user flow in requester's words | Refused |
-| `look` | Style, hex colors, typography, size, contrast, layout | Allowed (`catalogue/<type>.json` default) |
+| `look` | Style, hex colors, typography, size, contrast, layout | Allowed (the type's recommended look) |
 | `out_of_scope` | Explicit non-goals excluded from this change | Refused |
 | `open_point` | Remaining behavioral detail (limits, errors, rollovers) | Allowed: accepts `recommended` for remaining points |
 
-When `refusalRe` matches `"you decide"` or `"skip it"`, Context fills defaults for `pages`, `look`, and open `open_point`s. `conversationActions` exposes `CanDecide` and `HasSuggestions` so the UI swaps **Decide for me** for **Accept suggestions** when only non-delegable suggestions remain.
+When `refusalRe` matches `"you decide"` or `"skip it"`, Context takes its last recommendation for `pages` and `look` and accepts its recommended answer for open `open_point`s. For `goal`, `users`, `core_journey`, and `out_of_scope` it keeps asking. `conversationActions` sets `CanDecide` when an open question is an `open_point` or a must-have with a recommendation, and `HasSuggestions` when any open question carries one; the UI shows **Decide for me** and **Accept suggestions** from these two flags.
+
+<Callout type="info" title="Recommended answers per catalogue">
+The recommendation comes from the project type's catalogue (`web-blog` version 3, `web-app` version 2, `desktop` version 2). `pages` and `look` carry a `recommended` answer in all three. See [Catalogues](/docs/reference/catalogues).
+</Callout>
 
 ## Image attachments, GitHub issues, and existing repositories
 
@@ -49,7 +53,7 @@ Context creator validates multimodal, multi-issue, and repository inputs on `t12
 <Tab value="Image attachments">
 
 - **Limits (`internal/imginput`):** Up to `5` PNG, JPEG, WebP, or GIF files (`MaxPerTurn = 5`, `MaxBytes = 5 MiB` each), validated against magic bytes and image headers.
-- **Storage & lifecycle:** Saved via `Home.Evidence`, recorded as `record.Ref` on `EvInput` and `context/state.json`, reloaded on `--resume`, and written to `attachments.json` (`spec.Change.Attachments`) on `t12 confirm`.
+- **Storage & lifecycle:** Saved via `Home.Evidence`, recorded as `record.Ref` on `EvInput` and in the request's `context-state` database document, reloaded on `--resume`, and written to `attachments.json` (`spec.Change.Attachments`) on `t12 confirm`.
 
 </Tab>
 
@@ -63,7 +67,7 @@ Context creator validates multimodal, multi-issue, and repository inputs on `t12
 
 <Tab value="Existing GitHub repos">
 
-- **Adoption (`internal/adapters/ghrepo`, `project.Detect`, `devops.Adopt`):** `--repo owner/repo` on `t12 ask` or `t12 repo connect` (and `RepoPicker`) clones via `gh`, detects Node.js/Go/Python/Rust, creates `staging` (or `t12-staging`), and registers `<home>/projects.json`.
+- **Adoption (`internal/adapters/ghrepo`, `project.Detect`, `devops.Adopt`):** `--repo owner/repo` on `t12 ask` or `t12 repo connect` (and `RepoPicker`) clones the repository, using the person's own GitHub connection in the cloud build. It detects Node.js/Go/Python/Rust, creates `staging` (or `t12-staging`), and registers the project in the `projects` table. Anyone can connect a repository into their own team.
 - **Context & lint:** `rolecontext.loadProject` injects a bounded overview (`maxOverviewBytes = 8 KiB`, `maxTreeEntries = 80`, `maxReadmeBytes = 1800`); `spec.Lint` treats `ExistingProject` or `Repository` like `BuildsOn` for `RuleKeeps` and optional `quality`.
 
 </Tab>
@@ -72,14 +76,29 @@ Context creator validates multimodal, multi-issue, and repository inputs on `t12
 
 <FactoryDiagram name="context-creator" />
 
+## The mock UI
+
+Context sends a `mock_ui` with its turns once pages and look are known: the picture the person approves before anything is built. It picks one template that fits the request, gives it a palette and the words each screen shows, and the UI renders it as a sandboxed page with no network access. The rules mirror [design/mock-templates.md](https://github.com/cone-labs/turbo-12f/blob/main/design/mock-templates.md).
+
+| Part | What the code enforces |
+| --- | --- |
+| **Template** | One of `countdown`, `landing`, `mobile-app`, `game`, `portfolio`, `blog`, `ecommerce`, `dashboard` (`MockTemplates`) |
+| **Screens** | At most `6` screens (`maxMockScreens`) and `8` items each; each screen `id` names a glossary screen. App templates may name a `layout`: `list`, `form`, `detail`, `calendar`, `board`, `settings`, or `chart` |
+| **Palette** | Seven `#RRGGBB` colours. Text needs `4.5:1` contrast on background and on surface, muted text `3:1` on background, or `checkMockUI` refuses the call |
+| **Style** | A `mood` (eight values), a `font` (`sans`, `serif`, `mono`, `rounded`, `display`), and a `brand` name clipped to `40` characters |
+| **Pinned comments** | The person pins change requests on the mock (up to `60`, `1000` characters each, on `desktop`, `tablet`, or `mobile`). Context must answer every pending pin with a new `mock_ui` |
+| **Viewer designs** | **Dark**, **Light**, and **Project colours** (the palette Context drew). With no choice, `dashboard` and `mobile-app` draw Dark and the other templates draw Project colours |
+
+The person's approval is a `mock-ui-approved` event written by the acceptor (the opener, or a team owner or member). It records the choice but is not one of the three readiness gates. The mock itself lives in the `context-state` document, not in `<home>`.
+
 ## Standards the Context creator follows
 
-Across [context-creator-v2.md](https://github.com/cone-labs/turbo-12f/blob/main/prompts/context-creator-v2.md) and [lint.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/spec/lint.go), Context enforces five standards:
+Across [context-creator-v2.md](https://github.com/cone-labs/turbo-12f/blob/main/assets/prompts/context-creator-v2.md) and [lint.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/spec/lint.go), Context enforces five standards:
 
 - **ISO/IEC/IEEE 29148:2018 traits:** Every requirement must be `necessary`, `appropriate`, `singular`, `unambiguous`, `complete`, `feasible`, `verifiable`, `correct`, and `conforming`.
 - **Normative `SHALL` & MoSCoW:** Requires uppercase `SHALL` (`RuleShall`) and `must`/`should`/`could` (`RulePriority`), while banning vague terms (`RuleVague`), `TBD` (`RuleTBD`), and prose filler (`RuleFiller`).
 - **User stories & BDD Gherkin:** Capabilities open with `"As a <user>, I want <goal>, so that <reason>"` (`RuleStory`), `must` items carry `GIVEN`/`WHEN`/`THEN`, and `feature`/`change` capabilities include an `error: true` path.
-- **Three-round elicitation:** Caps at `8` questions per round (`1`: `goal`/`users`/`pages`; `2`: copy, WCAG `4.5:1`, fonts, `core_journey`; `3`: `out_of_scope` and `open_point`s) and at most `12` requirements per change.
+- **Batched elicitation:** Asks up to `8` questions per batch (`maxQuestions`). The first batch normally carries the missing must-haves (up to six), later batches only `open_point`s, and the person answers them one at a time. A change holds at most `12` requirements.
 - **Plain-language accessibility (`spec.LintPlain`):** Caps turn replies and `plain.md` sentences at `25` words (`PlainSentenceWords`), banning factory terms (`lane`, `branch`, `commit`, `CI`, `token`, `hash`, role names) and filler.
 
 <Accordions>
@@ -116,9 +135,9 @@ Context writes canonical **OpenSpec** source files plus three read-only views (`
 
 ## Three readiness gates
 
-- **Spec gate ([state.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/state.go)):** Runs three deterministic Go checks on every draft turn: verbatim human quotes on all six must-haves, zero remaining `open_point` questions, and `spec.Lint` plus `spec.LintPlain`.
-- **Project gate ([gate.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/devops/gate.go)):** Triggered by `t12 confirm` to verify `.t12/` configs, skill hashes, branches, dependencies, and base checks on `staging`. See [DevOps internals](/docs/architecture/roles-delivery-and-observer#devops-internalrolesdevops).
-- **Task gate:**
+- **Spec gate ([state.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/state.go)):** Runs three deterministic Go checks on every draft turn: verbatim human quotes on all six must-haves, zero remaining `open_point` questions, and `spec.Lint` on the draft.
+- **Project gate ([gate.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/devops/gate.go)):** Triggered by `t12 confirm`. DevOps first bootstraps an empty project repository, then verifies `.t12/` configs, skill hashes, branches, dependencies, and base checks on `staging`. See [DevOps internals](/docs/architecture/roles-delivery-and-observer#devops-internalrolesdevops).
+- **Task gate:** Not a separate step today.
 
 <Callout type="info" title="Design target vs. current code">
 [design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/docs/factory/design.md) specifies a standalone pre-lane Task Gate to drop duplicate or already-passing scenarios. Today `strategist` enforces `dag.Order` and 1:1 partitions while Orchestrator enforces `depsDone` and `pausedDeps` (see [Strategist internals](/docs/architecture/roles-planning-and-build#strategist-internalrolesstrategist) and [Orchestrator execution](/docs/architecture/request-lifecycle#strategist-task-planning-and-parallel-lanes)).

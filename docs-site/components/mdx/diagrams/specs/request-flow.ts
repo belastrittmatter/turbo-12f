@@ -38,7 +38,7 @@ export const requestFlowDiagram: DiagramSpec = {
       title: '1. Ask',
       subtitle: 'Context creator',
       tone: 'primary',
-      codeRef: 'factory/internal/cli/ask.go',
+      codeRef: 'internal/cli/ask.go',
       description: 'Captures six must-haves in conversation and builds an OpenSpec draft.',
     },
     {
@@ -49,7 +49,7 @@ export const requestFlowDiagram: DiagramSpec = {
       height: 68,
       title: '2. Confirm',
       subtitle: 'spec + DevOps gate',
-      codeRef: 'factory/internal/cli/confirm.go',
+      codeRef: 'internal/cli/confirm.go',
       description: 'Commits the passing spec to staging and checks the DevOps project gate.',
     },
     {
@@ -61,7 +61,7 @@ export const requestFlowDiagram: DiagramSpec = {
       title: '3. Strategist',
       subtitle: 'split to tasks',
       tone: 'info',
-      codeRef: 'factory/internal/roles/strategist',
+      codeRef: 'internal/roles/strategist',
       description: 'Plans task dependencies and launches parallel task lanes under slot limits.',
     },
     {
@@ -73,7 +73,7 @@ export const requestFlowDiagram: DiagramSpec = {
       title: '4. Task lanes',
       subtitle: 'build · QC · review',
       tone: 'warning',
-      codeRef: 'factory/internal/orchestrator',
+      codeRef: 'internal/orchestrator',
       description: 'Each lane executes analyze, engineer, scripted checks, red-team, and review.',
     },
     {
@@ -84,7 +84,7 @@ export const requestFlowDiagram: DiagramSpec = {
       height: 68,
       title: '5. Staging',
       subtitle: 'merge queue tip',
-      codeRef: 'factory/internal/mergequeue',
+      codeRef: 'internal/mergequeue',
       description: 'Verified lanes serialize into staging and trigger a dry-run staging deploy.',
     },
     {
@@ -96,7 +96,7 @@ export const requestFlowDiagram: DiagramSpec = {
       title: '6. Release gate',
       subtitle: 'tree-hash checks',
       tone: 'info',
-      codeRef: 'factory/internal/roles/release',
+      codeRef: 'internal/roles/release',
       description: 'Binds release checks and PR body to the immutable staging tree hash.',
     },
     {
@@ -108,7 +108,7 @@ export const requestFlowDiagram: DiagramSpec = {
       title: '7. Sign-off',
       subtitle: 'bug bash · sign-off',
       tone: 'primary',
-      codeRef: 'factory/internal/cli/releasing.go',
+      codeRef: 'internal/cli/releasing.go',
       description: 'Acceptor bug-bash sign-off (or an Operator-enabled Observer) grants authority before merging into main.',
     },
     {
@@ -131,7 +131,7 @@ export const requestFlowDiagram: DiagramSpec = {
       title: '9. SRE watch',
       subtitle: 'probes · triage',
       tone: 'warning',
-      codeRef: 'factory/internal/roles/sre',
+      codeRef: 'internal/roles/sre',
       description: 'Watches post-release health probes and routes read-only defect triage.',
     },
     {

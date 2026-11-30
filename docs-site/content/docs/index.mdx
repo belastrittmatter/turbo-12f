@@ -4,7 +4,7 @@ description: Turn plain-English project requests into tested, reviewed pull requ
 mode: explanation
 ---
 
-`turbo-12f` is a local software factory. You describe a project or change in plain language, confirm the generated specification, and let the factory plan, build, check, and prepare the release for your sign-off.
+`turbo-12f` is a software factory you run on your own machine or host for a team. You describe a project or change in plain language, confirm the generated specification, and let the factory plan, build, check, and prepare the release for your sign-off.
 
 Unlike an interactive coding chat, the factory separates **writing code** from **judging whether it passes**. AI agents write plans and edits inside isolated cages, while deterministic scripts run builds, tests, security checks, and audit logs around them.
 
@@ -53,11 +53,12 @@ A coding agent edits files and runs commands on demand. `turbo-12f` wraps those 
 - **Zero-trust verification:** Model outputs never decide if work passes; deterministic scripts enforce every gate.
 - **Offline isolation:** Builds and tests run inside Landlock or Docker cages with no network access and host credentials stripped.
 - **Test-first discipline:** New tests must fail on the base branch and pass on the candidate before a lane moves forward.
-- **Tamper-evident history:** Every turn, verdict, cost, and decision appends to a hash-chained event log in your state home.
+- **Tamper-evident history:** Every turn, verdict, cost, and decision appends to a hash-chained event log in the factory's Postgres database.
+- **Your own credentials:** Runs use the GitHub, `agy`, and `omp` connections of the person who asked, never another person's.
 - **Human sign-off on `main`:** Verified lanes merge to `staging` first and promote to `main` only after explicit human approval.
 
 <Callout type="info" title="Looking for Go package internals?">
-  See [Architecture overview](/docs/architecture/overview) for the six-layer Go module layout, role packages, and sandbox implementation details.
+  See [Architecture overview](/docs/architecture/overview) for the Go module layout, role packages, and sandbox implementation details.
 </Callout>
 
 ## Explore the documentation
@@ -70,13 +71,18 @@ A coding agent edits files and runs commands on demand. `turbo-12f` wraps those 
   />
   <Card
     title="Install turbo-12f"
-    description="Set up the pinned toolchain, Docker cages, and AI harness on macOS or Linux."
+    description="Set up the pinned toolchain, Docker cages, a Neon database, and your AI harness on macOS or Linux."
     href="/docs/getting-started/installation"
   />
   <Card
     title="Build your first project"
     description="Walk through building, verifying, releasing, and previewing a bakery blog."
     href="/docs/getting-started/first-request"
+  />
+  <Card
+    title="Host and share the web app"
+    description="Sign up, connect your accounts, work in teams, and run the web app locally or in the cloud."
+    href="/docs/getting-started/hosting-ui"
   />
   <Card
     title="Factory fundamentals"

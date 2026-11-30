@@ -1,10 +1,10 @@
 ---
 title: Architecture decisions and status
-description: Why turbo-12f keeps host tools, replaces the v1 QC stage, gates features on FactoryBench, budgets per-test CPU, and what remains open.
+description: Why turbo-12f keeps host tools, replaces the v1 QC stage, gates features on FactoryBench, budgets per-test CPU, keeps all state in Neon Postgres, and what remains open.
 mode: explanation
 ---
 
-Architecture Decision Records under `factory/docs/adr/` capture empirical measurements and structural boundaries for `turbo-12f`. The 22 Nov 2026 target redesign in `docs/factory/design.md` kept three of the four decisions, amended two, and superseded the v1 QC structure.
+Architecture Decision Records under `docs/adr/` capture empirical measurements and structural boundaries for `turbo-12f`. The 22 Nov 2026 target redesign kept three of the first four decisions, amended two of them, and superseded the v1 QC structure. ADR 0005 later moved all state into Neon Postgres.
 
 ## Decisions at a glance
 
@@ -14,6 +14,7 @@ Architecture Decision Records under `factory/docs/adr/` capture empirical measur
 | **ADR 0002** | Order QC by trust pyramid; drop `t12-tia` and integration tier | Superseded by v2 11-role split (pyramid and no-integration rule kept) |
 | **ADR 0003** | Require factory features to beat baseline on `FactoryBench` | Active, amended for v2 cutover parity (`$60` spend cap) |
 | **ADR 0004** | Replace 10 s wall-clock tier kill with ~100 ms per-test CPU budgets + mutation | Active, amended to run baseline timing in DevOps Project Gate |
+| **ADR 0005** | Neon Postgres is the only source of truth; local disk is scratch | Accepted; implemented |
 
 ## Accepted and superseded decisions
 
@@ -23,9 +24,10 @@ Architecture Decision Records under `factory/docs/adr/` capture empirical measur
 Production code stays free of `baml-py`; structured JSON calls run through Go `internal/tools` and `tools.Parse`.
 </Checkpoint>
 
-- **Context:** Tested replacing host tools with BAML (`baml-py` `0.226.3`, `b.parse.<Kind>Answer` in `experiments/baml/run.py`).
-- **Evidence:** Across `5` runs per cell on `analyzer`, `red`, and `reviewer` (`claude-{sonnet,haiku,opus}-5-5`), host tools hit `5/5` accepted calls with `0` refusals; BAML added `~45%` output tokens and `20%–25%` cost on `analyzer`, plus `4` refusals and a `1244 s` tail run on `reviewer`.
-- **Reopen rule:** Reopens only if a weaker model raises recorded refused-call counts.
+- **Context:** Tested replacing host tools with BAML (`baml-py` `0.226.3`), where the model writes the final call as text and BAML parses it.
+- **Evidence:** Across `5` runs per cell on `analyzer`, `red` (sonnet and haiku) and `reviewer` (opus, high thinking), host tools hit `5/5` accepted calls with `0` refusals. BAML added `~45%` output tokens and `20%–25%` cost on `analyzer`. Its `4` reviewer refusals were mostly the test harness, not BAML.
+- **Consequence:** The experiment code is off `main` and lives on the `experiments/baml` branch. Nothing depends on `baml-py`.
+- **Reopen rule:** Reopens only if a weaker model raises the recorded refused-call count per session.
 
 ### ADR 0002 replaced v1 gates before v2 superseded it
 
@@ -43,7 +45,7 @@ Every kept or new v2 component must pass `FactoryBench` A/B parity (`ConvoRelay-
 </Checkpoint>
 
 - **Context:** Enforced after `turbo-12f` reached `29k` Go lines across `10` programs without comparative benchmarks. Hash-chained logs and locked tests remain exempt as integrity invariants.
-- **v2 amendment:** Features replaced by the 11-role catalogue (`tdd-red`/`green`/`refactor`, v1 reviewers/verifier, `prepare`, `touches`, `t12-wizard`) are cut by design without benchmark runs.
+- **v2 amendment:** Features replaced by the 11-role catalogue (TDD mode, frozen lanes, the two v1 reviewers and verifier, `prepare`, `touches`, intake, the wizard) are cut by design without benchmark runs, in one cutover change. Until then they stay in the tree.
 
 ### ADR 0004 replaces the 10 s kill with per-test CPU budgets
 
@@ -52,28 +54,84 @@ Local ~`100 ms` per-added-test CPU budgets, 3-run median checks, `~3x` runaway k
 </Checkpoint>
 
 - **Context:** Killing an entire unit suite at `10 s` wall time penalized correct changes for host load and suite growth. Hardware-dependent wall limits (`100 ms` / `10 s` / `60 s`) report locally rather than gating CI.
-- **v2 amendment:** Baseline timing moved from `prepare` to the DevOps Project Gate (`internal/limits` measures TypeScript per-test CPU via `process.threadCpuUsage()`, emitting `should-fix` findings on overruns).
+- **v2 amendment:** Baseline timing moves from `prepare` to the DevOps Project Gate, and tier budgets are recorded at bootstrap; going over one is a `should-fix`.
+- **Implementation:** `t12-mutate new-tests` enforces the mutation-kill rule. QC's own list of work not done names per-test CPU: the whole unit tier runs every time, and the unit limit stays `10 s` unless `T12_UNIT_LIMIT_S` (`1..300`) sets it.
+
+### ADR 0005 makes Neon the only source of truth
+
+<Checkpoint status="pass" title="Accepted; applies to every store">
+A process without `DATABASE_URL` stops at startup with `db.ErrNoDatabaseURL`. There is no local file mode.
+</Checkpoint>
+
+- **Context:** State used to live in a directory guarded by `flock` files, mirrored to a GitHub repository in the cloud build. That tied a conversation to one machine and let the cloud worker and the Vercel function disagree about what exists.
+- **Decision:** Accounts, teams, projects, conversations, run records, hash-chained event logs, evidence blobs, approvals, observer state, project variables (still encrypted), cloud jobs, board issues and metrics live in Neon Postgres. Local disk holds worktrees, caches and cages, all rebuildable from GitHub plus the database.
+- **Access:** `internal/db` calls Neon's HTTPS SQL API with the standard library only (`POST https://<host>/sql`). `DATABASE_URL` is the pooled endpoint for every process.
+- **Locks:** File locks became leases (`leases` table), optimistic `rev` checks and unique constraints. A lease expires by itself when its holder dies.
+- **Schema:** Numbered migrations in `internal/db/schema/migrations` (currently `0001` to `0012`) are embedded and applied under an advisory lock. A merged migration is never edited.
+- **Import:** `t12 db import --home DIR [--dry-run] [--only a,b]` loads an old home once. Event logs are verified and copied byte-exact, so every hash still checks.
+- **Tests:** `T12_TEST_DATABASE_URL` selects the test database; `scripts/test-db.sh` provides a local PostgreSQL behind `cmd/t12-neon-local`, reached with `T12_DB_ENDPOINT`.
+
+<Accordions>
+<Accordion id="adr-0005-inventory" title="Where each old file went">
+
+| Old state | Now |
+| --- | --- |
+| `requests/<id>/events.jsonl`, `runs/<id>.events.jsonl` | `events` rows, streams `request:<id>` and `run:<name>`; a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` |
+| Evidence, reports, decisions | `blobs` in `1 MiB` chunks plus `files`, `role_reports`, `decisions` |
+| `access/access.json` and logs | `users`, `sessions`, `team_members`, `workspaces` and `log_entries` stream `access` |
+| `projects.json`, `project-env/` | `projects`, and `project_env_vars` sealed with `T12_PROJECT_ENV_KEY` |
+| Approvals, observer, proposals | `approvals`, and `documents` kinds such as `observer-setting` and `proposal` |
+| Cloud state repo (`ghstate`) | Deleted; the Vercel function and the worker share the database |
+| `*.lock` files | Leases named `run:<id>`, `lane:<id>:<unit>`, `home:merge-queue` and others |
+
+</Accordion>
+<Accordion id="adr-0005-contract" title="Store contract for a new store">
+
+- **Client, not path:** A store takes a `*db.Client` from `schema.Open(ctx)`; there is no global client.
+- **Clean cutover:** Delete the file store in the same change: no dual write and no `if file exists`.
+- **No locks:** Use `UpdateDoc` or a `rev` compare-and-swap, `AppendChained`, `Batch`, or `WithLease`.
+- **Retries:** Only `Query`, `QueryRow`, `Idem` and `ExecIdem` statements are retried; `Exec` never is.
+- **Typed errors:** `errors.Is` against `db.ErrUnique`, `ErrNotFound`, `ErrChainConflict`, `ErrRevMismatch`, `ErrLeaseHeld`, `ErrLeaseLost` and others.
+- **Small documents:** `documents.doc` holds records of a few KB; unbounded data is a table or log stream, hashed or binary data a blob.
+
+The step-by-step recipe is in [Extend the factory](/docs/development/extending#add-a-store).
+
+</Accordion>
+<Accordion id="adr-0005-limits" title="Neon limits the design stays inside">
+
+- **Body size:** Request and response bodies over Neon's HTTP API are limited to `64 MB`; `bytea` travels as hex, so it costs twice its size.
+- **Chunking:** Evidence blobs are chunked at `1 MiB` (`db.BlobChunkSize`), and `ReadEvents` pages `500` rows per request.
+- **Timeout:** One client attempt times out at `30 s` (`Config.Timeout`), because a Vercel function has its own deadline.
+- **Batches:** A `Batch` is one transaction; keep it under about `8 MiB` of parameters.
+
+</Accordion>
+<Accordion id="adr-0005-brokers" title="Processes that cannot reach the database">
+
+- **Guard hooks:** The hook that gates an agent's shell commands runs in the harness sandbox. It talks to a scratch spool directory, and `approvals.GuardFor` runs a bridge that copies asks into the `approvals` table and decisions back.
+- **`t12-container`:** The container keeps `--network none`. The host runs `db.Broker` on a unix socket (`T12_DB_BROKER`), adds the connection string and forwards to Neon, so `DATABASE_URL` never enters the cage.
+
+</Accordion>
+</Accordions>
 
 ## Current build status and open gaps
 
-Through late Nov 2026, walking skeleton items `S1`–`S14`, v2 core roles, and factory controls are merged:
+Through late Nov 2026, walking skeleton items `S1`–`S14`, v2 core roles, factory controls, and the Neon cutover are merged:
 
 - **Core lane execution & planning:** `H1`, `H2`, spec gate `D7` (`#227`, `#229`), catalogues `D8`, Deslop `D13`–`D14`, Red team `D15`–`D16`, UI baselines `D17`–`D18`, Context7 proxy `D30`, skill map `D29`, and Strategist DAG + `gitio.SyncOntoStaging` (`#224`).
 - **Operations & delivery:** `D28` config proposals, CLI reporting (`D23`, `D24`, `D31`), release gates (`D19`, `D26`), SRE watch/triage (`D21`, `D22`), and `web-react` starter (`A27`–`A29`).
 - **UI pages:** `t12 ui` (`D33`–`D37`, `E8`) adds `/c/:id`, `/onboarding`, `/connections`, `/observer`, and `/settings`.
 - **UI controls:** Conversation permission, command approvals, scoped Observer (`#216`, `#225`, `#451`, `#465`), and live SSE canvas (`#226`, `#466`).
 - **Evaluation & benchmarks:** Evaluation profile `E5`, `t12 eval` (`run`/`seams`/`capture`), and `t12-bench` grading.
+- **Cloud and teams:** Neon as the only store (ADR 0005), open sign-up, per-user connections, team roles, the project board, and metrics (see `## Unreleased` in `CHANGELOG.md`).
 
 | Area | Current state | Blocked on |
 | --- | --- | --- |
-| **Cloud deploys (`H10`, `D42`)** | `devops.Promote` runs dry-run only; SRE reports nothing deployed | Cloudflare account and API token |
-| **Project GitHub repos (`D32`, `E4`, `D20`)** | Local release PR bodies stored as evidence | Real project remotes for mirrors, CI drift checks, and branch protection |
+| **Cloud deploys (`H10`, `D42`)** | `devops.Promote` defaults to `DryRunOnly`; SRE reports nothing deployed | Cloudflare account and API token |
 | **FactoryBench parity (`D38`–`D41`, `E9`–`E10`, `F1`–`F3`)** | Pending comparative runs | External `ConvoRelay-bench`, multi-family model keys beyond Gemini, CI runner keys, and human trials |
-| **Legacy `v1` cutover (`G1`)** | `v1` flows coexist (`TestTheCoreAndTheCageProgramsLinkNoNetworkCode` already passes) | `FactoryBench` parity completion |
-| **Host follow-ups** | Tracked in `handoff.md` | `omarchy` `run7` fixes, generic UI labels, post-merge lane container cleanup, and lane binary release checks |
+| **Legacy `v1` cutover (`G1`)** | `v1` flows coexist (`TestTheCoreAndTheCageProgramsLinkNoNetworkCodeButTheDatabaseClient` already passes) | `FactoryBench` parity completion |
 
 <Takeaway>
-Every architectural boundary in `turbo-12f` is empirical: host tools beat BAML on cost and reliability, mutation kills replace brittle wall timers, and `FactoryBench` parity gates the final `v1` cutover.
+Every architectural boundary in `turbo-12f` is empirical: host tools beat BAML on cost and reliability, mutation kills replace brittle wall timers, `FactoryBench` parity gates the final `v1` cutover, and one database, not a folder, is the record.
 </Takeaway>
 
 ## Next steps
@@ -81,7 +139,7 @@ Every architectural boundary in `turbo-12f` is empirical: host tools beat BAML o
 <Cards>
   <Card
     title="Contributing and testing"
-    description="Run unit, e2e, and mutation suites locally before opening a PR."
+    description="Run unit, database, e2e, and mutation suites locally before opening a PR."
     href="/docs/development/contributing"
   />
   <Card

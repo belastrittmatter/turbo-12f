@@ -28,7 +28,7 @@ export const failureRoutingDiagram: DiagramSpec = {
       title: 'Pick route',
       subtitle: 'rules or conflict',
       tone: 'primary',
-      codeRef: 'factory/internal/orchestrator/orchestrator.go',
+      codeRef: 'internal/orchestrator/orchestrator.go',
       description: 'Rules map conflicts and build breaks to Engineer fix; design issues route to Analyzer.',
     },
     {

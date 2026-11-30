@@ -1,26 +1,30 @@
 ---
 title: Install turbo-12f
-description: Set up the pinned toolchain, Docker cages, credentials file, and factory binaries on macOS or Linux.
+description: Set up the pinned toolchain, Docker cages, the Neon database, credentials file, and factory binaries on macOS or Linux.
 mode: how-to
 ---
 
-Install `turbo-12f`, compile the factory binaries, and verify your AI coding harness in three steps.
+Install `turbo-12f`, compile the factory binaries, point them at a Neon database, and verify your AI coding harness.
 
-<StageStrip cols={3}>
+<StageStrip cols={4}>
   <StageItem step="Step 1" title="Clone the checkout">
     Fetch the repository and enter the root folder.
   </StageItem>
   <StageItem step="Step 2" title="Run setup.sh">
     Install pinned tools, Docker cages, and factory binaries.
   </StageItem>
-  <StageItem step="Step 3" title="Verify your harness">
-    Sign in to `agy`, `omp`, or `claude` and confirm it replies `ready`.
+  <StageItem step="Step 3" title="Connect the database">
+    Put your Neon connection string in `DATABASE_URL`.
+  </StageItem>
+  <StageItem step="Step 4" title="Verify your harness">
+    Sign in to `agy` or `omp` and confirm it replies `ready`.
   </StageItem>
 </StageStrip>
 
 <Callout type="info" title="Prerequisites">
   - **macOS (26 or later):** Install Xcode Command Line Tools when prompted, plus Colima with `docker` CLI (`auto`, or `T12_CONTAINER_ENGINE=colima` and `T12_COLIMA_PROFILE=t12`) or Docker Desktop (no Homebrew needed).
   - **Linux (`x86_64` or `arm64`):** Have `git`, `curl`, and a reachable Docker daemon (`sudo systemctl enable --now docker` and `sudo usermod -aG docker "$USER"`, then re-login).
+  - **Database:** A Neon Postgres project. The factory keeps all of its state there and has no local mode.
   - **Access:** GitHub access to the private `All-Chat-Bridge-for-CRM/ConvoRelay` repository.
 </Callout>
 
@@ -45,10 +49,10 @@ cd ConvoRelay
 
 ### Run the setup script
 
-Run `factory/scripts/setup.sh` from the repository root. The script is safe to rerun if it pauses for an interactive prompt (Xcode tools, `gh auth login`, or browser sign-in).
+Run `scripts/setup.sh` from the repository root. The script is safe to rerun if it pauses for an interactive prompt (Xcode tools, `gh auth login`, or browser sign-in).
 
 ```sh
-factory/scripts/setup.sh
+scripts/setup.sh
 ```
 
 <Checkpoint status="pass" title="Expected output">
@@ -66,7 +70,55 @@ Done. The factory is in <DIR> (branch <BRANCH>), binaries in factory/bin.
 2. **GitHub auth & env file:** Signs into `gh` if needed, sets git auth, and creates `~/.config/t12/env` (`0600`) with `T12_SANDBOX_ADAPTER=docker`.
 3. **Docker cages:** Starts a `t12` Colima VM on macOS if needed, builds `t12-web-blog:2`, and pulls pinned runtime and scanner images (`DEBIAN_MIRROR` overrides `deb.debian.org`).
 4. **Offline vulnerability cache:** Downloads the npm OSV database to `~/t12/cache/osv/osv-scalibr/npm/all.zip` so security scans work offline.
-5. **Factory build & tests:** Builds the `t12 ui` web bundle, compiles all 12 binaries into `factory/bin/`, and runs the fast Go unit tests.
+5. **Factory build & tests:** Builds the `t12 ui` web bundle, compiles every factory binary into `bin/`, and runs the fast Go unit tests.
+
+Setup does not touch the database. It checks the harness named by `T12_HARNESS` (`agy` when unset) and stops with instructions when that harness is not signed in yet.
+
+</Accordion>
+</Accordions>
+
+</Step>
+
+<Step>
+
+### Connect the Neon database
+
+Create a Neon project and copy its **pooled** connection string (the host name contains `-pooler`). Add it to `~/.config/t12/env` together with a master key that seals saved connections and project variables:
+
+```sh
+openssl rand -base64 32
+```
+
+```sh
+DATABASE_URL=postgres://<user>:<password>@<endpoint>-pooler.<region>.aws.neon.tech/neondb?sslmode=require
+T12_PROJECT_ENV_KEY=<the base64 value printed above>
+```
+
+`t12 ui` and every `t12` command that reads or writes state stop at startup with `DATABASE_URL is not set` when the variable is missing. The first start applies the schema, so you can also create it explicitly:
+
+```sh
+bin/t12 db migrate
+```
+
+<Checkpoint status="pass" title="Database ready">
+  `t12 db migrate` prints `db: applied migrations [...]` the first time and `db: schema is current (version N)` afterwards. `bin/t12 db status` prints the schema version it found.
+</Checkpoint>
+
+<Callout type="warn" title="Keep the key safe and the databases apart">
+  Losing `T12_PROJECT_ENV_KEY` makes every stored connection and project variable unreadable. Give staging and production factories separate databases, never one shared string.
+</Callout>
+
+<Accordions>
+<Accordion id="import-old-home" title="Upgrading from a file-based state home">
+
+Older versions kept state in `~/t12/home`. Load that folder into the database once, then treat the folder as disposable scratch (worktrees, caches, and cages):
+
+```sh
+bin/t12 db import --home ~/t12/home --dry-run
+bin/t12 db import --home ~/t12/home
+```
+
+The dry run reads and verifies the folder and writes nothing.
 
 </Accordion>
 </Accordions>
@@ -77,9 +129,11 @@ Done. The factory is in <DIR> (branch <BRANCH>), binaries in factory/bin.
 
 ### Choose and verify an AI harness
 
-Pick one coding harness below. Every new project records its active harness and model in `.t12/preferences.json`, and you can switch later with `t12 config set` or in `t12 ui` under **Connections**.
+The two supported connections are `agy` and `omp`. Pick one and sign in on the host; the `t12` command line uses that sign-in. In `t12 ui` each person connects their own `agy` or `omp` under **Connections** instead (see [Host and share the web app](/docs/getting-started/hosting-ui#connect-your-own-accounts)).
 
-<Tabs items={['agy (default)', 'omp (Claude)', 'claude']}>
+Every new project records its active harness and model in `.t12/preferences.json`, and you can switch later with `t12 config set` (key `roles.default.harness`). An Operator can also pick the factory-wide agent in `t12 ui`.
+
+<Tabs items={['agy (default)', 'omp (Claude)']}>
 
 <Tab value="agy (default)">
 
@@ -104,6 +158,8 @@ agy --model gemini-4-neon --effort medium -p "Reply with the single word: ready"
 
 <Tab value="omp (Claude)">
 
+Claude models run through `omp` on an Anthropic key or sign-in.
+
 1. Add these lines to `~/.config/t12/env` (omit `T12_OMP_PROFILE` to use `t12-worker` instead of `default`):
 
 ```sh
@@ -121,33 +177,11 @@ omp -p --model anthropic/claude-sonnet-5-5 "Reply with the single word: ready"
 
 </Tab>
 
-<Tab value="claude">
-
-`claude` requires a dedicated `CLAUDE_CONFIG_DIR` and `bun` on `PATH`. Write a full expanded path in `~/.config/t12/env` because `t12` does not expand `~` or `$HOME`, and clears other `CLAUDE*`, `OTEL_*`, and `ANTHROPIC_*` vars.
-
-1. Add these lines to `~/.config/t12/env` with your expanded home path and chosen model ID:
-
-```sh
-T12_HARNESS=claude
-T12_MODEL=claude-sonnet-5-5
-CLAUDE_CONFIG_DIR=/Users/<you>/.config/t12/claude
-```
-
-2. Sign in once using the dedicated config directory:
-
-```sh
-CLAUDE_CONFIG_DIR="$HOME/.config/t12/claude" claude
-```
-
-3. Verify the harness responds with `ready`:
-
-```sh
-CLAUDE_CONFIG_DIR="$HOME/.config/t12/claude" claude -p "Reply with the single word: ready"
-```
-
-</Tab>
-
 </Tabs>
+
+<Callout type="info" title="Claude Code is retired in the web app">
+  `t12 ui` offers only `agy` and `omp`, and a saved `claude` setting runs through `omp` on the same Anthropic model. The command line still accepts `T12_HARNESS=claude` with an absolute `CLAUDE_CONFIG_DIR` in `~/.config/t12/env`; `t12` does not expand `~` or `$HOME` there.
+</Callout>
 
 </Step>
 
@@ -166,7 +200,8 @@ CLAUDE_CONFIG_DIR="$HOME/.config/t12/claude" claude -p "Reply with the single wo
 
 - **Context7 docs lookup:** Set `CONTEXT7_API_KEY` to give planning and review agents authenticated library docs access.
 - **Email sign-in links:** Set `T12_SMTP_*` keys as shown in [Host and share the web app](/docs/getting-started/hosting-ui#configure-outbound-smtp).
-- **Custom state home:** Set `T12_HOME` to move state outside `~/t12/home`.
+- **Sign in with GitHub:** Set `T12_GITHUB_CLIENT_ID` and `T12_GITHUB_CLIENT_SECRET` as shown in [Host and share the web app](/docs/getting-started/hosting-ui#sign-in-with-github).
+- **Scratch folder:** Set `T12_HOME` to move worktrees and caches away from `~/t12/home`. It holds nothing the database does not.
 
 </Accordion>
 </Accordions>

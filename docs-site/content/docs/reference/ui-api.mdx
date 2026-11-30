@@ -1,17 +1,17 @@
 ---
 title: UI HTTP API and SPA routes
-description: Complete t12-ui HTTP, SSE flow graph, factory mode, command approval, and Observer endpoint reference plus React SPA routes.
+description: Complete t12-ui HTTP, SSE flow graph, team, connection, board, metrics, and Observer endpoint reference, the GitHub webhook of the cloud function, plus the React SPA routes.
 mode: reference
 ---
 
-`t12-ui` serves the HTTP JSON API and embedded React SPA (`internal/ui/server.go`, `internal/ui/web/src/app.tsx`). Unmatched `/api/*` paths return JSON `404`; all other `GET` paths serve static assets or `index.html`.
+`t12-ui` serves the HTTP JSON API and the embedded React SPA (`internal/ui/server.go`, `internal/ui/web/src/app.tsx`). The Vercel function (`api/index.go`, `pkg/cloudapi`) serves the same API plus one webhook. Unmatched `GET /api/*` paths return JSON `404`; every other `GET` path serves a static asset or `index.html`.
 
 <StageStrip cols={3}>
   <StageItem step="Auth" title="Cookie + CSRF">
     HTTP-only `t12_session` (`30d`) plus `X-CSRF-Token` verified in constant time.
   </StageItem>
-  <StageItem step="Access" title="Origin & Roles">
-    `sameOrigin` checks every `POST`; `Operator`, `Editor`, `Acceptor`, and `Run` guard scopes.
+  <StageItem step="Access" title="Origin, Roles & Teams">
+    `sameOrigin` checks every `POST`. Operator, team role, and the `Editor`, `Acceptor`, `Run` flags guard each scope.
   </StageItem>
   <StageItem step="Streams" title="JSON + Live SSE">
     Form or `multipart/form-data` (`26 MiB` cap) mutations plus `500ms` graph SSE.
@@ -20,169 +20,415 @@ mode: reference
 
 ## Request guards and response headers
 
-Every response sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, and `Cache-Control: no-store` (`assets/*` uses `max-age=31536000, immutable`).
+Every response sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, and `Cache-Control: no-store`. Files under `assets/` use `max-age=31536000, immutable`; other static files use `max-age=300`.
 
-<Callout type="info" title="Auth, Origin, and permission guards">
-- **`sameOrigin` & `signedIn`:** `POST` requires matching `Origin` (`403`), valid `t12_session` (`401`), and `X-CSRF-Token` (`SHA256("csrf:" + session)[:32]`, `403`).
-- **Roles & scopes:** `operator` requires `User.Operator` (`403` `POST`, `404` `GET`). `requestOf` validates `^r-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$` and checks `Operator`, `Team`, or opener access (`Editor` writes, `Acceptor` confirms/approves/releases, `Run` controls builds).
-- **Bodies:** `POST` handlers read `r.PostFormValue(...)`; `/api/conversations`, `/api/c/{id}/answer`, and `/api/c/{id}/issues` accept `multipart/form-data` (`26 MiB` max).
-- **Route aliases:** Legacy `/api/requests` and `/api/r/{id}/*` paths remain aliases for `/api/conversations` and `/api/c/{id}/*`.
-- **Renamed routes:** `/api/products`, `/api/p/{product}/*`, and `/api/t/{team}/products` were renamed `/api/projects`, `/api/p/{project}/*`, and `/api/t/{team}/projects`.
+<Callout type="info" title="How the guard names in the tables work">
+- **`sameOrigin`:** every `POST`, public or not, needs an `Origin` that names this app (`403` otherwise). The GitHub callback is a `GET`, so it is exempt.
+- **`signedIn`:** needs a valid `t12_session` (`401`). On a `POST` it also needs `X-CSRF-Token`, which is `SHA256("csrf:" + session)[:32]` (`403`).
+- **`operator`:** needs the Operator flag (`403` on `POST`, `404` on `GET`).
+- **Team guards:** `team owner` means a team Owner or an Operator. `teamOnly` refuses the `client` role with `403` ("This page is for the team running the project").
+- **Project guards:** an unknown project, or one the caller cannot see, answers `404`.
 </Callout>
 
-## Endpoints and SPA routes
+<Callout type="info" title="Conversation guards: requestOf, Editor, Acceptor, Run">
+`requestOf` checks the id against `^r-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$` and then access (`404` when hidden). In a project, an Operator, a team Owner or Member, or a project Editor grant is `Editor`, `Acceptor`, and `Run`. A `client` is only `Acceptor`, and only on a conversation they opened; a `viewer` has none. A draft with no project gives all three to its opener (and to an Operator when no person opened it).
+</Callout>
 
-<Tabs items={['Auth & sessions', 'Workspace, setup & GitHub', 'Access admin', 'Conversation views', 'Build, release & bugbash', 'Projects & SPA routes']}>
+<Callout type="info" title="Bodies and aliases">
+- **Forms:** `POST` handlers read form values with `r.PostFormValue(...)`.
+- **Multipart:** `/api/conversations`, `/api/c/{id}/answer`, and `/api/p/{project}/board/issues` also accept `multipart/form-data` with up to `5` images of `5 MiB` each (field `images` or `image`).
+- **Aliases:** `/api/requests` and `/api/r/{id}/*` are aliases of `/api/conversations` and `/api/c/{id}/*`.
+</Callout>
 
-<Tab value="Auth & sessions">
+## Account, sign-in, and people
+
+<Tabs items={['Sessions & sign-in', 'Account & people', 'Observer profile']}>
+
+<Tab value="Sessions & sign-in">
 
 | Method and path | Guard | Parameters and behavior |
 | --- | --- | --- |
-| `GET /api/session` | Public | Returns `signedIn`, `mail`, `needsOnboarding`, user/CSRF/Tailscale fields, or `signUp` (email sign-up is available) / `tailscaleAutoSignIn` / `bootstrap: true`. |
-| `POST /api/signin` | `sameOrigin` | Form `email`. Sends or logs a 15-minute sign-in link; always returns `{"sent": true}`. |
-| `POST /api/signin/password` | `sameOrigin` | Form `email`, `password` (`10`/email, `30`/IP per `15m`). Verifies PBKDF2-SHA256 and sets `t12_session`. |
-| `POST /api/signin/tailscale` | `sameOrigin` | Loopback `Tailscale-User-Login` when `TrustTailscale` is on (`403` if unmatched). |
-| `POST /api/link` | `sameOrigin` | Form `t`, optional `email` (bootstrap) and `password`. Redeems one-time token and sets session. |
-| `POST /api/signup` | `sameOrigin` | Form `email`, optional `password` (required without SMTP). Creates the account: signed in at once for the first Operator on loopback, on loopback or over a trusted Tailscale connection; with SMTP it mails a `verify` link and answers `{"verify": true}` the same for an existing address (which gets a sign-in link). `400` when the factory can neither mail nor trust the connection. |
-| `GET /api/signin/github` | Public | Starts GitHub sign-in or sign-up; the callback creates the account from the primary verified email when no account matches. |
-| `POST /api/signout` | `signedIn` + CSRF | Revokes session, clears `t12_session`, and sets `t12_ts_out=1` if Tailscale trust is enabled. |
-| `POST /api/account/password` | `signedIn` + CSRF | Form optional `current`, `password`. Sets or updates caller's password. |
-| `POST /api/account/avatar` | `signedIn` + CSRF | Multipart `file` (PNG, JPEG or GIF, under 4 MB; stored as a 256x256 PNG blob), or form `preset` (a generated avatar name), or `clear=1`. |
-| `GET /api/account/handle-check` | `signedIn` | Query `handle`. `{ok, reason?, suggestion?}`: whether the handle is valid and free for the caller. |
-| `GET /api/people` | `signedIn` | People the caller shares a team with, and themselves: `{email, handle?, avatar?}`. |
-| `GET /api/avatar/{sha}` | `signedIn` | The PNG of an uploaded avatar or team icon; only hashes some account or team uses are served. |
-| `POST /api/t/{team}/icon` | team owner or Operator + CSRF | Same form as `/api/account/avatar`, for the team's icon. |
-| `POST /api/account/tailscale` | `signedIn` + CSRF | Links active loopback `Tailscale-User-Login` header to caller's account (`unlink=1` clears). |
-| `GET /api/account/profile` | `signedIn` | Returns caller's Observer `UserProfile` (how they decide, standards, boundaries, and confirmed `learned` items), `profileReady`, `needsOnboarding`, and field length `limits`. |
-| `POST /api/account/profile` | `signedIn` + CSRF | Saves Observer profile fields (`tradeoffPriority`, `riskTolerance`, `askStyle`, `alwaysAccept`, `nonNegotiables`, `observerMayAnswer`, `observerMustWait`, `generalContext`, `displayName`, `role`) and marks onboarding done. Confirmed `learned` items are kept. |
-| `GET /api/account/learned` | `signedIn` | `confirmed` items, `suggestions` the Observer drew from the caller's own answers (a habit with recommendations, recent choices), and how many `answers` it read. |
-| `POST /api/account/learned` | `signedIn` + CSRF | Form `action` (`confirm` with `id` and `text`, which also edits; `dismiss` forgets and is not suggested again). Only confirmed items reach the Observer. |
-| `POST /api/account/onboarding/skip` | `signedIn` + CSRF | Marks caller's guided onboarding completed without saving a profile. |
+| `GET /api/session` | Public | Signed in: `email`, `operator`, `csrf`, `needsOnboarding`, `handle`, `avatar`, and `can` (what the person may start). Signed out: `signUp`, `github`, `mail`, `bootstrap`, `tailscaleAutoSignIn`. |
+| `POST /api/signin` | `sameOrigin` | Form `email`. Mails or logs a 15-minute sign-in link; always answers `{"sent": true}`. |
+| `POST /api/signin/password` | `sameOrigin` | Form `email`, `password`. At most `10` failures per email and `30` per IP in `15m` (`429`). Sets `t12_session`. |
+| `POST /api/signin/tailscale` | `sameOrigin` | Needs loopback `Tailscale-User-Login` with `TrustTailscale` on and a linked account (`403` otherwise). |
+| `GET /api/signin/github` | Public | Starts GitHub sign-in or sign-up and redirects to GitHub. `intent=link` needs a session and ties GitHub to it; `return=connections` lands back on `/connections`. |
+| `GET /api/signin/github/callback` | Public | Checks the state cookie, exchanges the code, and signs in or links. Redirects to `/`, `/settings?tab=security`, `/connections`, or `/signin` with `?github=<code>` on a problem. |
+| `POST /api/link` | `sameOrigin` | Form `t`, optional `email` (bootstrap) and `password`. Redeems a one-time token and sets the session. |
+| `POST /api/signup` | `sameOrigin` | Form `email`, optional `password`. Signs in at once on loopback or Tailscale; with SMTP mails a confirm link and answers `{"verify": true}`, the same for existing addresses. Otherwise `400`. |
+| `POST /api/signout` | `signedIn` | Revokes the session, clears `t12_session`, and sets `t12_ts_out=1` when Tailscale trust is on. |
+| `POST /api/account/password` | `signedIn` | Form `current` (when one is set), `password`. Sets or changes the caller's password; rate-limited like sign-in. |
+| `POST /api/account/tailscale` | `signedIn` | Links the active loopback `Tailscale-User-Login` to the caller; `unlink=1` clears it. |
+| `POST /api/account/github/disconnect` | `signedIn` | Unlinks the caller's GitHub sign-in. `409` when it is their only way to sign in. |
 
 </Tab>
 
-<Tab value="Workspace, setup & GitHub">
+<Tab value="Account & people">
 
 | Method and path | Guard | Parameters and behavior |
 | --- | --- | --- |
-| `GET /api/home` | `signedIn` | Returns `requests`, `projects`, `projectRepos`, `projectMaxIssues`, `maxIssues`, `seen`, `projectStats`, `inbox`, `notifications`, `testing`, and Operator `archivedProjects`. |
-| `POST /api/notifications/state` | `signedIn` + CSRF | Form `action` (`read`\|`unread`\|`remove`\|`read-all`\|`clear-all`), `id`/`ids`. Persists per-user notification state. |
-| `GET /api/projects` | `signedIn` | Returns sorted visible project names (`{"seen": [...]}`) with zero git subprocess calls. |
-| `POST /api/projects` | `signedIn` + CSRF | Form `repo` (connect a GitHub repo, read with the caller's own GitHub connection) or `name` + `type` (init a starter repo), optional `team`. The project joins the caller's team (`team`, else their earliest team, else a new personal one); an Operator may leave `team` empty. |
-| `GET /api/github/repos` | `signedIn` | Query `q`, `limit`. Lists the repos the caller's own GitHub connection sees, tagged with `connectedProject` (`409` when they have not connected GitHub, unless they are an Operator or shared credentials are on). |
-| `GET /api/github/issues` | `signedIn` | Query `repo` (required), `state` (`open\|closed\|all`), `q`, `limit`. Lists PR-filtered issues and `maxIssues`. |
-| `GET /api/agent` | `signedIn` | Returns `harness`, `model`, `thinking`, `set`, `error`, `harnesses`, `models`, `thinkingLevels`, and per-harness `availability`. |
-| `POST /api/agent` | `signedIn` + `operator` + CSRF | Form `harness` (`agy`, `omp`, `claude`), `model`, `thinking`. Writes `access/agent.json`. |
-| `GET /api/setup/status` | `signedIn` + `operator` | Returns installation, auth mode, and login status for GitHub, `agy`, `omp`, and `claude`. |
-| `POST /api/setup/*` | `signedIn` + `operator` + CSRF | Manages provider onboarding flows (`/github/{start,cancel}`, `/agy/{oauth/start,oauth/cancel,apikey,mode}`, `/omp/{profile,login/start,login/cancel}`, `/claude/{oauth/start,oauth/cancel,apikey,mode}`, and `/test`). |
+| `GET /api/account/settings` | `signedIn` | Returns `email`, `handle`, `avatar`, `displayName`, `operator`, `hasPassword`, `githubLogin`, `otherSessions`, the caller's `teams` and `projects`, and `deleteBlockers`. |
+| `POST /api/account/general` | `signedIn` | Form `displayName`, `handle`. Handles are unique, 2 to 30 characters (`400` when invalid or taken). |
+| `POST /api/account/sessions/revoke` | `signedIn` | Signs out every other session; returns `ended`. |
+| `POST /api/account/delete` | `signedIn` | Form `confirm` (the caller's handle, else email). Deletes the account, clears the cookie, and refuses with `409` while `deleteBlockers` exist. |
+| `POST /api/account/avatar` | `signedIn` | Multipart `file` (PNG, JPEG or GIF, under 4 MB; stored as a 256x256 PNG), or form `preset`, or `clear=1`. |
+| `GET /api/account/handle-check` | `signedIn` | Query `handle`. Returns `{ok, reason?, suggestion?}`: valid and free for the caller. |
+| `GET /api/avatar/{sha}` | `signedIn` | PNG of an uploaded avatar or team icon. Only hashes that an account or team uses are served. |
+| `GET /api/people` | `signedIn` | The caller and everyone they share a team with: `{email, handle?, avatar?}`. |
+| `GET /api/people/{handle}` | `signedIn` | Profile page data: name, `bio`, `joined`, shared `teams`, `pinned` projects, `limits`. `me` means the caller; `404` for an unknown handle. |
+| `GET /api/people/{handle}/activity` | `signedIn` | Query `year` (`0` or empty is the last 52 weeks, else `2000` to next year). Returns heat-map `days`, `kinds`, `years`, and a `feed` of what the caller may see. |
+| `POST /api/account/public-profile` | `signedIn` | Form `bio`, repeatable `pinned`. Only projects the caller can open may be pinned (`400`). |
+
+</Tab>
+
+<Tab value="Observer profile">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/account/profile` | `signedIn` | Returns the caller's Observer `profile` (including confirmed `learned` items), `profileReady`, `needsOnboarding`, and field length `limits`. |
+| `POST /api/account/profile` | `signedIn` | Saves `tradeoffPriority`, `riskTolerance`, `askStyle`, `alwaysAccept`, `nonNegotiables`, `observerMayAnswer`, `observerMustWait`, `generalContext`, `displayName`, `role`; marks onboarding done. `learned` is kept. |
+| `GET /api/account/learned` | `signedIn` | Returns `confirmed` items, `suggestions` drawn from the caller's own answers, and how many `answers` it read. |
+| `POST /api/account/learned` | `signedIn` | Form `action` (`confirm` with `id` and `text`, which also edits; `dismiss` forgets and is not suggested again). Only confirmed items reach the Observer. |
+| `POST /api/account/onboarding/skip` | `signedIn` | Marks guided onboarding done without saving a profile. |
+
+</Tab>
+
+</Tabs>
+
+## Connections, GitHub, and the agent
+
+<Tabs items={['Connections & GitHub', 'Agent & setup']}>
+
+<Tab value="Connections & GitHub">
+
+Kinds are `github`, `agy`, and `omp`. Credentials are sealed with `T12_PROJECT_ENV_KEY` and never read back to a browser.
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/connections` | `signedIn` | Returns the caller's `connections` (`kind`, `connected`, `label`, `provides`, `expiresAt`, `reconnect`, `licence`), `githubSignIn`, `sealing`, and `shared`. |
+| `POST /api/connections/{kind}` | `signedIn` | `agy`: `apiKey` or `tokenFile`/`token` (plus optional `scope`, `gcpProject`, `gcpLocation`); replaces what it held. `omp`: `anthropicKey`, `openaiKey`, `authJson`; adds to it. `github` is `400`: it comes from sign-in. |
+| `POST /api/connections/{kind}/remove` | `signedIn` | Disconnects a kind, or with form `part` only one credential. Takes effect on the next run. |
+| `POST /api/connections/{kind}/test` | `signedIn` | Checks the connection with its provider without running anything; returns `results`. `409` when not connected. |
+| `GET /api/github/repos` | `signedIn` | Query `q`, `limit`. Repos the caller's own GitHub sees, tagged with `connectedProject`. `409` without a GitHub connection; `authenticated: false` when GitHub rejects the token. |
+| `GET /api/github/owners` | `signedIn` | `{login, orgs}`: where the caller may create a repository. |
+| `GET /api/github/issues` | `signedIn` | Query `repo` (required), `state` (`open`, `closed`, `all`), `q`, `limit`. A connected project needs access to it (`403`); other repos use the caller's GitHub. |
+
+</Tab>
+
+<Tab value="Agent & setup">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/agent` | `signedIn` | Returns `harness`, `model`, `thinking`, `set`, `error`, `harnesses` (`agy`, `omp`), `models` for the caller's connections, `thinkingLevels`, and per-harness `availability`. |
+| `POST /api/agent` | `signedIn` + `operator` | Form `harness` (`agy` or `omp`), `model`, `thinking`. Stores the factory default (`400` on invalid). A stored `claude` setting reads as `omp` on an `anthropic/` model. |
+| `GET /api/setup/status` | `signedIn` + `operator` | Installation and login status of the factory's own GitHub, `agy`, and `omp`; in cloud mode the hosting status instead. |
+| `POST /api/setup/github/start`, `/cancel` | `signedIn` + `operator` | Starts or cancels the host's GitHub sign-in flow. |
+| `POST /api/setup/agy/oauth/start`, `/oauth/cancel`, `/apikey`, `/mode` | `signedIn` + `operator` | Starts or cancels the host's agy Google sign-in, saves a Gemini key, or switches to OAuth mode. |
+| `POST /api/setup/omp/profile`, `/login/start`, `/login/cancel` | `signedIn` + `operator` | Sets omp's profile or starts or cancels its sign-in. |
+| `POST /api/setup/test` | `signedIn` + `operator` | Tests a host provider. |
+
+</Tab>
+
+</Tabs>
+
+<Callout type="info" title="Cloud mode">
+In the Vercel function every `POST /api/setup/*` except `/test` answers `400`: credentials live in Vercel variables and GitHub Actions secrets. The `GET /api/c/{id}/stream` SSE sends one `graph` event and closes.
+</Callout>
+
+## Workspace, observer, and metrics
+
+<Tabs items={['Home & projects', 'Mode, approvals & Observer', 'Metrics & docs chat']}>
+
+<Tab value="Home & projects">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/home` | `signedIn` | Returns `requests`, `projects`, `projectRepos`, `projectTeams`, `projectMaxIssues`, `maxIssues`, `seen`, `teams`, `projectStats`, `inbox`, `notifications`, `testing`, and archived projects and requests. |
+| `POST /api/notifications/state` | `signedIn` | Form `action` (`read`, `unread`, `remove`, `read-all`, `clear-all`), `id` or `ids`. Persists per-user notification state. |
+| `GET /api/projects` | `signedIn` | Returns the sorted project names the caller can see: `{"seen": [...]}`. |
+| `POST /api/projects` | `signedIn` | Form `repo` (connect a GitHub repo) or `name` and `type` (new starter repo), optional `team` the caller owns or belongs to (`403`). `409` without their own GitHub. |
+
+</Tab>
+
+<Tab value="Mode, approvals & Observer">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
 | `GET /api/mode` | `signedIn` | Returns `mode` (`review`, `default`, `auto`, `turbo`), `by`, `at`, `canChange`, `modes`, `error`. |
-| `POST /api/mode` | `signedIn` + `operator` + CSRF | Form `mode`. Writes `<home>/access/mode.json` (`400` on invalid mode). |
-| `GET /api/approvals` | `signedIn` | Returns visible `pending` (with `canDecide`) and up to `20` `recent` command approvals. |
-| `POST /api/approvals/{id}` | `signedIn` + `Acceptor` / `operator` + CSRF | Form `decision` (`allow`\|`deny`), optional `reason`. Writes `<id>.decision.json` (`403`/`404`/`409`). |
-| `GET /api/observer` | `signedIn` | Query `project`. Returns `on`, `status`, scoped `projects`/`conversations`, `availableProjects`, `availableConversations`, `current`, up to `50` `log` entries, `profileReady`. |
-| `POST /api/observer` | `signedIn` + `operator` + CSRF | Form `on` (`true`\|`false`), `projects`/`project`, `conversations`/`conversation` (at least one target required when `on=true`). Writes `access/observer.json`. |
-| `GET /api/scorecard` | `signedIn` + `operator` | Query `days` (default `30`, `1..365`), `view=detailed`. Returns `ScoreData` (`catchRate`, `outcomes`, `proposals`, `checkCoverage`). |
-| `GET /api/docs-chat/status` | `t12_session` on `t12-ui`; open on `--serve-dir` | Reports whether the Gemini 4 Hydrogen docs assistant (`docschat.Wrap`) is available (`Origin` CORS check when present). |
-| `POST /api/docs-chat` | `t12_session` on `t12-ui`; open on `--serve-dir` | Streams grounded documentation answers over SSE (`T12_DOCS_CHAT_*`); checks optional `Origin` without `X-CSRF-Token`. |
+| `POST /api/mode` | `signedIn` + `operator` | Form `mode`. Stores the factory-wide command-approval mode (`400` when invalid). |
+| `GET /api/approvals` | `signedIn` | Returns visible `pending` approvals (with `canDecide`) and up to `20` `recent` ones. |
+| `POST /api/approvals/{id}` | `signedIn` + `Acceptor` of its conversation, or `operator` | Form `decision` (`allow` or `deny`), optional `reason`. `403` when only visible, `404` when hidden, `409` when already decided. |
+| `GET /api/observer` | `signedIn` | Query `project`. Returns `on`, `status`, scoped `projects` and `conversations`, the available ones, `current`, up to `50` `log` entries, and `profileReady`. |
+| `POST /api/observer` | `signedIn` + `operator` | Form `on` (`true` or `false`), `projects` or `project`, `conversations` or `conversation`. At least one target is required when `on=true`. |
 
 </Tab>
 
-<Tab value="Access admin">
+<Tab value="Metrics & docs chat">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/scorecard` | `signedIn` + `operator` | Query `days` (default `30`, `1` to `365`), `view=detailed`. Returns `ScoreData`: `catchRate`, `outcomes`, `proposals`, `checkCoverage`. |
+| `GET /api/metrics/sloppiness` | `signedIn` | Query `scope` (`ui`, `code`, `questions`), `range` (`7d`, `30d`, `90d`), `project`. Without `project` it is Operator-only (`403`); with one, a `client` gets `403`. `503` without a metrics database. |
+| `GET /api/docs-chat/status` | `t12_session` on `t12-ui`; open on `--serve-dir` | Reports whether the Gemini 4 Hydrogen docs assistant (`docschat.Wrap`) is available. Checks `Origin` when present. |
+| `POST /api/docs-chat` | `t12_session` on `t12-ui`; open on `--serve-dir` | Streams grounded documentation answers over SSE (`T12_DOCS_CHAT_*`). Checks optional `Origin`, no `X-CSRF-Token`. Not served by the cloud function. |
+
+</Tab>
+
+</Tabs>
+
+## Teams and operator access
+
+<Tabs items={['Teams', 'Team access requests', 'Operator access']}>
+
+<Tab value="Teams">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `POST /api/teams` | `signedIn` | Form `name`, optional `slug`, `description`. The caller becomes Owner. |
+| `GET /api/t/{team}` | `signedIn` + team member or `operator` | Members, projects, `availableProjects`, `teamRoles`, `contributors`, `spend`, and (for admins) waiting `requests`. `404` otherwise. |
+| `POST /api/t/{team}` | team owner | Form `name`, `description`. Renames the team. |
+| `POST /api/t/{team}/delete` | team owner | Deletes the team and its waiting requests. |
+| `POST /api/t/{team}/members/invite` | team owner | Form `email` or `@handle`, `role` (`owner`, `member`, `viewer`, `client`; default `member`). Operators may add `password` or `tailscale`. |
+| `POST /api/t/{team}/members/role` | team owner | Form `email`, `role`. |
+| `POST /api/t/{team}/members/remove` | team owner | Form `email`. |
+| `POST /api/t/{team}/invites/revoke` | team owner | Form `email`. |
+| `POST /api/t/{team}/projects` | team owner, and project `Editor` or Operator | Form `project`, `action` (`add` default, or `remove`). Moves a project into or out of the team. |
+| `POST /api/t/{team}/icon` | team owner | Same form as `/api/account/avatar`, for the team's icon. |
+| `GET /api/t/{team}/activity` | `signedIn` + team member or `operator` | Query `year`. The team's heat map over projects the caller may see; no feed. |
+
+</Tab>
+
+<Tab value="Team access requests">
+
+Anyone signed in can ask to join a team they are not on. Admins compare a 6-character check code with the person, then approve or deny.
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/t/{team}/request` | `signedIn` (not on the team) | `{slug, name, description, state: "none"\|"asked", code?}`. `404` unknown team, `409` already on it. |
+| `POST /api/t/{team}/request` | `signedIn` | Asks to join; returns the `code` and mails the Owners when SMTP is on. Asking again replaces the code. `429` at `5` waiting per person or `50` per team. |
+| `POST /api/t/{team}/request/cancel` | `signedIn` | Withdraws the caller's request. |
+| `POST /api/t/{team}/requests/approve` | team owner | Form `email`, `code`, `role` (`owner`, `member`, `viewer`, `client`). `409` when the code no longer matches. |
+| `POST /api/t/{team}/requests/deny` | team owner | Form `email`. |
+
+</Tab>
+
+<Tab value="Operator access">
 
 | Method and path | Guard | Form fields and behavior |
 | --- | --- | --- |
-| `GET /api/access` | `signedIn` + `operator` | Returns `users`, sorted `teams`, deduplicated `projects`, `knownContacts` (for comboboxes), (sign-ups no longer wait; requests are per team, see `/api/t/{team}/request`). |
-| `POST /api/access/invite` | `signedIn` + `operator` + CSRF | Form `email`, `project`, `level` (`viewer`\|`editor`), optional `password`/`tailscale`. Sends 15m invite link. |
-| `POST /api/access/password` | `signedIn` + `operator` + CSRF | Form `email`, `password`. Sets or resets a user's password. |
-| `POST /api/access/tailscale` | `signedIn` + `operator` + CSRF | Form `email`, `login` (empty clears). Links or clears a Tailscale alias. |
-| `POST /api/access/level` | `signedIn` + `operator` + CSRF | Form `email`, `project`, `level` (`viewer`, `editor`, or `""` to remove). |
-| `POST /api/access/operator` | `signedIn` + `operator` + CSRF | Form `email`, `operator` (`"1"` grants, else revokes; blocks demoting last Operator). |
-| `POST /api/access/transfer` | `signedIn` + `operator` + CSRF | Form `email`. Grants Operator to target and demotes caller atomically. |
-| `GET /api/t/{team}/request` | `signedIn` (not on the team) | `{slug, name, description, state: "none"\|"asked", code?}`; `404` unknown team, `409` already on it. |
-| `POST /api/t/{team}/request` | `signedIn` + CSRF | Asks to join; returns the 6-char `code`. Asking again replaces the code. `429` at `5` waiting per person or `50` per team. |
-| `POST /api/t/{team}/request/cancel` | `signedIn` + CSRF | Withdraws the caller's request. |
-| `POST /api/t/{team}/requests/approve` | team owner or Operator + CSRF | Form `email`, `code`, `role` (`owner`\|`member`\|`viewer`\|`client`). `409` when the code no longer matches. |
-| `POST /api/t/{team}/requests/deny` | team owner or Operator + CSRF | Form `email`. |
+| `GET /api/access` | `signedIn` + `operator` | Returns `users`, per-project `teams` grants, `projects`, and `knownContacts` for comboboxes. |
+| `POST /api/access/invite` | `signedIn` + `operator` | Form `email`, `project`, `level` (`viewer` or `editor`), optional `password`, `tailscale`. Sends a 15-minute invite link. |
+| `POST /api/access/password` | `signedIn` + `operator` | Form `email`, `password`. Sets or resets a user's password. |
+| `POST /api/access/tailscale` | `signedIn` + `operator` | Form `email`, `login` (empty clears). Links or clears a Tailscale alias. |
+| `POST /api/access/level` | `signedIn` + `operator` | Form `email`, `project`, `level` (`viewer`, `editor`, or `""` to remove). |
+| `POST /api/access/operator` | `signedIn` + `operator` | Form `email`, `operator` (`"1"` grants, else revokes; the last Operator cannot step down). |
+| `POST /api/access/transfer` | `signedIn` + `operator` | Form `email`. Gives the Operator role to the target and takes it from the caller. |
 
 </Tab>
 
-<Tab value="Conversation views">
+</Tabs>
+
+## Conversation endpoints
+
+<Tabs items={['Start & read', 'Talk & organise', 'Build, release & bug bash']}>
+
+<Tab value="Start & read">
 
 | Method and path | Guard | Parameters and behavior |
 | --- | --- | --- |
-| `POST /api/conversations` | `signedIn` + `operator` (new repo) or `Editor` + CSRF | Requires `project` or `repo`, `text`, optional `issue` refs, up to `5` images (`5 MiB`), optional Operator `harness`/`model`/`thinking`. Runs `t12 ask`, returns `{id}`. |
-| `GET /api/c/{id}` | `signedIn` + `requestOf` | Query `view=detailed`. Returns rollup, `repository`, `source`, `sources`, `maxIssues` (`pageBase`), `bound`, `building`, `preview`, `activity` (`liveBuffer` lines). |
-| `GET /api/c/{id}/overview` | `signedIn` + `requestOf` | Query `view=detailed`. Returns steps, lanes, spend, `models`, findings, events, bug bash, release, `outcomes`, `authorship`, `warnings`, `advisorySlop`. |
-| `GET /api/c/{id}/graph` | `signedIn` + `requestOf` | Query `view=detailed`. Returns `flowGraphPage` JSON (`lastSeq`, `active`, `pre`, `lanes`, `post`, `activity`). |
-| `GET /api/c/{id}/stream` | `signedIn` + `requestOf` | Query `view=detailed`. SSE `event: graph` (`Cache-Control: no-cache, no-store`, `X-Accel-Buffering: no`, `500ms` ticks, `15s` keepalives, `recheckViewer`). |
-| `GET /api/c/{id}/settings` | `signedIn` + `requestOf` | Query `view=detailed`. Returns opener, repo, testers, preview, and capability flags. |
-| `GET /api/c/{id}/conversation` | `signedIn` + `requestOf` | Query `view=detailed`. Returns messages, `images`, start gate, `canDecide`, `hasSuggestions`, `plain` draft, `activity`. |
-| `GET /api/c/{id}/decisions` | `signedIn` + `requestOf` | Query `view=detailed` (lists all decisions, not only `DecidedForYou`). |
-| `POST /api/c/{id}/answer` | `signedIn` + `Editor` + CSRF | `text`, `decide=1` (`"Decide for me."`), up to `5` images. Runs `t12 ask --answer` / `--image`. |
-| `POST /api/c/{id}/issues` | `signedIn` + `Editor` + CSRF | Repeatable `issue` refs (empty clears via `--clear`), `note`. Updates attached issues via `t12 conversation issues`. |
-| `GET /api/c/{id}/report` | `signedIn` + `requestOf` | Query `view=detailed`. Returns plain or detailed conversation report. |
-| `GET /api/c/{id}/acceptance` | `signedIn` + `requestOf` | Query `view=detailed`. Returns acceptance scenarios mapped to tests and source files. |
-| `GET /api/c/{id}/trace` | `signedIn` + `requestOf` | Query `lane`, `view=detailed` (omits step details and events when unset). |
-| `GET /api/c/{id}/quality` | `signedIn` + `operator` + `requestOf` | Query `view=detailed`. Returns catch rate, escaped bugs, and blocking questions. |
-| `GET /api/c/{id}/evidence/{name}` | `signedIn` + `requestOf` | Serves `.png`/`.webp`/`.jpg`/`.jpeg` from `requests/{id}/evidence/`. |
-| `GET /api/c/{id}/images/{name}` | `signedIn` + `requestOf` | Serves validated intake attachments (`png`, `webp`, `jpeg`, `gif`) with `nosniff`. |
+| `POST /api/conversations` | `signedIn` | Form `project` or `repo`, `text`, repeatable `issue`, up to `5` images; Operators may set `harness`, `model`, `thinking`. Needs a connected AI (`409`) and `Editor` or `client` role. Returns `{id}`. |
+| `GET /api/c/{id}` | `signedIn` + `requestOf` | Query `view=detailed`. Returns the progress rollup, `bound`, `building`, `preview`, plus `repository`, `source`, `sources`, `maxIssues`. |
+| `GET /api/c/{id}/overview` | `signedIn` + `requestOf` | Steps, lanes, `spend`, `roles`, `models`, open findings, `bugbash`, `release`, `decisions`, `quality`, `outcomes`, `authorship`, `warnings`, `advisorySlop`. |
+| `GET /api/c/{id}/graph` | `signedIn` + `requestOf` | Query `view=detailed`. Flow graph JSON: `lastSeq`, `active`, `pre`, `lanes`, `post`. |
+| `GET /api/c/{id}/stream` | `signedIn` + `requestOf` | Query `view=detailed`. SSE `event: graph`, `500ms` ticks, `15s` keepalives, viewer access rechecked each tick. |
+| `GET /api/c/{id}/timeline` | `signedIn` + `requestOf` | Agent spans and human waits for the Gantt chart. `503` without a metrics database. |
+| `GET /api/c/{id}/settings` | `signedIn` + `requestOf` | Opener, repo, testers, preview, and `canBuild`, `canPreview`, `canInviteTesters`. |
+| `GET /api/c/{id}/conversation` | `signedIn` + `requestOf` | Messages, `questions`, `mustHaves`, `mockUI`, `plan`, start `gate`, `canDecide`, `plain` draft, `releaseActions`, `activity`. |
+| `GET /api/c/{id}/decisions` | `signedIn` + `requestOf` | Query `view=detailed` lists all decisions, not only `DecidedForYou`. |
+| `GET /api/c/{id}/questions` | `signedIn` + `requestOf` | The conversation's open and answered questions. |
+| `GET /api/c/{id}/report` | `signedIn` + `requestOf` | Query `view=detailed`. Plain or detailed conversation report. |
+| `GET /api/c/{id}/acceptance` | `signedIn` + `requestOf` | Acceptance scenarios mapped to tests and source files. |
+| `GET /api/c/{id}/trace` | `signedIn` + `requestOf` | Query `lane`, `view=detailed` (omits step details when unset). |
+| `GET /api/c/{id}/quality` | `signedIn` + `operator` + `requestOf` | Catch rate, escaped bugs, and blocking questions (`404` for non-Operators). |
+| `GET /api/c/{id}/evidence/{name}` | `signedIn` + `requestOf` | Serves a `.png`, `.webp`, `.jpg` or `.jpeg` evidence file. |
+| `GET /api/c/{id}/images/{name}` | `signedIn` + `requestOf` | Serves a validated intake attachment (`png`, `webp`, `jpeg`, `gif`) with `nosniff`. |
+| `GET /api/c/{id}/mock-ui/frame` | `signedIn` + `requestOf` | Query `screen`, `device`, `design`. The Mock UI as a sandboxed HTML document with its own CSP. |
 
 </Tab>
 
-<Tab value="Build, release & bugbash">
+<Tab value="Talk & organise">
 
 | Method and path | Guard | Parameters and behavior |
 | --- | --- | --- |
-| `POST /api/c/{id}/confirm` | `signedIn` + `Acceptor` + CSRF | Form `name` (project slug for new projects). Runs `t12 confirm`. |
-| `POST /api/c/{id}/change` | `signedIn` + `Acceptor` + CSRF | Form `decision`, `to`. Runs `t12 change`. |
-| `POST /api/c/{id}/build` | `signedIn` + `Run` + CSRF | Optional `text` (`--answer`). Requires bound project. Starts `t12 run`. |
-| `POST /api/c/{id}/pause` | `signedIn` + `Run` / `Editor` + CSRF | Sends `SIGTERM` (`5s` grace, `SIGKILL`) to active job process group and records pause. |
-| `POST /api/c/{id}/stop` | `signedIn` + `Run` / `Editor` + CSRF | Terminates active job process group and records stopped state. |
-| `POST /api/c/{id}/resume` | `signedIn` + `Run` / `Editor` + CSRF | Resumes paused `t12 run` or `t12 ask --resume`. |
-| `POST /api/c/{id}/preview` | `signedIn` + `requestOf` + CSRF | Requires bound project. Starts `t12 preview` on `T12_PREVIEW_PORT` (`8800`). |
-| `POST /api/c/{id}/approve` | `signedIn` + `Acceptor` + CSRF | Form `lane`, optional `sendBack`. Runs `t12 approve`. |
-| `GET /api/c/{id}/release` | `signedIn` + `requestOf` | Query `view=detailed`. Returns release gate checks, standings, `needsOk`, screenshot pairs, `ReviewBrief`. |
-| `POST /api/c/{id}/signoff` | `signedIn` + `Acceptor` + CSRF | Runs `t12 release signoff`. |
-| `POST /api/c/{id}/hold` | `signedIn` + `Acceptor` + CSRF | Form `why`. Runs `t12 release hold`. |
-| `POST /api/c/{id}/merge` | `signedIn` + `Acceptor` + CSRF | Requires green gate, caller as last signer, no active build. Runs `t12 release merge`. |
-| `GET /api/c/{id}/bugbash` | `signedIn` + `bugbashAccess` | Query `view=detailed`. Accessible to invited testers before delivery plus `requestOf` viewers. |
-| `POST /api/c/{id}/bugbash/mark` | `signedIn` + `bugbashAccess` + CSRF | Form `step`, `result` (`pass`\|`fail`), `note` (required on `fail`). Runs `t12 bugbash mark`. |
-| `POST /api/c/{id}/bugbash/report` | `signedIn` + `bugbashAccess` + CSRF | Form `note`. Runs `t12 bugbash report`. |
-| `POST /api/c/{id}/bugbash/invite` | `signedIn` + `Acceptor` + CSRF | Form `email`. Invites a bug-bash tester and sends a 15-minute link. |
+| `POST /api/c/{id}/answer` | `signedIn` + `Editor` | `text`, `decide=1` (`"Decide for me."`), up to `5` images. Runs `t12 ask --answer` and `--image`. |
+| `POST /api/c/{id}/issues` | `signedIn` + `Editor` | Repeatable `issue` refs (none clears), `note`. Refused after confirmation (`409`). Runs `t12 request issues`. |
+| `POST /api/c/{id}/repo-name` | `signedIn` + `Editor` | Form `name` (lower-case letters, digits, dashes). Sets the new repository's name before confirmation. |
+| `POST /api/c/{id}/rename` | `signedIn` + `Editor` | Form `title`. |
+| `POST /api/c/{id}/pin` | `signedIn` + `Editor` | Form `pinned` (`0` unpins). |
+| `POST /api/c/{id}/archive` | `signedIn` + `Editor` | Form `archived` (`0` restores). `409` while the factory works on it. |
+| `POST /api/c/{id}/delete` | `signedIn` + `Run` | `409` while working or after release (archive instead). |
+| `POST /api/c/{id}/mock-ui/approve` | `signedIn` + `Acceptor` | Optional `tokens` JSON. Records `mock-ui-approved`. |
+| `POST /api/c/{id}/mock-ui/comments` | `signedIn` + `Editor` | Form `screen`, `device`, `selector`, `label`, `x`, `y`, `page_x`, `page_y`, `view_w`, `view_h`, `note`. Adds a pin. |
+| `POST /api/c/{id}/mock-ui/comments/send` | `signedIn` + `Editor` | Sends the open pins to the factory as one message and starts a turn. |
+| `POST /api/c/{id}/mock-ui/comments/{comment}/resolve`, `/delete` | `signedIn` + `Editor` | `resolve` takes `resolved` (`0` reopens). `404` for an unknown comment. |
+| `POST /api/c/{id}/github/sync` | `signedIn` + `Editor` or `Acceptor` | Cloud mode only (`400` otherwise). Syncs the plan board to GitHub issues. |
+| `POST /api/c/{id}/github/issues` | `signedIn` + `Editor` or `Acceptor` | Cloud mode only. Form `title` (required), `body`. Creates one GitHub issue. |
 
 </Tab>
 
-<Tab value="Projects & SPA routes">
-
-### Project endpoints
+<Tab value="Build, release & bug bash">
 
 | Method and path | Guard | Parameters and behavior |
 | --- | --- | --- |
-| `GET /api/p/{project}` | `signedIn` + `projectOf` | Returns aggregate `requests`, `archived`, `spend`, `elapsed`, `waiting`, `models`, `released`, `catchRate`, `advisorySlop`, `observer`. |
-| `POST /api/p/{project}/archive` | `signedIn` + `operator` + CSRF | Form `archived=1\|0`. Archives or restores a project in `projects.json`. |
-| `POST /api/p/{project}/delete` | `signedIn` + `operator` + CSRF | Form `confirmName`, `deleteConversations=1\|0`. Removes project record, team grants, Observer watches, managed clone, and optionally conversations. |
-| `GET /api/p/{project}/access` | `signedIn` + `projectOf` | Returns project `operators`, `members`, `canManage`, and Operator `knownContacts`. |
-| `POST /api/p/{project}/access/invite` | `signedIn` + `Operator` or project `Editor` + CSRF | Form `email`, `level` (`viewer`\|`editor`); Operators may also pass `password`/`tailscale`. |
-| `POST /api/p/{project}/access/level` | `signedIn` + `Operator` or project `Editor` + CSRF | Form `email`, `level` (`viewer`, `editor`, or `""` to remove). |
-| `GET /api/p/{project}/preferences` | `signedIn` + `projectOf` | Query `view=detailed` (without it, returns only the 8 plain preferences). |
-| `POST /api/p/{project}/preferences` | `signedIn` + `projectOf` + `operator` + CSRF | Form `key`, `value`, `why`. Runs `t12 config set`. |
-| `POST /api/p/{project}/preferences/decide` | `signedIn` + `projectOf` + `operator` + CSRF | Form `proposal`, `decision` (`approve`\|`reject`), `why`, `confirm=1` (sole Operator). Runs `t12 config approve\|reject`. |
+| `POST /api/c/{id}/confirm` | `signedIn` + `Acceptor` | Form `name` (project slug for a new project), `autostart=1` (needs `Run`). A new project needs the caller's own GitHub (`409`). Runs `t12 confirm`. |
+| `POST /api/c/{id}/change` | `signedIn` + `Acceptor` | Form `decision`, `to`. Runs `t12 change`. |
+| `POST /api/c/{id}/build` | `signedIn` + `Run` | Optional `text` (`--answer`). Requires a bound project (`409`). Starts `t12 run`. |
+| `POST /api/c/{id}/pause` | `signedIn` + `Run` (build) or `Editor` (conversation) | Sends `SIGTERM` (`5s` grace, then `SIGKILL`) to the job's process group, or cancels the cloud job. |
+| `POST /api/c/{id}/stop` | `signedIn` + `Run` (build) or `Editor` (conversation) | Terminates the active job the same way and records the stop. |
+| `POST /api/c/{id}/resume` | `signedIn` + `Run` (build) or `Editor` (conversation) | Resumes a paused `t12 run` or `t12 ask --resume`. `409` when nothing is paused. |
+| `POST /api/c/{id}/preview` | `signedIn` + `requestOf` | Requires a bound project. Starts `t12 preview` on `T12_PREVIEW_PORT` (`8800`); in cloud returns the preview `url`. |
+| `POST /api/c/{id}/approve` | `signedIn` + `Acceptor` | Form `lane` (like `t1`), optional `sendBack`. Runs `t12 approve`. |
+| `GET /api/c/{id}/release` | `signedIn` + `requestOf` | Query `view=detailed`. Gate checks, `needsOk`, screenshot `pairs`, `review`, `standing`, and `canSignOff`, `canHold`, `canRelease`. |
+| `POST /api/c/{id}/signoff` | `signedIn` + `Acceptor` | Runs `t12 release signoff`. |
+| `POST /api/c/{id}/hold` | `signedIn` + `Acceptor` | Form `why` (required). Runs `t12 release hold`. |
+| `POST /api/c/{id}/merge` | `signedIn` + `Acceptor` | Needs a green gate, the caller as last signer, and no active build. Runs `t12 release merge`. |
+| `GET /api/c/{id}/bugbash` | `signedIn` + `bugbashAccess` | Query `view=detailed`. Open to invited testers before delivery and to `requestOf` viewers. |
+| `POST /api/c/{id}/bugbash/mark` | `signedIn` + tester or `Acceptor` | Form `step`, `result` (`pass` or `fail`), `note` (required on `fail`). Runs `t12 bugbash mark`. |
+| `POST /api/c/{id}/bugbash/report` | `signedIn` + tester or `Acceptor` | Form `note` (required). Runs `t12 bugbash report`. |
+| `POST /api/c/{id}/bugbash/invite` | `signedIn` + `Acceptor` | Form `email`. Invites a tester and sends a 15-minute link. |
 
-### React SPA routes (`internal/ui/web/src/app.tsx`)
+</Tab>
+
+</Tabs>
+
+## Project and board endpoints
+
+<Tabs items={['Project pages', 'Settings & access', 'Board']}>
+
+<Tab value="Project pages">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/p/{project}` | `signedIn` + project visible | Rollup: `requests`, `inbox`, `approvals`, `preview`, `release`, `spend`, `models`, `teamRoles`, `contributors`, `catchRate`, `level`, `role`, `canStart`, `canManageAccess`. |
+| `POST /api/p/{project}/release` | `signedIn` + project visible | Form `verb` (`signoff`, `hold`, `merge`), optional `request`, `why`. Acts on the named or primary staged conversation; needs `Acceptor` there. |
+| `GET /api/p/{project}/deployments` | `signedIn` + project visible | Promotion history, the `live` one, `preview`, and `releases`. Open to clients. |
+| `GET /api/p/{project}/ci` | `signedIn` + `teamOnly` | Gate `candidates` and recent GitHub Actions `workflows` runs. |
+| `GET /api/p/{project}/logs` | `signedIn` + `teamOnly` | Query `conversation`, `kind`, `limit` (default `50`, max `200`), `offset`. Event log rows across the project's conversations. |
+| `GET /api/p/{project}/metrics` | `signedIn` + `teamOnly` | Query `range` (`7d`, `30d`, `90d`). Project analytics. `503` without a metrics database. |
+| `GET /api/p/{project}/usage` | `signedIn` + `teamOnly` | Query `days` (`1` to `365`, default `30`), `view=detailed`. The scorecard figures for this project's conversations. |
+| `GET /api/p/{project}/storage` | `signedIn` + `teamOnly` | Disk use of evidence, records, checkouts, worktrees, previews, artifacts, and caches; `canClean`. |
+| `POST /api/p/{project}/storage/cleanup` | `signedIn` + `teamOnly` + `Operator` or `Editor` | Form `target=caches` only. `409` while the factory works on the project. |
+| `GET /api/p/{project}/env` | `signedIn` + `teamOnly` | Variable names, environments, and who saved them. Values are never sent back. |
+| `POST /api/p/{project}/env` | `signedIn` + `teamOnly` + `Operator` or `Editor` | Form `name`, `value`, `environments` (comma list). Saves a sealed variable. |
+| `POST /api/p/{project}/env/delete` | `signedIn` + `teamOnly` + `Operator` or `Editor` | Form `name`. `404` when absent. |
+
+</Tab>
+
+<Tab value="Settings & access">
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `POST /api/p/{project}/archive` | `signedIn` + `operator` | Form `archived=1\|0`. Archives or restores the project. |
+| `POST /api/p/{project}/delete` | `signedIn` + `operator` | Form `confirmName`, `deleteConversations=1\|0`. Removes the project record, team link, variables, Observer watches, the managed clone, and optionally conversations. `409` while working. |
+| `GET /api/p/{project}/preferences` | `signedIn` + `teamOnly` | Query `view=detailed` (without it only the plain preferences). Fields, `waiting` proposals, `soleOperator`. |
+| `POST /api/p/{project}/preferences` | `signedIn` + `teamOnly` + `operator` | Form `key`, `value`, `why` (required). Runs `t12 config set`. |
+| `POST /api/p/{project}/preferences/decide` | `signedIn` + `teamOnly` + `operator` | Form `proposal`, `decision` (`approve` or `reject`), `why`, `confirm=1` (sole Operator approving their own). Runs `t12 config approve` or `reject`. |
+| `GET /api/p/{project}/access` | `signedIn` + `teamOnly` | Project `operators`, `members`, inherited `teamMembers`, `canManage`, and Operator `knownContacts`. |
+| `POST /api/p/{project}/access/invite` | `signedIn` + `teamOnly` + `Operator` or `Editor` | Form `email`, `level` (`viewer` or `editor`); Operators may add `password`, `tailscale`. Only Operators create new accounts. |
+| `POST /api/p/{project}/access/level` | `signedIn` + `teamOnly` + `Operator` or `Editor` | Form `email`, `level` (`viewer`, `editor`, or `""` to remove). |
+
+</Tab>
+
+<Tab value="Board">
+
+Columns are Backlog, Implement, Verify, and Done. Cards sync both ways with GitHub issues; moving a card to Implement starts the factory.
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `GET /api/p/{project}/board` | `signedIn` + project visible | `columns` with `cards` and `automations`, `assignees`, `labels`, `sync`, `canEdit`, `canCreate`, the viewer's `role` and `view`. `503` without a database. |
+| `GET /api/p/{project}/board/issues/{issue}` | `signedIn` + project visible | One card: body, `images`, `comments`, linked `conversation` and `pullRequest`, confidence parts, and `history`. |
+| `POST /api/p/{project}/board/issues` | `signedIn` + `Editor` or team `client` | Form `title`, `body`, `kind`, `labels` (comma list), screenshots; `assignee` only for Editors. A client's ticket waits for the team. |
+| `POST /api/p/{project}/board/issues/{issue}` | `signedIn` + `Editor` | Form `action`: `move` (`column`, `before`), `assign` (`assignee`), or `edit` (`title`, `body`, `labels`, `assignee`, `prUrl`). |
+| `POST /api/p/{project}/board/issues/{issue}/comments` | `signedIn` + `Editor` or team `client` | Form `text`. |
+| `GET /api/p/{project}/board/issues/{issue}/images/{n}` | `signedIn` + project visible | Serves screenshot `n` of a card with a sandbox CSP. |
+| `POST /api/p/{project}/board/automations` | `signedIn` + `Editor` | Form `key`, `enabled=1` (else off). Returns the `automation`. |
+| `POST /api/p/{project}/board/sync` | `signedIn` + project visible | Syncs the board with GitHub; returns `imported`, `updated`, `pushed`, `conflicts`, `moved`, `skipped`, `notes`, `warnings`. |
+
+</Tab>
+
+</Tabs>
+
+## Cloud function webhook
+
+<Tabs items={['GitHub webhook']}>
+
+<Tab value="GitHub webhook">
+
+`api/index.go` forwards every request to `pkg/cloudapi`. Vercel rewrites `/api/:path*` to `/api/index?__path=:path*`; the function restores the path, then serves one extra route besides `internal/ui`'s.
+
+| Method and path | Guard | Parameters and behavior |
+| --- | --- | --- |
+| `POST /api/webhooks/github` | HMAC `X-Hub-Signature-256` | Uses `GITHUB_WEBHOOK_SECRET` (`503` unset, `401` bad signature, `405` other methods, `2 MiB` cap). Runs before the operator bootstrap and the cookie checks. |
+
+Handled events are `ping`, the board events (`issues`, `issue_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `check_suite`, `check_run`), and a human `issue_comment` on a `need-decision` issue, which resumes the waiting lane. Anything else answers `200` with `ignored`.
+
+</Tab>
+
+</Tabs>
+
+## React SPA routes
+
+Routes live in `internal/ui/web/src/app.tsx`. `/signin`, `/link`, and `/onboarding` sit outside the signed-in shell; every other path is protected. A signed-out visitor goes to `/signin`, and a person who still `needsOnboarding` goes to `/onboarding`.
+
+<Tabs items={['Workspace & account', 'Projects', 'Conversations']}>
+
+<Tab value="Workspace & account">
 
 | Path | Auth | Target component or redirect |
 | --- | --- | --- |
-| `/signin`, `/link` | Public | `SignInPage` and `LinkPage` (`?t=` and `?b=1` bootstrap) |
-| `/onboarding` | Protected | `OnboardingPage` (everyone's own connections, then three optional Observer questions) |
-| `/` | Protected | `HomePage` (centered AI chat entry with `PromptBar` and `ModeMenu`) |
-| `/access`, `/connections`, `/observer` | Protected | `AccessPageView`, `ConnectionsPageView`, and `ObserverPageView` |
-| `/profile`, `/settings`, `/scorecard` | Protected | `ProfilePageView`, `UserSettingsPageView`, and `ScorecardPageView` (`?days=7\|30\|90`, `?view=detailed`) |
-| `/p/:project`, `/p/:project/preferences`, `/p/:project/settings` | Protected | `ProjectPageView` and `PrefsPageView` (`Preferences`, `People & access`, `Danger zone`; `?view=detailed`) |
-| `/c/:id`, `/c/:id/overview`, `/c/:id/progress` | Protected | `ConversationTab` (unified chat, inline confirm, `JourneyBar`, `LiveActivityCard`, `DeliveryWorkspace`), `OverviewTab` (`#flow-preview`), and `ProgressTab` (`#flow`, `DiagramInspector`) |
-| `/c/:id/report`, `/c/:id/acceptance`, `/c/:id/release` | Protected | `ReportTab` (`?section=summary\|decisions\|quality\|cost`), `AcceptanceTab`, and `ReleaseTab` (`?section=gate\|bugbash`) |
-| `/c/:id/settings`, `/c/:id/bugbash` | Protected | `SettingsTab` (inline preferences and Observer scope) and `BugbashRoute` |
-| `/c/:id/conversation`, `/c/:id/decisions`, `/c/:id/quality`, `/c/:id/trace` | Protected | Redirect shims (`Move`) to `/c/:id`, `/report?section=...`, and `/progress?view=detailed` |
-| `/r/:id`, `/r/:id/*` | Protected | `LegacyRequestRedirect` (`Navigate replace` to `/c/:id` or `/c/:id/*`) |
+| `/signin`, `/link` | Public | `SignInPage` (`?github=<code>` shows the GitHub outcome) and `LinkPage` (`?t=` and `?b=1` bootstrap). |
+| `/onboarding` | Signed in | `OnboardingPage`: the person's own connections, then three optional Observer questions. |
+| `/` | Protected | `HomePage`: the AI chat entry with `PromptBar` and `ModeMenu`, inbox, and conversations. |
+| `/projects` | Protected | `ProjectsPageView`. |
+| `/welcome/team` | Protected | `TeamSetupPageView`. Redirects to `/` once the person is on a team. |
+| `/t/:team`, `/t/:team/people` | Protected | `TeamDetailPageView`: overview with the team heat map, and the people tab with access requests. |
+| `/teams`, `/access` | Protected | Redirect to the current team's page or its `/people` tab, else `/welcome/team`. |
+| `/u/:handle` | Protected | `PersonPageView`: bio, pinned projects, teams, activity heat map. `me` is the caller. |
+| `/connections`, `/observer` | Protected | `ConnectionsPageView` and `ObserverPageView` (`?tab=profile`). |
+| `/profile`, `/settings` | Protected | `ProfilePageView` and `UserSettingsPageView` (`?tab=observer` redirects to `/observer?tab=profile`). |
+| `/usage`, `/scorecard` | Protected | `ScorecardPageView` (`?days=7\|30\|90`, `?view=detailed`). |
+| `*` | Protected | `NotFound`. |
+
+</Tab>
+
+<Tab value="Projects">
+
+| Path | Auth | Target component or redirect |
+| --- | --- | --- |
+| `/p/:project` | Protected | `ProjectOverviewPage`. |
+| `/p/:project/board` | Protected | `ProjectBoardPage` (Backlog, Implement, Verify, Done). |
+| `/p/:project/deployments`, `/ci`, `/logs` | Protected | `ProjectDeploymentsPage`, `ProjectCIPage`, `ProjectLogsPage`. |
+| `/p/:project/analytics` | Protected | `ProjectAnalyticsPage`. |
+| `/p/:project/env`, `/storage`, `/usage` | Protected | `ProjectEnvPage`, `ProjectStoragePage`, `ProjectUsagePage`. |
+| `/p/:project/settings` | Protected | `ProjectSettingsPage` (about, how the factory works, who has access, danger zone). `?tab=general\|preferences\|access\|danger` or a `#` section scrolls to it. |
+| `/p/:project/preferences` | Protected | Redirect to `/p/:project/settings?tab=preferences`. |
+
+Clients see overview, board, deployments, and conversations; the other project pages show the "this page is for the team" state.
+
+</Tab>
+
+<Tab value="Conversations">
+
+| Path | Auth | Target component or redirect |
+| --- | --- | --- |
+| `/c/:id` | Protected | `ConversationTab`: unified chat, inline confirm, `JourneyBar`, `LiveActivityCard`, `DeliveryWorkspace`. |
+| `/c/:id/overview` | Protected | `OverviewTab` (`#flow-preview`, `#spend`). |
+| `/c/:id/evidence/questions`, `/decisions`, `/plan`, `/factory`, `/logs` | Protected | `QuestionsTab`, `DecisionsTab`, `PlanTab`, `FactoryTab`, `LogsTab`. |
+| `/c/:id/signoff` | Protected | `SignoffTab` (`?section=gate\|bugbash\|checks\|report\|quality`; `quality` is for Operators). |
+| `/c/:id/settings/:section` | Protected | `SettingsTab` with `general`, `actions`, or `preferences`. |
+| `/c/:id/bugbash` | Protected | `BugbashRoute`. |
+| `/c/:id/evidence`, `/settings`, `/conversation`, `/progress`, `/report`, `/acceptance`, `/release`, `/decisions`, `/quality`, `/trace` | Protected | Redirect shims (`Move`) to `/c/:id`, `/overview`, `/evidence/*`, `/signoff?section=*`, or `/settings/general`. `?view=detailed` carries over. |
+| `/r/:id`, `/r/:id/*` | Protected | `LegacyRequestRedirect` to `/c/:id` or `/c/:id/*`. |
 
 </Tab>
 

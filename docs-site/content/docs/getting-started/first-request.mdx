@@ -27,7 +27,7 @@ Instead of prompting an agent to guess every detail, you will build a focused ba
 3. **An author sign-in editor** for writing and publishing posts, with online ordering and reader accounts left out.
 
 <Callout type="info" title="Before you start">
-  Complete [Install turbo-12f](/docs/getting-started/installation) first. The commands below use default paths (`~/t12/home` for state and `~/t12/bakery-blog` for the generated repo). On Linux, keep both on a real disk rather than a small `tmpfs` `/tmp`.
+  Complete [Install turbo-12f](/docs/getting-started/installation) first, including `DATABASE_URL`. Conversations, events, and reports live in the database. The commands below use `~/t12/home` for scratch files and `~/t12/bakery-blog` for the generated repo. On Linux, keep both on a real disk rather than a small `tmpfs` `/tmp`.
 </Callout>
 
 ## Walk through the full request
@@ -41,16 +41,16 @@ Instead of prompting an agent to guess every detail, you will build a focused ba
 Initialize a local project repository first, then open a conversation by describing what you want in one sentence:
 
 ```sh
-factory/bin/t12 repo init --name bakery-blog --type web-blog
-factory/bin/t12 ask --project-dir ~/t12/bakery-blog "I want a blog for my bakery"
+bin/t12 repo init --name bakery-blog --type web-blog
+bin/t12 ask --project-dir ~/t12/bakery-blog "I want a blog for my bakery"
 ```
 
-Within a minute, `t12 ask` prints a conversation ID, paths to draft files, and turn-1 questions about your users and scope. Save the `<id>` printed on the first line for the commands that follow.
+`t12 ask` prints a conversation ID, a plain-language view of the draft, and what is still needed from you. Save the `<id>` printed on the first line for the commands that follow.
 
 ```text
 conversation: <id> (turn 1)
 ...
-still needed: ...
+still needed from the person: ...
 answer with `t12 ask --home ~/t12/home --conversation <id> --answer "..."`
 ```
 
@@ -58,7 +58,7 @@ answer with `t12 ask --home ~/t12/home --conversation <id> --answer "..."`
 
 - **Existing GitHub repo:** Pass `--repo <owner>/<repo>` instead of running `t12 repo init`.
 - **Mockups & issues:** Attach images via `--image <path>` or up to 5 GitHub issues via `--issue` (editable with `t12 conversation issues`).
-- **Web UI equivalent:** Open `http://127.0.0.1:8790` to run chat, confirmation, live build activity, preview, and release inside `/c/:id`.
+- **Web UI equivalent:** Open `http://127.0.0.1:8790`, sign up, connect your own accounts, and run chat, confirmation, live build activity, preview, and release inside `/c/:id`. See [Host and share the web app](/docs/getting-started/hosting-ui).
 
 </Callout>
 
@@ -68,11 +68,11 @@ answer with `t12 ask --home ~/t12/home --conversation <id> --answer "..."`
 
 ### Answer the Context creator
 
-Reply in plain words covering who uses the blog, which pages to build, the main flow, the visual look, and what stays out of scope:
+Reply in plain words covering the goal, who uses the blog, which pages to build, the main journey, the visual look, and what stays out of scope:
 
 ```sh
-factory/bin/t12 ask --conversation <id> \
-  --answer "Local customers read the blog; I (Lan, the owner) write and manage posts. Pages: a public post list, post detail pages, and an author sign-in editor. Main journey: I sign in, write a post about today's fresh bake with a tag, publish it, and a customer opens the home page and reads it. Look: warm editorial typography on a clean paper background. Leave out online ordering, reader comments, and customer accounts."
+bin/t12 ask --conversation <id> \
+  --answer "The goal is a blog that shows off today's bakes. Local customers read it; I (Lan, the owner) write and manage posts. Pages: a public post list, post detail pages, and an author sign-in editor. Main journey: I sign in, write a post about today's fresh bake with a tag, publish it, and a customer opens the home page and reads it. Look: warm editorial typography on a clean paper background. Leave out online ordering, reader comments, and customer accounts."
 ```
 
 Each turn updates the draft and lists any remaining gaps under `still needed:`. If secondary questions remain, answer them directly or pass `--answer "You decide."` to accept conservative defaults.
@@ -89,24 +89,22 @@ Each turn updates the draft and lists any remaining gaps under `still needed:`. 
 
 <Step>
 
-### Inspect the draft and confirm
+### Confirm the plan
 
-Before confirming, check the three generated views inside `~/t12/home/requests/<id>/context/draft/`:
+Each `t12 ask` turn prints the plain-language view of the draft: pages, look, and the choices made for you. Read it before confirming.
 
-- **`plain.md`:** Plain-language summary of pages, look, and choices made for you.
-- **`srs.md`:** Structured requirements and test scenarios.
-- **`uat.md`:** Step-by-step manual bug-bash checklist.
-
-Confirm the conversation to verify `~/t12/bakery-blog` and run the base project gate inside Docker:
+`--acceptor` names the person who accepts the project. Confirming verifies `~/t12/bakery-blog`, runs the base project gate inside Docker, and commits the spec to `staging`:
 
 ```sh
-factory/bin/t12 confirm \
+bin/t12 confirm \
   --conversation <id> \
   --acceptor Lan \
   --name bakery-blog
 ```
 
 Pass `--github <owner>/<repo>` if you want `t12 run` to push branches and open a private release PR on GitHub. Without `--github`, the factory keeps the release PR body locally as evidence.
+
+The spec lands on `staging` under `openspec/changes/<change-id>/`. It includes `plain.md` (summary), `srs.md` (requirements and test scenarios), and `uat.md` (the manual bug-bash checklist).
 
 <Checkpoint status="pass" title="Repository verified on staging">
   ```text
@@ -128,7 +126,7 @@ Pass `--github <owner>/<repo>` if you want `t12 run` to push branches and open a
 Launch the orchestrator from your terminal, or click **Build it** inside `/c/:id` in `t12 ui`:
 
 ```sh
-factory/bin/t12 run --conversation <id>
+bin/t12 run --conversation <id>
 ```
 
 Each lane prints `[<lane>] <role>: <verdict>` as it moves through analysis, test-first coding, QC, UI screenshot comparison, hygiene, security replay, code review, and merge into `staging`.
@@ -136,12 +134,12 @@ Each lane prints `[<lane>] <role>: <verdict>` as it moves through analysis, test
 In a second terminal, monitor progress or inspect findings at any time:
 
 ```sh
-factory/bin/t12 status --conversation <id>
-factory/bin/t12 watch --conversation <id>
-factory/bin/t12 report --conversation <id> --detailed
+bin/t12 status --conversation <id>
+bin/t12 watch --conversation <id>
+bin/t12 report --conversation <id> --detailed
 ```
 
-If an agent stops and asks a clarifying question, reply with `factory/bin/t12 run --conversation <id> --answer "..."` to resume from the last checkpoint.
+If an agent stops and asks a clarifying question, reply with `bin/t12 run --conversation <id> --answer "..."` to resume from the last checkpoint.
 
 </Step>
 
@@ -149,7 +147,7 @@ If an agent stops and asks a clarifying question, reply with `factory/bin/t12 ru
 
 ### Approve any parked lanes
 
-Under default merge rules, changes touching sensitive areas like `auth` or `data-loss` pause before merging into `staging`.
+Under the default `rules` merge mode, changes touching `data-loss`, `auth`, `licence`, or `delivery` pause before merging into `staging`.
 
 <Checkpoint status="wait" title="When a lane parks for approval">
   `t12 run` exits with status `1` and lists the waiting lane:
@@ -161,17 +159,17 @@ Under default merge rules, changes touching sensitive areas like `auth` or `data
   ```
 </Checkpoint>
 
-Inspect the finding with `t12 report --conversation <id> --detailed`, then approve as the acceptor (`Lan`) or host operator (`$USER`) depending on the rule:
+Inspect the finding with `t12 report --conversation <id> --detailed`, then approve. Rule `data-loss` takes the acceptor (`Lan`). Rules `auth`, `licence`, and `delivery` take the host operator (`$USER`) or an approver listed in the project's `merge_policy.approvers`:
 
 ```sh
-factory/bin/t12 approve --conversation <id> --lane <lane> --by Lan
-factory/bin/t12 approve --conversation <id> --lane <lane> --by "$USER"
+bin/t12 approve --conversation <id> --lane <lane> --by Lan
+bin/t12 approve --conversation <id> --lane <lane> --by "$USER"
 ```
 
 Pass `--send-back "<why>"` instead if you want the Analyzer to rethink the lane. Once waiting rules clear, resume the build:
 
 ```sh
-factory/bin/t12 run --conversation <id>
+bin/t12 run --conversation <id>
 ```
 
 When all lanes merge and staging release checks finish, `t12 run` prints `release pull request:`, `release gate:`, and `done.`.
@@ -182,10 +180,10 @@ When all lanes merge and staging release checks finish, `t12 run` prints `releas
 
 ### Run the bug bash and sign off
 
-Follow the manual checklist in `~/t12/home/requests/<id>/context/draft/uat.md` (or the **Bug bash** tab in `t12 ui`) and record each step:
+Follow the manual checklist in `uat.md` (or the **Bug bash** tab in `t12 ui`). Read it with `git -C ~/t12/bakery-blog show staging:openspec/changes/<change-id>/uat.md`, then record each step:
 
 ```sh
-factory/bin/t12 bugbash mark --conversation <id> --step 1 --result pass --by Lan
+bin/t12 bugbash mark --conversation <id> --step 1 --result pass --by Lan
 ```
 
 To log a failure or freeform issue instead, pass `--result fail --note "<what you saw>"` or run `t12 bugbash report --conversation <id> --note "<what went wrong>" --by Lan`. Both open a linked bug conversation.
@@ -193,9 +191,9 @@ To log a failure or freeform issue instead, pass `--result fail --note "<what yo
 Next, check the release gate on `staging`, sign off as the acceptor, and verify the gate turns green:
 
 ```sh
-factory/bin/t12 release gate --conversation <id>
-factory/bin/t12 release signoff --conversation <id> --by Lan
-factory/bin/t12 release gate --conversation <id>
+bin/t12 release gate --conversation <id>
+bin/t12 release signoff --conversation <id> --by Lan
+bin/t12 release gate --conversation <id>
 ```
 
 <Checkpoint status="pass" title="Green release gate">
@@ -211,14 +209,14 @@ factory/bin/t12 release gate --conversation <id>
 Merge `staging` into `main` with a `--no-ff` release commit, then verify the hash-chained event log and every saved artifact:
 
 ```sh
-factory/bin/t12 release merge --conversation <id> --by Lan
-factory/bin/t12 conversation verify --conversation <id>
+bin/t12 release merge --conversation <id> --by Lan
+bin/t12 conversation verify --conversation <id>
 ```
 
 You should see `conversation <id>: event chain and every blob verified`. Now preview the released `main` build inside Docker on port `8800`:
 
 ```sh
-factory/bin/t12 preview --conversation <id>
+bin/t12 preview --conversation <id>
 ```
 
 Open `http://127.0.0.1:8800` in your browser once the server reports ready (separate from `t12 ui` on port `8790`). Press `Ctrl-C` to stop the preview container.
@@ -226,17 +224,6 @@ Open `http://127.0.0.1:8800` in your browser once the server reports ready (sepa
 </Step>
 
 </Steps>
-
-<Accordions>
-<Accordion id="scripted-demos" title="Run the scripted bakery demos">
-
-Two helper scripts in `factory/scripts/` automate this walkthrough. Both still pass legacy `--request` flags without `t12 repo init`:
-
-- **`factory/scripts/demo-bakery.sh <workdir> [<owner>/<repo>]`:** Runs `t12 ask`, `t12 confirm`, `t12 run` with `t12 approve` loops, and `t12 conversation verify` via `t12 request verify`.
-- **`factory/scripts/demo-bakery-2.sh <workdir> "<bug report>" [<owner>/<repo>]`:** Opens a second conversation on `bakery-blog` to add reader comments and fix a reported bug.
-
-</Accordion>
-</Accordions>
 
 <Takeaway label="Your first project">
   You just took a one-sentence request through verified specs, caged parallel lanes, automated checks, and human sign-off to a live preview on `main`.
@@ -252,7 +239,7 @@ Two helper scripts in `factory/scripts/` automate this walkthrough. Both still p
   />
   <Card
     title="Host and share the web app"
-    description="Run t12 ui for a team over Tailscale, Cloudflare Tunnel, or systemd."
+    description="Sign up, connect your accounts, and share the web app with a team."
     href="/docs/getting-started/hosting-ui"
   />
   <Card

@@ -36,7 +36,7 @@ Write `turbo-12f` docs so a reader understands *what happens* before *how the Go
 
 ## Pre-PR verification
 
-Run from `factory/docs-site/` after editing MDX, navigation, or components:
+Run from `docs-site/` after editing MDX, navigation, or components:
 
 ```sh
 bun run verify:diagrams

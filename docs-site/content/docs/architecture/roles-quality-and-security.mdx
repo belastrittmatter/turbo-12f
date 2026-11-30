@@ -28,13 +28,13 @@ Steps 3 through 7 of every lane (`qc`, `ui-check`, `deslop`, `red-team`, `code-r
 4. **E2E & capture (`15m`):** Runs Playwright specs (`reports/e2e/results.json`) and `ui-capture` (`e2e.SettleSeconds = 5`).
 5. **Mutation (`20m`):** Runs StrykerJS on `MutateRanges` across changed JS/TS source and modified test files (`qc-mutation-kill`/`survived` block; `unreached` is `should-fix`).
 
-`<home>/qc-cache/<key[:2]>/<key>.json` caches `build`, `typecheck`, `lint`, and `unit`, while `e2e`, `ui-capture`, and `mutation` always run fresh. Reports log `fixedNotDone` notes for whole-unit runs and assertion edits.
+`<home>/qc-cache/<key[:2]>/<key>.json` caches `build`, `typecheck`, `lint`, and `unit` for the same tree and command. The cache is local scratch that the host rebuilds on demand, while `e2e`, `ui-capture`, and `mutation` always run fresh. Reports log `fixedNotDone` notes for whole-unit runs and assertion edits.
 
 Every step records `CheckResult` coverage (`ran`, `skipped`, `noop-true`) on `RoleReport.Checks` so `["true"]` placeholders surface in review briefs and scorecards.
 
 ## UI check (`internal/roles/uicheck`)
 
-[internal/roles/uicheck](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/uicheck/uicheck.go) compares settled screen PNGs byte-for-byte with zero LLM calls. When scenarios name screens, it renders or reuses `<home>/ui-baselines/<hash24>/shots.jsonl` under a `15m` lock (`ui-baseline` blocks on failure).
+[internal/roles/uicheck](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/uicheck/uicheck.go) compares settled screen PNGs byte-for-byte with zero LLM calls. When scenarios name screens, it renders the base commit's shots once and reuses `<home>/ui-baselines/<hash24>/shots.jsonl`, a local scratch cache keyed by tree, image, capture script, E2E command, and lockfile. A render waits on the `ui-baseline-<hash24>` lease and may take `15m`; a failed render blocks the lane (`ui-baseline`).
 
 | Verdict | Severity | Meaning |
 | --- | --- | --- |
@@ -43,6 +43,9 @@ Every step records `CheckResult` coverage (`ran`, `skipped`, `noop-true`) on `Ro
 | `ui-unpredicted` | `blocking` | Screen hash changed unexpectedly (saves `before-*.png` evidence) |
 | `ui-unstyled` | `blocking` or `should-fix` | Missing applied stylesheet (`blocking` on new/changed screens) |
 | `ui-overflow` | `should-fix` | Rendered viewport overflows horizontally |
+| `ui-axe` | `should-fix` | axe-core found serious or critical accessibility issues on the shot (advisory, never fails the check) |
+
+When a lane finishes, UI check also records sloppiness samples: the pixel difference on screens the plan did not name, axe counts, and one-off styling added to UI source. They are best effort and never block a run; see [Metrics](https://github.com/cone-labs/turbo-12f/blob/main/docs/metrics.md).
 
 <Callout type="info" title="Open UI check items">
 Region/pixel diff images (`odiff`, `looks-same`), `ui-mask` regions, and before/after sign-off gallery pairs (`D37`) remain in `NotDone`.
@@ -50,16 +53,16 @@ Region/pixel diff images (`odiff`, `looks-same`), `ui-mask` regions, and before/
 
 ## Explorer (`internal/roles/explorer`)
 
-[internal/roles/explorer](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/explorer/explorer.go) runs on the `release` lane when `qc.explorer` is `true`, probing `$APP` as a cautious first-time user ([qc-explorer.md](https://github.com/cone-labs/turbo-12f/blob/main/prompts/qc-explorer.md)).
+[internal/roles/explorer](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/explorer/explorer.go) runs on the `release` lane when `qc.explorer` is `true`, probing `$APP` as a cautious first-time user ([qc-explorer.md](https://github.com/cone-labs/turbo-12f/blob/main/assets/prompts/qc-explorer.md)).
 
 - **Session scope:** Runs `readonlysession.Run` (`15m`, `explore_report`) with Playwright Chromium and `curl` against empty/oversized inputs, unicode, double submits, reloads, `375x812` viewports, and post-signout routes.
 - **Deterministic replay:** Every finding needs `steps`, a `sh` `recipe` capturing `"$SHOTS/<shot>"`, an `expect` string, and `severity`. Go replays each recipe against `served.App`; only reproducible hits stay actionable.
 
 ## Deslop (`internal/roles/deslop`)
 
-[internal/roles/deslop](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/deslop/deslop.go) inspects added and changed lines only (excluding `deslop.exclude_paths`), runs a deterministic `.md` em-dash fixer, and runs a `5m` read-only audit ([deslop-agent.md](https://github.com/cone-labs/turbo-12f/blob/main/prompts/deslop-agent.md)).
+[internal/roles/deslop](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/deslop/deslop.go) inspects added and changed lines only (excluding `deslop.exclude_paths`), runs a deterministic `.md` em-dash fixer, and runs a `5m` read-only audit ([deslop-agent.md](https://github.com/cone-labs/turbo-12f/blob/main/assets/prompts/deslop-agent.md)).
 
-- **Scripted rules (`deslop/*/rules.json`):** Checks `typescript` (`11` rules including Effect `DS-A3-swallowed-error`), `go` (`8`), `python` (`8`), `rust` (`8`), and Markdown prose via `deslop.CheckProse` including release PR bodies.
+- **Scripted rules (`assets/deslop/*/rules.json`):** Checks `typescript` (`11` rules including Effect `DS-A3-swallowed-error`), `go` (`8`), `python` (`8`), `rust` (`8`), and Markdown prose via `deslop.CheckProse` including release PR bodies.
 - **Read-only audit (`deslop_review`):** Evaluates `fake-success`, `additive-workaround`, `over-built` (function/inline/delete ladder), and `doc-narration`, plus adjudicating rule hits (`t12 rules judge`). Unrun audits log `NotDone` (`Manifesto #15`).
 
 <Accordions>
@@ -67,7 +70,7 @@ Region/pixel diff images (`odiff`, `looks-same`), `ui-mask` regions, and before/
 
 - **11 rules:** `DS-A1-placeholder`, `DS-A2-fake-success`, `DS-A3-swallowed-error`, `DS-A4-additive-workaround`, `DS-B6-test-literal`, `DS-B9-owned-module-mock`, `DS-D13-new-clone`, `DS-D14-dead-weight`, `DS-D15-type-laundering`, `DS-F19-narration-filler`, `DS-F20-prose-words`.
 - **Manifesto tags:** Rules map to offline Manifesto IDs (`#2`, `#5`, `#6`, `#8`, `#14`, `#15`, `#17`, `#18`, `#19`, `#21`).
-- **Promotion & proposals:** Advisory rules emit `should-fix` until `<home>/deslop/stats.json` records at least `20` hits with `80%` kept (or demotes `blocking` rules when over `25%` of at least `10` hits are dismissed). Patterns recurring across at least `3` runs (`RecurringRunsMin`) write `<home>/proposals/guardrail-*.json` for `t12 rules approve|reject`.
+- **Promotion & proposals:** Per-rule counts live in the `deslop-stats` database document (updated by compare-and-swap, so concurrent requests all count). An advisory rule with at least `20` hits and `80%` kept gets a `promote-blocking` proposal; a blocking rule with over `25%` of at least `10` judged hits dismissed gets `demote-advisory`. Patterns recurring across at least `3` runs (`RecurringRunsMin`) get an `add-guardrail` proposal. Proposals are `proposal` documents named `guardrail-*.json`; an Operator decides them with `t12 rules approve|reject`, and `t12 rules judge --rule ID --verdict confirm|dismiss` feeds the counts.
 
 </Accordion>
 </Accordions>
@@ -89,10 +92,10 @@ Region/pixel diff images (`odiff`, `looks-same`), `ui-mask` regions, and before/
 
 ## Code review (`internal/roles/codereview`)
 
-[internal/roles/codereview](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/codereview/codereview.go) pairs deterministic diff checks ([checks.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/codereview/checks.go)) with one `10m` `readonlysession.Run` session ([code-review.md](https://github.com/cone-labs/turbo-12f/blob/main/prompts/code-review.md), tool `code_review`).
+[internal/roles/codereview](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/codereview/codereview.go) pairs deterministic diff checks ([checks.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/codereview/checks.go)) with one `10m` `readonlysession.Run` session ([code-review.md](https://github.com/cone-labs/turbo-12f/blob/main/assets/prompts/code-review.md), tool `code_review`).
 
 - **Scripted gate (`unrequested`, `invented-dependency`):** Blocks edits outside `PlanFiles`, `PlanTests`, `TestGlobs`, `e2e/`, or lockfiles, and checks manifests against `npm`, `pnpm`, `yarn`, `bun`, Python, and Rust lockfiles.
-- **Stack-filtered packs (`codereview/packs/*.json`):** Filters `lean` (`5`), `security-web` (`8`), `tests` (`4`), and `typescript` (`5`) via `project.StackTagsIn` (`effect`, `cloudflare-workers`, `typescript`, `javascript`, `nodejs`, `go`, `python`, `rust`).
+- **Stack-filtered packs (`assets/codereview/*.json`):** Filters `lean` (`5`), `security-web` (`8`), `tests` (`4`), and `typescript` (`5`) via `project.StackTagsIn` (`effect`, `cloudflare-workers`, `typescript`, `javascript`, `nodejs`, `go`, `python`, `rust`).
 - **5-step review protocol:** Adjudicates `prior_findings`, forms `2`–`4` hypotheses before reading Engineer's summary, checks `spec` and `standards`, and emits four-part findings (`what`, `problem`, `fix`, `skip`) deduplicated across `(rule, path, lines)` ranges.
 
 <Takeaway>

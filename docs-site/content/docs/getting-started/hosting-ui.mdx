@@ -1,54 +1,138 @@
 ---
 title: Host and share the web app
-description: Run t12 ui locally, on an always-on Linux or macOS host with idle-safe auto-updates, or in Docker Compose behind Tailscale and HTTPS tunnels.
+description: Run t12 ui locally, on an always-on host, or in the cloud on Vercel, GitHub Actions, and Neon, with open sign-up, Sign in with GitHub, per-person connections, and teams.
 mode: how-to
 ---
 
-`t12 ui` runs as a single HTTP server bound to `127.0.0.1:8790` by default. Every page requires a signed-in session, even on localhost, and no other factory binary listens on the network.
+`t12 ui` runs as a single HTTP server bound to `127.0.0.1:8790` by default. All state lives in your Neon database, and every page requires a signed-in session, even on localhost.
 
-<StageStrip cols={3}>
+<StageStrip cols={4}>
   <StageItem step="Step 1" title="Choose a host">
-    Run locally on your laptop or continuously via `systemd`, `launchd`, or Docker Compose.
+    Run locally, on an always-on machine, or in the cloud on Vercel.
   </StageItem>
-  <StageItem step="Step 2" title="Expose over HTTPS">
-    Front `:8790` with Tailscale Serve, Cloudflare Tunnel, or a reverse proxy using `--url`.
+  <StageItem step="Step 2" title="Sign up and connect">
+    Create an account, then connect your own GitHub, `agy`, and `omp`.
   </StageItem>
-  <StageItem step="Step 3" title="Email & updates">
-    Add SMTP credentials for sign-in links and enable idle-safe auto-updates.
+  <StageItem step="Step 3" title="Work in teams">
+    Invite people as owners, members, viewers, or clients.
+  </StageItem>
+  <StageItem step="Step 4" title="Expose over HTTPS">
+    Front `:8790` with a tunnel, add SMTP, and enable idle-safe updates.
   </StageItem>
 </StageStrip>
 
 | Setup | Best for | Entry point |
 | --- | --- | --- |
-| **Local solo** | Running requests on your laptop | `factory/bin/t12 ui` |
+| **Local solo** | Running requests on your laptop | `bin/t12 ui` |
 | **Always-on Linux (`systemd`)** | Shared team access and auto-updates | `/etc/systemd/system/t12-ui.service` |
-| **macOS (`launchd`)** | Always-on Mac hosts with auto-updates | `factory/scripts/install-launchagents.sh` |
-| **Docker Compose** | Portable container stack with Tailscale | `factory/docker-compose.yml` |
-| **Quick evaluation** | Short-lived demo over `trycloudflare.com` | `factory/scripts/evaluation-profile.sh` |
+| **macOS (`launchd`)** | Always-on Mac hosts with auto-updates | `scripts/install-launchagents.sh` |
+| **Docker Compose** | Portable container stack with Tailscale | `docker-compose.yml` |
+| **Cloud** | No machine of your own: Vercel, GitHub Actions, Neon | [Host in the cloud](#host-in-the-cloud) |
+| **Quick evaluation** | Short-lived demo over `trycloudflare.com` | `scripts/evaluation-profile.sh` |
 
 ## Run locally for solo use
 
-Start the web app against the default state home (`~/t12/home`, overridable via `--home` or `T12_HOME`):
+Set `DATABASE_URL` and `T12_PROJECT_ENV_KEY` as shown in [Install turbo-12f](/docs/getting-started/installation#connect-the-neon-database), then start the web app. The `~/t12/home` folder (overridable via `--home` or `T12_HOME`) holds only disposable scratch files:
 
 ```sh
-factory/bin/t12 ui
+bin/t12 ui
 ```
 
-On first start with no Operator account, `t12 ui` prints a 15-minute bootstrap link (`http://127.0.0.1:8790/link?b=1&t=<token>`). Opening `http://127.0.0.1:8790` directly from loopback also promotes the very first sign-up to Operator. Everyone else can sign up too and gets their own workspace: with GitHub, with an email address proved by a one-time link when SMTP is set up, or, on your own machine, with an email and a password. To work in a team, a person opens the team and asks to join; the team's admins see a six-character check code, compare it with the person and approve with a role.
+On first start with no Operator account, `t12 ui` prints a 15-minute bootstrap link (`http://127.0.0.1:8790/link?b=1&t=<token>`). Opening `http://127.0.0.1:8790` directly on that machine also makes the very first sign-up the Operator. The Operator runs the host: the permission mode, the factory-wide agent, and the Observer.
 
-People can sign in with email and password (`t12 access set-password`), one-time email links (printed to the terminal if SMTP is unset), or Tailscale Serve automatic login.
+Everyone else signs up too and gets their own workspace. Then each person [connects their own accounts](#connect-your-own-accounts) before starting work.
+
+## Sign up and sign in
+
+Sign-up is open: nobody waits for an Operator. How an address is proved depends on where the factory runs.
+
+| Where | Email sign-up | GitHub sign-up |
+| --- | --- | --- |
+| SMTP is set up | A one-time link creates the account only when it is used. Asking again for an existing address mails a sign-in link and reveals nothing. | Creates the account from the primary *verified* GitHub email. |
+| No SMTP, page opened on the machine itself (`127.0.0.1`, `localhost`) or over trusted Tailscale | Created at once, on trust. A password is required because there is no mail to sign in with later. | As above. |
+| No SMTP, any other address | Refused: the sign-in page hides the email form. Use GitHub, or have an Operator or team admin invite the address. | As above. |
+
+People sign in with GitHub, a one-time email link (printed to the `t12 ui` terminal if SMTP is unset), email and password (`t12 access set-password`), or Tailscale Serve automatic login.
+
+### Sign in with GitHub
+
+One GitHub App serves production, staging, and a local `t12 ui` at once, because an App takes several callback URLs. Set both variables where the factory runs, in the shell or `~/.config/t12/env` of `t12 ui` or in the Vercel project. With either missing, the GitHub button stays off.
+
+```sh
+T12_GITHUB_CLIENT_ID=Iv23...
+T12_GITHUB_CLIENT_SECRET=...
+```
+
+The callback address is `<public address>/api/signin/github/callback`. The public address is `T12_PUBLIC_URL`, else the Vercel URL, else `--url`. For a local `t12 ui`, register `http://127.0.0.1:8790/api/signin/github/callback` on the App.
+
+<Accordions>
+<Accordion id="github-app-settings" title="GitHub App settings">
+
+- **Expire user authorization tokens:** On. The factory stores the refresh token sealed and renews the token itself.
+- **Webhook:** Off. No webhook is needed for sign-in.
+- **Account permission:** Email addresses, read-only.
+- **Repository permissions:** Contents, Pull requests, Issues, Administration, and Workflows, each read and write, plus Metadata read-only. These let runs act as the person.
+- **Installation:** Any account. Each person installs the App once on their own account, with all repositories, so the repositories the factory creates for them are covered.
+
+An account is matched on the numeric GitHub user id, not the login. The full setup is in [`docs/hosting.md`](https://github.com/cone-labs/turbo-12f/blob/main/docs/hosting.md#sign-in-with-github).
+
+</Accordion>
+</Accordions>
+
+## Connect your own accounts
+
+Connections are per person, under **Connections** in the sidebar (`/connections`). A run uses the credentials of the person who asked for it, locally and on the cloud worker alike.
+
+| Connection | How you connect it | Used for |
+| --- | --- | --- |
+| **GitHub** | Sign in with GitHub, or **Connect GitHub** in your account settings | Creating repositories, pushing branches, pull requests, and issues as you |
+| **agy** | A Gemini API key, or your Google sign-in file, optionally under a Google Cloud project's Gemini Enterprise licence | Runs on the `agy` agent |
+| **omp** | An Anthropic key, an OpenAI key, or `omp`'s own sign-in file | Runs on the `omp` agent and conversation turns |
+
+Credentials are sealed with `T12_PROJECT_ENV_KEY`, never logged, and never sent back to a browser. Each connection has a **Test connection** button that asks the provider without running anything.
+
+A conversation needs `agy` or `omp` connected. A new project needs your own GitHub. Otherwise the server answers `409` and the page offers the connection instead of the button.
+
+<Callout type="info" title="Factory-wide credentials are opt-in and Operator-only">
+  The host's own sign-ins and tokens stand in only when the Operator sets `T12_SHARED_CREDENTIALS=1`, and only for Operators. Regular people always run on their own connections. The `t12` command line uses the host's sign-ins.
+</Callout>
+
+## Teams, roles, and the client view
+
+A new account lands in its own workspace and sees only what it creates until a team lets it in. Each person has one role per team.
+
+| Role | What they do |
+| --- | --- |
+| **Owner** | Administers the team: members, roles, rename, icon, projects. |
+| **Member** | Runs and works in the team's projects. |
+| **Viewer** | Reads the team's projects. |
+| **Client** | Files tickets and comments on the board, answers questions, and signs off their own requests. Never starts runs. |
+
+The view of a project follows your role in the team that owns it, with no switch: clients see the client view (decisions to answer, plain numbers, sign-off), everyone else the factory view.
+
+To join a team, open `/t/<team>` and ask to join. The team's owners and Operators see the request with a six-character check code on the team's People page, in the notification bell, and by mail when SMTP is set up. They compare the code with the person, then approve with a role or deny. A request expires after 7 days.
+
+### Projects of your own
+
+Anyone signed in starts or connects a project in a team where they are an owner or member. Without one, the project joins a personal workspace team made for them. Browsing and connecting repositories uses your own GitHub connection, so you see only what your account sees.
+
+### Handles, pictures, and profiles
+
+A handle is `@name`: 2 to 30 lowercase letters, digits, hyphens, or underscores, unique across the factory and checked as you type. Pictures for people and teams are one of twelve generated avatars or an upload (PNG, JPEG, or GIF under 4 MB), stored as a 256 by 256 PNG.
+
+`/u/<handle>` is a person's profile (`/u/me` is yours) with an activity heat map. `/t/<team>` shows the team's heat map. Both show only what the viewer may already see.
 
 ## Operator controls in the web app
 
-Signed-in Operators manage host-wide controls and guided onboarding from `t12 ui`:
+Signed-in Operators manage host-wide controls from `t12 ui`:
 
-- **Guided onboarding & Connections:** First-time Operators connect their own GitHub, `agy` and `omp` on `/onboarding` or `/connections`, plus Observer profiles on `/profile` and `/settings`.
 - **Conversation permission:** Switch between `review`, `default`, `auto`, and `turbo` in the composer menu. In `Request Review`, every agent shell command pauses for approval.
-- **Observer:** Open the **Observer** drawer or `/observer`, select at least one project or conversation, and let the read-only loop resolve waiting items every 10 seconds.
+- **Observer:** Open the **Observer** drawer or `/observer`, select at least one project or conversation, and let the read-only loop resolve waiting items every 10 seconds. It learns only from the confirmed answers of the person it acts for.
+- **First Operator in the cloud:** Set `T12_OPERATOR_EMAIL` and `T12_OPERATOR_PASSWORD`. The account is created once when the database has no Operator.
 
 ## Host on an always-on machine
 
-For shared team access or overnight builds, use a Linux VM or Mac with at least **4 vCPUs, 8 GB RAM, 60 GB disk**, and a running Docker daemon. Run `factory/scripts/setup.sh` on that host first.
+For shared team access or overnight builds, use a Linux VM or Mac with at least **4 vCPUs, 8 GB RAM, 60 GB disk**, and a running Docker daemon. Run `scripts/setup.sh` on that host first, and put `DATABASE_URL` and `T12_PROJECT_ENV_KEY` in the service user's `~/.config/t12/env`.
 
 <Tabs items={['Linux (systemd)', 'macOS (launchd)', 'Docker Compose']}>
 
@@ -85,8 +169,8 @@ Put secrets in `~/.config/t12/env` (`0600`) for the service user rather than ins
 Seed the initial versioned release and install the `com.t12.ui`, `com.t12.docs`, and `com.t12.updater` LaunchAgents:
 
 ```sh
-factory/scripts/autoupdate.sh --seed-from /path/to/ConvoRelay --stage-only --link-current --force
-factory/scripts/install-launchagents.sh --url https://<host>.<tailnet>.ts.net
+scripts/autoupdate.sh --seed-from /path/to/ConvoRelay --stage-only --link-current --force
+scripts/install-launchagents.sh --url https://<host>.<tailnet>.ts.net
 ```
 
 The updater checks `origin/main` every 3 minutes, swaps `~/t12/current` when idle, blocks downgrades, and rolls back if health checks fail. `com.t12.docs` serves the local docs site and `/api/docs-chat` via `t12-ui --serve-dir` on `T12_DOCS_ADDR`.
@@ -94,39 +178,91 @@ The updater checks `origin/main` every 3 minutes, swaps `~/t12/current` when idl
 For containerized macOS deployments, `autoupdate-docker.sh` delegates to `autoupdate.sh --docker`. Stage and install with `--container`:
 
 ```sh
-T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" factory/scripts/autoupdate-docker.sh --seed-from /path/to/ConvoRelay --stage-only --link-current
-factory/scripts/install-launchagents.sh --container --root "$T12_ROOT" --env-file "$T12_ROOT/compose.env" --engine colima --colima-profile t12
+T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" scripts/autoupdate-docker.sh --seed-from /path/to/ConvoRelay --stage-only --link-current
+scripts/install-launchagents.sh --container --root "$T12_ROOT" --env-file "$T12_ROOT/compose.env" --engine colima --colima-profile t12
 ```
 
 </Tab>
 
 <Tab value="Docker Compose">
 
-Run `t12-ui`, `t12`, `mise` toolchains, docs, and a Tailscale sidecar with `factory/docker-compose.yml`.
+Run `t12-ui`, `t12`, `mise` toolchains, docs, and a Tailscale sidecar with `docker-compose.yml`.
 
 1. Keep `T12_ROOT` identical on the host and inside the container (`T12_ROOT=/var/lib/t12` on Linux, `T12_ROOT=/Users/<you>/t12` on macOS Colima) with `DOCKER_SOCK=/var/run/docker.sock`. On macOS Colima, set `T12_CONTAINER_ENGINE=colima` and `T12_COLIMA_PROFILE=t12`.
-2. Copy `factory/.env.compose.example` to `"$T12_ROOT/compose.env"` (`0600`), replace `T12_PUBLIC_URL`, and set `TS_AUTHKEY`.
+2. Copy `.env.compose.example` to `"$T12_ROOT/compose.env"` (`0600`), replace `T12_PUBLIC_URL`, and set `TS_AUTHKEY`.
 3. Bootstrap sibling cage images and the offline OSV cache (add `--engine colima --colima-profile t12` on macOS Colima):
 
 ```sh
-factory/scripts/bootstrap-cages.sh --root "$T12_ROOT" --user 0:0
+scripts/bootstrap-cages.sh --root "$T12_ROOT" --user 0:0
 ```
 
 4. Start the Tailscale sidecar stack (or add `docker-compose.local.yml` with Compose v2.24.4+ for local access on ports `18790` and `18791`):
 
 ```sh
-docker compose -f factory/docker-compose.yml --env-file "$T12_ROOT/compose.env" up -d --build
-docker compose -f factory/docker-compose.yml -f factory/docker-compose.local.yml --env-file "$T12_ROOT/compose.env" up -d --build
+docker compose -f docker-compose.yml --env-file "$T12_ROOT/compose.env" up -d --build
+docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file "$T12_ROOT/compose.env" up -d --build
 ```
 
 5. Sign in to your AI harness inside the container and configure idle-safe updates:
-   - **`omp`:** Run `docker compose -f factory/docker-compose.yml exec -it factory omp` and enter `/login`.
+   - **`omp`:** Run `docker compose -f docker-compose.yml exec -it factory omp` and enter `/login`.
    - **`agy`:** Set `T12_HARNESS=agy` (credentials persist in `t12-agy-config` and `t12-agy-gemini`; headless `GEMINI_API_KEY` or `AGY_ADC_AUTH=true` also work).
-   - **Auto-updates:** Run `T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" factory/scripts/autoupdate-docker.sh`.
+   - **Auto-updates:** Run `T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" scripts/autoupdate-docker.sh`.
+
+<Callout type="warn" title="Forward the database settings yourself">
+  The `factory` service in `docker-compose.yml` does not list `DATABASE_URL`, `T12_PROJECT_ENV_KEY`, `T12_GITHUB_CLIENT_ID`, or `T12_GITHUB_CLIENT_SECRET` under `environment:`. Add the ones you need there, or the container stops with `DATABASE_URL is not set`.
+</Callout>
 
 </Tab>
 
 </Tabs>
+
+## Host in the cloud
+
+The cloud setup needs no machine of your own. Vercel serves the web app and the API, a GitHub Actions worker runs the agents, and one Neon database holds all state. Both sides are stateless and read the same database.
+
+| Part | What it does |
+| --- | --- |
+| **Vercel** | Serves the web app and an API function for sign-in, read views, approvals, and sign-offs. It dispatches the worker. |
+| **GitHub Actions worker** | Runs `t12-worker.yml` from `T12_WORKFLOW_REPO` for conversation turns, confirm, run, release merge, and project connect, writing progress to the database. |
+| **Neon Postgres** | Accounts, conversations, event logs, evidence, encrypted project variables, and cloud jobs. |
+
+Run **staging** and **production** as separate environments with separate databases. The worker job runs in the GitHub environment `production` or `staging`, and each holds its own `DATABASE_URL` secret.
+
+<Steps>
+
+<Step>
+
+### Store the secrets
+
+Send `DATABASE_URL` and `T12_PROJECT_ENV_KEY` from your shell or `~/.config/t12/env` to `T12_WORKFLOW_REPO` as GitHub secrets. The script prints neither value:
+
+```sh
+./scripts/cloud-setup.sh cone-labs
+```
+
+Replace `cone-labs` with your GitHub owner. The worker refuses to start without `DATABASE_URL`.
+
+</Step>
+
+<Step>
+
+### Deploy to Vercel
+
+Import the repository in Vercel and set the variables from `.env.vercel.example` on every environment: `DATABASE_URL`, `T12_PROJECT_ENV_KEY`, `GITHUB_TOKEN` (dispatches the worker), `T12_WORKFLOW_REPO`, `T12_GITHUB_OWNER`, and `T12_CLOUD_ASK_MODE=worker`. On staging also set `T12_ENV=staging`.
+
+</Step>
+
+<Step>
+
+### Enable sign-in and the first Operator
+
+Set `T12_OPERATOR_EMAIL` and `T12_OPERATOR_PASSWORD` for the first Operator. To offer Sign in with GitHub, set `T12_GITHUB_CLIENT_ID`, `T12_GITHUB_CLIENT_SECRET`, and `T12_PUBLIC_URL` on each Vercel environment. Add the client pair as GitHub Actions secrets on `T12_WORKFLOW_REPO` so the worker can refresh a long run's token.
+
+</Step>
+
+</Steps>
+
+Runs on the cloud use each person's own connections: the workflow carries only a random per-run reference, never a secret. Without SMTP, only GitHub sign-up and invites work on a non-local address. The full guide is in [`docs/cloud-hosting.md`](https://github.com/cone-labs/turbo-12f/blob/main/docs/cloud-hosting.md).
 
 ## Expose `t12 ui` over HTTPS
 
@@ -157,7 +293,7 @@ ingress:
 EOF
 
 cloudflared tunnel run t12 &
-factory/bin/t12 ui --url https://factory.example.com
+bin/t12 ui --url https://factory.example.com
 ```
 
 For quick tests without a domain, run `cloudflared tunnel --url http://127.0.0.1:8790` and pass the printed `https://*.trycloudflare.com` URL to `--url`. Do not use quick tunnels for team work because the hostname resets on restart.
@@ -170,10 +306,10 @@ Expose port `8790` to your tailnet (`tailscale serve`) or publicly (`tailscale f
 
 ```sh
 tailscale serve --bg http://127.0.0.1:8790
-factory/bin/t12 ui --url https://<host>.<tailnet>.ts.net
+bin/t12 ui --url https://<host>.<tailnet>.ts.net
 ```
 
-When `--url` uses `https://*.ts.net` or `--trust-tailscale` is set, `t12 ui` trusts `Tailscale-User-Login` strictly on loopback connections (`127.0.0.1` or `::1`). Non-email aliases like `name@github` can be linked via People or `t12 access set-tailscale`.
+When `--url` uses `https://*.ts.net` or `--trust-tailscale` is set, `t12 ui` trusts `Tailscale-User-Login` strictly on loopback connections (`127.0.0.1` or `::1`). Non-email aliases like `name@github` can be linked via `t12 access set-tailscale`.
 
 <Callout type="warn" title="Do not stack another proxy on :8790">
   Never place another local proxy in front of `:8790` while Tailscale trust is enabled unless it strips `Tailscale-User-Login`.
@@ -186,7 +322,7 @@ When `--url` uses `https://*.ts.net` or `--trust-tailscale` is set, `t12 ui` tru
 Terminate TLS at your reverse proxy, forward to `http://127.0.0.1:8790`, and preserve the `Host` header:
 
 ```sh
-factory/bin/t12 ui --url https://factory.example.com
+bin/t12 ui --url https://factory.example.com
 ```
 
 Disable proxy response buffering for live Server-Sent Events on `GET /api/c/{id}/stream`, which sends `X-Accel-Buffering: no`, and set read timeouts above `15s` for keepalives. If `EventSource` drops, the client polls `/graph` every `5s`.
@@ -222,7 +358,7 @@ To verify delivery, submit an existing email on `/signin` and confirm the messag
 To demo one project over a temporary HTTPS link (`cloudflared` and `jq` required):
 
 ```sh
-factory/scripts/evaluation-profile.sh ~/t12/home ~/t12/bakery-blog
+scripts/evaluation-profile.sh ~/t12/home ~/t12/bakery-blog
 ```
 
 Pass an optional `[PORT]` third argument to override `8790`. The script sets `merge_policy.mode` to `auto` and `qc.explorer` to `true` on `staging`, opens a `https://*.trycloudflare.com` quick tunnel, and starts `t12-ui`.
@@ -234,7 +370,7 @@ Pass an optional `[PORT]` third argument to override `8790`. The script sets `me
 
 - **Admin socket:** `t12-ui` listens on `<home>/admin.sock` (`0600`, falling back to `$XDG_RUNTIME_DIR` or `/tmp/t12-<uid>` when paths exceed OS socket length limits, or `$T12_ADMIN_SOCKET`).
 - **Status check:** `t12-ui --status` prints `idle`, `phase`, `activeJobs`, `previewRunning`, `externalBusy`, and `commit`.
-- **Drain lock:** `t12-ui --drain --hold 45s` exits `3` if any UI job, Observer turn, or CLI command holds `<home>/active.lock`. When idle, it blocks new jobs until `--shutdown` restarts the process or `--hold` expires.
+- **Drain:** `t12-ui --drain --hold 45s` exits `3` if any UI job, Observer turn, or running `t12` command is active. When idle, it blocks new jobs until `--shutdown` restarts the process or `--hold` expires.
 - **Preview guard:** Pass `--wait-preview` (or set `T12_WAIT_PREVIEW=1` for `autoupdate.sh` and `autoupdate-docker.sh`) to defer updates while `t12 preview` runs on port `8800`.
 
 </Accordion>
@@ -243,8 +379,13 @@ Pass an optional `[PORT]` third argument to override `8790`. The script sets `me
 `agy` uses the desktop keyring locally, but switches to a separate token file whenever `SSH_CONNECTION`, `SSH_CLIENT`, or `SSH_TTY` is set. Either sign in once via `ssh -t <host> agy`, or strip those three variables:
 
 ```sh
-env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY factory/bin/t12 run --conversation <id>
+env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY bin/t12 run --conversation <id>
 ```
+
+</Accordion>
+<Accordion id="agy-sign-in-file" title="Find agy's sign-in file for a connection">
+
+On a desktop, `agy` keeps its sign-in in the system keyring and there is no file to choose. Run `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent agy`, then `/login`, to make `agy` write `~/.gemini/antigravity-cli/antigravity-oauth-token`. The keyring sign-in stays untouched.
 
 </Accordion>
 <Accordion id="operator-lockout" title="Recover from Operator lockout">
@@ -252,8 +393,8 @@ env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY factory/bin/t12 run --conversatio
 Generate a fresh 15-minute Operator recovery link or set an Operator password from the host shell without stopping `t12 ui`:
 
 ```sh
-factory/bin/t12 ui --bootstrap --url https://factory.example.com
-factory/bin/t12 access set-password --email operator@example.com --operator
+bin/t12 ui --bootstrap --url https://factory.example.com
+bin/t12 access set-password --email operator@example.com --operator
 ```
 
 Omit `--url` when recovering on `http://127.0.0.1:8790`.
@@ -266,7 +407,7 @@ Omit `--url` when recovering on `http://127.0.0.1:8790`.
 <Cards>
   <Card
     title="Autonomy, people, and Observer"
-    description="Understand Operator vs. Acceptor rights, autonomy modes, and Observer rules."
+    description="Understand team roles, autonomy modes, and Observer rules."
     href="/docs/fundamentals/autonomy-and-people"
   />
   <Card

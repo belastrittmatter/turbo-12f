@@ -41,7 +41,7 @@ export const rolesDiagram: DiagramSpec = {
       subtitle: 'pure script spine',
       badge: 'L5',
       tone: 'primary',
-      codeRef: 'factory/internal/orchestrator',
+      codeRef: 'internal/orchestrator',
       description: 'Schedules every lane and transition strictly from scripts without invoking a model.',
     },
     {
@@ -53,7 +53,7 @@ export const rolesDiagram: DiagramSpec = {
       title: 'Context & Strategist shell',
       subtitle: 'spec lint · routing rules',
       tone: 'info',
-      codeRef: 'factory/internal/roles/context',
+      codeRef: 'internal/roles/context',
       description: 'Enforces six must-haves, runs spec lint, and evaluates deterministic Strategist rules.',
     },
     {
@@ -65,7 +65,7 @@ export const rolesDiagram: DiagramSpec = {
       title: 'Context & Strategist core',
       subtitle: 'interviewer · judge · split',
       tone: 'warning',
-      codeRef: 'factory/internal/roles/strategist',
+      codeRef: 'internal/roles/strategist',
       description: 'Drafts specs during chat, judges readiness, and splits specs into ordered tasks.',
     },
     {
@@ -77,7 +77,7 @@ export const rolesDiagram: DiagramSpec = {
       title: 'Analyzer & Engineer shell',
       subtitle: 'worktree · fail-on-base · cap',
       tone: 'info',
-      codeRef: 'factory/internal/roles/analyzer',
+      codeRef: 'internal/roles/analyzer',
       description: 'Locks worktrees, verifies repro tests fail on base, and checks diff limits.',
     },
     {
@@ -89,7 +89,7 @@ export const rolesDiagram: DiagramSpec = {
       title: 'Analyzer & Engineer core',
       subtitle: 'plan JSON · blind fix',
       tone: 'warning',
-      codeRef: 'factory/internal/roles/engineer',
+      codeRef: 'internal/roles/engineer',
       description: 'Investigates targets, plans edits, and implements fixes inside isolated cages.',
     },
     {
@@ -101,7 +101,7 @@ export const rolesDiagram: DiagramSpec = {
       title: 'QC, Deslop & Review shell',
       subtitle: 'tests · rules · merge_policy',
       tone: 'info',
-      codeRef: 'factory/internal/roles/qc',
+      codeRef: 'internal/roles/qc',
       description: 'Runs unit, E2E, UI checks, slop scanners, and security or policy gates deterministically.',
     },
     {
@@ -113,7 +113,7 @@ export const rolesDiagram: DiagramSpec = {
       title: 'Explorer, Red team & Review',
       subtitle: 'probe · clean · hypotheses',
       tone: 'warning',
-      codeRef: 'factory/internal/roles/redteam',
+      codeRef: 'internal/roles/redteam',
       description: 'Probes running builds, audits diff quality, and writes typed findings.',
     },
     {
@@ -125,7 +125,7 @@ export const rolesDiagram: DiagramSpec = {
       title: 'DevOps, Release & SRE shell',
       subtitle: 'bootstrap · gate · probes',
       tone: 'info',
-      codeRef: 'factory/internal/roles/devops',
+      codeRef: 'internal/roles/devops',
       description: 'Executes environment gates, release ledger checks, promotion checks, and health probes.',
     },
     {
@@ -137,7 +137,7 @@ export const rolesDiagram: DiagramSpec = {
       title: 'DevOps & SRE core',
       subtitle: 'CI fix · error triage',
       tone: 'warning',
-      codeRef: 'factory/internal/roles/sre',
+      codeRef: 'internal/roles/sre',
       description: 'Repairs project gate installs and triages live production alerts read-only.',
     },
   ],

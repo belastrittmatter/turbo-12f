@@ -54,7 +54,7 @@ assert.equal(
 
 for (const link of REPO_OPTIONAL_LINKS) {
   const resolved = path.resolve(factoryRoot, link.href);
-  assert(fs.existsSync(resolved), `factory/llms.txt optional link target does not exist: ${link.href}`);
+  assert(fs.existsSync(resolved), `llms.txt optional link target does not exist: ${link.href}`);
 }
 
 const rendered = renderLlmsTxt({ mode: 'repo', pageMap });
@@ -66,10 +66,10 @@ if (checkOnly) {
   assert.equal(
     actual,
     rendered,
-    'factory/llms.txt is out of sync with docs-site frontmatter/meta.json. Run "bun run sync:llms".',
+    'llms.txt is out of sync with docs-site frontmatter/meta.json. Run "bun run sync:llms".',
   );
-  console.log(`Verified factory/llms.txt matches ${pageMap.size} MDX pages.`);
+  console.log(`Verified llms.txt matches ${pageMap.size} MDX pages.`);
 } else {
   fs.writeFileSync(repoLlmsPath, rendered, 'utf8');
-  console.log(`Updated factory/llms.txt from ${pageMap.size} MDX pages.`);
+  console.log(`Updated llms.txt from ${pageMap.size} MDX pages.`);
 }

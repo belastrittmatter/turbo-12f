@@ -36,11 +36,11 @@ Each stage answers one question before passing work forward. Keeping these stage
 
 Imagine you ask to **add category tags to your bakery blog**.
 
-1. **Context creator locks the scope.** It clarifies how tags look, how readers filter posts, and confirms no new user roles are needed.
+1. **Context creator locks the scope.** It clarifies how tags look, how readers filter posts, and confirms no new user roles are needed. You, as the person who opened the request, read the plain-language summary and confirm it.
 2. **Strategist plans parallel lanes.** Shared layout work runs first, while tag filtering and the author tag picker run in separate isolated lanes.
 3. **Each lane runs through checks.** Analyzer plans the exact files, Engineer writes tests first inside an offline cage, and automated checks verify build, unit, mutation, browser E2E, UI screenshots, hygiene, security, and code review.
 4. **Lanes merge one by one into `staging`.** A single merge queue rebases each lane onto `staging`, rechecks if anything shifted, and fast-forwards `staging`.
-5. **Release checks test the combined app.** Full E2E, screenshot checks, security scans, and a deploy dry-run run against `staging`. If a check breaks, the factory bisects which lane caused it and launches a targeted fix lane.
+5. **Release checks test the combined app.** Full E2E, screenshot checks, security scans, and a deploy dry-run run against `staging`. If a check breaks, the factory bisects which lane caused it and launches a targeted fix lane. People then sign off each request, and a person merges the release PR to `main`.
 
 ## How failure recovery works
 

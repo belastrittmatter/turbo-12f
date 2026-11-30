@@ -11,13 +11,14 @@ mode: reference
     - **`.t12/project.json`:** The profile, with the rules every task of the project shares (`profile.Parse`, checked by `t12 profile-check`). It is not the project's config.
   </CompareCard>
   <CompareCard title="Local host (`~/.config/t12/env`)">
-    - **Host credentials & tuning:** Harness choice, Docker engine, SMTP, and API tokens.
+    - **Host credentials & tuning:** `DATABASE_URL`, harness choice, Docker engine, SMTP, and API tokens.
     - **Strict permissions:** Must be mode `0600` (`envfile.Load` exits otherwise). Process env vars override file values.
   </CompareCard>
 </CompareGrid>
 
 ```sh
 # Minimal ~/.config/t12/env (chmod 600)
+DATABASE_URL=postgres://user:password@ep-example-pooler.region.aws.neon.tech/neondb
 T12_HARNESS=agy
 T12_MODEL=gemini-4-neon
 T12_THINKING=medium
@@ -61,7 +62,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 ## `.t12/preferences.json`
 
 <Callout type="warn" title="Safety-group preference approvals">
-`t12 config set` updates `.t12/preferences.json` on `staging` and records a decision under `<home>/decisions/`. When a non-Operator changes a **Safety** key, it writes a pending proposal under `<home>/proposals/config-*.json` until an Operator approves it.
+`t12 config set` updates `.t12/preferences.json` on `staging` and records a decision in the `decisions` table. When a non-Operator changes a **Safety** key, it stores a pending `proposal` document until an Operator approves it.
 </Callout>
 
 <Tabs items={['Models & budgets', 'Capacity, policy & tools']}>
@@ -71,7 +72,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | Key | Kind | Default or constraint | Safety | Description |
 | --- | --- | --- | --- | --- |
 | `schema` | `number` | `1` (`1..1`, read-only via `t12 config set`) | No | File layout schema version. |
-| `roles.default.harness` | `choice` | `T12_HARNESS` or `"agy"` (`agy`, `omp`, `claude`) | No | Default agent harness for all roles. |
+| `roles.default.harness` | `choice` | `T12_HARNESS` or `"agy"` (`agy`, `omp`, `claude`) | No | Default agent harness for all roles. `t12 ui` offers only `agy` and `omp`; a saved `claude` choice runs through `omp` on an `anthropic/` model. |
 | `roles.default.model` | `text` | `T12_MODEL` (or `"gemini-4-neon"` for `agy`) | No | Default model identifier for all roles. |
 | `roles.default.thinking` | `choice` | `T12_THINKING` or `"medium"` (`agy`: `low..xhigh`, `claude`: `low..max`, `omp`: `off..max`) | No | Default reasoning effort (`"default"` resets to harness default). |
 | `roles.<group>.harness` | `choice` | Unset (inherits `roles.default`) | No | Per-group harness override (`review`, `judge`, `explorer`, `observer`). |
@@ -99,6 +100,8 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `tools.docs` | `choice` | Unset (`"context7"` or `"off"`) | No | Enables Context7 docs proxy for Analyzer, Engineer, Code review. |
 | `qc.explorer` | `choice` | `false` (`false`, `true`) | No | Enables release-level Explorer agent against the running app. |
 | `context.max_issue_inputs` | `number` | `5` (`T12_MAX_ISSUE_INPUTS`, `1..20`) | No | Max GitHub issues attached to a single request. |
+| `qc.unit_timeout_s` | `number` | `60` (`T12_UNIT_LIMIT_S`, `0..600`) | No | Seconds the QC unit step may run before failing as slow (`0` disables the cap and uses the 10-minute step timeout). |
+| `decisions.assignees` | `list` | `[]` (`T12_DECISION_ASSIGNEES` on the cloud worker) | No | GitHub usernames assigned to `need-decision` issues when an agent asks a human question. |
 
 </Tab>
 
@@ -106,7 +109,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 
 ### `autonomy.level` resolution
 
-`Preferences.ResolveAutonomy(override)` (`internal/project/autonomy.go`) lets `T12_AUTONOMY` (injected by `t12 ui` from `<home>/access/mode.json`) override `.t12/preferences.json`, computing budgets as `max(configured, levelFloor)`.
+`Preferences.ResolveAutonomy(override)` (`internal/project/autonomy.go`) lets `T12_AUTONOMY` (injected by `t12 ui` from the `approval-mode` document) override `.t12/preferences.json`, computing budgets as `max(configured, levelFloor)`.
 
 | Level | `FixAttempts` floor | `RetryTokens` floor | `StepRetries` | `AnswerQuestions` | `PartsWait` | `MatchesWait` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -148,14 +151,33 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 
 ## Environment variables
 
-<Tabs items={['Core & paths', 'Containers & harnesses', 'UI, mail & limits', 'Docs & docs-chat', 'External integrations']}>
+<Tabs items={['Database & accounts', 'Core & paths', 'Containers & harnesses', 'UI, mail & limits', 'Docs & docs-chat', 'External integrations', 'Cloud worker']}>
+
+<Tab value="Database & accounts">
+
+| Variable | Default | Used by | Description |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | Required | `t12`, `t12-ui`, `t12-cloud-worker`, Vercel function, `t12-bench`, `t12-container` (host side) | Pooled Neon `postgres://` connection string. Without it a process stops with `db.ErrNoDatabaseURL`. Stripped from child processes; staging and production use separate databases. |
+| `T12_PROJECT_ENV_KEY` | Empty | `internal/projectenv`, `internal/connections` | Base64 (or 64 hex digits) of 32 random bytes. Seals project variables and each person's connections; never stored in the database. |
+| `T12_SHARED_CREDENTIALS` | Off | `internal/connections`, `internal/ui`, `t12-cloud-worker` | `1`, `true`, `yes`, or `on` lets an Operator without own connections use the factory's own GitHub and `agy`/`omp` credentials. Everyone else connects their own. |
+| `T12_GITHUB_CLIENT_ID`, `T12_GITHUB_CLIENT_SECRET` | Empty | `t12-ui`, `internal/connections`, `t12-cloud-worker` | The GitHub App's pair. Both set turns on Sign in with GitHub and lets runs refresh people's GitHub tokens. |
+| `T12_GITHUB_OWNER` | Empty | `t12-ui`, `t12-cloud-worker`, cloud backend | Owner for new repositories made on the factory's shared GitHub token. A person with their own GitHub always uses their own login. |
+| `T12_OPERATOR_EMAIL`, `T12_OPERATOR_PASSWORD` | Empty | Vercel function | When the database has no Operator, creates or promotes this account with this password on the first request. |
+| `T12_UI_SUMMARY_STORE` | On | `t12-ui` | Set `off` to stop storing `ui-home-summary` documents. They are only a cache, so deleting them is safe. |
+| `T12_DB_ENDPOINT` | Empty | `internal/db`, tests | Sends SQL to another endpoint than the one `DATABASE_URL`'s host serves: `https`, `unix://`, or `http` to loopback only. Tests use it for `t12-neon-local`. |
+| `T12_DB_BROKER` | Unset | `internal/db` | Unix socket of the host's database broker. `t12-container` sets it inside the container; do not set it by hand. |
+| `T12_TEST_DATABASE_URL` | Empty | `internal/db/dbtest` | Test database (`t12_test`; the name must contain `test`). Database tests skip when it is unset; never reads `DATABASE_URL`. |
+| `T12_TEST_DB_SCHEMA` | Unset | `internal/db` | Scopes a child `t12` to one test schema; set by `dbtest`, not by hand. |
+| `T12_TEST_PG_HOME`, `T12_TEST_PG_PORT`, `T12_TEST_SHIM_PORT` | `~/.local/share/t12/pg`, `54328`, `54329` | `scripts/test-db.sh` | Where the local test Postgres lives and the ports of Postgres and the `t12-neon-local` shim. |
+
+</Tab>
 
 <Tab value="Core & paths">
 
 | Variable | Default | Used by | Description |
 | --- | --- | --- | --- |
 | `T12_ENV_FILE` | `~/.config/t12/env` | `t12`, `t12-ui`, `t12-adapter`, `t12-container`, `t12-bench grade` | Overrides the host environment file path. |
-| `T12_HOME` | `~/t12/home` | `t12`, `t12-ui` | Overrides the default `v2` state home when `--home` is omitted (`~` expanded). |
+| `T12_HOME` | `~/t12/home` | `t12`, `t12-ui` | Overrides the default scratch root when `--home` is omitted (`~` expanded). The cloud worker and Vercel function default to a temp directory. |
 | `T12_ROOT` | `/var/lib/t12` / `~/t12` | `docker-compose.yml`, `bootstrap-cages.sh` | Shared host/container root for `home/`, `cache/`, and repos. |
 | `T12_OSV_CACHE` | `~/t12/cache/osv` | `redteam`, `setup.sh`, `bootstrap-cages.sh` | Offline OSV vulnerability database dir (`~/.cache/t12/osv` fallback). |
 | `T12_ADMIN_SOCKET` | `<home>/admin.sock` | `t12-ui` | Overrides Unix socket path for `--status`, `--drain`, `--shutdown`. |
@@ -167,11 +189,13 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 
 | Variable | Default | Used by | Description |
 | --- | --- | --- | --- |
-| `T12_HARNESS` | `"agy"` | `internal/project`, `t12-ui` | Default host harness (`agy`, `omp`, `claude`). |
+| `T12_HARNESS` | `"agy"` | `internal/project`, `t12-ui` | Default host harness (`agy`, `omp`, `claude`). `t12 ui` offers only `agy` and `omp`. |
 | `T12_MODEL` | `"gemini-4-neon"` | `internal/project`, `t12-ui` | Default host model string. |
 | `T12_THINKING` | `"medium"` | `internal/project`, `t12-ui` | Default reasoning effort (`agy`: `low..xhigh`, `claude`: `low..max`, `omp`: `off..max`). |
-| `T12_AUTONOMY` | Empty | `t12 run`, `t12-ui`, `benchreport` | Runtime mode (`review`, `default`, `auto`, `turbo`) injected from `mode.json`. |
+| `T12_AUTONOMY` | Empty | `t12 run`, `t12-ui`, `benchreport` | Runtime mode (`review`, `default`, `auto`, `turbo`) injected from the `approval-mode` document. |
 | `T12_OMP_PROFILE` | `"t12-worker"` | `internal/omprpc` | Overrides `omp` profile (`"default"` omits `--profile`). |
+| `T12_CLAUDE_AUTH` | Empty | `internal/ccrpc` | `api_key` runs the `claude` harness on `ANTHROPIC_API_KEY` instead of a logged-in `CLAUDE_CONFIG_DIR`. |
+| `T12_CREDENTIALS_HOME` | Unset | `internal/connections` | Per-run home the harnesses read sign-in files from; set by the factory for a person's run. |
 | `T12_SANDBOX_ADAPTER` | `"auto"` | `internal/sandbox` | Forces `auto`, `landlock`, or `docker` when unset on project/task. |
 | `T12_SANDBOX_IMAGE` | `"golang:1.27"` | `internal/sandbox` | Default Docker cage image when `cage_image` is unset. |
 | `T12_IMAGE` | `"turbo-12f"` | `t12-container` | Docker image executed by `t12-container`. |
@@ -195,7 +219,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `T12_SMTP_FROM` | Empty | `t12-ui` | Sender email header for `t12-ui` SMTP messages. |
 | `T12_SMTP_USER` | Empty | `t12-ui` | Optional SMTP PlainAuth username. |
 | `T12_SMTP_PASSWORD` | Empty | `t12-ui` | Optional SMTP PlainAuth password. |
-| `T12_UNIT_LIMIT_S` | `10` | `internal/runner` | Overrides unit tier timeout in seconds (`1..300`). |
+| `T12_UNIT_LIMIT_S` | `10` (`60` for `qc.unit_timeout_s`) | `internal/runner`, `internal/project` | Unit tier timeout in seconds for `v1` runs (`1..300`) and the default `qc.unit_timeout_s` (`0..600`). |
 | `T12_DIFF_CAP_LINES` | `800` | `internal/project`, `devops` | Default `budgets.diff_cap_lines` (`0..10000`, `0` disables). |
 | `T12_MAX_ISSUE_INPUTS` | `5` | `ghissue`, `t12`, `t12-ui` | Default max GitHub issues per request (`1..20`). |
 | `T12_WIZARD_PROGRESS_SECS` | Empty | `t12-wizard` | Progress print interval in seconds. |
@@ -211,7 +235,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `T12_DOCS_DIR` | Empty | `t12-ui` | Documentation directory for `/api/docs-chat` (also `--docs-dir`). |
 | `T12_DOCS_ADDR` | `127.0.0.1:8791` | `autoupdate.sh`, `install-launchagents.sh` | Bind address for the standalone local docs server. |
 | `T12_UPDATE_DOCS` | `1` | `autoupdate.sh`, `autoupdate-docker.sh` | Set `0` to skip building and serving docs during auto-updates. |
-| `T12_DOCS_CHAT_PROVIDER` | Empty (`off` disables) | `internal/docschat` | Overrides the `/api/docs-chat` harness (`agy`, `omp`, `claude`, or `off`). |
+| `T12_DOCS_CHAT_PROVIDER` | Empty (`off` disables) | `internal/docschat` | Overrides the `/api/docs-chat` runner: `agy`, `gemini`, or `off`. Unset uses `GEMINI_API_KEY` when set, else `agy`. |
 | `T12_DOCS_CHAT_MODEL` | `"gemini-4-hydrogen"` | `internal/docschat` | Overrides the model used by `/api/docs-chat`. |
 | `T12_DOCS_CHAT_THINKING` | `"medium"` | `internal/docschat` | Overrides the reasoning effort for `/api/docs-chat`. |
 | `T12_DOCS_CHAT_ORIGINS` | Empty | `internal/docschat` | Comma-separated allowed `Origin` values for `/api/docs-chat`. |
@@ -234,7 +258,22 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `SENTRY_TOKEN`, `SONAR_TOKEN` | Empty | `t12-adapter` | API tokens for Sentry and SonarQube trunk jobs. |
 | `CONTEXT7_API_KEY` | Empty | `t12-adapter context7` | Upstream API key forwarded over Context7 Unix socket proxy. |
 | `CLOUDFLARE_API_TOKEN` | Empty | `internal/roles/devops` | Checked on deploy target selection (current builds execute `DryRunOnly`). |
-| `FACTORYBENCH_URL`, `FACTORYBENCH_TOKEN` | Empty | `t12`, `t12-runner`, `benchreport` | Emits FactoryBench telemetry when set with `--issue` or `--source`. |
+| `FACTORYBENCH_URL`, `FACTORYBENCH_TOKEN` | Empty | `t12`, `t12-runner`, `benchreport` | Queues FactoryBench events in the `outbox` table (topic `factorybench`) and sends them when set with `--issue` or `--source`. |
+
+</Tab>
+
+<Tab value="Cloud worker">
+
+| Variable | Default | Used by | Description |
+| --- | --- | --- | --- |
+| `T12_ENV` | `production` | Vercel function, `t12-cloud-worker` | Cloud environment, `staging` or `production`. The function falls back to `VERCEL_ENV`. |
+| `T12_PUBLIC_URL` | Empty | Vercel function | Address people open; falls back to Vercel's URL variables. |
+| `T12_WORKFLOW_REPO`, `T12_WORKFLOW_FILE`, `T12_WORKFLOW_REF` | Empty, `t12-worker.yml`, `main` (`staging` on staging) | Vercel function | Repository, workflow file, and ref the function dispatches worker runs to. Needs `GITHUB_TOKEN` to dispatch. |
+| `T12_ALLOWED_REPOS` | Empty (any) | Vercel function | Comma-separated repository patterns the cloud backend may use. |
+| `T12_CLOUD_ASK_MODE` | Empty | Vercel function | `worker` runs Context creator turns on a worker; otherwise they run in the function on an API key. |
+| `T12_AGY_OAUTH` | Off | Vercel function | `1` tells the function that the worker has `agy` sign-in tokens. |
+| `T12_CLOUD_LLM_PROVIDER`, `T12_CLOUD_LLM_MODEL` | Inferred from `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` | `internal/cloud/llm` | Provider (`anthropic` or `gemini`) and model for direct-API turns. |
+| `T12_DECISION_ASSIGNEES` | Empty | `t12-cloud-worker` | Comma-separated GitHub handles assigned to `need-decision` issues. |
 
 </Tab>
 

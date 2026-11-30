@@ -29,7 +29,7 @@ export const orchestratorLanesDiagram: DiagramSpec = {
       title: '1. Analyze',
       subtitle: 'DAG split · ParallelCtx',
       tone: 'warning',
-      codeRef: 'factory/internal/roles/analyzer',
+      codeRef: 'internal/roles/analyzer',
       description: 'Inspects staging and ParallelContext, emits an analyzer plan JSON, or creates DAG-ordered splits.',
     },
     {
@@ -41,7 +41,7 @@ export const orchestratorLanesDiagram: DiagramSpec = {
       title: '2. Engineer',
       subtitle: 'cage · sync · lane edits',
       tone: 'warning',
-      codeRef: 'factory/internal/roles/engineer',
+      codeRef: 'internal/roles/engineer',
       description: 'Edits code in the lane cage after orchestrator SyncOntoStaging and CLI capture.ts refresh.',
     },
     {
@@ -53,7 +53,7 @@ export const orchestratorLanesDiagram: DiagramSpec = {
       title: '3-4. QC & UI check',
       subtitle: 'static · E2E · 5s UI settle',
       tone: 'info',
-      codeRef: 'factory/internal/roles/qc',
+      codeRef: 'internal/roles/qc',
       description: 'Runs deterministic build, unit, E2E specs, StrykerJS mutation, and 5-second settled UI baseline checks.',
     },
     {
@@ -65,7 +65,7 @@ export const orchestratorLanesDiagram: DiagramSpec = {
       title: '5-7. Deslop & Review',
       subtitle: 'slop · gitleaks · review',
       tone: 'warning',
-      codeRef: 'factory/internal/roles/codereview',
+      codeRef: 'internal/roles/codereview',
       description: 'Runs deslop rules, gitleaks with history squash rescan, osv-scanner, origin checks, conditional visitor probes, and code review.',
     },
     {
@@ -77,7 +77,7 @@ export const orchestratorLanesDiagram: DiagramSpec = {
       title: '8. Merge policy',
       subtitle: 'risk & protected path',
       tone: 'info',
-      codeRef: 'factory/internal/mergepolicy',
+      codeRef: 'internal/mergepolicy',
       description: 'Checks diff against auth, data-loss, licence, delivery, and synthetic review park rules.',
     },
     {
@@ -89,8 +89,8 @@ export const orchestratorLanesDiagram: DiagramSpec = {
       title: '9. Merge queue',
       subtitle: 'check slot · staging tip',
       tone: 'success',
-      codeRef: 'factory/internal/mergequeue',
-      description: 'Rebases onto staging under merge-queue lock; sets sync_staging on conflict send-backs to Engineer.',
+      codeRef: 'internal/mergequeue',
+      description: 'Rebases onto staging under the home:merge-queue lease; sets sync_staging on conflict send-backs to Engineer.',
     },
     {
       id: 'ol-deploy',
@@ -101,7 +101,7 @@ export const orchestratorLanesDiagram: DiagramSpec = {
       title: '10-11. Deploy & SRE',
       subtitle: 'staging dry-run · watch',
       tone: 'success',
-      codeRef: 'factory/internal/roles/sre',
+      codeRef: 'internal/roles/sre',
       description: 'Runs staging dry-run deploy and SRE health probes before request-wide release checks.',
     },
     {
@@ -114,7 +114,7 @@ export const orchestratorLanesDiagram: DiagramSpec = {
       subtitle: 'Engineer fix or Analyzer retry',
       badge: 'Rules',
       tone: 'primary',
-      codeRef: 'factory/internal/orchestrator/orchestrator.go',
+      codeRef: 'internal/orchestrator/orchestrator.go',
       description: 'Applies rules table on any failed step without model intervention unless unknown or 2nd repeat.',
     },
     {
@@ -127,7 +127,7 @@ export const orchestratorLanesDiagram: DiagramSpec = {
       title: 'Parked lane',
       subtitle: 'waits for t12 approve',
       tone: 'error',
-      codeRef: 'factory/internal/cli/approve.go',
+      codeRef: 'internal/cli/approve.go',
       description: 'High-risk lanes pause cleanly without blocking sibling lanes until approved.',
     },
   ],

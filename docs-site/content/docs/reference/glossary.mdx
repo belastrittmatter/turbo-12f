@@ -1,30 +1,30 @@
 ---
 title: Glossary and truth boundaries
-description: Authoritative v2 domain vocabulary with avoided synonyms and explicit system truth boundaries.
+description: Authoritative v2 domain vocabulary with avoided synonyms and explicit system truth boundaries, including people, teams, connections, and the database as source of truth.
 mode: reference
 ---
 
 <StageStrip cols={3}>
   <StageItem step="Vocabulary" title="Canonical v2 terms">
-    Shared terms from `factory/GLOSSARY.md` used across prompts, CLI, and UI.
+    Shared terms from `GLOSSARY.md` used across prompts, CLI, and UI.
   </StageItem>
   <StageItem step="Avoid" title="Rejected synonyms">
     Terms intentionally avoided so roles and states never blur together.
   </StageItem>
   <StageItem step="Boundaries" title="Truth guarantees">
-    Exact claims vs. non-claims documented in `factory/CONTEXT.md`.
+    Exact claims vs. non-claims documented in `CONTEXT.md`.
   </StageItem>
 </StageStrip>
 
 ## Domain vocabulary
 
-<Tabs items={['Request & spec', 'Orchestration & roles', 'Verification & quality', 'Release & governance', 'People & access']}>
+<Tabs items={['Request & spec', 'Orchestration & roles', 'Verification & quality', 'Release & governance', 'People & access', 'State & storage']}>
 
 <Tab value="Request & spec">
 
 | Term | Definition | Avoid |
 | --- | --- | --- |
-| Project | What the factory builds and keeps: one repo with its committed config and its state under the state home (`projects.json`, `projects/<name>/`). | `product` |
+| Project | What the factory builds and keeps: one repo with its committed config (`.t12/config.json`) and its records in the database. Anyone starts one in their own team. | `product` |
 | Request (Conversation) | One repo-backed Context creator conversation with one SRS, change folder, and retry-token budget (`t12 conversation`, `/c/:id`). | `ticket`, `job`, `order` |
 | Task type | Closed set from Context creator (`feature`, `change`, `bug`, `security`, `devops`) or factory (`incident`, `chore`). | `label`, `category` |
 | Decided for you | Choice made by Context creator when a person skipped a question, changeable via a new Request. | `assumption`, `default` |
@@ -32,6 +32,8 @@ mode: reference
 | Decision record | Choice with alternatives recording question, options, choice, reason, how to change, and outcome. | `event`, `note` |
 | Blocking question | Post-confirm requirement gap or Analyzer/Engineer spec gap, counted once per root-cause hash. | `open question`, `clarification` |
 | Bug severity | `Sev-1` (blocks main use/data loss), `Sev-2` (major break with workaround), `Sev-3` (all else). | `severity alone`, `priority` |
+| Board | A project's four columns (Backlog, Implement, Verify, Done) at `/p/<project>/board`, synced both ways with GitHub issues; moving a card to Implement starts the factory. | `kanban`, `tracker` |
+| Card | One ticket on the Board; it is also a GitHub issue. A client's card waits for the team to start it. | `issue` (alone), `task` |
 
 </Tab>
 
@@ -91,9 +93,9 @@ mode: reference
 | Preference | Configurable `.t12/preferences.json` setting changed via commits and decision records. | `setting`, `option`, `config` |
 | Derived state | Evidence-computed state (trust status, calibrated limits, scorecard) never edited directly. | `preference`, `cache` |
 | Fixed rule | Hard factory invariant (`project.FixedRules`) that no preference can override. | `default`, `policy` |
-| Factory mode | Host-wide mode (`review`, `default`, `auto`, `turbo`) in `<home>/access/mode.json` (`T12_AUTONOMY`). | `profile`, `preference` |
-| Command approval | Per-command allow/deny asks under `<home>/approvals/` enforced by guards in `review` mode. | `merge policy`, `lane approval` |
-| Observer | Operator-toggled `10s` read-only loop in `t12-ui` resolving 9 waiting kinds and logging decisions. | `role`, `orchestrator` |
+| Factory mode | Host-wide mode (`review`, `default`, `auto`, `turbo`) stored as the `approval-mode` document and passed as `T12_AUTONOMY`; only an Operator changes it. | `profile`, `preference` |
+| Command approval | Per-command allow/deny asks, rows of the `approvals` table, enforced by guards in `review` mode. | `merge policy`, `lane approval` |
+| Observer | Operator-enabled `10s` read-only loop in `t12-ui` resolving 9 waiting kinds, answering from the person's Observer profile and logging each decision. | `role`, `orchestrator` |
 | Cutover | Single change removing legacy `v1` once `v2` achieves `FactoryBench` parity on the bakery proof. | `migration`, `switch-over` |
 | Walking skeleton | First `v2` milestone running one bakery request across all roles with initial stubs. | `MVP`, `prototype`, `thin slice` |
 | Build plan | Ordered issue list from walking skeleton through role slices to cutover. | `roadmap`, `backlog`, `milestones` |
@@ -104,16 +106,35 @@ mode: reference
 
 | Term | Definition | Avoid |
 | --- | --- | --- |
-| Operator | Full host rights across all projects, teams, settings, and factory views (at least one remains). | `admin`, `owner`, `user` |
-| Member | Signed-in non-Operator who sees only projects granted by a team. | `user`, `customer` |
-| Client | A team role for someone who pays and asks the team to deliver; reads the client view of that team's projects. | `customer`, `guest` |
-| Team role | One of `owner`, `member`, `viewer` (the factory's people) or `client`, per person and team. The view of a project follows the viewer's role in the team that owns it. | `permission`, `view switch` |
+| Operator | Full host rights across all projects, teams, settings, and factory views (at least one remains). Sets the host mode and the Observer, and approves safety-group changes. | `admin`, `user` |
+| Member | Signed-in non-Operator who sees only the teams and projects they belong to. Not the team role `member`. | `user`, `customer` |
+| Client | A team role for someone who pays and asks the team to deliver; opens requests, files cards, signs off their own requests, never starts builds. | `customer`, `guest` |
+| Team role | One of `owner`, `member`, `viewer` (the factory's people) or `client`, per person and team. It decides the project level and the view. | `permission`, `view switch` |
+| Client view / Factory view | The two views of a project. Clients read the client view; everyone else the factory view. The viewer's role in the owning team picks it, with no switch. | `audience`, `persona` |
 | Check code | Six characters a person who asks to join a team reads out to its admins, who see the same code next to the request. | `PIN`, `token` |
-| Team | People with a role each, plus the projects they work on; anyone can create one. | `group`, `workspace` |
-| Access level | Project permission (`viewer` reads; `editor` also opens requests, answers, and reports bugs). | `role`, `permission` |
-| Acceptor | Editor authorized for binding actions (`confirm`, `approve`, `change`, release sign-off). | `owner`, `approver`, `opener` |
+| Team | People with a role each, plus the projects they work on; anyone can create one, and a personal team is made with the first project. | `group`, `workspace` |
+| Access level | Project permission a team role maps to: `viewer` reads, `editor` (owner or member) works in requests, `client` asks and signs off its own. | `role`, `permission` |
+| Opener | The person who opened a request and, unless a team project widens it, the one who accepts it. | `author`, `owner` |
+| Acceptor | Whoever may take a request's binding actions (`confirm`, `approve`, `change`, sign-off, tester invites): its opener, plus every owner and member in a team project. Not a granted role. | `approver` |
+| Handle | A person's unique `@name` (2-30 lowercase letters, digits, hyphens, underscores); names that pass for the factory are reserved. | `username`, `login` |
+| Person page | `/u/<handle>`: picture, bio, teams, pinned projects, and a 52-week activity heat map, showing only what the viewer may already see. | `profile`, `dashboard` |
+| Connection | A person's own credential for GitHub, `agy`, or `omp`, sealed in the database. A run uses the connection of the person who asked. | `integration`, `shared login` |
+| Observer profile | A person's three answers (trade-off, risk, how to be asked), optional rules, and confirmed learned items; the Observer reads it to answer as they would. | `persona`, `preferences` |
+| Learned item | A habit the Observer inferred from a person's answers; it is used only after the person confirms it. | `memory`, `guess` |
 | Bug bash | Release PR testing session following `uat.md` on `staging` (bugs count as escaped bugs). | `UAT`, `smoke test` |
 | Bug-bash tester | Email-invited tester for one request (`uat.md`, `staging` link, own reports; expires on merge). | `guest`, `tester alone`, `Member` |
+
+</Tab>
+
+<Tab value="State & storage">
+
+| Term | Definition | Avoid |
+| --- | --- | --- |
+| Database | Neon Postgres (`DATABASE_URL`, required by every process): the only source of truth for accounts, runs, events, evidence, approvals, and UI state. | `local mode`, `state repo` |
+| Scratch home | `<home>` (`T12_HOME`): disposable disk for worktrees, caches, and cages, rebuilt from GitHub plus the database. | `state home`, `data dir` |
+| Event stream | Hash-chained rows of the `events` table for one request or run (`request:<id>`, `run:<name>`). | `events.jsonl` |
+| Document | A small mutable state row in `documents`, keyed by kind and key (approval mode, Observer setting, profiles). | `state file`, `json file` |
+| Lease | A database row that replaces a file lock so one process mutates a request at a time. | `lock file` |
 
 </Tab>
 
@@ -121,19 +142,19 @@ mode: reference
 
 ## Truth boundaries
 
-`factory/CONTEXT.md` records what deterministic checks guarantee and what sits outside their boundary:
+`CONTEXT.md` records what deterministic checks guarantee and what sits outside their boundary:
 
 | Subject | What the factory guarantees | What the factory does not claim |
 | --- | --- | --- |
-| **Locking** | Run, lane, request, `merge-queue`, and `ui-baseline` locks serialize mutations. | Assumes no hostile same-OS-user process bypassing the lock protocol. |
-| **Evidence chains** | SHA-256 hash chains (`events.jsonl`), blob digests, and exit codes verify log integrity. | `local-verified` does not certify project correctness; spend labels are estimates. |
+| **Locking** | Database leases and optimistic revisions serialize run, lane, request, `merge-queue`, and `ui-baseline` mutations. | Assumes no hostile holder of the database credentials bypassing the lease protocol. |
+| **Evidence chains** | SHA-256 hash chains (`events` streams), blob digests, and exit codes verify log integrity. | `local-verified` does not certify project correctness; spend labels are estimates. |
 | **Legacy `v1` blind worktree** | Strips test globs from `green`/`refactor` worktrees and rejects test/protected edits. | Enforced by guard hooks and stripping; shared `.git` remains reachable if a guard breaks. |
 | **Legacy `v1` mutation & static** | Runs checks in clean checkouts; `go test` kills up to `30` mutants in `60s` CPU. | Skips non-`go test` suites or excess mutants; lint scope equals `lint_command`. |
 | **Legacy `v1` `t12-cage`** | Landlock + user/PID namespaces isolate writes and deny TCP unless `--network` is passed. | UDP/metadata/`/proc` remain accessible; `< ABI 9` permits Unix sockets; core trusts cage launch. |
 | **`v2` lane cage (`t12 run`)** | Docker per-lane container (`--network none`, `--cap-drop ALL`, `.git` read-only) + guard rewrite. | Harnesses run on host with user creds; Linux needs Docker; killed `t12 run` leaves `t12-lane-*` until rerun. |
 | **Go build cache** | `<home>/go-cache/<project>` (`0700`) mounts writable only during untimed `go` compile steps. | Checks entry size only; compromised compilers or same-user writers are out of scope. |
 | **Verifier & formal skills** | Drives changed + smoke features via `.claude/skills/verify/` and sibling formal skills. | Confirms tested scenarios ran once within any formal model's scope (`formal: none` when absent). |
-| **Network isolation of core** | `cmd/t12`, `cmd/t12-cage`, `cmd/t12-container` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCode`), plus `t12-mutate`, `t12-wizard`, and `t12-bench`, link no `net/http`. | `v2` `t12` uses local subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`) and harnesses; `t12-adapter`, `t12-ui`, and legacy `v1` drivers link `net/http`. |
+| **Network isolation of core** | `cmd/t12`, `cmd/t12-cage`, `cmd/t12-container` link no `net/http` except through the database client (`internal/db`, ADR 0005), plus `t12-mutate`, `t12-wizard`, and `t12-bench`. | `v2` `t12` uses local subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`) and harnesses; `t12-adapter`, `t12-ui`, and legacy `v1` drivers link `net/http`. |
 
 ## Next steps
 

@@ -1,10 +1,10 @@
 ---
 title: Sandbox and harnesses
-description: How Landlock, Docker cages, Request Review command approvals, read-only guards, prompt budgets, and Context7 socket forwarding isolate execution.
+description: How Landlock, Docker cages, Request Review command approvals through a spool bridge, read-only guards, per-person run credentials, the container database broker, and Context7 socket forwarding isolate execution.
 mode: explanation
 ---
 
-`turbo-12f` runs builds, tests, and model sessions inside stacked OS containment boundaries with secrets stripped from child environments.
+`turbo-12f` runs builds, tests, and model sessions inside stacked OS containment boundaries with secrets stripped from child environments. Durable state lives in Postgres, so a cage keeps no network and reaches the database only through a host-side broker.
 
 <CompareGrid>
   <CompareCard title="Inside the cage" tone="primary">
@@ -13,9 +13,9 @@ mode: explanation
     - **Scoped writes:** Read-only roles revert changes; Engineer writes only its lane worktree.
   </CompareCard>
   <CompareCard title="Host-side drivers & proxies">
-    - **Harnesses (`agy`, `omp`, `claude`):** Run outside cages behind RPC wrappers and guard hooks.
+    - **Harnesses (`agy`, `omp`):** Run outside cages behind RPC wrappers and guard hooks, on the requesting person's own credentials.
     - **Context7 socket (`t12-adapter`):** Proxies docs lookups over a Unix socket with `CONTEXT7_API_KEY`.
-    - **Per-command gate:** In `review` mode, guard hooks pause commands on `<home>/approvals/`.
+    - **Per-command gate:** In `review` mode, guard hooks ask through a scratch spool that a host bridge copies to the `approvals` table.
   </CompareCard>
 </CompareGrid>
 
@@ -38,30 +38,38 @@ On Linux and macOS (`MinMacOSMajor = 26`), [sandbox.go](https://github.com/cone-
 - **State-home checkouts & `deps-cache`:** Checkouts mount from `<home>/checkouts/` with a startup mount probe (`24h` sweep); `node_modules` cache under `<home>/deps-cache/` (`8`-entry LRU, `14d` TTL).
 - **Persistent lane cages (`sandbox.StartLane`):** Starts one background container per lane (`t12-lane-<hex>`, `--label t12.lane=<req>`) with `.git` mounted read-only to avoid per-turn container startup cost.
 - **Offline after install:** `devops.Install` sets `Network: true` only when `adapter == "docker"` during Project Gate dependency installs; `qc`, `uicheck`, and `redteam` stay offline.
-- **Environment scrubbing (`IsForbiddenEnvKey`):** Strips API keys, tokens, `PROD`/`PRODUCTION` vars, git overrides, `PYTHONPATH`, `LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, `AGY_ADC_AUTH`, `GOOGLE_*`, and `DOCKER_HOST`.
+- **Environment scrubbing (`IsForbiddenEnvKey`):** Strips API keys, tokens, `DATABASE_URL`, `PROD`/`PRODUCTION` vars, git overrides, `PYTHONPATH`, `LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, `AGY_ADC_AUTH`, `GOOGLE_*`, and `DOCKER_HOST`.
 
 ## Namespace containment and container self-wrap
 
 - **`t12-cage` (`internal/cage`):** Creates Linux user and PID namespaces (`CLONE_NEWUSER | CLONE_NEWPID`), binds `Pdeathsig: SIGKILL`, and runs `"t12-cage-init"`. Outside-cage `Commit` opens `.git` with `O_NOFOLLOW` and rejects nested `.git` directories.
-- **`t12-container` (`internal/container`):** Wraps `bin/t12` inside a read-only `--network none` container for full CLI containment.
+- **`t12-container` (`internal/container`):** Wraps `bin/t12` inside a read-only `--network none` container for full CLI containment. Because Postgres is the only store, the host runs a `db.Broker` on a Unix socket in a private folder and mounts it into the container (`T12_DB_BROKER`); the broker adds the connection string and forwards to Neon, so `DATABASE_URL` never enters the container.
+
+<Callout type="warn" title="Broker scope">
+The broker does not parse SQL, so the container has the host's database access for the life of the run, while the cage keeps no network, no capabilities, and a read-only root.
+</Callout>
 
 <FactoryDiagram name="sandbox-and-cages" />
 
 ## Worker harness matrix and read-only guards
 
-`turbo-12f` drives three agent CLIs (`agy`, `omp`, `claude`) through RPC wrappers (`internal/agyrpc`, `internal/omprpc`, `internal/ccrpc`). For image attachments (`internal/imginput`), `omprpc` and `ccrpc` pass image blocks (checking vision capability), while `agyrpc` fails explicitly rather than silently dropping images.
+`turbo-12f` drives agent CLIs through RPC wrappers (`internal/agyrpc`, `internal/omprpc`, `internal/ccrpc`). The app offers `agy` and `omp`; `claude` is retired as a connection but still wired in code. For image attachments (`internal/imginput`), `omprpc` and `ccrpc` pass image blocks (checking vision capability), while `agyrpc` fails explicitly rather than silently dropping images.
 
 | Harness | Go RPC driver | Guard hook script | Guard mechanism |
 | --- | --- | --- | --- |
 | `agy` | `internal/agyrpc` | `adapters/agy/guard-hook.ts` | Sets `toolPermission: "request-review"`; hook rewrites `run_command` via `overwrite` + `BypassSandbox: true`; `CheckWorkspace` refuses `.agents/` |
 | `omp` | `internal/omprpc` | `adapters/omp/guard.ts` | Intercepts `tool_call` events inside the extension runtime to reject forbidden writes and commands |
-| `claude` | `internal/ccrpc` | `adapters/claude/guard-hook.ts` | Runs `bun --no-env-file ./guard-hook.ts` and emits JSON `permissionDecision` plus `updatedInput` |
+| `claude` (retired in the app) | `internal/ccrpc` | `adapters/claude/guard-hook.ts` | Runs `bun --no-env-file ./guard-hook.ts` and emits JSON `permissionDecision` plus `updatedInput` |
+
+<Callout type="info" title="Where claude stands">
+`internal/project` still lists `claude` among `Harnesses`, and `workersession` still dispatches it to `ccrpc` (API-key mode needs `T12_CLAUDE_AUTH=api_key` and `ANTHROPIC_API_KEY`). The app does not offer it: a stored `claude` agent setting is read as `omp` on the same `anthropic/` model, and a run that names `claude` needs the person's omp connection.
+</Callout>
 
 <Accordions>
 <Accordion id="agy-auth-forwarding" title="agy model flags and credential forwarding details">
 
 - **Model, effort & token caps:** `project.SplitAgyRoleModel` splits legacy slugs, and `agyrpc.Argv` emits `--model` and `--effort`. `agyrpc.RunWorker` records `Session.ToolCalls` from `step_update` and enforces `MaxTokens` (`StatusCostCap`).
-- **Scratch home credentials (`PrepareSession`):** Copies `antigravity-oauth-token`, `credential-user-scope`, and conditional `application_default_credentials.json` (`0600`) into scratch homes.
+- **Scratch home credentials (`PrepareSession`):** Copies `antigravity-oauth-token`, `credential-user-scope`, and conditional `application_default_credentials.json` (`0600`) from the run's credential home (`T12_CREDENTIALS_HOME`, else the real home) into scratch homes.
 - **Conditional keys:** Forwards `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL` only when `settings.json` sets `"modelProvider": "gemini"`, and forwards `AGY_ADC_AUTH` / `GOOGLE_*` only when `AGY_ADC_AUTH` is `true` or `1`.
 
 </Accordion>
@@ -72,12 +80,24 @@ On Linux and macOS (`MinMacOSMajor = 26`), [sandbox.go](https://github.com/cone-
 - **Read-only sessions (`readonlysession.Run`):** Runs `NoCommands: true` or `guardTree` (`confine: true`), writes numbered transcripts (`transcript-<id>[-N].jsonl`), applies `roles.*` overrides, and reverts edits on exit.
 - **Scoped/toolless sessions:** `analyzer` runs a `15m` caged session (`TestGlobs` writable); `context` runs without shell tools (`Settings(nil, nil)`).
 
+## Per-person credentials per run
+
+Runs use the credentials of the person who asked for them, held in `internal/connections` and sealed with `T12_PROJECT_ENV_KEY`. Each person connects GitHub (a GitHub App user token), agy (a Gemini key or Google sign-in, optionally with a Google Cloud project and location), and omp (Anthropic or OpenAI keys, or its own sign-in).
+
+| Where the run starts | How it gets the credentials |
+| --- | --- |
+| `t12-ui` on a host | Resolves the person's connections from the database and writes sign-in files into a credential home under `<home>/credentials/<slot>-<salt>` (`0700`), removed after the job |
+| `t12-cloud-worker` | Receives only a random per-run reference (`T12_INPUT_CREDENTIALS`), redeems it from the same database, and rewrites its own environment before starting git, `t12`, or a harness |
+
+A run without the needed connection fails before it starts: `agy` needs the agy connection, `omp` and `claude` need the omp connection. Factory-wide credentials stay in the environment only when the Operator sets `T12_SHARED_CREDENTIALS=1`.
+
 ## Per-command approvals (`Request Review` mode)
 
-When an Operator sets factory mode to `review` (`Request Review`) in `t12 ui`, every agent shell command waits on a live file gate in `internal/approvals` ([approvals.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/approvals/approvals.go)):
+When an Operator sets factory mode to `review` (`Request Review`) in `t12 ui`, every agent shell command waits for a decision recorded in the `approvals` table ([approvals.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/approvals/approvals.go), [bridge.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/approvals/bridge.go)). A guard hook runs inside the harness sandbox and cannot reach the database, so it talks to the host through a scratch spool directory:
 
-- **Fail-closed mode checks:** `guard-hook.ts` (`agy`, `claude`) and `guard.ts` (`omp`) read `<home>/access/mode.json` before every command, blocking commands if unreadable or corrupt.
-- **Write-once decisions:** Asks write `<unix-nanos>-<6hex>.json` (`0600`) under `<home>/approvals/<YYYY-MM-DDTHH>/`; approvals write `<id>.decision.json` via hard link (`EEXIST` safe). `Pending` scans `30m`, `Recent` caps at `500`, and `Retention` prunes after `7d`.
+- **Per-session bridge:** `approvals.GuardFor` starts a bridge goroutine per session and `approvals.EndSession` stops it. The bridge inserts each ask into `approvals`, writes decisions made in the table (UI or Observer) into the spool, and mirrors the `approval-mode` document into `mode.json` there.
+- **Fail-closed mode checks:** `guard-hook.ts` (`agy`, `claude`) and `guard.ts` (`omp`) read the spool's `mode.json` before every command; the bridge writes `{"mode":"unreadable"}` when the document cannot be read, so commands block until the mode is chosen again.
+- **Write-once decisions:** Asks write `<unix-nanos>-<6hex>.json` under `<home>/approvals/<YYYY-MM-DDTHH>/`; a decision is written once (`UPDATE ... WHERE decided_at IS NULL`), and a decision the hook already wrote, such as its timeout, wins for the hook and is recorded in the table. `Pending` scans `30m`, `Recent` caps at `500`, and asks older than `Retention` (`7d`) are pruned.
 - **Guard vs. role timeouts:** `WaitTimeout` (`30m`) sits inside `HookTimeout` (`31m` / `1860s`), while `approvals.EndSession` closes undecided asks (`409` on late UI posts) whenever a shorter role timer finishes first:
 
 | Caller | Session timeout | Caller | Session timeout |
@@ -87,7 +107,7 @@ When an Operator sets factory mode to `review` (`Request Review`) in `t12 ui`, e
 
 ## Prompt assembly and Context7 socket forwarding
 
-- **Embedded prompts & skills (`factory.Files`):** [skills/map.json](https://github.com/cone-labs/turbo-12f/blob/main/skills/map.json) pins each skill to a SHA-256 digest and `SOURCE` line within `budget_words: 9000` (`skillmap.Check()` runs at confirm; [wording_test.go](https://github.com/cone-labs/turbo-12f/blob/main/tests/unit/skillmap/wording_test.go) checks neutral phrasing).
+- **Embedded prompts & skills (`assets.Files`):** [assets/skills/map.json](https://github.com/cone-labs/turbo-12f/blob/main/assets/skills/map.json) pins each skill to a SHA-256 digest and `SOURCE` line within `budget_words: 9000` (`skillmap.Check()` runs at confirm; [wording_test.go](https://github.com/cone-labs/turbo-12f/blob/main/tests/unit/skillmap/wording_test.go) checks neutral phrasing).
 - **Context7 socket proxy (`internal/docs`, `internal/adapters/docs`):** Launches `t12-adapter context7 serve` on `/tmp/t12d-.../c7.sock`. Its `Forwarder` forwards only `POST /mcp` calls for `resolve-library-id` and `query-docs` with `CONTEXT7_API_KEY` injected outside the cage, logging lookups to `RoleReport.Docs`.
 
 <Takeaway>

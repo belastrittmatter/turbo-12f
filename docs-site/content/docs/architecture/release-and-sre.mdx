@@ -1,17 +1,17 @@
 ---
 title: Release and SRE
-description: How lanes enter staging through the serialized merge queue, clear merge policies and proof bisection, and stay monitored after promotion.
+description: How lanes enter staging through the lease-serialized merge queue, clear merge policies and proof bisection, record sign-offs and promotions in Postgres, and stay monitored after promotion.
 mode: explanation
 ---
 
-Merging feature work into `staging`, validating the combined tree, promoting to `main`, and watching live traffic all run through deterministic locks, patch-bound approvals, and bounded triage loops.
+Merging feature work into `staging`, validating the combined tree, promoting to `main`, and watching live traffic all run through deterministic leases, patch-bound approvals, and bounded triage loops. The release ledger, checks, artifacts, and promotions are database streams and documents, not files in the state home.
 
 <StageStrip cols={4}>
   <StageItem step="Step 1" title="Merge policy">
     Flag `data-loss`, `auth`, `licence`, `delivery`, or `review` diffs before merge.
   </StageItem>
   <StageItem step="Step 2" title="Merge queue">
-    Acquire queue lock, rebase onto `staging`, recheck if changed, and fast-forward.
+    Verify the record, take the queue lease, rebase onto `staging`, recheck if changed, and fast-forward.
   </StageItem>
   <StageItem step="Step 3" title="Release gate">
     Run staging-wide checks, bisect failures, and require human sign-off for `main`.
@@ -25,8 +25,8 @@ Merging feature work into `staging`, validating the combined tree, promoting to 
 
 [mergequeue.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/mergequeue/mergequeue.go) guarantees that lanes update `staging` strictly one at a time without overwriting concurrent work:
 
-1. **Acquire lock:** Takes an exclusive `flock` on `merge-queue.lock` (`LockWait`).
-2. **Rebase in scratch worktree:** Checks out the lane commit inside `merge-scratch/` and rebases onto `staging`.
+1. **Verify and acquire lease:** Checks `Home.Verify` for the request, then takes the `home:merge-queue` lease and waits for it (`LockWait`); a dead holder's lease expires on its own.
+2. **Rebase in scratch worktree:** Checks out the lane commit inside `<home>/merge-scratch/` (disposable) and rebases onto `staging`.
 3. **Recheck if tree changed:** Compares rebased `res.Tree` against the verified tree (`checked`). If different, `Recheck` reruns `Install` and `qc.Run` without mutation testing.
 4. **Compare-and-swap update:** Advances `staging` via `git update-ref refs/heads/<staging> <new> <old>` (or `git merge --ff-only` if checked out) and records `EvMerged`.
 
@@ -36,7 +36,7 @@ Before entering the merge queue, `merge-policy` ([mergepolicy.go](https://github
 
 | Rule | Trigger or scope | Approver and autonomy behavior |
 | --- | --- | --- |
-| `data-loss` | `migrations/**` lines dropping/renaming tables or columns, or deleting rows | Acceptor approval required, even under `turbo` |
+| `data-loss` | `migrations/**` lines dropping/renaming tables or columns, or deleting rows | Acceptor (who confirmed the request) approves, even under `turbo` |
 | `auth` | Paths matching `AuthGlobs` or `"auth"` risk tag | Operator/approver under `review`, `default`, `auto` (unless policy is `"auto"`); waived in `turbo` |
 | `licence` | New `package.json` packages with licenses outside `Allow` (`DefaultLicences`) | Operator/approver when `MatchesWait` is active; waived in `turbo` |
 | `delivery` | Edits to `delivery`, `watch`, or `credentials` in `.t12/config.json` | Operator/approver when `MatchesWait` is active; waived in `turbo` |
@@ -54,10 +54,26 @@ Once all active lanes merge onto `staging`, the request-level `release` lane run
 
 | Stage | Functions | Behavior |
 | --- | --- | --- |
-| **Staging checks** | `releaseChecks` | Runs `qc`, `uicheck`, `redteam`, `deploy-dry-run`, and optional `qc.explorer` against `staging^{tree}`, writing `release/<project>/checks/<tree>.json`. |
+| **Staging checks** | `releaseChecks` | Runs `qc`, `uicheck`, `redteam`, `deploy-dry-run`, and optional `qc.explorer` against `staging^{tree}`, saving a `release-checks` document keyed `<project>/<tree>` through `Ledger.SaveChecks`. |
 | **Bisect & fix** | `Bisect`, `fixRelease` | Locates the culprit merge between `main` and `staging` on failure, adds `<culprit>-rf<N>` via `release.AddFixLane`, and retries `pass < 3`. |
-| **Four-part gate** | `release.Gate`, `GateFor` | Requires passing `staging^{tree}` checks, surfacing `CheckCoverage` `noop-true`/`skipped` warnings, carried `signoffs.jsonl`, no `holds.jsonl`, zero lapsed sign-offs, and zero `Sev-1`/`Sev-2` bugs. |
-| **Main promotion** | `t12 release merge` | Checks `staging^{tree}` stability, merges `--no-ff` to `main`, runs `RecordOutcomesFor` and `devops.Promote` (`DryRunOnly{}`, `H10`), and appends `EvDelivered`. |
+| **Four-part gate** | `release.Gate`, `GateFor` | Requires passing `staging^{tree}` checks, surfacing `CheckCoverage` `noop-true`/`skipped` warnings, carried sign-offs from the ledger, no holds, zero lapsed sign-offs, and zero `Sev-1`/`Sev-2` bugs. |
+| **Main promotion** | `t12 release merge` | Checks `staging^{tree}` stability, merges `--no-ff` to `main`, runs `RecordOutcomesFor` and `devops.Promote` (`DryRunOnly{}`, `H10`), appends a promotion row, and appends `EvDelivered`. |
+
+<Accordions>
+<Accordion id="release-ledger-storage" title="Where the release ledger and promotions live">
+
+| Record | Storage | Old path (import format only) |
+| --- | --- | --- |
+| Sign-offs and holds | `log_entries` streams `release:<project>:signoffs` and `release:<project>:holds`, appended by `Ledger.SignOff` and `Ledger.Hold` | `release/<project>/signoffs.jsonl`, `holds.jsonl` |
+| Release checks | `documents` kind `release-checks`, key `<project>/<tree>` | `release/<project>/checks/<tree>.json` |
+| Kept artifact | `documents` kind `artifact`, key `<project>/<tree>`; the built `dist/` is a host-local cache | `artifacts/<project>/<tree>/` |
+| Promotions | `log_entries` stream `promotions:<project>` | `artifacts/<project>/promotions.jsonl` |
+| SRE fingerprints | `documents` kind `sre-fingerprints`, key `<project>` | `sre/<project>/fingerprints.json` |
+
+`devops.Promote` refuses a tree whose built files are not on this host (`promote.no-build`): run the staging dry-run for that tree here, then promote again.
+
+</Accordion>
+</Accordions>
 
 ## SRE watch, triage, and rollback
 
@@ -68,7 +84,7 @@ Post-release checks run through `sre` ([sre.go](https://github.com/cone-labs/tur
 - **Triage & rollback (`t12 sre triage`):** Classifies failing windows into `ProjectDefect` (files `"Incident found by SRE: ..."` via `cmdAsk`), `PlatformOutage` (alerts Operators at zero retry tokens), or `noise`. `--rollback` calls `devops.RollBack` inside the `24h` `RollBackWindow`.
 
 <Takeaway>
-No change reaches `main` unverified: every lane rebases through a single merge lock, approvals bind to exact patch IDs, and failing staging trees bisect automatically before a human merges.
+No change reaches `main` unverified: every lane rebases through a single merge lease, approvals bind to exact patch IDs, and failing staging trees bisect automatically before a human merges.
 </Takeaway>
 
 ## Next steps

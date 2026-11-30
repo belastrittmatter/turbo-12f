@@ -4,7 +4,7 @@ description: End-to-end execution from ask and confirm through Strategist DAG la
 mode: explanation
 ---
 
-Every feature, fix, or incident moves through `turbo-12f` as an append-only request under `requests/<id>/`. The orchestrator splits accepted specs into dependency-ordered lanes, runs deterministic gates and AI steps, merges passing lanes onto `staging`, and validates the release before merging to `main`.
+Every feature, fix, or incident moves through `turbo-12f` as an append-only request: a hash-chained event stream `request:<id>` in Postgres. The orchestrator splits accepted specs into dependency-ordered lanes, runs deterministic gates and AI steps, merges passing lanes onto `staging`, and validates the release before merging to `main`.
 
 <StageStrip cols={4}>
   <StageItem step="Stage 1" title="Ask & confirm">
@@ -24,11 +24,11 @@ Every feature, fix, or incident moves through `turbo-12f` as an append-only requ
 ## End-to-end request flow
 
 1. **Intake (`t12 ask`):** Starts on `--project-dir` or `--repo`, collects quoted must-haves, images, and issues via `t12 conversation issues` or `POST /api/c/{id}/issues`, and clears readiness checks.
-2. **Confirmation (`t12 confirm`):** Binds the request to a new or adopted repository, initializes `.t12/`, and runs `devops.Gate` to verify clean branches, pinned skills, dependencies, and base checks on `branches.staging`.
+2. **Confirmation (`t12 confirm`):** Binds the request to a new or adopted repository, initializes `.t12/`, and runs `devops.ProjectGate` to verify clean branches, pinned skills, dependencies, and base checks on `branches.staging`. `--acceptor` names the person who accepts the conversation.
 3. **Lane execution (`t12 run`):** Calls `orchestrator.Run` ([orchestrator.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/orchestrator.go)). Strategist splits the spec into dependency-linked tasks (`EvTaskAdded`) that run in parallel worktree lanes.
 4. **Release lane:** Once non-parked lanes merge into `staging`, `orchestrator.Run` launches the request-level `release` lane (`ReleaseLane = "release"`).
 5. **Release checks & bisection:** [factory.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/cli/factory.go) runs `qc`, `uicheck`, `redteam`, and `deploy-dry-run` (plus optional `qc.explorer`) on `staging`. Failures trigger `fixRelease` bisection and `<culprit>-rf<N>` fix lanes for up to `3` passes.
-6. **Promotion (`t12 release merge`):** After `t12 release gate` turns green and the acceptor signs off, `branches.staging` merges `--no-ff` into `branches.main` (`main`, `master`, or `staging`).
+6. **Promotion (`t12 release merge`):** After `t12 release gate` turns green and the acceptor signs off, `branches.staging` merges `--no-ff` into `branches.main` (`main`, `master`, or `staging`). The acceptor is the opener, or an owner or member of the team that owns the project.
 
 <FactoryDiagram name="request-flow" />
 
@@ -46,7 +46,7 @@ Each worktree lane runs an 11-step sequence defined by `orchestrator.LanePlan`:
 | 6 | `red-team` (`internal/roles/redteam`) | Runs `gitleaks`, `osv-scanner`, cross-origin POST checks, and visitor replay probes |
 | 7 | `code-review` (`internal/roles/codereview`) | Checks unrequested edits, unlisted dependencies, hypotheses, and prior findings |
 | 8 | `merge-policy` (`internal/mergepolicy`) | Evaluates `data-loss`, `auth`, `licence`, `delivery`, and `review` bound to `git patch-id --stable` |
-| 9 | `merge` (`internal/mergequeue`) | Takes `merge-queue.lock`, rebases onto `staging`, rechecks if tree changed, and fast-forwards |
+| 9 | `merge` (`internal/mergequeue`) | Verifies the request's hash chain, takes the `home:merge-queue` lease, rebases onto `staging`, rechecks if tree changed, and fast-forwards |
 | 10 | `deploy-dry-run` (`internal/roles/devops`) | Validates staging deploy artifact once the quiet window clears |
 | 11 | `sre` (`internal/roles/sre`) | Watches staging health probes over a short observation window |
 
@@ -56,7 +56,7 @@ Each worktree lane runs an 11-step sequence defined by `orchestrator.LanePlan`:
 
 <FactoryDiagram name="orchestrator-lanes" />
 
-## Concurrency, priority, and file locks
+## Concurrency, priority, and locks
 
 [slots.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/slots.go) separates LLM concurrency from verification container concurrency using two semaphore pools (`slotOf`):
 
@@ -66,11 +66,20 @@ Each worktree lane runs an 11-step sequence defined by `orchestrator.LanePlan`:
 | `checkSlot` | `qc`, `ui-check`, `deslop`, `red-team`, `merge`, `deploy-dry-run`, `sre` | `max(1, NumCPU / 2)` (`DockerCPUs / 2` in Docker) | Same `priority{fix, chain, seq}` comparator |
 | Unslotted | `merge-policy` | Unbounded | Runs immediately inside `runLane` |
 
-Three coordination rules in [queue.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/queue.go) and [slots.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/slots.go) prevent lane collisions:
+Three coordination rules in [queue.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/queue.go) and [slots.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/slots.go) prevent lane collisions inside one run:
 
-- **File locks (`fileLocks`):** Active when `overlap` is `"wait"` (vs. default `"parallel"`). Engineer locks `Analyze` target paths in sorted order before editing and releases on `Merge` or send-back.
+- **File locks (`fileLocks`):** In-process, active when `overlap` is `"wait"` (vs. default `"parallel"`). Engineer locks `Analyze` target paths in sorted order before editing and releases on `Merge` or send-back.
 - **Quiet window (`waitQuiet`):** Delays `deploy-dry-run` until `queued == 0` (counting lanes between `code-review` and `merge`) and `120s` (`DefaultQuietWindowS`) pass without queue changes.
 - **Live capacity resizing:** Every `15s` (`LiveCapacityEvery`), reads `.t12/config.json` and `.t12/preferences.json` from `refs/heads/<staging>` and updates pool limits live.
+
+Locks between processes are database leases, not lock files: a holder renews its lease while it works and a dead holder's lease expires on its own.
+
+| Lease | Held by | Behavior |
+| --- | --- | --- |
+| `req:<kind>:<id>` | `ask`, `confirm`, `context`, `run`, `run-merge`, `release` | Waits 10 s, then reports another command holds it; `confirm` then `context` then `ask` order kept |
+| `home:merge-queue` | Merge queue | Waits until the lane before it finishes |
+| `activity:<owner>` | Every CLI command | `t12-ui --drain` reports busy (exit 3) while any activity lease is live |
+| `append:<stream>` | Event appends that lose a race | Losers append one at a time; the chain check in the INSERT still guards it |
 
 ## Strategist task planning and parallel lanes
 
@@ -89,7 +98,7 @@ See [Strategist internals](/docs/architecture/roles-planning-and-build#strategis
 When a step fails or reports blocking findings, `orchestrator.route` checks deterministic rules (`rules.Match`) before calling `strategist.Decide`:
 
 - **`merge` send-back sync (`sendback.go`):** `handleSendBack` emits `EvSendBack` with `"sync_staging": true`. At Engineer start, `syncWorktreeIfPending` calls `gitio.SyncOntoStaging`, squashes onto `staging`, blocks on binary/`UD` conflicts, and leaves text conflict markers with a cleared index for the caged Engineer.
-- **Fallback & rule proposals:** Unmatched steps (`analyze`) or repeat `rootHash` hits (`state.hashes[hash] == 1`) invoke `strategist.Decide` and feed `proposals/strategist-rule-*.json`.
+- **Fallback & rule proposals:** Unmatched steps (`analyze`) or repeat `rootHash` hits (`state.hashes[hash] == 1`) invoke `strategist.Decide` and feed `proposal` documents keyed `strategist-rule-*`.
 
 <FactoryDiagram name="failure-routing" />
 
@@ -103,7 +112,7 @@ Before spending a retry token or parking a lane, Orchestrator climbs five recove
 4. **Analyze retry tokens (`tokenPool`, default `2`):** Restarts from `analyze` (`ctx.Resume = "analyze"`). `diff-cap` send-backs and second hits (`state.hashes[hash] == 1`) of a `rootHash` run with `free: true`.
 5. **Lane pause (`EvProblem`):** Triggers on a third identical `rootHash` (`state.hashes[hash] >= 2`) or exhausted budgets, setting `errPaused` and `pausedDeps` while other lanes continue.
 
-[autonomy.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/project/autonomy.go) resolves four presets via `Preferences.ResolveAutonomy(os.Getenv("T12_AUTONOMY"))`. Selecting a mode in `t12 ui` writes `<home>/access/mode.json` and injects `T12_AUTONOMY` into worker subprocesses; in `review` (`Request Review`), every shell command also waits in `internal/approvals`.
+[autonomy.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/project/autonomy.go) resolves four presets via `Preferences.ResolveAutonomy(os.Getenv("T12_AUTONOMY"))`. Selecting a mode in `t12 ui` writes the `approval-mode` document and injects `T12_AUTONOMY` into worker subprocesses; in `review` (`Request Review`), every shell command also waits in `internal/approvals`.
 
 | Level | `FixAttempts` | `RetryTokens` per task | `StepRetries` | `AnswerQuestions` | Merge-policy and review waits |
 | --- | --- | --- | --- | --- | --- |
@@ -115,7 +124,7 @@ Before spending a retry token or parking a lane, Orchestrator climbs five recove
 <FactoryDiagram name="recovery-ladders" />
 
 <Takeaway>
-Orchestrator keeps model judgment out of lane progression: every split, retry, merge lock, and pause is driven by deterministic Go state over `requests/<id>/events.jsonl`.
+Orchestrator keeps model judgment out of lane progression: every split, retry, merge lock, and pause is driven by deterministic Go state over the `request:<id>` event stream.
 </Takeaway>
 
 ## Next steps

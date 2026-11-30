@@ -29,8 +29,8 @@ export const recoveryLaddersDiagram: DiagramSpec = {
       subtitle: 't12 run --answer or t12 approve --send-back',
       badge: 'Person',
       tone: 'error',
-      codeRef: 'factory/internal/cli/approve.go',
-      description: 'An Acceptor, Operator, or Operator-enabled Observer resolves paused lanes or open spec questions.',
+      codeRef: 'internal/cli/approve.go',
+      description: 'An Acceptor (the opener, or a team owner or member), an Operator, or an Operator-enabled Observer resolves paused lanes or open spec questions.',
     },
     {
       id: 'l4',
@@ -42,7 +42,7 @@ export const recoveryLaddersDiagram: DiagramSpec = {
       subtitle: 'Paused lane isolates fault; sibling lanes keep running',
       badge: 'Lane stops',
       tone: 'warning',
-      codeRef: 'factory/internal/orchestrator',
+      codeRef: 'internal/orchestrator',
       description: 'Stops only the failing lane and its dependants without wasting global budget.',
     },
     {
@@ -55,7 +55,7 @@ export const recoveryLaddersDiagram: DiagramSpec = {
       subtitle: 'Analyzer re-plans task · pool = tokens x top-level tasks',
       badge: '1 Token',
       tone: 'primary',
-      codeRef: 'factory/internal/roles/analyzer',
+      codeRef: 'internal/roles/analyzer',
       description: 'Draws from the per-request token pool (default 2 per task) to rethink broken plans.',
     },
     {
@@ -68,7 +68,7 @@ export const recoveryLaddersDiagram: DiagramSpec = {
       subtitle: 'Engineer repairs code or merge conflict · cap 3 (1 to 5)',
       badge: '1 Fix',
       tone: 'info',
-      codeRef: 'factory/internal/roles/engineer',
+      codeRef: 'internal/roles/engineer',
       description: 'Separate mechanical repair counter per lane that never touches the retry token pool.',
     },
     {
@@ -92,8 +92,8 @@ export const recoveryLaddersDiagram: DiagramSpec = {
       title: 'Safety bounds',
       subtitle: 'caps 1-5 · mode',
       tone: 'warning',
-      codeRef: 'factory/internal/cli/config.go',
-      description: 'Raising fix attempts or retry tokens requires safety approval; T12_AUTONOMY from access/mode.json overrides autonomy.level floors.',
+      codeRef: 'internal/cli/config.go',
+      description: 'Raising fix attempts or retry tokens requires safety approval; T12_AUTONOMY, set from the approval-mode document, overrides autonomy.level floors.',
     },
     {
       id: 'rl-climb',

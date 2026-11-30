@@ -35,8 +35,8 @@ Switch tabs to inspect, copy, download, or open the hosted files generated direc
 Point Claude Code at the repository instructions and generated docs index at checkout root:
 
 ```text
-Read AGENTS.md and factory/llms.txt before changing code under factory/.
-Run go -C factory test -short ./tests/unit/... after edits.
+Read README.md and llms.txt before changing code in this repository.
+Run go test -short ./tests/unit/... after edits.
 ```
 
 Or pass a hosted documentation endpoint with WebFetch when working outside the repo:
@@ -51,15 +51,15 @@ Fetch /llms.txt to find the relevant /llms.mdx/docs/<section>/<page>.md URLs bef
 Add the hosted `/llms-full.txt` (or `/llms.txt`) URL under **Settings → Indexing & Docs → Add new doc** in Cursor, or reference the local files directly in composer chat:
 
 ```text
-@AGENTS.md @factory/llms.txt
+@README.md @llms.txt
 ```
 
-For narrow questions, attach only the relevant single-page route such as `@factory/docs-site/content/docs/reference/cli.mdx`.
+For narrow questions, attach only the relevant single-page route such as `@docs-site/content/docs/reference/cli.mdx`.
 
 </Tab>
 <Tab value="Antigravity / Codex">
 
-Both agents automatically read `AGENTS.md` from the repository root (`ConvoRelay/AGENTS.md`). Direct follow-up tasks to `factory/llms.txt` when navigating `docs-site` pages, and run `bun run sync:llms` after changing MDX titles or navigation order.
+Point both agents at `llms.txt` and `README.md` at the repository root (this checkout has no `AGENTS.md`). Direct follow-up tasks to `llms.txt` when navigating `docs-site` pages, and run `bun run sync:llms` after changing MDX titles or navigation order.
 
 </Tab>
 <Tab value="curl">
@@ -81,13 +81,13 @@ curl -s http://127.0.0.1:8791/llms-full.txt | wc -l
 
 | Resource | Hosted URL | Repo source | What it contains |
 | --- | --- | --- | --- |
-| Docs index | `/llms.txt` | `factory/llms.txt` | Invariants, task router, and links to every page |
+| Docs index | `/llms.txt` | `llms.txt` | Invariants, task router, and links to every page |
 | Full corpus | `/llms-full.txt` | Generated on build | Single-file concatenation of every docs page |
 | Single page | `/llms.mdx/docs/<slug>.md` | `content/docs/<slug>.mdx` | Processed Markdown for one specific page |
-| Repo agent guide | `/agents.md` | `AGENTS.md` | Setup, model config, build safety, and PR rules |
+| Repo agent guide | `/agents.md` | `AGENTS.md`, else `README.md` | Setup, model config, build safety, and PR rules |
 
 <Callout type="info" title="Keeping llms.txt in sync">
-Whenever you add a docs page, rename frontmatter `title` or `description`, or edit `meta.json`, run `bun run sync:llms` inside `factory/docs-site/`. CI and local checks enforce `bun run check:llms`.
+Whenever you add a docs page, rename frontmatter `title` or `description`, or edit `meta.json`, run `bun run sync:llms` inside `docs-site/`. CI and local checks enforce `bun run check:llms`.
 </Callout>
 
 <Takeaway title="Pick the smallest file your agent needs">
