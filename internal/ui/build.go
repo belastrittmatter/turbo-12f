@@ -31,6 +31,9 @@ func (s *Server) build(w http.ResponseWriter, r *http.Request, v viewer) {
 }
 
 func (s *Server) startBuild(by, id, text string, observer bool) error {
+	if err := s.requireAI(by); err != nil {
+		return err
+	}
 	if s.Cloud != nil {
 		if s.actionBusy(id) {
 			return errors.New("the factory is still working on the last action for this conversation; build when it has ended")

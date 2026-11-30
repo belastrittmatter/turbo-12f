@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react"
 
 import type { Form } from "@/api/client"
 import type { ConversationPage } from "@/api/types"
+import { ConnectGate, useCan } from "@/components/connect-gate"
 import { InfoTip } from "@/components/ui-kit"
 import { Markdown } from "@/components/markdown"
 import { Button } from "@/components/optics/button"
@@ -42,6 +43,14 @@ export function Plan({
   /** False where the plan sits inside a card of its own already. */
   framed?: boolean
 }) {
+  const can = useCan()
+  // A new project gets its repository from the confirming person's own GitHub; any build needs an AI.
+  const newProject = Boolean(d.needsName) || (!d.project && !d.bound)
+  const gate = !can.startConversation.allowed
+    ? { reason: can.startConversation.reason ?? "Connect agy or omp under Your connections to start a conversation.", action: "Connect an AI" }
+    : newProject && !can.createProject.allowed
+      ? { reason: can.createProject.reason ?? "Connect GitHub under Your connections to create the project.", action: "Connect GitHub" }
+      : null
   const [showFull, setShowFull] = useState(false)
   const [changing, setChanging] = useState(false)
   const [change, setChange] = useState("")
@@ -129,12 +138,13 @@ export function Plan({
                   <PencilSimple aria-hidden /> Request a change
                 </Button>
               )}
-              <Button type="submit" size="lg" className="h-10 px-5 text-sm" disabled={pending} aria-busy={confirming}>
+              <Button type="submit" size="lg" className="h-10 px-5 text-sm" disabled={pending || gate !== null} aria-busy={confirming}>
                 {confirming ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />}{" "}
                 {d.access.run ? "Confirm & start build" : "This is right: start"}
               </Button>
             </div>
           </form>
+          {gate && <ConnectGate reason={gate.reason} action={gate.action} />}
           {changing && (
             <form onSubmit={sendChange} className="grid gap-2 rounded-xl border p-4">
               <Label htmlFor="plan-change">What should change in the plan?</Label>

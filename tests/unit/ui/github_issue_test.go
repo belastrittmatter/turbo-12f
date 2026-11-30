@@ -27,7 +27,9 @@ func TestStartingRequestFromGitHubIssueEnforcesPermissionsAndPassesSnapshot(t *t
 	a := newApp(t)
 	op := a.operator()
 	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	a.connectGitHub(viewer)
 	editor := a.member(op, "editor@example.com", "bakery-blog", "editor")
+	a.connectGitHub(editor)
 
 	snapOut := filepath.Join(filepath.Dir(a.calls), "staged-snapshot.json")
 	script := "#!/bin/sh\nprev=''\nfor a in \"$@\"; do\n  if [ \"$prev\" = '--issue-file' ]; then cp \"$a\" '" + snapOut + "'; fi\n  prev=\"$a\"\n  printf '%s|' \"$a\" >> '" + a.calls + "'\ndone\necho >> '" + a.calls + "'\n"

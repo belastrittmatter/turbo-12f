@@ -43,6 +43,8 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
         writeCache(path, next)
         setPage(next)
         setLoadError(null)
+        // What the person may start follows what they connected: keep the session's answer current.
+        void api.session().then((s) => useApp.getState().setSession(s)).catch(() => undefined)
       })
       .catch((err: unknown) => {
         if (ctl.signal.aborted) return

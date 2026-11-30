@@ -139,6 +139,7 @@ func TestBackendRunAskConnectAndDispatch(t *testing.T) {
 	defer llmSrv.Close()
 
 	home := recordtest.New(t)
+	makeOperator(t, home, "op@example.com")
 	b := &Backend{
 		Client:       &ghapi.Client{Token: "tok", BaseURL: ghSrv.URL},
 		WorkflowRepo: "cone-labs/turbo-12f",
@@ -321,6 +322,7 @@ func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *test
 	projectenvtest.UseKey(t)
 	home := recordtest.New(t)
 	connectUser(t, home, "op@example.com", "ghu_op_token")
+	makeOperator(t, home, "op@example.com")
 	reqID := "r-20261128-160000-ab12"
 	if _, err := home.Create(reqID, map[string]any{"title": "Bakery App", "opened_by": "person:op@example.com"}); err != nil {
 		t.Fatal(err)

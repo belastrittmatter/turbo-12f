@@ -37,6 +37,7 @@ func (c *workerConfig) resolveCredentials(ctx context.Context, home record.Home,
 		if !ok {
 			return errors.New("this run's credential reference has expired; start the action again")
 		}
+		shared = store.SharedFor(email)
 		app := connections.GitHubAppFromEnv(os.Getenv)
 		if creds, err = store.Resolve(ctx, email, app); err != nil {
 			return fmt.Errorf("credentials: %w", err)

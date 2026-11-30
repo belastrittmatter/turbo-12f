@@ -32,7 +32,13 @@ export type Session =
       tailscale?: string
       currentTailscale?: string
       csrf: string
+      /** What this person may start, decided on the server by what they connected. */
+      can?: Capabilities
     }
+
+export type Capability = { allowed: boolean; reason?: string }
+
+export type Capabilities = { startConversation: Capability; createProject: Capability }
 
 export type LearnedItem = { id: string; text: string; at: string }
 

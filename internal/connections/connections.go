@@ -123,6 +123,20 @@ func Title(kind string) string {
 // SharedAllowed says whether the Operator turned factory-wide fallback credentials on.
 func SharedAllowed() bool { return sharedValue(os.Getenv(SharedEnv)) }
 
+// SharedFor says whether the factory's own credentials may stand in for this person's: the Operator turned them on
+// (SharedAllowed) and the person is an Operator, who runs the factory. A regular user always connects their own.
+func (s Store) SharedFor(email string) bool {
+	if !SharedAllowed() {
+		return false
+	}
+	res, err := s.Home.DB.Query(s.ctx(), `SELECT operator FROM users WHERE email = $1`, normalize(email))
+	if err != nil || res.Len() == 0 {
+		return false
+	}
+	var op bool
+	return res.Row(0).Scan(&op) == nil && op
+}
+
 func sharedValue(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "1", "true", "yes", "on":

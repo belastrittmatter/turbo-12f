@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -31,13 +32,14 @@ func (a *app) withGitHubHooks(
 	t.Helper()
 	fake := filepath.Join(filepath.Dir(a.calls), "t12")
 	a.srv = (&ui.Server{
-		Home:            a.home,
-		Access:          a.acc,
-		BaseURL:         base,
-		Log:             a.log,
-		T12:             fake,
-		ListGitHubRepos: listFn,
-		GetGitHubRepo:   getFn,
+		Home:                   a.home,
+		Access:                 a.acc,
+		BaseURL:                base,
+		Log:                    a.log,
+		T12:                    fake,
+		ListGitHubRepos:        listFn,
+		PersonalGitHubViaHooks: true,
+		GetGitHubRepo:          getFn,
 	}).Handler()
 }
 
@@ -147,7 +149,9 @@ func TestStartingRequestWithRepoEnforcesPermissionsAndPassesRepoFlag(t *testing.
 		t.Fatal(err)
 	}
 	viewer := a.member(op, "viewer@example.com", "shop-web", "viewer")
+	a.connectGitHub(viewer)
 	editor := a.member(op, "editor@example.com", "shop-web", "editor")
+	a.connectGitHub(editor)
 
 	var getErr error
 	getCalls := 0
@@ -330,6 +334,7 @@ func TestGitHubRoutesRequireOperatorHideProjectDirAndPreventRedirectTOCTOU(t *te
 		t.Fatal(err)
 	}
 	editor := a.member(op, "editor@example.com", "shop-web", "editor")
+	a.connectGitHub(editor)
 
 	var repoErr error
 	var redirected bool
@@ -347,6 +352,19 @@ func TestGitHubRoutesRequireOperatorHideProjectDirAndPreventRedirectTOCTOU(t *te
 			return ghrepo.Repo{FullName: ref, DefaultBranch: "main"}, nil
 		},
 	)
+
+	// A person with no GitHub of their own is refused everywhere GitHub is read: the host's login, which on this
+	// factory is the Operator's, is never lent to them.
+	plain := a.member(op, "plain@example.com", "shop-web", "editor")
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"repository list": a.get("/api/github/repos", plain),
+		"issue read":      a.get("/api/github/issues?repo=acme/unconnected", plain),
+		"start on a repo": a.post("/api/requests", url.Values{"repo": {"acme/shop-web"}, "text": {"Improve"}}, plain),
+	} {
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Connect GitHub") {
+			t.Errorf("%s for a person with no GitHub connection: got %d %s, want 409", name, rec.Code, rec.Body.String())
+		}
+	}
 
 	// Anyone lists the repositories their own GitHub sees; the project folder never leaks.
 	if rec := a.get("/api/github/repos", editor); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "projectDir") || strings.Contains(rec.Body.String(), a.home.Dir) {

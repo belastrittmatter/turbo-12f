@@ -35,6 +35,14 @@ func connectUser(t *testing.T, home record.Home, email, ghToken string) {
 	}
 }
 
+// makeOperator makes an account an Operator: the one kind of person the factory's own credentials may stand in for.
+func makeOperator(t *testing.T, home record.Home, email string) {
+	t.Helper()
+	if _, err := home.DB.Exec(context.Background(), `INSERT INTO users (email, operator) VALUES ($1, true) ON CONFLICT (email) DO UPDATE SET operator = true`, email); err != nil {
+		t.Fatal(err)
+	}
+}
+
 type seenRequest struct{ auth, path, body string }
 
 func recordingGitHub(t *testing.T) (*httptest.Server, func() []seenRequest) {
@@ -177,10 +185,14 @@ func TestRepositoriesAreCreatedAsThePersonNotTheFactory(t *testing.T) {
 		}
 	}
 
-	// With the Operator's opt-in the factory's token serves a person with no connection.
+	// With the Operator's opt-in the factory's token serves an Operator with no connection, never a regular user.
 	t.Setenv(connections.SharedEnv, "1")
+	if _, err := b.InitProject(home, "third", "web-app", "bob@x.test"); err == nil {
+		t.Fatal("the factory's shared token created a repository for a regular user")
+	}
+	makeOperator(t, home, "bob@x.test")
 	if _, err := b.InitProject(home, "third", "web-app", "bob@x.test"); err != nil {
-		t.Fatalf("shared fallback: %v", err)
+		t.Fatalf("shared fallback for an Operator: %v", err)
 	}
 }
 

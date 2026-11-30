@@ -31,14 +31,15 @@ func (a *app) withMultiIssueHooks(
 	t.Helper()
 	fake := filepath.Join(filepath.Dir(a.calls), "t12")
 	a.srv = (&ui.Server{
-		Home:             a.home,
-		Access:           a.acc,
-		BaseURL:          base,
-		Log:              a.log,
-		T12:              fake,
-		ListGitHubIssues: listFn,
-		ReadIssue:        readFn,
-		GetGitHubRepo:    getRepoFn,
+		Home:                   a.home,
+		Access:                 a.acc,
+		BaseURL:                base,
+		Log:                    a.log,
+		T12:                    fake,
+		ListGitHubIssues:       listFn,
+		PersonalGitHubViaHooks: true,
+		ReadIssue:              readFn,
+		GetGitHubRepo:          getRepoFn,
 	}).Handler()
 }
 
@@ -90,7 +91,9 @@ func TestGitHubIssuesEndpointFiltersAuthErrorsAndProjectCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	member := a.member(op, "member@example.com", "shop-custom", "viewer")
+	a.connectGitHub(member)
 	outsider := a.member(op, "outsider@example.com", "bakery-blog", "editor")
+	a.connectGitHub(outsider)
 
 	var gotRepo, gotState, gotQuery string
 	var gotLimit int
@@ -270,6 +273,7 @@ func TestUpdateRequestIssuesReusesEvidenceClearsAndEnforcesAccess(t *testing.T) 
 	a := newApp(t)
 	op := a.operator()
 	viewer := a.member(op, "viewer@example.com", "bakery-blog", "viewer")
+	a.connectGitHub(viewer)
 
 	snapOut := filepath.Join(filepath.Dir(a.calls), "updated-issues.json")
 	script := "#!/bin/sh\nprev=''\nfor a in \"$@\"; do\n  if [ \"$prev\" = '--issues-file' ]; then cp \"$a\" '" + snapOut + "'; fi\n  prev=\"$a\"\n  printf '%s|' \"$a\" >> '" + a.calls + "'\ndone\necho >> '" + a.calls + "'\n"

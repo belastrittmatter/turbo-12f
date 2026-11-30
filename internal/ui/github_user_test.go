@@ -75,7 +75,12 @@ func TestBrowsingAndConnectingRepositoriesUsesThePersonsOwnGitHub(t *testing.T) 
 		t.Fatalf("GitHub was asked with %q; the factory's own login was used %d times", sawToken, factoryHits)
 	}
 
-	// The Operator without a connection of their own still reads with the factory's login.
+	// An Operator without a connection of their own reads with the factory's login only while the Operator allows
+	// shared credentials.
+	if rec := get(op); rec.Code != http.StatusConflict {
+		t.Fatalf("operator without shared credentials: %d %s", rec.Code, rec.Body.String())
+	}
+	t.Setenv(connections.SharedEnv, "1")
 	if rec := get(op); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "secret-repo") || factoryHits != 1 {
 		t.Fatalf("operator fallback: %d %s", rec.Code, rec.Body.String())
 	}

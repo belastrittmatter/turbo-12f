@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from "react"
 import { useNavigate } from "react-router"
 
 import { api } from "@/api/client"
+import { ConnectGate, useCan } from "@/components/connect-gate"
 import { AttachMarkdown } from "@/components/attach-markdown"
 import { AttachImagesButton, DraftImageStrip, ImagePreviewDialog, type PreviewImage, useDraftImages } from "@/components/image-attachments"
 import { IssuePicker, mergeDraftIssue, type SelectedIssue } from "@/components/issue-picker"
@@ -44,7 +45,8 @@ export function ProjectComposer({
   const trimmedText = text.trim()
   const trimmedDraft = issueDraft.trim()
   const hasIssues = issues.length > 0 || Boolean(trimmedDraft)
-  const canSubmit = Boolean(trimmedText || hasIssues || draft.images.length > 0)
+  const can = useCan().startConversation
+  const canSubmit = can.allowed && Boolean(trimmedText || hasIssues || draft.images.length > 0)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -163,6 +165,7 @@ export function ProjectComposer({
             <AlertDescription>{submitError}</AlertDescription>
           </Alert>
         )}
+        {!can.allowed && <ConnectGate reason={can.reason ?? "Connect agy or omp under Your connections to start a conversation."} action="Connect an AI" />}
         <div className="flex flex-wrap items-center justify-end gap-2">
           <AttachImagesButton disabled={sending} count={draft.images.length} onFiles={draft.addFiles} />
           <AttachMarkdown disabled={sending} onText={(attached) => setText((t) => withAttachment(t, attached))} />

@@ -115,7 +115,7 @@ func newApp(t *testing.T) *app {
 	clk := &clock{t: time.Date(2026, 11, 22, 20, 0, 0, 0, time.UTC)}
 	acc := access.Store{DB: h.DB, Now: clk.now}
 	log := &syncLog{}
-	srv := (&ui.Server{Home: h, Access: acc, BaseURL: base, Log: log, T12: fake}).Handler()
+	srv := (&ui.Server{Home: h, Access: acc, BaseURL: base, Log: log, T12: fake, PersonalGitHubViaHooks: true}).Handler()
 	return &app{t: t, srv: srv, acc: acc, home: h, log: log, clk: clk, calls: calls, origin: base}
 }
 
@@ -194,6 +194,7 @@ func (a *app) signIn(token, email string) string {
 			if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
 				a.t.Fatalf("session cookie %+v: want HttpOnly and SameSite=Lax", c)
 			}
+			a.connectFake(c.Value)
 			return c.Value
 		}
 	}

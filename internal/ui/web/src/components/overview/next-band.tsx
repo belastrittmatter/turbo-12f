@@ -4,6 +4,7 @@ import { Link } from "react-router"
 
 import type { ConversationPage, OverviewPage } from "@/api/types"
 import { CommandApprovals } from "@/components/command-approvals"
+import { ConnectGate, useCan } from "@/components/connect-gate"
 import { NeedsFrame, PartNeeds, useNeeds } from "@/components/needs-you"
 import { Button } from "@/components/optics/button"
 import { AskPanel } from "@/components/overview/actions/ask-panel"
@@ -85,7 +86,10 @@ function PanelButton({ panel, children, variant }: { panel: Panel; children: Rea
 }
 
 function NeedAction({ need, panel, ...ctx }: Ctx & { need: Need; panel: Panel; here: number }) {
-  const { id, detailed, pending, run, conv } = ctx
+  const { id, detailed, run, conv } = ctx
+  // Building and retrying start the agent: without a connected AI the server refuses, so the button is off.
+  const aiOff = !useCan().startConversation.allowed
+  const pending = ctx.pending || aiOff
   const open = (label: string, variant?: "outline") => (
     <Button variant={variant} render={<Link to={conversationPath(id, "", detailed)} />} nativeButton={false}>
       {label}
@@ -143,6 +147,7 @@ function NeedPanel({ need, ctx }: { need: Need; ctx: Ctx }): ReactNode {
 
 function NeedRow({ need, here, ...ctx }: Ctx & { need: Need; here: number }) {
   const look = describe(need, ctx, here)
+  const can = useCan().startConversation
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const panel: Panel = { open, toggle: () => setOpen((v) => !v), id: panelId }
@@ -158,6 +163,9 @@ function NeedRow({ need, here, ...ctx }: Ctx & { need: Need; here: number }) {
         </div>
       </div>
       <NeedAction need={need} here={here} panel={panel} {...ctx} />
+      {!can.allowed && (need.kind === "build" || need.kind === "failed") && (
+        <ConnectGate reason={can.reason ?? "Connect agy or omp under Your connections to start a conversation."} action="Connect an AI" className="basis-full md:pl-12" />
+      )}
       {open && (
         <div id={panelId} className="basis-full pt-1 md:pl-12">
           <NeedPanel need={need} ctx={ctx} />

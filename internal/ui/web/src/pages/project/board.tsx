@@ -2,6 +2,7 @@ import { GearSix, Plus } from "@phosphor-icons/react"
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useSearchParams } from "react-router"
 
+import { ConnectGate, useCan } from "@/components/connect-gate"
 import { api, ApiError } from "@/api/client"
 import type { BoardAutomation, BoardCard, BoardColumnId, BoardNeed } from "@/api/types"
 import { BoardColumnView } from "@/components/board/board-column"
@@ -75,6 +76,8 @@ export function ProjectBoardPage() {
     }
     await board.load()
   }
+
+  const startGate = useCan().startConversation
 
   /** The Start button: the card goes to Implement, which starts the factory's conversation for it. */
   const start = async (card: BoardCard) => {
@@ -223,6 +226,7 @@ export function ProjectBoardPage() {
             <div aria-live="assertive" className="sr-only">
               {dnd.announcement}
             </div>
+            {d.canEdit && !startGate.allowed && <ConnectGate reason={startGate.reason ?? "Connect agy or omp under Your connections to start a conversation."} action="Connect an AI" className="mb-3" />}
             <div
               ref={boardRef}
               className="grid auto-cols-[minmax(17rem,82%)] snap-x snap-mandatory scroll-px-1 grid-flow-col gap-3 overflow-x-auto pr-3 pb-4 sm:auto-cols-[minmax(17rem,46%)] lg:snap-none lg:auto-cols-auto lg:grid-flow-row lg:grid-cols-4 lg:overflow-visible"

@@ -210,6 +210,10 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, v viewer) {
 	if !ok {
 		return
 	}
+	if err := s.requireAI(v.User.Email); err != nil {
+		s.writeActionResult(w, err)
+		return
+	}
 	if s.Cloud != nil {
 		if run := s.cloudJob(runJob(a.ID)); run.paused != nil {
 			if !a.Run {

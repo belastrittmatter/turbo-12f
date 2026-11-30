@@ -16,6 +16,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/observer"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
@@ -334,4 +335,16 @@ func entryOf(entries []observer.Entry, k observer.Kind) (observer.Entry, int) {
 		}
 	}
 	return found, n
+}
+
+// connectAI gives a regular user their own AI connection: the Observer acts under their name, and a run for a
+// person with no AI connected is refused. (The Operator runs on the factory's own credentials.)
+func (f *factory) connectAI(email string) {
+	f.t.Helper()
+	if _, err := f.home.DB.Exec(context.Background(), `INSERT INTO users (email) VALUES ($1) ON CONFLICT DO NOTHING`, email); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := connections.Open(f.home).Save(email, connections.Omp, map[string]string{connections.FieldAnthropicKey: "sk-ant-fake-" + strings.Repeat("k", 20)}, "", time.Time{}); err != nil {
+		f.t.Fatal(err)
+	}
 }

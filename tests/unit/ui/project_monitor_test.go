@@ -87,6 +87,7 @@ func TestPostProjectsInitializesLocalAndConnectsGitHubWithZeroHostPathsInJSON(t 
 	op := a.operator()
 	editor := a.member(op, "ed@example.com", "shop", "editor")
 	parentDir := filepath.Dir(a.home.Dir)
+	a.connectGitHub(editor)
 
 	if rec := a.post("/api/projects", url.Values{"name": {"ed-app"}, "type": {"web-app"}}, editor); rec.Code != http.StatusOK {
 		t.Fatalf("a Member's POST /api/projects = %d %s, want 200: anyone starts a project in their own team", rec.Code, rec.Body.String())

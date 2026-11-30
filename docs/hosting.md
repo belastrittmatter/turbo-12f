@@ -433,11 +433,18 @@ random per-run reference (`credentials` workflow input, no secret) in the dispat
 database. A run whose person has not connected what it needs fails at once with "Connect … under Your connections
 first" and never borrows another person's credential or the factory's.
 
-**Factory-wide fallback is off.** The Operator can turn it on with `T12_SHARED_CREDENTIALS=1` (where `t12 ui` or the
+**Factory-wide fallback is off, and is for Operators only.** The Operator can turn it on with `T12_SHARED_CREDENTIALS=1` (where `t12 ui` or the
 Vercel function runs, and as the repository variable `T12_SHARED_CREDENTIALS` = `1` on `T12_WORKFLOW_REPO`, which also
 releases `T12_GH_TOKEN`/`GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and the `AGY_OAUTH_TOKEN_B64` restore
-step to the worker). A person without their own connection then runs on the factory's credentials. The factory's own
-`GITHUB_TOKEN` still dispatches the worker workflow either way.
+step to the worker). Then **an Operator** with no connection of their own runs on the factory's credentials; a regular
+user never does, whatever the flag says. The factory's own `GITHUB_TOKEN` still dispatches the worker workflow either way.
+
+**What needs a connection.** Starting or continuing a conversation (composer, board Start, answer, build, retry, resume)
+needs an AI: agy, or omp with an Anthropic key, an OpenAI key or omp's sign-in. Creating a project, which creates its repository
+(confirming the plan of a new project, creating or connecting a project), needs the person's own GitHub. The server answers
+409 with "Connect agy or omp under Your connections to start a conversation." / "Connect GitHub under Your connections to
+create the project."; the session says it up front (`can`), so pages disable the button and offer the connection. Reading
+conversations and confirming a change in an existing project's conversation (given an AI) stay allowed.
 
 How an account is matched: a GitHub account already linked (by its numeric id, never its login, which can be renamed)
 signs in; otherwise a person whose address equals a *verified* GitHub email is linked and signed in; otherwise a new

@@ -9,6 +9,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react"
+import { ConnectGate, useCan } from "@/components/connect-gate"
 import { useRef, useState, type FormEvent, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 
@@ -157,6 +158,7 @@ export function PromptBar(props: PromptBarProps) {
     (activeProject ? projectMaxIssues?.[activeProject] : undefined) ??
     (maxIssuesProp > 0 ? maxIssuesProp : DEFAULT_MAX_ISSUES)
 
+  const can = useCan().startConversation
   const blocked = disabled || sending || locked
   const lockReason = locked && !disabled ? lockedReason : null
   const draft = useDraftImages(blocked)
@@ -168,7 +170,7 @@ export function PromptBar(props: PromptBarProps) {
   const mergedAttachmentText = files.reduce((acc, f) => withAttachment(acc, f.content), text).trim()
   const trimmedDraft = issueDraft.trim()
   const hasIssues = props.mode === "new" && (issues.length > 0 || Boolean(trimmedDraft))
-  const canSubmit = !blocked && Boolean(mergedAttachmentText || hasIssues || draft.images.length > 0)
+  const canSubmit = !blocked && can.allowed && Boolean(mergedAttachmentText || hasIssues || draft.images.length > 0)
 
   const previewHandler = onPreviewProp ?? setLocalPreview
   const placeholderText =
@@ -633,6 +635,7 @@ export function PromptBar(props: PromptBarProps) {
           </div>
         </div>
       </form>
+      {!can.allowed && <ConnectGate reason={can.reason ?? "Connect agy or omp under Your connections to start a conversation."} action="Connect an AI" className="mt-3" />}
       <ImagePreviewDialog image={localPreview} onClose={() => setLocalPreview(null)} />
     </>
   )

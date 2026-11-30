@@ -79,6 +79,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- A conversation needs a connected AI (agy or omp) and a new project needs your own GitHub (409 otherwise, with a
+  Connect button in the UI); shared factory credentials stand in for Operators only.
 - Profile pages at `/u/<handle>` (bio, teams, pinned projects) with a GitHub-style activity heat map and feed, and a
   team heat map on `/t/<team>` (`/api/people/{handle}[/activity]`, `/api/t/{team}/activity`).
 - Connections are agy (Gemini key or Google sign-in) and omp (Anthropic/OpenAI keys or sign-in); sign-in files show

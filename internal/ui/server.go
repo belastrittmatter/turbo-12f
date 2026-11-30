@@ -50,6 +50,9 @@ type Server struct {
 	TrustTailscale bool
 	Mail           func(to, subject, body string) error
 	GitHub         *GitHubOAuth // the GitHub App behind "Sign in with GitHub"; nil turns the button and both flows off
+	// PersonalGitHubViaHooks is for tests: a person with a GitHub connection is served by the host hooks
+	// (ListGitHubRepos, GetGitHubRepo, ...) standing in for GitHub, instead of calling api.github.com with their token.
+	PersonalGitHubViaHooks bool
 	// ConnVerifier is where "Test connection" asks (the providers' own endpoints unless a test points it elsewhere).
 	ConnVerifier     connections.Verifier
 	Log              io.Writer
@@ -632,6 +635,8 @@ type signedInSession struct {
 	Tailscale        string `json:"tailscale,omitempty"`
 	CurrentTailscale string `json:"currentTailscale,omitempty"`
 	CSRF             string `json:"csrf"`
+	// Can is what this person may start, decided by what they connected (see capabilities.go).
+	Can *capabilities `json:"can,omitempty"`
 }
 
 type signedOutSession struct {
@@ -686,6 +691,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 				Handle:          u.Handle,
 				Avatar:          u.Avatar,
 				CSRF:            csrf(c.Value),
+				Can:             s.capabilitiesPtr(u.Email),
 			}
 			if prof, ready, perr := s.readProfile("profile", u.Email); perr == nil {
 				res.ProfileReady = ready

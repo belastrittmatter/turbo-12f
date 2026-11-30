@@ -240,6 +240,7 @@ func TestTheObserverApprovesAPartForTheProjectOwnerWhoOpenedTheRequest(t *testin
 	if _, err := f.acc.Invite(access.User{Email: op, Operator: true}, "bakery", chau, access.Editor, access.InviteOptions{}); err != nil {
 		t.Fatal(err)
 	}
+	f.connectAI(chau)
 	f.switchOn()
 	f.waitFor("both items decided", func() bool { return len(f.log()) >= 2 })
 	f.waitFor("the OK", func() bool { return len(f.calledT12()) >= 1 })

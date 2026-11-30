@@ -6,6 +6,7 @@ import { api } from "@/api/client"
 import type { CreateProjectResponse, GitHubRepo, GitHubReposResponse } from "@/api/types"
 import { Alert, AlertDescription } from "@/components/optics/alert"
 import { Badge } from "@/components/optics/badge"
+import { ConnectGate, useCan } from "@/components/connect-gate"
 import { Button } from "@/components/optics/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
 import { Input } from "@/components/optics/input"
@@ -62,6 +63,7 @@ function ConnectProjectDialogForm({
   )
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [loadingRepos, setLoadingRepos] = useState(() => initialReposCache === null)
+  const can = useCan().createProject
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -451,9 +453,10 @@ function ConnectProjectDialogForm({
         </div>
       )}
 
+      {!can.allowed && <ConnectGate reason={can.reason ?? "Connect GitHub under Your connections to create the project."} action="Connect GitHub" />}
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="outline" disabled={submitting} />}>Cancel</DialogClose>
-        <Button type="submit" disabled={submitting} aria-busy={submitting}>
+        <Button type="submit" disabled={submitting || !can.allowed} aria-busy={submitting}>
           {submitting ? (
             <>
               <SpinnerGap className="size-4 animate-spin" aria-hidden />

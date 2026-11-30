@@ -30,8 +30,9 @@ allow. The page shows which things are connected (for example "Anthropic API key
 - **Honest limit:** whoever operates the factory's server and holds `T12_PROJECT_ENV_KEY` can unseal what is stored,
   as they could read any secret the server uses. That is why we recommend a key made for the factory with a spending
   limit, rather than your primary credential.
-- Factory-wide fallback credentials are **off**. Only if the Operator sets `T12_SHARED_CREDENTIALS=1` can a person with
-  no connection of their own run on the factory's.
+- Factory-wide fallback credentials are **off**. Only if the Operator sets `T12_SHARED_CREDENTIALS=1` can an **Operator** with no
+  connection of their own run on the factory's; a regular user never does. A conversation needs a connected AI and a new project
+  needs your own GitHub.
 
 ## Least privilege
 

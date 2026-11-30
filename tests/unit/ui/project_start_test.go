@@ -16,6 +16,7 @@ func TestAnyoneStartsAProjectInTheirOwnTeamAndOthersDoNotSeeIt(t *testing.T) {
 	kim := a.member(op, "kim@example.com", "florist", "viewer")
 	lee := a.member(op, "lee@example.com", "florist", "viewer")
 
+	a.connectGitHub(kim)
 	rec := a.post("/api/projects", url.Values{"name": {"kims-shop"}, "type": {"web-app"}}, kim)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("kim creates a project: %d %s", rec.Code, rec.Body.String())
@@ -47,6 +48,7 @@ func TestAnyoneStartsAProjectInTheirOwnTeamAndOthersDoNotSeeIt(t *testing.T) {
 	}
 
 	// With a team already, the project goes there, not into a second personal team.
+	a.connectGitHub(lee)
 	a.post("/api/teams", url.Values{"name": {"Lee's studio"}}, lee)
 	if rec := a.post("/api/projects", url.Values{"name": {"lees-site"}, "type": {"web-app"}}, lee); rec.Code != http.StatusOK {
 		t.Fatalf("lee creates a project: %d %s", rec.Code, rec.Body.String())

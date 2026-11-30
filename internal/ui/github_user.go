@@ -29,6 +29,8 @@ const githubCallTimeout = 30 * time.Second
 func (s *Server) githubAs(v viewer) (githubCalls, error) {
 	token, err := connections.Open(s.Home).GitHubToken(context.Background(), v.User.Email, s.githubApp())
 	switch {
+	case err == nil && s.PersonalGitHubViaHooks:
+		return githubCalls{repos: s.listGitHubRepos, repo: s.getGitHubRepo, issue: s.readIssue, issues: s.listGitHubIssues}, nil
 	case err == nil:
 		c := &ghapi.Client{Token: token}
 		if s.GitHub != nil {
@@ -60,7 +62,9 @@ func (s *Server) githubAs(v viewer) (githubCalls, error) {
 			},
 		}, nil
 	case errors.Is(err, connections.ErrNotConnected), errors.Is(err, connections.ErrReconnect):
-		if v.User.Operator || connections.SharedAllowed() {
+		// The host's own GitHub login stands in only for an Operator on the factory's shared credentials: for anyone
+		// else it would show them the Operator's private repositories and issues.
+		if connections.Open(s.Home).SharedFor(v.User.Email) {
 			return githubCalls{repos: s.listGitHubRepos, repo: s.getGitHubRepo, issue: s.readIssue, issues: s.listGitHubIssues}, nil
 		}
 		if errors.Is(err, connections.ErrReconnect) {

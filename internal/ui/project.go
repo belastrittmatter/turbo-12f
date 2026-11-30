@@ -160,6 +160,10 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, v viewer)
 		deny(w, http.StatusBadRequest, "could not read project form")
 		return
 	}
+	if err := s.requireGitHub(v.User.Email); err != nil {
+		deny(w, http.StatusConflict, err.Error())
+		return
+	}
 	repo := strings.TrimSpace(r.PostFormValue("repo"))
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	projectType := strings.TrimSpace(r.PostFormValue("type"))

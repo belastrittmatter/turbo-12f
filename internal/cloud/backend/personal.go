@@ -45,8 +45,10 @@ func person(home record.Home, actor, reqID string) string {
 // has not connected GitHub (or whose sign-in expired) gets an error saying so, unless shared factory credentials
 // are on, which then fall back to the factory's token.
 func (b *Backend) userClient(ctx context.Context, home record.Home, who string) (*ghapi.Client, error) {
+	// The factory's own token stands in only for an Operator (and only with the Operator's opt-in).
 	shared := connections.SharedAllowed()
 	if who != "" {
+		shared = connections.Open(home).SharedFor(who)
 		tok, err := connections.Open(home).GitHubToken(ctx, who, b.GitHubApp)
 		switch {
 		case err == nil:
@@ -92,7 +94,7 @@ func (b *Backend) readClient(ctx context.Context, home record.Home, repoSlug str
 // (agy, a person without an Anthropic key) runs on the worker, which uses their own sign-ins.
 func (b *Backend) askRoute(home record.Home, by string, agent *project.RoleModel) (llm.Config, bool) {
 	cfg := b.llmConfig(agent)
-	if connections.SharedAllowed() {
+	if connections.Open(home).SharedFor(person(home, by, "")) || (connections.SharedAllowed() && person(home, by, "") == "") {
 		return cfg, b.useWorkerForAsk(agent)
 	}
 	if strings.EqualFold(strings.TrimSpace(b.AskMode), "worker") || resolveAskHarness(agent) == "agy" {

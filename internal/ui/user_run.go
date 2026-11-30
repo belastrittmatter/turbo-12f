@@ -67,8 +67,11 @@ func (s *Server) personalEnv(slot jobSlot, command string, env []string) (out []
 	if env == nil {
 		env = os.Environ()
 	}
-	shared := connections.SharedAllowed()
 	email := s.runUser(slot)
+	shared := connections.SharedAllowed()
+	if email != "" {
+		shared = connections.Open(s.Home).SharedFor(email)
+	}
 	if email == "" {
 		if shared {
 			return env, release, nil
@@ -86,6 +89,9 @@ func (s *Server) personalEnv(slot jobSlot, command string, env []string) (out []
 		return nil, release, err
 	}
 	if !noAgentCommands[command] {
+		if err := s.requireAI(email); err != nil {
+			return nil, release, err
+		}
 		harness := envValue(env, "T12_HARNESS")
 		if harness == "" {
 			harness = project.HostRoleModel().Harness

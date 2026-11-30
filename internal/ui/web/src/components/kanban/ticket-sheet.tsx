@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode, t
 
 import { api, ApiError } from "@/api/client"
 import type { BoardAssignee, BoardCard, BoardColumnId, BoardIssuePage } from "@/api/types"
+import { useCan } from "@/components/connect-gate"
 import { AssigneeSelect } from "@/components/board/assignee-select"
 import { cardState, type BoardView } from "@/components/board/card-state"
 import { ConfidenceMeter } from "@/components/board/confidence-meter"
@@ -81,6 +82,7 @@ type Props = {
 
 /** A ticket opened beside the board: what it says, how its run stands and what it asks of the viewer, and the talk about it. */
 export function TicketSheet({ project, issueId, summary, view, detailed, assignees, knownLabels, canEdit, canCreate, repository, onStart, onClose, onChanged }: Props) {
+  const can = useCan().startConversation
   const [page, setPage] = useState<BoardIssuePage | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
   const [editing, setEditing] = useState(false)
@@ -261,7 +263,7 @@ export function TicketSheet({ project, issueId, summary, view, detailed, assigne
                   ) : card.column === "backlog" ? (
                     canEdit ? (
                       <div className="flex flex-wrap items-center gap-3">
-                        <Button type="button" disabled={saving} onClick={() => onStart(live)}>
+                        <Button type="button" disabled={saving || !can.allowed} title={can.allowed ? undefined : can.reason} onClick={() => onStart(live)}>
                           Start work <ArrowRight aria-hidden />
                         </Button>
                         <p className="text-muted-foreground text-sm text-pretty">Starts a conversation with the factory for this ticket.</p>

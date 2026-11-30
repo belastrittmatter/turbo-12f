@@ -86,6 +86,9 @@ func (s *Server) answerRequest(v viewer, id, text string, decide, isObserver boo
 }
 
 func (s *Server) submitAnswer(a reqAccess, v viewer, sub turnSubmission, isObserver bool) error {
+	if err := s.requireAI(v.User.Email); err != nil {
+		return err
+	}
 	sub.text = strings.TrimSpace(sub.text)
 	if sub.decide {
 		sub.text = "Decide for me."
@@ -158,6 +161,9 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 	if err != nil {
 		return err
 	}
+	if err := s.requireAI(v.User.Email); err != nil {
+		return err
+	}
 	projectName, dir := c.Project, c.ProjectDir
 	if dir == "" {
 		if s.Cloud != nil && c.Repository != "" {
@@ -167,6 +173,10 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 			}
 		}
 		if dir == "" {
+			// A new project: its repository is created in the confirming person's own GitHub account.
+			if err := s.requireGitHub(v.User.Email); err != nil {
+				return err
+			}
 			projectName = strings.TrimSpace(name)
 			if projectName == "" {
 				projectName, _ = s.resolvedDraftRepoName(a.ID)
@@ -593,6 +603,10 @@ func (s *Server) updateRequestIssues(w http.ResponseWriter, r *http.Request, v v
 	}
 	if !a.Editor {
 		deny(w, http.StatusForbidden, "only an Editor can update issues")
+		return
+	}
+	if err := s.requireAI(v.User.Email); err != nil {
+		s.writeActionResult(w, err)
 		return
 	}
 	c, err := rolecontext.View(s.Home, a.ID)

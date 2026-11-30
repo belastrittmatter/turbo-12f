@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -200,8 +199,7 @@ func TestALocalJobStartsWithTheRequestingPersonsCredentials(t *testing.T) {
 
 	// The operator never connected agy: their job does not borrow Ada's or the host's.
 	_, _, err = f.srv.personalEnv(actionSlot("r-2").as("op@example.com"), "ask", factoryEnv)
-	var nc *connections.NotConnectedError
-	if !errors.As(err, &nc) || nc.Kind != connections.Agy {
+	if err == nil || err.Error() != reasonNoAI {
 		t.Fatalf("an unconnected person's job = %v", err)
 	}
 	// A preview needs no agent.

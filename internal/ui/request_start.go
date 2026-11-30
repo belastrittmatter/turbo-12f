@@ -45,6 +45,9 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 // startConversation is the factory's start path: it checks what the viewer may start, resolves the project and
 // issues, and opens the conversation. The conversation page and the project board both start work through it.
 func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmission) (string, error) {
+	if err := s.requireAI(v.User.Email); err != nil {
+		return "", err
+	}
 	if sub.text == "" && len(sub.issues) == 0 && len(sub.images) == 0 {
 		return "", badRequest("say what you want, attach an image, or enter a GitHub issue")
 	}

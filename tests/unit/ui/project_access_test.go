@@ -345,6 +345,7 @@ func TestProjectMembershipGrantsAcrossAllConversationsAndRevokesImmediately(t *t
 	ed2 := a.member(op, "ed2@example.com", "bakery-blog", "editor")
 	view := a.member(op, "view@example.com", "bakery-blog", "viewer")
 
+	a.connectGitHub(ed2)
 	for i, id := range []string{c1, c2} {
 		if rec := a.get("/api/c/"+id+"/conversation", view); rec.Code != http.StatusOK {
 			t.Fatalf("viewer GET %s = %d", id, rec.Code)

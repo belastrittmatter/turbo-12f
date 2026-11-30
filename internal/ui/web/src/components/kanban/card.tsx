@@ -12,6 +12,7 @@ import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { StatusLine } from "@/components/kanban/status-line"
 import { assigneeView, kindOf, safeGitHubURL } from "@/lib/board"
+import { useCan } from "@/components/connect-gate"
 import { formatAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -57,6 +58,7 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
   const who = assigneeView(card.assignee, assignees)
   const run = card.run
   const need = run?.needs
+  const can = useCan().startConversation
   const kind = kindOf(card.labels)
   const labels = card.labels.filter((l) => l !== kind)
   const stuck = run?.stuck === true && !run.running
@@ -159,7 +161,8 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
           <Button
             type="button"
             size="sm"
-            disabled={busy}
+            disabled={busy || ((need === "build" || need === "retry") && !can.allowed)}
+            title={(need === "build" || need === "retry") && !can.allowed ? can.reason : undefined}
             onClick={() => (need === "build" || need === "retry" ? onAct(card, need) : onOpen(card))}
             aria-label={`${asks[need].action}: ${card.title}`}
           >
@@ -170,7 +173,7 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
       )}
       {card.column === "backlog" && canEdit && !card.requestId && (
         <div data-no-drag className="relative mt-2.5">
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => onStart(card)} aria-label={`Start work on ${card.title}`}>
+          <Button type="button" variant="outline" size="sm" disabled={busy || !can.allowed} title={can.allowed ? undefined : can.reason} onClick={() => onStart(card)} aria-label={`Start work on ${card.title}`}>
             Start <ArrowRight aria-hidden />
           </Button>
         </div>
