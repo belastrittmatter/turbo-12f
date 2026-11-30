@@ -15,6 +15,7 @@ import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
+import { TeamActivity } from "@/components/person/team-activity"
 import { TeamSetupPanel } from "@/components/team-setup-panel"
 import { useTopBarViewSwitch } from "@/components/view-switch"
 import { fetchHome } from "@/lib/home"
@@ -196,6 +197,7 @@ export function TeamDetailPageView() {
         {(d) => (
           <>
             <TeamHeader key={d.slug} d={d} syncAfterMutation={syncAfterMutation} />
+            {tab === "overview" && <TeamActivity slug={d.slug} name={d.name} />}
             <TeamTabs slug={d.slug} active={tab} />
             {tab === "overview" ? (
               <TeamOverview key={d.slug} d={d} syncAfterMutation={syncAfterMutation} />

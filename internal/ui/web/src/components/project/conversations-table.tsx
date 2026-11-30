@@ -4,6 +4,7 @@ import { Link } from "react-router"
 
 import type { ProjectPage } from "@/api/types"
 import { Badge } from "@/components/optics/badge"
+import { PersonLink } from "@/components/person/person-link"
 import { StageTrack } from "@/components/project/in-progress"
 import { isFinished } from "@/components/project/needs"
 import { ScrollRegion } from "@/components/scroll-region"
@@ -85,7 +86,11 @@ export function ConversationsTable({ d }: { d: ProjectPage }) {
                       {r.now && <span className="text-muted-foreground mt-0.5 block line-clamp-1 text-xs">{r.now}</span>}
                       <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                         <span className="font-mono">{r.id}</span>
-                        {r.opener && <span>by {r.opener}</span>}
+                        {r.opener && (
+                          <span>
+                            by <PersonLink email={r.opener}>{r.opener}</PersonLink>
+                          </span>
+                        )}
                         {(r.snapshotCount ?? 0) > 0 && (
                           <Badge variant="outline" className="gap-1 text-[0.625rem]">
                             <Images className="size-3" aria-hidden />

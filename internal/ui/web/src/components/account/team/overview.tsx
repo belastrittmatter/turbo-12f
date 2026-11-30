@@ -6,6 +6,7 @@ import { api } from "@/api/client"
 import type { TeamPage, TeamProjectRow } from "@/api/types"
 import { PersonRow } from "@/components/account/team/person-row"
 import { PersonAvatar } from "@/components/avatar"
+import { PersonLink } from "@/components/person/person-link"
 import { Confirm } from "@/components/confirm"
 import { ConnectProjectDialog } from "@/components/connect-project-dialog"
 import { Row, Rows, Section } from "@/components/evidence/frame"
@@ -134,7 +135,9 @@ function Members({ d }: { d: TeamPage }) {
         <ul aria-label="Members" className="flex -space-x-2">
           {shown.map((m) => (
             <li key={m.email} title={m.name || m.email}>
-              <PersonAvatar email={m.email} label={m.name || m.email} className="ring-background ring-2" />
+              <PersonLink email={m.email} aria-label={m.name || m.email}>
+                <PersonAvatar email={m.email} label={m.name || m.email} className="ring-background ring-2" />
+              </PersonLink>
             </li>
           ))}
         </ul>

@@ -91,8 +91,9 @@ afterEach(() => {
 
 const alpha = { slug: "alpha", name: "Alpha", role: "owner", canManage: true, memberCount: 1, projectCount: 1, projects: ["shop"] }
 
-test("team scope: a flat list of sections, a Settings drill-in, Find and the account at the bottom; no project tree", async () => {
-  const view = mountShell("/", operatorUser, ["bakery-blog", "shop"], richHome)
+test("team scope: a flat list of sections, a Settings drill-in, Find, the account at the bottom, and every project of the team", () => {
+  const draftAndTeams: Home = { ...richHome, requests: [...richHome.requests, { ...row, id: "c-9", title: "Bakery orders planner", fullTitle: "Bakery orders planner", project: "", draftProject: "bakery-orders", now: "Asking", state: "draft", updated: 300 }] }
+  const view = mountShell("/", operatorUser, ["bakery-blog", "shop"], draftAndTeams)
   const nav = mainNav(view.container)
 
   expect(within(nav).getByRole("link", { name: "New conversation" }).getAttribute("href")).toBe("/")
@@ -103,12 +104,43 @@ test("team scope: a flat list of sections, a Settings drill-in, Find and the acc
   expect(within(nav).getByRole("button", { name: "Settings" })).toBeTruthy()
   expect(within(nav).getByRole("button", { name: /Find/ }).getAttribute("aria-keyshortcuts")).toBe("F")
   expect(within(nav).getByRole("button", { name: "Account menu" })).toBeTruthy()
-  expect(within(nav).queryByRole("link", { name: "shop" })).toBeNull()
-  expect(within(nav).queryByRole("link", { name: "Fix checkout tax" })).toBeNull()
   const labels = within(nav).getAllByRole("link").map((a) => a.textContent)
   expect(labels.indexOf("All projects")).toBe(labels.indexOf("New conversation") + 1)
+
+  expect(within(nav).getByRole("link", { name: "shop" }).getAttribute("href")).toBe("/p/shop")
+  expect(within(nav).getByRole("link", { name: "bakery-blog" }).getAttribute("href")).toBe("/p/bakery-blog")
+  const draft = within(nav).getByRole("link", { name: /bakery-orders/ })
+  expect(draft.getAttribute("href")).toBe("/c/c-9")
+  expect(within(draft).getByText("Draft")).toBeTruthy()
+  expect(within(nav).queryByRole("link", { name: "Fix checkout tax" })).toBeNull()
+  // The same order as the project switcher in the top bar: drafts, then the projects.
+  const hrefs = within(nav).getAllByRole("link").map((a) => a.getAttribute("href"))
+  expect(hrefs.indexOf("/c/c-9")).toBeLessThan(hrefs.indexOf("/p/bakery-blog"))
 })
 
+test("the sidebar lists the same projects, in the same order, as the project switcher", async () => {
+  localStorage.removeItem("t12:active-team")
+  const teamHome: Home = {
+    ...richHome,
+    projects: ["shop", "bakery-blog", "loose-one"],
+    seen: ["shop", "bakery-blog", "loose-one"],
+    teams: [alpha],
+    projectTeams: { shop: "alpha", "bakery-blog": "alpha" },
+    requests: [...richHome.requests, { ...row, id: "c-9", title: "Planner", fullTitle: "Planner", project: "", draftProject: "bakery-orders", now: "Asking", state: "draft", updated: 300 }],
+  }
+  const view = mountShell("/", operatorUser, ["shop", "bakery-blog", "loose-one"], teamHome)
+  const nav = mainNav(view.container)
+  const inSidebar = within(nav)
+    .getAllByRole("link")
+    .map((a) => a.getAttribute("href") ?? "")
+    .filter((h) => h.startsWith("/p/") || h === "/c/c-9")
+  fireEvent.click(screen.getByRole("button", { name: /All projects. Switch project/ }))
+  const items = (await screen.findAllByRole("menuitem")).map((m) => m.textContent ?? "")
+  const names = items.map((t) => t.replace("Draft", "")).filter((t) => ["bakery-orders", "shop", "bakery-blog", "loose-one"].includes(t))
+  expect(names).toEqual(["bakery-orders", "shop", "bakery-blog", "loose-one"])
+  expect(inSidebar).toEqual(["/c/c-9", "/p/shop", "/p/bakery-blog", "/p/loose-one"])
+  expect(within(nav).getByText("Not in a team")).toBeTruthy()
+})
 test("a member who is not an Operator sees no Usage, and still sets up their own connections", () => {
   const view = mountShell("/", viewerUser, [])
   const nav = mainNav(view.container)
@@ -321,23 +353,39 @@ test("a client sees only what they paid for in a project; the factory's roles se
   }
 })
 
-test("inside a conversation the Conversations panel is open, and the conversation's pages open under it", async () => {
+test("the team switcher, Find and New conversation are the same in every scope and panel", () => {
+  for (const [route, href] of [["/", "/"], ["/p/shop", "/?project=shop"], ["/c/c-2", "/?project=shop"], ["/c/c-1/evidence/plan", "/?project=bakery-blog"], ["/c/c-9", "/"]] as const) {
+    const view = mountShell(route, operatorUser, ["bakery-blog", "shop"], draftHome)
+    const nav = mainNav(view.container)
+    expect(within(nav).getAllByRole("button", { name: /Find/ })).toHaveLength(1)
+    expect(within(nav).getByRole("button", { name: "Create team" })).toBeTruthy()
+    expect(within(nav).getByRole("link", { name: "New conversation" }).getAttribute("href")).toBe(href)
+    view.unmount()
+  }
+})
+
+test("a conversation is one more panel: its title is the back button, its pages are rows, Evidence and Settings go one deeper", async () => {
   const view = mountShell("/c/c-2", operatorUser, ["bakery-blog", "shop"], richHome)
   const nav = mainNav(view.container)
 
-  const pages = within(nav).getByRole("list", { name: "Conversation pages" })
-  expect(within(pages).getByRole("link", { name: "Overview" }).getAttribute("href")).toBe("/c/c-2/overview")
-  expect(within(pages).getByRole("link", { name: "Conversation" }).getAttribute("aria-current")).toBe("page")
-  expect(within(pages).getByRole("link", { name: "Sign-off" }).getAttribute("href")).toBe("/c/c-2/signoff")
-  expect(within(nav).getByRole("link", { name: "Gift cards" })).toBeTruthy()
-  expect(within(nav).queryByRole("link", { name: "Deployment" })).toBeNull()
-  expect(within(nav).queryByRole("link", { name: "Usage" })).toBeNull()
+  const back = within(nav).getByRole("button", { name: "Back from Fix checkout tax" })
+  expect(back.textContent).toContain("Fix checkout tax")
+  expect(within(nav).getByRole("link", { name: "Overview" }).getAttribute("href")).toBe("/c/c-2/overview")
+  expect(within(nav).getByRole("link", { name: "Conversation" }).getAttribute("aria-current")).toBe("page")
+  expect(within(nav).getByRole("link", { name: "Sign-off" }).getAttribute("href")).toBe("/c/c-2/signoff")
+  expect(within(nav).getByRole("button", { name: "Evidence" })).toBeTruthy()
+  expect(within(nav).getByRole("button", { name: "Settings" })).toBeTruthy()
+  expect(within(nav).queryByRole("link", { name: "Gift cards" })).toBeNull()
+  expect(within(nav).getByRole("button", { name: "More actions for Fix checkout tax" })).toBeTruthy()
+  expect(nav.querySelector(".racing-line")).toBeNull()
 
-  fireEvent.click(within(nav).getByRole("button", { name: /^Back from/ }))
+  fireEvent.click(within(nav).getByRole("button", { name: "Back from Fix checkout tax" }))
+  expect(within(nav).getByRole("group", { name: "Conversations" })).toBeTruthy()
+  expect(within(nav).getByRole("link", { name: "Gift cards" })).toBeTruthy()
+  fireEvent.click(within(nav).getByRole("button", { name: "Back from Conversations" }))
   expect(within(nav).getByRole("link", { name: "Deployment" }).getAttribute("href")).toBe("/p/shop/deployments")
 })
-
-test("the Evidence and Settings pages open inline under the conversation and mark where you are", () => {
+test("Evidence and the conversation's Settings are panels of their own, with the same header and rows", () => {
   const evidence = mountShell("/c/c-1/evidence/decisions", operatorUser, ["bakery-blog", "shop"], richHome)
   const evidenceNav = mainNav(evidence.container)
   const expected: [string, string][] = [
@@ -351,8 +399,10 @@ test("the Evidence and Settings pages open inline under the conversation and mar
     expect(within(evidenceNav).getByRole("link", { name }).getAttribute("href")).toBe(href)
   }
   expect(within(evidenceNav).getByRole("link", { name: "Decisions" }).getAttribute("aria-current")).toBe("page")
+  expect(within(evidenceNav).getByRole("button", { name: "Back from Evidence" })).toBeTruthy()
+  expect(within(evidenceNav).queryByRole("link", { name: "Sign-off" })).toBeNull()
+  fireEvent.click(within(evidenceNav).getByRole("button", { name: "Back from Evidence" }))
   expect(within(evidenceNav).getByRole("link", { name: "Sign-off" })).toBeTruthy()
-  expect(within(evidenceNav).queryByRole("link", { name: "General" })).toBeNull()
   evidence.unmount()
 
   const settings = mountShell("/c/c-1/settings/actions", operatorUser, ["bakery-blog", "shop"], richHome)
@@ -362,13 +412,11 @@ test("the Evidence and Settings pages open inline under the conversation and mar
   expect(within(settingsNav).getByRole("link", { name: "Preferences" }).getAttribute("href")).toBe("/c/c-1/settings/preferences")
   expect(within(settingsNav).queryByRole("link", { name: "Questions" })).toBeNull()
 })
-
 test("moving from the workspace to a project to a conversation swaps the panel in place", async () => {
   const view = mountShell("/", operatorUser, ["bakery-blog", "shop"], richHome)
   const nav = mainNav(view.container)
 
-  fireEvent.click(screen.getByRole("button", { name: /All projects/ }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: "shop" }))
+  fireEvent.click(within(nav).getByRole("link", { name: "shop" }))
   expect((await screen.findByTestId("project-route")).textContent).toBe("shop")
   expect(await within(nav).findByRole("link", { name: "Deployment" })).toBeTruthy()
 
@@ -376,9 +424,8 @@ test("moving from the workspace to a project to a conversation swaps the panel i
   fireEvent.click(within(nav).getByRole("link", { name: "Fix checkout tax" }))
   expect((await screen.findByTestId("conv-route")).textContent).toBe("c-2")
   expect(await within(nav).findByRole("link", { name: "Sign-off" })).toBeTruthy()
-  expect(within(nav).getByRole("link", { name: "Gift cards" })).toBeTruthy()
+  expect(within(nav).getByRole("button", { name: "Back from Fix checkout tax" })).toBeTruthy()
 })
-
 const needsHome: Home = {
   ...richHome,
   inbox: [{ request: "c-1", title: "Add sourdough menu", what: "Waiting for your OK", kind: "signoff", lane: "L1" }],
@@ -404,48 +451,62 @@ const draftHome: Home = {
   requests: [...richHome.requests, { ...row, id: "c-9", title: "Bakery orders planner", fullTitle: "Bakery orders planner", project: "", draftProject: "bakery-orders", now: "Asking", state: "draft", updated: 300 }],
 }
 
-test("a conversation with no project yet is listed as a draft project, marked as a draft", async () => {
+test("a draft project is a row of the team's project list, marked as a draft", async () => {
   const view = mountShell("/", operatorUser, ["bakery-blog", "shop"], draftHome)
   const nav = mainNav(view.container)
 
   const draft = within(nav).getByRole("link", { name: /bakery-orders/ })
   expect(draft.getAttribute("href")).toBe("/c/c-9")
   expect(within(draft).getByText("Draft")).toBeTruthy()
-  expect(within(nav).getByText("Drafts")).toBeTruthy()
+  expect(within(nav).getByText("Projects")).toBeTruthy()
   expect(within(nav).queryByRole("link", { name: "Bakery orders planner" })).toBeNull()
 })
-
-test("inside such a conversation the top bar names the draft; once the project exists the conversation moves under it", async () => {
-  const view = mountShell("/c/c-9", operatorUser, ["bakery-blog", "shop"], draftHome)
-  const nav = mainNav(view.container)
-
+test("a draft project opens the same project panel as a real one, with the sections that need a repository greyed out in the same order", async () => {
+  const draftView = mountShell("/c/c-9", operatorUser, ["bakery-blog", "shop"], draftHome)
+  const draftNav = mainNav(draftView.container)
   const trigger = screen.getByRole("button", { name: /Draft project: bakery-orders/ })
   expect(trigger.textContent).toContain("bakery-orders")
   expect(trigger.textContent).toContain("Draft")
-  const panel = within(nav).getByRole("group", { name: "Draft project" })
-  const back = within(panel).getByRole("button", { name: "Back from bakery-orders" })
-  expect(back.textContent).toContain("bakery-orders")
-  expect(back.textContent).toContain("Draft")
-  expect(within(panel).getAllByRole("button", { name: /More actions for/ })).toHaveLength(1)
-  expect(nav.querySelector(".racing-line")).toBeNull()
-  expect(within(nav).getByRole("list", { name: "Conversation pages" })).toBeTruthy()
+  // It is on a conversation of the draft, so the conversation panel shows; Back twice reaches the project panel.
+  fireEvent.click(within(draftNav).getByRole("button", { name: "Back from Bakery orders planner" }))
+  fireEvent.click(within(draftNav).getByRole("button", { name: "Back from Conversations" }))
 
-  const confirmed: Home = {
+  const sections = ["Overview", "Conversations", "Board", "Deployment", "CI", "Logs", "Analytics", "Environment Variables", "Storage", "Usage", "Settings"]
+  const order = (nav: HTMLElement) =>
+    [...nav.querySelectorAll("a[href], button, span[role=link]")]
+      .map((e) => (e.getAttribute("aria-label") ?? e.textContent ?? "").replace(/\. Available once.*/, "").trim())
+      .filter((t) => sections.includes(t))
+  const draftOrder = order(draftNav)
+  expect(draftOrder).toEqual(sections)
+  for (const name of ["Overview", "Board", "Deployment", "CI", "Logs", "Analytics", "Environment Variables", "Storage", "Usage", "Settings"]) {
+    const row = within(draftNav).getByRole("link", { name: new RegExp(`^${name}\\.`) })
+    expect(row.getAttribute("aria-disabled")).toBe("true")
+    expect(row.parentElement?.querySelector('[title="Available once the project is confirmed"]')).toBeTruthy()
+  }
+  expect(within(draftNav).getByRole("button", { name: "Conversations" })).toBeTruthy()
+  expect(within(draftNav).getByRole("link", { name: "New conversation" }).getAttribute("href")).toBe("/")
+  draftView.unmount()
+
+  const realView = mountShell("/p/shop", operatorUser, ["bakery-blog", "shop"], richHome)
+  expect(order(mainNav(realView.container))).toEqual(sections)
+  realView.unmount()
+
+  const confirmed = mountShell("/c/c-9", operatorUser, ["bakery-blog", "shop"], draftHome)
+  const confirmedNav = mainNav(confirmed.container)
+  const next: Home = {
     ...draftHome,
     projects: ["bakery-blog", "shop", "bakery-orders"],
     seen: ["bakery-blog", "shop", "bakery-orders"],
     requests: draftHome.requests.map((r) => (r.id === "c-9" ? { ...r, project: "bakery-orders", draftProject: undefined } : r)),
   }
   act(() => {
-    useApp.setState({ home: confirmed, homeAt: Date.now(), seen: confirmed.seen, seenSeq: 2 })
+    useApp.setState({ home: next, homeAt: Date.now(), seen: next.seen, seenSeq: 2 })
   })
   expect(screen.getByRole("button", { name: /^Project: bakery-orders/ })).toBeTruthy()
   expect(screen.queryByRole("button", { name: /Draft project/ })).toBeNull()
-  expect(within(nav).queryByText("Draft")).toBeNull()
-  expect(within(nav).getByRole("group", { name: "Conversations" })).toBeTruthy()
-  expect(within(nav).getByRole("link", { name: "Bakery orders planner" }).getAttribute("href")).toBe("/c/c-9")
+  expect(within(confirmedNav).queryByText("Draft")).toBeNull()
+  expect(within(confirmedNav).getByRole("button", { name: "Back from Bakery orders planner" })).toBeTruthy()
 })
-
 test("collapsed to icons the rail keeps names for every row, and a drill-in row opens the sidebar", async () => {
   const view = mountShell("/p/shop", operatorUser, ["bakery-blog", "shop"], richHome)
   const nav = mainNav(view.container)
@@ -613,6 +674,7 @@ test("the account menu at the bottom of the sidebar holds the theme switch; no f
   expect(useApp.getState().themePref).toBe("dark")
   expect(screen.queryByRole("menuitem", { name: "Observer profile" })).toBeNull()
   expect(screen.queryByRole("menuitem", { name: "Connections" })).toBeNull()
+  expect(screen.getByRole("menuitem", { name: "Your profile" })).toBeTruthy()
 })
 
 const beta = { slug: "beta", name: "Beta", role: "member", canManage: false, memberCount: 2, projectCount: 1, projects: ["bakery-blog"] }

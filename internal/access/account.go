@@ -10,7 +10,7 @@ import (
 // reservedHandles are names that would pass for the factory or for everyone.
 var reservedHandles = map[string]bool{
 	"admin": true, "administrator": true, "operator": true, "system": true, "factory": true, "observer": true,
-	"everyone": true, "here": true, "team": true, "support": true, "root": true, "t12": true, "turbo-12f": true,
+	"everyone": true, "me": true, "here": true, "team": true, "support": true, "root": true, "t12": true, "turbo-12f": true,
 }
 
 var handleRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,29}$`)

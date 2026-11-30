@@ -79,6 +79,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Profile pages at `/u/<handle>` (bio, teams, pinned projects) with a GitHub-style activity heat map and feed, and a
+  team heat map on `/t/<team>` (`/api/people/{handle}[/activity]`, `/api/t/{team}/activity`).
 - Connections are agy (Gemini key or Google sign-in) and omp (Anthropic/OpenAI keys or sign-in); last use, a test
   that runs nothing, per-key removal, and [how it is secured](docs/connections-security.md).
 - The board is the working surface for team and clients: tickets (**N**) become Backlog cards and GitHub issues; the
@@ -296,8 +298,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
   Racing cues carry status: kerb = needs you, racing line = progress, chequered = released.
 - Vercel-style sidebar (scope switcher, Find with **F**, flat sections per scope, drill-in panels); draft project names
   for new-project conversations; a new All projects page; New conversation is just the composer, centred in the page.
-- Sidebar panels share one look: no vertical guide bars; a panel header is one back button, and a draft project's
-  conversation menu (Rename, Pin, Archive, Delete) sits in that header row.
+- One sidebar structure: team scope lists every project like the top-bar switcher; drafts open the real project panel
+  (repo-only sections greyed); conversations, Evidence and Settings are panels with a whole-row back header.
 - The Observer opens beside the conversation; the conversation overview shows the agent timeline in Simple view and
   offers every action the conversation does. Answered questions fold into "N questions answered".
 - The Context creator asks a batch of questions at once; the page shows a `Q1 (1 / 6)` stepper with back/forward and one

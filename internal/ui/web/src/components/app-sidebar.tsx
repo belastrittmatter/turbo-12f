@@ -5,15 +5,17 @@ import { useLocation } from "react-router"
 import type { Session } from "@/api/types"
 import { Brand } from "@/components/brand"
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar } from "@/components/optics/sidebar"
-import { rail, railIcon } from "@/components/shell/nav-rows"
-import { ConversationsPanel, DraftPanel, ProjectRoot } from "@/components/shell/project-panel"
+import { NewConversationRow, rail, railIcon } from "@/components/shell/nav-rows"
+import { ConversationPanel, ConversationSettingsPanel, EvidencePanel } from "@/components/shell/conversation-panel"
+import { ConversationsPanel, ProjectRoot } from "@/components/shell/project-panel"
 import { useProjectRole } from "@/components/shell/project-role"
-import { useSidebarModel } from "@/components/shell/sidebar-model"
+import { useSidebarModel, type Scope } from "@/components/shell/sidebar-model"
 import { SettingsPanel, TeamRoot, inSettings } from "@/components/shell/team-panel"
 import { TeamSwitcher } from "@/components/shell/team-switcher"
 import { usePlace } from "@/components/shell/use-place"
 import { UserMenu } from "@/components/shell/user-menu"
 import { fetchHome } from "@/lib/home"
+import { parseNavPath } from "@/lib/nav-context"
 import { useConversationActions } from "@/lib/conversation-actions"
 import { refreshProjects } from "@/lib/projects"
 import { useApp } from "@/lib/store"
@@ -50,12 +52,18 @@ function useHomeSync() {
   }, [inDraft])
 }
 
-/** The panel a drill-in row opens in place of the list. */
-type Drill = "conversations" | "settings" | null
+/**
+ * The panel a drill-in row opens in place of the list. Each one is a step deeper than the last and "Back" is the step
+ * before it: conversations (of a project) > conversation > evidence or the conversation's settings.
+ */
+type Drill = "conversations" | "conversation" | "evidence" | "convsettings" | "settings" | null
+
+const parent: Record<Exclude<Drill, null>, Drill> = { conversations: null, conversation: "conversations", evidence: "conversation", convsettings: "conversation", settings: null }
 
 /** The page you are on decides which panel shows; a row you open yourself overrides it until you navigate. */
 function drillFor(pathname: string): Drill {
-  if (/^\/(?:c|r)\//.test(pathname)) return "conversations"
+  const here = parseNavPath(pathname)
+  if (here.kind === "conversation") return here.drill === "evidence" ? "evidence" : here.drill === "settings" ? "convsettings" : "conversation"
   return inSettings(pathname) ? "settings" : null
 }
 
@@ -114,16 +122,22 @@ export function AppSidebar({ user }: { user: SignedIn }) {
   }
 
   const needs = model.drafts.reduce((n, d) => n + d.needs, 0) + model.projects.reduce((n, p) => n + p.needs, 0)
-  const project = place.kind === "project" ? model.projects.find((p) => p.name === place.name) : undefined
-  const draft = place.kind === "draft" ? model.drafts.find((d) => d.conv.id === place.conversation) : undefined
+  // A project and the draft of one are the same level: one panel, the same rows.
+  const entry: Scope | undefined = place.kind === "project" ? model.projects.find((p) => p.name === place.name) : place.kind === "draft" ? model.drafts.find((d) => d.conv.id === place.conversation) : undefined
+  const projectName = entry?.kind === "project" ? entry.name : ""
+  const here = parseNavPath(pathname)
+  const conv = here.kind === "conversation" ? entry?.convs.find((c) => c.id === here.id) : undefined
+  const back = (from: Exclude<Drill, null>) => () => setDrill(parent[from])
 
   let panel
-  if (project && collapsed) panel = <ProjectRoot entry={project} pathname={pathname} collapsed client={client} onNavigate={onNavigate} onOpenConversations={() => open("conversations")} />
-  else if (project && drill === "conversations") panel = <ConversationsPanel entry={project} pathname={pathname} actions={actions} onBack={() => setDrill(null)} onNavigate={onNavigate} />
-  else if (project) panel = <ProjectRoot entry={project} pathname={pathname} collapsed={false} client={client} onNavigate={onNavigate} onOpenConversations={() => open("conversations")} />
-  else if (draft && !collapsed) panel = <DraftPanel entry={draft} pathname={pathname} actions={actions} onNavigate={onNavigate} />
+  if (entry && collapsed) panel = <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed client={client} onOpenConversations={() => open("conversations")} />
+  else if (entry && drill === "conversations") panel = <ConversationsPanel entry={entry} pathname={pathname} onNavigate={onNavigate} actions={actions} onBack={back("conversations")} />
+  else if (entry && conv && drill === "conversation") panel = <ConversationPanel conv={conv} project={projectName} pathname={pathname} actions={actions} onBack={back("conversation")} onOpen={(next) => open(next === "evidence" ? "evidence" : "convsettings")} onNavigate={onNavigate} />
+  else if (entry && conv && drill === "evidence") panel = <EvidencePanel conv={conv} pathname={pathname} onBack={back("evidence")} onNavigate={onNavigate} />
+  else if (entry && conv && drill === "convsettings") panel = <ConversationSettingsPanel conv={conv} pathname={pathname} onBack={back("convsettings")} onNavigate={onNavigate} />
+  else if (entry) panel = <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed={false} client={client} onOpenConversations={() => open("conversations")} />
   else if (place.kind === "workspace" && drill === "settings" && !collapsed) panel = <SettingsPanel team={scope.current?.slug ?? ""} onBack={() => setDrill(null)} onNavigate={onNavigate} />
-  else panel = <TeamRoot user={user} drafts={model.drafts} needs={needs} pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} onOpenSettings={() => open("settings")} />
+  else panel = <TeamRoot user={user} drafts={model.drafts} projects={model.projects} needs={needs} pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} onOpenSettings={() => open("settings")} />
 
   return (
     <Sidebar collapsible="icon" aria-label="Main">
@@ -157,6 +171,9 @@ export function AppSidebar({ user }: { user: SignedIn }) {
             </div>
           )}
           <Find collapsed={collapsed} />
+          <SidebarMenu className="px-2 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-1.5">
+            <NewConversationRow to={projectName ? `/?project=${encodeURIComponent(projectName)}` : "/"} active={pathname === "/"} collapsed={collapsed} onNavigate={onNavigate} />
+          </SidebarMenu>
         </div>
       </SidebarHeader>
       <SidebarContent className="gap-0 pb-4">{panel}</SidebarContent>

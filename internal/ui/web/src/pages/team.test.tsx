@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api, ApiError } from "@/api/client"
-import type { AccessPage, Home, TeamPage } from "@/api/types"
+import type { AccessPage, ActivityPage, Home, TeamPage } from "@/api/types"
 import { AppShell } from "@/components/app-shell"
 import { emptyHome, observerOff, operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser } from "@/lib/test-utils"
 import { resetAppStore, useApp } from "@/lib/store"
@@ -101,10 +101,25 @@ const sampleAccess: AccessPage = {
   projects: [],
 }
 
+const sampleActivity: ActivityPage = {
+  handle: "",
+  year: 0,
+  start: "2025-12-07",
+  end: "2026-11-28",
+  total: 5,
+  max: 5,
+  days: [{ date: "2026-11-20", count: 5, level: 4, kinds: { answer: 5 } }],
+  kinds: { answer: 5 },
+  years: [2026],
+  feed: [],
+  feedHasMore: false,
+}
+
 function mockTeamApi(page: TeamPage = sampleTeamPage) {
   return vi.spyOn(api, "get").mockImplementation(((path: string) => {
     if (path === "/api/t/core-platform") return Promise.resolve(page)
     if (path === "/api/access") return Promise.resolve(sampleAccess)
+    if (path.startsWith("/api/t/core-platform/activity")) return Promise.resolve(sampleActivity)
     return Promise.resolve(emptyHome)
   }) as typeof api.get)
 }
@@ -171,6 +186,10 @@ test("Overview shows the team, its projects with their health, and no form until
   expect(screen.queryByLabelText("Team name")).toBeNull()
   expect(screen.queryByText("Software Engineer")).toBeNull()
   expect(screen.queryByText(/All teams/i)).toBeNull()
+  // The team's heat map sits under the header; it has no feed of people's work.
+  expect(await screen.findByRole("heading", { name: /5 actions in the last 52 weeks/ })).toBeTruthy()
+  expect(screen.getByRole("grid", { name: "Activity of Core Platform" })).toBeTruthy()
+  expect(screen.queryByRole("region", { name: "Recent activity" })).toBeNull()
 
   fireEvent.click(screen.getByRole("button", { name: "Edit name and description" }))
   fireEvent.change(screen.getByLabelText("Team name"), { target: { value: "Platform" } })

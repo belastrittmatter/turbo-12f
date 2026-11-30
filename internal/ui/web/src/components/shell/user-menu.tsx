@@ -1,4 +1,4 @@
-import { CaretUpDown, GearSix, LinkSimple, SignOut } from "@phosphor-icons/react"
+import { CaretUpDown, GearSix, LinkSimple, SignOut, UserCircle } from "@phosphor-icons/react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 
@@ -113,6 +113,9 @@ export function UserMenu({ user, collapsed = false }: { user: SignedIn; collapse
           </div>
         </div>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => navigate("/u/me")}>
+          <UserCircle aria-hidden /> Your profile
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => navigate("/settings")}>
           <GearSix aria-hidden /> Settings
         </DropdownMenuItem>

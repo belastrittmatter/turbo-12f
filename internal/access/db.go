@@ -28,6 +28,7 @@ const (
 
 	docProfile       = "user-profile"
 	docNotifications = "notifications"
+	docPublicProfile = "public-profile"
 )
 
 func bg() context.Context { return context.Background() }
@@ -431,8 +432,8 @@ func (s Store) writeStmts(before, cur State, logged []map[string]any, rev int64)
 		func(k string) db.Stmt { return db.Idem(`DELETE FROM workspaces WHERE name = $1`, k) }, putWorkspace))
 	add(diffRows(old.users, now.users,
 		func(k string) db.Stmt {
-			return db.Idem(`WITH gone AS (DELETE FROM documents WHERE kind IN ($2, $3) AND key = $1)
-DELETE FROM users WHERE email = $1`, k, docProfile, docNotifications)
+			return db.Idem(`WITH gone AS (DELETE FROM documents WHERE kind IN ($2, $3, $4) AND key = $1)
+DELETE FROM users WHERE email = $1`, k, docProfile, docNotifications, docPublicProfile)
 		}, func(_ string, u User) db.Stmt { return putUser(u) }))
 	puts := 0
 	for _, g := range groups {

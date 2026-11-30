@@ -56,6 +56,19 @@ the original and its metadata are never kept or served. Team owners rename the t
 Pictures show in the sidebar account menu, the team switcher, people lists and board comments; a person's picture
 and handle are visible only to people they share a team with.
 
+### Profiles and the activity heat map
+
+`/u/<handle>` is a person's page (`/u/me` is yours): picture, name, bio (160 characters), the teams they are on, up to
+six pinned projects and an activity heat map of the last 52 weeks (or a calendar year) with a feed of recent work by
+month. Anyone signed in can open it, but it shows only what the viewer may see anyway: teams they can see, pinned
+projects they can open, and activity in projects they can open (your own page counts everything you did; an Operator
+sees all). Activity is read from the records the factory already keeps, with no table of its own: conversations
+opened, answers, plans confirmed, approvals and sign-offs, releases, tickets filed and comments, bucketed by UTC day by
+`GET /api/people/{handle}/activity?year=` (`year` omitted or `0` is the last 52 weeks). People match records by email,
+handle, GitHub login or the part of the email before the `@`, and only while no other account answers to the same name.
+Bio and pins are saved with `POST /api/account/public-profile`; `GET /api/t/{team}/activity` is the team's heat map
+over its own projects, shown on the team page. `@me` cannot be claimed as a handle.
+
 ### Teams and roles
 
 A new account lands in its own workspace and onboarding; it sees only what it creates until a team lets it in. A person

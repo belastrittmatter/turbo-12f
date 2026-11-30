@@ -4,6 +4,7 @@ import { Link } from "react-router"
 
 import type { BoardAssignee, BoardCard, BoardNeed } from "@/api/types"
 import { AssigneeAvatar } from "@/components/board/assignee-avatar"
+import { PersonLink } from "@/components/person/person-link"
 import { cardState, type BoardView } from "@/components/board/card-state"
 import { ConfidenceMeter } from "@/components/board/confidence-meter"
 import { PartPips, RolePips } from "@/components/kanban/pips"
@@ -178,7 +179,13 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
         {view === "factory" ? (
           <span className="text-muted-foreground flex min-w-0 items-center gap-1.5">
             <AssigneeAvatar id={card.assignee} assignees={assignees} />
-            <span className="truncate">{who.name}</span>
+            {who.kind === "person" && who.id.includes("@") ? (
+              <PersonLink email={who.id} data-no-drag className="truncate">
+                {who.name}
+              </PersonLink>
+            ) : (
+              <span className="truncate">{who.name}</span>
+            )}
           </span>
         ) : (
           <span className="text-muted-foreground min-w-0 truncate">{card.mine ? "Filed by you" : card.createdBy ? `Filed by ${card.createdBy}` : "Filed on GitHub"}</span>

@@ -26,6 +26,7 @@ import { columnOrder, confidenceLabels, kindOf, safeGitHubURL, type BoardMutatio
 import { formatAgo } from "@/lib/format"
 import { projectApi } from "@/pages/project/shared"
 import { PersonAvatar } from "@/components/avatar"
+import { PersonLink } from "@/components/person/person-link"
 
 const columnNames: Record<BoardColumnId, string> = { backlog: "Backlog", implement: "Implement", verify: "Verify", done: "Done" }
 
@@ -353,7 +354,7 @@ export function TicketSheet({ project, issueId, summary, view, detailed, assigne
                           <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
                             {c.by.includes("@") && <PersonAvatar email={c.by} className="size-5 text-[0.6rem]" />}
                             <span>
-                              {c.by} · {formatAgo(c.at)}
+                              <PersonLink email={c.by}>{c.by}</PersonLink> · {formatAgo(c.at)}
                               {c.mirrored && card.github ? " · also on GitHub" : ""}
                             </span>
                           </p>

@@ -1782,3 +1782,52 @@ export type PeoplePage = { people: PersonView[] }
 
 /** Whether a handle can be claimed, answered while the person types it. */
 export type HandleCheck = { handle: string; ok: boolean; reason?: string; suggestion?: string }
+
+/** What a person did, as the viewer may see it: GET /api/people/{handle}/activity and /api/t/{team}/activity. */
+export type ActivityKind = "conversation" | "answer" | "plan" | "signoff" | "release" | "ticket" | "comment"
+/** Counts per kind; a kind with no actions is left out. */
+export type ActivityKinds = {
+  conversation?: number
+  answer?: number
+  plan?: number
+  signoff?: number
+  release?: number
+  ticket?: number
+  comment?: number
+}
+export type ActivityDay = { date: string; count: number; level: 0 | 1 | 2 | 3 | 4; kinds: ActivityKinds }
+export type ActivityItem = { date: string; at: string; kind: ActivityKind; count: number; project?: string; ref?: string; title?: string }
+export type ActivityPage = {
+  handle: string
+  /** The calendar year shown, or 0 for the last 52 weeks. */
+  year: number
+  /** First and last day (UTC dates, YYYY-MM-DD) of the heat map. */
+  start: string
+  end: string
+  total: number
+  max: number
+  /** Only days with activity. */
+  days: ActivityDay[]
+  kinds: ActivityKinds
+  years: number[]
+  feed: ActivityItem[]
+  feedHasMore: boolean
+}
+
+/** A person's page: GET /api/people/{handle}; `me` is the viewer. */
+export type PersonTeam = { slug: string; name: string; icon?: string; role: TeamRole }
+export type PinnedProject = { name: string; repository?: string; team?: string }
+export type PersonProfile = {
+  handle: string
+  name: string
+  email?: string
+  avatar?: string
+  bio: string
+  joined?: string
+  self: boolean
+  teams: PersonTeam[]
+  pinned: PinnedProject[]
+  /** Projects the person may pin; only on their own page. */
+  pinnable?: string[]
+  limits: { bio: number; pinned: number }
+}

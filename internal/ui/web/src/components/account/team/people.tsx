@@ -7,6 +7,7 @@ import { MemberActions } from "@/components/account/team/member-actions"
 import { agoInWords, PersonRow } from "@/components/account/team/person-row"
 import { TeamRequests } from "@/components/account/team/requests"
 import { PersonAvatar } from "@/components/avatar"
+import { PersonLink } from "@/components/person/person-link"
 import { Confirm } from "@/components/confirm"
 import { EmailCombobox } from "@/components/contact-combobox"
 import { Rows } from "@/components/evidence/frame"
@@ -129,7 +130,9 @@ function MemberRow({
       }
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="truncate text-sm font-medium">{who}</span>
+        <PersonLink email={m.email} className="truncate text-sm font-medium">
+          {who}
+        </PersonLink>
         {self && <Badge variant="outline">You</Badge>}
         {m.operator && (
           <Badge variant="secondary" className="gap-1">

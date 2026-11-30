@@ -31,8 +31,14 @@ export type DraftEntry = {
   kind: "draft"
   name: string
   conv: SidebarConv
+  /** The same shape as a project's, so the sidebar draws one panel for both. */
+  convs: SidebarConv[]
+  archived: HomeRequest[]
   needs: number
 }
+
+/** What the sidebar's project level is about: a real project, or the draft of one. */
+export type Scope = ProjectEntry | DraftEntry
 
 export type SidebarModel = { drafts: DraftEntry[]; projects: ProjectEntry[] }
 
@@ -82,7 +88,7 @@ export function buildSidebarModel(input: Inputs): SidebarModel {
       list.push(conv)
       byProject.set(project, list)
     } else {
-      drafts.push({ kind: "draft", name: r.draftProject || FALLBACK_DRAFT_NAME, conv, needs: conv.needs ? 1 : 0 })
+      drafts.push({ kind: "draft", name: r.draftProject || FALLBACK_DRAFT_NAME, conv, convs: [conv], archived: [], needs: conv.needs ? 1 : 0 })
     }
   }
   drafts.sort((a, b) => b.conv.updated - a.conv.updated)

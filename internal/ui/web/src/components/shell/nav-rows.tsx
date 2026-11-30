@@ -41,8 +41,24 @@ function Contents({ label, icon: Glyph, active, collapsed, needs = 0, live, dril
   )
 }
 
-/** A page of the current scope. */
-export function NavLink({ to, onNavigate, ...props }: RowProps & { to: string; onNavigate: () => void }) {
+/** A page of the current scope. With `unavailable` it keeps its place in the list but cannot be opened, and says why. */
+export function NavLink({ to, onNavigate, unavailable, ...props }: RowProps & { to: string; onNavigate: () => void; unavailable?: string }) {
+  if (unavailable) {
+    return (
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          aria-disabled="true"
+          tabIndex={-1}
+          title={unavailable}
+          tooltip={`${props.label}: ${unavailable}`}
+          className={cn(rail, row, "cursor-not-allowed opacity-45 hover:bg-transparent active:bg-transparent")}
+          render={<span aria-label={`${props.label}. ${unavailable}`} role="link" />}
+        >
+          <Contents {...props} drill={false} />
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    )
+  }
   return (
     <SidebarMenuItem>
       <SidebarMenuButton

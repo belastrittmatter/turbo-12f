@@ -44,6 +44,7 @@ const TeamDetailPageView = lazyPage(() => import("@/pages/team"), "TeamDetailPag
 const TeamsRedirect = lazyPage(() => import("@/pages/team"), "TeamsRedirect")
 const AccessRedirect = lazyPage(() => import("@/pages/team"), "AccessRedirect")
 const TeamSetupPageView = lazyPage(() => import("@/pages/team"), "TeamSetupPageView")
+const PersonPageView = lazyPage(() => import("@/pages/person"), "PersonPageView")
 const UserSettingsPageView = lazyPage(() => import("@/pages/user-settings"), "UserSettingsPageView")
 
 function Move({ slug }: { slug: TabSlug }) {
@@ -200,6 +201,7 @@ export function App() {
           <Route path="teams" element={<TeamsRedirect />} />
           <Route path="welcome/team" element={<TeamSetupPageView />} />
           <Route path="t/:team" element={<TeamDetailPageView />} />
+          <Route path="u/:handle" element={<PersonPageView />} />
           <Route path="t/:team/people" element={<TeamDetailPageView />} />
           <Route path="p/:project/settings" element={<ProjectSettingsPage />} />
           <Route path="*" element={<NotFound />} />
