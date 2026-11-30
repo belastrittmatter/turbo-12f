@@ -51,6 +51,8 @@ on:
 permissions:
   contents: write
   actions: write
+  # The web cage image is cached in this repository's GitHub Container Registry (see "Prepare lane cages").
+  packages: write
 
 concurrency:
   group: t12-${{ inputs.action == 'docs-chat' && format('docs-chat-{0}', inputs.job_key || github.run_id) || format('{0}-{1}', inputs.environment || 'prod', inputs.request_id || inputs.project || github.run_id) }}
@@ -132,6 +134,27 @@ jobs:
             exit 1
           fi
 
+      # Build lanes run every command in a Docker cage, and the factory never pulls an image mid-run. The web cage
+      # (Playwright's Chromium on node) takes minutes to build, so it is cached in GHCR, tagged by its Dockerfile's
+      # hash: the first run after a Dockerfile change builds and pushes it, later runs pull it. bootstrap-cages.sh
+      # then pulls the pinned runtime and scanner images and downloads the red team's offline npm database.
+      - name: Prepare lane cages
+        if: inputs.action == 'run' || inputs.action == 'confirm' || inputs.action == 'release-merge'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          T12_OSV_CACHE: /tmp/t12-osv
+        run: |
+          cached="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/t12-web-blog:$(sha256sum container/web-blog.Dockerfile | cut -c1-16)"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u '${{ github.actor }}' --password-stdin
+          if docker pull "$cached"; then
+            docker tag "$cached" t12-web-blog:2
+          else
+            docker build -t t12-web-blog:2 -f container/web-blog.Dockerfile container
+            docker tag t12-web-blog:2 "$cached"
+            docker push "$cached" || echo "::warning::could not cache the web cage image in GHCR; the next run builds it again"
+          fi
+          scripts/bootstrap-cages.sh
+
       - name: Run docs-chat worker (agy OAuth)
         if: inputs.action == 'docs-chat'
         env:
@@ -157,6 +180,7 @@ jobs:
           # results to the same database. Both secrets must exist on this repository (see docs/cloud-hosting.md).
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           T12_PROJECT_ENV_KEY: ${{ secrets.T12_PROJECT_ENV_KEY }}
+          T12_OSV_CACHE: /tmp/t12-osv
           FACTORYBENCH_URL: ${{ vars.FACTORYBENCH_URL || '' }}
           FACTORYBENCH_TOKEN: ${{ secrets.FACTORYBENCH_TOKEN }}
           T12_GITHUB_OWNER: ${{ vars.T12_GITHUB_OWNER || github.repository_owner }}
