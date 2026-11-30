@@ -373,7 +373,7 @@ func TestAppScreensCarryNoEmojiAndNoTruncatedLabels(t *testing.T) {
 			}
 		}
 	}
-	if strings.Contains(appCSS, "text-overflow") {
+	if strings.Contains(primitivesCSS+layoutsCSS, "text-overflow") {
 		t.Error("the app styles cut labels short")
 	}
 }

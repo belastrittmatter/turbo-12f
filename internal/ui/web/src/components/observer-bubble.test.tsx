@@ -326,8 +326,10 @@ test("with room beside the conversation the Observer opens as a drawer there, cl
 
     fireEvent.keyDown(drawer.querySelector('[data-slot="observer-drawer"]')!, { key: "Escape" })
     await act(async () => {})
-    expect(drawer.textContent).toBe("")
     expect(window.sessionStorage.getItem("t12.observer-drawer")).toBeNull()
+    expect(drawer.querySelector('[data-slot="observer-drawer"]')?.getAttribute("data-phase")).toBe("out")
+    expect(slot.querySelector("button")).toBeNull()
+    await waitFor(() => expect(drawer.textContent).toBe(""))
     expect(document.activeElement).toBe(slot.querySelector("button"))
   } finally {
     setObserverRoom(false)

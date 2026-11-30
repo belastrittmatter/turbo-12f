@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,7 +28,7 @@ func (c *mockCtx) composeScreen() string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div class="%s" data-layout="%s">`, cls, layout)
-	b.WriteString(c.pageHeader(layout, !composer))
+	b.WriteString(c.pageHeader(layout, !composer && layout != layoutCart))
 	switch layout {
 	case layoutForm:
 		b.WriteString(c.formBody())
@@ -43,6 +44,8 @@ func (c *mockCtx) composeScreen() string {
 		b.WriteString(c.chartBody())
 	case layoutFeed:
 		b.WriteString(c.feedBody())
+	case layoutCart:
+		b.WriteString(c.cartBody())
 	default:
 		if composer {
 			fmt.Fprintf(&b, `<div class="compose" data-k="compose">%s<span class="in">%s</span><button type="button" class="btn">%s</button></div>`,
@@ -135,7 +138,11 @@ func meta(st, text string) string {
 	if st == statusDone {
 		flag = `<i class="flag" aria-hidden="true"></i>`
 	}
-	return `<span class="meta">` + flag + esc(text) + `</span>`
+	cls := "meta"
+	if numeric(text) {
+		cls += " num"
+	}
+	return `<span class="` + cls + `">` + flag + esc(text) + `</span>`
 }
 
 func srStatus(st string) string {
@@ -525,6 +532,38 @@ func commentThread(s rolecontext.MockScreen) bool {
 	return len(s.Items) > 0 && hasAny(words(s.Items[0].Title+" "+s.Items[0].Meta), "comment", "reply", "review", "question")
 }
 
+// --- cart: the lines about to be bought, and what they come to ---
+
+func (c *mockCtx) cartBody() string {
+	items := c.scr.Items
+	var total float64
+	unit, same := "", true
+	for _, it := range items {
+		q, _, ok := priceOf(it)
+		if !ok {
+			continue
+		}
+		if unit != "" && q.Unit != unit {
+			same = false
+		}
+		unit, total = q.Unit, total+q.Value
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="cartwrap" data-k="cart"><ul class="rows">`)
+	for _, it := range items {
+		fmt.Fprintf(&b, `<li class="row row-toggle"><div class="rt"><b>%s</b>%s</div>%s</li>`, esc(it.Title), small(it.Text), priceTag(it, ""))
+	}
+	b.WriteString(`</ul><aside class="summary">`)
+	if same && unit != "" {
+		fmt.Fprintf(&b, `<div class="tot"><span class="lbl">Total</span><b class="num">%s</b></div>`, esc(money(total, unit)))
+	}
+	if cta := c.ctaButton("lg"); cta != "" {
+		b.WriteString(cta)
+	}
+	b.WriteString(`</aside></div>`)
+	return b.String()
+}
+
 // --- settings ---
 
 func (c *mockCtx) settingsBody() string {
@@ -559,12 +598,12 @@ func (c *mockCtx) feedBody() string {
 	rest := items
 	if len(items) >= 3 {
 		f := items[0]
-		fmt.Fprintf(&b, `<article class="feat row-toggle" data-k="featured">%s<h2>%s</h2>%s<span class="more">%s%s</span></article>`, feedMeta(f), esc(f.Title), pText(f.Text), esc(cmpStr(c.scr.Cta, "Read post")), iconArrow)
+		fmt.Fprintf(&b, `<article class="feat row-toggle" data-k="featured">%s<h2>%s</h2>%s<span class="more">%s%s</span></article>`, feedMeta(f), esc(f.Title), pText(f.Text, "lede"), esc(cmpStr(c.scr.Cta, "Read post")), iconArrow)
 		rest = items[1:]
 	}
 	b.WriteString(`<div class="posts" data-k="posts">`)
 	for _, it := range rest {
-		fmt.Fprintf(&b, `<article class="post row-toggle">%s<h3>%s</h3>%s</article>`, feedMeta(it), esc(it.Title), pText(it.Text))
+		fmt.Fprintf(&b, `<article class="post row-toggle">%s<h3>%s</h3>%s</article>`, feedMeta(it), esc(it.Title), pText(it.Text, "lede"))
 	}
 	b.WriteString(`</div>`)
 	return b.String()
@@ -577,9 +616,9 @@ func feedMeta(it rolecontext.MockItem) string {
 	return `<p class="eyb">` + esc(it.Meta) + `</p>`
 }
 
-func pText(t string) string {
-	if t == "" {
-		return ""
-	}
-	return `<p class="lede">` + esc(t) + `</p>`
+var numericRe = regexp.MustCompile(`^[\s$€£¥\d.,:/–\-%+]+$`)
+
+// numeric says whether a meta is a number, a price, a time or a year: what mono is for.
+func numeric(m string) bool {
+	return numericRe.MatchString(m) && strings.ContainsAny(m, "0123456789")
 }

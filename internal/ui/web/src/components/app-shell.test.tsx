@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useParams } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
@@ -362,6 +362,68 @@ test("the team switcher, Find and New conversation are the same in every scope a
     expect(within(nav).getByRole("link", { name: "New conversation" }).getAttribute("href")).toBe(href)
     view.unmount()
   }
+})
+
+test("a drill-in slides in while the list drifts left, Back reverses it, and only the current panel is left once it has settled", async () => {
+  const view = mountShell("/p/shop", operatorUser, ["bakery-blog", "shop"], richHome)
+  const nav = mainNav(view.container)
+  expect(nav.querySelector("[data-leaving]")).toBeNull()
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Conversations" }))
+  const entering = nav.querySelector("[data-current]") as HTMLElement
+  expect(entering.className).toContain("slide-in-from-right")
+  const covered = nav.querySelector("[data-leaving]") as HTMLElement
+  expect(covered.hasAttribute("inert")).toBe(true)
+  expect(covered.getAttribute("aria-hidden")).toBe("true")
+  expect(covered.className).toContain("slide-out-to-left")
+  // The header and footer are outside the moving box.
+  expect(entering.closest("[data-slot=sidebar-header]")).toBeNull()
+  await waitFor(() => expect(nav.querySelector("[data-leaving]")).toBeNull(), { timeout: 1000 })
+  // Focus moved into the new panel: the back button is its first control.
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Back from Conversations")
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Back from Conversations" }))
+  expect((nav.querySelector("[data-leaving]") as HTMLElement).className).toContain("slide-out-to-right")
+  expect((nav.querySelector("[data-current]") as HTMLElement).className).toContain("slide-in-from-left")
+  await waitFor(() => expect(nav.querySelector("[data-leaving]")).toBeNull(), { timeout: 1000 })
+})
+
+test("a panel swap slides forward when going deeper and back when going up, and the panel you leave is inert until it is gone", async () => {
+  const view = mountShell("/p/shop", operatorUser, ["bakery-blog", "shop"], richHome)
+  const nav = mainNav(view.container)
+  const stage = () => nav.querySelector("[data-panel-stage]") as HTMLElement
+  expect(stage().dataset.direction).toBe("none")
+
+  const drill = within(nav).getByRole("button", { name: "Conversations" })
+  drill.focus()
+  fireEvent.click(drill)
+  expect(stage().dataset.direction).toBe("forward")
+  const leaving = stage().querySelector("[data-leaving]") as HTMLElement
+  expect(leaving.getAttribute("aria-hidden")).toBe("true")
+  expect(leaving.hasAttribute("inert")).toBe(true)
+  expect(leaving.className).toContain("slide-out-to-left")
+  expect(stage().querySelector("[data-current]")?.className).toContain("slide-in-from-right")
+  // The keyboard goes with you: the back row of the panel you entered.
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Back from Conversations")
+
+  await new Promise((r) => setTimeout(r, 260))
+  expect(stage().querySelector("[data-leaving]")).toBeNull()
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Back from Conversations" }))
+  expect(stage().dataset.direction).toBe("back")
+  expect(stage().querySelector("[data-leaving]")?.className).toContain("slide-out-to-right")
+  // ...and back lands on the row that led in.
+  expect(document.activeElement?.textContent).toContain("Conversations")
+  expect(document.activeElement?.hasAttribute("data-drill")).toBe(true)
+})
+
+test("moving at the same depth, or collapsing the rail, does not animate", () => {
+  const view = mountShell("/p/shop", operatorUser, ["bakery-blog", "shop"], richHome)
+  const nav = mainNav(view.container)
+  const stage = () => nav.querySelector("[data-panel-stage]") as HTMLElement
+  fireEvent.click(within(nav).getByRole("button", { name: "Collapse sidebar" }))
+  expect(stage().dataset.direction).toBe("none")
+  expect(stage().querySelector("[data-leaving]")).toBeNull()
 })
 
 test("a conversation is one more panel: its title is the back button, its pages are rows, Evidence and Settings go one deeper", async () => {

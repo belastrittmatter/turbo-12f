@@ -77,7 +77,7 @@ export function NavLink({ to, onNavigate, unavailable, ...props }: RowProps & { 
 export function DrillRow({ onOpen, ...props }: RowProps & { onOpen: () => void }) {
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton isActive={props.active} tooltip={props.label} aria-label={props.collapsed ? props.label : undefined} className={cn(rail, row)} onClick={onOpen}>
+      <SidebarMenuButton isActive={props.active} tooltip={props.label} aria-label={props.collapsed ? props.label : undefined} data-drill={props.label} data-active={props.active ? "true" : undefined} className={cn(rail, row)} onClick={onOpen}>
         <Contents {...props} drill />
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -94,12 +94,12 @@ export function BackHeader({ title, name, onBack, actions }: { title: ReactNode;
         aria-label={`Back from ${name}`}
         title="Back"
         className={cn(
-          "text-foreground hover:bg-sidebar-accent flex h-9 w-full items-center gap-2 rounded-lg pl-1.5 text-left text-sm font-semibold transition-colors",
+          "group/back text-foreground hover:bg-sidebar-accent flex h-9 w-full items-center gap-2 rounded-lg pl-1.5 text-left text-sm font-semibold transition-colors",
           actions ? "pr-9" : "pr-2.5",
           focusRing,
         )}
       >
-        <CaretLeft className="text-muted-foreground size-4 shrink-0" aria-hidden />
+        <CaretLeft className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 ease-out group-hover/back:-translate-x-0.5 group-focus-visible/back:-translate-x-0.5 motion-reduce:transition-none" aria-hidden />
         <span className="flex min-w-0 flex-1 items-center gap-2">{title}</span>
       </button>
       {actions && <div className="absolute top-1 right-1">{actions}</div>}
@@ -107,10 +107,10 @@ export function BackHeader({ title, name, onBack, actions }: { title: ReactNode;
   )
 }
 
-/** The panel of a drill-in: it arrives from the side so the swap reads as going deeper. */
+/** The panel of a drill-in. `PanelStage` slides it in and out. */
 export function Panel({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div role="group" aria-label={label} className="animate-in fade-in-0 slide-in-from-right-2 px-2 pt-2 duration-150 motion-reduce:animate-none">
+    <div role="group" aria-label={label} className="px-2 pt-2">
       {children}
     </div>
   )

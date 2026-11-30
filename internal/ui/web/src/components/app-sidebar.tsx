@@ -1,5 +1,5 @@
 import { MagnifyingGlass, SidebarSimple } from "@phosphor-icons/react"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { useLocation } from "react-router"
 
 import type { Session } from "@/api/types"
@@ -7,6 +7,7 @@ import { Brand } from "@/components/brand"
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar } from "@/components/optics/sidebar"
 import { NewConversationRow, rail, railIcon } from "@/components/shell/nav-rows"
 import { ConversationPanel, ConversationSettingsPanel, EvidencePanel } from "@/components/shell/conversation-panel"
+import { PanelStage } from "@/components/shell/panel-stage"
 import { ConversationsPanel, ProjectRoot } from "@/components/shell/project-panel"
 import { useProjectRole } from "@/components/shell/project-role"
 import { useSidebarModel, type Scope } from "@/components/shell/sidebar-model"
@@ -57,6 +58,9 @@ function useHomeSync() {
  * before it: conversations (of a project) > conversation > evidence or the conversation's settings.
  */
 type Drill = "conversations" | "conversation" | "evidence" | "convsettings" | "settings" | null
+
+/** How deep each panel is in the whole sidebar: the stage slides toward the right when this grows, and back when it shrinks. */
+const drillDepth: Record<Exclude<Drill, null> | "root", number> = { root: 0, settings: 1, conversations: 1, conversation: 2, evidence: 3, convsettings: 3 }
 
 const parent: Record<Exclude<Drill, null>, Drill> = { conversations: null, conversation: "conversations", evidence: "conversation", convsettings: "conversation", settings: null }
 
@@ -129,15 +133,18 @@ export function AppSidebar({ user }: { user: SignedIn }) {
   const conv = here.kind === "conversation" ? entry?.convs.find((c) => c.id === here.id) : undefined
   const back = (from: Exclude<Drill, null>) => () => setDrill(parent[from])
 
-  let panel
-  if (entry && collapsed) panel = <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed client={client} onOpenConversations={() => open("conversations")} />
-  else if (entry && drill === "conversations") panel = <ConversationsPanel entry={entry} pathname={pathname} onNavigate={onNavigate} actions={actions} onBack={back("conversations")} />
-  else if (entry && conv && drill === "conversation") panel = <ConversationPanel conv={conv} project={projectName} pathname={pathname} actions={actions} onBack={back("conversation")} onOpen={(next) => open(next === "evidence" ? "evidence" : "convsettings")} onNavigate={onNavigate} />
-  else if (entry && conv && drill === "evidence") panel = <EvidencePanel conv={conv} pathname={pathname} onBack={back("evidence")} onNavigate={onNavigate} />
-  else if (entry && conv && drill === "convsettings") panel = <ConversationSettingsPanel conv={conv} pathname={pathname} onBack={back("convsettings")} onNavigate={onNavigate} />
-  else if (entry) panel = <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed={false} client={client} onOpenConversations={() => open("conversations")} />
-  else if (place.kind === "workspace" && drill === "settings" && !collapsed) panel = <SettingsPanel team={scope.current?.slug ?? ""} onBack={() => setDrill(null)} onNavigate={onNavigate} />
-  else panel = <TeamRoot user={user} drafts={model.drafts} projects={model.projects} needs={needs} pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} onOpenSettings={() => open("settings")} />
+  // The panel that really shows decides the depth, not the drill asked for: a drill with nothing to show falls back to the list.
+  const shown = ((): { level: Exclude<Drill, null> | "root"; panel: ReactNode } => {
+    if (entry && collapsed) return { level: "root", panel: <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed client={client} onOpenConversations={() => open("conversations")} /> }
+    if (entry && drill === "conversations") return { level: "conversations", panel: <ConversationsPanel entry={entry} pathname={pathname} onNavigate={onNavigate} actions={actions} onBack={back("conversations")} /> }
+    if (entry && conv && drill === "conversation") return { level: "conversation", panel: <ConversationPanel conv={conv} project={projectName} pathname={pathname} actions={actions} onBack={back("conversation")} onOpen={(next) => open(next === "evidence" ? "evidence" : "convsettings")} onNavigate={onNavigate} /> }
+    if (entry && conv && drill === "evidence") return { level: "evidence", panel: <EvidencePanel conv={conv} pathname={pathname} onBack={back("evidence")} onNavigate={onNavigate} /> }
+    if (entry && conv && drill === "convsettings") return { level: "convsettings", panel: <ConversationSettingsPanel conv={conv} pathname={pathname} onBack={back("convsettings")} onNavigate={onNavigate} /> }
+    if (entry) return { level: "root", panel: <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed={false} client={client} onOpenConversations={() => open("conversations")} /> }
+    if (place.kind === "workspace" && drill === "settings" && !collapsed) return { level: "settings", panel: <SettingsPanel team={scope.current?.slug ?? ""} onBack={() => setDrill(null)} onNavigate={onNavigate} /> }
+    return { level: "root", panel: <TeamRoot user={user} drafts={model.drafts} projects={model.projects} needs={needs} pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} onOpenSettings={() => open("settings")} /> }
+  })()
+  const { level, panel } = shown
 
   return (
     <Sidebar collapsible="icon" aria-label="Main">
@@ -176,7 +183,15 @@ export function AppSidebar({ user }: { user: SignedIn }) {
           </SidebarMenu>
         </div>
       </SidebarHeader>
-      <SidebarContent className="gap-0 pb-4">{panel}</SidebarContent>
+      <SidebarContent className="gap-0 pb-4">
+        <PanelStage
+          group={String(collapsed)}
+          id={`${entry ? (entry.kind === "draft" ? `draft:${entry.conv.id}` : entry.name) : place.kind}:${level}`}
+          depth={(entry ? 1 : 0) + drillDepth[level]}
+        >
+          {panel}
+        </PanelStage>
+      </SidebarContent>
       <SidebarFooter className="border-sidebar-border border-t p-2 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-1.5">
         <UserMenu user={user} collapsed={collapsed} />
       </SidebarFooter>

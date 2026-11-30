@@ -1,5 +1,6 @@
 import { Eye, EyeSlash, X } from "@phosphor-icons/react"
-import { useEffect, useRef, useState, type ComponentProps } from "react"
+import { useReducedMotion } from "motion/react"
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react"
 import { createPortal } from "react-dom"
 import { useLocation } from "react-router"
 
@@ -31,13 +32,27 @@ const OVERLAY = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listb
 
 type PanelProps = Omit<ComponentProps<typeof ObserverPanel>, "heading" | "headerActions" | "onNavigate">
 
-function Drawer({ focusOnMount, onClose, panel }: { focusOnMount: boolean; onClose: () => void; panel: PanelProps }) {
+/** How long the drawer takes to slide in and out; the columns around it ease over the same time. */
+const SLIDE_MS = 200
+
+/** `phase`: "in" and "out" slide it; "idle" is how it looks on arrival at a page, already open, with no motion. */
+function Drawer({ phase, focusOnMount, onClose, panel }: { phase: "in" | "idle" | "out"; focusOnMount: boolean; onClose: () => void; panel: PanelProps }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focusOnMount) ref.current?.focus()
   }, [focusOnMount])
   return (
-    <div ref={ref} tabIndex={-1} data-slot="observer-drawer" className="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border outline-none">
+    <div
+      ref={ref}
+      tabIndex={-1}
+      data-slot="observer-drawer"
+      data-phase={phase}
+      className={cn(
+        "bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border outline-none duration-200 ease-out motion-reduce:animate-none",
+        phase === "in" && "animate-in fade-in slide-in-from-right-8",
+        phase === "out" && "animate-out fade-out slide-out-to-right-8 fill-mode-forwards pointer-events-none",
+      )}
+    >
       <ObserverPanel
         {...panel}
         heading={<h2 className="text-base font-semibold">Observer</h2>}
@@ -77,26 +92,48 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
   const label = bubbleLabel(status, pending.length)
   const docked = dock.trigger !== null
   const beside = docked && dock.room && dock.drawer !== null
-  const [focusDrawer, setFocusDrawer] = useState(false)
+  const reduceMotion = useReducedMotion() ?? false
+  const [entering, setEntering] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
+  const mounted = drawerOpen || leaving
 
   const panel: PanelProps = { observer: observer.data, error: observer.error, pending, operator, activeProject, activeConversation }
 
   const openDrawer = () => {
-    setFocusDrawer(true)
+    setLeaving(false)
+    setEntering(true)
     setObserverDrawerOpen(true)
   }
-  const closeDrawer = () => {
-    returnFocus.current = true
-    setObserverDrawerOpen(false)
-  }
+  /** The drawer stays mounted while it slides out, so the eye button waits for it to be gone. */
+  const closeDrawer = useCallback(
+    (focusButton: boolean) => {
+      returnFocus.current = focusButton
+      setEntering(false)
+      setLeaving(!reduceMotion)
+      setObserverDrawerOpen(false)
+    },
+    [reduceMotion],
+  )
 
   useEffect(() => {
-    if (!beside || drawerOpen) return
+    if (!entering) return
+    const t = window.setTimeout(() => setEntering(false), SLIDE_MS)
+    return () => window.clearTimeout(t)
+  }, [entering])
+
+  useEffect(() => {
+    if (!leaving) return
+    const t = window.setTimeout(() => setLeaving(false), SLIDE_MS)
+    return () => window.clearTimeout(t)
+  }, [leaving])
+
+  useEffect(() => {
+    if (!beside || mounted) return
     if (returnFocus.current) trigger.current?.focus()
     returnFocus.current = false
-  }, [beside, drawerOpen])
+  }, [beside, mounted])
 
   useEffect(() => {
     if (!beside || !drawerOpen) return
@@ -104,12 +141,11 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
       if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return
       const target = e.target instanceof Element ? e.target : null
       if (target?.closest(OVERLAY)) return
-      returnFocus.current = Boolean(target?.closest('[data-slot="observer-drawer"]'))
-      setObserverDrawerOpen(false)
+      closeDrawer(Boolean(target?.closest('[data-slot="observer-drawer"]')))
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [beside, drawerOpen])
+  }, [beside, drawerOpen, closeDrawer])
 
   const eye = (
     <span className={cn("relative grid shrink-0 place-items-center rounded-full", docked ? "bg-muted size-9" : "size-full")}>
@@ -150,7 +186,7 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
   if (beside) {
     return (
       <>
-        {!drawerOpen && dock.trigger
+        {!mounted && dock.trigger
           ? createPortal(
               <button ref={trigger} type="button" aria-label={label} aria-expanded={false} data-on={on ? "true" : "false"} onClick={openDrawer} className={dockedClass}>
                 {eye}
@@ -159,7 +195,12 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
               dock.trigger,
             )
           : null}
-        {drawerOpen && dock.drawer ? createPortal(<Drawer focusOnMount={focusDrawer} onClose={closeDrawer} panel={panel} />, dock.drawer) : null}
+        {mounted && dock.drawer
+          ? createPortal(
+              <Drawer phase={drawerOpen ? (entering ? "in" : "idle") : "out"} focusOnMount={entering} onClose={() => closeDrawer(true)} panel={panel} />,
+              dock.drawer,
+            )
+          : null}
       </>
     )
   }

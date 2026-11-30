@@ -88,14 +88,14 @@ function renderConversation(page: ConversationPage = conversation) {
   )
 }
 
-test("the composer takes the whole chat width: the floating Observer reserves no room beside it", async () => {
+test("the composer takes the chat's width, level with the blocks above it, and the Observer reserves no room beside it", async () => {
   renderConversation(conversation)
   await act(async () => {})
   const send = await screen.findByRole("button", { name: "Send" })
   const footer = send.closest('[data-slot="chat-footer"]')
   const classes = footer?.className.split(" ") ?? []
-  expect(classes).toContain("px-0")
-  expect(classes.filter((c) => /(^|:)pr-/.test(c))).toEqual([])
+  expect(classes).toContain("pl-0")
+  expect(classes.filter((c) => /(^|:)pr-/.test(c))).toEqual(["pr-[calc(var(--chat-scrollbar,0px)+1rem)]"])
   expect(screen.queryByRole("navigation", { name: "Conversation journey" })).toBeNull()
 })
 
@@ -610,6 +610,28 @@ test("renders GitHubBoardCard after plan confirmation and creates follow-up GitH
     title: "Add loyalty points",
     body: "Track points per order",
   })
+})
+
+test("a factory reply shows when it came and how long it took, and leaves out what is unknown", async () => {
+  renderConversation({
+    ...conversation,
+    messages: [
+      { from: "person", writer: "Lan", turn: 1, ts: 1700000000, text: "Build a bakery shop" },
+      { from: "factory", writer: "The factory", turn: 1, ts: 1700000072, took: 72, text: "First reply" },
+      { from: "person", writer: "Lan", turn: 2, ts: 1700000100, text: "More please" },
+      { from: "factory", writer: "The factory", turn: 2, ts: 1700000150, text: "Second reply" },
+      { from: "person", writer: "Lan", turn: 3, ts: 1700000200, text: "And again" },
+      { from: "factory", writer: "The factory", turn: 3, ts: 0, text: "Third reply" },
+    ],
+  })
+
+  await screen.findByText("First reply")
+  const [first, second, third] = screen.getAllByText(/^The factory/)
+  expect(first?.textContent).toMatch(/^The factory · .+ · took 1m 12s$/)
+  expect(first?.querySelector("time")?.getAttribute("title")).toMatch(/2023/)
+  expect(second?.textContent).not.toContain("took")
+  expect(second?.querySelector("time")).not.toBeNull()
+  expect(third?.textContent).toBe("The factory")
 })
 
 test("strips duplicate question wall from factory bubble and supports pick best default", async () => {

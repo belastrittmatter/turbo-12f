@@ -21,6 +21,7 @@ const (
 	layoutBoard    = "board"
 	layoutSettings = "settings"
 	layoutChart    = "chart"
+	layoutCart     = "cart" // derived only: the lines a person is about to buy, with their total
 	layoutFeed     = "feed" // a blog's list of posts: never named by the factory, drawn for the blog template's list screens
 )
 
@@ -34,6 +35,15 @@ func words(s string) map[string]bool {
 	return out
 }
 
+// exactWords splits a text into lower-case words as written, so "Products" is not "Product".
+func exactWords(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		out[w] = true
+	}
+	return out
+}
+
 func hasAny(w map[string]bool, any ...string) bool {
 	for _, a := range any {
 		if w[a] {
@@ -43,9 +53,10 @@ func hasAny(w map[string]bool, any ...string) bool {
 	return false
 }
 
-// screenWords are the words that say what a screen is: its id, its name and its headline.
+// screenWords are the words that say what a screen is: its id and its name. A headline is the project's own voice
+// ("Write it once. Find it in a second.") and says nothing about the screen's shape.
 func screenWords(s rolecontext.MockScreen) map[string]bool {
-	return words(s.ID + " " + s.Name + " " + s.Headline)
+	return words(s.ID + " " + s.Name)
 }
 
 // --- quantities: numbers an item carries in its meta ---
@@ -306,7 +317,8 @@ var (
 	calendarWords = []string{"schedule", "calendar", "agenda", "timetable", "timeline", "itinerary", "appointment", "booking", "week", "planner"}
 	boardWords    = []string{"board", "kanban", "pipeline", "backlog", "matrix", "quadrant", "sprint", "column"}
 	formWords     = []string{"new", "add", "create", "compose", "write", "edit", "form", "signup", "register", "rsvp", "checkout", "contact", "apply", "request", "submit", "log", "login", "signin", "invite"}
-	detailWords   = []string{"detail", "post", "article", "product", "order", "ticket", "recipe", "invoice", "thread", "profile", "entry"}
+	detailWords   = []string{"detail", "post", "article", "product", "order", "ticket", "recipe", "invoice", "thread", "profile", "entry", "case", "study"}
+	cartWords     = []string{"cart", "basket", "bag"}
 )
 
 // layoutOf is how a screen is composed: the layout the factory named, or the one its words and items call for.
@@ -328,6 +340,13 @@ func layoutOf(s rolecontext.MockScreen) string {
 	case layoutList, layoutDetail, layoutSettings:
 		return s.Layout
 	}
+	if hasAny(w, cartWords...) && pricedCount(s.Items) > 0 {
+		return layoutCart
+	}
+	// One thing in full: "Product" or "Case study", not "Products" (a list of them).
+	if hasAny(exactWords(s.ID+" "+s.Name), detailWords...) {
+		return layoutDetail
+	}
 	if quantitative(s) {
 		return layoutChart
 	}
@@ -342,9 +361,6 @@ func layoutOf(s rolecontext.MockScreen) string {
 	}
 	if hasAny(w, formWords...) && len(s.Items) > 0 {
 		return layoutForm
-	}
-	if hasAny(words(s.ID+" "+s.Name), detailWords...) {
-		return layoutDetail
 	}
 	return layoutList
 }

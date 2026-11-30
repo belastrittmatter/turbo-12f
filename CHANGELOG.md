@@ -85,8 +85,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
   their path to copy and the keys that open hidden folders; last use, a test, [security](docs/connections-security.md).
 - The board is the working surface for team and clients: tickets (**N**) become Backlog cards and GitHub issues; the
   team starts, answers, retries and signs off from a card; clients file and comment but never start runs.
-- Mock UI designs (Circuit, Paddock, Pit wall, Brand colours) with per-screen layouts chosen from what each screen is
-  for; the viewer closes on Esc, keeps focus inside and switches screens with the arrow keys.
+- Mock UI in Dark, Light and Project colours; every family (app, blog, landing, portfolio, shop, countdown, game)
+  shares one type, spacing and hairline scale (`design/mock-templates.md`). The viewer closes on Esc.
 - Per-user connections (GitHub App user token, agy, omp) under "Your connections", sealed per person
   (migration 0010); runs carry only a per-run reference that the worker resolves.
 - Marketing site in `site/` (Astro, React islands, Tailwind v4 on `design/tokens`) with an animated factory run and a
@@ -298,8 +298,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
   Racing cues carry status: kerb = needs you, racing line = progress, chequered = released.
 - Vercel-style sidebar (scope switcher, Find with **F**, flat sections per scope, drill-in panels); draft project names
   for new-project conversations; a new All projects page; New conversation is just the composer, centred in the page.
-- One sidebar structure: team scope lists every project like the top-bar switcher; drafts open the real project panel
-  (repo-only sections greyed); conversations, Evidence and Settings are panels with a whole-row back header.
+- One sidebar structure: team scope lists every project; drafts open the real project panel; drill-in panels slide
+  in from the right and Back slides them out (instant with reduced motion).
 - The Observer opens beside the conversation; the conversation overview shows the agent timeline in Simple view and
   offers every action the conversation does. Answered questions fold into "N questions answered".
 - The Context creator asks a batch of questions at once; the page shows a `Q1 (1 / 6)` stepper with back/forward and one

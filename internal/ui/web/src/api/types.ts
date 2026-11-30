@@ -682,6 +682,8 @@ export type ConversationPage = PageBase &
       turn: number
       writer: string
       ts: number
+      /** Factory messages: whole seconds from the person's message it answers to the reply; absent when unknown. */
+      took?: number
       images?: ImageAttachment[]
       questions?: ContextQuestion[]
       answers?: GivenAnswer[]

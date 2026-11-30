@@ -9,6 +9,8 @@ import { type Agent } from "@/components/agent-tile"
 import { FailedBanner } from "@/components/banners"
 import { BrandMark } from "@/components/brand"
 import { ConversationColumns } from "@/components/conversation/columns"
+import { ReplyStamp } from "@/components/conversation/reply-stamp"
+import { useChatScrollbar } from "@/components/conversation/scroll-gutter"
 import { retryFailed } from "@/components/overview/actions/use-retry-failed"
 import { Plan } from "@/components/overview/actions/plan-card"
 import { WorkControls } from "@/components/overview/actions/work-controls"
@@ -177,7 +179,7 @@ function Turn({
     <div className="grid min-w-0 gap-3">
       <AIMessage from="assistant">
         <FactoryAvatar />
-        <AIMessageContent header={m.writer}>
+        <AIMessageContent header={<span>{m.writer}<ReplyStamp ts={m.ts} took={m.took} /></span>}>
           <Bubble variant="outline">
             <BubbleContent>
               <Clamped fade="from-background">{cleanFactoryMessage(m.text, hasInlinePlan, stripQuestions || asked.length > 0)}</Clamped>
@@ -404,6 +406,7 @@ function Conversation({
   const interrupted = d.pending && !d.busy && d.job === "" && !d.paused && !d.stopped
   const navShown = d.messages.filter((m) => m.from === "person").length >= 2
   const composer = !d.confirmed && d.access.editor
+  const chatFrame = useChatScrollbar<HTMLDivElement>(composer)
   const pending = pendingPath !== null
   const confirming = pendingPath === `/api/c/${id}/confirm`
   const answering = pendingPath === `/api/c/${id}/answer`
@@ -511,13 +514,13 @@ function Conversation({
   }
 
   return (
-    <div className="@container flex min-h-0 w-full flex-1 flex-col">
+    <div ref={chatFrame} className="@container flex min-h-0 w-full flex-1 flex-col">
       <ConversationColumns fill>
         <Chat className="min-w-0 flex-1">
           <div className="relative flex min-h-0 flex-1 flex-col">
             <MessageNav messages={d.messages} />
-            <ChatViewport aria-label="Conversation">
-              <ChatContent className={cn("py-4 pr-1 pl-0", navShown && "pl-7")}>
+            <ChatViewport aria-label="Conversation" className="[scrollbar-color:var(--color-border)_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]">
+              <ChatContent className={cn("py-4 pr-4 pl-0", navShown && "pl-7")}>
                 {d.messages.map((m, i) => (
                   <ChatTurn key={`${m.turn}-${i}`} messageId={`${turnPrefix}${i}`} scrollAnchor={m.from === "person"}>
                     <Turn
@@ -610,7 +613,7 @@ function Conversation({
             </ChatViewport>
           </div>
           <ChatScrollButton />
-          <ChatFooter className={cn("px-0 pb-3", navShown && "pl-7")}>
+          <ChatFooter className={cn("pr-[calc(var(--chat-scrollbar,0px)+1rem)] pb-3 pl-0", navShown && "pl-7")}>
             {!d.job && workControls}
             <>
               {editingIssues && (

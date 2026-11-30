@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -369,11 +370,13 @@ type imageView struct {
 }
 
 type message struct {
-	From   string      `json:"from"`
-	Text   string      `json:"text"`
-	Turn   int         `json:"turn"`
-	Writer string      `json:"writer"`
-	TS     int64       `json:"ts"`
+	From   string `json:"from"`
+	Text   string `json:"text"`
+	Turn   int    `json:"turn"`
+	Writer string `json:"writer"`
+	TS     int64  `json:"ts"`
+	// Took is, for a factory message, the whole seconds from the person's message it answers to the reply; 0 when unknown.
+	Took   int64       `json:"took,omitempty"`
 	Images []imageView `json:"images,omitempty"`
 	// Questions is the batch a factory message asked; Answers is what a person message answered to it, one per question.
 	Questions []rolecontext.Question    `json:"questions,omitempty"`
@@ -616,10 +619,11 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 			writers[int(turn)] = "The person"
 		}
 	}
+	repliedAt, took := replyTimes(events)
 	for _, m := range c.Messages {
-		writer, ts := "The factory", int64(0)
+		writer, ts, tookS := "The factory", repliedAt[m.Turn], took[m.Turn]
 		if m.From == "person" {
-			writer, ts = cmp.Or(writers[m.Turn], "The person"), sent[m.Turn]
+			writer, ts, tookS = cmp.Or(writers[m.Turn], "The person"), sent[m.Turn], 0
 		}
 		var imgs []imageView
 		for _, im := range m.Images {
@@ -630,9 +634,33 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 				URL:      fmt.Sprintf("/api/c/%s/images/%s", a.ID, filepath.Base(im.Ref.Path)),
 			})
 		}
-		page.Messages = append(page.Messages, message{From: m.From, Text: m.Text, Turn: m.Turn, Writer: writer, TS: ts, Images: imgs, Questions: m.Questions, Answers: m.Answers})
+		page.Messages = append(page.Messages, message{From: m.From, Text: m.Text, Turn: m.Turn, Writer: writer, TS: ts, Took: tookS, Images: imgs, Questions: m.Questions, Answers: m.Answers})
 	}
 	writeJSON(w, http.StatusOK, page)
+}
+
+// replyTimes says, per conversation turn, when the factory's reply was written (the draft spec of that turn is recorded
+// right after the reply is stored) and how many whole seconds it took from the person's message of that turn. A turn
+// with no recorded input or no draft is left out, so the page shows neither time nor duration for it.
+func replyTimes(events []record.Event) (repliedAt, took map[int]int64) {
+	repliedAt, took = map[int]int64{}, map[int]int64{}
+	asked := map[int]float64{}
+	for _, e := range events {
+		turn, ok := e.Detail["turn"].(float64)
+		if !ok {
+			continue
+		}
+		switch {
+		case e.Type == record.EvInput:
+			asked[int(turn)] = e.TS
+		case e.Type == record.EvSpecWritten && e.Detail["draft"] == true:
+			repliedAt[int(turn)] = int64(e.TS)
+			if from, ok := asked[int(turn)]; ok && e.TS > from {
+				took[int(turn)] = int64(math.Round(e.TS - from))
+			}
+		}
+	}
+	return repliedAt, took
 }
 
 type decisionView struct {
