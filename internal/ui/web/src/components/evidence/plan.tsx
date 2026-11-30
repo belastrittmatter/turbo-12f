@@ -90,7 +90,7 @@ export function PlanView({ conversation, detailed, plan }: { conversation: strin
   const { visible, hidden, open, toggle } = useCapped(lanes, detailed ? lanes.length : 5)
   const confirm = !plan.confirmed && plan.lanes.length === 0
   return (
-    <div className={cn("space-y-6", !detailed && "max-w-4xl", detailed && "max-w-5xl")}>
+    <div className={cn("mx-auto space-y-6", detailed ? "max-w-5xl" : "max-w-4xl")}>
       <EvidenceHeadline
         {...head}
         action={

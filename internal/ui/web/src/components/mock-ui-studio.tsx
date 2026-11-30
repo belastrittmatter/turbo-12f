@@ -1,11 +1,12 @@
 import { ArrowsOut, CheckCircle, ChatCircleDots, Sparkle } from "@phosphor-icons/react"
-import { useRef, useState } from "react"
+import { useState } from "react"
 
 import type { Form } from "@/api/client"
 import type { MockUI } from "@/api/types"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
+import { readMockDesign } from "@/components/mock/designs"
 import { MockUIViewer, approvalTokens, approvedNotice, mockFrameUrl, mockTemplateLabels } from "@/components/mock-ui-viewer"
 
 const THUMB_W = 1280
@@ -37,16 +38,10 @@ export function MockUIStudio({
   onSkipToPlan: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const opener = useRef<HTMLButtonElement | null>(null)
   const first = mockUI.screens[0]?.id ?? "home"
   const [bg = "#e2e8f0", primary = "#6366f1", secondary = "#ec4899"] = mockUI.palette ?? []
   const waiting = mockUI.comments.filter((c) => !c.resolved && !c.submitted).length
   const title = mockUI.brand || mockUI.title
-
-  const close = () => {
-    setOpen(false)
-    queueMicrotask(() => opener.current?.focus())
-  }
 
   return (
     <>
@@ -58,7 +53,7 @@ export function MockUIStudio({
         >
           <iframe
             title={`${title} preview`}
-            src={mockFrameUrl(id, first, "desktop", mockUI.rev)}
+            src={mockFrameUrl(id, first, "desktop", mockUI.rev, readMockDesign(id))}
             sandbox="allow-scripts"
             tabIndex={-1}
             className="pointer-events-none absolute top-0 left-0 origin-top-left border-0 bg-white"
@@ -94,7 +89,7 @@ export function MockUIStudio({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button ref={opener} type="button" size="sm" onClick={() => setOpen(true)}>
+            <Button type="button" size="sm" onClick={() => setOpen(true)}>
               <ArrowsOut aria-hidden /> Open mock viewer
             </Button>
             {canApprove && !mockUI.approved && !earlyPreview && (
@@ -125,7 +120,7 @@ export function MockUIStudio({
           canApprove={canApprove && !earlyPreview}
           run={run}
           onSendFeedback={onSendFeedback}
-          onClose={close}
+          onClose={() => setOpen(false)}
         />
       )}
     </>

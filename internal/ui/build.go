@@ -30,7 +30,7 @@ func (s *Server) build(w http.ResponseWriter, r *http.Request, v viewer) {
 	s.writeActionResult(w, s.buildRequest(v, r.PathValue("id"), r.PostFormValue("text"), false))
 }
 
-func (s *Server) startBuild(id, text string, observer bool) error {
+func (s *Server) startBuild(by, id, text string, observer bool) error {
 	if s.Cloud != nil {
 		if s.actionBusy(id) {
 			return errors.New("the factory is still working on the last action for this conversation; build when it has ended")
@@ -47,7 +47,7 @@ func (s *Server) startBuild(id, text string, observer bool) error {
 		if observer {
 			extra["by"] = "observer"
 		}
-		return s.Cloud.Dispatch(s.Home, runJob(id), id, "run", prodName, repoSlug, "", extra)
+		return s.Cloud.Dispatch(s.Home, runJob(id), id, "run", prodName, repoSlug, by, extra)
 	}
 	args := []string{"run", "--home", s.Home.Dir, "--request", id}
 	if text != "" {
@@ -56,7 +56,7 @@ func (s *Server) startBuild(id, text string, observer bool) error {
 	if text != "" && observer {
 		args = append(args, "--by", "observer")
 	}
-	err := s.start(buildSlot(id), "", actionSlot(id), args...)
+	err := s.start(buildSlot(id).as(by), "", actionSlot(id), args...)
 	if errors.Is(err, errBlocked) {
 		err = errors.New("the factory is still working on the last action for this conversation; build when it has ended")
 	}
@@ -89,7 +89,7 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request, v viewer) {
 		done(w, fmt.Errorf("a preview of %s is running on port %d; the machine serves one project's preview at a time", pv.note, previewPort()))
 		return
 	}
-	done(w, s.start(localSlot(previewKey), a.Project, jobSlot{}, "preview", "--home", s.Home.Dir, "--request", a.ID, "--port", strconv.Itoa(previewPort())))
+	done(w, s.start(localSlot(previewKey).as(v.User.Email), a.Project, jobSlot{}, "preview", "--home", s.Home.Dir, "--request", a.ID, "--port", strconv.Itoa(previewPort())))
 }
 
 const previewKey = "preview"

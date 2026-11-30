@@ -326,7 +326,7 @@ func (s *Server) inboxFromEntries(st access.State, v viewer, items []inboxInput,
 func canAcceptConversation(st access.State, u access.User, project, opener string) bool {
 	if project != "" {
 		level, granted := st.Level(u, project)
-		return u.Operator || (granted && level == access.Editor)
+		return u.Operator || (granted && level == access.Editor) || (granted && level == access.Client && opener == "person:"+u.Email)
 	}
 	return opener == "person:"+u.Email || (u.Operator && !strings.HasPrefix(opener, "person:"))
 }

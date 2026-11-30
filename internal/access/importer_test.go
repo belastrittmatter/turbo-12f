@@ -37,9 +37,8 @@ func TestImportOldAccessHome(t *testing.T) {
    "invites":{"dev@example.com":{"by":"op@example.com","created":1700000300}}}},
  "tokens": {%q: {"email":"dev@example.com","purpose":"invite","expires":%d}},
  "sessions": {%q: {"email":"op@example.com","expires":%d}, %q: {"email":"gone@example.com","expires":%d}},
- "testers": {"r-1": ["dev@example.com"]},
- "asking": {"new@example.com": {"session":"abc","created":1700000400,"expires":%d}}
-}`, hash("invite-link"), far, hash("op-session"), far, hash("ghost-session"), far, far))
+ "testers": {"r-1": ["dev@example.com"]}
+}`, hash("invite-link"), far, hash("op-session"), far, hash("ghost-session"), far))
 	writeFile(t, filepath.Join(home, "access", "log.jsonl"), `{"by":"shell","action":"bootstrap-link","at":1700000000}`+"\n")
 	writeFile(t, filepath.Join(home, "access", "profiles", hash("op@example.com")+".json"), `{"displayName":"Op"}`)
 	writeFile(t, filepath.Join(home, "access", "notifications", hash("dev@example.com")+".json"), `{"read":{"n1":5}}`)
@@ -72,9 +71,6 @@ func TestImportOldAccessHome(t *testing.T) {
 	}
 	if got := st.Testers["r-1"]; len(got) != 1 || got[0] != "dev@example.com" {
 		t.Fatalf("testers = %v", st.Testers)
-	}
-	if a, ok := st.Asking["new@example.com"]; !ok || a.Session != "abc" || a.Created != 1700000400 {
-		t.Fatalf("asking = %v", st.Asking)
 	}
 	if u, ok, err := s.User("op-session"); err != nil || !ok || u.Email != "op@example.com" {
 		t.Fatalf("imported session: %+v ok=%v err=%v", u, ok, err)

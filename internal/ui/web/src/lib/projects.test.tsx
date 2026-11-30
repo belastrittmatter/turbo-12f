@@ -206,14 +206,14 @@ test("ignores historical Observer confirm logs and refreshes once when a new con
   renderShell("/scorecard")
   await flush()
   expect(countRequests(fetchSpy, "/api/projects")).toBe(0)
-  expect(screen.getByRole("link", { name: "old-shop" })).toBeTruthy()
+  expect(useApp.getState().seen).toEqual(["old-shop"])
 
   projects = ["bakery-blog", "old-shop"]
   obsState = obsWatching([confirmEntry("2026-11-26T05:00:03Z", "r2", "bakery-blog"), ...obsState.log])
   await advance(3000)
 
   expect(countRequests(fetchSpy, "/api/projects")).toBe(1)
-  expect(screen.getByRole("link", { name: "bakery-blog" })).toBeTruthy()
+  expect(useApp.getState().seen).toEqual(["bakery-blog", "old-shop"])
 })
 
 test("skips shell re-renders on unchanged projects, skips hidden ticks, refreshes on visibility return, and preserves seen on errors", async () => {
@@ -262,7 +262,7 @@ test("skips shell re-renders on unchanged projects, skips hidden ticks, refreshe
   await flush()
   expect(countRequests(fetchSpy, "/api/projects")).toBe(4)
   expect(onShellRender.mock.calls.length).toBeGreaterThan(rendersBefore)
-  expect(screen.getByRole("link", { name: "florist" })).toBeTruthy()
+  expect(useApp.getState().seen).toEqual(["bakery-blog", "florist"])
 })
 
 test("cancels stale refreshes on user switch or newer refresh and preserves monotonic seen ordering against fetchHome", async () => {

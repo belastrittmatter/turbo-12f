@@ -92,7 +92,7 @@ Therefore:
 | 22 | `H/access/agent.json` | `ui` (`agentSetting`), `uistate` | none (atomic) | mutable | `documents` kind `ui-agent` |
 | 23 | `H/access/mode.json` (approval mode) | `approvals` (`ReadMode`) | atomic | mutable | `documents` kind `approval-mode` |
 | 24 | `H/access/commands/*` staged action and image files | `ui` (`stageCommandJSON`, `stageCommandBytes`, image upload) | atomic | write-once | scratch for staging; uploaded images -> `files` scope `request:<req>` |
-| 24a | audience view (client or factory), kept by the browser in localStorage `t12-audience:<email>` | `ui` (`saveAudience`, session `audienceView`), `uistate` | browser only | mutable | `documents` kind `user-prefs`, key `<email>`; localStorage stays as an optimistic cache and the server value wins on sign-in |
+| 24a | audience view (client or factory) | removed: the view is the viewer's role in the team that owns the project | n/a | n/a | n/a |
 
 ### Factory records (record, cloud, projectenv, observer, approvals)
 

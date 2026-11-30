@@ -1,9 +1,12 @@
 package board_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"slices"
 	"strings"
 	"sync"
@@ -12,6 +15,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/board"
 	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
+	"github.com/huyle-gradion/turbo-12f/internal/imginput"
 )
 
 const repo = "acme/bakery"
@@ -32,6 +36,8 @@ type stubGitHub struct {
 	comments    []board.GHComment
 	listRemain  int
 	lostCreates bool
+	failComment error
+	comments2   []string
 	createdAt   time.Time
 }
 
@@ -124,6 +130,16 @@ func (g *stubGitHub) Checks(_ context.Context, _ string, sha string) (board.GHCh
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.checks[sha], nil
+}
+
+func (g *stubGitHub) CommentIssue(_ context.Context, _ string, n int, body string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.failComment != nil {
+		return g.failComment
+	}
+	g.comments2 = append(g.comments2, fmt.Sprintf("%d: %s", n, body))
+	return nil
 }
 
 func (g *stubGitHub) PullComments(_ context.Context, _ string, _ int, since time.Time) ([]board.GHComment, error) {
@@ -794,5 +810,87 @@ func TestMarkerRoundTrip(t *testing.T) {
 	}
 	if got := board.StripMarker("plain"); got != "plain" {
 		t.Fatalf("strip = %q", got)
+	}
+}
+
+func pngShot(t *testing.T, name string) imginput.Input {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 3))); err != nil {
+		t.Fatal(err)
+	}
+	in, err := imginput.ValidateBytes(name, buf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in
+}
+
+func TestATicketCarriesItsKindAsLabelAndItsScreenshots(t *testing.T) {
+	r := newRig(t, repo)
+	out, err := r.svc.Create(ctx(t), r.p, r.me, board.CreateInput{Title: "Checkout button is hidden", Body: "On my phone.", Kind: "bug", Labels: []string{"mobile"}, Images: []imginput.Input{pngShot(t, "phone.png")}})
+	if err != nil || len(out.Warnings) != 0 {
+		t.Fatalf("create: %v %v", err, out.Warnings)
+	}
+	if !slices.Equal(out.Issue.Labels, []string{"bug", "mobile"}) {
+		t.Fatalf("labels = %v", out.Issue.Labels)
+	}
+	if len(r.gh.creates) != 1 || !slices.Equal(r.gh.creates[0].Labels, []string{"bug", "mobile"}) {
+		t.Fatalf("GitHub got %+v", r.gh.creates)
+	}
+	shots, err := r.svc.Store.Images(ctx(t), out.Issue.ID)
+	if err != nil || len(shots) != 1 || shots[0].Name != "phone.png" || shots[0].MIME != "image/png" {
+		t.Fatalf("screenshots = %+v %v", shots, err)
+	}
+	img, data, err := r.svc.Store.ImageData(ctx(t), out.Issue.ID, 0)
+	if err != nil || img.Bytes != len(data) || len(data) == 0 {
+		t.Fatalf("image data: %v %d", err, len(data))
+	}
+	if _, _, err := r.svc.Store.ImageData(ctx(t), out.Issue.ID, 1); !errors.Is(err, board.ErrNotFound) {
+		t.Fatalf("a screenshot that is not there: %v", err)
+	}
+	if _, err := r.svc.Create(ctx(t), r.p, r.me, board.CreateInput{Title: "x", Kind: "complaint"}); !errors.Is(err, board.ErrInvalid) {
+		t.Fatalf("an unknown kind: %v", err)
+	}
+}
+
+func TestAPersonWhoCannotRunTheFactoryFilesATicketTheFactoryDoesNotStart(t *testing.T) {
+	r := newRig(t, repo)
+	r.set(t, board.AutoPlan, true)
+	client := board.Actor{Email: "kim@example.com"}
+	out, err := r.svc.Create(ctx(t), r.p, client, board.CreateInput{Title: "Add a gift card option", Kind: "feedback"})
+	if err != nil || len(out.Warnings) != 0 {
+		t.Fatalf("create: %v %v", err, out.Warnings)
+	}
+	if len(r.fac.started) != 0 || out.Issue.RequestID != "" || out.Issue.Column != board.Backlog || out.Issue.CreatedBy != "kim@example.com" {
+		t.Fatalf("a ticket filed by someone who only asks must wait in Backlog: %+v started=%v", out.Issue, r.fac.started)
+	}
+}
+
+func TestCommentsAreKeptOnTheCardAndPostedToGitHub(t *testing.T) {
+	r := newRig(t, repo)
+	iss := r.create(t, "Talk about me")
+	kim := board.Actor{Email: "kim@example.com"}
+	if _, err := r.svc.Comment(ctx(t), r.p, kim, iss.ID, "   "); !errors.Is(err, board.ErrInvalid) {
+		t.Fatalf("an empty comment: %v", err)
+	}
+	out, err := r.svc.Comment(ctx(t), r.p, kim, iss.ID, "It also happens on tablets.")
+	if err != nil || len(out.Warnings) != 0 {
+		t.Fatalf("comment: %v %v", err, out.Warnings)
+	}
+	if len(r.gh.comments2) != 1 || !strings.Contains(r.gh.comments2[0], "kim@example.com") || !strings.Contains(r.gh.comments2[0], "tablets") {
+		t.Fatalf("GitHub got %v", r.gh.comments2)
+	}
+	r.gh.failComment = errors.New("boom")
+	out, err = r.svc.Comment(ctx(t), r.p, kim, iss.ID, "Second thought.")
+	if err != nil || len(out.Warnings) != 1 {
+		t.Fatalf("a GitHub that refuses keeps the comment: %v %v", err, out.Warnings)
+	}
+	thread, err := r.svc.Store.Comments(ctx(t), iss.ID)
+	if err != nil || len(thread) != 2 || !thread[0].Mirrored || thread[1].Mirrored || thread[1].Text != "Second thought." {
+		t.Fatalf("thread = %+v %v", thread, err)
+	}
+	if _, err := r.svc.Comment(ctx(t), r.p, kim, "bi_missing", "Hello"); !errors.Is(err, board.ErrNotFound) {
+		t.Fatalf("a missing card: %v", err)
 	}
 }

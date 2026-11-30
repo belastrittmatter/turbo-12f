@@ -11,10 +11,17 @@ import { activeFilterCount, confidenceLabels, noFilters, type BoardFilters, type
 import { formatAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-const scopes: { value: BoardScope; label: string }[] = [
+const factoryScopes: { value: BoardScope; label: string }[] = [
   { value: "all", label: "All" },
   { value: "mine", label: "Mine" },
+  { value: "needs", label: "Needs you" },
   { value: "unassigned", label: "Unassigned" },
+]
+
+const clientScopes: { value: BoardScope; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "mine", label: "My tickets" },
+  { value: "needs", label: "Needs you" },
 ]
 
 export function FilterMenu({ filters, onChange, labels, assignees }: { filters: BoardFilters; onChange: (f: BoardFilters) => void; labels: string[]; assignees: BoardAssignee[] }) {
@@ -91,6 +98,8 @@ export function FilterMenu({ filters, onChange, labels, assignees }: { filters: 
 }
 
 export function BoardToolbar({
+  view,
+  live,
   filters,
   onChange,
   labels,
@@ -103,6 +112,9 @@ export function BoardToolbar({
   showSync,
   onSync,
 }: {
+  view: "client" | "factory"
+  /** A card is being worked on, so the board reads itself again every few seconds. */
+  live: boolean
   filters: BoardFilters
   onChange: (f: BoardFilters) => void
   labels: string[]
@@ -124,13 +136,22 @@ export function BoardToolbar({
         : lastSyncedAt
           ? `Synced ${formatAgo(lastSyncedAt)}`
           : "Not synced yet"
+  const client = view === "client"
+  const scopes = client ? clientScopes : factoryScopes
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
-      <Chips label="Whose cards" value={filters.scope} onChange={(scope) => onChange({ ...filters, scope })} options={scopes.map((s) => ({ ...s, count: counts[s.value] }))} />
-      <FilterMenu filters={filters} onChange={onChange} labels={labels} assignees={assignees} />
+      <Chips label="Which cards" value={filters.scope} onChange={(scope) => onChange({ ...filters, scope })} options={scopes.map((s) => ({ ...s, count: counts[s.value] }))} />
+      {!client && <FilterMenu filters={filters} onChange={onChange} labels={labels} assignees={assignees} />}
       <SearchInput value={filters.query} onChange={(query) => onChange({ ...filters, query })} label="Search cards" placeholder="Search cards" className="w-full sm:w-56" />
-      {showSync && (
-        <div className="text-muted-foreground ml-auto flex items-center gap-1.5 text-xs" role="status">
+      <div className="text-muted-foreground ml-auto flex items-center gap-3 text-xs">
+        {live && (
+          <span role="status" className="flex items-center gap-1.5">
+            <span aria-hidden className="bg-info size-1.5 animate-pulse rounded-full motion-reduce:animate-none" />
+            Updating live
+          </span>
+        )}
+      {showSync && !client && (
+        <div className="flex items-center gap-1.5" role="status">
           <span className={cn(syncError && !syncing && "text-danger")} title={syncError || undefined}>
             {status}
           </span>
@@ -139,6 +160,7 @@ export function BoardToolbar({
           </Button>
         </div>
       )}
+      </div>
     </div>
   )
 }

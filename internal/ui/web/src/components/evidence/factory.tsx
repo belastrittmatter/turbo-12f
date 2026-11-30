@@ -279,7 +279,7 @@ export function FactoryView({
   const { visible, hidden, open, toggle } = useCapped(lanes, detailed ? lanes.length : 5)
   const finished = lanes.length > 0 && stuck === 0 && lanes.every((l) => stateInfo(l.state).tone === "success")
   return (
-    <div className={cn("space-y-6", detailed ? "max-w-6xl" : "max-w-4xl")}>
+    <div className={"space-y-6"}>
       <EvidenceHeadline {...head} attention={head.attention === "none" && finished ? "finished" : head.attention} />
       {lanes.length > 0 && (
         <Section title="Parts" count={lanes.length}>

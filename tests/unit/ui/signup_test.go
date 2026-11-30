@@ -1,101 +1,102 @@
 package ui_test
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
 type sessionPayload struct {
-	SignedIn, Operator, Bootstrap bool
-	Email                         string
-	Pending                       *struct{ Email, Code string }
+	SignedIn, Operator, Bootstrap, SignUp bool
+	Email                                 string
 }
 
+// signUp posts the sign-up form and reports the session cookie it set, if any.
 func (a *app) signUp(email string) (string, bool) {
 	a.t.Helper()
 	rec := a.post("/api/signup", url.Values{"email": {email}}, "")
 	if rec.Code != http.StatusOK {
 		a.t.Fatalf("sign up %s: %d %s", email, rec.Code, rec.Body.String())
 	}
+	signedIn := decode[struct{ SignedIn bool }](a.t, rec).SignedIn
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == ui.CookieName && c.Value != "" && c.HttpOnly {
-			return c.Value, decode[struct{ SignedIn bool }](a.t, rec).SignedIn
+			return c.Value, signedIn
 		}
 	}
-	a.t.Fatalf("sign up %s set no session cookie", email)
-	return "", false
+	return "", signedIn
 }
 
-func TestSomeoneAsksForAccessAndAnOperatorLetsThemInWithTheCode(t *testing.T) {
+// A factory that cannot mail and is not on the person's own machine cannot prove an email address, so it offers
+// GitHub sign-up only; the page hides the email form.
+func TestAFactoryThatCannotProveAnAddressRefusesEmailSignUp(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
-	op := a.operator()
-	if s := decode[sessionPayload](t, a.get("/api/session", "")); s.Bootstrap {
-		t.Fatal("a factory that is not local offers to make the visitor the Operator")
+	a.operator()
+	if s := decode[sessionPayload](t, a.get("/api/session", "")); s.SignUp || s.Bootstrap {
+		t.Fatalf("session = %+v", s)
 	}
-	hoa, signedIn := a.signUp("hoa@example.com")
-	if signedIn {
-		t.Fatal("asking for access signed in")
-	}
-	s := decode[sessionPayload](t, a.get("/api/session", hoa))
-	if s.SignedIn || s.Pending == nil || s.Pending.Email != "hoa@example.com" || len(s.Pending.Code) != 6 {
-		t.Fatalf("waiting session: %+v", s)
-	}
-	if rec := a.get("/api/home", hoa); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("a waiting session opened the home page: %d", rec.Code)
-	}
-	page := decode[struct {
-		Pending []struct {
-			Email, Code string
-			Created     float64
-		}
-	}](t, a.get("/api/access", op))
-	if len(page.Pending) != 1 || page.Pending[0].Email != "hoa@example.com" || page.Pending[0].Code != s.Pending.Code || page.Pending[0].Created == 0 {
-		t.Fatalf("the Operator sees %+v", page.Pending)
-	}
-	if rec := a.post("/api/access/approve", url.Values{"email": {"hoa@example.com"}, "code": {"ZZZZZZ"}}, op); rec.Code != http.StatusConflict {
-		t.Fatalf("approve with a wrong code: %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := a.post("/api/access/approve", url.Values{"email": {"hoa@example.com"}, "code": {s.Pending.Code}}, op); rec.Code != http.StatusOK {
-		t.Fatalf("approve: %d %s", rec.Code, rec.Body.String())
-	}
-	if s := decode[sessionPayload](t, a.get("/api/session", hoa)); !s.SignedIn || s.Email != "hoa@example.com" || s.Operator {
-		t.Fatalf("approved session: %+v", s)
-	}
-
-	kim, _ := a.signUp("kim@example.com")
-	if rec := a.post("/api/access/approve", url.Values{"email": {"kim@example.com"}, "code": {"ABCDEF"}}, hoa); rec.Code != http.StatusForbidden {
-		t.Fatalf("a Member approved: %d", rec.Code)
-	}
-	if rec := a.post("/api/access/deny", url.Values{"email": {"kim@example.com"}}, op); rec.Code != http.StatusOK {
-		t.Fatalf("deny: %d %s", rec.Code, rec.Body.String())
-	}
-	if s := decode[sessionPayload](t, a.get("/api/session", kim)); s.SignedIn || s.Pending != nil {
-		t.Fatalf("denied session: %+v", s)
-	}
-
-	lin, _ := a.signUp("lin@example.com")
-	if rec := a.raw(http.MethodPost, "/api/signup/cancel", nil, lin, map[string]string{"Origin": base}); rec.Code != http.StatusOK {
-		t.Fatalf("cancel: %d", rec.Code)
-	}
-	if s := decode[sessionPayload](t, a.get("/api/session", lin)); s.Pending != nil {
-		t.Fatalf("a withdrawn ask still waits: %+v", s)
+	if rec := a.post("/api/signup", url.Values{"email": {"hoa@example.com"}}, ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("sign-up without a way to prove the address: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := a.post("/api/signup", url.Values{"email": {"not an address"}}, ""); rec.Code != http.StatusBadRequest {
 		t.Fatalf("a bad address: %d", rec.Code)
 	}
 }
 
-func TestOnALocalFactoryTheFirstPersonToSignUpBecomesTheOperator(t *testing.T) {
+// With mail the address is proved before the account exists, and the page answers the same for an address that
+// already has an account.
+func TestSignUpWithMailMakesTheAccountWhenTheLinkIsUsed(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.operator()
+	type mail struct{ to, subject, body string }
+	mailed := make(chan mail, 4)
+	a.srv = (&ui.Server{Home: a.home, Access: a.acc, BaseURL: base, Log: a.log,
+		Mail: func(to, subject, body string) error { mailed <- mail{to, subject, body}; return nil }}).Handler()
+	if s := decode[sessionPayload](t, a.get("/api/session", "")); !s.SignUp {
+		t.Fatalf("a factory that mails does not offer sign-up: %+v", s)
+	}
+	fresh := a.post("/api/signup", url.Values{"email": {"hoa@example.com"}, "password": {"hoa-secret-123"}}, "")
+	known := a.post("/api/signup", url.Values{"email": {"lan@example.com"}}, "")
+	if fresh.Code != http.StatusOK || fresh.Body.String() != known.Body.String() {
+		t.Fatalf("sign-up answered %d %q for a new address and %d %q for a known one", fresh.Code, fresh.Body.String(), known.Code, known.Body.String())
+	}
+	got := map[string]mail{}
+	for range 2 {
+		select {
+		case m := <-mailed:
+			got[m.to] = m
+		case <-time.After(10 * time.Second):
+			t.Fatal("a mail is missing")
+		}
+	}
+	m := linkRe.FindStringSubmatch(got["hoa@example.com"].body)
+	if m == nil || !strings.Contains(got["hoa@example.com"].subject, "Confirm") || linkRe.FindStringSubmatch(got["lan@example.com"].body) == nil {
+		t.Fatalf("mails: %+v", got)
+	}
+	if st, _ := a.acc.Read(); len(st.Users) != 1 {
+		t.Fatalf("an account exists before its address was proved: %+v", st.Users)
+	}
+	hoa := a.signIn(m[1], "")
+	if s := decode[sessionPayload](t, a.get("/api/session", hoa)); !s.SignedIn || s.Email != "hoa@example.com" || s.Operator {
+		t.Fatalf("the new account's session: %+v", s)
+	}
+	if rec := a.post("/api/signin/password", url.Values{"email": {"hoa@example.com"}, "password": {"hoa-secret-123"}}, ""); rec.Code != http.StatusOK {
+		t.Fatalf("the chosen password: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestOnALocalFactoryTheFirstPersonToSignUpBecomesTheOperatorAndOthersSignUpToo(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	a.origin = "http://127.0.0.1:8790"
 	a.srv = (&ui.Server{Home: a.home, Access: a.acc, BaseURL: a.origin, Log: a.log, T12: "true"}).Handler()
-	if s := decode[sessionPayload](t, a.get("/api/session", "")); !s.Bootstrap {
+	if s := decode[sessionPayload](t, a.get("/api/session", "")); !s.Bootstrap || !s.SignUp {
 		t.Fatalf("a local factory without an Operator: %+v", s)
 	}
 	lan, signedIn := a.signUp("lan@example.com")
@@ -108,8 +109,12 @@ func TestOnALocalFactoryTheFirstPersonToSignUpBecomesTheOperator(t *testing.T) {
 	if s := decode[sessionPayload](t, a.get("/api/session", "")); s.Bootstrap {
 		t.Fatal("the factory still offers the Operator role")
 	}
-	if _, signedIn := a.signUp("kim@example.com"); signedIn {
-		t.Fatal("a second person signed in without approval")
+	kim, signedIn := a.signUp("kim@example.com")
+	if !signedIn {
+		t.Fatal("a second person could not sign up")
+	}
+	if s := decode[sessionPayload](t, a.get("/api/session", kim)); !s.SignedIn || s.Operator || s.Email != "kim@example.com" {
+		t.Fatalf("second person: %+v", s)
 	}
 }
 
@@ -118,54 +123,18 @@ func TestALocalFactoryReachedThroughAnotherHostDoesNotMakeTheFirstSignUpTheOpera
 	a := newApp(t)
 	a.origin = "http://evil.test:8790"
 	a.srv = (&ui.Server{Home: a.home, Access: a.acc, BaseURL: "http://127.0.0.1:8790", Log: a.log, T12: "true"}).Handler()
-	if s := decode[sessionPayload](t, a.get("/api/session", "")); s.Bootstrap {
-		t.Fatal("a request through another host is offered the Operator role")
+	if s := decode[sessionPayload](t, a.get("/api/session", "")); s.Bootstrap || s.SignUp {
+		t.Fatalf("a request through another host is offered local sign-up: %+v", s)
 	}
-	if _, signedIn := a.signUp("eve@example.com"); signedIn {
-		t.Fatal("a sign-up through another host was signed in")
+	if rec := a.post("/api/signup", url.Values{"email": {"eve@example.com"}}, ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("a sign-up through another host: %d", rec.Code)
 	}
 	st, err := a.acc.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.HasOperator() {
-		t.Fatalf("a sign-up through another host made an Operator: %+v", st.Users)
-	}
-}
-
-func TestTheAccessPageMarksExistingAccountsAndAnOperatorDeniesEveryone(t *testing.T) {
-	t.Parallel()
-	a := newApp(t)
-	op := a.operator()
-	member := a.member(op, "minh@example.com", "bakery-blog", "viewer")
-	a.signUp("hoa@example.com")
-	a.signUp("minh@example.com")
-	a.signUp("lan@example.com")
-	page := decode[struct {
-		Pending []struct {
-			Email              string
-			Existing, Operator bool
-		}
-	}](t, a.get("/api/access", op))
-	got := map[string][2]bool{}
-	for _, p := range page.Pending {
-		got[p.Email] = [2]bool{p.Existing, p.Operator}
-	}
-	want := map[string][2]bool{"hoa@example.com": {false, false}, "minh@example.com": {true, false}, "lan@example.com": {true, true}}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("existing/operator: %v, want %v", got, want)
-	}
-	if rec := a.post("/api/access/deny-all", nil, member); rec.Code != http.StatusForbidden {
-		t.Fatalf("a Member denied all: %d", rec.Code)
-	}
-	if rec := a.raw(http.MethodPost, "/api/access/deny-all", nil, op, map[string]string{"Origin": base}); rec.Code != http.StatusForbidden {
-		t.Fatalf("deny all without the CSRF token: %d", rec.Code)
-	}
-	if rec := a.post("/api/access/deny-all", nil, op); rec.Code != http.StatusOK {
-		t.Fatalf("deny all: %d %s", rec.Code, rec.Body.String())
-	}
-	if p := decode[struct{ Pending []struct{ Email string } }](t, a.get("/api/access", op)); len(p.Pending) != 0 {
-		t.Fatalf("still waiting after deny all: %+v", p.Pending)
+	if st.HasOperator() || len(st.Users) != 0 {
+		t.Fatalf("a sign-up through another host made an account: %+v", st.Users)
 	}
 }
 

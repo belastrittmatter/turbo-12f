@@ -20,6 +20,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/backend"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
@@ -217,6 +218,7 @@ func newRuntimeWithEnv(c *db.Client, env, token, workflowRepo, workflowFile, wor
 		LLMConfig:    llm.ResolveConfig(llm.Config{}),
 		AskMode:      strings.TrimSpace(os.Getenv("T12_CLOUD_ASK_MODE")),
 		AgyOAuth:     parseBoolEnv(os.Getenv("T12_AGY_OAUTH")),
+		GitHubApp:    connections.GitHubAppFromEnv(os.Getenv),
 	}
 	srv := &ui.Server{
 		Home:        home,
@@ -287,10 +289,7 @@ func (c *cloudRuntime) ensureOperatorBootstrap() error {
 	if email == "" || pw == "" {
 		return nil
 	}
-	if _, _, err := c.server.Access.AskAccess(email, access.AskOptions{
-		Password:      pw,
-		FirstOperator: true,
-	}); err != nil {
+	if err := c.server.Access.SetPasswordFromShell(email, pw, true); err != nil {
 		if again, rerr := c.server.Access.Read(); rerr == nil && again.HasOperator() {
 			c.bootDone = true
 			return nil

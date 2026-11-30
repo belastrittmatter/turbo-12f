@@ -856,13 +856,10 @@ export function ProfileWizard({
 
 export function OnboardingPage() {
   const navigate = useNavigate()
-  const session = useApp((s) => s.session)
   const setSession = useApp((s) => s.setSession)
   const setActiveTeam = useApp((s) => s.setActiveTeam)
-  const operator = Boolean(session?.signedIn && session.operator)
-  const [phase, setPhase] = useState<"connections" | "profile" | "team">(() => (operator ? "connections" : "profile"))
+  const [activePhase, setPhase] = useState<"connections" | "profile" | "team">("connections")
   const [skipping, setSkipping] = useState(false)
-  const activePhase = phase === "team" ? "team" : operator ? phase : "profile"
 
   const goToTeamStep = async () => {
     const home = await fetchHome().catch(() => null)
@@ -907,23 +904,17 @@ export function OnboardingPage() {
       <main id="main" className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
         <div className="mb-8 space-y-2">
           <h1 className="text-3xl leading-[1.1] font-semibold sm:text-4xl">
-            {activePhase === "team"
-              ? "Set up your team"
-              : activePhase === "connections"
-                ? "Set up your factory"
-                : operator
-                  ? "Personalize your preferences"
-                  : "Finish setting up your account"}
+            {activePhase === "team" ? "Set up your team" : activePhase === "connections" ? "Connect your tools" : "Your preferences"}
           </h1>
           <p className="text-muted-foreground text-sm text-pretty">
             {activePhase === "team"
               ? "Your account is ready. A team keeps your projects and the people who work on them together. Skip it and set one up later from the team switcher."
               : activePhase === "connections"
-                ? "Check that GitHub and the coding agents are connected so work can start, then set your preferences."
+                ? "Runs need at least one agent connection. Connect your own GitHub and an agent now, or skip this and do it later from Your connections."
                 : "Tell the Observer how you write and decide. Every field is optional, and you can change it later from the Observer profile."}
           </p>
         </div>
-        {operator && activePhase === "connections" && (
+        {activePhase === "connections" && (
           <div className="mb-8">
             <StepsTrack
               label="Sign-up setup steps"
@@ -961,7 +952,7 @@ export function OnboardingPage() {
             onSkip={() => void completeOnboarding("Skipped for now. Complete your Observer profile anytime from the account menu.")}
             onComplete={() => void goToTeamStep()}
             skipping={skipping}
-            backToConnections={operator ? () => setPhase("connections") : undefined}
+            backToConnections={() => setPhase("connections")}
           />
         )}
       </main>

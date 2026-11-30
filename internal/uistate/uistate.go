@@ -165,54 +165,7 @@ func (s Store) SaveInboxSent(ctx context.Context, sent map[string][]string) erro
 	return err
 }
 
-// Audience is which way a user reads overviews: for the person who asked for the work, or for the people who run it.
-type Audience string
-
-const (
-	AudienceClient  Audience = "client"
-	AudienceFactory Audience = "factory"
-)
-
-// ParseAudience accepts the two views and nothing else.
-func ParseAudience(s string) (Audience, bool) {
-	a := Audience(strings.TrimSpace(s))
-	return a, a == AudienceClient || a == AudienceFactory
-}
-
 func prefsKey(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
-
-// Audience reads the user's chosen view; "" when they never chose one.
-func (s Store) Audience(ctx context.Context, email string) (Audience, error) {
-	var p struct {
-		Audience Audience `json:"audience"`
-	}
-	if _, err := Load(ctx, s.DB, KindPrefs, prefsKey(email), &p); err != nil {
-		return "", err
-	}
-	if a, ok := ParseAudience(string(p.Audience)); ok {
-		return a, nil
-	}
-	return "", nil
-}
-
-// SetAudience records the user's chosen view, keeping their other preferences.
-func (s Store) SetAudience(ctx context.Context, email string, a Audience) error {
-	_, err := s.DB.UpdateDoc(ctx, KindPrefs, prefsKey(email), func(cur json.RawMessage, exists bool) (any, error) {
-		prefs := map[string]json.RawMessage{}
-		if exists {
-			if err := json.Unmarshal(cur, &prefs); err != nil {
-				return nil, err
-			}
-		}
-		raw, err := json.Marshal(a)
-		if err != nil {
-			return nil, err
-		}
-		prefs["audience"] = raw
-		return prefs, nil
-	})
-	return err
-}
 
 // Footprint is what one conversation takes in the database: its evidence files, and its other files plus its event log.
 type Footprint struct {

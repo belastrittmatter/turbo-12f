@@ -1,4 +1,4 @@
-import { Eye, FolderSimple, Gauge, GearSix, Monitor, Moon, NotePencil, PlugsConnected, Sun, UserCircle } from "@phosphor-icons/react"
+import { Eye, FolderSimple, Gauge, GearSix, Monitor, Moon, NotePencil, PlugsConnected, SquaresFour, Sun, UserCircle } from "@phosphor-icons/react"
 import { useEffect, type ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router"
 
@@ -20,6 +20,15 @@ import { useApp } from "@/lib/store"
 
 type SignedIn = Extract<Session, { signedIn: true }>
 
+/** A single key must not fire while the person is typing, or while another dialog has the keyboard. */
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.getAttribute("role") === "textbox")
+}
+
+function modalOpen(): boolean {
+  return document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[aria-modal="true"]') !== null
+}
+
 export function CommandMenu({ user }: { user: SignedIn }) {
   const open = useApp((s) => s.commandOpen)
   const setOpen = useApp((s) => s.setCommandOpen)
@@ -33,9 +42,19 @@ export function CommandMenu({ user }: { user: SignedIn }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+      const key = e.key.toLowerCase()
+      const { commandOpen, setCommandOpen } = useApp.getState()
+      // The palette itself may close with its own shortcut; nothing else opens it over typing or another modal.
+      const free = !isTyping(e.target) && !modalOpen()
+      if (key === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        if (!commandOpen && !free) return
         e.preventDefault()
-        useApp.getState().setCommandOpen(!useApp.getState().commandOpen)
+        setCommandOpen(!commandOpen)
+        return
+      }
+      if (key === "f" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.repeat && !e.defaultPrevented && free) {
+        e.preventDefault()
+        setCommandOpen(true)
       }
     }
     window.addEventListener("keydown", onKey)
@@ -109,6 +128,9 @@ export function CommandMenu({ user }: { user: SignedIn }) {
           <Item icon={<NotePencil />} onSelect={() => go("/")} value="New conversation New project home">
             New conversation
           </Item>
+          <Item icon={<SquaresFour />} onSelect={() => go("/projects")} value="All projects overview needs you in progress finished">
+            All projects
+          </Item>
           <Item icon={<Eye />} onSelect={() => go("/observer")} value="Observer activity approvals scope">
             Observer
           </Item>
@@ -119,15 +141,13 @@ export function CommandMenu({ user }: { user: SignedIn }) {
             Observer profile
           </Item>
           {user.operator && (
-            <>
-              <Item icon={<Gauge />} onSelect={() => go("/usage")} value="Usage Scorecard tokens cost runs">
-                Usage
-              </Item>
-              <Item icon={<PlugsConnected />} onSelect={() => go("/connections")} value="Connections GitHub agy omp Claude Code OAuth API key">
-                Connections
-              </Item>
-            </>
+            <Item icon={<Gauge />} onSelect={() => go("/usage")} value="Usage Scorecard tokens cost runs">
+              Usage
+            </Item>
           )}
+          <Item icon={<PlugsConnected />} onSelect={() => go("/connections")} value="Connections GitHub agy omp Claude Code OAuth API key">
+            Connections
+          </Item>
         </CommandGroup>
         <CommandGroup heading="Theme">
           <Item icon={<Sun />} value="Light theme" onSelect={() => pick(() => setTheme("light"))}>

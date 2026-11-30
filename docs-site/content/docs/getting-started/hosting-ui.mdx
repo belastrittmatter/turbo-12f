@@ -34,7 +34,7 @@ Start the web app against the default state home (`~/t12/home`, overridable via 
 factory/bin/t12 ui
 ```
 
-On first start with no Operator account, `t12 ui` prints a 15-minute bootstrap link (`http://127.0.0.1:8790/link?b=1&t=<token>`). Opening `http://127.0.0.1:8790` directly from loopback also promotes the very first sign-up to Operator.
+On first start with no Operator account, `t12 ui` prints a 15-minute bootstrap link (`http://127.0.0.1:8790/link?b=1&t=<token>`). Opening `http://127.0.0.1:8790` directly from loopback also promotes the very first sign-up to Operator. Everyone else can sign up too and gets their own workspace: with GitHub, with an email address proved by a one-time link when SMTP is set up, or, on your own machine, with an email and a password. To work in a team, a person opens the team and asks to join; the team's admins see a six-character check code, compare it with the person and approve with a role.
 
 People can sign in with email and password (`t12 access set-password`), one-time email links (printed to the terminal if SMTP is unset), or Tailscale Serve automatic login.
 

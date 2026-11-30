@@ -116,7 +116,7 @@ func TestALinkRedeemsOnceUnderRace(t *testing.T) {
 func TestAStaleWriterIsRefusedByTheRevisionCheck(t *testing.T) {
 	c := dbtest.New(t)
 	s := Open(c)
-	if _, _, err := s.AskAccess("op@example.com", AskOptions{FirstOperator: true}); err != nil {
+	if _, err := s.SignUp("op@example.com", SignUpOptions{FirstOperator: true}); err != nil {
 		t.Fatal(err)
 	}
 	_, rev, err := s.load(bg(), true)

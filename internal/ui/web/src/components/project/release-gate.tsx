@@ -54,6 +54,7 @@ export function ReleaseGate({ project, d, onRefetch }: { project: string; d: Pro
   const failing = rel.checks.filter((c) => c.verdict.toLowerCase() !== "pass")
   const titleOf = (id: string) => plainTitle(d.requests.find((r) => r.id === id)?.title ?? id)
   const state = rel.state
+  const factoryLinks = d.role !== "client" && d.level !== "client"
 
   return (
     <section aria-labelledby="release-waiting" className="bg-card relative overflow-hidden rounded-xl border shadow-xs">
@@ -131,9 +132,11 @@ export function ReleaseGate({ project, d, onRefetch }: { project: string; d: Pro
           {rel.checks.length > 0 && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {failing.length === 0 ? <Outcome tone="success">{rel.checks.length === 1 ? "The check passes" : `All ${rel.checks.length} checks pass`}</Outcome> : <Outcome tone="danger">{`${failing.length} of ${rel.checks.length} checks fail: ${failing.map((c) => c.name).join(", ")}`}</Outcome>}
-              <Link to={projectPath(project, "ci")} className="text-primary underline-offset-4 hover:underline">
-                Open checks
-              </Link>
+              {factoryLinks && (
+                <Link to={projectPath(project, "ci")} className="text-primary underline-offset-4 hover:underline">
+                  Open checks
+                </Link>
+              )}
             </p>
           )}
         </div>

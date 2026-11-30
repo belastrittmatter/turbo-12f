@@ -50,7 +50,7 @@ export function LatestRelease({ project, release }: { project: string; release: 
 }
 
 /** Whether the checks on the staged work pass, with the way to the details when they do not. */
-export function ChecksHealth({ project, release }: { project: string; release: ProjectPage["release"] }) {
+export function ChecksHealth({ project, release, showChecks = true }: { project: string; release: ProjectPage["release"]; showChecks?: boolean }) {
   const checks = release.checks
   const failing = checks.filter((c) => c.verdict.toLowerCase() !== "pass")
   const blocked = release.state === "red" || release.state === "unavailable"
@@ -85,9 +85,11 @@ export function ChecksHealth({ project, release }: { project: string; release: P
           </>
         )}
       </div>
-      <Button render={<Link to={projectPath(project, "ci")} />} nativeButton={false} variant={bad ? "outline" : "ghost"} size="sm" className={bad ? undefined : "-ml-2"}>
-        Open checks <ArrowRight aria-hidden />
-      </Button>
+      {showChecks && (
+        <Button render={<Link to={projectPath(project, "ci")} />} nativeButton={false} variant={bad ? "outline" : "ghost"} size="sm" className={bad ? undefined : "-ml-2"}>
+          Open checks <ArrowRight aria-hidden />
+        </Button>
+      )}
     </section>
   )
 }

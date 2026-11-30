@@ -8,6 +8,7 @@ import {
   EnvelopeSimple,
   HandPalm,
   Trash,
+  UserPlus,
   X,
 } from "@phosphor-icons/react"
 import { useState } from "react"
@@ -55,7 +56,7 @@ export function NotificationMenu() {
 
   const total = items.length
   const unreadCount = items.filter((i) => !i.read).length
-  const needsCount = items.filter((i) => i.kind === "needs").length
+  const needsCount = items.filter((i) => i.kind !== "testing").length
   const testingCount = items.filter((i) => i.kind === "testing").length
 
   const activeFilter: Filter =
@@ -65,11 +66,11 @@ export function NotificationMenu() {
         ? "all"
         : filter
 
-  const urgency = (i: NotificationItem) => (i.kind === "needs" ? 0 : 2) + (i.read ? 1 : 0)
+  const urgency = (i: NotificationItem) => (i.kind === "testing" ? 2 : 0) + (i.read ? 1 : 0)
   const filtered = items
     .filter((i) => {
       if (activeFilter === "unread") return !i.read
-      if (activeFilter === "needs") return i.kind === "needs"
+      if (activeFilter === "needs") return i.kind !== "testing"
       if (activeFilter === "testing") return i.kind === "testing"
       return true
     })
@@ -236,13 +237,16 @@ export function NotificationMenu() {
             <ul className="divide-y">
               {filtered.map((item) => {
                 const isTesting = item.kind === "testing"
-                const href = isTesting ? `/c/${item.request}/bugbash` : `/c/${item.request}/signoff`
-                const heading = isTesting ? `Help test ${item.request}` : item.what
-                const subtitle = isTesting
-                  ? item.title && item.title !== item.request
-                    ? `${plainTitle(item.title)}, bug bash`
-                    : "Bug bash invitation"
-                  : plainTitle(item.title)
+                const isAccess = item.kind === "access"
+                const href = isAccess ? `/t/${encodeURIComponent(item.team ?? "")}/people` : isTesting ? `/c/${item.request}/bugbash` : `/c/${item.request}/signoff`
+                const heading = isAccess ? item.title : isTesting ? `Help test ${item.request}` : item.what
+                const subtitle = isAccess
+                  ? item.what
+                  : isTesting
+                    ? item.title && item.title !== item.request
+                      ? `${plainTitle(item.title)}, bug bash`
+                      : "Bug bash invitation"
+                    : plainTitle(item.title)
                 return (
                   <li key={item.id} className="group hover:bg-accent/40 focus-within:bg-accent/40 relative flex items-center gap-1 pr-2 transition-colors">
                     {!isTesting && <span aria-hidden className="kerb absolute inset-y-0 left-0 w-1" />}
@@ -254,7 +258,9 @@ export function NotificationMenu() {
                       }}
                       className="focus-visible:ring-ring/50 flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-1 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-inset"
                     >
-                      {isTesting ? (
+                      {isAccess ? (
+                        <UserPlus className="text-warning size-4 shrink-0" weight="fill" aria-hidden />
+                      ) : isTesting ? (
                         <Bug className="text-muted-foreground size-4 shrink-0" aria-hidden />
                       ) : (
                         <HandPalm className="text-warning size-4 shrink-0" weight="fill" aria-hidden />

@@ -18,14 +18,23 @@ import (
 )
 
 func (b *Backend) SyncBoardPlan(ctx context.Context, home record.Home, reqID, projectName, repoSlug, actor string) (string, []ui.GitHubManagedIssueExport, error) {
-	return SyncPlanIssues(ctx, b.Client, home, reqID, projectName, repoSlug, b.GitHubOwner, actor)
+	gh, err := b.userClient(ctx, home, person(home, actor, reqID))
+	if err != nil {
+		return repoSlug, nil, err
+	}
+	owner := ""
+	if !b.personal(gh) {
+		owner = b.GitHubOwner
+	}
+	return SyncPlanIssues(ctx, gh, home, reqID, projectName, repoSlug, owner, actor)
 }
 
 func (b *Backend) CreateBoardIssue(ctx context.Context, home record.Home, reqID, repoSlug, title, body, actor string) (ui.GitHubManagedIssueExport, error) {
-	if b.Client == nil {
-		return ui.GitHubManagedIssueExport{}, errors.New("GITHUB_TOKEN is required to create GitHub issues")
+	gh, err := b.userClient(ctx, home, person(home, actor, reqID))
+	if err != nil {
+		return ui.GitHubManagedIssueExport{}, err
 	}
-	created, err := b.Client.CreateIssue(ctx, repoSlug, title, body, nil)
+	created, err := gh.CreateIssue(ctx, repoSlug, title, body, nil)
 	if err != nil {
 		return ui.GitHubManagedIssueExport{}, err
 	}

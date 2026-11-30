@@ -1,4 +1,4 @@
-import { GearSix, LinkSimple, SignOut } from "@phosphor-icons/react"
+import { CaretUpDown, GearSix, LinkSimple, SignOut } from "@phosphor-icons/react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 
@@ -28,8 +28,8 @@ function useSignOut() {
   }
 }
 
-/** The account: who you are, theme, settings, sign out. It sits at the end of the top bar. */
-export function UserMenu({ user }: { user: SignedIn }) {
+/** The account: who you are, theme, settings, sign out. It sits at the bottom of the sidebar. */
+export function UserMenu({ user, collapsed = false }: { user: SignedIn; collapsed?: boolean }) {
   const navigate = useNavigate()
   const signOut = useSignOut()
   const pref = useApp((s) => s.themePref)
@@ -59,13 +59,25 @@ export function UserMenu({ user }: { user: SignedIn }) {
             type="button"
             aria-label="Account menu"
             title={shownName}
-            className="bg-secondary text-secondary-foreground hover:bg-accent focus-visible:ring-ring/50 data-popup-open:bg-accent grid size-8 shrink-0 place-items-center rounded-full border text-xs font-semibold uppercase outline-none focus-visible:ring-2"
+            className={cn(
+              "hover:bg-sidebar-accent focus-visible:ring-ring/50 data-popup-open:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left outline-none focus-visible:ring-2",
+              collapsed && "size-10 justify-center p-0",
+            )}
           >
-            {shownName.slice(0, 1)}
+            <span className="bg-secondary text-secondary-foreground grid size-7 shrink-0 place-items-center rounded-full border text-xs font-semibold uppercase">{shownName.slice(0, 1)}</span>
+            {!collapsed && (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{shownName}</span>
+                  {shownName !== user.email && <span className="text-muted-foreground block truncate text-xs">{user.email}</span>}
+                </span>
+                <CaretUpDown className="text-muted-foreground size-4 shrink-0" aria-hidden />
+              </>
+            )}
           </button>
         }
       />
-      <DropdownMenuContent align="end" className="min-w-56">
+      <DropdownMenuContent side={collapsed ? "right" : "top"} align={collapsed ? "end" : "start"} className="min-w-56">
         <DropdownMenuLabel>
           <span className="text-foreground block truncate text-sm">{shownName}</span>
           {shownName !== user.email && <span className="text-muted-foreground block truncate text-xs font-normal">{user.email}</span>}

@@ -8,17 +8,25 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
-// template picks the layout family the factory chose; an unknown name draws the dashboard.
+// template picks the layout family the factory chose; an unknown name draws the app. The families that are pages to
+// read or buy from (landing, portfolio, blog, shop) keep their signature page for the screens that list things, and
+// compose the screens that are something else (a post, a form, a calendar) like the app does.
 func (c *mockCtx) template() (css, body string) {
 	switch c.spec.Template {
 	case rolecontext.TemplateCountdown:
 		return c.countdown()
-	case rolecontext.TemplateLanding:
-		return c.landing()
-	case rolecontext.TemplateMobileApp:
-		return c.mobileApp()
 	case rolecontext.TemplateGame:
 		return c.game()
+	case rolecontext.TemplateMobileApp:
+		return c.mobileApp()
+	case rolecontext.TemplateLanding, rolecontext.TemplatePortfolio, rolecontext.TemplateBlog, rolecontext.TemplateEcommerce:
+		if composedOutsideItsFamily(c.scr) {
+			return c.appPage()
+		}
+	}
+	switch c.spec.Template {
+	case rolecontext.TemplateLanding:
+		return c.landing()
 	case rolecontext.TemplatePortfolio:
 		return c.portfolio()
 	case rolecontext.TemplateBlog:
@@ -26,7 +34,7 @@ func (c *mockCtx) template() (css, body string) {
 	case rolecontext.TemplateEcommerce:
 		return c.ecommerce()
 	}
-	return c.dashboard()
+	return c.appPage()
 }
 
 func (c *mockCtx) brandMark() string {
@@ -182,53 +190,29 @@ func (c *mockCtx) landing() (string, string) {
 func (c *mockCtx) mobileApp() (string, string) {
 	var b strings.Builder
 	glyphs := []string{"◉", "▦", "✚", "☰", "★", "⚙"}
-	fmt.Fprintf(&b, `<div class="stage">%s<div class="phone" data-k="phone"><div class="notch"></div><div class="status"><b>9:41</b><span>▂▄▆ 5G ▮</span></div><div class="scr"><header class="greet">%s<h1>%s</h1></header><div class="hero-card" data-k="hero">%s<div class="orb"></div>%s</div>`,
-		c.decor(), c.eyebrow(), esc(c.scr.Headline), c.tagline("sub"), c.cta(""))
-	if len(c.scr.Items) > 0 {
-		fmt.Fprintf(&b, `<h2>%s</h2><ul class="list" data-k="list">`, esc(c.scr.Name))
-		for i, it := range c.scr.Items {
-			fmt.Fprintf(&b, `<li class="row-toggle"><span class="av" style="background:linear-gradient(135deg,%s,%s)">%s</span><div><b>%s</b><small>%s</small></div>`,
-				c.palette()[i%3], c.palette()[(i+1)%3], esc(itemEmoji(it, i)), esc(it.Title), esc(it.Text))
-			if it.Meta != "" {
-				fmt.Fprintf(&b, `<em>%s</em>`, esc(it.Meta))
-			}
-			b.WriteString(`</li>`)
-		}
-		b.WriteString(`</ul>`)
-	}
-	b.WriteString(`</div><nav class="tabbar" data-k="tabs">`)
+	fmt.Fprintf(&b, `<div class="stage">%s<div class="phone" data-k="phone"><div class="notch"></div><div class="status"><b>9:41</b><span>▂▄▆ 5G ▮</span></div><div class="scr">%s</div><nav class="tabbar" data-k="tabs">`, c.decor(), c.composeScreen())
 	for i, s := range c.spec.Screens {
 		cls := ""
 		if i == c.idx {
-			cls = ` class="on"`
+			cls = ` class="on" aria-current="page"`
 		}
-		fmt.Fprintf(&b, `<a%s href="%s" data-screen="%s"><i>%s</i><span>%s</span></a>`, cls, esc(c.screenURL(s.ID)), esc(s.ID), glyphs[i%len(glyphs)], esc(s.Name))
+		fmt.Fprintf(&b, `<a%s href="%s" data-screen="%s"><i aria-hidden="true">%s</i><span>%s</span></a>`, cls, esc(c.screenURL(s.ID)), esc(s.ID), glyphs[i%len(glyphs)], esc(s.Name))
 	}
 	b.WriteString(`</nav></div></div>`)
-	return `
-.stage{position:relative;min-height:100vh;display:grid;place-items:center;padding:2.5rem 1rem;overflow:hidden;background:radial-gradient(800px 600px at 20% 10%,var(--primary),transparent 65%),radial-gradient(700px 600px at 90% 90%,var(--secondary),transparent 60%),var(--bg)}
+	return appCSS + `
+.stage{position:relative;min-height:100vh;display:grid;place-items:center;padding:2.5rem 1rem;overflow:hidden;background:radial-gradient(800px 600px at 20% 10%,var(--p-soft),transparent 65%),var(--bg)}
 .stage>.decor{opacity:.5}
 .phone{position:relative;z-index:1;width:min(100%,390px);min-height:780px;border-radius:46px;border:10px solid #0b0b12;background:var(--bg);box-shadow:0 50px 80px -30px rgba(0,0,0,.6),0 0 0 2px rgba(255,255,255,.12);display:flex;flex-direction:column;overflow:hidden}
 .notch{position:absolute;top:0;left:50%;width:128px;height:26px;margin-left:-64px;background:#0b0b12;border-radius:0 0 18px 18px;z-index:3}
 .status{display:flex;justify-content:space-between;padding:.7rem 1.6rem .2rem;font-size:.8rem;font-weight:700}
-.scr{flex:1;padding:.6rem 1.2rem 1.2rem;display:flex;flex-direction:column;gap:1rem}
-.greet{display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;padding-top:.5rem}
-.greet h1{font-size:1.9rem;line-height:1.1;letter-spacing:-.02em;font-weight:800}
-.hero-card{position:relative;overflow:hidden;padding:1.3rem;border-radius:1.6rem;background:var(--grad);color:var(--on-primary);display:flex;flex-direction:column;gap:.9rem;align-items:flex-start;box-shadow:0 20px 40px -22px var(--primary)}
-.hero-card .sub{max-width:80%;font-size:.95rem;color:inherit;opacity:.92}
-.hero-card .orb{position:absolute;right:-30px;top:-30px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.22)}
-.hero-card .btn{background:#fff;color:#0b0b12;padding:.6rem 1.2rem;box-shadow:none}
-.scr h2{font-size:1.05rem;font-weight:800}
-.list{list-style:none;display:flex;flex-direction:column;gap:.6rem}
-.list li{display:flex;align-items:center;gap:.8rem;padding:.7rem;border-radius:1.1rem;background:var(--surface);border:1px solid var(--line)}
-.list .av{display:grid;place-items:center;width:2.8rem;height:2.8rem;border-radius:.9rem;font-size:1.35rem;flex:none}
-.list div{flex:1;min-width:0}.list b{display:block;font-size:.95rem}.list small{color:var(--muted);font-size:.8rem}
-.list em{font-style:normal;font-weight:800;font-size:.8rem;padding:.2rem .6rem;border-radius:999px;background:var(--glass);color:var(--accent)}
-.tabbar{position:sticky;bottom:0;display:flex;justify-content:space-around;padding:.6rem .4rem .9rem;background:var(--surface);border-top:1px solid var(--line)}
-.tabbar a{display:flex;flex-direction:column;align-items:center;gap:.1rem;font-size:.68rem;font-weight:600;color:var(--muted);min-width:3.4rem}
+.scr{flex:1;padding:.9rem 1.1rem 1.2rem;font-family:var(--font)}
+.scr .btn{border-radius:.6rem;background:var(--primary);color:var(--on-p);box-shadow:none;padding:.55rem 1.1rem;font-size:.9rem;font-weight:600;letter-spacing:0;transform:none}
+.scr .ph h1{font-size:1.55rem}
+.tabbar{position:sticky;bottom:0;display:flex;justify-content:space-around;padding:.7rem .4rem .9rem;background:var(--surface);border-top:1px solid var(--line)}
+.tabbar a{position:relative;display:flex;flex-direction:column;align-items:center;gap:.1rem;min-width:3.4rem;color:var(--muted);font-size:.68rem;font-weight:600}
 .tabbar i{font-style:normal;font-size:1.2rem}
 .tabbar a.on{color:var(--primary)}
-.tabbar a.on i{display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:50%;background:var(--grad);color:var(--on-primary);margin-top:-.4rem;box-shadow:0 8px 16px -8px var(--primary)}
+.tabbar a.on::before{content:"";position:absolute;top:-.7rem;left:22%;right:22%;height:3px;background-image:var(--kerb);animation:kerb-run 1.1s linear infinite}
 @media(max-width:480px){.stage{padding:0;display:block}.phone{width:100%;min-height:100vh;border:0;border-radius:0;box-shadow:none}.notch{display:none}}
 `, b.String()
 }
@@ -423,96 +407,5 @@ func (c *mockCtx) ecommerce() (string, string) {
 .foot{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:1.2rem clamp(1rem,4vw,3rem);border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
 .ec-top nav{display:flex;gap:.4rem;flex-wrap:wrap}.ec-top nav a{padding:.35rem .9rem;border-radius:999px;font-size:.9rem;font-weight:600;opacity:.75}.ec-top nav a.on{opacity:1;background:var(--glass);border:1px solid var(--line)}
 @media(max-width:820px){.ec-hero{grid-template-columns:1fr}.stack{height:240px}}
-`, b.String()
-}
-
-// --- dashboard: a tool used every day ---
-
-func (c *mockCtx) dashboard() (string, string) {
-	th := c.th
-	var b strings.Builder
-	fmt.Fprintf(&b, `<div class="db"><aside class="side" data-k="sidebar">%s<nav>`, c.brandMark())
-	for i, s := range c.spec.Screens {
-		cls := ""
-		if i == c.idx {
-			cls = ` class="on"`
-		}
-		fmt.Fprintf(&b, `<a%s href="%s" data-screen="%s"><i>%s</i>%s</a>`, cls, esc(c.screenURL(s.ID)), esc(s.ID), []string{"▤", "◔", "☷", "⚑", "✉", "⚙"}[i%6], esc(s.Name))
-	}
-	fmt.Fprintf(&b, `</nav></aside><main class="main"><header class="bar" data-k="topbar"><b>%s</b><span class="search">🔍 Search</span><span class="me">%s</span></header>`, esc(c.scr.Name), esc(strings.ToUpper(string([]rune(c.spec.Brand + "?")[:1]))))
-	fmt.Fprintf(&b, `<section class="intro" data-k="intro">%s<h1>%s</h1>%s%s</section>`, c.eyebrow(), esc(c.scr.Headline), c.tagline("sub"), c.cta("sm"))
-	items := c.scr.Items
-	kpis := items[:min(4, len(items))]
-	if len(kpis) > 0 {
-		b.WriteString(`<section class="kpis" data-k="kpis">`)
-		for i, it := range kpis {
-			fmt.Fprintf(&b, `<article class="kpi"><span class="dot" style="background:%s"></span><small>%s</small><b>%s</b><p>%s</p></article>`, c.palette()[i%3], esc(it.Title), esc(cmpStr(it.Meta, itemEmoji(it, i))), esc(it.Text))
-		}
-		b.WriteString(`</section>`)
-	}
-	// chart
-	pts := make([]float64, 12)
-	v := 120.0
-	for i := range pts {
-		v = max(30, min(170, v+float64(c.rnd.IntN(60))-26))
-		pts[i] = v
-	}
-	var line, area strings.Builder
-	for i, p := range pts {
-		x := 10 + float64(i)*(580.0/11)
-		if i == 0 {
-			fmt.Fprintf(&line, "M%.0f %.0f", x, 190-p)
-		} else {
-			fmt.Fprintf(&line, " L%.0f %.0f", x, 190-p)
-		}
-	}
-	fmt.Fprintf(&area, "%s L590 190 L10 190 Z", line.String())
-	var bars strings.Builder
-	for i := range 12 {
-		hh := 20 + c.rnd.IntN(60)
-		fmt.Fprintf(&bars, `<rect x="%d" y="%d" width="22" height="%d" rx="5" fill="%s" opacity=".35"/>`, 4+i*52, 190-hh, hh, th.Secondary)
-	}
-	fmt.Fprintf(&b, `<section class="panels"><article class="panel chart" data-k="chart"><h3>Overview</h3><svg viewBox="0 0 600 200" preserveAspectRatio="none"><defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="%s" stop-opacity=".45"/><stop offset="1" stop-color="%s" stop-opacity="0"/></linearGradient></defs>%s<path d="%s" fill="url(#ar)"/><path d="%s" fill="none" stroke="%s" stroke-width="3.5" stroke-linejoin="round"/></svg></article>`,
-		th.Primary, th.Primary, bars.String(), area.String(), line.String(), th.Primary)
-	rest := items
-	if len(items) > 4 {
-		rest = items[4:]
-	} else {
-		rest = nil
-	}
-	if len(rest) > 0 || len(items) > 0 {
-		list := rest
-		if len(list) == 0 {
-			list = items
-		}
-		b.WriteString(`<article class="panel list" data-k="list"><h3>Recent</h3><ul>`)
-		for i, it := range list {
-			fmt.Fprintf(&b, `<li class="row-toggle"><span class="av" style="background:%s">%s</span><div><b>%s</b><small>%s</small></div><em>%s</em></li>`, c.palette()[i%3], esc(itemEmoji(it, i)), esc(it.Title), esc(it.Text), esc(it.Meta))
-		}
-		b.WriteString(`</ul></article>`)
-	}
-	b.WriteString(`</section></main></div>`)
-	return `
-.db{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
-.side{padding:1.2rem .9rem;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:1.4rem}
-.brand{display:inline-flex;align-items:center;gap:.6rem;font-weight:800;padding:0 .4rem}
-.brand i{display:grid;place-items:center;width:2rem;height:2rem;border-radius:.6rem;background:var(--grad);color:var(--on-primary);font-style:normal;font-weight:900}
-.side nav{display:flex;flex-direction:column;gap:.2rem}.side nav a{display:flex;align-items:center;gap:.7rem;padding:.55rem .7rem;border-radius:.7rem;font-weight:600;font-size:.92rem;color:var(--muted)}
-.side nav a i{font-style:normal;width:1.2rem;text-align:center}.side nav a.on{background:var(--glass);color:var(--text);box-shadow:inset 3px 0 0 var(--primary)}
-.main{padding:1rem clamp(1rem,3vw,2rem) 2rem;display:flex;flex-direction:column;gap:1.2rem;min-width:0}
-.bar{display:flex;align-items:center;gap:1rem}.bar b{font-size:1.05rem}.search{margin-left:auto;padding:.4rem .9rem;border-radius:.7rem;background:var(--glass);border:1px solid var(--line);font-size:.85rem;color:var(--muted)}
-.me{display:grid;place-items:center;width:2.1rem;height:2.1rem;border-radius:50%;background:var(--grad);color:var(--on-primary);font-weight:800}
-.intro{display:flex;flex-direction:column;gap:.5rem;align-items:flex-start}.intro h1{font-size:clamp(1.5rem,3vw,2.2rem);letter-spacing:-.02em;line-height:1.15}.sub{color:var(--muted);max-width:44rem}
-.btn.sm{padding:.5rem 1.1rem;font-size:.88rem;border-radius:.7rem}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1rem}
-.kpi{position:relative;padding:1.1rem 1.2rem;border-radius:1.1rem;background:var(--surface);border:1px solid var(--line)}
-.kpi .dot{position:absolute;top:1.1rem;right:1.2rem;width:.7rem;height:.7rem;border-radius:50%}.kpi small{color:var(--muted);font-weight:600}.kpi b{display:block;font-size:1.9rem;letter-spacing:-.02em;margin:.2rem 0}.kpi p{font-size:.8rem;color:var(--muted)}
-.panels{display:grid;grid-template-columns:1.6fr 1fr;gap:1rem}
-.panel{padding:1.2rem;border-radius:1.1rem;background:var(--surface);border:1px solid var(--line);min-width:0}.panel h3{font-size:.95rem;margin-bottom:.8rem}
-.chart svg{width:100%;height:210px}
-.list ul{list-style:none;display:flex;flex-direction:column;gap:.5rem}.list li{display:flex;align-items:center;gap:.7rem;padding:.4rem;border-radius:.8rem}
-.list .av{display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:.7rem;font-size:1.1rem;flex:none}.list div{flex:1;min-width:0}.list b{display:block;font-size:.9rem}.list small{color:var(--muted);font-size:.78rem}
-.list em{font-style:normal;font-weight:700;font-size:.78rem;color:var(--accent)}
-@media(max-width:820px){.db{grid-template-columns:1fr}.side{flex-direction:row;align-items:center;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.side nav{flex-direction:row}.panels{grid-template-columns:1fr}}
 `, b.String()
 }

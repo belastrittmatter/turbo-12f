@@ -122,7 +122,7 @@ func plural(n int, one, many string) string {
 }
 
 // purgeUser removes every trace of an account from state: the user, project and team memberships, invites, tokens,
-// sessions and any pending access request. Teams left with no member are deleted.
+// sessions and any waiting request for team access. Teams left with no member are deleted.
 func (st *State) purgeUser(email string) {
 	st.Users = slices.DeleteFunc(st.Users, func(u User) bool { return u.Email == email })
 	for project, members := range st.Teams {
@@ -136,6 +136,7 @@ func (st *State) purgeUser(email string) {
 		delete(wt.Invites, email)
 		if len(wt.Members) == 0 {
 			delete(st.Workspaces, slug)
+			delete(st.Requests, slug)
 			continue
 		}
 		st.Workspaces[slug] = wt
@@ -151,7 +152,12 @@ func (st *State) purgeUser(email string) {
 			delete(st.Tokens, k)
 		}
 	}
-	delete(st.Asking, email)
+	for slug, byEmail := range st.Requests {
+		delete(byEmail, email)
+		if len(byEmail) == 0 {
+			delete(st.Requests, slug)
+		}
+	}
 	st.revokeSessions(email, "")
 }
 

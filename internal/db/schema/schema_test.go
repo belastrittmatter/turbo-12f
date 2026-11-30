@@ -60,7 +60,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	tables := tableNames(t, c)
 	for _, want := range []string{
 		"leases", "events", "blobs", "blob_chunks", "files", "documents", "log_entries", "outbox",
-		"users", "auth_tokens", "sessions", "access_pending", "team_members", "workspaces", "testers", "github_oauth_states",
+		"users", "auth_tokens", "sessions", "team_access_requests", "team_members", "workspaces", "testers", "github_oauth_states",
 		"projects", "project_snapshots", "project_env_vars", "conversations", "runs", "lanes", "decisions", "role_reports",
 		"approvals", "cloud_jobs", "cloud_tasks", "board_issues", "board_sync",
 		"agent_spans", "human_waits", "sloppiness_samples", "schema_migrations",

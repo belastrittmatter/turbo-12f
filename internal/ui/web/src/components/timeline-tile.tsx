@@ -6,7 +6,7 @@ import { GanttChart } from "@/components/gantt-chart"
 import { Skeleton } from "@/components/optics/skeleton"
 import { Tile } from "@/components/ui-kit"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
-import { usePage } from "@/lib/use-page"
+import { usePage, type Page } from "@/lib/use-page"
 
 const info =
   "One bar per agent session, grouped by lane and role and coloured by harness. Hatched bars are time spent waiting on a person. Hover or focus a bar for its tokens, cost and tool calls; zoom and pan to look closer."
@@ -35,10 +35,9 @@ export function TimelineSummary({ page }: { page: TimelinePage }) {
   )
 }
 
-/** The conversation's agent timeline: totals above the Gantt chart. A conversation with a session still running is
- * refreshed every ten seconds. */
-export function TimelineTile({ id, className }: { id: string; className?: string }) {
-  const page = usePage<TimelinePage>(`/api/c/${id}/timeline`, 10_000)
+/** The agent timeline of a page that already holds the timeline: totals above the Gantt chart. A conversation with a
+ * session still running is refreshed every ten seconds. */
+export function TimelineView({ page, className }: { page: Page<TimelinePage>; className?: string }) {
   const running = page.data?.running === true
   const refetch = page.refetch
   useEffect(() => {
@@ -67,4 +66,10 @@ export function TimelineTile({ id, className }: { id: string; className?: string
       )}
     </Tile>
   )
+}
+
+/** The conversation's agent timeline, loading its own data. */
+export function TimelineTile({ id, className }: { id: string; className?: string }) {
+  const page = usePage<TimelinePage>(`/api/c/${id}/timeline`, 10_000)
+  return <TimelineView page={page} className={className} />
 }

@@ -1,8 +1,9 @@
 import { ChatCircleText, DotsThree, FlagCheckered, GearSix, GitMerge, GithubLogo, Lightbulb, Plus, Robot, ShieldCheck, type Icon } from "@phosphor-icons/react"
 import type { KeyboardEvent, PointerEvent } from "react"
 
-import type { BoardAssignee, BoardAutomation, BoardCard, BoardColumn, BoardColumnId } from "@/api/types"
-import { BoardCardItem, type CardMode } from "@/components/board/board-card"
+import type { BoardAssignee, BoardAutomation, BoardCard, BoardColumn, BoardNeed } from "@/api/types"
+import type { BoardView } from "@/components/board/card-state"
+import { KanbanCard, type CardMode } from "@/components/kanban/card"
 import { Button } from "@/components/optics/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
 import { Switch } from "@/components/optics/switch"
@@ -55,12 +56,19 @@ type Props = {
   furthest: number
   last: boolean
   detailed: boolean
+  view: BoardView
   assignees: BoardAssignee[]
   canEdit: boolean
+  /** Files tickets: an Editor or a client. */
+  canCreate: boolean
   modeOf: (id: string) => CardMode
   busyAutomation: string
+  /** The card an action is on its way for. */
+  busyCard: string
   filtered: boolean
   onOpen: (card: BoardCard) => void
+  onStart: (card: BoardCard) => void
+  onAct: (card: BoardCard, need: BoardNeed) => void
   onCreate: () => void
   onSettings: () => void
   onToggle: (key: string, on: boolean) => void
@@ -85,11 +93,12 @@ function LaneTrack({ index, furthest, last }: { index: number; furthest: number;
   )
 }
 
-export function BoardColumnView({ column, index, furthest, last, detailed, assignees, canEdit, modeOf, busyAutomation, filtered, onOpen, onCreate, onSettings, onToggle, onPointerDown, onKeyDown, consumeClick }: Props) {
+export function BoardColumnView({ column, index, furthest, last, detailed, view, assignees, canEdit, canCreate, modeOf, busyAutomation, busyCard, filtered, onOpen, onStart, onAct, onCreate, onSettings, onToggle, onPointerDown, onKeyDown, consumeClick }: Props) {
   const heading = `board-column-${column.id}`
-  const running = column.automations.filter((a) => a.enabled && a.available)
+  const client = view === "client"
+  const running = client ? [] : column.automations.filter((a) => a.enabled && a.available)
   return (
-    <section data-board-column={column.id} aria-labelledby={heading} className="flex min-w-0 flex-col gap-2">
+    <section data-board-column={column.id} aria-labelledby={heading} className="flex min-w-0 snap-start flex-col gap-2">
       <header className="space-y-1.5">
         <LaneTrack index={index} furthest={furthest} last={last} />
         <div className="flex items-center gap-2">
@@ -101,26 +110,28 @@ export function BoardColumnView({ column, index, furthest, last, detailed, assig
             <span className="sr-only"> cards</span>
           </span>
           <div className="ml-auto flex items-center gap-0.5">
-            {column.id === "backlog" && canEdit && (
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Create issue" title="Create issue" onClick={onCreate}>
+            {column.id === "backlog" && canCreate && (
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="New ticket in Backlog" title="New ticket (N)" onClick={onCreate}>
                 <Plus weight="bold" aria-hidden />
               </Button>
             )}
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`${column.name} column menu`} title="More" />}>
-                <DotsThree weight="bold" aria-hidden />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-44">
-                {column.id === "backlog" && canEdit && (
-                  <DropdownMenuItem onClick={onCreate}>
-                    <Plus aria-hidden /> Create issue
+            {!client && (
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`${column.name} column menu`} title="More" />}>
+                  <DotsThree weight="bold" aria-hidden />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-44">
+                  {column.id === "backlog" && canCreate && (
+                    <DropdownMenuItem onClick={onCreate}>
+                      <Plus aria-hidden /> New ticket
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={onSettings}>
+                    <GearSix aria-hidden /> Automation settings
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={onSettings}>
-                  <GearSix aria-hidden /> Automation settings
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </div>
         {!detailed && running.length > 0 && (
@@ -131,7 +142,7 @@ export function BoardColumnView({ column, index, furthest, last, detailed, assig
           </p>
         )}
       </header>
-      {detailed && (
+      {detailed && !client && (
         <ul aria-label={`${column.name} automations`} className="divide-foreground/8 divide-y">
           {column.automations.map((a) => (
             <AutomationRow key={a.key} automation={a} canEdit={canEdit} busy={busyAutomation === a.key} onToggle={onToggle} />
@@ -142,14 +153,19 @@ export function BoardColumnView({ column, index, furthest, last, detailed, assig
         {last && <span aria-hidden className="chequered pointer-events-none absolute inset-x-0 top-0 h-24 [mask-image:linear-gradient(to_bottom,black,transparent)]" />}
         <ul aria-label={`${column.name} cards`} className="relative flex flex-1 flex-col gap-2">
           {column.cards.map((card) => (
-            <BoardCardItem
+            <KanbanCard
               key={card.id}
               card={card}
               assignees={assignees}
+              view={view}
               mode={modeOf(card.id)}
               draggable={canEdit}
+              canEdit={canEdit}
               detailed={detailed}
+              busy={busyCard === card.id}
               onOpen={onOpen}
+              onStart={onStart}
+              onAct={onAct}
               onPointerDown={onPointerDown}
               onKeyDown={onKeyDown}
               consumeClick={consumeClick}
@@ -157,10 +173,18 @@ export function BoardColumnView({ column, index, furthest, last, detailed, assig
           ))}
           {column.cards.length === 0 && (
             <li className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-2 px-3 py-6 text-center text-sm text-pretty">
-              {filtered ? "No cards match the filters." : column.id === "backlog" ? "No issues yet. Create one, or let GitHub issues arrive." : "Nothing here yet. Drag a card in."}
-              {!filtered && column.id === "backlog" && canEdit && (
+              {filtered
+                ? "No cards match the filters."
+                : column.id === "backlog"
+                  ? client
+                    ? "Nothing filed yet. Send the team your first ticket."
+                    : "No tickets yet. Create one, or let GitHub issues arrive."
+                  : canEdit
+                    ? "Nothing here yet. Drag a card in."
+                    : "Nothing here yet."}
+              {!filtered && column.id === "backlog" && canCreate && (
                 <Button type="button" variant="outline" size="sm" onClick={onCreate}>
-                  <Plus aria-hidden /> Create the first issue
+                  <Plus aria-hidden /> {client ? "New ticket" : "Create the first ticket"}
                 </Button>
               )}
             </li>

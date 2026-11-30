@@ -1,6 +1,7 @@
 package drive
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
@@ -237,7 +239,7 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 		}
 		realHome := d.RealHome
 		if realHome == "" {
-			realHome = d.Getenv("HOME")
+			realHome = cmp.Or(d.Getenv(connections.HomeEnv), d.Getenv("HOME"))
 		}
 		if dockerCtx, err := agyrpc.BuildDockerContext(filepath.Join(d.Scratch, "agy-docker-"+session), realHome); err == nil && dockerCtx != "" {
 			defer os.RemoveAll(dockerCtx)

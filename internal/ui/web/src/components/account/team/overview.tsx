@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { api } from "@/api/client"
-import type { AccessPage, TeamPage, TeamProjectRow } from "@/api/types"
+import type { TeamPage, TeamProjectRow } from "@/api/types"
 import { Initials } from "@/components/account/initials"
 import { PersonRow } from "@/components/account/team/person-row"
 import { Confirm } from "@/components/confirm"
@@ -20,7 +20,6 @@ import { formatAgo, formatDuration, formatNumber, formatTime, formatUsd } from "
 import { fetchHome } from "@/lib/home"
 import { refreshProjects } from "@/lib/projects"
 import { useApp } from "@/lib/store"
-import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 
 function projectCost(spend: TeamProjectRow["spend"]): number {
@@ -50,10 +49,8 @@ function KeyNumbers({ d, detailed }: { d: TeamPage; detailed: boolean }) {
   )
 }
 
-/** Only an Operator can approve people waiting at the sign-in page, so only an Operator is asked. */
-function WaitingBand({ slug }: { slug: string }) {
-  const access = usePage<AccessPage>("/api/access", 10000)
-  const n = access.data?.pending.length ?? 0
+/** People asking to join need an admin now: the band sits first and leads to the check codes. */
+function WaitingBand({ slug, n }: { slug: string; n: number }) {
   if (n === 0) return null
   return (
     <ul aria-label="Needs you" className="bg-card overflow-hidden rounded-xl border">
@@ -70,7 +67,7 @@ function WaitingBand({ slug }: { slug: string }) {
           </Button>
         }
       >
-        <p className="text-sm font-medium">{plural(n, "person", "people")} waiting for access</p>
+        <p className="text-sm font-medium">{plural(n, "person", "people")} asking to join</p>
         <p className="text-muted-foreground text-xs">Check the code on their screen, then approve.</p>
       </PersonRow>
     </ul>
@@ -226,7 +223,7 @@ export function TeamOverview({ d, syncAfterMutation }: { d: TeamPage; syncAfterM
 
   return (
     <div className="max-w-4xl space-y-8">
-      {isOperator && <WaitingBand slug={d.slug} />}
+      {d.canManage && <WaitingBand slug={d.slug} n={d.requests?.length ?? 0} />}
 
       {(d.projects.length > 0 || d.totalRequests > 0) && <KeyNumbers d={d} detailed={detailed} />}
 

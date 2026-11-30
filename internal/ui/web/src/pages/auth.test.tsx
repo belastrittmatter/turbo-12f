@@ -60,11 +60,6 @@ test("offers Tailscale sign-in when session exposes tailscale identity and switc
     </MemoryRouter>,
   )
 
-  fireEvent.click(screen.getByRole("button", { name: "No account? Ask for access" }))
-  expect(screen.getByRole("heading", { name: "Ask for access" })).toBeTruthy()
-  expect(screen.getByLabelText("Password (optional, 8+ characters)")).toBeTruthy()
-  expect(screen.getByText(/Your Tailscale login \(huy@gradion\.com\) will be linked automatically once approved\./)).toBeTruthy()
-
   fireEvent.click(screen.getByRole("button", { name: "Use a one-time link from the terminal" }))
   expect(screen.getByRole("heading", { name: "One-time link" })).toBeTruthy()
 
@@ -75,10 +70,9 @@ test("offers Tailscale sign-in when session exposes tailscale identity and switc
   expect(postSpy).toHaveBeenCalledWith("/api/signin/tailscale")
 })
 
-test("shows denial notice and switches to ask mode when pending request ends", async () => {
-  vi.useFakeTimers()
-  resetAppStore({ signedIn: false, mail: false, pending: { email: "waiter@example.com", code: "ABC123" } })
-  vi.spyOn(api, "session").mockResolvedValue({ signedIn: false, mail: false })
+test("anyone can create an account: an email sign-up on a factory that mails asks to confirm the address", async () => {
+  resetAppStore({ signedIn: false, mail: true, signUp: true })
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ signedIn: false, verify: true })
 
   render(
     <MemoryRouter>
@@ -86,13 +80,54 @@ test("shows denial notice and switches to ask mode when pending request ends", a
     </MemoryRouter>,
   )
 
-  expect(screen.getByRole("heading", { name: "Waiting for an Operator" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "No account? Create one" }))
+  expect(screen.getByRole("heading", { name: "Create your account" })).toBeTruthy()
+  expect(screen.getByText(/Anyone can sign up/)).toBeTruthy()
+  fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "new@example.com" } })
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(3100)
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
   })
 
-  expect(screen.getByRole("heading", { name: "Ask for access" })).toBeTruthy()
-  expect(screen.getByText(/Your request is no longer waiting: an Operator did not let you in, or it expired\./)).toBeTruthy()
+  expect(postSpy).toHaveBeenCalledWith("/api/signup", { email: "new@example.com" })
+  expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Use another email" }))
+  expect(screen.getByRole("heading", { name: "Create your account" })).toBeTruthy()
+})
+
+test("a sign-up that needs no mail signs the person in at once and asks for a password", async () => {
+  resetAppStore({ signedIn: false, mail: false, signUp: true })
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ signedIn: true })
+  const sessionSpy = vi.spyOn(api, "session").mockResolvedValue({ signedIn: true, mail: false, email: "new@example.com", operator: false, hasPassword: true, needsOnboarding: true, csrf: "tok" })
+
+  render(
+    <MemoryRouter>
+      <SignInPage />
+    </MemoryRouter>,
+  )
+
+  fireEvent.click(screen.getByRole("button", { name: "No account? Create one" }))
+  fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "new@example.com" } })
+  expect((screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText("Password (8+ characters)"), { target: { value: "new-secret-123" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }))
+  })
+
+  expect(postSpy).toHaveBeenCalledWith("/api/signup", { email: "new@example.com", password: "new-secret-123" })
+  expect(sessionSpy).toHaveBeenCalled()
+})
+
+test("a factory that cannot prove an email address offers GitHub sign-up and says why the form is missing", () => {
+  resetAppStore({ signedIn: false, mail: false, github: true })
+  render(
+    <MemoryRouter>
+      <SignInPage />
+    </MemoryRouter>,
+  )
+  fireEvent.click(screen.getByRole("button", { name: "No account? Create one" }))
+  expect(screen.getByRole("link", { name: "Continue with GitHub" }).getAttribute("href")).toBe("/api/signin/github")
+  expect(screen.queryByLabelText("Your email")).toBeNull()
+  expect(screen.getByText(/needs this factory to send mail/)).toBeTruthy()
 })
 
 test("App triggers POST /api/signin/tailscale when session advertises tailscaleAutoSignIn", async () => {
@@ -190,15 +225,4 @@ test.each([
     </MemoryRouter>,
   )
   expect(screen.getByText(words)).toBeTruthy()
-})
-
-test("a GitHub sign-in by someone not let in yet waits for an Operator and says why", () => {
-  resetAppStore({ signedIn: false, mail: false, github: true, pending: { email: "new@example.com", code: "ABC123" } })
-  render(
-    <MemoryRouter initialEntries={["/signin?github=asked"]}>
-      <SignInPage />
-    </MemoryRouter>,
-  )
-  expect(screen.getByRole("heading", { name: "Waiting for an Operator" })).toBeTruthy()
-  expect(screen.getByText(/No account here uses your GitHub email yet, so an Operator has to let you in first\./)).toBeTruthy()
 })

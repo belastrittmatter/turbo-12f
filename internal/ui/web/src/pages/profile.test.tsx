@@ -22,14 +22,17 @@ afterEach(() => {
 function stubProfileLoad(profile: Record<string, unknown> = {}, home: Home = homeWithTeam) {
   return vi.spyOn(api, "get").mockImplementation((path: string) => {
     if (path === "/api/home") return Promise.resolve(home as never)
-    if (path === "/api/setup/status") {
+    if (path === "/api/connections") {
       return Promise.resolve({
-        envFile: "/home/u/.config/t12/env",
-        needsSetup: true,
-        github: { installed: true, connected: false },
-        agy: { installed: true, connected: false, mode: "none", oauthPresent: false, apiKeySet: false },
-        omp: { installed: true, connected: false, profile: "t12-worker", authPresent: false },
-        claude: { claudeInstalled: true, ompInstalled: true, connected: false, mode: "none", oauthPresent: false, ompPresent: false, apiKeySet: false },
+        githubSignIn: true,
+        sealing: true,
+        shared: false,
+        connections: [
+          { kind: "github", name: "GitHub", connected: false },
+          { kind: "agy", name: "agy", connected: false },
+          { kind: "omp", name: "omp", connected: false },
+          { kind: "claude", name: "Claude", connected: false },
+        ],
       } as never)
     }
     return Promise.resolve({
@@ -42,7 +45,7 @@ function stubProfileLoad(profile: Record<string, unknown> = {}, home: Home = hom
   })
 }
 
-test("OnboardingPage walks non-operator through 5 steps without calling host setup, validates hex colors, and saves profile", async () => {
+test("OnboardingPage offers every new user their own connections first, then walks 5 profile steps, validates hex colors, and saves the profile", async () => {
   resetAppStore(viewerUser)
   const getSpy = stubProfileLoad()
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
@@ -56,6 +59,11 @@ test("OnboardingPage walks non-operator through 5 steps without calling host set
       </Routes>
     </MemoryRouter>,
   )
+
+  expect(await screen.findByRole("heading", { name: "Connect your tools" })).toBeTruthy()
+  expect(screen.getByText(/Runs need at least one agent connection/)).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Connect Claude" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /Next: Your preferences/ }))
 
   fireEvent.change(await screen.findByLabelText("Display name"), { target: { value: "Lan Tran" } })
   fireEvent.change(screen.getByLabelText("Your role"), { target: { value: "Project lead" } })
@@ -79,7 +87,7 @@ test("OnboardingPage walks non-operator through 5 steps without calling host set
   fireEvent.click(screen.getByRole("button", { name: "Next" }))
 
   fireEvent.change(await screen.findByLabelText("Questions Observer may answer for you"), { target: { value: "Palette and headings" } })
-  expect(getSpy).not.toHaveBeenCalledWith("/api/setup/status", expect.anything())
+  expect(getSpy).toHaveBeenCalledWith("/api/connections", expect.anything())
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Finish setup" }))
   })
@@ -115,21 +123,21 @@ test("Operator sign-up opens straight on GitHub, agy, omp, and Claude Code conne
     </MemoryRouter>,
   )
 
-  expect(await screen.findByRole("heading", { name: "Set up your factory" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Connect your tools" })).toBeTruthy()
   expect(await screen.findByRole("button", { name: "Connect GitHub" })).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Connect agy" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Connect omp" })).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Sign in with Claude" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Connect Claude" })).toBeTruthy()
 
   fireEvent.click(screen.getByRole("button", { name: /Next: Your preferences/ }))
-  expect(await screen.findByRole("heading", { name: "Personalize your preferences" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Your preferences" })).toBeTruthy()
   expect(screen.getByText("Step 1 of 5")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Back to connections" })).toBeTruthy()
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to connections" }))
   })
-  expect(await screen.findByRole("heading", { name: "Set up your factory" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Connect your tools" })).toBeTruthy()
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Finish setup" }))
@@ -163,7 +171,7 @@ test("ProfilePageView loads only the 5 Observer profile steps with zero host set
   expect(nameInput.value).toBe("Existing User")
   expect(screen.getByText("Step 1 of 5")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /Connections/i })).toBeNull()
-  expect(getSpy).not.toHaveBeenCalledWith("/api/setup/status", expect.anything())
+  expect(getSpy).not.toHaveBeenCalledWith("/api/connections", expect.anything())
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }))
@@ -219,7 +227,7 @@ test("after onboarding a user without a team is asked to set one up, and the tea
     </MemoryRouter>,
   )
 
-  await screen.findByLabelText("Display name")
+  await screen.findByRole("heading", { name: "Connect your tools" })
   await act(async () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Skip for now" })[0]!)
   })
@@ -258,7 +266,7 @@ test("the team step can be skipped and then lands on home without creating a tea
     </MemoryRouter>,
   )
 
-  await screen.findByLabelText("Display name")
+  await screen.findByRole("heading", { name: "Connect your tools" })
   await act(async () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Skip for now" })[0]!)
   })

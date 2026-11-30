@@ -120,42 +120,48 @@ export function ObserverConsidered({ entry }: { entry: ObserverEntry }) {
   )
 }
 
-export function ObserverEntryCard({ entry }: { entry: ObserverEntry }) {
+/**
+ * One decision in two lines: what it was and what it chose, then why. The request and project show only where the list is
+ * not already about one conversation. Options and evidence stay one click away.
+ */
+export function ObserverEntryCard({ entry, showRequest = true }: { entry: ObserverEntry; showRequest?: boolean }) {
   const kind = observerKinds[entry.kind]
   const result = observerResults[entry.result]
   return (
-    <li className="grid gap-2">
-      <div className="flex min-w-0 items-center gap-1.5 text-xs">
-        <span className="bg-muted text-muted-foreground grid size-5 shrink-0 place-items-center rounded">
-          <kind.icon className="size-3.5" aria-hidden />
+    <li className="grid gap-1">
+      <div className="flex min-w-0 items-center gap-1.5 text-sm">
+        <kind.icon className="text-muted-foreground size-4 shrink-0" aria-hidden />
+        <span className="min-w-0 truncate">
+          <span className="font-medium">{kind.label}</span>
+          {entry.chosen && (
+            <>
+              <span className="text-muted-foreground"> · chose </span>
+              <span className="font-medium">{entry.chosen}</span>
+            </>
+          )}
         </span>
-        <span className="shrink-0 font-medium">{kind.label}</span>
-        <span className="text-muted-foreground shrink-0">in</span>
-        <RequestLink id={entry.request} tab={kind.tab} className="min-w-0 truncate font-normal" />
-        <ObserverProjectBadge project={entry.project} />
-        <time dateTime={entry.at} className="text-muted-foreground ml-auto shrink-0 tabular-nums">
+        <time dateTime={entry.at} className="text-muted-foreground ml-auto shrink-0 text-xs tabular-nums">
           {formatAgoAt(entry.at)}
         </time>
       </div>
-      {entry.chosen && (
-        <p className="text-sm text-pretty break-words">
-          <span className="text-muted-foreground">Chose </span>
-          <span className="font-medium">{entry.chosen}</span>
+      {showRequest && (
+        <p className="flex min-w-0 items-center gap-1.5 pl-[1.375rem] text-xs">
+          <span className="text-muted-foreground shrink-0">in</span>
+          <RequestLink id={entry.request} tab={kind.tab} className="min-w-0 truncate font-normal" />
+          <ObserverProjectBadge project={entry.project} />
         </p>
       )}
-      {entry.text && (
-        <p className="bg-muted/50 line-clamp-4 rounded-md border px-2.5 py-2 text-xs whitespace-pre-wrap break-words">
-          {entry.text}
-        </p>
-      )}
-      {entry.reason && <p className="text-muted-foreground text-xs text-pretty break-words">{entry.reason}</p>}
-      {entry.result !== "done" && (
-        <p className={cn("w-fit rounded-full px-2 py-0.5 text-xs font-medium", toneClasses[result.tone].chip)}>
-          {result.label}
-          {entry.error && `: ${entry.error}`}
-        </p>
-      )}
-      <ObserverConsidered entry={entry} />
+      <div className="grid gap-1 pl-[1.375rem]">
+        {entry.text && <p className="bg-muted/50 line-clamp-2 rounded-md border px-2 py-1.5 text-xs whitespace-pre-wrap break-words">{entry.text}</p>}
+        {entry.reason && <p className="text-muted-foreground line-clamp-2 text-xs text-pretty break-words">{entry.reason}</p>}
+        {entry.result !== "done" && (
+          <p title={entry.error || undefined} className={cn("line-clamp-2 w-fit max-w-full rounded-md px-2 py-0.5 text-xs font-medium break-words", toneClasses[result.tone].chip)}>
+            {result.label}
+            {entry.error && `: ${entry.error}`}
+          </p>
+        )}
+        <ObserverConsidered entry={entry} />
+      </div>
     </li>
   )
 }

@@ -2,7 +2,6 @@ import { WarningCircle } from "@phosphor-icons/react"
 import { Link } from "react-router"
 
 import type { ProjectPage } from "@/api/types"
-import { TopBarActions } from "@/components/app-shell"
 import { BarList, compactNumber } from "@/components/charts"
 import { buttonVariants } from "@/components/optics/button"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
@@ -11,10 +10,11 @@ import { DrivenTrack } from "@/components/telemetry/driven-track"
 import { modelLabel } from "@/components/telemetry/model-label"
 import { plural, TelemetrySection } from "@/components/telemetry/section"
 import { ContributorsTile, MilestonesTile, TeamRolesTile } from "@/components/team-metrics"
-import { ViewSwitch, useDetailed } from "@/components/view-switch"
+import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatDuration, formatNumber, formatPercent, formatUsd } from "@/lib/format"
 import { usePage } from "@/lib/use-page"
 import { ProjectPageFrame, projectApi, projectPath, useProjectName } from "@/pages/project/shared"
+import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
 
 function Legend({ items }: { items: { color: string; label: string; value: string }[] }) {
   return (
@@ -139,19 +139,19 @@ function SpendSection({ d, project }: { d: ProjectPage; project: string }) {
 }
 
 export function ProjectAnalyticsPage() {
+  useTopBarViewSwitch()
   const project = useProjectName()
   const page = usePage<ProjectPage>(projectApi(project))
   const detailed = useDetailed()
 
+  if (isTeamOnly(page)) return <TeamOnlyPage project={project} />
+
   return (
     <PageBody>
-      <TopBarActions>
-        <ViewSwitch />
-      </TopBarActions>
       <ProjectPageFrame project={project} title="Analytics" description="How well, how fast and at what cost this project's conversations are going.">
         <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
           {(d) => (
-            <div className="max-w-6xl">
+            <div>
               <QualitySection d={d} />
               <DeliverySection d={d} />
               <TimeSection d={d} />

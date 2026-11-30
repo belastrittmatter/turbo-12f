@@ -15,6 +15,10 @@ type notificationItem struct {
 	Title   string `json:"title"`
 	What    string `json:"what"`
 	Read    bool   `json:"read"`
+	// A team access request carries who asks, for which team and the check code to compare with them.
+	Team  string `json:"team,omitempty"`
+	Email string `json:"email,omitempty"`
+	Code  string `json:"code,omitempty"`
 }
 
 func inboxNotificationID(request, what string) string {
@@ -25,8 +29,36 @@ func testingNotificationID(request string) string {
 	return "testing:" + request
 }
 
-func (s *Server) buildNotifications(st access.NotificationState, inbox []InboxItem, testing []string, titleByID map[string]string) []notificationItem {
-	out := make([]notificationItem, 0, len(inbox)+len(testing))
+func teamRequestNotificationID(slug, email, code string) string {
+	return "team-request:" + slug + ":" + email + ":" + code
+}
+
+// teamAsks are the requests for team access the viewer may answer, as notifications: the check code is part of
+// the id, so a request asked for again is new news again.
+func teamAsks(st access.State, u access.User, read access.NotificationState) []notificationItem {
+	var out []notificationItem
+	for _, r := range st.RequestsToAnswer(u) {
+		id := teamRequestNotificationID(r.Slug, r.Email, r.Code)
+		if read.Dismissed[id] > 0 {
+			continue
+		}
+		out = append(out, notificationItem{
+			ID:    id,
+			Kind:  "access",
+			Title: r.Email + " asks to join " + st.Workspaces[r.Slug].Name,
+			What:  "Check code " + r.Code,
+			Read:  read.Read[id] > 0,
+			Team:  r.Slug,
+			Email: r.Email,
+			Code:  r.Code,
+		})
+	}
+	return out
+}
+
+func (s *Server) buildNotifications(st access.NotificationState, inbox []InboxItem, testing []string, titleByID map[string]string, asks []notificationItem) []notificationItem {
+	out := make([]notificationItem, 0, len(asks)+len(inbox)+len(testing))
+	out = append(out, asks...)
 	for _, it := range inbox {
 		id := inboxNotificationID(it.Request, it.What)
 		if st.Dismissed[id] > 0 {

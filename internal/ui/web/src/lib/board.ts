@@ -1,8 +1,33 @@
-import type { BoardAssignee, BoardCard, BoardColumn, BoardColumnId } from "@/api/types"
+import type { BoardAssignee, BoardCard, BoardColumn, BoardColumnId, BoardTicketKind } from "@/api/types"
 
 export const columnOrder: BoardColumnId[] = ["backlog", "implement", "verify", "done"]
 
-export type BoardScope = "all" | "mine" | "unassigned"
+/** The kinds of ticket a person files; the kind is the card's first label and the issue's label on GitHub. */
+export const ticketKinds: { value: BoardTicketKind; label: string; hint: string }[] = [
+  { value: "feedback", label: "Feedback", hint: "Something to change or improve" },
+  { value: "bug", label: "Bug", hint: "Something that does not work" },
+  { value: "feature", label: "Feature", hint: "Something new you would like" },
+]
+
+export function kindOf(labels: string[]): BoardTicketKind | null {
+  return ticketKinds.find((k) => labels.includes(k.value))?.value ?? null
+}
+
+/** The card to look at next when a person presses an arrow key on one: the neighbour in its lane, or the nearest card in the lane beside it. */
+export function neighbour(columns: BoardColumn[], id: string, step: "left" | "right" | "up" | "down"): string | null {
+  const at = findCard(columns, id)
+  if (!at) return null
+  if (step === "up" || step === "down") return columns.find((c) => c.id === at.column)?.cards[at.index + (step === "up" ? -1 : 1)]?.id ?? null
+  const from = columnOrder.indexOf(at.column)
+  const dir = step === "left" ? -1 : 1
+  for (let i = from + dir; i >= 0 && i < columnOrder.length; i += dir) {
+    const cards = columns.find((c) => c.id === columnOrder[i])?.cards ?? []
+    if (cards.length > 0) return cards[Math.min(at.index, cards.length - 1)]!.id
+  }
+  return null
+}
+
+export type BoardScope = "all" | "mine" | "needs" | "unassigned"
 
 export type BoardFilters = {
   scope: BoardScope
@@ -19,7 +44,8 @@ export function activeFilterCount(f: BoardFilters): number {
 }
 
 export function cardMatches(card: BoardCard, f: BoardFilters, viewer: string): boolean {
-  if (f.scope === "mine" && card.assignee !== viewer) return false
+  if (f.scope === "mine" && !(card.mine === true || card.assignee === viewer)) return false
+  if (f.scope === "needs" && !card.run?.needs) return false
   if (f.scope === "unassigned" && card.assignee !== "") return false
   if (f.assignee && card.assignee !== f.assignee) return false
   if (f.labels.length > 0 && !f.labels.every((l) => card.labels.includes(l))) return false

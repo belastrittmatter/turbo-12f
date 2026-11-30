@@ -97,7 +97,7 @@ export function DecisionsSimple({ decisions, a, team }: { decisions: Decision[];
   const head = decisionsHeadline(decisions)
   const { visible, hidden, open, toggle } = useCapped(decisionsForShortList(decisions), 5)
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="mx-auto max-w-4xl space-y-4">
       <EvidenceHeadline
         {...head}
         action={

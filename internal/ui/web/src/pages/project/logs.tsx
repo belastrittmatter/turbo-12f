@@ -6,12 +6,13 @@ import { Button } from "@/components/optics/button"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { Outcome, type OutcomeTone } from "@/components/project/outcome"
 import { Chips } from "@/components/ui-kit"
-import { ViewSwitch, useDetailed } from "@/components/view-switch"
+import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatAgo, formatNumber, formatTime } from "@/lib/format"
 import { plainTitle } from "@/lib/text"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
+import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
 
 const PAGE_SIZE = 50
 
@@ -63,6 +64,7 @@ function EventRow({ r, detailed }: { r: ProjectLogRow; detailed: boolean }) {
 }
 
 export function ProjectLogsPage() {
+  useTopBarViewSwitch()
   const project = useProjectName()
   const detailed = useDetailed()
   const [params, setParams] = useSearchParams()
@@ -84,6 +86,8 @@ export function ProjectLogsPage() {
     setParams(next, { replace: true })
   }
 
+  if (isTeamOnly(page)) return <TeamOnlyPage project={project} />
+
   return (
     <PageBody>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
@@ -92,7 +96,7 @@ export function ProjectLogsPage() {
           const to = d.offset + d.rows.length
           const problemKinds = d.kinds.filter((k) => trouble[k.kind])
           return (
-            <ProjectPageFrame project={project} title="Logs" description="What the factory did on this project, newest first." actions={<ViewSwitch />}>
+            <ProjectPageFrame project={project} title="Logs" description="What the factory did on this project, newest first.">
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
                   {problemKinds.length > 0 && (

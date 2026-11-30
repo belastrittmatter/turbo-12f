@@ -6,14 +6,10 @@ import (
 	"time"
 )
 
-// addPasswordless makes an approved account with no password, no Tailscale login.
-func addPasswordless(t *testing.T, s Store, op User, email string) User {
+// addPasswordless makes an account with no password, no Tailscale login, by signing up on the factory's own machine.
+func addPasswordless(t *testing.T, s Store, _ User, email string) User {
 	t.Helper()
-	sid, _, err := s.AskAccess(email, AskOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Approve(op, email, checkCode(hash(sid))); err != nil {
+	if _, err := s.SignUp(email, SignUpOptions{Local: true}); err != nil {
 		t.Fatal(err)
 	}
 	return userOf(t, s, email)
@@ -21,9 +17,9 @@ func addPasswordless(t *testing.T, s Store, op User, email string) User {
 
 func TestSignInGitHubLinksByVerifiedEmailThenKnowsTheIdNotTheLogin(t *testing.T) {
 	s, op := newAccountStore(t)
-	sid, signedIn, err := s.SignInGitHub(GitHubIdentity{ID: 42, Login: "op-gh", Emails: []string{"Other@example.com", " OP@example.com "}}, AskOptions{})
-	if err != nil || !signedIn {
-		t.Fatalf("first sign-in: signedIn=%v err=%v", signedIn, err)
+	sid, err := s.SignInGitHub(GitHubIdentity{ID: 42, Login: "op-gh", Emails: []string{"Other@example.com", " OP@example.com "}}, SignUpOptions{})
+	if err != nil {
+		t.Fatalf("first sign-in: %v", err)
 	}
 	if u, ok, err := s.User(sid); err != nil || !ok || u.Email != op.Email {
 		t.Fatalf("session user = %+v ok=%v err=%v", u, ok, err)
@@ -34,9 +30,9 @@ func TestSignInGitHubLinksByVerifiedEmailThenKnowsTheIdNotTheLogin(t *testing.T)
 	}
 
 	// Renamed on GitHub and the address is gone: the id still finds the account.
-	sid, signedIn, err = s.SignInGitHub(GitHubIdentity{ID: 42, Login: "renamed", Emails: []string{"elsewhere@example.com"}}, AskOptions{})
-	if err != nil || !signedIn {
-		t.Fatalf("returning sign-in: signedIn=%v err=%v", signedIn, err)
+	sid, err = s.SignInGitHub(GitHubIdentity{ID: 42, Login: "renamed", Emails: []string{"elsewhere@example.com"}}, SignUpOptions{})
+	if err != nil {
+		t.Fatalf("returning sign-in: %v", err)
 	}
 	if got, _, _ := s.User(sid); got.Email != op.Email {
 		t.Fatalf("returning user = %s", got.Email)
@@ -46,36 +42,41 @@ func TestSignInGitHubLinksByVerifiedEmailThenKnowsTheIdNotTheLogin(t *testing.T)
 	}
 }
 
-func TestSignInGitHubUnknownPersonAsksForAccess(t *testing.T) {
+func TestSignInGitHubCreatesTheAccountOfAnUnknownPerson(t *testing.T) {
 	s, _ := newAccountStore(t)
-	sid, signedIn, err := s.SignInGitHub(GitHubIdentity{ID: 7, Login: "newbie", Emails: []string{"new@example.com", "second@example.com"}}, AskOptions{})
-	if err != nil || signedIn || sid == "" {
-		t.Fatalf("signedIn=%v sid=%q err=%v", signedIn, sid, err)
+	sid, err := s.SignInGitHub(GitHubIdentity{ID: 7, Login: "newbie", Emails: []string{"New@example.com", "second@example.com"}}, SignUpOptions{})
+	if err != nil || sid == "" {
+		t.Fatalf("sid=%q err=%v", sid, err)
+	}
+	u, ok, err := s.User(sid)
+	if err != nil || !ok || u.Email != "new@example.com" {
+		t.Fatalf("session user = %+v ok=%v err=%v", u, ok, err)
+	}
+	if u.Operator || u.GitHubID != 7 || u.GitHubLogin != "newbie" || !u.NeedsOnboarding || u.HasPassword() {
+		t.Fatalf("new account = %+v", u)
 	}
 	st := mustRead(t, s)
-	if _, ok := st.user("new@example.com"); ok {
-		t.Fatal("an unknown person got an account without approval")
+	if _, ok := st.user("second@example.com"); ok {
+		t.Fatal("an account was made for the second address too")
 	}
-	if _, ok := st.Asking["new@example.com"]; !ok {
-		t.Fatalf("no request for access: %v", st.Asking)
+	again, err := s.SignInGitHub(GitHubIdentity{ID: 7, Login: "newbie", Emails: []string{"gone@example.com"}}, SignUpOptions{})
+	if err != nil || again == "" {
+		t.Fatalf("second sign-in: %v", err)
 	}
-	if a, asked, _ := s.Asked(sid); !asked || a.Email != "new@example.com" {
-		t.Fatalf("waiting session = %+v asked=%v", a, asked)
-	}
-	if _, ok, _ := s.User(sid); ok {
-		t.Fatal("the waiting session is signed in")
+	if got, _, _ := s.User(again); got.Email != "new@example.com" {
+		t.Fatalf("second sign-in reached %s", got.Email)
 	}
 }
 
 func TestSignInGitHubWithoutUsableEmailIsRefused(t *testing.T) {
 	s, _ := newAccountStore(t)
 	for _, emails := range [][]string{nil, {"12345+someone@users.noreply.github.com"}} {
-		if _, _, err := s.SignInGitHub(GitHubIdentity{ID: 8, Login: "x", Emails: emails}, AskOptions{}); !errors.Is(err, ErrGitHubNoEmail) {
+		if _, err := s.SignInGitHub(GitHubIdentity{ID: 8, Login: "x", Emails: emails}, SignUpOptions{}); !errors.Is(err, ErrGitHubNoEmail) {
 			t.Fatalf("emails %v: err = %v, want ErrGitHubNoEmail", emails, err)
 		}
 	}
-	if len(mustRead(t, s).Asking) != 0 {
-		t.Fatal("a request was queued without an address")
+	if len(mustRead(t, s).Users) != 1 {
+		t.Fatal("an account was made without an address")
 	}
 }
 
@@ -84,9 +85,9 @@ func TestSignInGitHubRefusesAddressOfAccountLinkedToAnotherGitHub(t *testing.T) 
 	if err := s.LinkGitHub(op, GitHubIdentity{ID: 1, Login: "owner"}); err != nil {
 		t.Fatal(err)
 	}
-	_, signedIn, err := s.SignInGitHub(GitHubIdentity{ID: 2, Login: "impostor", Emails: []string{op.Email}}, AskOptions{})
-	if !errors.Is(err, ErrGitHubOther) || signedIn {
-		t.Fatalf("signedIn=%v err=%v, want ErrGitHubOther", signedIn, err)
+	sid, err := s.SignInGitHub(GitHubIdentity{ID: 2, Login: "impostor", Emails: []string{op.Email}}, SignUpOptions{})
+	if !errors.Is(err, ErrGitHubOther) || sid != "" {
+		t.Fatalf("sid=%q err=%v, want ErrGitHubOther", sid, err)
 	}
 	if got := userOf(t, s, op.Email); got.GitHubID != 1 {
 		t.Fatalf("link changed to %d", got.GitHubID)

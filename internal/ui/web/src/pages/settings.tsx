@@ -56,7 +56,7 @@ export function SettingsTab() {
         {(d) => {
           const working = d.busy || d.building
           return (
-            <div className="max-w-4xl space-y-6">
+            <div className="mx-auto max-w-4xl space-y-6">
               {working && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
               <FailedBanner failed={d.failed} />
 

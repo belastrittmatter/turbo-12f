@@ -7,7 +7,7 @@ import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { Outcome, type OutcomeTone } from "@/components/project/outcome"
 import { ReleaseGate } from "@/components/project/release-gate"
 import { ScrollRegion } from "@/components/scroll-region"
-import { ViewSwitch, useDetailed } from "@/components/view-switch"
+import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatAgo, formatTime } from "@/lib/format"
 import { plainTitle } from "@/lib/text"
 import { usePage } from "@/lib/use-page"
@@ -32,7 +32,7 @@ function detailOf(p: ProjectPromotion): string {
   return p.detail || (p.previous ? `Rolled back from ${shortId(p.previous)}` : "")
 }
 
-function FailedAttempt({ project, attempts }: { project: string; attempts: ProjectPromotion[] }) {
+function FailedAttempt({ project, attempts, showChecks }: { project: string; attempts: ProjectPromotion[]; showChecks: boolean }) {
   const [latest] = attempts
   if (!latest) return null
   const look = outcomeOf(latest.outcome)
@@ -49,9 +49,11 @@ function FailedAttempt({ project, attempts }: { project: string; attempts: Proje
             {attempts.length > 1 ? ` ${attempts.length - 1} earlier ${attempts.length === 2 ? "attempt" : "attempts"} also did not go live.` : ""}
           </p>
         </div>
-        <Button variant="outline" render={<Link to={projectPath(project, "ci")} />} nativeButton={false}>
-          Open checks
-        </Button>
+        {showChecks && (
+          <Button variant="outline" render={<Link to={projectPath(project, "ci")} />} nativeButton={false}>
+            Open checks
+          </Button>
+        )}
       </div>
     </section>
   )
@@ -224,6 +226,7 @@ function KeptBuilds({ d }: { d: DeploymentsPage }) {
 }
 
 export function ProjectDeploymentsPage() {
+  useTopBarViewSwitch()
   const project = useProjectName()
   const detailed = useDetailed()
   const page = usePage<DeploymentsPage>(projectApi(project, "deployments"))
@@ -233,11 +236,11 @@ export function ProjectDeploymentsPage() {
     <PageBody>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => (
-          <ProjectPageFrame project={project} title="Deployments" description="What is live, what is waiting to go live, and what has shipped." actions={<ViewSwitch />}>
+          <ProjectPageFrame project={project} title="Deployments" description="What is live, what is waiting to go live, and what has shipped.">
             <div className="space-y-8">
               <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_19rem]">
                 <div className="min-w-0 space-y-8">
-                  <FailedAttempt project={project} attempts={unresolved(d.promotions)} />
+                  <FailedAttempt project={project} attempts={unresolved(d.promotions)} showChecks={rollup.data?.role !== "client" && rollup.data?.level !== "client"} />
                   {rollup.data && (
                     <ReleaseGate
                       project={project}

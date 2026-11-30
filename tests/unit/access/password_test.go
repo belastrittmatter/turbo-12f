@@ -83,35 +83,29 @@ func TestSignInPasswordAndChangePassword(t *testing.T) {
 	}
 }
 
-func TestAskAccessWithPasswordDoesNotOverwriteExistingPassword(t *testing.T) {
+func TestSignUpWithPasswordDoesNotOverwriteExistingPassword(t *testing.T) {
 	t.Parallel()
 	s, lan, minh := twoOperators(t)
 	if err := s.SetUserPassword(lan, minh.Email, "minh-original-pw"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.AskAccess("hoa@example.com", access.AskOptions{Password: "hoa-secret-123"}); err != nil {
-		t.Fatal(err)
+	if res, err := s.SignUp("hoa@example.com", access.SignUpOptions{Password: "hoa-secret-123", Local: true}); err != nil || res.SessionID == "" {
+		t.Fatalf("new sign-up: %+v %v", res, err)
 	}
-	if _, _, err := s.AskAccess(minh.Email, access.AskOptions{Password: "attacker-pw-999"}); err != nil {
-		t.Fatal(err)
+	if _, err := s.SignUp(minh.Email, access.SignUpOptions{Password: "attacker-pw-999", Local: true}); err == nil {
+		t.Fatal("signing up with an existing address succeeded")
 	}
-	st, err := s.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, w := range s.Waiting(st) {
-		if err := s.Approve(lan, w.Email, w.Code); err != nil {
-			t.Fatal(err)
-		}
+	if res, err := s.SignUp(minh.Email, access.SignUpOptions{Password: "attacker-pw-999", Mail: true}); err != nil || !res.Existing || res.SessionID != "" {
+		t.Fatalf("mail sign-up for an existing address: %+v %v", res, err)
 	}
 	if _, _, err := s.SignInPassword("hoa@example.com", "hoa-secret-123"); err != nil {
-		t.Fatalf("new user password lost after approve: %v", err)
+		t.Fatalf("new user password lost: %v", err)
 	}
 	if _, _, err := s.SignInPassword(minh.Email, "minh-original-pw"); err != nil {
-		t.Fatalf("existing user password overwritten on approve: %v", err)
+		t.Fatalf("existing user password overwritten: %v", err)
 	}
 	if _, _, err := s.SignInPassword(minh.Email, "attacker-pw-999"); !errors.Is(err, access.ErrCredentials) {
-		t.Fatal("existing user accepted asking password")
+		t.Fatal("existing user accepted the sign-up password")
 	}
 }
 
@@ -175,11 +169,11 @@ func TestSignInTailscaleAndShellHelpers(t *testing.T) {
 func TestTailscaleLinkingFlows(t *testing.T) {
 	t.Parallel()
 	s := access.Open(dbtest.New(t))
-	opSess, signedIn, err := s.AskAccess("op@example.com", access.AskOptions{Tailscale: "op-ts@github", FirstOperator: true})
-	if err != nil || !signedIn || opSess == "" {
-		t.Fatalf("first operator ask with tailscale: signedIn=%v err=%v", signedIn, err)
+	first, err := s.SignUp("op@example.com", access.SignUpOptions{Tailscale: "op-ts@github", FirstOperator: true})
+	if err != nil || first.SessionID == "" {
+		t.Fatalf("first operator sign-up with tailscale: %+v err=%v", first, err)
 	}
-	op, ok, err := s.User(opSess)
+	op, ok, err := s.User(first.SessionID)
 	if err != nil || !ok || op.Tailscale != "op-ts@github" {
 		t.Fatalf("operator user = %+v, want tailscale op-ts@github", op)
 	}
@@ -191,36 +185,17 @@ func TestTailscaleLinkingFlows(t *testing.T) {
 		t.Fatalf("tailscale sign in for invited user: u=%+v ok=%v err=%v", u, ok, err)
 	}
 
-	if _, _, err := s.AskAccess("bela@example.com", access.AskOptions{Password: "secret-1234", Tailscale: "bela-ts@github"}); err != nil {
-		t.Fatalf("ask with tailscale: %v", err)
-	}
-	st, err := s.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	waiting := s.Waiting(st)
-	if len(waiting) != 1 || waiting[0].Tailscale != "bela-ts@github" {
-		t.Fatalf("waiting = %+v, want bela-ts@github", waiting)
-	}
-	if err := s.Approve(op, "bela@example.com", waiting[0].Code); err != nil {
-		t.Fatalf("approve: %v", err)
+	if res, err := s.SignUp("bela@example.com", access.SignUpOptions{Password: "secret-1234", Tailscale: "bela-ts@github", Local: true}); err != nil || res.SessionID == "" {
+		t.Fatalf("sign-up with tailscale: %+v %v", res, err)
 	}
 	if _, u, ok, err := s.SignInTailscale("bela-ts@github"); err != nil || !ok || u.Email != "bela@example.com" {
-		t.Fatalf("tailscale sign in after approve: u=%+v ok=%v err=%v", u, ok, err)
+		t.Fatalf("tailscale sign in after sign-up: u=%+v ok=%v err=%v", u, ok, err)
 	}
-
-	if _, _, err := s.AskAccess("bela@example.com", access.AskOptions{Tailscale: "other-ts@github"}); err != nil {
-		t.Fatalf("re-ask: %v", err)
-	}
-	st, err = s.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Approve(op, "bela@example.com", s.Waiting(st)[0].Code); err != nil {
-		t.Fatalf("re-approve: %v", err)
+	if _, err := s.SignUp("bela@example.com", access.SignUpOptions{Tailscale: "other-ts@github", Local: true}); err == nil {
+		t.Fatal("a second sign-up for the same address succeeded")
 	}
 	if _, _, ok, err := s.SignInTailscale("other-ts@github"); err != nil || ok {
-		t.Fatalf("re-approve overwrote existing tailscale mapping: ok=%v err=%v", ok, err)
+		t.Fatalf("a second sign-up overwrote the tailscale mapping: ok=%v err=%v", ok, err)
 	}
 
 	if _, err := s.Invite(op, "demo", "carol@example.com", access.Viewer, access.InviteOptions{}); err != nil {
@@ -246,15 +221,8 @@ func TestTailscaleNamespaceDisjointnessAndSessionRevocation(t *testing.T) {
 	if _, err := s.Invite(lan, "demo", "alice@example.com", access.Viewer, access.InviteOptions{}); !errors.Is(err, access.ErrTailscaleClaimed) {
 		t.Fatalf("invite email colliding with Tailscale alias: got %v, want ErrTailscaleClaimed", err)
 	}
-	if _, _, err := s.AskAccess("alice@example.com", access.AskOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	st, err := s.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Approve(lan, "alice@example.com", s.Waiting(st)[0].Code); !errors.Is(err, access.ErrTailscaleClaimed) {
-		t.Fatalf("approve email colliding with Tailscale alias: got %v, want ErrTailscaleClaimed", err)
+	if _, err := s.SignUp("alice@example.com", access.SignUpOptions{Local: true}); !errors.Is(err, access.ErrTailscaleClaimed) {
+		t.Fatalf("sign up with an email colliding with a Tailscale alias: got %v, want ErrTailscaleClaimed", err)
 	}
 	if err := s.SetPasswordFromShell("alice@example.com", "secret-1234", false); !errors.Is(err, access.ErrTailscaleClaimed) {
 		t.Fatalf("SetPasswordFromShell collision: got %v, want ErrTailscaleClaimed", err)
@@ -288,19 +256,9 @@ func TestTailscaleNamespaceDisjointnessAndSessionRevocation(t *testing.T) {
 		t.Fatalf("session survived SetUserPassword: ok=%v err=%v", ok, err)
 	}
 
-	if _, _, err := s.AskAccess("dana@example.com", access.AskOptions{}); err != nil {
-		t.Fatal(err)
-	}
 	inv, err := s.Invite(lan, "demo", "dana@example.com", access.Editor, access.InviteOptions{Password: "invite-pw-123", Tailscale: "dana-ts@github"})
 	if err != nil {
 		t.Fatal(err)
-	}
-	st, err = s.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(s.Waiting(st)) != 1 {
-		t.Fatalf("expected only stale alice pending entry, got %+v", s.Waiting(st))
 	}
 	if _, err := s.Invite(lan, "demo", "dana@example.com", access.Viewer, access.InviteOptions{Password: "overwrite-pw-123"}); !errors.Is(err, access.ErrBadInput) {
 		t.Fatalf("expected ErrBadInput overwriting existing password on invite, got %v", err)

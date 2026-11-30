@@ -115,9 +115,6 @@ func (s Store) applyProjectMemberLocked(st *State, by User, project, email, leve
 			return "", "", nil, err
 		}
 	}
-	if mintLink {
-		delete(st.Asking, email)
-	}
 	if st.Teams[project] == nil {
 		st.Teams[project] = map[string]string{}
 	}
@@ -197,9 +194,6 @@ func (s Store) ShareProjectWithOptions(by User, project, email, level string, op
 			return nil, inputError(fmt.Sprintf("%s is already an Operator with access to every project", email))
 		}
 		if !exists && !isOp {
-			if _, asking := st.Asking[email]; asking {
-				return nil, inputError(fmt.Sprintf("%s has a pending sign-up awaiting Operator approval", email))
-			}
 			return nil, fmt.Errorf("only an Operator can create an account for %s: %w", email, ErrDenied)
 		}
 		var entry map[string]any
@@ -319,25 +313,78 @@ func (s Store) Transfer(by User, email string) error {
 	})
 }
 
+// Level is what u may do in a project: Editor runs the factory there, Client asks for work and signs off their
+// own requests, Viewer reads. The most that the project's direct team and its owning team give wins.
 func (st State) Level(u User, project string) (string, bool) {
 	if u.Operator {
 		return Editor, true
 	}
-	directLvl, directOK := st.Teams[project][u.Email]
-	var inheritedLvl string
-	var inheritedOK bool
-	if wt, ok := st.TeamOfProject(project); ok {
-		if role, onTeam := wt.Members[u.Email]; onTeam {
-			inheritedLvl, inheritedOK = teamRoleToProjectLevel(role)
+	best, found := "", false
+	take := func(lvl string) {
+		if levelRank(lvl) > levelRank(best) {
+			best, found = lvl, true
 		}
 	}
-	if (directOK && directLvl == Editor) || (inheritedOK && inheritedLvl == Editor) {
-		return Editor, true
+	if lvl, ok := st.Teams[project][u.Email]; ok {
+		take(lvl)
 	}
-	if (directOK && directLvl == Viewer) || (inheritedOK && inheritedLvl == Viewer) {
-		return Viewer, true
+	if wt, ok := st.TeamOfProject(project); ok {
+		if lvl, ok := teamRoleToProjectLevel(wt.Members[u.Email]); ok {
+			take(lvl)
+		}
 	}
-	return "", false
+	return best, found
+}
+
+func levelRank(level string) int {
+	switch level {
+	case Editor:
+		return 3
+	case Client:
+		return 2
+	case Viewer:
+		return 1
+	}
+	return 0
+}
+
+// CanStart reports whether a level may open a conversation in a project: the factory's editors and the team's
+// clients do; a viewer only reads.
+func CanStart(level string) bool { return level == Editor || level == Client }
+
+// How a project reads to a person is decided by their role in the team that owns it.
+const (
+	RoleOperator = "operator"
+	ViewClient   = "client"
+	ViewFactory  = "factory"
+)
+
+// RoleIn is u's role for a project: operator, the team role in the team that owns it (owner, member, viewer or
+// client), or, for a project no team owns, the role its direct level stands for. "" means no role there.
+func (st State) RoleIn(u User, project string) string {
+	if u.Operator {
+		return RoleOperator
+	}
+	if wt, ok := st.TeamOfProject(project); ok {
+		if role := wt.Members[u.Email]; role != "" {
+			return role
+		}
+	}
+	switch st.Teams[project][u.Email] {
+	case Editor:
+		return TeamMember
+	case Viewer:
+		return TeamViewer
+	}
+	return ""
+}
+
+// ViewOf names the view a role gets: a client reads the client view; everyone in the factory reads the factory view.
+func ViewOf(role string) string {
+	if role == TeamClient {
+		return ViewClient
+	}
+	return ViewFactory
 }
 
 func IsAcceptor(u User, opener string) bool {
@@ -346,7 +393,7 @@ func IsAcceptor(u User, opener string) bool {
 
 func (st State) CannotAct(u User, project string) bool {
 	level, granted := st.Level(u, project)
-	return !u.Operator && project != "" && (!granted || level != Editor)
+	return !u.Operator && project != "" && (!granted || (level != Editor && level != Client))
 }
 
 func (st State) CanAccept(u User, project, opener string) bool {

@@ -15,12 +15,16 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
+	"github.com/huyle-gradion/turbo-12f/internal/projectenv/projectenvtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
 func TestBackendRunAskConnectAndDispatch(t *testing.T) {
+	// The factory's own keys and token serve this flow: the Operator's opt-in.
+	t.Setenv(connections.SharedEnv, "1")
 	var dispatchedAction string
 	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -314,7 +318,9 @@ func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *test
 	}))
 	defer ghSrv.Close()
 
+	projectenvtest.UseKey(t)
 	home := recordtest.New(t)
+	connectUser(t, home, "op@example.com", "ghu_op_token")
 	reqID := "r-20261128-160000-ab12"
 	if _, err := home.Create(reqID, map[string]any{"title": "Bakery App", "opened_by": "person:op@example.com"}); err != nil {
 		t.Fatal(err)

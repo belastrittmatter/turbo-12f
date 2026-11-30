@@ -57,7 +57,7 @@ function Marker({ mood }: { mood: Mood }) {
  * The conversation as a track of four sectors: the line already driven, the marker where the work stands, dots for
  * what is still ahead and a chequered flag at the end. Every sector also says its status in words.
  */
-export function PipelineTrack({ reading, detailed, title, actions }: { reading: Reading; detailed: boolean; title: string; actions?: ReactNode }) {
+export function PipelineTrack({ reading, detailed, title, actions, status }: { reading: Reading; detailed: boolean; title: string; actions?: ReactNode; status?: ReactNode }) {
   const { sectors, here, position, finished, mood } = reading
   const driven = `${position * 100}%`
   return (
@@ -107,6 +107,7 @@ export function PipelineTrack({ reading, detailed, title, actions }: { reading: 
           })}
         </ol>
       </div>
+      <div className="relative mt-4 grid gap-2 empty:hidden">{status}</div>
     </section>
   )
 }

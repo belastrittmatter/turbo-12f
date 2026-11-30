@@ -129,7 +129,7 @@ func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmis
 	if err != nil {
 		return "", err
 	}
-	if err := s.startWithOptions(actionSlot(id), "", jobSlot{}, cleanup, agentOverride, args...); err != nil {
+	if err := s.startWithOptions(actionSlot(id).as(v.User.Email), "", jobSlot{}, cleanup, agentOverride, args...); err != nil {
 		if cleanup != nil {
 			cleanup()
 		}
@@ -221,8 +221,8 @@ func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, proj
 			if cp.Archived {
 				return "", conflictErr(errors.New("this project is archived; restore it before starting a new conversation"))
 			}
-			if level, ok := st.Level(v.User, cp.Name); !ok || level != access.Editor {
-				return "", forbid("you are not an Editor of " + cp.Name)
+			if level, ok := st.Level(v.User, cp.Name); !ok || !access.CanStart(level) {
+				return "", forbid("you are not an Editor or client of " + cp.Name)
 			}
 			return cp.RepoDir, nil
 		}
@@ -254,8 +254,8 @@ func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, proj
 }
 
 func (s *Server) resolveStartProjectTarget(st access.State, v viewer, projectName string) (startTarget, error) {
-	if level, ok := st.Level(v.User, projectName); !ok || level != access.Editor {
-		return startTarget{}, forbid("you are not an Editor of " + projectName)
+	if level, ok := st.Level(v.User, projectName); !ok || !access.CanStart(level) {
+		return startTarget{}, forbid("you are not an Editor or client of " + projectName)
 	}
 	projects, archived, err := s.allProjects()
 	if err != nil {

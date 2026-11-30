@@ -1,14 +1,21 @@
 package ui
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/board"
+	"github.com/huyle-gradion/turbo-12f/internal/imginput"
 )
 
 type boardAutomationView struct {
@@ -44,6 +51,10 @@ type boardCardView struct {
 	RequestID  string           `json:"requestId,omitempty"`
 	PRURL      string           `json:"prUrl,omitempty"`
 	SyncError  string           `json:"syncError,omitempty"`
+	CreatedBy  string           `json:"createdBy,omitempty"`
+	// Mine: the viewer filed this card, or opened the conversation working on it.
+	Mine bool          `json:"mine,omitempty"`
+	Run  *boardRunView `json:"run,omitempty"`
 }
 
 type boardColumnView struct {
@@ -67,10 +78,15 @@ type boardSyncView struct {
 }
 
 type boardPage struct {
-	Project           string              `json:"project"`
-	Repository        string              `json:"repository"`
-	RepositoryURL     string              `json:"repositoryUrl"`
-	CanEdit           bool                `json:"canEdit"`
+	Project       string `json:"project"`
+	Repository    string `json:"repository"`
+	RepositoryURL string `json:"repositoryUrl"`
+	CanEdit       bool   `json:"canEdit"`
+	// CanCreate: the viewer files tickets. Editors do, and so do the team's clients; a viewer only reads.
+	CanCreate bool `json:"canCreate,omitempty"`
+	// Role is the viewer's role in the team that owns the project, and View the layout that follows from it.
+	Role              string              `json:"role,omitempty"`
+	View              string              `json:"view,omitempty"`
 	Viewer            string              `json:"viewer"`
 	Total             int                 `json:"total"`
 	Columns           []boardColumnView   `json:"columns"`
@@ -122,11 +138,29 @@ type boardHistoryView struct {
 	Summary string `json:"summary"`
 }
 
+type boardImageView struct {
+	Name  string `json:"name"`
+	URL   string `json:"url"`
+	Mime  string `json:"mimeType"`
+	Bytes int    `json:"bytes"`
+}
+
+type boardCommentView struct {
+	ID       string `json:"id"`
+	By       string `json:"by"`
+	At       int64  `json:"at"`
+	Text     string `json:"text"`
+	Mirrored bool   `json:"mirrored"`
+}
+
 type boardIssuePage struct {
 	Project         string                 `json:"project"`
 	CanEdit         bool                   `json:"canEdit"`
+	CanCreate       bool                   `json:"canCreate,omitempty"`
 	Card            boardCardView          `json:"card"`
 	Body            string                 `json:"body"`
+	Images          []boardImageView       `json:"images,omitempty"`
+	Comments        []boardCommentView     `json:"comments,omitempty"`
 	Conversation    *boardConversationView `json:"conversation,omitempty"`
 	PullRequest     *boardPullView         `json:"pullRequest,omitempty"`
 	ConfidenceParts []boardPartView        `json:"confidenceParts"`
@@ -137,8 +171,12 @@ type boardAccess struct {
 	svc     *board.Service
 	project board.Project
 	st      access.State
-	canEdit bool
-	actor   board.Actor
+	// canEdit: an Editor of the project, who runs the factory from the board. canCreate adds the team's clients,
+	// who ask for work and comment but never start a run or change an automation.
+	canEdit   bool
+	canCreate bool
+	role      string
+	actor     board.Actor
 }
 
 // boardContext resolves the project the viewer may see and the board service steering the factory as the viewer.
@@ -155,11 +193,13 @@ func (s *Server) boardContext(w http.ResponseWriter, r *http.Request, v viewer) 
 	level, _ := st.Level(v.User, name)
 	canEdit := v.User.Operator || level == access.Editor
 	return boardAccess{
-		svc:     base.With(boardFactory{s: s, v: v}),
-		project: s.boardProject(name),
-		st:      st,
-		canEdit: canEdit,
-		actor:   board.Actor{Email: v.User.Email, CanRun: canEdit},
+		svc:       base.With(boardFactory{s: s, v: v}),
+		project:   s.boardProject(name),
+		st:        st,
+		canEdit:   canEdit,
+		canCreate: canEdit || level == access.Client,
+		role:      st.RoleIn(v.User, name),
+		actor:     board.Actor{Email: v.User.Email, CanRun: canEdit},
 	}, true
 }
 
@@ -179,6 +219,14 @@ func (s *Server) boardProject(name string) board.Project {
 func (a boardAccess) editor(w http.ResponseWriter) bool {
 	if !a.canEdit {
 		deny(w, http.StatusForbidden, "only an Editor of this project changes its board")
+		return false
+	}
+	return true
+}
+
+func (a boardAccess) creator(w http.ResponseWriter) bool {
+	if !a.canCreate {
+		deny(w, http.StatusForbidden, "only the project's team and its clients file tickets")
 		return false
 	}
 	return true
@@ -204,10 +252,10 @@ func boardExcerpt(body string) string {
 	return flat
 }
 
-func boardCard(i board.Issue) boardCardView {
+func boardCard(i board.Issue, me string) boardCardView {
 	c := boardCardView{ID: i.ID, Number: i.Number, Title: i.Title, Excerpt: boardExcerpt(i.Body), Column: string(i.Column), Confidence: i.Confidence,
 		Assignee: i.Assignee, Labels: nonNil(i.Labels), CreatedAt: i.CreatedAt.Unix(), UpdatedAt: i.UpdatedAt.Unix(), RequestID: i.RequestID,
-		PRURL: i.PRURL, SyncError: i.SyncError}
+		PRURL: i.PRURL, SyncError: i.SyncError, CreatedBy: i.CreatedBy, Mine: me != "" && strings.EqualFold(i.CreatedBy, me)}
 	if i.GitHub != nil {
 		c.GitHub = &boardGitHubView{Repository: i.GitHub.Repository, Number: i.GitHub.Number, URL: i.GitHub.URL}
 	}
@@ -271,8 +319,8 @@ func (s *Server) boardPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		s.boardFail(w, err)
 		return
 	}
-	page := boardPage{Project: a.project.Name, Repository: a.project.Repository, CanEdit: a.canEdit, Viewer: v.User.Email, Labels: nonNil(view.Labels),
-		Columns: []boardColumnView{}, ConfidenceFormula: board.Formula}
+	page := boardPage{Project: a.project.Name, Repository: a.project.Repository, CanEdit: a.canEdit, CanCreate: a.canCreate, Role: a.role, View: access.ViewOf(a.role),
+		Viewer: v.User.Email, Labels: nonNil(view.Labels), Columns: []boardColumnView{}, ConfidenceFormula: board.Formula}
 	if a.project.Repository != "" {
 		page.RepositoryURL = "https://github.com/" + a.project.Repository
 	}
@@ -288,13 +336,16 @@ func (s *Server) boardPage(w http.ResponseWriter, r *http.Request, v viewer) {
 			}
 		}
 		for _, c := range view.Cards[col] {
-			cv.Cards = append(cv.Cards, boardCard(c))
+			cv.Cards = append(cv.Cards, boardCard(c, v.User.Email))
 			all = append(all, c)
 		}
 		page.Total += len(cv.Cards)
 		page.Columns = append(page.Columns, cv)
 	}
 	page.Assignees = boardAssignees(a.st, a.project.Name, all)
+	if !s.boardRuns(w, r, v, a, &page) {
+		return
+	}
 	page.Sync.LastSyncedAt = 0
 	if view.Sync.LastSyncedAt != nil {
 		page.Sync.LastSyncedAt = view.Sync.LastSyncedAt.Unix()
@@ -317,9 +368,21 @@ func (s *Server) boardIssuePage(w http.ResponseWriter, r *http.Request, v viewer
 		s.boardFail(w, err)
 		return
 	}
-	card := boardCard(d.Issue)
+	card := boardCard(d.Issue, v.User.Email)
 	card.Confidence = d.Confidence
-	page := boardIssuePage{Project: a.project.Name, CanEdit: a.canEdit, Card: card, Body: d.Issue.Body, ConfidenceParts: []boardPartView{}, History: []boardHistoryView{}}
+	page := boardIssuePage{Project: a.project.Name, CanEdit: a.canEdit, CanCreate: a.canCreate, Card: card, Body: d.Issue.Body, Images: []boardImageView{},
+		Comments: []boardCommentView{}, ConfidenceParts: []boardPartView{}, History: []boardHistoryView{}}
+	if shots, err := a.svc.Store.Images(r.Context(), d.Issue.ID); err == nil {
+		for i, im := range shots {
+			page.Images = append(page.Images, boardImageView{Name: im.Name, Mime: im.MIME, Bytes: im.Bytes,
+				URL: "/api/p/" + url.PathEscape(a.project.Name) + "/board/issues/" + url.PathEscape(d.Issue.ID) + "/images/" + strconv.Itoa(i)})
+		}
+	}
+	if thread, err := a.svc.Store.Comments(r.Context(), d.Issue.ID); err == nil {
+		for _, c := range thread {
+			page.Comments = append(page.Comments, boardCommentView{ID: c.ID, By: c.By, At: c.At.Unix(), Text: c.Text, Mirrored: c.Mirrored})
+		}
+	}
 	if d.Conversation != nil {
 		c := d.Conversation
 		page.Conversation = &boardConversationView{ID: d.Issue.RequestID, Title: c.Title, State: c.State, Running: c.Running, TasksDone: c.TasksDone,
@@ -355,26 +418,116 @@ func splitLabels(raw string) []string {
 	return out
 }
 
-func outcomeFields(o board.Outcome) fields {
-	return fields{"issue": boardCard(o.Issue), "notes": nonNil(o.Notes), "warnings": nonNil(o.Warnings)}
+func outcomeFields(o board.Outcome, me string) fields {
+	return fields{"issue": boardCard(o.Issue, me), "notes": nonNil(o.Notes), "warnings": nonNil(o.Warnings)}
 }
 
+// boardCreate files a ticket: a card at the end of Backlog and, when the project has a repository, its GitHub issue.
+// An Editor files tickets, and so does a team's client; a client's ticket waits for the team to start it. The form
+// is multipart when it carries screenshots.
 func (s *Server) boardCreate(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.boardContext(w, r, v)
-	if !ok || !a.editor(w) {
+	if !ok || !a.creator(w) {
 		return
 	}
-	out, err := a.svc.Create(r.Context(), a.project, a.actor, board.CreateInput{
-		Title:    r.PostFormValue("title"),
-		Body:     r.PostFormValue("body"),
-		Labels:   splitLabels(r.PostFormValue("labels")),
-		Assignee: r.PostFormValue("assignee"),
-	})
+	form, files, cleanup, err := parseRequestForm(w, r, "could not read the ticket")
+	if err != nil {
+		deny(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if cleanup != nil {
+		defer cleanup()
+	}
+	images, err := readUploadedImages(files)
+	if err != nil {
+		deny(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	in := board.CreateInput{
+		Title:  form.Get("title"),
+		Body:   form.Get("body"),
+		Kind:   form.Get("kind"),
+		Labels: splitLabels(form.Get("labels")),
+		Images: images,
+	}
+	if a.canEdit {
+		in.Assignee = form.Get("assignee")
+	}
+	out, err := a.svc.Create(r.Context(), a.project, a.actor, in)
 	if err != nil {
 		s.boardFail(w, err)
 		return
 	}
-	okJSON(w, outcomeFields(out))
+	okJSON(w, outcomeFields(out, v.User.Email))
+}
+
+// boardComment adds a comment to a card, for anyone who may file tickets.
+func (s *Server) boardComment(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.boardContext(w, r, v)
+	if !ok || !a.creator(w) {
+		return
+	}
+	out, err := a.svc.Comment(r.Context(), a.project, a.actor, r.PathValue("issue"), r.PostFormValue("text"))
+	if err != nil {
+		s.boardFail(w, err)
+		return
+	}
+	okJSON(w, outcomeFields(out, v.User.Email))
+}
+
+// boardImage serves one screenshot of a card to anyone who may see the project.
+func (s *Server) boardImage(w http.ResponseWriter, r *http.Request, v viewer) {
+	a, ok := s.boardContext(w, r, v)
+	if !ok {
+		return
+	}
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil {
+		notFound(w)
+		return
+	}
+	iss, err := a.svc.Issue(r.Context(), a.project, r.PathValue("issue"))
+	if err != nil {
+		s.boardFail(w, err)
+		return
+	}
+	img, data, err := a.svc.Store.ImageData(r.Context(), iss.ID, n)
+	if err != nil {
+		s.boardFail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", img.MIME)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	http.ServeContent(w, r, img.Name, time.Time{}, bytes.NewReader(data))
+}
+
+func readUploadedImages(files []*multipart.FileHeader) ([]imginput.Input, error) {
+	if err := imginput.ValidateBatchCount(len(files)); err != nil {
+		return nil, err
+	}
+	out := make([]imginput.Input, 0, len(files))
+	for _, fh := range files {
+		if fh.Size > imginput.MaxBytes {
+			return nil, fmt.Errorf("%s exceeds 5 MiB limit (%d bytes)", fh.Filename, fh.Size)
+		}
+		f, err := fh.Open()
+		if err != nil {
+			return nil, fmt.Errorf("open image %q: %w", fh.Filename, err)
+		}
+		data, rerr := io.ReadAll(io.LimitReader(f, imginput.MaxBytes+1))
+		_ = f.Close()
+		if rerr != nil {
+			return nil, fmt.Errorf("read image %q: %w", fh.Filename, rerr)
+		}
+		img, err := imginput.ValidateBytes(fh.Filename, data)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, img)
+	}
+	return out, nil
 }
 
 // boardUpdate changes one card: action=move (column, before), assign (assignee) or edit (title, body, labels, prUrl).
@@ -424,7 +577,7 @@ func (s *Server) boardUpdate(w http.ResponseWriter, r *http.Request, v viewer) {
 		s.boardFail(w, err)
 		return
 	}
-	okJSON(w, outcomeFields(out))
+	okJSON(w, outcomeFields(out, v.User.Email))
 }
 
 func (s *Server) boardSetAutomation(w http.ResponseWriter, r *http.Request, v viewer) {

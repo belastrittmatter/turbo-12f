@@ -1,5 +1,6 @@
-export type Level = "viewer" | "editor"
-export type ReqAccess = { editor: boolean; acceptor: boolean; run: boolean }
+export type Level = "viewer" | "editor" | "client"
+/** `role` is the viewer's role in the team that owns the project; it decides which view they read. */
+export type ReqAccess = { editor: boolean; acceptor: boolean; run: boolean; role?: "operator" | TeamRole }
 
 export type Session =
   | {
@@ -11,7 +12,8 @@ export type Session =
       tailscale?: string
       github?: boolean
       tailscaleAutoSignIn?: boolean
-      pending?: { email: string; code: string }
+      /** Whether this factory lets a person create an account with an email address (GitHub sign-up needs nothing). */
+      signUp?: boolean
     }
   | {
       signedIn: true
@@ -27,7 +29,6 @@ export type Session =
       handle?: string
       tailscale?: string
       currentTailscale?: string
-      audienceView?: string
       csrf: string
     }
 
@@ -131,11 +132,15 @@ export type GitHubIssuesResponse = {
 
 export type NotificationItem = {
   id: string
-  kind: "needs" | "testing"
+  kind: "needs" | "testing" | "access"
   request: string
   title: string
   what: string
   read: boolean
+  /** A request to join a team: the team, who asks, and the check code to compare with them. */
+  team?: string
+  email?: string
+  code?: string
 }
 
 export type ArchivedProject = {
@@ -158,7 +163,8 @@ export type ProjectTeamRef = {
   name: string
 }
 
-export type TeamRole = "owner" | "member" | "viewer"
+/** Owner, member and viewer are the factory's people; a client pays and asks the team to deliver. */
+export type TeamRole = "owner" | "member" | "viewer" | "client"
 
 export type TeamSummary = {
   slug: string
@@ -170,6 +176,12 @@ export type TeamSummary = {
   projectCount: number
   projects: string[]
 }
+
+/** Someone asking to join the team; admins compare the code with the person before they answer. */
+export type TeamRequest = { email: string; name?: string; handle?: string; code: string; created: number }
+
+/** What a person sees when they open a team they are not on. */
+export type TeamAskPage = { slug: string; name: string; description?: string; state: "none" | "asked"; code?: string; created?: number }
 
 export type TeamMemberPending = { by: string; created: number }
 
@@ -240,6 +252,8 @@ export type TeamPage = {
   members: TeamMemberView[]
   projects: TeamProjectRow[]
   availableProjects: string[]
+  /** People asking to join; only admins get them. */
+  requests?: TeamRequest[]
   teamRoles: TeamRoleStat[]
   contributors: ContributorStat[]
   spend: Spend
@@ -289,7 +303,7 @@ export type Home = {
   testing: string[]
   notifications?: NotificationItem[]
   archivedProjects?: ArchivedProject[]
-  projectStats: { name: string; repository?: string; requests: number; active: number; level: "viewer" | "editor" | "operator"; healthy: boolean; diagnostic?: string }[]
+  projectStats: { name: string; repository?: string; requests: number; active: number; level: "viewer" | "editor" | "client" | "operator"; healthy: boolean; diagnostic?: string }[]
 }
 
 export type CreateProjectResponse = {
@@ -313,7 +327,6 @@ export type ProjectsPage = {
 export type AccessPage = {
   users: { email: string; operator: boolean; hasPassword: boolean; tailscale?: string }[]
   teams: { project: string; members: { email: string; level: Level }[] }[]
-  pending: { email: string; code: string; created: number; existing: boolean; operator: boolean; tailscale?: string }[]
   projects: string[]
   knownContacts?: KnownContact[]
 }
@@ -956,7 +969,9 @@ export type ProjectPage = {
   team?: ProjectTeamRef
   archived?: boolean
   archivedAt?: string
-  level: "viewer" | "editor" | "operator"
+  level: "viewer" | "editor" | "client" | "operator"
+  /** The viewer's role in the team that owns the project; it decides which view they read. */
+  role?: "operator" | TeamRole
   canStart: boolean
   canManageAccess: boolean
   memberCount: number
@@ -1494,6 +1509,22 @@ export type BoardGitHubRef = {
   url: string
 }
 
+/** What the factory's run behind a card asks of the viewer; empty when nothing does. */
+export type BoardNeed = "reply" | "ok" | "build" | "retry" | "signoff"
+
+export type BoardPartState = "idle" | "run" | "pass" | "ok" | "fail"
+
+/** The factory's run behind a card: where its conversation stands, what it says it is doing, what it needs from the viewer. */
+export type BoardRun = {
+  /** 0 Ask, 1 Confirm, 2 Run, 3 Release, 4 released. */
+  stage: number
+  words: string
+  running: boolean
+  needs?: BoardNeed
+  stuck?: boolean
+  parts: BoardPartState[]
+}
+
 export type BoardCard = {
   id: string
   number: number
@@ -1509,6 +1540,10 @@ export type BoardCard = {
   requestId?: string
   prUrl?: string
   syncError?: string
+  createdBy?: string
+  /** The viewer filed this card or opened the conversation working on it. */
+  mine?: boolean
+  run?: BoardRun
 }
 
 export type BoardColumn = {
@@ -1535,7 +1570,14 @@ export type BoardPage = {
   project: string
   repository: string
   repositoryUrl: string
+  /** An Editor of the project: runs the factory from the board. */
   canEdit: boolean
+  /** Files tickets and comments: Editors and the team's clients. */
+  canCreate?: boolean
+  /** The viewer's role in the team that owns the project. */
+  role?: string
+  /** The layout that follows from the role. */
+  view?: "client" | "factory"
   viewer: string
   total: number
   columns: BoardColumn[]
@@ -1558,11 +1600,20 @@ export type BoardHistoryRow = {
   summary: string
 }
 
+export type BoardImage = { name: string; url: string; mimeType: string; bytes: number }
+
+export type BoardComment = { id: string; by: string; at: number; text: string; mirrored: boolean }
+
+export type BoardTicketKind = "feedback" | "bug" | "feature"
+
 export type BoardIssuePage = {
   project: string
   canEdit: boolean
+  canCreate?: boolean
   card: BoardCard
   body: string
+  images?: BoardImage[]
+  comments?: BoardComment[]
   conversation?: { id: string; title: string; state: string; running: boolean; tasksDone: number; tasksTotal: number; criteriaMet: number; criteriaTotal: number }
   pullRequest?: { number: number; url: string; state: string; merged: boolean; draft: boolean; checksPassed: number; checksTotal: number; checks: BoardCheck[] }
   confidenceParts: { name: string; points: number; max: number; note: string }[]
@@ -1703,4 +1754,23 @@ export type ProjectMetricsPage = {
   byMode: MetricGroup[]
   phases: PhaseTime[]
   sloppiness: SloppinessMetric[]
+}
+
+export type ConnectionKind = "github" | "agy" | "omp" | "claude"
+
+export type ConnectionView = {
+  kind: ConnectionKind
+  name: string
+  connected: boolean
+  label?: string
+  updatedAt?: string
+  expiresAt?: string
+  reconnect?: boolean
+}
+
+export type ConnectionsPage = {
+  connections: ConnectionView[]
+  githubSignIn: boolean
+  sealing: boolean
+  shared: boolean
 }

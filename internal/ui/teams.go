@@ -76,6 +76,8 @@ type teamDetailPage struct {
 	CriteriaMet       int                      `json:"criteriaMet"`
 	CriteriaTotal     int                      `json:"criteriaTotal"`
 	KnownContacts     []knownContact           `json:"knownContacts,omitempty"`
+	// Requests are the people asking to join, with the check codes an admin compares with them; only admins get them.
+	Requests []teamRequestView `json:"requests,omitempty"`
 }
 
 func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv projectInventory) ([]teamSummaryView, map[string]string) {
@@ -286,10 +288,20 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 	}
 
 	var knownContacts []knownContact
+	var requests []teamRequestView
 	if canManage {
 		knownContacts = s.collectKnownContacts(st)
+		for _, req := range st.TeamRequests(slug) {
+			rv := teamRequestView{Email: req.Email, Code: req.Code, Created: int64(req.Created)}
+			if i := slices.IndexFunc(st.Users, func(u access.User) bool { return u.Email == req.Email }); i >= 0 {
+				rv.Handle = st.Users[i].Handle
+			}
+			if prof, found, perr := s.Access.ReadProfile(req.Email); perr == nil && found {
+				rv.Name = prof.DisplayName
+			}
+			requests = append(requests, rv)
+		}
 	}
-
 	writeJSON(w, http.StatusOK, teamDetailPage{
 		Slug:              wt.Slug,
 		Name:              wt.Name,
@@ -310,6 +322,7 @@ func (s *Server) teamDetailPage(w http.ResponseWriter, r *http.Request, v viewer
 		CriteriaMet:       totalCMet,
 		CriteriaTotal:     totalCTotal,
 		KnownContacts:     knownContacts,
+		Requests:          requests,
 	})
 }
 

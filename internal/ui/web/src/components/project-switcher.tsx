@@ -1,5 +1,5 @@
 import { Check, CaretUpDown, FolderSimple, FolderSimpleDashed, Plus, SquaresFour } from "@phosphor-icons/react"
-import { useNavigate } from "react-router"
+import { useLocation, useNavigate } from "react-router"
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
 import { DraftPill } from "@/components/shell/marks"
@@ -10,6 +10,7 @@ import { useTeamScope } from "@/lib/team-scope"
 /** Names the project the page belongs to ("All projects" at the workspace level) and switches between projects. A new project that is not created yet shows its temporary name with a Draft mark. */
 export function ProjectSwitcher() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const place = usePlace()
   const scope = useTeamScope()
   const { drafts } = useSidebarModel()
@@ -39,10 +40,10 @@ export function ProjectSwitcher() {
       />
       <DropdownMenuContent align="start" className="max-h-96 w-auto min-w-64">
         <DropdownMenuLabel className="text-xs">Switch project</DropdownMenuLabel>
-        <DropdownMenuItem onClick={() => navigate("/")}>
+        <DropdownMenuItem onClick={() => navigate("/projects")}>
           <span className="flex flex-1 items-center justify-between gap-2">
             <span>All projects</span>
-            {place.kind === "workspace" && <Check className="size-3.5" aria-hidden />}
+            {place.kind === "workspace" && pathname === "/projects" && <Check className="size-3.5" aria-hidden />}
           </span>
         </DropdownMenuItem>
         {drafts.length > 0 && <DropdownMenuSeparator />}

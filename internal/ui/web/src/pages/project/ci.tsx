@@ -6,12 +6,13 @@ import { Button } from "@/components/optics/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { Outcome, type OutcomeTone } from "@/components/project/outcome"
-import { ViewSwitch, useDetailed } from "@/components/view-switch"
+import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatAgo, formatAgoAt, formatNumber } from "@/lib/format"
 import { safeGitHubRepoURL } from "@/lib/github-repo"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 import { ProjectPageFrame, projectApi, projectPath, shortId, useProjectName } from "@/pages/project/shared"
+import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
 
 const checkTone = (verdict: string): OutcomeTone => {
   const v = verdict.toLowerCase()
@@ -145,9 +146,12 @@ function WorkflowRuns({ d, detailed }: { d: CIPage; detailed: boolean }) {
 }
 
 export function ProjectCIPage() {
+  useTopBarViewSwitch()
   const project = useProjectName()
   const detailed = useDetailed()
   const page = usePage<CIPage>(projectApi(project, "ci"))
+
+  if (isTeamOnly(page)) return <TeamOnlyPage project={project} />
 
   return (
     <PageBody>
@@ -165,7 +169,6 @@ export function ProjectCIPage() {
                   <Button type="button" variant="outline" size="sm" onClick={page.refetch}>
                     <ArrowClockwise aria-hidden /> Refresh
                   </Button>
-                  <ViewSwitch />
                 </>
               }
             >

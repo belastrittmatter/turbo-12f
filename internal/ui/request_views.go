@@ -31,6 +31,8 @@ type accessView struct {
 	Editor   bool `json:"editor"`
 	Acceptor bool `json:"acceptor"`
 	Run      bool `json:"run"`
+	// Role is the viewer's role in the team that owns the conversation's project; the view follows from it.
+	Role string `json:"role,omitempty"`
 }
 
 type sourceView struct {
@@ -96,7 +98,7 @@ func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
 	base := pageBase{
 		ID:       a.ID,
 		Project:  a.Project,
-		Access:   accessView{Editor: a.Editor, Acceptor: a.Acceptor, Run: a.Run},
+		Access:   accessView{Editor: a.Editor, Acceptor: a.Acceptor, Run: a.Run, Role: a.Role},
 		Detailed: detailed(r),
 	}
 	if statusErr != nil {

@@ -842,10 +842,11 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 		re := regexp.MustCompile(`mux\.HandleFunc\("(GET /api/[^"]+)"`)
 		convRe := regexp.MustCompile(`mux\.HandleFunc\("GET "\+prefix(?:\+"([^"]*)")?`)
 		nonJSON := map[string]bool{
-			"GET /api/r/{id}/stream":          true,
-			"GET /api/r/{id}/evidence/{name}": true,
-			"GET /api/r/{id}/images/{name}":   true,
-			"GET /api/signin/github":          true, // a browser navigation that redirects to GitHub
+			"GET /api/r/{id}/stream":                               true,
+			"GET /api/r/{id}/evidence/{name}":                      true,
+			"GET /api/r/{id}/images/{name}":                        true,
+			"GET /api/p/{project}/board/issues/{issue}/images/{n}": true,
+			"GET /api/signin/github":                               true, // a browser navigation that redirects to GitHub
 		}
 		var serverRoutes []string
 		for _, m := range re.FindAllStringSubmatch(string(serverSrc), -1) {

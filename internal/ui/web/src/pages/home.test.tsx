@@ -287,6 +287,21 @@ test("renders empty home cleanly for operator and non-operator viewer", async ()
   expect(screen.queryByLabelText("What do you want?")).toBeNull()
 })
 
+test("New conversation is the composer alone: no needs-you, in-progress or finished lists, only a pointer to All projects", async () => {
+  stubApi(() => Promise.resolve({ ...sampleHome, inbox: [{ request: "r-20261122-100000-aaaa", title: "Bakery blog: comments", what: "Waiting for your OK", kind: "signoff", lane: "L1" }] }))
+
+  render(
+    <MemoryRouter>
+      <HomePage />
+    </MemoryRouter>,
+  )
+  await act(async () => {})
+  expect(screen.getByLabelText("What do you want?")).toBeTruthy()
+  expect(screen.queryByRole("heading", { name: /Needs you|In progress|Finished/ })).toBeNull()
+  expect(screen.queryByText("Bakery blog: comments")).toBeNull()
+  expect(screen.getByRole("link", { name: "All projects" }).getAttribute("href")).toBe("/projects")
+})
+
 const homeData: Home = {
   requests: [
     {
@@ -875,7 +890,7 @@ test("respects per-project projectMaxIssues cap above default 5 in StartRequest"
   expect(alert.getAttribute('role')).toBe('alert')
 })
 
-test("a signed-in operator with no team sees the projects and the composer while /api/home is still slow, and the full home when it lands", async () => {
+test("a signed-in operator with no team sees the composer while /api/home is still slow, built from the light project list, and the full home when it lands", async () => {
   const slow = deferred<Home>()
   vi.spyOn(api, "get").mockImplementation((path: string) => {
     if (path === "/api/home") return slow.promise as never
@@ -895,8 +910,8 @@ test("a signed-in operator with no team sees the projects and the composer while
   })
   const nav = container.querySelector('[aria-label="Main"]') as HTMLElement
   expect(screen.getByRole("button", { name: "Create team" })).toBeTruthy()
-  expect(within(nav).getByRole("link", { name: "bakery-blog" }).getAttribute("href")).toBe("/p/bakery-blog")
-  expect(within(nav).getByRole("link", { name: "shop" })).toBeTruthy()
+  expect(within(nav).getByRole("link", { name: "All projects" }).getAttribute("href")).toBe("/projects")
+  expect(useApp.getState().seen).toEqual(["bakery-blog", "shop"])
   expect(screen.getByText("What would you like to build?")).toBeTruthy()
   expect(screen.getByLabelText("What do you want?")).toBeTruthy()
 

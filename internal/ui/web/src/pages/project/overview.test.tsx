@@ -245,3 +245,15 @@ test("Detailed says whether the observer is watching this project", async () => 
   renderProjectPage("detailed")
   expect(await screen.findByText("Watching 1 conversation on this project.")).toBeTruthy()
 })
+
+test("a client sees no Access button and no link to the factory-only checks page", async () => {
+  resetAppStore(viewerUser)
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "client", level: "client", canStart: false, canManageAccess: false }))
+  renderProjectPage("detailed")
+
+  await screen.findByRole("region", { name: /Needs you/ })
+  expect(screen.queryByRole("button", { name: "Access" })).toBeNull()
+  expect(screen.queryByRole("button", { name: /Open checks/ })).toBeNull()
+  expect(screen.getByRole("button", { name: /All releases/ })).toBeTruthy()
+  expect(screen.queryByText("Harness and model health")).toBeNull()
+})

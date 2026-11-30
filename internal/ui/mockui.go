@@ -40,7 +40,7 @@ func fallbackMockSpec(c rolecontext.Conversation) *rolecontext.MockUISpec {
 		},
 	}
 	for _, sc := range mv.Screens {
-		ms := rolecontext.MockScreen{ID: sc.ID, Name: sc.Name, Headline: firstNonEmpty(sc.Description, mv.Summary, sc.Name)}
+		ms := rolecontext.MockScreen{ID: sc.ID, Name: sc.Name, Layout: "list", Headline: firstNonEmpty(sc.Description, mv.Summary, sc.Name)}
 		for i, r := range sc.Requirements {
 			if i == 8 {
 				break
@@ -49,7 +49,7 @@ func fallbackMockSpec(c rolecontext.Conversation) *rolecontext.MockUISpec {
 			if _, after, ok := strings.Cut(r, ":"); ok {
 				title = strings.TrimSpace(after)
 			}
-			ms.Items = append(ms.Items, rolecontext.MockItem{Title: title, Meta: strconv.Itoa(i + 1)})
+			ms.Items = append(ms.Items, rolecontext.MockItem{Title: title})
 		}
 		spec.Screens = append(spec.Screens, ms)
 	}
@@ -96,7 +96,7 @@ func (s *Server) mockUIFrame(w http.ResponseWriter, r *http.Request, v viewer) {
 	}
 	nonce := base64.StdEncoding.EncodeToString(raw[:])
 	q := r.URL.Query()
-	doc := renderMockUI(*spec, q.Get("screen"), q.Get("device"), nonce, time.Now())
+	doc := renderMockUI(*spec, q.Get("screen"), q.Get("device"), q.Get("design"), nonce, time.Now())
 	s.writeMockFrame(w, doc, nonce)
 }
 

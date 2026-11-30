@@ -4,8 +4,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api, ApiError } from "@/api/client"
 import type { BoardPage, ProjectMetricsPage, ProjectPage, SloppinessPage } from "@/api/types"
-import { AudienceSwitch } from "@/components/views/audience-switch"
-import { forgetSavedViews } from "@/lib/audience"
 import { resetAppStore } from "@/lib/store"
 import { operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser } from "@/lib/test-utils"
 import { ProjectOverviewPage } from "@/pages/project/overview"
@@ -61,7 +59,6 @@ function serve(page: ProjectPage) {
 function renderProject() {
   return render(
     <MemoryRouter initialEntries={["/p/bakery-blog?view=detailed"]}>
-      <AudienceSwitch />
       <Routes>
         <Route path="/p/:project" element={<ProjectOverviewPage />} />
       </Routes>
@@ -72,19 +69,15 @@ function renderProject() {
 beforeEach(() => {
   setupShellTestEnv("2026-11-22T20:00:00Z")
   vi.useRealTimers()
-  localStorage.clear()
-  forgetSavedViews()
 })
 
 afterEach(() => {
   teardownShellTestEnv()
-  localStorage.clear()
-  forgetSavedViews()
 })
 
-test("a project viewer opens the client view: the decisions they can answer, then plain numbers and charts in Detailed", async () => {
+test("a client of the owning team reads the client view: the decisions they can answer, then plain numbers and charts in Detailed", async () => {
   resetAppStore(viewerUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "viewer", canStart: false }))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "client", role: "client", canStart: true }))
   const post = vi.spyOn(api, "post").mockResolvedValue({ notice: "Approved." })
   renderProject()
 
@@ -94,7 +87,7 @@ test("a project viewer opens the client view: the decisions they can answer, the
   expect(screen.getByText("Next milestone")).toBeTruthy()
   expect(screen.getByText("Delivery over time")).toBeTruthy()
   expect(screen.queryByText("Harness and model health")).toBeNull()
-  expect(screen.getByRole("button", { name: "Client view" }).getAttribute("aria-pressed")).toBe("true")
+  expect(screen.queryByText("Checks on the staged work")).toBeNull()
 
   fireEvent.click(screen.getByRole("button", { name: "Approve" }))
   await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r-20261125-100000-aa01/approve", { lane: "L1" }), { timeout: 4000 })
@@ -102,7 +95,7 @@ test("a project viewer opens the client view: the decisions they can answer, the
 
 test("an operator opens the factory view with harness health, cost, queue, failures and sloppiness alerts", async () => {
   resetAppStore(operatorUser)
-  vi.spyOn(api, "get").mockImplementation(serve(healthyProjectPage))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "operator" }))
   renderProject()
 
   expect(await screen.findByText("Harness and model health")).toBeTruthy()
@@ -111,12 +104,11 @@ test("an operator opens the factory view with harness health, cost, queue, failu
   expect(screen.getByText("Queue")).toBeTruthy()
   expect(screen.getByText("Failures")).toBeTruthy()
   expect(screen.queryByText("Plan drift")).toBeNull()
-  expect(screen.getByRole("button", { name: "Factory view" }).getAttribute("aria-pressed")).toBe("true")
 })
 
-test("a project editor who is not an operator gets the lead layout: lanes, plan drift, decisions and the board", async () => {
+test("a member of the owning team who is not an operator gets the lead layout: lanes, plan drift, decisions and the board", async () => {
   resetAppStore(viewerUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "editor" }))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "editor", role: "member" }))
   renderProject()
 
   expect(await screen.findByText("Plan drift")).toBeTruthy()
@@ -126,69 +118,27 @@ test("a project editor who is not an operator gets the lead layout: lanes, plan 
   expect(screen.queryByText("Checks on the staged work")).toBeNull()
 })
 
-test("flipping the switch changes the layout and the choice survives a reload for that user", async () => {
+test("a viewer of the owning team reads the factory's checks, read-only", async () => {
   resetAppStore(viewerUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "viewer", canStart: false }))
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "viewer", role: "viewer", canStart: false }))
   renderProject()
 
-  expect(await screen.findByText("Delivery over time")).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "Factory view" }))
   expect(await screen.findByText("Checks on the staged work")).toBeTruthy()
   expect(screen.getByText("Bugs found and missed")).toBeTruthy()
   expect(screen.queryByText("Delivery over time")).toBeNull()
-  expect(localStorage.getItem("t12-audience:viewer@example.com")).toBe("factory")
-
-  cleanup()
-  renderProject()
-  expect(await screen.findByText("Checks on the staged work")).toBeTruthy()
-
-  fireEvent.click(screen.getByRole("button", { name: "Client view" }))
-  expect(await screen.findByText("Delivery over time")).toBeTruthy()
-  expect(localStorage.getItem("t12-audience:viewer@example.com")).toBe("client")
 })
 
-test("each user keeps their own choice", async () => {
-  localStorage.setItem("t12-audience:lan@example.com", "client")
-  resetAppStore(operatorUser)
-  vi.spyOn(api, "get").mockImplementation(serve(healthyProjectPage))
+test("the view follows the role, not a switch: the same person is a client of one team and a member of another", async () => {
+  resetAppStore(viewerUser)
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "client", role: "client", canStart: true }))
   renderProject()
   expect(await screen.findByText("Delivery over time")).toBeTruthy()
-  expect(screen.queryByText("Harness and model health")).toBeNull()
-
-  cleanup()
-  resetAppStore(viewerUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "viewer", canStart: false }))
-  renderProject()
-  expect(await screen.findByText("Delivery over time")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Client view" }).getAttribute("aria-pressed")).toBe("true")
-})
-
-test("the switch is absent on pages that do not honour it", () => {
-  resetAppStore(viewerUser)
-  render(<AudienceSwitch />)
+  expect(screen.queryByRole("button", { name: "Factory view" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Client view" })).toBeNull()
-})
 
-test("the view the server saved for the user wins over a stale one in this browser", async () => {
-  localStorage.setItem("t12-audience:lan@example.com", "factory")
-  resetAppStore({ ...operatorUser, audienceView: "client" })
-  vi.spyOn(api, "get").mockImplementation(serve(healthyProjectPage))
+  cleanup()
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "editor", role: "owner" }))
   renderProject()
-
-  expect(await screen.findByText("Delivery over time")).toBeTruthy()
-  expect(screen.queryByText("Harness and model health")).toBeNull()
-  expect(localStorage.getItem("t12-audience:lan@example.com")).toBe("client")
-})
-
-test("choosing a view is saved on the server, and a failed save keeps the choice on this device", async () => {
-  resetAppStore(viewerUser)
-  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "viewer", canStart: false }))
-  const post = vi.spyOn(api, "post").mockRejectedValue(new ApiError(500, "down"))
-  renderProject()
-
-  expect(await screen.findByText("Delivery over time")).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "Factory view" }))
-  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/account/audience", { view: "factory" }))
-  expect(await screen.findByText("Checks on the staged work")).toBeTruthy()
-  expect(localStorage.getItem("t12-audience:viewer@example.com")).toBe("factory")
+  expect(await screen.findByText("Plan drift")).toBeTruthy()
+  expect(screen.queryByText("Delivery over time")).toBeNull()
 })

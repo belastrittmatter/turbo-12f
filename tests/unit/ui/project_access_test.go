@@ -89,19 +89,12 @@ func TestProjectAccessEndpointsInviteUpdateRemoveAndSync(t *testing.T) {
 		t.Fatalf("operator access page knownUsers mismatch: %+v", oPage)
 	}
 
-	if _, _, err := a.acc.AskAccess("pending@example.com", access.AskOptions{Password: "pw-hash-1234"}); err != nil {
-		t.Fatal(err)
-	}
 	pendRec := a.post("/api/p/bakery-blog/access/invite", url.Values{
-		"email": {"pending@example.com"},
+		"email": {"unknown@example.com"},
 		"level": {"viewer"},
 	}, editor)
-	if pendRec.Code != http.StatusBadRequest {
-		t.Fatalf("non-operator inviting pending signup = %d %s, want 400", pendRec.Code, pendRec.Body.String())
-	}
-	stAfterPend, _ := a.acc.Read()
-	if _, stillAsking := stAfterPend.Asking["pending@example.com"]; !stillAsking {
-		t.Fatalf("non-operator cleared pending signup: %+v", stAfterPend.Asking)
+	if pendRec.Code != http.StatusForbidden {
+		t.Fatalf("non-operator inviting an address with no account = %d %s, want 403", pendRec.Code, pendRec.Body.String())
 	}
 
 	tokensBefore := rowCount(t, a.acc, "auth_tokens")

@@ -8,6 +8,7 @@ import {
   DeviceTablet,
   MapPin,
   PaperPlaneTilt,
+  Palette,
   Trash,
   X,
 } from "@phosphor-icons/react"
@@ -21,6 +22,8 @@ import { Button } from "@/components/optics/button"
 import { Input } from "@/components/optics/input"
 import { Spinner } from "@/components/optics/spinner"
 import { Textarea } from "@/components/optics/textarea"
+import { mockDesigns, useMockDesign, type MockDesign } from "@/components/mock/designs"
+import { isTyping, wrapTab, wrapTabFromFrame, useModalFocus } from "@/lib/modal-focus"
 import { formatTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -29,8 +32,8 @@ const FRAME_PATIENCE_MS = 6000
 
 export type Device = "desktop" | "tablet" | "mobile"
 
-export const mockFrameUrl = (id: string, screen: string, device: Device, rev: number) =>
-  `/api/c/${id}/mock-ui/frame?screen=${encodeURIComponent(screen)}&device=${device}&rev=${rev}`
+export const mockFrameUrl = (id: string, screen: string, device: Device, rev: number, design: MockDesign = "auto") =>
+  `/api/c/${id}/mock-ui/frame?screen=${encodeURIComponent(screen)}&device=${device}&rev=${rev}${design === "auto" ? "" : `&design=${design}`}`
 
 export const mockTemplateLabels: Record<string, string> = {
   countdown: "Event countdown",
@@ -40,7 +43,7 @@ export const mockTemplateLabels: Record<string, string> = {
   portfolio: "Portfolio",
   blog: "Blog",
   ecommerce: "Shop",
-  dashboard: "Dashboard",
+  dashboard: "App",
 }
 
 const devices: { id: Device; label: string; icon: typeof Desktop; w: number; h: number; pad: number; top: number }[] = [
@@ -60,7 +63,13 @@ type Pin = {
   viewH: number
 }
 
-type FrameMessage = { type: "screen"; id: string } | { type: "focus"; id: string } | { type: "pin"; pin: Pin } | { type: "ready" }
+type FrameMessage =
+  | { type: "screen"; id: string }
+  | { type: "focus"; id: string }
+  | { type: "pin"; pin: Pin }
+  | { type: "ready" }
+  | { type: "key"; key: string }
+  | { type: "tab"; shift: boolean }
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null)
 
@@ -69,6 +78,8 @@ function parseFrameMessage(data: unknown): FrameMessage | null {
   const m = data as Record<string, unknown>
   if (m.t12 !== 1) return null
   if (m.type === "ready") return { type: "ready" }
+  if (m.type === "key" && typeof m.key === "string") return { type: "key", key: m.key }
+  if (m.type === "tab") return { type: "tab", shift: m.shift === true }
   if ((m.type === "screen" || m.type === "focus") && typeof m.id === "string") return { type: m.type, id: m.id }
   if (m.type === "pin" && typeof m.selector === "string") {
     const [x, y, pageX, pageY, viewW, viewH] = [num(m.x), num(m.y), num(m.pageX), num(m.pageY), num(m.viewW), num(m.viewH)]
@@ -126,6 +137,10 @@ function DeviceFrame({ device, box, children }: { device: (typeof devices)[numbe
   )
 }
 
+const Kbd = ({ children }: { children: React.ReactNode }) => (
+  <kbd className="bg-muted text-foreground rounded border px-1.5 py-0.5 font-mono text-[0.7rem]">{children}</kbd>
+)
+
 export const approvedNotice = "Mock UI approved. Review the plan below to confirm & build."
 
 /** What the person approved, kept with the approval: the template and the palette it was drawn with. */
@@ -175,10 +190,13 @@ export function MockUIViewer({
   const frame = useRef<HTMLIFrameElement | null>(null)
   const scrolledTick = useRef(0)
   const closeBtn = useRef<HTMLButtonElement | null>(null)
+  const dialog = useRef<HTMLDivElement | null>(null)
+  const shortcutRef = useRef<(key: string) => void>(() => {})
+  const [design, chooseDesign] = useMockDesign(id)
   const [canvas, box] = useBox<HTMLDivElement>()
 
   const activeScreen = screens.find((s) => s.id === screenId) ?? screens[0]!
-  const key = `${mockUI.rev}-${activeScreen.id}-${device}-${reloads}`
+  const key = `${mockUI.rev}-${activeScreen.id}-${device}-${design}-${reloads}`
   const loaded = loadedKey === key
   const stalled = stalledKey === key && !loaded
   const loadedNow = useRef(loadedKey)
@@ -247,7 +265,10 @@ export function MockUIViewer({
       const m = parseFrameMessage(e.data)
       if (!m) return
       if (m.type === "ready") setLoadedKey(key)
-      else if (m.type === "screen") {
+      else if (m.type === "key") shortcutRef.current(m.key)
+      else if (m.type === "tab") {
+        if (dialog.current) wrapTabFromFrame(dialog.current, m.shift, frame.current)
+      } else if (m.type === "screen") {
         if (screens.some((s) => s.id === m.id) && m.id !== screenId) {
           setScreenId(m.id)
           setDraft(null)
@@ -267,8 +288,8 @@ export function MockUIViewer({
     return () => window.removeEventListener("message", onMessage)
   }, [comments, key, screenId, screens])
 
+  useModalFocus(dialog, closeBtn)
   useEffect(() => {
-    closeBtn.current?.focus()
     const prev = document.body.style.overflow
     document.body.style.overflow = "hidden"
     return () => {
@@ -310,18 +331,56 @@ export function MockUIViewer({
 
   const approve = () => void run(`/api/c/${id}/mock-ui/approve`, { tokens: approvalTokens(mockUI) }, approvedNotice)
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== "Escape") return
-    e.stopPropagation()
-    if (draft) {
-      setDraft(null)
-      setDraftNote("")
-    } else if (commentMode) setCommentMode(false)
-    else onClose()
+  const stepScreen = (delta: number) => {
+    const at = screens.findIndex((s) => s.id === activeScreen.id)
+    const next = screens[at + delta]
+    if (next) switchScreen(next.id)
+  }
+
+  /** The keys the viewer answers, whether they were pressed in the viewer or inside the mock page. */
+  const shortcut = (k: string) => {
+    if (k === "Escape") {
+      if (draft) {
+        setDraft(null)
+        setDraftNote("")
+      } else if (commentMode) setCommentMode(false)
+      else onClose()
+    } else if (k === "ArrowLeft") stepScreen(-1)
+    else if (k === "ArrowRight") stepScreen(1)
+    else if (k === "c" || k === "C") setCommentMode((v) => !v)
+  }
+  useEffect(() => {
+    shortcutRef.current = shortcut
+  })
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Tab") {
+      if (wrapTab(e.currentTarget, e.shiftKey, document.activeElement)) e.preventDefault()
+      return
+    }
+    if (e.key === "Escape") {
+      e.stopPropagation()
+      e.preventDefault()
+      shortcut("Escape")
+      return
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "c" || e.key === "C") {
+      e.preventDefault()
+      shortcut(e.key)
+    }
   }
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Mock UI viewer" onKeyDown={onKeyDown} className="bg-background fixed inset-0 z-50 flex flex-col">
+    <div
+      ref={dialog}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mock UI viewer"
+      aria-keyshortcuts="Escape ArrowLeft ArrowRight c"
+      onKeyDown={onKeyDown}
+      className="bg-background fixed inset-0 z-50 flex flex-col"
+    >
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2.5">
         <div className="min-w-0">
           <h2 className="truncate text-sm font-semibold">{mockUI.brand || mockUI.title}</h2>
@@ -367,11 +426,35 @@ export function MockUIViewer({
           })}
         </div>
 
+        <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-0.5" role="group" aria-label="Design">
+          <Palette className="text-muted-foreground ml-1.5 size-4 shrink-0" aria-hidden />
+          {mockDesigns.map((d) => (
+            <Button
+              key={d.id}
+              type="button"
+              size="sm"
+              variant={design === d.id ? "selected" : "ghost"}
+              aria-pressed={design === d.id}
+              title={d.hint}
+              onClick={() => {
+                chooseDesign(d.id)
+                setDraft(null)
+              }}
+            >
+              {d.label}
+            </Button>
+          ))}
+        </div>
+
         <Button type="button" size="sm" variant={commentMode ? "selected" : "outline"} aria-pressed={commentMode} onClick={() => setCommentMode((v) => !v)}>
           <MapPin aria-hidden /> Comment mode
         </Button>
 
         <div className="ml-auto flex items-center gap-2">
+          <p className="text-muted-foreground hidden items-center gap-1.5 text-xs 2xl:flex" aria-hidden>
+            <Kbd>←</Kbd>
+            <Kbd>→</Kbd> screens <Kbd>C</Kbd> comment <Kbd>Esc</Kbd> close
+          </p>
           {mockUI.approved ? (
             <Badge className="gap-1">
               <CheckCircle className="size-3" weight="fill" aria-hidden /> Approved
@@ -411,7 +494,7 @@ export function MockUIViewer({
               <Button
                 size="sm"
                 variant="ghost"
-                render={<a href={mockFrameUrl(id, activeScreen.id, device, mockUI.rev)} target="_blank" rel="noopener noreferrer" />}
+                render={<a href={mockFrameUrl(id, activeScreen.id, device, mockUI.rev, design)} target="_blank" rel="noopener noreferrer" />}
                 nativeButton={false}
               >
                 Open on its own
@@ -424,7 +507,7 @@ export function MockUIViewer({
                 key={key}
                 ref={frame}
                 title={`${mockUI.brand || mockUI.title}: ${activeScreen.name} (${device})`}
-                src={mockFrameUrl(id, activeScreen.id, device, mockUI.rev)}
+                src={mockFrameUrl(id, activeScreen.id, device, mockUI.rev, design)}
                 sandbox="allow-scripts"
                 referrerPolicy="no-referrer"
                 onLoad={() => setLoadedKey(key)}

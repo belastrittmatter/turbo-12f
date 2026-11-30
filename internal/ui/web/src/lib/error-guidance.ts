@@ -169,7 +169,7 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
       steps: [
         "Open Technical details below to see the failing step and GitHub Actions run link.",
         isOperator
-          ? "Check the GitHub Actions workflow logs, secrets (AGY_OAUTH_TOKEN_B64 / T12_GH_TOKEN), and Connections, then retry."
+          ? "Check the GitHub Actions workflow logs and that GitHub and your AI tool are connected under Your connections, then retry."
           : "Ask an Operator to inspect the cloud worker logs and retry this step.",
       ],
       suggestedLink: isOperator ? { label: "Open Connections", to: "/connections" } : undefined,

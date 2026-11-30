@@ -4,7 +4,7 @@ Run `turbo-12f` with zero local machine limits:
 
 - **Vercel (UI + API):** Serves the React SPA from `internal/ui/web/dist` and the Go serverless handler at `api/index.go`. Handles auth, read views, approvals, sign-offs, and dispatches GitHub Actions workers against the same database.
 - **Neon Postgres (Single Source of Truth):** Accounts, sessions, conversations, event logs (hash chain intact), evidence, runs, cloud jobs and queued tasks, project snapshots, encrypted project variables, the outbox and metrics all live in one Neon database (`DATABASE_URL`, the pooled connection string). The Vercel function and the worker are stateless: both read and write that database, so they never disagree. Local disk is only scratch (project checkouts, worktrees, caches).
-- **GitHub Actions Workers (`.github/workflows/t12-worker.yml`):** Runs `agy` (using your personal OAuth tokens) for Context Creator turns (`ask`, `answer`, `issues`) as well as `confirm`, `run`, `release merge`, `connect`, `init-project`, and `config`, writing progress to `cloud_jobs` in the database as it goes.
+- **GitHub Actions Workers (`.github/workflows/t12-worker.yml`):** Runs `agy` (using the requesting person's own sign-in) for Context Creator turns (`ask`, `answer`, `issues`) as well as `confirm`, `run`, `release merge`, `connect`, `init-project`, and `config`, writing progress to `cloud_jobs` in the database as it goes.
 - **Project variables key:** project environment variables are stored encrypted (AES-256-GCM). The master key is `T12_PROJECT_ENV_KEY` (base64 of 32 random bytes), never stored in the database. Set the same value on Vercel and as a GitHub Actions secret.
 
 ## Setup with `agy` OAuth (No API Key Needed)
@@ -14,17 +14,22 @@ Run `turbo-12f` with zero local machine limits:
    ./scripts/cloud-setup.sh cone-labs
    ```
    By hand: `gh secret set DATABASE_URL --repo <T12_WORKFLOW_REPO>` and `gh secret set T12_PROJECT_ENV_KEY --repo <T12_WORKFLOW_REPO>`. The worker refuses to start without `DATABASE_URL`.
-2. Export your `agy` Google OAuth tokens into GitHub Actions secrets on `T12_WORKFLOW_REPO`:
+2. Per-person credentials: runs use the credentials of the person who asked, which each person connects under **Connections** ([hosting.md](hosting.md#your-connections)). Nothing about them goes into the workflow inputs. Add the GitHub App's `T12_GITHUB_CLIENT_ID` and `T12_GITHUB_CLIENT_SECRET` as secrets on `T12_WORKFLOW_REPO` so the worker can refresh GitHub tokens. Steps 2 (the factory's own `agy` sign-in) and 3 (`T12_GH_TOKEN`) below are only the **factory-wide fallback**: they take effect only when the repository variable `T12_SHARED_CREDENTIALS` is `1` (and `T12_SHARED_CREDENTIALS=1` on Vercel).
+   Export your `agy` Google OAuth tokens into GitHub Actions secrets on `T12_WORKFLOW_REPO` (fallback):
    ```sh
    ./scripts/cloud-setup.sh --agy-oauth cone-labs
    ```
    This uploads `AGY_OAUTH_TOKEN_B64` and `AGY_CREDENTIAL_USER_SCOPE_B64`. If your desktop `agy` keeps tokens in an OS keyring instead of `~/.gemini/antigravity-cli/antigravity-oauth-token`, the script launches a one-time headless `agy` OAuth prompt in a temporary directory and uploads the resulting files.
-3. Add `T12_GH_TOKEN` (GitHub PAT with `repo` and `workflow` scope for the project repos) as a GitHub Actions secret on `T12_WORKFLOW_REPO`.
+3. Fallback only: `T12_GH_TOKEN` (GitHub PAT with `repo` and `workflow` scope) as a GitHub Actions secret on `T12_WORKFLOW_REPO`. The Vercel `GITHUB_TOKEN` stays required: it dispatches the worker workflow.
 4. Deploy to Vercel:
    - Import the `turbo-12f` repository in Vercel (`vercel.json` configures the Bun build and Go `api/index.go` function).
    - Set the environment variables from `.env.vercel.example` (`DATABASE_URL` and `T12_PROJECT_ENV_KEY` for every environment), including `T12_AGY_OAUTH=1` and `T12_CLOUD_ASK_MODE=worker`.
 5. Open your Vercel URL and sign in with `T12_OPERATOR_EMAIL` and `T12_OPERATOR_PASSWORD`.
-6. Optional, **Sign in with GitHub**: set `T12_GITHUB_CLIENT_ID` and `T12_GITHUB_CLIENT_SECRET` (and `T12_PUBLIC_URL` to the address people open) on each Vercel environment. The GitHub App settings are in [hosting.md](hosting.md#sign-in-with-github).
+6. **Sign-up is open.** Anyone can create an account: with GitHub, or with an email address when SMTP is set up (the
+   address is proved by a one-time link). Without SMTP, only GitHub sign-up and invites work on a non-local address.
+   Requests for access happen only per team; admins see the check code on the team page. See
+   [hosting.md](hosting.md#who-can-sign-up).
+7. Optional, **Sign in with GitHub**: set `T12_GITHUB_CLIENT_ID` and `T12_GITHUB_CLIENT_SECRET` (and `T12_PUBLIC_URL` to the address people open) on each Vercel environment. The GitHub App settings are in [hosting.md](hosting.md#sign-in-with-github).
 
 ## Trade-offs & Notes
 

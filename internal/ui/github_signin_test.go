@@ -243,52 +243,32 @@ func TestGitHubSignInKnowsReturningUserByIdNotLoginOrEmail(t *testing.T) {
 	if u, ok, _ := f.acc.User(sc.Value); !ok || u.Email != "op@example.com" || u.GitHubLogin != "new-login" {
 		t.Fatalf("session user = %+v ok=%v", u, ok)
 	}
-	if len(mustAsking(t, f)) != 0 {
-		t.Fatal("a returning user queued a request for access")
+	if st, _ := f.acc.Read(); len(st.Users) != 1 {
+		t.Fatalf("a returning user made a second account: %+v", st.Users)
 	}
 }
 
-func mustAsking(t *testing.T, f githubFixture) map[string]bool {
-	t.Helper()
-	st, err := f.acc.Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := map[string]bool{}
-	for e := range st.Asking {
-		out[e] = true
-	}
-	return out
-}
-
-func TestGitHubSignInUnknownPersonFollowsAccessPolicy(t *testing.T) {
+func TestGitHubSignInCreatesTheAccountOfAnUnknownPerson(t *testing.T) {
 	f := newGitHubFixture(t)
 	f.gh.id = 200
+	f.gh.login = "stranger-gh"
 	f.gh.emails = []fakeGitHubEmail{
 		{Email: "op@example.com", Primary: true, Verified: false},
 		{Email: "stranger@example.com", Verified: true},
 	}
 	state, cookie := f.begin(t, false)
 	rec := f.callback(t, goodCallback(state), cookie)
-	wantRedirect(t, rec, "/signin?github=asked")
+	wantRedirect(t, rec, "/")
 	sc := cookieNamed(rec, CookieName)
 	if sc == nil {
-		t.Fatal("no waiting session cookie")
+		t.Fatal("no session cookie")
 	}
-	if _, ok, _ := f.acc.User(sc.Value); ok {
-		t.Fatal("an unknown person is signed in without approval")
+	u, ok, _ := f.acc.User(sc.Value)
+	if !ok || u.Email != "stranger@example.com" || u.GitHubID != 200 || u.GitHubLogin != "stranger-gh" || u.Operator || !u.NeedsOnboarding {
+		t.Fatalf("session user = %+v ok=%v", u, ok)
 	}
-	if a, asked, _ := f.acc.Asked(sc.Value); !asked || a.Email != "stranger@example.com" {
-		t.Fatalf("waiting = %+v asked=%v", a, asked)
-	}
-	st, _ := f.acc.Read()
-	if _, ok := st.Asking["op@example.com"]; ok {
-		t.Fatal("the unverified address of an existing account was used")
-	}
-	for _, u := range st.Users {
-		if u.GitHubID == 200 || u.Email == "stranger@example.com" {
-			t.Fatalf("account created or linked before approval: %+v", u)
-		}
+	if op := f.user(t, "op@example.com"); op.GitHubID != 0 {
+		t.Fatalf("the unverified address linked the Operator's account: %+v", op)
 	}
 }
 
@@ -304,8 +284,8 @@ func TestGitHubSignInIgnoresUnverifiedEmail(t *testing.T) {
 	if u := f.user(t, "op@example.com"); u.GitHubID != 0 {
 		t.Fatalf("linked through an unverified address: %+v", u)
 	}
-	if len(mustAsking(t, f)) != 0 {
-		t.Fatal("a request for access was queued")
+	if st, _ := f.acc.Read(); len(st.Users) != 1 {
+		t.Fatalf("an account was made without a verified address: %+v", st.Users)
 	}
 }
 
@@ -389,7 +369,7 @@ func TestGitHubLinkNeedsSessionAndTiesTheAccount(t *testing.T) {
 
 func TestGitHubLinkRefusesAccountLinkedElsewhere(t *testing.T) {
 	f := newGitHubFixture(t)
-	if _, _, err := f.acc.SignInGitHub(access.GitHubIdentity{ID: 100, Login: "octo", Emails: []string{"op@example.com"}}, access.AskOptions{}); err != nil {
+	if _, err := f.acc.SignInGitHub(access.GitHubIdentity{ID: 100, Login: "octo", Emails: []string{"op@example.com"}}, access.SignUpOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	bob := f.withPassword(t, "bob@example.com")
@@ -470,14 +450,11 @@ func TestDisconnectGitHubNeedsCSRFAndAnotherWayIn(t *testing.T) {
 
 func TestDisconnectGitHubRefusesLastWayIn(t *testing.T) {
 	f := newGitHubFixture(t)
-	sid, _, err := f.acc.AskAccess("lone@example.com", access.AskOptions{})
+	signUp, err := f.acc.SignUp("lone@example.com", access.SignUpOptions{Local: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _, _ := f.acc.Asked(sid)
-	if err := f.acc.Approve(f.op, "lone@example.com", a.Code); err != nil {
-		t.Fatal(err)
-	}
+	sid := signUp.SessionID
 	lone := f.user(t, "lone@example.com")
 	if err := f.acc.LinkGitHub(lone, access.GitHubIdentity{ID: 77, Login: "lone-gh"}); err != nil {
 		t.Fatal(err)

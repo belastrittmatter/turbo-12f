@@ -3,7 +3,6 @@ import { Link } from "react-router"
 
 import { api } from "@/api/client"
 import type { StoragePage } from "@/api/types"
-import { TopBarActions } from "@/components/app-shell"
 import { Confirm } from "@/components/confirm"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
@@ -12,12 +11,14 @@ import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { DataTable } from "@/components/telemetry/tables"
 import { Headline, plural } from "@/components/telemetry/section"
 import { Meter } from "@/components/ui-kit"
-import { ViewSwitch, useDetailed } from "@/components/view-switch"
+import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatNumber } from "@/lib/format"
 import { usePage } from "@/lib/use-page"
 import { formatBytes, ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
+import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
 
 export function ProjectStoragePage() {
+  useTopBarViewSwitch()
   const project = useProjectName()
   const detailed = useDetailed()
   const page = usePage<StoragePage>(projectApi(project, "storage"))
@@ -34,11 +35,10 @@ export function ProjectStoragePage() {
     }
   }
 
+  if (isTeamOnly(page)) return <TeamOnlyPage project={project} />
+
   return (
     <PageBody>
-      <TopBarActions>
-        <ViewSwitch />
-      </TopBarActions>
       <ProjectPageFrame
         project={project}
         title="Storage"
@@ -54,7 +54,7 @@ export function ProjectStoragePage() {
             const largest = Math.max(1, ...d.items.map((i) => i.bytes))
             const rows = d.items.filter((i) => detailed || i.bytes > 0 || i.key === "caches").sort((a, b) => b.bytes - a.bytes)
             return (
-              <div className="max-w-5xl">
+              <div>
                 <Headline>
                   This project uses <strong>{formatBytes(d.total)}</strong>
                   {d.diskTotal > 0 && (

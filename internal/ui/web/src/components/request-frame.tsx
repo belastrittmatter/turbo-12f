@@ -6,9 +6,8 @@ import { Badge } from "@/components/optics/badge"
 import { Skeleton } from "@/components/optics/skeleton"
 import { StatusDot } from "@/components/status"
 import { TitleTip } from "@/components/title-tip"
-import { TopBarActions } from "@/components/app-shell"
 import { CopyButton } from "@/components/ui-kit"
-import { ViewSwitch } from "@/components/view-switch"
+import { useTopBarViewSwitch } from "@/components/view-switch"
 import { resolveSources, safeGitHubIssueURL } from "@/lib/github-issue"
 import { safeGitHubRepoURL } from "@/lib/github-repo"
 import { projectPath } from "@/lib/request-tabs"
@@ -32,6 +31,7 @@ export function RequestFrame({
   fill?: boolean
   children: ReactNode
 }) {
+  useTopBarViewSwitch(!tester)
   const cached = useApp((s) => s.heads[id])
   const known = useApp((s) => s.home?.requests.find((r) => r.id === id))
   const setHead = useApp((s) => s.setHead)
@@ -66,7 +66,6 @@ export function RequestFrame({
 
   return (
     <div className={cn("flex flex-col", fill ? "h-full min-h-[34rem]" : "min-h-full")}>
-      <TopBarActions>{!tester && <ViewSwitch />}</TopBarActions>
       <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b-2 border-dashed border-plum-rule px-4 py-3 md:px-6 xl:px-8">
         {title ? (
           <h1 className="min-w-0 max-w-full truncate text-xl leading-tight font-semibold md:text-2xl">

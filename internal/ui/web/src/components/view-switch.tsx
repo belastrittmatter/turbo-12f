@@ -1,13 +1,22 @@
+import { useContext, useEffect } from "react"
 import { Link, useLocation, useSearchParams } from "react-router"
 
+import { TopBarContext } from "@/components/shell/top-bar"
 import { cn } from "@/lib/utils"
+
+/** Opt the page into the Simple/Detailed switch in the top bar. Call it once in the page; there is no switch to render. */
+export function useTopBarViewSwitch(enabled = true) {
+  const { registerViewSwitch } = useContext(TopBarContext)
+  useEffect(() => (enabled ? registerViewSwitch() : undefined), [enabled, registerViewSwitch])
+}
 
 export function useDetailed(): boolean {
   const [params] = useSearchParams()
   return params.get("view") === "detailed"
 }
 
-export function ViewSwitch({ className }: { className?: string }) {
+/** The Simple/Detailed control. Only the top bar renders it. */
+export function ViewSwitchControl({ className }: { className?: string }) {
   const { pathname, search } = useLocation()
   const detailed = useDetailed()
   const params = new URLSearchParams(search)

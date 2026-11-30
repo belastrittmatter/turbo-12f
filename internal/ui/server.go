@@ -107,14 +107,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/account/github/disconnect", s.signedIn(s.disconnectGitHub))
 	mux.HandleFunc("POST /api/link", s.redeem)
 	mux.HandleFunc("POST /api/signup", s.signUp)
-	mux.HandleFunc("POST /api/signup/cancel", s.cancelSignUp)
 	mux.HandleFunc("POST /api/signout", s.signedIn(s.signOut))
 	mux.HandleFunc("POST /api/account/password", s.signedIn(s.changeOwnPassword))
 	mux.HandleFunc("POST /api/account/tailscale", s.signedIn(s.linkOwnTailscale))
 	mux.HandleFunc("GET /api/account/profile", s.signedIn(s.accountProfile))
 	mux.HandleFunc("POST /api/account/profile", s.signedIn(s.saveAccountProfile))
 	mux.HandleFunc("POST /api/account/onboarding/skip", s.signedIn(s.skipOnboarding))
-	mux.HandleFunc("POST /api/account/audience", s.signedIn(s.saveAudience))
 	mux.HandleFunc("GET /api/account/settings", s.signedIn(s.accountSettingsPage))
 	mux.HandleFunc("POST /api/account/general", s.signedIn(s.saveAccountGeneral))
 	mux.HandleFunc("POST /api/account/sessions/revoke", s.signedIn(s.signOutOtherSessions))
@@ -130,9 +128,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/access/level", s.signedIn(s.operator(s.setLevel)))
 	mux.HandleFunc("POST /api/access/operator", s.signedIn(s.operator(s.setOperator)))
 	mux.HandleFunc("POST /api/access/transfer", s.signedIn(s.operator(s.transfer)))
-	mux.HandleFunc("POST /api/access/approve", s.signedIn(s.operator(s.approveAccess)))
-	mux.HandleFunc("POST /api/access/deny", s.signedIn(s.operator(s.denyAccess)))
-	mux.HandleFunc("POST /api/access/deny-all", s.signedIn(s.operator(s.denyAllAccess)))
 	mux.HandleFunc("GET /api/agent", s.signedIn(s.agentPage))
 	mux.HandleFunc("POST /api/agent", s.signedIn(s.operator(s.setAgent)))
 	mux.HandleFunc("GET /api/mode", s.signedIn(s.modePage))
@@ -143,6 +138,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/observer", s.signedIn(s.operator(s.setObserver)))
 	mux.HandleFunc("GET /api/github/repos", s.signedIn(s.operator(s.githubRepos)))
 	mux.HandleFunc("GET /api/github/issues", s.signedIn(s.githubIssues))
+	mux.HandleFunc("GET /api/connections", s.signedIn(s.connectionsPage))
+	mux.HandleFunc("POST /api/connections/{kind}", s.signedIn(s.connectionSave))
+	mux.HandleFunc("POST /api/connections/{kind}/remove", s.signedIn(s.connectionRemove))
 	mux.HandleFunc("GET /api/setup/status", s.signedIn(s.operator(s.setupStatus)))
 	mux.HandleFunc("POST /api/setup/github/start", s.signedIn(s.operator(s.setupStart("github", (*setup.Manager).StartGitHubOAuth))))
 	mux.HandleFunc("POST /api/setup/github/cancel", s.signedIn(s.operator(s.setupCancel("github", "GitHub"))))
@@ -164,30 +162,32 @@ func (s *Server) Handler() http.Handler {
 	s.registerConversationRoutes(mux, "/api/r/{id}")
 	mux.HandleFunc("GET /api/scorecard", s.signedIn(s.operator(s.scorecardPage)))
 	mux.HandleFunc("GET /api/metrics/sloppiness", s.signedIn(s.sloppinessPage))
-	mux.HandleFunc("GET /api/p/{project}/metrics", s.signedIn(s.projectMetricsPage))
+	mux.HandleFunc("GET /api/p/{project}/metrics", s.signedIn(s.teamOnly(s.projectMetricsPage)))
 	mux.HandleFunc("GET /api/p/{project}", s.signedIn(s.projectRollupPage))
 	mux.HandleFunc("POST /api/p/{project}/release", s.signedIn(s.projectReleaseAction))
 	mux.HandleFunc("POST /api/p/{project}/archive", s.signedIn(s.operator(s.archiveProject)))
 	mux.HandleFunc("POST /api/p/{project}/delete", s.signedIn(s.operator(s.deleteProject)))
-	mux.HandleFunc("GET /api/p/{project}/access", s.signedIn(s.projectAccessPage))
-	mux.HandleFunc("POST /api/p/{project}/access/invite", s.signedIn(s.projectShareInvite))
-	mux.HandleFunc("POST /api/p/{project}/access/level", s.signedIn(s.projectSetLevel))
-	mux.HandleFunc("GET /api/p/{project}/preferences", s.signedIn(s.prefsPage))
-	mux.HandleFunc("POST /api/p/{project}/preferences", s.signedIn(s.setPref))
+	mux.HandleFunc("GET /api/p/{project}/access", s.signedIn(s.teamOnly(s.projectAccessPage)))
+	mux.HandleFunc("POST /api/p/{project}/access/invite", s.signedIn(s.teamOnly(s.projectShareInvite)))
+	mux.HandleFunc("POST /api/p/{project}/access/level", s.signedIn(s.teamOnly(s.projectSetLevel)))
+	mux.HandleFunc("GET /api/p/{project}/preferences", s.signedIn(s.teamOnly(s.prefsPage)))
+	mux.HandleFunc("POST /api/p/{project}/preferences", s.signedIn(s.teamOnly(s.setPref)))
 	mux.HandleFunc("GET /api/p/{project}/deployments", s.signedIn(s.projectDeploymentsPage))
-	mux.HandleFunc("GET /api/p/{project}/ci", s.signedIn(s.projectCIPage))
-	mux.HandleFunc("GET /api/p/{project}/logs", s.signedIn(s.projectLogsPage))
-	mux.HandleFunc("GET /api/p/{project}/env", s.signedIn(s.projectEnvPage))
-	mux.HandleFunc("POST /api/p/{project}/env", s.signedIn(s.projectEnvSet))
-	mux.HandleFunc("POST /api/p/{project}/env/delete", s.signedIn(s.projectEnvDelete))
-	mux.HandleFunc("GET /api/p/{project}/storage", s.signedIn(s.projectStoragePage))
-	mux.HandleFunc("POST /api/p/{project}/storage/cleanup", s.signedIn(s.projectStorageCleanup))
-	mux.HandleFunc("GET /api/p/{project}/usage", s.signedIn(s.projectUsagePage))
-	mux.HandleFunc("POST /api/p/{project}/preferences/decide", s.signedIn(s.decidePref))
+	mux.HandleFunc("GET /api/p/{project}/ci", s.signedIn(s.teamOnly(s.projectCIPage)))
+	mux.HandleFunc("GET /api/p/{project}/logs", s.signedIn(s.teamOnly(s.projectLogsPage)))
+	mux.HandleFunc("GET /api/p/{project}/env", s.signedIn(s.teamOnly(s.projectEnvPage)))
+	mux.HandleFunc("POST /api/p/{project}/env", s.signedIn(s.teamOnly(s.projectEnvSet)))
+	mux.HandleFunc("POST /api/p/{project}/env/delete", s.signedIn(s.teamOnly(s.projectEnvDelete)))
+	mux.HandleFunc("GET /api/p/{project}/storage", s.signedIn(s.teamOnly(s.projectStoragePage)))
+	mux.HandleFunc("POST /api/p/{project}/storage/cleanup", s.signedIn(s.teamOnly(s.projectStorageCleanup)))
+	mux.HandleFunc("GET /api/p/{project}/usage", s.signedIn(s.teamOnly(s.projectUsagePage)))
+	mux.HandleFunc("POST /api/p/{project}/preferences/decide", s.signedIn(s.teamOnly(s.decidePref)))
 	mux.HandleFunc("GET /api/p/{project}/board", s.signedIn(s.boardPage))
 	mux.HandleFunc("GET /api/p/{project}/board/issues/{issue}", s.signedIn(s.boardIssuePage))
 	mux.HandleFunc("POST /api/p/{project}/board/issues", s.signedIn(s.boardCreate))
 	mux.HandleFunc("POST /api/p/{project}/board/issues/{issue}", s.signedIn(s.boardUpdate))
+	mux.HandleFunc("POST /api/p/{project}/board/issues/{issue}/comments", s.signedIn(s.boardComment))
+	mux.HandleFunc("GET /api/p/{project}/board/issues/{issue}/images/{n}", s.signedIn(s.boardImage))
 	mux.HandleFunc("POST /api/p/{project}/board/automations", s.signedIn(s.boardSetAutomation))
 	mux.HandleFunc("POST /api/p/{project}/board/sync", s.signedIn(s.boardSync))
 	mux.HandleFunc("POST /api/teams", s.signedIn(s.createTeam))
@@ -198,6 +198,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/t/{team}/members/role", s.signedIn(s.setTeamMemberRole))
 	mux.HandleFunc("POST /api/t/{team}/members/remove", s.signedIn(s.removeTeamMember))
 	mux.HandleFunc("POST /api/t/{team}/invites/revoke", s.signedIn(s.revokeTeamInvite))
+	mux.HandleFunc("GET /api/t/{team}/request", s.signedIn(s.teamRequestPage))
+	mux.HandleFunc("POST /api/t/{team}/request", s.signedIn(s.requestTeamAccess))
+	mux.HandleFunc("POST /api/t/{team}/request/cancel", s.signedIn(s.cancelTeamRequest))
+	mux.HandleFunc("POST /api/t/{team}/requests/approve", s.signedIn(s.approveTeamRequest))
+	mux.HandleFunc("POST /api/t/{team}/requests/deny", s.signedIn(s.denyTeamRequest))
 	mux.HandleFunc("POST /api/t/{team}/projects", s.signedIn(s.assignTeamProject))
 	mux.HandleFunc("GET /", s.spa())
 	return s.headers(mux)
@@ -600,11 +605,6 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	deny(w, http.StatusInternalServerError, "something went wrong; the factory terminal says what")
 }
 
-type sessionPending struct {
-	Email string `json:"email"`
-	Code  string `json:"code"`
-}
-
 type signedInSession struct {
 	SignedIn         bool   `json:"signedIn"`
 	Mail             bool   `json:"mail"`
@@ -619,20 +619,21 @@ type signedInSession struct {
 	Handle           string `json:"handle,omitempty"`
 	Tailscale        string `json:"tailscale,omitempty"`
 	CurrentTailscale string `json:"currentTailscale,omitempty"`
-	AudienceView     string `json:"audienceView,omitempty"`
 	CSRF             string `json:"csrf"`
 }
 
 type signedOutSession struct {
-	SignedIn            bool            `json:"signedIn"`
-	Mail                bool            `json:"mail"`
-	Environment         string          `json:"environment,omitempty"`
-	StateBranch         string          `json:"stateBranch,omitempty"`
-	Bootstrap           bool            `json:"bootstrap,omitempty"`
-	Tailscale           string          `json:"tailscale,omitempty"`
-	TailscaleAutoSignIn bool            `json:"tailscaleAutoSignIn,omitempty"`
-	GitHub              bool            `json:"github,omitempty"`
-	Pending             *sessionPending `json:"pending,omitempty"`
+	SignedIn            bool   `json:"signedIn"`
+	Mail                bool   `json:"mail"`
+	Environment         string `json:"environment,omitempty"`
+	StateBranch         string `json:"stateBranch,omitempty"`
+	Bootstrap           bool   `json:"bootstrap,omitempty"`
+	Tailscale           string `json:"tailscale,omitempty"`
+	TailscaleAutoSignIn bool   `json:"tailscaleAutoSignIn,omitempty"`
+	GitHub              bool   `json:"github,omitempty"`
+	// SignUp is whether this factory lets a person create an account with an email address: it can mail a
+	// confirmation link, or it runs on the person's own machine. GitHub sign-up needs neither.
+	SignUp bool `json:"signUp,omitempty"`
 }
 
 func (s *Server) resolvedEnvironment() string {
@@ -651,8 +652,8 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		Environment: s.resolvedEnvironment(),
 		StateBranch: strings.TrimSpace(s.StateBranch),
 		GitHub:      s.GitHub.enabled(),
+		SignUp:      s.Mail != nil || s.firstSignUp(r),
 	}
-	waiting := false
 	if c, err := r.Cookie(CookieName); err == nil {
 		u, ok, err := s.Access.User(c.Value)
 		if err != nil {
@@ -679,32 +680,21 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 					res.DisplayName = prof.DisplayName
 				}
 			}
-			if view, aerr := s.state().Audience(s.ctx(), u.Email); aerr == nil {
-				res.AudienceView = string(view)
-			}
 			if tsLogin, hasTS := s.tailscaleLogin(r); hasTS && tsLogin != u.Email && tsLogin != u.Tailscale {
 				res.CurrentTailscale = tsLogin
 			}
 			writeJSON(w, http.StatusOK, res)
 			return
 		}
-		a, asked, err := s.Access.Asked(c.Value)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		if asked {
-			waiting = true
-			out.Pending = &sessionPending{Email: a.Email, Code: a.Code}
-		}
 	}
 	if tsLogin, ok := s.tailscaleLogin(r); ok {
+		out.SignUp = true
 		out.Tailscale = tsLogin
 		optedOut := false
 		if c, err := r.Cookie(TailscaleOptOutCookie); err == nil && c.Value == "1" {
 			optedOut = true
 		}
-		if !optedOut && !waiting {
+		if !optedOut {
 			can, err := s.Access.CanSignInTailscale(tsLogin)
 			if err != nil {
 				s.fail(w, err)
@@ -728,34 +718,38 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// signUp makes the account for an email address, proved by a mailed link, by a trusted network or by the machine. The answer is the same whether or not the address already had one:
+// the person is told to check their mail, which holds a confirmation link or a sign-in link.
 func (s *Server) signUp(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
 	tsLogin, _ := s.tailscaleLogin(r)
-	id, signedIn, err := s.Access.AskAccess(r.PostFormValue("email"), access.AskOptions{
+	email := access.Normalize(r.PostFormValue("email"))
+	res, err := s.Access.SignUp(email, access.SignUpOptions{
 		Password:      r.PostFormValue("password"),
 		Tailscale:     tsLogin,
 		FirstOperator: s.firstSignUp(r),
+		Mail:          s.Mail != nil,
+		// The tailnet vouches for who is asking, as the machine does for a person at its own keyboard.
+		Local: s.firstSignUp(r) || tsLogin != "",
 	})
 	if err != nil {
 		s.denyAccessErr(w, err, "")
 		return
 	}
-	if signedIn {
+	switch {
+	case res.SessionID != "":
 		s.setTailscaleOptOut(w, false)
+		s.setCookie(w, res.SessionID)
+		okJSON(w, fields{"signedIn": true})
+		return
+	case res.Link != "":
+		s.signIns.Go(func() {
+			s.send(email, "Confirm your email", "Open this link within 15 minutes to confirm your email and finish creating your account:\n\n"+s.linkURL(res.Link)+"\n")
+		})
+	case res.Existing:
+		s.signIns.Go(func() { s.mailSignInLink(email) })
 	}
-	s.setCookie(w, id)
-	okJSON(w, fields{"signedIn": signedIn})
-}
-
-func (s *Server) cancelSignUp(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(CookieName); err == nil {
-		if err := s.Access.Withdraw(c.Value); err != nil {
-			s.fail(w, err)
-			return
-		}
-	}
-	s.setCookie(w, "")
-	okJSON(w)
+	okJSON(w, fields{"signedIn": false, "verify": true})
 }
 
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
@@ -1197,6 +1191,6 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			titleByID[id] = e.title
 		}
 	}
-	page.Notifications = s.buildNotifications(in.notes, page.Inbox, page.Testing, titleByID)
+	page.Notifications = s.buildNotifications(in.notes, page.Inbox, page.Testing, titleByID, teamAsks(st, v.User, in.notes))
 	writeJSON(w, http.StatusOK, page)
 }

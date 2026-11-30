@@ -14,9 +14,10 @@ import { fetchHome } from "@/lib/home"
 import { useApp } from "@/lib/store"
 
 export const teamRoleOptions: { value: TeamRole; label: string; hint: string }[] = [
-  { value: "owner", label: "Owner", hint: "Manages the team and its people" },
-  { value: "member", label: "Member", hint: "Builds and answers in every team project" },
-  { value: "viewer", label: "Viewer", hint: "Reads every team project" },
+  { value: "owner", label: "Owner", hint: "Factory · manages the team and its people" },
+  { value: "member", label: "Member", hint: "Factory · builds and answers in every team project" },
+  { value: "viewer", label: "Viewer", hint: "Factory · reads every team project with its checks" },
+  { value: "client", label: "Client", hint: "Asks for work, answers and signs off; sees the client view" },
 ]
 
 type Invited = { email: string; role: TeamRole; notice: string; inviteLink?: string }

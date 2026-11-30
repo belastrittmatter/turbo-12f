@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/db"
+	"github.com/huyle-gradion/turbo-12f/internal/imginput"
 )
 
 // Service is the board. It holds no state of its own: every call reads and writes Postgres, so any process (the
@@ -123,12 +124,25 @@ func (s *Service) Issue(ctx context.Context, p Project, id string) (Issue, error
 	return s.Store.Get(ctx, p.Name, id)
 }
 
-// CreateInput is a new card.
+// Kinds of ticket a person files. The kind becomes the card's first label, so it is also the issue's label on GitHub.
+const (
+	KindFeedback = "feedback"
+	KindBug      = "bug"
+	KindFeature  = "feature"
+)
+
+// Kinds lists the kinds of ticket, in the order a form offers them.
+var Kinds = []string{KindFeedback, KindBug, KindFeature}
+
+// CreateInput is a new card. Kind is one of Kinds, or empty for a card with no kind; Images are screenshots kept
+// with the card and handed to the factory when it starts work on it.
 type CreateInput struct {
 	Title    string
 	Body     string
+	Kind     string
 	Labels   []string
 	Assignee string
+	Images   []imginput.Input
 }
 
 const (
@@ -176,6 +190,16 @@ func (s *Service) Create(ctx context.Context, p Project, actor Actor, in CreateI
 	case len(in.Body) > maxBody:
 		return Outcome{}, invalid("the description is too long")
 	}
+	kind := strings.ToLower(strings.TrimSpace(in.Kind))
+	if kind != "" && !slices.Contains(Kinds, kind) {
+		return Outcome{}, invalid("a ticket is feedback, a bug or a feature")
+	}
+	if err := imginput.ValidateBatchCount(len(in.Images)); err != nil {
+		return Outcome{}, invalid("%v", err)
+	}
+	if kind != "" {
+		in.Labels = append([]string{kind}, in.Labels...)
+	}
 	labels, err := cleanLabels(in.Labels)
 	if err != nil {
 		return Outcome{}, err
@@ -192,10 +216,16 @@ func (s *Service) Create(ctx context.Context, p Project, actor Actor, in CreateI
 	}
 	s.audit(ctx, p, Audit{At: now, By: actor.Email, Action: "created", Issue: iss.ID, Number: iss.Number, Detail: map[string]any{"title": iss.Title}})
 	out := Outcome{Issue: iss}
+	if len(in.Images) > 0 {
+		if _, err := s.Store.AddImages(ctx, iss.ID, in.Images); err != nil {
+			out.Warnings = append(out.Warnings, "The ticket is saved, but its screenshots were not: "+err.Error())
+		}
+	}
 	if err := s.push(ctx, p, &out); err != nil {
 		out.Warnings = append(out.Warnings, "The issue is saved on the board, but GitHub did not take it yet: "+err.Error())
 	}
-	if s.enabled(ctx, p, AutoPlan) {
+	// Planning starts a conversation, which is the factory running: a person who only asks for work leaves it to the team.
+	if actor.CanRun && s.enabled(ctx, p, AutoPlan) {
 		s.plan(ctx, p, actor, &out)
 	}
 	return s.refresh(ctx, p, out)

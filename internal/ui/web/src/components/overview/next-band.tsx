@@ -1,11 +1,16 @@
-import { ChatCircleText, CheckCircle, FlagCheckered, Hammer, Rocket, SealCheck, WarningOctagon, type Icon } from "@phosphor-icons/react"
+import { CaretUp, ChatCircleText, CheckCircle, FlagCheckered, Hammer, Rocket, SealCheck, WarningOctagon, type Icon } from "@phosphor-icons/react"
+import { useId, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
-import type { OverviewPage } from "@/api/types"
+import type { ConversationPage, OverviewPage } from "@/api/types"
 import { CommandApprovals } from "@/components/command-approvals"
 import { NeedsFrame, PartNeeds, useNeeds } from "@/components/needs-you"
 import { Button } from "@/components/optics/button"
+import { AskPanel } from "@/components/overview/actions/ask-panel"
+import { ConfirmPanel, mockComesFirst } from "@/components/overview/actions/confirm-panel"
+import { retryFailed } from "@/components/overview/actions/use-retry-failed"
 import { STUCK, type Need, type Reading } from "@/components/overview/stage"
+import { ReleaseButtons } from "@/components/signoff/verdict-card"
 import { toneClasses, type Tone } from "@/components/status"
 import { classifyError, type ErrorPhase } from "@/lib/error-guidance"
 import { formatDuration } from "@/lib/format"
@@ -13,7 +18,20 @@ import { conversationPath } from "@/lib/request-tabs"
 import type { RunAction } from "@/lib/use-actions"
 import { cn } from "@/lib/utils"
 
-type Ctx = { id: string; d: OverviewPage; detailed: boolean; pending: boolean; run: RunAction; operator: boolean }
+type Ctx = {
+  id: string
+  d: OverviewPage
+  detailed: boolean
+  pending: boolean
+  pendingPath: string | null
+  run: RunAction
+  operator: boolean
+  /** What the conversation page knows and the overview does not; null until it has loaded. */
+  conv: ConversationPage | null
+  /** The project name being typed for the plan, shared by the plan form and "try again". */
+  name: string
+  setName: (v: string) => void
+}
 
 function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`
@@ -28,10 +46,12 @@ function describe(need: Need, ctx: Ctx, here: number): { icon: Icon; tone: Tone;
         icon: ChatCircleText,
         tone: "neutral",
         title: need.questions && need.questions > 0 ? `Answer ${plural(need.questions, "question", "questions")}` : "Tell the factory what you want",
-        detail: "Nothing is built until the plan is agreed.",
+        detail: ctx.conv?.questions?.[0]?.text ?? "Nothing is built until the plan is agreed.",
       }
     case "confirm":
-      return { icon: SealCheck, tone: "neutral", title: "Check the plan and confirm it", detail: "Nothing is built until you confirm." }
+      return ctx.conv && mockComesFirst(ctx.conv, false)
+        ? { icon: SealCheck, tone: "neutral", title: "Look at the mock, then confirm the plan", detail: "Approve the screens as drawn, or send what should change. Nothing is built until you confirm." }
+        : { icon: SealCheck, tone: "neutral", title: "Check the plan and confirm it", detail: ctx.conv?.plan?.summary || "Nothing is built until you confirm." }
     case "failed": {
       const guidance = classifyError(need.message, { phase: phases[Math.min(here, 3)], isOperator: ctx.operator })
       return { icon: WarningOctagon, tone: "danger", title: guidance.title, detail: guidance.summary }
@@ -48,47 +68,84 @@ function describe(need: Need, ctx: Ctx, here: number): { icon: Icon; tone: Tone;
   }
 }
 
-function NeedAction({ need, id, detailed, pending, run }: Ctx & { need: Need }) {
+type Panel = { open: boolean; toggle: () => void; id: string }
+
+function PanelButton({ panel, children, variant }: { panel: Panel; children: ReactNode; variant?: "outline" }) {
+  return (
+    <Button variant={variant} aria-expanded={panel.open} aria-controls={panel.id} onClick={panel.toggle}>
+      {panel.open ? (
+        <>
+          <CaretUp aria-hidden /> Close
+        </>
+      ) : (
+        children
+      )}
+    </Button>
+  )
+}
+
+function NeedAction({ need, panel, ...ctx }: Ctx & { need: Need; panel: Panel; here: number }) {
+  const { id, detailed, pending, run, conv } = ctx
+  const open = (label: string, variant?: "outline") => (
+    <Button variant={variant} render={<Link to={conversationPath(id, "", detailed)} />} nativeButton={false}>
+      {label}
+    </Button>
+  )
   switch (need.kind) {
     case "ask":
-      return (
-        <Button render={<Link to={conversationPath(id, "", detailed)} />} nativeButton={false}>
-          Answer the questions
-        </Button>
-      )
+      return conv ? <PanelButton panel={panel}>{conv.questions && conv.questions.length > 0 ? "Answer here" : "Reply here"}</PanelButton> : open("Answer the questions")
     case "confirm":
-      return (
-        <Button render={<Link to={conversationPath(id, "", detailed)} />} nativeButton={false}>
-          Review the plan
-        </Button>
-      )
-    case "failed":
+      return conv ? <PanelButton panel={panel}>{mockComesFirst(conv, false) ? "Review the mock" : "Review the plan"}</PanelButton> : open("Review the plan")
+    case "failed": {
+      const early = ctx.here < 2 && conv ? retryFailed(conv, id, ctx.name, run) : null
+      if (early)
+        return (
+          <Button disabled={pending} onClick={early.retry}>
+            <Hammer aria-hidden /> {early.label}
+          </Button>
+        )
       return need.retry ? (
         <Button disabled={pending} onClick={() => void run(`/api/c/${id}/build`, {}, "The factory is trying again.")}>
           <Hammer aria-hidden /> Try again
         </Button>
       ) : (
-        <Button variant="outline" render={<Link to={conversationPath(id, "", detailed)} />} nativeButton={false}>
-          Open the conversation
-        </Button>
+        open("Open the conversation", "outline")
       )
+    }
     case "build":
       return (
-        <Button disabled={pending} onClick={() => void run(`/api/c/${id}/build`, {}, "The build has started.")}>
-          <Hammer aria-hidden /> Build it
+        <Button disabled={pending} onClick={() => void run(`/api/c/${id}/build`, {}, conv && conv.lanes.length > 0 ? "The build continues." : "The build has started.")}>
+          <Hammer aria-hidden /> {conv && conv.lanes.length > 0 ? "Continue build" : "Build it"}
         </Button>
       )
-    case "signoff":
+    case "signoff": {
+      const can = conv?.releaseActions
+      const any = can && (can.canSignOff || can.canRelease || can.canHold)
       return (
-        <Button render={<Link to={conversationPath(id, "signoff", detailed)} />} nativeButton={false}>
-          Review and sign off
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {any && <ReleaseButtons d={can} id={id} pending={pending} run={run} size="default" />}
+          <Button variant={any ? "ghost" : "default"} render={<Link to={conversationPath(id, "signoff", detailed)} />} nativeButton={false}>
+            {any ? "See what changed" : "Review and sign off"}
+          </Button>
+        </div>
       )
+    }
   }
+}
+
+function NeedPanel({ need, ctx }: { need: Need; ctx: Ctx }): ReactNode {
+  const { id, conv, pendingPath, run, name, setName } = ctx
+  if (!conv) return null
+  if (need.kind === "ask") return <AskPanel id={id} conv={conv} pendingPath={pendingPath} run={run} />
+  if (need.kind === "confirm") return <ConfirmPanel id={id} conv={conv} pendingPath={pendingPath} run={run} name={name} onNameChange={setName} />
+  return null
 }
 
 function NeedRow({ need, here, ...ctx }: Ctx & { need: Need; here: number }) {
   const look = describe(need, ctx, here)
+  const [open, setOpen] = useState(false)
+  const panelId = useId()
+  const panel: Panel = { open, toggle: () => setOpen((v) => !v), id: panelId }
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="flex min-w-0 flex-1 basis-72 items-start gap-3">
@@ -100,7 +157,12 @@ function NeedRow({ need, here, ...ctx }: Ctx & { need: Need; here: number }) {
           <p className="text-muted-foreground mt-0.5 line-clamp-3 text-sm text-pretty break-words">{look.detail}</p>
         </div>
       </div>
-      <NeedAction need={need} {...ctx} />
+      <NeedAction need={need} here={here} panel={panel} {...ctx} />
+      {open && (
+        <div id={panelId} className="basis-full pt-1 md:pl-12">
+          <NeedPanel need={need} ctx={ctx} />
+        </div>
+      )}
     </li>
   )
 }

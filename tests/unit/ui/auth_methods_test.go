@@ -394,48 +394,29 @@ func TestTailscaleAccountAndAccessFlows(t *testing.T) {
 		t.Fatalf("invited tailscale signin: %d %s", rec.Code, rec.Body.String())
 	}
 
-	askRec := reqTS(http.MethodPost, "/api/signup", "127.0.0.1:1234", "bela-ts@github", url.Values{"email": {"bela@example.com"}})
-	if askRec.Code != http.StatusOK {
-		t.Fatalf("signup over tailscale: %d %s", askRec.Code, askRec.Body.String())
+	signUpRec := reqTS(http.MethodPost, "/api/signup", "127.0.0.1:1234", "bela-ts@github", url.Values{"email": {"bela@example.com"}})
+	if signUpRec.Code != http.StatusOK {
+		t.Fatalf("signup over tailscale: %d %s", signUpRec.Code, signUpRec.Body.String())
 	}
-	var askCookie *http.Cookie
-	for _, c := range askRec.Result().Cookies() {
+	var belaCookie *http.Cookie
+	for _, c := range signUpRec.Result().Cookies() {
 		if c.Name == ui.CookieName {
-			askCookie = c
+			belaCookie = c
 		}
 	}
-	pendingSession := decode[struct {
-		SignedIn            bool
-		TailscaleAutoSignIn bool
-		Pending             *struct{ Email, Code string }
-	}](t, reqTS(http.MethodGet, "/api/session", "127.0.0.1:1234", "baker-ts@github", nil, askCookie))
-	if pendingSession.SignedIn || pendingSession.TailscaleAutoSignIn || pendingSession.Pending == nil {
-		t.Fatalf("pending session while signed out over Tailscale: %+v", pendingSession)
+	if belaCookie == nil || belaCookie.Value == "" {
+		t.Fatal("signup over tailscale did not sign the person in")
 	}
-
-	acc := decode[struct {
-		Pending []struct {
-			Email     string
-			Code      string
-			Tailscale string
-		}
-	}](t, a.get("/api/access", op))
-	if len(acc.Pending) != 1 || acc.Pending[0].Tailscale != "bela-ts@github" {
-		t.Fatalf("pending = %+v, want bela-ts@github", acc.Pending)
-	}
-	if rec := a.post("/api/access/approve", url.Values{"email": {"bela@example.com"}, "code": {acc.Pending[0].Code}}, op); rec.Code != http.StatusOK {
-		t.Fatalf("approve: %d %s", rec.Code, rec.Body.String())
-	}
-	belaHint := decode[struct {
-		SignedIn            bool
-		Tailscale           string
-		TailscaleAutoSignIn bool
-	}](t, reqTS(http.MethodGet, "/api/session", "127.0.0.1:1234", "bela-ts@github", nil))
-	if belaHint.SignedIn || !belaHint.TailscaleAutoSignIn {
-		t.Fatalf("approved tailscale hint = %+v", belaHint)
+	belaSession := decode[struct {
+		SignedIn  bool
+		Email     string
+		Tailscale string
+	}](t, reqTS(http.MethodGet, "/api/session", "127.0.0.1:1234", "bela-ts@github", nil, belaCookie))
+	if !belaSession.SignedIn || belaSession.Email != "bela@example.com" || belaSession.Tailscale != "bela-ts@github" {
+		t.Fatalf("session after signup over tailscale: %+v", belaSession)
 	}
 	if rec := reqTS(http.MethodPost, "/api/signin/tailscale", "127.0.0.1:1234", "bela-ts@github", nil); rec.Code != http.StatusOK {
-		t.Fatalf("approved tailscale signin: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("tailscale signin after signup: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

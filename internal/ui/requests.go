@@ -19,7 +19,9 @@ import (
 )
 
 type reqAccess struct {
-	ID, Project      string
+	ID, Project string
+	// Role is the viewer's role for the project: what decides which view they read.
+	Role             string
 	Editor, Acceptor bool
 	Run              bool
 }
@@ -82,7 +84,16 @@ func (s *Server) accessTo(id string, v viewer) (reqAccess, error) {
 			return reqAccess{}, errNoRequest
 		}
 		isEditor := v.User.Operator || level == access.Editor
-		return reqAccess{ID: id, Project: project, Editor: isEditor, Acceptor: isEditor, Run: isEditor}, nil
+		role := st.RoleIn(v.User, project)
+		if level == access.Client {
+			// A client asks for work and signs off their own requests; the team's people run the factory.
+			opener, err := access.Opener(s.Home, id)
+			if err != nil {
+				return reqAccess{}, err
+			}
+			return reqAccess{ID: id, Project: project, Role: role, Acceptor: opener == "person:"+v.User.Email}, nil
+		}
+		return reqAccess{ID: id, Project: project, Role: role, Editor: isEditor, Acceptor: isEditor, Run: isEditor}, nil
 	}
 	opener, err := access.Opener(s.Home, id)
 	if err != nil {

@@ -50,7 +50,7 @@ export function LogsSimple({ conversation, events }: { conversation: string; eve
   const moments = useMemo(() => keyMoments(events), [events])
   const { visible, hidden, open, toggle } = useCapped(moments, 6)
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="space-y-4">
       <EvidenceHeadline
         {...head}
         action={

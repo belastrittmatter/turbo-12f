@@ -15,6 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -36,6 +37,8 @@ type Backend struct {
 	LLMConfig    llm.Config
 	AskMode      string
 	AgyOAuth     bool
+	// GitHubApp refreshes the GitHub tokens of the people who signed in (connections.GitHubApp).
+	GitHubApp connections.GitHubApp
 }
 
 func (b *Backend) checkRepoAllowed(repoSlug string) error {
@@ -136,7 +139,8 @@ func (b *Backend) llmConfig(agent *project.RoleModel) llm.Config {
 }
 
 func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
-	if b.useWorkerForAsk(in.Agent) {
+	cfg, useWorker := b.askRoute(home, in.By, in.Agent)
+	if useWorker {
 		relImgs, err := cloudstate.Open(home).StageImages(in.RequestID, in.Images, os.ReadFile)
 		if err != nil {
 			return err
@@ -189,7 +193,6 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 		}
 		return b.Dispatch(home, in.RequestID, in.RequestID, "answer", in.Project, in.Repository, in.By, nil)
 	}
-	cfg := b.llmConfig(in.Agent)
 	opts := rolecontext.Options{
 		Person:        in.By,
 		ProjectType:   in.ProjectType,
@@ -217,7 +220,8 @@ func (b *Backend) RunAsk(home record.Home, in ui.CloudAskInput) error {
 }
 
 func (b *Backend) UpdateIssues(home record.Home, reqID string, issues []ghissue.Issue, note, by, repoSlug string, maxIssues int) error {
-	if b.useWorkerForAsk(nil) {
+	cfg, useWorker := b.askRoute(home, by, nil)
+	if useWorker {
 		task := cloudstate.AskTask{
 			Kind:       "issues",
 			RequestID:  reqID,
@@ -232,7 +236,6 @@ func (b *Backend) UpdateIssues(home record.Home, reqID string, issues []ghissue.
 		}
 		return b.Dispatch(home, reqID, reqID, "issues", "", repoSlug, by, nil)
 	}
-	cfg := b.llmConfig(nil)
 	opts := rolecontext.Options{
 		Person:        by,
 		Repository:    repoSlug,
@@ -287,6 +290,17 @@ func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, projectName
 		"job_key":     slotKey,
 		"args_json":   encodeExtraJSON(extra),
 		"environment": cmp.Or(strings.TrimSpace(b.Environment), "production"),
+	}
+	// The worker runs with the credentials of the person who asked. The workflow input is a random reference to
+	// them, never a secret: the worker resolves it from the database.
+	if who := person(home, actor, reqID); who != "" {
+		ref, gerr := connections.Open(home).Grant(who, reqID, GrantTTL)
+		if gerr != nil {
+			rec.Status, rec.Conclusion, rec.EndedAt, rec.Error = "completed", "failure", time.Now().Unix(), gerr.Error()
+			_ = cloudstate.Open(home).SaveJob(rec)
+			return gerr
+		}
+		inputs["credentials"] = ref
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -353,12 +367,12 @@ func (b *Backend) CancelJob(home record.Home, slotKey string, paused bool, by st
 }
 
 // configAt reads the project config of a GitHub repository at ref: ConfigPath, else the legacy path.
-func (b *Backend) configAt(ctx context.Context, repoSlug, ref string) ([]byte, bool, error) {
-	data, ok, err := b.Client.GetFileContent(ctx, repoSlug, project.ConfigPath, ref)
+func configAt(ctx context.Context, c *ghapi.Client, repoSlug, ref string) ([]byte, bool, error) {
+	data, ok, err := c.GetFileContent(ctx, repoSlug, project.ConfigPath, ref)
 	if err != nil || ok {
 		return data, ok, err
 	}
-	return b.Client.GetFileContent(ctx, repoSlug, project.LegacyConfigPath, ref)
+	return c.GetFileContent(ctx, repoSlug, project.LegacyConfigPath, ref)
 }
 
 func (b *Backend) ReadProjectConfig(home record.Home, projectName, repoSlug, branch string) (project.Config, bool, error) {
@@ -374,12 +388,13 @@ func (b *Backend) ReadProjectConfig(home record.Home, projectName, repoSlug, bra
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	ref := cmp.Or(branch, project.DefaultStagingBranch)
-	pj, ok1, err := b.configAt(ctx, repoSlug, ref)
+	gh := b.readClient(ctx, home, repoSlug)
+	pj, ok1, err := configAt(ctx, gh, repoSlug, ref)
 	if err != nil {
 		return project.Config{}, false, err
 	}
 	if !ok1 && ref != project.DefaultMainBranch {
-		pj, ok1, err = b.configAt(ctx, repoSlug, project.DefaultMainBranch)
+		pj, ok1, err = configAt(ctx, gh, repoSlug, project.DefaultMainBranch)
 		if err != nil {
 			return project.Config{}, false, err
 		}
@@ -390,7 +405,7 @@ func (b *Backend) ReadProjectConfig(home record.Home, projectName, repoSlug, bra
 	if !ok1 {
 		return project.Config{}, false, nil
 	}
-	pr, ok2, err := b.Client.GetFileContent(ctx, repoSlug, project.PreferencesPath, ref)
+	pr, ok2, err := gh.GetFileContent(ctx, repoSlug, project.PreferencesPath, ref)
 	if err != nil {
 		return project.Config{}, false, err
 	}
@@ -412,11 +427,12 @@ func (b *Backend) StagingTree(ctx context.Context, home record.Home, projectName
 	if b.Client == nil || repoSlug == "" {
 		return "", nil
 	}
-	sha, ok, err := b.Client.GetRef(ctx, repoSlug, cmp.Or(branch, project.DefaultStagingBranch))
+	gh := b.readClient(ctx, home, repoSlug)
+	sha, ok, err := gh.GetRef(ctx, repoSlug, cmp.Or(branch, project.DefaultStagingBranch))
 	if err != nil || !ok {
 		return "", err
 	}
-	tree, err := b.Client.GetCommitTree(ctx, repoSlug, sha)
+	tree, err := gh.GetCommitTree(ctx, repoSlug, sha)
 	if err != nil {
 		return "", err
 	}
@@ -500,18 +516,23 @@ func (b *Backend) InitProject(home record.Home, slug, projectType, actor string)
 	if _, ok, err := home.FindProjectByName(slug); err == nil && ok {
 		return devops.ConnectResult{}, fmt.Errorf("%w: project %q is already registered", devops.ErrProjectExists, slug)
 	}
-	if b.Client == nil {
-		return devops.ConnectResult{}, errors.New("GITHUB_TOKEN is required to create a project repository")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	owner := strings.TrimSpace(b.GitHubOwner)
+	gh, err := b.userClient(ctx, home, person(home, actor, ""))
+	if err != nil {
+		return devops.ConnectResult{}, err
+	}
+	// The repository is created in the person's own account; the factory's owner applies only to the factory's token.
+	owner := ""
+	if !b.personal(gh) {
+		owner = strings.TrimSpace(b.GitHubOwner)
+	}
 	if owner == "" {
-		if st, err := b.Client.CheckAuth(ctx); err == nil && st.Login != "" {
+		if st, err := gh.CheckAuth(ctx); err == nil && st.Login != "" {
 			owner = st.Login
 		}
 	}
-	created, err := b.Client.CreateRepo(ctx, owner, slug, true, false)
+	created, err := gh.CreateRepo(ctx, owner, slug, true, false)
 	if err != nil {
 		return devops.ConnectResult{}, err
 	}

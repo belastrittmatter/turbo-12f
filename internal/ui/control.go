@@ -216,7 +216,7 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, v viewer) {
 				deny(w, http.StatusForbidden, "only the person who accepts this conversation, or an Operator, resumes its build")
 				return
 			}
-			done(w, s.startBuild(a.ID, "", false))
+			done(w, s.startBuild(v.User.Email, a.ID, "", false))
 			return
 		}
 		c, err := rolecontext.View(s.Home, a.ID)
@@ -240,7 +240,7 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, v viewer) {
 			deny(w, http.StatusForbidden, "only the person who accepts this conversation, or an Operator, resumes its build")
 			return
 		}
-		done(w, s.startBuild(a.ID, "", false))
+		done(w, s.startBuild(v.User.Email, a.ID, "", false))
 		return
 	}
 	jb := s.jobs.get(a.ID)
@@ -258,7 +258,7 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, v viewer) {
 			deny(w, http.StatusForbidden, "only an Editor resumes the conversation")
 			return
 		}
-		done(w, s.command(a.ID, "ask", "--home", s.Home.Dir, "--request", a.ID, "--resume"))
+		done(w, s.command(v.User.Email, a.ID, "ask", "--home", s.Home.Dir, "--request", a.ID, "--resume"))
 		return
 	}
 	done(w, errors.New("nothing is paused on this conversation"))

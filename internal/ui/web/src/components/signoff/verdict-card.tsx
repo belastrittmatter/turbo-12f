@@ -19,19 +19,20 @@ const icons: Record<VerdictKind, Icon> = {
   idle: Hourglass,
 }
 
-function Actions({ d, id, pending, run }: { d: ReleasePage; id: string; pending: boolean; run: RunAction }) {
+/** Sign off, release and hold: whichever of them this person may do. The sign-off page and the overview both show it. */
+export function ReleaseButtons({ d, id, pending, run, size = "lg" }: { d: Pick<ReleasePage, "canSignOff" | "canRelease" | "canHold">; id: string; pending: boolean; run: RunAction; size?: "lg" | "default" | "sm" }) {
   if (!d.canSignOff && !d.canRelease && !d.canHold) return null
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
       {d.canSignOff && (
-        <Button size="lg" disabled={pending} onClick={() => void run(`/api/c/${id}/signoff`, {}, "Signed off.")}>
+        <Button size={size} disabled={pending} onClick={() => void run(`/api/c/${id}/signoff`, {}, "Signed off.")}>
           <CheckCircle aria-hidden /> Sign off
         </Button>
       )}
       {d.canRelease && (
         <Confirm
           trigger={
-            <Button variant="success" size="lg" disabled={pending}>
+            <Button variant="success" size={size} disabled={pending}>
               <Rocket aria-hidden /> Release to everyone
             </Button>
           }
@@ -45,7 +46,7 @@ function Actions({ d, id, pending, run }: { d: ReleasePage; id: string; pending:
       {d.canHold && (
         <Confirm
           trigger={
-            <Button variant={d.canSignOff || d.canRelease ? "ghost" : "outline"} size="lg" disabled={pending}>
+            <Button variant={d.canSignOff || d.canRelease ? "ghost" : "outline"} size={size} disabled={pending}>
               <Pause aria-hidden /> Hold back
             </Button>
           }
@@ -97,7 +98,7 @@ export function VerdictCard({ verdict, d, id, pending, run, children }: { verdic
               ))}
             </ul>
           )}
-          <Actions d={d} id={id} pending={pending} run={run} />
+          <ReleaseButtons d={d} id={id} pending={pending} run={run} />
           {children}
         </div>
       </div>

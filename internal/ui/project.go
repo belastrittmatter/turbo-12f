@@ -99,11 +99,13 @@ type projectRequest struct {
 }
 
 type projectPage struct {
-	Project         string                   `json:"project"`
-	Team            *projectTeamRef          `json:"team,omitempty"`
-	Archived        bool                     `json:"archived,omitempty"`
-	ArchivedAt      string                   `json:"archivedAt,omitempty"`
-	Level           string                   `json:"level"`
+	Project    string          `json:"project"`
+	Team       *projectTeamRef `json:"team,omitempty"`
+	Archived   bool            `json:"archived,omitempty"`
+	ArchivedAt string          `json:"archivedAt,omitempty"`
+	Level      string          `json:"level"`
+	// Role is the viewer's role in the team that owns the project; the view follows from it.
+	Role            string                   `json:"role,omitempty"`
 	CanStart        bool                     `json:"canStart"`
 	CanManageAccess bool                     `json:"canManageAccess"`
 	MemberCount     int                      `json:"memberCount"`
@@ -542,7 +544,7 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 	}
 	canManageAccess := st.CanManageProject(v.User, name)
 	memberCount := len(st.ProjectMembers(name))
-	canStart := canManageAccess && repoView.Healthy && !(cpPtr != nil && cpPtr.Archived)
+	canStart := (canManageAccess || level == access.Client) && repoView.Healthy && !(cpPtr != nil && cpPtr.Archived)
 
 	active := projectActiveView{
 		NeedsYou:  len(inboxItems),
@@ -603,6 +605,7 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 			return ""
 		}(),
 		Level:           level,
+		Role:            st.RoleIn(v.User, name),
 		CanStart:        canStart,
 		CanManageAccess: canManageAccess,
 		MemberCount:     memberCount,

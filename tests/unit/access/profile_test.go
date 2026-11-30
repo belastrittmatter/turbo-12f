@@ -37,16 +37,8 @@ func TestUserProfileSaveReadIsolationValidationAndBounds(t *testing.T) {
 		t.Fatal("invited new user should require onboarding")
 	}
 
-	askSess, signedIn, err := s.AskAccess("bob@example.com", access.AskOptions{})
-	if err != nil || signedIn {
-		t.Fatalf("bob AskAccess = %v, signedIn=%v", err, signedIn)
-	}
-	asked, ok, err := s.Asked(askSess)
-	if err != nil || !ok {
-		t.Fatalf("Asked = %v ok=%v", err, ok)
-	}
-	if err := s.Approve(access.User{Email: "op@example.com", Operator: true}, "bob@example.com", asked.Code); err != nil {
-		t.Fatal(err)
+	if res, err := s.SignUp("bob@example.com", access.SignUpOptions{Local: true}); err != nil || res.SessionID == "" {
+		t.Fatalf("bob SignUp = %+v %v", res, err)
 	}
 	st, err := s.Read()
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	factory "github.com/huyle-gradion/turbo-12f/assets"
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
 	"github.com/huyle-gradion/turbo-12f/internal/approvals"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -142,7 +143,7 @@ func (in *Input) normalize() error {
 		in.Environ = os.Environ()
 	}
 	if in.RealHome == "" {
-		in.RealHome = os.Getenv("HOME")
+		in.RealHome = connections.RealHome()
 	}
 	if in.Exec == nil {
 		in.Exec = runner.Run

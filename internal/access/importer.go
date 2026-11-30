@@ -51,7 +51,6 @@ func importStmts(e *importer.Env, st State) []db.Stmt {
 	e.Count("users", len(r.users))
 	e.Count("tokens", len(r.tokens))
 	e.Count("sessions", len(r.sessions))
-	e.Count("access requests", len(r.asking))
 	e.Count("project team members", len(r.teamLevel))
 	e.Count("workspaces", len(r.workspaces))
 	e.Count("workspace members", len(r.wsMembers))
@@ -64,7 +63,6 @@ func importStmts(e *importer.Env, st State) []db.Stmt {
 	collect(diffRows(map[string]string{}, r.wsProjects, nil, putWsProject))
 	collect(diffRows(map[pair]string{}, r.teamLevel, nil, putTeamLevel))
 	collect(diffRows(map[pair]struct{}{}, r.testers, nil, putTester))
-	collect(diffRows(map[string]pending{}, r.asking, nil, putAsking))
 	collect(diffRows(map[string]token{}, r.tokens, nil, putToken))
 	collect(diffRows(map[string]session{}, r.sessions, nil, putSession))
 	return stmts
@@ -89,9 +87,6 @@ func knownEmails(st State) []string {
 		for _, email := range emails {
 			set[email] = struct{}{}
 		}
-	}
-	for email := range st.Asking {
-		set[email] = struct{}{}
 	}
 	out := make([]string, 0, len(set))
 	for email := range set {

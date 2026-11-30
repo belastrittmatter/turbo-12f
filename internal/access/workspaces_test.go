@@ -8,7 +8,7 @@ import (
 
 func TestWorkspaceTeamInheritanceAndManagement(t *testing.T) {
 	s := Open(dbtest.New(t))
-	if _, _, err := s.AskAccess("op@example.com", AskOptions{Password: "operator-pass-123", FirstOperator: true}); err != nil {
+	if _, err := s.SignUp("op@example.com", SignUpOptions{Password: "operator-pass-123", FirstOperator: true}); err != nil {
 		t.Fatal(err)
 	}
 	st, err := s.Read()

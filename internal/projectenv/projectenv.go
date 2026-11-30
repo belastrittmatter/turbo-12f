@@ -385,3 +385,39 @@ func (s Store) InjectForRequest(env map[string]string, request, environment stri
 	}
 	return s.Inject(env, project, environment)
 }
+
+// Seal encrypts plain with the master key for another store of secrets (the per-user connections). aad binds the
+// ciphertext to its row, so a value copied to another row does not open. The master key is the one the project
+// variables use; nothing is stored here.
+func (s Store) Seal(aad, plain []byte) (nonce, cipherText string, err error) {
+	g, err := s.aead()
+	if err != nil {
+		return "", "", err
+	}
+	n := make([]byte, g.NonceSize())
+	if _, err := rand.Read(n); err != nil {
+		return "", "", err
+	}
+	return base64.StdEncoding.EncodeToString(n), base64.StdEncoding.EncodeToString(g.Seal(nil, n, plain, aad)), nil
+}
+
+// OpenSealed decrypts a value Seal produced under the same aad.
+func (s Store) OpenSealed(aad []byte, nonce, cipherText string) ([]byte, error) {
+	g, err := s.aead()
+	if err != nil {
+		return nil, err
+	}
+	n, err := base64.StdEncoding.DecodeString(nonce)
+	if err != nil {
+		return nil, err
+	}
+	c, err := base64.StdEncoding.DecodeString(cipherText)
+	if err != nil {
+		return nil, err
+	}
+	plain, err := g.Open(nil, n, c, aad)
+	if err != nil {
+		return nil, fmt.Errorf("a sealed value cannot be opened with the key in %s", KeyEnv)
+	}
+	return plain, nil
+}

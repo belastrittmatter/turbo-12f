@@ -105,8 +105,11 @@ mode: reference
 | Term | Definition | Avoid |
 | --- | --- | --- |
 | Operator | Full host rights across all projects, teams, settings, and factory views (at least one remains). | `admin`, `owner`, `user` |
-| Member | Signed-in non-Operator who sees only projects granted by a team. | `user`, `client`, `customer` |
-| Team | Members granted `viewer` or `editor` access to one project by an Operator. | `group`, `workspace` |
+| Member | Signed-in non-Operator who sees only projects granted by a team. | `user`, `customer` |
+| Client | A team role for someone who pays and asks the team to deliver; reads the client view of that team's projects. | `customer`, `guest` |
+| Team role | One of `owner`, `member`, `viewer` (the factory's people) or `client`, per person and team. The view of a project follows the viewer's role in the team that owns it. | `permission`, `view switch` |
+| Check code | Six characters a person who asks to join a team reads out to its admins, who see the same code next to the request. | `PIN`, `token` |
+| Team | People with a role each, plus the projects they work on; anyone can create one. | `group`, `workspace` |
 | Access level | Project permission (`viewer` reads; `editor` also opens requests, answers, and reports bugs). | `role`, `permission` |
 | Acceptor | Editor authorized for binding actions (`confirm`, `approve`, `change`, release sign-off). | `owner`, `approver`, `opener` |
 | Bug bash | Release PR testing session following `uat.md` on `staging` (bugs count as escaped bugs). | `UAT`, `smoke test` |

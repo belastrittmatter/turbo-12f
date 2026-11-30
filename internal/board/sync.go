@@ -583,6 +583,8 @@ func (a Audit) Summary() string {
 		return "GitHub did not take the change: " + str("error")
 	case "sync-conflict":
 		return "GitHub and the board both changed it; the " + str("winner") + " version won"
+	case "commented":
+		return "Left a comment"
 	case "conversation-started":
 		return "Started a conversation"
 	case "build-started":

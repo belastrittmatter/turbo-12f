@@ -46,17 +46,16 @@ const snapshotSQL = `SELECT
     'invited', extract(epoch FROM invited_at)::float8)), '[]'::json) FROM workspace_members),
  (SELECT coalesce(json_agg(json_build_object('project', project, 'slug', slug)), '[]'::json) FROM workspace_projects),
  (SELECT coalesce(json_agg(json_build_object('request', request_id, 'email', email)), '[]'::json) FROM testers),
- (SELECT coalesce(json_agg(json_build_object('email', email, 'session', session, 'password_hash', password_hash,
-    'tailscale', tailscale, 'created', extract(epoch FROM created_at)::float8,
-    'expires', extract(epoch FROM expires_at)::float8)), '[]'::json) FROM access_pending
-    WHERE expires_at >= to_timestamp($1::float8)),
+ (SELECT coalesce(json_agg(json_build_object('slug', slug, 'email', email, 'code', code,
+    'created', extract(epoch FROM created_at)::float8, 'expires', extract(epoch FROM expires_at)::float8)), '[]'::json)
+    FROM team_access_requests WHERE expires_at >= to_timestamp($1::float8)),
  %s,
  %s`
 
 const (
 	sessionsFull = `(SELECT coalesce(json_agg(json_build_object('id', id, 'email', email,
     'expires', extract(epoch FROM expires_at)::float8)), '[]'::json) FROM sessions WHERE expires_at >= to_timestamp($1::float8))`
-	tokensFull = `(SELECT coalesce(json_agg(json_build_object('token', token, 'email', email, 'purpose', purpose,
+	tokensFull = `(SELECT coalesce(json_agg(json_build_object('token', token, 'email', email, 'purpose', purpose, 'payload', payload,
     'expires', extract(epoch FROM expires_at)::float8)), '[]'::json) FROM auth_tokens WHERE expires_at >= to_timestamp($1::float8))`
 	none = `'[]'::json`
 )
@@ -91,10 +90,6 @@ type (
 	testerRow struct {
 		Request string `json:"request"`
 		Email   string `json:"email"`
-	}
-	pendingRow struct {
-		Email string `json:"email"`
-		pending
 	}
 	tokenRow struct {
 		Token string `json:"token"`
@@ -133,11 +128,11 @@ func (s Store) load(ctx context.Context, withSecrets bool) (State, int64, error)
 		wsm      []wsMemberRow
 		wsp      []wsProjectRow
 		testers  []testerRow
-		asking   []pendingRow
+		requests []TeamRequest
 		sessRows []sessionRow
 		tokRows  []tokenRow
 	)
-	if err := res.Row(0).Scan(&rev, &users, &members, &wss, &wsm, &wsp, &testers, &asking, &sessRows, &tokRows); err != nil {
+	if err := res.Row(0).Scan(&rev, &users, &members, &wss, &wsm, &wsp, &testers, &requests, &sessRows, &tokRows); err != nil {
 		return State{}, 0, err
 	}
 	st := State{
@@ -146,7 +141,7 @@ func (s Store) load(ctx context.Context, withSecrets bool) (State, int64, error)
 		Workspaces: map[string]WorkspaceTeam{},
 		Tokens:     map[string]token{},
 		Sessions:   map[string]session{},
-		Asking:     map[string]pending{},
+		Requests:   map[string]map[string]TeamRequest{},
 	}
 	for _, m := range members {
 		if st.Teams[m.Team] == nil {
@@ -187,8 +182,11 @@ func (s Store) load(ctx context.Context, withSecrets bool) (State, int64, error)
 	for _, t := range testers {
 		st.addTester(t.Request, t.Email)
 	}
-	for _, a := range asking {
-		st.Asking[a.Email] = a.pending
+	for _, r := range requests {
+		if st.Requests[r.Slug] == nil {
+			st.Requests[r.Slug] = map[string]TeamRequest{}
+		}
+		st.Requests[r.Slug][r.Email] = r
 	}
 	for _, t := range tokRows {
 		st.Tokens[t.Token] = t.token
@@ -216,7 +214,7 @@ func (st State) clone() State {
 		Workspaces: make(map[string]WorkspaceTeam, len(st.Workspaces)),
 		Tokens:     make(map[string]token, len(st.Tokens)),
 		Sessions:   make(map[string]session, len(st.Sessions)),
-		Asking:     make(map[string]pending, len(st.Asking)),
+		Requests:   make(map[string]map[string]TeamRequest, len(st.Requests)),
 	}
 	for k, v := range st.Teams {
 		out.Teams[k] = maps.Clone(v)
@@ -229,7 +227,9 @@ func (st State) clone() State {
 	}
 	maps.Copy(out.Tokens, st.Tokens)
 	maps.Copy(out.Sessions, st.Sessions)
-	maps.Copy(out.Asking, st.Asking)
+	for k, v := range st.Requests {
+		out.Requests[k] = maps.Clone(v)
+	}
 	if st.Testers != nil {
 		out.Testers = make(map[string][]string, len(st.Testers))
 		for k, v := range st.Testers {
@@ -254,7 +254,7 @@ type (
 		wsMembers  map[pair]memberVal
 		wsProjects map[string]string
 		testers    map[pair]struct{}
-		asking     map[string]pending
+		requests   map[pair]TeamRequest
 		tokens     map[string]token
 		sessions   map[string]session
 	}
@@ -268,7 +268,7 @@ func (st State) rows() rows {
 		wsMembers:  map[pair]memberVal{},
 		wsProjects: map[string]string{},
 		testers:    map[pair]struct{}{},
-		asking:     st.Asking,
+		requests:   map[pair]TeamRequest{},
 		tokens:     st.Tokens,
 		sessions:   st.Sessions,
 	}
@@ -304,6 +304,11 @@ func (st State) rows() rows {
 	for req, emails := range st.Testers {
 		for _, e := range emails {
 			r.testers[pair{req, e}] = struct{}{}
+		}
+	}
+	for slug, byEmail := range st.Requests {
+		for email, req := range byEmail {
+			r.requests[pair{slug, email}] = req
 		}
 	}
 	return r
@@ -356,19 +361,19 @@ ON CONFLICT (slug, email) DO UPDATE SET role = EXCLUDED.role, invited_by = EXCLU
 		k.a, k.b, v.role, v.by, invitedAt)
 }
 
-func putAsking(email string, p pending) db.Stmt {
-	return db.Idem(`INSERT INTO access_pending (email, session, password_hash, tailscale, created_at, expires_at)
-VALUES ($1::text, $2::text, $3::text, $4::text, to_timestamp($5::float8), to_timestamp($6::float8))
-ON CONFLICT (email) DO UPDATE SET session = EXCLUDED.session, password_hash = EXCLUDED.password_hash,
-  tailscale = EXCLUDED.tailscale, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at`,
-		email, p.Session, p.PasswordHash, p.Tailscale, p.Created, p.Expires)
+func putRequest(k pair, r TeamRequest) db.Stmt {
+	return db.Idem(`INSERT INTO team_access_requests (slug, email, code, created_at, expires_at)
+VALUES ($1::text, $2::text, $3::text, to_timestamp($4::float8), to_timestamp($5::float8))
+ON CONFLICT (slug, email) DO UPDATE SET code = EXCLUDED.code, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at`,
+		k.a, k.b, r.Code, r.Created, r.Expires)
 }
 
 func putToken(key string, t token) db.Stmt {
-	return db.Idem(`INSERT INTO auth_tokens (token, email, purpose, expires_at)
-VALUES ($1::text, $2::text, $3::text, to_timestamp($4::float8))
-ON CONFLICT (token) DO UPDATE SET email = EXCLUDED.email, purpose = EXCLUDED.purpose, expires_at = EXCLUDED.expires_at`,
-		key, t.Email, t.Purpose, t.Expires)
+	return db.Idem(`INSERT INTO auth_tokens (token, email, purpose, payload, expires_at)
+VALUES ($1::text, $2::text, $3::text, $4::text, to_timestamp($5::float8))
+ON CONFLICT (token) DO UPDATE SET email = EXCLUDED.email, purpose = EXCLUDED.purpose, payload = EXCLUDED.payload,
+  expires_at = EXCLUDED.expires_at`,
+		key, t.Email, t.Purpose, t.Payload, t.Expires)
 }
 
 func putSession(id string, ss session) db.Stmt {
@@ -398,8 +403,10 @@ func (s Store) writeStmts(before, cur State, logged []map[string]any, rev int64)
 	var groups [][]db.Stmt
 	add := func(d, p []db.Stmt) { dels, groups = append(dels, d...), append(groups, p) }
 
-	add(diffRows(old.asking, now.asking,
-		func(k string) db.Stmt { return db.Idem(`DELETE FROM access_pending WHERE email = $1`, k) }, putAsking))
+	add(diffRows(old.requests, now.requests,
+		func(k pair) db.Stmt {
+			return db.Idem(`DELETE FROM team_access_requests WHERE slug = $1 AND email = $2`, k.a, k.b)
+		}, putRequest))
 	add(diffRows(old.tokens, now.tokens,
 		func(k string) db.Stmt { return db.Idem(`DELETE FROM auth_tokens WHERE token = $1`, k) }, putToken))
 	add(diffRows(old.sessions, now.sessions,
@@ -437,7 +444,7 @@ DELETE FROM users WHERE email = $1`, k, docProfile, docNotifications)
 	stmts = append(stmts,
 		db.Idem(`DELETE FROM sessions WHERE expires_at < to_timestamp($1::float8)`, nowF),
 		db.Idem(`DELETE FROM auth_tokens WHERE expires_at < to_timestamp($1::float8)`, nowF),
-		db.Idem(`DELETE FROM access_pending WHERE expires_at < to_timestamp($1::float8)`, nowF))
+		db.Idem(`DELETE FROM team_access_requests WHERE expires_at < to_timestamp($1::float8)`, nowF))
 	stmts = append(stmts, dels...)
 	// Groups were added children first (the order deletes need); upserts need the parents first.
 	for _, g := range slices.Backward(groups) {

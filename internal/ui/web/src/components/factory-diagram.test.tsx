@@ -156,9 +156,13 @@ test("renders stages, lanes, steps, opens inspector drawer on click, toggles ful
   fireEvent.click(screen.getByRole("button", { name: "Close" }))
   fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }))
   expect(screen.getByRole("button", { name: "Exit fullscreen" })).toBeTruthy()
+  expect(screen.getByRole("dialog", { name: "Live pipeline" })).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Exit fullscreen" }))
 
   fireEvent.keyDown(window, { key: "Escape" })
   expect(screen.getByRole("button", { name: "Fullscreen" })).toBeTruthy()
+  expect(screen.queryByRole("dialog", { name: "Live pipeline" })).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Fullscreen" }))
 
   expect(onSeqAdvance).not.toHaveBeenCalled()
   await act(async () => {

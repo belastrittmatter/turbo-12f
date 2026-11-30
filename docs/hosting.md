@@ -17,10 +17,39 @@ with project repositories, logs, and caches unified under `~/t12/`.
 
 Open `http://127.0.0.1:8790` on the same machine and sign up: the first person to sign up becomes the Operator, but
 only when the page is opened on the machine itself (`127.0.0.1` or `localhost`), never through a tunnel or another
-address. The first start also prints a one-time link that does the same. Users can sign in with email and password
-(set in the account menu, when asking for access or inviting, or via `factory/bin/t12 access set-password`), or ask for
-access on the sign-in page for an Operator to approve on the People page. Without SMTP, sign-in links for anyone you
-invite are printed in the same terminal, for you to pass on.
+address. The first start also prints a one-time link that does the same. Everyone after that can sign up on the same
+page and gets their own account and workspace: on your own machine an email and a password are enough. Users can sign
+in with email and password (set at sign-up, in the account menu, when inviting, or via
+`factory/bin/t12 access set-password`). Without SMTP, sign-in links for anyone you invite are printed in the same
+terminal, for you to pass on.
+
+### Who can sign up
+
+Anyone can sign up; nobody waits for an Operator. How the address is proved depends on where the factory runs:
+
+| Where | Email sign-up | GitHub sign-up |
+| --- | --- | --- |
+| SMTP is set up | The person gets a one-time link; the account is created only when the link is used, so nobody can claim an address they cannot read. Asking again for an existing address changes nothing and mails a sign-in link, so the page never reveals who has an account. | Creates the account from the primary *verified* GitHub email. |
+| No SMTP, page opened on the machine itself (`127.0.0.1`, `localhost`) or over a trusted Tailscale connection | Created at once, on trust; a password is required, because there is no mail to sign in with later. | As above. |
+| No SMTP, any other address | Refused: the sign-in page hides the email form and says so. Use GitHub, or an Operator or team admin invites the address. | As above. |
+
+The first sign-up on a loopback address with no Operator yet becomes the Operator. Requests for access exist only for
+teams: a person who opens a team they are not on asks to join it, and that team's admins answer
+(see [Teams and roles](#teams-and-roles)).
+
+### Teams and roles
+
+A new account lands in its own workspace and onboarding; it sees only what it creates until a team lets it in. A person
+who opens `/t/<team>` without being on it sees a request page with a six-character check code (letters and digits
+without look-alikes). The team's owners and Operators see the request with the same code on the team's People page, in
+the notification bell and, when SMTP is set up, by mail. The admin compares the code with the person, chooses a role
+and approves, or denies. A request expires after 7 days, a person can have 5 waiting and a team 50.
+
+Each person has one role per team: **owner** (admin of the team), **member** and **viewer** are the factory's people
+(they run, work in, or read the team's projects); **client** pays and asks the team to deliver. The view of a project is
+the viewer's role in the team that owns it, never a switch: a client sees the client view (decisions to answer, plain
+numbers, sign-off), everyone else the factory view. A client can open requests in the team's projects, answer questions
+and sign off their own requests, but does not run builds. The Operator keeps the factory-wide role.
 
 ## Shared: an always-on Linux host
 
@@ -305,8 +334,13 @@ factory/scripts/install-launchagents.sh --container --root "$T12_ROOT" --env-fil
 
 People can sign in with their GitHub account (the sign-in page shows "Continue with GitHub", and Settings → Security
 has "Connect GitHub" and "Disconnect"). One GitHub App owned by the organisation serves production, staging and a
-local `t12 ui` at once, because a GitHub App takes several callback URLs. The factory stores only the numeric GitHub
-user id and the login (for display); it never keeps a GitHub token.
+local `t12 ui` at once, because a GitHub App takes several callback URLs. Account matching rests on the numeric GitHub
+user id (the login is only displayed).
+
+The same sign-in is also each person's **GitHub connection** (see [Your connections](#your-connections)): the App's
+user-to-server token is sealed per person and used for runs they start. It expires after eight hours and the factory
+refreshes it with its refresh token before a run, so a person only signs in again when the refresh token lapses (about
+six months).
 
 Set both variables where the factory runs (the shell or env file of `t12 ui`, the Vercel project for the cloud). With
 either missing, the button and both flows stay off:
@@ -328,18 +362,52 @@ Create the App at github.com/organizations/cone-labs/settings/apps/new with thes
 | GitHub App name | any, for example `Turbo 12F Sign-in` |
 | Homepage URL | `https://app.cone-orgs.ggff.net` |
 | Callback URL (add all three) | `https://app.cone-orgs.ggff.net/api/signin/github/callback`<br>`https://staging.cone-orgs.ggff.net/api/signin/github/callback`<br>`http://127.0.0.1:8790/api/signin/github/callback` (a local `t12 ui`; add the exact address and port of yours) |
-| Expire user authorization tokens | on (the default); the factory uses a token once |
+| Expire user authorization tokens | **on** (the default); the factory stores the refresh token sealed and renews the token itself |
 | Request user authorization (OAuth) during installation | off |
 | Webhook → Active | off (no webhook is needed) |
-| Permissions | Account permissions → **Email addresses: Read-only**. No repository, organisation or other account permission. |
-| Where can this GitHub App be installed? | Any account (people authorize it to sign in; it is never installed) |
+| Permissions | Account permissions → **Email addresses: Read-only**.<br>Repository permissions (so runs act as the person): **Contents: Read and write**, **Pull requests: Read and write**, **Issues: Read and write**, **Administration: Read and write** (creating a repository), **Workflows: Read and write** (pushing `.github/workflows`), **Metadata: Read-only** (always on). |
+| Where can this GitHub App be installed? | Any account: people sign in with it and **install it on their own account** (see below) |
 
-Then generate a client secret on the App's page and copy the Client ID and the secret into the two variables.
+Then generate a client secret on the App's page and copy the Client ID and the secret into the two variables. On the
+cloud, add the same pair as GitHub Actions secrets `T12_GITHUB_CLIENT_ID` and `T12_GITHUB_CLIENT_SECRET` on
+`T12_WORKFLOW_REPO`, so the worker can refresh a token during a long run.
+
+A GitHub App user token can only reach repositories where the App is installed *and* the person has access. Each
+person installs the App once on their own account (github.com/apps/<app-name>, "All repositories" so repositories the
+factory creates for them are covered). When you add permissions to an App that people already authorised, GitHub asks
+each of them to accept the new permissions the next time they sign in.
+
+## Your connections
+
+Connections are per person (the sidebar's **Connections** page, "Your connections"). A run uses the credentials of the
+person who asked for it, end to end: locally and on the cloud worker.
+
+| Connection | How a person connects it | What it is used for |
+| --- | --- | --- |
+| GitHub | Signing in or "Connect GitHub" (the App's user token, refreshed automatically) | Their repositories: create, push branches, pull requests, issues |
+| agy | Paste the contents of `~/.gemini/antigravity-cli/antigravity-oauth-token` (raw or `base64 -w0`), and `~/.config/antigravity/credential-user-scope` if agy created one | Runs on the agy agent |
+| omp | Paste `~/.omp/profiles/t12-worker/auth.json` after `omp --profile t12-worker` → `/login` | Runs on the omp agent |
+| Claude | Paste an Anthropic API key | Runs on the Claude agent, direct conversation turns |
+
+A credential is sealed with AES-256-GCM under `T12_PROJECT_ENV_KEY` (the key project variables use), bound to its owner
+and kind, never logged and never sent back to a browser. Saving needs that key; without it the page says so.
+
+How a run gets them: the local factory opens the person's connections when it starts a job and writes their sign-in
+files into a private credential home (`T12_CREDENTIALS_HOME`, removed when the job ends). The cloud factory puts only a
+random per-run reference (`credentials` workflow input, no secret) in the dispatch; the worker resolves it from the
+database. A run whose person has not connected what it needs fails at once with "Connect … under Your connections
+first" and never borrows another person's credential or the factory's.
+
+**Factory-wide fallback is off.** The Operator can turn it on with `T12_SHARED_CREDENTIALS=1` (where `t12 ui` or the
+Vercel function runs, and as the repository variable `T12_SHARED_CREDENTIALS` = `1` on `T12_WORKFLOW_REPO`, which also
+releases `T12_GH_TOKEN`/`GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and the `AGY_OAUTH_TOKEN_B64` restore
+step to the worker). A person without their own connection then runs on the factory's credentials. The factory's own
+`GITHUB_TOKEN` still dispatches the worker workflow either way.
 
 How an account is matched: a GitHub account already linked (by its numeric id, never its login, which can be renamed)
-signs in; otherwise a person whose address equals a *verified* GitHub email is linked and signed in; otherwise the
-person asks for access like any new email sign-up and waits for an Operator to approve, so GitHub never creates an
-account by itself. "Disconnect" is refused while GitHub is the account's only way in (no password, no Tailscale
+signs in; otherwise a person whose address equals a *verified* GitHub email is linked and signed in; otherwise a new
+account is created for the primary verified GitHub email, linked to the GitHub id, and signed in (GitHub proves the
+address, so no mail is needed). An account with no verified, non-placeholder address is refused. "Disconnect" is refused while GitHub is the account's only way in (no password, no Tailscale
 login, and no SMTP to send a sign-in link).
 
 ## Recovery

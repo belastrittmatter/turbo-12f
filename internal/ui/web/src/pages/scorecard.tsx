@@ -11,7 +11,7 @@ import { SloppinessMonitor } from "@/components/sloppiness-monitor"
 import { Headline, plural } from "@/components/telemetry/section"
 import { WindowSwitch, windowLabel } from "@/components/telemetry/window-switch"
 import { ContributorsTile, TeamRolesTile } from "@/components/team-metrics"
-import { ViewSwitch, useDetailed } from "@/components/view-switch"
+import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatDay, formatPercent, formatUsd } from "@/lib/format"
 import { usePage } from "@/lib/use-page"
 
@@ -19,6 +19,7 @@ const day = (seconds: number) => formatDay(new Date(seconds * 1000).toISOString(
 
 /** Usage across everything the person can see: the total in one sentence, the days as a chart, then where it went. */
 export function ScorecardPageView() {
+  useTopBarViewSwitch()
   const detailed = useDetailed()
   const [params] = useSearchParams()
   const days = Number(params.get("days")) || 30
@@ -32,13 +33,11 @@ export function ScorecardPageView() {
       <TopBarActions>
         <div className="hidden items-center gap-2 md:flex">
           <WindowSwitch base="/usage" days={days} detailed={detailed} />
-          <ViewSwitch />
         </div>
       </TopBarActions>
       <PageHeader title="Usage" description={page.data ? `${day(page.data.from)} to ${day(page.data.to)}. What the factory cost and what it delivered.` : "What the factory cost and what it delivered."} />
       <div className="-mt-2 mb-6 flex flex-wrap items-center gap-2 md:hidden">
         <WindowSwitch base="/usage" days={days} detailed={detailed} />
-        <ViewSwitch />
       </div>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => {
@@ -46,7 +45,7 @@ export function ScorecardPageView() {
           const passed = d.roles.reduce((sum, r) => sum + r.passed, 0)
           const waiting = d.proposals.some((p) => p.status === "proposed")
           return (
-            <div className="max-w-6xl">
+            <div>
               <Headline>
                 {windowLabel(days)}: <strong>{plural(d.requests, "conversation")}</strong>, <strong>{formatUsd(d.usd)}</strong>,{" "}
                 <strong>{runs === 0 ? "no runs yet" : `${formatPercent(passed / runs)} of runs passed`}</strong>.

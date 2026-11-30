@@ -41,8 +41,12 @@ export function PageHeader({
   )
 }
 
-export function PageBody({ children }: { children: ReactNode }) {
-  return <div className="w-full px-4 py-5 md:px-6 xl:px-8">{children}</div>
+/**
+ * The width policy of a page. The body uses the whole width: tables, boards and lists gain from it. A page that
+ * is mostly prose or one form passes `narrow`, which keeps a reading column and centres it, never against the left edge.
+ */
+export function PageBody({ children, narrow = false }: { children: ReactNode; narrow?: boolean }) {
+  return <div className={cn("w-full px-4 py-5 md:px-6 xl:px-8", narrow && "mx-auto max-w-4xl")}>{children}</div>
 }
 
 export function Section({ title, info, description, children, className, action }: { title: string; info: ReactNode; description?: ReactNode; children: ReactNode; className?: string; action?: ReactNode }) {

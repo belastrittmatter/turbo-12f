@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test"
 
 import type { BoardCard, BoardColumn, BoardColumnId } from "@/api/types"
-import { applyMove, assigneeView, beforeOf, cardMatches, initials, noFilters, sameSpot, startDrop, stepDrop, withDrop } from "@/lib/board"
+import { applyMove, assigneeView, beforeOf, cardMatches, initials, kindOf, neighbour, noFilters, sameSpot, startDrop, stepDrop, withDrop } from "@/lib/board"
 
 const card = (id: string, column: BoardColumnId, extra: Partial<BoardCard> = {}): BoardCard => ({
   id,
@@ -85,4 +85,30 @@ test("assignees read as people, agents or unassigned", () => {
   expect(initials("lan.tran@example.com")).toBe("LT")
   expect(initials("octocat (GitHub)")).toBe("OC")
   expect(initials("")).toBe("?")
+})
+
+test("the needs-you scope keeps the cards whose run asks something of the viewer, and mine includes tickets they filed", () => {
+  const asks = card("c1", "implement", { run: { stage: 0, words: "Waiting for answers", running: false, needs: "reply", parts: [] } })
+  const calm = card("c2", "implement", { run: { stage: 2, words: "Being built", running: true, parts: ["run"] } })
+  expect(cardMatches(asks, { ...noFilters, scope: "needs" }, "")).toBe(true)
+  expect(cardMatches(calm, { ...noFilters, scope: "needs" }, "")).toBe(false)
+  expect(cardMatches(card("c3", "backlog"), { ...noFilters, scope: "needs" }, "")).toBe(false)
+  expect(cardMatches(card("c4", "backlog", { mine: true, createdBy: "kim@example.com" }), { ...noFilters, scope: "mine" }, "kim@example.com")).toBe(true)
+  expect(cardMatches(card("c5", "backlog"), { ...noFilters, scope: "mine" }, "kim@example.com")).toBe(false)
+})
+
+test("the kind of a ticket is the label it was filed with", () => {
+  expect(kindOf(["ux", "bug"])).toBe("bug")
+  expect(kindOf(["ux"])).toBeNull()
+})
+
+test("arrows move to the neighbour in the lane, or the nearest card in the next lane that has one", () => {
+  const c = cols()
+  expect(neighbour(c, "c2", "down")).toBe("c3")
+  expect(neighbour(c, "c1", "up")).toBeNull()
+  expect(neighbour(c, "c3", "down")).toBeNull()
+  expect(neighbour(c, "c3", "right")).toBe("c4")
+  expect(neighbour(c, "c4", "left")).toBe("c1")
+  expect(neighbour(c, "c4", "right")).toBeNull()
+  expect(neighbour(c, "missing", "right")).toBeNull()
 })

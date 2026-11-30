@@ -63,8 +63,10 @@ Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'
 | Secret & password storage | `store.SHA256` hashes for tokens/sessions; salted PBKDF2-SHA256 (`600,000` iterations) with rate limits (`10`/account, `30`/IP per `15m`) |
 | Sign-in links | `LinkTTL` (`15m`), `SignInEvery` (`1m`) throttle, constant-shape responses; `/link` requires click `POST` (`redeem`) |
 | Tailscale auto-login | `--trust-tailscale` (`T12_TRUST_TAILSCALE`, auto on `https://*.ts.net`) reads `Tailscale-User-Login` over loopback unless `t12_ts_out=1` |
-| Sessions & access asks | `t12_session` cookie (`30` days); up to `50` pending access requests (`24h` TTL) verified via 6-char code |
-| Roles | Operators (`ui.Local` first sign-up, `--bootstrap`, `set-password --operator`), Editors, Viewers, Acceptors, Bug-bash testers |
+| Sessions & sign-up | `t12_session` cookie (`30` days); open sign-up (GitHub, or email proved by a one-time `verify` link; on loopback or a trusted tailnet the address is taken on trust) |
+| Team access requests | `team_access_requests`: one live request per person and team, a random 6-char check code shown to the team's owners and Operators (team People page, notification, mail when SMTP is set up); `7d` TTL, `5` per person, `50` per team |
+| Roles | Operators (`ui.Local` first sign-up, `--bootstrap`, `set-password --operator`); per team: owner, member, viewer (the factory's people) and client (pays and asks); Acceptors, Bug-bash testers |
+| Views | The view of a project is the viewer's role in the team that owns it (`State.RoleIn`, `access.ViewOf`): clients read the client view, everyone else the factory view; there is no switch and no saved choice |
 | Project access & lifecycle | Operators or project Editors share project access (`/api/p/{project}/access/*`); Operators archive, restore, or delete projects (`/api/p/{project}/archive` and `/api/p/{project}/delete`) |
 | Profiles & notifications | Per-user Observer profiles (`access/profiles/<hash>.json`) and notification state (`access/notifications/<hash>.json`) power `/onboarding`, `/profile`, `/settings`, and the header bell |
 

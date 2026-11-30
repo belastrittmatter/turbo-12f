@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
-import { api } from "@/api/client"
+import { api, ApiError } from "@/api/client"
 import type { AccessPage, Home, TeamPage } from "@/api/types"
 import { AppShell } from "@/components/app-shell"
 import { emptyHome, observerOff, operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser } from "@/lib/test-utils"
@@ -48,6 +48,7 @@ const sampleTeamPage: TeamPage = {
     },
   ],
   availableProjects: ["legacy-docs"],
+  requests: [{ email: "stranger@example.com", code: "ABC123", created: 1700000600 }],
   teamRoles: [
     {
       role: "engineer",
@@ -97,7 +98,6 @@ const sampleAccess: AccessPage = {
     { email: "dev@example.com", operator: false, hasPassword: false },
   ],
   teams: [],
-  pending: [{ email: "stranger@example.com", code: "ABC123", created: 1700000600, existing: false, operator: false }],
   projects: [],
 }
 
@@ -241,7 +241,7 @@ test("People lists members and invites together, and an owner invites, removes a
   expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/invites/revoke", { email: "new@example.com" })
 })
 
-test("an Operator approves people waiting for access, first on the page", async () => {
+test("a team admin sees who asks to join with the check code, first on the page, and approves with a role", async () => {
   mockTeamApi()
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Done." } as never)
   renderTeam("/t/core-platform/people")
@@ -251,7 +251,20 @@ test("an Operator approves people waiting for access, first on the page", async 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve" }))
   })
-  expect(postSpy).toHaveBeenCalledWith("/api/access/approve", { email: "stranger@example.com", code: "ABC123" })
+  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/requests/approve", { email: "stranger@example.com", code: "ABC123", role: "viewer" })
+})
+
+test("a team admin can turn a request down", async () => {
+  mockTeamApi()
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Done." } as never)
+  renderTeam("/t/core-platform/people")
+
+  await screen.findByText("stranger@example.com")
+  fireEvent.click(screen.getByRole("button", { name: "Deny" }))
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Deny", hidden: false }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/requests/deny", { email: "stranger@example.com" })
 })
 
 test("an Operator sets a member's password from the member's menu, through a masked dialog", async () => {
@@ -268,6 +281,40 @@ test("an Operator sets a member's password from the member's menu, through a mas
     fireEvent.click(screen.getByRole("button", { name: "Save password" }))
   })
   expect(postSpy).toHaveBeenCalledWith("/api/access/password", { email: "dev@example.com", password: "  secret-123  " })
+})
+
+test("opening a team the person is not on shows the request page instead of an error", async () => {
+  vi.spyOn(api, "get").mockImplementation(((path: string) => {
+    if (path === "/api/t/core-platform") return Promise.reject(new ApiError(404, "not found"))
+    if (path === "/api/t/core-platform/request") return Promise.resolve({ slug: "core-platform", name: "Core Platform", state: "none" })
+    return Promise.resolve(emptyHome)
+  }) as typeof api.get)
+  renderTeam("/t/core-platform")
+
+  expect(await screen.findByRole("button", { name: "Ask for access" })).toBeTruthy()
+  expect(screen.getByRole("heading", { name: "Core Platform" })).toBeTruthy()
+})
+
+test("the invite form offers the client role next to the factory roles", async () => {
+  mockTeamApi()
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Invited." } as never)
+  renderTeam("/t/core-platform/people")
+
+  fireEvent.change(await screen.findByPlaceholderText("teammate@example.com or @handle"), { target: { value: "client@example.com" } })
+  const trigger = screen.getByRole("combobox", { name: "Role for the invited person" })
+  await act(async () => {
+    fireEvent.mouseDown(trigger)
+    fireEvent.click(trigger)
+  })
+  const option = await screen.findByRole("option", { name: /Client/ })
+  await act(async () => {
+    fireEvent.pointerDown(option, { pointerType: "mouse" })
+    fireEvent.click(option)
+  })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/t/core-platform/members/invite", { email: "client@example.com", role: "client" })
 })
 
 test("non-owners see the roster read-only and no invite form", async () => {

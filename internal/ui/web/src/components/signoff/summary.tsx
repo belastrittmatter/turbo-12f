@@ -44,7 +44,7 @@ export function SignoffSummary({
 
   if (d.notYet || !g)
     return (
-      <div className={cn("space-y-4", !detailed && "max-w-4xl")}>
+      <div className={cn("space-y-4", !detailed && "mx-auto max-w-4xl")}>
         {d.busy && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
         <FailedBanner failed={d.failed} />
         <Empty className="border">
@@ -60,7 +60,7 @@ export function SignoffSummary({
     )
 
   return (
-    <div className={cn("space-y-4", !detailed && "max-w-4xl")}>
+    <div className={cn("space-y-4", !detailed && "mx-auto max-w-4xl")}>
       {d.busy && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
       <FailedBanner failed={d.failed} />
 

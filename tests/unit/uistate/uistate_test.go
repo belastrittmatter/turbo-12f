@@ -81,33 +81,6 @@ func TestStampMovesWithTheLog(t *testing.T) {
 	}
 }
 
-func TestAudienceIsPerUserAndKeepsOtherPreferences(t *testing.T) {
-	h, s := newStore(t)
-	ctx := t.Context()
-	if a, err := s.Audience(ctx, "lan@example.com"); err != nil || a != "" {
-		t.Fatalf("before a choice: %q %v", a, err)
-	}
-	if _, err := h.DB.PutDoc(ctx, uistate.KindPrefs, "lan@example.com", map[string]any{"other": 1}, -1); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetAudience(ctx, " Lan@Example.com ", uistate.AudienceClient); err != nil {
-		t.Fatal(err)
-	}
-	if a, _ := s.Audience(ctx, "lan@example.com"); a != uistate.AudienceClient {
-		t.Fatalf("audience = %q", a)
-	}
-	if a, _ := s.Audience(ctx, "dev@example.com"); a != "" {
-		t.Fatalf("another user inherited the choice: %q", a)
-	}
-	d, err := h.DB.GetDoc(ctx, uistate.KindPrefs, "lan@example.com")
-	if err != nil || !strings.Contains(string(d.Data), `"other"`) {
-		t.Fatalf("the user's other preferences were lost: %s %v", d.Data, err)
-	}
-	if _, ok := uistate.ParseAudience("everyone"); ok {
-		t.Fatal("an unknown view was accepted")
-	}
-}
-
 func TestAgentAndInboxSentRoundTrip(t *testing.T) {
 	_, s := newStore(t)
 	ctx := t.Context()

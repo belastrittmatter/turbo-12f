@@ -6,6 +6,7 @@ import type { AccessPage, KnownContact, TeamMemberView, TeamPage, TeamRole } fro
 import { Initials } from "@/components/account/initials"
 import { MemberActions } from "@/components/account/team/member-actions"
 import { agoInWords, PersonRow } from "@/components/account/team/person-row"
+import { TeamRequests } from "@/components/account/team/requests"
 import { Confirm } from "@/components/confirm"
 import { EmailCombobox } from "@/components/contact-combobox"
 import { Rows } from "@/components/evidence/frame"
@@ -14,7 +15,6 @@ import { Button } from "@/components/optics/button"
 import { Label } from "@/components/optics/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
 import { toast } from "@/components/optics/sonner"
-import { WaitingForAccess } from "@/components/team-operator-tools"
 import { teamRoleOptions } from "@/components/team-setup-panel"
 import { CopyButton } from "@/components/ui-kit"
 import { formatTime } from "@/lib/format"
@@ -200,11 +200,10 @@ export function TeamPeople({ d, access, syncAfterMutation }: { d: TeamPage; acce
   const ownerCount = active.filter((m) => m.role === "owner").length
   const contacts: KnownContact[] = d.knownContacts ?? []
   const accounts = new Map((access?.data?.users ?? []).map((u) => [u.email, u]))
-  const waiting = access?.data?.pending ?? []
 
   return (
-    <div className="max-w-4xl space-y-6">
-      {isOperator && waiting.length > 0 && <WaitingForAccess people={waiting} pending={busy} run={run} onApproved={setInviteEmail} />}
+    <div className="space-y-6">
+      <TeamRequests d={d} busy={busy} run={run} />
 
       {d.canManage && (
         <InviteForm
@@ -218,7 +217,7 @@ export function TeamPeople({ d, access, syncAfterMutation }: { d: TeamPage; acce
             !d.mail && !isOperator ? (
               <p className="text-muted-foreground text-xs text-pretty">This factory does not send mail, so you can add people who already have an account. Ask an Operator to create accounts for new addresses.</p>
             ) : (
-              <p className="text-muted-foreground text-xs text-pretty">Owners and members build in every project of this team. Viewers can read.</p>
+              <p className="text-muted-foreground text-xs text-pretty">Owners and members build in every project of this team. Viewers read it. Clients ask for work and sign off; they see the client view.</p>
             )
           }
         />

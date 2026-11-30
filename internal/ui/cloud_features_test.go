@@ -423,7 +423,7 @@ func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	acc := access.Open(home.DB)
-	if _, _, err := acc.AskAccess("op@example.com", access.AskOptions{Password: "operator-pass-123", FirstOperator: true}); err != nil {
+	if _, err := acc.SignUp("op@example.com", access.SignUpOptions{Password: "operator-pass-123", FirstOperator: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := home.RegisterProject(record.ConnectedProject{

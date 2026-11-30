@@ -19,6 +19,7 @@ import { formatAgoAt, formatNumber } from "@/lib/format"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
+import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
 
 const environmentInfo: Record<ProjectEnvironment, { label: string; hint: string }> = {
   development: { label: "Development", hint: "The factory's own runs: building, checking and verifying the project." },
@@ -177,6 +178,8 @@ export function ProjectEnvPage() {
     }
   }
 
+  if (isTeamOnly(page)) return <TeamOnlyPage project={project} />
+
   return (
     <PageBody>
       <Loaded page={page} skeleton={<PageSkeleton rows={2} />}>
@@ -222,7 +225,7 @@ export function ProjectEnvPage() {
                     )}
                   </Empty>
                 ) : (
-                  <section aria-label="Variables" className="max-w-6xl">
+                  <section aria-label="Variables" className="w-full">
                     <p className="text-muted-foreground mb-2 text-sm tabular-nums">
                       {formatNumber(d.vars.length)} {d.vars.length === 1 ? "variable" : "variables"}
                       {full ? ", the limit" : ""}

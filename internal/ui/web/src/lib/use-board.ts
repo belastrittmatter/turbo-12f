@@ -6,6 +6,9 @@ import type { BoardSyncResult } from "@/lib/board"
 import { projectApi } from "@/pages/project/shared"
 
 export const syncEveryMs = 60_000
+/** How often the board reads itself again: fast while a card is being worked on, so it advances in front of the person. */
+export const liveEveryMs = 4_000
+export const idleEveryMs = 20_000
 
 export function useBoard(project: string) {
   const [data, setData] = useState<BoardPage | null>(null)
@@ -58,5 +61,18 @@ export function useBoard(project: string) {
     }
   }, [project, load])
 
-  return { data, setData, error, load, sync, syncing }
+  const live = data?.columns.some((c) => c.cards.some((card) => card.run?.running === true)) ?? false
+  useEffect(() => {
+    const read = () => {
+      if (document.visibilityState === "visible") void load()
+    }
+    const timer = setInterval(read, live ? liveEveryMs : idleEveryMs)
+    document.addEventListener("visibilitychange", read)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener("visibilitychange", read)
+    }
+  }, [live, load])
+
+  return { data, setData, error, load, sync, syncing, live }
 }

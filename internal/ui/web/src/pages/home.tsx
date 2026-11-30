@@ -1,12 +1,10 @@
 import { FolderPlus } from "@phosphor-icons/react"
 import { useMemo, useState } from "react"
-import { useSearchParams } from "react-router"
+import { Link, useSearchParams } from "react-router"
 
 import type { Home } from "@/api/types"
 import { type Agent } from "@/components/agent-tile"
 import { ConnectProjectDialog } from "@/components/connect-project-dialog"
-import { FinishedList, NeedsList, RunningList } from "@/components/home/lists"
-import { readHome } from "@/components/home/model"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { PromptBar } from "@/components/prompt-bar"
@@ -31,10 +29,9 @@ export function HomePage() {
   const [createdTarget, setCreatedTarget] = useState<RepoTarget | null>(null)
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8 md:px-6 md:py-14">
+    <div className="mx-auto w-full max-w-3xl px-4 py-8 md:px-6 md:py-[12vh]">
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => {
-          const lists = readHome(d)
           return (
             <div className="w-full space-y-6">
               <header className="space-y-2">
@@ -87,11 +84,15 @@ export function HomePage() {
                 />
               )}
 
-              <div className="space-y-9 pt-6">
-                <NeedsList rows={lists.needs} />
-                <RunningList rows={lists.running} />
-                <FinishedList rows={lists.finished} />
-              </div>
+              {d.requests.length > 0 && (
+                <p className="text-muted-foreground text-sm">
+                  Already started something? Find it under{" "}
+                  <Link to="/projects" className="text-foreground focus-visible:ring-ring/50 rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2">
+                    All projects
+                  </Link>
+                  .
+                </p>
+              )}
 
               {operator && (
                 <ConnectProjectDialog

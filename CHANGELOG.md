@@ -10,6 +10,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Breaking
 
+- Runs use the requesting person's own GitHub, agy, omp and Claude connections; factory-wide credentials only with
+  `T12_SHARED_CREDENTIALS=1`. Copy the new `t12-worker.yml` and grant the GitHub App repo permissions (hosting.md).
 - Postgres (`DATABASE_URL`, Neon) is the only source of truth: runs, events, evidence, accounts, roles, approvals, UI
   and cloud state; `<home>` is scratch. Import an old home once with `t12 db import --home DIR`.
 - The cloud state repo (`ghstate`, `T12_STATE_*`, `state_repo`/`state_branch`) is gone; the Vercel function and worker
@@ -20,7 +22,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 - `t12-container` serves the database to the cage over a unix-socket broker; the cage keeps `--network none`.
 - Web pages make a bounded number of database round trips (event and blob caches, stamped `ui-home-summary`
   documents); `T12_UI_SUMMARY_STORE=off` turns the stored summaries off.
-- The audience view (client or factory) is saved per user (`POST /api/account/audience`, `audienceView` in the session).
+- Sign-up is open (GitHub, or email proved by a one-time link); asking an Operator for factory access is gone
+  (`/api/access/*` approve/deny, `/api/signup/cancel`, `access_pending`; migration 0009).
+- Teams have a `client` role; a project's view follows the viewer's team role, and the client/factory switch is gone
+  (`/api/account/audience`, `audienceView`). `T12_OPERATOR_EMAIL` promotes an account that already exists.
 - `product` is now `project`: flags (`--project-dir`), `/api/projects`, JSON keys, `.t12/product.json` to `config.json`;
   run records are `Version` 8.
 - Must-haves are goal, users, pages, core journey, look and what is out; `acceptor` is gone (the opener accepts).
@@ -68,6 +73,12 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- The board is the working surface for team and clients: tickets (**N**) become Backlog cards and GitHub issues; the
+  team starts, answers, retries and signs off from a card; clients file and comment but never start runs.
+- Mock UI designs (Circuit, Paddock, Pit wall, Brand colours) with per-screen layouts chosen from what each screen is
+  for; the viewer closes on Esc, keeps focus inside and switches screens with the arrow keys.
+- Per-user connections (GitHub App user token, agy, omp, Claude) under "Your connections", sealed per person
+  (migration 0010); runs carry only a per-run reference that the worker resolves.
 - Marketing site in `site/` (Astro, React islands, Tailwind v4 on `design/tokens`) with an animated factory run and a
   browser demo of the Context creator; its own Vercel project, root directory `site`.
 - Sign in with GitHub via one GitHub App (`T12_GITHUB_CLIENT_ID`, `T12_GITHUB_CLIENT_SECRET`); link it in Settings.
@@ -275,8 +286,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
   `--info/--success/--warning/--danger` tokens. Every surface uses Geist Sans and Mono with Noto and Nerd fallbacks.
 - `t12 ui` redesign: every page leads with what needs you and its action; Simple shows essentials, Detailed the rest.
   Racing cues carry status: kerb = needs you, racing line = progress, chequered = released.
-- The sidebar is one tree (workspace, project, conversation); a new-project conversation shows under a draft project
-  name in the sidebar and top bar until its repo exists. Answered questions fold into "N questions answered".
+- Vercel-style sidebar (scope switcher, Find with **F**, flat sections per scope, drill-in panels); draft project names
+  for new-project conversations; a new All projects page; New conversation is just the composer.
+- The Observer opens beside the conversation; the conversation overview shows the agent timeline in Simple view and
+  offers every action the conversation does. Answered questions fold into "N questions answered".
 - The Context creator asks a batch of questions at once; the page shows a `Q1 (1 / 6)` stepper with back/forward and one
   submit, and history shows each batch as a Q&A block.
 - The plan to confirm shows summary, scope table, timeline, risks and acceptance; the phase bar is gone; the Observer

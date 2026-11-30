@@ -206,7 +206,7 @@ func (s *Server) setPref(w http.ResponseWriter, r *http.Request, v viewer) {
 		}))
 		return
 	}
-	done(w, s.start(localSlot("p:"+name), "", jobSlot{}, "config", "set", "--repo", repo, "--home", s.Home.Dir,
+	done(w, s.start(localSlot("p:"+name).as(v.User.Email), "", jobSlot{}, "config", "set", "--repo", repo, "--home", s.Home.Dir,
 		"--key", key, "--value", value, "--by", v.User.Email, "--why", why))
 }
 
@@ -264,6 +264,6 @@ func (s *Server) decidePref(w http.ResponseWriter, r *http.Request, v viewer) {
 		}))
 		return
 	}
-	done(w, s.start(localSlot("p:"+name), "", jobSlot{}, "config", verb, "--home", s.Home.Dir, "--proposal", proposal,
+	done(w, s.start(localSlot("p:"+name).as(v.User.Email), "", jobSlot{}, "config", verb, "--home", s.Home.Dir, "--proposal", proposal,
 		"--by", v.User.Email, "--why", why, "--operator-checked"))
 }

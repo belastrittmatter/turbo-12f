@@ -1,4 +1,4 @@
-import { CheckCircle, MagicWand, Pause, PencilSimple, Play, Sparkle, Stop } from "@phosphor-icons/react"
+import { CheckCircle, MagicWand } from "@phosphor-icons/react"
 import { useReducedMotion } from "motion/react"
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
 
@@ -8,15 +8,16 @@ import type { ContextQuestion, ConversationPage } from "@/api/types"
 import { type Agent } from "@/components/agent-tile"
 import { FailedBanner } from "@/components/banners"
 import { BrandMark } from "@/components/brand"
-import { Confirm } from "@/components/confirm"
 import { ConversationColumns } from "@/components/conversation/columns"
+import { retryFailed } from "@/components/overview/actions/use-retry-failed"
+import { Plan } from "@/components/overview/actions/plan-card"
+import { WorkControls } from "@/components/overview/actions/work-controls"
 import { ConfirmedPlanCard, DeliveryWorkspace, LiveActivityCard } from "@/components/conversation-workspace"
 import { GitHubBoardCard } from "@/components/github-board-card"
 import { InteractiveQuestionCard } from "@/components/interactive-question-card"
 import { Markdown } from "@/components/markdown"
 import { MockUIStudio } from "@/components/mock-ui-studio"
 import { NeedsYou } from "@/components/needs-you"
-import { PlanOverview } from "@/components/plan-overview"
 import { QABlock } from "@/components/qa-history"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { PromptBar } from "@/components/prompt-bar"
@@ -26,9 +27,7 @@ import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
 import { MessageAvatar } from "@/components/optics/message"
 import { Spinner } from "@/components/optics/spinner"
-import { Textarea } from "@/components/optics/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
-import { InfoTip } from "@/components/ui-kit"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Chat, ChatContent, ChatFooter, ChatScrollButton, ChatTurn, ChatViewport } from "@/components/optics/ai-elements/chat"
@@ -44,8 +43,6 @@ import { useApp } from "@/lib/store"
 import { plainTitle } from "@/lib/text"
 import { useActions, type RunAction } from "@/lib/use-actions"
 import { useRequestPage } from "@/lib/use-request"
-import { fetchHome } from "@/lib/home"
-import { refreshProjects } from "@/lib/projects"
 import { cn } from "@/lib/utils"
 
 type Message = ConversationPage["messages"][number]
@@ -197,142 +194,6 @@ function NotReady({ reason }: { reason: string }) {
   return <p className="text-muted-foreground text-sm text-pretty first-letter:uppercase">{reason}</p>
 }
 
-function Plan({
-  d,
-  id,
-  pending,
-  confirming,
-  run,
-  name,
-  onNameChange,
-}: {
-  d: ConversationPage
-  id: string
-  pending: boolean
-  confirming: boolean
-  run: RunAction
-  name: string
-  onNameChange: (v: string) => void
-}) {
-  const [showFull, setShowFull] = useState(false)
-  const [changing, setChanging] = useState(false)
-  const [change, setChange] = useState("")
-  const sendChange = async (e: FormEvent) => {
-    e.preventDefault()
-    const text = change.trim()
-    if (!text) return
-    if (await run(`/api/c/${id}/answer`, buildTurnFormData({ text: `Change the plan: ${text}` }, []), "Change request sent.")) {
-      setChange("")
-      setChanging(false)
-    }
-  }
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    const form: Form = d.needsName ? { name } : {}
-    if (d.access.run) form.autostart = "1"
-    const notice = d.access.run ? "Confirmed. Setting up the project and starting the build." : "Confirmed. The work has started."
-    if (await run(`/api/c/${id}/confirm`, form, notice)) {
-      void Promise.all([fetchHome().catch(() => undefined), refreshProjects()])
-    }
-  }
-  return (
-    <Card className="border-foreground/20 gap-5 p-6 ring-2 ring-foreground/5 sm:p-7" aria-labelledby="plan-title">
-      <div className="flex items-center gap-2">
-        <Sparkle className="size-4" aria-hidden />
-        <h2 id="plan-title" className="text-xl font-semibold tracking-tight">
-          The plan in plain words
-        </h2>
-        <InfoTip label="The plan in plain words">The factory's plan, written without jargon. Read it and confirm only if it matches what you want.</InfoTip>
-      </div>
-      {d.plan ? (
-        <>
-          <PlanOverview plan={d.plan} />
-          <div className="grid gap-2">
-            <button
-              type="button"
-              aria-expanded={showFull}
-              onClick={() => setShowFull((v) => !v)}
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 w-fit rounded text-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-2"
-            >
-              {showFull ? "Hide the full plan text" : "Read the full plan in plain words"}
-            </button>
-            {showFull && (
-              <div className="bg-muted/30 rounded-xl border p-4">
-                <Markdown>{d.plain ?? ""}</Markdown>
-              </div>
-            )}
-          </div>
-        </>
-      ) : (
-        <Markdown>{d.plain ?? ""}</Markdown>
-      )}
-      {d.access.acceptor ? (
-        <div className="space-y-3">
-          <form onSubmit={submit} className="bg-muted/50 flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-end">
-            {d.needsName && (
-              <div className="grid flex-1 gap-1.5">
-                <Label htmlFor="project-name">Name the project (lower-case, dashes)</Label>
-                <Input
-                  id="project-name"
-                  value={name}
-                  onChange={(e) => onNameChange(e.target.value)}
-                  required
-                  pattern="[a-z0-9][a-z0-9\-]{1,40}"
-                  placeholder="bakery-blog"
-                  autoComplete="off"
-                  className="font-mono"
-                />
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-              {d.access.editor && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-10 px-4 text-sm"
-                  disabled={pending}
-                  aria-expanded={changing}
-                  onClick={() => setChanging((v) => !v)}
-                >
-                  <PencilSimple aria-hidden /> Request a change
-                </Button>
-              )}
-              <Button type="submit" size="lg" className="h-10 px-5 text-sm" disabled={pending} aria-busy={confirming}>
-                {confirming ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />}{" "}
-                {d.access.run ? "Confirm & start build" : "This is right: start"}
-              </Button>
-            </div>
-          </form>
-          {changing && (
-            <form onSubmit={sendChange} className="grid gap-2 rounded-xl border p-4">
-              <Label htmlFor="plan-change">What should change in the plan?</Label>
-              <Textarea
-                id="plan-change"
-                rows={3}
-                value={change}
-                disabled={pending}
-                onChange={(e) => setChange(e.target.value)}
-                placeholder="For example: add a wishlist page, and leave out the newsletter."
-              />
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => setChanging(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm" disabled={pending || !change.trim()}>
-                  Send change request
-                </Button>
-              </div>
-            </form>
-          )}
-        </div>
-      ) : (
-        <p className="text-muted-foreground text-sm">The person who accepts this conversation confirms the plan.</p>
-      )}
-    </Card>
-  )
-}
-
 function MessageNav({ messages }: { messages: Message[] }) {
   const reduce = useReducedMotion() ?? false
   const { scrollToMessage } = useMessageScroller()
@@ -393,103 +254,6 @@ function MessageNav({ messages }: { messages: Message[] }) {
       })}
     </nav>
   )
-}
-
-function WorkControls({
-  d,
-  id,
-  interrupted,
-  pendingPath,
-  run,
-}: {
-  d: ConversationPage
-  id: string
-  interrupted: boolean
-  pendingPath: string | null
-  run: RunAction
-}) {
-  const pending = pendingPath !== null
-  const pausing = pendingPath === `/api/c/${id}/pause`
-  const resuming = pendingPath === `/api/c/${id}/resume`
-  const me = useApp((s) => (s.session?.signedIn ? s.session.email : ""))
-  const who = (by: string) => (by === me ? "you" : by)
-  if (d.job) {
-    const allowed = d.job === "run" ? d.access.run : d.access.editor
-    if (!allowed) return null
-    return (
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={pending}
-          aria-busy={pausing}
-          onClick={() => void run(`/api/c/${id}/pause`, {}, "Paused. Resume goes on from here.")}
-        >
-          {pausing ? <Spinner size="size-4" aria-hidden /> : <Pause aria-hidden />} Pause
-        </Button>
-        <Confirm
-          trigger={
-            <Button type="button" variant="outline" size="sm" disabled={pending}>
-              <Stop aria-hidden /> Stop
-            </Button>
-          }
-          title={d.job === "run" ? "Stop the build?" : "Stop this answer?"}
-          description={
-            d.job === "run"
-              ? "The build ends now and cannot be resumed. Press Build it again later to start it from where the lanes stand."
-              : "The factory stops writing this reply. You can send a new message afterwards."
-          }
-          confirmLabel="Stop"
-          destructive
-          disabled={pending}
-          onConfirm={() => run(`/api/c/${id}/stop`, {}, "Stopped.")}
-        />
-      </div>
-    )
-  }
-  if (d.paused) {
-    const allowed = d.paused.job === "run" ? d.access.run : d.access.editor
-    const ending = d.working
-    return (
-      <div role="status" className="bg-card mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-sm">
-        <Pause className="size-4 shrink-0" aria-hidden />
-        <span className="flex-1 text-pretty">
-          {d.paused.job === "run" ? "The build" : "The answer"} was paused by {who(d.paused.by)} at {formatTime(d.paused.at)}.
-        </span>
-        {allowed && (
-          <Button type="button" size="sm" disabled={pending || ending} aria-busy={resuming} onClick={() => void run(`/api/c/${id}/resume`, {}, "Resumed.")}>
-            {resuming ? <Spinner size="size-4" aria-hidden /> : <Play aria-hidden />} {ending ? "Pausing…" : "Resume"}
-          </Button>
-        )}
-      </div>
-    )
-  }
-  if (d.stopped) {
-    return (
-      <div role="status" className="text-muted-foreground mb-2 flex items-center gap-2 px-1 text-sm">
-        <Stop className="size-4 shrink-0" aria-hidden />
-        <span className="text-pretty">
-          {d.stopped.job === "run" ? "The build was stopped" : "The answer was stopped"} by {who(d.stopped.by)} at {formatTime(d.stopped.at)}.
-          {d.stopped.job === "run" ? " Press Build it to start it again." : " Send a new message to go on."}
-        </span>
-      </div>
-    )
-  }
-  if (interrupted) {
-    return (
-      <div role="status" className="bg-card mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-dashed px-3 py-2 text-sm">
-        <Stop className="size-4 shrink-0" aria-hidden />
-        <span className="flex-1 text-pretty">The factory stopped before it answered.</span>
-        {d.access.editor && (
-          <Button type="button" size="sm" disabled={pending} aria-busy={resuming} onClick={() => void run(`/api/c/${id}/resume`, {}, "Resumed.")}>
-            {resuming ? <Spinner size="size-4" aria-hidden /> : <Play aria-hidden />} Resume
-          </Button>
-        )}
-      </div>
-    )
-  }
-  return null
 }
 
 type ComposerAction = { kind: "decide" } | { kind: "accept" } | { kind: "human"; hint: string } | { kind: "none" }
@@ -661,25 +425,9 @@ function Conversation({
     void run(`/api/c/${id}/answer`, buildTurnFormData(form, []), notice)
   }
 
-  const canRetryConfirm = Boolean(d.failed && !d.confirmed && d.plain && d.access.acceptor)
-  const canRetryAnswer = Boolean(d.failed && !d.confirmed && d.pending && d.access.editor)
-  const retryLabel = canRetryConfirm ? "Retry confirm & setup" : canRetryAnswer ? "Retry answer" : undefined
-  const onRetryFailed =
-    canRetryConfirm || canRetryAnswer
-      ? () => {
-          if (canRetryConfirm) {
-            if (d.needsName && !projectName.trim()) {
-              document.getElementById("project-name")?.focus()
-              return
-            }
-            const form: Form = d.needsName ? { name: projectName } : {}
-            if (d.access.run) form.autostart = "1"
-            void run(`/api/c/${id}/confirm`, form, "Retrying setup and build.")
-            return
-          }
-          void run(`/api/c/${id}/resume`, {}, "Retrying your answer.")
-        }
-      : undefined
+  const retry = retryFailed(d, id, projectName, run)
+  const retryLabel = retry?.label
+  const onRetryFailed = retry?.retry
 
   const workControls = <WorkControls d={d} id={id} interrupted={interrupted} pendingPath={pendingPath} run={run} />
 

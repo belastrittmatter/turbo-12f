@@ -13,30 +13,39 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
+// Project levels: what a person may do in one project. Client is the level of a team's client: they ask for work
+// and sign off their own requests, but do not run the factory.
 const (
 	Viewer = "viewer"
 	Editor = "editor"
+	Client = "client"
 )
 
 const (
 	LinkTTL     = 15 * time.Minute
 	SignInEvery = time.Minute
 	SessionTTL  = 30 * 24 * time.Hour
-	AskTTL      = 24 * time.Hour
-	MaxAsking   = 50
+	// RequestTTL is how long a request for team access waits for an admin.
+	RequestTTL = 7 * 24 * time.Hour
+	// MaxTeamRequests bounds the waiting requests of one team and of one person, so nobody can flood an inbox.
+	MaxTeamRequests   = 50
+	MaxPersonRequests = 5
 )
 
 const (
 	PurposeSignIn    = "sign-in"
 	PurposeInvite    = "invite"
+	PurposeVerify    = "verify"
 	PurposeBootstrap = "bootstrap"
 )
 
 var (
 	ErrDenied           = errors.New("not allowed")
 	ErrLink             = errors.New("this link is unknown, already used or expired; ask for a new one")
-	ErrFull             = errors.New("too many people are waiting for access; ask an Operator to approve or deny them first")
 	ErrAsked            = errors.New("this request for access is gone or changed; check the code with the person again")
+	ErrTeamBusy         = errors.New("too many people are waiting for access to this team; ask a team admin to answer them first")
+	ErrTooManyAsks      = errors.New("you already asked several teams for access; wait for an answer or cancel one first")
+	ErrNoMail           = errors.New("signing up with an email address needs this factory to send mail; continue with GitHub or ask for an invite")
 	ErrBadEmail         = errors.New("not an email address")
 	ErrBadTailscale     = errors.New("not a Tailscale login")
 	ErrTailscaleClaimed = errors.New("already claimed")
@@ -69,8 +78,10 @@ type User struct {
 func (u User) HasPassword() bool { return u.PasswordHash != "" }
 
 type token struct {
-	Email   string  `json:"email,omitempty"`
-	Purpose string  `json:"purpose"`
+	Email   string `json:"email,omitempty"`
+	Purpose string `json:"purpose"`
+	// Payload is what a verify link carries to the account it creates: the password hash the person chose.
+	Payload string  `json:"payload,omitempty"`
 	Expires float64 `json:"expires"`
 }
 
@@ -79,21 +90,14 @@ type session struct {
 	Expires float64 `json:"expires"`
 }
 
-type pending struct {
-	Session      string  `json:"session"`
-	Created      float64 `json:"created"`
-	Expires      float64 `json:"expires"`
-	PasswordHash string  `json:"password_hash,omitempty"`
-	Tailscale    string  `json:"tailscale,omitempty"`
-}
-
-type Asking struct {
-	Email     string  `json:"email"`
-	Code      string  `json:"code"`
-	Created   float64 `json:"created"`
-	Existing  bool    `json:"existing"`
-	Operator  bool    `json:"operator"`
-	Tailscale string  `json:"tailscale,omitempty"`
+// TeamRequest is a person's request to join a team they are not on. Code is the short check code the person reads
+// out to a team admin, who sees the same code next to the request in the app.
+type TeamRequest struct {
+	Slug    string  `json:"slug"`
+	Email   string  `json:"email"`
+	Code    string  `json:"code"`
+	Created float64 `json:"created"`
+	Expires float64 `json:"expires"`
 }
 
 type State struct {
@@ -103,7 +107,8 @@ type State struct {
 	Tokens     map[string]token             `json:"tokens"`
 	Sessions   map[string]session           `json:"sessions"`
 	Testers    map[string][]string          `json:"testers,omitempty"`
-	Asking     map[string]pending           `json:"asking,omitempty"`
+	// Requests are the waiting requests for team access, by team slug then email.
+	Requests map[string]map[string]TeamRequest `json:"requests,omitempty"`
 }
 
 // Store reads and writes the identity tables. Open it with the process's database client.

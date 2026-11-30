@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -104,7 +103,12 @@ type jobSlot struct {
 	key   string
 	req   string
 	locks []record.RequestLock
+	// by is the person the job runs for: it starts with that person's connections, not the factory's.
+	by string
 }
+
+// as is the slot of a job that runs for the person with that email.
+func (j jobSlot) as(by string) jobSlot { j.by = by; return j }
 
 func actionSlot(req string) jobSlot {
 	return jobSlot{key: req, req: req, locks: []record.RequestLock{record.LockContext, record.LockAsk, record.LockConfirm, record.LockRelease}}
@@ -116,8 +120,8 @@ func buildSlot(req string) jobSlot {
 
 func localSlot(key string) jobSlot { return jobSlot{key: key} }
 
-func (s *Server) command(id string, args ...string) error {
-	return s.start(actionSlot(id), "", jobSlot{}, args...)
+func (s *Server) command(by, id string, args ...string) error {
+	return s.start(actionSlot(id).as(by), "", jobSlot{}, args...)
 }
 
 var errBlocked = errors.New("blocked by a running job")
@@ -164,11 +168,14 @@ func (s *Server) startWithCallbacks(slot jobSlot, note string, blockedBy jobSlot
 		logFile.Close()
 		return err
 	}
-	if cmd.Env == nil {
-		cmd.Env = os.Environ()
+	var release func()
+	if cmd.Env, release, err = s.personalEnv(slot, args[0], cmd.Env); err != nil {
+		logFile.Close()
+		return err
 	}
 	cmd.Env = append(cmd.Env, "T12_UI_PROGRESS=1")
 	if err := cmd.Start(); err != nil {
+		release()
 		logFile.Close()
 		return fmt.Errorf("cannot start t12: %w", err)
 	}
@@ -179,6 +186,7 @@ func (s *Server) startWithCallbacks(slot jobSlot, note string, blockedBy jobSlot
 			defer cleanup()
 		}
 		err := cmd.Wait()
+		release()
 		succeeded := err == nil
 		logFile.Close()
 		s.jobs.mu.Lock()

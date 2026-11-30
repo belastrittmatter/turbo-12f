@@ -1,21 +1,23 @@
 import { GearSix, Plus } from "@phosphor-icons/react"
-import { useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useSearchParams } from "react-router"
 
 import { api, ApiError } from "@/api/client"
-import type { BoardAutomation, BoardColumnId } from "@/api/types"
-import { BoardCardItem } from "@/components/board/board-card"
+import type { BoardAutomation, BoardCard, BoardColumnId, BoardNeed } from "@/api/types"
 import { BoardColumnView } from "@/components/board/board-column"
 import { BoardSettings } from "@/components/board/board-settings"
 import { BoardToolbar } from "@/components/board/board-toolbar"
-import { CreateIssueDialog } from "@/components/board/create-issue-dialog"
-import { IssueDrawer } from "@/components/board/issue-drawer"
 import { useBoardDnd } from "@/components/board/use-board-dnd"
+import { KanbanCard } from "@/components/kanban/card"
+import { TicketDialog } from "@/components/kanban/ticket-dialog"
+import { TicketSheet } from "@/components/kanban/ticket-sheet"
 import { Button } from "@/components/optics/button"
 import { toast } from "@/components/optics/sonner"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
-import { ViewSwitch, useDetailed } from "@/components/view-switch"
-import { applyMove, filterColumns, noFilters, type BoardFilters, type BoardMutation, type BoardScope } from "@/lib/board"
+import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
+import { applyMove, columnOrder, filterColumns, neighbour, noFilters, type BoardFilters, type BoardMutation, type BoardScope } from "@/lib/board"
+import { isTyping } from "@/lib/modal-focus"
+import { useActions } from "@/lib/use-actions"
 import { useBoard } from "@/lib/use-board"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
 
@@ -25,6 +27,7 @@ function announce(result: BoardMutation) {
 }
 
 export function ProjectBoardPage() {
+  useTopBarViewSwitch()
   const project = useProjectName()
   const board = useBoard(project)
   const [params, setParams] = useSearchParams()
@@ -32,19 +35,35 @@ export function ProjectBoardPage() {
   const [creating, setCreating] = useState(false)
   const [settings, setSettings] = useState(false)
   const [busyAutomation, setBusyAutomation] = useState("")
+  const [busyCard, setBusyCard] = useState("")
   const boardRef = useRef<HTMLDivElement>(null)
   const openId = params.get("issue")
   const detailed = useDetailed()
+  const { run } = useActions(() => void board.load())
 
   const data = board.data
   const viewer = data?.viewer ?? ""
+  const view = data?.view ?? "factory"
+  const canCreate = data?.canCreate ?? false
   const visible = useMemo(() => (data ? filterColumns(data.columns, filters, viewer) : []), [data, filters, viewer])
   const filtered = filters.query.trim() !== "" || filters.scope !== "all" || filters.labels.length > 0 || filters.assignee !== "" || filters.minConfidence > 0
 
   const counts = useMemo<Record<BoardScope, number>>(() => {
     const cards = data?.columns.flatMap((c) => c.cards) ?? []
-    return { all: cards.length, mine: cards.filter((c) => c.assignee === viewer).length, unassigned: cards.filter((c) => c.assignee === "").length }
+    return {
+      all: cards.length,
+      mine: cards.filter((c) => c.mine === true || c.assignee === viewer).length,
+      needs: cards.filter((c) => c.run?.needs).length,
+      unassigned: cards.filter((c) => c.assignee === "").length,
+    }
   }, [data, viewer])
+
+  const focusCard = useCallback((id: string) => {
+    requestAnimationFrame(() => {
+      const el = Array.from(boardRef.current?.querySelectorAll<HTMLElement>("[data-board-card]") ?? []).find((c) => c.dataset.boardCard === id)
+      el?.querySelector<HTMLElement>("[data-card-open]")?.focus()
+    })
+  }, [])
 
   const move = async (id: string, column: BoardColumnId, before: string) => {
     board.setData((d) => (d ? { ...d, columns: applyMove(d.columns, id, column, before) } : d))
@@ -57,7 +76,60 @@ export function ProjectBoardPage() {
     await board.load()
   }
 
+  /** The Start button: the card goes to Implement, which starts the factory's conversation for it. */
+  const start = async (card: BoardCard) => {
+    setBusyCard(card.id)
+    try {
+      await move(card.id, "implement", "")
+    } finally {
+      setBusyCard("")
+    }
+  }
+
+  /** A run that only waits for a press: build it, or try the stopped part again. */
+  const act = async (card: BoardCard, need: BoardNeed) => {
+    if (!card.requestId) return
+    setBusyCard(card.id)
+    try {
+      await run(`/api/c/${card.requestId}/build`, {}, need === "retry" ? "The factory is trying again." : "The build has started.")
+    } finally {
+      setBusyCard("")
+    }
+  }
+
   const dnd = useBoardDnd({ columns: visible, enabled: data?.canEdit === true, boardRef, onMove: (id, column, before) => void move(id, column, before) })
+
+  const arrows: Record<string, "left" | "right" | "up" | "down"> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }
+  /** Arrows walk the board, Shift with left or right moves the card to the next lane, Space picks it up. */
+  const onCardKey = (card: BoardCard, e: KeyboardEvent<HTMLElement>) => {
+    const step = arrows[e.key]
+    if (!step || dnd.drag || e.altKey || e.ctrlKey || e.metaKey) {
+      dnd.onCardKeyDown(card, e)
+      return
+    }
+    e.preventDefault()
+    if (e.shiftKey) {
+      const to = columnOrder[columnOrder.indexOf(card.column) + (step === "left" ? -1 : step === "right" ? 1 : 0)]
+      if (data?.canEdit && to && to !== card.column && (step === "left" || step === "right")) {
+        void move(card.id, to, "").then(() => focusCard(card.id))
+      }
+      return
+    }
+    const next = neighbour(visible, card.id, step)
+    if (next) focusCard(next)
+  }
+
+  useEffect(() => {
+    if (!canCreate) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "n" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented || isTyping(e.target)) return
+      if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[aria-modal="true"]')) return
+      e.preventDefault()
+      setCreating(true)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [canCreate])
 
   const toggle = async (key: string, on: boolean) => {
     setBusyAutomation(key)
@@ -97,6 +169,9 @@ export function ProjectBoardPage() {
   const draggingId = dnd.drag?.drop.id
   const dragMode = dnd.drag?.mode
 
+  const client = view === "client"
+  const openCard = openId ? (data?.columns.flatMap((c) => c.cards).find((c) => c.id === openId) ?? null) : null
+
   return (
     <PageBody>
       <Loaded page={{ data, error: board.error, loading: data === null && board.error === null, refetch: () => void board.load() }} skeleton={<PageSkeleton rows={2} />}>
@@ -104,22 +179,29 @@ export function ProjectBoardPage() {
           <ProjectPageFrame
             project={project}
             title="Board"
-            description="Issues move from Backlog to Done as the factory plans, builds and checks them."
+            description={
+              client
+                ? "Send the team a ticket and follow it from the backlog to done. It tells you when it needs you."
+                : "Tickets move from Backlog to Done as the factory plans, builds and checks them."
+            }
             actions={
               <>
-                <Button type="button" variant="outline" size="sm" onClick={() => setSettings(true)}>
-                  <GearSix aria-hidden /> Settings
-                </Button>
-                {d.canEdit && (
-                  <Button type="button" size="sm" onClick={() => setCreating(true)}>
-                    <Plus weight="bold" aria-hidden /> New issue
+                {!client && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => setSettings(true)}>
+                    <GearSix aria-hidden /> Settings
                   </Button>
                 )}
-                <ViewSwitch className="max-sm:order-first max-sm:w-full" />
+                {canCreate && (
+                  <Button type="button" size="sm" onClick={() => setCreating(true)} aria-keyshortcuts="N">
+                    <Plus weight="bold" aria-hidden /> New ticket
+                  </Button>
+                )}
               </>
             }
           >
             <BoardToolbar
+              view={view}
+              live={board.live}
               filters={filters}
               onChange={setFilters}
               labels={knownLabels}
@@ -133,14 +215,17 @@ export function ProjectBoardPage() {
               onSync={() => void syncNow()}
             />
             <p id="board-drag-help" className="sr-only">
-              Press Space on a card to pick it up, use the arrow keys to move it between and within columns, press Space to drop it, or Escape to cancel. Press Enter to open it.
+              {d.canEdit
+                ? "Arrow keys move between cards and lanes. Press Enter to open a card, Shift with the left or right arrow to move it to the next lane, or Space to pick it up, move it with the arrow keys, and Space again to drop it. Escape cancels."
+                : "Arrow keys move between cards and lanes. Press Enter to open a card."}
+              {canCreate ? " Press N for a new ticket." : ""}
             </p>
             <div aria-live="assertive" className="sr-only">
               {dnd.announcement}
             </div>
             <div
               ref={boardRef}
-              className="grid auto-cols-[minmax(17rem,82%)] grid-flow-col gap-3 overflow-x-auto pr-3 pb-4 sm:auto-cols-[minmax(17rem,46%)] lg:auto-cols-auto lg:grid-flow-row lg:grid-cols-4 lg:overflow-visible"
+              className="grid auto-cols-[minmax(17rem,82%)] snap-x snap-mandatory scroll-px-1 grid-flow-col gap-3 overflow-x-auto pr-3 pb-4 sm:auto-cols-[minmax(17rem,46%)] lg:snap-none lg:auto-cols-auto lg:grid-flow-row lg:grid-cols-4 lg:overflow-visible"
             >
               {dnd.shown.map((c, index) => (
                 <BoardColumnView
@@ -150,47 +235,78 @@ export function ProjectBoardPage() {
                   furthest={furthest}
                   last={index === dnd.shown.length - 1}
                   detailed={detailed}
+                  view={view}
                   assignees={assignees}
                   canEdit={d.canEdit}
+                  canCreate={canCreate}
                   filtered={filtered}
                   busyAutomation={busyAutomation}
+                  busyCard={busyCard}
                   modeOf={(id) => (id !== draggingId ? "idle" : dragMode === "pointer" ? "placeholder" : "lifted")}
                   onOpen={(card) => setIssue(card.id)}
+                  onStart={(card) => void start(card)}
+                  onAct={(card, need) => void act(card, need)}
                   onCreate={() => setCreating(true)}
                   onSettings={() => setSettings(true)}
                   onToggle={(key, on) => void toggle(key, on)}
                   onPointerDown={dnd.onCardPointerDown}
-                  onKeyDown={dnd.onCardKeyDown}
+                  onKeyDown={onCardKey}
                   consumeClick={dnd.consumeClick}
                 />
               ))}
             </div>
             {dnd.drag?.ghost && (
               <ul className="pointer-events-none fixed top-0 left-0 z-50 rotate-1" style={{ width: dnd.drag.ghost.width, transform: `translate(${dnd.drag.ghost.x - dnd.drag.ghost.offsetX}px, ${dnd.drag.ghost.y - dnd.drag.ghost.offsetY}px)` }}>
-                <BoardCardItem card={dnd.drag.ghost.card} assignees={assignees} mode="lifted" draggable={false} detailed={detailed} onOpen={() => undefined} onPointerDown={() => undefined} onKeyDown={() => undefined} consumeClick={() => false} />
+                <KanbanCard
+                  card={dnd.drag.ghost.card}
+                  assignees={assignees}
+                  view={view}
+                  mode="lifted"
+                  draggable={false}
+                  canEdit={false}
+                  detailed={detailed}
+                  onOpen={() => undefined}
+                  onStart={() => undefined}
+                  onAct={() => undefined}
+                  onPointerDown={() => undefined}
+                  onKeyDown={() => undefined}
+                  consumeClick={() => false}
+                />
               </ul>
             )}
-            <CreateIssueDialog
+            <TicketDialog
               open={creating}
               onOpenChange={setCreating}
               project={project}
               repository={d.repository}
+              view={view}
               assignees={assignees}
               knownLabels={knownLabels}
               onCreated={(result) => {
                 announce(result)
-                toast.success(result.issue.github ? `Created #${result.issue.number} and GitHub issue #${result.issue.github.number}.` : `Created #${result.issue.number}.`)
+                toast.success(
+                  client
+                    ? `Ticket #${result.issue.number} sent. The team will pick it up.`
+                    : result.issue.github
+                      ? `Created #${result.issue.number} and GitHub issue #${result.issue.github.number}.`
+                      : `Created #${result.issue.number}.`,
+                )
                 void board.load()
               }}
             />
-            <BoardSettings open={settings} onOpenChange={setSettings} page={d} busyKey={busyAutomation} syncing={board.syncing} onToggle={(key, on) => void toggle(key, on)} onSync={() => void syncNow()} />
-            <IssueDrawer
+            {!client && <BoardSettings open={settings} onOpenChange={setSettings} page={d} busyKey={busyAutomation} syncing={board.syncing} onToggle={(key, on) => void toggle(key, on)} onSync={() => void syncNow()} />}
+            <TicketSheet
               project={project}
               issueId={openId}
+              summary={openCard}
+              view={view}
+              detailed={detailed}
               assignees={assignees}
               knownLabels={knownLabels}
               canEdit={d.canEdit}
+              canCreate={canCreate}
               repository={d.repository}
+              onStart={(card) => void start(card)}
               onClose={() => setIssue(null)}
               onChanged={(result) => {
                 if (result) announce(result)

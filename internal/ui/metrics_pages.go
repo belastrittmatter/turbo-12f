@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 )
 
@@ -84,6 +85,10 @@ func (s *Server) sloppinessPage(w http.ResponseWriter, r *http.Request, v viewer
 		}
 		if _, granted := st.Level(v.User, project); !granted && !v.User.Operator {
 			notFound(w)
+			return
+		}
+		if st.RoleIn(v.User, project) == access.TeamClient {
+			deny(w, http.StatusForbidden, teamOnlyMessage)
 			return
 		}
 	}

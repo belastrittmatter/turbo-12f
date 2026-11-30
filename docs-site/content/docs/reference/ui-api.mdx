@@ -38,13 +38,13 @@ Every response sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`
 
 | Method and path | Guard | Parameters and behavior |
 | --- | --- | --- |
-| `GET /api/session` | Public | Returns `signedIn`, `mail`, `needsOnboarding`, user/CSRF/Tailscale fields, or `pending` / `tailscaleAutoSignIn` / `bootstrap: true`. |
+| `GET /api/session` | Public | Returns `signedIn`, `mail`, `needsOnboarding`, user/CSRF/Tailscale fields, or `signUp` (email sign-up is available) / `tailscaleAutoSignIn` / `bootstrap: true`. |
 | `POST /api/signin` | `sameOrigin` | Form `email`. Sends or logs a 15-minute sign-in link; always returns `{"sent": true}`. |
 | `POST /api/signin/password` | `sameOrigin` | Form `email`, `password` (`10`/email, `30`/IP per `15m`). Verifies PBKDF2-SHA256 and sets `t12_session`. |
 | `POST /api/signin/tailscale` | `sameOrigin` | Loopback `Tailscale-User-Login` when `TrustTailscale` is on (`403` if unmatched). |
 | `POST /api/link` | `sameOrigin` | Form `t`, optional `email` (bootstrap) and `password`. Redeems one-time token and sets session. |
-| `POST /api/signup` | `sameOrigin` | Form `email`, optional `password`. Bootstraps first Operator locally or queues pending approval (`24h` TTL, max `50`). |
-| `POST /api/signup/cancel` | `sameOrigin` | Withdraws pending sign-up for current cookie and clears it. |
+| `POST /api/signup` | `sameOrigin` | Form `email`, optional `password` (required without SMTP). Creates the account: signed in at once for the first Operator on loopback, on loopback or over a trusted Tailscale connection; with SMTP it mails a `verify` link and answers `{"verify": true}` the same for an existing address (which gets a sign-in link). `400` when the factory can neither mail nor trust the connection. |
+| `GET /api/signin/github` | Public | Starts GitHub sign-in or sign-up; the callback creates the account from the primary verified email when no account matches. |
 | `POST /api/signout` | `signedIn` + CSRF | Revokes session, clears `t12_session`, and sets `t12_ts_out=1` if Tailscale trust is enabled. |
 | `POST /api/account/password` | `signedIn` + CSRF | Form optional `current`, `password`. Sets or updates caller's password. |
 | `POST /api/account/tailscale` | `signedIn` + CSRF | Links active loopback `Tailscale-User-Login` header to caller's account (`unlink=1` clears). |
@@ -84,16 +84,18 @@ Every response sets `Content-Security-Policy`, `X-Content-Type-Options: nosniff`
 
 | Method and path | Guard | Form fields and behavior |
 | --- | --- | --- |
-| `GET /api/access` | `signedIn` + `operator` | Returns `users`, sorted `teams`, deduplicated `projects`, `knownContacts` (for comboboxes), and `pending` sign-ups with 6-char codes. |
+| `GET /api/access` | `signedIn` + `operator` | Returns `users`, sorted `teams`, deduplicated `projects`, `knownContacts` (for comboboxes), (sign-ups no longer wait; requests are per team, see `/api/t/{team}/request`). |
 | `POST /api/access/invite` | `signedIn` + `operator` + CSRF | Form `email`, `project`, `level` (`viewer`\|`editor`), optional `password`/`tailscale`. Sends 15m invite link. |
 | `POST /api/access/password` | `signedIn` + `operator` + CSRF | Form `email`, `password`. Sets or resets a user's password. |
 | `POST /api/access/tailscale` | `signedIn` + `operator` + CSRF | Form `email`, `login` (empty clears). Links or clears a Tailscale alias. |
 | `POST /api/access/level` | `signedIn` + `operator` + CSRF | Form `email`, `project`, `level` (`viewer`, `editor`, or `""` to remove). |
 | `POST /api/access/operator` | `signedIn` + `operator` + CSRF | Form `email`, `operator` (`"1"` grants, else revokes; blocks demoting last Operator). |
 | `POST /api/access/transfer` | `signedIn` + `operator` + CSRF | Form `email`. Grants Operator to target and demotes caller atomically. |
-| `POST /api/access/approve` | `signedIn` + `operator` + CSRF | Form `email`, `code`. Approves pending sign-up and links any captured Tailscale login. |
-| `POST /api/access/deny` | `signedIn` + `operator` + CSRF | Form `email`. Removes one pending sign-up. |
-| `POST /api/access/deny-all` | `signedIn` + `operator` + CSRF | Clears all pending sign-ups. |
+| `GET /api/t/{team}/request` | `signedIn` (not on the team) | `{slug, name, description, state: "none"\|"asked", code?}`; `404` unknown team, `409` already on it. |
+| `POST /api/t/{team}/request` | `signedIn` + CSRF | Asks to join; returns the 6-char `code`. Asking again replaces the code. `429` at `5` waiting per person or `50` per team. |
+| `POST /api/t/{team}/request/cancel` | `signedIn` + CSRF | Withdraws the caller's request. |
+| `POST /api/t/{team}/requests/approve` | team owner or Operator + CSRF | Form `email`, `code`, `role` (`owner`\|`member`\|`viewer`\|`client`). `409` when the code no longer matches. |
+| `POST /api/t/{team}/requests/deny` | team owner or Operator + CSRF | Form `email`. |
 
 </Tab>
 

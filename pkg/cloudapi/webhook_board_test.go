@@ -41,6 +41,10 @@ func (noGitHub) PullComments(context.Context, string, int, time.Time) ([]board.G
 	return nil, nil
 }
 
+func (noGitHub) CommentIssue(context.Context, string, int, string) error {
+	return nil
+}
+
 func TestWebhookAppliesBoardEventsWithoutASession(t *testing.T) {
 	const secret = "top-secret-webhook-key"
 	h, err := record.Open(dbtest.New(t), t.TempDir())

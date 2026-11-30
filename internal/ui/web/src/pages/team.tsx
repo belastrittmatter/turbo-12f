@@ -4,10 +4,10 @@ import { Navigate, useLocation, useNavigate, useParams } from "react-router"
 
 import { api } from "@/api/client"
 import type { AccessPage, TeamPage } from "@/api/types"
+import { AskAccess } from "@/components/account/team/ask-access"
 import { TeamHeader, TeamTabs, type TeamTab } from "@/components/account/team/header"
 import { TeamOverview } from "@/components/account/team/overview"
 import { TeamPeople } from "@/components/account/team/people"
-import { TopBarActions } from "@/components/app-shell"
 import { Alert, AlertDescription } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
@@ -16,7 +16,7 @@ import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { TeamSetupPanel } from "@/components/team-setup-panel"
-import { ViewSwitch } from "@/components/view-switch"
+import { useTopBarViewSwitch } from "@/components/view-switch"
 import { fetchHome } from "@/lib/home"
 import { refreshProjects } from "@/lib/projects"
 import { useApp } from "@/lib/store"
@@ -172,6 +172,7 @@ export function TeamDetailPageView() {
   const { team = "" } = useParams()
   const { pathname } = useLocation()
   const tab: TeamTab = pathname.replace(/\/+$/, "").endsWith("/people") ? "people" : "overview"
+  useTopBarViewSwitch(tab === "overview")
   const page = usePage<TeamPage>(`/api/t/${encodeURIComponent(team)}`, 8000)
   const isOperator = useApp((s) => (s.session?.signedIn ? s.session.operator : false))
   const refetch = page.refetch
@@ -181,13 +182,16 @@ export function TeamDetailPageView() {
     refetch()
   }, [refetch])
 
+  if (page.error?.status === 404 && !page.data) {
+    return (
+      <PageBody narrow>
+        <AskAccess slug={team} onJoined={refetch} />
+      </PageBody>
+    )
+  }
+
   return (
     <PageBody>
-      {tab === "overview" && (
-        <TopBarActions>
-          <ViewSwitch />
-        </TopBarActions>
-      )}
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => (
           <>

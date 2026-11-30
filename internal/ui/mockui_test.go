@@ -45,21 +45,30 @@ func TestEveryTemplateRendersAColorfulSelfContainedPage(t *testing.T) {
 			spec := sampleMock(tpl, mood)
 			for _, scr := range []string{"home", "rsvp"} {
 				for _, device := range []string{"desktop", "tablet", "mobile"} {
-					doc := renderMockUI(spec, scr, device, "NONCE123", now)
-					if !strings.HasPrefix(doc, "<!doctype html>") || !strings.Contains(doc, `<script nonce="NONCE123">`) {
-						t.Fatalf("%s/%s/%s: not a document with the nonced script", tpl, mood, scr)
-					}
-					if m := urlRe.FindString(doc); m != "" {
-						t.Fatalf("%s/%s/%s: the page reaches outside itself: %q", tpl, mood, scr, m)
-					}
-					if strings.Contains(doc, "<script>alert") || strings.Contains(doc, "alert(1)</script>") {
-						t.Fatalf("%s/%s/%s: the headline was not escaped", tpl, mood, scr)
-					}
-					if !strings.Contains(doc, "<svg") || !strings.Contains(doc, "#7c3aed") {
-						t.Fatalf("%s/%s/%s: no pictures or palette in the page", tpl, mood, scr)
-					}
-					if device != "desktop" && !strings.Contains(doc, `data-device="`+device+`"`) {
-						t.Fatalf("%s: device %s missing", tpl, device)
+					for _, design := range []string{"", designCircuit, designPaddock, designPitWall, designBrand} {
+						doc := renderMockUI(spec, scr, device, design, "NONCE123", now)
+						name := tpl + "/" + mood + "/" + scr + "/" + device + "/" + design
+						if !strings.HasPrefix(doc, "<!doctype html>") || !strings.Contains(doc, `<script nonce="NONCE123">`) {
+							t.Fatalf("%s: not a document with the nonced script", name)
+						}
+						if m := urlRe.FindString(doc); m != "" {
+							t.Fatalf("%s: the page reaches outside itself: %q", name, m)
+						}
+						if strings.Contains(doc, "<script>alert") || strings.Contains(doc, "alert(1)</script>") {
+							t.Fatalf("%s: the headline was not escaped", name)
+						}
+						if !strings.Contains(doc, "<h1") {
+							t.Fatalf("%s: no headline in the page", name)
+						}
+						if device != "desktop" && !strings.Contains(doc, `data-device="`+device+`"`) {
+							t.Fatalf("%s: device missing", name)
+						}
+						if design == designBrand && (!strings.Contains(doc, "<svg") && !strings.Contains(doc, "data-layout=") || !strings.Contains(doc, "#7c3aed")) {
+							t.Fatalf("%s: the brand design lost the factory's palette", name)
+						}
+						if design == designCircuit && (!strings.Contains(doc, "--primary:#ff96ff") || strings.Contains(doc, "--primary:#7c3aed")) {
+							t.Fatalf("%s: the circuit design is not drawn in the turbo-12f tokens", name)
+						}
 					}
 				}
 			}
@@ -69,7 +78,7 @@ func TestEveryTemplateRendersAColorfulSelfContainedPage(t *testing.T) {
 
 func TestACountdownIsAFestiveFullPageClockOnItsTarget(t *testing.T) {
 	now := time.Date(2026, 12, 30, 22, 30, 15, 0, time.UTC)
-	doc := renderMockUI(sampleMock(rolecontext.TemplateCountdown, "festive"), "home", "desktop", "n", now)
+	doc := renderMockUI(sampleMock(rolecontext.TemplateCountdown, "festive"), "home", "desktop", "", "n", now)
 	for _, want := range []string{
 		`class="clock"`, `data-target="2027-01-01T00:00:00"`, `data-u="d">01<`, `data-u="h">01<`, `data-u="m">29<`, `data-u="s">45<`,
 		"Happy New Year", "Join the party", "🎆", `<line `, `<rect `, `min-height:100vh`,
@@ -80,7 +89,7 @@ func TestACountdownIsAFestiveFullPageClockOnItsTarget(t *testing.T) {
 	}
 	empty := sampleMock(rolecontext.TemplateCountdown, "festive")
 	empty.Screens[0].Target = ""
-	if doc := renderMockUI(empty, "home", "desktop", "n", now); !strings.Contains(doc, `data-target="2027-01-01T00:00:00"`) {
+	if doc := renderMockUI(empty, "home", "desktop", "", "n", now); !strings.Contains(doc, `data-target="2027-01-01T00:00:00"`) {
 		t.Error("a countdown without a target does not count to the next New Year")
 	}
 }
@@ -88,7 +97,7 @@ func TestACountdownIsAFestiveFullPageClockOnItsTarget(t *testing.T) {
 func TestAnUnreadableColorNeverReachesTheStylesheet(t *testing.T) {
 	spec := sampleMock(rolecontext.TemplateLanding, "calm")
 	spec.Theme.Primary = "red;} body{display:none"
-	doc := renderMockUI(spec, "home", "desktop", "n", time.Now())
+	doc := renderMockUI(spec, "home", "desktop", "", "n", time.Now())
 	if strings.Contains(doc, "display:none") {
 		t.Fatal("a color was written into the stylesheet unchecked")
 	}
@@ -179,7 +188,7 @@ func TestTheFrameIsItsOwnSandboxedDocumentWithItsOwnPolicy(t *testing.T) {
 	}
 
 	spec := sampleMock(rolecontext.TemplateCountdown, "festive")
-	doc := renderMockUI(spec, "home", "mobile", "abc", time.Now())
+	doc := renderMockUI(spec, "home", "mobile", "", "abc", time.Now())
 	if body := rec.Body.String(); !strings.Contains(body, "There is no mock to show yet") || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
 		t.Fatalf("a frame with no mock must say so in the page, not answer JSON or nothing: %q", body)
 	}
@@ -206,14 +215,14 @@ func TestNoFrameIsEverABlankPage(t *testing.T) {
 	spec := sampleMock(rolecontext.TemplateDashboard, "calm")
 	spec.Screens = nil
 	for _, device := range []string{"desktop", "tablet", "mobile"} {
-		doc := renderMockUI(spec, "", device, "n", time.Now())
+		doc := renderMockUI(spec, "", device, "", "n", time.Now())
 		if !strings.Contains(doc, "no screens to show yet") {
 			t.Errorf("%s: a mock without screens drew %q instead of saying why", device, doc)
 		}
 	}
 	spec = sampleMock(rolecontext.TemplateDashboard, "calm")
 	spec.Screens = []rolecontext.MockScreen{{ID: "home", Name: "Home"}}
-	doc := renderMockUI(spec, "an-id-that-was-removed", "desktop", "n", time.Now())
+	doc := renderMockUI(spec, "an-id-that-was-removed", "desktop", "", "n", time.Now())
 	if !strings.Contains(doc, "<h1>") || !strings.Contains(doc, "Home") {
 		t.Errorf("an unknown screen must draw the first screen: %q", doc)
 	}
@@ -232,8 +241,8 @@ func TestEveryShapeOfMockDrawsAPageThatIsNotBlank(t *testing.T) {
 						}
 						spec.Screens = append(spec.Screens, sc)
 					}
-					doc := renderMockUI(spec, "s0", "desktop", "n", time.Now())
-					if !strings.Contains(doc, "<body") || !strings.Contains(doc, "<svg") && !strings.Contains(doc, "<p>") {
+					doc := renderMockUI(spec, "s0", "desktop", "", "n", time.Now())
+					if !strings.Contains(doc, "<body") || !strings.Contains(doc, "<h1") {
 						t.Fatalf("%s/%s items=%d screens=%d drew no page: %.200q", tpl, mood, items, screens, doc)
 					}
 				}

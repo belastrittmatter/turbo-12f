@@ -38,6 +38,10 @@ var MockTemplates = []string{
 	TemplatePortfolio, TemplateBlog, TemplateEcommerce, TemplateDashboard,
 }
 
+// MockLayouts are the ways one screen of an app (dashboard or mobile-app template) is composed. A screen that names
+// none is composed from its words: a to-do list is a list, a schedule is a calendar, a budget with limits is a chart.
+var MockLayouts = []string{"list", "form", "detail", "calendar", "board", "settings", "chart"}
+
 // MockMoods are the decorative motifs a template draws with SVG and gradients.
 var MockMoods = []string{"festive", "playful", "calm", "bold", "elegant", "techy", "warm", "dark"}
 
@@ -74,6 +78,7 @@ type MockScreen struct {
 	Tagline  string     `json:"tagline,omitempty"`
 	Cta      string     `json:"cta,omitempty"`
 	Target   string     `json:"target,omitempty"`
+	Layout   string     `json:"layout,omitempty"`
 	Items    []MockItem `json:"items,omitempty"`
 }
 
@@ -109,6 +114,8 @@ var mockUISchema = func() schema.S {
 		"cta":      schema.Described(schema.String(), "the main button's words"),
 		"target": schema.Described(schema.String(),
 			"countdown only: the moment being counted down to, as 2027-01-01T00:00:00 (local time) or a date 2027-01-01"),
+		"layout": schema.Described(schema.Enum(MockLayouts...),
+			"app templates only: how this page is composed: list (tasks, rows), form (fields to fill in; each item is one field), detail (one thing in full, with its thread), calendar (items with a time in meta), board (items grouped by the first part of meta, before the middle dot), settings (rows of preferences), chart (only when every item's meta is a number, a percentage or used / limit). Leave it out and the UI decides from the page's words"),
 		"items": schema.Described(schema.Array(item, maxMockItems), "cards, posts, products, projects, stats, levels or rows that fill the page"),
 	}, "id", "name", "headline")
 	return schema.Object(map[string]any{
@@ -194,6 +201,9 @@ func checkMockUI(m *MockUISpec) error {
 		s.Name, s.Eyebrow = clip(s.Name, 30), clip(s.Eyebrow, 48)
 		s.Headline, s.Tagline, s.Cta = clip(s.Headline, 90), clip(s.Tagline, 200), clip(s.Cta, 28)
 		s.Target = strings.TrimSpace(s.Target)
+		if s.Layout != "" && !slices.Contains(MockLayouts, s.Layout) {
+			return fmt.Errorf("mock_ui.screens[%d].layout: %q is not one of %s", i, s.Layout, strings.Join(MockLayouts, ", "))
+		}
 		if s.Target != "" {
 			if _, ok := ParseMockTarget(s.Target); !ok {
 				return fmt.Errorf("mock_ui.screens[%d].target: %q is not a date like 2027-01-01 or 2027-01-01T00:00:00", i, s.Target)

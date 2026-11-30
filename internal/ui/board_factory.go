@@ -10,6 +10,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/board"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
+	"github.com/huyle-gradion/turbo-12f/internal/imginput"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
@@ -29,7 +30,37 @@ func (f boardFactory) Start(ctx context.Context, _ board.Actor, p board.Project,
 		sub.text = strings.TrimSpace(iss.Title)
 		sub.issues = []string{iss.GitHub.Repository + "#" + strconv.Itoa(iss.GitHub.Number)}
 	}
+	images, err := f.screenshots(ctx, iss.ID)
+	if err != nil {
+		return "", err
+	}
+	sub.images = images
 	return f.s.startConversation(ctx, f.v, sub)
+}
+
+// screenshots are the pictures the ticket's author attached; the conversation starts with them.
+func (f boardFactory) screenshots(ctx context.Context, id string) ([]imginput.Input, error) {
+	base := f.s.boardBase()
+	if base == nil {
+		return nil, nil
+	}
+	shots, err := base.Store.Images(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]imginput.Input, 0, len(shots))
+	for i := range shots {
+		_, data, err := base.Store.ImageData(ctx, id, i)
+		if err != nil {
+			return nil, err
+		}
+		in, err := imginput.ValidateBytes(shots[i].Name, data)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, in)
+	}
+	return out, nil
 }
 
 // Steer runs the conversation's build with the hint as the person's answer.

@@ -62,7 +62,7 @@ export function QuestionsSimple({ conversation, questions }: { conversation: str
   const open = questions.some((q) => q.status === "open")
   const { visible, hidden, open: expanded, toggle } = useCapped(ordered, 5)
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="mx-auto max-w-4xl space-y-4">
       <EvidenceHeadline
         {...head}
         action={
@@ -161,7 +161,7 @@ export function QuestionsDetailed({ questions }: { questions: QuestionEntry[] })
     ...(["open", "own-words", "answered", "decided"] as const).filter((g) => counts[g] > 0).map((g) => ({ value: g, label: groupText[g], count: counts[g] })),
   ] satisfies { value: StatusFilter; label: string; count: number }[]
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <EvidenceHeadline {...head} />
       {questions.length > 0 && (
         <Section title="Every question" count={counts.all}>

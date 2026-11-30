@@ -1,6 +1,7 @@
 package drive
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 	"github.com/huyle-gradion/turbo-12f/internal/agyrpc"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
@@ -313,7 +315,7 @@ func drivePass(cfg Config, env Env, home record.Home) int {
 	defer os.RemoveAll(scratch)
 	d := New(home, cfg.Omp, env.BinDir, scratch)
 	d.Harness, d.AgyCmd, d.RunsDir = cfg.Harness, cfg.AgyCmd, cfg.RunsDir
-	d.RealHome = env.Getenv("HOME")
+	d.RealHome = cmp.Or(env.Getenv(connections.HomeEnv), env.Getenv("HOME"))
 	if cfg.Harness == "agy" {
 		bunBin, err := exec.LookPath("bun")
 		if err != nil {

@@ -1,18 +1,21 @@
 import { ChartLineUp, Eye, ShieldWarning } from "@phosphor-icons/react"
+import { useCallback, useState } from "react"
 
-import type { OverviewPage } from "@/api/types"
+import type { ConversationPage, OverviewPage } from "@/api/types"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
+import { GitHubBoardCard } from "@/components/github-board-card"
 import { RequestFrame } from "@/components/request-frame"
 import { ActivityTile, CostTile, FailingRunsTile, FindingsTile, HealthTile, MapTile, ModelsTile, PartsByStep, ReleaseTile } from "@/components/overview/detail-tiles"
+import { JobButtons, WorkStatus, isInterrupted } from "@/components/overview/actions/work-controls"
+import { useConversation } from "@/components/overview/actions/use-conversation"
 import { NextBand } from "@/components/overview/next-band"
 import { PartsSummary } from "@/components/overview/parts-summary"
 import { etaSeconds, readConversation } from "@/components/overview/stage"
 import { PipelineTrack } from "@/components/overview/track"
-import { useAskFacts } from "@/components/overview/use-ask-facts"
 import { Tile } from "@/components/ui-kit"
-import { TimelineTile } from "@/components/timeline-tile"
+import { TimelineView } from "@/components/timeline-tile"
 import { StepsChart } from "@/components/views/client-charts"
 import { failingSpans } from "@/components/views/factory-panels"
 import { useTimeline } from "@/components/views/use-view-data"
@@ -25,12 +28,19 @@ import { useRequestPage } from "@/lib/use-request"
 
 export function OverviewTab() {
   const { id, detailed, page } = useRequestPage<OverviewPage>("overview")
-  const { pending, run } = useActions(page.refetch)
+  const conv = useConversation(id)
+  const refetchOverview = page.refetch
+  const refetchConversation = conv.refetch
+  const refetch = useCallback(() => {
+    refetchOverview()
+    refetchConversation()
+  }, [refetchOverview, refetchConversation])
+  const { pending, pendingPath, run } = useActions(refetch)
 
   return (
     <RequestFrame id={id} page={page}>
       <Loaded page={page} skeleton={<PageSkeleton rows={4} />}>
-        {(d) => <OverviewBody id={id} detailed={detailed} d={d} pending={pending} run={run} refetch={page.refetch} />}
+        {(d) => <OverviewBody id={id} detailed={detailed} d={d} conv={conv.data} pending={pending} pendingPath={pendingPath} run={run} refetch={refetch} />}
       </Loaded>
     </RequestFrame>
   )
@@ -53,32 +63,96 @@ function PreviewAction({ id, d, pending, run }: { id: string; d: OverviewPage; p
   )
 }
 
-function OverviewBody({ id, detailed, d, pending, run, refetch }: { id: string; detailed: boolean; d: OverviewPage; pending: boolean; run: RunAction; refetch: () => void }) {
+function PreviewFailed({ id, d, pending, run }: { id: string; d: OverviewPage; pending: boolean; run: RunAction }) {
+  if (!d.preview.failed) return null
+  return (
+    <div role="alert" className="text-danger flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span className="min-w-0 text-pretty break-words">The preview did not start: {d.preview.failed}</span>
+      {d.bound && (
+        <Button variant="outline" size="sm" disabled={pending} onClick={() => void run(`/api/c/${id}/preview`, {}, "The preview is starting.")}>
+          Try again
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function OverviewBody({
+  id,
+  detailed,
+  d,
+  conv,
+  pending,
+  pendingPath,
+  run,
+  refetch,
+}: {
+  id: string
+  detailed: boolean
+  d: OverviewPage
+  conv: ConversationPage | null
+  pending: boolean
+  pendingPath: string | null
+  run: RunAction
+  refetch: () => void
+}) {
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const testing = useApp((s) => s.home?.testing.includes(id) ?? false)
-  const audience = useAudience({ operator, access: d.access, inProject: d.project !== "", testing })
+  const audience = useAudience({ operator, role: d.access.role, access: d.access, testing })
   const layout = factoryLayout(audience.persona)
   const factory = audience.view === "factory"
   const ops = factory && layout === "operator"
+  const [nameDraft, setName] = useState<string | null>(null)
+  const name = nameDraft ?? conv?.suggestedRepoName ?? ""
 
   const asking = d.state === "asking" && d.lanes.length === 0
-  const ask = useAskFacts(id, asking)
+  const ask = asking && conv ? { planReady: Boolean(conv.plain), questions: conv.questions?.length ?? 0 } : null
   const timeline = useTimeline(id)
   const reading = readConversation(d, ask)
   const eta = reading.running ? etaSeconds(timeline.data?.spans ?? [], reading.ready, reading.total, Date.now()) : null
   const failing = timeline.data ? failingSpans(timeline.data.spans).length > 0 : false
   const series = stepSeries(timeline.data?.spans.map((s) => s.endMs) ?? [], Date.now())
+  const interrupted = conv ? isInterrupted(conv) : false
+  const track = conv ? (
+    <>
+      <JobButtons d={conv} id={id} pendingPath={pendingPath} run={run} />
+      {!reading.finished && <PreviewAction id={id} d={d} pending={pending} run={run} />}
+    </>
+  ) : reading.finished ? undefined : (
+    <PreviewAction id={id} d={d} pending={pending} run={run} />
+  )
 
   return (
     <div className="space-y-4">
-      <PipelineTrack reading={reading} detailed={detailed} title="Progress" actions={reading.finished ? undefined : <PreviewAction id={id} d={d} pending={pending} run={run} />} />
-      {d.preview.failed && (
-        <p role="alert" className="text-danger text-sm">
-          The preview did not start: {d.preview.failed}
-        </p>
-      )}
+      <PipelineTrack
+        reading={reading}
+        detailed={detailed}
+        title="Progress"
+        actions={track}
+        status={
+          <>
+            <PreviewFailed id={id} d={d} pending={pending} run={run} />
+            {conv && <WorkStatus d={conv} id={id} interrupted={interrupted} pendingPath={pendingPath} run={run} />}
+          </>
+        }
+      />
 
-      <NextBand id={id} d={d} detailed={detailed} pending={pending} run={run} operator={operator} reading={reading} eta={eta} />
+      <NextBand
+        id={id}
+        d={d}
+        detailed={detailed}
+        pending={pending}
+        pendingPath={pendingPath}
+        run={run}
+        operator={operator}
+        reading={reading}
+        eta={eta}
+        conv={conv}
+        name={name}
+        setName={setName}
+      />
+
+      <TimelineView page={timeline} />
 
       {d.warnings && d.warnings.length > 0 && (
         <Alert variant="destructive">
@@ -126,10 +200,11 @@ function OverviewBody({ id, detailed, d, pending, run, refetch }: { id: string; 
             </div>
           )}
           {ops && <ModelsTile id={id} d={d} detailed={detailed} />}
-          {factory && <TimelineTile id={id} />}
           {factory && layout !== "checks" && <MapTile id={id} detailed={detailed} onSeqAdvance={refetch} />}
         </>
       )}
+
+      {conv && (conv.confirmed || conv.githubBoard) && <GitHubBoardCard id={id} board={conv.githubBoard} canManage={conv.access.acceptor || conv.access.editor} disabled={pending || conv.busy} run={run} />}
     </div>
   )
 }

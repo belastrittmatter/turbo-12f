@@ -89,56 +89,6 @@ func usableEmails(in []string) []string {
 	return out
 }
 
-// SignInGitHub signs in the person behind a GitHub account. The match is by the numeric GitHub id; an account that
-// is not linked yet is linked to the first of the verified addresses that already has an account. Someone with no
-// account asks for access exactly as the email sign-up does (opts, the Operator's approval), with their primary
-// verified address; signedIn is false then and sessionID is the waiting session.
-func (s Store) SignInGitHub(id GitHubIdentity, opts AskOptions) (sessionID string, signedIn bool, err error) {
-	if id.ID <= 0 {
-		return "", false, fmt.Errorf("github user id: %w", ErrBadInput)
-	}
-	emails := usableEmails(id.Emails)
-	err = s.update(func(st *State) ([]map[string]any, error) {
-		sessionID, signedIn = "", false
-		i := slices.IndexFunc(st.Users, func(u User) bool { return u.GitHubID == id.ID })
-		var logged []map[string]any
-		if i < 0 {
-			for _, e := range emails {
-				if j, ok := st.user(e); ok {
-					i = j
-					break
-				}
-			}
-			if i < 0 {
-				return nil, nil
-			}
-			if st.Users[i].GitHubID != 0 {
-				return nil, ErrGitHubOther
-			}
-			st.Users[i].GitHubID = id.ID
-			st.Users[i].GitHubLinked = unix(s.now())
-			logged = append(logged, map[string]any{"by": st.Users[i].Email, "action": "link-github", "github_id": id.ID, "github_login": id.Login, "via": "verified-email"})
-		}
-		st.Users[i].GitHubLogin = id.Login
-		sid, err := secret()
-		if err != nil {
-			return nil, err
-		}
-		sessionID, signedIn = sid, true
-		st.clearInvites(st.Users[i].Email)
-		st.Sessions[hash(sid)] = session{Email: st.Users[i].Email, Expires: unix(s.now().Add(SessionTTL))}
-		return append(logged, map[string]any{"by": st.Users[i].Email, "action": "signed-in", "via": "github"}), nil
-	})
-	if err != nil || signedIn {
-		return sessionID, signedIn, err
-	}
-	if len(emails) == 0 {
-		return "", false, ErrGitHubNoEmail
-	}
-	sessionID, signedIn, err = s.AskAccess(emails[0], opts)
-	return sessionID, signedIn, err
-}
-
 // LinkGitHub ties the signed-in account to a GitHub account. It refuses a GitHub account that another account holds,
 // and an account already tied to a different GitHub account.
 func (s Store) LinkGitHub(by User, id GitHubIdentity) error {

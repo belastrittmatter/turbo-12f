@@ -38,7 +38,7 @@ function Summary({ d, detailed }: { d: ReportPage; detailed: boolean }) {
   const open = d.tasks.filter((t) => !READY.has(t.state))
   const visible = detailed || showReady ? d.tasks : open
   return (
-    <div className="max-w-4xl space-y-8">
+    <div className="mx-auto max-w-4xl space-y-8">
       {d.asked.length > 0 && (
         <Block id="asked" title="What you asked for">
           <div className="space-y-3">

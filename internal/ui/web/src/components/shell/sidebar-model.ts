@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 
 import type { HomeRequest, InboxItem } from "@/api/types"
+import { needOf } from "@/components/all-projects/model"
 import { useApp, type RequestHead } from "@/lib/store"
 import { useTeamScope } from "@/lib/team-scope"
 
@@ -59,8 +60,8 @@ function byUrgency(a: SidebarConv, b: SidebarConv): number {
  * it moves under the real project: the draft is not kept anywhere else.
  */
 export function buildSidebarModel(input: Inputs): SidebarModel {
-  const wants = new Map<string, string>()
-  for (const item of input.inbox) if (!wants.has(item.request)) wants.set(item.request, item.what)
+  const wants = new Map<string, InboxItem>()
+  for (const item of input.inbox) if (!wants.has(item.request)) wants.set(item.request, item)
 
   const byProject = new Map<string, SidebarConv[]>()
   const drafts: DraftEntry[] = []
@@ -74,7 +75,7 @@ export function buildSidebarModel(input: Inputs): SidebarModel {
       updated: r.updated,
       running: Boolean(r.running),
       pinned: Boolean(r.pinned),
-      needs: wants.get(r.id) ?? "",
+      needs: needOf(r, wants.get(r.id))?.why ?? "",
     }
     if (project) {
       const list = byProject.get(project) ?? []
@@ -102,11 +103,12 @@ export function buildSidebarModel(input: Inputs): SidebarModel {
   return { drafts, projects }
 }
 
-export function useSidebarModel(): SidebarModel {
+/** `include` names a project that must be listed even when the selected team does not own it, such as the one you opened from a link. */
+export function useSidebarModel(include = ""): SidebarModel {
   const home = useApp((s) => s.home)
   const heads = useApp((s) => s.heads)
   const seen = useApp((s) => s.seen)
-  const scope = useTeamScope()
+  const { own, unassigned, current } = useTeamScope()
   return useMemo(
     () =>
       buildSidebarModel({
@@ -114,11 +116,11 @@ export function useSidebarModel(): SidebarModel {
         archivedRequests: home?.archivedRequests ?? [],
         heads,
         seen,
-        own: scope.own,
-        unassigned: scope.unassigned,
-        hasTeam: scope.current !== null,
+        own: include && !own.includes(include) && !unassigned.includes(include) ? [...own, include] : own,
+        unassigned,
+        hasTeam: current !== null,
         inbox: home?.inbox ?? [],
       }),
-    [home?.requests, home?.archivedRequests, home?.inbox, heads, seen, scope.own, scope.unassigned, scope.current],
+    [home?.requests, home?.archivedRequests, home?.inbox, heads, seen, own, unassigned, current, include],
   )
 }

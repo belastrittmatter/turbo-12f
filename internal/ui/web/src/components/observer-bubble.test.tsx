@@ -5,13 +5,14 @@ import { afterEach, expect, test, vi } from "vite-plus/test"
 import { api } from "@/api/client"
 import type { Approval, ApprovalsPage, ObserverPage } from "@/api/types"
 import { ObserverBubble } from "@/components/observer-bubble"
-import { setObserverSlot } from "@/components/conversation/observer-slot"
+import { setObserverDrawerSlot, setObserverDrawerOpen, setObserverRoom, setObserverSlot } from "@/components/conversation/observer-slot"
 import { resetAppStore } from "@/lib/store"
 import { operatorUser } from "@/lib/test-utils"
 import { ObserverPageView } from "@/pages/observer"
 
 afterEach(() => {
   cleanup()
+  setObserverDrawerOpen(false)
   vi.restoreAllMocks()
   resetAppStore()
 })
@@ -110,14 +111,13 @@ test("the bubble is a floating circle whose status dot is gray when the observer
   expect(on.querySelector('[data-slot="observer-dot"]')?.className).toContain("bg-success")
 })
 
-test("the panel lists waiting commands and the decision log with its reasons", async () => {
+test("the panel leads with waiting commands, then what it does now and its last decisions", async () => {
   serve({ ...watching, status: "deciding", current: { request: "r1", kind: "command", item: "a" } }, { pending: [approval("a")], recent: [] })
   await mount()
   fireEvent.click(screen.getByRole("button", { name: /^Observer: Deciding/ }))
   await act(async () => {})
   expect(await screen.findByText("rm -rf build/a")).toBeTruthy()
   expect(screen.getByText("It deletes files outside the work tree.")).toBeTruthy()
-  expect(screen.getByRole("switch", { name: "Observer on" })).toBeTruthy()
   fireEvent.click(screen.getByText("Options and evidence"))
   await act(async () => {})
   expect(screen.getByText("The path is outside the repo.")).toBeTruthy()
@@ -129,7 +129,7 @@ test("people who are not Operators cannot switch the observer", async () => {
   fireEvent.click(screen.getByRole("button", { name: /^Observer: Watching/ }))
   await act(async () => {})
   expect(await screen.findByText("Only an Operator can switch it on or off.")).toBeTruthy()
-  expect(screen.queryByRole("switch")).toBeNull()
+  expect(screen.queryByRole("button", { name: /^Watch / })).toBeNull()
 })
 
 test.each([
@@ -156,32 +156,7 @@ test.each([
   await waitFor(() => expect(screen.queryByText("It deletes files outside the work tree.")).toBeNull())
 })
 
-test("Observer panel shows setup prompt when profile is missing and Edit profile link when ready", async () => {
-  serve({ ...watching, profileReady: false }, { pending: [], recent: [] })
-  render(
-    <MemoryRouter>
-      <ObserverBubble operator />
-    </MemoryRouter>,
-  )
-  await act(async () => {})
-  fireEvent.click(screen.getByRole("button", { name: /^Observer: Watching/ }))
-  const setupLink = await screen.findByRole("link", { name: "Set up profile" })
-  expect(setupLink.getAttribute("href")).toBe("/profile")
-  cleanup()
-
-  serve({ ...watching, profileReady: true }, { pending: [], recent: [] })
-  render(
-    <MemoryRouter>
-      <ObserverBubble operator />
-    </MemoryRouter>,
-  )
-  await act(async () => {})
-  fireEvent.click(screen.getByRole("button", { name: /^Observer: Watching/ }))
-  const editLink = await screen.findByRole("link", { name: "Edit profile" })
-  expect(editLink.getAttribute("href")).toBe("/profile")
-})
-
-test("shows project badges and defaults to project-scoped decisions on /p/:project routes", async () => {
+test("shows project badges and shows only that project's decisions on /p/:project routes", async () => {
   serve(
     {
       ...watching,
@@ -204,114 +179,60 @@ test("shows project badges and defaults to project-scoped decisions on /p/:proje
   fireEvent.click(screen.getByRole("button", { name: /^Observer: Watching/ }))
   expect(await screen.findByText("Alpha rule matched.")).toBeTruthy()
   expect(screen.queryByText("Beta rule matched.")).toBeNull()
-  const prodBadge = screen.getByRole("link", { name: "alpha" })
-  expect(prodBadge.getAttribute("href")).toBe("/p/alpha")
-
-  fireEvent.click(screen.getByRole("button", { name: "All" }))
-  expect(await screen.findByText("Beta rule matched.")).toBeTruthy()
 })
 
-test("switching Observer on opens the scope picker, requires at least one target, and submits chosen projects or conversations", async () => {
+test("in a conversation the panel offers to watch just that conversation, and stopping drops only it", async () => {
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
-  serve(
-    {
-      ...watching,
-      on: false,
-      status: "off",
-      projects: [],
-      conversations: [],
-      availableProjects: ["alpha", "beta"],
-      availableConversations: [
-        { id: "c-new", title: "New chat", project: "alpha", state: "planning", done: false },
-        { id: "c-old", title: "Old completed", project: "beta", state: "done:released", done: true },
-      ],
-      log: [],
-    },
-    { pending: [], recent: [] },
-  )
-  await mount()
-  fireEvent.click(screen.getByRole("button", { name: "Observer: Off" }))
-  await act(async () => {})
-
-  fireEvent.click(screen.getByRole("switch", { name: "Observer on" }))
-  expect(postSpy).not.toHaveBeenCalled()
-  expect(await screen.findByText("Choose what to observe")).toBeTruthy()
-  const startBtn = screen.getByRole("button", { name: "Start observing" }) as HTMLButtonElement
-  expect(startBtn.disabled).toBe(true)
-  expect(screen.queryByText("Old completed")).toBeNull()
-
-  fireEvent.click(screen.getByRole("button", { name: "Show completed (1)" }))
-  expect(screen.getByText("Old completed")).toBeTruthy()
-
-  fireEvent.click(screen.getByRole("checkbox", { name: "alpha" }))
-  fireEvent.click(screen.getByRole("checkbox", { name: /New chat/ }))
-  expect(startBtn.disabled).toBe(false)
-
-  await act(async () => {
-    fireEvent.click(startBtn)
-  })
-  expect(postSpy).toHaveBeenCalledWith("/api/observer", {
-    on: "true",
-    projects: ["alpha"],
-    conversations: ["c-new"],
-  })
-})
-
-test("scope picker pre-suggests active route target without auto-submitting and supports removing active targets", async () => {
-  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
-  serve(
-    {
-      ...watching,
-      on: false,
-      status: "off",
-      projects: [],
-      conversations: [],
-      availableProjects: ["alpha"],
-      availableConversations: [{ id: "c-1", title: "Current flow", project: "alpha", state: "planning", done: false }],
-      log: [],
-    },
-    { pending: [], recent: [] },
-  )
+  const base = {
+    ...watching,
+    availableProjects: ["alpha"],
+    availableConversations: [{ id: "c-1", title: "Current flow", project: "alpha", state: "planning", done: false }],
+    log: [],
+  }
+  serve({ ...base, on: false, status: "off", projects: [], conversations: [] }, { pending: [], recent: [] })
   render(
     <MemoryRouter initialEntries={["/c/c-1"]}>
-      <Routes>
-        <Route path="*" element={<Where />} />
-      </Routes>
       <ObserverBubble operator />
     </MemoryRouter>,
   )
   await act(async () => {})
   fireEvent.click(screen.getByRole("button", { name: "Observer: Off" }))
   await act(async () => {})
-  fireEvent.click(screen.getByRole("switch", { name: "Observer on" }))
-  const convBox = (await screen.findByRole("checkbox", { name: /Current flow/ })) as HTMLInputElement
-  expect(convBox.checked).toBe(true)
-  expect(postSpy).not.toHaveBeenCalled()
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Watch this conversation" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/observer", { on: "true", conversations: ["c-1"] })
   cleanup()
   vi.restoreAllMocks()
 
-  const removePost = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
-  serve(
-    {
-      ...watching,
-      on: true,
-      status: "watching",
-      projects: ["alpha"],
-      conversations: ["c-1"],
-      availableProjects: ["alpha"],
-      availableConversations: [{ id: "c-1", title: "Current flow", project: "alpha", state: "planning", done: false }],
-      log: [],
-    },
-    { pending: [], recent: [] },
+  const stopPost = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  serve({ ...base, projects: ["alpha"], conversations: ["c-1"] }, { pending: [], recent: [] })
+  render(
+    <MemoryRouter initialEntries={["/c/c-1"]}>
+      <ObserverBubble operator />
+    </MemoryRouter>,
   )
-  await mount()
+  await act(async () => {})
   fireEvent.click(screen.getByRole("button", { name: /^Observer: Watching/ }))
   await act(async () => {})
-  expect(await screen.findByText("Project: alpha")).toBeTruthy()
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Remove project alpha" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Stop watching" }))
   })
-  expect(removePost).toHaveBeenCalledWith("/api/observer", { on: "true", conversations: ["c-1"] })
+  expect(stopPost).toHaveBeenCalledWith("/api/observer", { on: "true", projects: ["alpha"] })
+})
+
+test("in a conversation the panel shows only that conversation's waiting commands and says how many wait elsewhere", async () => {
+  serve(watching, { pending: [approval("a"), { ...approval("b"), request: "r2" }], recent: [] })
+  render(
+    <MemoryRouter initialEntries={["/c/r1"]}>
+      <ObserverBubble operator />
+    </MemoryRouter>,
+  )
+  await act(async () => {})
+  fireEvent.click(screen.getByRole("button", { name: /^Observer: Watching/ }))
+  expect(await screen.findByText("rm -rf build/a")).toBeTruthy()
+  expect(screen.queryByText("rm -rf build/b")).toBeNull()
+  expect(screen.getByText(/1 more command waits/)).toBeTruthy()
 })
 
 test("ObserverPageView renders workspace controls, quick toggle, and open full console link in sheet", async () => {
@@ -377,9 +298,42 @@ test("where a page offers a side slot the eye docks there instead of floating, a
     expect(button.className).not.toContain("fixed")
     expect(button.textContent).toContain("1 waiting for an OK")
     fireEvent.click(button)
-    expect(await screen.findByText("Decisions")).toBeTruthy()
+    expect(await screen.findByText("Recent decisions")).toBeTruthy()
   } finally {
     setObserverSlot(null)
     slot.remove()
+  }
+})
+
+test("with room beside the conversation the Observer opens as a drawer there, closes on Esc, and the choice persists", async () => {
+  serve(watching, { pending: [approval("a")], recent: [] })
+  const slot = document.createElement("div")
+  const drawer = document.createElement("div")
+  document.body.append(slot, drawer)
+  setObserverSlot(slot)
+  setObserverDrawerSlot(drawer)
+  setObserverRoom(true)
+  try {
+    await mount()
+    const button = screen.getByRole("button", { name: /^Observer: Watching/ })
+    expect(slot.contains(button)).toBe(true)
+    fireEvent.click(button)
+    await act(async () => {})
+    expect(drawer.textContent).toContain("rm -rf build/a")
+    expect(drawer.textContent).toContain("Recent decisions")
+    expect(slot.querySelector("button")).toBeNull()
+    expect(window.sessionStorage.getItem("t12.observer-drawer")).toBe("1")
+
+    fireEvent.keyDown(drawer.querySelector('[data-slot="observer-drawer"]')!, { key: "Escape" })
+    await act(async () => {})
+    expect(drawer.textContent).toBe("")
+    expect(window.sessionStorage.getItem("t12.observer-drawer")).toBeNull()
+    expect(document.activeElement).toBe(slot.querySelector("button"))
+  } finally {
+    setObserverRoom(false)
+    setObserverDrawerSlot(null)
+    setObserverSlot(null)
+    slot.remove()
+    drawer.remove()
   }
 })

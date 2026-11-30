@@ -27,6 +27,8 @@ type GitHub interface {
 	Checks(ctx context.Context, repo, sha string) (GHChecks, error)
 	// PullComments are the comments people left on a pull request after since.
 	PullComments(ctx context.Context, repo string, number int, since time.Time) ([]GHComment, error)
+	// CommentIssue adds a comment to an issue.
+	CommentIssue(ctx context.Context, repo string, number int, body string) error
 }
 
 // IssueInput is what a create or an update sends. State is "open", "closed", or "" to leave it. Assignees nil
@@ -369,6 +371,16 @@ func (g *HTTPGitHub) CreateIssue(ctx context.Context, repo string, in IssueInput
 		return GHIssue{}, err
 	}
 	return g.send(ctx, http.MethodPost, rp+"/issues", in, true)
+}
+
+// CommentIssue adds a comment to an issue.
+func (g *HTTPGitHub) CommentIssue(ctx context.Context, repo string, number int, body string) error {
+	rp, err := repoPath(repo)
+	if err != nil {
+		return err
+	}
+	_, err = g.do(ctx, http.MethodPost, fmt.Sprintf("%s/issues/%d/comments", rp, number), map[string]string{"body": body}, "")
+	return err
 }
 
 // UpdateIssue edits an issue.

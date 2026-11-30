@@ -27,6 +27,7 @@ func ContractTypes() []ContractBinding {
 		{Route: "GET /api/observer", TSType: "ObserverPage", Types: []reflect.Type{reflect.TypeFor[observerView]()}},
 		{Route: "GET /api/github/repos", TSType: "GitHubReposResponse", Types: []reflect.Type{reflect.TypeFor[githubReposResponse]()}},
 		{Route: "GET /api/github/issues", TSType: "GitHubIssuesResponse", Types: []reflect.Type{reflect.TypeFor[githubIssuesResponse]()}},
+		{Route: "GET /api/connections", TSType: "ConnectionsPage", Types: []reflect.Type{reflect.TypeFor[connectionsPage]()}},
 		{Route: "GET /api/setup/status", TSType: "SetupStatus", Types: []reflect.Type{reflect.TypeFor[setup.StatusResponse]()}},
 		{Route: "GET /api/r/{id}", TSType: "ProgressPage", Types: []reflect.Type{reflect.TypeFor[progressPage]()}},
 		{Route: "GET /api/r/{id}/overview", TSType: "OverviewPage", Types: []reflect.Type{reflect.TypeFor[overviewPage]()}},
@@ -57,5 +58,6 @@ func ContractTypes() []ContractBinding {
 		{Route: "GET /api/p/{project}/board", TSType: "BoardPage", Types: []reflect.Type{reflect.TypeFor[boardPage]()}},
 		{Route: "GET /api/p/{project}/board/issues/{issue}", TSType: "BoardIssuePage", Types: []reflect.Type{reflect.TypeFor[boardIssuePage]()}},
 		{Route: "GET /api/t/{team}", TSType: "TeamPage", Types: []reflect.Type{reflect.TypeFor[teamDetailPage]()}},
+		{Route: "GET /api/t/{team}/request", TSType: "TeamAskPage", Types: []reflect.Type{reflect.TypeFor[teamAskPage]()}},
 	}
 }

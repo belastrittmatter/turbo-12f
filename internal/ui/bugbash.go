@@ -219,7 +219,7 @@ func (s *Server) bugbashAction(verb string) handler {
 			done(w, s.cloudBugbashAction(a.ID, verb, r.PostFormValue("step"), r.PostFormValue("result"), note, v.User.Email))
 			return
 		}
-		done(w, s.command(a.ID, args...))
+		done(w, s.command(v.User.Email, a.ID, args...))
 	}
 }
 

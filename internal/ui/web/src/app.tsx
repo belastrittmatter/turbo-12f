@@ -21,6 +21,7 @@ const ConversationTab = lazyPage(() => import("@/pages/conversation"), "Conversa
 const ObserverPageView = lazyPage(() => import("@/pages/observer"), "ObserverPageView")
 const OverviewTab = lazyPage(() => import("@/pages/overview"), "OverviewTab")
 const OnboardingPage = lazyPage(() => import("@/pages/profile"), "OnboardingPage")
+const ProjectsPageView = lazyPage(() => import("@/pages/projects"), "ProjectsPageView")
 const ProjectOverviewPage = lazyPage(() => import("@/pages/project/overview"), "ProjectOverviewPage")
 const ProjectDeploymentsPage = lazyPage(() => import("@/pages/project/deployments"), "ProjectDeploymentsPage")
 const ProjectCIPage = lazyPage(() => import("@/pages/project/ci"), "ProjectCIPage")
@@ -156,6 +157,7 @@ export function App() {
         <Route path="/onboarding" element={<ProtectedOnboarding />} />
         <Route element={<Protected />}>
           <Route index element={<HomePage />} />
+          <Route path="projects" element={<ProjectsPageView />} />
           <Route path="access" element={<AccessRedirect />} />
           <Route path="connections" element={<ConnectionsPageView />} />
           <Route path="observer" element={<ObserverPageView />} />

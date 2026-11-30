@@ -23,6 +23,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/decisions"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
@@ -30,6 +31,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
+	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
@@ -37,7 +39,9 @@ import (
 // workerConfig is one worker run. HomeDir is the scratch root of the run (project checkouts, worktrees, caches,
 // staged images); everything durable is in the database State reads and writes.
 type workerConfig struct {
+	// Token is the GitHub token of the person the run is for (see resolveCredentials).
 	Token       string
+	Person      string
 	Environment string
 	HomeDir     string
 	State       cloudstate.Store
@@ -70,7 +74,7 @@ func (r *rollingTail) Write(p []byte) (int, error) {
 		if len(line) > 256 {
 			line = line[:253] + "..."
 		}
-		r.lines = append(r.lines, line)
+		r.lines = append(r.lines, runner.Scrub(line))
 		if len(r.lines) > 80 {
 			r.lines = r.lines[len(r.lines)-80:]
 		}
@@ -94,10 +98,6 @@ func main() {
 }
 
 func loadConfig() (workerConfig, error) {
-	token := strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
-	if token == "" {
-		return workerConfig{}, fmt.Errorf("GITHUB_TOKEN is required")
-	}
 	homeDir := cmp.Or(strings.TrimSpace(os.Getenv("T12_HOME")), filepath.Join(os.TempDir(), "t12-worker-home"))
 	absHome, err := filepath.Abs(homeDir)
 	if err != nil {
@@ -121,7 +121,6 @@ func loadConfig() (workerConfig, error) {
 	reqID := strings.TrimSpace(os.Getenv("T12_INPUT_REQUEST_ID"))
 	jobKey := cmp.Or(strings.TrimSpace(os.Getenv("T12_INPUT_JOB_KEY")), reqID, "job-"+strconv.FormatInt(time.Now().Unix(), 10))
 	return workerConfig{
-		Token:       token,
 		Environment: cmp.Or(strings.TrimSpace(os.Getenv("T12_ENV")), "production"),
 		HomeDir:     absHome,
 		T12Bin:      absBin,
@@ -389,7 +388,7 @@ func (c workerConfig) buildContextOptions(task cloudstate.AskTask, prodDir strin
 		}
 	}
 	rm = project.NormalizeRoleModel(rm)
-	realHome, _ := os.UserHomeDir()
+	realHome := connections.RealHome()
 	imgs, err := c.stageImages(task)
 	if err != nil {
 		return rolecontext.Options{}, err
@@ -431,13 +430,6 @@ func runMain() error {
 	if err != nil {
 		return err
 	}
-	askpass, cleanup, err := makeAskPass(cfg.Token)
-	if err != nil {
-		return err
-	}
-	defer cleanup()
-	cfg.AskPass = askpass
-
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	c, err := schema.Open(ctx)
 	cancel()
@@ -453,7 +445,6 @@ func runMain() error {
 		return err
 	}
 	cfg.State = cloudstate.Open(home)
-
 	rec, ok, _ := cfg.State.LoadJob(cfg.JobKey)
 	if !ok {
 		rec = cloudstate.JobRecord{
@@ -476,6 +467,17 @@ func runMain() error {
 	_ = cfg.State.SaveJob(rec)
 
 	tail := &rollingTail{}
+	// The run's credentials are the requesting person's own; a person who has not connected what the run needs
+	// fails the job here with a message that says what to connect.
+	credErr := cfg.resolveCredentials(context.Background(), home, os.Stdout)
+	if credErr == nil {
+		askpass, cleanup, err := makeAskPass(cfg.Token)
+		if err != nil {
+			return err
+		}
+		defer cleanup()
+		cfg.AskPass = askpass
+	}
 	stopTicker := make(chan struct{})
 	var tickerWG sync.WaitGroup
 	tickerWG.Add(1)
@@ -494,7 +496,10 @@ func runMain() error {
 		}
 	}()
 
-	execErr := executeAction(cfg, home, &rec, tail)
+	execErr := credErr
+	if execErr == nil {
+		execErr = executeAction(cfg, home, &rec, tail)
+	}
 	close(stopTicker)
 	tickerWG.Wait()
 

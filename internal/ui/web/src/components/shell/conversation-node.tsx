@@ -144,7 +144,6 @@ export function ConversationNode({
           current && "text-foreground font-medium",
         )}
       >
-        <RowEdge active={false} needs={Boolean(conv.needs) && !current} />
         <span className={cn("mt-[0.3125rem] flex shrink-0", conv.running && "animate-pulse")}>
           <StatusDot now={conv.now} />
         </span>

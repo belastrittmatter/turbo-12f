@@ -19,7 +19,7 @@ import { NeedsYou } from "@/components/project/needs-you"
 import { ChecksHealth, LatestRelease } from "@/components/project/pit-rail"
 import { MilestonesTile } from "@/components/team-metrics"
 import { FactoryProjectPanels } from "@/components/views/factory-project"
-import { ViewSwitch, useDetailed } from "@/components/view-switch"
+import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { useAudience } from "@/lib/audience"
 import { formatAgo, formatNumber } from "@/lib/format"
 import { safeGitHubRepoURL } from "@/lib/github-repo"
@@ -31,6 +31,7 @@ import { usePage } from "@/lib/use-page"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
 
 export function ProjectOverviewPage() {
+  useTopBarViewSwitch()
   const project = useProjectName()
   const page = usePage<ProjectPage>(projectApi(project), 5000)
 
@@ -77,9 +78,10 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
   const [composeIssues, setComposeIssues] = useState<SelectedIssue[]>([])
   const detailed = useDetailed()
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
-  const audience = useAudience({ operator, projectLevel: d.level })
+  const audience = useAudience({ operator, role: d.role })
   const layout = factoryLayout(audience.persona)
-  const factory = audience.view === "factory"
+  const client = d.role === "client" || d.level === "client"
+  const factory = audience.view === "factory" && !client
   const repo = d.repository
   const repoUrl = repo.slug ? safeGitHubRepoURL({ slug: repo.slug, url: repo.url }) : undefined
   const canStart = d.canStart && !d.archived
@@ -104,16 +106,17 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
               <ArrowSquareOut aria-hidden /> Open the preview
             </Button>
           )}
-          <Button type="button" variant="outline" size="sm" onClick={() => setShareOpen(true)}>
-            <UsersThree aria-hidden />
-            {d.canManageAccess ? ((d.memberCount ?? 0) > 0 ? `Share (${d.memberCount})` : "Share") : "Access"}
-          </Button>
+          {(d.canManageAccess || !client) && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setShareOpen(true)}>
+              <UsersThree aria-hidden />
+              {d.canManageAccess ? ((d.memberCount ?? 0) > 0 ? `Share (${d.memberCount})` : "Share") : "Access"}
+            </Button>
+          )}
           {canStart && (
             <Button type="button" size="sm" onClick={() => setComposeOpen((o) => !o)}>
               <Plus aria-hidden /> {composeOpen ? "Hide composer" : "New conversation"}
             </Button>
           )}
-          <ViewSwitch className="max-sm:order-first max-sm:w-full" />
         </>
       }
     >
@@ -151,7 +154,7 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
           </div>
           <aside aria-label="Release and checks" className="space-y-8 lg:border-l lg:pl-8">
             <LatestRelease project={project} release={d.release} />
-            <ChecksHealth project={project} release={d.release} />
+            <ChecksHealth project={project} release={d.release} showChecks={!client} />
           </aside>
         </div>
 

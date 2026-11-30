@@ -2,22 +2,23 @@ import { useEffect } from "react"
 import { useLocation, useSearchParams } from "react-router"
 
 import type { ProjectPage } from "@/api/types"
-import { TopBarActions } from "@/components/app-shell"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { AboutProject } from "@/components/project-settings/about"
 import { DangerZone } from "@/components/project-settings/danger-zone"
 import { GarageNav, GarageSection, scrollToSection, type GarageSectionId } from "@/components/project-settings/section"
 import { ProjectPreferencesPanel } from "@/components/project-preferences"
 import { ProjectAccessPanel } from "@/components/project-share-dialog"
-import { ViewSwitch, useDetailed } from "@/components/view-switch"
+import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { useApp } from "@/lib/store"
 import { usePage } from "@/lib/use-page"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
+import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
 
 const tabTarget: Record<string, GarageSectionId> = { general: "about", preferences: "settings", access: "access", danger: "danger" }
 
 /** Settings are the garage: one page, grouped, with archive and delete last and set apart. */
 export function ProjectSettingsPage() {
+  useTopBarViewSwitch()
   const project = useProjectName()
   const detailed = useDetailed()
   const [params] = useSearchParams()
@@ -38,15 +39,14 @@ export function ProjectSettingsPage() {
     ...(operator ? [{ id: "danger" as const, label: "Archive or delete" }] : []),
   ]
 
+  if (isTeamOnly(page)) return <TeamOnlyPage project={project} />
+
   return (
     <PageBody>
-      <TopBarActions>
-        <ViewSwitch />
-      </TopBarActions>
       <ProjectPageFrame project={project} title="Settings" description="Details, how the factory works on this project, and who can see it.">
         <div className="grid gap-x-12 gap-y-6 lg:grid-cols-[12rem_minmax(0,1fr)]">
           <GarageNav sections={sections} />
-          <div className="min-w-0 max-w-4xl">
+          <div className="mx-auto min-w-0 max-w-4xl">
             <Loaded page={page} skeleton={<PageSkeleton rows={2} />}>
               {(d) => (
                 <>

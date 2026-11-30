@@ -1,47 +1,48 @@
-import type { ReqAccess } from "@/api/types"
+import type { ReqAccess, TeamRole } from "@/api/types"
 
-/** Who is looking: the factory's administrator, a project's lead, a client, or someone invited to try the work. */
-export type Persona = "operator" | "lead" | "client" | "tester"
+/**
+ * Who is looking: the factory's administrator, a member of the team that owns the project, a read-only factory person,
+ * a client (pays and asks the team to deliver), or someone invited to try the work.
+ */
+export type Persona = "operator" | "lead" | "viewer" | "client" | "tester"
 
-/** The two ways to read an overview: for the person who asked for the work, or for the people who run it. */
+/** The two ways to read an overview: for the client who asked for the work, or for the people who run it. */
 export type AudienceView = "client" | "factory"
 
-/** Which factory layout a persona gets. A client or tester who flips to the factory view sees the read-only checks layout. */
+/** Which factory layout a persona gets. A viewer or tester sees the read-only checks layout. */
 export type FactoryLayout = "operator" | "lead" | "checks"
+
+/** The viewer's role for a project, as the server decided it: "operator", or their role in the team that owns the project. */
+export type ProjectRole = "operator" | TeamRole
 
 export type PersonaFacts = {
   /** The session belongs to a factory Operator. */
   operator: boolean
-  /** The viewer's level on the project the page is about. Leave out when the page has no project or the viewer has no access to it. */
-  projectLevel?: "viewer" | "editor" | "operator"
+  /** The viewer's role in the team that owns the project the page is about. Leave out when the page has no project. */
+  role?: ProjectRole | ""
   /** The viewer's rights on one conversation, when the page is one. */
   access?: ReqAccess
-  /** The conversation belongs to a project, not just to the person who opened it. */
-  inProject?: boolean
   /** The viewer was invited to try this work and holds no other role on it. */
   testing?: boolean
 }
 
 /**
- * The persona comes from rights the server already decided:
- * operators run the factory, project editors lead the work, and everyone else
- * (project viewers, and the person who opened and accepts their own conversation) is the client.
+ * The view of a project is the viewer's role in the team that owns it, never a switch:
+ * Operators run the factory, owners and members of the team lead the work, viewers read it, clients are the people
+ * who asked for it. A page with no project (a person's own conversation) is read by its owner as the client.
  */
 export function derivePersona(f: PersonaFacts): Persona {
-  if (f.operator || f.projectLevel === "operator") return "operator"
-  if (f.projectLevel === "editor") return "lead"
-  if (f.inProject && f.access?.editor) return "lead"
+  if (f.operator || f.role === "operator") return "operator"
+  if (f.role === "owner" || f.role === "member") return "lead"
+  if (f.role === "client") return "client"
   if (f.testing && !f.access?.editor && !f.access?.acceptor) return "tester"
+  if (f.role === "viewer") return "viewer"
   return "client"
 }
 
-/** Clients start on the client view; everyone who works inside the factory starts on the factory view. */
-export function defaultView(persona: Persona): AudienceView {
+/** Clients read the client view; everyone who works in the factory reads the factory view. */
+export function viewOf(persona: Persona): AudienceView {
   return persona === "client" ? "client" : "factory"
-}
-
-export function resolveView(persona: Persona, saved: AudienceView | null): AudienceView {
-  return saved ?? defaultView(persona)
 }
 
 export function factoryLayout(persona: Persona): FactoryLayout {
@@ -50,17 +51,10 @@ export function factoryLayout(persona: Persona): FactoryLayout {
   return "checks"
 }
 
-export function parseView(raw: string | null | undefined): AudienceView | null {
-  return raw === "client" || raw === "factory" ? raw : null
-}
-
-export function viewStorageKey(email: string): string {
-  return `t12-audience:${email.trim().toLowerCase()}`
-}
-
 export const personaLabels: Record<Persona, string> = {
   operator: "Operator",
-  lead: "Project lead",
+  lead: "Team member",
+  viewer: "Viewer",
   client: "Client",
   tester: "Tester",
 }

@@ -27,7 +27,9 @@ func (s *Server) denyAccessErr(w http.ResponseWriter, err error, deniedMsg strin
 	case errors.Is(err, access.ErrAsked), errors.Is(err, access.ErrTailscaleClaimed),
 		errors.Is(err, access.ErrLastSignIn), errors.Is(err, access.ErrGitHubClaimed), errors.Is(err, access.ErrGitHubOther):
 		deny(w, http.StatusConflict, err.Error())
-	case errors.Is(err, access.ErrFull),
+	case errors.Is(err, access.ErrTeamBusy), errors.Is(err, access.ErrTooManyAsks):
+		deny(w, http.StatusTooManyRequests, err.Error())
+	case errors.Is(err, access.ErrNoMail),
 		errors.Is(err, access.ErrLink),
 		errors.Is(err, access.ErrWeakPassword),
 		errors.Is(err, access.ErrLongPassword),
@@ -67,11 +69,10 @@ type knownContact struct {
 }
 
 type accessPage struct {
-	Users         []accessUser    `json:"users"`
-	Teams         []team          `json:"teams"`
-	Pending       []access.Asking `json:"pending"`
-	Projects      []string        `json:"projects"`
-	KnownContacts []knownContact  `json:"knownContacts,omitempty"`
+	Users         []accessUser   `json:"users"`
+	Teams         []team         `json:"teams"`
+	Projects      []string       `json:"projects"`
+	KnownContacts []knownContact `json:"knownContacts,omitempty"`
 }
 
 func (s *Server) collectKnownContacts(st access.State) []knownContact {
@@ -111,9 +112,6 @@ func (s *Server) collectKnownContacts(st access.State) []knownContact {
 			c.Handle = u.Handle
 			byEmail[u.Email] = c
 		}
-	}
-	for email, p := range st.Asking {
-		merge(email, p.Tailscale, "pending", false)
 	}
 	for _, ms := range st.Teams {
 		for email := range ms {
@@ -184,7 +182,6 @@ func (s *Server) accessPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	writeJSON(w, http.StatusOK, accessPage{
 		Users:         users,
 		Teams:         teams,
-		Pending:       s.Access.Waiting(st),
 		Projects:      projects,
 		KnownContacts: s.collectKnownContacts(st),
 	})
@@ -435,21 +432,4 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request, v viewer) {
 	email := access.Normalize(r.PostFormValue("email"))
 	err := s.Access.Transfer(v.User, email)
 	s.acted(w, err, "You handed the Operator role to "+email+".")
-}
-
-func (s *Server) approveAccess(w http.ResponseWriter, r *http.Request, v viewer) {
-	email := access.Normalize(r.PostFormValue("email"))
-	err := s.Access.Approve(v.User, email, r.PostFormValue("code"))
-	s.acted(w, err, email+" can come in now. Invite them to a project to give them a level.")
-}
-
-func (s *Server) denyAccess(w http.ResponseWriter, r *http.Request, v viewer) {
-	email := access.Normalize(r.PostFormValue("email"))
-	err := s.Access.Deny(v.User, email)
-	s.acted(w, err, email+" is not let in.")
-}
-
-func (s *Server) denyAllAccess(w http.ResponseWriter, r *http.Request, v viewer) {
-	err := s.Access.DenyAll(v.User)
-	s.acted(w, err, "Nobody waiting is let in.")
 }

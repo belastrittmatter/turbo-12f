@@ -3,9 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api, ApiError } from "@/api/client"
-import type { OverviewPage, TimelinePage } from "@/api/types"
-import { AudienceSwitch } from "@/components/views/audience-switch"
-import { forgetSavedViews } from "@/lib/audience"
+import type { ConversationPage, MockUI, OverviewPage, TimelinePage } from "@/api/types"
 import { resetAppStore } from "@/lib/store"
 import { operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser } from "@/lib/test-utils"
 import { OverviewTab } from "@/pages/overview"
@@ -58,15 +56,18 @@ const timeline: TimelinePage = {
   totals: { spans: 1, conversations: 1, seconds: 1, waitSeconds: 0, tokensIn: 1, tokensOut: 1, cacheRead: 0, cacheWrite: 0, costUsd: 0.5, toolCalls: 4, toolFailures: 2 },
 }
 
+/** What the conversation endpoint answers; null leaves the overview with only its own payload. */
+let conversation: ConversationPage | null = null
+
 function renderOverview(page: OverviewPage = overview) {
   vi.spyOn(api, "get").mockImplementation(((path: string) => {
     if (path.startsWith("/api/c/r1/overview")) return Promise.resolve(page)
     if (path.startsWith("/api/c/r1/timeline")) return Promise.resolve(timeline)
+    if (path.startsWith("/api/c/r1/conversation") && conversation) return Promise.resolve(conversation)
     return Promise.reject(new ApiError(404, "not found"))
   }) as typeof api.get)
   return render(
     <MemoryRouter initialEntries={["/c/r1/overview"]}>
-      <AudienceSwitch />
       <Routes>
         <Route path="/c/:id/overview" element={<OverviewTab />} />
       </Routes>
@@ -77,26 +78,23 @@ function renderOverview(page: OverviewPage = overview) {
 beforeEach(() => {
   setupShellTestEnv("2026-11-22T20:00:00Z")
   vi.useRealTimers()
-  localStorage.clear()
-  forgetSavedViews()
+  conversation = null
 })
 
 afterEach(() => {
   cleanup()
   teardownShellTestEnv()
-  localStorage.clear()
-  forgetSavedViews()
 })
 
 function renderAt(page: OverviewPage, path: string) {
   vi.spyOn(api, "get").mockImplementation(((p: string) => {
     if (p.startsWith("/api/c/r1/overview")) return Promise.resolve(page)
     if (p.startsWith("/api/c/r1/timeline")) return Promise.resolve(timeline)
+    if (p.startsWith("/api/c/r1/conversation") && conversation) return Promise.resolve(conversation)
     return Promise.reject(new ApiError(404, "not found"))
   }) as typeof api.get)
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <AudienceSwitch />
       <Routes>
         <Route path="/c/:id/overview" element={<OverviewTab />} />
       </Routes>
@@ -162,14 +160,12 @@ test("the simple view leaves the health, models and per-step grid to the detaile
   expect(screen.getByText("Parts by step")).toBeTruthy()
 })
 
-test("flipping to the client view drops the factory panels", async () => {
-  resetAppStore(operatorUser)
-  renderAt({ ...overview, lanes: [lane("Being built")] }, "/c/r1/overview?view=detailed")
+test("a client of the team reads the project without the factory panels", async () => {
+  resetAppStore(viewerUser)
+  renderAt({ ...overview, access: { ...overview.access, role: "client" }, lanes: [lane("Being built")] }, "/c/r1/overview?view=detailed")
 
-  expect(await screen.findByText("Harness and model health")).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "Client view" }))
-  await vi.waitFor(() => expect(screen.queryByText("Harness and model health")).toBeNull())
-  expect(localStorage.getItem("t12-audience:lan@example.com")).toBe("client")
+  expect(await screen.findByText("Parts by step")).toBeTruthy()
+  expect(screen.queryByText("Harness and model health")).toBeNull()
 })
 
 test("a conversation whose tools never reported cost says so instead of showing $0.00 and has no forecast", async () => {
@@ -188,4 +184,174 @@ test("the priced total from the recorded spans is the figure shown", async () =>
 
   expect(await screen.findByText(/\$28\.65/)).toBeTruthy()
   expect(screen.queryByText("Not reported")).toBeNull()
+})
+
+const draft = { ...overview, state: "asking", lanes: [], busy: false, bound: false, now: "Asking" } satisfies OverviewPage
+
+const talk = {
+  id: "r1",
+  project: "",
+  access: { editor: true, acceptor: true, run: true },
+  detailed: false,
+  title: "Add a basket",
+  fullTitle: "Add a basket",
+  now: "Asking",
+  state: "asking",
+  busy: false,
+  failed: "",
+  messages: [],
+  pending: false,
+  gate: { open: false, reason: "" },
+  canDecide: false,
+  hasSuggestions: false,
+  confirmed: "",
+  plain: null,
+  needsName: false,
+  draft: null,
+  job: "",
+  working: false,
+  paused: null,
+  stopped: null,
+  bound: false,
+  building: false,
+  preview: overview.preview,
+  lanes: [],
+  recent: [],
+  release: { state: "none", standing: "", reasons: [] },
+  releaseActions: { canSignOff: false, canHold: false, canRelease: false },
+} satisfies ConversationPage
+
+const mock = {
+  title: "Basket",
+  summary: "",
+  template: "storefront",
+  rev: 1,
+  designed: true,
+  palette: ["#fff", "#111", "#222", "#333"],
+  screens: [{ id: "home", name: "Home" }],
+  comments: [],
+  pending: 0,
+  approved: false,
+} satisfies MockUI
+
+test("the agent timeline is the third block in the simple view, after the track and the needs-you band", async () => {
+  resetAppStore(viewerUser)
+  renderOverview()
+
+  const timelineTitle = await screen.findByText("Agent timeline")
+  const track = screen.getByRole("list", { name: "Progress" })
+  const needs = screen.getByRole("region", { name: "Needs you" })
+  const parts = screen.getByRole("heading", { name: "Parts" })
+  expect(track.compareDocumentPosition(needs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(needs.compareDocumentPosition(timelineTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(timelineTitle.compareDocumentPosition(parts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test("questions are answered on the overview with the conversation's own card and endpoint", async () => {
+  resetAppStore(viewerUser)
+  conversation = {
+    ...talk,
+    hasSuggestions: true,
+    questions: [
+      { must_have: "look", text: "Which look do you want?", recommended: "Light" },
+      { must_have: "pay", text: "How do people pay?", recommended: "Card" },
+    ],
+  }
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview(draft)
+
+  expect(await screen.findByText("Answer 2 questions")).toBeTruthy()
+  expect(screen.getByText("Which look do you want?")).toBeTruthy()
+  fireEvent.click(await screen.findByRole("button", { name: "Answer here" }))
+  fireEvent.click(await screen.findByRole("button", { name: /Accept all suggestions/ }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/answer", { text: "yes" }), { timeout: 4000 })
+})
+
+test("a ready plan is read and confirmed from the overview", async () => {
+  resetAppStore(viewerUser)
+  conversation = { ...talk, plain: "Build a basket page." }
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview(draft)
+
+  expect(await screen.findByText("Check the plan and confirm it")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Review the plan" }))
+  expect(await screen.findByText("Build a basket page.")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /Confirm & start build/ }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/confirm", { autostart: "1" }), { timeout: 4000 })
+})
+
+test("a mock that is not approved comes before the plan and is approved from the overview", async () => {
+  resetAppStore(viewerUser)
+  conversation = { ...talk, plain: "Build a basket page.", mockUI: mock }
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview(draft)
+
+  expect(await screen.findByText("Look at the mock, then confirm the plan")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Review the mock" }))
+  expect(screen.queryByText("Build a basket page.")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/mock-ui/approve", { tokens: JSON.stringify({ template: "storefront", background: "#fff", primary: "#111", secondary: "#222", accent: "#333" }) }), { timeout: 4000 })
+})
+
+test("a failed confirmation is retried beside the failure", async () => {
+  resetAppStore(viewerUser)
+  conversation = { ...talk, plain: "Build a basket page.", failed: "setup crashed" }
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview({ ...draft, failed: "setup crashed" })
+
+  fireEvent.click(await screen.findByRole("button", { name: "Retry confirm & setup" }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/confirm", { autostart: "1" }), { timeout: 4000 })
+})
+
+test("a failed build is retried from the failure itself", async () => {
+  resetAppStore(viewerUser)
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview({ ...overview, lanes: [lane("Being built")], failed: "the build crashed" })
+
+  fireEvent.click(await screen.findByRole("button", { name: /Try again/ }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/build", {}), { timeout: 4000 })
+})
+
+test("a running build can be paused from the track", async () => {
+  resetAppStore(viewerUser)
+  conversation = { ...talk, confirmed: "viewer@example.com", bound: true, job: "run", busy: true, lanes: [lane("Being built")] }
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview({ ...overview, lanes: [lane("Being built")], busy: true })
+
+  fireEvent.click(await screen.findByRole("button", { name: "Pause" }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/pause", {}), { timeout: 4000 })
+})
+
+test("a paused build is resumed from the track", async () => {
+  resetAppStore(viewerUser)
+  conversation = { ...talk, confirmed: "viewer@example.com", bound: true, paused: { job: "run", by: "viewer@example.com", at: 1 }, lanes: [lane("Being built")] }
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview({ ...overview, lanes: [lane("Being built")] })
+
+  fireEvent.click(await screen.findByRole("button", { name: "Resume" }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/resume", {}), { timeout: 4000 })
+})
+
+test("a conversation ready for sign-off is signed off, released or held from the overview", async () => {
+  resetAppStore(viewerUser)
+  conversation = { ...talk, confirmed: "viewer@example.com", bound: true, lanes: [lane("Live")], releaseActions: { canSignOff: true, canHold: true, canRelease: true } }
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview({ ...overview, lanes: [lane("Live")], release: { state: "green", standing: "", reasons: [] } })
+
+  expect(await screen.findByText("Try it, then sign off")).toBeTruthy()
+  expect(screen.getByRole("button", { name: /Release to everyone/ })).toBeTruthy()
+  expect(screen.getByRole("button", { name: /Hold back/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /Sign off/ }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/signoff", {}), { timeout: 4000 })
+})
+
+test("a preview that did not start is retried beside the message", async () => {
+  resetAppStore(viewerUser)
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview({ ...overview, lanes: [lane("Being built")], preview: { running: false, url: "", other: "", failed: "port busy" } })
+
+  expect(await screen.findByText(/The preview did not start: port busy/)).toBeTruthy()
+  const alert = screen.getByRole("alert")
+  fireEvent.click(alert.querySelector("button")!)
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/preview", {}), { timeout: 4000 })
 })

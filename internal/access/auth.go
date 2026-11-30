@@ -14,10 +14,10 @@ func (s Store) link(st *State, email, purpose string) (string, error) {
 	return t, nil
 }
 
-func (s Store) linkedWithin(st *State, email string, d time.Duration) bool {
+func (s Store) linkedWithin(st *State, email, purpose string, d time.Duration) bool {
 	oldest := unix(s.now().Add(-d + LinkTTL))
 	for _, t := range st.Tokens {
-		if t.Email == email && t.Purpose == PurposeSignIn && t.Expires > oldest {
+		if t.Email == email && t.Purpose == purpose && t.Expires > oldest {
 			return true
 		}
 	}
@@ -43,7 +43,7 @@ func (s Store) SignInLink(email string) (link string, ok bool, err error) {
 	}
 	err = s.update(func(st *State) ([]map[string]any, error) {
 		link, ok = "", false
-		if _, found := st.user(email); !found || s.linkedWithin(st, email, SignInEvery) {
+		if _, found := st.user(email); !found || s.linkedWithin(st, email, PurposeSignIn, SignInEvery) {
 			return nil, nil
 		}
 		ok = true
@@ -95,6 +95,14 @@ func (s Store) Redeem(link, email, password string) (sessionID string, u User, e
 				return nil, err
 			}
 			logged = append(logged, map[string]any{"by": "shell", "action": "operator-by-bootstrap", "email": t.Email})
+		}
+		if t.Purpose == PurposeVerify {
+			if _, found := st.user(t.Email); !found {
+				if err := st.addUser(User{Email: t.Email, Created: unix(s.now()), PasswordHash: t.Payload}); err != nil {
+					return nil, err
+				}
+				logged = append(logged, map[string]any{"by": t.Email, "action": "sign-up", "via": "email-link"})
+			}
 		}
 		i, ok := st.user(t.Email)
 		if !ok {
@@ -267,7 +275,6 @@ func (s Store) SetPasswordFromShell(email, newPassword string, makeOperator bool
 				return nil, err
 			}
 		}
-		delete(st.Asking, email)
 		return []map[string]any{{"by": "shell", "action": "set-password", "email": email, "operator": makeOperator}}, nil
 	})
 }

@@ -1,5 +1,5 @@
 import { ArrowsInSimple, ArrowsOutSimple, Crosshair, FrameCorners, Minus, Plus } from "@phosphor-icons/react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { FlowGraphPage, NodeStatus } from "@/api/types"
 import { DiagramInspector, NodeGlyph, statusMeta, type ResolvedSelection, type SelectedNode } from "@/components/diagram-inspector"
@@ -7,6 +7,7 @@ import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Skeleton } from "@/components/optics/skeleton"
 import { StateChip, toneClasses } from "@/components/status"
+import { useModalFocus, wrapTab } from "@/lib/modal-focus"
 import { computeFocusBox, layoutFlowGraph, type EdgeKind } from "@/lib/flow-layout"
 import { formatDuration } from "@/lib/format"
 import { stepInfo } from "@/lib/steps"
@@ -46,6 +47,36 @@ function edgeDash(kind: EdgeKind): string | undefined {
   return undefined
 }
 
+/** The fullscreen pipeline is a dialog: the rest of the page is out of reach, Tab stays inside and focus starts on Exit. */
+function FullscreenFrame({ title, subtitle, onExit, children }: { title: string; subtitle: string; onExit: () => void; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null)
+  const exit = useRef<HTMLButtonElement>(null)
+  useModalFocus(root, exit)
+  return (
+    <div
+      ref={root}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Live pipeline"
+      onKeyDown={(e) => {
+        if (e.key === "Tab" && wrapTab(e.currentTarget, e.shiftKey, document.activeElement)) e.preventDefault()
+      }}
+      className="bg-background fixed inset-0 z-40 flex flex-col gap-3 p-4"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-medium">{title}</h2>
+          <p className="text-muted-foreground truncate text-xs">{subtitle}</p>
+        </div>
+        <Button ref={exit} type="button" variant="outline" size="sm" onClick={onExit}>
+          <ArrowsInSimple aria-hidden /> Exit fullscreen
+        </Button>
+      </div>
+      {children}
+    </div>
+  )
+}
+
 export function FactoryDiagram({
   id,
   detailed,
@@ -64,14 +95,21 @@ export function FactoryDiagram({
 
   const viewportRef = useRef<HTMLDivElement>(null)
   const [fullscreen, setFullscreen] = useState(false)
+  const fullscreenToggle = useRef<HTMLButtonElement>(null)
+  const wasFullscreen = useRef(false)
   const [selected, setSelected] = useState<SelectedNode>(null)
 
   const camera = useDiagramCamera({ id, mode, fullscreen, layout, focus, viewportRef })
 
   useEffect(() => {
+    if (wasFullscreen.current && !fullscreen) fullscreenToggle.current?.focus()
+    wasFullscreen.current = fullscreen
+  }, [fullscreen])
+
+  useEffect(() => {
     if (!fullscreen) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !selected) {
+      if (e.key === "Escape" && !selected && !e.defaultPrevented) {
         setFullscreen(false)
       }
     }
@@ -172,7 +210,7 @@ export function FactoryDiagram({
           <span className="hidden sm:inline">Fit</span>
         </Button>
         {!fullscreen && (
-          <Button type="button" variant="ghost" size="sm" aria-label="Fullscreen" onClick={() => setFullscreen(true)}>
+          <Button ref={fullscreenToggle} type="button" variant="ghost" size="sm" aria-label="Fullscreen" onClick={() => setFullscreen(true)}>
             <ArrowsOutSimple aria-hidden />
             <span className="hidden sm:inline">Fullscreen</span>
           </Button>
@@ -379,19 +417,10 @@ export function FactoryDiagram({
 
   if (fullscreen) {
     return (
-      <div className="bg-background fixed inset-0 z-40 flex flex-col gap-3 p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="truncate text-base font-medium">Live pipeline</h2>
-            <p className="text-muted-foreground truncate text-xs">{data?.title || id}</p>
-          </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setFullscreen(false)}>
-            <ArrowsInSimple aria-hidden /> Exit fullscreen
-          </Button>
-        </div>
+      <FullscreenFrame title="Live pipeline" subtitle={data?.title || id} onExit={() => setFullscreen(false)}>
         {canvas}
         {drawer}
-      </div>
+      </FullscreenFrame>
     )
   }
 

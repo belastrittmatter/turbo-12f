@@ -36,6 +36,10 @@ type mockCtx struct {
 	now    time.Time
 	rnd    *rand.Rand
 	th     rolecontext.MockTheme
+	design mockDesign
+	// designAsked is the design the viewer asked for ("" lets the template pick); links keep it so a screen change
+	// does not change the skin.
+	designAsked string
 }
 
 func esc(s string) string { return html.EscapeString(s) }
@@ -87,7 +91,11 @@ func (c *mockCtx) palette() []string {
 func (c *mockCtx) pick() string { p := c.palette(); return p[c.rnd.IntN(len(p))] }
 
 func (c *mockCtx) screenURL(id string) string {
-	return "?screen=" + id + "&device=" + c.device
+	u := "?screen=" + id + "&device=" + c.device
+	if c.designAsked != "" {
+		u += "&design=" + c.designAsked
+	}
+	return u
 }
 
 func (c *mockCtx) nav(extra string) string {
@@ -123,6 +131,9 @@ func (c *mockCtx) seedFor(extra string) int64 {
 
 // decor draws the mood's artwork as a full-bleed SVG layer.
 func (c *mockCtx) decor() string {
+	if !c.design.Brand {
+		return c.racingDecor()
+	}
 	r := c.rnd
 	th := c.th
 	var b strings.Builder
@@ -213,6 +224,27 @@ func (c *mockCtx) decor() string {
 	return b.String()
 }
 
+// racingDecor is the artwork of the turbo-12f designs: a glow, a circuit with its kerbs and a chequered corner.
+func (c *mockCtx) racingDecor() string {
+	th := c.th
+	var b strings.Builder
+	b.WriteString(`<svg class="decor" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">`)
+	fmt.Fprintf(&b, `<defs><radialGradient id="glow"><stop offset="0" stop-color="%s" stop-opacity=".4"/><stop offset="1" stop-color="%s" stop-opacity="0"/></radialGradient></defs>`, th.Primary, th.Primary)
+	b.WriteString(`<circle cx="900" cy="170" r="420" fill="url(#glow)"/>`)
+	const circuit = "M170 520C170 390 330 370 430 310S570 150 730 170 990 230 1020 370 910 560 770 540 570 600 430 620 170 650 170 520Z"
+	fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-width="16" stroke-opacity=".22" stroke-linejoin="round"/>`, circuit, th.Primary)
+	fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-width="16" stroke-opacity=".5" stroke-dasharray="14 14" stroke-linejoin="round"/>`, circuit, th.Text)
+	fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-width="3" stroke-opacity=".8" stroke-linejoin="round" stroke-dasharray="520 1800"/>`, circuit, th.Primary)
+	fmt.Fprintf(&b, `<circle cx="430" cy="310" r="9" fill="%s"/><circle cx="430" cy="310" r="18" fill="none" stroke="%s" stroke-opacity=".5"/>`, th.Primary, th.Primary)
+	for i := range 40 {
+		if (i/8+i%8)%2 == 0 {
+			fmt.Fprintf(&b, `<rect x="%d" y="%d" width="22" height="22" fill="%s" opacity=".14"/>`, 1200-8*22+i%8*22, i/8*22, th.Text)
+		}
+	}
+	b.WriteString(`</svg>`)
+	return b.String()
+}
+
 const baseCSS = `*{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden;position:relative;min-height:100vh}
@@ -230,6 +262,7 @@ header nav a.on{opacity:1;background:var(--glass);border:1px solid var(--line)}
 .cover svg{position:absolute;inset:0;width:100%;height:100%}
 .cover span{position:relative;font-size:3rem;filter:drop-shadow(0 6px 10px rgba(0,0,0,.25))}
 .pill{display:inline-block;padding:.3rem .9rem;border-radius:999px;background:var(--glass);border:1px solid var(--line);font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+a:focus-visible,button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .row-toggle{cursor:pointer}
 .row-toggle.on{outline:2px solid var(--accent)}
 html.t12-cm,html.t12-cm *{cursor:crosshair!important}
@@ -266,6 +299,11 @@ document.addEventListener('mouseout',function(e){if(cm&&e.target===hl)clear()},t
 document.addEventListener('click',function(e){if(!cm)return;var el=e.target;if(el.closest&&el.closest('.t12-pin'))return;e.preventDefault();e.stopPropagation();clear();
 var r=el.getBoundingClientRect(),de=document.documentElement,w=Math.max(de.scrollWidth,1),h=Math.max(de.scrollHeight,1);
 post({type:'pin',selector:sel(el),label:label(el),x:r.width?(e.clientX-r.left)/r.width:.5,y:r.height?(e.clientY-r.top)/r.height:.5,pageX:(e.clientX+scrollX)/w,pageY:(e.clientY+scrollY)/h,viewW:innerWidth,viewH:h})},true);
+function typing(t){return !!t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))}
+function tabbable(){return q('a[href],button,[tabindex]').filter(function(el){return el.tabIndex>=0&&el.offsetParent!==null})}
+document.addEventListener('keydown',function(e){if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||typing(e.target))return;
+if(e.key==='Tab'){var f=tabbable(),a=document.activeElement;if(!f.length||(!e.shiftKey&&a===f[f.length-1])||(e.shiftKey&&(a===f[0]||a===document.body||a===document.documentElement))){e.preventDefault();post({type:'tab',shift:e.shiftKey})}return}
+if(e.key==='Escape'||e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='c'||e.key==='C'){e.preventDefault();post({type:'key',key:e.key})}});
 var layer=document.createElement('div');layer.id='t12-pins';document.body.appendChild(layer);
 function draw(){layer.textContent='';var de=document.documentElement;pins.forEach(function(p){var x,y,el=null;try{el=document.querySelector(p.selector)}catch(_){}
 if(el){var r=el.getBoundingClientRect();x=r.left+scrollX+r.width*p.x;y=r.top+scrollY+r.height*p.y}else{x=p.pageX*de.scrollWidth;y=p.pageY*de.scrollHeight}
@@ -287,7 +325,7 @@ func mockNote(msg string) string {
 }
 
 // renderMockUI builds one screen of the mock as a complete HTML document.
-func renderMockUI(spec rolecontext.MockUISpec, screenID, device, nonce string, now time.Time) string {
+func renderMockUI(spec rolecontext.MockUISpec, screenID, device, design, nonce string, now time.Time) string {
 	if len(spec.Screens) == 0 {
 		return mockNote("This mock has no screens to show yet.")
 	}
@@ -302,19 +340,23 @@ func renderMockUI(spec rolecontext.MockUISpec, screenID, device, nonce string, n
 	default:
 		device = "desktop"
 	}
-	c := &mockCtx{spec: spec, scr: spec.Screens[idx], idx: idx, device: device, now: now, th: safeTheme(spec.Theme)}
-	c.rnd = rand.New(rand.NewPCG(uint64(c.seedFor(c.scr.ID)), 0x5eed))
-	font, ok := fontStacks[spec.Font]
-	if !ok {
-		font = fontStacks["sans"]
+	d := designFor(spec, design)
+	if d.ID != design {
+		design = ""
 	}
+	c := &mockCtx{spec: spec, scr: spec.Screens[idx], idx: idx, device: device, now: now, th: d.theme(spec.Theme), design: d, designAsked: design}
+	c.rnd = rand.New(rand.NewPCG(uint64(c.seedFor(c.scr.ID)), 0x5eed))
 	th := c.th
-	vars := fmt.Sprintf(`:root{--bg:%s;--surface:%s;--text:%s;--muted:%s;--primary:%s;--secondary:%s;--accent:%s;--on-primary:%s;--font:%s;--grad:linear-gradient(135deg,%s,%s);--glass:%s;--line:%s}`,
-		th.Background, th.Surface, th.Text, th.Muted, th.Primary, th.Secondary, th.Accent, readableOn(mix(th.Primary, th.Secondary, .5)), font,
-		th.Primary, th.Secondary, rgba(th.Text, .08), rgba(th.Text, .16))
+	line := rgba(th.Text, .16)
+	if !d.Brand {
+		line = d.pal.BorderHex
+	}
+	vars := fmt.Sprintf(`:root{--bg:%s;--surface:%s;--text:%s;--muted:%s;--primary:%s;--secondary:%s;--accent:%s;--on-primary:%s;--on-p:%s;--font:%s;--grad:linear-gradient(135deg,%s,%s);--glass:%s;--line:%s;--p-soft:%s;--chq-c:%s;%s}`,
+		th.Background, th.Surface, th.Text, th.Muted, th.Primary, th.Secondary, th.Accent, readableOn(mix(th.Primary, th.Secondary, .5)), readableOn(th.Primary), d.font(spec.Font),
+		th.Primary, th.Secondary, rgba(th.Text, .08), line, rgba(th.Primary, .18), rgba(th.Text, .07), d.statusVars(th.Background))
 	css, body := c.template()
 	var b strings.Builder
-	fmt.Fprintf(&b, `<!doctype html><html lang="en" data-device="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title><style>%s%s%s</style></head><body class="t-%s">%s<script nonce="%s">%s</script></body></html>`,
-		device, esc(spec.Brand+" · "+c.scr.Name), vars, baseCSS, css, esc(spec.Template), body, esc(nonce), frameScript)
+	fmt.Fprintf(&b, `<!doctype html><html lang="en" data-device="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title><style>%s%s%s</style></head><body class="t-%s" data-design="%s">%s<script nonce="%s">%s</script></body></html>`,
+		device, esc(spec.Brand+" · "+c.scr.Name), vars, baseCSS, css, esc(spec.Template), d.ID, body, esc(nonce), frameScript)
 	return b.String()
 }

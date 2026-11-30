@@ -120,7 +120,7 @@ func (s *Server) submitAnswer(a reqAccess, v viewer, sub turnSubmission, isObser
 	for _, p := range paths {
 		args = append(args, "--image", p)
 	}
-	cmdErr := s.startWithCleanup(actionSlot(a.ID), "", jobSlot{}, cleanup, args...)
+	cmdErr := s.startWithCleanup(actionSlot(a.ID).as(v.User.Email), "", jobSlot{}, cleanup, args...)
 	if cmdErr != nil && cleanup != nil {
 		cleanup()
 	}
@@ -207,7 +207,7 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 	var onSuccess func()
 	if autostart && a.Run {
 		onSuccess = func() {
-			if err := s.startBuild(a.ID, "", false); err != nil {
+			if err := s.startBuild(v.User.Email, a.ID, "", false); err != nil {
 				fmt.Fprintf(s.Log, "t12 ui: auto-start build for %s: %v\n", a.ID, err)
 				s.jobs.mu.Lock()
 				if s.jobs.byID == nil {
@@ -218,7 +218,7 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 			}
 		}
 	}
-	return conflictErr(s.startWithCallbacks(actionSlot(a.ID), "", jobSlot{}, nil, nil, onSuccess, confirmArgs...))
+	return conflictErr(s.startWithCallbacks(actionSlot(a.ID).as(v.User.Email), "", jobSlot{}, nil, nil, onSuccess, confirmArgs...))
 }
 
 func (s *Server) resolvedDraftRepoName(id string) (name string, confirmed bool) {
@@ -402,7 +402,7 @@ func (s *Server) changeRequest(v viewer, id, decision, to string) error {
 	if s.Cloud != nil {
 		return conflictErr(s.Cloud.RunChange(s.Home, a.ID, decision, v.User.Email, to, record.NewRequestID(time.Now())))
 	}
-	return conflictErr(s.command(a.ID, "change", "--home", s.Home.Dir, "--request", a.ID, "--decision", decision,
+	return conflictErr(s.command(v.User.Email, a.ID, "change", "--home", s.Home.Dir, "--request", a.ID, "--decision", decision,
 		"--by", v.User.Email, "--to", to, "--id", record.NewRequestID(time.Now())))
 }
 
@@ -433,7 +433,7 @@ func (s *Server) approveRequestLane(v viewer, id, lane, sendBack string, isObser
 			args = append(args, "--observer")
 		}
 	}
-	return conflictErr(s.command(a.ID, args...))
+	return conflictErr(s.command(v.User.Email, a.ID, args...))
 }
 
 func (s *Server) buildRequest(v viewer, id, hint string, isObserver bool) error {
@@ -447,7 +447,7 @@ func (s *Server) buildRequest(v viewer, id, hint string, isObserver bool) error 
 	if ok, err := s.bound(a.ID); err != nil || !ok {
 		return conflictErr(errors.New("confirm the conversation first"))
 	}
-	return conflictErr(s.startBuild(a.ID, strings.TrimSpace(hint), isObserver))
+	return conflictErr(s.startBuild(v.User.Email, a.ID, strings.TrimSpace(hint), isObserver))
 }
 
 func (s *Server) releaseRequest(v viewer, id, verb, why string) error {
@@ -516,7 +516,7 @@ func (s *Server) releaseRequest(v viewer, id, verb, why string) error {
 	if verb == "merge" {
 		blockedBy = buildSlot(a.ID)
 	}
-	err = s.start(actionSlot(a.ID), "", blockedBy, args...)
+	err = s.start(actionSlot(a.ID).as(v.User.Email), "", blockedBy, args...)
 	if errors.Is(err, errBlocked) {
 		err = errors.New("the build of this conversation is still running; release when it has ended")
 	}
@@ -656,7 +656,7 @@ func (s *Server) updateRequestIssues(w http.ResponseWriter, r *http.Request, v v
 	if note != "" {
 		args = append(args, "--note", note)
 	}
-	cmdErr := s.startWithCleanup(actionSlot(a.ID), "", jobSlot{}, cleanup, args...)
+	cmdErr := s.startWithCleanup(actionSlot(a.ID).as(v.User.Email), "", jobSlot{}, cleanup, args...)
 	if cmdErr != nil && cleanup != nil {
 		cleanup()
 	}

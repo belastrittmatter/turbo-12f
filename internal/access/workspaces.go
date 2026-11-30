@@ -12,7 +12,19 @@ const (
 	TeamOwner  = "owner"
 	TeamMember = "member"
 	TeamViewer = "viewer"
+	// TeamClient pays and asks the team to deliver; the other roles are the factory's people.
+	TeamClient = "client"
 )
+
+const teamRoleList = "owner, member, viewer or client"
+
+func validTeamRole(role string) bool {
+	switch role {
+	case TeamOwner, TeamMember, TeamViewer, TeamClient:
+		return true
+	}
+	return false
+}
 
 // WorkspaceTeam groups related projects (repositories) and people together with Vercel-style permission inheritance.
 type WorkspaceTeam struct {
@@ -48,6 +60,8 @@ func teamRoleToProjectLevel(role string) (string, bool) {
 		return Editor, true
 	case TeamViewer:
 		return Viewer, true
+	case TeamClient:
+		return Client, true
 	default:
 		return "", false
 	}
@@ -225,6 +239,7 @@ func (s Store) DeleteTeam(by User, slug string) error {
 			return nil, inputError(fmt.Sprintf("team %q not found", slug))
 		}
 		delete(st.Workspaces, slug)
+		delete(st.Requests, slug)
 		return []map[string]any{{"by": by.Email, "action": "delete-team", "team": slug}}, nil
 	})
 }
@@ -240,8 +255,8 @@ func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts Invi
 	if !validEmail(email) {
 		return "", "", fmt.Errorf("%q is %w", email, ErrBadEmail)
 	}
-	if role != TeamOwner && role != TeamMember && role != TeamViewer {
-		return "", "", inputError(fmt.Sprintf("team role %q must be owner, member, or viewer", role))
+	if !validTeamRole(role) {
+		return "", "", inputError(fmt.Sprintf("team role %q must be %s", role, teamRoleList))
 	}
 	if tailscale != "" && !validTailscaleLogin(tailscale) {
 		return "", "", fmt.Errorf("%q is %w", tailscale, ErrBadTailscale)
@@ -271,9 +286,6 @@ func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts Invi
 		idx, exists := st.user(email)
 		if !exists {
 			if !isOp && !opts.AllowCreate {
-				if _, asking := st.Asking[email]; asking {
-					return nil, inputError(fmt.Sprintf("%s has a pending sign-up awaiting Operator approval", email))
-				}
 				return nil, fmt.Errorf("only an Operator can create an account for %s: %w", email, ErrDenied)
 			}
 			if err := st.addUser(User{Email: email, Created: unix(s.now()), PasswordHash: pwHash}); err != nil {
@@ -298,8 +310,8 @@ func (s Store) InviteTeamMember(by User, teamSlug, email, role string, opts Invi
 		prevRole = wt.Members[email]
 		wt.Members[email] = role
 		st.Workspaces[teamSlug] = wt
+		delete(st.Requests[teamSlug], email)
 		if !exists {
-			delete(st.Asking, email)
 			var lerr error
 			link, lerr = s.link(st, email, PurposeInvite)
 			if lerr != nil {
@@ -320,8 +332,8 @@ func (s Store) SetTeamMemberRole(by User, teamSlug, email, role string) error {
 	teamSlug = strings.TrimSpace(teamSlug)
 	email = Normalize(email)
 	role = strings.TrimSpace(role)
-	if role != TeamOwner && role != TeamMember && role != TeamViewer {
-		return inputError(fmt.Sprintf("team role %q must be owner, member, or viewer", role))
+	if !validTeamRole(role) {
+		return inputError(fmt.Sprintf("team role %q must be %s", role, teamRoleList))
 	}
 	return s.update(func(st *State) ([]map[string]any, error) {
 		if !st.CanManageTeam(by, teamSlug) {

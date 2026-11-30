@@ -353,9 +353,10 @@ func TestDocsChatWrapRoutesAheadOfUIHandler(t *testing.T) {
 
 	h := openHome(t, filepath.Join(t.TempDir(), "home"))
 	acc := access.Open(h.DB)
-	sessionID, signedIn, err := acc.AskAccess("op@example.com", access.AskOptions{FirstOperator: true})
-	if err != nil || !signedIn || sessionID == "" {
-		t.Fatalf("AskAccess = (%q, %v, %v)", sessionID, signedIn, err)
+	signUp, err := acc.SignUp("op@example.com", access.SignUpOptions{FirstOperator: true})
+	sessionID := signUp.SessionID
+	if err != nil || sessionID == "" {
+		t.Fatalf("SignUp = (%q, %v)", sessionID, err)
 	}
 	srv := &ui.Server{Home: h, Access: acc, BaseURL: "https://t12.tailnet.ts.net", Log: io.Discard}
 	defer srv.Close()

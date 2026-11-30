@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 )
 
 // Sign in with GitHub: one GitHub App for the whole factory (production, staging and local). The browser goes to
@@ -23,6 +24,8 @@ import (
 // for a token only to read who the person is. The token is dropped before the response is written.
 
 const (
+	// githubReturnCookie remembers that a link started on the Connections page: the person comes back there.
+	githubReturnCookie = "t12_gh_return"
 	githubCallbackPath = "/api/signin/github/callback"
 	githubCookieName   = "t12_gh_oauth"
 	githubCookiePath   = "/api/signin/github"
@@ -109,8 +112,9 @@ func (g *GitHubOAuth) do(ctx context.Context, req *http.Request, out any) error 
 	return json.Unmarshal(body, out)
 }
 
-// exchange trades the authorization code (with the PKCE verifier) for a user access token.
-func (g *GitHubOAuth) exchange(ctx context.Context, code, redirectURI, verifier string) (string, error) {
+// exchange trades the authorization code (with the PKCE verifier) for a user access token (and, when the App has
+// expiring user tokens, its refresh token).
+func (g *GitHubOAuth) exchange(ctx context.Context, code, redirectURI, verifier string) (connections.GitHubToken, error) {
 	form := url.Values{
 		"client_id":     {g.ClientID},
 		"client_secret": {g.ClientSecret},
@@ -120,20 +124,23 @@ func (g *GitHubOAuth) exchange(ctx context.Context, code, redirectURI, verifier 
 	}
 	req, err := http.NewRequest(http.MethodPost, g.endpoint(g.TokenURL, defaultGitHubTokenURL), strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", err
+		return connections.GitHubToken{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	var out struct {
-		AccessToken string `json:"access_token"`
-		Error       string `json:"error"`
+		AccessToken      string `json:"access_token"`
+		RefreshToken     string `json:"refresh_token"`
+		ExpiresIn        int64  `json:"expires_in"`
+		RefreshExpiresIn int64  `json:"refresh_token_expires_in"`
+		Error            string `json:"error"`
 	}
 	if err := g.do(ctx, req, &out); err != nil {
-		return "", err
+		return connections.GitHubToken{}, err
 	}
 	if out.Error != "" || out.AccessToken == "" {
-		return "", fmt.Errorf("token exchange refused: %s", cmp.Or(out.Error, "no access token"))
+		return connections.GitHubToken{}, fmt.Errorf("token exchange refused: %s", cmp.Or(out.Error, "no access token"))
 	}
-	return out.AccessToken, nil
+	return connections.GitHubToken{AccessToken: out.AccessToken, RefreshToken: out.RefreshToken, ExpiresIn: out.ExpiresIn, RefreshExpiresIn: out.RefreshExpiresIn}, nil
 }
 
 func (g *GitHubOAuth) get(ctx context.Context, token, path string, out any) error {
@@ -196,6 +203,10 @@ func githubReturn(w http.ResponseWriter, r *http.Request, link bool, code string
 	target := "/signin"
 	if link {
 		target = "/settings?tab=security"
+		if c, err := r.Cookie(githubReturnCookie); err == nil && c.Value == "connections" {
+			target = "/connections"
+			http.SetCookie(w, &http.Cookie{Name: githubReturnCookie, Path: githubCookiePath, MaxAge: -1})
+		}
 	}
 	if code != "" {
 		sep := "?"
@@ -239,6 +250,9 @@ func (s *Server) githubStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		intent, email = access.GitHubIntentLink, u.Email
+		if r.URL.Query().Get("return") == "connections" {
+			http.SetCookie(w, &http.Cookie{Name: githubReturnCookie, Value: "connections", Path: githubCookiePath, HttpOnly: true, Secure: s.secure(), SameSite: http.SameSiteLaxMode, MaxAge: int(access.GitHubStateTTL / time.Second)})
+		}
 	}
 	state, verifier, err := s.Access.BeginGitHub(intent, email)
 	if err != nil {
@@ -304,7 +318,7 @@ func (s *Server) githubCallback(w http.ResponseWriter, r *http.Request) {
 	token, err := s.GitHub.exchange(ctx, code, s.githubRedirectURI(), pend.Verifier)
 	var id access.GitHubIdentity
 	if err == nil {
-		id, err = s.GitHub.identity(ctx, token, !link)
+		id, err = s.GitHub.identity(ctx, token.AccessToken, !link)
 	}
 	if err != nil {
 		fmt.Fprintf(s.Log, "t12 ui: github sign-in: %v\n", err)
@@ -316,10 +330,11 @@ func (s *Server) githubCallback(w http.ResponseWriter, r *http.Request) {
 			githubReturn(w, r, true, githubErrorCode(err))
 			return
 		}
+		s.keepGitHubToken(by.Email, id.Login, token)
 		githubReturn(w, r, true, "linked")
 		return
 	}
-	sid, signedIn, err := s.Access.SignInGitHub(id, access.AskOptions{FirstOperator: s.firstSignUp(r)})
+	sid, err := s.Access.SignInGitHub(id, access.SignUpOptions{FirstOperator: s.firstSignUp(r)})
 	if err != nil {
 		code := githubErrorCode(err)
 		if code == "failed" {
@@ -328,15 +343,21 @@ func (s *Server) githubCallback(w http.ResponseWriter, r *http.Request) {
 		githubReturn(w, r, false, code)
 		return
 	}
-	if signedIn {
-		s.setTailscaleOptOut(w, false)
+	if u, ok, _ := s.Access.User(sid); ok {
+		s.keepGitHubToken(u.Email, id.Login, token)
 	}
+	s.setTailscaleOptOut(w, false)
 	s.setCookie(w, sid)
-	if signedIn {
-		http.Redirect(w, r, "/", http.StatusFound)
-		return
+	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+// keepGitHubToken stores the GitHub token of a sign-in or link as the person's own GitHub connection: runs for them
+// push, open pull requests and create repositories as themselves. It never blocks the sign-in: a factory without a
+// sealing key simply has no connection to show, and the person is told on the Connections page.
+func (s *Server) keepGitHubToken(email, login string, token connections.GitHubToken) {
+	if err := connections.Open(s.Home).SaveGitHub(email, login, token); err != nil {
+		fmt.Fprintf(s.Log, "t12 ui: github connection not saved: %v\n", err)
 	}
-	githubReturn(w, r, false, "asked")
 }
 
 func githubErrorCode(err error) string {
@@ -347,8 +368,6 @@ func githubErrorCode(err error) string {
 		return "other"
 	case errors.Is(err, access.ErrGitHubNoEmail), errors.Is(err, access.ErrBadEmail):
 		return "no_email"
-	case errors.Is(err, access.ErrFull):
-		return "full"
 	}
 	return "failed"
 }

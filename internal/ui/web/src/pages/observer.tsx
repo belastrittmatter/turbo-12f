@@ -73,38 +73,35 @@ function Doing({ data }: { data: ObserverPage }) {
 
 function Watching({ data, operator, onOpenProfile }: { data: ObserverPage; operator: boolean; onOpenProfile: () => void }) {
   const [editing, setEditing] = useState(false)
-  const shown = data.projects.slice(0, 8)
+  const shown = data.projects.slice(0, 5)
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
       <div className="flex items-start gap-3">
         <ObserverStatusDot status={data.status} className="mt-1.5" />
-        <div className="min-w-0 flex-1 space-y-2">
-          <p className="text-sm text-pretty">
-            <span className="font-medium">{observerStatusLook[data.status].label}.</span>{" "}
-            <span className="text-muted-foreground">
-              <Doing data={data} />
-            </span>
-          </p>
-          {shown.length > 0 && (
-            <ul aria-label="Watched projects" className="flex flex-wrap gap-1.5">
-              {shown.map((p) => (
-                <li key={p}>
-                  <ObserverProjectBadge project={p} />
-                </li>
-              ))}
-              {data.projects.length > shown.length && <li className="text-muted-foreground self-center text-xs">and {data.projects.length - shown.length} more</li>}
-            </ul>
-          )}
-          <p className="text-muted-foreground text-sm">
-            {data.profileReady ? "It follows your Observer profile." : "It has no Observer profile yet, so it uses safe defaults."}{" "}
-            <button type="button" onClick={onOpenProfile} className="text-primary focus-visible:ring-ring/50 rounded font-medium underline underline-offset-2 outline-none focus-visible:ring-2">
-              {data.profileReady ? "Edit profile" : "Set up profile"}
-            </button>
-          </p>
-        </div>
+        <p className="min-w-0 flex-1 text-sm text-pretty">
+          <span className="font-medium">{observerStatusLook[data.status].label}.</span>{" "}
+          <span className="text-muted-foreground">
+            <Doing data={data} />
+          </span>
+        </p>
+      </div>
+      {shown.length > 0 && (
+        <ul aria-label="Watched projects" className="flex flex-wrap gap-1.5">
+          {shown.map((p) => (
+            <li key={p}>
+              <ObserverProjectBadge project={p} />
+            </li>
+          ))}
+          {data.projects.length > shown.length && <li className="text-muted-foreground self-center text-xs">and {data.projects.length - shown.length} more</li>}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button type="button" variant="outline" size="sm" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
           {editing ? "Close" : operator ? "Change what it watches" : "See what it watches"}
         </Button>
+        <button type="button" onClick={onOpenProfile} className="text-primary focus-visible:ring-ring/50 rounded text-sm font-medium underline underline-offset-2 outline-none focus-visible:ring-2">
+          {data.profileReady ? "Edit profile" : "Set up profile"}
+        </button>
       </div>
       {editing && <ObserverScope observer={data} operator={operator} onClose={() => setEditing(false)} />}
     </div>
@@ -168,7 +165,7 @@ export function ObserverPageView() {
       <TabBar active={tab} onSelect={selectTab} />
 
       {tab === "profile" ? (
-        <div className="max-w-3xl">
+        <div className="mx-auto max-w-3xl">
           <ProfileWizard mode="settings" />
         </div>
       ) : !data ? (
@@ -180,20 +177,22 @@ export function ObserverPageView() {
           <PageSkeleton rows={3} />
         )
       ) : (
-        <div className="max-w-5xl space-y-10">
+        <div className="space-y-8">
           {pending.length > 0 && (
             <Section title="Waiting for your OK" count={pending.length}>
               <CommandApprovals items={pending} showRequest edge />
             </Section>
           )}
 
-          <Section title="What it watches">
-            <Watching data={data} operator={operator} onOpenProfile={() => selectTab("profile")} />
-          </Section>
+          <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+            <Section title="What it watches">
+              <Watching data={data} operator={operator} onOpenProfile={() => selectTab("profile")} />
+            </Section>
 
-          <Section title="Decisions so far" count={data.log.length > 0 ? data.log.length : undefined}>
-            <ObserverHistory log={data.log} />
-          </Section>
+            <Section title="Decisions so far" count={data.log.length > 0 ? data.log.length : undefined}>
+              <ObserverHistory log={data.log} />
+            </Section>
+          </div>
         </div>
       )}
     </PageBody>

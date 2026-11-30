@@ -37,6 +37,11 @@ on:
         required: false
         default: "{}"
         type: string
+      credentials:
+        description: Per-run reference to the person the run is for (no secret; the worker resolves their connections from the database)
+        required: false
+        default: ""
+        type: string
       environment:
         description: Target factory environment (production or staging)
         required: false
@@ -94,12 +99,13 @@ jobs:
 
       - name: Configure AI harness
         if: inputs.action != 'docs-chat'
-        run: |
-          if [ -n "${{ secrets.ANTHROPIC_API_KEY }}" ]; then
-            npm install -g @anthropic-ai/claude-code || true
-          fi
+        run: npm install -g @anthropic-ai/claude-code || true
 
-      - name: Restore agy OAuth credentials
+      # Runs use the requesting person's own agy sign-in, which the worker resolves from the database. The factory's
+      # own agy sign-in is restored only when the Operator turned shared credentials on (repository variable
+      # T12_SHARED_CREDENTIALS=1), and then only used for people with no connection of their own.
+      - name: Restore the factory's agy OAuth credentials (shared credentials only)
+        if: vars.T12_SHARED_CREDENTIALS == '1' || inputs.action == 'docs-chat'
         env:
           AGY_OAUTH_TOKEN_B64: ${{ secrets.AGY_OAUTH_TOKEN_B64 }}
           AGY_CREDENTIAL_USER_SCOPE_B64: ${{ secrets.AGY_CREDENTIAL_USER_SCOPE_B64 }}
@@ -138,7 +144,12 @@ jobs:
       - name: Run cloud worker
         if: inputs.action != 'docs-chat'
         env:
-          GITHUB_TOKEN: ${{ secrets.T12_GH_TOKEN || secrets.GITHUB_TOKEN }}
+          # The factory's own credentials below reach the run only with shared credentials on; otherwise the worker
+          # drops them and uses the requesting person's (T12_INPUT_CREDENTIALS names them, no secret).
+          T12_SHARED_CREDENTIALS: ${{ vars.T12_SHARED_CREDENTIALS || '' }}
+          GITHUB_TOKEN: ${{ vars.T12_SHARED_CREDENTIALS == '1' && (secrets.T12_GH_TOKEN || secrets.GITHUB_TOKEN) || '' }}
+          T12_GITHUB_CLIENT_ID: ${{ secrets.T12_GITHUB_CLIENT_ID }}
+          T12_GITHUB_CLIENT_SECRET: ${{ secrets.T12_GITHUB_CLIENT_SECRET }}
           DBUS_SESSION_BUS_ADDRESS: unix:path=/nonexistent
           T12_HOME: /tmp/t12-worker-home
           T12_ENV: ${{ inputs.environment || vars.T12_ENV || 'production' }}
@@ -149,8 +160,8 @@ jobs:
           FACTORYBENCH_URL: ${{ vars.FACTORYBENCH_URL || '' }}
           FACTORYBENCH_TOKEN: ${{ secrets.FACTORYBENCH_TOKEN }}
           T12_GITHUB_OWNER: ${{ vars.T12_GITHUB_OWNER || github.repository_owner }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ vars.T12_SHARED_CREDENTIALS == '1' && secrets.ANTHROPIC_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ vars.T12_SHARED_CREDENTIALS == '1' && secrets.GEMINI_API_KEY || '' }}
           T12_HARNESS: ${{ vars.T12_HARNESS || 'agy' }}
           T12_MODEL: ${{ vars.T12_MODEL || 'gemini-4-neon' }}
           T12_THINKING: ${{ vars.T12_THINKING || 'medium' }}
@@ -162,5 +173,6 @@ jobs:
           T12_INPUT_REPOSITORY: ${{ inputs.repository }}
           T12_INPUT_ACCEPTOR: ${{ inputs.acceptor }}
           T12_INPUT_JOB_KEY: ${{ inputs.job_key }}
+          T12_INPUT_CREDENTIALS: ${{ inputs.credentials }}
           T12_INPUT_ARGS_JSON: ${{ inputs.args_json }}
         run: env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY ./bin/t12-cloud-worker

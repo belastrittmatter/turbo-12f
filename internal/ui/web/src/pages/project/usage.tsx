@@ -2,7 +2,6 @@ import { useState } from "react"
 import { useSearchParams } from "react-router"
 
 import type { ScorecardPage } from "@/api/types"
-import { TopBarActions } from "@/components/app-shell"
 import { BarList, DaysChart, ModelShareChart, StackedRoles, compactNumber, type DayKey } from "@/components/charts"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { SloppinessMonitor } from "@/components/sloppiness-monitor"
@@ -13,10 +12,11 @@ import { DataTable } from "@/components/telemetry/tables"
 import { WindowSwitch, windowLabel } from "@/components/telemetry/window-switch"
 import { ContributorsTile, TeamRolesTile } from "@/components/team-metrics"
 import { Chips, ClampText } from "@/components/ui-kit"
-import { ViewSwitch, useDetailed } from "@/components/view-switch"
+import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatDay, formatDuration, formatNumber, formatPercent, formatUsd } from "@/lib/format"
 import { usePage } from "@/lib/use-page"
 import { ProjectPageFrame, projectApi, projectPath, useProjectName } from "@/pages/project/shared"
+import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
 
 const measures: Record<DayKey, { chip: string; format: (n: number) => string; noun: string }> = {
   tokens: { chip: "Tokens", format: compactNumber, noun: "tokens" },
@@ -177,6 +177,7 @@ function DetailedTables({ d, project }: { d: ScorecardPage; project: string }) {
 }
 
 export function ProjectUsagePage() {
+  useTopBarViewSwitch()
   const project = useProjectName()
   const detailed = useDetailed()
   const [params] = useSearchParams()
@@ -186,11 +187,10 @@ export function ProjectUsagePage() {
   const page = usePage<ScorecardPage>(`${projectApi(project, "usage")}?${query.toString()}`)
   const [metric, setMetric] = useState<DayKey>("tokens")
 
+  if (isTeamOnly(page)) return <TeamOnlyPage project={project} />
+
   return (
     <PageBody>
-      <TopBarActions>
-        <ViewSwitch />
-      </TopBarActions>
       <ProjectPageFrame
         project={project}
         title="Usage"
@@ -201,7 +201,7 @@ export function ProjectUsagePage() {
             const runs = d.totalRuns ?? d.roles.reduce((sum, r) => sum + r.runs, 0)
             const failed = d.roles.reduce((sum, r) => sum + r.failed, 0)
             return (
-              <div className="max-w-6xl">
+              <div>
                 <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
                   <Headline className="mb-0">
                     {windowLabel(days)}: <strong>{plural(runs, "run")}</strong>, <strong>{formatUsd(d.usd)}</strong>, <strong>{failed === 0 ? "no failures" : plural(failed, "failure")}</strong>.

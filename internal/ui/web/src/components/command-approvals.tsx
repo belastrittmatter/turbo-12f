@@ -29,7 +29,7 @@ export function RequestLink({ id, tab = "", className }: { id: string; tab?: Tab
   )
 }
 
-function CommandRow({ approval: a, showRequest, edge }: { approval: Approval; showRequest: boolean; edge: boolean }) {
+function CommandRow({ approval: a, showRequest, edge, compact }: { approval: Approval; showRequest: boolean; edge: boolean; compact: boolean }) {
   const [denying, setDenying] = useState(false)
   const [reason, setReason] = useState("")
   const [busy, setBusy] = useState(false)
@@ -58,8 +58,8 @@ function CommandRow({ approval: a, showRequest, edge }: { approval: Approval; sh
   return (
     <li className={cn("relative grid gap-2", edge && "pl-4")}>
       {edge && <span aria-hidden className="kerb absolute inset-y-0 left-0 w-1 rounded-full" />}
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="grid min-w-0 flex-1 basis-80 gap-1.5">
+      <div className={cn("flex items-start justify-between gap-x-4 gap-y-2", compact ? "flex-col" : "flex-wrap")}>
+        <div className={cn("grid min-w-0 flex-1 gap-1.5", compact ? "w-full" : "basis-80")}>
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-sm">
             <TerminalWindow className="size-4 shrink-0" aria-hidden />
             <span className="text-foreground font-medium">{a.role || "An agent"}</span>
@@ -117,12 +117,27 @@ function CommandRow({ approval: a, showRequest, edge }: { approval: Approval; sh
   )
 }
 
-/** One pending command per row, with Approve and Deny beside it. `edge` puts the kerb on each row: use it where the list is the page's main ask. */
-export function CommandApprovals({ items, showRequest = false, edge = false, className }: { items: Approval[]; showRequest?: boolean; edge?: boolean; className?: string }) {
+/**
+ * One pending command per row, with Approve and Deny beside it. `edge` puts the kerb on each row: use it where the list is the page's main ask.
+ * `compact` stacks the buttons under the command, for a narrow drawer.
+ */
+export function CommandApprovals({
+  items,
+  showRequest = false,
+  edge = false,
+  compact = false,
+  className,
+}: {
+  items: Approval[]
+  showRequest?: boolean
+  edge?: boolean
+  compact?: boolean
+  className?: string
+}) {
   return (
     <ul className={cn("grid gap-5 divide-y [&>li]:pt-5 [&>li:first-child]:pt-0", className)}>
       {items.map((a) => (
-        <CommandRow key={a.id} approval={a} showRequest={showRequest} edge={edge} />
+        <CommandRow key={a.id} approval={a} showRequest={showRequest} edge={edge} compact={compact} />
       ))}
     </ul>
   )
