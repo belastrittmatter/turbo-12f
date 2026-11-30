@@ -388,6 +388,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 - `t12` links HTTP only through the database client again: context7 lookups go through `t12-adapter context7 call`,
   and the credential-home and Context creator import helpers live in network-free packages.
+- agy's "unsandboxed" refusals (agy 1.5's name for a refused caged command) get the refused-command nudge, so an
+  Analyzer can still finish its plan; a session that ends anyway says how many commands agy refused.
 - A cloud build continues on a new runner: lanes whose worktree is gone are checked out again from their branch
   (pushed to the project repo after each run), not stopped with "worktree is gone; reopen the request".
 - Cloud builds no longer block on "Unable to find image t12-web-blog:2": the worker prepares the lane cages first

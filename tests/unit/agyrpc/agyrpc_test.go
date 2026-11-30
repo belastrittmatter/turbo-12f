@@ -496,6 +496,41 @@ func TestADeniedCommandIsExplainedAndTheSessionCanStillFinish(t *testing.T) {
 	}
 }
 
+// agy 1.5 names a refused caged command "unsandboxed" (production Analyzer, Gemini Enterprise sign-in): it is
+// explained like a refused command, so the model may still finish instead of the session ending with no plan.
+func TestADeniedUnsandboxedCommandIsExplainedAndTheSessionCanStillFinish(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var told []string
+	st := &fakeStarter{t: t, script: func(t *testing.T, p *fakeProc, in <-chan map[string]any) {
+		<-in
+		for range 2 {
+			emit(p, map[string]any{"event": "result", "result": map[string]any{
+				"status": "SUCCESS", "response": "", "denied_actions": []any{map[string]any{"action": "unsandboxed", "display_name": "Bash"}}}})
+			msg, ok := <-in
+			if !ok {
+				return
+			}
+			m, _ := msg["message"].(map[string]any)
+			content, _ := m["content"].(string)
+			told = append(told, content)
+		}
+		emit(p, map[string]any{"event": "result", "result": map[string]any{"status": "SUCCESS",
+			"structured_output": map[string]any{"tool": "plan", "args": map[string]any{"approach": "x"}}}})
+	}}
+	out := agyrpc.RunWorker(omprpc.Spec{
+		Argv: []string{"agy"}, Dir: dir, Prompt: "Go", MaxTurns: 20, Timeout: 5 * time.Second,
+		Transcript: filepath.Join(dir, "t.jsonl"), MaxRejections: 3, Starter: st, Clock: fakeomp.NewClock(),
+		OnCall: func(string, map[string]any) (bool, string, bool) { return true, "ok", true },
+	})
+	if out.Status != omprpc.StatusAccepted {
+		t.Fatalf("outcome = %+v, want StatusAccepted", out)
+	}
+	if len(told) != 2 || !strings.Contains(told[0], "That command was not run") {
+		t.Fatalf("told = %q, want the refused-command explanation twice", told)
+	}
+}
+
 func TestTurnCapTimeoutAndRateLimit(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

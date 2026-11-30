@@ -307,10 +307,12 @@ func firstLine(text string) string {
 	return line
 }
 
+// deniedAction reports a refused shell command, which ends agy's turn with no output. agy names it "command", or
+// "unsandboxed" when the command asked to leave agy's terminal sandbox (as caged commands do).
 func deniedAction(result map[string]any) bool {
 	denied, _ := result["denied_actions"].([]any)
 	for _, d := range denied {
-		if a, _ := d.(map[string]any); a["action"] == "command" {
+		if a, _ := d.(map[string]any); a["action"] == "command" || a["action"] == "unsandboxed" {
 			return true
 		}
 	}
@@ -488,6 +490,9 @@ func (s *agySession) run() omprpc.Outcome {
 					continue
 				}
 				s.wp.StopAndWait(omprpc.KillGrace)
+				if s.denied > 0 {
+					return s.outcome(omprpc.StatusNoCall, fmt.Sprintf("worker finished without a valid {tool, args} output after agy refused %d of its shell commands", s.denied))
+				}
 				return s.outcome(omprpc.StatusNoCall, "worker finished without a valid {tool, args} output")
 			}
 
