@@ -128,6 +128,11 @@ func decodeError(status int, header http.Header, raw []byte) error {
 		if header.Get("X-RateLimit-Remaining") == "0" || strings.Contains(strings.ToLower(msg), "rate limit") {
 			return &ghcli.Error{Kind: ghcli.KindRateLimit, Msg: msg}
 		}
+		// GitHub names the App permissions the endpoint accepts; without them "Resource not accessible by
+		// integration" leaves the person guessing which setting to change.
+		if need := strings.TrimSpace(header.Get("X-Accepted-GitHub-Permissions")); need != "" {
+			msg += " (the GitHub App needs: " + need + ")"
+		}
 		return &ghcli.Error{Kind: ghcli.KindForbidden, Msg: msg}
 	case http.StatusTooManyRequests:
 		return &ghcli.Error{Kind: ghcli.KindRateLimit, Msg: msg}

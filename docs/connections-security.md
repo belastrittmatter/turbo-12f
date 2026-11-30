@@ -46,7 +46,7 @@ run's private agy settings.
   - Anthropic: [console.anthropic.com/settings/keys](https://console.anthropic.com/settings/keys)
   - OpenAI: [platform.openai.com/api-keys](https://platform.openai.com/api-keys)
   - Gemini: [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
-- GitHub uses the GitHub App's permissions (Contents, Pull requests, Issues, Administration, Workflows) and only on
+- GitHub uses the GitHub App's permissions (Contents, Pull requests, Issues, Administration, Repository creation, Workflows) and only on
   repositories where you installed the App.
 
 ## Seeing and revoking

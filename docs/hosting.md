@@ -399,7 +399,7 @@ Create the App at github.com/organizations/cone-labs/settings/apps/new with thes
 | Expire user authorization tokens | **on** (the default); the factory stores the refresh token sealed and renews the token itself |
 | Request user authorization (OAuth) during installation | off |
 | Webhook → Active | off (no webhook is needed) |
-| Permissions | Account permissions → **Email addresses: Read-only**.<br>Repository permissions (so runs act as the person): **Contents: Read and write**, **Pull requests: Read and write**, **Issues: Read and write**, **Administration: Read and write** (creating a repository), **Workflows: Read and write** (pushing `.github/workflows`), **Metadata: Read-only** (always on). |
+| Permissions | Account permissions → **Email addresses: Read-only**.<br>Repository permissions (so runs act as the person): **Contents: Read and write**, **Pull requests: Read and write**, **Issues: Read and write**, **Administration: Read and write** and **Repository creation: Read and write** (both needed to create a repository; GitHub otherwise answers "Resource not accessible by integration"), **Workflows: Read and write** (pushing `.github/workflows`), **Metadata: Read-only** (always on). |
 | Where can this GitHub App be installed? | Any account: people sign in with it and **install it on their own account** (see below) |
 
 Then generate a client secret on the App's page and copy the Client ID and the secret into the two variables. On the

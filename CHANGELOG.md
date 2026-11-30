@@ -388,6 +388,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 - `t12` links HTTP only through the database client again: context7 lookups go through `t12-adapter context7 call`,
   and the credential-home and Context creator import helpers live in network-free packages.
+- A GitHub refusal names the App permissions GitHub asks for; creating a repository needs **Repository creation:
+  Read and write** besides Administration (docs/hosting.md).
 - Confirming a cloud project fails with GitHub's reason when its repository cannot be created, instead of building
   on the runner's disk only; a project confirmed that way is set up again in a new repository on the next build.
 - A conversation whose project repo is on another machine no longer fails to load (500); the recorded name is used.
