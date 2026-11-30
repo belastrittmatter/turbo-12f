@@ -29,3 +29,27 @@ func TestRepoNamePrefersTheNameAPersonConfirmed(t *testing.T) {
 		t.Fatalf("no events: RepoName = (%q, %v)", name, confirmed)
 	}
 }
+
+func TestRepoNameIgnoresThePlaceholderSuggestion(t *testing.T) {
+	events := []record.Event{nameEvent(record.EvRepoNameSuggested, record.FallbackRepoName)}
+	if name, confirmed := RepoName(events); name != "" || confirmed {
+		t.Fatalf("placeholder suggestion: RepoName = (%q, %v)", name, confirmed)
+	}
+	events = append(events, nameEvent(record.EvRepoNameConfirmed, record.FallbackRepoName))
+	if name, confirmed := RepoName(events); name != record.FallbackRepoName || !confirmed {
+		t.Fatalf("a person may still choose it: RepoName = (%q, %v)", name, confirmed)
+	}
+}
+
+func TestRepoOwnerIsTheLastOneAPersonChose(t *testing.T) {
+	chosen := func(name, owner string) record.Event {
+		return record.Event{Type: record.EvRepoNameConfirmed, Detail: map[string]any{"name": name, "owner": owner}}
+	}
+	if got := RepoOwner([]record.Event{nameEvent(record.EvRepoNameConfirmed, "shop")}); got != "" {
+		t.Fatalf("no owner chosen: RepoOwner = %q", got)
+	}
+	events := []record.Event{chosen("shop", "cone-labs"), chosen("shop", " huyhuyhuy8s ")}
+	if got := RepoOwner(events); got != "huyhuyhuy8s" {
+		t.Fatalf("RepoOwner = %q, want the last choice", got)
+	}
+}

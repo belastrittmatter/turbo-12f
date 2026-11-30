@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -540,10 +539,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 	if suggestedName == "" && needsName {
 		suggestedName = draftProjectName("", c.ChangeID, rollup.FirstInput(events), base.Title)
 	}
-	ghOwner := strings.TrimSpace(os.Getenv("T12_GITHUB_OWNER"))
-	if s.Cloud != nil {
-		ghOwner = cmp.Or(s.Cloud.GitHubOwnerName(), ghOwner)
-	}
+	ghOwner := cmp.Or(rollup.RepoOwner(events), s.defaultRepoOwner(v))
 	page := conversationPage{
 		pageBase:          base,
 		jobView:           jobView{Busy: s.actionBusy(a.ID), Failed: jb.failed},

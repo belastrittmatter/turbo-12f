@@ -382,6 +382,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A silent agy or omp no longer hangs a run: it fails after 2 minutes, agy stops after 5 refused model requests
+  with agy's reason, and progress lines reach the conversation from the start.
+- New-project repos default to the person's own GitHub login (or an org of theirs with the App installed), not
+  `T12_GITHUB_OWNER`; the suggested name is a slug of the first message, never `new-project`.
 - Confirming a new project on the cloud worker failed on the factory's own empty repo ("not a bootstrapped project");
   an empty clone is now bootstrapped in place, keeping `origin`.
 - Mock UI previews were blank on Vercel: `vercel.json` now allows same-origin frames and leaves `/api/` headers to the

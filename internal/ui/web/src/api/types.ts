@@ -121,6 +121,11 @@ export type GitHubReposResponse = {
   repos: GitHubRepo[]
 }
 
+export type GitHubOwnersResponse = {
+  login: string
+  orgs: string[]
+}
+
 export type GitHubIssueSummary = {
   owner: string
   repo: string

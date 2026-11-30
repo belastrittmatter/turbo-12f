@@ -61,6 +61,9 @@ function renderConversation(page: ConversationPage = conversation) {
     if (path === "/api/approvals") {
       return Promise.resolve({ pending: [], recent: [] })
     }
+    if (path === "/api/github/owners") {
+      return Promise.resolve({ login: "huyhuyhuy8s", orgs: ["cone-labs", "acme-org"] })
+    }
     if (path.includes("/graph")) {
       return Promise.resolve({
         id: page.id,
@@ -496,11 +499,24 @@ test("renders local draft repo confirmation, one-by-one interactive question wid
   expect(await screen.findByText("Local draft project")).toBeTruthy()
   const repoInput = screen.getByLabelText(/Suggested GitHub repository name/) as HTMLInputElement
   expect(repoInput.value).toBe("bakery-orders")
+  // The repository goes to the person's own GitHub login, with the organisations they belong to as the other choices.
+  const owner = screen.getByLabelText("GitHub owner") as HTMLSelectElement
+  expect(owner.value).toBe("huyhuyhuy8s")
+  expect(await screen.findByRole("option", { name: "acme-org" })).toBeTruthy()
+  expect(within(owner).getAllByRole("option").map((o) => o.textContent)).toEqual(["huyhuyhuy8s", "cone-labs", "acme-org"])
+  expect(screen.getByText("huyhuyhuy8s/bakery-orders")).toBeTruthy()
   fireEvent.change(repoInput, { target: { value: "fresh-bakery" } })
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm repo name" }))
   })
-  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/repo-name", { name: "fresh-bakery" })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/repo-name", { name: "fresh-bakery", owner: "huyhuyhuy8s" })
+  postSpy.mockClear()
+  fireEvent.change(owner, { target: { value: "acme-org" } })
+  expect(screen.getByText("acme-org/fresh-bakery")).toBeTruthy()
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirm repo name" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/repo-name", { name: "fresh-bakery", owner: "acme-org" })
 
   expect(screen.getByText("Who will use the ordering site?")).toBeTruthy()
   await act(async () => {

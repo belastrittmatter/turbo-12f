@@ -141,7 +141,10 @@ func Prepare(spec *omprpc.Spec, cfg Config) (Prepared, error) {
 		}
 		spec.Argv = agyrpc.Argv(defaultCmd(cfg.Cmd, "agy"), agyrpc.Options{
 			Model: cfg.Model, Thinking: cfg.Thinking, SchemaPath: schemaPath, Settings: settings,
+			LogFile: filepath.Join(cfg.ScratchDir, "agy.log"),
 		})
+		spec.Label = agyrpc.AuthLabel(spec.Env, agyHome)
+		spec.StartupTimeout = cmp.Or(spec.StartupTimeout, omprpc.DefaultStartupTimeout)
 		run = agyrpc.RunWorker
 
 	case "omp":
@@ -176,6 +179,7 @@ func Prepare(spec *omprpc.Spec, cfg Config) (Prepared, error) {
 		})
 		spec.Env = sandbox.WithEnv(environ, env)
 		spec.HostTools = slices.Clone(cfg.HostTools)
+		spec.StartupTimeout = cmp.Or(spec.StartupTimeout, omprpc.DefaultStartupTimeout)
 		docs.Attach(spec, lookups.Socket())
 		run = omprpc.RunWorker
 

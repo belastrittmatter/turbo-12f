@@ -43,6 +43,8 @@ type opts struct {
 	maxCost       *float64
 	// tick, when set, moves the session's clock forward by it on every Now, so tool durations count reads.
 	tick time.Duration
+	// progress receives the session's progress lines.
+	progress func(string)
 }
 
 func defaults() opts {
@@ -94,7 +96,7 @@ func (r *rig) run(o opts) omprpc.Outcome {
 	return omprpc.RunWorker(omprpc.Spec{
 		Argv: o.argv, Dir: r.dir, Env: env, Prompt: o.prompt, HostTools: o.hostTools, OnCall: o.onCall,
 		MaxTurns: o.maxTurns, Timeout: o.timeout, Transcript: r.transcript, MaxCost: o.maxCost,
-		MaxRejections: o.maxRejections, Nudge: o.nudge, Starter: r.starter, Clock: sessionClock,
+		MaxRejections: o.maxRejections, Nudge: o.nudge, Starter: r.starter, Clock: sessionClock, Progress: o.progress,
 	})
 }
 

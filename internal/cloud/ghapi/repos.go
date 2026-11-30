@@ -90,6 +90,39 @@ func (c *Client) CheckAuth(ctx context.Context) (ghrepo.AuthStatus, error) {
 	}, nil
 }
 
+// CreatableOrgs are the organisations the token's person can put a new repository in: those where the GitHub App is
+// installed and the person can use it (GET /user/installations). A token that is not a GitHub App user token cannot
+// list installations; it lists the person's organisations instead (GET /user/orgs).
+func (c *Client) CreatableOrgs(ctx context.Context) ([]string, error) {
+	var installs struct {
+		Installations []struct {
+			Account struct {
+				Login string `json:"login"`
+				Type  string `json:"type"`
+			} `json:"account"`
+		} `json:"installations"`
+	}
+	var orgs []string
+	if err := c.do(ctx, http.MethodGet, "/user/installations?per_page=100", nil, &installs); err == nil {
+		for _, in := range installs.Installations {
+			if login := strings.TrimSpace(in.Account.Login); login != "" && strings.EqualFold(in.Account.Type, "Organization") {
+				orgs = append(orgs, login)
+			}
+		}
+		return orgs, nil
+	}
+	var member []apiUser
+	if err := c.do(ctx, http.MethodGet, "/user/orgs?per_page=100", nil, &member); err != nil {
+		return nil, err
+	}
+	for _, o := range member {
+		if login := strings.TrimSpace(o.Login); login != "" {
+			orgs = append(orgs, login)
+		}
+	}
+	return orgs, nil
+}
+
 func toRepo(r apiRepo) ghrepo.Repo {
 	branch := strings.TrimSpace(r.DefaultBranch)
 	if branch == "" {

@@ -16,6 +16,9 @@ type Options struct {
 	Thinking   string
 	SchemaPath string
 	Settings   string
+	// LogFile is where agy writes its own log (--log-file). The driver reads the model API errors agy retries
+	// silently from it; "" leaves agy's default log.
+	LogFile string
 }
 
 // Settings is a session's `--settings` JSON. agy runs a shell command only when the guard hook
@@ -104,6 +107,9 @@ func Argv(cmd []string, opts Options) []string {
 	}
 	if effort := Effort(opts.Thinking); effort != "" {
 		argv = append(argv, "--effort", effort)
+	}
+	if opts.LogFile != "" {
+		argv = append(argv, "--log-file", opts.LogFile)
 	}
 	return argv
 }

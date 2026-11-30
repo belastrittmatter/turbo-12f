@@ -154,6 +154,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/observer", s.signedIn(s.observerPage))
 	mux.HandleFunc("POST /api/observer", s.signedIn(s.operator(s.setObserver)))
 	mux.HandleFunc("GET /api/github/repos", s.signedIn(s.githubRepos))
+	mux.HandleFunc("GET /api/github/owners", s.signedIn(s.githubOwners))
 	mux.HandleFunc("GET /api/github/issues", s.signedIn(s.githubIssues))
 	mux.HandleFunc("GET /api/connections", s.signedIn(s.connectionsPage))
 	mux.HandleFunc("POST /api/connections/{kind}", s.signedIn(s.connectionSave))

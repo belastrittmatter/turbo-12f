@@ -130,6 +130,7 @@ func runSession(o Options, at logAt, k sessionKind, id, prompt string, images []
 	spec := omprpc.Spec{
 		Dir: work, Prompt: prompt, Images: images, OnCall: onCall, MaxTurns: o.modelTurns(), Timeout: o.timeout(),
 		Transcript: transcript, MaxRejections: max(k.rejections, omprpc.DefaultMaxRejections), MaxCost: o.MaxCost,
+		Progress: o.Progress,
 	}
 	rm := o.resolvedRole()
 	harness := rm.Harness

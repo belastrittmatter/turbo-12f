@@ -272,10 +272,20 @@ func (s *Server) setRepoName(w http.ResponseWriter, r *http.Request, v viewer) {
 		deny(w, http.StatusBadRequest, "name the repository in lower-case letters, digits and dashes, like bakery-blog (not a reserved folder name)")
 		return
 	}
-	if _, err := s.Home.Append(a.ID, record.Event{
-		Type:   record.EvRepoNameConfirmed,
-		Detail: map[string]any{"name": name, "by": v.User.Email},
-	}); err != nil {
+	detail := map[string]any{"name": name, "by": v.User.Email}
+	if owner := strings.TrimSpace(r.PostFormValue("owner")); owner != "" {
+		allowed, oerr := s.mayCreateIn(r.Context(), v, owner)
+		if oerr != nil {
+			s.denyGitHub(w, oerr)
+			return
+		}
+		if !allowed {
+			deny(w, http.StatusBadRequest, "create the repository in your own GitHub account or an organisation you belong to where the GitHub App is installed")
+			return
+		}
+		detail["owner"] = owner
+	}
+	if _, err := s.Home.Append(a.ID, record.Event{Type: record.EvRepoNameConfirmed, Detail: detail}); err != nil {
 		s.fail(w, err)
 		return
 	}

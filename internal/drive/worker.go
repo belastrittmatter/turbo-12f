@@ -223,6 +223,8 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 	modelName, thinking := d.Omp.ModelFor(role), d.Omp.ThinkingFor(role)
 	var argv []string
 	var sessionEnv []string
+	var label string
+	var startup time.Duration
 	parsedHow := "host-tool"
 	if isAgy {
 		parsedHow = "schema"
@@ -253,7 +255,10 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 		if err != nil {
 			return failed("%s step failed: agy session: %v", role, err)
 		}
-		argv = agyrpc.Argv(d.AgyCmd, agyrpc.Options{Model: modelName, Thinking: thinking, SchemaPath: schemaPath, Settings: legacyAgySettings})
+		logFile := filepath.Join(agyHome, "agy.log")
+		argv = agyrpc.Argv(d.AgyCmd, agyrpc.Options{Model: modelName, Thinking: thinking, SchemaPath: schemaPath, Settings: legacyAgySettings, LogFile: logFile})
+		label = agyrpc.AuthLabel(sessionEnv, agyHome)
+		startup = omprpc.DefaultStartupTimeout
 	} else {
 		opts := omprpc.Options{
 			Profile: d.Omp.Profile, Model: modelName, Thinking: thinking, Tools: policy.Tools,
@@ -263,6 +268,7 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 		}
 		argv = omprpc.Argv(d.Omp.Cmd, opts)
 		sessionEnv = sandbox.WithEnv(d.Environ, env)
+		startup = omprpc.DefaultStartupTimeout
 	}
 	meta, err := metaLine(pins, modelName, thinking)
 	if err == nil {
@@ -346,6 +352,7 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 		Argv: argv, Dir: cwd, Env: sessionEnv, Prompt: prompt, HostTools: hostTools,
 		OnCall: onCall, MaxTurns: policy.MaxTurns, Timeout: time.Duration(timeLeft) * time.Second,
 		Transcript: transcript, MaxRejections: omprpc.DefaultMaxRejections, MaxCost: d.Omp.MaxCost,
+		Label: label, StartupTimeout: startup,
 	})
 	d.runs.dispatchEnd(d.RunsDir, d.Now(), pid, workerLog, transcript, outcome.Status, outcome.Detail)
 	reportUsage(attempt, session, kind, d.Now().Sub(began), outcome.Usage)

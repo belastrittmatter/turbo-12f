@@ -72,7 +72,9 @@ type Options struct {
 	Environ         []string
 	DirectSession   bool
 	Session         func(omprpc.Spec) omprpc.Outcome
-	Now             func() time.Time
+	// Progress receives a line for each notable step of a turn's session (see omprpc.Spec.Progress); nil is silent.
+	Progress func(string)
+	Now      func() time.Time
 }
 
 type QuestionOption struct {

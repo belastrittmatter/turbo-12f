@@ -25,11 +25,17 @@ import (
 )
 
 func TestSuggestRepoSlug(t *testing.T) {
-	if got := suggestRepoSlug("Build a bakery storefront app for fresh bread"); got != "bakery-storefront-fresh-bread" {
-		t.Fatalf("suggestRepoSlug = %q", got)
+	cases := []struct{ in, want string }{
+		{"Build a bakery storefront app for fresh bread", "bakery-storefront-fresh-bread"},
+		{"   ", "new-project"},
+		{"In the video '22 kỹ năng…' … planning…", "video-22-ky-nang"},
+		{"Lập kế hoạch đồ án tốt nghiệp", "lap-ke-hoach-do"},
+		{"日本語だけ", "new-project"},
 	}
-	if got := suggestRepoSlug("   "); got != "new-project" {
-		t.Fatalf("empty suggestRepoSlug = %q", got)
+	for _, c := range cases {
+		if got := suggestRepoSlug(c.in); got != c.want {
+			t.Errorf("suggestRepoSlug(%q) = %q, want %q", c.in, got, c.want)
+		}
 	}
 }
 
@@ -113,7 +119,9 @@ func (stubCloudBackend) SetupStatus(context.Context) setup.StatusResponse {
 func (stubCloudBackend) TestProvider(context.Context, string) (setup.TestResult, error) {
 	return setup.TestResult{}, nil
 }
-func (stubCloudBackend) GitHubOwnerName() string { return "acme" }
+func (stubCloudBackend) RepoOwners(context.Context, record.Home, string) (GitHubOwnersExport, error) {
+	return GitHubOwnersExport{Login: "ada-gh", Orgs: []string{"acme-org"}}, nil
+}
 func (stubCloudBackend) SyncBoardPlan(context.Context, record.Home, string, string, string, string) (string, []GitHubManagedIssueExport, error) {
 	return "", nil, nil
 }

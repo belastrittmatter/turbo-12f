@@ -45,7 +45,8 @@ func FirstInput(events []record.Event) string {
 }
 
 // RepoName reads the name a conversation proposes for its new project from its events: the last name a person
-// confirmed wins over the last one the factory suggested.
+// confirmed wins over the last one the factory suggested. The placeholder the factory writes when it could slug
+// nothing is not a suggestion.
 func RepoName(events []record.Event) (name string, confirmed bool) {
 	var suggested string
 	for _, e := range events {
@@ -56,7 +57,9 @@ func RepoName(events []record.Event) (name string, confirmed bool) {
 		}
 		switch e.Type {
 		case record.EvRepoNameSuggested:
-			suggested = n
+			if n != record.FallbackRepoName {
+				suggested = n
+			}
 		case record.EvRepoNameConfirmed:
 			name, confirmed = n, true
 		}
@@ -65,6 +68,20 @@ func RepoName(events []record.Event) (name string, confirmed bool) {
 		return name, true
 	}
 	return suggested, false
+}
+
+// RepoOwner is the GitHub account a person chose to create the conversation's repository in, "" while they have not
+// chosen (the repository then goes to their own account).
+func RepoOwner(events []record.Event) string {
+	var owner string
+	for _, e := range events {
+		if e.Type != record.EvRepoNameConfirmed {
+			continue
+		}
+		owner, _ = e.Detail["owner"].(string)
+		owner = strings.TrimSpace(owner)
+	}
+	return owner
 }
 
 func extractSources(raw any) []map[string]any {

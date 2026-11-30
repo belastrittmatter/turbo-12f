@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
@@ -145,8 +144,9 @@ func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmis
 		return "", err
 	}
 	if sub.project == "" && target.repoSlug == "" {
-		suggested := suggestRepoSlug(sub.text)
-		_, _ = s.Home.Append(id, record.Event{Type: record.EvRepoNameSuggested, Detail: map[string]any{"name": suggested}})
+		if suggested := repoSlugOf(sub.text); suggested != "" {
+			_, _ = s.Home.Append(id, record.Event{Type: record.EvRepoNameSuggested, Detail: map[string]any{"name": suggested}})
+		}
 	}
 	return id, nil
 }
@@ -159,13 +159,49 @@ var slugStopWords = map[string]bool{
 	"like": true, "new": true, "simple": true, "app": true, "site": true, "web": true,
 }
 
-func suggestRepoSlug(raw string) string {
-	fields := strings.FieldsFunc(strings.ToLower(raw), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+// asciiFolds maps the accented letters people type (Vietnamese and Latin-1) to the ASCII letter a repository name
+// uses, so "kỹ năng" slugs to "ky-nang" rather than to nothing.
+var asciiFolds = func() map[rune]string {
+	m := map[rune]string{'đ': "d", 'ß': "ss", 'æ': "ae", 'œ': "oe", 'ø': "o"}
+	for letter, accented := range map[string]string{
+		"a": "àáâãäåāăąảạấầẩẫậắằẳẵặ",
+		"c": "çćč",
+		"e": "èéêëēęěẻẽẹếềểễệ",
+		"i": "ìíîïīỉĩị",
+		"n": "ñńň",
+		"o": "òóôõöōőỏọốồổỗộơớờởỡợ",
+		"s": "śšş",
+		"u": "ùúûüūůűủũụưứừửữự",
+		"y": "ýÿỷỹỵỳ",
+		"z": "źżž",
+	} {
+		for _, r := range accented {
+			m[r] = letter
+		}
+	}
+	return m
+}()
+
+func foldToASCII(raw string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(raw) {
+		if folded, ok := asciiFolds[r]; ok {
+			b.WriteString(folded)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// repoSlugOf is a repository name from the first words of raw, or "" when nothing usable can be made of it.
+func repoSlugOf(raw string) string {
+	fields := strings.FieldsFunc(foldToASCII(raw), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
 	})
 	var parts []string
 	for _, w := range fields {
-		if w == "" || slugStopWords[w] {
+		if slugStopWords[w] {
 			continue
 		}
 		parts = append(parts, w)
@@ -174,23 +210,21 @@ func suggestRepoSlug(raw string) string {
 		}
 	}
 	if len(parts) == 0 {
-		for _, w := range fields {
-			if w != "" {
-				parts = append(parts, w)
-				if len(parts) >= 3 {
-					break
-				}
-			}
-		}
+		parts = fields[:min(len(fields), 3)]
 	}
 	slug := strings.Join(parts, "-")
 	if len(slug) > 40 {
 		slug = strings.TrimRight(slug[:40], "-")
 	}
 	if !slugRe.MatchString(slug) || record.ReservedProjectNames[slug] {
-		return "new-project"
+		return ""
 	}
 	return slug
+}
+
+// suggestRepoSlug is repoSlugOf with the placeholder name when nothing usable can be made of raw.
+func suggestRepoSlug(raw string) string {
+	return cmp.Or(repoSlugOf(raw), record.FallbackRepoName)
 }
 
 func (s *Server) resolveStartTarget(st access.State, v viewer, sub turnSubmission) (startTarget, error) {

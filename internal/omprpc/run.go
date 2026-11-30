@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
@@ -44,6 +45,8 @@ type session struct {
 	usage         []ModelUsage
 	toolCalls     []ToolCall
 	toolIndex     map[string]int
+	// startup is the worker's silence limit until its first line arrives.
+	startup <-chan time.Time
 }
 
 // RunWorker runs one worker session and returns how it ended; it never fails for model
@@ -69,10 +72,11 @@ func RunWorker(spec Spec) Outcome {
 		return Outcome{Status: StatusError, Detail: err.Error(), Calls: []Call{}, ToolCalls: []ToolCall{}}
 	}
 	defer wp.Close()
+	wp.Note("Starting %s...", wp.Label)
 
 	s := &session{
 		spec: spec, wp: wp, hostTools: hostTools, nudge: spec.Nudge, stage: "starting",
-		calls: []Call{}, toolCalls: []ToolCall{}, toolIndex: map[string]int{},
+		calls: []Call{}, toolCalls: []ToolCall{}, toolIndex: map[string]int{}, startup: wp.Startup,
 	}
 	return s.run()
 }
@@ -108,6 +112,7 @@ const (
 	gotFrame readState = iota
 	endOfOutput
 	pastDeadline
+	silentStart
 )
 
 func (s *session) readFrame() (frame, readState) {
@@ -121,7 +126,10 @@ func (s *session) readFrame() (frame, readState) {
 			line = l
 		case <-s.wp.Timeout:
 			return nil, pastDeadline
+		case <-s.startup:
+			return nil, silentStart
 		}
+		s.startup = nil
 		if v, ok := s.wp.RecordOut(line); ok {
 			if f, isObject := v.(map[string]any); isObject {
 				return f, gotFrame
@@ -180,6 +188,8 @@ func (s *session) run() Outcome {
 		switch state {
 		case pastDeadline:
 			return s.timedOut()
+		case silentStart:
+			return s.outcome(StatusError, s.wp.StopSilent())
 		case endOfOutput:
 			return s.died()
 		}
@@ -218,6 +228,7 @@ func (s *session) onFrame(f frame) *verdict {
 	switch kind {
 	case "ready":
 		if s.stage == "starting" {
+			s.wp.Note("%s is ready", s.wp.Label)
 			s.stage = "tools"
 			s.wp.Send(frame{"id": "h1", "type": "set_host_tools", "tools": s.hostTools})
 		}
@@ -242,6 +253,7 @@ func (s *session) onFrame(f frame) *verdict {
 		return s.spend(usageCost(f["usage"]))
 	case "auto_retry_start":
 		s.retrying = true
+		s.wp.Note("omp: a model request failed; retrying")
 	case "auto_retry_end":
 		s.retrying = false
 		if success, ok := f["success"].(bool); ok && !success {
@@ -254,6 +266,7 @@ func (s *session) onFrame(f frame) *verdict {
 		s.rateError = ""
 	case "tool_execution_start":
 		name, _ := f["toolName"].(string)
+		s.wp.Note("omp: running %s", name)
 		s.startTool(f["toolCallId"], name)
 	case "tool_execution_end":
 		if i, ok := s.toolIndex[Show(f["toolCallId"])]; ok {

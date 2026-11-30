@@ -63,10 +63,6 @@ func (b *Backend) checkRepoAllowed(repoSlug string) error {
 	return fmt.Errorf("%w: repository %s is not allowed in %s environment (allowed: %s)", devops.ErrBadInput, repoSlug, envName, strings.Join(b.AllowedRepos, ", "))
 }
 
-func (b *Backend) GitHubOwnerName() string {
-	return strings.TrimSpace(b.GitHubOwner)
-}
-
 func (b *Backend) workflowFile() string {
 	return cmp.Or(strings.TrimSpace(b.WorkflowFile), "t12-worker.yml")
 }

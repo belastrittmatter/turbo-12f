@@ -143,9 +143,13 @@ const (
 	EvProjectBound   = "project-bound"
 
 	// EvRepoNameSuggested is the repository name the factory proposed for a new project when the conversation began;
-	// EvRepoNameConfirmed is the name a person chose for it. Detail["name"] holds the name.
+	// EvRepoNameConfirmed is the name a person chose for it. Detail["name"] holds the name; a confirmed one may also
+	// carry Detail["owner"], the GitHub account (the person's own or an organisation they belong to) to create it in.
 	EvRepoNameSuggested = "repo-name-suggested"
 	EvRepoNameConfirmed = "repo-name-confirmed"
+
+	// FallbackRepoName is the placeholder name for a conversation nothing could be slugged from; it is never a suggestion.
+	FallbackRepoName = "new-project"
 )
 
 // legacyEvProductBound is how EvProjectBound was written before the project rename; logs are append-only and

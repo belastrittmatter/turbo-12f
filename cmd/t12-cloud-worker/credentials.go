@@ -78,8 +78,10 @@ func (c *workerConfig) resolveCredentials(ctx context.Context, home record.Home,
 		}
 	}
 	c.Token = strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+	c.SharedToken = true
 	if creds.Has(connections.GitHub) {
 		c.Token = creds.Get(connections.GitHub, connections.FieldAccessToken)
+		c.SharedToken = false
 	}
 	c.Person = creds.Email
 	return nil

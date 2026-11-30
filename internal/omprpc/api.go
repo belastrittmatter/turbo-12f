@@ -150,6 +150,16 @@ type Spec struct {
 	// Starter and Clock default to the real process starter and the wall clock.
 	Starter Starter
 	Clock   Clock
+	// Label names the harness and how it signs in ("agy (Gemini API key)"); "" means the harness name. Progress
+	// lines and error details use it.
+	Label string
+	// Progress receives one human-readable line per notable event of the session, from its start: the process
+	// starting, its first output, each step, each failed model request. nil falls back to stdout when
+	// T12_UI_PROGRESS=1 (a t12 run the cloud worker captures) and to nothing otherwise.
+	Progress func(string)
+	// StartupTimeout is how long the process may print nothing at all after it started before the session fails
+	// as stuck (a sign-in or other prompt, a network that does not answer). 0 disables the check.
+	StartupTimeout time.Duration
 }
 
 // Options are the optional flags of the omp command line; "" means not set.

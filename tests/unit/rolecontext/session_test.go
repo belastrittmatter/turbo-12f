@@ -74,3 +74,23 @@ func TestAClaudeTurnRunsClaudeCodeWithOnlyTheHostTool(t *testing.T) {
 		t.Errorf("session %+v (%v), want harness claude", s, err)
 	}
 }
+
+// The worker shows a conversation's progress lines while a turn runs: the sink in Options reaches the session's
+// spec, so the harness driver can report from its first step.
+func TestATurnsSessionGetsTheProgressSink(t *testing.T) {
+	h := newHome(t)
+	f := &fakeHarness{t: t, turns: [][]map[string]any{{args(t, turn1)}}}
+	o := f.opts(rolecontext.HarnessOmp)
+	var got []string
+	o.Progress = func(line string) { got = append(got, line) }
+	if _, err := rolecontext.Start(h, "r-1", request, o); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.specs) == 0 || f.specs[0].Progress == nil {
+		t.Fatal("the session spec has no progress sink")
+	}
+	f.specs[0].Progress("Starting agy (Gemini API key)...")
+	if len(got) != 1 || got[0] != "Starting agy (Gemini API key)..." {
+		t.Fatalf("sink got %q", got)
+	}
+}

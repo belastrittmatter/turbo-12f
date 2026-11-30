@@ -22,9 +22,9 @@ func (b *Backend) SyncBoardPlan(ctx context.Context, home record.Home, reqID, pr
 	if err != nil {
 		return repoSlug, nil, err
 	}
-	owner := ""
-	if !b.personal(gh) {
-		owner = b.GitHubOwner
+	owner, err := b.repoOwner(ctx, gh, chosenRepoOwner(home, reqID))
+	if err != nil {
+		return repoSlug, nil, err
 	}
 	return SyncPlanIssues(ctx, gh, home, reqID, projectName, repoSlug, owner, actor)
 }

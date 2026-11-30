@@ -940,6 +940,7 @@ func TestUIContractsMatchTypeScriptAndLiveHandlers(t *testing.T) {
 			{"/api/approvals", "ApprovalsPage"},
 			{"/api/observer", "ObserverPage"},
 			{"/api/github/repos", "GitHubReposResponse"},
+			{"/api/github/owners", "GitHubOwnersResponse"},
 			{"/api/github/issues?repo=acme/bakery", "GitHubIssuesResponse"},
 			{"/api/setup/status", "SetupStatus"},
 			{"/api/r/" + workedReq, "ProgressPage"},

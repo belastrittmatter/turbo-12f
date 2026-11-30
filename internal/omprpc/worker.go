@@ -2,6 +2,7 @@ package omprpc
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,9 @@ import (
 )
 
 const (
+	// DefaultStartupTimeout is how long a harness process may stay silent after it starts before a session built
+	// by workersession gives up on it.
+	DefaultStartupTimeout = 2 * time.Minute
 	// DrainGrace is how long a worker may keep talking after the session ended before it is killed.
 	DrainGrace = 10 * time.Second
 	// KillGrace is how long a process that closed its output may take to exit.
@@ -99,13 +103,53 @@ type WorkerProcess struct {
 	Clock        Clock
 	Lines        <-chan string
 	Timeout      <-chan time.Time
+	// Startup fires when the process printed nothing within Spec.StartupTimeout; nil when the check is off. A
+	// driver that has read its first line stops listening to it.
+	Startup <-chan time.Time
+	// Label is the harness as the person sees it ("agy (Gemini API key)").
+	Label        string
 	Tail         *StderrTail
+	progress     func(string)
+	startupLimit time.Duration
 	transcript   *os.File
 	done         chan struct{}
 	exit         <-chan int
 	exited       bool
 	exitCode     int
 	stderrEnd    <-chan struct{}
+}
+
+// progress is where a session's progress lines go: Spec.Progress, else stdout when a t12 run asked for progress
+// (T12_UI_PROGRESS=1, which the cloud worker captures into the job's lines), else nowhere.
+func (s Spec) progress() func(string) {
+	if s.Progress != nil {
+		return s.Progress
+	}
+	if os.Getenv("T12_UI_PROGRESS") == "1" {
+		return func(line string) { fmt.Fprintln(os.Stdout, line) }
+	}
+	return nil
+}
+
+// Note records one progress line (Printf style); it does nothing when nobody listens.
+func (w *WorkerProcess) Note(format string, args ...any) {
+	if w.progress != nil {
+		w.progress(fmt.Sprintf(format, args...))
+	}
+}
+
+// StopSilent kills a process that printed nothing within the startup limit and says what that means: the
+// session cannot make progress, and the usual causes are a prompt nobody can answer or a network that does not
+// answer. The stderr it did write, if any, is the evidence.
+func (w *WorkerProcess) StopSilent() string {
+	_, tail := w.StopAndWait(KillGrace)
+	detail := fmt.Sprintf("%s printed nothing in the %s after it started, so it is stuck before its first step "+
+		"(waiting for a sign-in or another prompt it cannot show here, or for a network that does not answer)",
+		w.Label, w.startupLimit)
+	if tail != "" {
+		detail += ": " + tail
+	}
+	return detail
 }
 
 func StartWorkerProcess(spec Spec, label string) (*WorkerProcess, error) {
@@ -152,10 +196,15 @@ func StartWorkerProcess(spec Spec, label string) (*WorkerProcess, error) {
 	}()
 	exit := make(chan int, 1)
 	go func() { exit <- proc.Wait() }()
-	return &WorkerProcess{
+	w := &WorkerProcess{
 		writeTimeout: spec.Timeout, Proc: proc, Clock: spec.Clock, Lines: lines, Timeout: timeout,
 		Tail: tail, transcript: file, done: done, exit: exit, stderrEnd: stderrEnd,
-	}, nil
+		progress: spec.progress(), Label: cmp.Or(spec.Label, label), startupLimit: spec.StartupTimeout,
+	}
+	if spec.StartupTimeout > 0 {
+		w.Startup = spec.Clock.After(spec.StartupTimeout)
+	}
+	return w, nil
 }
 
 func pumpLines(r io.Reader, out chan<- string, done <-chan struct{}) {

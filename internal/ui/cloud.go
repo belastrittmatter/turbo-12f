@@ -60,6 +60,14 @@ type GitHubManagedIssueExport struct {
 	Kind   string `json:"kind,omitempty"`
 }
 
+// GitHubOwnersExport is where a person may create a repository: their own GitHub account (Login) or an organisation
+// they belong to where the GitHub App is installed (Orgs). On the Operator's shared credentials Login is the
+// factory's owner and Orgs is empty.
+type GitHubOwnersExport struct {
+	Login string
+	Orgs  []string
+}
+
 type CloudBackend interface {
 	RunAsk(home record.Home, in CloudAskInput) error
 	UpdateIssues(home record.Home, reqID string, issues []ghissue.Issue, note, by, repoSlug string, maxIssues int) error
@@ -73,7 +81,7 @@ type CloudBackend interface {
 	AgentAvailability() map[string]harnessAvailability
 	SetupStatus(ctx context.Context) setup.StatusResponse
 	TestProvider(ctx context.Context, provider string) (setup.TestResult, error)
-	GitHubOwnerName() string
+	RepoOwners(ctx context.Context, home record.Home, actor string) (GitHubOwnersExport, error)
 	SyncBoardPlan(ctx context.Context, home record.Home, reqID, projectName, repoSlug, actor string) (string, []GitHubManagedIssueExport, error)
 	CreateBoardIssue(ctx context.Context, home record.Home, reqID, repoSlug, title, body, actor string) (GitHubManagedIssueExport, error)
 	RunConfirmState(home record.Home, reqID, acceptor, projectName, repoSlug string) error

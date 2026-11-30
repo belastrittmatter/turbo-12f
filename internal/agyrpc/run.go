@@ -17,6 +17,10 @@ const (
 		"then finish by calling the `finish` tool with {\"tool\": ..., \"args\": {...}}."
 	maxDenied            = 3
 	fallbackTokensPerUSD = 500_000
+	// maxModelErrors is how many model requests in a row agy may see fail before the session stops waiting for it.
+	// agy retries a refused request (quota, overload, a model the key cannot use) for minutes and prints nothing
+	// but one error_message step per attempt, so without this a session sits until its whole timeout.
+	maxModelErrors = 5
 )
 
 type agySession struct {
@@ -37,16 +41,29 @@ type agySession struct {
 	stepUsage     omprpc.ModelUsage
 	resultUsage   omprpc.ModelUsage
 	sawUsage      bool
+	// label is the harness as the person sees it; logPath is agy's own log (--log-file), where the model API
+	// errors it retries are written; modelErrors counts failed model requests since the last step that worked.
+	label       string
+	logPath     string
+	modelErrors int
+	startup     <-chan time.Time
+}
+
+func flagFromArgv(argv []string, name string) string {
+	for i := range argv {
+		if argv[i] == name && i+1 < len(argv) && argv[i+1] != "" {
+			return argv[i+1]
+		}
+		if v, ok := strings.CutPrefix(argv[i], name+"="); ok && v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func modelFromArgv(argv []string) string {
-	for i := range argv {
-		if argv[i] == "--model" && i+1 < len(argv) && argv[i+1] != "" {
-			return argv[i+1]
-		}
-		if v, ok := strings.CutPrefix(argv[i], "--model="); ok && v != "" {
-			return v
-		}
+	if m := flagFromArgv(argv, "--model"); m != "" {
+		return m
 	}
 	return "unknown"
 }
@@ -69,10 +86,12 @@ func RunWorker(spec omprpc.Spec) omprpc.Outcome {
 		return omprpc.Outcome{Status: omprpc.StatusError, Detail: err.Error(), Calls: []omprpc.Call{}, ToolCalls: []omprpc.ToolCall{}}
 	}
 	defer wp.Close()
+	wp.Note("Starting %s...", wp.Label)
 
 	s := &agySession{
 		spec: spec, wp: wp, model: modelFromArgv(spec.Argv), nudge: spec.Nudge, calls: []omprpc.Call{},
 		toolCalls: []omprpc.ToolCall{}, toolIndex: map[int]int{},
+		label: wp.Label, logPath: flagFromArgv(spec.Argv, "--log-file"), startup: wp.Startup,
 	}
 	return s.run()
 }
@@ -165,6 +184,7 @@ func (s *agySession) recordToolStep(su map[string]any) {
 		}
 		idx := len(s.toolCalls)
 		s.toolCalls = append(s.toolCalls, omprpc.ToolCall{Name: name, Started: s.spec.Clock.Now()})
+		s.wp.Note("agy: running %s", name)
 		if hasIdx {
 			s.toolIndex[stepIdx] = idx
 		}
@@ -252,6 +272,41 @@ func (s *agySession) tokenCapHit() (string, bool) {
 	return "", false
 }
 
+// modelRequestFailed handles one error_message step: agy's request to the model failed and agy is retrying it. It
+// reports the failure as progress, with the reason from agy's log, and ends the session once maxModelErrors requests
+// in a row failed: a key without quota or without access to the model never recovers, and waiting costs the whole
+// session timeout for nothing.
+func (s *agySession) modelRequestFailed() (omprpc.Outcome, bool) {
+	s.modelErrors++
+	logged := LastModelError(s.logPath)
+	note := fmt.Sprintf("agy: a model request failed (%d in a row), agy retries it", s.modelErrors)
+	if logged != "" {
+		note += ": " + logged
+	}
+	s.wp.Note("%s", note)
+	if s.modelErrors < maxModelErrors {
+		return omprpc.Outcome{}, false
+	}
+	s.wp.StopAndWait(omprpc.KillGrace)
+	detail := fmt.Sprintf("%s could not get an answer from the model: %d requests in a row failed", s.label, s.modelErrors)
+	if logged != "" {
+		detail += " (" + logged + ")"
+	}
+	detail += fmt.Sprintf("; check that the credential behind %s has quota and may use the model %s", s.label, s.model)
+	if omprpc.RateLimited.MatchString(logged) {
+		return s.outcome(omprpc.StatusRateLimited, detail), true
+	}
+	return s.outcome(omprpc.StatusError, detail), true
+}
+
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	if len(line) > 200 {
+		line = line[:200] + "..."
+	}
+	return line
+}
+
 func deniedAction(result map[string]any) bool {
 	denied, _ := result["denied_actions"].([]any)
 	for _, d := range denied {
@@ -313,12 +368,22 @@ func (s *agySession) run() omprpc.Outcome {
 				return s.outcome(omprpc.StatusError, fmt.Sprintf("agy exited %d before finishing", code))
 			}
 			line = l
+			s.startup = nil
+		case <-s.startup:
+			return s.outcome(omprpc.StatusError, s.wp.StopSilent())
 		case <-s.wp.Timeout:
 			_, tail := s.wp.StopAndWait(omprpc.KillGrace)
 			if omprpc.RateLimited.MatchString(tail) {
 				return s.outcome(omprpc.StatusRateLimited, tail)
 			}
-			return s.outcome(omprpc.StatusTimeout, fmt.Sprintf("worker session exceeded %s", s.spec.Timeout))
+			detail := fmt.Sprintf("worker session exceeded %s", s.spec.Timeout)
+			if logged := LastModelError(s.logPath); logged != "" {
+				detail += ": " + s.label + " was still retrying a failed model request (" + logged + ")"
+				if omprpc.RateLimited.MatchString(logged) {
+					return s.outcome(omprpc.StatusRateLimited, detail)
+				}
+			}
+			return s.outcome(omprpc.StatusTimeout, detail)
 		}
 
 		v, ok := s.wp.RecordOut(line)
@@ -336,6 +401,7 @@ func (s *agySession) run() omprpc.Outcome {
 				if m, ok := initObj["model"].(string); ok && m != "" {
 					s.model = m
 				}
+				s.wp.Note("%s is ready (model %s)", s.label, s.model)
 				if rawTools, ok := initObj["tools"].([]any); ok {
 					s.tools = make([]string, 0, len(rawTools))
 					for _, item := range rawTools {
@@ -349,11 +415,22 @@ func (s *agySession) run() omprpc.Outcome {
 		case "step_update":
 			su, _ := f["step_update"].(map[string]any)
 			switch su["step_type"] {
+			case "error_message":
+				if out, stop := s.modelRequestFailed(); stop {
+					return out
+				}
+				continue
+			case "user_input":
+			default:
+				s.modelErrors = 0
+			}
+			switch su["step_type"] {
 			case "tool":
 				s.recordToolStep(su)
 			case "agent_response":
 				if su["state"] == "DONE" {
 					s.stepTurns++
+					s.wp.Note("agy: the model answered (turn %d)", s.stepTurns)
 					if u, ok := su["usage"].(map[string]any); ok {
 						s.addStepUsage(u)
 						if detail, capped := s.tokenCapHit(); capped {
@@ -386,6 +463,7 @@ func (s *agySession) run() omprpc.Outcome {
 			status, _ := res["status"].(string)
 			errMsg, _ := res["error"].(string)
 			if status == "ERROR" {
+				s.wp.Note("agy: stopped with an error: %s", firstLine(errMsg))
 				_, tail := s.wp.StopAndWait(omprpc.KillGrace)
 				combined := strings.TrimSpace(errMsg)
 				if combined == "" {
@@ -416,10 +494,12 @@ func (s *agySession) run() omprpc.Outcome {
 			accepted, msg, final := s.spec.OnCall(tool, args)
 			s.calls = append(s.calls, omprpc.Call{Tool: tool, Args: args, OK: accepted, Message: msg})
 			if accepted {
+				s.wp.Note("agy: finished, answer accepted")
 				s.wp.StopAndWait(omprpc.KillGrace)
 				return s.outcome(omprpc.StatusAccepted, msg)
 			}
 
+			s.wp.Note("agy: answer refused: %s", firstLine(msg))
 			s.lastRejection = msg
 			s.rejections++
 			if final || s.rejections > s.spec.MaxRejections {

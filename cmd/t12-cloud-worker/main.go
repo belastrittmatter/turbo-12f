@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +32,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
+	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 	"github.com/huyle-gradion/turbo-12f/internal/uistate"
@@ -51,11 +53,16 @@ type workerConfig struct {
 	Project     string
 	Repository  string
 	Acceptor    string
+	// SharedToken is set when Token is the factory's own, not the person's: the Operator's shared credentials.
+	SharedToken bool
 	JobKey      string
 	Args        map[string]string
 	RunID       int64
 	HTMLURL     string
 	AskPass     string
+	// Progress writes one line to the run's log and to the job's lines, which the conversation shows while the
+	// run works. runMain sets it; nil is silent.
+	Progress func(string)
 }
 
 type rollingTail struct {
@@ -89,6 +96,9 @@ func (r *rollingTail) snapshot() []string {
 	copy(out, r.lines)
 	return out
 }
+
+// jobLinesInterval is how often the lines of a running job are saved, when they changed: the conversation shows them.
+const jobLinesInterval = 3 * time.Second
 
 func main() {
 	if err := runMain(); err != nil {
@@ -155,6 +165,20 @@ func makeAskPass(token string) (string, func(), error) {
 	}
 	_ = f.Close()
 	return f.Name(), func() { _ = os.Remove(f.Name()) }, nil
+}
+
+// repoOwner is the GitHub account the run creates the project's repository in: the one the person chose on the
+// conversation, else their own (""). The factory's T12_GITHUB_OWNER applies only on the factory's shared token.
+func (c workerConfig) repoOwner(home record.Home) string {
+	if events, err := home.Events(c.RequestID); err == nil {
+		if owner := rollup.RepoOwner(events); owner != "" {
+			return owner
+		}
+	}
+	if c.SharedToken {
+		return strings.TrimSpace(os.Getenv("T12_GITHUB_OWNER"))
+	}
+	return ""
 }
 
 func (c workerConfig) gitEnv() []string {
@@ -403,6 +427,7 @@ func (c workerConfig) buildContextOptions(task cloudstate.AskTask, prodDir strin
 		Issues:        task.Issues,
 		MaxIssues:     task.MaxIssues,
 		Person:        task.By,
+		Progress:      c.Progress,
 		Images:        imgs,
 		RealHome:      realHome,
 		Environ:       c.workerEnv(),
@@ -467,10 +492,18 @@ func runMain() error {
 	_ = cfg.State.SaveJob(rec)
 
 	tail := &rollingTail{}
+	cfg.Progress = func(line string) {
+		_, _ = fmt.Fprintln(io.MultiWriter(os.Stdout, tail), runner.Scrub(line))
+	}
+	// The first line is saved at once: a run that then goes quiet still shows where it stopped.
+	cfg.Progress("Worker started: " + cmp.Or(cfg.Action, "?") + " (run " + strconv.FormatInt(cfg.RunID, 10) + ")")
+	rec.Lines = tail.snapshot()
+	_ = cfg.State.SaveJob(rec)
 	// The run's credentials are the requesting person's own; a person who has not connected what the run needs
 	// fails the job here with a message that says what to connect.
 	credErr := cfg.resolveCredentials(context.Background(), home, os.Stdout)
 	if credErr == nil {
+		cfg.Progress("Credentials ready for " + cmp.Or(cfg.Person, "the factory"))
 		askpass, cleanup, err := makeAskPass(cfg.Token)
 		if err != nil {
 			return err
@@ -483,15 +516,17 @@ func runMain() error {
 	tickerWG.Add(1)
 	go func() {
 		defer tickerWG.Done()
-		tk := time.NewTicker(20 * time.Second)
+		tk := time.NewTicker(jobLinesInterval)
 		defer tk.Stop()
 		for {
 			select {
 			case <-stopTicker:
 				return
 			case <-tk.C:
-				rec.Lines = tail.snapshot()
-				_ = cfg.State.SaveJob(rec)
+				if lines := tail.snapshot(); !slices.Equal(lines, rec.Lines) {
+					rec.Lines = lines
+					_ = cfg.State.SaveJob(rec)
+				}
 			}
 		}
 	}()
@@ -644,9 +679,9 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 		return nil
 
 	case "confirm":
-		if cfg.Repository == "" && cfg.Project != "" && os.Getenv("T12_GITHUB_OWNER") != "" {
+		if cfg.Repository == "" && cfg.Project != "" {
 			gh := &ghapi.Client{Token: cfg.Token}
-			created, err := gh.CreateRepo(context.Background(), os.Getenv("T12_GITHUB_OWNER"), cfg.Project, true, false)
+			created, err := gh.CreateRepo(context.Background(), cfg.repoOwner(home), cfg.Project, true, false)
 			if err == nil {
 				cfg.Repository = created.FullName
 			}
@@ -670,7 +705,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 				return err
 			}
 		}
-		if _, _, syncErr := backend.SyncPlanIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Project, cfg.Repository, os.Getenv("T12_GITHUB_OWNER"), cfg.Acceptor); syncErr != nil {
+		if _, _, syncErr := backend.SyncPlanIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Project, cfg.Repository, cfg.repoOwner(home), cfg.Acceptor); syncErr != nil {
 			_, _ = fmt.Fprintf(tail, "github sync warning: %v\n", syncErr)
 		}
 		cfg.snapshotProject(cfg.Project, prodDir)
