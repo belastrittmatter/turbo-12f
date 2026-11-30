@@ -289,3 +289,73 @@ func TestTheAgentPickerOffersAgyAndOmpForWhatThePersonConnected(t *testing.T) {
 		t.Fatalf("the operator is connected through Ada: %+v", b.Availability)
 	}
 }
+
+func TestAgyConnectsToAGoogleCloudProjectAndThePageNamesTheLicence(t *testing.T) {
+	projectenvtest.UseKey(t)
+	f := newAccountFixture(t)
+	f.addUser(t, "ada@example.com")
+	ada := viewerOf(f, t, "ada@example.com")
+	agyFile := base64.StdEncoding.EncodeToString([]byte(`{"access_token":"agy-secret-in-file"}`))
+	save := func(form url.Values) *httptest.ResponseRecorder {
+		return postForm(f.srv.connectionSave, "/api/connections/agy", ada, form, map[string]string{"kind": "agy"})
+	}
+	licence := func() string {
+		t.Helper()
+		page, _ := connectionsOf(t, f, ada)
+		for _, c := range page.Connections {
+			if c.Kind == "agy" {
+				return c.Licence
+			}
+		}
+		return ""
+	}
+
+	if rec := save(url.Values{"token": {agyFile}}); rec.Code != http.StatusOK {
+		t.Fatalf("personal sign-in: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := licence(); got != "Personal Google account" {
+		t.Fatalf("licence = %q", got)
+	}
+	// A project alone is the project of the sign-in already there; no location means the default one.
+	if rec := save(url.Values{"gcpProject": {"ada-enterprise-1"}}); rec.Code != http.StatusOK {
+		t.Fatalf("project only: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := licence(); got != "Google Cloud project ada-enterprise-1 (global)" {
+		t.Fatalf("licence = %q", got)
+	}
+	if rec := save(url.Values{"gcpProject": {"ada-enterprise-1"}, "gcpLocation": {"europe-west4"}}); rec.Code != http.StatusOK {
+		t.Fatalf("project and location: %d %s", rec.Code, rec.Body.String())
+	}
+	creds, err := connections.Open(f.srv.Home).Load("ada@example.com")
+	if err != nil || creds.Get(connections.Agy, connections.FieldOAuthToken) != agyFile || creds.Get(connections.Agy, connections.FieldGCPLocation) != "europe-west4" {
+		t.Fatalf("the sign-in was not kept: %v %v", creds.Fields[connections.Agy], err)
+	}
+	// A new sign-in file with a project replaces the connection.
+	if rec := save(url.Values{"token": {agyFile}, "gcpProject": {"other-project-2"}}); rec.Code != http.StatusOK {
+		t.Fatalf("sign-in and project: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := licence(); got != "Google Cloud project other-project-2 (global)" {
+		t.Fatalf("licence = %q", got)
+	}
+	for name, form := range map[string]url.Values{
+		"a display name":       {"gcpProject": {"My Project"}},
+		"a project number":     {"gcpProject": {"123456789012"}},
+		"a bad location":       {"gcpProject": {"ada-enterprise-1"}, "gcpLocation": {"Moon Base"}},
+		"a location alone":     {"gcpLocation": {"europe-west4"}},
+		"a project with a key": {"apiKey": {"AIza-ada-0123456789-key"}, "gcpProject": {"ada-enterprise-1"}},
+	} {
+		if rec := save(form); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s = %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	// Removing the project goes back to the personal account and keeps the sign-in.
+	if rec := postForm(f.srv.connectionRemove, "/api/connections/agy/remove", ada, url.Values{"part": {connections.FieldGCPProject}}, map[string]string{"kind": "agy"}); rec.Code != http.StatusOK {
+		t.Fatalf("remove project: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := licence(); got != "Personal Google account" {
+		t.Fatalf("licence = %q", got)
+	}
+	if _, raw := connectionsOf(t, f, ada); strings.Contains(raw, "agy-secret") {
+		t.Fatalf("the page shows the sign-in: %s", raw)
+	}
+}

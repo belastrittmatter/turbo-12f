@@ -617,3 +617,30 @@ func TestSetModelProviderPreservesSettingsAndIntegratesWithPrepareSession(t *tes
 		t.Fatalf("ReadModelProvider after clear = %q, %v; want empty", gotProvider, err)
 	}
 }
+
+func TestAuthLabelNamesTheGoogleCloudProjectOfASignIn(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	cli := filepath.Join(home, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(cli, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := agyrpc.AuthLabel(nil, home); got != "agy" {
+		t.Fatalf("no credentials: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(cli, "antigravity-oauth-token"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := agyrpc.AuthLabel(nil, home); got != "agy (Google sign-in)" {
+		t.Fatalf("personal sign-in: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(cli, "settings.json"), []byte(`{"gcp":{"project":"ada-enterprise-1","location":"global"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := agyrpc.AuthLabel(nil, home); got != "agy (Google Cloud project ada-enterprise-1)" {
+		t.Fatalf("project sign-in: %q", got)
+	}
+	if got := agyrpc.AuthLabel([]string{"GEMINI_API_KEY=k"}, home); got != "agy (Gemini API key)" {
+		t.Fatalf("api key: %q", got)
+	}
+}

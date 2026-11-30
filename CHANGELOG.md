@@ -79,6 +79,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- agy connection: choose a Google Cloud project (and location) so a Google sign-in runs on that project's Gemini
+  Enterprise licence instead of the personal one; the Connections page names the licence in use.
 - A conversation needs a connected AI (agy or omp) and a new project needs your own GitHub (409 otherwise, with a
   Connect button in the UI); shared factory credentials stand in for Operators only.
 - Profile pages at `/u/<handle>` (bio, teams, pinned projects) with a GitHub-style activity heat map and feed, and a

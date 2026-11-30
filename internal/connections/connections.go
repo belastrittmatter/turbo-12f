@@ -53,6 +53,12 @@ const (
 	FieldOAuthToken = "oauth_token"
 	FieldScope      = "credential_scope"
 	FieldGeminiKey  = "gemini_api_key"
+	// FieldGCPProject is the Google Cloud project whose Gemini Enterprise licence a Google sign-in runs
+	// under (agy's settings.json gcp.project); FieldGCPLocation is its region (gcp.location, "global" unless set).
+	// Neither is secret, but they are sealed with the rest of the connection. Without a project a Google sign-in uses
+	// the person's personal entitlement. See gcp.go.
+	FieldGCPProject  = "gcp_project"
+	FieldGCPLocation = "gcp_location"
 	// FieldAuthJSON is omp's sign-in file (JSON text).
 	FieldAuthJSON     = "auth_json"
 	FieldAnthropicKey = "anthropic_api_key"
@@ -63,7 +69,7 @@ const (
 // removes on its own, so a key they no longer want goes without disconnecting the rest.
 var Fields = map[string][]string{
 	GitHub: {FieldAccessToken},
-	Agy:    {FieldGeminiKey, FieldOAuthToken},
+	Agy:    {FieldGeminiKey, FieldOAuthToken, FieldGCPProject},
 	Omp:    {FieldAnthropicKey, FieldOpenAIKey, FieldAuthJSON},
 }
 
@@ -76,6 +82,8 @@ func FieldTitle(field string) string {
 		return "Gemini API key"
 	case FieldOAuthToken:
 		return "Google sign-in"
+	case FieldGCPProject:
+		return "Google Cloud project"
 	case FieldAuthJSON:
 		return "omp sign-in"
 	case FieldAnthropicKey:
@@ -160,6 +168,9 @@ type Status struct {
 	LastUsedAt string `json:"lastUsedAt,omitempty"`
 	// Reconnect is set when the GitHub sign-in can no longer be refreshed: the person signs in with GitHub again.
 	Reconnect bool `json:"reconnect,omitempty"`
+	// Licence says whose entitlement an agy connection runs on ("Personal Google account", "Google Cloud project
+	// my-proj (global)", "Gemini API key"); empty for the other kinds.
+	Licence string `json:"licence,omitempty"`
 }
 
 // Store reads and writes the connections through h's database. Its key is the environment's unless WithKey gave it
@@ -211,7 +222,7 @@ func (c credential) validate(kind string) error {
 	allowed := Fields[kind]
 	held := 0
 	for k := range c {
-		if slices.Contains(allowed, k) || slices.Contains([]string{FieldRefreshToken, FieldExpiresAt, FieldRefreshExpiry, FieldScope}, k) {
+		if slices.Contains(allowed, k) || slices.Contains([]string{FieldRefreshToken, FieldExpiresAt, FieldRefreshExpiry, FieldScope}, k) || (kind == Agy && k == FieldGCPLocation) {
 			if slices.Contains(allowed, k) {
 				held++
 			}
@@ -227,6 +238,11 @@ func (c credential) validate(kind string) error {
 	}
 	if c[FieldScope] != "" && c[FieldOAuthToken] == "" {
 		return fmt.Errorf("%w: a credential scope belongs with a Google sign-in", ErrBadInput)
+	}
+	if kind == Agy {
+		if err := validateGCP(c); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -343,8 +359,13 @@ func (s Store) RemoveField(email, kind, field string) (bool, error) {
 		return false, nil
 	}
 	delete(c, field)
-	if field == FieldOAuthToken {
+	switch field {
+	case FieldOAuthToken:
 		delete(c, FieldScope)
+		delete(c, FieldGCPProject)
+		delete(c, FieldGCPLocation)
+	case FieldGCPProject:
+		delete(c, FieldGCPLocation)
 	}
 	var expires time.Time
 	if r.expires > 0 {
@@ -408,6 +429,7 @@ coalesce(extract(epoch FROM last_used_at), 0)::float8 FROM user_connections WHER
 					st.Provides = append(st.Provides, f)
 				}
 			}
+			st.Licence = Licence(kind, c)
 		}
 		if kind == GitHub {
 			st.Reconnect = s.githubNeedsReconnect(email, row{nonce: nonce, cipher: ct})

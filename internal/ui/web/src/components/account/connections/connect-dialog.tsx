@@ -4,6 +4,7 @@ import { useState, type ReactNode, type SyntheticEvent } from "react"
 import { api, ApiError } from "@/api/client"
 import type { ConnectionView } from "@/api/types"
 import { FilePick } from "@/components/account/connections/file-pick"
+import { gcpProblem } from "@/components/account/connections/model"
 import { TrustNotes } from "@/components/account/connections/trust"
 import { Alert, AlertDescription } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
@@ -15,8 +16,11 @@ import { cn } from "@/lib/utils"
 
 export type PastedKind = "agy" | "omp"
 
-type Draft = { apiKey: string; anthropicKey: string; openaiKey: string; authJson: string; tokenFile: string; token: string; scopeFile: string }
-const empty: Draft = { apiKey: "", anthropicKey: "", openaiKey: "", authJson: "", tokenFile: "", token: "", scopeFile: "" }
+type Draft = { apiKey: string; anthropicKey: string; openaiKey: string; authJson: string; tokenFile: string; token: string; scopeFile: string; project: string; location: string }
+const empty: Draft = { apiKey: "", anthropicKey: "", openaiKey: "", authJson: "", tokenFile: "", token: "", scopeFile: "", project: "", location: "" }
+
+/** The three ways agy runs: on a key, on the person's own Google account, or on a Google Cloud project's licence. */
+type AgyWay = "key" | "signin" | "project"
 
 function Link({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -43,7 +47,9 @@ function Key({ id, label, value, onChange, placeholder, help }: { id: string; la
  */
 export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { connection: ConnectionView; kind: PastedKind; onOpenChange: (open: boolean) => void; onChanged: (notice: string) => void }) {
   const [draft, setDraft] = useState<Draft>(empty)
-  const [agyWay, setAgyWay] = useState<"key" | "signin">("key")
+  const [agyWay, setAgyWay] = useState<AgyWay>("key")
+  const holds = connection.provides ?? []
+  const holdsSignIn = holds.some((p) => p.field === "oauth_token")
   const [pasteInstead, setPasteInstead] = useState(false)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState("")
@@ -83,6 +89,19 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
         if (draft.tokenFile) body.tokenFile = draft.tokenFile
         else if (draft.token.trim()) body.token = draft.token
         if (draft.scopeFile) body.scopeFile = draft.scopeFile
+        if (agyWay === "project") {
+          const problem = gcpProblem(draft.project, draft.location)
+          if (problem) {
+            setError(problem)
+            return
+          }
+          body.gcpProject = draft.project.trim()
+          if (draft.location.trim()) body.gcpLocation = draft.location.trim()
+          if (!body.tokenFile && !body.token && !holdsSignIn) {
+            setError("Choose your Google sign-in file as well: the project is the licence it runs under.")
+            return
+          }
+        }
       }
     } else {
       if (draft.anthropicKey.trim()) body.anthropicKey = draft.anthropicKey
@@ -96,7 +115,6 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
     void run(`/api/connections/${kind}`, body, true)
   }
 
-  const holds = connection.provides ?? []
   return (
     <Dialog open onOpenChange={close}>
       <DialogPopup containerClassName="max-w-xl gap-5">
@@ -105,7 +123,7 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
             <DialogTitle>{connection.connected ? `Manage your ${name} connection` : `Connect ${name}`}</DialogTitle>
             <DialogDescription>
               {kind === "agy"
-                ? "agy runs on Gemini. Give it a key made for this factory, or sign in with your Google account."
+                ? "agy runs on Gemini. Give it a key made for this factory, or sign in with Google: with your personal account, or under the licence of your Google Cloud project."
                 : "omp runs on Anthropic and OpenAI models. Add a key for each provider you want to use, or use omp's own sign-in."}
             </DialogDescription>
           </DialogHeader>
@@ -138,11 +156,12 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
 
             {kind === "agy" ? (
               <>
-                <div role="group" aria-label="How to connect agy" className="bg-muted/60 grid grid-cols-2 rounded-lg border p-0.5">
+                <div role="group" aria-label="How to connect agy" className="bg-muted/60 grid grid-cols-3 rounded-lg border p-0.5">
                   {(
                     [
                       ["key", "Gemini API key"],
                       ["signin", "Google sign-in"],
+                      ["project", "Google Cloud project"],
                     ] as const
                   ).map(([way, text]) => (
                     <button
@@ -151,7 +170,7 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                       aria-pressed={agyWay === way}
                       onClick={() => setAgyWay(way)}
                       className={cn(
-                        "focus-visible:ring-ring/50 rounded-md px-2.5 py-1.5 text-xs font-medium outline-none focus-visible:ring-2",
+                        "focus-visible:ring-ring/50 rounded-md px-2 py-1.5 text-xs font-medium outline-none focus-visible:ring-2",
                         agyWay === way ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -175,6 +194,46 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                   />
                 ) : (
                   <div className="grid gap-3">
+                    {agyWay === "signin" ? (
+                      <p className="text-muted-foreground text-xs text-pretty">Runs use your personal Google account and its free or paid personal plan.</p>
+                    ) : (
+                      <>
+                        <p className="text-muted-foreground text-xs text-pretty">
+                          Runs use the Gemini Enterprise licence of a Google Cloud project instead of your personal account, and are billed to it. Your Google account needs a licence seat on that project.
+                        </p>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="connection-agy-project">Google Cloud project ID</Label>
+                          <Input
+                            id="connection-agy-project"
+                            value={draft.project}
+                            onChange={(e) => set({ project: e.target.value })}
+                            autoComplete="off"
+                            spellCheck={false}
+                            autoCapitalize="none"
+                            placeholder="my-project-123"
+                          />
+                          <p className="text-muted-foreground text-xs text-pretty">
+                            The project's ID, not its name or number: pick it in the <Link href="https://console.cloud.google.com/projectselector2/home/dashboard">Google Cloud console</Link>.
+                          </p>
+                        </div>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="connection-agy-location">Location (optional)</Label>
+                          <Input
+                            id="connection-agy-location"
+                            value={draft.location}
+                            onChange={(e) => set({ location: e.target.value })}
+                            autoComplete="off"
+                            spellCheck={false}
+                            autoCapitalize="none"
+                            placeholder="global"
+                          />
+                          <p className="text-muted-foreground text-xs text-pretty">Where the model runs: global, a multi-region such as us or eu, or a region such as europe-west4. Empty means global.</p>
+                        </div>
+                      </>
+                    )}
+                    {agyWay === "project" && holdsSignIn && !draft.tokenFile && !draft.token.trim() ? (
+                      <p className="text-muted-foreground text-xs text-pretty">Your Google sign-in stays as it is. Choose a sign-in file below only to replace it.</p>
+                    ) : null}
                     {pasteInstead ? (
                       <div className="grid gap-1.5">
                         <Label htmlFor="connection-agy-token">agy sign-in file contents</Label>

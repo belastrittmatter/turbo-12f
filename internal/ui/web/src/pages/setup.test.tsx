@@ -82,6 +82,55 @@ test("agy offers an API key first and a sign-in file chosen from disk, not paste
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/agy", { tokenFile: btoa('{"t":1}') }))
 })
 
+test("agy can run under a Google Cloud project's licence instead of the personal account", async () => {
+  resetAppStore(viewerUser)
+  renderPage(none)
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  fireEvent.click(await screen.findByRole("button", { name: "Connect agy" }))
+  const dialog = await screen.findByRole("dialog")
+  fireEvent.click(within(dialog).getByRole("button", { name: "Google Cloud project" }))
+  const token = new File([new Uint8Array([123, 34, 116, 34, 58, 49, 125])], "antigravity-oauth-token")
+  fireEvent.change(within(dialog).getByLabelText("agy sign-in file"), { target: { files: [token] } })
+  expect(await within(dialog).findByText(/ready to seal/)).toBeTruthy()
+
+  fireEvent.change(within(dialog).getByLabelText("Google Cloud project ID"), { target: { value: "My Project" } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
+  expect(await within(dialog).findByText(/Enter the Google Cloud project ID/)).toBeTruthy()
+  expect(post).not.toHaveBeenCalled()
+
+  fireEvent.change(within(dialog).getByLabelText("Google Cloud project ID"), { target: { value: "my-project-123" } })
+  fireEvent.change(within(dialog).getByLabelText("Location (optional)"), { target: { value: "europe-west4" } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/agy", { tokenFile: btoa('{"t":1}'), gcpProject: "my-project-123", gcpLocation: "europe-west4" }))
+})
+
+test("a Google Cloud project needs a sign-in, but a connected sign-in is kept when only the project changes", async () => {
+  resetAppStore(viewerUser)
+  renderPage(none)
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  fireEvent.click(await screen.findByRole("button", { name: "Connect agy" }))
+  let dialog = await screen.findByRole("dialog")
+  fireEvent.click(within(dialog).getByRole("button", { name: "Google Cloud project" }))
+  fireEvent.change(within(dialog).getByLabelText("Google Cloud project ID"), { target: { value: "my-project-123" } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
+  expect(await within(dialog).findByText(/Choose your Google sign-in file as well/)).toBeTruthy()
+  expect(post).not.toHaveBeenCalled()
+  cleanup()
+
+  renderPage({
+    ...none,
+    connections: [idle("github", "GitHub"), { kind: "agy", name: "agy", connected: true, licence: "Personal Google account", provides: [{ field: "oauth_token", title: "Google sign-in" }] }, idle("omp", "omp")],
+  })
+  expect(await screen.findByText(/Licence: Personal Google account/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Manage agy" }))
+  dialog = await screen.findByRole("dialog")
+  fireEvent.click(within(dialog).getByRole("button", { name: "Google Cloud project" }))
+  expect(within(dialog).getByText(/Your Google sign-in stays as it is/)).toBeTruthy()
+  fireEvent.change(within(dialog).getByLabelText("Google Cloud project ID"), { target: { value: "my-project-123" } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/agy", { gcpProject: "my-project-123" }))
+})
+
 test("a connected tool shows what it holds and when a run used it, and a single key can be removed or the whole connection dropped", async () => {
   resetAppStore(viewerUser)
   renderPage({

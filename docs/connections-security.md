@@ -1,14 +1,17 @@
 # How connections are secured
 
 A *connection* is the credential you give the factory so a run can act as you: your GitHub sign-in, an agy credential
-(a Gemini API key or a Google sign-in file) and an omp credential (an Anthropic key, an OpenAI key and/or omp's own
+(a Gemini API key, or a Google sign-in file on your personal account or under a Google Cloud project's licence) and an omp credential (an Anthropic key, an OpenAI key and/or omp's own
 sign-in file). This page says exactly what happens to them.
 
 ## What is stored
 
 Only what you add on the **Connections** page. Never your provider password. GitHub is the App's user token from signing
 in with GitHub (and its refresh token); nothing else from your GitHub account is read beyond what the App's permissions
-allow. The page shows which things are connected (for example "Anthropic API key"), never their values.
+allow. The page shows which things are connected (for example "Anthropic API key"), never their values. The one
+exception is whose licence agy runs on ("Personal Google account", "Google Cloud project my-proj (global)"): a project
+ID and location are no secret, but they are sealed with the rest of the agy connection and written only into the
+run's private agy settings.
 
 ## How it is stored
 
@@ -51,7 +54,8 @@ allow. The page shows which things are connected (for example "Anthropic API key
 - **Last used.** Each connection shows when a run last opened it ("Last used 3 hours ago", or "Not used by a run yet").
 - **Test connection.** Asks the provider whether the credential still works (Anthropic and OpenAI: the model list;
   Gemini: the model list; GitHub: your user) without running anything or spending anything. A sign-in file cannot be
-  checked that way; it is only looked over, and the page says so.
+  checked that way; it is only looked over, and the page says so. The same goes for an agy Google Cloud project: its ID
+  and location are checked for format, and only a run proves the licence is there.
 - **Revoke.** *Disconnect* deletes the stored credential at once: the next run to start gets nothing. You can also remove
   a single key (for example only the OpenAI key) and keep the rest. A run that has already started keeps the copy it
   was given until it ends, so to stop one in progress also delete the key at the provider.

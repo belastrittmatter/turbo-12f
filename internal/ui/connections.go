@@ -34,6 +34,8 @@ type connectionView struct {
 	ExpiresAt  string           `json:"expiresAt,omitempty"`
 	LastUsedAt string           `json:"lastUsedAt,omitempty"`
 	Reconnect  bool             `json:"reconnect,omitempty"`
+	// Licence is whose entitlement agy runs on: the personal Google account, a Google Cloud project, or a Gemini API key.
+	Licence string `json:"licence,omitempty"`
 }
 
 type connectionsPage struct {
@@ -63,7 +65,7 @@ func (s *Server) connectionsPage(w http.ResponseWriter, r *http.Request, v viewe
 	page.Sealing = keyErr == nil
 	for _, st := range list {
 		cv := connectionView{Kind: st.Kind, Name: connections.Title(st.Kind), Connected: st.Connected,
-			Label: st.Label, UpdatedAt: st.UpdatedAt, ExpiresAt: st.ExpiresAt, LastUsedAt: st.LastUsedAt, Reconnect: st.Reconnect}
+			Label: st.Label, UpdatedAt: st.UpdatedAt, ExpiresAt: st.ExpiresAt, LastUsedAt: st.LastUsedAt, Reconnect: st.Reconnect, Licence: st.Licence}
 		for _, f := range st.Provides {
 			cv.Provides = append(cv.Provides, connectionPart{Field: f, Title: connections.FieldTitle(f)})
 		}
@@ -107,8 +109,9 @@ func apiKey(raw, name string) (string, error) {
 }
 
 // connectionFields reads the form a kind is saved from. GitHub is not pasted: it comes from signing in with GitHub.
-// agy is one way or the other (a Gemini API key or a Google sign-in file) and replaces what it had; omp adds to
-// what it had, so a second key does not cost the first.
+// agy is one way or the other (a Gemini API key or a Google sign-in file, with or without a Google Cloud project to
+// run it under) and replaces what it had; a Google Cloud project alone changes the project of the sign-in it already
+// has. omp adds to what it had, so a second key does not cost the first.
 func connectionFields(kind string, r *http.Request) (map[string]string, error) {
 	switch kind {
 	case connections.Agy:
@@ -124,13 +127,24 @@ func connectionFields(kind string, r *http.Request) (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if key == "" && token == "" {
+		project := strings.TrimSpace(r.PostFormValue("gcpProject"))
+		location := strings.TrimSpace(r.PostFormValue("gcpLocation"))
+		if key == "" && token == "" && project == "" {
 			return nil, errors.New("add a Gemini API key, or choose your Google sign-in file")
 		}
 		if key != "" && token != "" {
 			return nil, errors.New("use either the API key or the sign-in file, not both")
 		}
-		return map[string]string{connections.FieldGeminiKey: key, connections.FieldOAuthToken: token, connections.FieldScope: scope}, nil
+		if key != "" && project != "" {
+			return nil, errors.New("a Google Cloud project goes with a Google sign-in, not with an API key")
+		}
+		if project == "" && location != "" {
+			return nil, errors.New("give the Google Cloud project that location belongs to")
+		}
+		if project != "" && location == "" {
+			location = connections.DefaultGCPLocation
+		}
+		return map[string]string{connections.FieldGeminiKey: key, connections.FieldOAuthToken: token, connections.FieldScope: scope, connections.FieldGCPProject: project, connections.FieldGCPLocation: location}, nil
 	case connections.Omp:
 		anthropic, err := apiKey(r.PostFormValue("anthropicKey"), "an Anthropic API key")
 		if err != nil {
@@ -168,7 +182,7 @@ func (s *Server) connectionSave(w http.ResponseWriter, r *http.Request, v viewer
 		return
 	}
 	store := connections.Open(s.Home)
-	if kind == connections.Omp {
+	if kind == connections.Omp || (kind == connections.Agy && vals[connections.FieldGeminiKey] == "" && vals[connections.FieldOAuthToken] == "") {
 		err = store.Merge(v.User.Email, kind, vals)
 	} else {
 		err = store.Save(v.User.Email, kind, vals, "", time.Time{})

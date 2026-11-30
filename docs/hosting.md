@@ -417,8 +417,19 @@ person who asked for it, end to end: locally and on the cloud worker.
 | Connection | How a person connects it | What it is used for |
 | --- | --- | --- |
 | GitHub | Signing in or "Connect GitHub" (the App's user token, refreshed automatically) | Their repositories: create, push branches, pull requests, issues |
-| agy | A Gemini API key (recommended), or their Google sign-in file chosen from disk | Runs on the agy agent |
+| agy | A Gemini API key (recommended), or their Google sign-in file chosen from disk, on their personal Google account or under a Google Cloud project's Gemini Enterprise licence (project ID and optional location) | Runs on the agy agent |
 | omp | An Anthropic key and/or an OpenAI key, or omp's own sign-in file (`~/.omp/profiles/t12-worker/auth.json`) | Runs on the omp agent, direct conversation turns |
+
+**agy and Google Cloud licences.** A Google sign-in alone uses the person's personal entitlement. Choosing *Google Cloud
+project* on the agy connection adds the project ID and an optional location (default `global`); each run then gets
+`{"gcp": {"project": …, "location": …}}` in the agy `settings.json` of its credential home, the setting agy reads to find
+the Gemini Enterprise licence of that project, locally and on the cloud worker alike. Runs on a key or a personal
+sign-in have that setting removed, so the host's own `gcp` project is never inherited, and the host's `AGY_ADC_AUTH` is
+dropped so application default credentials never outrank a person's own licence. Manual step for the person: their
+Google account must hold a Gemini Enterprise licence seat on that project (agy otherwise stops with "no Gemini
+Enterprise license found for this account"), and the sign-in file must come from that account. *Test connection* checks
+the ID and location format only; a run proves the rest. Not supported per person: Vertex AI on a service account or ADC
+(`AGY_ADC_AUTH`); that stays an Operator setting of the host (below).
 
 There is no separate Claude connection: Claude models run through omp on an Anthropic key. Each connection shows when a
 run last used it and has a *Test connection* that asks the provider without running anything. How credentials are

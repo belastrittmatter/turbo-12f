@@ -123,3 +123,36 @@ func TestWorkerFallsBackToTheFactoryOnlyWhenTheOperatorAllowsIt(t *testing.T) {
 		t.Fatalf("shared fallback token=%q anthropic=%q", cfg.Token, os.Getenv("ANTHROPIC_API_KEY"))
 	}
 }
+
+func TestWorkerRunsAgyOnTheGoogleCloudProjectThePersonChose(t *testing.T) {
+	cfg, home, store := workerWithPeople(t)
+	if err := store.Save("ada@x.test", connections.Agy, map[string]string{
+		connections.FieldOAuthToken: `{"token":"ada-agy-oauth-json"}`, connections.FieldGCPProject: "ada-enterprise-1", connections.FieldGCPLocation: "europe-west4",
+	}, "", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	// The factory's own application default credentials must not outrank the person's licence.
+	t.Setenv("AGY_ADC_AUTH", "true")
+	ref, err := store.Grant("ada@x.test", "r-gcp", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(credentialsEnv, ref)
+	var masks bytes.Buffer
+	if err := cfg.resolveCredentials(context.Background(), home, &masks); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(os.Getenv(connections.HomeEnv), ".gemini", "antigravity-cli", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"gcp":{"location":"europe-west4","project":"ada-enterprise-1"}`) {
+		t.Fatalf("agy settings = %s", raw)
+	}
+	if os.Getenv("AGY_ADC_AUTH") != "" {
+		t.Fatal("the factory's application default credentials reached a run with its person's own licence")
+	}
+	if strings.Contains(masks.String(), "ada-enterprise-1") {
+		t.Fatalf("the project, which is no secret, is masked in the log:\n%s", masks.String())
+	}
+}

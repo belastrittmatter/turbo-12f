@@ -77,6 +77,7 @@ export function ConnectionRow({
   const rows: { label: string; value: string }[] = [
     { label: "Used for", value: copy[connection.kind].usedFor },
     ...(connection.connected && connection.label ? [{ label: "Connected as", value: `@${connection.label}` }] : []),
+    ...(connection.connected && connection.licence ? [{ label: "Licence", value: connection.licence }] : []),
     ...(held.length > 0 && connection.kind !== "github" ? [{ label: "Holds", value: held.join(", ") }] : []),
     ...(connection.connected ? [{ label: "Added or changed", value: when(connection.updatedAt) }] : []),
     ...(connection.lastUsedAt ? [{ label: "Last used by a run", value: when(connection.lastUsedAt) }] : []),

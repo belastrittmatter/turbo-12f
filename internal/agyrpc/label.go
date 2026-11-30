@@ -1,6 +1,7 @@
 package agyrpc
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,8 +23,30 @@ func AuthLabel(env []string, home string) string {
 			}
 		}
 	}
-	if _, err := os.Stat(filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token")); err == nil {
+	cli := filepath.Join(home, ".gemini", "antigravity-cli")
+	if _, err := os.Stat(filepath.Join(cli, "antigravity-oauth-token")); err == nil {
+		if p := settingsGCPProject(filepath.Join(cli, "settings.json")); p != "" {
+			return "agy (Google Cloud project " + p + ")"
+		}
 		return "agy (Google sign-in)"
 	}
 	return "agy"
+}
+
+// settingsGCPProject is the Google Cloud project a session's settings.json names for its Google sign-in (gcp.project),
+// "" when it names none.
+func settingsGCPProject(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	var cfg struct {
+		GCP struct {
+			Project string `json:"project"`
+		} `json:"gcp"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil {
+		return ""
+	}
+	return strings.TrimSpace(cfg.GCP.Project)
 }

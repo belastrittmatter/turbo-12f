@@ -130,6 +130,17 @@ func (s Store) Test(ctx context.Context, email, kind string, app GitHubApp, v Ve
 				continue
 			}
 			add(f, true, false, "The file looks complete. The provider has no way to check a sign-in file, so only a run proves it works.")
+		case FieldGCPProject:
+			if err := ValidGCPProject(val); err != nil {
+				add(f, false, false, "This is not a Google Cloud project ID. Replace it.")
+				continue
+			}
+			loc := GCPLocation(c[FieldGCPLocation])
+			if err := ValidGCPLocation(loc); err != nil {
+				add(f, false, false, "This is not a Google Cloud location (such as global, us or europe-west4). Replace it.")
+				continue
+			}
+			add(f, true, false, "Runs use the Gemini Enterprise licence of project "+val+" ("+loc+"), not your personal account. The ID looks right, but only a run proves your Google account holds a licence on that project.")
 		case FieldOAuthToken:
 			if len(fileBytes(val)) == 0 {
 				add(f, false, false, "The file is empty. Replace it.")

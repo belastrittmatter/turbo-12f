@@ -1778,6 +1778,8 @@ export type ConnectionView = {
   expiresAt?: string
   lastUsedAt?: string
   reconnect?: boolean
+  /** Whose entitlement agy runs on: "Personal Google account", "Google Cloud project my-proj (global)" or "Gemini API key". */
+  licence?: string
 }
 
 export type ConnectionTestResult = { field: string; title: string; ok: boolean; verified: boolean; message: string }

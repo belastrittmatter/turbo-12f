@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router"
 import { ApiError, api } from "@/api/client"
 import type { ConnectionKind, ConnectionTestResult, ConnectionView, ConnectionsPage } from "@/api/types"
 import { ConnectDialog, type PastedKind } from "@/components/account/connections/connect-dialog"
-import { copy, personalHeadline } from "@/components/account/connections/model"
+import { agySummary, copy, personalHeadline } from "@/components/account/connections/model"
 import { ConnectionRow, TestOutcome } from "@/components/account/connections/row"
 import { TrustNotes, securityDocsUrl } from "@/components/account/connections/trust"
 import { EvidenceHeadline, Row, Rows } from "@/components/evidence/frame"
@@ -79,6 +79,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
       if (c.connected) return `Signed in${c.label ? ` as @${c.label}` : ""}. ${copy.github.connected}`
       if (!page.githubSignIn) return "GitHub sign-in is not set up on this factory. Ask the Operator."
     }
+    if (c.kind === "agy" && c.connected) return agySummary(c)
     return c.connected ? copy[c.kind].connected : copy[c.kind].idle
   }
 

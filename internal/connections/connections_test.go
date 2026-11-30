@@ -397,6 +397,107 @@ func TestAgyIsOneWayOrTheOther(t *testing.T) {
 	}
 }
 
+func TestAGoogleCloudProjectIsChosenWithAGoogleSignInOnly(t *testing.T) {
+	token := "dG9rZW4="
+	ok := credential{FieldOAuthToken: token, FieldGCPProject: "my-proj-123", FieldGCPLocation: "europe-west4"}
+	if err := ok.validate(Agy); err != nil {
+		t.Fatalf("a project with a sign-in = %v", err)
+	}
+	if err := (credential{FieldOAuthToken: token, FieldGCPProject: "my-proj-123"}).validate(Agy); err != nil {
+		t.Fatalf("a project without a location = %v", err)
+	}
+	for name, c := range map[string]credential{
+		"api key":             {FieldGeminiKey: "AIza-0123456789-0123456789", FieldGCPProject: "my-proj-123"},
+		"no sign-in":          {FieldGCPProject: "my-proj-123"},
+		"location only":       {FieldOAuthToken: token, FieldGCPLocation: "global"},
+		"uppercase":           {FieldOAuthToken: token, FieldGCPProject: "My-Proj-123"},
+		"display name":        {FieldOAuthToken: token, FieldGCPProject: "My Project"},
+		"project number":      {FieldOAuthToken: token, FieldGCPProject: "123456789012"},
+		"too short":           {FieldOAuthToken: token, FieldGCPProject: "abc"},
+		"trailing hyphen":     {FieldOAuthToken: token, FieldGCPProject: "my-proj-"},
+		"too long":            {FieldOAuthToken: token, FieldGCPProject: "a" + strings.Repeat("b", 30)},
+		"bad location":        {FieldOAuthToken: token, FieldGCPProject: "my-proj-123", FieldGCPLocation: "us central"},
+		"location with caps":  {FieldOAuthToken: token, FieldGCPProject: "my-proj-123", FieldGCPLocation: "Global"},
+		"location with slash": {FieldOAuthToken: token, FieldGCPProject: "my-proj-123", FieldGCPLocation: "us/central1"},
+	} {
+		if err := c.validate(Agy); !errors.Is(err, ErrBadInput) {
+			t.Errorf("%s: validate = %v, want ErrBadInput", name, err)
+		}
+	}
+	if err := (credential{FieldOAuthToken: token, FieldGCPProject: "my-proj-123"}).validate(Omp); !errors.Is(err, ErrBadInput) {
+		t.Errorf("a project on omp = %v", err)
+	}
+}
+
+func TestTheConnectionSaysWhichLicenceAgyRunsOn(t *testing.T) {
+	s := newStore(t, "ada@x.test")
+	licence := func() string {
+		t.Helper()
+		list, err := s.List("ada@x.test")
+		must(t, err)
+		return list[1].Licence
+	}
+	must(t, s.Save("ada@x.test", Agy, map[string]string{FieldOAuthToken: "dG9rZW4="}, "", time.Time{}))
+	if got := licence(); got != "Personal Google account" {
+		t.Fatalf("licence = %q", got)
+	}
+	// A project alone changes the licence of the sign-in already there and keeps the sign-in.
+	must(t, s.Merge("ada@x.test", Agy, map[string]string{FieldGCPProject: "my-proj-123", FieldGCPLocation: "europe-west4"}))
+	if got := licence(); got != "Google Cloud project my-proj-123 (europe-west4)" {
+		t.Fatalf("licence = %q", got)
+	}
+	list, _ := s.List("ada@x.test")
+	if got := strings.Join(list[1].Provides, ","); got != FieldOAuthToken+","+FieldGCPProject {
+		t.Fatalf("provides = %s", got)
+	}
+	res, err := s.Test(context.Background(), "ada@x.test", Agy, GitHubApp{}, Verifier{})
+	must(t, err)
+	by := map[string]TestResult{}
+	for _, r := range res {
+		by[r.Field] = r
+	}
+	if p := by[FieldGCPProject]; !p.OK || p.Verified || !strings.Contains(p.Message, "my-proj-123") || !strings.Contains(p.Message, "europe-west4") || !by[FieldOAuthToken].OK {
+		t.Fatalf("results = %+v", res)
+	}
+	// A project that was saved without a location runs in the default one.
+	must(t, s.Save("ada@x.test", Agy, map[string]string{FieldOAuthToken: "dG9rZW4=", FieldGCPProject: "my-proj-123"}, "", time.Time{}))
+	if got := licence(); got != "Google Cloud project my-proj-123 (global)" {
+		t.Fatalf("licence = %q", got)
+	}
+	// Removing the project goes back to the personal account, and the sign-in stays.
+	if ok, err := s.RemoveField("ada@x.test", Agy, FieldGCPProject); err != nil || !ok {
+		t.Fatalf("RemoveField = %v %v", ok, err)
+	}
+	if got := licence(); got != "Personal Google account" {
+		t.Fatalf("licence after removing the project = %q", got)
+	}
+	creds, _ := s.Load("ada@x.test")
+	if creds.Get(Agy, FieldGCPLocation) != "" || creds.Get(Agy, FieldOAuthToken) == "" {
+		t.Fatalf("removing the project left %v", creds.Fields[Agy])
+	}
+	// A new sign-in file chosen as personal replaces the project too; removing the sign-in takes the project with it.
+	must(t, s.Merge("ada@x.test", Agy, map[string]string{FieldGCPProject: "my-proj-123"}))
+	must(t, s.Save("ada@x.test", Agy, map[string]string{FieldOAuthToken: "dG9rZW4y"}, "", time.Time{}))
+	if got := licence(); got != "Personal Google account" {
+		t.Fatalf("licence after replacing the sign-in = %q", got)
+	}
+	must(t, s.Merge("ada@x.test", Agy, map[string]string{FieldGCPProject: "my-proj-123"}))
+	if _, err := s.RemoveField("ada@x.test", Agy, FieldOAuthToken); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := s.Load("ada@x.test"); after.Has(Agy) {
+		t.Fatalf("a project outlived its sign-in: %v", after.Fields[Agy])
+	}
+	// A project cannot be added to a key, or to nothing.
+	must(t, s.Save("ada@x.test", Agy, map[string]string{FieldGeminiKey: "AIza-0123456789-0123456789"}, "", time.Time{}))
+	if err := s.Merge("ada@x.test", Agy, map[string]string{FieldGCPProject: "my-proj-123"}); !errors.Is(err, ErrBadInput) {
+		t.Fatalf("a project on a key = %v", err)
+	}
+	if got := licence(); got != "Gemini API key" {
+		t.Fatalf("licence = %q", got)
+	}
+}
+
 func TestRunsMarkTheConnectionsTheyOpenAsUsed(t *testing.T) {
 	s := newStore(t, "ada@x.test")
 	now := time.Now().Truncate(time.Second)
@@ -490,5 +591,57 @@ func TestTestingAConnectionAsksTheProviderAndNeverShowsTheKey(t *testing.T) {
 	}
 	if _, err := s.Test(context.Background(), "ada@x.test", Agy, GitHubApp{}, v); !errors.Is(err, ErrNotConnected) {
 		t.Fatalf("testing what is not connected = %v", err)
+	}
+}
+
+func TestPrepareRunsAgyOnTheLicenceTheConnectionNames(t *testing.T) {
+	hostHome := t.TempDir()
+	hostAgy := filepath.Join(hostHome, ".gemini", "antigravity-cli")
+	must(t, os.MkdirAll(hostAgy, 0o700))
+	// The host's own settings name the host owner's Google Cloud project: nobody else's run may inherit it.
+	must(t, os.WriteFile(filepath.Join(hostAgy, "settings.json"), []byte(`{"theme":"dark","modelProvider":"gemini","gcp":{"project":"owner-project","location":"us"}}`), 0o600))
+	settings := func(c Credentials) (map[string]any, RunEnv) {
+		t.Helper()
+		re, err := c.Prepare(filepath.Join(t.TempDir(), "run"), false, hostHome, "t12-worker")
+		must(t, err)
+		raw, err := os.ReadFile(filepath.Join(re.Dir, ".gemini", "antigravity-cli", "settings.json"))
+		must(t, err)
+		var cfg map[string]any
+		must(t, json.Unmarshal(raw, &cfg))
+		return cfg, re
+	}
+	person := func(f map[string]string) Credentials {
+		return Credentials{Email: "ada@x.test", Fields: map[string]map[string]string{Agy: f}}
+	}
+
+	cfg, re := settings(person(map[string]string{FieldOAuthToken: "dG9rZW4=", FieldGCPProject: "ada-enterprise-1", FieldGCPLocation: "europe-west4"}))
+	gcp, _ := cfg["gcp"].(map[string]any)
+	if gcp["project"] != "ada-enterprise-1" || gcp["location"] != "europe-west4" || len(gcp) != 2 {
+		t.Fatalf("gcp = %v", cfg["gcp"])
+	}
+	if _, ok := cfg["modelProvider"]; ok || cfg["theme"] != "dark" {
+		t.Fatalf("a Google Cloud project run has settings %v", cfg)
+	}
+	if env := strings.Join(re.Apply([]string{"AGY_ADC_AUTH=true", "GEMINI_API_KEY=OWNER"}), "\n"); strings.Contains(env, "AGY_ADC_AUTH") || strings.Contains(env, "OWNER") {
+		t.Fatalf("the host's application default credentials or key outrank the person's licence:\n%s", env)
+	}
+
+	cfg, _ = settings(person(map[string]string{FieldOAuthToken: "dG9rZW4=", FieldGCPProject: "ada-enterprise-1"}))
+	if gcp, _ := cfg["gcp"].(map[string]any); gcp["location"] != DefaultGCPLocation {
+		t.Fatalf("a project without a location runs in %v", cfg["gcp"])
+	}
+
+	for name, f := range map[string]map[string]string{
+		"personal sign-in": {FieldOAuthToken: "dG9rZW4="},
+		"api key":          {FieldGeminiKey: "AIza-ada-0123456789-key"},
+	} {
+		if cfg, _ := settings(person(f)); cfg["gcp"] != nil {
+			t.Fatalf("%s inherited the host's Google Cloud project: %v", name, cfg["gcp"])
+		}
+	}
+
+	// The project is not a secret: it stays readable in the run's log, unlike the sign-in file.
+	if got := strings.Join(person(map[string]string{FieldOAuthToken: "dG9rZW4=", FieldGCPProject: "ada-enterprise-1", FieldGCPLocation: "europe-west4"}).Secrets(), ","); strings.Contains(got, "ada-enterprise-1") || strings.Contains(got, "europe-west4") {
+		t.Fatalf("secrets = %s", got)
 	}
 }

@@ -28,6 +28,22 @@ export const copy: Record<ConnectionKind, ConnectionCopy> = {
 
 const list = (items: string[]): string => (items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`)
 
+/** The shape of a Google Cloud project ID (6 to 30 lowercase letters, digits and hyphens, starting with a letter) and of a location (global, us, europe-west4). The server checks the same. */
+const projectId = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/
+const location = /^[a-z]+(?:-[a-z]+[0-9]+)?$/
+
+/** What is wrong with a Google Cloud project and location a person typed, in words; "" when they look right. */
+export function gcpProblem(project: string, loc: string): string {
+  if (!projectId.test(project.trim())) return "Enter the Google Cloud project ID: 6 to 30 lowercase letters, digits and hyphens, starting with a letter. It is not the project's name or number."
+  if (loc.trim() !== "" && (loc.trim().length > 40 || !location.test(loc.trim()))) return "The location is global, a multi-region such as us or eu, or a region such as europe-west4."
+  return ""
+}
+
+/** The sentence under agy: which entitlement its runs use, once it is connected. */
+export function agySummary(c: ConnectionView): string {
+  return c.licence ? `${copy.agy.connected} Licence: ${c.licence}.` : copy.agy.connected
+}
+
 /** The state of one person's connections in one sentence and what to do about it. */
 export function personalHeadline(connections: ConnectionView[]): Headline {
   const github = connections.find((c) => c.kind === "github")

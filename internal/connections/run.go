@@ -143,12 +143,13 @@ func (c Credentials) Prepare(dir string, shared bool, hostHome, ompProfile strin
 		}
 	}
 	if c.Has(Agy) {
-		re.Drop = append(re.Drop, "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL")
+		// AGY_ADC_AUTH too: the host's application default credentials would outrank the person's own licence.
+		re.Drop = append(re.Drop, "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL", "AGY_ADC_AUTH")
 		if key := c.Get(Agy, FieldGeminiKey); key != "" {
 			runner.RegisterSecret(key)
 			re.Set = append(re.Set, "GEMINI_API_KEY="+key)
 		}
-		settings, err := agySettings(hostHome, c.Get(Agy, FieldGeminiKey) != "")
+		settings, err := agySettings(hostHome, c.Get(Agy, FieldGeminiKey) != "", c.Get(Agy, FieldGCPProject), c.Get(Agy, FieldGCPLocation))
 		if err != nil {
 			return RunEnv{}, err
 		}
@@ -228,7 +229,7 @@ func (c Credentials) Secrets() []string {
 	var out []string
 	for _, fields := range c.Fields {
 		for name, v := range fields {
-			if name == FieldExpiresAt || name == FieldRefreshExpiry {
+			if name == FieldExpiresAt || name == FieldRefreshExpiry || name == FieldGCPProject || name == FieldGCPLocation {
 				continue
 			}
 			if name == FieldOAuthToken || name == FieldScope {
@@ -267,8 +268,11 @@ func registerFile(v string) {
 }
 
 // agySettings is the settings file of a run's agy: the host's own settings (docker, defaults) with the model
-// provider set for the way the person signs in: "gemini" for an API key, none for a Google sign-in.
-func agySettings(hostHome string, apiKey bool) ([]byte, error) {
+// provider set for the way the person signs in ("gemini" for an API key, none for a Google sign-in) and the licence
+// set for the project they chose: gcp.project and gcp.location make a Google sign-in run on that Google Cloud
+// project's Gemini Enterprise licence, and are removed otherwise, so the host's own project never bills a person
+// who did not pick it.
+func agySettings(hostHome string, apiKey bool, project, location string) ([]byte, error) {
 	cfg := map[string]any{}
 	if hostHome != "" {
 		if raw, err := os.ReadFile(filepath.Join(hostHome, ".gemini", "antigravity-cli", "settings.json")); err == nil {
@@ -281,6 +285,10 @@ func agySettings(hostHome string, apiKey bool) ([]byte, error) {
 		cfg["modelProvider"] = "gemini"
 	} else {
 		delete(cfg, "modelProvider")
+	}
+	delete(cfg, "gcp")
+	if project != "" && !apiKey {
+		cfg["gcp"] = map[string]string{"project": project, "location": GCPLocation(location)}
 	}
 	return json.Marshal(cfg)
 }
