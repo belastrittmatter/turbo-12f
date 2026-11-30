@@ -43,8 +43,8 @@ Nobody needs an Operator to start work. A person who signed up starts a new-proj
 or connects a repository from the New conversation page; the project joins their team (a personal "<name>'s
 workspace" team is made when they have none), so the whole team can work in it. Browsing and connecting repositories
 uses the person's own GitHub connection (Settings → Connections), never the Operator's login, so each person sees only
-what their own account sees. An Operator without a connection of their own, or any person while
-`T12_SHARED_CREDENTIALS` is on, still falls back to the factory's login.
+what their own account sees. Only an Operator with no connection of their own falls back to the factory's login, and
+only while `T12_SHARED_CREDENTIALS=1` is set (see [Your connections](#your-connections)); nobody else ever does.
 
 ### Handles, pictures and team icons
 
@@ -79,9 +79,11 @@ and approves, or denies. A request expires after 7 days, a person can have 5 wai
 
 Each person has one role per team: **owner** (admin of the team), **member** and **viewer** are the factory's people
 (they run, work in, or read the team's projects); **client** pays and asks the team to deliver. The view of a project is
-the viewer's role in the team that owns it, never a switch: a client sees the client view (decisions to answer, plain
-numbers, sign-off), everyone else the factory view. A client can open requests in the team's projects, answer questions
-and sign off their own requests, but does not run builds. The Operator keeps the factory-wide role.
+the viewer's role in the team that owns it, never a switch: a client sees the client view (decisions to take, plain
+numbers, sign-off), everyone else the factory view. A client can open requests in the team's projects and file and
+comment on board tickets. On their own requests they confirm the plan, approve the mock UI and parked lanes, change
+recorded decisions and sign off; the questions in the conversation itself are answered by the team's owners and
+members, and a client never runs builds. The Operator keeps the factory-wide role.
 
 ## Shared: an always-on Linux host
 
