@@ -729,6 +729,28 @@ func TestTokenCapEnforcementAndMaxCostFallback(t *testing.T) {
 		t.Fatalf("derived MaxCost token cap outcome = %+v, want StatusCostCap", outDerived)
 	}
 
+	// Cache reads count a quarter against a dollar budget: 3000 fresh + 6000 cached is 9000 at face value, over the
+	// 5000-token cap, but costs 3000 + 1500 = 4500, under it.
+	stCached := &fakeStarter{t: t, script: func(t *testing.T, p *fakeProc, in <-chan map[string]any) {
+		<-in
+		emit(p, map[string]any{
+			"event": "result",
+			"result": map[string]any{
+				"status":            "SUCCESS",
+				"structured_output": map[string]any{"tool": "done", "args": map[string]any{}},
+				"usage":             map[string]any{"input_tokens": 3000, "output_tokens": 0, "cache_read_tokens": 6000},
+			},
+		})
+	}}
+	outCached := agyrpc.RunWorker(omprpc.Spec{
+		Argv: []string{"agy"}, Dir: dir, Prompt: "Go", MaxTurns: 10, MaxCost: &cost, Timeout: 5 * time.Second,
+		Transcript: filepath.Join(dir, "cached-cap.jsonl"), MaxRejections: 3, Starter: stCached, Clock: fakeomp.NewClock(),
+		OnCall: func(string, map[string]any) (bool, string, bool) { return true, "ok", true },
+	})
+	if outCached.Status != omprpc.StatusAccepted {
+		t.Fatalf("9000 tokens of which 6000 cached on a 5000-token budget = %+v, want StatusAccepted", outCached)
+	}
+
 	// Explicit MaxTokens overrides the MaxCost-derived fallback.
 	stOverride := &fakeStarter{t: t, script: func(t *testing.T, p *fakeProc, in <-chan map[string]any) {
 		<-in

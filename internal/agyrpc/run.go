@@ -251,6 +251,15 @@ func (s *agySession) totalTokens() int {
 	return total
 }
 
+// costTokens are the tokens a dollar budget is measured in: cache reads count a quarter.
+func (s *agySession) costTokens() int {
+	var total int
+	for _, u := range s.usageSlice() {
+		total += u.Input + u.Output + u.CacheWrite + u.CacheRead/4
+	}
+	return total
+}
+
 func (s *agySession) tokenCapHit() (string, bool) {
 	total := s.totalTokens()
 	if s.spec.MaxTokens > 0 {
@@ -264,9 +273,11 @@ func (s *agySession) tokenCapHit() (string, bool) {
 		if *s.spec.MaxCost <= 0 {
 			limit = 0
 		}
-		if total > limit {
-			return fmt.Sprintf("used %d tokens, over the derived token cap of %d ($%s budget)",
-				total, limit, strconv.FormatFloat(*s.spec.MaxCost, 'f', -1, 64)), true
+		// A dollar budget prices cache reads at a quarter of fresh input, as the model providers bill them; counting
+		// them in full stopped a red-team check that had re-read its context (production: 126,370 of 125,000).
+		if spent := s.costTokens(); spent > limit {
+			return fmt.Sprintf("used %d tokens (%d counting cache reads at a quarter), over the derived token cap of %d ($%s budget)",
+				total, spent, limit, strconv.FormatFloat(*s.spec.MaxCost, 'f', -1, 64)), true
 		}
 	}
 	return "", false

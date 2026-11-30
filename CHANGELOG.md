@@ -386,6 +386,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- An agy session's dollar budget counts cache reads at a quarter, as providers bill them; a red-team check that
+  re-read its context no longer stops at the derived token cap.
 - A lane paused as a Problem runs again after a person answers or presses Try again, with fresh fix attempts, and
   lanes that only waited on it start too; before, "every task is paused" could not be undone.
 - A paused part offers Try again instead of "an Operator has to reset it"; parts that only wait on it read as
