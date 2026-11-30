@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The evaluation profile (Build plan E5) on one project, then t12 ui at a public HTTPS address.
-#   factory/scripts/evaluation-profile.sh HOME PROJECT_DIR [PORT]
+#   scripts/evaluation-profile.sh HOME PROJECT_DIR [PORT]
 # - merge_policy.mode = auto: a rule match is recorded, never blocks. It is a safety key; the Operator's own
 #   `config set` applies it directly and records it as a decision (no proposal).
 # - qc.explorer = true: the explorer runs at every release.
@@ -11,7 +11,7 @@ H="${1:?usage: evaluation-profile.sh HOME PROJECT_DIR [PORT]}"
 P="${2:?usage: evaluation-profile.sh HOME PROJECT_DIR [PORT]}"
 PORT="${3:-8790}"
 BIN="${T12_BIN:-$(cd "$(dirname "$0")/.." && pwd)/bin}" # T12_BIN: another build's folder
-[ -x "$BIN/t12" ] && [ -x "$BIN/t12-ui" ] || { echo "build first: (cd factory && go build -o bin/ ./cmd/...)" >&2; exit 1; }
+[ -x "$BIN/t12" ] && [ -x "$BIN/t12-ui" ] || { echo "build first: go build -o bin/ ./cmd/... (from the repository root)" >&2; exit 1; }
 command -v cloudflared >/dev/null || { echo "install cloudflared for the public address" >&2; exit 1; }
 BY="$(id -un)"
 

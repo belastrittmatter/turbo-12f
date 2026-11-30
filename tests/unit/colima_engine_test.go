@@ -90,18 +90,18 @@ func gitExec(t *testing.T, repo string, args ...string) string {
 func setupContainerSeedRepo(t *testing.T) (seedDir, commitSHA string) {
 	t.Helper()
 	seedDir = filepath.Join(t.TempDir(), "seed")
-	if err := os.MkdirAll(filepath.Join(seedDir, "factory", "container"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(seedDir, "container"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(seedDir, "factory", "container", "factory.Dockerfile"), []byte("FROM scratch\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(seedDir, "container", "factory.Dockerfile"), []byte("FROM scratch\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(seedDir, "factory", "docker-compose.yml"), []byte("name: t12\nservices:\n  factory:\n    image: t12-factory:current\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(seedDir, "docker-compose.yml"), []byte("name: t12\nservices:\n  factory:\n    image: t12-factory:current\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	copyScript(t, "autoupdate.sh", filepath.Join(seedDir, "factory", "scripts", "autoupdate.sh"))
-	copyScript(t, "autoupdate-docker.sh", filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh"))
-	copyScript(t, "container-engine.sh", filepath.Join(seedDir, "factory", "scripts", "container-engine.sh"))
+	copyScript(t, "autoupdate.sh", filepath.Join(seedDir, "scripts", "autoupdate.sh"))
+	copyScript(t, "autoupdate-docker.sh", filepath.Join(seedDir, "scripts", "autoupdate-docker.sh"))
+	copyScript(t, "container-engine.sh", filepath.Join(seedDir, "scripts", "container-engine.sh"))
 
 	gitExec(t, seedDir, "init", "-q")
 	gitExec(t, seedDir, "config", "user.name", "t12-test")

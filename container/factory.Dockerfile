@@ -1,14 +1,14 @@
 FROM oven/bun:1.4.5 AS ui-builder
-WORKDIR /src/factory/internal/ui/web
-COPY factory/internal/ui/web/package.json factory/internal/ui/web/bun.lock ./
+WORKDIR /src/internal/ui/web
+COPY internal/ui/web/package.json internal/ui/web/bun.lock ./
 RUN bun install --frozen-lockfile
-COPY factory/internal/ui/web/ ./
+COPY internal/ui/web/ ./
 RUN bun run build
 
 FROM golang:1.27-bookworm AS go-src
-WORKDIR /src/factory
-COPY factory/ ./
-COPY --from=ui-builder /src/factory/internal/ui/web/dist ./internal/ui/web/dist
+WORKDIR /src
+COPY . ./
+COPY --from=ui-builder /src/internal/ui/web/dist ./internal/ui/web/dist
 RUN touch ./internal/ui/web/dist/.gitkeep
 
 FROM node:26.13.1-bookworm-slim AS node-runtime
@@ -22,8 +22,8 @@ COPY --from=node-runtime /usr/local/lib/node_modules/npm /usr/local/lib/node_mod
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 
 FROM go-test-base AS go-test
-WORKDIR /src/factory
-COPY --from=go-src /src/factory ./
+WORKDIR /src
+COPY --from=go-src /src ./
 RUN pkgs="$(go list ./cmd/... ./tests/unit/... | grep -vE '/tests/unit/(devops|system)$')" \
  && go test -short $pkgs
 
@@ -33,16 +33,16 @@ ARG BUILD_TIME=""
 RUN go build -ldflags "-X main.buildCommit=${BUILD_COMMIT} -X main.buildTime=${BUILD_TIME}" -o /out/ ./cmd/...
 
 FROM oven/bun:1.4.5 AS docs-builder
-WORKDIR /src/factory/docs-site
-COPY factory/docs-site/package.json factory/docs-site/bun.lock ./
+WORKDIR /src/docs-site
+COPY docs-site/package.json docs-site/bun.lock ./
 RUN bun install --frozen-lockfile
-COPY factory/docs-site/ ./
+COPY docs-site/ ./
 RUN bun run build
 
 FROM nginx:1.27-alpine AS docs
 ENV T12_DOCS_CHAT_UPSTREAM=127.0.0.1:8790
-COPY factory/container/docs-nginx.conf /etc/nginx/templates/default.conf.template
-COPY --from=docs-builder /src/factory/docs-site/out /usr/share/nginx/html
+COPY container/docs-nginx.conf /etc/nginx/templates/default.conf.template
+COPY --from=docs-builder /src/docs-site/out /usr/share/nginx/html
 EXPOSE 8791
 
 FROM docker:29-cli AS docker-cli
@@ -80,10 +80,10 @@ ENV MISE_GLOBAL_CONFIG_FILE=/etc/t12/mise.toml \
     T12_SANDBOX_ADAPTER=docker \
     T12_CONTAINER_USER=0:0 \
     T12_DOCS_DIR=/usr/share/t12/docs
-COPY --from=docs-builder /src/factory/docs-site/out/llms-full.txt /usr/share/t12/docs/llms-full.txt
-COPY --from=docs-builder /src/factory/docs-site/out/llms.txt /usr/share/t12/docs/llms.txt
+COPY --from=docs-builder /src/docs-site/out/llms-full.txt /usr/share/t12/docs/llms-full.txt
+COPY --from=docs-builder /src/docs-site/out/llms.txt /usr/share/t12/docs/llms.txt
 COPY --from=go-builder /out/ /usr/local/bin/
-COPY factory/container/entrypoint.sh /usr/local/bin/t12-entrypoint.sh
+COPY container/entrypoint.sh /usr/local/bin/t12-entrypoint.sh
 RUN chmod +x /usr/local/bin/t12-entrypoint.sh
 WORKDIR /var/lib/t12
 ENTRYPOINT ["/usr/local/bin/t12-entrypoint.sh"]

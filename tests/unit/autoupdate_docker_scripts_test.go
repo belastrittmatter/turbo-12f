@@ -32,7 +32,7 @@ case "${1:-} ${2:-}" in
 esac
 exit 0
 `)
-		script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+		script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 		env := []string{
 			"PATH=" + binDir + ":/usr/bin:/bin",
 			"HOME=" + fakeHome,
@@ -205,7 +205,7 @@ exit 0
 	t.Run("non-serving phase triggers rollback and passes when v1 serves", func(t *testing.T) {
 		t.Parallel()
 		seedDir, root, v1, v2, tagFile, env := setupDockerRollbackRig(t, true, false)
-		script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+		script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 		code, out := runAutoupdate(t, script, env, "--seed-from", seedDir)
 		if code != 1 {
 			t.Fatalf("rollback exit = %d, want 1\n%s", code, out)
@@ -227,7 +227,7 @@ exit 0
 	t.Run("rollback tag fallback succeeds when current_sha image and commit are absent", func(t *testing.T) {
 		t.Parallel()
 		seedDir, root, _, v2, tagFile, env := setupDockerRollbackRig(t, true, true)
-		script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+		script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 		code, out := runAutoupdate(t, script, env, "--seed-from", seedDir)
 		if code != 1 {
 			t.Fatalf("fallback rollback exit = %d, want 1\n%s", code, out)
@@ -246,7 +246,7 @@ exit 0
 	t.Run("failed rollback fails loudly on stderr with exit 4", func(t *testing.T) {
 		t.Parallel()
 		seedDir, _, _, _, _, env := setupDockerRollbackRig(t, false, false)
-		script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+		script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 		cmd := exec.Command("bash", script, "--seed-from", seedDir)
 		cmd.Env = env
 		var stdout, stderr strings.Builder
@@ -277,7 +277,7 @@ exit 0
 			t.Fatal(err)
 		}
 		gitExec(t, seedDir, "clone", "-q", seedDir, filepath.Join(root, "src"))
-		writeExec(t, filepath.Join(root, "src", "factory", "scripts", "autoupdate.sh"), "#!/usr/bin/env bash\nexit 99\n")
+		writeExec(t, filepath.Join(root, "src", "scripts", "autoupdate.sh"), "#!/usr/bin/env bash\nexit 99\n")
 
 		binDir := t.TempDir()
 		writeExec(t, filepath.Join(binDir, "uname"), "#!/usr/bin/env bash\necho Linux\n")

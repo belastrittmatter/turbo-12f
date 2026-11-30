@@ -89,16 +89,16 @@ func setupAutoupdateFixture(t *testing.T) (seedDir, binDir, commitSHA string, ba
 	scriptsDir := factoryScriptsDir(t)
 
 	seedDir = filepath.Join(t.TempDir(), "seed")
-	if err := os.MkdirAll(filepath.Join(seedDir, "factory", "scripts"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(seedDir, "scripts"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(seedDir, "mise.toml"), []byte("[tools]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(seedDir, "factory", "go.mod"), []byte("module example.com/test\n\ngo 1.24\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(seedDir, "go.mod"), []byte("module example.com/test\n\ngo 1.24\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(seedDir, "factory", "scripts", "build-ui.sh"), []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(seedDir, "scripts", "build-ui.sh"), []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"autoupdate.sh", "autoupdate-docker.sh", "container-engine.sh", "install-launchagents.sh"} {
@@ -106,7 +106,7 @@ func setupAutoupdateFixture(t *testing.T) (seedDir, binDir, commitSHA string, ba
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(seedDir, "factory", "scripts", name), data, 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(seedDir, "scripts", name), data, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -266,7 +266,7 @@ func runAutoupdate(t *testing.T, script string, env []string, args ...string) (i
 func TestAutoupdateScriptStagingAndSwap(t *testing.T) {
 	t.Parallel()
 	seedDir, binDir, sha, baseEnv := setupAutoupdateFixture(t)
-	script := filepath.Join(seedDir, "factory", "scripts", "autoupdate.sh")
+	script := filepath.Join(seedDir, "scripts", "autoupdate.sh")
 
 	t.Run("stage failure records failed commit without linking", func(t *testing.T) {
 		t.Parallel()
@@ -433,7 +433,7 @@ func TestAutoupdateNativeRollbackVerification(t *testing.T) {
 		var binDir string
 		var baseEnv []string
 		seedDir, binDir, v1, baseEnv = setupAutoupdateFixture(t)
-		script := filepath.Join(seedDir, "factory", "scripts", "autoupdate.sh")
+		script := filepath.Join(seedDir, "scripts", "autoupdate.sh")
 		root = t.TempDir()
 		customBin := filepath.Join(t.TempDir(), "bin")
 		if err := os.MkdirAll(customBin, 0o755); err != nil {
@@ -496,7 +496,7 @@ exit 0
 	t.Run("rollback recovers v1 health and exits 1", func(t *testing.T) {
 		t.Parallel()
 		seedDir, root, v1, v2, env := setupBadV2(t, false)
-		script := filepath.Join(seedDir, "factory", "scripts", "autoupdate.sh")
+		script := filepath.Join(seedDir, "scripts", "autoupdate.sh")
 		code, out := runAutoupdate(t, script, env, "--seed-from", seedDir)
 		if code != 1 {
 			t.Fatalf("rollback recovery exit = %d, want 1\n%s", code, out)
@@ -517,7 +517,7 @@ exit 0
 	t.Run("failed rollback fails loudly on stderr with exit 4", func(t *testing.T) {
 		t.Parallel()
 		seedDir, root, v1, _, env := setupBadV2(t, true)
-		script := filepath.Join(seedDir, "factory", "scripts", "autoupdate.sh")
+		script := filepath.Join(seedDir, "scripts", "autoupdate.sh")
 		cmd := exec.Command("bash", script, "--seed-from", seedDir)
 		cmd.Env = env
 		var stdout, stderr strings.Builder

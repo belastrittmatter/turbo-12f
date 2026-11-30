@@ -255,7 +255,7 @@ stage_scripts_into() {
   local dst_dir="$1" name src_script dst_script tmp_script
   mkdir -p "$dst_dir"
   for name in autoupdate.sh autoupdate-docker.sh container-engine.sh install-launchagents.sh; do
-    src_script="$SRC/factory/scripts/$name"
+    src_script="$SRC/scripts/$name"
     [ -f "$src_script" ] || continue
     dst_script="$dst_dir/$name"
     tmp_script="${dst_script}.tmp.$$"
@@ -313,7 +313,7 @@ else
     chmod 700 "$T12_HOME" 2>/dev/null || true
     T12_ROOT="$(cd "$T12_ROOT" && pwd -P)"
     T12_HOME="$(cd "$T12_HOME" && pwd -P)"
-    REQUIRED_TREE_FILE="factory/scripts/autoupdate.sh"
+    REQUIRED_TREE_FILE="scripts/autoupdate.sh"
     REQUIRED_TREE_MSG="updater branch"
     sock_args=()
     if [ -n "$T12_ADMIN_SOCKET" ]; then
@@ -398,31 +398,31 @@ else
     log "staging release $target_sha"
     (
       set -euo pipefail
-      checkout_src "$target_sha" -e factory/docs-site/node_modules -e factory/internal/ui/web/node_modules
+      checkout_src "$target_sha" -e docs-site/node_modules -e internal/ui/web/node_modules
       if command -v mise >/dev/null 2>&1; then
         mise trust "$SRC/mise.toml" >/dev/null
         [ "$T12_SKIP_MISE_INSTALL" = 1 ] || (cd "$SRC" && mise install >/dev/null)
         eval "$(cd "$SRC" && mise env -s bash)"
       fi
-      "$SRC/factory/scripts/build-ui.sh"
+      "$SRC/scripts/build-ui.sh"
       build_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-      (cd "$SRC/factory" && go build -ldflags "-X main.buildCommit=$target_sha -X main.buildTime=$build_time" -o "$STAGING/bin/" ./cmd/...)
+      (cd "$SRC" && go build -ldflags "-X main.buildCommit=$target_sha -X main.buildTime=$build_time" -o "$STAGING/bin/" ./cmd/...)
       cp "$SRC/mise.toml" "$STAGING/mise.toml"
       stage_scripts_into "$STAGING/scripts"
       if [ "$T12_UPDATE_SKIP_TESTS" != 1 ]; then
         [ "$(uname -s)" = Darwin ] && run_unlocked t12_ensure_container_engine "$LOG_PREFIX" 0 >/dev/null 2>&1 || true
         if [ "$(uname -s)" = Darwin ] && ! docker info >/dev/null 2>&1; then
           log "docker daemon unavailable on macOS; running unit tests excluding devops/system"
-          test_pkgs="$(go -C "$SRC/factory" list ./tests/unit/... | grep -vE '/tests/unit/(devops|system)$')"
-          go -C "$SRC/factory" test -short $test_pkgs ./internal/... ./cmd/...
+          test_pkgs="$(go -C "$SRC" list ./tests/unit/... | grep -vE '/tests/unit/(devops|system)$')"
+          go -C "$SRC" test -short $test_pkgs ./internal/... ./cmd/...
         else
-          go -C "$SRC/factory" test -short ./tests/unit/... ./internal/... ./cmd/...
+          go -C "$SRC" test -short ./tests/unit/... ./internal/... ./cmd/...
         fi
       fi
       if [ "$T12_UPDATE_DOCS" = 1 ]; then
-        rm -rf "$SRC/factory/docs-site/out"
-        (cd "$SRC/factory/docs-site" && bun install --frozen-lockfile && bun run build)
-        cp -R "$SRC/factory/docs-site/out" "$STAGING/docs-out"
+        rm -rf "$SRC/docs-site/out"
+        (cd "$SRC/docs-site" && bun install --frozen-lockfile && bun run build)
+        cp -R "$SRC/docs-site/out" "$STAGING/docs-out"
       fi
       printf '%s\n' "$target_sha" > "$STAGING/commit"
       touch "$STAGING/.ready"

@@ -9,7 +9,7 @@ the network.
 A laptop is enough when you are the only person using the factory.
 
 ```bash
-factory/bin/t12 ui
+bin/t12 ui
 ```
 
 By default `t12 ui` and the new-flow `t12` commands store state in `~/t12/home` (override with `--home` or `T12_HOME`),
@@ -20,7 +20,7 @@ only when the page is opened on the machine itself (`127.0.0.1` or `localhost`),
 address. The first start also prints a one-time link that does the same. Everyone after that can sign up on the same
 page and gets their own account and workspace: on your own machine an email and a password are enough. Users can sign
 in with email and password (set at sign-up, in the account menu, when inviting, or via
-`factory/bin/t12 access set-password`). Without SMTP, sign-in links for anyone you invite are printed in the same
+`bin/t12 access set-password`). Without SMTP, sign-in links for anyone you invite are printed in the same
 terminal, for you to pass on.
 
 ### Who can sign up
@@ -87,7 +87,7 @@ and sign off their own requests, but does not run builds. The Operator keeps the
 
 Other people (the acceptor, team members, bug-bash testers) need the factory reachable when you are not at your
 laptop. Use an always-on Linux host: a small VM or a box with 4 vCPUs, 8 GB of memory and 60 GB of disk, with a
-Docker daemon for the cage, set up with `factory/scripts/setup.sh`. When the host is down, every link to the
+Docker daemon for the cage, set up with `scripts/setup.sh`. When the host is down, every link to the
 factory fails, so a laptop that sleeps is not a shared host. Shared use also needs SMTP for sign-in links: see
 [smtp.md](smtp.md).
 
@@ -121,7 +121,7 @@ ingress:
   - service: http_status:404
 EOF
 cloudflared tunnel run t12 &
-factory/bin/t12 ui --url https://factory.example.com
+bin/t12 ui --url https://factory.example.com
 ```
 
 To try it without a domain, `cloudflared tunnel --url http://127.0.0.1:8790` prints a random
@@ -142,7 +142,7 @@ shared use.
 For an evaluation, one project runs the way a reviewer needs to see it:
 
 ```sh
-factory/scripts/evaluation-profile.sh ~/t12/home ~/t12/bakery-blog
+scripts/evaluation-profile.sh ~/t12/home ~/t12/bakery-blog
 ```
 
 - **`merge_policy.mode` is `auto`:** a rule match is recorded and never blocks. It is a safety key; the Operator's
@@ -161,7 +161,7 @@ All in the app, on the machine that runs the factory (the blog opens at `127.0.0
 1. **Once:** `~/.config/t12/env` names the agents' model:
    - `T12_HARNESS=omp`, `T12_MODEL=anthropic/claude-sonnet-5-5`;
    - `T12_OMP_PROFILE=default` when the Anthropic sign-in is in omp's own profile.
-2. **Start the app:** `factory/bin/t12 ui --home ~/t12-demo/live/home`. Open the link it prints to become the
+2. **Start the app:** `bin/t12 ui --home ~/t12-demo/live/home`. Open the link it prints to become the
    Operator.
 3. **Ask:** on the home page, type "Create a web blog for my bakery", plus what matters ("customers read it, I
    write posts with a photo, no online orders"). Choose a new project and press Start.
@@ -221,8 +221,8 @@ versioned release under `~/t12/releases/<sha>`, and swaps `~/t12/current` only w
 Seed the first release from your checkout and install `com.t12.ui`, `com.t12.docs` (`t12-ui --serve-dir`), and `com.t12.updater`:
 
 ```sh
-factory/scripts/autoupdate.sh --seed-from /path/to/ConvoRelay --stage-only --link-current --force
-factory/scripts/install-launchagents.sh --url https://<host>.<tailnet>.ts.net
+scripts/autoupdate.sh --seed-from /path/to/turbo-12f --stage-only --link-current --force
+scripts/install-launchagents.sh --url https://<host>.<tailnet>.ts.net
 ```
 
 `com.t12.updater` runs `~/t12/current/scripts/autoupdate.sh` every 3 minutes, logs to `~/t12/updater.log`, skips
@@ -237,7 +237,7 @@ the runner executes workflows as the installing OS user so only use it for priva
 OS user):
 
 ```sh
-GH_RUNNER_TOKEN=<REGISTRATION_TOKEN> factory/scripts/setup-gh-runner.sh
+GH_RUNNER_TOKEN=<REGISTRATION_TOKEN> scripts/setup-gh-runner.sh
 ```
 
 ## `t12-container`: running `t12` with no network
@@ -267,30 +267,30 @@ directly on the host (it needs no container to reach the database).
 ## Portable container stack (Docker Compose + Tailscale sidecar)
 
 Run the full factory (`t12-ui`, `t12`, `mise` toolchains, `docs-site`, and Tailscale Serve HTTPS + auto-login) inside
-containers on any Linux or macOS Docker host with `factory/docker-compose.yml` (project `t12`):
+containers on any Linux or macOS Docker host with `docker-compose.yml` (project `t12`):
 
 1. **Keep `T12_ROOT` identical on host and container, and place `compose.env` outside the checkout.** Sibling
    verification and red-team containers mount worktrees, `verify-home`, `TMPDIR`, and `OSVCache` directly from the
    host Docker daemon. Recommend `T12_ROOT=/var/lib/t12` on Linux (since the container runs as `root:root`; recover or
    bootstrap via `docker compose exec factory t12 ...` rather than host CLI calls) and `T12_ROOT=$HOME/t12` on macOS
-   Colima `t12`. Copy `factory/.env.compose.example` to `"$T12_ROOT/compose.env"` with mode `0600` so secrets never enter
+   Colima `t12`. Copy `.env.compose.example` to `"$T12_ROOT/compose.env"` with mode `0600` so secrets never enter
    the Docker build context or updater `git clean`.
 2. **Bootstrap sibling cage images and the offline OSV database:**
 
    ```sh
-   factory/scripts/bootstrap-cages.sh --root "$T12_ROOT" --user 0:0
+   scripts/bootstrap-cages.sh --root "$T12_ROOT" --user 0:0
    ```
 
 3. **Start the stack** (`docker-compose.local.yml` uses `!reset` and requires Docker Compose v2.24.4+):
 
    ```sh
-   docker compose -f factory/docker-compose.yml --env-file "$T12_ROOT/compose.env" up -d --build
+   docker compose -f docker-compose.yml --env-file "$T12_ROOT/compose.env" up -d --build
    ```
 
    For local access without Tailscale (`http://127.0.0.1:18790` and `http://127.0.0.1:18791`):
 
    ```sh
-   docker compose -f factory/docker-compose.yml -f factory/docker-compose.local.yml --env-file "$T12_ROOT/compose.env" up -d --build
+   docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file "$T12_ROOT/compose.env" up -d --build
    ```
 
 4. **Sign in to your harness and `gh` inside the container** (`t12-omp`, `t12-gh`, `t12-agy-config`, and
@@ -300,7 +300,7 @@ containers on any Linux or macOS Docker host with `factory/docker-compose.yml` (
    - **`omp` (default in `docker-compose.yml`):**
 
      ```sh
-     docker compose -f factory/docker-compose.yml --env-file "$T12_ROOT/compose.env" exec -it factory omp
+     docker compose -f docker-compose.yml --env-file "$T12_ROOT/compose.env" exec -it factory omp
      ```
 
    - **`agy` with a personal Antigravity plan (interactive OAuth code flow, persisted across container recreates):**
@@ -311,14 +311,14 @@ containers on any Linux or macOS Docker host with `factory/docker-compose.yml` (
      `/root/.config/antigravity/credential-user-scope` across rebuilds and work with `SSH_*` stripped):
 
      ```sh
-     docker compose -f factory/docker-compose.yml --env-file "$T12_ROOT/compose.env" exec -it factory agy
+     docker compose -f docker-compose.yml --env-file "$T12_ROOT/compose.env" exec -it factory agy
      ```
 
      Recreate the container and verify credentials survive without re-authenticating:
 
      ```sh
-     docker compose -f factory/docker-compose.yml --env-file "$T12_ROOT/compose.env" up -d --force-recreate factory
-     docker compose -f factory/docker-compose.yml --env-file "$T12_ROOT/compose.env" exec -T factory agy --model gemini-4-neon --effort medium -p "Reply with the single word: ready"
+     docker compose -f docker-compose.yml --env-file "$T12_ROOT/compose.env" up -d --force-recreate factory
+     docker compose -f docker-compose.yml --env-file "$T12_ROOT/compose.env" exec -T factory agy --model gemini-4-neon --effort medium -p "Reply with the single word: ready"
      ```
 
    - **`agy` with headless `GEMINI_API_KEY` or `AGY_ADC_AUTH`:** set `{"modelProvider": "gemini"}` in
@@ -336,7 +336,7 @@ containers on any Linux or macOS Docker host with `factory/docker-compose.yml` (
    health checks:
 
    ```sh
-   T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" factory/scripts/autoupdate-docker.sh
+   T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" scripts/autoupdate-docker.sh
    ```
 
 ### macOS with Colima
@@ -358,8 +358,8 @@ auto-updates on macOS via `launchd`, seed once (which also stages `autoupdate-do
 into `"$T12_ROOT/scripts/"`) and install the container updater LaunchAgent:
 
 ```sh
-T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" factory/scripts/autoupdate-docker.sh --stage-only --link-current
-factory/scripts/install-launchagents.sh --container --root "$T12_ROOT" --env-file "$T12_ROOT/compose.env" --engine colima --colima-profile t12
+T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" scripts/autoupdate-docker.sh --stage-only --link-current
+scripts/install-launchagents.sh --container --root "$T12_ROOT" --env-file "$T12_ROOT/compose.env" --engine colima --colima-profile t12
 ```
 
 ## Sign in with GitHub
@@ -470,6 +470,6 @@ login, and no SMTP to send a sign-in link).
 
 ## Recovery
 
-Shell access to the host outranks the app: `factory/bin/t12 ui --bootstrap --url <address>` prints a one-time Operator
-link even when every Operator account is lost, and `factory/bin/t12 access set-password --email <email> --operator`
+Shell access to the host outranks the app: `bin/t12 ui --bootstrap --url <address>` prints a one-time Operator
+link even when every Operator account is lost, and `bin/t12 access set-password --email <email> --operator`
 sets or resets an Operator password directly from the shell.

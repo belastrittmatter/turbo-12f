@@ -8,9 +8,9 @@ if [ "${BASH_SOURCE[0]:-$0}" = "$0" ]; then
     root="$(dirname "$SCRIPT_DIR")"
     verified_sha="$(cat "$root/current-docker-commit" 2>/dev/null || true)"
     if [ -n "$verified_sha" ] && [ -e "$root/src/.git" ] &&
-       git -C "$root/src" cat-file -e "${verified_sha}:factory/scripts/autoupdate.sh" 2>/dev/null; then
+       git -C "$root/src" cat-file -e "${verified_sha}:scripts/autoupdate.sh" 2>/dev/null; then
       tmp_target="${TARGET}.tmp.$$"
-      if git -C "$root/src" show "${verified_sha}:factory/scripts/autoupdate.sh" > "$tmp_target" 2>/dev/null; then
+      if git -C "$root/src" show "${verified_sha}:scripts/autoupdate.sh" > "$tmp_target" 2>/dev/null; then
         chmod 755 "$tmp_target"
         mv -f "$tmp_target" "$TARGET"
       else
@@ -48,12 +48,12 @@ mode_init() {
   T12_ROOT="$(cd "$T12_ROOT" && pwd -P)"
   T12_HOME="$(cd "$T12_HOME" && pwd -P)"
   export T12_ROOT T12_HOME
-  REQUIRED_TREE_FILE="factory/container/factory.Dockerfile"
+  REQUIRED_TREE_FILE="container/factory.Dockerfile"
   REQUIRED_TREE_MSG="container branch"
 }
 
 compose() {
-  local compose_file="${T12_COMPOSE_FILE:-$SRC/factory/docker-compose.yml}"
+  local compose_file="${T12_COMPOSE_FILE:-$SRC/docker-compose.yml}"
   local args=(-p "$T12_COMPOSE_PROJECT" -f "$compose_file")
   if [ -n "$T12_COMPOSE_OVERRIDE" ]; then
     local compose_override="$T12_COMPOSE_OVERRIDE"
@@ -111,30 +111,30 @@ mode_build() {
   log "building container release $target_sha"
   (
     set -euo pipefail
-    checkout_src "$target_sha" -e factory/.env
+    checkout_src "$target_sha" -e .env
     build_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     if [ "$T12_UPDATE_SKIP_TESTS" != 1 ]; then
-      docker build -f "$SRC/factory/container/factory.Dockerfile" --target go-test "$SRC"
+      docker build -f "$SRC/container/factory.Dockerfile" --target go-test "$SRC"
     fi
-    docker build -f "$SRC/factory/container/factory.Dockerfile" --target factory \
+    docker build -f "$SRC/container/factory.Dockerfile" --target factory \
       --build-arg "BUILD_COMMIT=$target_sha" --build-arg "BUILD_TIME=$build_time" \
       -t "t12-factory:$target_sha" "$SRC"
     if [ "$T12_UPDATE_DOCS" = 1 ]; then
-      docker build -f "$SRC/factory/container/factory.Dockerfile" --target docs -t "t12-docs:$target_sha" "$SRC"
+      docker build -f "$SRC/container/factory.Dockerfile" --target docs -t "t12-docs:$target_sha" "$SRC"
     fi
   )
 }
 
 mode_on_build_fail() {
   if [ -n "$current_sha" ] && git -C "$SRC" cat-file -e "${current_sha}^{commit}" 2>/dev/null; then
-    checkout_src "$current_sha" -e factory/.env || true
+    checkout_src "$current_sha" -e .env || true
   fi
   log "container build or tests failed for $target_sha; keeping current release active"
 }
 
 mode_stage_only() {
   if [ "$LINK_CURRENT" = 1 ] || ! docker image inspect "t12-factory:current" >/dev/null 2>&1; then
-    checkout_src "$target_sha" -e factory/.env
+    checkout_src "$target_sha" -e .env
     docker tag "t12-factory:$target_sha" "t12-factory:current"
     if [ "$T12_UPDATE_DOCS" = 1 ] && docker image inspect "t12-docs:$target_sha" >/dev/null 2>&1; then
       docker tag "t12-docs:$target_sha" "t12-docs:current"
@@ -148,7 +148,7 @@ mode_stage_only() {
 }
 
 mode_prepare_switch() {
-  checkout_src "$target_sha" -e factory/.env
+  checkout_src "$target_sha" -e .env
   factory_cid="$(compose ps -q factory 2>/dev/null || true)"
   factory_running=0
   if [ -n "$factory_cid" ] && [ "$(docker inspect -f '{{.State.Running}}' "$factory_cid" 2>/dev/null || echo false)" = "true" ]; then
@@ -245,7 +245,7 @@ mode_resolve_rollback() {
     return 1
   fi
   if [ -n "$current_sha" ] && git -C "$SRC" cat-file -e "${current_sha}^{commit}" 2>/dev/null; then
-    checkout_src "$current_sha" -e factory/.env || true
+    checkout_src "$current_sha" -e .env || true
   fi
 }
 

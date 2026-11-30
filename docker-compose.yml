@@ -17,8 +17,8 @@ services:
   factory:
     image: t12-factory:${T12_IMAGE_TAG:-current}
     build:
-      context: ..
-      dockerfile: factory/container/factory.Dockerfile
+      context: .
+      dockerfile: container/factory.Dockerfile
       target: factory
     network_mode: service:tailscale
     depends_on:
@@ -64,6 +64,11 @@ services:
       T12_SMTP_USER: ${T12_SMTP_USER:-}
       T12_SMTP_PASSWORD: ${T12_SMTP_PASSWORD:-}
       T12_SMTP_FROM: ${T12_SMTP_FROM:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+      T12_PROJECT_ENV_KEY: ${T12_PROJECT_ENV_KEY:-}
+      T12_GITHUB_CLIENT_ID: ${T12_GITHUB_CLIENT_ID:-}
+      T12_GITHUB_CLIENT_SECRET: ${T12_GITHUB_CLIENT_SECRET:-}
+      T12_SHARED_CREDENTIALS: ${T12_SHARED_CREDENTIALS:-}
     healthcheck:
       test: ["CMD-SHELL", "/usr/local/bin/t12-ui --status >/dev/null"]
       interval: 15s
@@ -74,8 +79,8 @@ services:
   docs:
     image: t12-docs:${T12_IMAGE_TAG:-current}
     build:
-      context: ..
-      dockerfile: factory/container/factory.Dockerfile
+      context: .
+      dockerfile: container/factory.Dockerfile
       target: docs
     network_mode: service:tailscale
     depends_on:

@@ -46,7 +46,7 @@ exit 0
 		"T12_UPDATE_DOCS=0",
 		"T12_UPDATE_SKIP_TESTS=1",
 	}
-	script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+	script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 	code, out := runAutoupdate(t, script, env, "--seed-from", seedDir, "--stage-only", "--link-current")
 	if code != 0 {
 		t.Fatalf("autoupdate-docker.sh exited %d:\n%s", code, out)
@@ -65,7 +65,7 @@ exit 0
 func TestAutoupdateDockerColimaAutostartsFreshAndExistingProfiles(t *testing.T) {
 	t.Parallel()
 	seedDir, _ := setupContainerSeedRepo(t)
-	script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+	script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 	preSock := filepath.Join(shortTempDir(t), "live.sock")
 	listenUnixSocket(t, preSock)
 
@@ -168,7 +168,7 @@ exit 1
 func TestAutoupdateDockerFailsFastWithoutRecordingCommitFailure(t *testing.T) {
 	t.Parallel()
 	seedDir, _ := setupContainerSeedRepo(t)
-	script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+	script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 
 	t.Run("containerd-only Colima profile gives colima delete guidance", func(t *testing.T) {
 		t.Parallel()
@@ -302,7 +302,7 @@ exit 0
 		"PATH=" + binDir + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"HOME=" + fakeHome,
 	}
-	script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+	script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 	code, out := runAutoupdate(t, script, env, "--seed-from", seedDir, "--env-file", envFile)
 	if code != 0 {
 		t.Fatalf("autoupdate-docker.sh exited %d:\n%s", code, out)
@@ -360,7 +360,7 @@ exit 0
 			"PATH=" + binDir + ":/usr/bin:/bin",
 			"HOME=" + fakeHome,
 		}
-		script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+		script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 		code, out := runAutoupdate(t, script, env, "--seed-from", seedDir, "--stage-only", "--link-current", "--env-file", envFile)
 		if code != 0 {
 			t.Fatalf("autoupdate-docker with .env.compose.example failed (%d):\n%s", code, out)
@@ -389,7 +389,7 @@ exit 1
 			"T12_ROOT=" + filepath.Join(fakeHome, "t12"),
 			"T12_CONTAINER_ENGINE=auto",
 		}
-		script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+		script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 		code, out := runAutoupdate(t, script, env, "--seed-from", seedDir, "--stage-only")
 		if code == 0 {
 			t.Fatalf("expected failure when Linux docker is stopped:\n%s", out)
@@ -431,7 +431,7 @@ exit 0
 			"PATH=" + binDir + string(os.PathListSeparator) + os.Getenv("PATH"),
 			"HOME=" + fakeHome,
 		}
-		script := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+		script := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 		code, out := runAutoupdate(t, script, env, "--seed-from", seedDir, "--stage-only", "--link-current", "--env-file", envFile)
 		if code != 0 {
 			t.Fatalf("T12_ROOT=$HOME/t12 failed (%d):\n%s", code, out)
@@ -487,14 +487,14 @@ exit 0
 			"T12_UPDATE_DOCS=0",
 			"T12_UPDATE_SKIP_TESTS=1",
 		}
-		seedScript := filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh")
+		seedScript := filepath.Join(seedDir, "scripts", "autoupdate-docker.sh")
 		_ = os.Remove(failFile)
 		if code, out := runAutoupdate(t, seedScript, env, "--seed-from", seedDir, "--stage-only", "--link-current"); code != 0 {
 			t.Fatalf("v1 stage failed (%d):\n%s", code, out)
 		}
 
 		stagedScript := filepath.Join(root, "scripts", "autoupdate-docker.sh")
-		if err := os.WriteFile(filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh"), []byte("#!/usr/bin/env bash\nif then\n"), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(seedDir, "scripts", "autoupdate-docker.sh"), []byte("#!/usr/bin/env bash\nif then\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		gitExec(t, seedDir, "add", ".")
@@ -508,7 +508,7 @@ exit 0
 			t.Fatalf("failed build left $SRC at %s, want restored %s", srcHead, v1)
 		}
 
-		copyScript(t, "autoupdate-docker.sh", filepath.Join(seedDir, "factory", "scripts", "autoupdate-docker.sh"))
+		copyScript(t, "autoupdate-docker.sh", filepath.Join(seedDir, "scripts", "autoupdate-docker.sh"))
 		gitExec(t, seedDir, "add", ".")
 		gitExec(t, seedDir, "commit", "-q", "-m", "v3 fixed")
 		v3 := gitExec(t, seedDir, "rev-parse", "HEAD")
