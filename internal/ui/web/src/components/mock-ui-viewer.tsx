@@ -460,11 +460,11 @@ export function MockUIViewer({
                 sandbox="allow-scripts"
                 referrerPolicy="no-referrer"
                 onLoad={() => setLoadedKey(key)}
-                className={cn("block border-0 bg-white", commentMode && "cursor-crosshair")}
+                className={cn("bg-background block border-0", commentMode && "cursor-crosshair")}
                 style={{ width: spec.w, height: spec.h }}
               />
               {!loaded && !stalled && (
-                <div role="status" className="absolute inset-0 grid place-items-center bg-white text-sm text-slate-500">
+                <div role="status" className="bg-background text-muted-foreground absolute inset-0 grid place-items-center text-sm">
                   <span className="flex items-center gap-2">
                     <Spinner size="size-4" aria-hidden /> Drawing the page…
                   </span>
