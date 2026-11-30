@@ -1,0 +1,408 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1900 1250" width="1900" height="1250" fill="none">
+  <defs>
+    
+    <linearGradient id="gt-fade-sheet-d-1" gradientUnits="userSpaceOnUse" x1="256" y1="72" x2="256" y2="440">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#3f3f46" />
+    </linearGradient>
+  
+    <linearGradient id="gt-fade-sheet-l-1" gradientUnits="userSpaceOnUse" x1="256" y1="72" x2="256" y2="440">
+      <stop offset="0%" stop-color="#09090b" />
+      <stop offset="100%" stop-color="#d4d4d8" />
+    </linearGradient>
+  
+    <linearGradient id="gtc-ring-sheet-d-2" gradientUnits="userSpaceOnUse" x1="90" y1="90" x2="420" y2="420">
+      <stop offset="0%" stop-color="#FF1E56" />
+      <stop offset="100%" stop-color="#0096FF" />
+    </linearGradient>
+    <linearGradient id="gtc-sub-sheet-d-2" gradientUnits="userSpaceOnUse" x1="80" y1="256" x2="256" y2="80">
+      <stop offset="0%" stop-color="#0096FF" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#FF1E56" />
+    </linearGradient>
+  
+    <linearGradient id="gtc-ring-sheet-l-2" gradientUnits="userSpaceOnUse" x1="90" y1="90" x2="420" y2="420">
+      <stop offset="0%" stop-color="#FF1E56" />
+      <stop offset="100%" stop-color="#0096FF" />
+    </linearGradient>
+    <linearGradient id="gtc-sub-sheet-l-2" gradientUnits="userSpaceOnUse" x1="80" y1="256" x2="256" y2="80">
+      <stop offset="0%" stop-color="#0096FF" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#FF1E56" />
+    </linearGradient>
+  
+    <linearGradient id="gr-stem-sheet-d-3" gradientUnits="userSpaceOnUse" x1="255" y1="198" x2="255" y2="404">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.18" />
+    </linearGradient>
+    <linearGradient id="gr-wing-sheet-d-3" gradientUnits="userSpaceOnUse" x1="312" y1="220" x2="396" y2="380">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.45" />
+    </linearGradient>
+  
+    <linearGradient id="gr-stem-sheet-l-3" gradientUnits="userSpaceOnUse" x1="255" y1="198" x2="255" y2="404">
+      <stop offset="0%" stop-color="#09090b" stop-opacity="1" />
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0.22" />
+    </linearGradient>
+    <linearGradient id="gr-wing-sheet-l-3" gradientUnits="userSpaceOnUse" x1="312" y1="220" x2="396" y2="380">
+      <stop offset="0%" stop-color="#09090b" stop-opacity="1" />
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0.45" />
+    </linearGradient>
+  
+    <pattern id="geist-dots" x="0" y="0" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#e4e4e7" />
+    </pattern>
+  </defs>
+  <rect width="1900" height="1250" fill="#fafafa" />
+  <rect width="1900" height="1250" fill="url(#geist-dots)" />
+
+  <text x="80" y="82" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="38" font-weight="600" letter-spacing="-1.4">turbo-12f · Geist Brand Guidelines &amp; Symbols</text>
+  <text x="80" y="118" fill="#71717a" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="16">Adapted from vercel.com/geist/brands — mitered vector geometry, radial orbital cuts, and directional fades on Swiss grids.</text>
+  
+  <g transform="translate(80, 180)">
+    <rect x="0" y="0" width="420" height="1010" rx="14" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.2" />
+
+    <!-- Header -->
+    <text x="28" y="44" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="19" font-weight="600" letter-spacing="-0.4">01 / Geist t12</text>
+    <text x="28" y="68" fill="#71717a" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5">Custom 45° chamfered t12 monogram</text>
+    <text x="28" y="90" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="11">v0 + eve DNA</text>
+
+    <!-- Dark Geist Tile Cell -->
+    <rect x="28" y="114" width="364" height="270" rx="12" fill="#000000" />
+    <text x="46" y="140" fill="#52525b" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">SYMBOL · DARK</text>
+    <g transform="translate(116, 154) scale(0.365)">
+<path fill="#ffffff" d="M 76 144 H 204 L 180 182 H 158 V 368 H 116 V 182 H 76 Z" />
+  <path fill="#a1a1aa" d="M 234 144 H 274 V 368 H 234 V 196 L 208 196 L 208 170 Z" />
+  <path fill="#ffffff" d="M 300 144 H 416 L 438 166 V 246 L 416 268 H 342 V 330 H 438 V 368 H 298 V 246 L 320 228 H 396 V 182 H 300 Z" />
+    </g>
+
+    <!-- Light Geist Tile Cell -->
+    <rect x="28" y="400" width="364" height="230" rx="12" fill="#fafafa" stroke="#e4e4e7" stroke-width="1" />
+    <text x="46" y="426" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">SYMBOL · LIGHT</text>
+    <g transform="translate(132, 434) scale(0.305)">
+<path fill="#09090b" d="M 76 144 H 204 L 180 182 H 158 V 368 H 116 V 182 H 76 Z" />
+  <path fill="#52525b" d="M 234 144 H 274 V 368 H 234 V 196 L 208 196 L 208 170 Z" />
+  <path fill="#09090b" d="M 300 144 H 416 L 438 166 V 246 L 416 268 H 342 V 330 H 438 V 368 H 298 V 246 L 320 228 H 396 V 182 H 300 Z" />
+    </g>
+
+    <!-- Horizontal Dark Lockup -->
+    <rect x="28" y="646" width="364" height="114" rx="12" fill="#09090b" />
+    <text x="46" y="670" fill="#52525b" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">LOCKUP · DARK</text>
+    <g transform="translate(56, 686)">
+      <g transform="scale(0.105)">
+<path fill="#ffffff" d="M 76 144 H 204 L 180 182 H 158 V 368 H 116 V 182 H 76 Z" />
+  <path fill="#a1a1aa" d="M 234 144 H 274 V 368 H 234 V 196 L 208 196 L 208 170 Z" />
+  <path fill="#ffffff" d="M 300 144 H 416 L 438 166 V 246 L 416 268 H 342 V 330 H 438 V 368 H 298 V 246 L 320 228 H 396 V 182 H 300 Z" />
+      </g>
+      <text x="68" y="38" fill="#ffffff" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="34" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+
+    <!-- Horizontal Light Lockup -->
+    <rect x="28" y="776" width="364" height="114" rx="12" fill="#ffffff" stroke="#e4e4e7" stroke-width="1" />
+    <text x="46" y="800" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">LOCKUP · LIGHT</text>
+    <g transform="translate(56, 816)">
+      <g transform="scale(0.105)">
+<path fill="#09090b" d="M 76 144 H 204 L 180 182 H 158 V 368 H 116 V 182 H 76 Z" />
+  <path fill="#52525b" d="M 234 144 H 274 V 368 H 234 V 196 L 208 196 L 208 170 Z" />
+  <path fill="#09090b" d="M 300 144 H 416 L 438 166 V 246 L 416 268 H 342 V 330 H 438 V 368 H 298 V 246 L 320 228 H 396 V 182 H 300 Z" />
+      </g>
+      <text x="68" y="38" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="34" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+
+    <!-- Scale check row -->
+    <text x="28" y="932" fill="#71717a" font-family="ui-monospace, monospace" font-size="10.5" letter-spacing="1">OPTICAL TEST · 40px / 24px / 16px</text>
+    <g transform="translate(28, 948)">
+      <rect x="0" y="0" width="40" height="40" rx="9" fill="#000000" />
+      <g transform="translate(5 5) scale(0.058)">
+<path fill="#ffffff" d="M 76 144 H 204 L 180 182 H 158 V 368 H 116 V 182 H 76 Z" />
+  <path fill="#a1a1aa" d="M 234 144 H 274 V 368 H 234 V 196 L 208 196 L 208 170 Z" />
+  <path fill="#ffffff" d="M 300 144 H 416 L 438 166 V 246 L 416 268 H 342 V 330 H 438 V 368 H 298 V 246 L 320 228 H 396 V 182 H 300 Z" />
+      </g>
+      <rect x="52" y="8" width="24" height="24" rx="6" fill="#000000" />
+      <g transform="translate(55 11) scale(0.035)">
+<path fill="#ffffff" d="M 76 144 H 204 L 180 182 H 158 V 368 H 116 V 182 H 76 Z" />
+  <path fill="#a1a1aa" d="M 234 144 H 274 V 368 H 234 V 196 L 208 196 L 208 170 Z" />
+  <path fill="#ffffff" d="M 300 144 H 416 L 438 166 V 246 L 416 268 H 342 V 330 H 438 V 368 H 298 V 246 L 320 228 H 396 V 182 H 300 Z" />
+      </g>
+      <rect x="88" y="12" width="16" height="16" rx="4" fill="#000000" />
+      <g transform="translate(90 14) scale(0.023)">
+<path fill="#ffffff" d="M 76 144 H 204 L 180 182 H 158 V 368 H 116 V 182 H 76 Z" />
+  <path fill="#a1a1aa" d="M 234 144 H 274 V 368 H 234 V 196 L 208 196 L 208 170 Z" />
+  <path fill="#ffffff" d="M 300 144 H 416 L 438 166 V 246 L 416 268 H 342 V 330 H 438 V 368 H 298 V 246 L 320 228 H 396 V 182 H 300 Z" />
+      </g>
+      <rect x="120" y="8" width="24" height="24" rx="6" fill="#ffffff" stroke="#d4d4d8" stroke-width="1" />
+      <g transform="translate(123 11) scale(0.035)">
+<path fill="#09090b" d="M 76 144 H 204 L 180 182 H 158 V 368 H 116 V 182 H 76 Z" />
+  <path fill="#52525b" d="M 234 144 H 274 V 368 H 234 V 196 L 208 196 L 208 170 Z" />
+  <path fill="#09090b" d="M 300 144 H 416 L 438 166 V 246 L 416 268 H 342 V 330 H 438 V 368 H 298 V 246 L 320 228 H 396 V 182 H 300 Z" />
+      </g>
+    </g>
+  </g>
+  <g transform="translate(520, 180)">
+    <rect x="0" y="0" width="420" height="1010" rx="14" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.2" />
+
+    <!-- Header -->
+    <text x="28" y="44" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="19" font-weight="600" letter-spacing="-0.4">02 / Turbo Core (Mono)</text>
+    <text x="28" y="68" fill="#71717a" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5">Split orbital ring + 3-facet Swiss cube</text>
+    <text x="28" y="90" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="11">Turborepo DNA</text>
+
+    <!-- Dark Geist Tile Cell -->
+    <rect x="28" y="114" width="364" height="270" rx="12" fill="#000000" />
+    <text x="46" y="140" fill="#52525b" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">SYMBOL · DARK</text>
+    <g transform="translate(116, 154) scale(0.365)">
+<path fill="url(#gt-fade-sheet-d-1)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="#71717a" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#ffffff" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#d4d4d8" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#71717a" points="261,259 337,215 337,303 261,347" />
+    </g>
+
+    <!-- Light Geist Tile Cell -->
+    <rect x="28" y="400" width="364" height="230" rx="12" fill="#fafafa" stroke="#e4e4e7" stroke-width="1" />
+    <text x="46" y="426" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">SYMBOL · LIGHT</text>
+    <g transform="translate(132, 434) scale(0.305)">
+<path fill="url(#gt-fade-sheet-l-1)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="#a1a1aa" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#09090b" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#52525b" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#a1a1aa" points="261,259 337,215 337,303 261,347" />
+    </g>
+
+    <!-- Horizontal Dark Lockup -->
+    <rect x="28" y="646" width="364" height="114" rx="12" fill="#09090b" />
+    <text x="46" y="670" fill="#52525b" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">LOCKUP · DARK</text>
+    <g transform="translate(56, 686)">
+      <g transform="scale(0.105)">
+<path fill="url(#gt-fade-sheet-d-1)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="#71717a" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#ffffff" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#d4d4d8" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#71717a" points="261,259 337,215 337,303 261,347" />
+      </g>
+      <text x="68" y="38" fill="#ffffff" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="34" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+
+    <!-- Horizontal Light Lockup -->
+    <rect x="28" y="776" width="364" height="114" rx="12" fill="#ffffff" stroke="#e4e4e7" stroke-width="1" />
+    <text x="46" y="800" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">LOCKUP · LIGHT</text>
+    <g transform="translate(56, 816)">
+      <g transform="scale(0.105)">
+<path fill="url(#gt-fade-sheet-l-1)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="#a1a1aa" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#09090b" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#52525b" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#a1a1aa" points="261,259 337,215 337,303 261,347" />
+      </g>
+      <text x="68" y="38" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="34" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+
+    <!-- Scale check row -->
+    <text x="28" y="932" fill="#71717a" font-family="ui-monospace, monospace" font-size="10.5" letter-spacing="1">OPTICAL TEST · 40px / 24px / 16px</text>
+    <g transform="translate(28, 948)">
+      <rect x="0" y="0" width="40" height="40" rx="9" fill="#000000" />
+      <g transform="translate(5 5) scale(0.058)">
+<path fill="url(#gt-fade-sheet-d-1)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="#71717a" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#ffffff" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#d4d4d8" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#71717a" points="261,259 337,215 337,303 261,347" />
+      </g>
+      <rect x="52" y="8" width="24" height="24" rx="6" fill="#000000" />
+      <g transform="translate(55 11) scale(0.035)">
+<path fill="url(#gt-fade-sheet-d-1)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="#71717a" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#ffffff" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#d4d4d8" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#71717a" points="261,259 337,215 337,303 261,347" />
+      </g>
+      <rect x="88" y="12" width="16" height="16" rx="4" fill="#000000" />
+      <g transform="translate(90 14) scale(0.023)">
+<path fill="url(#gt-fade-sheet-d-1)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="#71717a" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#ffffff" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#d4d4d8" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#71717a" points="261,259 337,215 337,303 261,347" />
+      </g>
+      <rect x="120" y="8" width="24" height="24" rx="6" fill="#ffffff" stroke="#d4d4d8" stroke-width="1" />
+      <g transform="translate(123 11) scale(0.035)">
+<path fill="url(#gt-fade-sheet-l-1)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="#a1a1aa" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#09090b" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#52525b" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#a1a1aa" points="261,259 337,215 337,303 261,347" />
+      </g>
+    </g>
+  </g>
+  <g transform="translate(960, 180)">
+    <rect x="0" y="0" width="420" height="1010" rx="14" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.2" />
+
+    <!-- Header -->
+    <text x="28" y="44" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="19" font-weight="600" letter-spacing="-0.4">03 / Turbo Core (Prism)</text>
+    <text x="28" y="68" fill="#71717a" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5">Spectral ring + pure monochrome cube</text>
+    <text x="28" y="90" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="11">Turbopack Gradient DNA</text>
+
+    <!-- Dark Geist Tile Cell -->
+    <rect x="28" y="114" width="364" height="270" rx="12" fill="#000000" />
+    <text x="46" y="140" fill="#52525b" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">SYMBOL · DARK</text>
+    <g transform="translate(116, 154) scale(0.365)">
+<path fill="url(#gtc-ring-sheet-d-2)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="url(#gtc-sub-sheet-d-2)" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#ffffff" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#e4e4e7" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#a1a1aa" points="261,259 337,215 337,303 261,347" />
+    </g>
+
+    <!-- Light Geist Tile Cell -->
+    <rect x="28" y="400" width="364" height="230" rx="12" fill="#fafafa" stroke="#e4e4e7" stroke-width="1" />
+    <text x="46" y="426" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">SYMBOL · LIGHT</text>
+    <g transform="translate(132, 434) scale(0.305)">
+<path fill="url(#gtc-ring-sheet-l-2)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="url(#gtc-sub-sheet-l-2)" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#09090b" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#3f3f46" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#71717a" points="261,259 337,215 337,303 261,347" />
+    </g>
+
+    <!-- Horizontal Dark Lockup -->
+    <rect x="28" y="646" width="364" height="114" rx="12" fill="#09090b" />
+    <text x="46" y="670" fill="#52525b" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">LOCKUP · DARK</text>
+    <g transform="translate(56, 686)">
+      <g transform="scale(0.105)">
+<path fill="url(#gtc-ring-sheet-d-2)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="url(#gtc-sub-sheet-d-2)" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#ffffff" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#e4e4e7" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#a1a1aa" points="261,259 337,215 337,303 261,347" />
+      </g>
+      <text x="68" y="38" fill="#ffffff" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="34" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+
+    <!-- Horizontal Light Lockup -->
+    <rect x="28" y="776" width="364" height="114" rx="12" fill="#ffffff" stroke="#e4e4e7" stroke-width="1" />
+    <text x="46" y="800" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">LOCKUP · LIGHT</text>
+    <g transform="translate(56, 816)">
+      <g transform="scale(0.105)">
+<path fill="url(#gtc-ring-sheet-l-2)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="url(#gtc-sub-sheet-l-2)" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#09090b" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#3f3f46" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#71717a" points="261,259 337,215 337,303 261,347" />
+      </g>
+      <text x="68" y="38" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="34" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+
+    <!-- Scale check row -->
+    <text x="28" y="932" fill="#71717a" font-family="ui-monospace, monospace" font-size="10.5" letter-spacing="1">OPTICAL TEST · 40px / 24px / 16px</text>
+    <g transform="translate(28, 948)">
+      <rect x="0" y="0" width="40" height="40" rx="9" fill="#000000" />
+      <g transform="translate(5 5) scale(0.058)">
+<path fill="url(#gtc-ring-sheet-d-2)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="url(#gtc-sub-sheet-d-2)" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#ffffff" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#e4e4e7" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#a1a1aa" points="261,259 337,215 337,303 261,347" />
+      </g>
+      <rect x="52" y="8" width="24" height="24" rx="6" fill="#000000" />
+      <g transform="translate(55 11) scale(0.035)">
+<path fill="url(#gtc-ring-sheet-d-2)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="url(#gtc-sub-sheet-d-2)" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#ffffff" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#e4e4e7" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#a1a1aa" points="261,259 337,215 337,303 261,347" />
+      </g>
+      <rect x="88" y="12" width="16" height="16" rx="4" fill="#000000" />
+      <g transform="translate(90 14) scale(0.023)">
+<path fill="url(#gtc-ring-sheet-d-2)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="url(#gtc-sub-sheet-d-2)" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#ffffff" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#e4e4e7" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#a1a1aa" points="261,259 337,215 337,303 261,347" />
+      </g>
+      <rect x="120" y="8" width="24" height="24" rx="6" fill="#ffffff" stroke="#d4d4d8" stroke-width="1" />
+      <g transform="translate(123 11) scale(0.035)">
+<path fill="url(#gtc-ring-sheet-l-2)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="url(#gtc-sub-sheet-l-2)" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#09090b" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#3f3f46" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#71717a" points="261,259 337,215 337,303 261,347" />
+      </g>
+    </g>
+  </g>
+  <g transform="translate(1400, 180)">
+    <rect x="0" y="0" width="420" height="1010" rx="14" fill="#ffffff" stroke="#e4e4e7" stroke-width="1.2" />
+
+    <!-- Header -->
+    <text x="28" y="44" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="19" font-weight="600" letter-spacing="-0.4">04 / Razor Gate</text>
+    <text x="28" y="68" fill="#71717a" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5">Mitered release beam + gradient fade stem</text>
+    <text x="28" y="90" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="11">Next.js + Geist DNA</text>
+
+    <!-- Dark Geist Tile Cell -->
+    <rect x="28" y="114" width="364" height="270" rx="12" fill="#000000" />
+    <text x="46" y="140" fill="#52525b" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">SYMBOL · DARK</text>
+    <g transform="translate(116, 154) scale(0.365)">
+<path fill="#ffffff" d="M 108 108 H 404 L 352 174 H 108 Z" />
+  <path fill="url(#gr-stem-sheet-d-3)" d="M 206 198 H 274 V 404 H 206 Z" />
+  <path fill="url(#gr-wing-sheet-d-3)" d="M 300 222 H 374 L 300 316 Z" />
+    </g>
+
+    <!-- Light Geist Tile Cell -->
+    <rect x="28" y="400" width="364" height="230" rx="12" fill="#fafafa" stroke="#e4e4e7" stroke-width="1" />
+    <text x="46" y="426" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">SYMBOL · LIGHT</text>
+    <g transform="translate(132, 434) scale(0.305)">
+<path fill="#09090b" d="M 108 108 H 404 L 352 174 H 108 Z" />
+  <path fill="url(#gr-stem-sheet-l-3)" d="M 206 198 H 274 V 404 H 206 Z" />
+  <path fill="url(#gr-wing-sheet-l-3)" d="M 300 222 H 374 L 300 316 Z" />
+    </g>
+
+    <!-- Horizontal Dark Lockup -->
+    <rect x="28" y="646" width="364" height="114" rx="12" fill="#09090b" />
+    <text x="46" y="670" fill="#52525b" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">LOCKUP · DARK</text>
+    <g transform="translate(56, 686)">
+      <g transform="scale(0.105)">
+<path fill="#ffffff" d="M 108 108 H 404 L 352 174 H 108 Z" />
+  <path fill="url(#gr-stem-sheet-d-3)" d="M 206 198 H 274 V 404 H 206 Z" />
+  <path fill="url(#gr-wing-sheet-d-3)" d="M 300 222 H 374 L 300 316 Z" />
+      </g>
+      <text x="68" y="38" fill="#ffffff" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="34" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+
+    <!-- Horizontal Light Lockup -->
+    <rect x="28" y="776" width="364" height="114" rx="12" fill="#ffffff" stroke="#e4e4e7" stroke-width="1" />
+    <text x="46" y="800" fill="#a1a1aa" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1">LOCKUP · LIGHT</text>
+    <g transform="translate(56, 816)">
+      <g transform="scale(0.105)">
+<path fill="#09090b" d="M 108 108 H 404 L 352 174 H 108 Z" />
+  <path fill="url(#gr-stem-sheet-l-3)" d="M 206 198 H 274 V 404 H 206 Z" />
+  <path fill="url(#gr-wing-sheet-l-3)" d="M 300 222 H 374 L 300 316 Z" />
+      </g>
+      <text x="68" y="38" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="34" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+
+    <!-- Scale check row -->
+    <text x="28" y="932" fill="#71717a" font-family="ui-monospace, monospace" font-size="10.5" letter-spacing="1">OPTICAL TEST · 40px / 24px / 16px</text>
+    <g transform="translate(28, 948)">
+      <rect x="0" y="0" width="40" height="40" rx="9" fill="#000000" />
+      <g transform="translate(5 5) scale(0.058)">
+<path fill="#ffffff" d="M 108 108 H 404 L 352 174 H 108 Z" />
+  <path fill="url(#gr-stem-sheet-d-3)" d="M 206 198 H 274 V 404 H 206 Z" />
+  <path fill="url(#gr-wing-sheet-d-3)" d="M 300 222 H 374 L 300 316 Z" />
+      </g>
+      <rect x="52" y="8" width="24" height="24" rx="6" fill="#000000" />
+      <g transform="translate(55 11) scale(0.035)">
+<path fill="#ffffff" d="M 108 108 H 404 L 352 174 H 108 Z" />
+  <path fill="url(#gr-stem-sheet-d-3)" d="M 206 198 H 274 V 404 H 206 Z" />
+  <path fill="url(#gr-wing-sheet-d-3)" d="M 300 222 H 374 L 300 316 Z" />
+      </g>
+      <rect x="88" y="12" width="16" height="16" rx="4" fill="#000000" />
+      <g transform="translate(90 14) scale(0.023)">
+<path fill="#ffffff" d="M 108 108 H 404 L 352 174 H 108 Z" />
+  <path fill="url(#gr-stem-sheet-d-3)" d="M 206 198 H 274 V 404 H 206 Z" />
+  <path fill="url(#gr-wing-sheet-d-3)" d="M 300 222 H 374 L 300 316 Z" />
+      </g>
+      <rect x="120" y="8" width="24" height="24" rx="6" fill="#ffffff" stroke="#d4d4d8" stroke-width="1" />
+      <g transform="translate(123 11) scale(0.035)">
+<path fill="#09090b" d="M 108 108 H 404 L 352 174 H 108 Z" />
+  <path fill="url(#gr-stem-sheet-l-3)" d="M 206 198 H 274 V 404 H 206 Z" />
+  <path fill="url(#gr-wing-sheet-l-3)" d="M 300 222 H 374 L 300 316 Z" />
+      </g>
+    </g>
+  </g>
+</svg>

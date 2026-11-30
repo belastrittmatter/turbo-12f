@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+<defs>
+    <linearGradient id="gtc-ring-2-geist-turbo-core-color-light" gradientUnits="userSpaceOnUse" x1="90" y1="90" x2="420" y2="420">
+      <stop offset="0%" stop-color="#FF1E56" />
+      <stop offset="100%" stop-color="#0096FF" />
+    </linearGradient>
+    <linearGradient id="gtc-sub-2-geist-turbo-core-color-light" gradientUnits="userSpaceOnUse" x1="80" y1="256" x2="256" y2="80">
+      <stop offset="0%" stop-color="#0096FF" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#FF1E56" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="504" height="504" rx="112" fill="#ffffff" stroke="#e4e4e7" stroke-width="4" />
+  <g transform="translate(66.56 66.56) scale(0.74)">
+<path fill="url(#gtc-ring-2-geist-turbo-core-color-light)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="url(#gtc-sub-2-geist-turbo-core-color-light)" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#09090b" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#3f3f46" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#71717a" points="261,259 337,215 337,303 261,347" />
+  </g>
+</svg>

@@ -1,0 +1,234 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1160" width="1800" height="1160" fill="none">
+  <!-- Light Vercel Open Source Top Half -->
+  <rect x="0" y="0" width="1800" height="610" fill="#fafafa" />
+  <text x="70" y="72" fill="#171717" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" letter-spacing="-1">turbo-12f · Vercel Ecosystem Logo Concepts</text>
+  <text x="70" y="106" fill="#737373" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="15">Inspired by Vercel Open Source (Turbo, AI SDK, Workflow SDK, SWR, shadcn/ui) — crisp light OSS grid + dark product tiles.</text>
+  
+  <g transform="translate(70, 148)">
+    <rect x="0" y="0" width="415" height="430" fill="#ffffff" stroke="#e5e5e5" stroke-width="1" />
+    <!-- Muted Vercel-OSS Center Lockup -->
+    
+      <g transform="translate(96, 108)">
+        <g transform="scale(0.12)">
+<path d="M 311.4 103.8 A 162 162 0 1 1 103.8 200.6" stroke="#737373" stroke-width="34" stroke-linecap="round" fill="none" />
+  <path d="M 239.0 352.5 A 98 98 0 1 1 340.9 207.0" stroke="#737373" stroke-width="34" stroke-linecap="round" fill="none" />
+  <circle cx="256" cy="256" r="30" fill="#737373" />
+        </g>
+        <text x="72" y="42" fill="#737373" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="36" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+      </g>
+    <!-- Divider hint & card caption just like vercel.com/open-source -->
+    <text x="32" y="292" fill="#171717" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="18" font-weight="600" letter-spacing="-0.3">01 / Turbine 12</text>
+    <text x="32" y="318" fill="#737373" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13">Concentric split-ring verification loop + core</text>
+    <text x="32" y="350" fill="#a3a3a3" font-family="ui-monospace, monospace" font-size="11">Turbo DNA</text>
+    <!-- Small light favicon badges -->
+    <g transform="translate(32, 372)">
+      <rect x="0" y="0" width="32" height="32" rx="8" fill="#ffffff" stroke="#e5e5e5" stroke-width="1" />
+      <g transform="translate(4 4) scale(0.047)">
+<path d="M 311.4 103.8 A 162 162 0 1 1 103.8 200.6" stroke="#171717" stroke-width="34" stroke-linecap="round" fill="none" />
+  <path d="M 239.0 352.5 A 98 98 0 1 1 340.9 207.0" stroke="#171717" stroke-width="34" stroke-linecap="round" fill="none" />
+  <circle cx="256" cy="256" r="30" fill="#171717" />
+      </g>
+      <rect x="44" y="6" width="20" height="20" rx="5" fill="#171717" />
+      <g transform="translate(46.5 8.5) scale(0.029)">
+<path d="M 311.4 103.8 A 162 162 0 1 1 103.8 200.6" stroke="#ffffff" stroke-width="34" stroke-linecap="round" fill="none" />
+  <path d="M 239.0 352.5 A 98 98 0 1 1 340.9 207.0" stroke="#ffffff" stroke-width="34" stroke-linecap="round" fill="none" />
+  <circle cx="256" cy="256" r="30" fill="#ffffff" />
+      </g>
+    </g>
+  </g>
+  <g transform="translate(485, 148)">
+    <rect x="0" y="0" width="415" height="430" fill="#ffffff" stroke="#e5e5e5" stroke-width="1" />
+    <!-- Muted Vercel-OSS Center Lockup -->
+    
+      <g transform="translate(96, 108)">
+        <g transform="scale(0.12)">
+<line x1="120" y1="376" x2="250" y2="136" stroke="#737373" stroke-width="34" stroke-linecap="round" />
+  <line x1="212" y1="376" x2="342" y2="136" stroke="#737373" stroke-width="34" stroke-linecap="round" />
+  <line x1="304" y1="376" x2="386" y2="226" stroke="#737373" stroke-width="34" stroke-linecap="round" />
+        </g>
+        <text x="72" y="42" fill="#737373" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="36" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+      </g>
+    <!-- Divider hint & card caption just like vercel.com/open-source -->
+    <text x="32" y="292" fill="#171717" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="18" font-weight="600" letter-spacing="-0.3">02 / Lane Slashes</text>
+    <text x="32" y="318" fill="#737373" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13">Three staggered parallel kinetic lane strokes</text>
+    <text x="32" y="350" fill="#a3a3a3" font-family="ui-monospace, monospace" font-size="11">shadcn/ui + SWR DNA</text>
+    <!-- Small light favicon badges -->
+    <g transform="translate(32, 372)">
+      <rect x="0" y="0" width="32" height="32" rx="8" fill="#ffffff" stroke="#e5e5e5" stroke-width="1" />
+      <g transform="translate(4 4) scale(0.047)">
+<line x1="120" y1="376" x2="250" y2="136" stroke="#171717" stroke-width="34" stroke-linecap="round" />
+  <line x1="212" y1="376" x2="342" y2="136" stroke="#171717" stroke-width="34" stroke-linecap="round" />
+  <line x1="304" y1="376" x2="386" y2="226" stroke="#171717" stroke-width="34" stroke-linecap="round" />
+      </g>
+      <rect x="44" y="6" width="20" height="20" rx="5" fill="#171717" />
+      <g transform="translate(46.5 8.5) scale(0.029)">
+<line x1="120" y1="376" x2="250" y2="136" stroke="#ffffff" stroke-width="34" stroke-linecap="round" />
+  <line x1="212" y1="376" x2="342" y2="136" stroke="#ffffff" stroke-width="34" stroke-linecap="round" />
+  <line x1="304" y1="376" x2="386" y2="226" stroke="#ffffff" stroke-width="34" stroke-linecap="round" />
+      </g>
+    </g>
+  </g>
+  <g transform="translate(900, 148)">
+    <rect x="0" y="0" width="415" height="430" fill="#ffffff" stroke="#e5e5e5" stroke-width="1" />
+    <!-- Muted Vercel-OSS Center Lockup -->
+    <g transform="translate(72, 102) scale(0.62)">
+<text x="28" y="106" fill="#737373" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="84" font-weight="600" letter-spacing="-3.5">turbo</text>
+  <rect x="266" y="42" width="142" height="74" rx="37" stroke="#737373" stroke-width="6.5" fill="none" />
+  <text x="337" y="95" text-anchor="middle" fill="#737373" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="44" font-weight="600" letter-spacing="-1.5">12f</text>
+    </g>
+    <!-- Divider hint & card caption just like vercel.com/open-source -->
+    <text x="32" y="292" fill="#171717" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="18" font-weight="600" letter-spacing="-0.3">03 / Turbo Pill</text>
+    <text x="32" y="318" fill="#737373" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13">Tight typographic wordmark paired with hairline 12f pill</text>
+    <text x="32" y="350" fill="#a3a3a3" font-family="ui-monospace, monospace" font-size="11">AI SDK + Next.js DNA</text>
+    <!-- Small light favicon badges -->
+    <g transform="translate(32, 372)">
+      <rect x="0" y="0" width="32" height="32" rx="8" fill="#ffffff" stroke="#e5e5e5" stroke-width="1" />
+      <g transform="translate(4 4) scale(0.047)">
+<rect x="44" y="136" width="424" height="240" rx="120" stroke="#171717" stroke-width="26" fill="none" />
+  <text x="256" y="294" text-anchor="middle" fill="#171717" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="136" font-weight="600" letter-spacing="-4">12f</text>
+      </g>
+      <rect x="44" y="6" width="20" height="20" rx="5" fill="#171717" />
+      <g transform="translate(46.5 8.5) scale(0.029)">
+<rect x="44" y="136" width="424" height="240" rx="120" stroke="#ffffff" stroke-width="26" fill="none" />
+  <text x="256" y="294" text-anchor="middle" fill="#ffffff" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="136" font-weight="600" letter-spacing="-4">12f</text>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(1315, 148)">
+    <rect x="0" y="0" width="415" height="430" fill="#ffffff" stroke="#e5e5e5" stroke-width="1" />
+    <!-- Muted Vercel-OSS Center Lockup -->
+    
+      <g transform="translate(96, 108)">
+        <g transform="scale(0.12)">
+<path d="M 172 334 L 256 250 L 340 334" stroke="#737373" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <line x1="256" y1="250" x2="256" y2="162" stroke="#737373" stroke-width="26" stroke-linecap="round" />
+  <circle cx="140" cy="366" r="36" stroke="#737373" stroke-width="26" fill="none" />
+  <circle cx="372" cy="366" r="36" stroke="#737373" stroke-width="26" fill="none" />
+  <circle cx="256" cy="126" r="38" fill="#737373" />
+        </g>
+        <text x="72" y="42" fill="#737373" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="36" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+      </g>
+    <!-- Divider hint & card caption just like vercel.com/open-source -->
+    <text x="32" y="292" fill="#171717" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="18" font-weight="600" letter-spacing="-0.3">04 / Workflow Triad</text>
+    <text x="32" y="318" fill="#737373" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13">Twin lane nodes merging up into one verified apex node</text>
+    <text x="32" y="350" fill="#a3a3a3" font-family="ui-monospace, monospace" font-size="11">Workflow SDK DNA</text>
+    <!-- Small light favicon badges -->
+    <g transform="translate(32, 372)">
+      <rect x="0" y="0" width="32" height="32" rx="8" fill="#ffffff" stroke="#e5e5e5" stroke-width="1" />
+      <g transform="translate(4 4) scale(0.047)">
+<path d="M 172 334 L 256 250 L 340 334" stroke="#171717" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <line x1="256" y1="250" x2="256" y2="162" stroke="#171717" stroke-width="26" stroke-linecap="round" />
+  <circle cx="140" cy="366" r="36" stroke="#171717" stroke-width="26" fill="none" />
+  <circle cx="372" cy="366" r="36" stroke="#171717" stroke-width="26" fill="none" />
+  <circle cx="256" cy="126" r="38" fill="#171717" />
+      </g>
+      <rect x="44" y="6" width="20" height="20" rx="5" fill="#171717" />
+      <g transform="translate(46.5 8.5) scale(0.029)">
+<path d="M 172 334 L 256 250 L 340 334" stroke="#ffffff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <line x1="256" y1="250" x2="256" y2="162" stroke="#ffffff" stroke-width="26" stroke-linecap="round" />
+  <circle cx="140" cy="366" r="36" stroke="#ffffff" stroke-width="26" fill="none" />
+  <circle cx="372" cy="366" r="36" stroke="#ffffff" stroke-width="26" fill="none" />
+  <circle cx="256" cy="126" r="38" fill="#ffffff" />
+      </g>
+    </g>
+  </g>
+
+  <!-- Dark Vercel Surface Bottom Half -->
+  <rect x="0" y="610" width="1800" height="550" fill="#000000" />
+  
+  <g transform="translate(70, 660)">
+    <rect x="0" y="0" width="415" height="440" rx="14" fill="#09090b" stroke="rgba(255,255,255,0.12)" stroke-width="1.2" />
+    <text x="28" y="38" fill="#71717a" font-family="ui-monospace, monospace" font-size="11" letter-spacing="1">APP TILE &amp; WORDMARK</text>
+    <!-- 192px Hero App Tile -->
+    <g transform="translate(111, 68)">
+      <rect x="0" y="0" width="192" height="192" rx="44" fill="#000000" stroke="rgba(255,255,255,0.18)" stroke-width="2" />
+      <g transform="translate(25 25) scale(0.278)">
+<path d="M 311.4 103.8 A 162 162 0 1 1 103.8 200.6" stroke="#ffffff" stroke-width="34" stroke-linecap="round" fill="none" />
+  <path d="M 239.0 352.5 A 98 98 0 1 1 340.9 207.0" stroke="#ffffff" stroke-width="34" stroke-linecap="round" fill="none" />
+  <circle cx="256" cy="256" r="30" fill="#ffffff" />
+      </g>
+    </g>
+    <line x1="28" y1="288" x2="387" y2="288" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+    
+    <g transform="translate(96, 308)">
+      <g transform="scale(0.12)">
+<path d="M 311.4 103.8 A 162 162 0 1 1 103.8 200.6" stroke="#ffffff" stroke-width="34" stroke-linecap="round" fill="none" />
+  <path d="M 239.0 352.5 A 98 98 0 1 1 340.9 207.0" stroke="#ffffff" stroke-width="34" stroke-linecap="round" fill="none" />
+  <circle cx="256" cy="256" r="30" fill="#ffffff" />
+      </g>
+      <text x="72" y="42" fill="#ffffff" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="36" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+    <text x="28" y="410" fill="#52525b" font-family="ui-monospace, monospace" font-size="11">1-turbine-12</text>
+  </g>
+  <g transform="translate(485, 660)">
+    <rect x="0" y="0" width="415" height="440" rx="14" fill="#09090b" stroke="rgba(255,255,255,0.12)" stroke-width="1.2" />
+    <text x="28" y="38" fill="#71717a" font-family="ui-monospace, monospace" font-size="11" letter-spacing="1">APP TILE &amp; WORDMARK</text>
+    <!-- 192px Hero App Tile -->
+    <g transform="translate(111, 68)">
+      <rect x="0" y="0" width="192" height="192" rx="44" fill="#000000" stroke="rgba(255,255,255,0.18)" stroke-width="2" />
+      <g transform="translate(25 25) scale(0.278)">
+<line x1="120" y1="376" x2="250" y2="136" stroke="#ffffff" stroke-width="34" stroke-linecap="round" />
+  <line x1="212" y1="376" x2="342" y2="136" stroke="#ffffff" stroke-width="34" stroke-linecap="round" />
+  <line x1="304" y1="376" x2="386" y2="226" stroke="#ffffff" stroke-width="34" stroke-linecap="round" />
+      </g>
+    </g>
+    <line x1="28" y1="288" x2="387" y2="288" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+    
+    <g transform="translate(96, 308)">
+      <g transform="scale(0.12)">
+<line x1="120" y1="376" x2="250" y2="136" stroke="#ffffff" stroke-width="34" stroke-linecap="round" />
+  <line x1="212" y1="376" x2="342" y2="136" stroke="#ffffff" stroke-width="34" stroke-linecap="round" />
+  <line x1="304" y1="376" x2="386" y2="226" stroke="#ffffff" stroke-width="34" stroke-linecap="round" />
+      </g>
+      <text x="72" y="42" fill="#ffffff" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="36" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+    <text x="28" y="410" fill="#52525b" font-family="ui-monospace, monospace" font-size="11">2-lane-slashes</text>
+  </g>
+  <g transform="translate(900, 660)">
+    <rect x="0" y="0" width="415" height="440" rx="14" fill="#09090b" stroke="rgba(255,255,255,0.12)" stroke-width="1.2" />
+    <text x="28" y="38" fill="#71717a" font-family="ui-monospace, monospace" font-size="11" letter-spacing="1">APP TILE &amp; WORDMARK</text>
+    <!-- 192px Hero App Tile -->
+    <g transform="translate(111, 68)">
+      <rect x="0" y="0" width="192" height="192" rx="44" fill="#000000" stroke="rgba(255,255,255,0.18)" stroke-width="2" />
+      <g transform="translate(25 25) scale(0.278)">
+<rect x="44" y="136" width="424" height="240" rx="120" stroke="#ffffff" stroke-width="26" fill="none" />
+  <text x="256" y="294" text-anchor="middle" fill="#ffffff" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="136" font-weight="600" letter-spacing="-4">12f</text>
+      </g>
+    </g>
+    <line x1="28" y1="288" x2="387" y2="288" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+    <g transform="translate(72, 300) scale(0.62)">
+<text x="28" y="106" fill="#ffffff" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="84" font-weight="600" letter-spacing="-3.5">turbo</text>
+  <rect x="266" y="42" width="142" height="74" rx="37" stroke="#ffffff" stroke-width="6.5" fill="none" />
+  <text x="337" y="95" text-anchor="middle" fill="#ffffff" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="44" font-weight="600" letter-spacing="-1.5">12f</text>
+    </g>
+    <text x="28" y="410" fill="#52525b" font-family="ui-monospace, monospace" font-size="11">3-turbo-pill</text>
+  </g>
+  <g transform="translate(1315, 660)">
+    <rect x="0" y="0" width="415" height="440" rx="14" fill="#09090b" stroke="rgba(255,255,255,0.12)" stroke-width="1.2" />
+    <text x="28" y="38" fill="#71717a" font-family="ui-monospace, monospace" font-size="11" letter-spacing="1">APP TILE &amp; WORDMARK</text>
+    <!-- 192px Hero App Tile -->
+    <g transform="translate(111, 68)">
+      <rect x="0" y="0" width="192" height="192" rx="44" fill="#000000" stroke="rgba(255,255,255,0.18)" stroke-width="2" />
+      <g transform="translate(25 25) scale(0.278)">
+<path d="M 172 334 L 256 250 L 340 334" stroke="#ffffff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <line x1="256" y1="250" x2="256" y2="162" stroke="#ffffff" stroke-width="26" stroke-linecap="round" />
+  <circle cx="140" cy="366" r="36" stroke="#ffffff" stroke-width="26" fill="none" />
+  <circle cx="372" cy="366" r="36" stroke="#ffffff" stroke-width="26" fill="none" />
+  <circle cx="256" cy="126" r="38" fill="#ffffff" />
+      </g>
+    </g>
+    <line x1="28" y1="288" x2="387" y2="288" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+    
+    <g transform="translate(96, 308)">
+      <g transform="scale(0.12)">
+<path d="M 172 334 L 256 250 L 340 334" stroke="#ffffff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <line x1="256" y1="250" x2="256" y2="162" stroke="#ffffff" stroke-width="26" stroke-linecap="round" />
+  <circle cx="140" cy="366" r="36" stroke="#ffffff" stroke-width="26" fill="none" />
+  <circle cx="372" cy="366" r="36" stroke="#ffffff" stroke-width="26" fill="none" />
+  <circle cx="256" cy="126" r="38" fill="#ffffff" />
+      </g>
+      <text x="72" y="42" fill="#ffffff" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="36" font-weight="600" letter-spacing="-1.4">turbo-12f</text>
+    </g>
+    <text x="28" y="410" fill="#52525b" font-family="ui-monospace, monospace" font-size="11">4-workflow-triad</text>
+  </g>
+</svg>

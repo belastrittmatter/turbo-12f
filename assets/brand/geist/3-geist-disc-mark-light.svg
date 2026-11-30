@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+<defs>
+    <clipPath id="3_geist_disc_mark_light_clip">
+      <circle cx="256" cy="256" r="178" />
+    </clipPath>
+    <linearGradient id="3_geist_disc_mark_light_slash" x1="210" y1="316" x2="368" y2="158" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+      <stop offset="58%" stop-color="#ffffff" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="3_geist_disc_mark_light_bar" x1="322" y1="162" x2="322" y2="344" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+      <stop offset="48%" stop-color="#ffffff" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="178" fill="#000000" />
+  <g clip-path="url(#3_geist_disc_mark_light_clip)">
+    <rect x="148" y="162" width="132" height="32" fill="#ffffff" />
+    <rect x="198" y="162" width="32" height="186" fill="#ffffff" />
+    <rect x="306" y="162" width="32" height="186" fill="url(#3_geist_disc_mark_light_bar)" />
+    <polygon fill="url(#3_geist_disc_mark_light_slash)" points="198,348 232,348 394,186 360,186" />
+  </g>
+</svg>

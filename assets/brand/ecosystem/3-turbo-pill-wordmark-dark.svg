@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 160" width="440" height="160" fill="none">
+<text x="28" y="106" fill="#ffffff" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="84" font-weight="600" letter-spacing="-3.5">turbo</text>
+  <rect x="266" y="42" width="142" height="74" rx="37" stroke="#ffffff" stroke-width="6.5" fill="none" />
+  <text x="337" y="95" text-anchor="middle" fill="#ffffff" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="44" font-weight="600" letter-spacing="-1.5">12f</text>
+</svg>

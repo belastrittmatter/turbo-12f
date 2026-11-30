@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" fill="none">
+<defs>
+    <linearGradient id="gt-fade-2-geist-turbo-core-light" gradientUnits="userSpaceOnUse" x1="256" y1="72" x2="256" y2="440">
+      <stop offset="0%" stop-color="#09090b" />
+      <stop offset="100%" stop-color="#d4d4d8" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(16 16) scale(0.25)">
+<path fill="url(#gt-fade-2-geist-turbo-core-light)" d="M 303.6 78.3 A 184 184 0 1 1 74.8 288.0 L 116.2 280.7 A 142 142 0 1 0 292.8 118.8 Z" />
+  <path fill="#a1a1aa" d="M 74.8 224.0 A 184 184 0 0 1 240.0 72.7 L 243.6 114.5 A 142 142 0 0 0 116.2 231.3 Z" />
+  <polygon fill="#09090b" points="256,162 332,206 256,250 180,206" />
+  <polygon fill="#52525b" points="251,259 251,347 175,303 175,215" />
+  <polygon fill="#a1a1aa" points="261,259 337,215 337,303 261,347" />
+  </g>
+  <text x="168" y="106" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="82" font-weight="600" letter-spacing="-3.2">turbo-12f</text>
+</svg>

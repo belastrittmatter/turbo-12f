@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" fill="none">
+  <g transform="translate(18 18) scale(0.242)">
+<path d="M 172 334 L 256 250 L 340 334" stroke="#171717" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  <line x1="256" y1="250" x2="256" y2="162" stroke="#171717" stroke-width="26" stroke-linecap="round" />
+  <circle cx="140" cy="366" r="36" stroke="#171717" stroke-width="26" fill="none" />
+  <circle cx="372" cy="366" r="36" stroke="#171717" stroke-width="26" fill="none" />
+  <circle cx="256" cy="126" r="38" fill="#171717" />
+  </g>
+  <text x="166" y="106" fill="#171717" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="82" font-weight="600" letter-spacing="-3">turbo-12f</text>
+</svg>

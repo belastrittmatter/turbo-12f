@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" fill="none">
+  <g transform="translate(18 18) scale(0.242)">
+<path d="M 311.4 103.8 A 162 162 0 1 1 103.8 200.6" stroke="#171717" stroke-width="34" stroke-linecap="round" fill="none" />
+  <path d="M 239.0 352.5 A 98 98 0 1 1 340.9 207.0" stroke="#171717" stroke-width="34" stroke-linecap="round" fill="none" />
+  <circle cx="256" cy="256" r="30" fill="#171717" />
+  </g>
+  <text x="166" y="106" fill="#171717" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="82" font-weight="600" letter-spacing="-3">turbo-12f</text>
+</svg>

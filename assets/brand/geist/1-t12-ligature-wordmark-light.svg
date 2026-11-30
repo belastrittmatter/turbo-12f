@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" fill="none">
+  <g transform="translate(16 16) scale(0.25)">
+<path fill="#000000" d="M 64 146 H 184 V 184 H 142 V 328 H 186 V 366 H 130 L 104 340 V 184 H 64 Z" />
+  <path fill="#000000" d="M 204 186 L 244 146 H 274 V 366 H 236 V 186 Z" />
+  <path fill="#000000" d="M 304 146 H 424 L 448 170 V 222 L 346 328 H 448 V 366 H 304 V 322 L 406 214 V 184 H 304 Z" />
+  </g>
+  <text x="166" y="106" fill="#000000" font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="82" font-weight="600" letter-spacing="-3">turbo-12f</text>
+</svg>

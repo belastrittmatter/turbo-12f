@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" width="640" height="160" fill="none">
+
+  <g transform="translate(16 16) scale(0.25)">
+<path fill="#09090b" d="M 76 144 H 204 L 180 182 H 158 V 368 H 116 V 182 H 76 Z" />
+  <path fill="#52525b" d="M 234 144 H 274 V 368 H 234 V 196 L 208 196 L 208 170 Z" />
+  <path fill="#09090b" d="M 300 144 H 416 L 438 166 V 246 L 416 268 H 342 V 330 H 438 V 368 H 298 V 246 L 320 228 H 396 V 182 H 300 Z" />
+  </g>
+  <text x="168" y="106" fill="#09090b" font-family="Inter, 'Geist', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="82" font-weight="600" letter-spacing="-3.2">turbo-12f</text>
+</svg>

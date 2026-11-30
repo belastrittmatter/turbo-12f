@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220" fill="none">
+  <text
+    x="555"
+    y="170"
+    text-anchor="middle"
+    fill="none"
+    stroke="rgba(255,255,255,0.28)"
+    stroke-width="1.6"
+    font-family="Inter, 'DejaVu Sans', system-ui, -apple-system, sans-serif"
+    font-size="162"
+    font-weight="600"
+    letter-spacing="-4.5"
+  >turbo-12f</text>
+  <g transform="translate(942 20)" stroke="rgba(255,255,255,0.3)" stroke-width="1.6">
+    <rect x="2" y="2" width="56" height="56" rx="14" />
+    <path d="M16 21H44M30 21V42" stroke-linecap="round" />
+  </g>
+</svg>
