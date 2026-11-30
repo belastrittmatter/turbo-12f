@@ -171,6 +171,71 @@ func TestBootstrapRefusesAForeignDirectory(t *testing.T) {
 	}
 }
 
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func cloneOf(t *testing.T, remote string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "bakery")
+	gitIn(t, t.TempDir(), "clone", "-q", remote, dir)
+	return dir
+}
+
+func TestBootstrapIntoAnEmptyClone(t *testing.T) {
+	t.Setenv(project.DiffCapEnv, "")
+	home, req := newHome(t)
+	cat, _ := project.Embedded("web-blog")
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	gitIn(t, t.TempDir(), "init", "-q", "--bare", "-b", "main", remote)
+	dir := cloneOf(t, remote)
+	res, err := devops.Bootstrap(home, req, dir, cat, "bakery")
+	if err != nil || !res.Created {
+		t.Fatalf("an empty clone must be bootstrapped: %+v %v", res, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".t12", "config.json")); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, dir, "remote", "get-url", "origin"); got != remote {
+		t.Fatalf("origin = %q, want %q", got, remote)
+	}
+	for _, branch := range []string{"main", "staging"} {
+		if !gitio.Exec.BranchExists(dir, branch) {
+			t.Fatalf("no %s branch", branch)
+		}
+	}
+	gitIn(t, dir, "push", "-q", "origin", "main", "staging")
+	if again, err := devops.Bootstrap(home, req, dir, cat, "bakery"); err != nil || again.Created {
+		t.Fatalf("second bootstrap must find the project: %+v %v", again, err)
+	}
+}
+
+func TestBootstrapRefusesACloneWithOtherContent(t *testing.T) {
+	home, req := newHome(t)
+	cat, _ := project.Embedded("web-blog")
+	seed := t.TempDir()
+	gitIn(t, seed, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(seed, "README.md"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, seed, "add", "-A")
+	gitIn(t, seed, "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "-m", "init")
+	dir := cloneOf(t, seed)
+	if _, err := devops.Bootstrap(home, req, dir, cat, "bakery"); err == nil || !strings.Contains(err.Error(), "not a bootstrapped") {
+		t.Fatalf("a repo with unrelated content must be refused, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "README.md")); err != nil {
+		t.Fatalf("the refused repo must be left untouched: %v", err)
+	}
+}
+
 func TestBootstrapIntoAnEmptyDirectory(t *testing.T) {
 	home, req := newHome(t)
 	cat, _ := project.Embedded("web-blog")

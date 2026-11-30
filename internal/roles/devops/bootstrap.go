@@ -145,6 +145,9 @@ func inspectTarget(dir string, want project.Project) (*bootstrapped, error) {
 	case len(entries) == 0:
 		return nil, nil
 	}
+	if isEmptyClone(dir, entries) {
+		return nil, nil
+	}
 	if !gitio.Exec.IsRepo(dir) {
 		return nil, fmt.Errorf("%s exists, is not empty and is not a bootstrapped project repo", dir)
 	}
@@ -165,6 +168,32 @@ func inspectTarget(dir string, want project.Project) (*bootstrapped, error) {
 		return nil, err
 	}
 	return &bootstrapped{commit: commit, project: have, preferences: prefs}, nil
+}
+
+// isEmptyClone is a clone of a repository that has no commits yet: a bare .git
+// and nothing else. GitHub hands that out for every repository the factory
+// creates for a new project before its first push, so it counts as an empty
+// directory (the remotes are kept by create).
+func isEmptyClone(dir string, entries []os.DirEntry) bool {
+	if len(entries) != 1 || entries[0].Name() != ".git" || !entries[0].IsDir() || !gitio.Exec.IsRepo(dir) {
+		return false
+	}
+	refs, err := gitio.Run(dir, "for-each-ref", "--count=1")
+	return err == nil && refs == ""
+}
+
+func remotesOf(dir string) map[string]string {
+	out := map[string]string{}
+	names, err := gitio.Run(dir, "remote")
+	if err != nil {
+		return out
+	}
+	for _, name := range strings.Fields(names) {
+		if url, err := gitio.Run(dir, "remote", "get-url", name); err == nil {
+			out[name] = url
+		}
+	}
+	return out
 }
 
 func create(targetDir string, cat project.Catalogue, prod project.Project, prefs project.Preferences) (files []string, commit string, err error) {
@@ -216,11 +245,23 @@ func create(targetDir string, cat project.Catalogue, prod project.Project, prefs
 		return nil, "", err
 	}
 	files = strings.Split(listing, "\n")
+	var remotes map[string]string
+	if entries, rerr := os.ReadDir(targetDir); rerr == nil && isEmptyClone(targetDir, entries) {
+		remotes = remotesOf(targetDir)
+		if err := os.RemoveAll(filepath.Join(targetDir, ".git")); err != nil {
+			return nil, "", err
+		}
+	}
 	if err := os.Remove(targetDir); err != nil && !os.IsNotExist(err) {
 		return nil, "", err
 	}
 	if err := os.Rename(tmp, targetDir); err != nil {
 		return nil, "", err
+	}
+	for name, url := range remotes {
+		if _, err := gitio.Run(targetDir, "remote", "add", name, url); err != nil {
+			return nil, "", err
+		}
 	}
 	return files, commit, nil
 }

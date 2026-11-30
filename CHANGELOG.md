@@ -382,6 +382,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- Confirming a new project on the cloud worker failed on the factory's own empty repo ("not a bootstrapped project");
+  an empty clone is now bootstrapped in place, keeping `origin`.
 - Mock UI previews were blank on Vercel: `vercel.json` now allows same-origin frames and leaves `/api/` headers to the
   server.
 - Install `jq`, `node`, and `npm` in the `factory.Dockerfile` `go-test` stage so container auto-updates pass
