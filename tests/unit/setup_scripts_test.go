@@ -15,7 +15,7 @@ func TestSetupScriptClaudeHarnessAndEnv(t *testing.T) {
 	t.Parallel()
 	scriptsDir := factoryScriptsDir(t)
 	repoDir := filepath.Join(t.TempDir(), "repo")
-	if err := os.MkdirAll(filepath.Join(repoDir, "factory", "scripts"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(repoDir, "scripts"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"setup.sh", "container-engine.sh"} {
@@ -23,19 +23,19 @@ func TestSetupScriptClaudeHarnessAndEnv(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := exefile.Write(filepath.Join(repoDir, "factory", "scripts", name), data, 0o755); err != nil {
+		if err := exefile.Write(filepath.Join(repoDir, "scripts", name), data, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, script := range []string{"build-ui.sh", "bootstrap-cages.sh"} {
-		if err := exefile.Write(filepath.Join(repoDir, "factory", "scripts", script), []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
+		if err := exefile.Write(filepath.Join(repoDir, "scripts", script), []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(repoDir, "mise.toml"), []byte("[tools]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repoDir, "factory", "go.mod"), []byte("module example.com/test\n\ngo 1.24\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repoDir, "go.mod"), []byte("module example.com/test\n\ngo 1.24\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -82,7 +82,7 @@ exit 0
 			"T12_ENV_FILE=" + envFile,
 			"BRANCH=main",
 		}, extra...)
-		cmd := exec.Command("bash", filepath.Join(repoDir, "factory", "scripts", "setup.sh"), repoDir)
+		cmd := exec.Command("bash", filepath.Join(repoDir, "scripts", "setup.sh"), repoDir)
 		cmd.Env = env
 		out, err := cmd.CombinedOutput()
 		if err == nil {

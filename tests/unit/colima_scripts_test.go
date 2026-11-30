@@ -677,9 +677,9 @@ func TestBootstrapCagesColimaAndDarwinDefaultUser(t *testing.T) {
 	setupBootstrap := func(t *testing.T, osName, sock string) (repoDir, osvCache, dockerLog, binDir string) {
 		t.Helper()
 		repoDir = t.TempDir()
-		copyScript(t, "bootstrap-cages.sh", filepath.Join(repoDir, "factory", "scripts", "bootstrap-cages.sh"))
-		copyScript(t, "container-engine.sh", filepath.Join(repoDir, "factory", "scripts", "container-engine.sh"))
-		lockPath := filepath.Join(repoDir, "factory", "catalogue", "templates", "web-react", "package-lock.json")
+		copyScript(t, "bootstrap-cages.sh", filepath.Join(repoDir, "scripts", "bootstrap-cages.sh"))
+		copyScript(t, "container-engine.sh", filepath.Join(repoDir, "scripts", "container-engine.sh"))
+		lockPath := filepath.Join(repoDir, "catalogue", "templates", "web-react", "package-lock.json")
 		if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -729,7 +729,7 @@ exit 0
 		listenUnixSocket(t, sock)
 
 		repoDir, osvCache, dockerLog, binDir := setupBootstrap(t, "Darwin", sock)
-		script := filepath.Join(repoDir, "factory", "scripts", "bootstrap-cages.sh")
+		script := filepath.Join(repoDir, "scripts", "bootstrap-cages.sh")
 		env := []string{
 			"PATH=" + binDir + string(os.PathListSeparator) + os.Getenv("PATH"),
 			"HOME=" + fakeHome,
@@ -763,7 +763,7 @@ exit 0
 		t.Parallel()
 		fakeHome := shortTempDir(t)
 		repoDir, _, dockerLog, binDir := setupBootstrap(t, "Linux", "")
-		script := filepath.Join(repoDir, "factory", "scripts", "bootstrap-cages.sh")
+		script := filepath.Join(repoDir, "scripts", "bootstrap-cages.sh")
 		env := []string{
 			"PATH=" + binDir + string(os.PathListSeparator) + os.Getenv("PATH"),
 			"HOME=" + fakeHome,

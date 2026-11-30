@@ -11,7 +11,7 @@ GO_IMAGE="golang:1.27"
 GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
 OSV_IMAGE="ghcr.io/google/osv-scanner@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde"
 
-DIR="${REPO_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
+DIR="${REPO_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 ROOT="${T12_ROOT:-}"
 OSV_CACHE="${T12_OSV_CACHE:-}"
 USER_SPEC=""
@@ -83,7 +83,7 @@ done
 
 docker image inspect "$WEB_IMAGE" >/dev/null 2>&1 ||
   docker build --build-arg DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org}" \
-    -t "$WEB_IMAGE" -f "$DIR/factory/container/web-blog.Dockerfile" "$DIR/factory/container"
+    -t "$WEB_IMAGE" -f "$DIR/container/web-blog.Dockerfile" "$DIR/container"
 
 LEGACY_OSV="$HOME/.cache/t12/osv"
 if [ ! -s "$OSV_CACHE/osv-scalibr/npm/all.zip" ] && [ -s "$LEGACY_OSV/osv-scalibr/npm/all.zip" ]; then
@@ -91,7 +91,7 @@ if [ ! -s "$OSV_CACHE/osv-scalibr/npm/all.zip" ] && [ -s "$LEGACY_OSV/osv-scalib
   cp -R "$LEGACY_OSV/." "$OSV_CACHE/"
 fi
 
-LOCK="$DIR/factory/catalogue/templates/web-react/package-lock.json"
+LOCK="$DIR/catalogue/templates/web-react/package-lock.json"
 if [ ! -s "$OSV_CACHE/osv-scalibr/npm/all.zip" ]; then
   mkdir -p "$OSV_CACHE"
   docker run --rm --user "$USER_SPEC" -v "$OSV_CACHE:/osv" -v "$LOCK:/scan/package-lock.json:ro" \

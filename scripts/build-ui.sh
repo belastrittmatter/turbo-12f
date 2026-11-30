@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the t12 ui single-page app (factory/internal/ui/web) into web/dist, which `go build` embeds.
+# Builds the t12 ui single-page app (internal/ui/web) into web/dist, which `go build` embeds.
 # Run it before building the Go binaries; setup.sh does. Needs bun (from mise.toml).
 set -euo pipefail
 

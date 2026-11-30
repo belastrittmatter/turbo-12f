@@ -59,7 +59,7 @@ scripts/setup.sh
 When setup finishes, it prints:
 
 ```text
-Done. The factory is in <DIR> (branch <BRANCH>), binaries in factory/bin.
+Done. The factory is in <DIR> (branch <BRANCH>), binaries in bin.
 ```
 </Checkpoint>
 
@@ -67,7 +67,7 @@ Done. The factory is in <DIR> (branch <BRANCH>), binaries in factory/bin.
 <Accordion id="setup-stages" title="What setup.sh installs under the hood">
 
 1. **Pinned runtimes (`mise`):** Installs `mise` into `~/.local/bin` and pins Go `1.27.4`, Node `26.13.1`, Bun `1.4.5`, `gh` `2.103.2`, `agy` `1.5.13`, and `omp` `19.1.0`.
-2. **GitHub auth & env file:** Signs into `gh` if needed, sets git auth, and creates `~/.config/t12/env` (`0600`) with `T12_SANDBOX_ADAPTER=docker`.
+2. **GitHub auth & env file:** Signs into `gh` if needed, sets git auth, and creates `~/.config/t12/env` (`0600`) with `T12_SANDBOX_ADAPTER=docker` and commented `DATABASE_URL` and `T12_PROJECT_ENV_KEY` lines; it warns when `DATABASE_URL` is still unset.
 3. **Docker cages:** Starts a `t12` Colima VM on macOS if needed, builds `t12-web-blog:2`, and pulls pinned runtime and scanner images (`DEBIAN_MIRROR` overrides `deb.debian.org`).
 4. **Offline vulnerability cache:** Downloads the npm OSV database to `~/t12/cache/osv/osv-scalibr/npm/all.zip` so security scans work offline.
 5. **Factory build & tests:** Builds the `t12 ui` web bundle, compiles every factory binary into `bin/`, and runs the fast Go unit tests.

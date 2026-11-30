@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_URL="https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay.git"
-DIR="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
+REPO_URL="https://github.com/cone-labs/turbo-12f.git"
+DIR="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 BRANCH="${BRANCH:-$(git -C "$DIR" branch --show-current 2>/dev/null || true)}"
 BRANCH="${BRANCH:-main}"
 NODE_IMAGE="node:26-bookworm"
@@ -80,6 +80,11 @@ if [ ! -f "$ENV_FILE" ]; then
   (umask 077 && {
     cat <<'EOF'
 # turbo-12f credentials and host settings: KEY=value, one per line. A variable set in the shell wins.
+# Required: the factory keeps all its state in Neon Postgres. Paste the pooled connection string.
+#DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler.REGION.aws.neon.tech/neondb?sslmode=require
+# Required for project variables: 32 random bytes in base64 (`openssl rand -base64 32`), the same on every host
+# that shares the database.
+#T12_PROJECT_ENV_KEY=
 # context7 library docs for the Engineer, Analyzer and Code review (optional; anonymous use works with limits).
 #CONTEXT7_API_KEY=ctx7sk-...
 # Email for t12 ui sign-in links and invites (shared use); without it links are printed in the t12 ui terminal.
@@ -115,7 +120,11 @@ env_val() {
   sed -n -E "/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=/{s/^[^=]*=[[:space:]]*//;s/[[:space:]]*\$//;s/^\"(.*)\"\$/\\1/;s/^'(.*)'\$/\\1/;p;q;}" "$ENV_FILE"
 }
 
-source "$DIR/factory/scripts/container-engine.sh"
+if [ -z "${DATABASE_URL:-$(env_val DATABASE_URL)}" ]; then
+  printf '\n!! DATABASE_URL is not set: set it in %s (the pooled Neon connection string) before running t12;\n   setup goes on, but every t12 command stops without it\n' "$ENV_FILE" >&2
+fi
+
+source "$DIR/scripts/container-engine.sh"
 t12_append_standard_paths
 
 harness="${T12_HARNESS:-$(env_val T12_HARNESS)}"
@@ -185,26 +194,26 @@ bootstrap_args=(--repo-dir "$DIR" --osv-cache "$OSV_CACHE")
 if [ -n "${T12_CONTAINER_USER:-}" ]; then
   bootstrap_args+=(--user "$T12_CONTAINER_USER")
 fi
-"$DIR/factory/scripts/bootstrap-cages.sh" "${bootstrap_args[@]}" ||
+"$DIR/scripts/bootstrap-cages.sh" "${bootstrap_args[@]}" ||
   stop "failed to bootstrap Docker cage images and OSV cache"
 
 step "Build the t12 ui app"
-factory/scripts/build-ui.sh
+scripts/build-ui.sh
 
 step "Build the factory"
-(cd factory && go build -o bin/ ./cmd/...)
-ls factory/bin
+go build -o bin/ ./cmd/...
+ls bin
 
 step "Unit tests (the e2e tier and live model tests are not run here)"
 unit_failed=0
-go -C factory test -short ./tests/unit/... ./internal/... ./cmd/... || unit_failed=1
+go test -short ./tests/unit/... ./internal/... ./cmd/... || unit_failed=1
 unit_warning='!! some unit tests failed (see above); the factory is built, but setup did not pass'
 [ "$unit_failed" = 0 ] || printf '\n%s\n' "$unit_warning" >&2
 
 cat <<EOF
 
-Done. The factory is in $DIR (branch $BRANCH), binaries in factory/bin.
-Next: read docs/factory/handoff.md. Commands run caged in Docker with T12_SANDBOX_ADAPTER=docker;
+Done. The factory is in $DIR (branch $BRANCH), binaries in bin.
+Next: read docs/hosting.md and docs/handover.md. Commands run caged in Docker with T12_SANDBOX_ADAPTER=docker;
 web-blog projects run in $WEB_IMAGE (their cage_image), other node projects in $NODE_IMAGE.
 EOF
 if [ "$unit_failed" = 1 ]; then
