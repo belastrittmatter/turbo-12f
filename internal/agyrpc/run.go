@@ -183,7 +183,7 @@ func (s *agySession) recordToolStep(su map[string]any) {
 			}
 		}
 		idx := len(s.toolCalls)
-		s.toolCalls = append(s.toolCalls, omprpc.ToolCall{Name: name, Started: s.spec.Clock.Now()})
+		s.toolCalls = append(s.toolCalls, omprpc.ToolCall{Name: name, Started: s.wp.Clock.Now()})
 		s.wp.Note("agy: running %s", name)
 		if hasIdx {
 			s.toolIndex[stepIdx] = idx
@@ -201,12 +201,12 @@ func (s *agySession) recordToolStep(su map[string]any) {
 	}
 	if idx < 0 {
 		idx = len(s.toolCalls)
-		s.toolCalls = append(s.toolCalls, omprpc.ToolCall{Name: name, Started: s.spec.Clock.Now()})
+		s.toolCalls = append(s.toolCalls, omprpc.ToolCall{Name: name, Started: s.wp.Clock.Now()})
 	}
 	if durSec, ok := asFloat(su["duration_seconds"]); ok && durSec >= 0 {
 		s.toolCalls[idx].Duration = time.Duration(durSec * float64(time.Second))
 	} else if !s.toolCalls[idx].Started.IsZero() {
-		s.toolCalls[idx].Duration = max(0, s.spec.Clock.Now().Sub(s.toolCalls[idx].Started))
+		s.toolCalls[idx].Duration = max(0, s.wp.Clock.Now().Sub(s.toolCalls[idx].Started))
 	}
 	s.toolCalls[idx].Failed = state == "ERROR" || state == "FAILED" || state == "CANCELLED" || (toolInfo != nil && toolInfo["error"] != nil)
 	if hasIdx {

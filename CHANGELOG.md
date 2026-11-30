@@ -384,6 +384,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- The worker crashed when an agy session with no clock (the Strategist's plan) used a tool; tool steps now use the
+  worker's clock.
 - A silent agy or omp no longer hangs a run: it fails after 2 minutes, agy stops after 5 refused model requests
   with agy's reason, and progress lines reach the conversation from the start.
 - New-project repos default to the person's own GitHub login (or an org of theirs with the App installed), not

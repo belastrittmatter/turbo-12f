@@ -811,6 +811,39 @@ func TestToolCallsTrackActiveDoneErrorAndDuration(t *testing.T) {
 	}
 }
 
+// The Strategist's read-only session passes no Clock. A tool step must still be recorded on the wall clock, not crash
+// the worker (production confirm run 46420549214 panicked in recordToolStep).
+func TestToolStepsWithoutAClockUseTheWallClock(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	st := &fakeStarter{t: t, script: func(t *testing.T, p *fakeProc, in <-chan map[string]any) {
+		emit(p, map[string]any{"event": "init", "init": map[string]any{"model": "gemini-4-neon"}})
+		<-in
+		emit(p, map[string]any{"event": "step_update", "step_update": map[string]any{
+			"step_type": "tool", "state": "ACTIVE", "step_index": 1, "tool_name": "read_file",
+		}})
+		emit(p, map[string]any{"event": "step_update", "step_update": map[string]any{
+			"step_type": "tool", "state": "DONE", "step_index": 1, "tool_name": "read_file",
+		}})
+		emit(p, map[string]any{"event": "result", "result": map[string]any{
+			"status": "SUCCESS", "num_turns": 1,
+			"structured_output": map[string]any{"tool": "done", "args": map[string]any{"ok": true}},
+		}})
+	}}
+	before := time.Now()
+	out := agyrpc.RunWorker(omprpc.Spec{
+		Argv: []string{"agy"}, Dir: dir, Prompt: "Check", MaxTurns: 10, Timeout: 5 * time.Second,
+		Transcript: filepath.Join(dir, "noclock.jsonl"), MaxRejections: 3, Starter: st,
+		OnCall: func(string, map[string]any) (bool, string, bool) { return true, "ok", true },
+	})
+	if out.Status != omprpc.StatusAccepted {
+		t.Fatalf("outcome = %+v, want StatusAccepted", out)
+	}
+	if len(out.ToolCalls) != 1 || out.ToolCalls[0].Name != "read_file" || out.ToolCalls[0].Started.Before(before) {
+		t.Fatalf("ToolCalls = %+v, want one read_file started on the wall clock", out.ToolCalls)
+	}
+}
+
 func TestSessionWithNoToolCallsReturnsEmptySliceNotNil(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
