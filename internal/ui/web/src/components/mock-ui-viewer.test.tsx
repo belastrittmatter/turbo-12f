@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
 import type { MockUI } from "@/api/types"
@@ -88,7 +88,7 @@ test("Escape closes the viewer, from anywhere in it", () => {
   openTwo(onClose)
   fireEvent.keyDown(screen.getByRole("button", { name: "Close viewer" }), { key: "Escape" })
   expect(onClose).toHaveBeenCalledTimes(1)
-  fireEvent.keyDown(screen.getByLabelText("Change for the whole mock"), { key: "Escape" })
+  fireEvent.keyDown(screen.getByRole("button", { name: "Design: Dark" }), { key: "Escape" })
   expect(onClose).toHaveBeenCalledTimes(2)
 })
 
@@ -107,9 +107,9 @@ test("Escape first leaves comment mode and only then closes", () => {
   const onClose = vi.fn()
   openTwo(onClose)
   fireEvent.click(screen.getByRole("button", { name: /Comment mode/ }))
-  expect(screen.getByText(/drop a pin/)).toBeTruthy()
+  expect(screen.getByText("Click anywhere on the page to drop a pin")).toBeTruthy()
   fireEvent.keyDown(dialog(), { key: "Escape" })
-  expect(screen.queryByText(/drop a pin/)).toBeNull()
+  expect(screen.queryByText("Click anywhere on the page to drop a pin")).toBeNull()
   expect(onClose).not.toHaveBeenCalled()
   fireEvent.keyDown(dialog(), { key: "Escape" })
   expect(onClose).toHaveBeenCalledTimes(1)
@@ -132,18 +132,18 @@ test("the arrow keys switch screens, in the viewer and inside the mock page, and
 
 test("shortcuts are ignored while typing", () => {
   openTwo()
+  fireEvent.click(screen.getByRole("button", { name: "Comment mode" }))
   const note = screen.getByLabelText("Change for the whole mock")
   fireEvent.keyDown(note, { key: "ArrowRight" })
   fireEvent.keyDown(note, { key: "c" })
   expect(frameSrc()).toContain("screen=tasks-matrix")
-  expect(screen.queryByText(/drop a pin/)).toBeNull()
-  const picker = screen.getByLabelText("Screen")
-  fireEvent.keyDown(picker, { key: "ArrowRight" })
-  expect(frameSrc()).toContain("screen=tasks-matrix")
-  fireEvent.keyDown(dialog(), { key: "c" })
-  expect(screen.getByText(/drop a pin/)).toBeTruthy()
+  expect(screen.getByText("Click anywhere on the page to drop a pin")).toBeTruthy()
   fireEvent.keyDown(dialog(), { key: "c", ctrlKey: true })
-  expect(screen.getByText(/drop a pin/)).toBeTruthy()
+  expect(screen.getByText("Click anywhere on the page to drop a pin")).toBeTruthy()
+  fireEvent.keyDown(dialog(), { key: "c" })
+  expect(screen.queryByText("Click anywhere on the page to drop a pin")).toBeNull()
+  fireEvent.keyDown(dialog(), { key: "c" })
+  expect(screen.getByText("Click anywhere on the page to drop a pin")).toBeTruthy()
 })
 
 test("Tab stays inside the viewer: past the last control it wraps to the first and back", () => {
@@ -152,7 +152,6 @@ test("Tab stays inside the viewer: past the last control it wraps to the first a
   let items = focusablesIn(dialog())
   const first = items[0]!
   const last = items[items.length - 1]!
-  expect(last.getAttribute("aria-label")).toBe("Change for the whole mock")
   last.focus()
   fireEvent.keyDown(last, { key: "Tab" })
   expect(document.activeElement).toBe(first)
@@ -164,7 +163,7 @@ test("Tab stays inside the viewer: past the last control it wraps to the first a
   act(() => {
     window.dispatchEvent(new MessageEvent("message", { data: { t12: 1, type: "tab", shift: false }, source: frame.contentWindow }))
   })
-  expect(items.indexOf(document.activeElement as HTMLElement)).toBe(items.indexOf(frame) + 1)
+  expect(items.indexOf(document.activeElement as HTMLElement)).toBe((items.indexOf(frame) + 1) % items.length)
 })
 
 test("focus goes into the viewer, the page behind it cannot be reached, and focus returns to what opened it", () => {
@@ -185,13 +184,17 @@ test("focus goes into the viewer, the page behind it cannot be reached, and focu
   unmount()
 })
 
-test("the design is chosen in the viewer, kept for this conversation and not for another", () => {
+test("the design is one menu with a preview of each, kept for this conversation and not for another", async () => {
   const first = openTwo()
   expect(frameSrc()).not.toContain("design=")
-  expect(screen.getByRole("button", { name: "Suggested" }).getAttribute("aria-pressed")).toBe("true")
-  fireEvent.click(screen.getByRole("button", { name: "Paddock" }))
-  expect(frameSrc()).toContain("screen=tasks-matrix&device=desktop&rev=2&design=paddock")
-  expect(screen.getByRole("button", { name: "Paddock" }).getAttribute("aria-pressed")).toBe("true")
+  fireEvent.click(screen.getByRole("button", { name: "Design: Dark" }))
+  const light = await screen.findByRole("menuitemradio", { name: /Light/ })
+  expect(screen.getByRole("menuitemradio", { name: /Dark/ }).getAttribute("aria-checked")).toBe("true")
+  expect(screen.getByRole("menuitemradio", { name: /Project colours/ })).toBeTruthy()
+  expect(screen.getByRole("menuitemradio", { name: /Dark/ }).textContent).toContain("Suggested for this project")
+  fireEvent.click(light)
+  await waitFor(() => expect(frameSrc()).toContain("screen=tasks-matrix&device=desktop&rev=2&design=paddock"))
+  expect(screen.getByRole("button", { name: "Design: Light" })).toBeTruthy()
   expect(window.localStorage.getItem("t12.mock-design.r-1")).toBe("paddock")
   first.unmount()
   openTwo(() => {}, "r-1")
@@ -199,12 +202,98 @@ test("the design is chosen in the viewer, kept for this conversation and not for
   cleanup()
   openTwo(() => {}, "r-2")
   expect(frameSrc()).not.toContain("design=")
-  fireEvent.click(screen.getByRole("button", { name: "Suggested" }))
-  expect(window.localStorage.getItem("t12.mock-design.r-2")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Design: Dark" }))
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: /Project colours/ }))
+  await waitFor(() => expect(window.localStorage.getItem("t12.mock-design.r-2")).toBe("brand"))
+  cleanup()
+  openTwo(() => {}, "r-2")
+  fireEvent.click(screen.getByRole("button", { name: "Design: Project colours" }))
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: /Dark/ }))
+  await waitFor(() => expect(window.localStorage.getItem("t12.mock-design.r-2")).toBeNull())
 })
 
-test("a design that is not one of ours is not taken from storage", () => {
+test("a design that is not one of ours is not taken from storage, and the retired pit wall becomes the dark design", () => {
   window.localStorage.setItem("t12.mock-design.r-1", "neon;drop")
   openTwo()
   expect(frameSrc()).not.toContain("design=")
+  cleanup()
+  window.localStorage.setItem("t12.mock-design.r-1", "pitwall")
+  openTwo()
+  expect(frameSrc()).toContain("design=circuit")
+  expect(window.localStorage.getItem("t12.mock-design.r-1")).toBe("circuit")
+})
+
+test("the screen is one control: a menu of the screens between previous and next", async () => {
+  openTwo()
+  const prev = screen.getByRole("button", { name: "Previous screen" }) as HTMLButtonElement
+  const next = screen.getByRole("button", { name: "Next screen" }) as HTMLButtonElement
+  expect(prev.disabled).toBe(true)
+  fireEvent.click(next)
+  expect(frameSrc()).toContain("screen=daily-schedule")
+  fireEvent.click(screen.getByRole("button", { name: "Screen: Daily Schedule" }))
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Budget Planner" }))
+  await waitFor(() => expect(frameSrc()).toContain("screen=budget-planner"))
+  expect((screen.getByRole("button", { name: "Next screen" }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+const withComments: MockUI = {
+  ...twoScreens,
+  comments: [
+    { id: "c1", n: 1, screen: "tasks-matrix", device: "desktop", selector: "h1", x: 0.1, y: 0.1, pageX: 0.1, pageY: 0.1, viewW: 1280, viewH: 800, note: "Make the title gold", by: "lan@example.com", at: 1, resolved: false, submitted: false },
+  ],
+}
+
+test("the comments panel is closed until comment mode is on or the mock has comments", () => {
+  openTwo()
+  expect(screen.queryByRole("complementary", { name: "Comments" })).toBeNull()
+  expect(screen.queryByLabelText("Change for the whole mock")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Comment mode" }))
+  const panel = screen.getByRole("complementary", { name: "Comments" })
+  expect(within(panel).getByLabelText("Change for the whole mock")).toBeTruthy()
+  fireEvent.click(within(panel).getByRole("button", { name: "Hide comments" }))
+  expect(screen.queryByRole("complementary", { name: "Comments" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Comment mode" }))
+  expect(screen.queryByRole("complementary", { name: "Comments" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Comment mode" }))
+  expect(screen.getByRole("complementary", { name: "Comments" })).toBeTruthy()
+})
+
+test("a mock with comments opens its panel and shows the count on the comment toggle", () => {
+  render(<MockUIViewer id="r-1" mockUI={withComments} disabled={false} canApprove={false} run={async () => true} onSendFeedback={() => {}} onClose={() => {}} />)
+  const toggle = screen.getByRole("button", { name: "Comment mode, 1 comment" })
+  expect(toggle.textContent).toContain("1")
+  const panel = screen.getByRole("complementary", { name: "Comments" })
+  expect(within(panel).getByText("Make the title gold")).toBeTruthy()
+  expect(within(panel).getByRole("button", { name: /Send 1 to factory/ })).toBeTruthy()
+  fireEvent.click(within(panel).getByRole("button", { name: "Hide comments" }))
+  expect(screen.queryByRole("complementary", { name: "Comments" })).toBeNull()
+})
+
+test("the bar is calm: keyboard hints live behind a question mark and Approve is the primary button", async () => {
+  render(<MockUIViewer id="r-1" mockUI={twoScreens} disabled={false} canApprove run={async () => true} onSendFeedback={() => {}} onClose={() => {}} />)
+  expect(screen.queryByText("Previous or next screen")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }))
+  expect(await screen.findByText("Previous or next screen")).toBeTruthy()
+  const approve = screen.getByRole("button", { name: "Approve Mock UI" })
+  expect(approve.className).toContain("bg-primary")
+  expect(approve.className).not.toContain("bg-success")
+})
+
+test("Escape inside an open menu closes the menu, not the viewer", async () => {
+  const onClose = vi.fn()
+  openTwo(onClose)
+  fireEvent.click(screen.getByRole("button", { name: "Design: Dark" }))
+  const item = await screen.findByRole("menuitemradio", { name: /Light/ })
+  fireEvent.keyDown(item, { key: "Escape" })
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+test("a mock that cannot be approved here says so instead of leaving the bar bare", () => {
+  openTwo()
+  expect(screen.queryByRole("button", { name: "Approve Mock UI" })).toBeNull()
+  expect(screen.getByText("Not approved yet")).toBeTruthy()
+  cleanup()
+  render(<MockUIViewer id="r-1" mockUI={{ ...twoScreens, approved: true }} disabled={false} canApprove run={async () => true} onSendFeedback={() => {}} onClose={() => {}} />)
+  expect(screen.getByText("Approved")).toBeTruthy()
+  expect(screen.queryByText("Not approved yet")).toBeNull()
 })

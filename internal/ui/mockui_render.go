@@ -114,7 +114,7 @@ func (c *mockCtx) nav(extra string) string {
 func (c *mockCtx) cover(i int, emoji, class string) string {
 	p := c.palette()
 	a, b := p[i%3], p[(i+1)%3]
-	if emoji == "" {
+	if emoji == "" || !c.design.Brand {
 		emoji = []string{"✦", "◆", "●", "▲"}[i%4]
 	}
 	angle := 120 + 37*i%180
@@ -224,25 +224,9 @@ func (c *mockCtx) decor() string {
 	return b.String()
 }
 
-// racingDecor is the artwork of the turbo-12f designs: a glow, a circuit with its kerbs and a chequered corner.
+// racingDecor is the artwork of the turbo-12f designs: nothing but a soft glow of the primary colour.
 func (c *mockCtx) racingDecor() string {
-	th := c.th
-	var b strings.Builder
-	b.WriteString(`<svg class="decor" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">`)
-	fmt.Fprintf(&b, `<defs><radialGradient id="glow"><stop offset="0" stop-color="%s" stop-opacity=".4"/><stop offset="1" stop-color="%s" stop-opacity="0"/></radialGradient></defs>`, th.Primary, th.Primary)
-	b.WriteString(`<circle cx="900" cy="170" r="420" fill="url(#glow)"/>`)
-	const circuit = "M170 520C170 390 330 370 430 310S570 150 730 170 990 230 1020 370 910 560 770 540 570 600 430 620 170 650 170 520Z"
-	fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-width="16" stroke-opacity=".22" stroke-linejoin="round"/>`, circuit, th.Primary)
-	fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-width="16" stroke-opacity=".5" stroke-dasharray="14 14" stroke-linejoin="round"/>`, circuit, th.Text)
-	fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-width="3" stroke-opacity=".8" stroke-linejoin="round" stroke-dasharray="520 1800"/>`, circuit, th.Primary)
-	fmt.Fprintf(&b, `<circle cx="430" cy="310" r="9" fill="%s"/><circle cx="430" cy="310" r="18" fill="none" stroke="%s" stroke-opacity=".5"/>`, th.Primary, th.Primary)
-	for i := range 40 {
-		if (i/8+i%8)%2 == 0 {
-			fmt.Fprintf(&b, `<rect x="%d" y="%d" width="22" height="22" fill="%s" opacity=".14"/>`, 1200-8*22+i%8*22, i/8*22, th.Text)
-		}
-	}
-	b.WriteString(`</svg>`)
-	return b.String()
+	return fmt.Sprintf(`<svg class="decor" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="glow"><stop offset="0" stop-color="%s" stop-opacity=".22"/><stop offset="1" stop-color="%s" stop-opacity="0"/></radialGradient></defs><circle cx="900" cy="170" r="420" fill="url(#glow)"/></svg>`, c.th.Primary, c.th.Primary)
 }
 
 const baseCSS = `*{box-sizing:border-box;margin:0;padding:0}
@@ -350,10 +334,13 @@ func renderMockUI(spec rolecontext.MockUISpec, screenID, device, design, nonce s
 	line := rgba(th.Text, .16)
 	if !d.Brand {
 		line = d.pal.BorderHex
+		if d.dark {
+			line = rgba(d.pal.BorderHex, .7)
+		}
 	}
-	vars := fmt.Sprintf(`:root{--bg:%s;--surface:%s;--text:%s;--muted:%s;--primary:%s;--secondary:%s;--accent:%s;--on-primary:%s;--on-p:%s;--font:%s;--grad:linear-gradient(135deg,%s,%s);--glass:%s;--line:%s;--p-soft:%s;--chq-c:%s;%s}`,
+	vars := fmt.Sprintf(`:root{--bg:%s;--surface:%s;--text:%s;--muted:%s;--primary:%s;--secondary:%s;--accent:%s;--on-primary:%s;--on-p:%s;--font:%s;--grad:linear-gradient(135deg,%s,%s);--glass:%s;--line:%s;--p-soft:%s;--chq-c:%s;--field:%s;%s}`,
 		th.Background, th.Surface, th.Text, th.Muted, th.Primary, th.Secondary, th.Accent, readableOn(mix(th.Primary, th.Secondary, .5)), readableOn(th.Primary), d.font(spec.Font),
-		th.Primary, th.Secondary, rgba(th.Text, .08), line, rgba(th.Primary, .18), rgba(th.Text, .07), d.statusVars(th.Background))
+		th.Primary, th.Secondary, rgba(th.Text, .08), line, rgba(th.Primary, .18), rgba(th.Text, .08), mix(th.Background, th.Text, .05), d.statusVars(th.Background))
 	css, body := c.template()
 	var b strings.Builder
 	fmt.Fprintf(&b, `<!doctype html><html lang="en" data-device="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title><style>%s%s%s</style></head><body class="t-%s" data-design="%s">%s<script nonce="%s">%s</script></body></html>`,

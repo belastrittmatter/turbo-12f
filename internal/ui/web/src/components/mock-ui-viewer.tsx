@@ -1,30 +1,18 @@
-import {
-  ArrowCounterClockwise,
-  CaretDown,
-  CheckCircle,
-  ChatCircleDots,
-  Desktop,
-  DeviceMobile,
-  DeviceTablet,
-  MapPin,
-  PaperPlaneTilt,
-  Palette,
-  Trash,
-  X,
-} from "@phosphor-icons/react"
+import { ArrowCounterClockwise, CheckCircle, Desktop, DeviceMobile, DeviceTablet, MapPin, X } from "@phosphor-icons/react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
 import type { Form } from "@/api/client"
 import type { MockUI, MockUIComment } from "@/api/types"
+import { CommentsPanel } from "@/components/mock/comments-panel"
+import { DesignMenu } from "@/components/mock/design-menu"
+import { suggestedDesign, useMockDesign, type MockDesign } from "@/components/mock/designs"
+import { ScreenSwitcher } from "@/components/mock/screen-switcher"
+import { Shortcuts } from "@/components/mock/shortcuts"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
-import { Input } from "@/components/optics/input"
 import { Spinner } from "@/components/optics/spinner"
-import { Textarea } from "@/components/optics/textarea"
-import { mockDesigns, useMockDesign, type MockDesign } from "@/components/mock/designs"
-import { isTyping, wrapTab, wrapTabFromFrame, useModalFocus } from "@/lib/modal-focus"
-import { formatTime } from "@/lib/format"
+import { isTyping, useModalFocus, wrapTab, wrapTabFromFrame } from "@/lib/modal-focus"
 import { cn } from "@/lib/utils"
 
 /** How long a page may take to say it is drawn before the viewer admits it is not answering. */
@@ -46,10 +34,10 @@ export const mockTemplateLabels: Record<string, string> = {
   dashboard: "App",
 }
 
-const devices: { id: Device; label: string; icon: typeof Desktop; w: number; h: number; pad: number; top: number }[] = [
-  { id: "desktop", label: "Desktop", icon: Desktop, w: 1280, h: 800, pad: 0, top: 36 },
-  { id: "tablet", label: "Tablet", icon: DeviceTablet, w: 820, h: 1100, pad: 14, top: 0 },
-  { id: "mobile", label: "Mobile", icon: DeviceMobile, w: 390, h: 780, pad: 12, top: 0 },
+const devices: { id: Device; label: string; icon: typeof Desktop; w: number; h: number }[] = [
+  { id: "desktop", label: "Desktop", icon: Desktop, w: 1280, h: 800 },
+  { id: "tablet", label: "Tablet", icon: DeviceTablet, w: 820, h: 1100 },
+  { id: "mobile", label: "Mobile", icon: DeviceMobile, w: 390, h: 780 },
 ]
 
 type Pin = {
@@ -104,42 +92,20 @@ function useBox<T extends HTMLElement>() {
   return [ref, box] as const
 }
 
+/** The page at its device's size, scaled to the room there is, in a thin rounded frame. */
 function DeviceFrame({ device, box, children }: { device: (typeof devices)[number]; box: { w: number; h: number }; children: React.ReactNode }) {
-  const outerW = device.w + device.pad * 2
-  const outerH = device.h + device.pad * 2 + device.top
-  const scale = Math.max(0.1, Math.min(1, (box.w - 32) / outerW, (box.h - 32) / outerH))
+  const scale = Math.max(0.1, Math.min(1, (box.w - 32) / device.w, (box.h - 32) / device.h))
   return (
-    <div className="mx-auto shrink-0" style={{ width: outerW * scale, height: outerH * scale }}>
+    <div className="mx-auto shrink-0" style={{ width: device.w * scale, height: device.h * scale }}>
       <div
-        className={cn(
-          "origin-top-left overflow-hidden bg-muted-foreground shadow-2xl ring-1 ring-black/20",
-          device.id === "desktop" && "rounded-xl",
-          device.id === "tablet" && "rounded-[2rem]",
-          device.id === "mobile" && "rounded-[2.6rem]",
-        )}
-        style={{ width: outerW, height: outerH, transform: `scale(${scale})` }}
+        className={cn("ring-border origin-top-left overflow-hidden bg-white shadow-sm ring-1", device.id === "mobile" ? "rounded-[1.75rem]" : "rounded-xl")}
+        style={{ width: device.w, height: device.h, transform: `scale(${scale})` }}
       >
-        {device.id === "desktop" && (
-          <div className="flex h-9 items-center gap-3 bg-muted-foreground px-4">
-            <span className="size-3 rounded-full bg-danger" />
-            <span className="size-3 rounded-full bg-warning" />
-            <span className="size-3 rounded-full bg-success" />
-            <span className="ml-3 h-5 flex-1 rounded-md bg-muted-foreground/80" />
-          </div>
-        )}
-        <div style={{ padding: device.pad }}>
-          <div className={cn("overflow-hidden bg-white", device.id === "tablet" && "rounded-[1.4rem]", device.id === "mobile" && "rounded-[2rem]")}>
-            {children}
-          </div>
-        </div>
+        {children}
       </div>
     </div>
   )
 }
-
-const Kbd = ({ children }: { children: React.ReactNode }) => (
-  <kbd className="bg-muted text-foreground rounded border px-1.5 py-0.5 font-mono text-[0.7rem]">{children}</kbd>
-)
 
 export const approvedNotice = "Mock UI approved. Review the plan below to confirm & build."
 
@@ -150,13 +116,6 @@ export function approvalTokens(mockUI: MockUI): string {
 }
 
 const deviceOf = (v: string): Device => (v === "tablet" || v === "mobile" ? v : "desktop")
-
-function commentStatus(c: MockUIComment): { label: string; variant: "outline" | "secondary" | "default" } {
-  if (c.resolved) return { label: "Resolved", variant: "secondary" }
-  if (c.addressed) return { label: `Redrawn in turn ${c.addressed}`, variant: "default" }
-  if (c.submitted) return { label: "Sent to the factory", variant: "secondary" }
-  return { label: "Not sent yet", variant: "outline" }
-}
 
 export function MockUIViewer({
   id,
@@ -182,7 +141,7 @@ export function MockUIViewer({
   const [draft, setDraft] = useState<Pin | null>(null)
   const [draftNote, setDraftNote] = useState("")
   const [activeId, setActiveId] = useState("")
-  const [note, setNote] = useState("")
+  const [panelHidden, setPanelHidden] = useState(false)
   const [loadedKey, setLoadedKey] = useState("")
   const [stalledKey, setStalledKey] = useState("")
   const [reloads, setReloads] = useState(0)
@@ -193,6 +152,8 @@ export function MockUIViewer({
   const dialog = useRef<HTMLDivElement | null>(null)
   const shortcutRef = useRef<(key: string) => void>(() => {})
   const [design, chooseDesign] = useMockDesign(id)
+  const suggested = suggestedDesign(mockUI.template)
+  const activeDesign = design === "auto" ? suggested : design
   const [canvas, box] = useBox<HTMLDivElement>()
 
   const activeScreen = screens.find((s) => s.id === screenId) ?? screens[0]!
@@ -212,7 +173,7 @@ export function MockUIViewer({
   const spec = devices.find((d) => d.id === device)!
   const comments = mockUI.comments
   const here = useMemo(() => comments.filter((c) => c.screen === activeScreen.id), [comments, activeScreen.id])
-  const unsent = comments.filter((c) => !c.resolved && !c.submitted)
+  const panelOpen = draft !== null || (!panelHidden && (commentMode || comments.length > 0))
   const screenName = (sid: string) => screens.find((s) => s.id === sid)?.name ?? sid
 
   const send = useCallback((msg: Record<string, unknown>) => {
@@ -337,6 +298,11 @@ export function MockUIViewer({
     if (next) switchScreen(next.id)
   }
 
+  const toggleCommentMode = () => {
+    setCommentMode((on) => !on)
+    setPanelHidden(false)
+  }
+
   /** The keys the viewer answers, whether they were pressed in the viewer or inside the mock page. */
   const shortcut = (k: string) => {
     if (k === "Escape") {
@@ -347,13 +313,15 @@ export function MockUIViewer({
       else onClose()
     } else if (k === "ArrowLeft") stepScreen(-1)
     else if (k === "ArrowRight") stepScreen(1)
-    else if (k === "c" || k === "C") setCommentMode((v) => !v)
+    else if (k === "c" || k === "C") toggleCommentMode()
   }
   useEffect(() => {
     shortcutRef.current = shortcut
   })
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // Menus and popovers are portaled out of the viewer: their keys are theirs.
+    if (e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return
     if (e.key === "Tab") {
       if (wrapTab(e.currentTarget, e.shiftKey, document.activeElement)) e.preventDefault()
       return
@@ -371,6 +339,8 @@ export function MockUIViewer({
     }
   }
 
+  const unsent = comments.filter((c) => !c.resolved && !c.submitted).length
+
   return createPortal(
     <div
       ref={dialog}
@@ -381,90 +351,69 @@ export function MockUIViewer({
       onKeyDown={onKeyDown}
       className="bg-background fixed inset-0 z-50 flex flex-col"
     >
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2.5">
-        <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold">{mockUI.brand || mockUI.title}</h2>
-          <p className="text-muted-foreground text-xs">
-            {mockTemplateLabels[mockUI.template] ?? "Mock UI"} · version {Math.max(1, mockUI.rev)}
-          </p>
+      <header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-1.5 md:grid md:grid-cols-[1fr_auto_1fr] md:py-0">
+        <div className="flex min-w-0 items-center gap-3">
+          <h2 className="max-w-48 truncate text-sm font-medium" title={`Version ${Math.max(1, mockUI.rev)}`}>
+            {mockUI.brand || mockUI.title}
+          </h2>
+          <ScreenSwitcher screens={screens} activeId={activeScreen.id} onChoose={switchScreen} />
         </div>
 
-        <div className="relative">
-          <label className="sr-only" htmlFor="mock-screen">
-            Screen
-          </label>
-          <select
-            id="mock-screen"
-            value={activeScreen.id}
-            onChange={(e) => switchScreen(e.target.value)}
-            className="border-input bg-background h-8 appearance-none rounded-md border py-0 pr-8 pl-3 text-sm"
-          >
-            {screens.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <CaretDown className="text-muted-foreground pointer-events-none absolute top-2.5 right-2.5 size-3" aria-hidden />
-        </div>
-
-        <div className="flex items-center gap-1 rounded-lg border p-0.5" role="group" aria-label="Device size">
+        <div className="flex items-center gap-0.5 rounded-lg border p-0.5" role="group" aria-label="Device size">
           {devices.map((d) => {
             const Icon = d.icon
             return (
               <Button
                 key={d.id}
                 type="button"
-                size="sm"
+                size="icon"
                 variant={device === d.id ? "selected" : "ghost"}
+                className="size-7"
+                aria-label={d.label}
                 aria-pressed={device === d.id}
+                title={d.label}
                 onClick={() => switchDevice(d.id)}
               >
-                <Icon aria-hidden /> {d.label}
+                <Icon aria-hidden />
               </Button>
             )
           })}
         </div>
 
-        <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-0.5" role="group" aria-label="Design">
-          <Palette className="text-muted-foreground ml-1.5 size-4 shrink-0" aria-hidden />
-          {mockDesigns.map((d) => (
-            <Button
-              key={d.id}
-              type="button"
-              size="sm"
-              variant={design === d.id ? "selected" : "ghost"}
-              aria-pressed={design === d.id}
-              title={d.hint}
-              onClick={() => {
-                chooseDesign(d.id)
-                setDraft(null)
-              }}
-            >
-              {d.label}
-            </Button>
-          ))}
-        </div>
-
-        <Button type="button" size="sm" variant={commentMode ? "selected" : "outline"} aria-pressed={commentMode} onClick={() => setCommentMode((v) => !v)}>
-          <MapPin aria-hidden /> Comment mode
-        </Button>
-
-        <div className="ml-auto flex items-center gap-2">
-          <p className="text-muted-foreground hidden items-center gap-1.5 text-xs 2xl:flex" aria-hidden>
-            <Kbd>←</Kbd>
-            <Kbd>→</Kbd> screens <Kbd>C</Kbd> comment <Kbd>Esc</Kbd> close
-          </p>
+        <div className="ml-auto flex items-center justify-end gap-1.5 md:ml-0">
+          <DesignMenu
+            active={activeDesign}
+            suggested={suggested}
+            palette={mockUI.palette}
+            onChoose={(d) => {
+              chooseDesign(d === suggested ? "auto" : d)
+              setDraft(null)
+            }}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant={commentMode ? "selected" : "ghost"}
+            aria-pressed={commentMode}
+            aria-label={comments.length > 0 ? `Comment mode, ${comments.length} ${comments.length === 1 ? "comment" : "comments"}` : "Comment mode"}
+            onClick={toggleCommentMode}
+          >
+            <MapPin aria-hidden /> Comment
+            {comments.length > 0 && <Badge variant="secondary">{comments.length}</Badge>}
+          </Button>
+          <Shortcuts />
           {mockUI.approved ? (
             <Badge className="gap-1">
               <CheckCircle className="size-3" weight="fill" aria-hidden /> Approved
             </Badge>
+          ) : canApprove ? (
+            <Button type="button" size="sm" disabled={disabled} onClick={approve}>
+              Approve Mock UI
+            </Button>
           ) : (
-            canApprove && (
-              <Button type="button" size="sm" variant="success" disabled={disabled} onClick={approve}>
-                <CheckCircle aria-hidden /> Approve Mock UI
-              </Button>
-            )
+            <Badge variant="outline" title="Approval opens once the plan is drafted, for the person who asked for the project">
+              Not approved yet
+            </Badge>
           )}
           <Button ref={closeBtn} type="button" size="icon" variant="ghost" aria-label="Close viewer" onClick={onClose}>
             <X aria-hidden />
@@ -473,11 +422,11 @@ export function MockUIViewer({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div ref={canvas} className="bg-muted/50 relative min-h-[50vh] min-w-0 flex-1 overflow-auto p-4">
+        <div ref={canvas} className="bg-muted/40 relative min-h-[50vh] min-w-0 flex-1 overflow-auto p-4">
           {commentMode && (
             <p
               role="status"
-              className="bg-foreground text-background absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-xs shadow-lg"
+              className="bg-foreground text-background absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full px-3.5 py-1.5 text-xs shadow-lg"
             >
               Click anywhere on the page to drop a pin
             </p>
@@ -525,164 +474,28 @@ export function MockUIViewer({
           </DeviceFrame>
         </div>
 
-        <aside aria-label="Comments" className="flex max-h-[45vh] w-full shrink-0 flex-col border-t lg:max-h-none lg:w-[22rem] lg:border-t-0 lg:border-l">
-          <div className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
-            <h3 className="flex items-center gap-2 text-sm font-semibold">
-              <ChatCircleDots aria-hidden className="size-4" /> Comments
-              <Badge variant="secondary">{comments.length}</Badge>
-            </h3>
-            <Button
-              type="button"
-              size="sm"
-              disabled={disabled || unsent.length === 0}
-              onClick={() => void run(`/api/c/${id}/mock-ui/comments/send`, {}, "Comments sent. The factory is redrawing the mock.")}
-            >
-              <PaperPlaneTilt aria-hidden /> Send {unsent.length > 0 ? unsent.length : ""} to factory
-            </Button>
-          </div>
-
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-            {draft && (
-              <form
-                aria-label="New comment"
-                className="bg-card space-y-2 rounded-lg border-2 border-danger/70 p-3"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void addComment()
-                }}
-              >
-                <p className="flex items-center gap-2 text-xs font-medium">
-                  <span className="grid size-5 place-items-center rounded-full bg-danger text-[0.65rem] font-bold text-background">+</span>
-                  <span className="truncate">{draft.label ? `On “${draft.label}”` : "New pin"}</span>
-                </p>
-                <Textarea
-                  autoFocus
-                  value={draftNote}
-                  onChange={(e) => setDraftNote(e.target.value)}
-                  placeholder="What should change here?"
-                  aria-label="Comment"
-                  maxLength={1000}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                      e.preventDefault()
-                      void addComment()
-                    }
-                  }}
-                />
-                <div className="flex justify-end gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setDraft(null)
-                      setDraftNote("")
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" size="sm" disabled={disabled || !draftNote.trim()}>
-                    Add comment
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {comments.length === 0 && !draft && (
-              <p className="text-muted-foreground text-sm text-pretty">
-                No comments yet. Switch on <strong className="text-foreground">Comment mode</strong>, click the spot you want changed and say what you want.
-                Send them to the factory when you are done and it redraws the mock.
-              </p>
-            )}
-
-            <ul className="space-y-2.5">
-              {comments.map((c) => {
-                const status = commentStatus(c)
-                return (
-                  <li
-                    key={c.id}
-                    id={`mock-comment-${c.id}`}
-                    className={cn(
-                      "bg-card rounded-lg border p-3 text-sm",
-                      activeId === c.id && "ring-foreground ring-2",
-                      c.resolved && "opacity-60",
-                      c.screen !== activeScreen.id && "border-dashed",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      className="flex w-full items-start gap-2.5 text-left"
-                      onClick={() => focusComment(c)}
-                      aria-label={`Show comment ${c.n}`}
-                    >
-                      <span
-                        className={cn(
-                          "grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold text-background",
-                          c.resolved ? "bg-muted-foreground" : "bg-danger",
-                        )}
-                      >
-                        {c.n}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-pretty whitespace-pre-wrap break-words">{c.note}</span>
-                        <span className="text-muted-foreground mt-1 block text-xs">
-                          {screenName(c.screen)} · {c.device} · {c.by.split("@")[0]} · {formatTime(c.at)}
-                        </span>
-                        {c.label && <span className="text-muted-foreground block truncate text-xs">On “{c.label}”</span>}
-                      </span>
-                    </button>
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <Badge variant={status.variant}>{status.label}</Badge>
-                      <span className="flex items-center gap-1">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={disabled}
-                          onClick={() => void run(`/api/c/${id}/mock-ui/comments/${c.id}/resolve`, { resolved: c.resolved ? "0" : "1" })}
-                        >
-                          {c.resolved ? <ArrowCounterClockwise aria-hidden /> : <CheckCircle aria-hidden />} {c.resolved ? "Reopen" : "Resolve"}
-                        </Button>
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={`Delete comment ${c.n}`}
-                          disabled={disabled}
-                          onClick={() => void run(`/api/c/${id}/mock-ui/comments/${c.id}/delete`)}
-                        >
-                          <Trash aria-hidden />
-                        </Button>
-                      </span>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-
-          <form
-            className="flex items-center gap-2 border-t p-3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!note.trim() || disabled) return
-              onSendFeedback(note.trim())
-              setNote("")
+        {panelOpen && (
+          <CommentsPanel
+            id={id}
+            comments={comments}
+            activeScreenId={activeScreen.id}
+            activeId={activeId}
+            screenName={screenName}
+            draft={draft}
+            draftNote={draftNote}
+            disabled={disabled}
+            run={run}
+            onDraftNote={setDraftNote}
+            onAddDraft={() => void addComment()}
+            onCancelDraft={() => {
+              setDraft(null)
+              setDraftNote("")
             }}
-          >
-            <Input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              disabled={disabled}
-              placeholder="Or describe a change for the whole mock…"
-              aria-label="Change for the whole mock"
-              className="h-8 flex-1 text-xs"
-            />
-            <Button type="submit" size="sm" variant="outline" disabled={disabled || !note.trim()}>
-              Send
-            </Button>
-          </form>
-        </aside>
+            onFocus={focusComment}
+            onSendFeedback={onSendFeedback}
+            onHide={() => setPanelHidden(true)}
+          />
+        )}
       </div>
     </div>,
     document.body,

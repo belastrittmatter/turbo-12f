@@ -214,7 +214,7 @@ func checkMockUI(m *MockUISpec) error {
 		}
 		for j := range s.Items {
 			it := &s.Items[j]
-			it.Title, it.Text, it.Meta = clip(it.Title, 48), clip(it.Text, 140), clip(it.Meta, 28)
+			it.Title, it.Text, it.Meta = clip(it.Title, 60), clip(it.Text, 160), clip(it.Meta, 60)
 			it.Emoji = clip(it.Emoji, 8)
 		}
 	}

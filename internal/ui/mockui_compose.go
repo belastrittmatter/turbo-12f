@@ -11,14 +11,22 @@ import (
 )
 
 // composeScreen draws the content of one screen of an app: a header and whatever the screen's layout calls for.
-// Every number on the page comes from the spec; nothing is drawn to fill room.
+// Every word and number on the page comes from the spec; nothing is drawn to fill room. Hierarchy comes from type,
+// weight and space; hairlines separate rows; there are no boxes inside boxes.
 func (c *mockCtx) composeScreen() string {
 	s := c.scr
 	layout := layoutOf(s)
-	var b strings.Builder
+	if layout == layoutList && c.spec.Template == rolecontext.TemplateBlog {
+		layout = layoutFeed
+	}
 	verb, what, quickAdd := creates(s.Cta)
-	composer := quickAdd && layout == layoutList
-	fmt.Fprintf(&b, `<div class="page" data-layout="%s">`, layout)
+	composer := quickAdd && layout == layoutList || layout == layoutDetail && quickAdd && commentThread(s)
+	cls := "page"
+	if layout == layoutForm || layout == layoutSettings {
+		cls += " narrow"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<div class="%s" data-layout="%s">`, cls, layout)
 	b.WriteString(c.pageHeader(layout, !composer))
 	switch layout {
 	case layoutForm:
@@ -33,16 +41,24 @@ func (c *mockCtx) composeScreen() string {
 		b.WriteString(c.settingsBody())
 	case layoutChart:
 		b.WriteString(c.chartBody())
+	case layoutFeed:
+		b.WriteString(c.feedBody())
 	default:
 		if composer {
-			fmt.Fprintf(&b, `<div class="compose" data-k="compose"><span class="in">%s</span><button type="button" class="btn">%s</button></div>`,
-				esc(composerHint(verb, what)), esc(s.Cta))
+			fmt.Fprintf(&b, `<div class="compose" data-k="compose">%s<span class="in">%s</span><button type="button" class="btn">%s</button></div>`,
+				iconPlus, esc(composerHint(verb, what)), esc(s.Cta))
 		}
 		b.WriteString(c.listBody())
 	}
 	b.WriteString(`</div>`)
 	return b.String()
 }
+
+const (
+	iconPlus  = `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`
+	iconCheck = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5l2.5 2.5 4.5-5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+	iconArrow = `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+)
 
 func composerHint(verb, what string) string {
 	if what == "" {
@@ -68,10 +84,10 @@ func (c *mockCtx) pageHeader(layout string, withCta bool) string {
 		fmt.Fprintf(&b, `<p class="sub">%s</p>`, esc(s.Tagline))
 	}
 	b.WriteString(`</div>`)
-	if withCta && s.Cta != "" && layout != layoutForm {
+	if withCta && s.Cta != "" && layout != layoutForm && layout != layoutFeed {
 		fmt.Fprintf(&b, `<div class="ph-a"><button type="button" class="btn">%s</button></div>`, esc(s.Cta))
 	}
-	b.WriteString(`</header><div class="plum" aria-hidden="true"></div>`)
+	b.WriteString(`</header>`)
 	return b.String()
 }
 
@@ -89,18 +105,44 @@ func statusWord(st string) string {
 	return ""
 }
 
-func (c *mockCtx) emoji(it rolecontext.MockItem) string {
-	if it.Emoji == "" {
-		return ""
+func orNone(st string) string {
+	if st == "" {
+		return "none"
 	}
-	return `<span class="em" aria-hidden="true">` + esc(it.Emoji) + `</span>`
+	return st
 }
 
-func chip(meta string) string {
-	if meta == "" {
+func small(t string) string {
+	if t == "" {
 		return ""
 	}
-	return `<span class="chip">` + esc(meta) + `</span>`
+	return `<small>` + esc(t) + `</small>`
+}
+
+func smallIf(ok bool, t string) string {
+	if !ok {
+		return ""
+	}
+	return small(t)
+}
+
+// meta is the item's own detail, in plain text at the end of its row; a done item carries the chequered flag.
+func meta(st, text string) string {
+	if text == "" && st != statusDone {
+		return ""
+	}
+	flag := ""
+	if st == statusDone {
+		flag = `<i class="flag" aria-hidden="true"></i>`
+	}
+	return `<span class="meta">` + flag + esc(text) + `</span>`
+}
+
+func srStatus(st string) string {
+	if w := statusWord(st); w != "" {
+		return `<span class="sr">` + w + `. </span>`
+	}
+	return ""
 }
 
 // --- list ---
@@ -116,37 +158,22 @@ func (c *mockCtx) listBody() string {
 		st := statusOf(it)
 		mark := ""
 		if st == statusDone {
-			mark = "✓"
+			mark = iconCheck
 		}
-		sr := ""
-		if w := statusWord(st); w != "" {
-			sr = `<span class="sr">` + w + `. </span>`
-		}
-		fmt.Fprintf(&b, `<li class="row row-toggle s-%s">%s<span class="mk" aria-hidden="true">%s</span><div class="rt"><b>%s%s</b>%s</div>%s</li>`,
-			orNone(st), sr, mark, c.emoji(it), esc(it.Title), small(it.Text), chip(it.Meta))
+		fmt.Fprintf(&b, `<li class="row row-toggle s-%s">%s<span class="mk" aria-hidden="true">%s</span><div class="rt"><b>%s</b>%s</div>%s</li>`,
+			orNone(st), srStatus(st), mark, esc(it.Title), small(it.Text), meta(st, it.Meta))
 	}
 	b.WriteString(`</ul>`)
 	return b.String()
-}
-
-func orNone(st string) string {
-	if st == "" {
-		return "none"
-	}
-	return st
-}
-
-func small(t string) string {
-	if t == "" {
-		return ""
-	}
-	return `<small>` + esc(t) + `</small>`
 }
 
 // --- board ---
 
 func (c *mockCtx) boardBody() string {
 	items := c.scr.Items
+	if matrixShaped(c.scr) {
+		return c.matrixBody()
+	}
 	if len(items) == 0 {
 		return ""
 	}
@@ -157,24 +184,55 @@ func (c *mockCtx) boardBody() string {
 			members[0][i] = i
 		}
 	}
-	matrix := hasAny(screenWords(c.scr), "matrix", "quadrant") && len(heads) <= 4
-	cls := "cols"
-	if matrix {
-		cls += " mx"
-	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<div class="%s" data-k="board">`, cls)
+	b.WriteString(`<div class="cols" data-k="board">`)
 	for g, head := range heads {
-		hot := ""
-		if hasAny(words(head), "first", "urgent", "now", "overdue", "blocked", "today") {
-			hot = " hot"
-		}
-		fmt.Fprintf(&b, `<section class="col%s"><h3><span>%s</span><span class="n">%d</span></h3><ul>`, hot, esc(head), len(members[g]))
+		fmt.Fprintf(&b, `<section class="col"><h3><span>%s</span><span class="n">%d</span></h3><ul>`, esc(head), len(members[g]))
 		for _, i := range members[g] {
 			it := items[i]
 			_, rest := groupOf(it)
 			st := statusOf(it)
-			fmt.Fprintf(&b, `<li class="card row-toggle s-%s"><b>%s%s</b>%s%s</li>`, orNone(st), c.emoji(it), esc(it.Title), small(it.Text), chip(rest))
+			fmt.Fprintf(&b, `<li class="card row-toggle s-%s">%s<b>%s</b>%s%s</li>`, orNone(st), srStatus(st), esc(it.Title), small(it.Text), meta(st, rest))
+		}
+		b.WriteString(`</ul></section>`)
+	}
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+// matrixBody is the Eisenhower matrix: four quadrants in their places, filled with the factory's own items. A
+// quadrant states its axes, so the items do not repeat them.
+func (c *mockCtx) matrixBody() string {
+	items := c.scr.Items
+	var names [4]string
+	var in [4][]int
+	for i, it := range items {
+		h, _ := groupOf(it)
+		q := quadrantOf(h)
+		if q < 0 {
+			q = 0
+		}
+		if names[q] == "" {
+			names[q] = h
+		}
+		in[q] = append(in[q], i)
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="matrix" data-k="matrix">`)
+	for q, def := range quadrants {
+		name := cmpStr(names[q], def.Name)
+		hot := ""
+		if q == 0 {
+			hot = " hot"
+		}
+		fmt.Fprintf(&b, `<section class="q%s"><h3>%s<small>%s</small></h3><ul>`, hot, esc(name), esc(def.Axes))
+		for _, i := range in[q] {
+			it := items[i]
+			st := statusOf(it)
+			if st == statusNow {
+				st = statusNone // the quadrant already says it: only the quadrant carries the kerb
+			}
+			fmt.Fprintf(&b, `<li class="card row-toggle s-%s">%s<b>%s</b>%s</li>`, orNone(st), srStatus(st), esc(it.Title), small(it.Text))
 		}
 		b.WriteString(`</ul></section>`)
 	}
@@ -185,8 +243,12 @@ func (c *mockCtx) boardBody() string {
 // --- calendar ---
 
 const (
-	hourPx    = 64
+	hourPx    = 80
+	slotGap   = 3 // px kept free between a slot and the next, so adjacent slots read as two
+	minSlotPx = 28
 	maxSpanHr = 14
+	dayStart  = 9  // a day view always shows at least these working hours
+	dayEnd    = 17 // so a morning of slots does not fill a screen of nothing
 )
 
 type placed struct {
@@ -226,38 +288,44 @@ func (c *mockCtx) calendarBody() string {
 	if last-first > maxSpanHr {
 		return c.agendaBody()
 	}
+	first, last = min(first, dayStart), max(last, dayEnd)
 	assignLanes(timed)
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div class="cal" data-k="calendar" style="--hh:%dpx"><div class="hrs" style="height:%dpx" aria-hidden="true">`, hourPx, (last-first)*hourPx)
 	for h := first; h <= last; h++ {
 		fmt.Fprintf(&b, `<span style="top:%dpx">%02d:00</span>`, (h-first)*hourPx, h%24)
 	}
-	fmt.Fprintf(&b, `</div><ol class="day" style="height:%dpx"><li class="rail" aria-hidden="true"></li>`, (last-first)*hourPx)
+	fmt.Fprintf(&b, `</div><ol class="day" style="height:%dpx">`, (last-first)*hourPx)
 	for _, p := range timed {
 		it := items[p.i]
-		top := float64(p.sl.start-first*60) / 60 * hourPx
-		h := math.Max(float64(p.sl.end-p.sl.start)/60*hourPx, 30)
+		top := float64(p.sl.start-first*60)/60*hourPx + slotGap/2.0
+		h := math.Max(float64(p.sl.end-p.sl.start)/60*hourPx-slotGap, minSlotPx)
 		st := statusOf(it)
-		fmt.Fprintf(&b, `<li class="slot row-toggle s-%s" style="top:%.0fpx;height:%.0fpx;left:calc(1.6rem + (100%% - 2rem) * %d / %d);width:calc((100%% - 2rem) / %d - 4px)"><i class="pt" aria-hidden="true"></i><div class="sh"><b>%s%s</b><span class="chip">%s</span></div>%s</li>`,
-			orNone(st), top, h, p.lane, p.lanes, p.lanes, c.emoji(it), esc(it.Title), esc(clock(p.sl.start)+"–"+clock(p.sl.end)), smallIf(h >= 52, it.Text))
+		short := ""
+		if h < 56 {
+			short = " short"
+		}
+		fmt.Fprintf(&b, `<li class="slot%s row-toggle s-%s" style="top:%.1fpx;height:%.1fpx;left:calc(100%% * %d / %d);width:calc(100%% / %d - %dpx)">%s<div class="sh"><b>%s</b><span class="meta num">%s</span></div>%s</li>`,
+			short, orNone(st), top, h, p.lane, p.lanes, p.lanes, laneGap(p.lanes), srStatus(st), esc(it.Title), esc(clock(p.sl.start)+"–"+clock(p.sl.end)), smallIf(h >= 56, it.Text))
 	}
 	b.WriteString(`</ol></div>`)
 	if len(loose) > 0 {
 		b.WriteString(`<ul class="rows" data-k="unscheduled">`)
 		for _, i := range loose {
 			it := items[i]
-			fmt.Fprintf(&b, `<li class="row row-toggle"><span class="mk" aria-hidden="true"></span><div class="rt"><b>%s%s</b>%s</div>%s</li>`, c.emoji(it), esc(it.Title), small(it.Text), chip(it.Meta))
+			fmt.Fprintf(&b, `<li class="row row-toggle"><span class="mk" aria-hidden="true"></span><div class="rt"><b>%s</b>%s</div>%s</li>`, esc(it.Title), small(it.Text), meta("", it.Meta))
 		}
 		b.WriteString(`</ul>`)
 	}
 	return b.String()
 }
 
-func smallIf(ok bool, t string) string {
-	if !ok {
-		return ""
+// laneGap is the space between slots that share a time; a slot alone runs to the edge of the day.
+func laneGap(lanes int) int {
+	if lanes > 1 {
+		return 6
 	}
-	return small(t)
+	return 0
 }
 
 // assignLanes puts slots that overlap in time side by side.
@@ -304,7 +372,7 @@ func (c *mockCtx) agendaBody() string {
 	b.WriteString(`<ol class="agenda" data-k="agenda">`)
 	for _, it := range c.scr.Items {
 		st := statusOf(it)
-		fmt.Fprintf(&b, `<li class="row-toggle s-%s"><time>%s</time><i class="pt" aria-hidden="true"></i><div class="rt"><b>%s%s</b>%s</div></li>`, orNone(st), esc(it.Meta), c.emoji(it), esc(it.Title), small(it.Text))
+		fmt.Fprintf(&b, `<li class="row-toggle s-%s">%s<time>%s</time><div class="rt"><b>%s</b>%s</div></li>`, orNone(st), srStatus(st), esc(it.Meta), esc(it.Title), small(it.Text))
 	}
 	b.WriteString(`</ol>`)
 	return b.String()
@@ -315,7 +383,7 @@ func (c *mockCtx) agendaBody() string {
 func money(v float64, unit string) string {
 	s := strconv.FormatFloat(v, 'f', -1, 64)
 	if v >= 1000 {
-		whole, frac, _ := strings.Cut(strconv.FormatFloat(v, 'f', -1, 64), ".")
+		whole, frac, _ := strings.Cut(s, ".")
 		var out []byte
 		for i, ch := range []byte(whole) {
 			if i > 0 && (len(whole)-i)%3 == 0 {
@@ -334,10 +402,17 @@ func money(v float64, unit string) string {
 	return unit + s
 }
 
+func bar(pct float64, over bool, label string) string {
+	cls := ""
+	if over {
+		cls = ` class="over"`
+	}
+	return fmt.Sprintf(`<div class="bar" role="img" aria-label="%s: %.0f%%"><i%s style="width:%.1f%%"></i></div>`, esc(label), pct, cls, math.Min(pct, 100))
+}
+
 func (c *mockCtx) chartBody() string {
 	items := c.scr.Items
 	qs, ok := quantities(items)
-	var b strings.Builder
 	var used, limit float64
 	same, n, unit := true, 0, ""
 	for i, q := range qs {
@@ -349,8 +424,14 @@ func (c *mockCtx) chartBody() string {
 		}
 		unit, used, limit, n = q.Unit, used+q.Value, limit+q.Max, n+1
 	}
+	var b strings.Builder
+	b.WriteString(`<div class="fin">`)
 	if same && n >= 2 {
-		fmt.Fprintf(&b, `<div class="sum" data-k="total"><b>%s</b><span>of %s in total</span></div>`, esc(money(used, unit)), esc(money(limit, unit)))
+		pct := 0.0
+		if limit > 0 {
+			pct = used / limit * 100
+		}
+		fmt.Fprintf(&b, `<div class="sum" data-k="total"><b>%s</b><span>of %s in total</span>%s</div>`, esc(money(used, unit)), esc(money(limit, unit)), bar(pct, used > limit, "Total"))
 	}
 	peak := 0.0
 	for i, q := range qs {
@@ -358,11 +439,11 @@ func (c *mockCtx) chartBody() string {
 			peak = math.Max(peak, q.Value)
 		}
 	}
-	b.WriteString(`<ul class="mtr" data-k="chart">`)
+	b.WriteString(`<ul class="rows mtr" data-k="chart">`)
 	for i, it := range items {
 		q := qs[i]
 		if !ok[i] {
-			fmt.Fprintf(&b, `<li class="row-toggle"><div class="hd"><b>%s%s</b></div>%s</li>`, c.emoji(it), esc(it.Title), small(it.Text))
+			fmt.Fprintf(&b, `<li class="row row-toggle"><div class="rt"><b>%s</b>%s</div></li>`, esc(it.Title), small(it.Text))
 			continue
 		}
 		whole := q.Max
@@ -373,14 +454,10 @@ func (c *mockCtx) chartBody() string {
 		if whole > 0 {
 			pct = q.Value / whole * 100
 		}
-		cls := ""
-		if q.Ratio && q.Value > q.Max {
-			cls = " over"
-		}
-		fmt.Fprintf(&b, `<li class="row-toggle"><div class="hd"><b>%s%s</b><span class="chip">%s</span></div>%s<div class="bar" role="img" aria-label="%s: %.0f%%"><i class="%s" style="width:%.1f%%"></i></div></li>`,
-			c.emoji(it), esc(it.Title), esc(it.Meta), small(it.Text), esc(it.Title), pct, strings.TrimSpace(cls), math.Min(pct, 100))
+		fmt.Fprintf(&b, `<li class="row row-toggle"><div class="rt"><div class="hd"><b>%s</b><span class="meta num">%s</span></div>%s%s</div></li>`,
+			esc(it.Title), esc(it.Meta), small(it.Text), bar(pct, q.Ratio && q.Value > q.Max, it.Title))
 	}
-	b.WriteString(`</ul>`)
+	b.WriteString(`</ul></div>`)
 	return b.String()
 }
 
@@ -394,7 +471,7 @@ func (c *mockCtx) formBody() string {
 		if hasAny(words(it.Title), "message", "note", "comment", "description", "reflection", "details", "bio", "reason") {
 			tall = " tall"
 		}
-		fmt.Fprintf(&b, `<div class="fld%s"><span class="lbl">%s%s</span><div class="inp">%s</div>%s</div>`, tall, c.emoji(it), esc(it.Title), esc(it.Meta), small(it.Text))
+		fmt.Fprintf(&b, `<div class="fld%s"><span class="lbl">%s</span><div class="inp">%s</div>%s</div>`, tall, esc(it.Title), esc(it.Meta), small(it.Text))
 	}
 	if c.scr.Cta != "" {
 		fmt.Fprintf(&b, `<div class="acts"><button type="button" class="btn">%s</button></div>`, esc(c.scr.Cta))
@@ -408,43 +485,51 @@ func (c *mockCtx) formBody() string {
 func (c *mockCtx) detailBody() string {
 	s := c.scr
 	var b strings.Builder
-	b.WriteString(`<article class="detail" data-k="detail">`)
+	b.WriteString(`<article class="detail" data-k="detail"><div class="main-col">`)
 	if s.Tagline != "" {
 		fmt.Fprintf(&b, `<p class="prose">%s</p>`, esc(s.Tagline))
 	}
+	if len(s.Items) == 0 && s.Cta != "" {
+		fmt.Fprintf(&b, `<div class="acts"><button type="button" class="btn">%s</button></div>`, esc(s.Cta))
+	}
+	b.WriteString(`</div>`)
 	if len(s.Items) > 0 {
 		title := "Related"
-		if hasAny(words(s.Items[0].Title+" "+s.Items[0].Meta), "comment", "reply", "review", "question") {
+		if commentThread(s) {
 			title = "Comments"
 		}
-		fmt.Fprintf(&b, `<section class="thread"><h2>%s</h2><ul>`, title)
+		fmt.Fprintf(&b, `<section class="thread"><h2>%s</h2><ul class="rows">`, title)
 		for _, it := range s.Items {
 			initial := "•"
 			if r := []rune(strings.TrimSpace(it.Meta)); len(r) > 0 {
-				initial = strings.ToUpper(string(r[0]))
+				initial = strings.ToUpper(string(r[:1]))
 			}
 			st := statusOf(it)
-			fmt.Fprintf(&b, `<li class="cmt row-toggle s-%s"><span class="av" aria-hidden="true">%s</span><div class="rt"><b>%s</b>%s%s</div></li>`, orNone(st), esc(initial), esc(it.Title), small(it.Text), chip(it.Meta))
+			fmt.Fprintf(&b, `<li class="row row-toggle s-%s">%s<span class="av" aria-hidden="true">%s</span><div class="rt"><b>%s</b>%s</div>%s</li>`,
+				orNone(st), srStatus(st), esc(initial), esc(it.Title), small(it.Text), meta(st, it.Meta))
 		}
 		b.WriteString(`</ul>`)
 		if _, what, ok := creates(s.Cta); ok && title == "Comments" {
-			fmt.Fprintf(&b, `<div class="compose"><span class="in">%s</span><button type="button" class="btn">%s</button></div>`, esc(composerHint("", what)), esc(s.Cta))
+			fmt.Fprintf(&b, `<div class="compose">%s<span class="in">%s</span><button type="button" class="btn">%s</button></div>`, iconPlus, esc(composerHint("", what)), esc(s.Cta))
 		} else if s.Cta != "" {
 			fmt.Fprintf(&b, `<div class="acts"><button type="button" class="btn">%s</button></div>`, esc(s.Cta))
 		}
 		b.WriteString(`</section>`)
-	} else if s.Cta != "" {
-		fmt.Fprintf(&b, `<div class="acts"><button type="button" class="btn">%s</button></div>`, esc(s.Cta))
 	}
 	b.WriteString(`</article>`)
 	return b.String()
+}
+
+// commentThread says whether a screen's items are what people said about the thing the screen shows.
+func commentThread(s rolecontext.MockScreen) bool {
+	return len(s.Items) > 0 && hasAny(words(s.Items[0].Title+" "+s.Items[0].Meta), "comment", "reply", "review", "question")
 }
 
 // --- settings ---
 
 func (c *mockCtx) settingsBody() string {
 	var b strings.Builder
-	b.WriteString(`<ul class="set" data-k="settings">`)
+	b.WriteString(`<ul class="rows set" data-k="settings">`)
 	for _, it := range c.scr.Items {
 		ctl := ""
 		switch strings.ToLower(strings.TrimSpace(it.Meta)) {
@@ -457,8 +542,44 @@ func (c *mockCtx) settingsBody() string {
 		default:
 			ctl = `<span class="val">` + esc(it.Meta) + ` ›</span>`
 		}
-		fmt.Fprintf(&b, `<li class="row-toggle"><div class="rt"><b>%s%s</b>%s</div>%s</li>`, c.emoji(it), esc(it.Title), small(it.Text), ctl)
+		fmt.Fprintf(&b, `<li class="row row-toggle"><div class="rt"><b>%s</b>%s</div>%s</li>`, esc(it.Title), small(it.Text), ctl)
 	}
 	b.WriteString(`</ul>`)
 	return b.String()
+}
+
+// --- feed: a blog's posts, the first one larger ---
+
+func (c *mockCtx) feedBody() string {
+	items := c.scr.Items
+	if len(items) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	rest := items
+	if len(items) >= 3 {
+		f := items[0]
+		fmt.Fprintf(&b, `<article class="feat row-toggle" data-k="featured">%s<h2>%s</h2>%s<span class="more">%s%s</span></article>`, feedMeta(f), esc(f.Title), pText(f.Text), esc(cmpStr(c.scr.Cta, "Read post")), iconArrow)
+		rest = items[1:]
+	}
+	b.WriteString(`<div class="posts" data-k="posts">`)
+	for _, it := range rest {
+		fmt.Fprintf(&b, `<article class="post row-toggle">%s<h3>%s</h3>%s</article>`, feedMeta(it), esc(it.Title), pText(it.Text))
+	}
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+func feedMeta(it rolecontext.MockItem) string {
+	if it.Meta == "" {
+		return ""
+	}
+	return `<p class="eyb">` + esc(it.Meta) + `</p>`
+}
+
+func pText(t string) string {
+	if t == "" {
+		return ""
+	}
+	return `<p class="lede">` + esc(t) + `</p>`
 }

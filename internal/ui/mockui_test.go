@@ -45,7 +45,7 @@ func TestEveryTemplateRendersAColorfulSelfContainedPage(t *testing.T) {
 			spec := sampleMock(tpl, mood)
 			for _, scr := range []string{"home", "rsvp"} {
 				for _, device := range []string{"desktop", "tablet", "mobile"} {
-					for _, design := range []string{"", designCircuit, designPaddock, designPitWall, designBrand} {
+					for _, design := range []string{"", designCircuit, designPaddock, designBrand} {
 						doc := renderMockUI(spec, scr, device, design, "NONCE123", now)
 						name := tpl + "/" + mood + "/" + scr + "/" + device + "/" + design
 						if !strings.HasPrefix(doc, "<!doctype html>") || !strings.Contains(doc, `<script nonce="NONCE123">`) {

@@ -21,6 +21,7 @@ const (
 	layoutBoard    = "board"
 	layoutSettings = "settings"
 	layoutChart    = "chart"
+	layoutFeed     = "feed" // a blog's list of posts: never named by the factory, drawn for the blog template's list screens
 )
 
 // words splits a text into lower-case words, so "Sign-up & RSVP" is sign, up, rsvp.
@@ -222,6 +223,46 @@ func boardShaped(items []rolecontext.MockItem) bool {
 		}
 	}
 	return false
+}
+
+// --- the Eisenhower matrix: four quadrants, whichever of them the factory filled ---
+
+type quadrant struct {
+	Name, Axes string
+	Aliases    []string
+}
+
+var quadrants = [4]quadrant{
+	{"Do first", "Important · Urgent", []string{"do first", "do", "do now", "now"}},
+	{"Schedule", "Important · Not urgent", []string{"schedule", "plan", "decide"}},
+	{"Delegate", "Not important · Urgent", []string{"delegate"}},
+	{"Eliminate", "Not important · Not urgent", []string{"eliminate", "delete", "drop", "skip"}},
+}
+
+func quadrantOf(head string) int {
+	h := strings.ToLower(strings.TrimSpace(head))
+	for i, q := range quadrants {
+		for _, a := range q.Aliases {
+			if h == a {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// matrixShaped says whether a board is the four quadrants: the page says so, or every group is a quadrant's name.
+func matrixShaped(s rolecontext.MockScreen) bool {
+	heads, _ := groups(s.Items)
+	for _, h := range heads {
+		if quadrantOf(h) < 0 {
+			return false
+		}
+	}
+	if len(heads) == 0 {
+		return false
+	}
+	return hasAny(screenWords(s), "matrix", "quadrant", "eisenhower") || len(heads) >= 3
 }
 
 // --- status: what an item says about itself ---

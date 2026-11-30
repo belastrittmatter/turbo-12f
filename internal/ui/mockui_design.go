@@ -7,38 +7,28 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
-// A design is the skin the person puts on the mock in the viewer: the turbo-12f design system in its dark and light
-// polarities, a dense "pit wall" variant, or the palette the factory drew for the project. The factory decides
-// what each screen contains and how it is composed; the design decides how it looks.
+// A design is the skin the person puts on the mock in the viewer: the turbo-12f design system dark or light, or the
+// palette the factory drew for the project. The factory decides what each screen contains and how it is composed;
+// the design decides how it looks. Every design draws the same minimal frame.
 
 const (
-	designCircuit = "circuit"
-	designPaddock = "paddock"
-	designPitWall = "pitwall"
-	designBrand   = "brand"
-)
-
-// Shells are the page frames a design draws around a screen.
-const (
-	shellSide  = "side"  // a sidebar of screens, the content to its right
-	shellTop   = "top"   // a top bar with tabs, the content centred
-	shellTrack = "track" // a dense track of numbered sectors above the content
+	designCircuit = "circuit" // turbo-12f, dark
+	designPaddock = "paddock" // turbo-12f, light
+	designBrand   = "brand"   // the project's own colours and type
 )
 
 type mockDesign struct {
 	ID    string
 	Label string
-	Shell string
 	Brand bool // the factory's own palette and font, not the turbo-12f tokens
 	pal   tokens.Palette
 	dark  bool
 }
 
 var mockDesigns = []mockDesign{
-	{ID: designCircuit, Label: "Circuit", Shell: shellSide, pal: tokens.Dark, dark: true},
-	{ID: designPaddock, Label: "Paddock", Shell: shellTop, pal: tokens.Light},
-	{ID: designPitWall, Label: "Pit wall", Shell: shellTrack, pal: tokens.Dark, dark: true},
-	{ID: designBrand, Label: "Brand colours", Shell: shellSide, Brand: true, pal: tokens.Light},
+	{ID: designCircuit, Label: "Dark", pal: tokens.Dark, dark: true},
+	{ID: designPaddock, Label: "Light", pal: tokens.Light},
+	{ID: designBrand, Label: "Project colours", Brand: true, pal: tokens.Light},
 }
 
 // designFor is the design the page is drawn in: the one asked for, or the one that suits the template.
@@ -53,7 +43,7 @@ func designFor(spec rolecontext.MockUISpec, id string) mockDesign {
 		return mockDesigns[0]
 	case rolecontext.TemplateCountdown, rolecontext.TemplateLanding, rolecontext.TemplateGame, rolecontext.TemplatePortfolio,
 		rolecontext.TemplateBlog, rolecontext.TemplateEcommerce:
-		return mockDesigns[3]
+		return mockDesigns[2]
 	}
 	return mockDesigns[0] // an unknown template draws as an app
 }
@@ -74,14 +64,14 @@ func (d mockDesign) theme(factory rolecontext.MockTheme) rolecontext.MockTheme {
 	}
 }
 
-// statusVars are the four status colours, the plum rule and the field colours every design shares, so a done,
+// statusVars are the four status colours and the plum rule every design shares, so a done,
 // failed or urgent row reads the same in every skin.
 func (d mockDesign) statusVars(background string) string {
 	p := d.pal
 	if d.Brand && readableOn(background) == "#ffffff" {
 		p = tokens.Dark
 	}
-	return fmt.Sprintf(`--ok:%s;--warn:%s;--bad:%s;--info:%s;--plum:%s;--field:%s;--on-ok:#0c0c0c`, p.Success, p.Warning, p.Danger, p.Info, p.PlumRule, p.Muted)
+	return fmt.Sprintf(`--ok:%s;--warn:%s;--bad:%s;--info:%s;--plum:%s;--on-ok:#0c0c0c`, p.Success, p.Warning, p.Danger, p.Info, p.PlumRule)
 }
 
 // font is the type stack: Geist where the viewer has it, the system's otherwise (a mock loads nothing).

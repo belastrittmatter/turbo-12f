@@ -9,7 +9,7 @@ import (
 )
 
 // template picks the layout family the factory chose; an unknown name draws the app. The families that are pages to
-// read or buy from (landing, portfolio, blog, shop) keep their signature page for the screens that list things, and
+// read or buy from (landing, portfolio, shop) keep their signature page for the screens that list things, and
 // compose the screens that are something else (a post, a form, a calendar) like the app does.
 func (c *mockCtx) template() (css, body string) {
 	switch c.spec.Template {
@@ -19,7 +19,9 @@ func (c *mockCtx) template() (css, body string) {
 		return c.game()
 	case rolecontext.TemplateMobileApp:
 		return c.mobileApp()
-	case rolecontext.TemplateLanding, rolecontext.TemplatePortfolio, rolecontext.TemplateBlog, rolecontext.TemplateEcommerce:
+	case rolecontext.TemplateBlog:
+		return c.appPage()
+	case rolecontext.TemplateLanding, rolecontext.TemplatePortfolio, rolecontext.TemplateEcommerce:
 		if composedOutsideItsFamily(c.scr) {
 			return c.appPage()
 		}
@@ -29,8 +31,6 @@ func (c *mockCtx) template() (css, body string) {
 		return c.landing()
 	case rolecontext.TemplatePortfolio:
 		return c.portfolio()
-	case rolecontext.TemplateBlog:
-		return c.blog()
 	case rolecontext.TemplateEcommerce:
 		return c.ecommerce()
 	}
@@ -212,7 +212,7 @@ func (c *mockCtx) mobileApp() (string, string) {
 .tabbar a{position:relative;display:flex;flex-direction:column;align-items:center;gap:.1rem;min-width:3.4rem;color:var(--muted);font-size:.68rem;font-weight:600}
 .tabbar i{font-style:normal;font-size:1.2rem}
 .tabbar a.on{color:var(--primary)}
-.tabbar a.on::before{content:"";position:absolute;top:-.7rem;left:22%;right:22%;height:3px;background-image:var(--kerb);animation:kerb-run 1.1s linear infinite}
+.tabbar a.on::before{content:"";position:absolute;top:-.7rem;left:22%;right:22%;height:2px;background:var(--primary)}
 @media(max-width:480px){.stage{padding:0;display:block}.phone{width:100%;min-height:100vh;border:0;border-radius:0;box-shadow:none}.notch{display:none}}
 `, b.String()
 }
@@ -305,49 +305,6 @@ func (c *mockCtx) portfolio() (string, string) {
 .cap{padding:1rem 1.1rem 1.2rem}.cap h3{font-size:1.1rem}.cap p{color:var(--muted);font-size:.9rem;margin-top:.2rem}.cap small{display:inline-block;margin-top:.6rem;font-weight:700;color:var(--accent)}
 .foot{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:1.2rem clamp(1rem,4vw,3rem);border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
 .pf-top nav{display:flex;gap:.4rem;flex-wrap:wrap}
-`, b.String()
-}
-
-// --- blog: articles to read ---
-
-func (c *mockCtx) blog() (string, string) {
-	var b strings.Builder
-	fmt.Fprintf(&b, `<header class="bl-mast" data-k="masthead"><small>%s</small><a class="title" href="%s" data-screen="%s">%s</a><nav>%s</nav></header>`,
-		esc(c.scr.Eyebrow), esc(c.screenURL(c.spec.Screens[0].ID)), esc(c.spec.Screens[0].ID), esc(c.spec.Brand), c.nav(""))
-	fmt.Fprintf(&b, `<section class="bl-intro" data-k="intro">%s<h1>%s</h1>%s</section>`, c.decor(), esc(c.scr.Headline), c.tagline("sub"))
-	items := c.scr.Items
-	if len(items) > 0 {
-		f := items[0]
-		fmt.Fprintf(&b, `<article class="feature" data-k="featured">%s<div><span class="pill">%s</span><h2>%s</h2><p>%s</p><a class="more">Read the story →</a></div></article>`,
-			c.cover(0, itemEmoji(f, 0), "big"), esc(cmpStr(f.Meta, "Featured")), esc(f.Title), esc(f.Text))
-	}
-	if len(items) > 1 {
-		b.WriteString(`<section class="posts" data-k="posts">`)
-		for i, it := range items[1:] {
-			fmt.Fprintf(&b, `<article class="post">%s<small>%s</small><h3>%s</h3><p>%s</p><a class="more">Read →</a></article>`, c.cover(i+1, itemEmoji(it, i+1), "thumb"), esc(it.Meta), esc(it.Title), esc(it.Text))
-		}
-		b.WriteString(`</section>`)
-	}
-	b.WriteString(c.footer())
-	return `
-.bl-mast{display:flex;flex-direction:column;align-items:center;gap:.5rem;padding:1.6rem 1rem 1rem;border-bottom:3px double var(--line)}
-.bl-mast small{text-transform:uppercase;letter-spacing:.3em;font-size:.7rem;color:var(--muted)}
-.bl-mast .title{font-size:clamp(2rem,6vw,3.6rem);font-weight:900;letter-spacing:-.02em;font-family:var(--font);background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-.bl-mast nav{display:flex;gap:1.2rem;flex-wrap:wrap;justify-content:center}.bl-mast nav a{font-weight:600;font-size:.95rem;color:var(--muted);padding-bottom:.2rem;border-bottom:2px solid transparent}
-.bl-mast nav a.on{color:var(--text);border-color:var(--accent)}
-.bl-intro{position:relative;overflow:hidden;text-align:center;padding:clamp(2rem,6vw,4rem) 1rem;display:flex;flex-direction:column;gap:.8rem;align-items:center}
-.bl-intro>*{position:relative;z-index:1}.bl-intro>.decor{position:absolute;z-index:0;opacity:.35}
-.bl-intro h1{font-size:clamp(1.9rem,5vw,3.4rem);line-height:1.1;max-width:20ch;letter-spacing:-.02em}
-.sub{color:var(--muted);max-width:38rem;font-size:1.1rem}
-.feature{display:grid;grid-template-columns:1.2fr 1fr;gap:clamp(1rem,3vw,2.2rem);align-items:center;margin:0 auto;padding:0 clamp(1rem,4vw,3rem) 2.5rem;max-width:74rem}
-.feature .big{aspect-ratio:16/10;border-radius:1.4rem}.feature .big span{font-size:5rem}
-.feature h2{font-size:clamp(1.5rem,3vw,2.2rem);line-height:1.15;margin:.7rem 0}.feature p{color:var(--muted);font-size:1.05rem}
-.more{display:inline-block;margin-top:.9rem;font-weight:700;color:var(--primary);cursor:pointer}
-.posts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1.5rem;padding:0 clamp(1rem,4vw,3rem) 3rem;max-width:74rem;margin:0 auto}
-.post .thumb{aspect-ratio:4/3;border-radius:1.1rem;margin-bottom:.8rem}.post small{display:block;color:var(--accent);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.1em}
-.post h3{font-size:1.2rem;margin:.2rem 0}.post p{color:var(--muted);font-size:.93rem}
-.foot{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:1.2rem clamp(1rem,4vw,3rem);border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
-@media(max-width:760px){.feature{grid-template-columns:1fr}}
 `, b.String()
 }
 
