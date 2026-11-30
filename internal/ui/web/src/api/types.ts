@@ -123,6 +123,10 @@ export type GitHubReposResponse = {
 
 export type GitHubOwnersResponse = {
   login: string
+  /** False when the GitHub App is not installed on the person's own account on all repositories. */
+  login_ready: boolean
+  /** The App's install page; "" when the factory cannot name the App. */
+  install_url: string
   orgs: string[]
 }
 

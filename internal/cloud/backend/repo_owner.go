@@ -1,8 +1,11 @@
 package backend
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"net/url"
+	"os"
 	"slices"
 	"strings"
 
@@ -17,8 +20,8 @@ import (
 // is installed. The factory's own owner (T12_GITHUB_OWNER) applies only to the factory's shared token, that is to an
 // Operator running on shared credentials.
 
-// RepoOwners lists where actor may create a repository: their own login and their organisations. On the factory's
-// shared token it is the factory's owner alone.
+// RepoOwners lists where actor may create a repository: their own login and their organisations where the App can
+// create one. On the factory's shared token it is the factory's owner alone.
 func (b *Backend) RepoOwners(ctx context.Context, home record.Home, actor string) (ui.GitHubOwnersExport, error) {
 	gh, err := b.userClient(ctx, home, person(home, actor, ""))
 	if err != nil {
@@ -31,16 +34,27 @@ func (b *Backend) RepoOwners(ctx context.Context, home record.Home, actor string
 				owner = st.Login
 			}
 		}
-		return ui.GitHubOwnersExport{Login: owner}, nil
+		return ui.GitHubOwnersExport{Login: owner, LoginReady: true}, nil
 	}
 	st, err := gh.CheckAuth(ctx)
 	if err != nil {
 		return ui.GitHubOwnersExport{}, err
 	}
-	// Organisations are an extra: when GitHub will not list them the person still has their own account.
-	orgs, _ := gh.CreatableOrgs(ctx)
-	orgs = slices.DeleteFunc(orgs, func(o string) bool { return strings.EqualFold(o, st.Login) })
-	return ui.GitHubOwnersExport{Login: st.Login, Orgs: orgs}, nil
+	// Installations are an extra: when GitHub will not list them the person still has their own account.
+	t, terr := gh.RepoTargets(ctx, st.Login)
+	if terr != nil {
+		t = ghapi.RepoTargets{OwnReady: true}
+	}
+	return ui.GitHubOwnersExport{Login: st.Login, Orgs: t.Orgs, LoginReady: t.OwnReady, InstallURL: appInstallURL(t.AppSlug)}, nil
+}
+
+// appInstallURL is the GitHub page that installs the factory's App on an account; T12_GITHUB_APP_SLUG names it when
+// the person can see no installation yet.
+func appInstallURL(slug string) string {
+	if slug = cmp.Or(strings.TrimSpace(slug), strings.TrimSpace(os.Getenv("T12_GITHUB_APP_SLUG"))); slug == "" {
+		return ""
+	}
+	return "https://github.com/apps/" + url.PathEscape(slug) + "/installations/new"
 }
 
 // repoOwner is the account a new repository goes to, "" meaning the client's own account. A person's choice must be
@@ -61,10 +75,10 @@ func (b *Backend) repoOwner(ctx context.Context, gh *ghapi.Client, chosen string
 	if strings.EqualFold(st.Login, chosen) {
 		return "", nil
 	}
-	if orgs, err := gh.CreatableOrgs(ctx); err == nil && slices.ContainsFunc(orgs, func(o string) bool { return strings.EqualFold(o, chosen) }) {
+	if t, err := gh.RepoTargets(ctx, st.Login); err == nil && slices.ContainsFunc(t.Orgs, func(o string) bool { return strings.EqualFold(o, chosen) }) {
 		return chosen, nil
 	}
-	return "", fmt.Errorf("%w: you cannot create a repository in %q: choose your own account or an organisation you belong to where the GitHub App is installed", devops.ErrBadInput, chosen)
+	return "", fmt.Errorf("%w: you cannot create a repository in %q: choose your own account or an organisation you belong to where the GitHub App is installed on all repositories", devops.ErrBadInput, chosen)
 }
 
 // chosenRepoOwner is the account the person picked on the conversation's repository card.

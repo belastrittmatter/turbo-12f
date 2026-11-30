@@ -382,7 +382,12 @@ either missing, the button and both flows stay off:
 ```sh
 T12_GITHUB_CLIENT_ID=Iv23...      # the GitHub App's Client ID
 T12_GITHUB_CLIENT_SECRET=...      # a client secret generated on the App's page
+T12_GITHUB_APP_SLUG=turbo-12f     # optional: the App's slug, for its install link when a person sees no installation
 ```
+
+A person's GitHub sign-in creates a repository only in an account where the App is installed on **All repositories**
+(a repository that does not exist yet cannot be on a selected list). The repository card and the Connections page
+say so, with the App's install link, when the person's own account has no such installation.
 
 The callback address is `<public address>/api/signin/github/callback`. The public address is `T12_PUBLIC_URL`, else
 the Vercel URLs, else `--url`. GitHub accepts only a callback URL registered on the App, so set `T12_PUBLIC_URL` on

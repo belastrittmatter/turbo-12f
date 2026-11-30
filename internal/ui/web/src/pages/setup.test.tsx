@@ -23,9 +23,10 @@ const none: ConnectionsPage = {
   connections: [idle("github", "GitHub"), idle("agy", "agy"), idle("omp", "omp")],
 }
 
-function renderPage(page: ConnectionsPage, url = "/connections") {
+function renderPage(page: ConnectionsPage, url = "/connections", owners?: () => unknown) {
   vi.spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/connections") return structuredClone(page) as never
+    if (path === "/api/github/owners" && owners) return owners() as never
     throw new Error("unexpected " + path)
   })
   return render(
@@ -46,6 +47,26 @@ test("every signed-in person sees their own connections, not an Operator gate", 
   expect(screen.queryByText("Claude")).toBeNull()
   const github = screen.getByText("Connect GitHub").closest("a")
   expect(github?.getAttribute("href")).toBe("/api/signin/github?intent=link&return=connections")
+})
+
+test("a connected GitHub whose own account lacks the App says GitHub will refuse a repository there, until installed", async () => {
+  resetAppStore(viewerUser)
+  let installed = false
+  const page: ConnectionsPage = { ...none, connections: [{ kind: "github", name: "GitHub", connected: true, label: "huyhuyhuy8s" }, idle("agy", "agy"), idle("omp", "omp")] }
+  renderPage(page, "/connections", () => ({
+    login: "huyhuyhuy8s",
+    login_ready: installed,
+    install_url: "https://github.com/apps/turbo-12f/installations/new",
+    orgs: ["cone-labs"],
+  }))
+  const notice = await screen.findByRole("alert")
+  expect(notice.textContent).toContain("GitHub will refuse a new repository in huyhuyhuy8s")
+  expect(within(notice).getByRole("link", { name: "Install the App on huyhuyhuy8s" }).getAttribute("href")).toBe(
+    "https://github.com/apps/turbo-12f/installations/new",
+  )
+  installed = true
+  fireEvent.click(within(notice).getByRole("button", { name: "I installed it, check again" }))
+  await waitFor(() => expect(screen.queryByText(/GitHub will refuse a new repository/)).toBeNull())
 })
 
 test("an API key is sent once, sealed, and never shown back", async () => {

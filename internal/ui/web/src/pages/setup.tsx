@@ -14,6 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
 import { toast } from "@/components/optics/sonner"
 import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
+import { GitHubAppCheck } from "@/components/github-owners"
 import { githubLinkUrl, githubOutcome } from "@/lib/github-signin"
 import { readCache, writeCache } from "@/lib/cache"
 import { useApp } from "@/lib/store"
@@ -142,6 +143,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           />
         ))}
       </Rows>
+      <GitHubAppCheck active={list.some((c) => c.kind === "github" && c.connected && !c.reconnect)} />
       {!compact &&
         (detailed ? (
           <TrustNotes />

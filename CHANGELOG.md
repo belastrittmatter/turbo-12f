@@ -388,6 +388,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 - `t12` links HTTP only through the database client again: context7 lookups go through `t12-adapter context7 call`,
   and the credential-home and Context creator import helpers live in network-free packages.
+- The repo card and Connections page warn, with an install link, when the GitHub App is not on your own account
+  for all repositories; the card holds Confirm until it is, and organisations are offered only where it is.
 - A GitHub refusal names the App permissions GitHub asks for; creating a repository needs **Repository creation:
   Read and write** besides Administration (docs/hosting.md).
 - Confirming a cloud project fails with GitHub's reason when its repository cannot be created, instead of building

@@ -31,10 +31,12 @@ func ownersGitHub(t *testing.T) (*httptest.Server, func() []seenRequest) {
 		auth := r.Header.Get("Authorization")
 		switch {
 		case r.URL.Path == "/user":
-			login := map[string]string{"Bearer ghu_ada_own": "ada", "Bearer ghu_bob_own": "bob", "Bearer FACTORY": "factory-bot"}[auth]
+			login := map[string]string{"Bearer ghu_ada_own": "ada", "Bearer ghu_bob_own": "bob", "Bearer ghu_dee_own": "dee", "Bearer FACTORY": "factory-bot"}[auth]
 			_, _ = w.Write([]byte(`{"login":"` + login + `"}`))
 		case r.URL.Path == "/user/installations" && auth == "Bearer ghu_ada_own":
-			_, _ = w.Write([]byte(`{"installations":[{"account":{"login":"ada","type":"User"}},{"account":{"login":"acme-org","type":"Organization"}}]}`))
+			_, _ = w.Write([]byte(`{"installations":[{"app_slug":"turbo-12f","repository_selection":"all","account":{"login":"ada","type":"User"}},{"app_slug":"turbo-12f","repository_selection":"all","account":{"login":"acme-org","type":"Organization"}},{"app_slug":"turbo-12f","repository_selection":"selected","account":{"login":"picky-org","type":"Organization"}}]}`))
+		case r.URL.Path == "/user/installations" && auth == "Bearer ghu_dee_own":
+			_, _ = w.Write([]byte(`{"installations":[{"app_slug":"turbo-12f","repository_selection":"all","account":{"login":"acme-org","type":"Organization"}}]}`))
 		case r.URL.Path == "/user/installations":
 			w.WriteHeader(http.StatusForbidden)
 		case r.URL.Path == "/user/orgs":
@@ -75,12 +77,19 @@ func TestRepoOwnersAreThePersonsOwnLoginAndOrganisationsNeverTheFactorysOrg(t *t
 	b := &Backend{Client: &ghapi.Client{Token: "FACTORY", BaseURL: srv.URL}, GitHubOwner: "factory-org"}
 
 	ada, err := b.RepoOwners(context.Background(), home, "ada@x.test")
-	if err != nil || ada.Login != "ada" || !slices.Equal(ada.Orgs, []string{"acme-org"}) {
-		t.Fatalf("Ada's owners = %+v, %v; want her login and the org the app is installed on", ada, err)
+	if err != nil || ada.Login != "ada" || !ada.LoginReady || !slices.Equal(ada.Orgs, []string{"acme-org"}) {
+		t.Fatalf("Ada's owners = %+v, %v; want her login and the org the app is installed on for all repositories", ada, err)
 	}
 	bob, err := b.RepoOwners(context.Background(), home, "bob@x.test")
-	if err != nil || bob.Login != "bob" || !slices.Equal(bob.Orgs, []string{"bob-club"}) {
+	if err != nil || bob.Login != "bob" || !bob.LoginReady || !slices.Equal(bob.Orgs, []string{"bob-club"}) {
 		t.Fatalf("Bob's owners = %+v, %v; want his login and the orgs he belongs to", bob, err)
+	}
+	// Dee signed in with the App but installed it only on an organisation: GitHub would refuse a repository in her
+	// own account, so she is told so and given the App's install page.
+	connectUser(t, home, "dee@x.test", "ghu_dee_own")
+	dee, err := b.RepoOwners(context.Background(), home, "dee@x.test")
+	if err != nil || dee.Login != "dee" || dee.LoginReady || dee.InstallURL != "https://github.com/apps/turbo-12f/installations/new" {
+		t.Fatalf("Dee's owners = %+v, %v; want her login not ready, with the install page", dee, err)
 	}
 
 	// A person without a connection is told to connect; the factory's owner is not offered to them.

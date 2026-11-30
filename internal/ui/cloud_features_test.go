@@ -120,7 +120,7 @@ func (stubCloudBackend) TestProvider(context.Context, string) (setup.TestResult,
 	return setup.TestResult{}, nil
 }
 func (stubCloudBackend) RepoOwners(context.Context, record.Home, string) (GitHubOwnersExport, error) {
-	return GitHubOwnersExport{Login: "ada-gh", Orgs: []string{"acme-org"}}, nil
+	return GitHubOwnersExport{Login: "ada-gh", LoginReady: true, Orgs: []string{"acme-org"}}, nil
 }
 func (stubCloudBackend) SyncBoardPlan(context.Context, record.Home, string, string, string, string) (string, []GitHubManagedIssueExport, error) {
 	return "", nil, nil

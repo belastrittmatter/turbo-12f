@@ -62,7 +62,7 @@ function renderConversation(page: ConversationPage = conversation) {
       return Promise.resolve({ pending: [], recent: [] })
     }
     if (path === "/api/github/owners") {
-      return Promise.resolve({ login: "huyhuyhuy8s", orgs: ["cone-labs", "acme-org"] })
+      return Promise.resolve({ login: "huyhuyhuy8s", login_ready: true, install_url: "", orgs: ["cone-labs", "acme-org"] })
     }
     if (path.includes("/graph")) {
       return Promise.resolve({

@@ -90,37 +90,59 @@ func (c *Client) CheckAuth(ctx context.Context) (ghrepo.AuthStatus, error) {
 	}, nil
 }
 
-// CreatableOrgs are the organisations the token's person can put a new repository in: those where the GitHub App is
-// installed and the person can use it (GET /user/installations). A token that is not a GitHub App user token cannot
-// list installations; it lists the person's organisations instead (GET /user/orgs).
-func (c *Client) CreatableOrgs(ctx context.Context) ([]string, error) {
+// RepoTargets is where the token's person can put a new repository. A GitHub App user token acts only where the App is
+// installed, and a repository that does not exist yet is reachable only by an installation on all repositories.
+type RepoTargets struct {
+	// Orgs are the organisations with such an installation.
+	Orgs []string
+	// OwnReady says the person's own account has one; true when GitHub cannot tell (a token that is not a GitHub
+	// App user token), so nothing is refused on a guess.
+	OwnReady bool
+	// AppSlug names the App (for its install page) when any installation is visible.
+	AppSlug string
+}
+
+// RepoTargets reads GET /user/installations for login, the token's person. A token that cannot list installations
+// lists the person's organisations instead (GET /user/orgs).
+func (c *Client) RepoTargets(ctx context.Context, login string) (RepoTargets, error) {
 	var installs struct {
 		Installations []struct {
-			Account struct {
+			AppSlug             string `json:"app_slug"`
+			RepositorySelection string `json:"repository_selection"`
+			Account             struct {
 				Login string `json:"login"`
 				Type  string `json:"type"`
 			} `json:"account"`
 		} `json:"installations"`
 	}
-	var orgs []string
+	var t RepoTargets
 	if err := c.do(ctx, http.MethodGet, "/user/installations?per_page=100", nil, &installs); err == nil {
 		for _, in := range installs.Installations {
-			if login := strings.TrimSpace(in.Account.Login); login != "" && strings.EqualFold(in.Account.Type, "Organization") {
-				orgs = append(orgs, login)
+			t.AppSlug = cmp.Or(t.AppSlug, strings.TrimSpace(in.AppSlug))
+			acct := strings.TrimSpace(in.Account.Login)
+			if acct == "" || in.RepositorySelection != "all" {
+				continue
+			}
+			switch {
+			case strings.EqualFold(acct, login):
+				t.OwnReady = true
+			case strings.EqualFold(in.Account.Type, "Organization"):
+				t.Orgs = append(t.Orgs, acct)
 			}
 		}
-		return orgs, nil
+		return t, nil
 	}
 	var member []apiUser
 	if err := c.do(ctx, http.MethodGet, "/user/orgs?per_page=100", nil, &member); err != nil {
-		return nil, err
+		return RepoTargets{}, err
 	}
+	t.OwnReady = true
 	for _, o := range member {
-		if login := strings.TrimSpace(o.Login); login != "" {
-			orgs = append(orgs, login)
+		if l := strings.TrimSpace(o.Login); l != "" && !strings.EqualFold(l, login) {
+			t.Orgs = append(t.Orgs, l)
 		}
 	}
-	return orgs, nil
+	return t, nil
 }
 
 func toRepo(r apiRepo) ghrepo.Repo {

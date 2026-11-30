@@ -61,11 +61,14 @@ type GitHubManagedIssueExport struct {
 }
 
 // GitHubOwnersExport is where a person may create a repository: their own GitHub account (Login) or an organisation
-// they belong to where the GitHub App is installed (Orgs). On the Operator's shared credentials Login is the
-// factory's owner and Orgs is empty.
+// they belong to where the GitHub App is installed on all repositories (Orgs). LoginReady is false when the App is
+// not installed that way on their own account, so GitHub would refuse the repository there; InstallURL installs it.
+// On the Operator's shared credentials Login is the factory's owner, ready, and Orgs is empty.
 type GitHubOwnersExport struct {
-	Login string
-	Orgs  []string
+	Login      string
+	LoginReady bool
+	InstallURL string
+	Orgs       []string
 }
 
 type CloudBackend interface {

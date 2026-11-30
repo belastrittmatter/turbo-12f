@@ -1,5 +1,5 @@
 import { CheckCircle, GithubLogo, PencilSimple } from "@phosphor-icons/react"
-import { useEffect, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
@@ -7,37 +7,11 @@ import { Card } from "@/components/optics/card"
 import { Input } from "@/components/optics/input"
 import { Spinner } from "@/components/optics/spinner"
 import { Label } from "@/components/optics/label"
-import { api, type Form } from "@/api/client"
-import type { GitHubOwnersResponse } from "@/api/types"
-import { readCache, writeCache } from "@/lib/cache"
-
-const OWNERS_PATH = "/api/github/owners"
+import { type Form } from "@/api/client"
+import { GitHubAppNotice, useGitHubOwners } from "@/components/github-owners"
 
 const selectClass =
   "bg-background focus-visible:border-ring focus-visible:ring-ring/30 h-9 max-w-40 min-w-0 shrink-0 rounded-md border px-2 font-mono text-xs outline-none focus-visible:ring-[2px] disabled:cursor-not-allowed disabled:opacity-50"
-
-/**
- * The GitHub accounts a repository can go to: the person's own login first, then the organisations they belong to where
- * the GitHub App is installed. Never a fixed factory organisation. Until GitHub answers it is the conversation's owner.
- */
-function useRepoOwners(githubOwner: string | undefined, active: boolean): string[] {
-  const [owners, setOwners] = useState<GitHubOwnersResponse | null>(() => readCache<GitHubOwnersResponse>(OWNERS_PATH))
-  useEffect(() => {
-    if (!active || owners) return
-    const ctl = new AbortController()
-    api.get<GitHubOwnersResponse>(OWNERS_PATH, ctl.signal).then(
-      (res) => {
-        if (ctl.signal.aborted || typeof res?.login !== "string") return
-        writeCache(OWNERS_PATH, res)
-        setOwners(res)
-      },
-      () => undefined,
-    )
-    return () => ctl.abort()
-  }, [active, owners])
-  const orgs = Array.isArray(owners?.orgs) ? owners.orgs : []
-  return [...new Set([owners?.login || githubOwner, githubOwner, ...orgs].filter((o): o is string => Boolean(o)))]
-}
 
 export function RepoNameCard({
   id,
@@ -62,15 +36,20 @@ export function RepoNameCard({
 }) {
   const [editing, setEditing] = useState(!confirmed)
   const [chosenOwner, setChosenOwner] = useState<string | null>(null)
-  const owners = useRepoOwners(githubOwner, !confirmed || editing)
+  const { owners: found, checking, recheck } = useGitHubOwners(true)
+  const login = found?.login || githubOwner
+  const orgs = Array.isArray(found?.orgs) ? found.orgs : []
+  const owners = [...new Set([login, githubOwner, ...orgs].filter((o): o is string => Boolean(o)))]
   const owner = chosenOwner && owners.includes(chosenOwner) ? chosenOwner : (githubOwner || owners[0] || "")
+  // The person's own account takes a repository only once the App is installed there on all repositories.
+  const blocked = Boolean(found && owner && owner === found.login && found.login_ready === false)
   const slug = value.trim() || suggestedName || "new-project"
   const fullSlug = owner ? `${owner}/${slug}` : slug
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const clean = slug.trim()
-    if (disabled || !clean) return
+    if (disabled || blocked || !clean) return
     const ok = await run(`/api/c/${id}/repo-name`, owner ? { name: clean, owner } : { name: clean }, `Repository name "${clean}" confirmed for GitHub.`)
     if (ok) {
       onValueChange(clean)
@@ -80,22 +59,25 @@ export function RepoNameCard({
 
   if (confirmed && !editing) {
     return (
-      <Card className="bg-muted/30 items-start gap-2 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-2.5 text-sm">
-          <CheckCircle className="text-success size-4 shrink-0" weight="fill" aria-hidden />
-          <div className="min-w-0">
-            <p className="font-medium wrap-anywhere">
-              Draft repository:{" "}
-              <span className="font-mono text-xs">{fullSlug}</span>
-            </p>
-            <p className="text-muted-foreground text-xs">
-              Setup creates the GitHub repository after you confirm the plan.
-            </p>
+      <Card className="bg-muted/30 gap-2 px-3 py-2">
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-2.5 text-sm">
+            <CheckCircle className="text-success size-4 shrink-0" weight="fill" aria-hidden />
+            <div className="min-w-0">
+              <p className="font-medium wrap-anywhere">
+                Draft repository:{" "}
+                <span className="font-mono text-xs">{fullSlug}</span>
+              </p>
+              <p className="text-muted-foreground text-xs">
+                Setup creates the GitHub repository after you confirm the plan.
+              </p>
+            </div>
           </div>
+          <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
+            <PencilSimple aria-hidden /> Change name
+          </Button>
         </div>
-        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
-          <PencilSimple aria-hidden /> Change name
-        </Button>
+        {blocked && found && <GitHubAppNotice login={found.login} installUrl={found.install_url} checking={checking} recheck={recheck} />}
       </Card>
     )
   }
@@ -152,11 +134,12 @@ export function RepoNameCard({
               Cancel
             </Button>
           )}
-          <Button type="submit" size="sm" disabled={disabled} aria-busy={saving}>
+          <Button type="submit" size="sm" disabled={disabled || blocked} aria-busy={saving}>
             {saving ? <Spinner size="size-4" aria-hidden /> : <CheckCircle aria-hidden />} Confirm repo name
           </Button>
         </div>
       </form>
+      {blocked && found && <GitHubAppNotice login={found.login} installUrl={found.install_url} checking={checking} recheck={recheck} />}
     </Card>
   )
 }
