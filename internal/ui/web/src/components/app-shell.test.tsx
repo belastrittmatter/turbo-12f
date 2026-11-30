@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { MemoryRouter, Route, Routes, useParams } from "react-router"
+import { Link, MemoryRouter, Route, Routes, useParams } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
 import { AppShell } from "@/components/app-shell"
-import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
+import { setDetailedPreference, useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import type { Home } from "@/api/types"
 import { useApp } from "@/lib/store"
 import { emptyHome, observerOff, operatorUser, setupShellTestEnv, teardownShellTestEnv, viewerUser, type SignedIn } from "@/lib/test-utils"
@@ -24,7 +24,12 @@ function Honours() {
 
 function ConversationRouteProbe() {
   const { id } = useParams()
-  return <div data-testid="conv-route">{id}</div>
+  return (
+    <>
+      <div data-testid="conv-route">{id}</div>
+      <Link to={`/c/${id}/evidence/decisions`}>Open decisions from the page</Link>
+    </>
+  )
 }
 
 const row = { project: "", now: "Discussing", state: "draft", tasksDone: 0, tasksTotal: 0, updated: 1 }
@@ -83,6 +88,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setDetailedPreference(false)
   document.cookie = "sidebar_state=true; path=/"
   Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: originalInnerWidth })
   window.matchMedia = originalMatchMedia
@@ -258,16 +264,25 @@ test("the shortcuts stay out of the way of typing and of any open modal", () => 
   expect(useApp.getState().commandOpen).toBe(false)
 })
 
-test("Simple/Detailed is in the top bar, only on pages that honour it", async () => {
+test("Simple/Detailed is in the top bar, only on pages that honour it, and the choice stays", async () => {
   const home = mountShell("/", operatorUser, ["shop"], richHome)
   expect(screen.queryByRole("navigation", { name: "Level of detail" })).toBeNull()
   home.unmount()
 
-  mountShell("/honours", operatorUser, ["shop"], richHome)
+  const first = mountShell("/honours", operatorUser, ["shop"], richHome)
   const header = screen.getByRole("banner")
   const switcher = await within(header).findByRole("navigation", { name: "Level of detail" })
   expect(within(switcher).getByRole("link", { name: "Simple" }).getAttribute("aria-current")).toBe("true")
   expect(screen.getAllByRole("navigation", { name: "Level of detail" })).toHaveLength(1)
+  fireEvent.click(within(switcher).getByRole("link", { name: "Detailed" }))
+  expect(screen.getByTestId("honours-route").textContent).toBe("true")
+  first.unmount()
+
+  // A later visit, with no ?view in the address, opens as the person left it.
+  mountShell("/honours", operatorUser, ["shop"], richHome)
+  expect(screen.getByTestId("honours-route").textContent).toBe("true")
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Level of detail" })).getByRole("link", { name: "Simple" }))
+  expect(screen.getByTestId("honours-route").textContent).toBe("false")
 })
 
 test("inside a project the list is the project's sections; its conversations are one drill-in away, with row actions in a menu", async () => {
@@ -465,6 +480,10 @@ test("Evidence and the conversation's Settings are panels of their own, with the
   expect(within(evidenceNav).queryByRole("link", { name: "Sign-off" })).toBeNull()
   fireEvent.click(within(evidenceNav).getByRole("button", { name: "Back from Evidence" }))
   expect(within(evidenceNav).getByRole("link", { name: "Sign-off" })).toBeTruthy()
+  // Coming back to the same evidence page later, from a link on a page, shows the Evidence panel again.
+  fireEvent.click(within(evidenceNav).getByRole("link", { name: "Overview" }))
+  fireEvent.click(screen.getByRole("link", { name: "Open decisions from the page" }))
+  expect(within(evidenceNav).getByRole("button", { name: "Back from Evidence" })).toBeTruthy()
   evidence.unmount()
 
   const settings = mountShell("/c/c-1/settings/actions", operatorUser, ["bakery-blog", "shop"], richHome)

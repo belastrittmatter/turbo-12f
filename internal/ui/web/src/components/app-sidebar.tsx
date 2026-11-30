@@ -69,10 +69,14 @@ function drillFor(pathname: string): Drill {
   return inSettings(pathname) ? "settings" : null
 }
 
-function useDrill(pathname: string) {
-  const [chosen, setChosen] = useState<{ pathname: string; drill: Drill } | null>(null)
-  const drill = chosen?.pathname === pathname ? chosen.drill : drillFor(pathname)
-  return [drill, (next: Drill) => setChosen({ pathname, drill: next })] as const
+/**
+ * A drill chosen by hand belongs to the visit it was chosen on (the location key), not to the path: coming back to
+ * the same page later, e.g. from a link to "Inside the factory", must show that page's own panel again.
+ */
+function useDrill(pathname: string, visit: string) {
+  const [chosen, setChosen] = useState<{ visit: string; drill: Drill } | null>(null)
+  const drill = chosen?.visit === visit ? chosen.drill : drillFor(pathname)
+  return [drill, (next: Drill) => setChosen({ visit, drill: next })] as const
 }
 
 /** The search field of the sidebar. It only opens the command menu; F opens it from anywhere. */
@@ -108,11 +112,11 @@ function Find({ collapsed }: { collapsed: boolean }) {
 export function AppSidebar({ user }: { user: SignedIn }) {
   const { state, setOpenMobile, isMobile, toggleSidebar } = useSidebar()
   useHomeSync()
-  const { pathname } = useLocation()
+  const { pathname, key: visit } = useLocation()
   const place = usePlace()
   const scope = useTeamScope()
   const actions = useConversationActions()
-  const [drill, setDrill] = useDrill(pathname)
+  const [drill, setDrill] = useDrill(pathname, visit)
   const model = useSidebarModel(place.kind === "project" ? place.name : "")
   const role = useProjectRole(place.kind === "project" ? place.name : "")
   const client = role === "client"

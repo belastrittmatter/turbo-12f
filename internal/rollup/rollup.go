@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
@@ -45,6 +46,9 @@ type data struct {
 	// the span cost of roles that have no report.
 	priced bool
 	extra  []Unattached
+	// sessions is every agent session the conversation logged, as the span the agent timeline shows: the before-build
+	// roles (context, strategy) and the observer as well as the roles that run in a lane.
+	sessions []metrics.Span
 }
 
 func load(h record.Home, req string) (data, error) {
@@ -65,6 +69,14 @@ func loadWith(h record.Home, req string, pr *Pricing) (data, error) {
 		pr = PricingOf(h, []string{req})
 	}
 	d.reports, d.extra, d.priced = pr.apply(req, d.reports)
+	for _, e := range d.events {
+		if e.Type != record.EvSession {
+			continue
+		}
+		if sp, ok := metrics.SpanFromSession(req, e.Lane, e.Role, e.Step, e.Detail); ok {
+			d.sessions = append(d.sessions, sp)
+		}
+	}
 	if d.decisions, err = h.Decisions(req); err != nil {
 		return d, err
 	}
@@ -473,18 +485,24 @@ func totals(rs []record.RoleReport) (usd float64, tokens int, secs float64) {
 	return usd, tokens, busySeconds(rs)
 }
 
-func busySeconds(rs []record.RoleReport) float64 {
-	type span struct{ from, to time.Time }
-	spans := make([]span, 0, len(rs))
+type interval struct{ from, to time.Time }
+
+func reportIntervals(rs []record.RoleReport) []interval {
+	out := make([]interval, 0, len(rs))
 	for _, r := range rs {
 		if r.Ended.IsZero() || r.Cost.Seconds <= 0 {
 			continue
 		}
-		spans = append(spans, span{r.Ended.Add(-time.Duration(r.Cost.Seconds * float64(time.Second))), r.Ended})
+		out = append(out, interval{r.Ended.Add(-time.Duration(r.Cost.Seconds * float64(time.Second))), r.Ended})
 	}
-	slices.SortFunc(spans, func(a, b span) int { return a.from.Compare(b.from) })
+	return out
+}
+
+// busyTime is how long at least one of the intervals was running: overlapping ones count once.
+func busyTime(spans []interval) float64 {
+	slices.SortFunc(spans, func(a, b interval) int { return a.from.Compare(b.from) })
 	var busy time.Duration
-	var cur span
+	var cur interval
 	for i, s := range spans {
 		switch {
 		case i == 0:
@@ -499,6 +517,8 @@ func busySeconds(rs []record.RoleReport) float64 {
 	busy += cur.to.Sub(cur.from)
 	return busy.Seconds()
 }
+
+func busySeconds(rs []record.RoleReport) float64 { return busyTime(reportIntervals(rs)) }
 
 func plainDuration(secs float64) string {
 	d := time.Duration(secs) * time.Second

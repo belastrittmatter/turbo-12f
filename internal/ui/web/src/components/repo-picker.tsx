@@ -224,6 +224,7 @@ export function RepoPicker({
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault()
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             applyAndMaybeClose(pasteText)
           }
         }}

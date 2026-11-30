@@ -9,14 +9,16 @@ import { BarList } from "@/components/charts"
 import { FactoryDiagram } from "@/components/factory-diagram"
 import { FindingsList, LaneGrid, ModelUseTable } from "@/components/lane-grid"
 import { Badge } from "@/components/optics/badge"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
 import { toneClasses } from "@/components/status"
 import { Meter, Tile } from "@/components/ui-kit"
 import { FailingSpans, HealthTable, PanelState } from "@/components/views/factory-panels"
 import { spendForecast } from "@/lib/client-view"
 import { formatCost } from "@/lib/cost"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
+import { modelName, stageLabel, stageOf, stageTotals } from "@/lib/model-use"
 import { conversationPath } from "@/lib/request-tabs"
-import { stepLabel } from "@/lib/steps"
+import { stepInfo } from "@/lib/steps"
 import type { Page } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 
@@ -47,14 +49,21 @@ function Jump({ to, children }: { to: string; children: string }) {
   )
 }
 
-function Fact({ label, to, children }: { label: string; to?: string; children: ReactNode }) {
+function Fact({ label, to, tip, children }: { label: string; to?: string; tip?: ReactNode; children: ReactNode }) {
   return (
     <div className="grid gap-1">
       <dt className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
         {label}
         {to && <Jump to={to}>Open</Jump>}
       </dt>
-      <dd className="text-sm">{children}</dd>
+      {tip ? (
+        <Tooltip>
+          <TooltipTrigger render={<dd tabIndex={0} className="focus-visible:ring-ring/50 w-fit cursor-help rounded text-sm outline-none focus-visible:ring-2" />}>{children}</TooltipTrigger>
+          <TooltipContent className="w-80">{tip}</TooltipContent>
+        </Tooltip>
+      ) : (
+        <dd className="text-sm">{children}</dd>
+      )}
     </div>
   )
 }
@@ -130,30 +139,119 @@ export function ReleaseTile({ id, d, detailed }: { id: string; d: OverviewPage; 
   )
 }
 
-/** Cost and time. Roles and tokens are for the people who run the factory. */
+/** A sentence on what a number is, then its breakdown as label and value rows. */
+function Explain({ title, what, rows }: { title?: string; what: string; rows?: [string, string][] }) {
+  return (
+    <>
+      {title && <p className="font-medium">{title}</p>}
+      <p className="text-pretty">{what}</p>
+      {rows && (
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 tabular-nums">
+          {rows.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-muted-foreground">{k}</dt>
+              <dd className="text-right font-medium">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </>
+  )
+}
+
+/** Cost and time. Roles and tokens are for the people who run the factory. Every figure says what it counts and how
+ * it splits between the work before the build and the build itself. */
 export function CostTile({ d, ops }: { d: OverviewPage; ops: boolean }) {
   const forecast = spendForecast(d.spend, d.outcomes.tasksReady, d.outcomes.tasksTotal, d.costSource !== "unreported")
+  const stages = stageTotals(d.roles)
+  const money = (usd: number) => formatCost(usd, d.costSource)
+  const costRows: [string, string][] = [
+    [stageLabel.before, money(stages.before.usd)],
+    [stageLabel.build, money(stages.build.usd)],
+    ["Total", money(d.spend.usd)],
+  ]
+  if (forecast) costRows.push(["Expected when every part is done", `about ${formatUsd(forecast.expected)}`])
   const roleSpend = d.roles
-    .map((r) => ({ label: stepLabel(r.role), value: r.models.reduce((sum, m) => sum + m.tokens, 0), tone: "bg-info" }))
+    .map((r) => {
+      const stage = stageOf(r.role)
+      return {
+        label: stepInfo(r.role).label,
+        value: r.tokens,
+        tone: "bg-info",
+        hint: stage === "before" ? stageLabel.before : undefined,
+        tip: (
+          <Explain
+            title={stepInfo(r.role).label}
+            what={stepInfo(r.role).description}
+            rows={[
+              ["Stage", stageLabel[stage]],
+              ["Runs", formatNumber(r.runs)],
+              ["Tokens", formatNumber(r.tokens)],
+              ["Cost", money(r.usd)],
+              ["Time, runs added up", formatDuration(r.seconds)],
+              ...r.models.filter((m) => m.tokens > 0).map((m): [string, string] => [modelName(m), `${formatNumber(m.tokens)} tokens`]),
+            ]}
+          />
+        ),
+      }
+    })
     .filter((r) => r.value > 0)
     .sort((a, b) => b.value - a.value)
-    .slice(0, 5)
   return (
     <Tile id="cost" info={tips.cost} title="Time and cost" icon={<ChartBar aria-hidden />}>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 tabular-nums">
-        <Fact label="Cost">
+        <Fact
+          label="Cost"
+          tip={
+            <Explain
+              what={
+                d.costSource === "unreported"
+                  ? "The tools that did this work do not report what it cost."
+                  : "What the AI models cost, priced from the tokens every run used, including the planning done before anything was built."
+              }
+              rows={costRows}
+            />
+          }
+        >
           <span className="text-xl font-semibold">{formatCost(d.spend.usd, d.costSource)}</span>
           {forecast && <span className="text-muted-foreground ml-1.5 text-xs">of about {formatUsd(forecast.expected)}</span>}
         </Fact>
-        <Fact label="Work time">
+        <Fact
+          label="Work time"
+          tip={
+            <Explain
+              what="How long at least one run was working. Runs that overlap, such as parts built side by side, count once. Time spent waiting for you is not counted."
+              rows={[
+                [`${stageLabel.before}, runs added up`, formatDuration(stages.before.seconds)],
+                [`${stageLabel.build}, runs added up`, formatDuration(stages.build.seconds)],
+                ["Work time", formatDuration(d.spend.seconds)],
+              ]}
+            />
+          }
+        >
           <span className="text-xl font-semibold">{formatDuration(d.spend.seconds)}</span>
         </Fact>
         {ops && (
           <>
-            <Fact label="Tokens used">
+            <Fact
+              label="Tokens used"
+              tip={
+                <Explain
+                  what="Text the models read and wrote, including text read again from their cache or saved to it. A token is roughly a short word."
+                  rows={[
+                    [stageLabel.before, formatNumber(stages.before.tokens)],
+                    [stageLabel.build, formatNumber(stages.build.tokens)],
+                    ["Total", formatNumber(d.spend.tokens)],
+                  ]}
+                />
+              }
+            >
               <span className="text-xl font-semibold">{formatNumber(d.spend.tokens)}</span>
             </Fact>
-            <Fact label="Extra tries used">
+            <Fact
+              label="Extra tries used"
+              tip={<Explain what="Tries spent after a check found a blocking problem, each one another attempt at the same part. Tries the factory gives for free are not counted." rows={[["Extra tries used", formatNumber(d.extraTries)]]} />}
+            >
               <span className="text-xl font-semibold">{formatNumber(d.extraTries)}</span>
             </Fact>
           </>

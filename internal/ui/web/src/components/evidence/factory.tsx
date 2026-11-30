@@ -271,7 +271,7 @@ export function FactoryView({
 }) {
   const { progress, trace } = data
   const summaries = new Map((trace ?? []).map((l) => [l.lane, l]))
-  const lanes = [...progress.lanes].sort((a, b) => stateInfo(a.state).rank - stateInfo(b.state).rank)
+  const lanes = progress.lanes.toSorted((a, b) => stateInfo(a.state).rank - stateInfo(b.state).rank)
   const stuck = lanes.filter((l) => stateInfo(l.state).tone === "danger").length
   const retries = (trace ?? []).reduce((n, l) => n + retriesOf(l), 0)
   const ran = progress.roles.some((r) => r.runs > 0)

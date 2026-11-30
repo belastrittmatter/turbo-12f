@@ -1,9 +1,11 @@
 import { ArrowsHorizontal, MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react"
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
+import { createPortal } from "react-dom"
 
 import type { TimelinePage, TimelineSpan, TimelineWait } from "@/api/types"
 import { formatModelName, harnessLabel } from "@/components/agent-tile"
 import { Button } from "@/components/optics/button"
+import { pollUnlessAway } from "@/lib/away"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
 import {
   endOf,
@@ -63,20 +65,38 @@ function spanSentence(s: TimelineSpan, end: number): string {
   return parts.join(", ")
 }
 
-function Tooltip({ tip, domainEnd, width }: { tip: Tip; domainEnd: number; width: number }) {
-  const left = Math.min(Math.max(tip.x + 12, 4), Math.max(width - 264, 4))
-  return (
+const TIP_W = 256
+const TIP_GAP = 12
+
+/** Drawn in a portal at viewport coordinates so no card or scroller clips it, and kept inside the window: it flips
+ * to the other side of the pointer when the bar is near the right or bottom edge. */
+function Tooltip({ tip, domainEnd }: { tip: Tip; domainEnd: number }) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const { offsetWidth: w, offsetHeight: h } = el
+    const vw = document.documentElement.clientWidth
+    const vh = document.documentElement.clientHeight
+    const left = tip.x + TIP_GAP + w > vw - 4 ? tip.x - TIP_GAP - w : tip.x + TIP_GAP
+    const top = tip.y + TIP_GAP + h > vh - 4 ? tip.y - TIP_GAP - h : tip.y + TIP_GAP
+    setAt({ left: Math.min(Math.max(left, 4), Math.max(vw - w - 4, 4)), top: Math.min(Math.max(top, 4), Math.max(vh - h - 4, 4)) })
+  }, [tip])
+  return createPortal(
     <div
+      ref={ref}
       role="tooltip"
-      style={{ left, top: tip.y + 14 }}
-      className="bg-popover text-popover-foreground pointer-events-none absolute z-10 w-64 rounded-lg border p-3 text-xs shadow-md"
+      style={{ left: at?.left ?? 0, top: at?.top ?? 0, width: TIP_W, visibility: at ? "visible" : "hidden" }}
+      className="bg-popover text-popover-foreground pointer-events-none fixed z-50 rounded-lg border p-3 text-xs shadow-md"
     >
       {tip.active.kind === "wait" ? (
         <WaitTip wait={tip.active.item} domainEnd={domainEnd} />
       ) : (
         <SpanTip span={tip.active.item} domainEnd={domainEnd} />
       )}
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -143,8 +163,8 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
   const [tick, setTick] = useState(() => Date.now())
   useEffect(() => {
     if (!running || nowProp !== undefined) return
-    const timer = setInterval(() => setTick(Date.now()), 1000)
-    return () => clearInterval(timer)
+    // The growing bars only need a clock while someone looks; a hidden tab would re-render the chart every second.
+    return pollUnlessAway(() => setTick(Date.now()), 1000)
   }, [running, nowProp])
   const now = nowProp ?? tick
   const patternId = useId()
@@ -231,10 +251,8 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
   }
 
   const show = (active: Active, el: Element, pointer?: { clientX: number; clientY: number }) => {
-    const host = box.current?.getBoundingClientRect()
-    if (!host) return
     const r = el.getBoundingClientRect()
-    setTip({ active, x: (pointer?.clientX ?? r.left + r.width / 2) - host.left, y: (pointer?.clientY ?? r.top) - host.top })
+    setTip({ active, x: pointer?.clientX ?? r.left + r.width / 2, y: pointer?.clientY ?? r.top })
   }
 
   const harnesses = useMemo(() => [...new Set(page.spans.map((s) => s.harness))].sort(), [page.spans])
@@ -431,7 +449,7 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
             )
           })}
         </svg>
-        {tip && <Tooltip tip={tip} domainEnd={full.end} width={width} />}
+        {tip && <Tooltip tip={tip} domainEnd={full.end} />}
       </div>
 
       <details className="text-sm">

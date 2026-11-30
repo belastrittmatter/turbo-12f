@@ -1,5 +1,5 @@
 import { ArrowsInSimple, ArrowsOutSimple, Crosshair, FrameCorners, Minus, Plus } from "@phosphor-icons/react"
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import type { FlowGraphPage, NodeStatus } from "@/api/types"
@@ -9,7 +9,7 @@ import { Button } from "@/components/optics/button"
 import { Skeleton } from "@/components/optics/skeleton"
 import { StateChip, toneClasses } from "@/components/status"
 import { useModalFocus, wrapTab } from "@/lib/modal-focus"
-import { computeFocusBox, layoutFlowGraph, type EdgeKind } from "@/lib/flow-layout"
+import { computeFocusBox, layoutFlowGraph, type EdgeKind, type LayoutResult } from "@/lib/flow-layout"
 import { formatAgo, formatDuration } from "@/lib/format"
 import { stepInfo } from "@/lib/steps"
 import { useDiagramCamera } from "@/lib/use-diagram-camera"
@@ -178,7 +178,7 @@ export function FactoryDiagram({
       )}
     >
       <div data-flow-toolbar className="absolute top-3 left-3 z-10 flex items-center gap-2">
-        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium backdrop-blur-xs", pill.chip)}>
+        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium", pill.chip)}>
           <span aria-hidden className={cn("size-2 rounded-full", pill.dot)} />
           {pill.label}
         </span>
@@ -186,7 +186,7 @@ export function FactoryDiagram({
 
       <div
         data-flow-toolbar
-        className="bg-background/90 absolute top-3 right-3 z-10 flex items-center gap-1 rounded-lg border p-1 shadow-xs backdrop-blur-xs"
+        className="bg-background/90 absolute top-3 right-3 z-10 flex items-center gap-1 rounded-lg border p-1 shadow-xs"
       >
         {!compact && (
           <>
@@ -237,12 +237,63 @@ export function FactoryDiagram({
           transformOrigin: "0 0",
         }}
       >
+        <DiagramScene layout={layout} selected={selected} onSelect={setSelected} />
+      </div>
+
+      {!compact && (
+        <div
+          data-flow-toolbar
+          className="bg-background/85 text-muted-foreground pointer-events-none absolute bottom-3 left-3 z-10 hidden flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-2.5 py-1.5 text-[0.6875rem] sm:flex"
+        >
+          <span className="inline-flex items-center gap-1">
+            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.success.dot)} /> Done
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.info.dot)} /> Working
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.warn.dot)} /> Needs you / Sent back
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.danger.dot)} /> Stopped
+          </span>
+          <span className="opacity-75">{fullscreen ? "Drag to pan · Scroll to zoom" : "Drag to pan · Ctrl+scroll to zoom"}</span>
+        </div>
+      )}
+    </div>
+  )
+
+  const drawer = (
+    <DiagramInspector id={id} detailed={detailed} open={selected !== null} selection={resolvedSelection} onClose={() => setSelected(null)} />
+  )
+
+  if (fullscreen) {
+    return (
+      <FullscreenFrame title="Live pipeline" subtitle={data?.title || id} onExit={() => setFullscreen(false)}>
+        {canvas}
+        {drawer}
+      </FullscreenFrame>
+    )
+  }
+
+  return (
+    <>
+      {canvas}
+      {drawer}
+    </>
+  )
+}
+
+/** The nodes and edges. Memoized so that panning (a new camera transform every pointer move) moves the wrapper only and never re-renders them. */
+const DiagramScene = memo(function DiagramScene({ layout, selected, onSelect }: { layout: LayoutResult; selected: SelectedNode; onSelect: (next: SelectedNode) => void }) {
+  return (
+    <>
         {layout.lanes.map((pl) => (
           <div
             key={pl.lane.id}
             style={{ left: pl.x, top: pl.y, width: pl.width, height: pl.height }}
             className={cn(
-              "bg-card/80 absolute rounded-xl border shadow-xs backdrop-blur-[1px]",
+              "bg-card/80 absolute rounded-xl border shadow-xs",
               pl.isSplit && "border-dashed opacity-85",
             )}
           >
@@ -333,7 +384,7 @@ export function FactoryDiagram({
             <button
               key={`${ps.zone}:${s.id}`}
               type="button"
-              onClick={() => setSelected({ kind: "stage", id: s.id })}
+              onClick={() => onSelect({ kind: "stage", id: s.id })}
               style={{ left: ps.x, top: ps.y, width: ps.width, height: ps.height }}
               className={cn(
                 "bg-card hover:bg-accent/60 focus-visible:ring-ring/50 absolute flex flex-col justify-between rounded-xl border px-3 py-2 text-left shadow-xs outline-none transition-colors focus-visible:ring-2",
@@ -365,7 +416,7 @@ export function FactoryDiagram({
               <button
                 key={`${pl.lane.id}:${st.key}`}
                 type="button"
-                onClick={() => setSelected({ kind: "step", laneId: pl.lane.id, stepKey: st.key })}
+                onClick={() => onSelect({ kind: "step", laneId: pl.lane.id, stepKey: st.key })}
                 style={{ left: st.x, top: st.y, width: st.width, height: st.height }}
                 className={cn(
                   "bg-background hover:bg-accent/60 focus-visible:ring-ring/50 absolute flex flex-col justify-between rounded-lg border px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2",
@@ -394,48 +445,6 @@ export function FactoryDiagram({
             )
           }),
         )}
-      </div>
-
-      {!compact && (
-        <div
-          data-flow-toolbar
-          className="bg-background/85 text-muted-foreground pointer-events-none absolute bottom-3 left-3 z-10 hidden flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-2.5 py-1.5 text-[0.6875rem] backdrop-blur-xs sm:flex"
-        >
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.success.dot)} /> Done
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.info.dot)} /> Working
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.warn.dot)} /> Needs you / Sent back
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.danger.dot)} /> Stopped
-          </span>
-          <span className="opacity-75">{fullscreen ? "Drag to pan · Scroll to zoom" : "Drag to pan · Ctrl+scroll to zoom"}</span>
-        </div>
-      )}
-    </div>
-  )
-
-  const drawer = (
-    <DiagramInspector id={id} detailed={detailed} open={selected !== null} selection={resolvedSelection} onClose={() => setSelected(null)} />
-  )
-
-  if (fullscreen) {
-    return (
-      <FullscreenFrame title="Live pipeline" subtitle={data?.title || id} onExit={() => setFullscreen(false)}>
-        {canvas}
-        {drawer}
-      </FullscreenFrame>
-    )
-  }
-
-  return (
-    <>
-      {canvas}
-      {drawer}
     </>
   )
-}
+})

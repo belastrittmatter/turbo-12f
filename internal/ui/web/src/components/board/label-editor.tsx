@@ -13,9 +13,11 @@ export function LabelEditor({ value, onChange, suggestions, id, disabled }: { va
   }
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" || e.key === ",") {
+      // The Enter that confirms an IME candidate reports keyCode 229 on Safari, where isComposing is already false.
       e.preventDefault()
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return
       add(draft)
-    } else if (e.key === "Backspace" && draft === "" && value.length > 0) {
+    } else if (e.key === "Backspace" && draft === "" && value.length > 0 && !e.nativeEvent.isComposing) {
       onChange(value.slice(0, -1))
     }
   }

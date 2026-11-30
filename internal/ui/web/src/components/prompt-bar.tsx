@@ -82,12 +82,6 @@ export type PromptBarProps = PromptBarNewProps | PromptBarReplyProps
 
 const textFilePattern = /\.(md|markdown|txt)$/i
 
-function resizeTextarea(el: HTMLTextAreaElement | null) {
-  if (!el) return
-  el.style.height = "auto"
-  el.style.height = `${Math.min(el.scrollHeight, 256)}px`
-}
-
 function LockTip({ reason, className, children }: { reason: string | null; className: string; children: ReactNode }) {
   // The tree must not change shape when the lock toggles, or the controls inside would remount and lose state.
   return (
@@ -165,7 +159,6 @@ export function PromptBar(props: PromptBarProps) {
   const inFlight = useRef(false)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const textInputRef = useRef<HTMLInputElement>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const mergedAttachmentText = files.reduce((acc, f) => withAttachment(acc, f.content), text).trim()
   const trimmedDraft = issueDraft.trim()
@@ -258,7 +251,6 @@ export function PromptBar(props: PromptBarProps) {
           setText("")
           setFiles([])
           draft.clearImages()
-          resizeTextarea(textareaRef.current)
         }
       } finally {
         setSending(false)
@@ -522,14 +514,12 @@ export function PromptBar(props: PromptBarProps) {
             {textLabel}
           </Label>
           <Textarea
-            ref={textareaRef}
             id={inputId}
             value={text}
             disabled={disabled}
             onChange={(e) => {
               setText(e.target.value)
               setSubmitError(null)
-              resizeTextarea(e.currentTarget)
             }}
             onPaste={draft.onPaste}
             onKeyDown={(e) => {

@@ -73,7 +73,7 @@ func OfProject(h record.Home, ids []string) ProjectRollup {
 			first = began
 		}
 		last = max(last, ended)
-		spend := d.spend(d.reports)
+		spend := d.totalSpend()
 		tasks := d.tasks()
 		row := RequestSpend{ID: id, Title: d.status.Title, State: d.status.State, Started: int64(began), Updated: int64(ended),
 			Spend: spend}
@@ -112,10 +112,8 @@ func OfProject(h record.Home, ids []string) ProjectRollup {
 		out.EstimatedUSD += spend.EstimatedUSD
 		out.Tokens += spend.Tokens
 		reports = append(reports, d.reports...)
-		for _, r := range d.reports {
-			addModelUse(models, r.Cost)
-		}
-		addExtraModels(models, d.extra)
+		_, used := d.roleCosts()
+		addModelUses(models, used)
 	}
 	if n := out.Found + out.Escaped; n > 0 {
 		rate := float64(out.Found) / float64(n)

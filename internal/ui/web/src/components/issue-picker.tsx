@@ -314,6 +314,7 @@ export function IssuePicker({
             onKeyDown={(e) => {
               if (e.key === "Enter" && draft.trim()) {
                 e.preventDefault()
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return
                 addRefText(draft)
               }
             }}

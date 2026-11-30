@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -22,9 +23,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
-var pairRe = regexp.MustCompile(`before evidence/([A-Za-z0-9._-]+), after evidence/([A-Za-z0-9._-]+)`)
+// pairRe finds the two screen shots a ui-check finding names. A name ends at its image extension: the unpredicted
+// finding goes on with a full stop after the second name, which a bare character class would swallow.
+var pairRe = regexp.MustCompile(`before (evidence/[A-Za-z0-9._-]+\.(?:png|webp|jpe?g)), after (evidence/[A-Za-z0-9._-]+\.(?:png|webp|jpe?g))`)
 
-var screenRe = regexp.MustCompile(`^(.+) at ([0-9]+)x([0-9]+)$`)
+// screenRe reads the screen and size every ui-check finding opens with: "home at 375x812 ...".
+var screenRe = regexp.MustCompile(`^(\S+) at ([0-9]+)x([0-9]+)\b`)
 
 type Pair struct {
 	What      string `json:"what"`
@@ -34,6 +38,23 @@ type Pair struct {
 	Screen    string `json:"screen"`
 	Width     int    `json:"width"`
 	Height    int    `json:"height"`
+}
+
+// pairOf reads a ui-check finding that names a before and an after screen shot.
+func pairOf(f record.Finding) (Pair, bool) {
+	m := pairRe.FindStringSubmatch(f.Message)
+	if m == nil || (f.Rule != "ui-predicted" && f.Rule != "ui-unpredicted") {
+		return Pair{}, false
+	}
+	what, _, _ := strings.Cut(f.Message, ": before evidence/")
+	what, _, _ = strings.Cut(what, " changed, as the plan predicted")
+	p := Pair{What: what, Before: path.Base(m[1]), After: path.Base(m[2]), Predicted: f.Rule == "ui-predicted", Screen: what}
+	if sm := screenRe.FindStringSubmatch(what); sm != nil {
+		p.Screen = sm[1]
+		p.Width, _ = strconv.Atoi(sm[2])
+		p.Height, _ = strconv.Atoi(sm[3])
+	}
+	return p, true
 }
 
 func (s *Server) pairs(req string) ([]Pair, error) {
@@ -48,17 +69,11 @@ func (s *Server) pairs(req string) ([]Pair, error) {
 			continue
 		}
 		for _, f := range r.Findings {
-			m := pairRe.FindStringSubmatch(f.Message)
-			if m == nil || (f.Rule != "ui-predicted" && f.Rule != "ui-unpredicted") {
+			p, ok := pairOf(f)
+			if !ok {
 				continue
 			}
-			what, _, _ := strings.Cut(f.Message, " changed")
-			p := Pair{What: what, Before: m[1], After: m[2], Predicted: f.Rule == "ui-predicted", Screen: what}
-			if sm := screenRe.FindStringSubmatch(what); sm != nil {
-				p.Screen = sm[1]
-				p.Width, _ = strconv.Atoi(sm[2])
-				p.Height, _ = strconv.Atoi(sm[3])
-			}
+			what := p.What
 			if i, ok := seen[what]; ok {
 				out[i] = p
 				continue

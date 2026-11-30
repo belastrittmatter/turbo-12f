@@ -38,9 +38,9 @@ export function ganttRows(page: Pick<TimelinePage, "spans" | "waits">): GanttRow
     const firstStart = (spans: TimelineSpan[]) => Math.min(...spans.map((s) => s.startMs))
     const roles = [...l.spans.entries()].sort((a, b) => firstStart(a[1]) - firstStart(b[1]) || a[0].localeCompare(b[0]))
     for (const [role, spans] of roles) {
-      rows.push({ kind: "spans", key: `spans:${name}:${role}`, lane: name, role, spans: [...spans].sort((a, b) => a.startMs - b.startMs) })
+      rows.push({ kind: "spans", key: `spans:${name}:${role}`, lane: name, role, spans: spans.toSorted((a, b) => a.startMs - b.startMs) })
     }
-    if (l.waits.length > 0) rows.push({ kind: "waits", key: `waits:${name}`, lane: name, waits: [...l.waits].sort((a, b) => a.startMs - b.startMs) })
+    if (l.waits.length > 0) rows.push({ kind: "waits", key: `waits:${name}`, lane: name, waits: l.waits.toSorted((a, b) => a.startMs - b.startMs) })
   }
   return rows
 }

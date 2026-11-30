@@ -378,7 +378,9 @@ export type EventRow = {
 }
 export type InboxItem = { request: string; title: string; what: string; kind: "part" | "signoff"; lane: string }
 export type Task = { lane: string; title: string; state: string; reason: string; resumable: boolean }
-export type Lane = Task & { cells: StepCell[] }
+/** The history behind one cell: how many attempts the step took and how often a later step sent the part back to it. */
+export type CellRun = { attempts: number; sentBack?: number; sentBackBy?: string[] }
+export type Lane = Task & { cells: StepCell[]; runs?: CellRun[] }
 export type StepSummary = {
   role: string
   step: string

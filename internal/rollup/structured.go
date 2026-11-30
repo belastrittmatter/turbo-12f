@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
+	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
@@ -64,6 +65,22 @@ func addModelUse(m map[modelKey]*ModelUse, c record.Cost) {
 	u.Seconds += c.Seconds
 }
 
+// addModelUses folds model rows of one conversation into a table over many.
+func addModelUses(into map[modelKey]*ModelUse, rows []ModelUse) {
+	for _, m := range rows {
+		k := modelKey{m.Harness, m.Model, m.Thinking}
+		u := into[k]
+		if u == nil {
+			u = &ModelUse{Harness: m.Harness, Model: m.Model, Thinking: m.Thinking}
+			into[k] = u
+		}
+		u.Runs += m.Runs
+		u.Tokens += m.Tokens
+		u.USD += m.USD
+		u.Seconds += m.Seconds
+	}
+}
+
 func sortedModelUse(m map[modelKey]*ModelUse) []ModelUse {
 	out := make([]ModelUse, 0, len(m))
 	for _, u := range m {
@@ -108,9 +125,18 @@ type EventRow struct {
 	Prev string `json:"prev,omitempty"`
 }
 
+// CellRun is the history behind one cell: how many attempts the step took and how often a later step sent the part back to it.
+type CellRun struct {
+	Attempts   int      `json:"attempts"`
+	SentBack   int      `json:"sentBack,omitempty"`
+	SentBackBy []string `json:"sentBackBy,omitempty"`
+}
+
 type Lane struct {
 	Task
 	Cells []StepCell `json:"cells"`
+	// Runs is parallel to Cells.
+	Runs []CellRun `json:"runs,omitempty"`
 }
 
 type StepSummary struct {
@@ -299,33 +325,104 @@ func (d data) lanes() []Lane {
 				cells[i] = CellStopped
 			}
 		}
-		out = append(out, Lane{Task: t, Cells: cells})
+		out = append(out, Lane{Task: t, Cells: cells, Runs: lr.runs(t.Lane, steps)})
 	}
 	return out
 }
 
+// totalSpend is the conversation's whole spend. Tokens and work time count every agent session, including the roles
+// that run before the build and the observer, which have no lane; the dollar figure is the priced total (see spend).
+func (d data) totalSpend() Spend {
+	roles, _ := d.roleCosts()
+	return d.spendOf(roles)
+}
+
+func (d data) spendOf(roles []RoleCost) Spend {
+	out := d.spend(d.reports)
+	out.Tokens = 0
+	for _, r := range roles {
+		out.Tokens += r.Tokens
+	}
+	spans := reportIntervals(d.reports)
+	for _, s := range d.sessions {
+		if s.Ended.After(s.Started) {
+			spans = append(spans, interval{s.Started, s.Ended})
+		}
+	}
+	out.Seconds = busyTime(spans)
+	return out
+}
+
+// sessionCost is what a session cost. A conversation priced from its spans takes every session's priced cost; one
+// that is not keeps only what the harness itself reported.
+func (d data) sessionCost(s metrics.Span) float64 {
+	if d.priced || s.CostSource == "reported" || s.CostSource == "partial" {
+		return s.CostUSD
+	}
+	return 0
+}
+
+// roleCosts is the spend per role and per model. Every agent session counts as one run of its role, so the roles
+// that run before the build (context, strategy) and the observer are in, whatever lane or report they belong to.
+// A role report only adds the runs that used no model (a script), and stands in for the role when it logged no
+// session at all.
 func (d data) roleCosts() ([]RoleCost, []ModelUse) {
 	per := map[string]*RoleCost{}
 	perModels := map[string]map[modelKey]*ModelUse{}
 	all := map[modelKey]*ModelUse{}
-	for _, r := range d.reports {
-		c := per[r.Role]
+	role := func(name string) *RoleCost {
+		c := per[name]
 		if c == nil {
-			c = &RoleCost{Role: r.Role}
-			per[r.Role] = c
-			perModels[r.Role] = map[modelKey]*ModelUse{}
+			c = &RoleCost{Role: name}
+			per[name] = c
+			perModels[name] = map[modelKey]*ModelUse{}
 		}
-		c.Runs++
-		c.Tokens += r.Cost.Tokens
-		c.USD += r.Cost.USD
-		c.Seconds += r.Cost.Seconds
-		addModelUse(perModels[r.Role], r.Cost)
-		addModelUse(all, r.Cost)
+		return c
+	}
+	count := func(name string, cost record.Cost, runs int) {
+		c := role(name)
+		c.Runs += runs
+		c.Tokens += cost.Tokens
+		c.USD += cost.USD
+		c.Seconds += cost.Seconds
+		addModelUse(perModels[name], cost)
+		addModelUse(all, cost)
+	}
+	ran := map[string]bool{}
+	for _, s := range d.sessions {
+		ran[s.Role] = true
+	}
+	thinking := map[[3]string]string{}
+	for _, r := range d.reports {
+		if r.Cost.Thinking != "" {
+			thinking[[3]string{r.Role, r.Cost.Harness, r.Cost.Model}] = r.Cost.Thinking
+		}
+	}
+	for _, s := range d.sessions {
+		cost := record.Cost{Harness: s.Harness, Model: s.Model, Thinking: thinking[[3]string{s.Role, s.Harness, s.Model}],
+			Tokens: int(s.TokensIn + s.TokensOut + s.CacheRead + s.CacheWrite), USD: d.sessionCost(s)}
+		if s.Ended.After(s.Started) {
+			cost.Seconds = s.Ended.Sub(s.Started).Seconds()
+		}
+		count(s.Role, cost, 1)
+	}
+	for _, r := range d.reports {
+		if ran[r.Role] {
+			if r.Cost.Harness != "" || r.Cost.Model != "" || r.Cost.Tokens > 0 {
+				continue
+			}
+			r.Cost.USD = 0
+		}
+		count(r.Role, r.Cost, 1)
 	}
 	for _, u := range d.extra {
-		c := &RoleCost{Role: u.Role, Runs: u.Spans, Spend: Spend{USD: u.USD, Seconds: u.Seconds}}
-		per[u.Role] = c
-		perModels[u.Role] = map[modelKey]*ModelUse{}
+		if ran[u.Role] {
+			continue
+		}
+		c := role(u.Role)
+		c.Runs += u.Spans
+		c.USD += u.USD
+		c.Seconds += u.Seconds
 		for _, m := range u.Models {
 			for _, into := range []map[modelKey]*ModelUse{perModels[u.Role], all} {
 				k := modelKey{m.Harness, m.Model, ""}
@@ -339,8 +436,8 @@ func (d data) roleCosts() ([]RoleCost, []ModelUse) {
 		}
 	}
 	out := make([]RoleCost, 0, len(per))
-	for role, c := range per {
-		c.Models = sortedModelUse(perModels[role])
+	for name, c := range per {
+		c.Models = sortedModelUse(perModels[name])
 		out = append(out, *c)
 	}
 	slices.SortFunc(out, func(a, b RoleCost) int { return cmp.Compare(a.Role, b.Role) })
@@ -368,7 +465,7 @@ func ProgressOf(h record.Home, req string) (Progress, error) {
 	used, _ := d.tries()
 	rows := d.eventRows("", 0)
 	roles, models := d.roleCosts()
-	return Progress{Steps: slices.Clone(orchestrator.LanePlan), Lanes: d.lanes(), Spend: d.spend(d.reports), Roles: roles, Models: models, ExtraTries: used,
+	return Progress{Steps: slices.Clone(orchestrator.LanePlan), Lanes: d.lanes(), Spend: d.spendOf(roles), Roles: roles, Models: models, ExtraTries: used,
 		OpenFindings: d.openFindings(), Recent: rows[max(0, len(rows)-recentEvents):]}, nil
 }
 
@@ -671,7 +768,7 @@ func ReportOf(h record.Home, req string, detailed bool) (Report, error) {
 	tasks := orEmpty(d.tasks())
 	r := Report{Asked: []string{}, Tasks: tasks, Chosen: []ChosenRow{}, NotDone: []NotDoneRow{}, Checks: []CheckRow{},
 		CatchRate: rate(q), Found: q.Found, Escaped: len(q.Escaped), Questions: q.BlockingQuestions, BugBash: bugBashLine(d.events),
-		Cost: ReportCost{Spend: d.spend(d.reports), ExtraTries: used}}
+		Cost: ReportCost{Spend: d.totalSpend(), ExtraTries: used}}
 	for _, e := range d.events {
 		if e.Type == record.EvInput && e.Lane == "" {
 			if t, _ := e.Detail["text"].(string); t != "" {

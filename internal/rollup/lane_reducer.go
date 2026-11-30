@@ -3,6 +3,7 @@ package rollup
 import (
 	"cmp"
 	"fmt"
+	"slices"
 
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
@@ -15,8 +16,11 @@ type reducedStep struct {
 	id       string
 	status   NodeStatus
 	attempts int
-	started  int64
-	ended    int64
+	// sentBack counts the times a later step sent the part back to this one; sentBackBy lists those steps in the order they first did.
+	sentBack   int
+	sentBackBy []string
+	started    int64
+	ended      int64
 }
 
 type reducedLane struct {
@@ -154,12 +158,16 @@ func (r *laneReducer) step(e record.Event) {
 			r.move(l, StateFixing)
 			explicitTo := cmp.Or(e.Step, detailString(e.Detail, "to"))
 			target := orchestrator.SendBackTarget(e)
+			from := detailString(e.Detail, "from")
 			if idx, ok := l.stepIndex[target]; ok {
 				for i := idx; i < len(l.steps); i++ {
 					l.steps[i].status = NodePending
 				}
+				l.steps[idx].sentBack++
+				if from != "" && !slices.Contains(l.steps[idx].sentBackBy, from) {
+					l.steps[idx].sentBackBy = append(l.steps[idx].sentBackBy, from)
+				}
 			}
-			from := detailString(e.Detail, "from")
 			if from != "" {
 				if fromIdx, ok := l.stepIndex[from]; ok {
 					l.steps[fromIdx].status = NodeSentBack
@@ -250,6 +258,22 @@ func (r *laneReducer) grid(lane string, steps []string) []string {
 			continue
 		}
 		out[i] = gridMark(l.steps[idx].status)
+	}
+	return out
+}
+
+// runs reports, per step, how many attempts it took and how often it was sent back.
+func (r *laneReducer) runs(lane string, steps []string) []CellRun {
+	out := make([]CellRun, len(steps))
+	l := r.byID[lane]
+	if l == nil {
+		return out
+	}
+	for i, s := range steps {
+		if idx, ok := l.stepIndex[s]; ok {
+			st := l.steps[idx]
+			out[i] = CellRun{Attempts: st.attempts, SentBack: st.sentBack, SentBackBy: slices.Clone(st.sentBackBy)}
+		}
 	}
 	return out
 }

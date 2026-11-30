@@ -410,7 +410,7 @@ test("renders session visual snapshots and routes production release to project 
   await act(async () => {})
 
   expect(await screen.findByText("Session visual snapshots (1)")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Inspect snapshot: Home screen at 1280x720" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Compare before and after: Home screen at 1,280 × 720" })).toBeTruthy()
   const manageLink = screen.getByText(/Manage release on shop/i).closest("a")
   expect(manageLink?.getAttribute("href")).toBe("/p/shop#project-release")
 })

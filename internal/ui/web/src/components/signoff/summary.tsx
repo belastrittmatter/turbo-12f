@@ -75,7 +75,7 @@ export function SignoffSummary({
         )}
         {d.pairs.length > 0 && (
           <Fold id="screens" title="Screens that changed" summary={formatNumber(d.pairs.length)} open={folds.isOpen("screens")} onOpenChange={(o) => folds.set("screens", o)}>
-            <Gallery id={id} pairs={d.pairs} detailed={detailed} />
+            <Gallery id={id} project={d.project} pairs={d.pairs} detailed={detailed} />
           </Fold>
         )}
         {detailed && (

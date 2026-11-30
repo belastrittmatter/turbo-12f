@@ -200,7 +200,7 @@ function LeadPanels({ project, d }: { project: string; d: ProjectPage }) {
 
 function ChecksPanels({ project, d }: { project: string; d: ProjectPage }) {
   const metrics = useProjectMetrics(project, "30d")
-  const checks = [...d.release.checks].sort((a, b) => Number(a.verdict === "pass") - Number(b.verdict === "pass"))
+  const checks = d.release.checks.toSorted((a, b) => Number(a.verdict === "pass") - Number(b.verdict === "pass"))
   const failing = checks.filter((c) => c.verdict !== "pass")
 
   return (

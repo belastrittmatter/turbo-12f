@@ -186,7 +186,7 @@ export function LogsDetailed({ events }: { events: EventRow[] }) {
       (lane === all || e.lane === lane) &&
       matches(text, eventTitle(e), e.detail, e.type, e.laneTitle, e.role, e.step, e.lane),
   )
-  const newest = [...rows].reverse()
+  const newest = rows.toReversed()
   const reach = target > 0 ? newest.findIndex((e) => e.seq === target) + 1 : 0
   const visible = newest.slice(0, Math.max(pageSize + extra, reach))
   const toggle = (seq: number) =>

@@ -44,7 +44,7 @@ function Over({ d, metric, setMetric }: { d: ScorecardPage; metric: DayKey; setM
 function Models({ d }: { d: ScorecardPage }) {
   const rows = (d.models ?? []).map((m) => ({ label: modelLabel(m), tokens: m.tokens, usd: m.usd, runs: m.runs }))
   const total = rows.reduce((sum, r) => sum + r.tokens, 0)
-  const top = rows.slice().sort((a, b) => b.tokens - a.tokens)[0]
+  const top = rows.toSorted((a, b) => b.tokens - a.tokens)[0]
   const answer = !top
     ? "No model was used in this window."
     : rows.filter((r) => r.tokens > 0).length <= 1

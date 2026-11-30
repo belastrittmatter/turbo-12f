@@ -86,7 +86,7 @@ function Understood({ items }: { items: MustHaveStatus[] }) {
 
 export function PlanView({ conversation, detailed, plan }: { conversation: string; detailed: boolean; plan: PlanData }) {
   const head = planHeadline(plan.lanes, plan.confirmed)
-  const lanes = [...plan.lanes].sort((a, b) => stateInfo(a.state).rank - stateInfo(b.state).rank)
+  const lanes = plan.lanes.toSorted((a, b) => stateInfo(a.state).rank - stateInfo(b.state).rank)
   const { visible, hidden, open, toggle } = useCapped(lanes, detailed ? lanes.length : 5)
   const confirm = !plan.confirmed && plan.lanes.length === 0
   return (

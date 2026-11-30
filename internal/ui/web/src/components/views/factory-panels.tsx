@@ -26,7 +26,7 @@ function rateTone(rate: number): string {
 /** One row per harness, model or role: how much it ran, how often its tool calls failed, and what it cost. */
 export function HealthTable({ groups, label, empty, format, compact = false }: { groups: MetricGroup[]; label: string; empty: string; format?: (key: string) => string; compact?: boolean }) {
   if (groups.length === 0) return <p className="text-muted-foreground text-sm">{empty}</p>
-  const sorted = [...groups].sort((a, b) => b.costUsd - a.costUsd || b.spans - a.spans)
+  const sorted = groups.toSorted((a, b) => b.costUsd - a.costUsd || b.spans - a.spans)
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm tabular-nums">

@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, expect, test } from "vite-plus/test"
 
-import { ModelUseTable } from "@/components/lane-grid"
+import type { Lane } from "@/api/types"
+import { LaneGrid, ModelUseTable, cellSentence, trackPosition } from "@/components/lane-grid"
 
 afterEach(() => {
   cleanup()
@@ -35,4 +36,37 @@ test("ModelUseTable renders separate model and reasoning columns consistently", 
   expect(screen.getByText("Medium")).toBeTruthy()
   expect(screen.getByText("High")).toBeTruthy()
   expect(screen.queryByText(/default effort/i)).toBeNull()
+})
+
+test("cellSentence says how many attempts a step took and who sent it back", () => {
+  expect(cellSentence("engineer", "done", { attempts: 3, sentBack: 2, sentBackBy: ["qc"] })).toBe("Build: done after 3 attempts, sent back twice by Tests")
+  expect(cellSentence("qc", "done", { attempts: 1 })).toBe("Tests: done")
+  expect(cellSentence("engineer", "", { attempts: 1, sentBack: 1, sentBackBy: ["qc", "code-review"] })).toBe("Build: waiting to run again, sent back once by Tests and Review")
+  expect(cellSentence("merge", "", undefined)).toBe("Merge: not reached")
+})
+
+test("trackPosition ends the racing line at the running step, or where a sent-back part will start again", () => {
+  expect(trackPosition(["done", "done", "running", "", ""], undefined)).toBe(2)
+  expect(trackPosition(["done", "", "sent-back", "", ""], [{ attempts: 1 }, { attempts: 1, sentBack: 1 }, { attempts: 1 }, { attempts: 0 }, { attempts: 0 }])).toBe(1)
+  expect(trackPosition(["done", "stopped", "", ""], undefined)).toBe(1)
+  expect(trackPosition(["done", "done", "done"], undefined)).toBe(2)
+  expect(trackPosition(["", "", ""], undefined)).toBe(-1)
+})
+
+test("LaneGrid draws the driven track, a red kerb on a stopped step and attempt counts", () => {
+  const lane: Lane = {
+    lane: "t1",
+    title: "Menu",
+    state: "Stuck: needs you",
+    reason: "",
+    resumable: true,
+    cells: ["done", "done", "stopped", ""],
+    runs: [{ attempts: 1 }, { attempts: 3, sentBack: 2, sentBackBy: ["qc"] }, { attempts: 2 }, { attempts: 0 }],
+  }
+  const { container } = render(<LaneGrid steps={["analyze", "engineer", "qc", "merge"]} lanes={[lane]} />)
+  expect(container.querySelectorAll(".racing-line")).toHaveLength(4)
+  expect(container.querySelectorAll(".track-dots")).toHaveLength(2)
+  expect(container.querySelectorAll(".kerb-danger")).toHaveLength(1)
+  expect(screen.getByRole("img", { name: "Build: done after 3 attempts, sent back twice by Tests" })).toBeTruthy()
+  expect(container.querySelector("tbody")?.textContent).toContain("×3")
 })

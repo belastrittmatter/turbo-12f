@@ -15,7 +15,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 
-import type { ConversationPage, VisualPair } from "@/api/types"
+import type { ConversationPage } from "@/api/types"
 import { FailedBanner } from "@/components/banners"
 import { Confirm } from "@/components/confirm"
 import { FactoryDiagram } from "@/components/factory-diagram"
@@ -23,9 +23,9 @@ import { Markdown } from "@/components/markdown"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
-import { Dialog, DialogDescription, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
 import { Spinner } from "@/components/optics/spinner"
 import { PartRow } from "@/components/part-row"
+import { SnapshotGrid } from "@/components/signoff/snapshot-grid"
 import { stateInfo, toneClasses } from "@/components/status"
 import { formatDuration, formatTime } from "@/lib/format"
 import { requestPath, sectionPath } from "@/lib/request-tabs"
@@ -173,7 +173,6 @@ export function DeliveryWorkspace({
   run: RunAction
   onRefetch: () => void
 }) {
-  const [previewPair, setPreviewPair] = useState<VisualPair | null>(null)
   const show = Boolean(d.confirmed) || d.bound || d.lanes.length > 0 || d.activity?.action === "confirm"
   if (!show) return null
 
@@ -181,7 +180,6 @@ export function DeliveryWorkspace({
   const releaseNotYet = d.release.state === "red" && !anyDone
   const gateTone = d.release.state === "red" ? toneClasses.danger : d.release.state === "none" ? toneClasses.neutral : toneClasses.success
   const pairs = d.pairs ?? []
-  const evidenceUrl = (name: string) => `/api/c/${id}/evidence/${encodeURIComponent(name)}`
 
   return (
     <div className="space-y-4">
@@ -336,61 +334,7 @@ export function DeliveryWorkspace({
               Full before/after diff <ArrowRight className="size-3" aria-hidden />
             </Link>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {pairs.map((p, idx) => {
-              const imgName = p.after || p.before
-              return (
-                <div key={`${p.what}-${idx}`} className="bg-muted/30 flex flex-col gap-2 rounded-lg border p-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPair(p)}
-                    className="bg-muted focus-visible:ring-ring/50 block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded border outline-none focus-visible:ring-2"
-                    aria-label={`Inspect snapshot: ${p.what}`}
-                  >
-                    {imgName ? (
-                      <img src={evidenceUrl(imgName)} alt={p.what} loading="lazy" className="size-full object-contain" />
-                    ) : null}
-                  </button>
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate font-medium">{p.screen || p.what}</span>
-                    {p.before && p.after && <Badge variant="outline" className="text-[0.625rem]">Before/After</Badge>}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-          <Dialog open={previewPair !== null} onOpenChange={(o) => !o && setPreviewPair(null)}>
-            <DialogPopup className="sm:max-w-5xl" containerClassName="gap-3 pb-5 sm:max-w-5xl">
-              <DialogHeader>
-                <DialogTitle>{previewPair?.what}</DialogTitle>
-                <DialogDescription>Visual snapshot captured during this conversation.</DialogDescription>
-              </DialogHeader>
-              {previewPair && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {previewPair.before && (
-                    <figure>
-                      <figcaption className="text-muted-foreground mb-1 text-xs font-medium uppercase">Before</figcaption>
-                      <img
-                        src={evidenceUrl(previewPair.before)}
-                        alt={`${previewPair.what} before`}
-                        className="mx-auto max-h-[60dvh] w-auto max-w-full rounded border bg-white object-contain"
-                      />
-                    </figure>
-                  )}
-                  {previewPair.after && (
-                    <figure>
-                      <figcaption className="text-muted-foreground mb-1 text-xs font-medium uppercase">After</figcaption>
-                      <img
-                        src={evidenceUrl(previewPair.after)}
-                        alt={`${previewPair.what} after`}
-                        className="mx-auto max-h-[60dvh] w-auto max-w-full rounded border bg-white object-contain"
-                      />
-                    </figure>
-                  )}
-                </div>
-              )}
-            </DialogPopup>
-          </Dialog>
+          <SnapshotGrid id={id} project={d.project} pairs={pairs} />
         </Card>
       )}
 

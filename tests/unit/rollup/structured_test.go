@@ -36,6 +36,11 @@ func TestTheProgressGridSpendAndOpenFindingsMatchWhatTheMarkdownStatusSays(t *te
 		cells[slices.Index(p.Steps, orchestrator.Engineer)] != rollup.CellRunning {
 		t.Errorf("t1-1 cells: %v", cells)
 	}
+	runs := byLane["t1-1"].Runs
+	eng := runs[slices.Index(p.Steps, orchestrator.Engineer)]
+	if len(runs) != len(p.Steps) || eng.Attempts != 2 || eng.SentBack != 1 || !slices.Equal(eng.SentBackBy, []string{orchestrator.CodeReview}) || runs[slices.Index(p.Steps, orchestrator.QC)].SentBack != 0 {
+		t.Errorf("t1-1 engineer ran twice and was sent back once by code-review: %+v", runs)
+	}
 	if p.Spend.Tokens != 150000 || p.Spend.Seconds != 620 || p.ExtraTries != 1 {
 		t.Errorf("spend %+v, extra tries %d", p.Spend, p.ExtraTries)
 	}

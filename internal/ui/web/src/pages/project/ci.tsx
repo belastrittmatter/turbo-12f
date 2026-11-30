@@ -21,12 +21,12 @@ const checkTone = (verdict: string): OutcomeTone => {
 
 /** Failing versions first, then passing ones, each group newest first. */
 function byUrgency(candidates: CICandidate[]): CICandidate[] {
-  return [...candidates].sort((a, b) => Number(a.pass) - Number(b.pass) || b.at - a.at)
+  return candidates.toSorted((a, b) => Number(a.pass) - Number(b.pass) || b.at - a.at)
 }
 
 function Version({ c, latest, detailed }: { c: CICandidate; latest: boolean; detailed: boolean }) {
   const failing = c.checks.filter((ck) => ck.verdict.toLowerCase() !== "pass")
-  const checks = [...c.checks].sort((a, b) => Number(a.verdict.toLowerCase() === "pass") - Number(b.verdict.toLowerCase() === "pass"))
+  const checks = c.checks.toSorted((a, b) => Number(a.verdict.toLowerCase() === "pass") - Number(b.verdict.toLowerCase() === "pass"))
   const summary = c.pass ? (c.checks.length === 1 ? "The check passes" : `All ${formatNumber(c.checks.length)} checks pass`) : `${formatNumber(failing.length)} of ${formatNumber(c.checks.length)} ${c.checks.length === 1 ? "check fails" : "checks fail"}`
   return (
     <li className="relative">

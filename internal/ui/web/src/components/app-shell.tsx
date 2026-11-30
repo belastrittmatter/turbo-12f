@@ -1,7 +1,7 @@
 import { WarningCircle } from "@phosphor-icons/react"
-import { Suspense, useCallback, useContext, useMemo, useState, type ReactNode } from "react"
+import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { Outlet } from "react-router"
+import { Outlet, useLocation, useNavigationType } from "react-router"
 
 import type { Session } from "@/api/types"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -62,6 +62,15 @@ function MobileSidebarTrigger() {
   return <SidebarTrigger aria-label="Open menu" className={isMobile === null ? "lg:hidden" : undefined} />
 }
 
+/** A link to another page opens it at its top; Back and Forward keep where the browser left it. */
+function useTopOnNewPage(main: React.RefObject<HTMLDivElement | null>) {
+  const { pathname, hash } = useLocation()
+  const type = useNavigationType()
+  useEffect(() => {
+    if (type !== "POP" && !hash && main.current) main.current.scrollTop = 0
+  }, [pathname, hash, type, main])
+}
+
 export function AppShell({ user }: { user: SignedIn }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [viewSwitchPages, setViewSwitchPages] = useState(0)
@@ -70,6 +79,8 @@ export function AppShell({ user }: { user: SignedIn }) {
     return () => setViewSwitchPages((n) => n - 1)
   }, [])
   const topBar = useMemo(() => ({ slot, registerViewSwitch }), [slot, registerViewSwitch])
+  const main = useRef<HTMLDivElement>(null)
+  useTopOnNewPage(main)
   return (
     <SidebarProvider
       defaultOpen={!document.cookie.split("; ").includes("sidebar_state=false")}
@@ -105,7 +116,7 @@ export function AppShell({ user }: { user: SignedIn }) {
           <NotificationMenu />
         </header>
         <TopBarContext.Provider value={topBar}>
-          <div id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none">
+          <div ref={main} id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none">
             <ErrorBoundary>
               <Suspense fallback={<div className="p-6"><PageSkeleton /></div>}>
                 <Outlet />

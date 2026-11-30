@@ -81,6 +81,11 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Parts by step draws each part as a track with attempt counts and a kerb on stopped steps; "Deploy check" is now
+  Pre-deploy.
+- Models and reasoning sorts by any column and filters by role, model or harness; highest cost comes first.
+- The before/after viewer pans and zooms in sync, takes pinned comments and files them as a project issue.
+- Simple or Detailed stays as chosen while moving around and after a reload.
 - Every issue the factory opens is labelled `t12:factory`; task issues open while a run works and follow their lane
   (paused lanes go to `status:blocked` with one reason comment), not only after it ends.
 - The board shows the factory's own issues (`t12:factory`) in the column of their `status:*` label; an Editor marks a
@@ -390,6 +395,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- Time and cost and Models and reasoning count every agent run, including context creator, strategist and observer.
+- Sign-off "after" screenshots of unplanned changes load again; a missing screenshot shows a placeholder, not alt text.
+- The sidebar shows Evidence when a page link returns to an evidence page; agent timeline tooltips are never clipped.
+- The web app no longer keeps the browser busy: striped edges and map dashes animate on the compositor, briefly.
 - A lane paused as a Problem says so in the run's log at once; the Engineer gets the screen shots a send-back names
   in its worktree (`.t12-evidence/`) and its diff, so a sandbox that refuses git no longer stalls it.
 - A Red team visitor check that runs out of budget runs once more with twice the budget before it blocks the run.

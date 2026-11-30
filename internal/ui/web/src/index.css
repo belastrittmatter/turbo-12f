@@ -269,9 +269,14 @@
   background: var(--sidebar-primary);
 }
 
+/* Active edges march for a few seconds when they appear, then stay dashed. The dash offset cannot run on the
+   compositor, so a loop that never ends makes the page restyle and repaint on every frame for as long as the diagram is
+   open. Eight steps a second read as marching ants. Reduced motion keeps the dashes still. */
 .flow-edge-active {
   stroke-dasharray: 6 6;
-  animation: flow-dash 1s linear infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: flow-dash 1s steps(8) 5;
+  }
 }
 
 @keyframes flow-dash {
@@ -286,33 +291,57 @@
 /* Racing motif (DESIGN.md §5). Each utility means one thing; use it only for that meaning. */
 
 /* Kerb: the edge of something that needs a person now (decision, sign-off, failed gate). The stripes run
-   downward in a loop. They are drawn in a 12x24px tile: at the brand slant (-63.435deg, dx/dy = 0.5) both tile
-   sides project onto exactly one 10.733px stripe period, so the tile repeats without seams at any element size,
-   and moving it by one tile height (24px) loops without a jump. The reduced-motion rule in the base layer stops it. */
+   downward in a loop. They live on a pseudo-element that is one tile (24px) taller than the edge and slides down by one
+   tile with a transform, so the loop runs on the compositor and never repaints the page. They are drawn in a
+   12x24px tile: at the brand slant (-63.435deg, dx/dy = 0.5) both tile sides project onto exactly one 10.733px stripe
+   period, so the tile repeats without seams at any element size, and moving it by one tile height loops without a
+   jump. The host clips the slide; the pseudo-element sits behind the host's own children. Reduced motion keeps the
+   stripes still. */
+@layer components {
+  .kerb,
+  .kerb-danger {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+  }
+}
 @utility kerb {
-  background-image: repeating-linear-gradient(
-    -63.435deg,
-    var(--primary) 0 5.3666px,
-    color-mix(in oklab, var(--primary) 18%, transparent) 5.3666px 10.7331px
-  );
-  background-size: 12px 24px;
-  animation: kerb-run 1.1s linear infinite;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -24px 0 0;
+    z-index: -1;
+    background-image: repeating-linear-gradient(
+      -63.435deg,
+      var(--primary) 0 5.3666px,
+      color-mix(in oklab, var(--primary) 18%, transparent) 5.3666px 10.7331px
+    );
+    background-size: 12px 24px;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: kerb-run 1.1s linear infinite;
+    }
+  }
 }
 @utility kerb-danger {
-  background-image: repeating-linear-gradient(
-    -63.435deg,
-    var(--danger) 0 5.3666px,
-    color-mix(in oklab, var(--danger) 18%, transparent) 5.3666px 10.7331px
-  );
-  background-size: 12px 24px;
-  animation: kerb-run 0.8s linear infinite;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -24px 0 0;
+    z-index: -1;
+    background-image: repeating-linear-gradient(
+      -63.435deg,
+      var(--danger) 0 5.3666px,
+      color-mix(in oklab, var(--danger) 18%, transparent) 5.3666px 10.7331px
+    );
+    background-size: 12px 24px;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: kerb-run 0.8s linear infinite;
+    }
+  }
 }
 @keyframes kerb-run {
-  from {
-    background-position: 0 0;
-  }
   to {
-    background-position: 0 24px;
+    transform: translateY(24px);
   }
 }
 

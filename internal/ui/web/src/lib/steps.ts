@@ -34,7 +34,7 @@ const security: StepInfo = { id: "red-team", label: "Security", icon: ShieldChec
 const review: StepInfo = { id: "code-review", label: "Review", icon: Eye, description: "A separate reviewer reads every change against what was asked for." }
 const policy: StepInfo = { id: "merge-policy", label: "Policy", icon: Scales, description: "Checks the change against the factory's rules before it joins the test site." }
 const merge: StepInfo = { id: "merge", label: "Merge", icon: GitMerge, description: "Joins the finished part to the test site." }
-const deploy: StepInfo = { id: "deploy-dry-run", label: "Deploy check", icon: RocketLaunch, description: "Practises the release without touching the live site." }
+const deploy: StepInfo = { id: "deploy-dry-run", label: "Pre-deploy", icon: RocketLaunch, description: "Practises the release without touching the live site." }
 const watch: StepInfo = { id: "sre", label: "Watch", icon: Binoculars, description: "Checks that the test site still runs well after the change." }
 const install: StepInfo = { id: "install-deps", label: "Install", icon: Package, description: "Installs the project's dependencies so it can be built." }
 

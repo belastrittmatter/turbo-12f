@@ -1,0 +1,75 @@
+import { useCallback, useState } from "react"
+
+import { formatNumber } from "@/lib/format"
+import { findingOf, pairKey, pairTitle, type Pair, type Side } from "./pairs"
+
+/** A note dropped on a screenshot. Its place is in the screenshot's own pixels, so it stays put when the view zooms. */
+export type Pin = {
+  id: string
+  n: number
+  side: Side
+  x: number
+  y: number
+  note: string
+  /** The issue this comment became. */
+  issue?: { number: number; url: string }
+}
+
+export type Pins = {
+  of: (p: Pair) => Pin[]
+  count: (p: Pair) => number
+  add: (p: Pair, pin: Omit<Pin, "id" | "n">) => void
+  remove: (p: Pair, id: string) => void
+  filed: (p: Pair, ids: string[], issue: NonNullable<Pin["issue"]>) => void
+}
+
+/** Comments live with the page that shows the screenshots, so closing the viewer does not lose them. */
+export function usePins(): Pins {
+  const [byPair, setByPair] = useState<Record<string, Pin[]>>({})
+
+  const add = useCallback((p: Pair, pin: Omit<Pin, "id" | "n">) => {
+    setByPair((all) => {
+      const list = all[pairKey(p)] ?? []
+      const n = list.reduce((m, c) => Math.max(m, c.n), 0) + 1
+      return { ...all, [pairKey(p)]: [...list, { ...pin, id: `pin-${pairKey(p)}-${n}`, n }] }
+    })
+  }, [])
+  const remove = useCallback((p: Pair, id: string) => {
+    setByPair((all) => ({ ...all, [pairKey(p)]: (all[pairKey(p)] ?? []).filter((c) => c.id !== id) }))
+  }, [])
+  const filed = useCallback((p: Pair, ids: string[], issue: NonNullable<Pin["issue"]>) => {
+    setByPair((all) => ({ ...all, [pairKey(p)]: (all[pairKey(p)] ?? []).map((c) => (ids.includes(c.id) ? { ...c, issue } : c)) }))
+  }, [])
+  const of = useCallback((p: Pair) => byPair[pairKey(p)] ?? [], [byPair])
+  const count = useCallback((p: Pair) => (byPair[pairKey(p)] ?? []).length, [byPair])
+  return { of, count, add, remove, filed }
+}
+
+const firstLine = (s: string) => s.trim().split("\n")[0] ?? ""
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
+
+/** The words an issue about these comments starts with. */
+export function issueTitle(p: Pair, pins: Pin[]): string {
+  const first = pins[0]
+  if (pins.length === 1 && first) return clip(`${pairTitle(p)}: ${firstLine(first.note)}`, 100)
+  return clip(`${pairTitle(p)}: ${pins.length} visual comments`, 100)
+}
+
+/**
+ * The issue's text: where the screen is, what was said and where on the screenshot, and a link to the saved
+ * screenshot for anyone who opens the issue without the pictures.
+ */
+export function issueBody(p: Pair, pins: Pin[], links: Record<Side, string>): string {
+  const lines = [`**Screen:** ${p.screen || pairTitle(p)}`]
+  if (p.width > 0) lines.push(`**Viewport:** ${formatNumber(p.width)} × ${formatNumber(p.height)}`)
+  const finding = findingOf(p)
+  if (finding) lines.push(`**What the check said:** ${finding}`)
+  lines.push("", "### Comments", "")
+  for (const c of pins) {
+    const note = c.note.trim().split("\n").join("\n   ")
+    lines.push(`${c.n}. ${note}`, `   _On the ${c.side} screenshot, ${formatNumber(Math.round(c.x))} px across and ${formatNumber(Math.round(c.y))} px down._`)
+  }
+  const sides = (["before", "after"] as const).filter((s) => pins.some((c) => c.side === s))
+  lines.push("", ...sides.map((s) => `Saved ${s} screenshot: ${links[s]}`))
+  return lines.join("\n")
+}
