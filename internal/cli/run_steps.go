@@ -30,13 +30,13 @@ import (
 
 func (s *runSession) steps() map[string]orchestrator.StepFunc {
 	return map[string]orchestrator.StepFunc{
-		orchestrator.Analyze:      s.stepAnalyze,
-		orchestrator.Engineer:     s.stepEngineer,
-		orchestrator.QC:           s.stepQC,
-		orchestrator.UICheck:      s.stepUICheck,
-		orchestrator.Deslop:       s.stepDeslop,
-		orchestrator.RedTeam:      s.stepRedTeam,
-		orchestrator.CodeReview:   s.stepCodeReview,
+		orchestrator.Analyze:      s.withDeps(s.stepAnalyze),
+		orchestrator.Engineer:     s.withDeps(s.stepEngineer),
+		orchestrator.QC:           s.withDeps(s.stepQC),
+		orchestrator.UICheck:      s.withDeps(s.stepUICheck),
+		orchestrator.Deslop:       s.withDeps(s.stepDeslop),
+		orchestrator.RedTeam:      s.withDeps(s.stepRedTeam),
+		orchestrator.CodeReview:   s.withDeps(s.stepCodeReview),
 		orchestrator.Policy:       s.stepPolicy,
 		orchestrator.Merge:        s.stepMerge,
 		orchestrator.DeployDryRun: s.stepDeployDryRun,
@@ -45,20 +45,51 @@ func (s *runSession) steps() map[string]orchestrator.StepFunc {
 	}
 }
 
-func (s *runSession) stepAnalyze(c orchestrator.Ctx) (orchestrator.Outcome, error) {
+// withDeps installs a lane's dependencies before its first step in this run. A lane that resumes past its
+// Analyzer (an answer, a send-back) on another machine, such as a new cloud runner, has a worktree checked out again
+// with no node_modules, so the install cannot belong to the Analyzer step alone.
+func (s *runSession) withDeps(step orchestrator.StepFunc) orchestrator.StepFunc {
+	return func(c orchestrator.Ctx) (orchestrator.Outcome, error) {
+		if blocked, err := s.ensureDeps(c); err != nil || blocked != nil {
+			if blocked != nil {
+				return *blocked, nil
+			}
+			return orchestrator.Outcome{}, err
+		}
+		return step(c)
+	}
+}
+
+func (s *runSession) ensureDeps(c orchestrator.Ctx) (*orchestrator.Outcome, error) {
+	s.mu.Lock()
+	done := s.installed[c.Worktree]
+	s.mu.Unlock()
+	if done || c.Worktree == "" {
+		return nil, nil
+	}
 	inst, err := devops.Install(s.h, devops.InstallSpec{Request: c.Request, Lane: c.Lane, Dir: c.Worktree, Image: s.p.CageImage})
 	if err != nil {
-		return orchestrator.Outcome{}, err
+		return nil, err
 	}
 	if inst.Verdict != record.Pass {
 		what := fmt.Sprintf("exit %d", inst.Command.ExitCode)
 		if inst.Command.TimedOut {
 			what = fmt.Sprintf("timed out after %.0fs", inst.Command.DurationS)
 		}
-		return orchestrator.Outcome{Verdict: record.Blocked, Findings: []record.Finding{{ID: "install-deps", Severity: record.Blocking,
+		return &orchestrator.Outcome{Verdict: record.Blocked, Findings: []record.Finding{{ID: "install-deps", Severity: record.Blocking,
 			Rule: "devops.install", Message: fmt.Sprintf("The dependency install (%s) did not finish: %s. Check the network or the registry, then run again.",
 				strings.Join(inst.Command.Argv, " "), what)}}}, nil
 	}
+	s.mu.Lock()
+	if s.installed == nil {
+		s.installed = map[string]bool{}
+	}
+	s.installed[c.Worktree] = true
+	s.mu.Unlock()
+	return nil, nil
+}
+
+func (s *runSession) stepAnalyze(c orchestrator.Ctx) (orchestrator.Outcome, error) {
 	wt, cage, err := s.laneCage(c)
 	if err != nil {
 		return orchestrator.Outcome{}, err

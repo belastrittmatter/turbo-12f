@@ -386,6 +386,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A lane installs its dependencies before its first step in every run, not only in its Analyzer step, so a lane
+  resumed on a new cloud runner no longer fails with "vite: not found".
 - A conversation shows only its latest job's error; an older setup error no longer stays red after a later build.
 - A cloud conversation's preview opens its GitHub repo ("Open on GitHub") instead of a red "preview did not start".
 - After a plan is accepted the conversation reads like a chat: messages first, then one next-step block at the end;

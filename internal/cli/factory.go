@@ -54,12 +54,14 @@ type runSession struct {
 	checkSlots int
 	skipReview bool
 
-	outMu    sync.Mutex
-	mu       sync.Mutex
-	lanes    map[string]*sandbox.Lane
-	plans    map[string]*analyzer.Plan
-	deploys  *devops.Batch
-	runAgain bool
+	outMu sync.Mutex
+	mu    sync.Mutex
+	lanes map[string]*sandbox.Lane
+	// installed are the worktrees whose dependencies this run installed (runSession.ensureDeps).
+	installed map[string]bool
+	plans     map[string]*analyzer.Plan
+	deploys   *devops.Batch
+	runAgain  bool
 }
 
 func (s *runSession) stopCages() {
