@@ -312,6 +312,36 @@ func TestARestartOnAMachineWithoutTheLaneWorktreeChecksTheLaneOutAgain(t *testin
 	}
 }
 
+// A lane paused as a Problem (its fix attempts spent) runs again once a person answers, with a fresh budget, and the
+// lane that waited on it starts too (production: QC failures caused by the factory's own sandbox spent t1's attempts).
+func TestAPersonsAnswerReopensAPausedLaneAndItsDependents(t *testing.T) {
+	cfg, home := setup(t,
+		strategist.Task{ID: "t1", Type: "feature", Criteria: []string{"R1"}},
+		strategist.Task{ID: "t2", Type: "feature", Criteria: []string{"R2"}, DependsOn: []string{"t1"}})
+	cfg.FixAttempts = 1
+	first := &script{distinct: true, fail: map[string][]record.Verdict{"t1/qc": {record.Fail, record.Fail}}}
+	if err := orchestrator.Run(cfg, first.steps()); !errors.Is(err, orchestrator.ErrBlocked) {
+		t.Fatalf("want every task paused, got %v", err)
+	}
+	paused, err := orchestrator.Paused(home, "r-1")
+	if err != nil || len(paused) != 2 || !strings.Contains(paused["t2"], "depends on t1") {
+		t.Fatalf("paused before the answer: %v %v", paused, err)
+	}
+	if err := orchestrator.Answer(home, "r-1", "The sandbox is fixed; run the checks again.", ""); err != nil {
+		t.Fatal(err)
+	}
+	if paused, err := orchestrator.Paused(home, "r-1"); err != nil || len(paused) != 0 {
+		t.Fatalf("paused after the answer: %v %v", paused, err)
+	}
+	second := &script{distinct: true, fail: map[string][]record.Verdict{"t1/qc": {record.Fail}}}
+	if err := orchestrator.Run(cfg, second.steps()); err != nil {
+		t.Fatalf("after the answer the lanes must finish (one fresh fix attempt), got %v", err)
+	}
+	if !slices.Contains(second.calls, "t1/merge") || !slices.Contains(second.calls, "t2/merge") {
+		t.Fatalf("calls %v: t1 and then t2 must merge", second.calls)
+	}
+}
+
 func lastAnswer(t *testing.T, home record.Home) map[string]any {
 	t.Helper()
 	events, err := home.Events("r-1")

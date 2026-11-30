@@ -292,8 +292,12 @@ func (r *run) startReady(running map[string]bool, results chan<- laneResult) err
 			return err
 		}
 		if waits != "" {
-			if err := problem(cfg, task.ID, "", "it depends on "+waits+", which is paused", ""); err != nil {
-				return err
+			if waits != state.waitsOn {
+				if _, err := cfg.Home.Append(cfg.Request, record.Event{Lane: task.ID, Type: record.EvProblem, Detail: map[string]any{
+					"reason": "it depends on " + waits + ", which is paused", "waits_on": waits,
+				}}); err != nil {
+					return err
+				}
 			}
 			continue
 		}
@@ -495,15 +499,39 @@ func mergedAfterRelease(cfg Config) (bool, error) {
 	return merge > release, nil
 }
 
+// Paused are the lanes paused as a Problem now, with the reason: a lane a person has since answered runs again, and a
+// lane that only waited on a dependency counts while one of those dependencies is still paused.
 func Paused(h record.Home, req string) (map[string]string, error) {
 	events, err := h.Events(req)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]string{}
+	stuck, waiting := map[string]string{}, map[string]record.Event{}
 	for _, e := range events {
-		if e.Type == record.EvProblem && e.Lane != "" {
-			out[e.Lane], _ = e.Detail["reason"].(string)
+		if e.Lane == "" {
+			continue
+		}
+		switch e.Type {
+		case record.EvProblem:
+			if _, isWait := dependencyWait(e); isWait {
+				waiting[e.Lane] = e
+				continue
+			}
+			stuck[e.Lane], _ = e.Detail["reason"].(string)
+		case record.EvAnswer:
+			if e.Detail["by"] != answeredByFactory {
+				delete(stuck, e.Lane)
+			}
+		}
+	}
+	out := maps.Clone(stuck)
+	for id, e := range waiting {
+		waits, _ := dependencyWait(e)
+		for _, dep := range strings.Split(waits, ", ") {
+			if _, ok := stuck[dep]; ok {
+				out[id], _ = e.Detail["reason"].(string)
+				break
+			}
 		}
 	}
 	return out, nil
@@ -889,7 +917,9 @@ type lane struct {
 	sizeCap     bool
 	finished    bool
 	paused      bool
-	files       []string
+	// waitsOn names the paused dependencies the lane's last wait Problem was about ("" when none).
+	waitsOn string
+	files   []string
 }
 
 func laneState(h record.Home, req, id string) (lane, error) {
@@ -939,15 +969,39 @@ func laneState(h record.Home, req, id string) (lane, error) {
 				st.answers++
 			} else {
 				text = "A person answered your question: " + text
+				// A person looking at a paused lane and answering is the go-ahead to try again, with a fresh
+				// budget: the earlier attempts may have failed for reasons the answer has now removed.
+				if st.paused {
+					st.paused, st.fixes, st.hashes = false, 0, map[string]int{}
+				}
 			}
 			st.resume = strings.TrimSpace(st.resume + "\n\n" + text)
 		case record.EvLaneDone, EvLaneSplit:
 			st.finished = true
 		case record.EvProblem:
+			// A lane held back by a paused dependency is not itself stuck: it starts once the dependency runs again.
+			if waits, isWait := dependencyWait(e); isWait {
+				st.waitsOn = waits
+				continue
+			}
 			st.paused = true
 		}
 	}
 	return st, nil
+}
+
+// dependencyWait reports a Problem that only says the lane waits on a paused dependency; older logs say so in the
+// reason alone.
+func dependencyWait(e record.Event) (string, bool) {
+	if w, ok := e.Detail["waits_on"].(string); ok {
+		return w, true
+	}
+	reason, _ := e.Detail["reason"].(string)
+	if w, ok := strings.CutPrefix(reason, "it depends on "); ok {
+		w, _, _ = strings.Cut(w, ", which is paused")
+		return w, true
+	}
+	return "", false
 }
 
 func Answer(h record.Home, req, text, by string) error {
@@ -965,7 +1019,13 @@ func AnswerLane(h record.Home, req, targetLane, text, by string) error {
 		for _, e := range events {
 			switch e.Type {
 			case record.EvRequestBlocked, record.EvQuestion:
-				lane = e.Lane
+				if e.Lane != "" {
+					lane = e.Lane
+				}
+			case record.EvProblem:
+				if _, isWait := dependencyWait(e); !isWait && e.Lane != "" {
+					lane = e.Lane
+				}
 			case EvSendBack:
 				sentBack = e.Lane
 			case record.EvLaneDone, EvLaneSplit:

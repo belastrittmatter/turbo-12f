@@ -386,6 +386,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A lane paused as a Problem runs again after a person answers or presses Try again, with fresh fix attempts, and
+  lanes that only waited on it start too; before, "every task is paused" could not be undone.
 - A lane installs its dependencies before its first step in every run, not only in its Analyzer step, so a lane
   resumed on a new cloud runner no longer fails with "vite: not found".
 - A conversation shows only its latest job's error; an older setup error no longer stays red after a later build.

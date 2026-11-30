@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -33,6 +34,13 @@ func (s *Server) build(w http.ResponseWriter, r *http.Request, v viewer) {
 func (s *Server) startBuild(by, id, text string, observer bool) error {
 	if err := s.requireAI(by); err != nil {
 		return err
+	}
+	// "Try again" on a lane paused as a Problem is a person's go-ahead: without an answer the paused lane would
+	// stay paused and the run would stop at once with "every task is paused".
+	if text == "" && !observer {
+		if paused, err := orchestrator.Paused(s.Home, id); err == nil && len(paused) > 0 {
+			text = "Try again."
+		}
 	}
 	if s.Cloud != nil {
 		if s.actionBusy(id) {
