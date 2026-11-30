@@ -5,6 +5,7 @@ import type { TimelinePage } from "@/api/types"
 import { GanttChart } from "@/components/gantt-chart"
 import { Skeleton } from "@/components/optics/skeleton"
 import { Tile } from "@/components/ui-kit"
+import { pollUnlessAway } from "@/lib/away"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
 import { usePage, type Page } from "@/lib/use-page"
 
@@ -43,8 +44,7 @@ export function TimelineView({ page, working = false, className }: { page: Page<
   const refetch = page.refetch
   useEffect(() => {
     if (!live) return
-    const timer = setInterval(refetch, 10_000)
-    return () => clearInterval(timer)
+    return pollUnlessAway(refetch, 10_000)
   }, [live, refetch])
 
   return (

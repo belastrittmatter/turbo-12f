@@ -14,7 +14,8 @@ import (
 // WebhookEvents are the GitHub webhook events the board acts on. The GitHub App (or the repository webhook) must
 // subscribe to all of them for the board to follow GitHub with nobody looking at the page:
 //
-//	issues                       a new or edited issue arrives in Backlog; closing it moves the card to Done
+//	issues                       a new or edited issue arrives in Backlog (or the column of its status label when the factory
+//	                             opened it); a "t12:ready" label hands it to the factory; closing it moves the card to Done
 //	issue_comment                a person's comment on a pull request triggers "Addresses pull request comments"
 //	pull_request                 opens, closes and merges link, move and close cards ("Closes tasks when pull requests merge")
 //	pull_request_review          a review with comments triggers "Addresses pull request comments"
@@ -177,6 +178,9 @@ func (s *Service) eventIssue(ctx context.Context, p Project, actor Actor, pl eve
 		remote.Assignees = append(remote.Assignees, a.Login)
 	}
 	s.applyRemote(ctx, p, actor, remote, res)
+	if card, err := s.Store.ByGitHub(ctx, p.Repository, remote.Number); err == nil && s.settleReady(ctx, p, actor, card, res) == collectWaiting {
+		res.Notes = append(res.Notes, waitingNote(1))
+	}
 	return ""
 }
 

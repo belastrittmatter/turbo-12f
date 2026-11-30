@@ -69,6 +69,7 @@ type Props = {
   onOpen: (card: BoardCard) => void
   onStart: (card: BoardCard) => void
   onAct: (card: BoardCard, need: BoardNeed) => void
+  onReady: (card: BoardCard, ready: boolean) => void
   onCreate: () => void
   onSettings: () => void
   onToggle: (key: string, on: boolean) => void
@@ -93,7 +94,7 @@ function LaneTrack({ index, furthest, last }: { index: number; furthest: number;
   )
 }
 
-export function BoardColumnView({ column, index, furthest, last, detailed, view, assignees, canEdit, canCreate, modeOf, busyAutomation, busyCard, filtered, onOpen, onStart, onAct, onCreate, onSettings, onToggle, onPointerDown, onKeyDown, consumeClick }: Props) {
+export function BoardColumnView({ column, index, furthest, last, detailed, view, assignees, canEdit, canCreate, modeOf, busyAutomation, busyCard, filtered, onOpen, onStart, onAct, onReady, onCreate, onSettings, onToggle, onPointerDown, onKeyDown, consumeClick }: Props) {
   const heading = `board-column-${column.id}`
   const client = view === "client"
   const running = client ? [] : column.automations.filter((a) => a.enabled && a.available)
@@ -166,6 +167,7 @@ export function BoardColumnView({ column, index, furthest, last, detailed, view,
               onOpen={onOpen}
               onStart={onStart}
               onAct={onAct}
+              onReady={onReady}
               onPointerDown={onPointerDown}
               onKeyDown={onKeyDown}
               consumeClick={consumeClick}

@@ -191,7 +191,11 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 				}
 			}
 			fmt.Fprintf(&b, "\n\n---\nSynced from turbo-12f conversation `%s`.\n", reqID)
-			created, cerr := client.CreateIssue(ctx, repoSlug, planTitle, b.String(), []string{"plan"})
+			created, cerr := client.CreateIssueWithOptions(ctx, repoSlug, ghapi.IssueCreateOptions{
+				Title:  planTitle,
+				Body:   kanban.EnsureRequestMarker(b.String(), reqID),
+				Labels: []string{"plan", kanban.LabelFactory},
+			})
 			if cerr != nil {
 				return repoSlug, out, cerr
 			}
@@ -253,8 +257,8 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 			}
 			created, cerr := client.CreateIssueWithOptions(ctx, repoSlug, ghapi.IssueCreateOptions{
 				Title:  featTitle,
-				Body:   fb.String(),
-				Labels: []string{cp.TaskType(), kanban.StatusBacklog},
+				Body:   kanban.EnsureRequestMarker(fb.String(), reqID),
+				Labels: []string{cp.TaskType(), kanban.StatusBacklog, kanban.LabelFactory},
 			})
 			if cerr != nil {
 				return repoSlug, out, cerr

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api } from "@/api/client"
 import { refreshLive, useLive } from "@/api/live"
+import { AWAY_AFTER_MS } from "@/lib/away"
 
 const path = "/api/feed"
 const ms = 3000
@@ -76,6 +77,24 @@ test("a hidden tab does not fetch and fetches again when it becomes visible", as
   expect(api.get).toHaveBeenCalledTimes(1)
   await setVisibility("visible")
   expect(api.get).toHaveBeenCalledTimes(2)
+})
+
+test("an idle tab stops fetching and fetches once when the person is back", async () => {
+  window.dispatchEvent(new Event("pointerdown"))
+  renderHook(() => useLive(path, ms))
+  await settle()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(AWAY_AFTER_MS + ms * 2)
+  })
+  const before = vi.mocked(api.get).mock.calls.length
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms * 5)
+  })
+  expect(api.get).toHaveBeenCalledTimes(before)
+  await act(async () => {
+    window.dispatchEvent(new Event("pointerdown"))
+  })
+  expect(api.get).toHaveBeenCalledTimes(before + 1)
 })
 
 test("the last unmount aborts the request in flight", async () => {

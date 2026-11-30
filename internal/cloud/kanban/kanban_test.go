@@ -100,9 +100,26 @@ func TestDeriveLaneStatusAndMergeLabels(t *testing.T) {
 	}
 
 	labels := MergeLabels([]string{"priority:p1", "status:in-progress"}, "feature", StatusInReview)
-	want := []string{"priority:p1", "feature", "status:in-review"}
+	want := []string{"priority:p1", LabelFactory, "feature", "status:in-review"}
 	if !slices.Equal(labels, want) {
 		t.Fatalf("MergeLabels = %v, want %v", labels, want)
+	}
+	if again := MergeLabels(labels, "feature", StatusDone); !slices.Equal(again, []string{"priority:p1", LabelFactory, "feature", StatusDone}) {
+		t.Fatalf("MergeLabels on its own output = %v", again)
+	}
+}
+
+func TestEnsureRequestMarkerAddsItOnce(t *testing.T) {
+	t.Parallel()
+	body := EnsureRequestMarker("Plan text", "r-1")
+	if !strings.HasSuffix(body, "<!-- t12-kanban request:r-1 -->") {
+		t.Fatalf("body = %q", body)
+	}
+	if again := EnsureRequestMarker(body, "r-1"); again != body {
+		t.Fatalf("marker added twice: %q", again)
+	}
+	if lane := EnsureRequestMarker("x\n\n"+LaneMarker("r-1", "t1"), "r-1"); strings.Count(lane, "t12-kanban") != 1 {
+		t.Fatalf("a lane marker already ties the issue to its request: %q", lane)
 	}
 }
 

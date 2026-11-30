@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
+	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
@@ -176,6 +177,22 @@ func Run(in Input) (Result, error) {
 	}
 
 	att, err := attack(in, commit)
+	if err == nil && att.Ran && !att.Accepted && att.Status == omprpc.StatusCostCap {
+		// A check that ran out of budget found nothing yet: blocking the conversation on it costs a person a retry
+		// for what a second, larger session usually finishes.
+		more := in.Agent.WithDefaults()
+		more.MaxCostUSD *= 2
+		more.MaxTokens *= 2
+		again := in
+		again.Agent = &more
+		first := att.Cost
+		rep.Did = append(rep.Did, fmt.Sprintf("The visitor-side check ran out of its $%.2f budget without an answer; ran it once more with $%.2f.",
+			more.MaxCostUSD/2, more.MaxCostUSD))
+		att, err = attack(again, commit)
+		att.Cost.Tokens += first.Tokens
+		att.Cost.USD += first.USD
+		att.Cost.Seconds += first.Seconds
+	}
 	if att.Evidence != "" {
 		fmt.Fprintf(&evidence, "== visitor-side check replay\n%s\n", att.Evidence)
 	}

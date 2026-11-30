@@ -423,7 +423,7 @@ func (s *Service) Update(ctx context.Context, p Project, actor Actor, id string,
 		}
 	}
 	if in.Body != nil {
-		b := strings.TrimSpace(*in.Body)
+		b := keepMarker(c.Body, strings.TrimSpace(*in.Body))
 		if len(b) > maxBody {
 			return Outcome{}, invalid("the description is too long")
 		}

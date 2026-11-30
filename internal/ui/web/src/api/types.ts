@@ -1556,6 +1556,11 @@ export type BoardCard = {
   /** The viewer filed this card or opened the conversation working on it. */
   mine?: boolean
   run?: BoardRun
+  /** The factory opened this issue itself; `lane` is the lane of its plan the issue stands for. */
+  factory?: boolean
+  lane?: string
+  /** A person handed this card to the factory and it has not collected it yet. */
+  ready?: boolean
 }
 
 export type BoardColumn = {

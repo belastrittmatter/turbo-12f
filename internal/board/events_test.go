@@ -261,3 +261,24 @@ func TestWebhookEventsAreTheDocumentedSet(t *testing.T) {
 		t.Fatal("event helpers")
 	}
 }
+
+func TestEventLabellingAnIssueReadyHandsItToTheFactory(t *testing.T) {
+	r := newRig(t, repo)
+	now := time.Now().UTC().Truncate(time.Second)
+	r.event(t, "issues", issuePayload(t, "opened", 9, "Gift cards", "open", now.Add(-time.Hour), nil))
+	if len(r.fac.started) != 0 {
+		t.Fatalf("an unmarked issue waits in Backlog: %v", r.fac.started)
+	}
+	r.event(t, "issues", issuePayload(t, "labeled", 9, "Gift cards", "open", now, map[string]any{"labels": []map[string]any{{"name": "bug"}, {"name": board.LabelReady}}}))
+	if len(r.fac.started) != 1 {
+		t.Fatalf("the ready label starts the conversation: %v", r.fac.started)
+	}
+	iss, _ := r.svc.Store.ByGitHub(ctx(t), repo, 9)
+	if iss.RequestID == "" || slices.Contains(iss.Labels, board.LabelReady) {
+		t.Fatalf("card = %+v", iss)
+	}
+	r.event(t, "issues", issuePayload(t, "unlabeled", 9, "Gift cards", "open", now.Add(time.Minute), nil))
+	if len(r.fac.started) != 1 {
+		t.Fatalf("the label coming off does not start another: %v", r.fac.started)
+	}
+}

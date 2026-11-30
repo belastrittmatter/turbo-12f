@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv/projectenvtest"
@@ -288,6 +290,8 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 }
 
 func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *testing.T) {
+	var planLabels []any
+	var planBody string
 	createdIssues := 0
 	repoCreated := false
 	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -305,6 +309,10 @@ func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *test
 			raw, _ := io.ReadAll(r.Body)
 			var payload map[string]any
 			_ = json.Unmarshal(raw, &payload)
+			if createdIssues == 1 {
+				planLabels, _ = payload["labels"].([]any)
+				planBody, _ = payload["body"].(string)
+			}
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"number":   createdIssues,
@@ -335,6 +343,9 @@ func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *test
 	repo, issues, err := b.SyncBoardPlan(context.Background(), home, reqID, "bakery-app", "", "op@example.com")
 	if err != nil || !repoCreated || repo != "huyhuyhuy8s/bakery-app" || len(issues) != 1 || issues[0].Kind != "plan" {
 		t.Fatalf("first SyncBoardPlan = (%q, %+v, %v)", repo, issues, err)
+	}
+	if !slices.Contains(planLabels, any(kanban.LabelFactory)) || !strings.Contains(planBody, kanban.RequestMarker(reqID)) {
+		t.Fatalf("the plan issue must carry the factory label and its request marker: labels=%v body=%q", planLabels, planBody)
 	}
 	repo2, issues2, err := b.SyncBoardPlan(context.Background(), home, reqID, "bakery-app", repo, "op@example.com")
 	if err != nil || repo2 != repo || len(issues2) != 1 || createdIssues != 1 {

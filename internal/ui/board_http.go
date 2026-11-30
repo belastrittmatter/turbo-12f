@@ -55,6 +55,11 @@ type boardCardView struct {
 	// Mine: the viewer filed this card, or opened the conversation working on it.
 	Mine bool          `json:"mine,omitempty"`
 	Run  *boardRunView `json:"run,omitempty"`
+	// Factory: the factory opened this issue itself; Lane names the lane of its plan it stands for. Ready: a person
+	// handed the card to the factory and it has not collected it yet.
+	Factory bool   `json:"factory,omitempty"`
+	Lane    string `json:"lane,omitempty"`
+	Ready   bool   `json:"ready,omitempty"`
 }
 
 type boardColumnView struct {
@@ -253,7 +258,8 @@ func boardExcerpt(body string) string {
 }
 
 func boardCard(i board.Issue, me string) boardCardView {
-	c := boardCardView{ID: i.ID, Number: i.Number, Title: i.Title, Excerpt: boardExcerpt(i.Body), Column: string(i.Column), Confidence: i.Confidence,
+	_, lane := board.FactoryMarker(i.Body)
+	c := boardCardView{ID: i.ID, Number: i.Number, Title: i.Title, Excerpt: boardExcerpt(board.DisplayBody(i.Body)), Factory: i.Factory(), Lane: lane, Ready: i.Ready(), Column: string(i.Column), Confidence: i.Confidence,
 		Assignee: i.Assignee, Labels: nonNil(i.Labels), CreatedAt: i.CreatedAt.Unix(), UpdatedAt: i.UpdatedAt.Unix(), RequestID: i.RequestID,
 		PRURL: i.PRURL, SyncError: i.SyncError, CreatedBy: i.CreatedBy, Mine: me != "" && strings.EqualFold(i.CreatedBy, me)}
 	if i.GitHub != nil {
@@ -370,7 +376,7 @@ func (s *Server) boardIssuePage(w http.ResponseWriter, r *http.Request, v viewer
 	}
 	card := boardCard(d.Issue, v.User.Email)
 	card.Confidence = d.Confidence
-	page := boardIssuePage{Project: a.project.Name, CanEdit: a.canEdit, CanCreate: a.canCreate, Card: card, Body: d.Issue.Body, Images: []boardImageView{},
+	page := boardIssuePage{Project: a.project.Name, CanEdit: a.canEdit, CanCreate: a.canCreate, Card: card, Body: board.DisplayBody(d.Issue.Body), Images: []boardImageView{},
 		Comments: []boardCommentView{}, ConfidenceParts: []boardPartView{}, History: []boardHistoryView{}}
 	if shots, err := a.svc.Store.Images(r.Context(), d.Issue.ID); err == nil {
 		for i, im := range shots {
@@ -530,7 +536,8 @@ func readUploadedImages(files []*multipart.FileHeader) ([]imginput.Input, error)
 	return out, nil
 }
 
-// boardUpdate changes one card: action=move (column, before), assign (assignee) or edit (title, body, labels, prUrl).
+// boardUpdate changes one card: action=move (column, before), assign (assignee), ready (ready=0 takes the card back from
+// the factory) or edit (title, body, labels, prUrl). Every action is an Editor's.
 func (s *Server) boardUpdate(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.boardContext(w, r, v)
 	if !ok || !a.editor(w) {
@@ -560,6 +567,8 @@ func (s *Server) boardUpdate(w http.ResponseWriter, r *http.Request, v viewer) {
 			return
 		}
 		out, err = a.svc.Move(r.Context(), a.project, a.actor, id, col, strings.TrimSpace(r.PostFormValue("before")))
+	case "ready":
+		out, err = a.svc.MarkReady(r.Context(), a.project, a.actor, id, r.PostFormValue("ready") != "0")
 	case "assign":
 		out, err = a.svc.Update(r.Context(), a.project, a.actor, id, board.UpdateInput{Assignee: field("assignee")})
 	case "edit":
@@ -570,7 +579,7 @@ func (s *Server) boardUpdate(w http.ResponseWriter, r *http.Request, v viewer) {
 		}
 		out, err = a.svc.Update(r.Context(), a.project, a.actor, id, in)
 	default:
-		deny(w, http.StatusBadRequest, "action must be move, assign or edit")
+		deny(w, http.StatusBadRequest, "action must be move, assign, ready or edit")
 		return
 	}
 	if err != nil {

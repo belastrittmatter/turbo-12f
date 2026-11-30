@@ -567,3 +567,47 @@ test("while a card is being worked on the board reads itself again every few sec
   expect(count()).toBeGreaterThan(before)
   vi.useRealTimers()
 })
+
+test("an Editor marks a Backlog card ready for the factory and the card shows it", async () => {
+  let ready = false
+  const { post } = mockApi({ board: () => withCard("c2", { ready, labels: ready ? ["t12:ready"] : [] }) })
+  post.mockImplementation(((path: string, body?: unknown) => {
+    if (path === "/api/p/bakery-blog/board/sync") return Promise.resolve(syncResult)
+    if (path === "/api/p/bakery-blog/board/issues/c2" && (body as { action?: string })?.action === "ready") {
+      ready = true
+      return Promise.resolve({ ok: true, issue: card("c2", "backlog", { title: "Fix footer links", ready: true, labels: ["t12:ready"] }), notes: [], warnings: [] })
+    }
+    return Promise.reject(new Error(`unexpected POST ${path}`))
+  }) as typeof api.post)
+  mount()
+  const footer = (await screen.findByText("Fix footer links")).closest("li") as HTMLElement
+  expect(within(footer).queryByText("Ready for the factory")).toBeNull()
+  await act(async () => {
+    fireEvent.click(within(footer).getByRole("button", { name: "Mark Fix footer links ready for the factory" }))
+  })
+  expect(post).toHaveBeenCalledWith("/api/p/bakery-blog/board/issues/c2", { action: "ready", ready: "1" })
+  expect(await within(footer).findByText("Ready for the factory")).toBeTruthy()
+  expect(within(footer).getByText("Ready for the factory to pick up")).toBeTruthy()
+  expect(within(footer).queryByText("t12:ready")).toBeNull()
+  expect(within(footer).getByRole("button", { name: "Take Fix footer links off the factory's list" })).toBeTruthy()
+})
+
+test("a card the factory opened shows its lane, hides its own labels and offers no Start", async () => {
+  mockApi({
+    board: () => {
+      const p = page()
+      return {
+        ...p,
+        columns: p.columns.map((c) =>
+          c.id === "verify" ? { ...c, cards: [card("c7", "verify", { title: "Wish list page", factory: true, lane: "L1", labels: ["feature", "status:in-qc", "t12:factory"], requestId: REQ })] } : c,
+        ),
+      }
+    },
+  })
+  mount()
+  const lane = (await screen.findByText("Wish list page")).closest("li") as HTMLElement
+  expect(within(lane).getByText("Factory · L1")).toBeTruthy()
+  expect(within(lane).queryByText("status:in-qc")).toBeNull()
+  expect(within(lane).queryByText("t12:factory")).toBeNull()
+  expect(within(lane).queryByRole("button", { name: /^Mark .* ready/ })).toBeNull()
+})

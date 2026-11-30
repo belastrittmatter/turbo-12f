@@ -13,6 +13,17 @@ export function kindOf(labels: string[]): BoardTicketKind | null {
   return ticketKinds.find((k) => labels.includes(k.value))?.value ?? null
 }
 
+/** Labels the factory keeps on its own: the board shows them as the card's state, not as labels a person set. */
+export function isFactoryLabel(label: string): boolean {
+  return label.startsWith("t12:") || label.startsWith("status:")
+}
+
+/** The labels a person reads on a card: the kind and the factory's own labels are shown another way. */
+export function visibleLabels(labels: string[]): string[] {
+  const kind = kindOf(labels)
+  return labels.filter((l) => l !== kind && !isFactoryLabel(l))
+}
+
 /** The card to look at next when a person presses an arrow key on one: the neighbour in its lane, or the nearest card in the lane beside it. */
 export function neighbour(columns: BoardColumn[], id: string, step: "left" | "right" | "up" | "down"): string | null {
   const at = findCard(columns, id)

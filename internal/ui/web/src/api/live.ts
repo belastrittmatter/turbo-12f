@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react"
 
 import { api, ApiError } from "@/api/client"
+import { isAway, onBack } from "@/lib/away"
 import { readCache, writeCache } from "@/lib/cache"
 
 export type Live<T> = { data: T | null; error: ApiError | null }
@@ -43,10 +44,7 @@ function schedule(path: string, feed: Feed) {
 function load(path: string, feed: Feed) {
   clearTimeout(feed.timer)
   feed.ctl?.abort()
-  if (document.visibilityState === "hidden") {
-    schedule(path, feed)
-    return
-  }
+  if (isAway()) return
   const ctl = new AbortController()
   feed.ctl = ctl
   api.get<unknown>(path, ctl.signal).then(
@@ -87,8 +85,7 @@ export function refreshLive(path: string) {
   if (feed) load(path, feed)
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") return
+onBack(() => {
   for (const [path, feed] of feeds) load(path, feed)
 })
 

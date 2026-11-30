@@ -50,6 +50,9 @@ func (e *Error) Error() string {
 		b.WriteString(": ")
 		b.WriteString(e.Detail)
 	}
+	if e.quota() {
+		b.WriteString(" (the database's plan quota for the month is used up: nothing is saved until it resets or the plan is raised)")
+	}
 	return b.String()
 }
 

@@ -8,6 +8,7 @@ import { Button } from "@/components/optics/button"
 import { toast } from "@/components/optics/sonner"
 import { Spinner } from "@/components/optics/spinner"
 import { PageHeader, PageSkeleton } from "@/components/page"
+import { pollUnlessAway } from "@/lib/away"
 
 const POLL_MS = 4000
 
@@ -40,10 +41,10 @@ export function AskAccess({ slug, onJoined }: { slug: string; onJoined: () => vo
   useEffect(() => {
     const ctl = new AbortController()
     void load(ctl.signal)
-    const timer = state === "asked" ? setInterval(() => void load(ctl.signal), POLL_MS) : undefined
+    const stopPolling = state === "asked" ? pollUnlessAway(() => void load(ctl.signal), POLL_MS) : undefined
     return () => {
       ctl.abort()
-      clearInterval(timer)
+      stopPolling?.()
     }
   }, [load, state])
 

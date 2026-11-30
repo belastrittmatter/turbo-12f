@@ -122,7 +122,13 @@ func (s *Server) graphStream(w http.ResponseWriter, r *http.Request, v viewer) {
 	}
 
 	rc := http.NewResponseController(w)
-	if err := writeSSE(w, rc, "event: graph\ndata: "+string(data)+"\n\n"); err != nil {
+	first := "event: graph\ndata: " + string(data) + "\n\n"
+	if s.Cloud != nil {
+		// The cloud answers one graph and closes: a browser's EventSource would reconnect every few seconds,
+		// forever and in hidden tabs too, keeping the database awake. The page polls instead while it is in use.
+		first = "retry: 3600000\n" + first
+	}
+	if err := writeSSE(w, rc, first); err != nil {
 		return
 	}
 	if s.Cloud != nil {

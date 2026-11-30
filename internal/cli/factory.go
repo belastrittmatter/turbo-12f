@@ -351,6 +351,9 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 			Overlap:  s.prefs.Capacity.Overlap, QuietWindow: time.Duration(s.prefs.Capacity.QuietWindowS) * time.Second,
 			MaxSprint: *sprint,
 			Asked:     s.asked, ReleaseStale: s.releaseStale, LiveCapacity: s.liveCapacity,
+			Paused: func(lane, step, reason string) {
+				s.say(orchestrator.Ctx{Lane: lane}, "paused as a Problem at %s: %s; the other lanes carry on\n", step, reason)
+			},
 		}
 		if !*skipReview {
 			cfg.Strategist = s.strategistDecide

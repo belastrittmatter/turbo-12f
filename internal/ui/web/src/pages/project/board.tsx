@@ -89,6 +89,25 @@ export function ProjectBoardPage() {
     }
   }
 
+  /** Hand a Backlog card to the factory, or take it back: the card shows the mark at once and the factory collects it on its next pass. */
+  const markReady = async (card: BoardCard, ready: boolean) => {
+    setBusyCard(card.id)
+    try {
+      const result = await api.post<BoardMutation>(projectApi(project, `board/issues/${encodeURIComponent(card.id)}`), { action: "ready", ready: ready ? "1" : "0" })
+      const { issue } = result
+      board.setData((d) =>
+        d ? { ...d, columns: d.columns.map((c) => ({ ...c, cards: c.cards.map((x) => (x.id === card.id ? { ...x, labels: issue.labels, ready: issue.ready === true, requestId: issue.requestId ?? x.requestId } : x)) })) } : d,
+      )
+      announce(result)
+      if (ready && issue.ready) toast.success(`Marked #${card.number} ready. The factory picks it up on its next pass.`)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "The card was not handed over. Try again.")
+    } finally {
+      setBusyCard("")
+    }
+    await board.load()
+  }
+
   /** A run that only waits for a press: build it, or try the stopped part again. */
   const act = async (card: BoardCard, need: BoardNeed) => {
     if (!card.requestId) return
@@ -250,6 +269,7 @@ export function ProjectBoardPage() {
                   onOpen={(card) => setIssue(card.id)}
                   onStart={(card) => void start(card)}
                   onAct={(card, need) => void act(card, need)}
+                  onReady={(card, ready) => void markReady(card, ready)}
                   onCreate={() => setCreating(true)}
                   onSettings={() => setSettings(true)}
                   onToggle={(key, on) => void toggle(key, on)}
@@ -272,6 +292,7 @@ export function ProjectBoardPage() {
                   onOpen={() => undefined}
                   onStart={() => undefined}
                   onAct={() => undefined}
+                  onReady={() => undefined}
                   onPointerDown={() => undefined}
                   onKeyDown={() => undefined}
                   consumeClick={() => false}

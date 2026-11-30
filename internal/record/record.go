@@ -4,6 +4,7 @@
 package record
 
 import (
+	"cmp"
 	"context"
 	crand "crypto/rand"
 	"encoding/hex"
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/db"
@@ -202,7 +204,7 @@ func (h Home) Create(req string, detail map[string]any) (Event, error) {
 	str := func(k string) string { s, _ := detail[k].(string); return s }
 	if _, err := h.DB.ExecIdem(h.ctx(), `
 INSERT INTO conversations (request_id, project, team, created_by, title) VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (request_id) DO NOTHING`, req, str("project"), str("team"), str("created_by"), str("title")); err != nil {
+ON CONFLICT (request_id) DO NOTHING`, req, str("project"), str("team"), cmp.Or(str("created_by"), strings.TrimPrefix(str("opened_by"), "person:")), str("title")); err != nil {
 		return Event{}, err
 	}
 	return h.appendEvent(appendSpec{req: req, build: func(int64) (Event, []blobWrite, error) {

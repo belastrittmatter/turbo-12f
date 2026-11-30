@@ -894,3 +894,155 @@ func TestCommentsAreKeptOnTheCardAndPostedToGitHub(t *testing.T) {
 		t.Fatalf("a missing card: %v", err)
 	}
 }
+
+func factoryIssue(n int, state string, labels []string, at time.Time) board.GHIssue {
+	return board.GHIssue{Number: n, Title: fmt.Sprintf("Lane %d", n), Body: "Build it.\n\n<!-- t12-kanban request:r-20261129-000001-aa00 lane:L1 -->", State: state,
+		Labels: labels, URL: fmt.Sprintf("https://github.com/acme/bakery/issues/%d", n), UpdatedAt: at}
+}
+
+func TestAFactoryIssueLandsInTheColumnOfItsStatusLabelAndFollowsIt(t *testing.T) {
+	r := newRig(t, repo)
+	r.set(t, board.AutoPlan, true)
+	now := time.Now().UTC().Truncate(time.Second)
+	r.gh.issues[21] = factoryIssue(21, "open", []string{"feature", "status:in-qc", board.LabelFactory}, now.Add(-time.Hour))
+	if res, err := r.svc.Sync(ctx(t), r.p, r.me); err != nil || res.Imported != 1 {
+		t.Fatalf("sync = %+v %v", res, err)
+	}
+	if got := r.column(t, board.Verify); !slices.Equal(got, []string{"Lane 21"}) {
+		t.Fatalf("verify = %v", got)
+	}
+	iss, err := r.svc.Store.ByGitHub(ctx(t), repo, 21)
+	if err != nil || iss.RequestID != "r-20261129-000001-aa00" || !iss.Factory() {
+		t.Fatalf("a factory card links to its conversation: %+v %v", iss, err)
+	}
+	if len(r.fac.started) != 0 {
+		t.Fatalf("the board must not plan a card the factory opened: %v", r.fac.started)
+	}
+
+	upd := r.gh.issues[21]
+	upd.Labels, upd.UpdatedAt = []string{"feature", "status:in-progress", board.LabelFactory}, now
+	r.gh.issues[21] = upd
+	if _, err := r.svc.Sync(ctx(t), r.p, r.me); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.column(t, board.Implement); !slices.Equal(got, []string{"Lane 21"}) {
+		t.Fatalf("implement = %v", got)
+	}
+
+	upd.Labels, upd.State, upd.UpdatedAt = []string{"feature", "status:done", board.LabelFactory}, "closed", now.Add(time.Minute)
+	r.gh.issues[21] = upd
+	if _, err := r.svc.Sync(ctx(t), r.p, r.me); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.column(t, board.Done); !slices.Equal(got, []string{"Lane 21"}) {
+		t.Fatalf("done = %v", got)
+	}
+	if len(r.fac.started) != 0 || len(r.gh.updates[21]) != 0 {
+		t.Fatalf("the board only reads a factory issue: started=%v updates=%v", r.fac.started, r.gh.updates[21])
+	}
+}
+
+func TestEditingAFactoryCardKeepsTheFactorysMarker(t *testing.T) {
+	r := newRig(t, repo)
+	now := time.Now().UTC().Truncate(time.Second)
+	r.gh.issues[22] = factoryIssue(22, "open", []string{board.LabelFactory}, now.Add(-time.Hour))
+	if _, err := r.svc.Sync(ctx(t), r.p, r.me); err != nil {
+		t.Fatal(err)
+	}
+	iss, _ := r.svc.Store.ByGitHub(ctx(t), repo, 22)
+	body := board.DisplayBody(iss.Body)
+	if strings.Contains(body, "t12-kanban") {
+		t.Fatalf("people do not read the marker: %q", body)
+	}
+	body += "\n\nExtra context."
+	if _, err := r.svc.Update(ctx(t), r.p, r.me, iss.ID, board.UpdateInput{Body: &body}); err != nil {
+		t.Fatal(err)
+	}
+	pushed := r.gh.updates[22]
+	if len(pushed) != 1 || !strings.Contains(pushed[0].Body, "<!-- t12-kanban request:r-20261129-000001-aa00 lane:L1 -->") || !strings.Contains(pushed[0].Body, "Extra context.") {
+		t.Fatalf("the factory finds its issue by the marker, so an edit keeps it: %+v", pushed)
+	}
+}
+
+func TestAReadyIssueIsCollectedOnceWhateverThePlanningToggleSays(t *testing.T) {
+	r := newRig(t, repo)
+	now := time.Now().UTC().Truncate(time.Second)
+	r.gh.issues[31] = board.GHIssue{Number: 31, Title: "Hand-made", Body: "Please add a gift card.", State: "open", Labels: []string{"feature", board.LabelReady},
+		URL: "https://github.com/acme/bakery/issues/31", UpdatedAt: now.Add(-time.Hour)}
+	if _, err := r.svc.Sync(ctx(t), r.p, r.me); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Sync(ctx(t), r.p, r.me); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.fac.started) != 1 {
+		t.Fatalf("a ready card starts exactly one conversation: %v", r.fac.started)
+	}
+	iss, _ := r.svc.Store.ByGitHub(ctx(t), repo, 31)
+	if iss.RequestID == "" || slices.Contains(iss.Labels, board.LabelReady) || iss.Column != board.Backlog {
+		t.Fatalf("collected card = %+v", iss)
+	}
+	if remote := r.gh.issues[31]; slices.Contains(remote.Labels, board.LabelReady) || !slices.Contains(remote.Labels, "feature") {
+		t.Fatalf("the label comes off GitHub too: %v", remote.Labels)
+	}
+	hist, _ := r.svc.Store.AuditOf(ctx(t), r.p.Name, iss.ID, 20)
+	var collected bool
+	for _, h := range hist {
+		collected = collected || h.Action == "collected"
+	}
+	if !collected {
+		t.Fatalf("history = %+v", hist)
+	}
+}
+
+func TestAReadyIssueWaitsForSomeoneWhoMayRunTheFactory(t *testing.T) {
+	r := newRig(t, repo)
+	now := time.Now().UTC().Truncate(time.Second)
+	r.gh.issues[32] = board.GHIssue{Number: 32, Title: "Hand-made", State: "open", Labels: []string{board.LabelReady}, URL: "https://github.com/acme/bakery/issues/32", UpdatedAt: now.Add(-time.Hour)}
+	res, err := r.svc.Sync(ctx(t), r.p, board.Actor{Email: "kim@example.com"})
+	if err != nil || len(r.fac.started) != 0 {
+		t.Fatalf("sync = %+v %v started=%v", res, err, r.fac.started)
+	}
+	if !slices.ContainsFunc(res.Notes, func(n string) bool {
+		return strings.Contains(n, "wait for an Editor") || strings.Contains(n, "waits for an Editor")
+	}) {
+		t.Fatalf("the sync says why it waits: %v", res.Notes)
+	}
+	iss, _ := r.svc.Store.ByGitHub(ctx(t), repo, 32)
+	if !slices.Contains(iss.Labels, board.LabelReady) || iss.RequestID != "" {
+		t.Fatalf("the card stays ready: %+v", iss)
+	}
+	if _, err := r.svc.Sync(ctx(t), r.p, r.me); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.fac.started) != 1 {
+		t.Fatalf("an Editor's sync collects it: %v", r.fac.started)
+	}
+}
+
+func TestMarkingACardReadyLabelsItOnGitHubAndHandsItToTheFactory(t *testing.T) {
+	r := newRig(t, repo)
+	iss := r.create(t, "Hand me over")
+	client := board.Actor{Email: "kim@example.com"}
+	if _, err := r.svc.MarkReady(ctx(t), r.p, client, iss.ID, true); !errors.Is(err, board.ErrInvalid) {
+		t.Fatalf("only an Editor hands a task over: %v", err)
+	}
+	r.set(t, board.AutoReady, false)
+	out, err := r.svc.MarkReady(ctx(t), r.p, r.me, iss.ID, true)
+	if err != nil || !slices.Contains(out.Issue.Labels, board.LabelReady) || len(r.fac.started) != 0 {
+		t.Fatalf("with collecting off the card stays ready: %+v %v", out, err)
+	}
+	if remote := r.gh.issues[out.Issue.GitHub.Number]; !slices.Contains(remote.Labels, board.LabelReady) {
+		t.Fatalf("the label reaches GitHub: %v", remote.Labels)
+	}
+	r.set(t, board.AutoReady, true)
+	if out, err = r.svc.MarkReady(ctx(t), r.p, r.me, iss.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.fac.started) != 1 || out.Issue.RequestID == "" || slices.Contains(out.Issue.Labels, board.LabelReady) {
+		t.Fatalf("marking ready collects the card at once: %+v started=%v", out.Issue, r.fac.started)
+	}
+	if _, err := r.svc.MarkReady(ctx(t), r.p, r.me, iss.ID, true); !errors.Is(err, board.ErrInvalid) {
+		t.Fatalf("a card with a conversation is not handed over twice: %v", err)
+	}
+}

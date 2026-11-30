@@ -1,4 +1,4 @@
-import { ArrowRight, DotsSixVertical, GithubLogo, HandWaving, Hammer } from "@phosphor-icons/react"
+import { ArrowRight, Check, DotsSixVertical, GithubLogo, HandWaving, Hammer } from "@phosphor-icons/react"
 import type { KeyboardEvent, PointerEvent } from "react"
 import { Link } from "react-router"
 
@@ -11,7 +11,7 @@ import { PartPips, RolePips } from "@/components/kanban/pips"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { StatusLine } from "@/components/kanban/status-line"
-import { assigneeView, kindOf, safeGitHubURL } from "@/lib/board"
+import { assigneeView, kindOf, safeGitHubURL, visibleLabels } from "@/lib/board"
 import { useCan } from "@/components/connect-gate"
 import { formatAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -32,6 +32,8 @@ type Props = {
   onOpen: (card: BoardCard) => void
   onStart: (card: BoardCard) => void
   onAct: (card: BoardCard, need: BoardNeed) => void
+  /** Hand the card to the factory (true) or take it back (false). */
+  onReady: (card: BoardCard, ready: boolean) => void
   onPointerDown: (card: BoardCard, e: PointerEvent<HTMLElement>) => void
   onKeyDown: (card: BoardCard, e: KeyboardEvent<HTMLElement>) => void
   consumeClick: () => boolean
@@ -51,7 +53,7 @@ const quiet = "text-muted-foreground hover:text-foreground focus-visible:ring-ri
  * One ticket on the track: what it is, how far its run has got (the slanted pips), plain words for where it stands,
  * and, when the run needs the viewer, a kerb edge with the button that settles it.
  */
-export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, detailed = false, busy = false, onOpen, onStart, onAct, onPointerDown, onKeyDown, consumeClick }: Props) {
+export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, detailed = false, busy = false, onOpen, onStart, onAct, onReady, onPointerDown, onKeyDown, consumeClick }: Props) {
   const github = card.github ? safeGitHubURL(card.github.url) : undefined
   const pr = card.prUrl ? safeGitHubURL(card.prUrl) : undefined
   const state = cardState(card, view)
@@ -60,7 +62,8 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
   const need = run?.needs
   const can = useCan().startConversation
   const kind = kindOf(card.labels)
-  const labels = card.labels.filter((l) => l !== kind)
+  const labels = visibleLabels(card.labels)
+  const blocked = card.labels.includes("status:blocked")
   const stuck = run?.stuck === true && !run.running
   const finished = card.column === "done"
   return (
@@ -90,6 +93,11 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
         {kind && (
           <Badge variant="outline" className="h-4 px-1.5 text-[0.65rem]">
             {kind}
+          </Badge>
+        )}
+        {card.factory && (
+          <Badge variant="outline" className="h-4 px-1.5 text-[0.65rem]" title="The factory opened this issue and moves it as it works">
+            {card.lane ? `Factory · ${card.lane}` : "Factory"}
           </Badge>
         )}
         {card.github && github ? (
@@ -124,8 +132,15 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
       >
         {card.title}
       </button>
-      {labels.length > 0 && (
+      {(labels.length > 0 || blocked) && (
         <ul className="relative mt-2 flex flex-wrap gap-1" aria-label="Labels">
+          {blocked && (
+            <li>
+              <Badge variant="outline" className="h-4 px-1.5 text-[0.65rem]">
+                Blocked
+              </Badge>
+            </li>
+          )}
           {labels.slice(0, 3).map((l) => (
             <li key={l}>
               <Badge variant="secondary" className="h-4 px-1.5 text-[0.65rem]">
@@ -171,11 +186,25 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
           </Button>
         </div>
       )}
-      {card.column === "backlog" && canEdit && !card.requestId && (
-        <div data-no-drag className="relative mt-2.5">
+      {card.column === "backlog" && canEdit && !card.requestId && !card.factory && (
+        <div data-no-drag className="relative mt-2.5 flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" disabled={busy || !can.allowed} title={can.allowed ? undefined : can.reason} onClick={() => onStart(card)} aria-label={`Start work on ${card.title}`}>
             Start <ArrowRight aria-hidden />
           </Button>
+          {card.ready ? (
+            <>
+              <Badge variant="secondary" className="h-5 px-2 text-[0.7rem]">
+                <Check aria-hidden /> Ready for the factory
+              </Badge>
+              <button type="button" disabled={busy} onClick={() => onReady(card, false)} aria-label={`Take ${card.title} off the factory's list`} className={quiet}>
+                Not ready
+              </button>
+            </>
+          ) : (
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onReady(card, true)} aria-label={`Mark ${card.title} ready for the factory`}>
+              Mark ready
+            </Button>
+          )}
         </div>
       )}
       <div className="relative mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t pt-2.5 text-xs">
@@ -191,7 +220,7 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
             )}
           </span>
         ) : (
-          <span className="text-muted-foreground min-w-0 truncate">{card.mine ? "Filed by you" : card.createdBy ? `Filed by ${card.createdBy}` : "Filed on GitHub"}</span>
+          <span className="text-muted-foreground min-w-0 truncate">{card.factory ? "Opened by the factory" : card.mine ? "Filed by you" : card.createdBy ? `Filed by ${card.createdBy}` : "Filed on GitHub"}</span>
         )}
         <span className="flex shrink-0 items-center gap-3">
           {card.requestId && view === "factory" && (

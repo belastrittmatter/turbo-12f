@@ -7,7 +7,7 @@ const clientWords = { backlog: "Waiting for the team to pick it up", implement: 
 const factoryWords = { backlog: "Waiting to start", implement: "Being built", verify: "Being checked", done: "Done" } as const
 
 /** Where a card stands, in the words the person reading the board needs: the run's own words when it has one. */
-export function cardState(card: Pick<BoardCard, "column" | "syncError" | "run">, view: BoardView = "factory"): { tone: OutcomeTone; label: string } {
+export function cardState(card: Pick<BoardCard, "column" | "syncError" | "run" | "ready">, view: BoardView = "factory"): { tone: OutcomeTone; label: string } {
   if (card.syncError && view === "factory") return { tone: "danger", label: "GitHub has not taken the latest change" }
   const run = card.run
   if (run && card.column !== "done") {
@@ -15,6 +15,7 @@ export function cardState(card: Pick<BoardCard, "column" | "syncError" | "run">,
     if (run.stage >= 4) return { tone: "success", label: run.words }
     return { tone: run.running ? "info" : "neutral", label: run.words }
   }
+  if (card.ready && card.column === "backlog" && view === "factory") return { tone: "neutral", label: "Ready for the factory to pick up" }
   const words = view === "client" ? clientWords : factoryWords
   switch (card.column) {
     case "backlog":

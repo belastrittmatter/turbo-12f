@@ -24,6 +24,7 @@ type Milestone struct {
 type BoardIssue struct {
 	Number          int
 	Ref             string
+	Body            string
 	Title           string
 	State           string
 	URL             string
@@ -64,6 +65,7 @@ type PullRequestCreateOptions struct {
 type apiBoardIssue struct {
 	Number      int        `json:"number"`
 	Title       string     `json:"title"`
+	Body        string     `json:"body"`
 	State       string     `json:"state"`
 	HTMLURL     string     `json:"html_url"`
 	UpdatedAt   string     `json:"updated_at"`
@@ -212,6 +214,7 @@ func (c *Client) ListBoardIssues(ctx context.Context, repoSlug, state string) ([
 		}
 		out = append(out, BoardIssue{
 			Number:          it.Number,
+			Body:            it.Body,
 			Ref:             fmt.Sprintf("%s/%s#%d", parsed.Owner, parsed.Name, it.Number),
 			Title:           it.Title,
 			State:           it.State,

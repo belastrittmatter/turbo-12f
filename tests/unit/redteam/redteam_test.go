@@ -374,3 +374,44 @@ func TestSkipScannersExercisesVisitorCheckWithoutDocker(t *testing.T) {
 		t.Fatalf("reports = %+v, err = %v", reports, err)
 	}
 }
+
+func TestAVisitorCheckThatRanOutOfBudgetRunsOnceMoreWithTwiceTheBudget(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "init", "-q", "-b", "main")
+	base := commitFiles(t, dir, map[string]string{"src/index.ts": "export const app = 1\n"})
+	commitFiles(t, dir, map[string]string{"src/index.ts": "app.post('/admin/posts', h)\n"})
+	home := recordtest.New(t)
+	if _, err := home.Create(req, map[string]any{"title": "t"}); err != nil {
+		t.Fatal(err)
+	}
+	var budgets []float64
+	session := func(s omprpc.Spec) omprpc.Outcome {
+		budgets = append(budgets, *s.MaxCost)
+		if len(budgets) == 1 {
+			return omprpc.Outcome{Status: omprpc.StatusCostCap, Detail: "used 126370 tokens, over the derived token cap of 125000"}
+		}
+		s.OnCall(redteam.AttackerTool, map[string]any{"findings": []any{}, "checked": []any{"admin route refuses visitors"}})
+		return omprpc.Outcome{Status: omprpc.StatusAccepted, Turns: 1}
+	}
+	res, err := redteam.Run(redteam.Input{
+		Home: home, Request: req, Lane: "t1", Worktree: dir, Base: base,
+		Serve: []string{"true"}, ServeURL: "http://127.0.0.1:8787", RiskTags: []string{"auth"},
+		Criteria: []string{"ADMIN-REQ-001: only admin publishes"}, SkipScanners: true,
+		Agent:    &readonlysession.Options{Harness: "omp", Session: session, MaxCostUSD: 0.25},
+		CageExec: func(string) (string, error) { return "", nil },
+		Exec:     func(runner.Spec) (runner.Observation, error) { return runner.Observation{}, nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Verdict != record.Pass {
+		t.Fatalf("verdict = %s, findings = %+v; the second, larger session answered", res.Verdict, res.Findings)
+	}
+	if len(budgets) != 2 || budgets[1] != 2*budgets[0] {
+		t.Fatalf("session budgets = %v, want one retry at twice the first", budgets)
+	}
+}

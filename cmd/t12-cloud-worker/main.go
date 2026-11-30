@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -457,6 +459,39 @@ func (c workerConfig) runT12(tail *rollingTail, args ...string) error {
 	return cmd.Run()
 }
 
+// runT12Live runs t12 like runT12 and, while it works, brings the project's issues in step with the run every
+// kanbanSyncInterval: a task the Strategist has planned gets its issue at once, and its status label moves as its
+// steps progress. The caller's own sync after the run settles whatever is left (the pull requests included).
+func (c workerConfig) runT12Live(tail *rollingTail, client *ghapi.Client, home record.Home, reqID, repoSlug, prodDir string, args ...string) error {
+	if client == nil || reqID == "" || repoSlug == "" {
+		return c.runT12(tail, args...)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(kanbanSyncInterval)
+		defer tick.Stop()
+		var lastWarning string
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				err := syncLaneIssues(ctx, client, home, reqID, repoSlug, prodDir, project.StagingBranchOf(prodDir), tail)
+				if err != nil && ctx.Err() == nil && err.Error() != lastWarning {
+					lastWarning = err.Error()
+					_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", err)
+				}
+			}
+		}
+	}()
+	err := c.runT12(tail, args...)
+	stop()
+	<-done
+	return err
+}
+
 func runMain() error {
 	cfg, err := loadConfig()
 	if err != nil {
@@ -740,7 +775,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 			if sprint := strings.TrimSpace(cfg.Args["sprint"]); sprint != "" {
 				runArgs = append(runArgs, "--sprint", sprint)
 			}
-			err := cfg.runT12(tail, runArgs...)
+			err := cfg.runT12Live(tail, &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, runArgs...)
 			runRec.EndedAt = time.Now().Unix()
 			runRec.Status = "completed"
 			runRec.Lines = tail.snapshot()
@@ -814,7 +849,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 		if sprint := strings.TrimSpace(cfg.Args["sprint"]); sprint != "" {
 			args = append(args, "--sprint", sprint)
 		}
-		err := cfg.runT12(tail, args...)
+		err := cfg.runT12Live(tail, &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, args...)
 		stagingBranch := project.StagingBranchOf(prodDir)
 		if kerr := syncKanbanAndLanePRs(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, stagingBranch, cfg.gitEnv(), tail); kerr != nil {
 			_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
@@ -1047,7 +1082,7 @@ func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, h
 					return err
 				}
 			}
-			runErr := c.runT12(tail, "run", "--home", c.HomeDir, "--conversation", reqID, "--lane", iss.Lane, "--answer", resolved, "--by", "github:"+replyAuthor)
+			runErr := c.runT12Live(tail, client, home, reqID, cmp.Or(repoSlug, iss.Repo), prodDir, "run", "--home", c.HomeDir, "--conversation", reqID, "--lane", iss.Lane, "--answer", resolved, "--by", "github:"+replyAuthor)
 			stagingBranch := project.StagingBranchOf(prodDir)
 			if kerr := syncKanbanAndLanePRs(ctx, client, home, reqID, cmp.Or(repoSlug, iss.Repo), prodDir, stagingBranch, c.gitEnv(), tail); kerr != nil {
 				_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
@@ -1068,10 +1103,58 @@ func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, h
 	return nil
 }
 
+// kanbanSyncMu serializes every kanban sync of this worker process: the live loop during a run and the sync after it
+// must not both open the issue of a lane.
+var kanbanSyncMu sync.Mutex
+
+// kanbanMilestones remembers the milestone numbers GitHub gave this process, so a sync does not ask again.
+var kanbanMilestones sync.Map
+
+// kanbanSyncInterval is how often the live loop brings the project's issues in step with a running factory.
+var kanbanSyncInterval = 20 * time.Second
+
+func milestoneNumber(ctx context.Context, client *ghapi.Client, repoSlug string, sprint int) int {
+	title := kanban.SprintMilestoneTitle(sprint)
+	key := client.BaseURL + "\x00" + repoSlug + "\x00" + title
+	if n, ok := kanbanMilestones.Load(key); ok {
+		return n.(int)
+	}
+	ms, err := client.EnsureMilestone(ctx, repoSlug, title, "")
+	if err != nil || ms.Number <= 0 {
+		return 0
+	}
+	kanbanMilestones.Store(key, ms.Number)
+	return ms.Number
+}
+
+func reasonHash(reason string) string {
+	if reason == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(reason))
+	return hex.EncodeToString(sum[:8])
+}
+
+func pausedComment(reason string) string {
+	quoted := "> " + strings.ReplaceAll(strings.TrimSpace(reason), "\n", "\n> ")
+	return decisions.BotMarker + "\nThis task is on hold until a person answers or tries it again.\n\n" + quoted
+}
+
+// syncLaneIssues opens the issue of every task the factory has planned and moves its status label as the lane works.
+func syncLaneIssues(ctx context.Context, client *ghapi.Client, home record.Home, reqID, repoSlug, prodDir, stagingBranch string, tail io.Writer) error {
+	return syncKanban(ctx, client, home, reqID, repoSlug, prodDir, stagingBranch, nil, tail, false)
+}
+
 func syncKanbanAndLanePRs(ctx context.Context, client *ghapi.Client, home record.Home, reqID, repoSlug, prodDir, stagingBranch string, gitEnv []string, tail io.Writer) error {
+	return syncKanban(ctx, client, home, reqID, repoSlug, prodDir, stagingBranch, gitEnv, tail, true)
+}
+
+func syncKanban(ctx context.Context, client *ghapi.Client, home record.Home, reqID, repoSlug, prodDir, stagingBranch string, gitEnv []string, tail io.Writer, withPRs bool) error {
 	if client == nil || reqID == "" || repoSlug == "" {
 		return nil
 	}
+	kanbanSyncMu.Lock()
+	defer kanbanSyncMu.Unlock()
 	stagingBranch = cmp.Or(strings.TrimSpace(stagingBranch), project.DefaultStagingBranch)
 	tasks, err := orchestrator.Tasks(home, reqID)
 	if err != nil || len(tasks) == 0 {
@@ -1081,12 +1164,14 @@ func syncKanbanAndLanePRs(ctx context.Context, client *ghapi.Client, home record
 	if err != nil {
 		return err
 	}
+	paused, _ := orchestrator.Paused(home, reqID)
 	reports, _ := home.Reports(reqID)
 
 	var changeID string
 	planNumber := 0
 	laneIssue := map[string]int{}
 	laneIssueStatus := map[string]string{}
+	laneReason := map[string]string{}
 	lanePR := map[string]int{}
 	lanePRMerged := map[string]bool{}
 	var mergedEvents []record.Event
@@ -1111,6 +1196,7 @@ func syncKanbanAndLanePRs(ctx context.Context, client *ghapi.Client, home record
 			if st, _ := ev.Detail["status"].(string); st != "" {
 				laneIssueStatus[ev.Lane] = st
 			}
+			laneReason[ev.Lane], _ = ev.Detail["reason_hash"].(string)
 		case kanban.EvLanePROpened:
 			if n, ok := ev.Detail["number"].(float64); ok && n > 0 {
 				lanePR[ev.Lane] = int(n)
@@ -1132,16 +1218,17 @@ func syncKanbanAndLanePRs(ctx context.Context, client *ghapi.Client, home record
 		}
 	}
 
-	milestones := map[int]int{}
-	for _, t := range tasks {
-		sp := max(t.Sprint, 1)
-		if _, seen := milestones[sp]; seen {
-			continue
+	// The project's issues are listed at most once per sync, and only when a lane needs one opened or moved: to find
+	// the issue of a lane whose record was lost, and to keep the labels a person added when a status label moves.
+	var listed []ghapi.BoardIssue
+	var listErr error
+	didList := false
+	listIssues := func() ([]ghapi.BoardIssue, error) {
+		if !didList {
+			didList = true
+			listed, listErr = client.ListBoardIssues(ctx, repoSlug, "all")
 		}
-		ms, merr := client.EnsureMilestone(ctx, repoSlug, kanban.SprintMilestoneTitle(sp), "")
-		if merr == nil && ms.Number > 0 {
-			milestones[sp] = ms.Number
-		}
+		return listed, listErr
 	}
 
 	tmpl := kanban.LoadIssueTemplate(prodDir)
@@ -1150,64 +1237,116 @@ func syncKanbanAndLanePRs(ctx context.Context, client *ghapi.Client, home record
 	for _, t := range tasks {
 		taskByID[t.ID] = t
 		status := kanban.DeriveLaneStatus(t.ID, events)
-		labels := kanban.MergeLabels(nil, t.Type, status)
-		msNum := milestones[max(t.Sprint, 1)]
+		reason, isPaused := paused[t.ID]
+		if isPaused && status != kanban.StatusDone {
+			status = kanban.StatusBlocked
+			reason = cmp.Or(strings.TrimSpace(reason), "A person needs to answer before it can go on.")
+		} else {
+			reason = ""
+		}
+		hash := reasonHash(reason)
+		sprint := max(t.Sprint, 1)
 
-		if num := laneIssue[t.ID]; num == 0 {
-			title, body := kanban.RenderTaskIssue(tmpl, reqID, t, changePtr, planNumber)
-			iss, cerr := client.CreateIssueWithOptions(ctx, repoSlug, ghapi.IssueCreateOptions{
-				Title:     title,
-				Body:      body,
-				Labels:    labels,
-				Assignees: assignees,
-				Milestone: msNum,
-			})
-			if cerr != nil {
-				return cerr
+		num := laneIssue[t.ID]
+		if num == 0 {
+			all, lerr := listIssues()
+			if lerr != nil {
+				return lerr
 			}
-			if _, aerr := home.Append(reqID, record.Event{
-				Lane: t.ID,
-				Type: kanban.EvLaneIssueSynced,
-				Detail: map[string]any{
-					"repo":      repoSlug,
-					"number":    iss.Number,
-					"ref":       iss.Ref,
-					"url":       iss.URL,
-					"title":     iss.Title,
-					"status":    status,
-					"milestone": kanban.SprintMilestoneTitle(max(t.Sprint, 1)),
-				},
-			}); aerr != nil {
-				return aerr
-			}
-			laneIssue[t.ID] = iss.Number
-			laneIssueStatus[t.ID] = status
-			if status == kanban.StatusDone {
-				_ = client.UpdateIssue(ctx, repoSlug, iss.Number, ghapi.IssueUpdateOptions{State: "closed", Labels: labels})
-			}
-			if tail != nil {
-				_, _ = fmt.Fprintf(tail, "kanban issue opened: %s (lane %s, %s)\n", iss.URL, t.ID, status)
-			}
-		} else if laneIssueStatus[t.ID] != status {
-			upd := ghapi.IssueUpdateOptions{Labels: labels, Milestone: msNum}
-			if status == kanban.StatusDone {
-				upd.State = "closed"
-			}
-			if uerr := client.UpdateIssue(ctx, repoSlug, num, upd); uerr == nil {
+			if found, ok := kanban.FindLaneIssue(all, reqID, t.ID); ok {
+				// The issue exists but its record was lost: take it over instead of opening a second one.
+				num = found.Number
+				laneIssue[t.ID] = num
+			} else {
+				title, body := kanban.RenderTaskIssue(tmpl, reqID, t, changePtr, planNumber)
+				iss, cerr := client.CreateIssueWithOptions(ctx, repoSlug, ghapi.IssueCreateOptions{
+					Title:     title,
+					Body:      body,
+					Labels:    kanban.MergeLabels(nil, t.Type, status),
+					Assignees: assignees,
+					Milestone: milestoneNumber(ctx, client, repoSlug, sprint),
+				})
+				if cerr != nil {
+					return cerr
+				}
 				if _, aerr := home.Append(reqID, record.Event{
 					Lane: t.ID,
 					Type: kanban.EvLaneIssueSynced,
 					Detail: map[string]any{
-						"repo":   repoSlug,
-						"number": num,
-						"status": status,
+						"repo":      repoSlug,
+						"number":    iss.Number,
+						"ref":       iss.Ref,
+						"url":       iss.URL,
+						"title":     iss.Title,
+						"status":    status,
+						"milestone": kanban.SprintMilestoneTitle(sprint),
 					},
 				}); aerr != nil {
 					return aerr
 				}
+				num = iss.Number
+				laneIssue[t.ID] = num
 				laneIssueStatus[t.ID] = status
+				laneReason[t.ID] = ""
+				if status == kanban.StatusDone {
+					_ = client.UpdateIssue(ctx, repoSlug, num, ghapi.IssueUpdateOptions{State: "closed", Labels: kanban.MergeLabels(nil, t.Type, status)})
+				}
+				if tail != nil {
+					_, _ = fmt.Fprintf(tail, "kanban issue opened: %s (lane %s, %s)\n", iss.URL, t.ID, status)
+				}
 			}
 		}
+
+		statusChanged := laneIssueStatus[t.ID] != status
+		if !statusChanged && hash == laneReason[t.ID] {
+			continue
+		}
+		if statusChanged {
+			var existing []string
+			if all, lerr := listIssues(); lerr == nil {
+				for _, iss := range all {
+					if iss.Number == num {
+						existing = iss.Labels
+						break
+					}
+				}
+			}
+			upd := ghapi.IssueUpdateOptions{Labels: kanban.MergeLabels(existing, t.Type, status), Milestone: milestoneNumber(ctx, client, repoSlug, sprint)}
+			if status == kanban.StatusDone {
+				upd.State = "closed"
+			}
+			if uerr := client.UpdateIssue(ctx, repoSlug, num, upd); uerr != nil {
+				if tail != nil {
+					_, _ = fmt.Fprintf(tail, "kanban issue #%d not updated: %v\n", num, uerr)
+				}
+				continue
+			}
+		}
+		recorded := hash
+		if reason != "" && hash != laneReason[t.ID] {
+			if cerr := client.CreateIssueComment(ctx, repoSlug, num, pausedComment(reason)); cerr != nil {
+				recorded = laneReason[t.ID]
+				if tail != nil {
+					_, _ = fmt.Fprintf(tail, "kanban issue #%d comment not posted: %v\n", num, cerr)
+				}
+			}
+		}
+		if !statusChanged && recorded == laneReason[t.ID] {
+			continue
+		}
+		detail := map[string]any{"repo": repoSlug, "number": num, "status": status}
+		if recorded != "" {
+			detail["reason_hash"] = recorded
+		}
+		if _, aerr := home.Append(reqID, record.Event{Lane: t.ID, Type: kanban.EvLaneIssueSynced, Detail: detail}); aerr != nil {
+			return aerr
+		}
+		laneIssueStatus[t.ID] = status
+		laneReason[t.ID] = recorded
+	}
+
+	if !withPRs {
+		return nil
 	}
 
 	if prodDir == "" {

@@ -101,7 +101,7 @@ test("a board card's Start is off without an AI and says why", () => {
   const onStart = vi.fn()
   render(
     <MemoryRouter>
-      <KanbanCard card={card} assignees={[]} view="factory" mode="idle" draggable canEdit onOpen={vi.fn()} onStart={onStart} onAct={vi.fn()} onPointerDown={vi.fn()} onKeyDown={vi.fn()} consumeClick={() => false} />
+      <KanbanCard card={card} assignees={[]} view="factory" mode="idle" draggable canEdit onOpen={vi.fn()} onStart={onStart} onAct={vi.fn()} onReady={vi.fn()} onPointerDown={vi.fn()} onKeyDown={vi.fn()} consumeClick={() => false} />
     </MemoryRouter>,
   )
   const start = screen.getByRole("button", { name: "Start work on Add search" }) as HTMLButtonElement

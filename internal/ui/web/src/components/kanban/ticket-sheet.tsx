@@ -1,4 +1,4 @@
-import { ArrowSquareOut, ArrowRight, CheckCircle, CircleNotch, GitPullRequest, GithubLogo, PencilSimple, PaperPlaneTilt, WarningCircle, XCircle } from "@phosphor-icons/react"
+import { ArrowSquareOut, ArrowRight, Check, CheckCircle, CircleNotch, GitPullRequest, GithubLogo, PencilSimple, PaperPlaneTilt, WarningCircle, XCircle } from "@phosphor-icons/react"
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react"
 
 import { api, ApiError } from "@/api/client"
@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/optics/skeleton"
 import { toast } from "@/components/optics/sonner"
 import { Textarea } from "@/components/optics/textarea"
 import { Outcome } from "@/components/project/outcome"
-import { columnOrder, confidenceLabels, kindOf, safeGitHubURL, type BoardMutation } from "@/lib/board"
+import { columnOrder, confidenceLabels, isFactoryLabel, kindOf, safeGitHubURL, visibleLabels, type BoardMutation } from "@/lib/board"
 import { formatAgo } from "@/lib/format"
 import { projectApi } from "@/pages/project/shared"
 import { PersonAvatar } from "@/components/avatar"
@@ -170,7 +170,7 @@ export function TicketSheet({ project, issueId, summary, view, detailed, assigne
     if (!page) return
     setTitle(page.card.title)
     setBody(page.body)
-    setLabels(page.card.labels)
+    setLabels(page.card.labels.filter((l) => !isFactoryLabel(l)))
     setPrUrl(page.card.prUrl ?? "")
     setFormError("")
     setEditing(true)
@@ -182,7 +182,8 @@ export function TicketSheet({ project, issueId, summary, view, detailed, assigne
       setFormError("A title cannot be empty.")
       return
     }
-    if (await act({ action: "edit", title, body, labels: labels.join(","), prUrl }, "Saved.")) setEditing(false)
+    const kept = page?.card.labels.filter(isFactoryLabel) ?? []
+    if (await act({ action: "edit", title, body, labels: [...labels, ...kept].join(","), prUrl }, "Saved.")) setEditing(false)
   }
 
   const card = page?.card
@@ -261,12 +262,30 @@ export function TicketSheet({ project, issueId, summary, view, detailed, assigne
                   {live.requestId ? (
                     <RunPanel id={live.requestId} detailed={detailed} onChanged={changed} />
                   ) : card.column === "backlog" ? (
-                    canEdit ? (
-                      <div className="flex flex-wrap items-center gap-3">
-                        <Button type="button" disabled={saving || !can.allowed} title={can.allowed ? undefined : can.reason} onClick={() => onStart(live)}>
-                          Start work <ArrowRight aria-hidden />
-                        </Button>
-                        <p className="text-muted-foreground text-sm text-pretty">Starts a conversation with the factory for this ticket.</p>
+                    card.factory ? (
+                      <p className="text-muted-foreground text-sm text-pretty">The factory opened this task and moves it along as it works.</p>
+                    ) : canEdit ? (
+                      <div className="grid gap-2">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Button type="button" disabled={saving || !can.allowed} title={can.allowed ? undefined : can.reason} onClick={() => onStart(live)}>
+                            Start work <ArrowRight aria-hidden />
+                          </Button>
+                          <p className="text-muted-foreground text-sm text-pretty">Starts a conversation with the factory for this ticket.</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3">
+                          {card.ready ? (
+                            <Button type="button" variant="outline" disabled={saving} onClick={() => void act({ action: "ready", ready: "0" }, "Taken off the factory's list.")}>
+                              Not ready
+                            </Button>
+                          ) : (
+                            <Button type="button" variant="outline" disabled={saving} onClick={() => void act({ action: "ready", ready: "1" }, "Marked ready. The factory picks it up on its next pass.")}>
+                              <Check aria-hidden /> Mark ready
+                            </Button>
+                          )}
+                          <p className="text-muted-foreground text-sm text-pretty">
+                            {card.ready ? "Ready for the factory: it starts a conversation for this ticket on its next pass." : "Hands this ticket to the factory, which starts it on its next pass."}
+                          </p>
+                        </div>
                       </div>
                     ) : (
                       <p className="text-muted-foreground text-sm text-pretty">{client ? "The team picks this up from its backlog. You will see it move here." : "Waiting for someone on the team to start it."}</p>
@@ -327,15 +346,13 @@ export function TicketSheet({ project, issueId, summary, view, detailed, assigne
                         ))}
                       </ul>
                     )}
-                    {card.labels.filter((l) => l !== kind).length > 0 && (
+                    {visibleLabels(card.labels).length > 0 && (
                       <ul className="flex flex-wrap gap-1" aria-label="Labels">
-                        {card.labels
-                          .filter((l) => l !== kind)
-                          .map((l) => (
-                            <li key={l}>
-                              <Badge variant="secondary">{l}</Badge>
-                            </li>
-                          ))}
+                        {visibleLabels(card.labels).map((l) => (
+                          <li key={l}>
+                            <Badge variant="secondary">{l}</Badge>
+                          </li>
+                        ))}
                       </ul>
                     )}
                     {editable && (

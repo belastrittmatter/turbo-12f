@@ -81,6 +81,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Every issue the factory opens is labelled `t12:factory`; task issues open while a run works and follow their lane
+  (paused lanes go to `status:blocked` with one reason comment), not only after it ends.
+- The board shows the factory's own issues (`t12:factory`) in the column of their `status:*` label; an Editor marks a
+  Backlog task ready (`t12:ready`) for the factory to collect. The board syncs GitHub every 15 s while work runs.
 - agy connection: choose a Google Cloud project (and location) so a Google sign-in runs on that project's Gemini
   Enterprise licence instead of the personal one; the Connections page names the licence in use.
 - A conversation needs a connected AI (agy or omp) and a new project needs your own GitHub (409 otherwise, with a
@@ -386,6 +390,12 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A lane paused as a Problem says so in the run's log at once; the Engineer gets the screen shots a send-back names
+  in its worktree (`.t12-evidence/`) and its diff, so a sandbox that refuses git no longer stalls it.
+- A Red team visitor check that runs out of budget runs once more with twice the budget before it blocks the run.
+- Conversations record who opened them (`created_by`, migration 0013 fills older rows), so webhooks act for them.
+- Idle or hidden tabs stop polling and the cloud stream no longer reconnects every few seconds, so the database can
+  sleep; a spent Neon quota is named as such instead of "something went wrong".
 - An agy session's dollar budget counts cache reads at a quarter, as providers bill them; a red-team check that
   re-read its context no longer stops at the derived token cap.
 - A lane paused as a Problem runs again after a person answers or presses Try again, with fresh fix attempts, and

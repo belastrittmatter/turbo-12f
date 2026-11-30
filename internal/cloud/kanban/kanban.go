@@ -29,6 +29,12 @@ const (
 	EvLanePROpened    = "lane-pr-opened"
 	EvLanePRMerged    = "lane-pr-merged"
 
+	// LabelFactory marks every issue the factory opens, so the project board can tell factory work from a person's own
+	// issues. LabelReady is what a person adds to an issue to hand it to the factory; the factory removes it once collected.
+	// internal/board keeps its own copies of these literals (it must not import internal/cloud).
+	LabelFactory = "t12:factory"
+	LabelReady   = "t12:ready"
+
 	IssueTemplatePath = ".t12/issue-template.md"
 )
 
@@ -101,11 +107,40 @@ func RenderTaskIssue(tmpl, reqID string, task strategist.Task, change *spec.Chan
 		"{{notes}}", notesLine,
 	)
 	body = strings.TrimSpace(repl.Replace(tmpl))
-	marker := fmt.Sprintf("<!-- t12-kanban request:%s lane:%s -->", reqID, task.ID)
+	marker := LaneMarker(reqID, task.ID)
 	if !strings.Contains(body, marker) {
 		body += "\n\n" + marker
 	}
 	return title, body
+}
+
+// LaneMarker is the hidden marker that ends a lane issue body; it ties the issue to its request and lane.
+func LaneMarker(reqID, lane string) string {
+	return fmt.Sprintf("<!-- t12-kanban request:%s lane:%s -->", reqID, lane)
+}
+
+// RequestMarker is the hidden marker that ties a plan or feature issue to its request.
+func RequestMarker(reqID string) string {
+	return fmt.Sprintf("<!-- t12-kanban request:%s -->", reqID)
+}
+
+// EnsureRequestMarker appends the request marker to body unless the body already carries a t12-kanban marker for reqID.
+func EnsureRequestMarker(body, reqID string) string {
+	if strings.Contains(body, "<!-- t12-kanban request:"+reqID) {
+		return body
+	}
+	return strings.TrimRight(body, "\n ") + "\n\n" + RequestMarker(reqID)
+}
+
+// FindLaneIssue finds the issue whose body carries the lane marker, so a lane whose issue event was lost is not opened twice.
+func FindLaneIssue(issues []ghapi.BoardIssue, reqID, lane string) (ghapi.BoardIssue, bool) {
+	marker := LaneMarker(reqID, lane)
+	for _, iss := range issues {
+		if strings.Contains(iss.Body, marker) {
+			return iss, true
+		}
+	}
+	return ghapi.BoardIssue{}, false
 }
 
 func renderAcceptance(task strategist.Task, change *spec.Change, checked bool) (story, checklist string) {
@@ -214,6 +249,7 @@ func MergeLabels(existing []string, taskType, status string) []string {
 		}
 		add(lb)
 	}
+	add(LabelFactory)
 	if taskType != "" {
 		add(taskType)
 	}

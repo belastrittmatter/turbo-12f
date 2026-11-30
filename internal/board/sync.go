@@ -209,7 +209,11 @@ func (s *Service) applyRemote(ctx context.Context, p Project, actor Actor, remot
 	now := s.now()
 	next := remoteContent(local, remote)
 	col := local.Column
+	factory := HasLabel(remote.Labels, LabelFactory)
 	switch {
+	case factory:
+		col = factoryColumn(remote.State, remote.Labels, local.Column)
+		s.linkRequest(ctx, p, local, remote.Body)
 	case remote.State == "closed" && col != Done:
 		col = Done
 	case remote.State != "closed" && col == Done:
@@ -251,7 +255,8 @@ func (s *Service) applyRemote(ctx context.Context, p Project, actor Actor, remot
 }
 
 // adoptRemote handles a GitHub issue the board has no card for: one of our own whose create answer was lost (found
-// by its marker), or a new issue to import into Backlog.
+// by its marker), one the factory opened (it lands in the column its status label names, linked to its conversation,
+// and is never planned: the factory is already working on it), or a new issue to import into Backlog.
 func (s *Service) adoptRemote(ctx context.Context, p Project, actor Actor, remote GHIssue, res *SyncResult) {
 	now := s.now()
 	link := GitHubLink{Repository: p.Repository, Number: remote.Number, URL: remote.URL, NodeID: remote.NodeID, UpdatedAt: remote.UpdatedAt, SyncedAt: now}
@@ -263,7 +268,8 @@ func (s *Service) adoptRemote(ctx context.Context, p Project, actor Actor, remot
 			return
 		}
 	}
-	if remote.State == "closed" {
+	factory := HasLabel(remote.Labels, LabelFactory)
+	if remote.State == "closed" && !factory {
 		return
 	}
 	assignee := ""
@@ -274,8 +280,17 @@ func (s *Service) adoptRemote(ctx context.Context, p Project, actor Actor, remot
 	if labels == nil {
 		labels = []string{}
 	}
-	iss, err := s.Store.Insert(ctx, NewIssue{ID: s.newID(), Project: p.Name, Title: remote.Title, Body: StripMarker(remote.Body), Column: Backlog,
-		Assignee: assignee, Labels: labels, CreatedBy: "github", Now: now, GitHub: &link})
+	in := NewIssue{ID: s.newID(), Project: p.Name, Title: remote.Title, Body: StripMarker(remote.Body), Column: Backlog,
+		Assignee: assignee, Labels: labels, CreatedBy: "github", Now: now, GitHub: &link}
+	detail := map[string]any{"github": remote.Number}
+	if factory {
+		in.Column = factoryColumn(remote.State, labels, Backlog)
+		in.Closed = in.Column == Done
+		var lane string
+		in.RequestID, lane = FactoryMarker(remote.Body)
+		detail["factory"], detail["lane"], detail["request"] = true, lane, in.RequestID
+	}
+	iss, err := s.Store.Insert(ctx, in)
 	if db.IsUnique(err, "") {
 		return
 	}
@@ -284,9 +299,10 @@ func (s *Service) adoptRemote(ctx context.Context, p Project, actor Actor, remot
 		return
 	}
 	res.Imported++
-	s.audit(ctx, p, Audit{At: now, By: "sync", Action: "imported", Issue: iss.ID, Number: iss.Number, Detail: map[string]any{"github": remote.Number, "title": iss.Title}})
+	detail["title"] = iss.Title
+	s.audit(ctx, p, Audit{At: now, By: "sync", Action: "imported", Issue: iss.ID, Number: iss.Number, Detail: detail})
 	s.noteRun(ctx, p, AutoListen, fmt.Sprintf("Imported GitHub #%d as #%d", remote.Number, iss.Number))
-	if s.enabled(ctx, p, AutoPlan) {
+	if !factory && s.enabled(ctx, p, AutoPlan) {
 		out := Outcome{Issue: iss}
 		s.plan(ctx, p, actor, &out)
 		res.Notes = append(res.Notes, out.Notes...)
@@ -321,19 +337,34 @@ func (s *Service) pushPending(ctx context.Context, p Project, res *SyncResult) {
 	}
 }
 
-// reconcile reads each active card's conversation and pull request: it links the pull request, derives Confidence,
-// and runs the Implement, Verify and Done automations. With gh false it only reads the factory.
+// reconcile collects the cards a person marked ready, then reads each active card's conversation and pull request:
+// it links the pull request, derives Confidence, and runs the Implement, Verify and Done automations. With gh false it
+// only reads the factory. A card the factory opened keeps to the factory's own labels: its pull request is the
+// factory's business, so the Verify automations leave it alone.
 func (s *Service) reconcile(ctx context.Context, p Project, actor Actor, gh bool, res *SyncResult) {
 	issues, err := s.Store.List(ctx, p.Name)
 	if err != nil {
 		res.Warnings = append(res.Warnings, "Could not list cards: "+err.Error())
 		return
 	}
+	started, waiting := 0, 0
 	for _, iss := range issues {
+		if !iss.Ready() || started < maxCollectPerSync {
+			switch s.settleReady(ctx, p, actor, iss, res) {
+			case collectStarted:
+				started++
+				continue
+			case collectWaiting:
+				waiting++
+			}
+		}
 		if iss.Column == Done || (iss.RequestID == "" && iss.PRURL == "") {
 			continue
 		}
 		s.reconcileCard(ctx, p, actor, iss, &gh, res)
+	}
+	if waiting > 0 {
+		res.Notes = append(res.Notes, waitingNote(waiting))
 	}
 }
 
@@ -354,7 +385,7 @@ func (s *Service) reconcileCard(ctx context.Context, p Project, actor Actor, iss
 			}
 		}
 	}
-	if *gh && iss.PRURL != "" {
+	if *gh && iss.PRURL != "" && !iss.Factory() {
 		if n, ok := parsePR(iss.PRURL, p.Repository); ok {
 			if err := s.reconcilePR(ctx, p, actor, &iss, n, &sig, res); err != nil {
 				res.Warnings = append(res.Warnings, fmt.Sprintf("Could not read the pull request of #%d: %v", iss.Number, err))
@@ -591,6 +622,14 @@ func (a Audit) Summary() string {
 		return "The Implement agent started building"
 	case "pr-linked":
 		return "Linked the pull request"
+	case "request-linked":
+		return "Linked to the factory's conversation"
+	case "marked-ready":
+		return "Marked ready for the factory"
+	case "unmarked-ready":
+		return "Took it off the factory's list"
+	case "collected":
+		return "The factory collected it"
 	case "fix-checks":
 		return "Asked the factory to fix failing checks"
 	case "address-comments":

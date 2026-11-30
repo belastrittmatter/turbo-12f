@@ -21,6 +21,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/board"
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
@@ -617,6 +618,11 @@ func done(w http.ResponseWriter, err error) {
 
 func (s *Server) fail(w http.ResponseWriter, err error) {
 	fmt.Fprintf(s.Log, "t12 ui: %v\n", err)
+	if errors.Is(err, db.ErrQuota) {
+		deny(w, http.StatusServiceUnavailable, "the factory's database has used up this month's plan quota, so nothing can be read or saved "+
+			"until it resets or the plan is raised; an Operator can raise it in Neon")
+		return
+	}
 	deny(w, http.StatusInternalServerError, "something went wrong; the factory terminal says what")
 }
 

@@ -3,6 +3,7 @@ import { useEffect } from "react"
 import { api } from "@/api/client"
 import { subscribeObserver } from "@/api/observer"
 import type { ProjectsPage } from "@/api/types"
+import { isAway, pollUnlessAway } from "@/lib/away"
 import { fetchHome } from "@/lib/home"
 import { nextSeenSeq, useApp } from "@/lib/store"
 
@@ -18,7 +19,7 @@ useApp.subscribe((state, prev) => {
 })
 
 export async function refreshProjects(opts?: { syncHome?: boolean }): Promise<string[]> {
-  if (document.visibilityState === "hidden") return useApp.getState().seen
+  if (isAway()) return useApp.getState().seen
   active?.abort()
   const ctl = new AbortController()
   active = ctl
@@ -68,20 +69,12 @@ export function ProjectSync() {
       }
     })
 
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") void refreshProjects()
-    }
-    document.addEventListener("visibilitychange", onVisibility)
-
-    const timer = setInterval(() => {
-      if (document.visibilityState !== "hidden") void refreshProjects()
-    }, PROJECTS_POLL_MS)
+    const stopPolling = pollUnlessAway(() => void refreshProjects(), PROJECTS_POLL_MS)
 
     return () => {
       stopObserver()
       stopHeads()
-      document.removeEventListener("visibilitychange", onVisibility)
-      clearInterval(timer)
+      stopPolling()
     }
   }, [homeEpoch])
 

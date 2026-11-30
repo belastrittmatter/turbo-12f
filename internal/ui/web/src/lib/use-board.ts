@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { api, ApiError } from "@/api/client"
 import type { BoardPage } from "@/api/types"
+import { isAway, onBack } from "@/lib/away"
 import type { BoardSyncResult } from "@/lib/board"
 import { projectApi } from "@/pages/project/shared"
 
+/** How often the board syncs with GitHub while nothing is being worked on, and while a card's conversation is running or a ready card waits. */
 export const syncEveryMs = 60_000
+export const liveSyncEveryMs = 15_000
 /** How often the board reads itself again: fast while a card is being worked on, so it advances in front of the person. */
 export const liveEveryMs = 4_000
 export const idleEveryMs = 20_000
@@ -52,25 +55,34 @@ export function useBoard(project: string) {
     setData(null)
     setError(null)
     void load().then(() => syncRef.current())
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void syncRef.current()
-    }, syncEveryMs)
     return () => {
       alive.current = false
-      clearInterval(timer)
     }
   }, [project, load])
 
   const live = data?.columns.some((c) => c.cards.some((card) => card.run?.running === true)) ?? false
+  /** The factory is moving: a conversation runs, or a card a person handed over waits to be collected. GitHub is asked often. */
+  const busy = live || (data?.columns.some((c) => c.cards.some((card) => card.ready === true)) ?? false)
+
+  useEffect(() => {
+    const timer = setInterval(
+      () => {
+        if (!isAway()) void syncRef.current()
+      },
+      busy ? liveSyncEveryMs : syncEveryMs,
+    )
+    return () => clearInterval(timer)
+  }, [busy, project])
+
   useEffect(() => {
     const read = () => {
-      if (document.visibilityState === "visible") void load()
+      if (!isAway()) void load()
     }
     const timer = setInterval(read, live ? liveEveryMs : idleEveryMs)
-    document.addEventListener("visibilitychange", read)
+    const stop = onBack(() => void syncRef.current())
     return () => {
       clearInterval(timer)
-      document.removeEventListener("visibilitychange", read)
+      stop()
     }
   }, [live, load])
 

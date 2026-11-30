@@ -93,8 +93,11 @@ type Config struct {
 	StepRetries     int
 	AnswerQuestions int
 	Asked           func(c Ctx, asker, question string)
-	OnSlot          func(SlotState)
-	OnMergeQueue    func(MergeQueueState)
+	// Paused hears about a lane the moment it pauses as a Problem, with the reason, so the run's log says so then:
+	// the rest of the run (other lanes, the release) carries on without it.
+	Paused       func(lane, step, reason string)
+	OnSlot       func(SlotState)
+	OnMergeQueue func(MergeQueueState)
 	// MaxSprint limits execution to tasks with Sprint <= MaxSprint (0 runs all sprints).
 	MaxSprint int
 	// ReleaseStale reports that staging's current tree has no stored release checks, so a finished release step runs again.
@@ -448,8 +451,13 @@ func problem(cfg Config, lane, step, reason, findings string) error {
 	if findings != "" {
 		detail["findings"] = findings
 	}
-	_, err := cfg.Home.Append(cfg.Request, record.Event{Lane: lane, Step: step, Type: record.EvProblem, Detail: detail})
-	return err
+	if _, err := cfg.Home.Append(cfg.Request, record.Event{Lane: lane, Step: step, Type: record.EvProblem, Detail: detail}); err != nil {
+		return err
+	}
+	if cfg.Paused != nil {
+		cfg.Paused(lane, step, reason)
+	}
+	return nil
 }
 
 func pausedDeps(cfg Config, tasks []strategist.Task, task strategist.Task) (string, error) {

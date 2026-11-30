@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { api, ApiError } from "@/api/client"
 import type { FlowGraphPage } from "@/api/types"
+import { isAway, onBack } from "@/lib/away"
 
 export type StreamConnection = "connecting" | "live" | "reconnecting" | "polling"
 
@@ -171,8 +172,16 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
 
   useEffect(() => {
     if (!isPolling || !active || pollGen === 0) return
-    const timer = setTimeout(() => setTick((n) => n + 1), POLL_MS)
-    return () => clearTimeout(timer)
+    const poll = () => setTick((n) => n + 1)
+    let stopBack = () => {}
+    const timer = setTimeout(() => {
+      if (isAway()) stopBack = onBack(poll)
+      else poll()
+    }, POLL_MS)
+    return () => {
+      clearTimeout(timer)
+      stopBack()
+    }
   }, [active, isPolling, pollGen])
 
   const refetch = useCallback(() => {

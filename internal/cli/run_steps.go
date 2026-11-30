@@ -154,6 +154,10 @@ func (s *runSession) stepEngineer(c orchestrator.Ctx) (orchestrator.Outcome, err
 	if err != nil {
 		return orchestrator.Outcome{}, err
 	}
+	resume, err := engineerResume(s.h, c.Request, wt, c.Base, c.Resume)
+	if err != nil {
+		return orchestrator.Outcome{}, err
+	}
 	if len(s.cmds.E2E) > 0 {
 		if err := writeFiles(wt, e2e.Support(s.change)); err != nil {
 			return orchestrator.Outcome{}, err
@@ -168,7 +172,7 @@ func (s *runSession) stepEngineer(c orchestrator.Ctx) (orchestrator.Outcome, err
 		Brief: joinBrief(spec.Brief(taskChange(s.change, c.Task)), plan.Markdown(), strategist.ParallelContext(c.Tasks, c.Task)), Harness: s.prefs.Roles.Default.Harness, Model: s.prefs.Roles.Default.Model, Thinking: s.prefs.Roles.Default.Thinking, Docs: s.prefs.DocsOn(), OmpProfile: omprpc.HostProfile(),
 		FixAttempts: s.au.FixAttempts, DiffCapLines: diffCap,
 		Commands:  engineer.Commands{Build: s.cmds.Build, Lint: s.cmds.Lint, Typecheck: s.cmds.Typecheck, Unit: s.cmds.Unit, UnitFiles: s.cmds.UnitFiles, E2E: s.cmds.E2E},
-		TestGlobs: s.p.Globs.Test, SourceGlobs: s.p.Globs.Source, ExcludePaths: s.p.Deslop.ExcludePaths, Resume: c.Resume, Image: s.p.CageImage, Cage: cage,
+		TestGlobs: s.p.Globs.Test, SourceGlobs: s.p.Globs.Source, ExcludePaths: s.p.Deslop.ExcludePaths, Resume: resume, Image: s.p.CageImage, Cage: cage,
 		Screens: plan.Screens, RiskTags: plan.RiskTags, PlannedFiles: plannedFiles,
 		ReadOnly: []string{e2e.Dir + "/**"}, Keeps: spec.GuardScenarios(taskChange(s.change, c.Task)), GuardsOnly: spec.GuardsOnly(taskChange(s.change, c.Task)),
 	})

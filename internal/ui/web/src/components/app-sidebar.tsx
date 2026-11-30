@@ -15,6 +15,7 @@ import { SettingsPanel, TeamRoot, inSettings } from "@/components/shell/team-pan
 import { TeamSwitcher } from "@/components/shell/team-switcher"
 import { usePlace } from "@/components/shell/use-place"
 import { UserMenu } from "@/components/shell/user-menu"
+import { pollUnlessAway } from "@/lib/away"
 import { fetchHome } from "@/lib/home"
 import { parseNavPath } from "@/lib/nav-context"
 import { useConversationActions } from "@/lib/conversation-actions"
@@ -46,10 +47,7 @@ function useHomeSync() {
   const inDraft = place.kind === "draft"
   useEffect(() => {
     if (!inDraft) return
-    const timer = setInterval(() => {
-      if (document.visibilityState !== "hidden") void fetchHome().catch(() => undefined)
-    }, DRAFT_REFRESH_MS)
-    return () => clearInterval(timer)
+    return pollUnlessAway(() => void fetchHome().catch(() => undefined), DRAFT_REFRESH_MS)
   }, [inDraft])
 }
 

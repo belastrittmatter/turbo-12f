@@ -10,6 +10,7 @@ import (
 // Automation keys.
 const (
 	AutoListen    = "listen"
+	AutoReady     = "ready"
 	AutoPlan      = "plan"
 	AutoImplement = "implement"
 	AutoComments  = "address-comments"
@@ -35,9 +36,11 @@ type AutomationDef struct {
 }
 
 // Automations is every automation, in column order. Defaults: what a person dragging a card expects to happen
-// is on (the Implement agent runs, merged pull requests close tasks, GitHub issues arrive); what spends agent time
+// is on (the Implement agent runs, merged pull requests close tasks, GitHub issues arrive, tasks a person marked ready
+// are collected); what spends agent time
 // on its own is off until someone turns it on.
 var Automations = []AutomationDef{
+	{Key: AutoReady, Column: Backlog, Label: "Collects ready tasks", Icon: "agent", Default: true},
 	{Key: AutoListen, Column: Backlog, Label: "Listens to GitHub issues", Icon: "github", Default: true, NeedsGitHub: true},
 	{Key: AutoPlan, Column: Backlog, Label: "Plans new tasks", Icon: "plan"},
 	{Key: AutoImplement, Column: Implement, Label: "Runs the Implement agent", Icon: "agent", Default: true},

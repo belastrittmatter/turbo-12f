@@ -238,6 +238,8 @@ func TestSyncKanbanAndLanePRsCreatesMilestonesIssuesAndPRs(t *testing.T) {
 			nextMS++
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(ghapi.Milestone{Number: num, Title: body.Title, State: "open"})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/app/issues":
+			_, _ = w.Write([]byte(`[]`))
 		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/app/issues":
 			var body struct {
 				Title  string   `json:"title"`
