@@ -81,7 +81,8 @@ function TryAgain({ id, disabled, run }: { id: string; disabled: boolean; run: R
   )
 }
 
-function LaneQuestion({ id, question, disabled, run }: { id: string; question: QuestionEntry; disabled: boolean; run: RunAction }) {
+/** The answer restarts the part, which waits until the parts being built stop; the person can write it meanwhile. */
+function LaneQuestion({ id, question, working, pending, run }: { id: string; question: QuestionEntry; working: boolean; pending: boolean; run: RunAction }) {
   const [picked, setPicked] = useState("")
   const [text, setText] = useState("")
   const fieldId = useId()
@@ -98,7 +99,7 @@ function LaneQuestion({ id, question, disabled, run }: { id: string; question: Q
               <button
                 key={`${i}-${option.label}`}
                 type="button"
-                disabled={disabled}
+                disabled={pending}
                 aria-pressed={chosen}
                 onClick={() => {
                   setPicked(option.label)
@@ -130,12 +131,12 @@ function LaneQuestion({ id, question, disabled, run }: { id: string; question: Q
       )}
       <div className="grid gap-1.5">
         <Label htmlFor={fieldId}>{hasOptions ? "Or answer in your own words" : "Your answer"}</Label>
-        <Textarea id={fieldId} value={text} onChange={(e) => setText(e.target.value)} rows={3} disabled={disabled} />
+        <Textarea id={fieldId} value={text} onChange={(e) => setText(e.target.value)} rows={3} disabled={pending} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
-          disabled={disabled || !answer}
+          disabled={working || pending || !answer}
           onClick={() =>
             void run(`/api/c/${id}/build`, { text: answer }, "Answer sent. The factory is going on.").then((ok) => {
               if (ok) {
@@ -148,6 +149,7 @@ function LaneQuestion({ id, question, disabled, run }: { id: string; question: Q
         >
           <Hammer aria-hidden /> Send answer and go on
         </Button>
+        {working && <Hint>You can send it once the parts being built stop.</Hint>}
       </div>
     </div>
   )
@@ -157,7 +159,7 @@ function Actions({ id, lane, question, access, working, pending, run }: Omit<Pro
   if (lane.state === STUCK) {
     if (!lane.resumable) return <Hint>This part waits for the factory. Try again from the conversation when it stops.</Hint>
     if (!access.run) return <Hint>Only the person who opened this conversation, or an Operator, can try again.</Hint>
-    if (question) return <LaneQuestion id={id} question={question} disabled={working || pending} run={run} />
+    if (question) return <LaneQuestion id={id} question={question} working={working} pending={pending} run={run} />
     return <TryAgain id={id} disabled={working || pending} run={run} />
   }
   if (!access.acceptor) return <Hint>Only the person who opened this conversation can give this OK.</Hint>

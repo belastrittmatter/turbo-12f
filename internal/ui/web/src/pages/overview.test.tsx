@@ -405,6 +405,20 @@ test("a part that stopped to ask a question is the one thing to do, with no buil
   expect(screen.getByText(/1 question for you/)).toBeTruthy()
 })
 
+test("a question asked while other parts build can be written now and sent once they stop", async () => {
+  resetAppStore(viewerUser)
+  const asked = { ...lane("Stuck: needs you"), reason: "- [blocking] question for a person: How should the lockfile be updated?" }
+  laneQuestions = [{ id: "q1", asker: "engineer", lane: "L1", text: "How should the lockfile be updated?", options: [{ label: "Regenerate it outside", recommended: true }], status: "open", answer: "" }]
+  renderOverview({ ...overview, lanes: [asked, lane("Being built")], busy: true })
+
+  expect(await screen.findByText("How should the lockfile be updated?")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /Regenerate it outside/ }))
+  fireEvent.change(screen.getByLabelText("Or answer in your own words"), { target: { value: "Done on staging" } })
+  expect((screen.getByLabelText("Or answer in your own words") as HTMLTextAreaElement).value).toBe("Done on staging")
+  expect((screen.getByRole("button", { name: /Send answer and go on/ }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByText("You can send it once the parts being built stop.")).toBeTruthy()
+})
+
 test("a bare exit status does not stand alone when a stuck part says why", async () => {
   resetAppStore(viewerUser)
   renderOverview({ ...overview, lanes: [{ ...lane("Stuck: needs you"), reason: "tests keep failing" }], failed: "exit status 2" })
