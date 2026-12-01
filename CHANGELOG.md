@@ -67,6 +67,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Security
 
+- `templates/web-react` pins `cross-spawn` to `^7.1.2`: 7.0.6 (via eslint and Stryker) carried a critical advisory
+  that failed every new project's red-team release check.
 - Override `@stryker-mutator/core` transitive `minimatch` (`^11.0.8`) and `qs` (`^6.16.2`) ranges in
   `templates/web-react` so bootstrapped products ship without known `osv-scanner` or Dependabot advisories. (#238)
 - An agy worker session no longer shares the operator's `~/.gemini/antigravity-cli`; it gets its own directory with a

@@ -94,6 +94,7 @@
       "typed-rest-client": {
         "qs": "^6.16.2"
       }
-    }
+    },
+    "cross-spawn": "^7.1.2"
   }
 }
