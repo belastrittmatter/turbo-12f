@@ -9,6 +9,7 @@ import { Spinner } from "@/components/optics/spinner"
 import { Textarea } from "@/components/optics/textarea"
 import { optionLetter, optionValue } from "@/components/qa-history"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 const mustHaveLabels: Record<string, string> = {
   goal: "Goal",
@@ -315,7 +316,9 @@ export function InteractiveQuestionCard({
                       {opt.colors && opt.colors.length > 0 && (
                         <span className="flex items-center gap-1.5">
                           {opt.colors.map((hex) => (
-                            <span key={hex} className="size-4 rounded-full border" style={{ backgroundColor: hex }} title={hex} aria-hidden />
+                            <Tip key={hex} label={hex}>
+                              <span className="size-4 rounded-full border" style={{ backgroundColor: hex }} aria-hidden />
+                            </Tip>
                           ))}
                         </span>
                       )}

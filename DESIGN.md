@@ -13,6 +13,7 @@
 | TypeScript Tokens | Typed palette & signature constants | [design/tokens/tokens.ts](design/tokens/tokens.ts) |
 | Go Stdlib CLI Tokens | Zero-dependency TrueColor & ANSI 256 palette constants | [design/tokens/tokens.go](design/tokens/tokens.go) |
 | Mock Template Rules | Lessons from the factory UI, applied to every mock UI template | [design/mock-templates.md](design/mock-templates.md) |
+| Information Design Rules | How the factory UI shows numbers, status and detail (learned from Vercel's dashboard) | [design/vercel-lessons.md](design/vercel-lessons.md) |
 | Brand Vector & Icon Kit | Production SVGs, app icons, favicons | [assets/brand/final/](assets/brand/final/) |
 | Hi-Res Logos & Social Cards | 2048px marks, 3840px wordmarks, 1280x640 / 2560x1280 GitHub cards | [assets/brand/final/large/](assets/brand/final/large/) |
 | Desktop & Mobile Wallpapers | 4K 16:9, 3440x1440 ultrawide, 1290x2796 mobile, sculpted studio | [assets/brand/wallpapers/](assets/brand/wallpapers/) |
@@ -46,6 +47,7 @@
 | `--success` | `#4ade80` | `#15803d` | Passing gates / verified merges / green checks |
 | `--warning` | `#fbbf24` | `#b45309` | Paused / need-decision / retry waits |
 | `--danger` | `#fb7185` | `#be123c` | Blocked gates / verification failures / destructive actions |
+| `--role-po` · `--role-lead` · `--role-dev` · `--role-qa` · `--role-ops` | `#c084fc` · `#2dd4bf` · `#fb923c` · `#a3e635` · `#818cf8` | `#9333ea` · `#0f766e` · `#c2410c` · `#4d7c0f` · `#4f46e5` | Team members (Product Owner, Tech Lead, Developer, QA, DevOps), hues kept clear of the status colours. Always beside the member's name; `ownerOf()` in `internal/ui/web/src/lib/owners.ts` maps steps and roles to them |
 
 ---
 
@@ -82,3 +84,12 @@
 - **Marketing site (`site/`):** imports the same file; dark only.
 - **Docs Site (`docs-site/`):** Fumadocs `--color-fd-*` mapping of the same palette in `app/global.css`.
 - Change a color in `tokens.css` (and `tokens.json` / `tokens.ts` / `tokens.go`), never in a surface's own stylesheet.
+
+---
+
+## 7. Interaction
+
+- **Tooltips:** only the optics `Tooltip` (or `Tip` for one element, `TitleTip` for truncated text). Never the native `title` attribute: it has its own delay, no styling and no cursor. Icon-only buttons keep their `aria-label` and get a `Tip` with the same words.
+- **One delay:** `TOOLTIP_DELAY` (150 ms) in `optics/tooltip.tsx`, set by the single `TooltipProvider` in `main.tsx`. Neighbouring tooltips open at once after the first. Never pass a per-tooltip delay.
+- **Cursors live in the `@layer base` block of `src/index.css`, never in a component:** `pointer` for anything clickable and enabled, `help` for a tooltip trigger that does nothing when clicked, `not-allowed` for `:disabled` and `[aria-disabled=true]`, `progress` for a button with `aria-busy=true` (its action is pending), `wait` for a region with `aria-busy=true` (loading). Pending beats disabled. Only the special ones (`grab`, `zoom-in`, resize) are set by hand.
+- **Disabled with a reason:** keep the button focusable with `focusableWhenDisabled` (or `aria-disabled`) inside a `Tip`, so the reason opens on hover and focus. A native `disabled` button never receives the pointer events.

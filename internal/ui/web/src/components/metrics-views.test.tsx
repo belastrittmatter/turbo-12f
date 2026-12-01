@@ -51,7 +51,7 @@ test("the Gantt chart draws a focusable bar per session and a hatched bar per wa
 
   const bars = screen.getAllByRole("img").filter((el) => el.getAttribute("tabindex") === "0")
   expect(bars).toHaveLength(4)
-  const engineer = bars.find((b) => b.getAttribute("aria-label")?.startsWith("Engineer"))
+  const engineer = bars.find((b) => b.getAttribute("aria-label")?.startsWith("Developer, Build"))
   expect(engineer?.getAttribute("aria-label")).toContain("Omp")
   expect(engineer?.getAttribute("aria-label")).toContain("Claude Sonnet 5 5")
   expect(engineer?.getAttribute("aria-label")).toContain("8 min")
@@ -63,7 +63,7 @@ test("the Gantt chart draws a focusable bar per session and a hatched bar per wa
   expect(within(chart).getByText("Whole conversation")).toBeTruthy()
   expect(within(chart).getByText("Lane t1")).toBeTruthy()
   const legend = screen.getByRole("list", { name: "Legend" })
-  expect(within(legend).getByText("Omp")).toBeTruthy()
+  expect(within(legend).getByText("Developer")).toBeTruthy()
   expect(within(legend).getByText("Waiting on a person")).toBeTruthy()
   expect(within(legend).getByText("Did not finish cleanly")).toBeTruthy()
 })
@@ -80,7 +80,7 @@ test("thin decorative lines join each bar to the one that came next, and stay wh
 
 test("focusing a bar shows its tokens, cost and tool calls", () => {
   render(<GanttChart page={timeline} now={t0 + 30 * 60_000} />)
-  const engineer = screen.getAllByRole("img").find((b) => b.getAttribute("aria-label")?.startsWith("Engineer"))
+  const engineer = screen.getAllByRole("img").find((b) => b.getAttribute("aria-label")?.startsWith("Developer, Build"))
   if (!engineer) throw new Error("no engineer bar")
   fireEvent.focus(engineer)
   const tip = screen.getByRole("tooltip")
@@ -152,7 +152,7 @@ test("a conversation with no finished session says so instead of drawing an empt
       <TimelineTile id="r-1" />
     </MemoryRouter>,
   )
-  expect(await screen.findByText(/No agent has finished a session/)).toBeTruthy()
+  expect(await screen.findByText(/No agent has started yet/)).toBeTruthy()
   expect(screen.queryByRole("group", { name: /Agent timeline/ })).toBeNull()
 })
 

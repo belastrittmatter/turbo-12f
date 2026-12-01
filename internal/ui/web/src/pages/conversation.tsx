@@ -15,7 +15,6 @@ import { retryFailed } from "@/components/overview/actions/use-retry-failed"
 import { Plan } from "@/components/overview/actions/plan-card"
 import { WorkControls } from "@/components/overview/actions/work-controls"
 import { ConfirmedPlanCard, DeliveryWorkspace, LiveActivityCard } from "@/components/conversation-workspace"
-import { GitHubBoardCard } from "@/components/github-board-card"
 import { InteractiveQuestionCard } from "@/components/interactive-question-card"
 import { Markdown } from "@/components/markdown"
 import { MockUIStudio } from "@/components/mock-ui-studio"
@@ -527,9 +526,6 @@ function Conversation({
                 onRefetch={onRefetch}
               />
             </div>
-            {(Boolean(d.confirmed) || Boolean(d.githubBoard)) && (
-              <GitHubBoardCard id={id} board={d.githubBoard} canManage={d.access.acceptor || d.access.editor} disabled={blocked} run={run} />
-            )}
             {detailed && d.draft && (
               <p className="text-muted-foreground text-sm">
                 The draft's files (srs.md, the change folder): <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{d.draft}</code>

@@ -568,7 +568,7 @@ test("a draft project opens the same project panel as a real one, with the secti
   for (const name of ["Overview", "Board", "Deployment", "CI", "Logs", "Analytics", "Environment Variables", "Storage", "Usage", "Settings"]) {
     const row = within(draftNav).getByRole("link", { name: new RegExp(`^${name}\\.`) })
     expect(row.getAttribute("aria-disabled")).toBe("true")
-    expect(row.parentElement?.querySelector('[title="Available once the project is confirmed"]')).toBeTruthy()
+    expect(row.getAttribute("aria-label")).toContain("Available once the project is confirmed")
   }
   expect(within(draftNav).getByRole("button", { name: "Conversations" })).toBeTruthy()
   expect(within(draftNav).getByRole("link", { name: "New conversation" }).getAttribute("href")).toBe("/")

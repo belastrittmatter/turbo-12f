@@ -88,7 +88,7 @@ export function FailedBanner({
           </div>
         )}
         <details className="text-muted-foreground text-xs">
-          <summary className="cursor-pointer select-none font-medium">Technical details</summary>
+          <summary className="select-none font-medium">Technical details</summary>
           <div className="mt-2 space-y-1.5">
             <pre className="bg-muted text-foreground max-h-48 overflow-auto rounded-md p-2.5 font-mono text-[0.7rem] whitespace-pre-wrap break-words">
               {rawBlock}

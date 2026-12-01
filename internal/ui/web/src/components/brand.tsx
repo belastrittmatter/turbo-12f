@@ -1,6 +1,7 @@
 import { Link } from "react-router"
 
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 // R1C2 "parallel lanes" mark, tight contour (assets/brand/final/turbo-12f-mark-tight-*.svg). Orchid on both themes via --primary.
 const TURBO_MARK_PATH =
@@ -20,9 +21,11 @@ export function Wordmark({ className }: { className?: string }) {
 
 export function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <Link to="/" aria-label="turbo-12f home" title={compact ? "turbo-12f home" : undefined} className="focus-visible:ring-ring/50 flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2">
-      <BrandMark />
-      {!compact && <Wordmark />}
-    </Link>
+    <Tip label={compact ? "turbo-12f home" : undefined}>
+      <Link to="/" aria-label="turbo-12f home" className="focus-visible:ring-ring/50 flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2">
+        <BrandMark />
+        {!compact && <Wordmark />}
+      </Link>
+    </Tip>
   )
 }

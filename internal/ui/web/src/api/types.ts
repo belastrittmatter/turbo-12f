@@ -1417,6 +1417,7 @@ export type FlowLane = {
 export type FlowGraph = {
   lastSeq: number
   active: boolean
+  steps: string[]
   pre: StageNode[]
   lanes: FlowLane[]
   post: StageNode[]

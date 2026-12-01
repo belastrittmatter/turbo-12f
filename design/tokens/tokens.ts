@@ -29,6 +29,7 @@ export const turboTokens = {
     warning: '#fbbf24',
     danger: '#fb7185',
     charts: ['#ff96ff', '#a78bfa', '#60a5fa', '#4ade80', '#fbbf24'] as const,
+    roles: { po: '#c084fc', lead: '#2dd4bf', dev: '#fb923c', qa: '#a3e635', ops: '#818cf8' },
   },
   light: {
     background: '#faf8fa',
@@ -49,6 +50,7 @@ export const turboTokens = {
     warning: '#b45309',
     danger: '#be123c',
     charts: ['#9e219e', '#6d28d9', '#2563eb', '#15803d', '#b45309'] as const,
+    roles: { po: '#9333ea', lead: '#0f766e', dev: '#c2410c', qa: '#4d7c0f', ops: '#4f46e5' },
   },
   signature: {
     dashedDivider: '2px dashed #543554',

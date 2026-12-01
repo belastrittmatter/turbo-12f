@@ -37,6 +37,13 @@
   --chart-4: #15803d;
   --chart-5: #b45309;
 
+  /* Team members (Product Owner, Tech Lead, Developer, QA, DevOps): hues kept clear of the status colours */
+  --role-po: #9333ea;
+  --role-lead: #0f766e;
+  --role-dev: #c2410c;
+  --role-qa: #4d7c0f;
+  --role-ops: #4f46e5;
+
   --sidebar: #f3eef4;
   --sidebar-foreground: #141016;
   --sidebar-primary: #9e219e;
@@ -118,6 +125,12 @@
   --chart-3: #60a5fa;
   --chart-4: #4ade80;
   --chart-5: #fbbf24;
+
+  --role-po: #c084fc;
+  --role-lead: #2dd4bf;
+  --role-dev: #fb923c;
+  --role-qa: #a3e635;
+  --role-ops: #818cf8;
 
   --sidebar: #131014;
   --sidebar-foreground: #ffffff;

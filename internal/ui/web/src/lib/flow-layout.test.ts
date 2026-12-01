@@ -5,7 +5,7 @@ import { layoutFlowGraph, computeFocusBox } from "@/lib/flow-layout"
 
 const ALL_STEPS = ["analyze", "engineer", "qc", "ui-check", "deslop", "red-team", "code-review", "merge-policy", "merge", "deploy-dry-run", "sre"]
 
-function mkStep(id: string, status: StepNode["status"] = "pending"): StepNode {
+function mkStep(id: string, status: StepNode["status"] = "pending", extra: Partial<StepNode> = {}): StepNode {
   return {
     id,
     role: id,
@@ -20,6 +20,7 @@ function mkStep(id: string, status: StepNode["status"] = "pending"): StepNode {
     tokens: 0,
     started: 0,
     ended: 0,
+    ...extra,
   }
 }
 
@@ -48,6 +49,7 @@ test("zero-lane graph has finite positive dimensions and a pre-to-post edge", ()
   const graph: FlowGraph = {
     lastSeq: 1,
     active: false,
+    steps: ALL_STEPS,
     pre: [mkStage("human", "done"), mkStage("context", "parked"), mkStage("strategist", "pending")],
     lanes: [],
     post: [mkStage("release"), mkStage("bugbash"), mkStage("live")],
@@ -65,6 +67,7 @@ test("multi-layer dependsOn and splitInto place dependent lanes to the right wit
   const graph: FlowGraph = {
     lastSeq: 10,
     active: true,
+    steps: ALL_STEPS,
     pre: [mkStage("human", "done"), mkStage("context", "done"), mkStage("strategist", "done")],
     lanes: [
       mkLane("t1", { state: "Split", splitInto: ["t1-1"], steps: [mkStep("analyze", "done")] }),
@@ -102,7 +105,53 @@ test("multi-layer dependsOn and splitInto place dependent lanes to the right wit
   }
 })
 
-test("simple mode collapses 11 steps into 4 phases and keeps unrecognized steps", () => {
+const TEAM_STEPS = ["analyze", "engineer", "qa", "merge-policy", "merge", "deploy-dry-run"]
+
+test("a team lane shows the team's six steps with the states, owners and cues Parts by step shows, a running agent included", () => {
+  const lane = mkLane("t1", {
+    state: "Being checked",
+    steps: [
+      mkStep("analyze", "done"),
+      mkStep("engineer", "done", { attempts: 2 }),
+      mkStep("qa", "running", { started: 1_700_000_000 }),
+      mkStep("merge-policy"),
+      mkStep("merge"),
+      mkStep("deploy-dry-run"),
+    ],
+    rework: [{ from: "qa", to: "engineer", kind: "fix-attempt", count: 1 }],
+  })
+
+  const res = layoutFlowGraph({ lastSeq: 7, active: true, steps: TEAM_STEPS, pre: [], lanes: [lane], post: [] }, "simple")
+  const steps = res.lanes[0]!.steps
+
+  expect(steps.map((s) => s.key)).toEqual(TEAM_STEPS)
+  expect(steps.map((s) => s.label)).toEqual(["Plan", "Build", "Checks", "Policy", "Merge", "Pre-deploy"])
+  expect(steps.map((s) => s.cell)).toEqual(["done", "done", "running", "", "", ""])
+  expect(steps.map((s) => s.owner)).toEqual(["lead", "dev", "qa", "ops", "ops", "ops"])
+
+  const qa = steps[2]!
+  expect(qa.status).toBe("running")
+  expect(qa.started).toBe(1_700_000_000)
+  expect(steps[1]).toMatchObject({ attempts: 2, sentBack: 1, sentBackBy: ["qa"] })
+
+  for (let i = 1; i < steps.length; i++) expect(steps[i]!.x).toBeGreaterThanOrEqual(steps[i - 1]!.x + steps[i - 1]!.width)
+  expect(new Set(steps.map((s) => s.y)).size).toBe(1)
+  expect(res.edges.filter((e) => e.id.startsWith("step:t1:"))).toHaveLength(5)
+  expect(computeFocusBox(res, "simple").kind).toBe("active")
+})
+
+test("a step waiting on a person has no cell but a kerb, a stopped one a danger kerb, as the grid marks them", () => {
+  const lane = mkLane("t1", {
+    state: "Waiting for your OK",
+    steps: [mkStep("analyze", "done"), mkStep("engineer", "stopped"), mkStep("qa", "sent-back"), mkStep("merge-policy", "parked"), mkStep("merge"), mkStep("deploy-dry-run")],
+  })
+  const steps = layoutFlowGraph({ lastSeq: 1, active: false, steps: TEAM_STEPS, pre: [], lanes: [lane], post: [] }, "simple").lanes[0]!.steps
+
+  expect(steps.map((s) => s.cell)).toEqual(["done", "stopped", "sent-back", "", "", ""])
+  expect(steps.map((s) => s.cue)).toEqual([null, "kerb-danger", "kerb", "kerb", null, null])
+})
+
+test("simple mode shows the 11 classic steps one by one in a lane narrower than detailed cards, and hides a step the flow does not have", () => {
   const lane = mkLane("t1", {
     steps: [
       mkStep("analyze", "done"),
@@ -113,19 +162,21 @@ test("simple mode collapses 11 steps into 4 phases and keeps unrecognized steps"
       mkStep("red-team"),
       mkStep("code-review"),
       mkStep("merge-policy"),
-      mkStep("custom-gate", "parked"),
       mkStep("merge"),
       mkStep("deploy-dry-run"),
       mkStep("sre"),
+      mkStep("custom-gate", "stopped"),
     ],
   })
+  const graph: FlowGraph = { lastSeq: 1, active: true, steps: ALL_STEPS, pre: [], lanes: [lane], post: [] }
 
-  const res = layoutFlowGraph({ lastSeq: 1, active: true, pre: [], lanes: [lane], post: [] }, "simple")
-  const positioned = res.lanes[0]!
-  expect(positioned.steps.map((s) => s.key)).toEqual(["plan", "build", "check", "custom-gate", "ship"])
-  expect(positioned.steps[2]?.status).toBe("running")
-  expect(positioned.steps[2]?.detail).toBe("Screens")
-  expect(positioned.steps[3]?.status).toBe("parked")
+  const simple = layoutFlowGraph(graph, "simple")
+  expect(simple.lanes[0]!.steps.map((s) => s.key)).toEqual(ALL_STEPS)
+  expect(simple.lanes[0]!.steps[3]).toMatchObject({ label: "Screens", cell: "running", owner: "qa" })
+
+  const detailed = layoutFlowGraph(graph, "detailed")
+  expect(detailed.lanes[0]!.steps.map((s) => s.key)).toEqual([...ALL_STEPS, "custom-gate"])
+  expect(simple.lanes[0]!.width).toBeLessThan(detailed.lanes[0]!.width / 2)
 })
 
 test("detailed mode renders all 11 steps and distinct non-overlapping rework arc labels", () => {
@@ -136,7 +187,7 @@ test("detailed mode renders all 11 steps and distinct non-overlapping rework arc
     ],
   })
 
-  const res = layoutFlowGraph({ lastSeq: 1, active: false, pre: [], lanes: [lane], post: [] }, "detailed")
+  const res = layoutFlowGraph({ lastSeq: 1, active: false, steps: ALL_STEPS, pre: [], lanes: [lane], post: [] }, "detailed")
   expect(res.lanes[0]?.steps).toHaveLength(11)
 
   const reworks = res.edges.filter((e) => e.kind === "rework")
@@ -149,6 +200,7 @@ test("computeFocusBox frames running lane tightly in a multi-layer graph", () =>
   const graph: FlowGraph = {
     lastSeq: 20,
     active: true,
+    steps: ALL_STEPS,
     pre: [mkStage("human", "done"), mkStage("context", "done"), mkStage("strategist", "done")],
     lanes: [
       mkLane("t1", { state: "Split", splitInto: ["t1-1"], steps: [mkStep("analyze", "done")] }),
@@ -181,6 +233,7 @@ test("computeFocusBox ignores split parent sent-back and focuses on stopped non-
   const graph: FlowGraph = {
     lastSeq: 25,
     active: false,
+    steps: ALL_STEPS,
     pre: [mkStage("human", "done"), mkStage("context", "done"), mkStage("strategist", "done")],
     lanes: [
       mkLane("t1", { state: "Split", splitInto: ["t1-1"], steps: [mkStep("analyze", "done")] }),
@@ -214,6 +267,7 @@ test("computeFocusBox zooms out to full pipeline when build is done", () => {
   const graph: FlowGraph = {
     lastSeq: 30,
     active: false,
+    steps: ALL_STEPS,
     pre: [mkStage("human", "done"), mkStage("context", "done"), mkStage("strategist", "done")],
     lanes: [
       mkLane("t1", { steps: ALL_STEPS.map((s) => mkStep(s, "done")) }),
@@ -239,6 +293,7 @@ test("split parent resolves downstream dependsOn to terminal child leaf for laye
   const graph: FlowGraph = {
     lastSeq: 40,
     active: true,
+    steps: ALL_STEPS,
     pre: [mkStage("human", "done"), mkStage("context", "done"), mkStage("strategist", "done")],
     lanes: [
       mkLane("t1", { state: "Split", splitInto: ["t1-1", "t1-2"], steps: [mkStep("analyze", "done")] }),

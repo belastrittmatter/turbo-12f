@@ -4,13 +4,16 @@ import { createPortal } from "react-dom"
 
 import type { FlowGraphPage, NodeStatus } from "@/api/types"
 import { DiagramInspector, NodeGlyph, statusMeta, type ResolvedSelection, type SelectedNode } from "@/components/diagram-inspector"
+import { cellSentence } from "@/components/lane-grid"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Skeleton } from "@/components/optics/skeleton"
-import { StateChip, toneClasses } from "@/components/status"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
+import { CellIcon, StateChip, toneClasses } from "@/components/status"
 import { useModalFocus, wrapTab } from "@/lib/modal-focus"
-import { computeFocusBox, layoutFlowGraph, type EdgeKind, type LayoutResult } from "@/lib/flow-layout"
+import { FLOW_LAYOUT, computeFocusBox, layoutFlowGraph, type DisplayStep, type EdgeKind, type LayoutResult } from "@/lib/flow-layout"
 import { formatAgo, formatDuration } from "@/lib/format"
+import { ownerOf, ownerOrder, owners } from "@/lib/owners"
 import { stepInfo } from "@/lib/steps"
 import { useDiagramCamera } from "@/lib/use-diagram-camera"
 import { useFlowStream, type StreamConnection } from "@/lib/use-flow-stream"
@@ -83,15 +86,20 @@ export function FactoryDiagram({
   detailed,
   variant = "full",
   onSeqAdvance,
+  refreshKey,
 }: {
   id: string
   detailed: boolean
   variant?: "full" | "preview"
   onSeqAdvance?: () => void
+  /** Change it when the page learns that work started or stopped: the map reads again at once instead of waiting for a poll that only runs while it works. */
+  refreshKey?: string | number
 }) {
   const mode = variant === "preview" ? "simple" : detailed ? "detailed" : "simple"
-  const { data, error, loading, connection, updatedAt, refetch } = useFlowStream(id, mode === "detailed", onSeqAdvance)
+  const { data, error, loading, connection, updatedAt, refetch } = useFlowStream(id, mode === "detailed", onSeqAdvance, refreshKey)
   const layout = useMemo(() => (data ? layoutFlowGraph(data, mode) : null), [data, mode])
+  const flowSteps = data?.steps
+  const team = useMemo(() => ownerOrder.filter((o) => flowSteps?.some((s) => ownerOf(s).id === o)).map((o) => owners[o]), [flowSteps])
   const focus = useMemo(() => (layout ? computeFocusBox(layout, mode) : null), [layout, mode])
 
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -240,26 +248,34 @@ export function FactoryDiagram({
         <DiagramScene layout={layout} selected={selected} onSelect={setSelected} />
       </div>
 
-      {!compact && (
-        <div
-          data-flow-toolbar
-          className="bg-background/85 text-muted-foreground pointer-events-none absolute bottom-3 left-3 z-10 hidden flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-2.5 py-1.5 text-[0.6875rem] sm:flex"
-        >
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.success.dot)} /> Done
+      <div
+        data-flow-toolbar
+        className="bg-background/85 text-muted-foreground pointer-events-none absolute bottom-3 left-3 z-10 hidden max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-2.5 py-1.5 text-[0.6875rem] sm:flex"
+      >
+        {team.map((o) => (
+          <span key={o.id} className="inline-flex items-center gap-1">
+            <span aria-hidden className={cn("size-2 rounded-[2px]", o.bg)} /> {o.name}
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.info.dot)} /> Working
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.warn.dot)} /> Needs you / Sent back
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden className={cn("size-2 rounded-full", toneClasses.danger.dot)} /> Stopped
-          </span>
-          <span className="opacity-75">{fullscreen ? "Drag to pan · Scroll to zoom" : "Drag to pan · Ctrl+scroll to zoom"}</span>
-        </div>
-      )}
+        ))}
+        {!compact && (
+          <>
+            <span aria-hidden className="bg-border h-3 w-px" />
+            <span className="inline-flex items-center gap-1">
+              <span aria-hidden className={cn("size-2 rounded-full", toneClasses.success.dot)} /> Done
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span aria-hidden className={cn("size-2 rounded-full", toneClasses.info.dot)} /> Working
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span aria-hidden className={cn("size-2 rounded-full", toneClasses.warn.dot)} /> Needs you / Sent back
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span aria-hidden className={cn("size-2 rounded-full", toneClasses.danger.dot)} /> Stopped
+            </span>
+            <span className="opacity-75">{fullscreen ? "Drag to pan · Scroll to zoom" : "Drag to pan · Ctrl+scroll to zoom"}</span>
+          </>
+        )}
+      </div>
     </div>
   )
 
@@ -281,6 +297,65 @@ export function FactoryDiagram({
       {canvas}
       {drawer}
     </>
+  )
+}
+
+/** How long a running step has been going, read when its tooltip opens. */
+function RunningFor({ started }: { started: number }) {
+  const [now] = useState(() => Date.now())
+  if (started <= 0) return null
+  return <> · for {formatDuration(Math.max(0, now / 1000 - started))}</>
+}
+
+/** "Build: done after 3 attempts, sent back twice by Tests", as Parts by step says it; a step waiting on a person has no cell there, so it says what it waits for. */
+function stepSentence(st: DisplayStep): string {
+  if (st.status === "parked") return `${st.label}: waiting for your OK`
+  return cellSentence(st.key, st.cell, { attempts: st.attempts, sentBack: st.sentBack, sentBackBy: st.sentBackBy })
+}
+
+/** One step of a part: the state icon Parts by step draws, a stripe in its owner's colour, its name under it. The tooltip says the rest. */
+function StepBlock({ st, selected, onSelect }: { st: DisplayStep; selected: boolean; onSelect: () => void }) {
+  const owner = owners[st.owner]
+  const sentence = stepSentence(st)
+  const { GLYPH_W } = FLOW_LAYOUT.simple
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={sentence}
+            onClick={onSelect}
+            style={{ left: st.x, top: st.y, width: st.width, height: st.height }}
+            className="focus-visible:ring-ring/50 absolute flex flex-col items-center gap-1 rounded-md outline-none focus-visible:ring-2"
+          />
+        }
+      >
+        <span className={cn("relative rounded-lg", selected && "ring-ring ring-2")} style={{ width: GLYPH_W, height: GLYPH_W }}>
+          <span className={cn("grid size-full place-items-center rounded-lg p-[2px]", st.cue)}>
+            <span className="bg-card relative grid size-full place-items-center overflow-hidden rounded-md border">
+              <span aria-hidden className={cn("absolute inset-x-0 top-0 h-[3px]", owner.bg)} />
+              <CellIcon cell={st.cell} />
+            </span>
+          </span>
+          {st.attempts > 1 && (
+            <span aria-hidden className={cn("bg-card absolute -top-1 -right-1.5 rounded px-0.5 text-[0.625rem] leading-tight font-medium tabular-nums", st.sentBack > 0 ? "text-warning" : "text-muted-foreground")}>
+              ×{st.attempts}
+            </span>
+          )}
+        </span>
+        <span aria-hidden className="text-muted-foreground w-full truncate text-center text-[0.625rem] leading-none">
+          {st.label}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64 text-pretty">
+        {sentence}
+        <span className="block opacity-80">
+          {owner.name}
+          {st.status === "running" && <RunningFor started={st.started} />}
+        </span>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -409,18 +484,21 @@ const DiagramScene = memo(function DiagramScene({ layout, selected, onSelect }: 
 
         {layout.lanes.flatMap((pl) =>
           pl.steps.map((st) => {
-            const info = stepInfo(st.iconId)
-            const meta = statusMeta[st.status]
             const isSel = selected?.kind === "step" && selected.laneId === pl.lane.id && selected.stepKey === st.key
+            const select = () => onSelect({ kind: "step", laneId: pl.lane.id, stepKey: st.key })
+            if (layout.mode === "simple") return <StepBlock key={`${pl.lane.id}:${st.key}`} st={st} selected={isSel} onSelect={select} />
+            const info = stepInfo(st.key)
+            const meta = statusMeta[st.status]
             return (
               <button
                 key={`${pl.lane.id}:${st.key}`}
                 type="button"
-                onClick={() => onSelect({ kind: "step", laneId: pl.lane.id, stepKey: st.key })}
+                onClick={select}
                 style={{ left: st.x, top: st.y, width: st.width, height: st.height }}
                 className={cn(
-                  "bg-background hover:bg-accent/60 focus-visible:ring-ring/50 absolute flex flex-col justify-between rounded-lg border px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2",
+                  "bg-background hover:bg-accent/60 focus-visible:ring-ring/50 absolute flex flex-col justify-between rounded-lg border border-l-[3px] px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2",
                   toneClasses[meta.tone].card,
+                  owners[st.owner].edge,
                   isSel && "ring-ring ring-2",
                 )}
               >

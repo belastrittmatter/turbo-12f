@@ -16,6 +16,7 @@ import { Chips, CopyButton, SearchInput } from "@/components/ui-kit"
 import { formatTime, matches } from "@/lib/format"
 import { conversationPath } from "@/lib/request-tabs"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 function EventIcon({ weight, parked }: { weight: Weight; parked: boolean }) {
   if (weight === "problem") return <WarningOctagon className="text-danger size-4" weight="fill" aria-label="Problem" />
@@ -81,10 +82,12 @@ const all = "__all__"
 function Seal({ e }: { e: EventRow }): ReactNode {
   if (!e.hash) return <span className="text-muted-foreground">-</span>
   return (
-    <span className="inline-flex items-center gap-1 font-mono text-xs" title={e.hash}>
-      <LinkSimple className="text-muted-foreground size-3" aria-hidden />
-      {shortHash(e.hash)}
-    </span>
+    <Tip label={e.hash}>
+      <span className="inline-flex items-center gap-1 font-mono text-xs">
+        <LinkSimple className="text-muted-foreground size-3" aria-hidden />
+        {shortHash(e.hash)}
+      </span>
+    </Tip>
   )
 }
 

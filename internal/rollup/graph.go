@@ -77,9 +77,12 @@ type FlowLane struct {
 	Cost      Spend        `json:"cost"`
 }
 
+// FlowGraph is the conversation's map. Steps are the steps of its flow, in order: the columns of Parts by step,
+// and the steps every lane of the map shows. A lane's own steps start with these and may hold others a problem named.
 type FlowGraph struct {
 	LastSeq int         `json:"lastSeq"`
 	Active  bool        `json:"active"`
+	Steps   []string    `json:"steps"`
 	Pre     []StageNode `json:"pre"`
 	Lanes   []FlowLane  `json:"lanes"`
 	Post    []StageNode `json:"post"`
@@ -117,6 +120,7 @@ func GraphOf(h record.Home, req string, detailed bool) (FlowGraph, error) {
 	return FlowGraph{
 		LastSeq: lastSeq,
 		Active:  active,
+		Steps:   slices.Clone(orchestrator.FlowOf(d.events).Steps),
 		Pre:     pre,
 		Lanes:   lanes,
 		Post:    post,

@@ -23,6 +23,7 @@ import { refreshProjects } from "@/lib/projects"
 import { useApp } from "@/lib/store"
 import { useTeamScope } from "@/lib/team-scope"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 type SignedIn = Extract<Session, { signedIn: true }>
 
@@ -158,15 +159,16 @@ export function AppSidebar({ user }: { user: SignedIn }) {
         <div className={cn("flex h-12 items-center border-b", collapsed ? "justify-center" : "justify-between pr-2 pl-4")}>
           <Brand compact={collapsed} />
           {!collapsed && !isMobile && (
-            <button
-              type="button"
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar (Ctrl+B)"
-              onClick={toggleSidebar}
-              className="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-ring/50 grid size-8 place-items-center rounded-lg outline-none focus-visible:ring-2"
-            >
-              <SidebarSimple className="size-[18px]" aria-hidden />
-            </button>
+            <Tip label="Collapse sidebar (Ctrl+B)">
+              <button
+                type="button"
+                aria-label="Collapse sidebar"
+                onClick={toggleSidebar}
+                className="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-ring/50 grid size-8 place-items-center rounded-lg outline-none focus-visible:ring-2"
+              >
+                <SidebarSimple className="size-[18px]" aria-hidden />
+              </button>
+            </Tip>
           )}
         </div>
         <div className="flex flex-col gap-2 pt-2">

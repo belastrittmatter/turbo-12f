@@ -15,7 +15,7 @@ const toggleItem = (list: string[], id: string) => (list.includes(id) ? list.fil
 
 function Pick({ checked, disabled, onChange, children, className }: { checked: boolean; disabled: boolean; onChange: () => void; children: React.ReactNode; className?: string }) {
   return (
-    <label className={cn("flex items-start gap-3 rounded-md px-2 py-1.5 text-sm", disabled ? "opacity-80" : "hover:bg-accent/60 cursor-pointer", className)}>
+    <label className={cn("flex items-start gap-3 rounded-md px-2 py-1.5 text-sm", disabled ? "opacity-80" : "hover:bg-accent/60", className)}>
       <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} className="accent-primary mt-0.5 size-4 shrink-0 rounded" />
       <span className="min-w-0 flex-1">{children}</span>
     </label>

@@ -151,26 +151,27 @@ test("a released conversation ends the track with the flag and nothing left to d
   expect(screen.getAllByLabelText("Released").length).toBeGreaterThan(0)
 })
 
-test("the simple view leaves the health, models and per-step grid to the detailed view", async () => {
+test("the simple view leaves tool errors and models to the detailed view", async () => {
   resetAppStore(operatorUser)
   renderOverview({ ...overview, lanes: [lane("Being built")] })
   expect(await screen.findByRole("list", { name: "Progress" })).toBeTruthy()
-  expect(screen.queryByText("Harness and model health")).toBeNull()
-  expect(screen.queryByText("Parts by step")).toBeNull()
+  expect(screen.getByRole("heading", { name: "Parts" })).toBeTruthy()
+  expect(screen.queryByRole("heading", { name: "Tool errors" })).toBeNull()
+  expect(screen.queryByRole("heading", { name: "Models" })).toBeNull()
   cleanup()
 
   renderAt({ ...overview, lanes: [lane("Being built")] }, "/c/r1/overview?view=detailed")
-  expect(await screen.findByText("Harness and model health")).toBeTruthy()
-  expect(await screen.findByText("2 of 4 tool calls failed.")).toBeTruthy()
-  expect(screen.getByText("Parts by step")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Tool errors" })).toBeTruthy()
+  expect(await screen.findByText("2 of 4 calls failed")).toBeTruthy()
+  expect(screen.getByRole("heading", { name: "Models" })).toBeTruthy()
 })
 
 test("a client of the team reads the project without the factory panels", async () => {
   resetAppStore(viewerUser)
   renderAt({ ...overview, access: { ...overview.access, role: "client" }, lanes: [lane("Being built")] }, "/c/r1/overview?view=detailed")
 
-  expect(await screen.findByText("Parts by step")).toBeTruthy()
-  expect(screen.queryByText("Harness and model health")).toBeNull()
+  expect(await screen.findByRole("heading", { name: "Parts" })).toBeTruthy()
+  expect(screen.queryByRole("heading", { name: "Tool errors" })).toBeNull()
 })
 
 test("a conversation whose tools never reported cost says so instead of showing $0.00 and has no forecast", async () => {
@@ -178,7 +179,6 @@ test("a conversation whose tools never reported cost says so instead of showing 
   renderOverview({ ...overview, costSource: "unreported", spend: { tokens: 3_000_000, usd: 0, seconds: 120 } })
 
   expect(await screen.findByText("Not reported")).toBeTruthy()
-  expect(screen.getByText(/do not report what it cost/)).toBeTruthy()
   expect(screen.queryByText("$0.00")).toBeNull()
   expect(screen.queryByText(/of about/)).toBeNull()
 })
@@ -243,10 +243,10 @@ test("the agent timeline is the third block in the simple view, after the track 
   resetAppStore(viewerUser)
   renderOverview()
 
-  const timelineTitle = await screen.findByText("Agent timeline")
+  const timelineTitle = await screen.findByRole("heading", { name: "Timeline" })
   const track = screen.getByRole("list", { name: "Progress" })
   const needs = screen.getByRole("region", { name: "Needs you" })
-  const parts = screen.getByRole("heading", { name: "Parts" })
+  const parts = screen.getByRole("heading", { name: "Release" })
   expect(track.compareDocumentPosition(needs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(needs.compareDocumentPosition(timelineTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(timelineTitle.compareDocumentPosition(parts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -348,6 +348,16 @@ test("a conversation ready for sign-off is signed off, released or held from the
   expect(screen.getByRole("button", { name: /Hold back/ })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: /Sign off/ }))
   await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/signoff", {}), { timeout: 4000 })
+})
+
+test("a confirmed conversation sends its plan to GitHub again from the progress actions", async () => {
+  resetAppStore(viewerUser)
+  conversation = { ...talk, confirmed: "viewer@example.com", bound: true, githubBoard: { repo: "o/r", url: "https://github.com/o/r", issues: [{ number: 1, ref: "o/r#1", title: "[Plan] Basket", url: "https://github.com/o/r/issues/1", state: "open", kind: "plan" }] } }
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  renderOverview({ ...overview, lanes: [lane("Being built")] })
+
+  fireEvent.click(await screen.findByRole("button", { name: "Re-sync plan" }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/github/sync", {}), { timeout: 4000 })
 })
 
 test("a preview that did not start is retried beside the message", async () => {

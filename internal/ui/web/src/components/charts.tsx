@@ -48,7 +48,7 @@ export function BarList({ rows, format = formatNumber, empty = "Nothing to show.
       {rows.map((r) => {
         const row = (
           <>
-            <span className="min-w-0 break-words" title={r.tip ? undefined : r.label}>
+            <span className="min-w-0 break-words">
               {r.label}
               {r.hint && <span className="text-muted-foreground block text-xs">{r.hint}</span>}
             </span>
@@ -62,7 +62,7 @@ export function BarList({ rows, format = formatNumber, empty = "Nothing to show.
         if (!r.tip) return <li key={r.label} className={layout}>{row}</li>
         return (
           <HintTooltip key={r.label}>
-            <TooltipTrigger render={<li tabIndex={0} className={cn(layout, "focus-visible:ring-ring/50 cursor-help rounded outline-none focus-visible:ring-2")} />}>{row}</TooltipTrigger>
+            <TooltipTrigger render={<li tabIndex={0} className={cn(layout, "focus-visible:ring-ring/50 rounded outline-none focus-visible:ring-2")} />}>{row}</TooltipTrigger>
             <TooltipContent className="w-80">{r.tip}</TooltipContent>
           </HintTooltip>
         )
@@ -185,7 +185,7 @@ export function ModelShareChart({ rows, empty = "No model usage recorded in this
           <li key={s.label} className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0">
             <span className="flex min-w-0 items-center gap-2">
               <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} aria-hidden />
-              <span className="min-w-0 break-words" title={s.label}>
+              <span className="min-w-0 break-words">
                 {s.label}
               </span>
             </span>

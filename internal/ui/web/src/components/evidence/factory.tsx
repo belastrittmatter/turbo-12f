@@ -18,6 +18,7 @@ import { usePage } from "@/lib/use-page"
 import { formatDuration, formatNumber, formatTime, formatUsd } from "@/lib/format"
 import { stepLabel } from "@/lib/steps"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 const ring: Record<Tone, string> = {
   neutral: "ring-muted-foreground/30",
@@ -47,18 +48,20 @@ export function SectorTrack({ steps, cells }: { steps: string[]; cells: StepCell
         const here = i === reached && !finished
         const flag = finished && i === n - 1
         return (
-          <li key={s} className="relative z-10 grid place-items-center" title={`${stepLabel(s)}: ${cellMeta[cell].label}`}>
-            <span
-              className={cn(
-                "block rounded-full",
-                flag ? "chequered bg-card border-foreground/50 size-3.5 rounded-[3px] border" : cell === "" ? "bg-card border-muted-foreground/40 size-2 border" : cn("size-2.5", toneClasses[tone].dot),
-                here && cn("ring-4", ring[tone]),
-              )}
-            />
-            <span className="sr-only">
-              {stepLabel(s)}: {cellMeta[cell].label}
-            </span>
-          </li>
+          <Tip key={s} label={`${stepLabel(s)}: ${cellMeta[cell].label}`}>
+            <li className="relative z-10 grid place-items-center">
+              <span
+                className={cn(
+                  "block rounded-full",
+                  flag ? "chequered bg-card border-foreground/50 size-3.5 rounded-[3px] border" : cell === "" ? "bg-card border-muted-foreground/40 size-2 border" : cn("size-2.5", toneClasses[tone].dot),
+                  here && cn("ring-4", ring[tone]),
+                )}
+              />
+              <span className="sr-only">
+                {stepLabel(s)}: {cellMeta[cell].label}
+              </span>
+            </li>
+          </Tip>
         )
       })}
     </ol>
@@ -198,9 +201,9 @@ function PartRun({
             <p className="text-muted-foreground mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs break-words">
               {why && <span className={attention ? toneClasses[info.tone].text : undefined}>{why}</span>}
               {detailed && (
-                <span className="font-mono" title="Part id">
-                  {lane.lane}
-                </span>
+                <Tip label="Part id">
+                  <span className="font-mono">{lane.lane}</span>
+                </Tip>
               )}
             </p>
           )}
@@ -300,7 +303,7 @@ export function FactoryView({
       {detailed && (
         <Section title="Pipeline map">
           <div className="bg-card rounded-xl border p-4">
-            <FactoryDiagram id={conversation} detailed onSeqAdvance={onSeqAdvance} />
+            <FactoryDiagram id={conversation} detailed onSeqAdvance={onSeqAdvance} refreshKey={`${progress.busy}:${progress.building}`} />
           </div>
         </Section>
       )}

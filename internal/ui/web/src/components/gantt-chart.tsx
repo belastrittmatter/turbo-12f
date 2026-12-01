@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import type { TimelinePage, TimelineSpan, TimelineWait } from "@/api/types"
 import { formatModelName, harnessLabel } from "@/components/agent-tile"
 import { Button } from "@/components/optics/button"
+import { TOOLTIP_DELAY } from "@/components/optics/tooltip"
 import { pollUnlessAway } from "@/lib/away"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
 import {
@@ -13,10 +14,8 @@ import {
   fitDomain,
   ganttLinks,
   ganttRows,
-  harnessTone,
   laneLabel,
   panWindow,
-  roleLabel,
   spanKey,
   spanTokens,
   tickLabel,
@@ -27,6 +26,8 @@ import {
   type Domain,
   type GanttRow,
 } from "@/lib/gantt"
+import { ownerOf, ownerOrder, owners } from "@/lib/owners"
+import { stepLabel } from "@/lib/steps"
 import { cn } from "@/lib/utils"
 
 const LABEL_W = 176
@@ -58,7 +59,7 @@ function useWidth(): [(el: HTMLDivElement | null) => void, number] {
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
 
 function spanSentence(s: TimelineSpan, end: number): string {
-  const parts = [`${roleLabel(s.role)}${s.mode ? `, ${s.mode}` : ""}`, `${harnessLabel(s.harness) || "unknown harness"}${s.model ? ` ${formatModelName(s.model)}` : ""}`]
+  const parts = [`${ownerOf(s.role).name}, ${stepLabel(s.role)}${s.mode ? `, ${s.mode}` : ""}`, `${harnessLabel(s.harness) || "unknown harness"}${s.model ? ` ${formatModelName(s.model)}` : ""}`]
   parts.push(s.endMs === null ? `running since ${clock(s.startMs)}` : `${formatDuration((end - s.startMs) / 1000)}`)
   parts.push(`${formatNumber(spanTokens(s))} tokens`, formatUsd(s.costUsd), `${s.toolCalls} tool calls, ${s.toolFailures} failed`)
   if (failedExit(s)) parts.push(`ended ${s.exit}`)
@@ -127,7 +128,8 @@ function SpanTip({ span: s, domainEnd }: { span: TimelineSpan; domainEnd: number
     <div className="space-y-2">
       <div>
         <p className="text-sm font-medium">
-          {roleLabel(s.role)}
+          {stepLabel(s.role)}
+          <span className={cn("font-normal", ownerOf(s.role).text)}> · {ownerOf(s.role).name}</span>
           {s.mode ? <span className="text-muted-foreground font-normal"> · {s.mode}</span> : null}
         </p>
         <p className="text-muted-foreground">
@@ -255,7 +257,21 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
     setTip({ active, x: pointer?.clientX ?? r.left + r.width / 2, y: pointer?.clientY ?? r.top })
   }
 
-  const harnesses = useMemo(() => [...new Set(page.spans.map((s) => s.harness))].sort(), [page.spans])
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => clearTimeout(hoverTimer.current ?? undefined), [])
+  const hide = () => {
+    clearTimeout(hoverTimer.current ?? undefined)
+    setTip(null)
+  }
+  /** A pointer gets the tooltip after the same pause as every other tooltip; once one is open it follows at once. */
+  const hover = (active: Active, el: Element, e: { clientX: number; clientY: number }) => {
+    const at = { clientX: e.clientX, clientY: e.clientY }
+    clearTimeout(hoverTimer.current ?? undefined)
+    if (tip) show(active, el, at)
+    else hoverTimer.current = setTimeout(() => show(active, el, at), TOOLTIP_DELAY)
+  }
+
+  const present = useMemo(() => new Set(page.spans.map((s) => ownerOf(s.role).id)), [page.spans])
   const axis = ticks(view, plotW)
   const connectors = links.flatMap((l) => {
     const a = centres.get(l.from)
@@ -272,12 +288,14 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ul className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs" aria-label="Legend">
-          {harnesses.map((h) => (
-            <li key={h} className="inline-flex items-center gap-1.5">
-              <span className={cn("size-2.5 rounded-sm", harnessTone(h).swatch)} aria-hidden />
-              {harnessLabel(h) || "Unknown harness"}
-            </li>
-          ))}
+          {ownerOrder
+            .filter((o) => present.has(o))
+            .map((o) => (
+              <li key={o} className="inline-flex items-center gap-1.5">
+                <span className={cn("size-2.5 rounded-sm", owners[o].bg)} aria-hidden />
+                {owners[o].name}
+              </li>
+            ))}
           {page.waits.length > 0 && (
             <li className="inline-flex items-center gap-1.5">
               <svg width="12" height="12" aria-hidden className="rounded-sm border">
@@ -380,9 +398,18 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
             const barY = top + (ROW_H - BAR_H) / 2
             return (
               <g key={r.key}>
-                <text x={22} y={top + ROW_H / 2 + 4} className="fill-muted-foreground text-xs">
-                  {r.kind === "spans" ? roleLabel(r.role) : "Waiting on a person"}
-                </text>
+                {r.kind === "spans" ? (
+                  <>
+                    <circle cx={26} cy={top + ROW_H / 2} r={3} className={ownerOf(r.role).fill} aria-hidden />
+                    <text x={36} y={top + ROW_H / 2 + 4} className="fill-muted-foreground text-xs">
+                      {stepLabel(r.role)}
+                    </text>
+                  </>
+                ) : (
+                  <text x={22} y={top + ROW_H / 2 + 4} className="fill-muted-foreground text-xs">
+                    Waiting on a person
+                  </text>
+                )}
                 <g clipPath={`url(#${patternId}-plot)`}>
                   {r.kind === "spans"
                     ? r.spans.map((s) => {
@@ -396,13 +423,14 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
                             key={s.id}
                             tabIndex={0}
                             role="img"
+                            data-slot="tooltip-trigger"
                             aria-label={spanSentence(s, endOf(s, full.end))}
                             className="outline-none [&:focus-visible>rect]:stroke-foreground [&:focus-visible>rect]:stroke-2"
-                            onPointerEnter={(e) => show({ kind: "span", item: s }, e.currentTarget, e)}
-                            onPointerMove={(e) => show({ kind: "span", item: s }, e.currentTarget, e)}
-                            onPointerLeave={() => setTip(null)}
+                            onPointerEnter={(e) => hover({ kind: "span", item: s }, e.currentTarget, e)}
+                            onPointerMove={(e) => hover({ kind: "span", item: s }, e.currentTarget, e)}
+                            onPointerLeave={hide}
                             onFocus={(e) => show({ kind: "span", item: s }, e.currentTarget)}
-                            onBlur={() => setTip(null)}
+                            onBlur={hide}
                           >
                             <rect
                               x={x0}
@@ -410,12 +438,12 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
                               width={w}
                               height={BAR_H}
                               rx={3}
-                              className={cn(harnessTone(s.harness).bar, failed && "stroke-destructive stroke-2")}
+                              className={cn(ownerOf(s.role).fill, failed && "stroke-destructive stroke-2")}
                               strokeDasharray={s.endMs === null ? "4 2" : undefined}
                             />
                             {badge && (
                               <svg x={Math.max(x0, LABEL_W) + 5} y={barY} width={Math.max(w - 10, 0)} height={BAR_H}>
-                                <text x={0} y={BAR_H / 2 + 3.5} className="fill-white text-[10px] font-medium">
+                                <text x={0} y={BAR_H / 2 + 3.5} className="fill-background text-[10px] font-medium">
                                   {badge}
                                 </text>
                               </svg>
@@ -432,13 +460,14 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
                             key={w.id}
                             tabIndex={0}
                             role="img"
+                            data-slot="tooltip-trigger"
                             aria-label={`${waitLabel(w.kind)}, ${formatDuration((endOf(w, full.end) - w.startMs) / 1000)}${w.endMs === null ? ", still waiting" : ""}`}
                             className="outline-none [&:focus-visible>rect]:stroke-foreground [&:focus-visible>rect]:stroke-2"
-                            onPointerEnter={(e) => show({ kind: "wait", item: w }, e.currentTarget, e)}
-                            onPointerMove={(e) => show({ kind: "wait", item: w }, e.currentTarget, e)}
-                            onPointerLeave={() => setTip(null)}
+                            onPointerEnter={(e) => hover({ kind: "wait", item: w }, e.currentTarget, e)}
+                            onPointerMove={(e) => hover({ kind: "wait", item: w }, e.currentTarget, e)}
+                            onPointerLeave={hide}
                             onFocus={(e) => show({ kind: "wait", item: w }, e.currentTarget)}
-                            onBlur={() => setTip(null)}
+                            onBlur={hide}
                           >
                             <rect x={x0} y={barY} width={wd} height={BAR_H} rx={3} fill={`url(#${patternId}-wait)`} className="stroke-muted-foreground/60" strokeDasharray={w.endMs === null ? "4 2" : undefined} />
                           </g>
@@ -453,7 +482,7 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
       </div>
 
       <details className="text-sm">
-        <summary className="text-muted-foreground hover:text-foreground cursor-pointer select-none">Show the same numbers as a table</summary>
+        <summary className="text-muted-foreground hover:text-foreground select-none">Show the same numbers as a table</summary>
         <div className="mt-2 overflow-x-auto rounded-lg border">
           <table className="w-full text-left text-xs tabular-nums">
             <thead className="bg-muted/50 text-muted-foreground">
@@ -472,7 +501,7 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
               {page.spans.map((s) => (
                 <tr key={s.id}>
                   <td className="px-3 py-1.5">{laneLabel(s.lane)}</td>
-                  <td className="px-3 py-1.5">{roleLabel(s.role)}</td>
+                  <td className="px-3 py-1.5">{stepLabel(s.role)}</td>
                   <td className="px-3 py-1.5">{[harnessLabel(s.harness), formatModelName(s.model)].filter(Boolean).join(" · ") || "Unknown"}</td>
                   <td className="px-3 py-1.5 text-right">{clock(s.startMs)}</td>
                   <td className="px-3 py-1.5 text-right">{s.endMs === null ? "running" : formatDuration((s.endMs - s.startMs) / 1000)}</td>

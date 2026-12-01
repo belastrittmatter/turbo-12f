@@ -86,7 +86,6 @@ type CloudBackend interface {
 	TestProvider(ctx context.Context, provider string) (setup.TestResult, error)
 	RepoOwners(ctx context.Context, home record.Home, actor string) (GitHubOwnersExport, error)
 	SyncBoardPlan(ctx context.Context, home record.Home, reqID, projectName, repoSlug, actor string) (string, []GitHubManagedIssueExport, error)
-	CreateBoardIssue(ctx context.Context, home record.Home, reqID, repoSlug, title, body, actor string) (GitHubManagedIssueExport, error)
 	RunConfirmState(home record.Home, reqID, acceptor, projectName, repoSlug string) error
 	RunApprove(home record.Home, reqID, lane, by, rule, sendBack string, byObserver bool) error
 	RunReleaseHoldOrSignoff(home record.Home, reqID, verb, by, why, projectName, tree string) error

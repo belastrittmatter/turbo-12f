@@ -29,39 +29,6 @@ func (b *Backend) SyncBoardPlan(ctx context.Context, home record.Home, reqID, pr
 	return SyncPlanIssues(ctx, gh, home, reqID, projectName, repoSlug, owner, actor)
 }
 
-func (b *Backend) CreateBoardIssue(ctx context.Context, home record.Home, reqID, repoSlug, title, body, actor string) (ui.GitHubManagedIssueExport, error) {
-	gh, err := b.userClient(ctx, home, person(home, actor, reqID))
-	if err != nil {
-		return ui.GitHubManagedIssueExport{}, err
-	}
-	created, err := gh.CreateIssue(ctx, repoSlug, title, body, nil)
-	if err != nil {
-		return ui.GitHubManagedIssueExport{}, err
-	}
-	out := ui.GitHubManagedIssueExport{
-		Number: created.Number,
-		Ref:    created.Ref,
-		Title:  created.Title,
-		URL:    created.URL,
-		State:  cmp.Or(created.State, "open"),
-		Kind:   "custom",
-	}
-	_, err = home.Append(reqID, record.Event{
-		Type: "github-issue-synced",
-		Detail: map[string]any{
-			"kind":   "custom",
-			"repo":   repoSlug,
-			"number": created.Number,
-			"ref":    created.Ref,
-			"title":  created.Title,
-			"url":    created.URL,
-			"state":  out.State,
-			"by":     actor,
-		},
-	})
-	return out, err
-}
-
 func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home, reqID, projectName, repoSlug, owner, actor string) (string, []ui.GitHubManagedIssueExport, error) {
 	if client == nil {
 		return repoSlug, nil, errors.New("GITHUB_TOKEN is required to sync plan and issues to GitHub")

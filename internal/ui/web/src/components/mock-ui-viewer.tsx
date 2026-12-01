@@ -14,6 +14,7 @@ import { Button } from "@/components/optics/button"
 import { Spinner } from "@/components/optics/spinner"
 import { isTyping, useModalFocus, wrapTab, wrapTabFromFrame } from "@/lib/modal-focus"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 /** How long a page may take to say it is drawn before the viewer admits it is not answering. */
 const FRAME_PATIENCE_MS = 6000
@@ -353,9 +354,9 @@ export function MockUIViewer({
     >
       <header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-1.5 md:grid md:grid-cols-[1fr_auto_1fr] md:py-0">
         <div className="flex min-w-0 items-center gap-3">
-          <h2 className="max-w-48 truncate text-sm font-medium" title={`Version ${Math.max(1, mockUI.rev)}`}>
-            {mockUI.brand || mockUI.title}
-          </h2>
+          <Tip label={`Version ${Math.max(1, mockUI.rev)}`}>
+            <h2 className="max-w-48 truncate text-sm font-medium">{mockUI.brand || mockUI.title}</h2>
+          </Tip>
           <ScreenSwitcher screens={screens} activeId={activeScreen.id} onChoose={switchScreen} />
         </div>
 
@@ -363,19 +364,19 @@ export function MockUIViewer({
           {devices.map((d) => {
             const Icon = d.icon
             return (
-              <Button
-                key={d.id}
-                type="button"
-                size="icon"
-                variant={device === d.id ? "selected" : "ghost"}
-                className="size-7"
-                aria-label={d.label}
-                aria-pressed={device === d.id}
-                title={d.label}
-                onClick={() => switchDevice(d.id)}
-              >
-                <Icon aria-hidden />
-              </Button>
+              <Tip key={d.id} label={d.label}>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant={device === d.id ? "selected" : "ghost"}
+                  className="size-7"
+                  aria-label={d.label}
+                  aria-pressed={device === d.id}
+                  onClick={() => switchDevice(d.id)}
+                >
+                  <Icon aria-hidden />
+                </Button>
+              </Tip>
             )
           })}
         </div>
@@ -411,9 +412,9 @@ export function MockUIViewer({
               Approve Mock UI
             </Button>
           ) : (
-            <Badge variant="outline" title="Approval opens once the plan is drafted, for the person who asked for the project">
-              Not approved yet
-            </Badge>
+            <Tip label="Approval opens once the plan is drafted, for the person who asked for the project">
+              <Badge variant="outline">Not approved yet</Badge>
+            </Tip>
           )}
           <Button ref={closeBtn} type="button" size="icon" variant="ghost" aria-label="Close viewer" onClick={onClose}>
             <X aria-hidden />

@@ -19,7 +19,12 @@ const POLL_MS = 5000
 const CONNECT_MS = 8000
 const SEQ_THROTTLE_MS = 300
 
-export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () => void): FlowStreamState {
+/**
+ * The conversation's map, kept fresh. A graph that is working polls again every POLL_MS; one that is not stops, since
+ * nothing on it can change by itself. Whatever starts work again (a person's OK, a new run) says so by changing
+ * `refreshKey`, which reads the map at once and so restarts the loop.
+ */
+export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () => void, refreshKey?: string | number): FlowStreamState {
   const [state, setState] = useState<{
     key: string
     data: FlowGraphPage | null
@@ -41,6 +46,13 @@ export function useFlowStream(id: string, detailed: boolean, onSeqAdvance?: () =
   useEffect(() => {
     onSeqAdvanceRef.current = onSeqAdvance
   }, [onSeqAdvance])
+
+  const refreshKeyRef = useRef(refreshKey)
+  useEffect(() => {
+    if (Object.is(refreshKeyRef.current, refreshKey)) return
+    refreshKeyRef.current = refreshKey
+    setTick((n) => n + 1)
+  }, [refreshKey])
 
   useEffect(() => {
     prevSeqRef.current = { id, seq: null }

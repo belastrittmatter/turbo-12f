@@ -130,29 +130,7 @@ export function tickLabel(t: number, win: Domain): string {
   return long ? `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${time}` : time
 }
 
-export const roleLabel = (role: string): string => {
-  const words = role.replace(/[-_]+/g, " ").trim()
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "Unknown"
-}
-
 export const laneLabel = (lane: string): string => (lane === "" ? "Whole conversation" : `Lane ${lane}`)
-
-export type Tone = { bar: string; swatch: string }
-
-/** One colour per harness; the model is told apart by its badge, not by yet another colour. */
-export function harnessTone(harness: string): Tone {
-  switch (harness) {
-    case "omp":
-      return { bar: "fill-chart-3", swatch: "bg-chart-3" }
-    case "agy":
-      return { bar: "fill-chart-2", swatch: "bg-chart-2" }
-    case "claude":
-    case "claude-code":
-      return { bar: "fill-chart-5", swatch: "bg-chart-5" }
-    default:
-      return { bar: "fill-muted-foreground", swatch: "bg-muted-foreground" }
-  }
-}
 
 export const failedExit = (s: TimelineSpan): boolean => s.endMs !== null && s.exit !== "" && s.exit !== "accepted"
 

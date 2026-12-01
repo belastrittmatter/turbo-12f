@@ -1,4 +1,5 @@
 import { formatStamp, formatStampFull, formatTook } from "@/lib/format"
+import { Tip } from "@/components/optics/tooltip"
 
 /**
  * One quiet line after the factory's name: when it replied and how long it took ("10:42 · took 1m 12s").
@@ -13,9 +14,11 @@ export function ReplyStamp({ ts, took }: { ts: number; took?: number }) {
       {hasTime && (
         <>
           {" · "}
-          <time className="whitespace-nowrap" dateTime={new Date(ts * 1000).toISOString()} title={formatStampFull(ts)}>
-            {formatStamp(ts)}
-          </time>
+          <Tip label={formatStampFull(ts)}>
+            <time className="whitespace-nowrap" dateTime={new Date(ts * 1000).toISOString()}>
+              {formatStamp(ts)}
+            </time>
+          </Tip>
         </>
       )}
       {hasTook && <span data-slot="reply-took" className="whitespace-nowrap">{` · took ${formatTook(took)}`}</span>}

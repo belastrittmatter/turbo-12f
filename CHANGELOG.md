@@ -305,6 +305,14 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- The conversation Overview has short titles, Timeline measures you can split by team member, Release with four
+  checks, and Tool errors in place of Failing runs plus Harness and model health.
+- Each team member has one colour across Parts, Timeline, Map and Models; Parts names each member once above their
+  steps and ends every part at a chequered goal. Models reads Script and None for script steps.
+- Every tooltip opens after 150 ms over a help cursor; disabled buttons show not-allowed and their reason, pending
+  ones a progress cursor.
+- The live Map shows each part's own flow steps, like Parts; Map and Timeline show an agent as soon as it starts.
+- The project board shows its GitHub repository and pull requests; Re-sync plan moved to a conversation's Progress.
 - Every agent session starts with the list of files in its worktree. In the team comparison run, 129 of 150 failed
   tool calls were reads of guessed file names, each costing a whole model turn.
 - The Engineer is told the checks it most often failed first (a duplicate step binding, set-state-in-effect,
@@ -404,6 +412,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A project an Operator created landed in no team; migration 14 moves such projects into their creator's team.
 - UI check screen shots hide toasts, and a step that names several screens takes no shot: either one failed screens
   the change never touched.
 - The Analyzer may list a new test file in its plan's test changes; it no longer stops to ask how to list one.
@@ -574,6 +583,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Removed
 
+- The conversation's GitHub card and its New issue endpoint (`POST /api/c/{id}/github/issues`); the board files
+  issues.
 - FactoryBench reporting, the `bench/` harness, `t12-bench`, `t12 ask --source` and `t12-cc bench-version` and
   `bench-turn` are gone; flows are compared by stored run metrics under `docs/evidence/`.
 - The `/access` and `/teams` pages and `GET /api/teams` are gone; they redirect to the team's People and Overview tabs,

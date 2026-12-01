@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "vite-plus/test"
 
 import type { RoleCost } from "@/api/types"
 import { ModelUseTable } from "@/components/lane-grid"
-import { filterRows, sortRows, stageTotals, toUseRows, defaultSort } from "@/lib/model-use"
+import { filterRows, sortRows, toUseRows, defaultSort } from "@/lib/model-use"
 
 afterEach(() => {
   cleanup()
@@ -27,38 +27,34 @@ const roles = [
 
 const bodyRows = () => within(document.querySelector("tbody")!).getAllByRole("row")
 
-test("the table starts with the highest cost first and names the role on every row", () => {
+test("the table lists the team in the order it works and names each member once", () => {
   render(<ModelUseTable roles={roles} />)
-  const rows = bodyRows()
-  expect(rows[0]!.textContent).toContain("Build")
-  expect(rows[0]!.textContent).toContain("$9.00")
-  expect(rows[1]!.textContent).toContain("Build")
-  expect(rows[2]!.textContent).toContain("Context")
-  expect(screen.getByRole("columnheader", { name: /Cost/ }).getAttribute("aria-sort")).toBe("descending")
-})
-
-test("sorting by role groups the rows under one role label and a second click reverses the order", () => {
-  render(<ModelUseTable roles={roles} />)
-  fireEvent.click(screen.getByRole("button", { name: "Role" }))
+  const owners = bodyRows().map((r) => within(r).getAllByRole("rowheader")[0]!.textContent)
+  expect(owners).toEqual(["Product Owner", "Developer", "Developer", "QA"])
+  expect(bodyRows()[1]!.textContent).toContain("$9.00")
   expect(screen.getByRole("columnheader", { name: /Role/ }).getAttribute("aria-sort")).toBe("ascending")
-  const first = bodyRows().map((r) => within(r).getAllByRole("rowheader")[0]!.textContent)
-  expect(first.filter(Boolean)).toHaveLength(3)
-  expect(first[0]).toBe("Build")
-  fireEvent.click(screen.getByRole("button", { name: "Role" }))
-  expect(screen.getByRole("columnheader", { name: /Role/ }).getAttribute("aria-sort")).toBe("descending")
 })
 
-test("filters narrow the rows by stage, model and text", () => {
+test("sorting by cost puts the most expensive row first, and a second click reverses it", () => {
+  render(<ModelUseTable roles={roles} />)
+  fireEvent.click(screen.getByRole("button", { name: "Cost" }))
+  expect(screen.getByRole("columnheader", { name: /Cost/ }).getAttribute("aria-sort")).toBe("descending")
+  expect(bodyRows()[0]!.textContent).toContain("$9.00")
+  fireEvent.click(screen.getByRole("button", { name: "Cost" }))
+  expect(bodyRows()[0]!.textContent).toContain("QA")
+})
+
+test("filters narrow the rows by team member, model and text", () => {
   const rows = toUseRows(roles)
-  expect(filterRows(rows, { q: "", role: "stage:before", model: "", harness: "" }).map((r) => r.role)).toEqual(["context-creator"])
+  expect(filterRows(rows, { q: "", role: "owner:po", model: "", harness: "" }).map((r) => r.role)).toEqual(["context-creator"])
   expect(filterRows(rows, { q: "", role: "", model: "small", harness: "" })).toHaveLength(2)
   expect(filterRows(rows, { q: "script", role: "", model: "", harness: "" }).map((r) => r.role)).toEqual(["qc"])
-  expect(sortRows(rows, defaultSort).map((r) => r.use.usd)).toEqual([9, 1, 0.5, 0])
+  expect(sortRows(rows, defaultSort).map((r) => r.role)).toEqual(["context-creator", "engineer", "engineer", "qc"])
 })
 
-test("stage totals put the roles before the build apart from the build", () => {
-  const t = stageTotals(roles)
-  expect(t.before.usd).toBe(0.5)
-  expect(t.build.usd).toBe(10)
-  expect(t.build.runs).toBe(3)
+test("work done by a script reads Script and None, without a model", () => {
+  render(<ModelUseTable roles={roles} />)
+  const script = bodyRows()[3]!
+  expect(within(script).getByText("Script")).toBeTruthy()
+  expect(within(script).getByText("None")).toBeTruthy()
 })

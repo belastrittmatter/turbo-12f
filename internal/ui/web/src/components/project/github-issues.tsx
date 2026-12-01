@@ -73,7 +73,7 @@ export function GitHubIssues({
               </Button>
             </>
           )}
-          <Button type="button" variant="outline" size="xs" disabled={loading} onClick={() => void refreshIssues()}>
+          <Button type="button" variant="outline" size="xs" disabled={loading} aria-busy={loading} onClick={() => void refreshIssues()}>
             <ArrowClockwise className={cn(loading && "animate-spin motion-reduce:animate-none")} aria-hidden /> Refresh
           </Button>
         </div>

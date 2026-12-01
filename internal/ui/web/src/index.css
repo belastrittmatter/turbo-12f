@@ -40,6 +40,11 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-role-po: var(--role-po);
+  --color-role-lead: var(--role-lead);
+  --color-role-dev: var(--role-dev);
+  --color-role-qa: var(--role-qa);
+  --color-role-ops: var(--role-ops);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -204,6 +209,46 @@
   }
   em {
     font-style: italic;
+  }
+
+  /*
+   * Cursors live here and nowhere else (DESIGN.md §7). Components never set them,
+   * except the special ones: grab, zoom-in, resize.
+   *   pointer      clickable and enabled
+   *   help         tooltip trigger that does nothing when clicked
+   *   not-allowed  disabled
+   *   progress     a button whose action is pending
+   *   wait         a whole region that is loading
+   * Pending beats disabled: a button is usually both while it works.
+   */
+  button:not(:disabled, [aria-disabled="true"]),
+  a[href]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  label[for]:not([aria-disabled="true"]),
+  label:has(input:is([type="checkbox"], [type="radio"]):enabled),
+  input:is([type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="file"]):enabled,
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"], [data-disabled]),
+  [role="combobox"]:not([aria-disabled="true"], [data-disabled]) {
+    cursor: pointer;
+  }
+  [data-slot="tooltip-trigger"]:not(button, a, summary, label, input, select, [role="button"], [role="tab"], [role="switch"], [role="combobox"]) {
+    cursor: help;
+  }
+  :disabled,
+  [aria-disabled="true"],
+  [role="switch"][data-disabled],
+  [role="combobox"][data-disabled] {
+    cursor: not-allowed;
+  }
+  [aria-busy="true"] {
+    cursor: wait;
+  }
+  button[aria-busy="true"],
+  [role="button"][aria-busy="true"] {
+    cursor: progress;
   }
   @media (prefers-reduced-motion: reduce) {
     html {

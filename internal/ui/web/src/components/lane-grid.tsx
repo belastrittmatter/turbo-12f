@@ -1,33 +1,18 @@
 import { CaretDown, CaretUp, CaretUpDown, CheckCircle, FlagCheckered, WarningCircle } from "@phosphor-icons/react"
-import { useMemo, useState, type CSSProperties } from "react"
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react"
 
-import type { CellRun, Lane, OpenFinding, RoleCost, Spend, StepCell } from "@/api/types"
+import type { CellRun, Lane, OpenFinding, RoleCost, StepCell } from "@/api/types"
 import { harnessLabel } from "@/components/agent-tile"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
 import { CellIcon, StateChip, cellMeta } from "@/components/status"
-import { ClampText, Meter, SearchInput, StatTile } from "@/components/ui-kit"
+import { ClampText, Meter, SearchInput } from "@/components/ui-kit"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
-import {
-  defaultSort,
-  filterRows,
-  filtersOn,
-  firstDirection,
-  modelName,
-  noFilters,
-  reasoningName,
-  rowCost,
-  sortRows,
-  stageLabel,
-  toUseRows,
-  type Filters,
-  type Sort,
-  type SortKey,
-} from "@/lib/model-use"
+import { defaultSort, filterRows, filtersOn, firstDirection, modelName, noFilters, reasoningName, rowCost, sortRows, toUseRows, type Filters, type Sort, type SortKey } from "@/lib/model-use"
+import { ownerOf, ownerOrder, owners as team, type Owner } from "@/lib/owners"
 import { cn } from "@/lib/utils"
-import { stat } from "@/lib/tips"
 import { StepHead, StepLabel } from "@/components/step-name"
 import { stepLabel } from "@/lib/steps"
 
@@ -46,7 +31,7 @@ export function CellLegend() {
         <span aria-hidden className="text-foreground/70 text-[0.6875rem] font-medium tabular-nums">
           ×3
         </span>
-        Attempts, when a step took more than one
+        Attempts
       </li>
     </ul>
   )
@@ -54,6 +39,9 @@ export function CellLegend() {
 
 const needsPerson = new Set(["Waiting for your OK", "Stuck: needs you"])
 const merged = new Set(["Ready to try on the test site", "Live"])
+
+/** A part reaches its goal when it is merged into the test site, or live. */
+export const reachedGoal = (l: Pick<Lane, "state">): boolean => merged.has(l.state)
 
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`)
 const attemptsOf = (run: CellRun | undefined) => run?.attempts ?? 0
@@ -100,7 +88,7 @@ type Edge = "kerb" | "kerb-danger" | null
 
 /**
  * The racing line is one gradient across the whole driven path, cut into the half-cells it crosses so it reads as a single line.
- * `half` counts half-cells along the row (the right half of step 0 is 0); `position` is the step the line ends on.
+ * `half` counts half-cells along the row (the right half of step 0 is 0); `position` is the cell the line ends on.
  */
 function lineSlice(half: number, position: number): CSSProperties {
   const halves = 2 * position
@@ -113,70 +101,133 @@ function cellEdge(cell: StepCell, here: boolean, waitingOnPerson: boolean): Edge
   return null
 }
 
-function TrackCell({ step, i, count, cell, run, position, lane }: { step: string; i: number; count: number; cell: StepCell; run: CellRun | undefined; position: number; lane: Lane }) {
-  const sentence = cellSentence(step, cell, run)
-  const attempts = attemptsOf(run)
-  const edge = cellEdge(cell, i === position, needsPerson.has(lane.state))
-  const flag = i === count - 1 && merged.has(lane.state) && cell === "done"
+/** The track through one cell: the line in from the left and out to the right, driven or not yet reached. */
+function Track({ i, count, position }: { i: number; count: number; position: number }) {
   return (
-    <td className="relative p-0 text-center">
+    <>
       {i > 0 && <span aria-hidden className={cn("absolute top-1/2 right-1/2 left-0 -translate-y-1/2", i <= position ? "racing-line h-0.5" : "track-dots h-1")} style={i <= position ? lineSlice(2 * i - 1, position) : undefined} />}
       {i < count - 1 && <span aria-hidden className={cn("absolute top-1/2 right-0 left-1/2 -translate-y-1/2", i + 1 <= position ? "racing-line h-0.5" : "track-dots h-1")} style={i + 1 <= position ? lineSlice(2 * i, position) : undefined} />}
-      {flag && <FlagCheckered aria-hidden weight="fill" className="text-foreground/70 absolute top-1/2 right-0.5 size-4 -translate-y-1/2" />}
-      <div className="relative z-10 flex justify-center py-2.5">
-        <Tooltip>
-          <TooltipTrigger render={<span role="img" aria-label={sentence} className="relative inline-grid size-8 place-items-center" tabIndex={0} />}>
-            <span className={cn("inline-grid place-items-center rounded-md p-[2px]", edge)}>
-              <span className="bg-card inline-grid size-7 place-items-center rounded-[5px]">
-                <CellIcon cell={cell} />
-              </span>
+    </>
+  )
+}
+
+function Cell({ label, edge, children, badge }: { label: string; edge?: Edge; children: ReactNode; badge?: ReactNode }) {
+  return (
+    <div className="relative z-10 flex justify-center py-2.5">
+      <Tooltip>
+        <TooltipTrigger render={<span role="img" aria-label={label} className="relative inline-grid size-8 place-items-center" tabIndex={0} />}>
+          <span className={cn("inline-grid place-items-center rounded-md p-[2px]", edge)}>
+            <span className="bg-card inline-grid size-7 place-items-center rounded-[5px]">{children}</span>
+          </span>
+          {badge}
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </div>
+  )
+}
+
+function StepCellView({ step, i, count, cell, run, position, lane }: { step: string; i: number; count: number; cell: StepCell; run: CellRun | undefined; position: number; lane: Lane }) {
+  const attempts = attemptsOf(run)
+  return (
+    <td className="relative p-0 text-center">
+      <Track i={i} count={count} position={position} />
+      <Cell
+        label={cellSentence(step, cell, run)}
+        edge={cellEdge(cell, i === position, needsPerson.has(lane.state))}
+        badge={
+          attempts > 1 && (
+            <span aria-hidden className={cn("bg-card absolute -top-1 -right-1.5 rounded px-0.5 text-[0.625rem] leading-tight font-medium tabular-nums", (run?.sentBack ?? 0) > 0 ? "text-warning" : "text-muted-foreground")}>
+              ×{attempts}
             </span>
-            {attempts > 1 && (
-              <span aria-hidden className={cn("bg-card absolute -top-1 -right-1.5 rounded px-0.5 text-[0.625rem] leading-tight font-medium tabular-nums", (run?.sentBack ?? 0) > 0 ? "text-warning" : "text-muted-foreground")}>
-                ×{attempts}
-              </span>
-            )}
-          </TooltipTrigger>
-          <TooltipContent>{sentence}</TooltipContent>
-        </Tooltip>
-      </div>
+          )
+        }
+      >
+        <CellIcon cell={cell} />
+      </Cell>
     </td>
   )
 }
 
-export function LaneGrid({ steps, lanes, owners }: { steps: string[]; lanes: Lane[]; owners?: Record<string, string> }) {
+/** The last cell of every track: the part merged into the test site. Reached, it is the chequered flag. */
+function GoalCell({ i, count, position, reached }: { i: number; count: number; position: number; reached: boolean }) {
+  return (
+    <td className="relative p-0 text-center">
+      <Track i={i} count={count} position={position} />
+      <Cell label={reached ? "Goal reached: merged into the test site" : "Goal: not merged yet"}>
+        {reached ? (
+          <span aria-hidden className="chequered size-5 rounded-[3px]" />
+        ) : (
+          <FlagCheckered aria-hidden className="text-muted-foreground size-4 opacity-60" />
+        )}
+      </Cell>
+    </td>
+  )
+}
+
+/** Consecutive steps that belong to the same team member, so each member is named once above their steps. */
+function ownerGroups(steps: string[]): { owner: Owner; span: number }[] {
+  const groups: { owner: Owner; span: number }[] = []
+  for (const s of steps) {
+    const owner = ownerOf(s)
+    const last = groups.at(-1)
+    if (last && last.owner.id === owner.id) last.span++
+    else groups.push({ owner, span: 1 })
+  }
+  return groups
+}
+
+export function LaneGrid({ steps, lanes }: { steps: string[]; lanes: Lane[] }) {
   if (lanes.length === 0) return <p className="text-muted-foreground text-sm">No parts yet.</p>
+  const count = steps.length + 1
   return (
     <div className="space-y-3">
       <div role="region" aria-label="Parts by step" tabIndex={0} className="focus-visible:ring-ring/50 overflow-x-auto rounded-lg border outline-none focus-visible:ring-2">
         <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
-              <th scope="col" className="px-3 py-2 font-medium">
+          <thead className="bg-muted/50 text-muted-foreground text-xs">
+            <tr>
+              <th scope="col" rowSpan={2} className="px-3 py-2 text-left align-bottom font-medium">
                 Part
               </th>
-              {steps.map((s) => (
-                <th key={s} scope="col" className="px-2 py-2 text-center font-medium">
-                  <StepHead id={s} owner={owners?.[s]} />
+              {ownerGroups(steps).map((g, i) => (
+                <th key={`${g.owner.id}-${i}`} scope="colgroup" colSpan={g.span} className="px-2 pt-2 text-center font-medium">
+                  <span aria-hidden className={cn("mx-1 block h-0.5 rounded-full", g.owner.bg)} />
+                  <span className={cn("mt-1 block text-[0.6875rem] whitespace-nowrap", g.owner.text)}>{g.owner.name}</span>
                 </th>
               ))}
+              <th aria-hidden />
+            </tr>
+            <tr>
+              {steps.map((s) => (
+                <th key={s} scope="col" className="px-2 pt-1.5 pb-2 text-center font-medium">
+                  <StepHead id={s} />
+                </th>
+              ))}
+              <th scope="col" className="px-2 pt-1.5 pb-2 text-center font-medium">
+                <span className="inline-flex flex-col items-center gap-1 px-1 text-[0.6875rem] leading-none whitespace-nowrap">
+                  <FlagCheckered className="size-4" aria-hidden />
+                  Goal
+                </span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {lanes.map((l) => {
-              const position = trackPosition(l.cells, l.runs)
+              const reached = reachedGoal(l)
+              const position = reached ? count - 1 : trackPosition(l.cells, l.runs)
               return (
                 <tr key={l.lane} className="border-t">
                   <th scope="row" className="min-w-52 px-3 py-2.5 text-left font-normal">
                     <span className="block font-medium text-balance">{l.title}</span>
                     <span className="text-muted-foreground flex items-center gap-2 text-xs">
                       <span className="font-mono">{l.lane}</span>
-                      <StateChip state={l.state} className="px-1.5 py-0 text-[0.6875rem]" />
+                      {!reached && <StateChip state={l.state} className="px-1.5 py-0 text-[0.6875rem]" />}
                     </span>
                   </th>
                   {steps.map((s, i) => (
-                    <TrackCell key={s} step={s} i={i} count={steps.length} cell={l.cells[i] ?? ""} run={l.runs?.[i]} position={position} lane={l} />
+                    <StepCellView key={s} step={s} i={i} count={count} cell={l.cells[i] ?? ""} run={l.runs?.[i]} position={position} lane={l} />
                   ))}
+                  <GoalCell i={count - 1} count={count} position={position} reached={reached} />
                 </tr>
               )
             })}
@@ -188,21 +239,11 @@ export function LaneGrid({ steps, lanes, owners }: { steps: string[]; lanes: Lan
   )
 }
 
-export function SpendTiles({ spend, extraTries }: { spend: Spend; extraTries?: number }) {
-  return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <StatTile label="Tokens used" info={stat["Tokens used"]} value={spend.tokens} />
-      <StatTile label="Cost" info={stat["Cost"]} value={spend.usd} kind="usd" />
-      <StatTile label="Work time" info={stat["Work time"]} seconds={spend.seconds} />
-      {extraTries !== undefined && <StatTile label="Extra tries used" info={stat["Extra tries used"]} value={extraTries} />}
-    </div>
-  )
-}
-
 type Column = { key: SortKey; label: string; align?: "right"; className?: string }
 
 const columns: Column[] = [
-  { key: "role", label: "Role" },
+  { key: "owner", label: "Role" },
+  { key: "role", label: "Work" },
   { key: "model", label: "Model" },
   { key: "reasoning", label: "Reasoning" },
   { key: "runs", label: "Runs", align: "right" },
@@ -249,25 +290,31 @@ function FilterSelect({ label, value, onChange, items }: { label: string; value:
   )
 }
 
-/** Every model each role used. Sort by any column (highest cost first to begin with) and narrow by role or stage,
- * model and harness. Rows group under their role only while sorted by role; otherwise each row names its role. */
-export function ModelUseTable({ roles, label = "Models and reasoning" }: { roles: RoleCost[]; label?: string }) {
+/** A team member's name with their colour. */
+export function OwnerName({ id, className }: { id: string; className?: string }) {
+  const o = ownerOf(id)
+  return (
+    <span className={cn("inline-flex items-center gap-2", className)}>
+      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", o.bg)} />
+      {o.name}
+    </span>
+  )
+}
+
+/** Every model each role used, by team member in the order the team works. Sort by any column and narrow by role,
+ * model and harness. Rows group under their team member only while sorted by role. */
+export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; label?: string }) {
   const [sort, setSort] = useState<Sort>(defaultSort)
   const [filters, setFilters] = useState<Filters>(noFilters)
   const all = useMemo(() => toUseRows(roles), [roles])
   const rows = useMemo(() => sortRows(filterRows(all, filters), sort), [all, filters, sort])
   const max = Math.max(1, ...all.map(rowCost))
   const choices = useMemo(() => {
-    const roleIds = [...new Set(all.map((r) => r.role))].sort((a, b) => stepLabel(a).localeCompare(stepLabel(b)))
+    const present = new Set(all.map((r) => ownerOf(r.role).id))
     const models = [...new Set(all.map((r) => modelName(r.use)))].sort()
     const harnesses = [...new Set(all.map((r) => r.use.harness).filter(Boolean))].sort()
     return {
-      role: [
-        { value: "", label: "All roles" },
-        { value: "stage:before", label: stageLabel.before },
-        { value: "stage:build", label: stageLabel.build },
-        ...roleIds.map((r) => ({ value: `role:${r}`, label: stepLabel(r) })),
-      ],
+      role: [{ value: "", label: "All roles" }, ...ownerOrder.filter((o) => present.has(o)).map((o) => ({ value: `owner:${o}`, label: team[o].name }))],
       model: [{ value: "", label: "All models" }, ...models.map((m) => ({ value: m, label: m }))],
       harness: [{ value: "", label: "All harnesses" }, ...harnesses.map((h) => ({ value: h, label: harnessLabel(h) }))],
     }
@@ -275,12 +322,12 @@ export function ModelUseTable({ roles, label = "Models and reasoning" }: { roles
   if (all.length === 0) return <p className="text-muted-foreground text-sm">No spend yet.</p>
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const onSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: firstDirection(key) }))
-  const grouped = sort.key === "role"
+  const grouped = sort.key === "owner"
   return (
     <div className="space-y-3">
       <div role="search" aria-label={`Filter ${label.toLowerCase()}`} className="flex flex-wrap items-center gap-2">
         <SearchInput value={filters.q} onChange={(q) => set({ q })} label="Search roles and models" placeholder="Search" className="w-full sm:w-48" />
-        <FilterSelect label="Role or stage" value={filters.role} onChange={(role) => set({ role })} items={choices.role} />
+        <FilterSelect label="Role" value={filters.role} onChange={(role) => set({ role })} items={choices.role} />
         <FilterSelect label="Model" value={filters.model} onChange={(model) => set({ model })} items={choices.model} />
         {choices.harness.length > 2 && <FilterSelect label="Harness" value={filters.harness} onChange={(harness) => set({ harness })} items={choices.harness} />}
         {filtersOn(filters) && (
@@ -289,7 +336,7 @@ export function ModelUseTable({ roles, label = "Models and reasoning" }: { roles
           </Button>
         )}
         <span className="text-muted-foreground ml-auto text-xs tabular-nums" aria-live="polite">
-          {formatNumber(rows.length)} of {formatNumber(all.length)} rows
+          {formatNumber(rows.length)} of {formatNumber(all.length)}
         </span>
       </div>
       <div role="region" aria-label={label} tabIndex={0} className="focus-visible:ring-ring/50 overflow-x-auto rounded-lg border outline-none focus-visible:ring-2">
@@ -310,24 +357,28 @@ export function ModelUseTable({ roles, label = "Models and reasoning" }: { roles
               </tr>
             )}
             {rows.map((r, i) => {
-              const first = !grouped || r.role !== rows[i - 1]?.role
+              const first = !grouped || ownerOf(r.role).id !== ownerOf(rows[i - 1]?.role ?? "").id
+              const script = !r.use.model && !r.use.harness
               return (
                 <tr key={`${r.role}|${r.use.harness}|${r.use.model}|${r.use.thinking}`} className={cn(grouped && first && i > 0 && "border-t")}>
-                  <th scope="row" className="px-3 py-2 text-left font-normal">
-                    {first && <StepLabel id={r.role} />}
+                  <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap">
+                    {first ? <OwnerName id={r.role} /> : <span className="sr-only">{ownerOf(r.role).name}</span>}
                   </th>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <StepLabel id={r.role} />
+                  </td>
                   <td className={cn("px-3 py-2 break-all", !r.use.model && "text-muted-foreground")}>{modelName(r.use)}</td>
-                  <td className={cn("px-3 py-2 whitespace-nowrap", (!r.use.model || !r.use.thinking) && "text-muted-foreground")}>{reasoningName(r.use)}</td>
+                  <td className={cn("px-3 py-2 whitespace-nowrap", (script || !r.use.thinking) && "text-muted-foreground")}>{reasoningName(r.use)}</td>
                   <td className="px-3 py-2 text-right">{formatNumber(r.use.runs)}</td>
-                  <td className="px-3 py-2 text-right">{formatNumber(r.use.tokens)}</td>
+                  <td className={cn("px-3 py-2 text-right", r.use.tokens === 0 && "text-muted-foreground")}>{formatNumber(r.use.tokens)}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{formatDuration(r.use.seconds)}</td>
                   <td className="px-3 py-2">
                     {r.use.usd <= 0 && r.use.tokens > 0 ? (
                       <span className="text-muted-foreground text-xs">Cost not reported</span>
                     ) : (
                       <div className="flex items-center gap-2">
-                        <Meter value={r.use.usd} max={max} tone="bg-info" className="flex-1" />
-                        <span className="w-16 text-right">{formatUsd(r.use.usd)}</span>
+                        <Meter value={r.use.usd} max={max} tone={ownerOf(r.role).bg} className="flex-1" />
+                        <span className={cn("w-16 text-right", r.use.usd <= 0 && "text-muted-foreground")}>{formatUsd(r.use.usd)}</span>
                       </div>
                     )}
                   </td>

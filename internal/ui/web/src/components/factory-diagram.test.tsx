@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
-import type { FlowGraphPage, StepNode } from "@/api/types"
+import type { FlowGraphPage, NodeStatus, StepNode } from "@/api/types"
 import { FactoryDiagram } from "@/components/factory-diagram"
 
 class MockResizeObserver {
@@ -60,21 +60,38 @@ function mkStep(id: string, status: StepNode["status"] = "pending", extra: Parti
   }
 }
 
+const CLASSIC_STEPS = ["analyze", "engineer", "qc", "ui-check", "deslop", "red-team", "code-review", "merge-policy", "merge", "deploy-dry-run", "sre"]
+const TEAM_STEPS = ["analyze", "engineer", "qa", "merge-policy", "merge", "deploy-dry-run"]
+
+/** A team conversation with one part, as the server sends it: each step's state comes from the log's step-started and step-done events. */
+function teamGraph(states: Partial<Record<string, NodeStatus>>, extra: Partial<FlowGraphPage> = {}): FlowGraphPage {
+  const base = sampleGraph(1)
+  const steps = TEAM_STEPS.map((id) => mkStep(id, states[id] ?? "pending", states[id] === "running" ? { started: 1_700_000_000 } : {}))
+  const working = steps.some((s) => s.status === "running")
+  return {
+    ...base,
+    detailed: false,
+    steps: TEAM_STEPS,
+    working,
+    active: working,
+    lanes: [{ ...base.lanes[0]!, steps }],
+    ...extra,
+  }
+}
+
 function sampleGraph(seq = 5): FlowGraphPage {
-  const steps = ["analyze", "engineer", "qc", "ui-check", "deslop", "red-team", "code-review", "merge-policy", "merge", "deploy-dry-run", "sre"].map(
-    (id) => {
-      if (id === "analyze") return mkStep(id, "done", { did: "Mapped criteria.", seconds: 12 })
-      if (id === "engineer") return mkStep(id, "done", { did: "Implemented form.", seconds: 35 })
-      if (id === "qc") {
-        return mkStep(id, "running", {
-          did: "Running unit tests.",
-          findingCount: 1,
-          findings: [{ id: "f1", severity: "blocking", rule: "unit", path: "src/app.ts", line: 10, message: "Missing test assertion" }],
-        })
-      }
-      return mkStep(id, "pending")
-    },
-  )
+  const steps = CLASSIC_STEPS.map((id) => {
+    if (id === "analyze") return mkStep(id, "done", { did: "Mapped criteria.", seconds: 12 })
+    if (id === "engineer") return mkStep(id, "done", { did: "Implemented form.", seconds: 35 })
+    if (id === "qc") {
+      return mkStep(id, "running", {
+        did: "Running unit tests.",
+        findingCount: 1,
+        findings: [{ id: "f1", severity: "blocking", rule: "unit", path: "src/app.ts", line: 10, message: "Missing test assertion" }],
+      })
+    }
+    return mkStep(id, "pending")
+  })
   return {
     id: "r-20261124-100000-aaaa",
     detailed: true,
@@ -85,6 +102,7 @@ function sampleGraph(seq = 5): FlowGraphPage {
     stopped: null,
     lastSeq: seq,
     active: true,
+    steps: CLASSIC_STEPS,
     pre: [
       { id: "human", role: "human", label: "Request", status: "done", detail: "Confirmed", seconds: 0, usd: 0, tokens: 0 },
       { id: "context", role: "context-creator", label: "Context", status: "done", detail: "Spec confirmed", seconds: 5, usd: 0.02, tokens: 800 },
@@ -188,7 +206,7 @@ test("renders stages, lanes, steps, opens inspector drawer on click, toggles ful
 test("preview variant hides compact zoom steppers while keeping focus, fit, fullscreen and drawer", async () => {
   render(
     <MemoryRouter>
-      <FactoryDiagram id="r-20261124-100000-aaaa" detailed variant="preview" />
+      <FactoryDiagram id="r-20261124-100000-aaaa" detailed={false} variant="preview" />
     </MemoryRouter>,
   )
 
@@ -204,8 +222,100 @@ test("preview variant hides compact zoom steppers while keeping focus, fit, full
   expect(screen.getByRole("button", { name: "Fit diagram" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Fullscreen" })).toBeTruthy()
 
-  fireEvent.click(screen.getByRole("button", { name: /Checks/i }))
-  expect(await screen.findByText("Steps in this stage")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /^Tests: running/ }))
+  expect(await screen.findByText(/Home page · QA/)).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Inspect full step details" })).toBeTruthy()
+})
+
+test("every lane shows the flow's own steps, one block each, named for the grid's states", async () => {
+  render(
+    <MemoryRouter>
+      <FactoryDiagram id="r-20261124-100000-aaaa" detailed={false} variant="preview" />
+    </MemoryRouter>,
+  )
+  await act(async () => {
+    MockEventSource.latest?.emitGraph(teamGraph({ analyze: "done", engineer: "done", qa: "running", "merge-policy": "parked" }))
+  })
+
+  const names = ["Plan: done", "Build: done", "Checks: running", "Policy: waiting for your OK", "Merge: not reached", "Pre-deploy: not reached"]
+  for (const name of names) expect(screen.getByRole("button", { name })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: /^Tests/ })).toBeNull()
+})
+
+function json(page: FlowGraphPage): Response {
+  return new Response(JSON.stringify(page), { status: 200, headers: { "Content-Type": "application/json" } })
+}
+
+const settle = () => act(() => vi.advanceTimersByTimeAsync(10))
+
+test("a running agent is on the map as soon as its step starts, and the map follows it to the end", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("EventSource", undefined)
+  const everyStepDone = { analyze: "done", engineer: "done", qa: "done", "merge-policy": "done", merge: "done", "deploy-dry-run": "done" } as const
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(json(teamGraph({ analyze: "done", engineer: "running" })))
+    .mockResolvedValueOnce(json(teamGraph({ analyze: "done", engineer: "done", qa: "running" })))
+    .mockResolvedValue(json(teamGraph(everyStepDone)))
+  vi.stubGlobal("fetch", fetchMock)
+
+  render(
+    <MemoryRouter>
+      <FactoryDiagram id="r-20261124-100000-aaaa" detailed={false} variant="preview" />
+    </MemoryRouter>,
+  )
+  await settle()
+  expect(screen.getByRole("button", { name: "Build: running" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Checks: not reached" })).toBeTruthy()
+
+  await act(() => vi.advanceTimersByTimeAsync(5000))
+  await settle()
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole("button", { name: "Build: done" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Checks: running" })).toBeTruthy()
+
+  await act(() => vi.advanceTimersByTimeAsync(5000))
+  await settle()
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  expect(screen.getByRole("button", { name: "Pre-deploy: done" })).toBeTruthy()
+
+  await act(() => vi.advanceTimersByTimeAsync(60_000))
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  vi.useRealTimers()
+})
+
+test("an idle map reads again when the page says work started, then follows the agent", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("EventSource", undefined)
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(json(teamGraph({ analyze: "done", engineer: "parked" })))
+    .mockResolvedValueOnce(json(teamGraph({ analyze: "done", engineer: "running" })))
+    .mockResolvedValue(json(teamGraph({ analyze: "done", engineer: "done", qa: "running" })))
+  vi.stubGlobal("fetch", fetchMock)
+
+  const tree = (key: string) => (
+    <MemoryRouter>
+      <FactoryDiagram id="r-20261124-100000-aaaa" detailed={false} variant="preview" refreshKey={key} />
+    </MemoryRouter>
+  )
+  const { rerender } = render(tree("waiting"))
+  await settle()
+  expect(screen.getByRole("button", { name: "Build: waiting for your OK" })).toBeTruthy()
+
+  await act(() => vi.advanceTimersByTimeAsync(60_000))
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  rerender(tree("working"))
+  await settle()
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole("button", { name: "Build: running" })).toBeTruthy()
+
+  await act(() => vi.advanceTimersByTimeAsync(5000))
+  await settle()
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  expect(screen.getByRole("button", { name: "Checks: running" })).toBeTruthy()
+  vi.useRealTimers()
 })
 
 test("retry reopens EventSource after initial failure and polling continues after a transient fetch error", async () => {

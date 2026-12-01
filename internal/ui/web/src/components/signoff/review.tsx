@@ -8,6 +8,7 @@ import { StatTile } from "@/components/ui-kit"
 import { formatNumber, formatPercent } from "@/lib/format"
 import { stat } from "@/lib/tips"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 const gateTone = (status: string): Tone => (status === "passed" ? "success" : status === "failed" ? "danger" : status === "incomplete" ? "warn" : "neutral")
 
@@ -56,10 +57,12 @@ export function ReviewBody({ review, detailed }: { review: ReviewBrief; detailed
     <>
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Automated checks">
         {review.gates.map((g) => (
-          <li key={g.name} title={g.detail} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
-            <span className="min-w-0 truncate">{g.name}</span>
-            <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", toneClasses[gateTone(g.status)].chip)}>{g.status}</span>
-          </li>
+          <Tip key={g.name} label={g.detail}>
+            <li className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+              <span className="min-w-0 truncate">{g.name}</span>
+              <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", toneClasses[gateTone(g.status)].chip)}>{g.status}</span>
+            </li>
+          </Tip>
         ))}
       </ul>
 

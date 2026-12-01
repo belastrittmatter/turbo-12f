@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { teamRoleOptions } from "@/components/team-setup-panel"
 import { formatTime } from "@/lib/format"
 import type { RunAction } from "@/lib/use-actions"
+import { Tip } from "@/components/optics/tooltip"
 
 function RequestRow({ slug, teamName, r, busy, run }: { slug: string; teamName: string; r: TeamRequest; busy: boolean; run: RunAction }) {
   const [role, setRole] = useState<TeamRole>("viewer")
@@ -59,10 +60,12 @@ function RequestRow({ slug, teamName, r, busy, run }: { slug: string; teamName: 
       }
     >
       <div className="truncate text-sm font-medium">{who}</div>
-      <div className="text-muted-foreground text-xs" title={formatTime(r.created)}>
-        {r.name && <span>{r.email}. </span>}Asked {agoInWords(r.created)}. Their check code is{" "}
-        <span className="text-foreground font-mono text-sm font-semibold tracking-[0.2em]">{r.code}</span>
-      </div>
+      <Tip label={formatTime(r.created)}>
+        <div className="text-muted-foreground text-xs">
+          {r.name && <span>{r.email}. </span>}Asked {agoInWords(r.created)}. Their check code is{" "}
+          <span className="text-foreground font-mono text-sm font-semibold tracking-[0.2em]">{r.code}</span>
+        </div>
+      </Tip>
     </PersonRow>
   )
 }

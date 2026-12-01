@@ -131,7 +131,7 @@ function DecisionRow({ d, a, me, active }: { d: Decision; a: Actions; me: string
           <p className="text-sm leading-snug">{d.question}</p>
           {d.options.length > 0 && (
             <details className="text-muted-foreground mt-1.5 text-xs">
-              <summary className="hover:text-foreground cursor-pointer select-none">{d.options.length} options</summary>
+              <summary className="hover:text-foreground select-none">{d.options.length} options</summary>
               <ul className="mt-1 list-disc space-y-0.5 pl-4">
                 {d.options.map((o) => (
                   <li key={o} className={cn("break-words", o === d.choice && "text-foreground font-medium")}>

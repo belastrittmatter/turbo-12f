@@ -95,7 +95,7 @@ function Choice({
         {options.map((o) => (
           <label
             key={o.value}
-            className="has-[:focus-visible]:ring-ring/50 has-[:checked]:border-primary has-[:checked]:bg-primary/5 hover:bg-accent/40 block cursor-pointer rounded-lg border p-3 transition-colors has-[:focus-visible]:ring-2"
+            className="has-[:focus-visible]:ring-ring/50 has-[:checked]:border-primary has-[:checked]:bg-primary/5 hover:bg-accent/40 block rounded-lg border p-3 transition-colors has-[:focus-visible]:ring-2"
           >
             <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="sr-only" />
             <span className="flex items-center gap-1.5 text-sm font-medium">
@@ -293,7 +293,7 @@ export function ProfileForm({
       </section>
 
       <details className="group" open={holds || Object.keys(fieldErrors).some((k) => standards.some((s) => s.key === k))}>
-        <summary className="focus-visible:ring-ring/50 -mx-1 flex cursor-pointer list-none items-center justify-between rounded-md px-1 py-1 text-lg font-semibold outline-none focus-visible:ring-2 [&::-webkit-details-marker]:hidden">
+        <summary className="focus-visible:ring-ring/50 -mx-1 flex list-none items-center justify-between rounded-md px-1 py-1 text-lg font-semibold outline-none focus-visible:ring-2 [&::-webkit-details-marker]:hidden">
           <span>
             Your rules <span className="text-muted-foreground text-sm font-normal">optional</span>
           </span>

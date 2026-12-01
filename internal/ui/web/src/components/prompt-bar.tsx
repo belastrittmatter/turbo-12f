@@ -25,7 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
 import { Textarea } from "@/components/optics/textarea"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger, Tip } from "@/components/optics/tooltip"
 import { RepoPicker, type RepoTarget } from "@/components/repo-picker"
 import { attachAccept, readAttachment, withAttachment } from "@/lib/attach"
 import { buildTurnFormData, formatImageBytes, IMAGE_ACCEPT, IMAGE_MAX_PER_TURN, type DraftImage } from "@/lib/image-attach"
@@ -86,7 +86,9 @@ function LockTip({ reason, className, children }: { reason: string | null; class
   // The tree must not change shape when the lock toggles, or the controls inside would remount and lose state.
   return (
     <Tooltip disabled={!reason}>
-      <TooltipTrigger render={<span className={className} />}>{children}</TooltipTrigger>
+      <TooltipTrigger data-slot={reason ? undefined : "lock-tip"} render={<span className={className} />}>
+        {children}
+      </TooltipTrigger>
       <TooltipContent side="top">{reason}</TooltipContent>
     </Tooltip>
   )
@@ -419,13 +421,12 @@ export function PromptBar(props: PromptBarProps) {
               />
             ) : (
               props.lockedProject && (
-                <span
-                  title={props.lockedProject}
-                  className="text-muted-foreground inline-flex h-6 max-w-44 items-center gap-1.5 px-1.5 font-mono text-xs"
-                >
-                  <Folder className="size-3.5 shrink-0" aria-hidden />
-                  <span className="truncate">{props.lockedProject}</span>
-                </span>
+                <Tip label={props.lockedProject}>
+                  <span className="text-muted-foreground inline-flex h-6 max-w-44 items-center gap-1.5 px-1.5 font-mono text-xs">
+                    <Folder className="size-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">{props.lockedProject}</span>
+                  </span>
+                </Tip>
               )
             )}
           </div>
@@ -551,21 +552,22 @@ export function PromptBar(props: PromptBarProps) {
             <div className="flex min-w-0 items-center gap-1">
               <LockTip reason={lockReason} className="flex min-w-0 items-center gap-1">
               <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={blocked}
-                      aria-label="Add attachment"
-                      title="Add files, images, or GitHub issues"
-                      className="rounded-full"
-                    />
-                  }
-                >
-                  <Plus className="size-4" aria-hidden />
-                </DropdownMenuTrigger>
+                <Tip label="Add files, images, or GitHub issues">
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={blocked}
+                        aria-label="Add attachment"
+                        className="rounded-full"
+                      />
+                    }
+                  >
+                    <Plus className="size-4" aria-hidden />
+                  </DropdownMenuTrigger>
+                </Tip>
                 <DropdownMenuContent align="start" className="w-52">
                   <DropdownMenuItem onClick={() => textInputRef.current?.click()}>
                     <FileText aria-hidden /> Add files (.md, .txt)
@@ -609,17 +611,18 @@ export function PromptBar(props: PromptBarProps) {
               <LockTip reason={lockReason} className="flex flex-wrap items-center gap-1.5">
               {props.mode === "reply" && props.replyActions}
               <ModeSwitch compact disabled={blocked} />
-              <Button
-                type="submit"
-                size="icon"
-                disabled={blocked || !canSubmit}
-                aria-busy={sending}
-                aria-label={submitLabel}
-                title={`${submitLabel} (Ctrl+Enter)`}
-                className="size-9 rounded-full"
-              >
-                {sending ? <SpinnerGap className="size-4 animate-spin" aria-hidden /> : <ArrowUp className="size-4" weight="bold" aria-hidden />}
-              </Button>
+              <Tip label={`${submitLabel} (Ctrl+Enter)`}>
+                <Button
+                  type="submit"
+                  size="icon"
+                  disabled={blocked || !canSubmit}
+                  aria-busy={sending}
+                  aria-label={submitLabel}
+                  className="size-9 rounded-full"
+                >
+                  {sending ? <SpinnerGap className="size-4 animate-spin" aria-hidden /> : <ArrowUp className="size-4" weight="bold" aria-hidden />}
+                </Button>
+              </Tip>
               </LockTip>
             </div>
           </div>

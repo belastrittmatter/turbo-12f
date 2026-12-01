@@ -11,6 +11,7 @@ import { Button } from "@/components/optics/button"
 import { stateInfo, toneClasses } from "@/components/status"
 import { conversationPath } from "@/lib/request-tabs"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 export type PlanData = { confirmed: boolean; text: string | null; understood: MustHaveStatus[]; lanes: Lane[] }
 
@@ -29,9 +30,9 @@ function PartLine({ lane, conversation, detailed }: { lane: Lane; conversation: 
         <p className="text-muted-foreground mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs">
           {!ready && <span className={cn("font-medium", toneClasses[info.tone].text)}>{lane.state}</span>}
           {detailed && (
-            <span className="font-mono" title="Part id">
-              {lane.lane}
-            </span>
+            <Tip label="Part id">
+              <span className="font-mono">{lane.lane}</span>
+            </Tip>
           )}
         </p>
       )}

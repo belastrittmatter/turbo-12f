@@ -28,6 +28,7 @@ import { formatAgo } from "@/lib/format"
 import { projectApi } from "@/pages/project/shared"
 import { PersonAvatar } from "@/components/avatar"
 import { PersonLink } from "@/components/person/person-link"
+import { Tip } from "@/components/optics/tooltip"
 
 const columnNames: Record<BoardColumnId, string> = { backlog: "Backlog", implement: "Implement", verify: "Verify", done: "Done" }
 
@@ -267,9 +268,11 @@ export function TicketSheet({ project, issueId, summary, view, detailed, assigne
                     ) : canEdit ? (
                       <div className="grid gap-2">
                         <div className="flex flex-wrap items-center gap-3">
-                          <Button type="button" disabled={saving || !can.allowed} title={can.allowed ? undefined : can.reason} onClick={() => onStart(live)}>
-                            Start work <ArrowRight aria-hidden />
-                          </Button>
+                          <Tip label={can.allowed ? undefined : can.reason}>
+                            <Button type="button" disabled={saving || !can.allowed} focusableWhenDisabled={!can.allowed} onClick={() => onStart(live)}>
+                              Start work <ArrowRight aria-hidden />
+                            </Button>
+                          </Tip>
                           <p className="text-muted-foreground text-sm text-pretty">Starts a conversation with the factory for this ticket.</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-3">

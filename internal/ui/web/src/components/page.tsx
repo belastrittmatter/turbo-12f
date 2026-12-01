@@ -119,7 +119,7 @@ export function ErrorState({ error, onRetry, title }: { error: ApiError; onRetry
         </div>
         {error.message && error.message !== guidance.summary && (
           <details className="text-muted-foreground w-full text-xs">
-            <summary className="cursor-pointer select-none font-medium">Technical details</summary>
+            <summary className="select-none font-medium">Technical details</summary>
             <pre className="bg-muted mt-1.5 overflow-auto rounded-md p-2 font-mono text-[0.7rem] whitespace-pre-wrap break-words">
               {error.message}
             </pre>
@@ -170,7 +170,7 @@ export function Loaded<T>({
               </div>
               {page.error.message && (
                 <details className="text-muted-foreground text-xs">
-                  <summary className="cursor-pointer select-none">Technical details</summary>
+                  <summary className="select-none">Technical details</summary>
                   <p className="mt-1 font-mono text-[0.7rem] break-words">{page.error.message}</p>
                 </details>
               )}

@@ -10,6 +10,7 @@ import { Chips, SearchInput } from "@/components/ui-kit"
 import { activeFilterCount, confidenceLabels, noFilters, type BoardFilters, type BoardScope } from "@/lib/board"
 import { formatAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 const factoryScopes: { value: BoardScope; label: string }[] = [
   { value: "all", label: "All" },
@@ -73,19 +74,19 @@ export function FilterMenu({ filters, onChange, labels, assignees }: { filters: 
           <Label>Confidence at least</Label>
           <div role="group" aria-label="Minimum confidence" className="flex gap-1">
             {[0, 1, 2, 3, 4, 5].map((n) => (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={filters.minConfidence === n}
-                title={confidenceLabels[n]}
-                onClick={() => onChange({ ...filters, minConfidence: n })}
-                className={cn(
-                  "focus-visible:ring-ring/50 h-7 flex-1 rounded-md border text-xs tabular-nums outline-none focus-visible:ring-2",
-                  filters.minConfidence === n ? "bg-foreground text-background border-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {n}
-              </button>
+              <Tip key={n} label={confidenceLabels[n]}>
+                <button
+                  type="button"
+                  aria-pressed={filters.minConfidence === n}
+                  onClick={() => onChange({ ...filters, minConfidence: n })}
+                  className={cn(
+                    "focus-visible:ring-ring/50 h-7 flex-1 rounded-md border text-xs tabular-nums outline-none focus-visible:ring-2",
+                    filters.minConfidence === n ? "bg-foreground text-background border-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {n}
+                </button>
+              </Tip>
             ))}
           </div>
         </div>
@@ -152,12 +153,14 @@ export function BoardToolbar({
         )}
       {showSync && !client && (
         <div className="flex items-center gap-1.5" role="status">
-          <span className={cn(syncError && !syncing && "text-danger")} title={syncError || undefined}>
-            {status}
-          </span>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Sync with GitHub now" title="Sync with GitHub now" disabled={syncing} onClick={onSync}>
-            <ArrowsClockwise className={cn(syncing && "animate-spin")} aria-hidden />
-          </Button>
+          <Tip label={syncError || undefined}>
+            <span className={cn(syncError && !syncing && "text-danger")}>{status}</span>
+          </Tip>
+          <Tip label="Sync with GitHub now">
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="Sync with GitHub now" aria-busy={syncing || undefined} disabled={syncing} onClick={onSync}>
+              <ArrowsClockwise className={cn(syncing && "animate-spin")} aria-hidden />
+            </Button>
+          </Tip>
         </div>
       )}
       </div>

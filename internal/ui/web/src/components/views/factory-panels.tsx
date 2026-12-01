@@ -45,7 +45,7 @@ export function HealthTable({ groups, label, empty, format, compact = false }: {
             const rate = failureRate(g.toolCalls, g.toolFailures)
             return (
               <tr key={g.key}>
-                <th scope="row" className="max-w-56 truncate py-2 pr-3 text-left font-medium" title={g.key}>
+                <th scope="row" className="max-w-56 py-2 pr-3 text-left font-medium break-all">
                   {format ? format(g.key) : g.key || "Unknown"}
                 </th>
                 <td className="px-3 py-2 text-right">{formatNumber(g.spans)}</td>

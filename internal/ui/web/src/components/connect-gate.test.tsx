@@ -96,7 +96,7 @@ test("an Operator on the factory's credentials, or a session that says nothing, 
 
 const card: BoardCard = { id: "c1", number: 1, title: "Add search", excerpt: "", column: "backlog", confidence: 0, assignee: "", labels: [], createdAt: 0, updatedAt: 0 }
 
-test("a board card's Start is off without an AI and says why", () => {
+test("a board card's Start is off without an AI and says why", async () => {
   resetAppStore(user({ startConversation: denied(noAI), createProject: allowed }))
   const onStart = vi.fn()
   render(
@@ -104,9 +104,10 @@ test("a board card's Start is off without an AI and says why", () => {
       <KanbanCard card={card} assignees={[]} view="factory" mode="idle" draggable canEdit onOpen={vi.fn()} onStart={onStart} onAct={vi.fn()} onReady={vi.fn()} onPointerDown={vi.fn()} onKeyDown={vi.fn()} consumeClick={() => false} />
     </MemoryRouter>,
   )
-  const start = screen.getByRole("button", { name: "Start work on Add search" }) as HTMLButtonElement
-  expect(start.disabled).toBe(true)
-  expect(start.title).toBe(noAI)
+  const start = screen.getByRole("button", { name: "Start work on Add search" })
+  expect(start.getAttribute("aria-disabled")).toBe("true")
   fireEvent.click(start)
   expect(onStart).not.toHaveBeenCalled()
+  fireEvent.focus(start)
+  expect(await screen.findByText(noAI)).toBeTruthy()
 })

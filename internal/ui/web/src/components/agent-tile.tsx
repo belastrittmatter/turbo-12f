@@ -14,6 +14,7 @@ import { Tile } from "@/components/ui-kit"
 import { formatReasoning } from "@/lib/reasoning"
 import type { Page } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 export type { Agent } from "@/api/types"
 
@@ -184,7 +185,7 @@ function AgentForm({ operator, initial }: { operator: boolean; initial: Agent })
                 {agent.harnesses.map((h) => {
                   const connected = isHarnessConnected(agent, h)
                   return (
-                    <SelectItem key={h} value={h} disabled={!connected} title={!connected ? harnessUnavailableReason(agent, h) : undefined}>
+                    <SelectItem key={h} value={h} disabled={!connected}>
                       {connected ? harnessLabel(h) : `${harnessLabel(h)} (not connected)`}
                     </SelectItem>
                   )
@@ -292,18 +293,19 @@ export function AgentPicker({
 
   if (!operator || readOnly) {
     return (
-      <span
-        title={readOnly ? summary : `${summary} (only an Operator changes the agent)`}
-        aria-label={`Agent: ${summary}`}
-        className="text-muted-foreground inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium"
-      >
-        {agent.error && <WarningCircle className="text-danger size-3.5 shrink-0" aria-hidden />}
-        <span className="bg-muted text-foreground/80 shrink-0 rounded px-1.5 py-0.5 text-[0.6875rem] font-medium">
-          {harnessLabel(current.harness)}
+      <Tip label={readOnly ? summary : `${summary} (only an Operator changes the agent)`}>
+        <span
+          aria-label={`Agent: ${summary}`}
+          className="text-muted-foreground inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium"
+        >
+          {agent.error && <WarningCircle className="text-danger size-3.5 shrink-0" aria-hidden />}
+          <span className="bg-muted text-foreground/80 shrink-0 rounded px-1.5 py-0.5 text-[0.6875rem] font-medium">
+            {harnessLabel(current.harness)}
+          </span>
+          <span className="text-foreground truncate font-medium">{modelText}</span>
+          {reasoningText && <span className="text-muted-foreground shrink-0">{reasoningText}</span>}
         </span>
-        <span className="text-foreground truncate font-medium">{modelText}</span>
-        {reasoningText && <span className="text-muted-foreground shrink-0">{reasoningText}</span>}
-      </span>
+      </Tip>
     )
   }
 
@@ -338,31 +340,32 @@ export function AgentPicker({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            disabled={disabled}
-            title={!currentConnected ? `${summary} (${harnessUnavailableReason(agent, current.harness)})` : summary}
-            aria-label={`Agent: ${summary}`}
-            className={cn(
-              "text-muted-foreground hover:text-foreground hover:bg-muted/70 focus-visible:ring-ring/50 inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 disabled:opacity-50",
-              (agent.error || !currentConnected) && "text-danger",
-            )}
-          />
-        }
-      >
-        {(agent.error || !currentConnected) && <WarningCircle className="size-3.5 shrink-0" aria-hidden />}
-        <span className="flex max-w-52 min-w-0 items-center gap-1.5 sm:max-w-80">
-          <span className="bg-muted text-foreground/80 shrink-0 rounded px-1.5 py-0.5 text-[0.6875rem] font-medium">
-            {harnessLabel(current.harness)}
+      <Tip label={!currentConnected ? `${summary} (${harnessUnavailableReason(agent, current.harness)})` : summary}>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label={`Agent: ${summary}`}
+              className={cn(
+                "text-muted-foreground hover:text-foreground hover:bg-muted/70 focus-visible:ring-ring/50 inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 disabled:opacity-50",
+                (agent.error || !currentConnected) && "text-danger",
+              )}
+            />
+          }
+        >
+          {(agent.error || !currentConnected) && <WarningCircle className="size-3.5 shrink-0" aria-hidden />}
+          <span className="flex max-w-52 min-w-0 items-center gap-1.5 sm:max-w-80">
+            <span className="bg-muted text-foreground/80 shrink-0 rounded px-1.5 py-0.5 text-[0.6875rem] font-medium">
+              {harnessLabel(current.harness)}
+            </span>
+            <span className="text-foreground truncate font-medium">{modelText}</span>
+            {reasoningText && <span className="text-muted-foreground shrink-0">{reasoningText}</span>}
+            {!currentConnected && <span className="text-danger shrink-0 text-[0.6875rem]">Not connected</span>}
           </span>
-          <span className="text-foreground truncate font-medium">{modelText}</span>
-          {reasoningText && <span className="text-muted-foreground shrink-0">{reasoningText}</span>}
-          {!currentConnected && <span className="text-danger shrink-0 text-[0.6875rem]">Not connected</span>}
-        </span>
-        <CaretDown className="size-3 shrink-0 opacity-60" aria-hidden />
-      </PopoverTrigger>
+          <CaretDown className="size-3 shrink-0 opacity-60" aria-hidden />
+        </PopoverTrigger>
+      </Tip>
       <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] gap-0 overflow-hidden p-0 sm:w-96">
         <div className="flex items-start justify-between gap-2 border-b px-3.5 py-2.5">
           <div>
@@ -396,37 +399,37 @@ export function AgentPicker({
                 const connected = isHarnessConnected(agent, h)
                 const reason = !connected ? harnessUnavailableReason(agent, h) : undefined
                 return (
-                  <button
-                    key={h}
-                    type="button"
-                    disabled={!connected}
-                    aria-pressed={selected}
-                    title={reason}
-                    onClick={() => {
-                      if (!connected) return
-                      updateSelection({
-                        harness: h,
-                        model: agent.models[h]?.[0] ?? "",
-                        thinking: h === "agy" ? "medium" : "",
-                      })
-                    }}
-                    className={cn(
-                      "focus-visible:ring-ring/50 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2",
-                      !connected
-                        ? "bg-muted/40 text-muted-foreground/70 cursor-not-allowed border-dashed opacity-65"
-                        : selected
-                          ? "border-foreground bg-foreground text-background"
-                          : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    <span>{harnessLabel(h)}</span>
-                    {!connected && (
-                      <span className="text-muted-foreground inline-flex items-center gap-0.5 text-[0.625rem] font-normal">
-                        <Lock className="size-2.5" aria-hidden />
-                        Not connected
-                      </span>
-                    )}
-                  </button>
+                  <Tip key={h} label={reason}>
+                    <button
+                      type="button"
+                      aria-disabled={!connected}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        if (!connected) return
+                        updateSelection({
+                          harness: h,
+                          model: agent.models[h]?.[0] ?? "",
+                          thinking: h === "agy" ? "medium" : "",
+                        })
+                      }}
+                      className={cn(
+                        "focus-visible:ring-ring/50 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2",
+                        !connected
+                          ? "bg-muted/40 text-muted-foreground/70 border-dashed opacity-65"
+                          : selected
+                            ? "border-foreground bg-foreground text-background"
+                            : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      <span>{harnessLabel(h)}</span>
+                      {!connected && (
+                        <span className="text-muted-foreground inline-flex items-center gap-0.5 text-[0.625rem] font-normal">
+                          <Lock className="size-2.5" aria-hidden />
+                          Not connected
+                        </span>
+                      )}
+                    </button>
+                  </Tip>
                 )
               })}
             </div>
@@ -441,35 +444,35 @@ export function AgentPicker({
                 {agent.models[current.harness]?.map((m) => {
                   const selected = current.model === m
                   return (
-                    <button
-                      key={`${current.harness}:${m}`}
-                      type="button"
-                      role="option"
-                      disabled={!currentConnected}
-                      aria-selected={selected}
-                      title={!currentConnected ? harnessUnavailableReason(agent, current.harness) : undefined}
-                      onClick={() => {
-                        if (!currentConnected) return
-                        updateSelection({ ...current, model: m })
-                      }}
-                      className={cn(
-                        "focus-visible:ring-ring/50 flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors outline-none focus-visible:ring-2",
-                        !currentConnected
-                          ? "text-muted-foreground/60 cursor-not-allowed opacity-65"
-                          : selected
-                            ? "bg-accent text-foreground font-medium"
-                            : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
-                      )}
-                    >
-                      <span className="truncate">{formatModelName(m)}</span>
-                      {!currentConnected ? (
-                        <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-[0.625rem]">
-                          <Lock className="size-3" aria-hidden /> Connect
-                        </span>
-                      ) : (
-                        selected && <Check className="size-3.5 shrink-0" aria-hidden />
-                      )}
-                    </button>
+                    <Tip key={`${current.harness}:${m}`} label={!currentConnected ? harnessUnavailableReason(agent, current.harness) : undefined}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-disabled={!currentConnected}
+                        aria-selected={selected}
+                        onClick={() => {
+                          if (!currentConnected) return
+                          updateSelection({ ...current, model: m })
+                        }}
+                        className={cn(
+                          "focus-visible:ring-ring/50 flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors outline-none focus-visible:ring-2",
+                          !currentConnected
+                            ? "text-muted-foreground/60 opacity-65"
+                            : selected
+                              ? "bg-accent text-foreground font-medium"
+                              : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                        )}
+                      >
+                        <span className="truncate">{formatModelName(m)}</span>
+                        {!currentConnected ? (
+                          <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-[0.625rem]">
+                            <Lock className="size-3" aria-hidden /> Connect
+                          </span>
+                        ) : (
+                          selected && <Check className="size-3.5 shrink-0" aria-hidden />
+                        )}
+                      </button>
+                    </Tip>
                   )
                 })}
                 {unconnectedHarnessModels.length > 0 && (
@@ -478,21 +481,21 @@ export function AgentPicker({
                       Unavailable (connect harness)
                     </div>
                     {unconnectedHarnessModels.map(({ harness: uh, model: um }) => (
-                      <button
-                        key={`${uh}:${um}`}
-                        type="button"
-                        role="option"
-                        disabled
-                        aria-selected={false}
-                        title={harnessUnavailableReason(agent, uh)}
-                        className="text-muted-foreground/65 flex w-full cursor-not-allowed items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs opacity-65"
-                      >
-                        <span className="truncate">{formatModelName(um)}</span>
-                        <span className="bg-muted text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[0.625rem]">
-                          <Lock className="size-2.5" aria-hidden />
-                          {harnessLabel(uh)}
-                        </span>
-                      </button>
+                      <Tip key={`${uh}:${um}`} label={harnessUnavailableReason(agent, uh)}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-disabled
+                          aria-selected={false}
+                          className="text-muted-foreground/65 flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs opacity-65"
+                        >
+                          <span className="truncate">{formatModelName(um)}</span>
+                          <span className="bg-muted text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[0.625rem]">
+                            <Lock className="size-2.5" aria-hidden />
+                            {harnessLabel(uh)}
+                          </span>
+                        </button>
+                      </Tip>
                     ))}
                   </>
                 )}
@@ -528,36 +531,30 @@ export function AgentPicker({
                 const selected = reasoningValue === item.value
                 const itemAvailable = currentConnected && item.supported
                 return (
-                  <button
-                    key={item.value}
-                    type="button"
-                    disabled={!itemAvailable}
-                    aria-pressed={selected}
-                    title={
-                      !currentConnected
-                        ? harnessUnavailableReason(agent, current.harness)
-                        : !item.supported
-                          ? `Not supported by ${harnessLabel(current.harness)}`
-                          : undefined
-                    }
-                    onClick={() => {
-                      if (!itemAvailable) return
-                      updateSelection({
-                        ...current,
-                        thinking: item.value === harnessDefault ? "" : item.value,
-                      })
-                    }}
-                    className={cn(
-                      "focus-visible:ring-ring/50 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2",
-                      !itemAvailable
-                        ? "bg-muted/40 text-muted-foreground/60 cursor-not-allowed border-dashed opacity-60"
-                        : selected
-                          ? "border-foreground bg-foreground text-background"
-                          : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    {item.label}
-                  </button>
+                  <Tip key={item.value} label={!currentConnected ? harnessUnavailableReason(agent, current.harness) : !item.supported ? `Not supported by ${harnessLabel(current.harness)}` : undefined}>
+                    <button
+                      type="button"
+                      aria-disabled={!itemAvailable}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        if (!itemAvailable) return
+                        updateSelection({
+                          ...current,
+                          thinking: item.value === harnessDefault ? "" : item.value,
+                        })
+                      }}
+                      className={cn(
+                        "focus-visible:ring-ring/50 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2",
+                        !itemAvailable
+                          ? "bg-muted/40 text-muted-foreground/60 border-dashed opacity-60"
+                          : selected
+                            ? "border-foreground bg-foreground text-background"
+                            : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      {item.label}
+                    </button>
+                  </Tip>
                 )
               })}
             </div>

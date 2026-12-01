@@ -1,96 +1,61 @@
-import NumberFlow from "@number-flow/react"
-import { ArrowRight, Brain, ChartBar, FlowArrow, Heartbeat, Pulse, Rows, Scales, ShieldWarning, WarningOctagon } from "@phosphor-icons/react"
-import type { ReactNode } from "react"
-import { Link } from "react-router"
+import { CheckCircle, WarningCircle } from "@phosphor-icons/react"
+import { useState, type ReactNode } from "react"
 
 import type { MetricGroup, OverviewPage, TimelinePage, TimelineSpan } from "@/api/types"
 import { ActivityLog } from "@/components/activity-log"
-import { BarList } from "@/components/charts"
 import { FactoryDiagram } from "@/components/factory-diagram"
-import { FindingsList, LaneGrid, ModelUseTable } from "@/components/lane-grid"
-import { Badge } from "@/components/optics/badge"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
-import { toneClasses } from "@/components/status"
-import { Meter, Tile } from "@/components/ui-kit"
-import { FailingSpans, HealthTable, PanelState } from "@/components/views/factory-panels"
-import { spendForecast } from "@/lib/client-view"
-import { formatCost } from "@/lib/cost"
-import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
-import { modelName, stageLabel, stageOf, stageTotals } from "@/lib/model-use"
+import { FindingsList, LaneGrid, ModelUseTable, OwnerName, reachedGoal } from "@/components/lane-grid"
+import { Button } from "@/components/optics/button"
+import { toneClasses, type Tone } from "@/components/status"
+import { StepLabel } from "@/components/step-name"
+import { Meter, MetricCell, MetricRow, Tile } from "@/components/ui-kit"
+import { failingSpans, failureRate } from "@/components/views/factory-panels"
+import { formatNumber } from "@/lib/format"
+import { failedExit } from "@/lib/gantt"
+import { ownerOf, ownerOrder } from "@/lib/owners"
 import { conversationPath } from "@/lib/request-tabs"
-import { stepInfo } from "@/lib/steps"
 import type { Page } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 
-const tips = {
-  grid: "Every part against every step. Hover an icon for the step and its result.",
-  release: "Whether this can go live, and the checks behind it: problems caught before release, the bug bash and the choices the factory made for you.",
-  cost: "Time and money this work has used so far.",
-  findings: "Blocking problems found by the checks that are not fixed yet.",
-  recent: "The latest things that happened on this conversation.",
-  health: "How often each harness and model's tool calls failed on this conversation.",
-  failures: "Runs where a tool call failed or the run ended in an error.",
-  models: "Which AI model each step used and how hard it was asked to think (its reasoning level), with runs, tokens, time and cost. Steps done by a script, with no model, show Script. A default effort is the harness's own level when the factory set none.",
-  map: "The live map of every part and step. Drag to pan, click any node to inspect, or open the full map under Evidence.",
-}
+const plural = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`
 
-const releaseText: Record<OverviewPage["release"]["state"], string> = {
-  none: "Nothing to release yet",
-  red: "Not ready to release",
-  green: "Ready to release",
-  delivered: "Released",
-}
-
-function Jump({ to, children }: { to: string; children: string }) {
+/** Every part against the conversation's steps, ending in the goal; the header counts the parts that reached it. */
+export function PartsTile({ d }: { d: OverviewPage }) {
+  const ready = d.lanes.filter(reachedGoal).length
+  const meta = [`${formatNumber(ready)}/${formatNumber(d.lanes.length)} merged`, d.extraTries > 0 ? plural(d.extraTries, "extra try", "extra tries") : ""].filter(Boolean).join(" · ")
   return (
-    <Link to={to} className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex items-center gap-1 rounded text-xs outline-none focus-visible:ring-2">
-      {children} <ArrowRight className="size-3" aria-hidden />
-    </Link>
-  )
-}
-
-function Fact({ label, to, tip, children }: { label: string; to?: string; tip?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="grid gap-1">
-      <dt className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
-        {label}
-        {to && <Jump to={to}>Open</Jump>}
-      </dt>
-      {tip ? (
-        <Tooltip>
-          <TooltipTrigger render={<dd tabIndex={0} className="focus-visible:ring-ring/50 w-fit cursor-help rounded text-sm outline-none focus-visible:ring-2" />}>{children}</TooltipTrigger>
-          <TooltipContent className="w-80">{tip}</TooltipContent>
-        </Tooltip>
-      ) : (
-        <dd className="text-sm">{children}</dd>
-      )}
-    </div>
-  )
-}
-
-export function PartsByStep({ d }: { d: OverviewPage }) {
-  return (
-    <Tile id="grid" info={tips.grid} title="Parts by step" icon={<Rows aria-hidden />}>
-      <LaneGrid steps={d.steps} lanes={d.lanes} owners={d.owners} />
+    <Tile id="grid" title="Parts" meta={meta}>
+      <LaneGrid steps={d.steps} lanes={d.lanes} />
     </Tile>
   )
 }
 
-/** Release readiness and the checks behind it, in one place. */
+const release: Record<OverviewPage["release"]["state"], { word: string; tone: Tone }> = {
+  none: { word: "Nothing to release yet", tone: "neutral" },
+  red: { word: "Not ready", tone: "warn" },
+  green: { word: "Ready to release", tone: "success" },
+  delivered: { word: "Released", tone: "success" },
+}
+
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** Whether this can go live, then the four numbers behind it, each opening its own page. */
 export function ReleaseTile({ id, d, detailed }: { id: string; d: OverviewPage; detailed: boolean }) {
-  const gate = d.release.state === "red" ? toneClasses.warn : d.release.state === "none" ? toneClasses.neutral : toneClasses.success
+  const look = release[d.release.state]
+  const word = d.release.state === "red" && d.release.standing ? sentence(d.release.standing) : look.word
+  const o = d.outcomes
   const bb = d.bugbash
   const rate = d.quality.catchRate
+  const page = (p: string) => conversationPath(id, p, detailed)
   return (
-    <Tile id="release" info={tips.release} title="Release and checks" icon={<Scales aria-hidden />} action={<Jump to={conversationPath(id, "signoff", detailed)}>Sign-off</Jump>}>
-      <div className="space-y-1.5">
+    <Tile id="release" title="Release" to={page("signoff")}>
+      <div className="space-y-1">
         <p className="flex items-center gap-2 text-sm font-medium">
-          <span aria-hidden className={cn("size-2.5 rounded-full", gate.dot)} />
-          {releaseText[d.release.state]}
-          {d.release.standing && <span className="text-muted-foreground font-normal">· {d.release.standing}</span>}
+          <span aria-hidden className={cn("size-2 rounded-full", toneClasses[look.tone].dot)} />
+          {word}
         </p>
-        {d.release.reasons.length > 0 && (
-          <ul className="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs">
+        {d.release.state === "red" && d.release.reasons.length > 0 && (
+          <ul className="text-muted-foreground space-y-0.5 pl-4 text-xs">
             {d.release.reasons.map((r) => (
               <li key={r} className="text-pretty">
                 {r}
@@ -99,183 +64,58 @@ export function ReleaseTile({ id, d, detailed }: { id: string; d: OverviewPage; 
           </ul>
         )}
       </div>
-      <dl className="mt-auto grid gap-4 border-t pt-3 sm:grid-cols-3">
-        <Fact label="Problems caught before release" to={conversationPath(id, "signoff?section=quality", detailed)}>
-          <span className="text-xl font-semibold tabular-nums">{rate === null ? "–" : `${Math.round(rate * 100)}%`}</span>
-          <span className="text-muted-foreground ml-1.5 text-xs tabular-nums">
-            {formatNumber(d.quality.found)} found, {formatNumber(d.quality.escaped)} got through
-          </span>
-        </Fact>
-        <Fact label="Bug bash" to={conversationPath(id, "signoff?section=bugbash", detailed)}>
-          {bb ? (
-            <>
-              <span className="text-xl font-semibold tabular-nums">
-                <NumberFlow value={bb.tried} locales="en-US" />
-              </span>
-              <span className="text-muted-foreground ml-1.5 text-xs tabular-nums">
-                of {formatNumber(bb.total)} steps · {formatNumber(bb.pass)} pass, {formatNumber(bb.fail)} fail
-              </span>
-              <Meter value={bb.tried} max={Math.max(1, bb.total)} tone={bb.fail > 0 ? "bg-danger" : "bg-success"} className="mt-1.5 h-1.5" />
-            </>
-          ) : (
-            <span className="text-muted-foreground">No bug bash yet.</span>
-          )}
-        </Fact>
-        <Fact label="Chosen for you" to={conversationPath(id, "evidence/decisions", detailed)}>
-          <span className="text-xl font-semibold tabular-nums">{formatNumber(d.decisions.chosen)}</span>
-          <span className="text-muted-foreground ml-1.5 text-xs tabular-nums">of {formatNumber(d.decisions.total)} decisions</span>
-        </Fact>
-      </dl>
-      {d.outcomes.advisorySlopCount > 0 && (
-        <p className="text-muted-foreground flex items-center gap-2 text-xs">
-          Advisory findings
-          <Badge variant="outline" className="tabular-nums">
-            {formatNumber(d.outcomes.advisorySlopCount)}
-          </Badge>
+      <MetricRow label="Release checks" className="mt-auto -mb-4 border-b-0 sm:grid-cols-4 [&>*]:border-b-0">
+        <MetricCell
+          label="Requirements"
+          value={o.criteriaTotal > 0 ? `${formatNumber(o.criteriaMet)}/${formatNumber(o.criteriaTotal)}` : "–"}
+          hint={o.criteriaTotal > 0 && o.criteriaMet === o.criteriaTotal ? "All met" : o.criteriaTotal > 0 ? `${formatNumber(o.criteriaTotal - o.criteriaMet)} open` : "None written"}
+          to={page("signoff?section=checks")}
+        />
+        <MetricCell
+          label="Caught"
+          value={rate === null ? "–" : `${Math.round(rate * 100)}%`}
+          hint={`${formatNumber(d.quality.found)} found, ${formatNumber(d.quality.escaped)} got through`}
+          tone={d.quality.escaped > 0 ? toneClasses.warn.text : undefined}
+          to={page("signoff?section=quality")}
+        />
+        <MetricCell
+          label="Bug bash"
+          value={bb ? `${formatNumber(bb.tried)}/${formatNumber(bb.total)}` : "–"}
+          hint={bb ? (bb.fail > 0 ? `${formatNumber(bb.fail)} failed` : bb.tried === 0 ? "Not started" : `${formatNumber(bb.pass)} passed`) : "None yet"}
+          tone={bb && bb.fail > 0 ? toneClasses.danger.text : undefined}
+          to={page("signoff?section=bugbash")}
+        />
+        <MetricCell
+          label="Chosen for you"
+          value={`${formatNumber(d.decisions.chosen)}/${formatNumber(d.decisions.total)}`}
+          hint="decisions"
+          to={page("evidence/decisions")}
+        />
+      </MetricRow>
+    </Tile>
+  )
+}
+
+/** Problems the checks found that are still open. Only blocking ones are here: they hold the part back until fixed. */
+export function BlockersTile({ id, d, detailed }: { id: string; d: OverviewPage; detailed: boolean }) {
+  const blocking = d.openFindings.filter((f) => f.severity === "blocking")
+  const advisory = d.outcomes.advisorySlopCount
+  return (
+    <Tile id="findings" title="Blockers" meta={formatNumber(blocking.length)} to={conversationPath(id, "evidence/factory", detailed)}>
+      <FindingsList findings={blocking.slice(0, 4)} empty="Nothing is blocking." />
+      {(blocking.length > 4 || advisory > 0) && (
+        <p className="text-muted-foreground text-xs">
+          {[blocking.length > 4 ? `${formatNumber(blocking.length - 4)} more` : "", advisory > 0 ? `${plural(advisory, "advisory finding")}, not blocking` : ""].filter(Boolean).join(" · ")}
         </p>
       )}
-      {d.authorship && <p className="text-muted-foreground text-xs">{d.authorship}</p>}
-    </Tile>
-  )
-}
-
-/** A sentence on what a number is, then its breakdown as label and value rows. */
-function Explain({ title, what, rows }: { title?: string; what: string; rows?: [string, string][] }) {
-  return (
-    <>
-      {title && <p className="font-medium">{title}</p>}
-      <p className="text-pretty">{what}</p>
-      {rows && (
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 tabular-nums">
-          {rows.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-muted-foreground">{k}</dt>
-              <dd className="text-right font-medium">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </>
-  )
-}
-
-/** Cost and time. Roles and tokens are for the people who run the factory. Every figure says what it counts and how
- * it splits between the work before the build and the build itself. */
-export function CostTile({ d, ops }: { d: OverviewPage; ops: boolean }) {
-  const forecast = spendForecast(d.spend, d.outcomes.tasksReady, d.outcomes.tasksTotal, d.costSource !== "unreported")
-  const stages = stageTotals(d.roles)
-  const money = (usd: number) => formatCost(usd, d.costSource)
-  const costRows: [string, string][] = [
-    [stageLabel.before, money(stages.before.usd)],
-    [stageLabel.build, money(stages.build.usd)],
-    ["Total", money(d.spend.usd)],
-  ]
-  if (forecast) costRows.push(["Expected when every part is done", `about ${formatUsd(forecast.expected)}`])
-  const roleSpend = d.roles
-    .map((r) => {
-      const stage = stageOf(r.role)
-      return {
-        label: stepInfo(r.role).label,
-        value: r.tokens,
-        tone: "bg-info",
-        hint: stage === "before" ? stageLabel.before : undefined,
-        tip: (
-          <Explain
-            title={stepInfo(r.role).label}
-            what={stepInfo(r.role).description}
-            rows={[
-              ["Stage", stageLabel[stage]],
-              ["Runs", formatNumber(r.runs)],
-              ["Tokens", formatNumber(r.tokens)],
-              ["Cost", money(r.usd)],
-              ["Time, runs added up", formatDuration(r.seconds)],
-              ...r.models.filter((m) => m.tokens > 0).map((m): [string, string] => [modelName(m), `${formatNumber(m.tokens)} tokens`]),
-            ]}
-          />
-        ),
-      }
-    })
-    .filter((r) => r.value > 0)
-    .sort((a, b) => b.value - a.value)
-  return (
-    <Tile id="cost" info={tips.cost} title="Time and cost" icon={<ChartBar aria-hidden />}>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 tabular-nums">
-        <Fact
-          label="Cost"
-          tip={
-            <Explain
-              what={
-                d.costSource === "unreported"
-                  ? "The tools that did this work do not report what it cost."
-                  : "What the AI models cost, priced from the tokens every run used, including the planning done before anything was built."
-              }
-              rows={costRows}
-            />
-          }
-        >
-          <span className="text-xl font-semibold">{formatCost(d.spend.usd, d.costSource)}</span>
-          {forecast && <span className="text-muted-foreground ml-1.5 text-xs">of about {formatUsd(forecast.expected)}</span>}
-        </Fact>
-        <Fact
-          label="Work time"
-          tip={
-            <Explain
-              what="How long at least one run was working. Runs that overlap, such as parts built side by side, count once. Time spent waiting for you is not counted."
-              rows={[
-                [`${stageLabel.before}, runs added up`, formatDuration(stages.before.seconds)],
-                [`${stageLabel.build}, runs added up`, formatDuration(stages.build.seconds)],
-                ["Work time", formatDuration(d.spend.seconds)],
-              ]}
-            />
-          }
-        >
-          <span className="text-xl font-semibold">{formatDuration(d.spend.seconds)}</span>
-        </Fact>
-        {ops && (
-          <>
-            <Fact
-              label="Tokens used"
-              tip={
-                <Explain
-                  what="Text the models read and wrote, including text read again from their cache or saved to it. A token is roughly a short word."
-                  rows={[
-                    [stageLabel.before, formatNumber(stages.before.tokens)],
-                    [stageLabel.build, formatNumber(stages.build.tokens)],
-                    ["Total", formatNumber(d.spend.tokens)],
-                  ]}
-                />
-              }
-            >
-              <span className="text-xl font-semibold">{formatNumber(d.spend.tokens)}</span>
-            </Fact>
-            <Fact
-              label="Extra tries used"
-              tip={<Explain what="Tries spent after a check found a blocking problem, each one another attempt at the same part. Tries the factory gives for free are not counted." rows={[["Extra tries used", formatNumber(d.extraTries)]]} />}
-            >
-              <span className="text-xl font-semibold">{formatNumber(d.extraTries)}</span>
-            </Fact>
-          </>
-        )}
-      </dl>
-      {d.costSource === "unreported" && <p className="text-muted-foreground text-xs">The tools that did this work do not report what it cost.</p>}
-      {ops && <BarList rows={roleSpend} empty="No spend yet." />}
-    </Tile>
-  )
-}
-
-export function FindingsTile({ id, d, detailed }: { id: string; d: OverviewPage; detailed: boolean }) {
-  return (
-    <Tile id="findings" info={tips.findings} title="Open blocking findings" icon={<ShieldWarning aria-hidden />} action={<Jump to={conversationPath(id, "evidence/factory", detailed)}>Details</Jump>}>
-      <FindingsList findings={d.openFindings.slice(0, 4)} />
-      {d.openFindings.length > 4 && <p className="text-muted-foreground text-xs">and {formatNumber(d.openFindings.length - 4)} more</p>}
     </Tile>
   )
 }
 
 export function ActivityTile({ id, d, detailed }: { id: string; d: OverviewPage; detailed: boolean }) {
   return (
-    <Tile id="recent" info={tips.recent} title="Recent activity" icon={<Pulse aria-hidden />} action={<Jump to={conversationPath(id, "evidence/logs", detailed)}>All activity</Jump>}>
-      {d.recent.length === 0 ? <p className="text-muted-foreground text-sm">Nothing has happened yet.</p> : <ActivityLog events={d.recent} filters={false} pageSize={8} />}
+    <Tile id="recent" title="Activity" to={conversationPath(id, "evidence/logs", detailed)}>
+      {d.recent.length === 0 ? <p className="text-muted-foreground text-sm">Nothing yet.</p> : <ActivityLog events={d.recent} filters={false} pageSize={8} />}
     </Tile>
   )
 }
@@ -287,7 +127,7 @@ export function groupSpans(spans: TimelineSpan[], key: (s: TimelineSpan) => stri
     const g = (by[k] ??= { key: k, spans: 0, seconds: 0, tokens: 0, costUsd: 0, toolCalls: 0, toolFailures: 0 })
     g.spans++
     g.seconds += Math.max(0, ((s.endMs ?? now) - s.startMs) / 1000)
-    g.tokens += s.tokensIn + s.tokensOut
+    g.tokens += s.tokensIn + s.tokensOut + s.cacheRead + s.cacheWrite
     g.costUsd += s.costUsd
     g.toolCalls += s.toolCalls
     g.toolFailures += s.toolFailures
@@ -295,44 +135,111 @@ export function groupSpans(spans: TimelineSpan[], key: (s: TimelineSpan) => stri
   return Object.values(by)
 }
 
-/** Runs where a tool call failed. Shown on its own, above the fold, only when there is something to look at. */
-export function FailingRunsTile({ timeline }: { timeline: Page<TimelinePage> }) {
+/** Amber from one failed call in ten; tool errors slow the work down, they do not stop it. */
+const rateTone = (rate: number) => (rate >= 0.1 ? "bg-warning" : "bg-muted-foreground")
+
+function RateRow({ name, g }: { name: ReactNode; g: MetricGroup }) {
+  const rate = failureRate(g.toolCalls, g.toolFailures)
   return (
-    <Tile id="conv-failures" info={tips.failures} title="Failing runs" icon={<WarningOctagon aria-hidden />}>
-      <PanelState page={timeline}>{(t) => <FailingSpans spans={t.spans} none="No failed runs or tool calls." />}</PanelState>
-    </Tile>
+    <li className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-3 py-1.5 text-sm">
+      <span className="min-w-0 truncate">{name}</span>
+      <Meter value={g.toolFailures} max={Math.max(1, g.toolCalls)} tone={rateTone(rate)} className="h-1.5" />
+      <span className="text-muted-foreground w-28 text-right text-xs tabular-nums">
+        {formatNumber(g.toolFailures)} of {formatNumber(g.toolCalls)}
+      </span>
+    </li>
   )
 }
 
-export function HealthTile({ timeline }: { timeline: Page<TimelinePage> }) {
-  const now = Date.now()
+const listLimit = 5
+
+/** How often the agents' tool calls failed, by role and by model, then the runs that did not end cleanly. A failed
+ * tool call is one the agent saw fail and usually retried; a run that ended in an error is the one to read. */
+export function ToolErrorsTile({ timeline }: { timeline: Page<TimelinePage> }) {
+  const [all, setAll] = useState(false)
+  const t = timeline.data
+  if (!t) return null
+  const now = t.endMs ?? Date.now()
+  const calls = t.totals.toolCalls
+  const failed = t.totals.toolFailures
+  const byOwner = groupSpans(t.spans, (s) => ownerOf(s.role).name, now).sort((a, b) => ownerOrder.indexOf(ownerOf(a.key).id) - ownerOrder.indexOf(ownerOf(b.key).id))
+  const byModel = groupSpans(t.spans, (s) => (s.model ? `${s.harness}/${s.model}` : s.harness), now).sort((a, b) => b.toolCalls - a.toolCalls)
+  const ended = t.spans.filter((s) => failedExit(s) || s.error !== "")
+  const flaky = failingSpans(t.spans).filter((s) => !ended.includes(s))
+  const runs = [...ended, ...flaky.toSorted((a, b) => b.toolFailures - a.toolFailures)]
+  const shown = all ? runs : runs.slice(0, listLimit)
   return (
-    <Tile id="conv-op-health" info={tips.health} title="Harness and model health" icon={<Heartbeat aria-hidden />}>
-      <PanelState page={timeline}>
-        {(t) => (
-          <div className="space-y-5">
-            <HealthTable compact groups={groupSpans(t.spans, (s) => s.harness, now)} label="Harness" empty="No agent runs recorded yet." />
-            <HealthTable compact groups={groupSpans(t.spans, (s) => (s.model ? `${s.harness}/${s.model}` : s.harness), now)} label="Model" empty="No model runs recorded yet." />
+    <Tile id="tool-errors" title="Tool errors" meta={calls > 0 ? `${formatNumber(failed)} of ${formatNumber(calls)} calls · ${Math.round(failureRate(calls, failed) * 100)}%` : undefined}>
+      {failed === 0 && ended.length === 0 ? (
+        <p className="text-muted-foreground flex items-center gap-2 text-sm">
+          <CheckCircle className="text-success size-4" weight="fill" aria-hidden /> No tool call failed.
+        </p>
+      ) : (
+        <>
+          <div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
+            <div>
+              <h3 className="text-muted-foreground mb-1 text-xs font-medium">By role</h3>
+              <ul>
+                {byOwner.map((g) => (
+                  <RateRow key={g.key} name={<OwnerName id={g.key} />} g={g} />
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="text-muted-foreground mb-1 text-xs font-medium">By model</h3>
+              <ul>
+                {byModel.map((g) => (
+                  <RateRow key={g.key} name={g.key || "Unknown"} g={g} />
+                ))}
+              </ul>
+            </div>
           </div>
-        )}
-      </PanelState>
+          {runs.length > 0 && (
+            <div>
+              <h3 className="text-muted-foreground mb-1 text-xs font-medium">Runs</h3>
+              <ul className="divide-y">
+                {shown.map((s) => {
+                  const bad = ended.includes(s)
+                  return (
+                    <li key={s.id} className="flex items-start gap-3 py-2 text-sm">
+                      <WarningCircle className={cn("mt-0.5 size-4 shrink-0", bad ? "text-warning" : "text-muted-foreground")} weight={bad ? "fill" : "regular"} aria-hidden />
+                      <div className="min-w-0 flex-1">
+                        <p>
+                          <StepLabel id={s.role} /> <span className="text-muted-foreground">· {s.lane || "whole conversation"}</span>
+                        </p>
+                        <p className="text-muted-foreground line-clamp-2 text-xs text-pretty">{s.error || (bad ? `Ended: ${s.exit}` : `${formatNumber(s.toolFailures)} of ${formatNumber(s.toolCalls)} calls failed`)}</p>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+              {runs.length > listLimit && (
+                <Button variant="ghost" size="sm" className="-ml-2" onClick={() => setAll((v) => !v)}>
+                  {all ? "Show fewer" : `Show ${formatNumber(runs.length - listLimit)} more`}
+                </Button>
+              )}
+            </div>
+          )}
+        </>
+      )}
     </Tile>
   )
 }
 
 export function ModelsTile({ id, d, detailed }: { id: string; d: OverviewPage; detailed: boolean }) {
   return (
-    <Tile id="models" info={tips.models} title="Models and reasoning" icon={<Brain aria-hidden />} action={<Jump to={conversationPath(id, "evidence/factory", detailed)}>Inside the factory</Jump>}>
+    <Tile id="models" title="Models" to={conversationPath(id, "evidence/factory", detailed)}>
       <ModelUseTable roles={d.roles} />
     </Tile>
   )
 }
 
-/** The live map of parts and steps, for the people who run the factory. */
-export function MapTile({ id, detailed, onSeqAdvance }: { id: string; detailed: boolean; onSeqAdvance: () => void }) {
+/** The live map of parts and steps, for the people who run the factory. `refreshKey` changes when the conversation
+ * starts or stops working, so a map that went quiet reads again at once. */
+export function MapTile({ id, detailed, refreshKey, onSeqAdvance }: { id: string; detailed: boolean; refreshKey: string; onSeqAdvance: () => void }) {
   return (
-    <Tile id="flow" info={tips.map} title="Live map" icon={<FlowArrow aria-hidden />} action={<Jump to={conversationPath(id, "evidence/factory", detailed)}>Open full map</Jump>}>
-      <FactoryDiagram id={id} detailed={false} variant="preview" onSeqAdvance={onSeqAdvance} />
+    <Tile id="flow" title="Map" to={conversationPath(id, "evidence/factory", detailed)}>
+      <FactoryDiagram id={id} detailed={false} variant="preview" refreshKey={refreshKey} onSeqAdvance={onSeqAdvance} />
     </Tile>
   )
 }

@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/optics/pop
 import { readCache, writeCache } from "@/lib/cache"
 import { DEFAULT_MAX_ISSUES, parseGitHubIssueRefInRepo, safeGitHubIssueURL } from "@/lib/github-issue"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 export type SelectedIssue = {
   ref: string
@@ -266,17 +267,13 @@ export function IssuePicker({
                 className="bg-muted/60 inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
               >
                 {href ? (
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={item.title || href}
-                    className="hover:underline inline-flex min-w-0 items-center gap-1 font-mono"
-                  >
-                    <span className="shrink-0">{item.ref}</span>
-                    {item.title && <span className="text-muted-foreground truncate font-sans">{item.title}</span>}
-                    <ArrowSquareOut className="text-muted-foreground size-3 shrink-0" aria-hidden />
-                  </a>
+                  <Tip label={item.title || href}>
+                    <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline inline-flex min-w-0 items-center gap-1 font-mono">
+                      <span className="shrink-0">{item.ref}</span>
+                      {item.title && <span className="text-muted-foreground truncate font-sans">{item.title}</span>}
+                      <ArrowSquareOut className="text-muted-foreground size-3 shrink-0" aria-hidden />
+                    </a>
+                  </Tip>
                 ) : (
                   <span className="inline-flex min-w-0 items-center gap-1 font-mono">
                     <span className="shrink-0">{item.ref}</span>
@@ -378,6 +375,7 @@ export function IssuePicker({
                 <button
                   type="button"
                   aria-label="Refresh issues"
+                  aria-busy={loading}
                   disabled={loading}
                   onClick={() => void loadIssues(repo, issueState)}
                   className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs disabled:opacity-50"

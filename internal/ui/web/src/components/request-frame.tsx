@@ -14,6 +14,7 @@ import { projectPath } from "@/lib/request-tabs"
 import { useApp, type RequestHead } from "@/lib/store"
 import type { Page } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 const quietLink =
   "hover:text-foreground focus-visible:ring-ring/50 inline-flex min-w-0 max-w-full items-center gap-1 rounded font-mono text-xs underline underline-offset-4 outline-none focus-visible:ring-2"
@@ -77,10 +78,12 @@ export function RequestFrame({
           <Skeleton className="h-7 w-64 max-w-full" aria-label="Loading the title" />
         )}
         {state && (
-          <Badge variant="outline" title={now || undefined} className="h-6 shrink-0 gap-1.5 px-2.5 text-xs capitalize">
-            <StatusDot now={now} />
-            {state}
-          </Badge>
+          <Tip label={now || undefined}>
+            <Badge variant="outline" className="h-6 shrink-0 gap-1.5 px-2.5 text-xs capitalize">
+              <StatusDot now={now} />
+              {state}
+            </Badge>
+          </Tip>
         )}
         <span className="text-muted-foreground inline-flex shrink-0 items-center font-mono text-xs">
           {id}
@@ -103,12 +106,14 @@ export function RequestFrame({
           const href = safeGitHubIssueURL(src)
           if (!href) return null
           return (
-            <a key={src.ref} href={href} target="_blank" rel="noopener noreferrer" title={src.title || href} className={cn(quietLink, "text-muted-foreground")}>
-              <GithubLogo className="size-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{src.ref || href}</span>
-              {src.state === "closed" && <span>(closed)</span>}
-              <ArrowSquareOut className="size-3 shrink-0" aria-hidden />
-            </a>
+            <Tip key={src.ref} label={src.title || href}>
+              <a href={href} target="_blank" rel="noopener noreferrer" className={cn(quietLink, "text-muted-foreground")}>
+                <GithubLogo className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{src.ref || href}</span>
+                {src.state === "closed" && <span>(closed)</span>}
+                <ArrowSquareOut className="size-3 shrink-0" aria-hidden />
+              </a>
+            </Tip>
           )
         })}
       </header>

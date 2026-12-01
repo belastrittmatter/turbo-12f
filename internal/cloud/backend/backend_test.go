@@ -289,7 +289,7 @@ func TestBackendAgyOAuthWorkerAskFlow(t *testing.T) {
 	}
 }
 
-func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *testing.T) {
+func TestSyncPlanIssuesCreatesRepoPlanAndFeatureIssuesIdempotently(t *testing.T) {
 	var planLabels []any
 	var planBody string
 	createdIssues := 0
@@ -350,10 +350,6 @@ func TestSyncPlanIssuesCreatesRepoPlanFeatureAndCustomIssuesIdempotently(t *test
 	repo2, issues2, err := b.SyncBoardPlan(context.Background(), home, reqID, "bakery-app", repo, "op@example.com")
 	if err != nil || repo2 != repo || len(issues2) != 1 || createdIssues != 1 {
 		t.Fatalf("second SyncBoardPlan not idempotent: (%q, %+v, %v) createdIssues=%d", repo2, issues2, err, createdIssues)
-	}
-	custom, err := b.CreateBoardIssue(context.Background(), home, reqID, repo, "Add analytics", "Track visits", "op@example.com")
-	if err != nil || custom.Number != 2 || custom.Kind != "custom" {
-		t.Fatalf("CreateBoardIssue = (%+v, %v)", custom, err)
 	}
 }
 

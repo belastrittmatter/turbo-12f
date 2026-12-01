@@ -190,6 +190,32 @@ test("the board reads as a track of four lanes, and each card shows what it is, 
   expect(screen.getAllByText("Nothing here yet. Drag a card in.", { exact: false })).toHaveLength(2)
 })
 
+test("the board names the project's GitHub repository and links to its issues and pull requests", async () => {
+  mockApi()
+  mount()
+  await screen.findByRole("heading", { name: "Board" })
+
+  const repo = screen.getByRole("group", { name: "GitHub repository" })
+  expect(within(repo).getByRole("link", { name: /acme\/bakery/ }).getAttribute("href")).toBe("https://github.com/acme/bakery")
+  expect(within(repo).getByRole("button", { name: "Issues on GitHub" }).getAttribute("href")).toBe("https://github.com/acme/bakery/issues")
+  expect(within(repo).getByRole("button", { name: "Pull requests" }).getAttribute("href")).toBe("https://github.com/acme/bakery/pulls")
+  expect(screen.queryByRole("list", { name: "GitHub issues" })).toBeNull()
+})
+
+test("a project without a repository shows no repository row, and a client is not sent to GitHub", async () => {
+  mockApi({ board: () => ({ ...page(), repository: "", repositoryUrl: "" }) })
+  const first = mount()
+  await screen.findByRole("heading", { name: "Board" })
+  expect(screen.queryByRole("group", { name: "GitHub repository" })).toBeNull()
+  first.unmount()
+
+  mockApi({ board: () => ({ ...page(), ...client }) })
+  mount()
+  await screen.findByText(/Send the team a ticket/)
+  expect(screen.queryByRole("group", { name: "GitHub repository" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Issues on GitHub" })).toBeNull()
+})
+
 test("a card with a conversation links to it", async () => {
   mockApi({
     board: () => {

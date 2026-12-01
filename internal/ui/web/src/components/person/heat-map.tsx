@@ -126,7 +126,7 @@ export function HeatMap({ page, selected, onSelect, label }: { page: ActivityPag
                       onMouseEnter={(e) => show(cell, e.currentTarget)}
                       onMouseLeave={() => setTip(null)}
                       className={cn(
-                        "aspect-square w-full cursor-pointer rounded-[3px] outline-none",
+                        "aspect-square w-full rounded-[3px] outline-none",
                         "focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2",
                         "aria-selected:outline-foreground aria-selected:outline-2 aria-selected:outline-offset-1",
                         shades[cell.level],

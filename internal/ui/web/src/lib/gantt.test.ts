@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test"
 
 import type { TimelineSpan, TimelineWait } from "@/api/types"
-import { clampWindow, endOf, failedExit, fitDomain, ganttLinks, ganttRows, harnessTone, panWindow, roleLabel, ticks, zoomWindow } from "@/lib/gantt"
+import { clampWindow, endOf, failedExit, fitDomain, ganttLinks, ganttRows, panWindow, ticks, zoomWindow } from "@/lib/gantt"
 
 const t0 = Date.parse("2026-11-20T10:00:00Z")
 
@@ -84,22 +84,11 @@ test("ticks fall on round times no closer than the minimum gap", () => {
   expect(ticks({ start: 5, end: 5 }, 900)).toEqual([])
 })
 
-test("each harness has its own colour and unknown ones fall back to grey", () => {
-  expect(harnessTone("omp").bar).not.toBe(harnessTone("agy").bar)
-  expect(harnessTone("claude-code").bar).toBe(harnessTone("claude").bar)
-  expect(harnessTone("something-new").bar).toContain("muted-foreground")
-})
-
 test("only a finished span that did not end cleanly counts as failed", () => {
   expect(failedExit(span({ exit: "rejected" }))).toBe(true)
   expect(failedExit(span({ exit: "accepted" }))).toBe(false)
   expect(failedExit(span({ exit: "", endMs: t0 + 1 }))).toBe(false)
   expect(failedExit(span({ exit: "timed-out", endMs: null }))).toBe(false)
-})
-
-test("role labels read as words", () => {
-  expect(roleLabel("context-creator")).toBe("Context creator")
-  expect(roleLabel("")).toBe("Unknown")
 })
 
 test("each finished bar is joined to the first one that starts after it ends, across rows and waits", () => {

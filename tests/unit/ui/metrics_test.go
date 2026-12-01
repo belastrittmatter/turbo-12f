@@ -9,6 +9,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
+	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
@@ -175,4 +176,83 @@ func seedMetrics(t *testing.T, a *app) *metrics.Store {
 		t.Fatalf("seeding dropped %d rows", st.Dropped)
 	}
 	return rec.Store()
+}
+
+// A team agent that has started but not returned is a running span on the timeline; its finished span replaces it.
+func TestTimelineShowsAWorkingAgentFromItsStepStartedEventUntilItsSpanArrives(t *testing.T) { // not parallel: it owns the default recorder
+	a := newApp(t)
+	rec := metrics.New(a.home.DB, metrics.Options{Warn: func(msg string, n int64) { t.Logf("%s (%d)", msg, n) }})
+	metrics.SetDefault(rec)
+	t.Cleanup(func() {
+		metrics.SetDefault(nil)
+		rec.Close(10 * time.Second)
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	for _, e := range []record.Event{
+		{Type: orchestrator.EvFlowChosen, Detail: map[string]any{"flow": orchestrator.Team.Name}},
+		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"title": "Comment form"}},
+		{Lane: "t1", Type: record.EvStepStarted, Step: orchestrator.Analyze},
+	} {
+		if _, err := a.home.Append(bakeryReq, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	started := time.Now().Add(-90 * time.Second).Truncate(time.Second)
+	outcome := omprpc.Outcome{Status: omprpc.StatusAccepted, Turns: 1,
+		Usage: []omprpc.ModelUsage{{Model: "anthropic/claude-sonnet-5-5", Input: 1000, Output: 100}}}
+	if err := a.home.SessionDone(bakeryReq, "t1", "analyzer", "analyze", omprpc.SessionOf("analyzer-1", "omp", "anthropic/claude-sonnet-5-5", started, started.Add(30*time.Second), outcome)); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []record.Event{
+		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Analyze, Detail: map[string]any{"by": "orchestrator"}},
+		{Lane: "t1", Type: record.EvStepStarted, Step: orchestrator.Engineer},
+	} {
+		if _, err := a.home.Append(bakeryReq, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := rec.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	timeline := func() metrics.TimelinePage {
+		t.Helper()
+		rr := a.get("/api/c/"+bakeryReq+"/timeline", a.operator())
+		if rr.Code != http.StatusOK {
+			t.Fatalf("timeline = %d %s", rr.Code, rr.Body)
+		}
+		return decodeJSON[metrics.TimelinePage](t, rr.Body.Bytes())
+	}
+
+	page := timeline()
+	if len(page.Spans) != 2 || !page.Running || page.Totals.Spans != 2 {
+		t.Fatalf("the finished plan and the working build: %+v", page)
+	}
+	plan, build := page.Spans[0], page.Spans[1]
+	if plan.Role != "analyzer" || plan.EndMs == nil {
+		t.Fatalf("the plan span is finished: %+v", plan)
+	}
+	if build.Role != "engineer" || build.Lane != "t1" || build.EndMs != nil || build.StartMs <= 0 {
+		t.Fatalf("the build has started and has not returned, so its span runs: %+v", build)
+	}
+
+	buildStart := time.Now().Add(-time.Second).Truncate(time.Second)
+	if err := a.home.SessionDone(bakeryReq, "t1", "engineer", "engineer", omprpc.SessionOf("engineer-1", "omp", "anthropic/claude-sonnet-5-5", buildStart, buildStart.Add(time.Second), outcome)); err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	page = timeline()
+	var builds []metrics.TimelineSpan
+	for _, s := range page.Spans {
+		if s.Role == "engineer" {
+			builds = append(builds, s)
+		}
+	}
+	if len(builds) != 1 || builds[0].EndMs == nil || builds[0].ID != metrics.SessionSpanID(bakeryReq, "engineer-1") || len(page.Spans) != 2 || page.Totals.Spans != 2 {
+		t.Fatalf("the returned build is one finished span, with no running copy: %+v", page.Spans)
+	}
 }

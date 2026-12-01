@@ -19,6 +19,7 @@ import { ViewSwitchControl } from "@/components/view-switch"
 import { ProjectSync } from "@/lib/projects"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 type SignedIn = Extract<Session, { signedIn: true }>
 
@@ -36,20 +37,20 @@ export function ThemeSwitch({ className }: { className?: string }) {
       {themeOrder.map((key) => {
         const Glyph = themeIcons[key]
         return (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={pref === key}
-            aria-label={themeLabels[key]}
-            title={themeLabels[key]}
-            onClick={() => setPref(key)}
-            className={cn(
-              "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 grid h-7 w-8 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2",
-              pref === key && "bg-background text-foreground shadow-sm ring-1 ring-black/5 dark:ring-white/10",
-            )}
-          >
-            <Glyph className="size-4" aria-hidden />
-          </button>
+          <Tip key={key} label={themeLabels[key]}>
+            <button
+              type="button"
+              aria-pressed={pref === key}
+              aria-label={themeLabels[key]}
+              onClick={() => setPref(key)}
+              className={cn(
+                "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 grid h-7 w-8 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2",
+                pref === key && "bg-background text-foreground shadow-sm ring-1 ring-black/5 dark:ring-white/10",
+              )}
+            >
+              <Glyph className="size-4" aria-hidden />
+            </button>
+          </Tip>
         )
       })}
     </div>

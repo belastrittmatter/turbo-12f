@@ -13,6 +13,7 @@ import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
 import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
+import { Tip } from "@/components/optics/tooltip"
 
 const PAGE_SIZE = 50
 
@@ -44,9 +45,11 @@ function EventRow({ r, detailed }: { r: ProjectLogRow; detailed: boolean }) {
   return (
     <li className="relative grid items-start gap-x-6 gap-y-1 py-3 pr-1 pl-1 sm:grid-cols-[6.5rem_9rem_minmax(0,1fr)_auto]">
       {look.tone === "danger" && <span aria-hidden className="kerb-danger absolute inset-y-0 left-0 w-1" />}
-      <time dateTime={new Date(r.ts * 1000).toISOString()} title={formatTime(r.ts)} className={cn("text-muted-foreground text-sm tabular-nums", look.tone === "danger" && "pl-4")}>
-        {formatAgo(r.ts)}
-      </time>
+      <Tip label={formatTime(r.ts)}>
+        <time dateTime={new Date(r.ts * 1000).toISOString()} className={cn("text-muted-foreground text-sm tabular-nums", look.tone === "danger" && "pl-4")}>
+          {formatAgo(r.ts)}
+        </time>
+      </Tip>
       {look.tone === "neutral" ? <span className="text-muted-foreground text-sm">{look.label}</span> : <Outcome tone={look.tone}>{look.label}</Outcome>}
       <div className="min-w-0">
         <p className="text-sm break-words text-pretty">{r.summary || "No details recorded."}</p>

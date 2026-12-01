@@ -2,6 +2,7 @@ import type { GitHubRepo, GitHubRepoLanguage } from "@/api/types"
 import { LANGUAGE_LOGO_PATHS } from "@/components/language-logos"
 import { formatPercent } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 export const MAX_REPO_LANGUAGES = 4
 
@@ -118,7 +119,9 @@ export function LanguageBar({ languages, className }: { languages: GitHubRepoLan
       className={cn("bg-muted flex h-1.5 w-full overflow-hidden rounded-full", className)}
     >
       {languages.map((l) => (
-        <span key={l.name} title={languageLabel(l, true)} className="h-full" style={{ width: `${Math.max(l.share, 0.02) * 100}%`, backgroundColor: languageColor(l) }} />
+        <Tip key={l.name} label={languageLabel(l, true)}>
+          <span className="h-full" style={{ width: `${Math.max(l.share, 0.02) * 100}%`, backgroundColor: languageColor(l) }} />
+        </Tip>
       ))}
     </div>
   )

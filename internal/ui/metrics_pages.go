@@ -7,6 +7,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
+	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
 // metricsStore is the store the metrics pages read: the server's own, else the one the process recorded
@@ -23,7 +24,7 @@ func (s *Server) metricsStore(w http.ResponseWriter) (*metrics.Store, bool) {
 	return st, true
 }
 
-// timelinePage is GET /api/c/{id}/timeline: the conversation's agent spans and waits for the Gantt chart.
+// timelinePage is GET /api/c/{id}/timeline: the conversation's agent spans (a working agent as a span with no end) and waits for the Gantt chart.
 func (s *Server) timelinePage(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.requestOf(w, r, v)
 	if !ok {
@@ -33,11 +34,19 @@ func (s *Server) timelinePage(w http.ResponseWriter, r *http.Request, v viewer) 
 	if !ok {
 		return
 	}
-	page, err := st.Timeline(r.Context(), a.ID, time.Now())
+	now := time.Now()
+	page, err := st.Timeline(r.Context(), a.ID, now)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	// A span is recorded when its session ends; the log's step-started events tell which agents are working now.
+	events, err := s.Home.Events(a.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	page = rollup.WithRunningSpans(page, events, now)
 	if page.Project == "" {
 		page.Project = a.Project
 	}

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, expect, test, vi } from "vite-plus/test"
 
@@ -589,48 +589,6 @@ test("renders local draft repo confirmation, one-by-one interactive question wid
   expect(postSpy).toHaveBeenCalledWith("/api/c/r1/mock-ui/approve", expect.objectContaining({ tokens: expect.any(String) }))
 })
 
-test("renders GitHubBoardCard after plan confirmation and creates follow-up GitHub issues", async () => {
-  const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
-  renderConversation({
-    ...conversation,
-    confirmed: "lan@example.com",
-    bound: true,
-    githubBoard: {
-      repo: "huyhuyhuy8s/fresh-bakery",
-      url: "https://github.com/huyhuyhuy8s/fresh-bakery",
-      issues: [
-        {
-          number: 1,
-          ref: "huyhuyhuy8s/fresh-bakery#1",
-          title: "[Plan] Fresh Bakery",
-          url: "https://github.com/huyhuyhuy8s/fresh-bakery/issues/1",
-          state: "open",
-          kind: "plan",
-        },
-      ],
-    },
-  })
-
-  expect(await screen.findByText("GitHub repository and issues")).toBeTruthy()
-  expect(screen.getByText("[Plan] Fresh Bakery")).toBeTruthy()
-
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Re-sync plan" }))
-  })
-  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/github/sync", {})
-
-  fireEvent.click(screen.getByRole("button", { name: "New issue" }))
-  fireEvent.change(screen.getByLabelText("Issue title"), { target: { value: "Add loyalty points" } })
-  fireEvent.change(screen.getByLabelText("Details (optional)"), { target: { value: "Track points per order" } })
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Create GitHub issue" }))
-  })
-  expect(postSpy).toHaveBeenCalledWith("/api/c/r1/github/issues", {
-    title: "Add loyalty points",
-    body: "Track points per order",
-  })
-})
-
 test("a factory reply shows when it came and how long it took, and leaves out what is unknown", async () => {
   renderConversation({
     ...conversation,
@@ -647,7 +605,11 @@ test("a factory reply shows when it came and how long it took, and leaves out wh
   await screen.findByText("First reply")
   const [first, second, third] = screen.getAllByText(/^The factory/)
   expect(first?.textContent).toMatch(/^The factory · .+ · took 1m 12s$/)
-  expect(first?.querySelector("time")?.getAttribute("title")).toMatch(/2023/)
+  const firstTime = first?.querySelector("time")
+  expect(firstTime?.hasAttribute("title")).toBe(false)
+  fireEvent.mouseEnter(firstTime!)
+  fireEvent.mouseMove(firstTime!)
+  await waitFor(() => expect(document.querySelector("[data-slot=tooltip-content]")?.textContent).toMatch(/2023/))
   expect(second?.textContent).not.toContain("took")
   expect(second?.querySelector("time")).not.toBeNull()
   expect(third?.textContent).toBe("The factory")

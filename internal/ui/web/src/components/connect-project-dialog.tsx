@@ -1,5 +1,5 @@
 import { ArrowClockwise, Check, FolderPlus, GithubLogo, Lock, MagnifyingGlass, SpinnerGap, WarningCircle } from "@phosphor-icons/react"
-import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react"
 import { Link } from "react-router"
 
 import { api } from "@/api/client"
@@ -47,8 +47,11 @@ function ConnectProjectDialogForm({
   defaultTeam?: string
 }) {
   const teamsRaw = useApp((s) => s.home?.teams)
-  const teams = teamsRaw ?? []
-  const [selectedTeam, setSelectedTeam] = useState(defaultTeam ?? "")
+  const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
+  const teams = useMemo(() => (teamsRaw ?? []).filter((t) => operator || t.role === "owner" || t.role === "member"), [teamsRaw, operator])
+  const [chosenTeam, setChosenTeam] = useState(defaultTeam ?? "")
+  /** Every project belongs to a team: the one asked for, else the first they build in. With none, the server makes them a personal team. */
+  const selectedTeam = teams.some((t) => t.slug === chosenTeam) ? chosenTeam : (teams[0]?.slug ?? "")
   const [mode, setMode] = useState<ConnectMode>(initialMode)
   const [repoInput, setRepoInput] = useState("")
   const [repoSearch, setRepoSearch] = useState("")
@@ -436,13 +439,12 @@ function ConnectProjectDialogForm({
 
       {teams.length > 0 && (
         <div className="grid gap-1.5">
-          <Label id="connect-team-label">Team (optional)</Label>
-          <Select value={selectedTeam || "__none__"} onValueChange={(v) => setSelectedTeam(v === "__none__" ? "" : String(v ?? ""))}>
+          <Label id="connect-team-label">Team</Label>
+          <Select value={selectedTeam} onValueChange={(v) => setChosenTeam(String(v ?? ""))}>
             <SelectTrigger aria-labelledby="connect-team-label" className="w-full text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__none__">Personal / Unassigned</SelectItem>
               {teams.map((t) => (
                 <SelectItem key={t.slug} value={t.slug}>
                   {t.name} ({t.slug})

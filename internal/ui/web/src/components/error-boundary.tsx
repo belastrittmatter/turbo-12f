@@ -64,7 +64,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </Button>
           </div>
           <details className="text-muted-foreground text-xs">
-            <summary className="cursor-pointer select-none font-medium">Technical details</summary>
+            <summary className="select-none font-medium">Technical details</summary>
             <pre className="bg-muted mt-2 max-h-40 overflow-auto rounded-md p-2 font-mono text-[0.7rem] whitespace-pre-wrap break-words">
               {message}
             </pre>

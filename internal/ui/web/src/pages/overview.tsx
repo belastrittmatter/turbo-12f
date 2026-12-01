@@ -1,26 +1,24 @@
-import { ChartLineUp, Eye, GithubLogo, ShieldWarning } from "@phosphor-icons/react"
+import { Eye, GithubLogo, ShieldWarning } from "@phosphor-icons/react"
 import { useCallback, useState } from "react"
 
 import type { ConversationPage, OverviewPage } from "@/api/types"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
-import { GitHubBoardCard } from "@/components/github-board-card"
+import { PlanSyncButton } from "@/components/plan-sync-button"
 import { useLaneQuestions } from "@/components/needs-you"
 import { RequestFrame } from "@/components/request-frame"
-import { ActivityTile, CostTile, FailingRunsTile, FindingsTile, HealthTile, MapTile, ModelsTile, PartsByStep, ReleaseTile } from "@/components/overview/detail-tiles"
+import { ActivityTile, BlockersTile, MapTile, ModelsTile, PartsTile, ReleaseTile, ToolErrorsTile } from "@/components/overview/detail-tiles"
 import { JobButtons, WorkStatus, isInterrupted } from "@/components/overview/actions/work-controls"
 import { useConversation } from "@/components/overview/actions/use-conversation"
 import { NextBand } from "@/components/overview/next-band"
-import { PartsSummary } from "@/components/overview/parts-summary"
 import { etaSeconds, readConversation } from "@/components/overview/stage"
 import { PipelineTrack } from "@/components/overview/track"
 import { Tile } from "@/components/ui-kit"
 import { TimelineView } from "@/components/timeline-tile"
 import { StepsChart } from "@/components/views/client-charts"
-import { failingSpans } from "@/components/views/factory-panels"
 import { useTimeline } from "@/components/views/use-view-data"
-import { stepSeries } from "@/lib/client-view"
+import { spendForecast, stepSeries } from "@/lib/client-view"
 import { useAudience } from "@/lib/audience"
 import { factoryLayout } from "@/lib/persona"
 import { useApp } from "@/lib/store"
@@ -128,22 +126,25 @@ function OverviewBody({
   const laneQuestions = useLaneQuestions(id)
   const reading = readConversation(d, ask, new Set(laneQuestions.map((q) => q.lane ?? "")))
   const eta = reading.running ? etaSeconds(timeline.data?.spans ?? [], reading.ready, reading.total, Date.now()) : null
-  const failing = timeline.data ? failingSpans(timeline.data.spans).length > 0 : false
   const series = stepSeries(timeline.data?.spans.map((s) => s.endMs) ?? [], Date.now())
   const interrupted = conv ? isInterrupted(conv) : false
-  const track = conv ? (
+  const priced = d.costSource !== "unreported"
+  const forecast = spendForecast(d.spend, d.outcomes.tasksReady, d.outcomes.tasksTotal, priced)?.expected
+  const blocking = d.openFindings.some((f) => f.severity === "blocking")
+  const canSync = conv !== null && (conv.confirmed || Boolean(conv.githubBoard)) && (conv.access.acceptor || conv.access.editor)
+  const track = (
     <>
-      <JobButtons d={conv} id={id} pendingPath={pendingPath} run={run} />
+      {conv && <JobButtons d={conv} id={id} pendingPath={pendingPath} run={run} />}
+      {canSync && <PlanSyncButton id={id} synced={(conv.githubBoard?.issues.length ?? 0) > 0} disabled={pending || conv.busy} run={run} />}
       {!reading.finished && <PreviewAction id={id} d={d} pending={pending} run={run} />}
     </>
-  ) : reading.finished ? undefined : (
-    <PreviewAction id={id} d={d} pending={pending} run={run} />
   )
 
   return (
     <div className="space-y-4">
       <PipelineTrack
         reading={reading}
+        lanes={d.lanes}
         detailed={detailed}
         title="Progress"
         actions={track}
@@ -170,9 +171,7 @@ function OverviewBody({
         setName={setName}
       />
 
-      <TimelineView page={timeline} working={reading.running} />
-
-      {factory && layout !== "checks" && <MapTile id={id} detailed={detailed} onSeqAdvance={refetch} />}
+      <TimelineView page={timeline} working={reading.running} cost={{ usd: d.spend.usd, forecast, unpriced: !priced }} />
 
       {d.warnings && d.warnings.length > 0 && (
         <Alert variant="destructive">
@@ -188,42 +187,32 @@ function OverviewBody({
         </Alert>
       )}
 
-      <PartsSummary d={d} detailed={detailed} spend={!detailed} />
+      {factory && layout !== "lead" && blocking && <BlockersTile id={id} d={d} detailed={detailed} />}
 
-      {factory && !detailed && (
-        <>
-          {failing && <FailingRunsTile timeline={timeline} />}
-          {layout !== "lead" && d.openFindings.length > 0 && <FindingsTile id={id} d={d} detailed={detailed} />}
-        </>
+      {d.lanes.length > 0 && (factory || detailed) && <PartsTile d={d} />}
+
+      {detailed ? (
+        <div className="grid gap-4 xl:grid-cols-2">
+          <ReleaseTile id={id} d={d} detailed={detailed} />
+          <ActivityTile id={id} d={d} detailed={detailed} />
+        </div>
+      ) : (
+        <ReleaseTile id={id} d={d} detailed={detailed} />
       )}
+
+      {factory && layout !== "checks" && <MapTile id={id} detailed={detailed} refreshKey={`${d.building}:${d.state}`} onSeqAdvance={refetch} />}
 
       {detailed && (
         <>
-          {d.lanes.length > 0 && <PartsByStep d={d} />}
-          <div className="grid gap-4 xl:grid-cols-2">
-            <ReleaseTile id={id} d={d} detailed={detailed} />
-            <CostTile d={d} ops={ops} />
-          </div>
           {!factory && (
-            <Tile id="progress" info="Work steps finished over time." title="Progress over time" icon={<ChartLineUp aria-hidden />}>
+            <Tile id="progress" title="Steps done">
               <StepsChart points={series} />
             </Tile>
           )}
-          {factory && layout !== "lead" && <FindingsTile id={id} d={d} detailed={detailed} />}
-          <ActivityTile id={id} d={d} detailed={detailed} />
-          {factory && (
-            <div className="grid gap-4 xl:grid-cols-2">
-              {ops && <HealthTile timeline={timeline} />}
-              <div className={ops ? undefined : "xl:col-span-2"}>
-                <FailingRunsTile timeline={timeline} />
-              </div>
-            </div>
-          )}
+          {ops && <ToolErrorsTile timeline={timeline} />}
           {ops && <ModelsTile id={id} d={d} detailed={detailed} />}
         </>
       )}
-
-      {conv && (conv.confirmed || conv.githubBoard) && <GitHubBoardCard id={id} board={conv.githubBoard} canManage={conv.access.acceptor || conv.access.editor} disabled={pending || conv.busy} run={run} />}
     </div>
   )
 }

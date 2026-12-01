@@ -1,6 +1,7 @@
 package rollup_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -434,5 +435,87 @@ func TestFlowGraphProjectGateRunningAfterBootstrapAndApplyLiveActions(t *testing
 	if gSpecFail.Pre[0].Status != rollup.NodeParked || gSpecFail.Pre[0].Detail != "Waiting for your reply" ||
 		gSpecFail.Pre[1].Status != rollup.NodeParked || gSpecFail.Pre[1].Detail != "Plan needs clarification" {
 		t.Fatalf("failed spec-gate report did not park Request/Context: %+v", gSpecFail.Pre)
+	}
+}
+
+func TestFlowGraphShowsAnAgentRunningFromItsStepStartedEventAndFollowsItToTheEnd(t *testing.T) {
+	t.Parallel()
+	h := openHome(t)
+	if _, err := h.Create("r-1", map[string]any{"title": "Bakery blog"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []record.Event{
+		{Type: record.EvInput, Detail: map[string]any{"text": "A blog"}},
+		{Type: record.EvConfirmed},
+		{Type: orchestrator.EvFlowChosen, Detail: map[string]any{"flow": orchestrator.Team.Name}},
+		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"id": "t1", "title": "Home"}},
+		{Lane: "t1", Type: record.EvStepStarted, Step: orchestrator.Analyze},
+		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Analyze, Detail: map[string]any{"by": "orchestrator"}},
+		{Lane: "t1", Type: record.EvStepStarted, Step: orchestrator.Engineer},
+	} {
+		if _, err := h.Append("r-1", e); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	g, err := rollup.GraphOf(h, "r-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(g.Steps, orchestrator.Team.Steps) {
+		t.Fatalf("graph steps = %v, want the team flow's %v", g.Steps, orchestrator.Team.Steps)
+	}
+	steps := g.Lanes[0].Steps
+	if len(steps) != len(orchestrator.Team.Steps) {
+		t.Fatalf("lane steps = %+v, want one per flow step", steps)
+	}
+	if steps[0].Status != rollup.NodeDone || steps[1].Status != rollup.NodeRunning || steps[1].Started == 0 || steps[2].Status != rollup.NodePending {
+		t.Fatalf("the Developer started and has returned nothing yet, so the build step runs from its start event: %+v", steps)
+	}
+	if !g.Active {
+		t.Fatalf("a running agent makes the graph active, so the page keeps polling")
+	}
+	if reports, err := h.Reports("r-1"); err != nil || len(reports) != 0 {
+		t.Fatalf("no role report exists yet: %v %v", reports, err)
+	}
+
+	for _, e := range []record.Event{
+		{Lane: "t1", Type: record.EvStepDone, Step: orchestrator.Engineer, Detail: map[string]any{"by": "orchestrator"}},
+		{Lane: "t1", Type: record.EvStepStarted, Step: orchestrator.QA},
+	} {
+		if _, err := h.Append("r-1", e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, err = rollup.GraphOf(h, "r-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps = g.Lanes[0].Steps
+	if steps[1].Status != rollup.NodeDone || steps[2].Status != rollup.NodeRunning || !g.Active {
+		t.Fatalf("the build step ends and the checks start: %+v", steps)
+	}
+}
+
+func TestFlowGraphStepsAreTheFlowsAndAClassicRequestKeepsItsEleven(t *testing.T) {
+	t.Parallel()
+	h := openHome(t)
+	if _, err := h.Create("r-1", map[string]any{"title": "Old request"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []record.Event{
+		{Type: record.EvConfirmed},
+		{Lane: "t1", Type: orchestrator.EvTaskAdded, Detail: map[string]any{"id": "t1", "title": "Home"}},
+	} {
+		if _, err := h.Append("r-1", e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, err := rollup.GraphOf(h, "r-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(g.Steps, orchestrator.Classic.Steps) || len(g.Steps) != 11 {
+		t.Fatalf("a request that never chose a flow ran Classic, got steps %v", g.Steps)
 	}
 }

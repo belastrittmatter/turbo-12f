@@ -1,25 +1,72 @@
-import type { FlowGraph, FlowLane, NodeStatus, ReworkEdge, StageNode, StepNode } from "@/api/types"
+import type { FlowGraph, FlowLane, NodeStatus, ReworkEdge, StageNode, StepCell, StepNode } from "@/api/types"
+import { ownerOf, type OwnerId } from "@/lib/owners"
 import { stepLabel } from "@/lib/steps"
 
-export const FLOW_LAYOUT = {
-  PAD: 48,
-  STAGE_W: 164,
-  STAGE_H: 74,
-  STAGE_GAP: 44,
-  ZONE_GAP: 64,
-  LAYER_GAP_X: 72,
-  LANE_GAP_Y: 28,
-  LANE_PAD_X: 16,
-  LANE_HEADER_H: 42,
-  LANE_PAD_TOP: 12,
-  LANE_PAD_BOTTOM: 16,
-  STEP_W: 132,
-  STEP_H: 58,
-  STEP_GAP: 22,
-  REWORK_LANE_STRIDE: 22,
-} as const
-
 export type LayoutMode = "simple" | "detailed"
+
+type Dims = {
+  PAD: number
+  STAGE_W: number
+  STAGE_H: number
+  STAGE_GAP: number
+  ZONE_GAP: number
+  LAYER_GAP_X: number
+  LANE_GAP_Y: number
+  LANE_PAD_X: number
+  LANE_HEADER_H: number
+  LANE_PAD_TOP: number
+  LANE_PAD_BOTTOM: number
+  STEP_W: number
+  STEP_H: number
+  STEP_GAP: number
+  /** Width of the part of a step that arrows meet; a step box may be wider (a simple step carries its label under the block). */
+  GLYPH_W: number
+  /** Height from the top of a step to the line arrows run on. */
+  GLYPH_MID: number
+  REWORK_LANE_STRIDE: number
+}
+
+/** Detailed cards say what a step did. Simple blocks only show where a step stands, so the eleven steps of the classic flow still fit in a lane. */
+export const FLOW_LAYOUT: Record<LayoutMode, Dims> = {
+  detailed: {
+    PAD: 48,
+    STAGE_W: 164,
+    STAGE_H: 74,
+    STAGE_GAP: 44,
+    ZONE_GAP: 64,
+    LAYER_GAP_X: 72,
+    LANE_GAP_Y: 28,
+    LANE_PAD_X: 16,
+    LANE_HEADER_H: 42,
+    LANE_PAD_TOP: 12,
+    LANE_PAD_BOTTOM: 16,
+    STEP_W: 132,
+    STEP_H: 58,
+    STEP_GAP: 22,
+    GLYPH_W: 132,
+    GLYPH_MID: 29,
+    REWORK_LANE_STRIDE: 22,
+  },
+  simple: {
+    PAD: 32,
+    STAGE_W: 132,
+    STAGE_H: 60,
+    STAGE_GAP: 28,
+    ZONE_GAP: 40,
+    LAYER_GAP_X: 48,
+    LANE_GAP_Y: 20,
+    LANE_PAD_X: 12,
+    LANE_HEADER_H: 42,
+    LANE_PAD_TOP: 10,
+    LANE_PAD_BOTTOM: 12,
+    STEP_W: 56,
+    STEP_H: 56,
+    STEP_GAP: 6,
+    GLYPH_W: 36,
+    GLYPH_MID: 18,
+    REWORK_LANE_STRIDE: 22,
+  },
+}
 
 export type PositionedStage = {
   zone: "pre" | "post"
@@ -31,10 +78,13 @@ export type PositionedStage = {
 }
 
 export type DisplayStep = {
+  /** The step's id in the flow: "engineer", "qa", "merge". */
   key: string
   label: string
-  iconId: string
   status: NodeStatus
+  /** The state as Parts by step shows it. A step waiting on a person has no cell there, so it is "" here too. */
+  cell: StepCell
+  owner: OwnerId
   detail: string
   attempts: number
   findingCount: number
@@ -42,7 +92,14 @@ export type DisplayStep = {
   usd: number
   tokens: number
   model?: string
-  rawSteps: StepNode[]
+  /** When the step last started, in Unix seconds; 0 before it has. */
+  started: number
+  /** How often a later step sent the part back to this one, and which steps did. */
+  sentBack: number
+  sentBackBy: string[]
+  /** Racing cue on the block's edge (DESIGN.md §5): `kerb` needs a person, `kerb-danger` failed. */
+  cue: "kerb" | "kerb-danger" | null
+  raw: StepNode
   x: number
   y: number
   width: number
@@ -73,6 +130,7 @@ export type PositionedEdge = {
 }
 
 export type LayoutResult = {
+  mode: LayoutMode
   width: number
   height: number
   stages: PositionedStage[]
@@ -80,51 +138,34 @@ export type LayoutResult = {
   edges: PositionedEdge[]
 }
 
-const SIMPLE_BUCKETS: { key: string; label: string; iconId: string; stepIds: string[] }[] = [
-  { key: "plan", label: "Plan", iconId: "analyze", stepIds: ["analyze"] },
-  { key: "build", label: "Build", iconId: "engineer", stepIds: ["engineer"] },
-  {
-    key: "check",
-    label: "Checks",
-    iconId: "qc",
-    stepIds: ["qc", "ui-check", "deslop", "red-team", "code-review", "qa", "merge-policy"],
-  },
-  { key: "ship", label: "Stage", iconId: "merge", stepIds: ["merge", "deploy-dry-run", "sre"] },
-]
-
-const BUCKET_BY_STEP = new Map<string, (typeof SIMPLE_BUCKETS)[number]>()
-for (const b of SIMPLE_BUCKETS) {
-  for (const id of b.stepIds) BUCKET_BY_STEP.set(id, b)
+/** The grid's cell for a step: what `CellIcon` draws. */
+export function cellOf(status: NodeStatus): StepCell {
+  switch (status) {
+    case "done":
+    case "running":
+    case "sent-back":
+    case "stopped":
+      return status
+    default:
+      return ""
+  }
 }
 
-const STATUS_PRIORITY: NodeStatus[] = ["stopped", "parked", "running", "sent-back"]
-
-function rollupStatus(raw: StepNode[]): NodeStatus {
-  for (const status of STATUS_PRIORITY) {
-    if (raw.some((s) => s.status === status)) return status
+function stepDetail(status: NodeStatus): string {
+  switch (status) {
+    case "running":
+      return "Running"
+    case "stopped":
+      return "Stopped"
+    case "parked":
+      return "Needs OK"
+    case "sent-back":
+      return "Sent back"
+    case "done":
+      return "Done"
+    default:
+      return "Pending"
   }
-  if (raw.length > 0 && raw.every((s) => s.status === "done")) return "done"
-  return "pending"
-}
-
-function summarizeGroupDetail(raw: StepNode[], status: NodeStatus): string {
-  const single = raw.length === 1 ? raw[0] : undefined
-  if (single) {
-    if (single.status === "running") return "Running"
-    if (single.status === "stopped") return "Stopped"
-    if (single.status === "parked") return "Needs OK"
-    if (single.status === "sent-back") return "Sent back"
-    if (single.status === "done") return "Done"
-    return "Pending"
-  }
-  for (const prio of STATUS_PRIORITY) {
-    const match = raw.find((s) => s.status === prio)
-    if (match) return stepLabel(match.id)
-  }
-  const doneCount = raw.filter((s) => s.status === "done").length
-  if (doneCount > 0 && doneCount < raw.length) return `${doneCount}/${raw.length} done`
-  if (status === "done") return `${raw.length}/${raw.length} done`
-  return `${raw.length} steps`
 }
 
 type PreparedLane = {
@@ -134,96 +175,53 @@ type PreparedLane = {
   rework: ReworkEdge[]
 }
 
-function prepareLaneSteps(lane: FlowLane, mode: LayoutMode): PreparedLane {
-  const isSplit = lane.splitInto.length > 0
-  if (mode === "detailed" || isSplit) {
-    const stepMap = new Set(lane.steps.map((s) => s.id))
-    const steps = lane.steps.map((s) => ({
-      key: s.id,
-      label: stepLabel(s.id),
-      iconId: s.id,
-      status: s.status,
-      detail: summarizeGroupDetail([s], s.status),
-      attempts: s.attempts,
-      findingCount: s.findingCount,
-      seconds: s.seconds,
-      usd: s.usd,
-      tokens: s.tokens,
-      model: s.model,
-      rawSteps: [s],
-    }))
-    const rework = lane.rework.filter((r) => r.from !== r.to && stepMap.has(r.from) && stepMap.has(r.to))
-    return { lane, isSplit, steps, rework }
-  }
+const WAITING_ON_PERSON: Record<string, true> = { "Waiting for your OK": true, "Stuck: needs you": true }
 
-  const order: { key: string; label: string; iconId: string; rawSteps: StepNode[] }[] = []
-  const byKey = new Map<string, { key: string; label: string; iconId: string; rawSteps: StepNode[] }>()
-  const stepToKey = new Map<string, string>()
+/** The grid's cue: a failed step has a danger kerb; the step a person must answer, or one that sent the part back while the part waits for a person, a kerb. */
+function cueOf(status: NodeStatus, laneState: string): DisplayStep["cue"] {
+  if (status === "stopped") return "kerb-danger"
+  if (status === "parked" || (status === "sent-back" && WAITING_ON_PERSON[laneState])) return "kerb"
+  return null
+}
 
-  for (const s of lane.steps) {
-    const bucket = BUCKET_BY_STEP.get(s.id)
-    if (bucket) {
-      let group = byKey.get(bucket.key)
-      if (!group) {
-        group = { key: bucket.key, label: bucket.label, iconId: bucket.iconId, rawSteps: [] }
-        byKey.set(bucket.key, group)
-        order.push(group)
-      }
-      group.rawSteps.push(s)
-      stepToKey.set(s.id, bucket.key)
-    } else {
-      const solo = { key: s.id, label: stepLabel(s.id), iconId: s.id, rawSteps: [s] }
-      byKey.set(s.id, solo)
-      order.push(solo)
-      stepToKey.set(s.id, s.id)
-    }
-  }
+/**
+ * Every lane shows the flow's own steps, one block each, in the flow's order: the same steps and states as Parts by
+ * step. Detailed also shows a step only a problem named, so a failure on one is never hidden.
+ */
+function prepareLaneSteps(lane: FlowLane, flowSteps: string[], mode: LayoutMode): PreparedLane {
+  const inFlow = mode === "simple" && flowSteps.length > 0 ? new Set(flowSteps) : null
+  const raw = inFlow ? lane.steps.filter((s) => inFlow.has(s.id)) : lane.steps
+  const present = new Set(raw.map((s) => s.id))
 
-  const steps = order.map((g) => {
-    const status = rollupStatus(g.rawSteps)
-    let attempts = 0
-    let findingCount = 0
-    let seconds = 0
-    let usd = 0
-    let tokens = 0
-    let model: string | undefined
-    for (const s of g.rawSteps) {
-      attempts += s.attempts
-      findingCount += s.findingCount
-      seconds += s.seconds
-      usd += s.usd
-      tokens += s.tokens
-      if (s.model) model = s.model
-    }
-    return {
-      key: g.key,
-      label: g.label,
-      iconId: g.iconId,
-      status,
-      detail: summarizeGroupDetail(g.rawSteps, status),
-      attempts,
-      findingCount,
-      seconds,
-      usd,
-      tokens,
-      model,
-      rawSteps: g.rawSteps,
-    }
-  })
-
-  const reworkMap = new Map<string, ReworkEdge>()
+  const sentBack = new Map<string, { count: number; by: string[] }>()
   for (const r of lane.rework) {
-    const from = stepToKey.get(r.from) ?? r.from
-    const to = stepToKey.get(r.to) ?? r.to
-    if (from === to || !byKey.has(from) || !byKey.has(to)) continue
-    const k = `${from}|${to}|${r.kind}`
-    const prev = reworkMap.get(k)
-    if (prev) prev.count += r.count
-    else reworkMap.set(k, { from, to, kind: r.kind, count: r.count })
+    const hit = sentBack.get(r.to) ?? { count: 0, by: [] }
+    hit.count += r.count
+    if (!hit.by.includes(r.from)) hit.by.push(r.from)
+    sentBack.set(r.to, hit)
   }
 
-  const rework = [...reworkMap.values()].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.kind.localeCompare(b.kind))
-  return { lane, isSplit, steps, rework }
+  const steps = raw.map((s) => ({
+    key: s.id,
+    label: stepLabel(s.id),
+    status: s.status,
+    cell: cellOf(s.status),
+    owner: ownerOf(s.id).id,
+    detail: stepDetail(s.status),
+    attempts: s.attempts,
+    findingCount: s.findingCount,
+    seconds: s.seconds,
+    usd: s.usd,
+    tokens: s.tokens,
+    model: s.model,
+    started: s.started,
+    sentBack: sentBack.get(s.id)?.count ?? 0,
+    sentBackBy: sentBack.get(s.id)?.by ?? [],
+    cue: cueOf(s.status, lane.state),
+    raw: s,
+  }))
+  const rework = lane.rework.filter((r) => r.from !== r.to && present.has(r.from) && present.has(r.to))
+  return { lane, isSplit: lane.splitInto.length > 0, steps, rework }
 }
 
 function cubicH(x1: number, y1: number, x2: number, y2: number): string {
@@ -252,10 +250,13 @@ export function layoutFlowGraph(graph: FlowGraph, mode: LayoutMode): LayoutResul
     STEP_W,
     STEP_H,
     STEP_GAP,
+    GLYPH_W,
+    GLYPH_MID,
     REWORK_LANE_STRIDE,
-  } = FLOW_LAYOUT
+  } = FLOW_LAYOUT[mode]
+  const glyphInset = (STEP_W - GLYPH_W) / 2
 
-  const prepared = graph.lanes.map((l) => prepareLaneSteps(l, mode))
+  const prepared = graph.lanes.map((l) => prepareLaneSteps(l, graph.steps, mode))
   const laneById = new Map(prepared.map((p) => [p.lane.id, p]))
   const splitChildren = new Map<string, string[]>()
   for (const p of prepared) {
@@ -471,7 +472,7 @@ export function layoutFlowGraph(graph: FlowGraph, mode: LayoutMode): LayoutResul
     })
   }
 
-  const stepRowMidY = (pl: PositionedLane) => pl.y + LANE_HEADER_H + LANE_PAD_TOP + STEP_H / 2
+  const stepRowMidY = (pl: PositionedLane) => pl.y + LANE_HEADER_H + LANE_PAD_TOP + GLYPH_MID
   const hasIncoming = new Set<string>()
   const hasOutgoing = new Set<string>()
   const emittedPairs = new Set<string>()
@@ -535,7 +536,7 @@ export function layoutFlowGraph(graph: FlowGraph, mode: LayoutMode): LayoutResul
         id: `step:${pl.lane.id}:${a.key}->${b.key}`,
         kind: "flow",
         status: chainStatus(a.status, b.status),
-        path: cubicH(a.x + a.width, a.y + a.height / 2, b.x, b.y + b.height / 2),
+        path: cubicH(a.x + a.width - glyphInset, a.y + GLYPH_MID, b.x + glyphInset, b.y + GLYPH_MID),
       })
     }
 
@@ -577,7 +578,7 @@ export function layoutFlowGraph(graph: FlowGraph, mode: LayoutMode): LayoutResul
     }
   }
 
-  return { width, height, stages, lanes, edges }
+  return { mode, width, height, stages, lanes, edges }
 }
 
 export type FocusKind = "active" | "attention" | "all"
@@ -603,7 +604,7 @@ function laneFocusRect(pl: PositionedLane, matchingSteps: DisplayStep[], mode: L
   }
   const minStepX = Math.min(...matchingSteps.map((s) => s.x))
   const maxStepX = Math.max(...matchingSteps.map((s) => s.x + s.width))
-  const expand = FLOW_LAYOUT.STEP_W + FLOW_LAYOUT.STEP_GAP + 16
+  const expand = FLOW_LAYOUT.detailed.STEP_W + FLOW_LAYOUT.detailed.STEP_GAP + 16
   const x1 = Math.max(pl.x, minStepX - expand)
   const x2 = Math.min(pl.x + pl.width, maxStepX + expand)
   return { x: x1, y: pl.y, width: Math.max(1, x2 - x1), height: pl.height }

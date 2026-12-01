@@ -19,7 +19,7 @@ function YearSwitcher({ years, year, onYear }: { years: number[]; year: number; 
           aria-current={o.value === year ? "true" : undefined}
           onClick={() => onYear(o.value)}
           className={cn(
-            "focus-visible:ring-ring/50 shrink-0 cursor-pointer rounded-md px-3 py-1.5 text-left text-sm whitespace-nowrap outline-none focus-visible:ring-2",
+            "focus-visible:ring-ring/50 shrink-0 rounded-md px-3 py-1.5 text-left text-sm whitespace-nowrap outline-none focus-visible:ring-2",
             o.value === year ? "bg-primary text-primary-foreground font-medium" : "text-muted-foreground hover:bg-accent hover:text-foreground",
           )}
         >

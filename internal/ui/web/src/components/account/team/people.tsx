@@ -22,6 +22,7 @@ import { formatTime } from "@/lib/format"
 import { useApp } from "@/lib/store"
 import { useActions, type RunAction } from "@/lib/use-actions"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 export type OperatorAccess = { data: AccessPage | null; refetch: () => void }
 
@@ -176,10 +177,12 @@ function InvitedRow({ m, d, busy, run }: { m: TeamMemberView; d: TeamPage; busy:
       }
     >
       <div className="truncate text-sm font-medium">{m.email}</div>
-      <div className="text-muted-foreground text-xs" title={m.pending ? formatTime(m.pending.created) : undefined}>
-        Invited as {m.role}
-        {m.pending && ` by ${m.pending.by} ${agoInWords(m.pending.created)}`}
-      </div>
+      <Tip label={m.pending ? formatTime(m.pending.created) : undefined}>
+        <div className="text-muted-foreground text-xs">
+          Invited as {m.role}
+          {m.pending && ` by ${m.pending.by} ${agoInWords(m.pending.created)}`}
+        </div>
+      </Tip>
     </PersonRow>
   )
 }

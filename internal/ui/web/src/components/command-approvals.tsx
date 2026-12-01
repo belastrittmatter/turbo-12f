@@ -13,6 +13,7 @@ import { requestPath, type TabSlug } from "@/lib/request-tabs"
 import { useApp } from "@/lib/store"
 import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 const decidedText: Record<CommandDecision, (reason: string) => string> = {
   allow: () => "Approved. The command runs now.",
@@ -23,9 +24,11 @@ export function RequestLink({ id, tab = "", className }: { id: string; tab?: Tab
   const known = useApp((s) => s.home?.requests.find((r) => r.id === id))
   const title = known ? plainTitle(known.title) : id
   return (
-    <Link to={requestPath(id, tab)} title={known?.fullTitle ?? id} className={cn("text-foreground font-medium underline-offset-4 hover:underline", className)}>
-      {title}
-    </Link>
+    <Tip label={known?.fullTitle ?? id}>
+      <Link to={requestPath(id, tab)} className={cn("text-foreground font-medium underline-offset-4 hover:underline", className)}>
+        {title}
+      </Link>
+    </Tip>
   )
 }
 
@@ -77,9 +80,9 @@ function CommandRow({ approval: a, showRequest, edge, compact }: { approval: App
             <code>{a.command}</code>
           </pre>
           {a.cwd && (
-            <p title={a.cwd} className="text-muted-foreground truncate font-mono text-xs">
-              {a.cwd}
-            </p>
+            <Tip label={a.cwd}>
+              <p className="text-muted-foreground truncate font-mono text-xs">{a.cwd}</p>
+            </Tip>
           )}
         </div>
         {a.canDecide && !denying && (

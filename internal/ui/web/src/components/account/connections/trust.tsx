@@ -37,7 +37,7 @@ export function TrustNotes({ compact = false, className }: { compact?: boolean; 
   if (compact) {
     return (
       <details className={cn("bg-muted/40 group rounded-xl border p-3", className)}>
-        <summary className="focus-visible:ring-ring/50 flex cursor-pointer list-none items-start gap-2 rounded-md text-sm outline-none focus-visible:ring-2">
+        <summary className="focus-visible:ring-ring/50 flex list-none items-start gap-2 rounded-md text-sm outline-none focus-visible:ring-2">
           <LockKey className="mt-0.5 size-4 shrink-0" weight="fill" aria-hidden />
           <span>
             <span className="font-semibold">How your credentials are protected</span>

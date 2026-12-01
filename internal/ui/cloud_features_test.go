@@ -125,9 +125,6 @@ func (stubCloudBackend) RepoOwners(context.Context, record.Home, string) (GitHub
 func (stubCloudBackend) SyncBoardPlan(context.Context, record.Home, string, string, string, string) (string, []GitHubManagedIssueExport, error) {
 	return "", nil, nil
 }
-func (stubCloudBackend) CreateBoardIssue(context.Context, record.Home, string, string, string, string, string) (GitHubManagedIssueExport, error) {
-	return GitHubManagedIssueExport{}, nil
-}
 func (stubCloudBackend) RunConfirmState(record.Home, string, string, string, string) error {
 	return nil
 }

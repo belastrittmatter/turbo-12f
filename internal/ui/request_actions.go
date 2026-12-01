@@ -374,10 +374,20 @@ func (s *Server) syncGitHubBoard(w http.ResponseWriter, r *http.Request, v viewe
 		deny(w, http.StatusConflict, "confirm or set a repository name before syncing to GitHub")
 		return
 	}
+	_, projectKnown, _ := s.Home.FindProjectByName(projectName)
 	repo, issues, err := s.Cloud.SyncBoardPlan(r.Context(), s.Home, a.ID, projectName, repoSlug, v.User.Email)
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if !projectKnown && projectName != "" {
+		// The sync registered the project: it belongs to the syncing person's team like any project they start.
+		if _, nowKnown, _ := s.Home.FindProjectByName(projectName); nowKnown {
+			if cerr := s.claimNewProject(v.User, projectName, ""); cerr != nil {
+				s.fail(w, cerr)
+				return
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, fields{
 		"ok":     true,
@@ -385,38 +395,6 @@ func (s *Server) syncGitHubBoard(w http.ResponseWriter, r *http.Request, v viewe
 		"url":    "https://github.com/" + repo,
 		"issues": issues,
 	})
-}
-
-func (s *Server) createGitHubBoardIssue(w http.ResponseWriter, r *http.Request, v viewer) {
-	a, ok := s.requestOf(w, r, v)
-	if !ok {
-		return
-	}
-	if !a.Editor && !a.Acceptor {
-		deny(w, http.StatusForbidden, "only an Editor or Acceptor creates board issues")
-		return
-	}
-	if s.Cloud == nil {
-		deny(w, http.StatusBadRequest, "creating GitHub issues requires cloud mode with GITHUB_TOKEN configured")
-		return
-	}
-	title := strings.TrimSpace(r.PostFormValue("title"))
-	body := strings.TrimSpace(r.PostFormValue("body"))
-	if title == "" {
-		deny(w, http.StatusBadRequest, "enter an issue title")
-		return
-	}
-	_, repoSlug := s.resolveRequestGitHubTarget(a)
-	if repoSlug == "" {
-		deny(w, http.StatusConflict, "link or sync a GitHub repository first")
-		return
-	}
-	issue, err := s.Cloud.CreateBoardIssue(r.Context(), s.Home, a.ID, repoSlug, title, body, v.User.Email)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, fields{"ok": true, "issue": issue})
 }
 
 func (s *Server) changeRequest(v viewer, id, decision, to string) error {

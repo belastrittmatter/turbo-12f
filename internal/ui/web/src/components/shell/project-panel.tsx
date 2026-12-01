@@ -10,6 +10,7 @@ import type { ConversationActions } from "@/lib/conversation-actions"
 import { projectLinks, projectPath } from "@/lib/request-tabs"
 import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 /** Conversations listed before "Show more"; the one you are in is always listed. */
 const SHOWN = 8
@@ -67,15 +68,16 @@ function ArchivedList({ entry, actions, onNavigate }: { entry: Scope; actions: C
               <Link to={`/c/${r.id}`} onClick={onNavigate} className={cn("text-muted-foreground hover:text-foreground min-w-0 flex-1 truncate rounded-lg px-2.5 py-1.5 text-xs", focusRing)}>
                 {plainTitle(r.title)}
               </Link>
-              <button
-                type="button"
-                aria-label={`Restore ${plainTitle(r.title)}`}
-                title="Restore"
-                onClick={() => void actions.archive(r.id, false)}
-                className={cn("text-muted-foreground hover:bg-sidebar-accent hover:text-foreground grid size-7 shrink-0 place-items-center rounded-md", focusRing)}
-              >
-                <ArrowCounterClockwise className="size-3.5" aria-hidden />
-              </button>
+              <Tip label="Restore">
+                <button
+                  type="button"
+                  aria-label={`Restore ${plainTitle(r.title)}`}
+                  onClick={() => void actions.archive(r.id, false)}
+                  className={cn("text-muted-foreground hover:bg-sidebar-accent hover:text-foreground grid size-7 shrink-0 place-items-center rounded-md", focusRing)}
+                >
+                  <ArrowCounterClockwise className="size-3.5" aria-hidden />
+                </button>
+              </Tip>
             </li>
           ))}
         </ul>

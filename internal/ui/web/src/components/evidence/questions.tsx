@@ -12,6 +12,7 @@ import { Chips, ClampText, SearchInput } from "@/components/ui-kit"
 import { matches } from "@/lib/format"
 import { conversationPath } from "@/lib/request-tabs"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 const groupText: Record<QuestionGroup, string> = {
   open: "Waiting for your answer",
@@ -121,9 +122,11 @@ function QuestionProof({ q, n, active }: { q: QuestionEntry; n: number; active: 
                 {o.description && <span className="text-muted-foreground block text-xs break-words">{o.description}</span>}
               </span>
               {o.recommended && (
-                <span title="Suggested by the factory" className="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-xs">
-                  <Star weight="fill" className="size-3" aria-hidden /> Suggested
-                </span>
+                <Tip label="Suggested by the factory">
+                  <span className="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-xs">
+                    <Star weight="fill" className="size-3" aria-hidden /> Suggested
+                  </span>
+                </Tip>
               )}
               {o.chosen && <span className="sr-only">Chosen</span>}
             </li>

@@ -15,6 +15,7 @@ import { Textarea } from "@/components/optics/textarea"
 import { ticketKinds, type BoardMutation } from "@/lib/board"
 import { cn } from "@/lib/utils"
 import { projectApi } from "@/pages/project/shared"
+import { Tip } from "@/components/optics/tooltip"
 
 const kindIcons: Record<BoardTicketKind, Icon> = { feedback: ChatCircleText, bug: Bug, feature: Lightbulb }
 
@@ -117,21 +118,21 @@ export function TicketDialog({ open, onOpenChange, project, repository, view, as
                   const Glyph = kindIcons[k.value]
                   const on = kind === k.value
                   return (
-                    <button
-                      key={k.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      title={k.hint}
-                      disabled={working}
-                      onClick={() => setKind(k.value)}
-                      className={cn(
-                        "focus-visible:ring-ring/50 flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-medium outline-none focus-visible:ring-2",
-                        on ? "border-primary bg-primary/10 text-foreground" : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <Glyph className="size-4" weight={on ? "fill" : "regular"} aria-hidden /> {k.label}
-                    </button>
+                    <Tip key={k.value} label={k.hint}>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        disabled={working}
+                        onClick={() => setKind(k.value)}
+                        className={cn(
+                          "focus-visible:ring-ring/50 flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-medium outline-none focus-visible:ring-2",
+                          on ? "border-primary bg-primary/10 text-foreground" : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <Glyph className="size-4" weight={on ? "fill" : "regular"} aria-hidden /> {k.label}
+                      </button>
+                    </Tip>
                   )
                 })}
               </div>

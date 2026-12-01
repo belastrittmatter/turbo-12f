@@ -10,6 +10,7 @@ import { StepLabel } from "@/components/step-name"
 import { ClampText } from "@/components/ui-kit"
 import type { DisplayStep, PositionedLane } from "@/lib/flow-layout"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
+import { ownerOf } from "@/lib/owners"
 import { requestPath, sectionPath } from "@/lib/request-tabs"
 import { stepInfo } from "@/lib/steps"
 import { cn } from "@/lib/utils"
@@ -216,7 +217,7 @@ export function DiagramInspector({
                 <Badge variant="outline">{statusMeta[selection.step.status].label}</Badge>
               </div>
               <DrawerDescription>
-                {selection.lane.lane.id} · {selection.lane.lane.title}
+                {selection.lane.lane.id} · {selection.lane.lane.title} · {ownerOf(selection.step.key).name}
               </DrawerDescription>
             </DrawerHeader>
             <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
@@ -236,33 +237,12 @@ export function DiagramInspector({
               {selection.lane.lane.reason && (
                 <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">{selection.lane.lane.reason}</div>
               )}
-              {detailed && selection.step.rawSteps.length === 1 && selection.step.rawSteps[0] ? (
-                <StepDetailBlock step={selection.step.rawSteps[0]} />
+              {detailed ? (
+                <StepDetailBlock step={selection.step.raw} />
               ) : (
-                <div className="space-y-2">
-                  <p className="text-muted-foreground text-xs font-medium">Steps in this stage</p>
-                  <ul className="space-y-1.5">
-                    {selection.step.rawSteps.map((raw) => (
-                      <li key={raw.id} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <NodeGlyph status={raw.status} className="size-3.5" />
-                          <StepLabel id={raw.id} />
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          {raw.findingCount > 0 && <Badge variant="outline">{raw.findingCount} findings</Badge>}
-                          <span className="text-muted-foreground tabular-nums">{statusMeta[raw.status].label}</span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                  {!detailed && (
-                    <div className="pt-1">
-                      <Button render={<Link to={requestPath(id, "progress", true)} />} variant="outline" size="sm">
-                        Inspect full step details
-                      </Button>
-                    </div>
-                  )}
-                </div>
+                <Button render={<Link to={requestPath(id, "progress", true)} />} variant="outline" size="sm">
+                  Inspect full step details
+                </Button>
               )}
             </div>
             <DrawerFooter className="border-t">

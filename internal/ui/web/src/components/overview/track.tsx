@@ -1,7 +1,11 @@
-import { ChatCircleText, CheckCircle, CircleDashed, CircleNotch, Clock, FlagCheckered, HandPalm, Hammer, Rocket, SealCheck, WarningOctagon, type Icon } from "@phosphor-icons/react"
+import { ChatCircleText, CircleNotch, Clock, FlagCheckered, HandPalm, Hammer, Rocket, SealCheck, WarningOctagon, type Icon } from "@phosphor-icons/react"
 import type { ReactNode } from "react"
 
+import type { Lane, StepCell } from "@/api/types"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
 import type { Mood, Reading, Sector, SectorKey } from "@/components/overview/stage"
+import { CellIcon, stateInfo, toneClasses } from "@/components/status"
+import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const sectorIcon: Record<SectorKey, Icon> = { ask: ChatCircleText, confirm: SealCheck, run: Hammer, release: Rocket }
@@ -13,31 +17,55 @@ const moodLook: Record<Mood, { marker: string; icon: Icon; iconClass: string; te
   waiting: { marker: "bg-foreground", icon: Clock, iconClass: "", text: "text-foreground" },
 }
 
-const youIcon = "text-primary"
+/** A sector's status speaks the same visual language as the step cells of Parts by step. */
+const moodCell: Partial<Record<Mood, StepCell>> = { working: "running", blocked: "stopped" }
 
 function Status({ sector }: { sector: Sector }) {
-  if (sector.standing === "done") {
+  const cell: StepCell | undefined = sector.standing === "done" ? "done" : sector.standing === "ahead" || !sector.mood ? "" : moodCell[sector.mood]
+  if (cell !== undefined) {
     return (
-      <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-        <CheckCircle className="text-success size-4 shrink-0" weight="fill" aria-hidden />
+      <p className={cn("flex items-center gap-1.5 text-xs", cell === "" || cell === "done" ? "text-muted-foreground" : cn("font-medium", toneClasses[cell === "running" ? "info" : "danger"].text))}>
+        <span aria-hidden className="inline-grid">
+          <CellIcon cell={cell} className="size-4" />
+        </span>
         {sector.word}
       </p>
     )
   }
-  if (sector.standing === "ahead" || !sector.mood) {
-    return (
-      <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-        <CircleDashed className="size-4 shrink-0" aria-hidden />
-        {sector.word}
-      </p>
-    )
-  }
-  const look = moodLook[sector.mood]
+  const look = moodLook[sector.mood ?? "waiting"]
   return (
     <p className={cn("flex items-start gap-1.5 text-xs font-medium", look.text)}>
-      <look.icon className={cn("mt-px size-4 shrink-0", sector.mood === "you" && youIcon, look.iconClass)} weight={sector.mood === "working" ? "bold" : "fill"} aria-hidden />
+      <look.icon className={cn("mt-px size-4 shrink-0", sector.mood === "you" && "text-primary")} weight="fill" aria-hidden />
       <span>{sector.word}</span>
     </p>
+  )
+}
+
+/** Every part as one segment, coloured by its state, so Run shows how much of the build is through. */
+function PartsBar({ lanes }: { lanes: Lane[] }) {
+  const by = new Map<string, number>()
+  for (const l of lanes) by.set(l.state, (by.get(l.state) ?? 0) + 1)
+  const groups = [...by.entries()].sort((a, b) => stateInfo(a[0]).rank - stateInfo(b[0]).rank)
+  const summary = groups.map(([s, n]) => `${formatNumber(n)} ${s.toLowerCase()}`).join(", ")
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<div tabIndex={0} role="img" aria-label={`Parts: ${summary}`} className="focus-visible:ring-ring/50 mt-2 flex h-1.5 w-full max-w-48 gap-0.5 rounded-full outline-none focus-visible:ring-2" />}>
+        {lanes
+          .toSorted((a, b) => stateInfo(a.state).rank - stateInfo(b.state).rank)
+          .map((l) => (
+            <span key={l.lane} className={cn("h-full flex-1 rounded-full", toneClasses[stateInfo(l.state).tone].bar)} />
+          ))}
+      </TooltipTrigger>
+      <TooltipContent>
+        <ul className="space-y-0.5">
+          {groups.map(([s, n]) => (
+            <li key={s} className="tabular-nums">
+              <span className="font-medium">{formatNumber(n)}</span> {s.toLowerCase()}
+            </li>
+          ))}
+        </ul>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -57,7 +85,7 @@ function Marker({ mood }: { mood: Mood }) {
  * The conversation as a track of four sectors: the line already driven, the marker where the work stands, dots for
  * what is still ahead and a chequered flag at the end. Every sector also says its status in words.
  */
-export function PipelineTrack({ reading, detailed, title, actions, status }: { reading: Reading; detailed: boolean; title: string; actions?: ReactNode; status?: ReactNode }) {
+export function PipelineTrack({ reading, lanes, detailed, title, actions, status }: { reading: Reading; lanes: Lane[]; detailed: boolean; title: string; actions?: ReactNode; status?: ReactNode }) {
   const { sectors, here, position, finished, mood } = reading
   const driven = `${position * 100}%`
   return (
@@ -101,6 +129,7 @@ export function PipelineTrack({ reading, detailed, title, actions, status }: { r
                 <div className="mt-1">
                   <Status sector={s} />
                 </div>
+                {s.key === "run" && lanes.length > 0 && <PartsBar lanes={lanes} />}
                 {detailed && s.fact && <p className="text-muted-foreground mt-1 font-mono text-xs tabular-nums">{s.fact}</p>}
               </li>
             )

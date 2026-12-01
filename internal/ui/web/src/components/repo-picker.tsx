@@ -15,6 +15,7 @@ import { LanguageBar, LanguageMark, repoLanguages } from "@/components/language-
 import { parseGitHubRepoRef } from "@/lib/github-repo"
 import { formatAgoAt } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 export type RepoTarget =
   | { kind: "none" }
@@ -249,53 +250,54 @@ export function RepoPicker({
 
   const popover = (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger
-        render={
-          inline ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              role="combobox"
-              aria-expanded={open}
-              aria-label="Project"
-              title={repoTargetLabel(target)}
-              disabled={disabled}
-              className="text-foreground hover:bg-muted/80 h-7 max-w-44 justify-start gap-1.5 rounded-md px-2 font-mono text-xs font-medium sm:max-w-60"
-            />
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              role="combobox"
-              aria-expanded={open}
-              aria-labelledby="project-label"
-              disabled={disabled}
-              className="w-full justify-between font-mono text-xs sm:w-64 sm:text-sm"
-            />
-          )
-        }
-      >
-        {inline ? (
-          <>
-            {target.kind === "repo" ? (
-              <GithubLogo className="size-3.5 shrink-0" aria-hidden />
+      <Tip label={inline ? repoTargetLabel(target) : undefined}>
+        <PopoverTrigger
+          render={
+            inline ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                role="combobox"
+                aria-expanded={open}
+                aria-label="Project"
+                disabled={disabled}
+                className="text-foreground hover:bg-muted/80 h-7 max-w-44 justify-start gap-1.5 rounded-md px-2 font-mono text-xs font-medium sm:max-w-60"
+              />
             ) : (
-              <Folder className="size-3.5 shrink-0" aria-hidden />
-            )}
-            <span className="min-w-0 truncate">{repoTargetLabel(target)}</span>
-            <CaretDown className="text-muted-foreground size-3 shrink-0 opacity-70" aria-hidden />
-          </>
-        ) : (
-          <>
-            <span className="flex min-w-0 items-center gap-1.5 truncate">
-              {targetHasGitHub && <GithubLogo className="size-3.5 shrink-0" aria-hidden />}
-              <span className="truncate">{repoTargetLabel(target)}</span>
-            </span>
-            <CaretUpDown className="text-muted-foreground ml-2 size-3.5 shrink-0" aria-hidden />
-          </>
-        )}
-      </PopoverTrigger>
+              <Button
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={open}
+                aria-labelledby="project-label"
+                disabled={disabled}
+                className="w-full justify-between font-mono text-xs sm:w-64 sm:text-sm"
+              />
+            )
+          }
+        >
+          {inline ? (
+            <>
+              {target.kind === "repo" ? (
+                <GithubLogo className="size-3.5 shrink-0" aria-hidden />
+              ) : (
+                <Folder className="size-3.5 shrink-0" aria-hidden />
+              )}
+              <span className="min-w-0 truncate">{repoTargetLabel(target)}</span>
+              <CaretDown className="text-muted-foreground size-3 shrink-0 opacity-70" aria-hidden />
+            </>
+          ) : (
+            <>
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                {targetHasGitHub && <GithubLogo className="size-3.5 shrink-0" aria-hidden />}
+                <span className="truncate">{repoTargetLabel(target)}</span>
+              </span>
+              <CaretUpDown className="text-muted-foreground ml-2 size-3.5 shrink-0" aria-hidden />
+            </>
+          )}
+        </PopoverTrigger>
+      </Tip>
       <PopoverContent
         align="start"
         side="bottom"
@@ -308,16 +310,18 @@ export function RepoPicker({
             placeholder="Search projects or GitHub repos…"
             endAdornment={
               canConnect ? (
-                <button
-                  type="button"
-                  disabled={loading}
-                  aria-label="Refresh repositories"
-                  title="Refresh GitHub repositories"
-                  onClick={() => void loadRepos(false)}
-                  className="text-muted-foreground hover:text-foreground hover:bg-muted -mr-1 grid size-6 shrink-0 place-items-center rounded-md transition-colors disabled:opacity-50"
-                >
-                  <ArrowClockwise className={cn("size-3.5", loading && "animate-spin")} aria-hidden />
-                </button>
+                <Tip label="Refresh GitHub repositories">
+                  <button
+                    type="button"
+                    disabled={loading}
+                    aria-label="Refresh repositories"
+                    aria-busy={loading}
+                    onClick={() => void loadRepos(false)}
+                    className="text-muted-foreground hover:text-foreground hover:bg-muted -mr-1 grid size-6 shrink-0 place-items-center rounded-md transition-colors disabled:opacity-50"
+                  >
+                    <ArrowClockwise className={cn("size-3.5", loading && "animate-spin")} aria-hidden />
+                  </button>
+                </Tip>
               ) : undefined
             }
           />

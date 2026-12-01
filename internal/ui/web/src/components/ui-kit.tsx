@@ -1,6 +1,7 @@
 import NumberFlow from "@number-flow/react"
-import { Copy, Info, MagnifyingGlass, X } from "@phosphor-icons/react"
+import { CaretRight, Copy, Info, MagnifyingGlass, X } from "@phosphor-icons/react"
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { Link } from "react-router"
 
 import { Button } from "@/components/optics/button"
 import { Dialog, DialogDescription, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
@@ -35,18 +36,24 @@ export function InfoTip({ label, children, className }: { label: string; childre
   )
 }
 
+/** A card with a short title. `meta` sits beside the title in muted text (a count, a time range); `to` puts a chevron
+ * on the right that opens the page with the detail; `info` is for the rare number that needs a sentence. */
 export function Tile({
   title,
   info,
   icon,
+  meta,
+  to,
   action,
   className,
   children,
   id,
 }: {
   title: string
-  info: ReactNode
+  info?: ReactNode
   icon?: ReactNode
+  meta?: ReactNode
+  to?: string
   action?: ReactNode
   className?: string
   children: ReactNode
@@ -55,18 +62,92 @@ export function Tile({
   const heading = `${id}-title`
   return (
     <section aria-labelledby={heading} className={cn("bg-card flex min-w-0 flex-col gap-3 rounded-xl border p-4 shadow-xs", className)}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <h2 id={heading} className="text-muted-foreground flex min-w-0 items-center gap-2 text-sm font-medium">
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 id={heading} className={cn("flex min-w-0 items-center gap-2 text-sm font-medium", icon ? "text-muted-foreground" : "text-foreground")}>
             {icon}
             <span className="truncate">{title}</span>
           </h2>
-          <InfoTip label={title}>{info}</InfoTip>
+          {meta && <span className="text-muted-foreground text-xs tabular-nums">{meta}</span>}
+          {info && <InfoTip label={title}>{info}</InfoTip>}
         </div>
-        {action}
+        <div className="flex shrink-0 items-center gap-1">
+          {action}
+          {to && (
+            <Tooltip>
+              <TooltipTrigger
+                render={<Link to={to} aria-label={`Open ${title}`} className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/50 grid size-6 place-items-center rounded-md outline-none focus-visible:ring-2" />}
+              >
+                <CaretRight className="size-4" aria-hidden />
+              </TooltipTrigger>
+              <TooltipContent>Open {title}</TooltipContent>
+            </Tooltip>
+          )}
+        </div>
       </div>
       {children}
     </section>
+  )
+}
+
+/** Equal cells edge to edge across a Tile, split by hairlines: the Vercel analytics strip. */
+export function MetricRow({ label, tabs = false, className, children }: { label: string; tabs?: boolean; className?: string; children: ReactNode }) {
+  return (
+    <div role={tabs ? "tablist" : "list"} aria-label={label} className={cn("-mx-4 grid grid-cols-2 border-y [&>*]:border-r [&>*]:border-b [&>*:last-child]:border-r-0", className)}>
+      {children}
+    </div>
+  )
+}
+
+/** One number in a MetricRow: a short label, the value, and a muted line under it. It is a tab when `onSelect` is
+ * given, a link when `to` is, and shows `tip` on hover or focus. */
+export function MetricCell({
+  label,
+  value,
+  hint,
+  tone,
+  to,
+  tip,
+  selected,
+  onSelect,
+}: {
+  label: string
+  value: ReactNode
+  hint?: ReactNode
+  tone?: string
+  to?: string
+  tip?: ReactNode
+  selected?: boolean
+  onSelect?: () => void
+}) {
+  const body = (
+    <>
+      <span className="text-muted-foreground block text-xs">{label}</span>
+      <span className={cn("mt-1 block text-2xl leading-tight font-semibold tabular-nums", tone)}>{value}</span>
+      <span className="text-muted-foreground mt-0.5 block min-h-4 text-xs tabular-nums">{hint}</span>
+      {selected && <span aria-hidden className="bg-foreground absolute inset-x-0 -bottom-px h-0.5" />}
+    </>
+  )
+  const look = "focus-visible:ring-ring/50 relative block min-w-0 px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
+  const cell = onSelect ? (
+    <button type="button" role="tab" aria-selected={selected} onClick={onSelect} className={cn(look, "hover:bg-accent/50", selected && "bg-accent/40")}>
+      {body}
+    </button>
+  ) : to ? (
+    <Link role="listitem" to={to} className={cn(look, "hover:bg-accent/50")}>
+      {body}
+    </Link>
+  ) : (
+    <div role="listitem" tabIndex={tip ? 0 : undefined} className={look}>
+      {body}
+    </div>
+  )
+  if (!tip) return cell
+  return (
+    <Tooltip>
+      <TooltipTrigger render={cell} />
+      <TooltipContent className="max-w-64 text-pretty">{tip}</TooltipContent>
+    </Tooltip>
   )
 }
 

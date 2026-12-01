@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 /** The edge of a row: the striped kerb when the row waits on a person, else the orchid bar when it is where you are. */
 export function RowEdge({ active, needs }: { active: boolean; needs: boolean }) {
@@ -9,13 +10,15 @@ export function RowEdge({ active, needs }: { active: boolean; needs: boolean }) 
 /** How many things under a row wait on a person: a short kerb stripe and the count. */
 export function NeedsCount({ count, label }: { count: number; label: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5" title={`${count} ${label}`}>
-      <span aria-hidden className="kerb h-3.5 w-[3px] rounded-full" />
-      <span className="text-xs font-semibold tabular-nums">
-        {count}
-        <span className="sr-only"> {label}</span>
+    <Tip label={`${count} ${label}`}>
+      <span className="inline-flex shrink-0 items-center gap-1.5">
+        <span aria-hidden className="kerb h-3.5 w-[3px] rounded-full" />
+        <span className="text-xs font-semibold tabular-nums">
+          {count}
+          <span className="sr-only"> {label}</span>
+        </span>
       </span>
-    </span>
+    </Tip>
   )
 }
 

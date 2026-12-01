@@ -65,17 +65,29 @@ test("LaneGrid draws the driven track, a red kerb on a stopped step and attempt 
   }
   const { container } = render(<LaneGrid steps={["analyze", "engineer", "qc", "merge"]} lanes={[lane]} />)
   expect(container.querySelectorAll(".racing-line")).toHaveLength(4)
-  expect(container.querySelectorAll(".track-dots")).toHaveLength(2)
+  expect(container.querySelectorAll(".track-dots")).toHaveLength(4)
   expect(container.querySelectorAll(".kerb-danger")).toHaveLength(1)
   expect(screen.getByRole("img", { name: "Build: done after 3 attempts, sent back twice by Tests" })).toBeTruthy()
   expect(container.querySelector("tbody")?.textContent).toContain("×3")
 })
 
-test("a team conversation names who does each step under its head", () => {
-  const lane: Lane = { lane: "t1", title: "Menu", state: "Building", reason: "", resumable: false, cells: ["done", "running", ""] }
-  const { container } = render(
-    <LaneGrid steps={["analyze", "engineer", "qa"]} lanes={[lane]} owners={{ analyze: "Tech Lead", engineer: "Developer", qa: "QA" }} />,
-  )
-  const heads = [...container.querySelectorAll("thead th")].map((th) => th.textContent)
-  expect(heads).toEqual(["Part", "PlanTech Lead", "BuildDeveloper", "ChecksQA"])
+test("each team member is named once above the steps they own, and every track ends at the goal", () => {
+  const lane: Lane = { lane: "t1", title: "Menu", state: "Being built", reason: "", resumable: false, cells: ["done", "running", "", "", "", ""] }
+  const { container } = render(<LaneGrid steps={["analyze", "engineer", "qa", "merge-policy", "merge", "deploy-dry-run"]} lanes={[lane]} />)
+  const groups = [...container.querySelectorAll("thead th[scope=colgroup]")].map((th) => [th.textContent, th.getAttribute("colspan")])
+  expect(groups).toEqual([
+    ["Tech Lead", "1"],
+    ["Developer", "1"],
+    ["QA", "1"],
+    ["DevOps", "3"],
+  ])
+  expect(screen.getByRole("img", { name: "Goal: not merged yet" })).toBeTruthy()
+})
+
+test("a merged part reaches the chequered goal and drops its state chip", () => {
+  const lane: Lane = { lane: "t1", title: "Menu", state: "Ready to try on the test site", reason: "", resumable: false, cells: ["done", "done", "done"] }
+  const { container } = render(<LaneGrid steps={["analyze", "engineer", "qa"]} lanes={[lane]} />)
+  expect(screen.getByRole("img", { name: "Goal reached: merged into the test site" })).toBeTruthy()
+  expect(container.querySelector("tbody")?.textContent).not.toContain("Ready to try on the test site")
+  expect(container.querySelectorAll(".track-dots")).toHaveLength(0)
 })

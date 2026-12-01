@@ -15,6 +15,7 @@ import { stateInfo, toneClasses } from "@/components/status"
 import { STUCK, YOUR_OK } from "@/components/overview/stage"
 import type { RunAction } from "@/lib/use-actions"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 type Props = { id: string; lanes: Task[]; access: ReqAccess; working: boolean; pending: boolean; run: RunAction }
 
@@ -193,14 +194,14 @@ function PartNeed({ lane, ...props }: Omit<Props, "lanes"> & { lane: Task }) {
           <info.icon className="size-4.5" weight="bold" aria-hidden />
         </span>
         <div className="min-w-0">
-          <p title={lane.title} className="line-clamp-2 text-sm leading-snug font-medium break-words">
-            {lane.title}
-          </p>
+          <Tip label={lane.title}>
+            <p className="line-clamp-2 text-sm leading-snug font-medium break-words">{lane.title}</p>
+          </Tip>
           <p className={cn("text-xs font-medium", toneClasses[info.tone].text)}>{asking ? "Waiting for your answer" : lane.state}</p>
           {lane.reason && !asking && (
-            <p title={lane.reason} className="text-muted-foreground mt-1 line-clamp-2 text-xs break-words">
-              {lane.reason}
-            </p>
+            <Tip label={lane.reason}>
+              <p className="text-muted-foreground mt-1 line-clamp-2 text-xs break-words">{lane.reason}</p>
+            </Tip>
           )}
         </div>
       </div>

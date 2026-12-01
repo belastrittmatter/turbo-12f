@@ -239,7 +239,6 @@ func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("POST "+prefix+"/mock-ui/approve", s.signedIn(s.approveMockUI))
 	s.registerMockUIRoutes(mux, prefix)
 	mux.HandleFunc("POST "+prefix+"/github/sync", s.signedIn(s.syncGitHubBoard))
-	mux.HandleFunc("POST "+prefix+"/github/issues", s.signedIn(s.createGitHubBoardIssue))
 	mux.HandleFunc("POST "+prefix+"/confirm", s.signedIn(s.confirm))
 	mux.HandleFunc("POST "+prefix+"/change", s.signedIn(s.change))
 	mux.HandleFunc("GET "+prefix+"/report", s.signedIn(s.reportPage))

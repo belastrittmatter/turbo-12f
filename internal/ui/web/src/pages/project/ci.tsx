@@ -32,7 +32,7 @@ function Version({ c, latest, detailed }: { c: CICandidate; latest: boolean; det
     <li className="relative">
       {!c.pass && <span aria-hidden className="kerb-danger absolute inset-y-0 left-0 w-1" />}
       <details open={!c.pass} className={cn("group", !c.pass && "pl-5")}>
-        <summary className="focus-visible:ring-ring/50 hover:bg-muted/40 flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-6 gap-y-1 px-1 py-3 outline-none focus-visible:ring-2 [&::-webkit-details-marker]:hidden">
+        <summary className="focus-visible:ring-ring/50 hover:bg-muted/40 flex list-none flex-wrap items-center justify-between gap-x-6 gap-y-1 px-1 py-3 outline-none focus-visible:ring-2 [&::-webkit-details-marker]:hidden">
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <Outcome tone={c.pass ? "success" : "danger"}>{summary}</Outcome>
             <span className="text-muted-foreground font-mono text-xs">
