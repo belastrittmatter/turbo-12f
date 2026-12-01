@@ -134,3 +134,30 @@ func TestOfProjectCountsFoundAndEscapedDefectsOncePerRequestNotMultipliedByReque
 		t.Fatalf("expected catchRate=0.75, got %v", got.CatchRate)
 	}
 }
+
+func TestAProjectsWorkTimeCoversSessionsNoReportCarries(t *testing.T) {
+	t.Parallel()
+	h := recordtest.New(t)
+	t0 := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
+	if _, err := h.Create("r-1", map[string]any{"title": "Title"}); err != nil {
+		t.Fatal(err)
+	}
+	// One 300 s report and, outside it, a 120 s session of a role that has no report (the observer).
+	if _, err := h.WriteReport(record.RoleReport{Role: "qc", Request: "r-1", Lane: "a", Step: "qc", Verdict: record.Pass, Did: []string{"Worked."}, Next: "Merge",
+		Started: t0, Ended: t0.Add(300 * time.Second), Cost: record.Cost{Seconds: 300}}); err != nil {
+		t.Fatal(err)
+	}
+	start := t0.Add(1000 * time.Second)
+	if err := h.SessionDone("r-1", "", "observer", "decide", record.Session{ID: "o-1", Harness: "omp", Model: "m", Started: record.Unix(start),
+		Ended: record.Unix(start.Add(120 * time.Second)), Status: "accepted", Usage: []record.SessionUsage{{Model: "m", Input: 10}}}); err != nil {
+		t.Fatal(err)
+	}
+	stampEvents(t, h, "r-1", t0, t0.Add(2000*time.Second))
+	got := rollup.OfProject(h, []string{"r-1"})
+	if want := 420.0; got.Seconds != want {
+		t.Errorf("project work time %v s, want %v: the report plus the observer's session", got.Seconds, want)
+	}
+	if got.Requests[0].Seconds != got.Seconds {
+		t.Errorf("request work time %v s differs from the project's %v s", got.Requests[0].Seconds, got.Seconds)
+	}
+}

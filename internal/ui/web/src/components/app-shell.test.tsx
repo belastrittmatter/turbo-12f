@@ -28,6 +28,9 @@ function ConversationRouteProbe() {
     <>
       <div data-testid="conv-route">{id}</div>
       <Link to={`/c/${id}/evidence/decisions`}>Open decisions from the page</Link>
+      <Link to="?filter=open" replace>
+        Filter this page
+      </Link>
     </>
   )
 }
@@ -479,6 +482,9 @@ test("Evidence and the conversation's Settings are panels of their own, with the
   expect(within(evidenceNav).getByRole("button", { name: "Back from Evidence" })).toBeTruthy()
   expect(within(evidenceNav).queryByRole("link", { name: "Sign-off" })).toBeNull()
   fireEvent.click(within(evidenceNav).getByRole("button", { name: "Back from Evidence" }))
+  expect(within(evidenceNav).getByRole("link", { name: "Sign-off" })).toBeTruthy()
+  // A filter on the same page (a replace with a new search) keeps the panel the person chose.
+  fireEvent.click(screen.getByRole("link", { name: "Filter this page" }))
   expect(within(evidenceNav).getByRole("link", { name: "Sign-off" })).toBeTruthy()
   // Coming back to the same evidence page later, from a link on a page, shows the Evidence panel again.
   fireEvent.click(within(evidenceNav).getByRole("link", { name: "Overview" }))

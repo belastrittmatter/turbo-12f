@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { useState } from "react"
 import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
 import { api, ApiError } from "@/api/client"
+import { annotatedShot } from "./annotate"
 import { CompareViewer } from "./compare-viewer"
 import type { Pair } from "./pairs"
 import { usePins } from "./pins"
@@ -26,7 +28,8 @@ const pairs: Pair[] = [
 
 function Host({ project = "shop", onClose = () => {} }: { project?: string; onClose?: () => void }) {
   const pins = usePins()
-  return <CompareViewer id="r-1" project={project} pairs={pairs} index={0} pins={pins} onIndex={() => {}} onClose={onClose} />
+  const [index, setIndex] = useState(0)
+  return <CompareViewer id="r-1" project={project} pairs={pairs} index={index} pins={pins} onIndex={setIndex} onClose={onClose} />
 }
 
 const natural = { w: 800, h: 600 }
@@ -200,4 +203,68 @@ test("the viewer is a labelled modal and the finding is behind its own button", 
   expect(screen.getByRole("dialog", { name: "Compare before and after: about at 1,280 × 800" }).getAttribute("aria-modal")).toBe("true")
   expect(screen.getByRole("button", { name: "What the check said" })).toBeTruthy()
   expect(screen.getByRole("img", { name: "about at 1,280 × 800, before" })).toBeTruthy()
+})
+
+async function addPin(pane: Element, note: string) {
+  clickAt(pane, 300, 250)
+  fireEvent.change(await screen.findByRole("textbox", { name: "Comment" }), { target: { value: note } })
+  fireEvent.click(screen.getByRole("button", { name: "Add comment" }))
+}
+
+test("the issue files the comments it was started from, even if one is added while it is written", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true, issue: { number: 7 }, notes: [], warnings: [] } as never)
+  await open()
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "c" })
+  const [, after] = panes()
+  await addPin(after!, "First")
+  fireEvent.click(screen.getByRole("button", { name: "Create issue" }))
+  expect((screen.getByRole("checkbox", { name: "Include comment 1 in the issue" }) as HTMLInputElement).disabled).toBe(true)
+  expect((screen.getByRole("button", { name: "Delete comment 1" }) as HTMLButtonElement).disabled).toBe(true)
+
+  await addPin(after!, "Second")
+  fireEvent.click(within(screen.getByRole("form", { name: "New issue" })).getByRole("button", { name: "Create issue" }))
+  await waitFor(() => expect(post).toHaveBeenCalled())
+  const body = String((post.mock.calls[0]![1] as FormData).get("body"))
+  expect(body).toContain("1. First")
+  expect(body).not.toContain("Second")
+  await screen.findByText("Board #7")
+  const second = screen.getByRole("checkbox", { name: "Include comment 2 in the issue" }) as HTMLInputElement
+  expect(second.checked).toBe(true)
+  expect(screen.queryByRole("checkbox", { name: "Include comment 1 in the issue" })).toBeNull()
+})
+
+test("moving to another screen drops a half-written issue instead of carrying it over", async () => {
+  await open()
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "c" })
+  await addPin(panes()[1]!, "First")
+  fireEvent.click(screen.getByRole("button", { name: "Create issue" }))
+  expect(screen.getByRole("form", { name: "New issue" })).toBeTruthy()
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "]" })
+  expect(screen.queryByRole("form", { name: "New issue" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Show comment 1 on the after screenshot" })).toBeNull()
+})
+
+test("a pin added after another was deleted starts ticked, whatever the deleted one was", async () => {
+  await open()
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "c" })
+  const [, after] = panes()
+  await addPin(after!, "First")
+  fireEvent.click(screen.getByRole("checkbox", { name: "Include comment 1 in the issue" }))
+  fireEvent.click(screen.getByRole("button", { name: "Delete comment 1" }))
+  await addPin(after!, "Second")
+  const box = screen.getByRole("checkbox", { name: "Include comment 2 in the issue" }) as HTMLInputElement
+  expect(box.checked).toBe(true)
+})
+
+test("a screenshot that could not be attached is said so, and is not claimed as attached", async () => {
+  vi.mocked(annotatedShot).mockResolvedValueOnce(null)
+  vi.spyOn(api, "post").mockResolvedValue({ ok: true, issue: { number: 7 }, notes: [], warnings: [] } as never)
+  await open()
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "c" })
+  await addPin(panes()[1]!, "First")
+  fireEvent.click(screen.getByRole("button", { name: "Create issue" }))
+  expect(screen.queryByText(/is attached/)).toBeNull()
+  fireEvent.click(within(screen.getByRole("form", { name: "New issue" })).getByRole("button", { name: "Create issue" }))
+  expect(await screen.findByText("The after screenshot could not be attached. The issue links to the saved file instead.")).toBeTruthy()
+  expect(screen.queryByText(/Attached:/)).toBeNull()
 })

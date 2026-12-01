@@ -21,7 +21,7 @@ import {
   rowCost,
   sortRows,
   stageLabel,
-  useRows,
+  toUseRows,
   type Filters,
   type Sort,
   type SortKey,
@@ -254,7 +254,7 @@ function FilterSelect({ label, value, onChange, items }: { label: string; value:
 export function ModelUseTable({ roles, label = "Models and reasoning" }: { roles: RoleCost[]; label?: string }) {
   const [sort, setSort] = useState<Sort>(defaultSort)
   const [filters, setFilters] = useState<Filters>(noFilters)
-  const all = useMemo(() => useRows(roles), [roles])
+  const all = useMemo(() => toUseRows(roles), [roles])
   const rows = useMemo(() => sortRows(filterRows(all, filters), sort), [all, filters, sort])
   const max = Math.max(1, ...all.map(rowCost))
   const choices = useMemo(() => {

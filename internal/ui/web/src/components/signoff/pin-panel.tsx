@@ -20,7 +20,10 @@ import { issueBody, issueTitle, type Pin } from "./pins"
 
 export type Draft = { side: Side; x: number; y: number }
 
-type Filed = { text: string; url: string; warnings: string[] }
+type Filed = { text: string; url: string; attached: Side[]; warnings: string[] }
+
+/** The issue being written: the comments it was started from stay the comments it files, whatever happens to the list meanwhile. */
+type Compose = { title: string; body: string; kind: BoardTicketKind; pins: Pin[] }
 
 const absolute = (path: string) => new URL(path, window.location.origin).href
 
@@ -60,7 +63,7 @@ export function PinPanel({
   onHide: () => void
 }) {
   const [skipped, setSkipped] = useState<Set<string>>(() => new Set())
-  const [compose, setCompose] = useState<{ title: string; body: string; kind: BoardTicketKind } | null>(null)
+  const [compose, setCompose] = useState<Compose | null>(null)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState("")
   const [filed, setFiled] = useState<Filed | null>(null)
@@ -78,7 +81,7 @@ export function PinPanel({
     const links = { before: absolute(evidenceUrl(id, pair.before)), after: absolute(evidenceUrl(id, pair.after)) }
     setError("")
     setFiled(null)
-    setCompose({ title: issueTitle(pair, ticked), body: issueBody(pair, ticked, links), kind: "feedback" })
+    setCompose({ title: issueTitle(pair, ticked), body: issueBody(pair, ticked, links), kind: "feedback", pins: ticked })
   }
 
   const onComposeKey = (e: KeyboardEvent<HTMLFormElement>) => {
@@ -103,22 +106,28 @@ export function PinPanel({
       form.set("title", compose.title)
       form.set("body", compose.body)
       form.set("kind", compose.kind)
+      const attached: Side[] = []
+      const warnings: string[] = []
       for (const side of ["before", "after"] as const) {
-        const here = ticked.filter((c) => c.side === side)
+        const here = compose.pins.filter((c) => c.side === side)
         if (here.length === 0) continue
         const file = await annotatedShot(evidenceUrl(id, pair[side]), here, `${pairTitle(pair)}, ${side}`.replace(/[^\w.-]+/g, "-"))
-        if (file) form.append("images", file, file.name)
+        if (file) {
+          form.append("images", file, file.name)
+          attached.push(side)
+        } else warnings.push(`The ${side} screenshot could not be attached. The issue links to the saved file instead.`)
       }
       const result = await api.post<BoardMutation>(projectApi(project, "board/issues"), form)
       const gh = result.issue.github
       onFiled(
-        ticked.map((c) => c.id),
+        compose.pins.map((c) => c.id),
         { number: gh?.number ?? result.issue.number, url: gh?.url ?? "" },
       )
       setFiled({
         text: gh ? `Issue #${gh.number} opened in ${gh.repository}.` : `Added to the board as #${result.issue.number}. This project has no GitHub repository, so it stays on the board.`,
         url: gh?.url ?? "",
-        warnings: result.warnings,
+        attached,
+        warnings: [...warnings, ...result.warnings],
       })
       setCompose(null)
     } catch (err) {
@@ -188,7 +197,7 @@ export function PinPanel({
                     checked={!skipped.has(c.id)}
                     onChange={() => toggle(c)}
                     aria-label={`Include comment ${c.n} in the issue`}
-                    disabled={working}
+                    disabled={working || compose !== null}
                   />
                 )}
                 <button type="button" className="flex min-w-0 flex-1 items-start gap-2.5 text-left" onClick={() => onFocus(c)} aria-label={`Show comment ${c.n} on the ${c.side} screenshot`}>
@@ -213,7 +222,7 @@ export function PinPanel({
                 ) : (
                   <span />
                 )}
-                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Delete comment ${c.n}`} disabled={working} onClick={() => onDelete(c)}>
+                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Delete comment ${c.n}`} disabled={working || compose !== null} onClick={() => onDelete(c)}>
                   <Trash aria-hidden />
                 </Button>
               </div>
@@ -224,6 +233,7 @@ export function PinPanel({
         {filed && (
           <div role="status" className="space-y-1 rounded-lg border p-3 text-sm">
             <p className="text-pretty">{filed.text}</p>
+            {filed.attached.length > 0 && <p className="text-muted-foreground text-xs text-pretty">Attached: the {filed.attached.join(" and ")} screenshot with your pins marked.</p>}
             {filed.url ? (
               <a href={filed.url} target="_blank" rel="noopener noreferrer" className="text-primary text-xs underline underline-offset-2">
                 Open the issue
@@ -248,7 +258,6 @@ export function PinPanel({
             <Input aria-label="Issue title" value={compose.title} onChange={(e) => setCompose({ ...compose, title: e.target.value })} maxLength={200} disabled={working} className="h-8 text-xs" />
             <Textarea aria-label="Issue details" value={compose.body} onChange={(e) => setCompose({ ...compose, body: e.target.value })} rows={5} disabled={working} className="max-h-40 font-mono text-xs" />
             <Chips label="Kind" value={compose.kind} onChange={(kind) => setCompose({ ...compose, kind })} options={ticketKinds.map((k) => ({ value: k.value, label: k.label }))} />
-            <p className="text-muted-foreground text-xs text-pretty">The screenshot with your pins marked is attached.</p>
             {error && (
               <p role="alert" className="text-destructive text-xs text-pretty">
                 {error}

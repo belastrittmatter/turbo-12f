@@ -24,7 +24,7 @@ export function reasoningName(u: ModelUse): string {
 
 export type UseRow = { role: string; use: ModelUse }
 
-export const useRows = (roles: RoleCost[]): UseRow[] => roles.flatMap((r) => r.models.map((use) => ({ role: r.role, use })))
+export const toUseRows = (roles: RoleCost[]): UseRow[] => roles.flatMap((r) => r.models.map((use) => ({ role: r.role, use })))
 
 /** A row whose model reported tokens but no price shows "Cost not reported"; it sorts as free. */
 export const rowCost = (r: UseRow): number => Math.max(0, r.use.usd)

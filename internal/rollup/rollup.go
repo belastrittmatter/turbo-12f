@@ -36,6 +36,29 @@ type Task struct {
 	Resumable bool   `json:"resumable"`
 }
 
+// session is a logged agent session as a span, with the dollars its harness itself reported (see reportedCost).
+type session struct {
+	metrics.Span
+	reportedUSD float64
+}
+
+// reportedCost is the dollars the harness reported for a session: the cost_usd of each model it billed, none for
+// agy, which reports no cost.
+func reportedCost(harness string, detail map[string]any) float64 {
+	if harness == "agy" {
+		return 0
+	}
+	var usd float64
+	items, _ := detail["usage"].([]any)
+	for _, item := range items {
+		m, _ := item.(map[string]any)
+		if c, ok := m["cost_usd"].(float64); ok && c > 0 {
+			usd += c
+		}
+	}
+	return usd
+}
+
 type data struct {
 	req       string
 	status    record.Status
@@ -48,7 +71,7 @@ type data struct {
 	extra  []Unattached
 	// sessions is every agent session the conversation logged, as the span the agent timeline shows: the before-build
 	// roles (context, strategy) and the observer as well as the roles that run in a lane.
-	sessions []metrics.Span
+	sessions []session
 }
 
 func load(h record.Home, req string) (data, error) {
@@ -74,7 +97,7 @@ func loadWith(h record.Home, req string, pr *Pricing) (data, error) {
 			continue
 		}
 		if sp, ok := metrics.SpanFromSession(req, e.Lane, e.Role, e.Step, e.Detail); ok {
-			d.sessions = append(d.sessions, sp)
+			d.sessions = append(d.sessions, session{Span: sp, reportedUSD: reportedCost(sp.Harness, e.Detail)})
 		}
 	}
 	if d.decisions, err = h.Decisions(req); err != nil {

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
-	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
@@ -330,8 +329,8 @@ func (d data) lanes() []Lane {
 	return out
 }
 
-// totalSpend is the conversation's whole spend. Tokens and work time count every agent session, including the roles
-// that run before the build and the observer, which have no lane; the dollar figure is the priced total (see spend).
+// totalSpend is the conversation's whole spend. Tokens, dollars and work time count every agent session, including the
+// roles that run before the build and the observer, which have no lane, so the figures add up to the per-role rows.
 func (d data) totalSpend() Spend {
 	roles, _ := d.roleCosts()
 	return d.spendOf(roles)
@@ -339,27 +338,33 @@ func (d data) totalSpend() Spend {
 
 func (d data) spendOf(roles []RoleCost) Spend {
 	out := d.spend(d.reports)
-	out.Tokens = 0
+	out.Tokens, out.USD = 0, 0
 	for _, r := range roles {
 		out.Tokens += r.Tokens
+		out.USD += r.USD
 	}
-	spans := reportIntervals(d.reports)
+	out.Seconds = busyTime(append(reportIntervals(d.reports), d.sessionIntervals()...))
+	return out
+}
+
+// sessionIntervals is when each finished session ran.
+func (d data) sessionIntervals() []interval {
+	var out []interval
 	for _, s := range d.sessions {
 		if s.Ended.After(s.Started) {
-			spans = append(spans, interval{s.Started, s.Ended})
+			out = append(out, interval{s.Started, s.Ended})
 		}
 	}
-	out.Seconds = busyTime(spans)
 	return out
 }
 
 // sessionCost is what a session cost. A conversation priced from its spans takes every session's priced cost; one
-// that is not keeps only what the harness itself reported.
-func (d data) sessionCost(s metrics.Span) float64 {
-	if d.priced || s.CostSource == "reported" || s.CostSource == "partial" {
+// that is not carries exactly the dollars its harness reported.
+func (d data) sessionCost(s session) float64 {
+	if d.priced {
 		return s.CostUSD
 	}
-	return 0
+	return s.reportedUSD
 }
 
 // roleCosts is the spend per role and per model. Every agent session counts as one run of its role, so the roles
@@ -392,14 +397,22 @@ func (d data) roleCosts() ([]RoleCost, []ModelUse) {
 	for _, s := range d.sessions {
 		ran[s.Role] = true
 	}
+	// A session logs no reasoning level; take it from the role's reports, for the same model if one used it, else
+	// for the same harness (a report's model may be normalized differently from the session's).
 	thinking := map[[3]string]string{}
+	harnessThinking := map[[2]string]string{}
 	for _, r := range d.reports {
 		if r.Cost.Thinking != "" {
 			thinking[[3]string{r.Role, r.Cost.Harness, r.Cost.Model}] = r.Cost.Thinking
+			harnessThinking[[2]string{r.Role, r.Cost.Harness}] = r.Cost.Thinking
 		}
 	}
 	for _, s := range d.sessions {
-		cost := record.Cost{Harness: s.Harness, Model: s.Model, Thinking: thinking[[3]string{s.Role, s.Harness, s.Model}],
+		level, ok := thinking[[3]string{s.Role, s.Harness, s.Model}]
+		if !ok {
+			level = harnessThinking[[2]string{s.Role, s.Harness}]
+		}
+		cost := record.Cost{Harness: s.Harness, Model: s.Model, Thinking: level,
 			Tokens: int(s.TokensIn + s.TokensOut + s.CacheRead + s.CacheWrite), USD: d.sessionCost(s)}
 		if s.Ended.After(s.Started) {
 			cost.Seconds = s.Ended.Sub(s.Started).Seconds()

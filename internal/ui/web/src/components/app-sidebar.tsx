@@ -1,6 +1,6 @@
 import { MagnifyingGlass, SidebarSimple } from "@phosphor-icons/react"
 import { useEffect, useState, type ReactNode } from "react"
-import { useLocation } from "react-router"
+import { NavigationType, useLocation, useNavigationType } from "react-router"
 
 import type { Session } from "@/api/types"
 import { Brand } from "@/components/brand"
@@ -70,13 +70,16 @@ function drillFor(pathname: string): Drill {
 }
 
 /**
- * A drill chosen by hand belongs to the visit it was chosen on (the location key), not to the path: coming back to
- * the same page later, e.g. from a link to "Inside the factory", must show that page's own panel again.
+ * A drill chosen by hand belongs to the visit it was chosen on, not to the path: coming back to the same page later,
+ * e.g. from a link to "Inside the factory", must show that page's own panel again. A visit starts with every
+ * navigation except a replace on the same path (a filter, a section, Simple/Detailed), which stays the same visit.
  */
-function useDrill(pathname: string, visit: string) {
+function useDrill(pathname: string, key: string, type: NavigationType) {
+  const [visit, setVisit] = useState({ key, pathname })
+  if (visit.key !== key && (type !== NavigationType.Replace || visit.pathname !== pathname)) setVisit({ key, pathname })
   const [chosen, setChosen] = useState<{ visit: string; drill: Drill } | null>(null)
-  const drill = chosen?.visit === visit ? chosen.drill : drillFor(pathname)
-  return [drill, (next: Drill) => setChosen({ visit, drill: next })] as const
+  const drill = chosen?.visit === visit.key && visit.pathname === pathname ? chosen.drill : drillFor(pathname)
+  return [drill, (next: Drill) => setChosen({ visit: visit.key, drill: next })] as const
 }
 
 /** The search field of the sidebar. It only opens the command menu; F opens it from anywhere. */
@@ -112,11 +115,12 @@ function Find({ collapsed }: { collapsed: boolean }) {
 export function AppSidebar({ user }: { user: SignedIn }) {
   const { state, setOpenMobile, isMobile, toggleSidebar } = useSidebar()
   useHomeSync()
-  const { pathname, key: visit } = useLocation()
+  const { pathname, key } = useLocation()
+  const navigation = useNavigationType()
   const place = usePlace()
   const scope = useTeamScope()
   const actions = useConversationActions()
-  const [drill, setDrill] = useDrill(pathname, visit)
+  const [drill, setDrill] = useDrill(pathname, key, navigation)
   const model = useSidebarModel(place.kind === "project" ? place.name : "")
   const role = useProjectRole(place.kind === "project" ? place.name : "")
   const client = role === "client"

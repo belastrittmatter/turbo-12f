@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "vite-plus/test"
 
 import type { RoleCost } from "@/api/types"
 import { ModelUseTable } from "@/components/lane-grid"
-import { filterRows, sortRows, stageTotals, useRows, defaultSort } from "@/lib/model-use"
+import { filterRows, sortRows, stageTotals, toUseRows, defaultSort } from "@/lib/model-use"
 
 afterEach(() => {
   cleanup()
@@ -49,7 +49,7 @@ test("sorting by role groups the rows under one role label and a second click re
 })
 
 test("filters narrow the rows by stage, model and text", () => {
-  const rows = useRows(roles)
+  const rows = toUseRows(roles)
   expect(filterRows(rows, { q: "", role: "stage:before", model: "", harness: "" }).map((r) => r.role)).toEqual(["context-creator"])
   expect(filterRows(rows, { q: "", role: "", model: "small", harness: "" })).toHaveLength(2)
   expect(filterRows(rows, { q: "script", role: "", model: "", harness: "" }).map((r) => r.role)).toEqual(["qc"])

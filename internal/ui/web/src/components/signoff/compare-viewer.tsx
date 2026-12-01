@@ -376,6 +376,7 @@ export function CompareViewer({
 
         {panelOpen && (
           <PinPanel
+            key={pk}
             id={id}
             project={project}
             pair={pair}

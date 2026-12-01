@@ -25,23 +25,24 @@ export type Pins = {
 
 /** Comments live with the page that shows the screenshots, so closing the viewer does not lose them. */
 export function usePins(): Pins {
-  const [byPair, setByPair] = useState<Record<string, Pin[]>>({})
+  const [all, setAll] = useState<{ pins: Record<string, Pin[]>; used: Record<string, number> }>({ pins: {}, used: {} })
 
+  /** A pin's number is never reused after it is deleted, so an id never means two comments. */
   const add = useCallback((p: Pair, pin: Omit<Pin, "id" | "n">) => {
-    setByPair((all) => {
-      const list = all[pairKey(p)] ?? []
-      const n = list.reduce((m, c) => Math.max(m, c.n), 0) + 1
-      return { ...all, [pairKey(p)]: [...list, { ...pin, id: `pin-${pairKey(p)}-${n}`, n }] }
+    const key = pairKey(p)
+    setAll((s) => {
+      const n = (s.used[key] ?? 0) + 1
+      return { pins: { ...s.pins, [key]: [...(s.pins[key] ?? []), { ...pin, id: `pin-${key}-${n}`, n }] }, used: { ...s.used, [key]: n } }
     })
   }, [])
   const remove = useCallback((p: Pair, id: string) => {
-    setByPair((all) => ({ ...all, [pairKey(p)]: (all[pairKey(p)] ?? []).filter((c) => c.id !== id) }))
+    setAll((s) => ({ ...s, pins: { ...s.pins, [pairKey(p)]: (s.pins[pairKey(p)] ?? []).filter((c) => c.id !== id) } }))
   }, [])
   const filed = useCallback((p: Pair, ids: string[], issue: NonNullable<Pin["issue"]>) => {
-    setByPair((all) => ({ ...all, [pairKey(p)]: (all[pairKey(p)] ?? []).map((c) => (ids.includes(c.id) ? { ...c, issue } : c)) }))
+    setAll((s) => ({ ...s, pins: { ...s.pins, [pairKey(p)]: (s.pins[pairKey(p)] ?? []).map((c) => (ids.includes(c.id) ? { ...c, issue } : c)) } }))
   }, [])
-  const of = useCallback((p: Pair) => byPair[pairKey(p)] ?? [], [byPair])
-  const count = useCallback((p: Pair) => (byPair[pairKey(p)] ?? []).length, [byPair])
+  const of = useCallback((p: Pair) => all.pins[pairKey(p)] ?? [], [all])
+  const count = useCallback((p: Pair) => (all.pins[pairKey(p)] ?? []).length, [all])
   return { of, count, add, remove, filed }
 }
 

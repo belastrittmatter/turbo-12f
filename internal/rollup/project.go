@@ -59,6 +59,7 @@ func OfProject(h record.Home, ids []string) ProjectRollup {
 		Milestones:   []MilestoneStat{},
 	}
 	var reports []record.RoleReport
+	var busy []interval
 	models := map[modelKey]*ModelUse{}
 	var first, last float64
 	pricing := PricingOf(h, ids)
@@ -112,6 +113,8 @@ func OfProject(h record.Home, ids []string) ProjectRollup {
 		out.EstimatedUSD += spend.EstimatedUSD
 		out.Tokens += spend.Tokens
 		reports = append(reports, d.reports...)
+		busy = append(busy, reportIntervals(d.reports)...)
+		busy = append(busy, d.sessionIntervals()...)
 		_, used := d.roleCosts()
 		addModelUses(models, used)
 	}
@@ -124,7 +127,7 @@ func OfProject(h record.Home, ids []string) ProjectRollup {
 	out.TeamRoles = AggregateTeamRoles(reports)
 	out.Contributors = AggregateContributors(h, ids)
 	out.Milestones = AggregateMilestones(h, ids)
-	out.Seconds = busySeconds(reports)
+	out.Seconds = busyTime(busy)
 	if len(out.Requests) > 0 {
 		out.Started, out.Updated = int64(first), int64(last)
 		out.Elapsed = max(last-first, 0)

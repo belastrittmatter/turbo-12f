@@ -62,13 +62,19 @@ function MobileSidebarTrigger() {
   return <SidebarTrigger aria-label="Open menu" className={isMobile === null ? "lg:hidden" : undefined} />
 }
 
-/** A link to another page opens it at its top; Back and Forward keep where the browser left it. */
-function useTopOnNewPage(main: React.RefObject<HTMLDivElement | null>) {
+/** A link to another page opens it at its top; Back and Forward keep where the browser left it, and a filter or
+ * section change on the same page (same path, new search) does not move it. */
+function useTopOnNewPage() {
   const { pathname, hash } = useLocation()
   const type = useNavigationType()
+  const main = useRef<HTMLDivElement>(null)
+  const last = useRef(pathname)
   useEffect(() => {
+    if (last.current === pathname) return
+    last.current = pathname
     if (type !== "POP" && !hash && main.current) main.current.scrollTop = 0
-  }, [pathname, hash, type, main])
+  }, [pathname, hash, type])
+  return main
 }
 
 export function AppShell({ user }: { user: SignedIn }) {
@@ -79,8 +85,7 @@ export function AppShell({ user }: { user: SignedIn }) {
     return () => setViewSwitchPages((n) => n - 1)
   }, [])
   const topBar = useMemo(() => ({ slot, registerViewSwitch }), [slot, registerViewSwitch])
-  const main = useRef<HTMLDivElement>(null)
-  useTopOnNewPage(main)
+  const main = useTopOnNewPage()
   return (
     <SidebarProvider
       defaultOpen={!document.cookie.split("; ").includes("sidebar_state=false")}
