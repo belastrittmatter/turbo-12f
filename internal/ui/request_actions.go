@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/imginput"
+	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -454,6 +456,11 @@ func (s *Server) approveRequestLane(v viewer, id, lane, sendBack string, isObser
 		return badRequest("no such lane")
 	}
 	if s.Cloud != nil {
+		if strings.TrimSpace(sendBack) == "" && !v.User.Operator {
+			if err := s.refuseOperatorOnlyOK(a, lane, v.User.Email); err != nil {
+				return err
+			}
+		}
 		return conflictErr(s.Cloud.RunApprove(s.Home, a.ID, lane, v.User.Email, "", strings.TrimSpace(sendBack), isObserver))
 	}
 	args := []string{"approve", "--home", s.Home.Dir, "--request", a.ID, "--lane", lane, "--by", v.User.Email}
@@ -464,6 +471,28 @@ func (s *Server) approveRequestLane(v viewer, id, lane, sendBack string, isObser
 		}
 	}
 	return conflictErr(s.command(v.User.Email, a.ID, args...))
+}
+
+// refuseOperatorOnlyOK refuses a person who is not an Operator when the lane waits on a rule only an Operator or a
+// listed merge_policy approver may OK (auth, licence, delivery); the acceptor's own rules they may still OK. The
+// command line checks the same in cmdApprove.
+func (s *Server) refuseOperatorOnlyOK(a reqAccess, lane, email string) error {
+	events, err := s.Home.Events(a.ID)
+	if err != nil {
+		return err
+	}
+	var approvers []string
+	if cp, ok, _ := s.Home.FindProjectByName(a.Project); ok {
+		if cfg, ok, err := s.Cloud.ReadProjectConfig(s.Home, cp.Name, cp.Repository, cmp.Or(cp.StagingBranch, cp.DefaultBranch)); err == nil && ok {
+			approvers = cfg.Preferences.MergePolicy.Approvers
+		}
+	}
+	for _, m := range mergepolicy.WaitingOn(events, lane) {
+		if m.Approver == mergepolicy.ByOperator && !slices.Contains(approvers, email) {
+			return forbid(fmt.Sprintf("%s needs the OK of an Operator or a listed approver", m.Rule))
+		}
+	}
+	return nil
 }
 
 func (s *Server) buildRequest(v viewer, id, hint string, isObserver bool) error {

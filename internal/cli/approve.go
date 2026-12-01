@@ -88,29 +88,6 @@ func acceptorOf(h record.Home, req string) (string, error) {
 	return acceptor, nil
 }
 
-type waitingMatch struct{ rule, why, approver, patch string }
-
-func waitingMatches(h record.Home, req, lane string) ([]waitingMatch, error) {
-	events, err := h.Events(req)
-	if err != nil {
-		return nil, err
-	}
-	var pending, parked []waitingMatch
-	for _, e := range events {
-		if e.Lane != lane {
-			continue
-		}
-		switch {
-		case e.Type == mergepolicy.EvMatch && e.Detail["would_wait"] != true:
-			m := waitingMatch{rule: str(e.Detail["rule"]), why: str(e.Detail["why"]), approver: str(e.Detail["approver"]), patch: str(e.Detail["patch_id"])}
-			pending = append(slices.DeleteFunc(pending, func(p waitingMatch) bool { return p.rule == m.rule }), m)
-		case e.Type == orchestrator.EvParked:
-			parked, pending = pending, nil
-		}
-	}
-	return parked, nil
-}
-
 func cmdApprove(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home (default $T12_HOME or ~/t12/home)")
 	req := conversationFlag(set, "conversation id")
@@ -153,10 +130,11 @@ func cmdApprove(e env, set *flag.FlagSet, args []string) error {
 	if err != nil {
 		return err
 	}
-	matches, err := waitingMatches(h, *req, *lane)
+	events, err := h.Events(*req)
 	if err != nil {
 		return err
 	}
+	matches := mergepolicy.WaitingOn(events, *lane)
 	b, err := boundProject(h, *req)
 	if err != nil {
 		return err
@@ -172,23 +150,23 @@ func cmdApprove(e env, set *flag.FlagSet, args []string) error {
 	var approved, refused []string
 	patch := ""
 	for _, m := range matches {
-		if *rule != "" && m.rule != *rule {
+		if *rule != "" && m.Rule != *rule {
 			continue
 		}
 		allowed := *by == acceptor
-		if m.approver == mergepolicy.ByOperator {
+		if m.Approver == mergepolicy.ByOperator {
 			allowed = *by == operator || slices.Contains(prefs.MergePolicy.Approvers, *by)
 		}
 		if !allowed {
-			refused = append(refused, fmt.Sprintf("%s needs the %s", m.rule, m.approver))
+			refused = append(refused, fmt.Sprintf("%s needs the %s", m.Rule, m.Approver))
 			continue
 		}
 		if _, err := h.Append(*req, record.Event{Lane: *lane, Type: mergepolicy.EvApproval, Detail: map[string]any{
-			"rule": m.rule, "patch_id": m.patch, "by": *by, "why": m.why,
+			"rule": m.Rule, "patch_id": m.Patch, "by": *by, "why": m.Why,
 		}}); err != nil {
 			return err
 		}
-		approved, patch = append(approved, m.rule), m.patch
+		approved, patch = append(approved, m.Rule), m.Patch
 	}
 	if len(approved) == 0 {
 		if len(refused) > 0 {

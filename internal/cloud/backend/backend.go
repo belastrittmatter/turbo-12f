@@ -16,6 +16,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/llm"
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
+	"github.com/huyle-gradion/turbo-12f/internal/mergepolicy"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -735,23 +736,18 @@ func (b *Backend) RunApprove(home record.Home, reqID, lane, by, rule, sendBack s
 		_, err := home.Append(reqID, record.Event{Lane: lane, Step: orchestrator.Analyze, Type: orchestrator.EvSendBack, Detail: detail})
 		return err
 	}
-	var matches []struct{ rule, why, patch string }
-	for _, e := range events {
-		if e.Lane == lane && e.Type == "merge-policy-match" && e.Detail["would_wait"] != true {
-			r, _ := e.Detail["rule"].(string)
-			w, _ := e.Detail["why"].(string)
-			p, _ := e.Detail["patch_id"].(string)
-			if rule == "" || r == rule {
-				matches = append(matches, struct{ rule, why, patch string }{r, w, p})
-			}
+	var matches []mergepolicy.Waiting
+	for _, m := range mergepolicy.WaitingOn(events, lane) {
+		if rule == "" || m.Rule == rule {
+			matches = append(matches, m)
 		}
 	}
 	if len(matches) == 0 {
 		return errors.New("no waiting rule matched")
 	}
 	for _, m := range matches {
-		if _, err := home.Append(reqID, record.Event{Lane: lane, Type: "merge-policy-approval", Detail: map[string]any{
-			"rule": m.rule, "patch_id": m.patch, "by": by, "why": m.why,
+		if _, err := home.Append(reqID, record.Event{Lane: lane, Type: mergepolicy.EvApproval, Detail: map[string]any{
+			"rule": m.Rule, "patch_id": m.Patch, "by": by, "why": m.Why,
 		}}); err != nil {
 			return err
 		}

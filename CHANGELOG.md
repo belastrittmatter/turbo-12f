@@ -403,6 +403,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- An OK for a part waiting on a merge policy rule works in the cloud ("no waiting rule matched" before), and only an
+  Operator or a listed approver may OK the auth, licence and delivery rules there, as on the command line.
 - A new project made in the cloud starts: its runner takes the project the cloud just registered as its own.
 - Setting a preference to the value it already has succeeds instead of failing on an empty commit.
 - An open conversation page no longer re-reads its whole log from the database on every refresh to check the release
