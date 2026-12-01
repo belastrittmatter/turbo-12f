@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
@@ -81,7 +82,14 @@ func (r *run) handleSendBack(ctx *Ctx, state *lane, step string, out Outcome, qu
 		}
 		return 0, errPaused
 	}
+	var kept *Oversize
 	if sizeCap && to == Analyze && ctx.Worktree != "" && ctx.Base != "" && gitio.Exec.IsRepo(ctx.Worktree) {
+		if cand, _ := out.Detail["candidate"].(string); cand != "" {
+			branch := OversizeBranch(cfg.Request, id)
+			if _, err := gitio.Run(ctx.Worktree, "branch", "-f", branch, cand); err == nil {
+				kept = &Oversize{Branch: branch, Commit: cand, Base: ctx.Base}
+			}
+		}
 		if err := (gitio.Tree{Dir: ctx.Worktree}).ResetHard(ctx.Base); err != nil {
 			return 0, blocked(cfg, id, step, "could not reset worktree after diff-cap: "+err.Error())
 		}
@@ -94,6 +102,9 @@ func (r *run) handleSendBack(ctx *Ctx, state *lane, step string, out Outcome, qu
 	}
 	if sizeCap {
 		detail["size_cap"] = true
+	}
+	if kept != nil {
+		detail["oversize_branch"], detail["oversize_commit"], detail["oversize_base"] = kept.Branch, kept.Commit, kept.Base
 	}
 	if advice.Reason != "" {
 		detail["strategist"] = advice.Reason
@@ -153,4 +164,33 @@ func sendBackPrompt(staging, step, findings string, conflict, needSync, free boo
 		resume += "\n\nThe Strategist's guidance: " + guidance
 	}
 	return resume
+}
+
+// Oversize is a candidate that went over the diff cap, kept on a branch when its lane was reset for the Analyzer
+// to split. The parts of the split start from its code instead of writing it again.
+type Oversize struct {
+	Branch, Commit, Base string
+}
+
+// OversizeBranch is the branch an over-size candidate of lane is kept on. It sits under the lane branches
+// (t12/<request>/...), so a cloud runner pushes it with them.
+func OversizeBranch(req, lane string) string { return "t12/" + req + "/" + lane + "--oversize" }
+
+// OversizeOf is the latest over-size candidate kept for any of lanes (a lane and the tasks it was split from).
+func OversizeOf(events []record.Event, lanes []string) (Oversize, bool) {
+	var got Oversize
+	found := false
+	for _, e := range events {
+		if e.Type != EvSendBack || !slices.Contains(lanes, e.Lane) {
+			continue
+		}
+		commit, _ := e.Detail["oversize_commit"].(string)
+		if commit == "" {
+			continue
+		}
+		branch, _ := e.Detail["oversize_branch"].(string)
+		base, _ := e.Detail["oversize_base"].(string)
+		got, found = Oversize{Branch: branch, Commit: commit, Base: base}, true
+	}
+	return got, found
 }

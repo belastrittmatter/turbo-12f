@@ -307,6 +307,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- A candidate over the diff cap is kept: the Engineer may trim it once, then the split parts start from its files.
+  Every in-session refusal says how much of the cap the change uses.
 - The Engineer's `engineer_done` runs QC and the screen check on the candidate inside its session; failures refuse
   the call so the same session fixes them, and the lane's QC and UI check reuse a pass instead of running again.
 - Lanes are sized at half of `budgets.diff_cap_lines`; the Analyzer splits a plan above two thirds of it. Plans name

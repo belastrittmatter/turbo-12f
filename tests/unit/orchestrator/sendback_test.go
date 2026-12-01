@@ -21,7 +21,7 @@ func TestSizeCapWithCoOccurringFindingCostsNoRetryTokenAndResetsWorktree(t *test
 	steps := s.steps()
 	engineerRuns := 0
 	var seenOversizedInAnalyze bool
-	var resumeSeenByEngineerAfterAnalyze string
+	var resumeSeenByEngineerAfterAnalyze, kept string
 	steps[orchestrator.Analyze] = func(c orchestrator.Ctx) (orchestrator.Outcome, error) {
 		s.calls = append(s.calls, c.Lane+"/"+orchestrator.Analyze)
 		s.resumes[orchestrator.Analyze] = append(s.resumes[orchestrator.Analyze], c.Resume)
@@ -48,7 +48,8 @@ func TestSizeCapWithCoOccurringFindingCostsNoRetryTokenAndResetsWorktree(t *test
 			if err := tree.MoveBranchTo(cand); err != nil {
 				return orchestrator.Outcome{}, err
 			}
-			return orchestrator.Outcome{Verdict: record.Fail, Findings: []record.Finding{
+			kept = cand
+			return orchestrator.Outcome{Verdict: record.Fail, Detail: map[string]any{"candidate": cand}, Findings: []record.Finding{
 				{ID: "cap", Severity: record.Blocking, Rule: "diff-cap", Message: "the diff is 820 added source lines, over the cap of 800"},
 				{ID: "comment", Severity: record.Blocking, Rule: "no-comments", Path: "oversized.ts", Message: "oversized.ts:1: comment"},
 			}}, nil
@@ -68,6 +69,17 @@ func TestSizeCapWithCoOccurringFindingCostsNoRetryTokenAndResetsWorktree(t *test
 	backs := sendBacks(t, home)
 	if len(backs) != 1 || backs[0].Detail["free"] != true || backs[0].Detail["size_cap"] != true {
 		t.Fatalf("send-backs %+v", backs)
+	}
+	events, err := home.Events(cfg.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, ok := orchestrator.OversizeOf(events, []string{"t1-child", backs[0].Lane})
+	if !ok || o.Commit != kept || o.Base == "" {
+		t.Fatalf("the over-size candidate %s was not recorded for the split to reuse: %+v %v", kept, o, ok)
+	}
+	if at, err := gitio.Run(cfg.Repo, "rev-parse", "refs/heads/"+o.Branch); err != nil || at != kept {
+		t.Fatalf("branch %s is at %q (%v), want the over-size candidate %s", o.Branch, at, err, kept)
 	}
 }
 

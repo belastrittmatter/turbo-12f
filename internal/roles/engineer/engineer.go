@@ -238,8 +238,9 @@ type run struct {
 	refs       []record.Ref
 	did        []string
 	// rounds counts the candidates checked in this run; gateErr is a failure of the checking itself, not of the work.
-	rounds  int
-	gateErr error
+	rounds      int
+	gateErr     error
+	trimOffered bool // the session was told once that it is over the diff cap and may trim
 }
 
 func Run(in Input) (Result, error) {

@@ -96,9 +96,15 @@ func (s *runSession) stepAnalyze(c orchestrator.Ctx) (orchestrator.Outcome, erro
 	}
 	scope := taskChange(s.change, c.Task)
 	criteria := analyzerCriteria(s.change, c.Task)
+	earlier := ""
+	if o, ok, err := s.oversizeFor(c); err != nil {
+		return orchestrator.Outcome{}, err
+	} else if ok {
+		earlier = oversizeBrief(c, o)
+	}
 	r, err := analyzer.Run(analyzer.Input{
 		Home: s.h, Request: c.Request, Lane: c.Lane, Worktree: wt, BaseCommit: c.Base,
-		Type: c.Task.Type, Title: c.Task.Title, Parent: c.Task.Parent, Brief: joinBrief(spec.Brief(scope), strategist.ParallelContext(c.Tasks, c.Task)), Criteria: criteria, Finding: c.Resume, Screens: s.screenIDs,
+		Type: c.Task.Type, Title: c.Task.Title, Parent: c.Task.Parent, Brief: joinBrief(spec.Brief(scope), strategist.ParallelContext(c.Tasks, c.Task), earlier), Criteria: criteria, Finding: c.Resume, Screens: s.screenIDs,
 		DiffCapLines: s.prefs.Budgets.DiffCapLines, TestGlobs: s.p.Globs.Test, SourceGlobs: s.p.Globs.Source,
 		ProtectedPaths: engineer.DefaultProtectedPaths, UnitFiles: s.cmds.UnitFiles, OmpProfile: omprpc.HostProfile(),
 		Harness: s.prefs.Roles.Default.Harness, Model: s.prefs.Roles.Default.Model, Thinking: s.prefs.Roles.Default.Thinking, Cage: cage, Adapter: s.adapter, Image: s.image, Docs: s.prefs.DocsOn(),
@@ -174,9 +180,17 @@ func (s *runSession) stepEngineer(c orchestrator.Ctx) (orchestrator.Outcome, err
 	if err != nil {
 		return orchestrator.Outcome{}, err
 	}
+	seeded := ""
+	if o, ok, err := s.oversizeFor(c); err != nil {
+		return orchestrator.Outcome{}, err
+	} else if ok {
+		if seeded, err = seedFromOversize(c, wt, o, plan); err != nil {
+			return orchestrator.Outcome{}, err
+		}
+	}
 	r, err := engineer.Run(engineer.Input{
 		Home: s.h, Request: c.Request, Lane: c.Lane, Worktree: wt, BaseCommit: c.Base, Staging: c.Staging,
-		Brief: joinBrief(spec.Brief(taskChange(s.change, c.Task)), plan.Markdown(), strategist.ParallelContext(c.Tasks, c.Task), reviewRules), Harness: s.prefs.Roles.Default.Harness, Model: s.prefs.Roles.Default.Model, Thinking: s.prefs.Roles.Default.Thinking, Docs: s.prefs.DocsOn(), OmpProfile: omprpc.HostProfile(),
+		Brief: joinBrief(spec.Brief(taskChange(s.change, c.Task)), plan.Markdown(), strategist.ParallelContext(c.Tasks, c.Task), reviewRules, seeded), Harness: s.prefs.Roles.Default.Harness, Model: s.prefs.Roles.Default.Model, Thinking: s.prefs.Roles.Default.Thinking, Docs: s.prefs.DocsOn(), OmpProfile: omprpc.HostProfile(),
 		FixAttempts: s.au.FixAttempts, DiffCapLines: diffCap,
 		Commands:  engineer.Commands{Build: s.cmds.Build, Lint: s.cmds.Lint, Typecheck: s.cmds.Typecheck, Unit: s.cmds.Unit, UnitFiles: s.cmds.UnitFiles, E2E: s.cmds.E2E},
 		TestGlobs: s.p.Globs.Test, SourceGlobs: s.p.Globs.Source, ExcludePaths: s.p.Deslop.ExcludePaths, Resume: resume, Image: s.p.CageImage, Cage: cage,

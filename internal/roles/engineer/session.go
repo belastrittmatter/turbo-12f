@@ -79,11 +79,18 @@ func (r *run) onCall(sess *sessionResult) omprpc.OnCall {
 				return true, "accepted", true
 			}
 			sess.checked, sess.candidate, sess.failures = true, candidate, failures
-			if len(failures) == 0 || r.rounds > r.in.FixAttempts || slices.ContainsFunc(failures, func(f Failure) bool { return f.Check == CheckDiffCap }) {
+			overCap := slices.ContainsFunc(failures, func(f Failure) bool { return f.Check == CheckDiffCap })
+			if len(failures) == 0 || r.rounds > r.in.FixAttempts || overCap && r.trimOffered {
 				return true, "accepted", true
 			}
+			if overCap {
+				r.trimOffered = true
+				return false, fmt.Sprintf("Your change is %d added production source lines, over the cap of %d. If part of it is not needed for the brief, "+
+					"remove that part and call engineer_done again. If all of it is needed, call engineer_done again without changing anything: the "+
+					"factory keeps your code and splits the task, and each part continues from what you wrote.%s", r.res.DiffLines, r.in.DiffCapLines, otherFailures(failures)), false
+			}
 			return false, "The factory committed and checked your candidate, and refused it. Fix exactly these failures in this session, " +
-				"change nothing unrelated, then call engineer_done again:\n\n" + failureText(failures), false
+				"change nothing unrelated, then call engineer_done again:\n\n" + failureText(failures) + r.sizeNote(), false
 		case ToolEscalate:
 			q, _ := args["question"].(string)
 			if strings.TrimSpace(q) == "" {
@@ -98,6 +105,27 @@ func (r *run) onCall(sess *sessionResult) omprpc.OnCall {
 		}
 		return false, fmt.Sprintf("unknown tool %q: finish with %s or %s", name, ToolDone, ToolEscalate), false
 	}
+}
+
+// sizeNote tells a refused session how much of the diff cap its change already uses, so fixing the failures does
+// not carry it over the cap unnoticed.
+func (r *run) sizeNote() string {
+	if r.in.DiffCapLines <= 0 {
+		return ""
+	}
+	note := fmt.Sprintf("\n\nSize so far: %d of the %d added production source lines the cap allows.", r.res.DiffLines, r.in.DiffCapLines)
+	if r.res.DiffLines*5 >= r.in.DiffCapLines*4 {
+		note += " You are close to it: fix these without adding more than they need."
+	}
+	return note
+}
+
+func otherFailures(failures []Failure) string {
+	rest := slices.DeleteFunc(slices.Clone(failures), func(f Failure) bool { return f.Check == CheckDiffCap })
+	if len(rest) == 0 {
+		return ""
+	}
+	return "\n\nThe checks also refused, and these need fixing either way:\n\n" + failureText(rest)
 }
 
 func stringSliceArg(v any) []string {
