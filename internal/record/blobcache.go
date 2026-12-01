@@ -19,7 +19,7 @@ func (h Home) blobCache() *blobCache {
 }
 
 func (h Home) cachedBlob(sha string) ([]byte, bool) {
-	if !h.cacheEvents || sha == "" {
+	if !h.cachesLogs() || sha == "" {
 		return nil, false
 	}
 	c := h.blobCache()
@@ -30,7 +30,7 @@ func (h Home) cachedBlob(sha string) ([]byte, bool) {
 }
 
 func (h Home) keepBlob(sha string, data []byte) {
-	if !h.cacheEvents || sha == "" {
+	if !h.cachesLogs() || sha == "" {
 		return
 	}
 	c := h.blobCache()

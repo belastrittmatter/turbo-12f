@@ -352,7 +352,7 @@ func readAll[T any](h Home, req, typ string) ([]T, error) {
 	}
 	// A process that holds none of the blobs starts from the stored snapshot of them, which holds the lot in one
 	// request instead of one chunk row per blob.
-	if len(missing) > 0 && h.cacheEvents {
+	if len(missing) > 0 && h.cachesLogs() {
 		if snap := h.snapshotBlobs(req, typ); len(snap) > 0 {
 			missing = missing[:0]
 			for i, ref := range refs {
@@ -395,7 +395,7 @@ func readAll[T any](h Home, req, typ string) ([]T, error) {
 		}
 		out = append(out, v)
 	}
-	if h.cacheEvents && h.blobSnapshotDue(req, typ, len(refs)) {
+	if h.cachesLogs() && h.blobSnapshotDue(req, typ, len(refs)) {
 		all := make(map[string][]byte, len(refs))
 		for i, ref := range refs {
 			all[ref.SHA256] = have[i]
@@ -428,7 +428,15 @@ type StatusTracker struct {
 	Status     Status
 	prOpen     bool
 	trackLanes bool
+	// open holds the planned parts (task-added) not yet done or split: one part landing is not the conversation done.
+	open map[string]bool
 }
+
+// The orchestrator's planning events (orchestrator.EvTaskAdded, EvLaneSplit); named here because record sits below it.
+const (
+	evTaskAdded = "task-added"
+	evLaneSplit = "lane-split"
+)
 
 func NewStatusTracker(req string, trackLanes bool) StatusTracker {
 	var lanes map[string]string
@@ -438,6 +446,7 @@ func NewStatusTracker(req string, trackLanes bool) StatusTracker {
 	return StatusTracker{
 		Status:     Status{Request: req, State: "asking", Lanes: lanes},
 		trackLanes: trackLanes,
+		open:       map[string]bool{},
 	}
 }
 
@@ -468,7 +477,17 @@ func (t *StatusTracker) Step(e Event) {
 	case EvReleasePR:
 		t.prOpen = true
 		t.Status.State = "release PR open"
+	case evTaskAdded:
+		if e.Lane != "" {
+			t.open[e.Lane] = true
+		}
+	case evLaneSplit:
+		delete(t.open, e.Lane)
 	case EvLaneDone:
+		delete(t.open, e.Lane)
+		if len(t.open) > 0 {
+			return
+		}
 		t.Status.State = "done: on staging"
 		if t.prOpen {
 			t.Status.State = "done: release PR open"

@@ -76,8 +76,8 @@ func (c *eventCache) stale(req string) {
 	}
 }
 
-func (e *eventEntry) fresh() bool {
-	return !e.checked.IsZero() && time.Since(e.checked) < EventCacheTTL
+func (e *eventEntry) fresh(ttl time.Duration) bool {
+	return !e.checked.IsZero() && time.Since(e.checked) < ttl
 }
 
 // extend appends the events in rows (only Seq and Line are set) that continue the held prefix. It reports false,
@@ -124,7 +124,7 @@ func (h Home) cachedEvents(req string) ([]Event, error) {
 	e := h.eventCache().entry(req)
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !e.fresh() {
+	if !e.fresh(h.eventTTL()) {
 		h.seedOne(req, e)
 		for restarted := false; ; restarted = true {
 			after := int64(len(e.events))
@@ -208,7 +208,7 @@ func (h Home) PrimeEvents(reqs []string, atLeast map[string]int64) error {
 				e.seed(req, d)
 			}
 		}
-		if !e.fresh() || int64(len(e.events)) < atLeast[req] {
+		if !e.fresh(h.eventTTL()) || int64(len(e.events)) < atLeast[req] {
 			w := want{req, e}
 			stale = append(stale, w)
 			index[RequestStream(req)] = w

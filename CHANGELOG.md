@@ -429,6 +429,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A conversation with several parts showed "done: on staging" as soon as the first part landed; it is done once all are.
 - In the cloud, a new project's conversation showed a red "The test site did not start" before its repository existed.
 - Open pages read their whole data from the database every few seconds, using up the free plan's monthly transfer in
   a day; an unchanged page now costs one tiny check, and a fresh server starts from stored snapshots.

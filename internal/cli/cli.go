@@ -276,7 +276,9 @@ func requireArgs(set *flag.FlagSet, required ...string) error {
 var noDatabase = map[string]bool{"profile-check": true, "_probe": true, "db": true}
 
 // openHome binds the database to the scratch root the --home flag names. A candidate never certifies itself:
-// a t12 that runs from inside the scratch root is refused.
+// a t12 that runs from inside the scratch root is refused. The home keeps what the command reads of a log and starts
+// from the log's stored snapshot (record.WithLogCache): a command reads the same log many times, and a `t12` the
+// cloud worker starts is cold every time.
 func (e env) openHome(raw string) (record.Home, error) {
 	resolved, err := record.ResolveHome(raw)
 	if err != nil {
@@ -286,7 +288,8 @@ func (e env) openHome(raw string) (record.Home, error) {
 	if exe, err := os.Executable(); err == nil && inside(exe, dir) {
 		return record.Home{}, fmt.Errorf("refusing: this t12 (%s) runs from inside the state home; run the installed factory instead", exe)
 	}
-	return record.Open(e.DB, dir)
+	h, err := record.Open(e.DB, dir)
+	return h.WithLogCache(), err
 }
 
 func cmdInit(e env, set *flag.FlagSet, args []string) error {

@@ -31,6 +31,7 @@ type Home struct {
 	Dir         string
 	Preferences string
 	cacheEvents bool
+	logCache    bool
 	snapEvery   int
 }
 
@@ -40,6 +41,28 @@ type Home struct {
 func (h Home) WithEventCache() Home {
 	h.cacheEvents = true
 	return h
+}
+
+// WithLogCache is a Home for a process that acts on the logs, and must never act on one that is behind: the cloud
+// worker and every `t12` command. It keeps what the process has read of a log (as WithEventCache does) and starts a cold
+// process from the log's stored snapshot, but it asks the database for the events after the held ones on every read, so
+// a read is always exactly as new as the log, at the price of one small request. It has none of the web server's
+// conveniences that trade freshness for requests: no event TTL, no cached view of the live leases, no partial verify.
+func (h Home) WithLogCache() Home {
+	h.logCache = true
+	return h
+}
+
+// cachesLogs says the Home holds the logs and the blobs its events refer to between reads.
+func (h Home) cachesLogs() bool { return h.cacheEvents || h.logCache }
+
+// eventTTL is how long the Home trusts that a log has not grown since it last looked: the web server's TTL, and none
+// for a Home that must be exact.
+func (h Home) eventTTL() time.Duration {
+	if h.cacheEvents {
+		return EventCacheTTL
+	}
+	return 0
 }
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
@@ -383,11 +406,11 @@ func legacyEvent(e Event) Event {
 	return e
 }
 
-// readEvents is the request's stored log, decoded. Without the event cache it also returns the stored rows, for Verify
-// to compare the columns with the line; a Home made WithEventCache serves it from the incremental event cache and has
-// no rows, so Verify reads through uncachedEvents.
+// readEvents is the request's stored log, decoded. Without an event cache it also returns the stored rows, for Verify
+// to compare the columns with the line; a Home made WithEventCache or WithLogCache serves it from the incremental
+// event cache and has no rows, so Verify reads through uncachedEvents.
 func (h Home) readEvents(req string) ([]Event, []db.EventRow, error) {
-	if h.cacheEvents {
+	if h.cachesLogs() {
 		events, err := h.cachedEvents(req)
 		return events, nil, err
 	}

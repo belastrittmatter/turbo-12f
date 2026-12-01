@@ -512,6 +512,7 @@ func runMain() error {
 	if err != nil {
 		return err
 	}
+	home = home.WithLogCache()
 	cfg.State = cloudstate.Open(home)
 	rec, ok, _ := cfg.State.LoadJob(cfg.JobKey)
 	if !ok {

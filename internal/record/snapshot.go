@@ -185,9 +185,9 @@ func (e *eventEntry) reset() {
 }
 
 // persistSnapshot stores a newer snapshot of the log e holds when it has moved a snapshot's worth past the stored one,
-// in events or in how far they were verified. It does nothing for a Home without the event cache. e.mu is held.
+// in events or in how far they were verified. It does nothing for a Home that does not hold logs. e.mu is held.
 func (h Home) persistSnapshot(req string, e *eventEntry) {
-	if !h.cacheEvents || e.seeded || e.noSnap {
+	if !h.cachesLogs() || e.seeded || e.noSnap {
 		return
 	}
 	n := len(e.events)
