@@ -1,6 +1,6 @@
 ---
 import { MARK_PATH, MARK_VIEWBOX } from "../lib/mark"
-import { doc, links } from "../lib/links"
+import { designPage, doc, links } from "../lib/links"
 import Mark from "./Mark.astro"
 
 const ask = `${links.docs}/chat`
@@ -26,6 +26,14 @@ const cols = [
     ],
   },
   {
+    title: "Design",
+    items: [
+      { label: "Design system", href: links.design },
+      { label: "Colour", href: designPage("foundations/colour") },
+      { label: "Brand assets", href: designPage("brand") },
+    ],
+  },
+  {
     title: "Resources",
     items: [
       { label: "GitHub", href: links.github },
@@ -44,7 +52,7 @@ const cols = [
       <a href="/" aria-label="turbo-12f home" class="text-primary inline-flex shrink-0 self-start transition-opacity hover:opacity-85">
         <Mark class="h-8 w-16" />
       </a>
-      <div class="grid grid-cols-2 gap-x-10 gap-y-10 sm:grid-cols-3 sm:gap-x-16 md:gap-x-20">
+      <div class="grid grid-cols-2 gap-x-10 gap-y-10 sm:grid-cols-4 sm:gap-x-12 md:gap-x-16">
         {cols.map((c) => (
           <nav aria-label={c.title} class="flex flex-col gap-4">
             <h2 class="text-foreground text-[15px] font-semibold tracking-normal">{c.title}</h2>
@@ -73,6 +81,7 @@ const cols = [
       <p class="text-foreground/80 sm:justify-self-center">© 2026 turbo-12f</p>
       <div class="flex items-center gap-5 sm:justify-self-end">
         <a href={links.docs} class="hover:text-primary transition-colors">Docs</a>
+        <a href={links.design} class="hover:text-primary transition-colors">Design</a>
         <a href={ask} class="hover:text-primary transition-colors">Ask AI</a>
         <a href={links.github} class="hover:text-primary transition-colors">GitHub</a>
       </div>

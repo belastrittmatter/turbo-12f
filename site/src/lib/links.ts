@@ -3,6 +3,7 @@ export const links = {
   signIn: "https://app.cone-orgs.ggff.net/api/signin/github",
   docs: "https://docs.cone-orgs.ggff.net",
   llms: "https://docs.cone-orgs.ggff.net/llms.txt",
+  design: "https://design.cone-orgs.ggff.net",
   github: "https://github.com/cone-labs/turbo-12f",
   issues: "https://github.com/cone-labs/turbo-12f/issues",
   license: "https://github.com/cone-labs/turbo-12f/blob/main/LICENSE",
@@ -10,3 +11,5 @@ export const links = {
 } as const
 
 export const doc = (slug: string) => `${links.docs}/docs/${slug}`
+
+export const designPage = (path: string) => `${links.design}/${path}`

@@ -1,0 +1,70 @@
+---
+import { Arrow } from "./icons"
+import { designPage, links } from "../lib/links"
+
+const parts = [
+  {
+    title: "Foundations",
+    body: "Colour, type, spacing and radius, motion and four racing cues, with live examples and downloadable tokens.",
+    href: designPage("foundations/colour"),
+  },
+  {
+    title: "Patterns",
+    body: "How pages are laid out: Simple and Detailed views, action next to information, urgent first, empty states.",
+    href: designPage("patterns/simple-detailed"),
+  },
+  {
+    title: "Brand",
+    body: "The R1C2 mark, logotype and app icon in SVG and PNG, with naming and safety-area rules.",
+    href: designPage("brand"),
+  },
+  {
+    title: "Components",
+    body: "Base UI components and AI elements restyled with these tokens. Install them with the shadcn CLI.",
+    href: designPage("components"),
+  },
+]
+
+const swatches = [
+  { name: "Obsidian", color: "var(--background)" },
+  { name: "Plum", color: "var(--plum-rule)" },
+  { name: "Orchid", color: "var(--primary)" },
+]
+---
+
+<section id="design" class="section" aria-labelledby="design-h">
+  <div class="wrap grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
+    <div>
+      <h2 id="design-h" class="h2">The interface follows a public design system</h2>
+      <p class="text-muted-foreground mt-5 max-w-[46ch] text-lg leading-relaxed">
+        The factory app is built from one token file and a short set of rules. Obsidian, plum and electric orchid, Geist type, and a few racing cues that each mean one thing. All of it is documented, with the tokens and brand kit to download.
+      </p>
+      <ul class="mt-8 flex items-center gap-4" aria-label="Core palette">
+        {swatches.map((s) => (
+          <li class="flex items-center gap-2.5">
+            <span class="size-8 rounded-full border" style={`background: ${s.color}`}></span>
+            <span class="text-muted-foreground text-sm">{s.name}</span>
+          </li>
+        ))}
+      </ul>
+      <p class="text-muted-foreground mt-6 max-w-[46ch] text-sm leading-relaxed">
+        Orchid is rare: the one main button, links, the active indicator and the mark. Nothing else.
+      </p>
+      <div class="mt-9 flex flex-wrap items-center gap-3">
+        <a href={links.design} class="btn btn-primary">Explore the design system</a>
+        <a href={designPage("brand")} class="btn btn-outline">Brand assets</a>
+      </div>
+    </div>
+    <ul class="grid gap-px sm:grid-cols-2">
+      {parts.map((p) => (
+        <li class="border-t pt-6 pb-8 sm:odd:pr-7 sm:even:border-l sm:even:pl-7">
+          <h3 class="text-xl leading-snug font-medium tracking-[-0.015em]">{p.title}</h3>
+          <p class="text-muted-foreground mt-3 max-w-[40ch] text-[0.9375rem] leading-relaxed">{p.body}</p>
+          <a class="link mt-4 inline-flex items-center gap-2 text-[0.9375rem]" href={p.href}>
+            Open {p.title.toLowerCase()} <Arrow className="size-4" />
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
