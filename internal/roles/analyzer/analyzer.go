@@ -369,7 +369,7 @@ type promptData struct {
 	Type, Title, Brief, Finding, UnitFiles string
 	TestGlobs, SourceGlobs, ProtectedPaths []string
 	RiskTags, Screens                      []string
-	DiffCapLines                           int
+	DiffCapLines, SplitAbove               int
 	NeedsRepro, HasParent                  bool
 }
 
@@ -386,7 +386,7 @@ func (r *run) prompt() (string, error) {
 	var b strings.Builder
 	err = t.Execute(&b, promptData{Type: in.Type, Title: in.Title, Brief: strings.TrimSpace(in.Brief), Finding: strings.TrimSpace(in.Finding),
 		UnitFiles: strings.Join(in.UnitFiles, " "), TestGlobs: in.TestGlobs, SourceGlobs: in.SourceGlobs, ProtectedPaths: in.ProtectedPaths,
-		RiskTags: RiskTags, Screens: in.Screens, DiffCapLines: in.DiffCapLines, NeedsRepro: in.needsRepro(), HasParent: in.Parent != ""})
+		RiskTags: RiskTags, Screens: in.Screens, DiffCapLines: in.DiffCapLines, SplitAbove: SplitAbove(in.DiffCapLines), NeedsRepro: in.needsRepro(), HasParent: in.Parent != ""})
 	return b.String(), err
 }
 

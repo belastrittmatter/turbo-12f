@@ -138,6 +138,9 @@ func (s *runSession) stepAnalyze(c orchestrator.Ctx) (orchestrator.Outcome, erro
 }
 
 func (s *runSession) stepEngineer(c orchestrator.Ctx) (orchestrator.Outcome, error) {
+	s.mu.Lock()
+	delete(s.checked, c.Lane)
+	s.mu.Unlock()
 	plan, err := s.planOf(c)
 	if err != nil {
 		return orchestrator.Outcome{}, err
@@ -175,6 +178,7 @@ func (s *runSession) stepEngineer(c orchestrator.Ctx) (orchestrator.Outcome, err
 		TestGlobs: s.p.Globs.Test, SourceGlobs: s.p.Globs.Source, ExcludePaths: s.p.Deslop.ExcludePaths, Resume: resume, Image: s.p.CageImage, Cage: cage,
 		Screens: plan.Screens, RiskTags: plan.RiskTags, PlannedFiles: plannedFiles,
 		ReadOnly: []string{e2e.Dir + "/**"}, Keeps: spec.GuardScenarios(taskChange(s.change, c.Task)), GuardsOnly: spec.GuardsOnly(taskChange(s.change, c.Task)),
+		Gate: s.engineerGate(c),
 	})
 	if err != nil {
 		return orchestrator.Outcome{}, err
@@ -188,32 +192,49 @@ func (s *runSession) stepEngineer(c orchestrator.Ctx) (orchestrator.Outcome, err
 }
 
 func (s *runSession) stepQC(c orchestrator.Ctx) (orchestrator.Outcome, error) {
+	if out, ok := s.checkedInSession(c, orchestrator.QC); ok {
+		s.say(c, "qc: pass (checked inside the engineer's session)\n")
+		return out, nil
+	}
+	out, _, err := s.runQC(c)
+	return out, err
+}
+
+func (s *runSession) runQC(c orchestrator.Ctx) (orchestrator.Outcome, []qc.Shot, error) {
 	r, err := qc.Run(s.qcInput(c))
 	if err != nil {
-		return orchestrator.Outcome{}, err
+		return orchestrator.Outcome{}, nil, err
 	}
 	s.say(c, "qc: %s (%d finding(s), %d screen shot(s))\n", r.Verdict, len(r.Findings), len(r.Shots))
 	out := orchestrator.Outcome{Verdict: r.Verdict, Findings: r.Blocking()}
 	if len(r.Shots) > 0 {
 		data, err := json.Marshal(r.Shots)
 		if err != nil {
-			return orchestrator.Outcome{}, err
+			return orchestrator.Outcome{}, nil, err
 		}
 		ref, err := s.h.Evidence(c.Request, c.Lane, "qc", "ui-shots-"+short(r.Commit)+".json", data)
 		if err != nil {
-			return orchestrator.Outcome{}, err
+			return orchestrator.Outcome{}, nil, err
 		}
 		out.Detail = map[string]any{"shots": ref.Path, "shots_sha256": ref.SHA256}
 	}
-	return out, nil
+	return out, r.Shots, nil
 }
 
 func (s *runSession) stepUICheck(c orchestrator.Ctx) (orchestrator.Outcome, error) {
-	wt, err := filepath.EvalSymlinks(c.Worktree)
+	if out, ok := s.checkedInSession(c, orchestrator.UICheck); ok {
+		s.say(c, "ui check: pass (checked inside the engineer's session)\n")
+		return out, nil
+	}
+	shots, err := loadShots(s.h, c.Request, c.Lane)
 	if err != nil {
 		return orchestrator.Outcome{}, err
 	}
-	shots, err := loadShots(s.h, c.Request, c.Lane)
+	return s.runUICheck(c, shots)
+}
+
+func (s *runSession) runUICheck(c orchestrator.Ctx, shots []qc.Shot) (orchestrator.Outcome, error) {
+	wt, err := filepath.EvalSymlinks(c.Worktree)
 	if err != nil {
 		return orchestrator.Outcome{}, err
 	}

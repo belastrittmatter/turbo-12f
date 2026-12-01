@@ -209,6 +209,51 @@ func TestAPlanOverTheCapMustSplitEveryIDIntoExactlyOnePart(t *testing.T) {
 	}
 }
 
+func TestAnEstimateAboveTwoThirdsOfTheCapMustSplit(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	margin := goodPlan()
+	margin["estimated_lines"] = 134
+	atLimit := goodPlan()
+	atLimit["estimated_lines"] = 133
+	split := goodPlan()
+	split["estimated_lines"] = 134
+	split["split"] = []any{map[string]any{"title": "list", "criteria": []any{"R1", "R1-S1"}}, map[string]any{"title": "seed", "criteria": []any{"R1-S2"}}}
+	splitWithinLimit := goodPlan()
+	splitWithinLimit["split"] = split["split"]
+	var prompt string
+	in := f.input(
+		answer(analyzer.ToolPlan, margin, refused(t, "over the split limit")),
+		answer(analyzer.ToolPlan, splitWithinLimit, refused(t, "within 133 lines")),
+		func(spec omprpc.Spec) (bool, string) {
+			prompt = spec.Prompt
+			return answer(analyzer.ToolPlan, split, f.accepts)(spec)
+		},
+	)
+	res, err := analyzer.Run(in)
+	if err != nil || res.Verdict != record.Pass || len(res.Plan.Split) != 2 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if !strings.Contains(prompt, "above 133**") {
+		t.Fatalf("prompt lacks the split limit:\n%s", prompt)
+	}
+	fLimit := newFixture(t)
+	if res, err := analyzer.Run(fLimit.input(answer(analyzer.ToolPlan, atLimit, fLimit.accepts))); err != nil || res.Verdict != record.Pass || len(res.Plan.Split) != 0 {
+		t.Fatalf("an estimate at the limit must stay one lane: %v %+v", err, res)
+	}
+
+	fChild := newFixture(t)
+	child := goodPlan()
+	child["criteria"] = []any{map[string]any{"id": "R1", "tier": "unit", "test": "test/home.test.ts", "name": "lists posts"}}
+	child["estimated_lines"] = 180
+	childIn := fChild.input(answer(analyzer.ToolPlan, child, fChild.accepts))
+	childIn.Parent = "t1"
+	childIn.Criteria = []analyzer.Criterion{{ID: "R1", Title: "Home lists posts"}}
+	if res, err := analyzer.Run(childIn); err != nil || res.Verdict != record.Pass || res.Plan.SizeWaiver != "" {
+		t.Fatalf("a single-requirement split part may use the whole cap: %v %+v", err, res)
+	}
+}
+
 func TestASplitPartNeedsAnIDOfTheTaskAndNoPartTakesAll(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -452,7 +497,7 @@ func TestDiffCapDisabledAndSizeWaiverValidation(t *testing.T) {
 	blankWaiverSplit["size_waiver"] = "   "
 	resMulti, err := analyzer.Run(fMulti.input(
 		answer(analyzer.ToolPlan, multiWaiver, refused(t, "only a single-requirement task")),
-		answer(analyzer.ToolPlan, withinWaiver, refused(t, "within the cap")),
+		answer(analyzer.ToolPlan, withinWaiver, refused(t, "within 133 lines")),
 		answer(analyzer.ToolPlan, blankWaiverSplit, refused(t, "split the task")),
 		answer(analyzer.ToolPlan, goodPlan(), fMulti.accepts),
 	))

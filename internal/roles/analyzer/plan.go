@@ -196,11 +196,25 @@ func validate(p Plan, c planContext) []string {
 	return problems
 }
 
+// A plan above SplitCapNum/SplitCapDen of the diff cap must split: estimates run low, and a lane that lands over the
+// cap is thrown away after the expensive Engineer session.
+const (
+	SplitCapNum = 2
+	SplitCapDen = 3
+)
+
+// SplitAbove is the largest estimate that may stay one lane under the cap.
+func SplitAbove(diffCap int) int { return diffCap * SplitCapNum / SplitCapDen }
+
 func checkDiffCap(p Plan, c planContext, known map[string]bool, ordered, scenarioIDs []string) []string {
 	var problems []string
 	add := func(format string, a ...any) { problems = append(problems, fmt.Sprintf(format, a...)) }
 	waiver := strings.TrimSpace(p.SizeWaiver)
 	singleUnit := len(c.criteria) == 1 && len(scenarioIDs) <= 1
+	limit := SplitAbove(c.diffCap)
+	if singleUnit && c.hasParent {
+		limit = c.diffCap
+	}
 	switch {
 	case !c.hasEstimate || p.EstimatedLines < 0:
 		add("estimated_lines: estimate the added production source lines")
@@ -211,7 +225,7 @@ func checkDiffCap(p Plan, c planContext, known map[string]bool, ordered, scenari
 		if waiver != "" {
 			add("size_waiver: the diff cap is disabled (0); leave size_waiver empty")
 		}
-	case p.EstimatedLines > c.diffCap:
+	case p.EstimatedLines > limit:
 		switch {
 		case waiver != "" && len(p.Split) > 0:
 			add("size_waiver: choose either a split or a size_waiver, not both")
@@ -223,17 +237,17 @@ func checkDiffCap(p Plan, c planContext, known map[string]bool, ordered, scenari
 			if len(p.Split) > 0 {
 				add("split: this task is already a split part and cannot split by seam again; leave split empty and set size_waiver")
 			} else {
-				add("size_waiver: the estimate is over the diff cap and this task is already a split part; set size_waiver instead of splitting again")
+				add("size_waiver: the estimate is over the split limit and this task is already a split part; set size_waiver instead of splitting again")
 			}
 		default:
 			problems = append(problems, checkSplit(p.Split, singleUnit, known, ordered, scenarioIDs)...)
 		}
 	default:
 		if len(p.Split) > 0 {
-			add("split: the estimate %d is within the cap of %d; split only a change over the cap", p.EstimatedLines, c.diffCap)
+			add("split: the estimate %d is within %d lines (two thirds of the cap %d, or the cap itself for a split part with one requirement); split only a larger change", p.EstimatedLines, limit, c.diffCap)
 		}
 		if waiver != "" {
-			add("size_waiver: the estimate %d is within the cap of %d; leave size_waiver empty", p.EstimatedLines, c.diffCap)
+			add("size_waiver: the estimate %d is within %d lines (two thirds of the cap %d, or the cap itself for a split part with one requirement); leave size_waiver empty", p.EstimatedLines, limit, c.diffCap)
 		}
 	}
 	return problems
@@ -268,9 +282,9 @@ func checkSplit(parts []Part, singleUnit bool, known map[string]bool, ordered, s
 	singleID := len(known) < 2
 	if len(parts) < 2 {
 		if singleUnit {
-			return []string{"split: the estimate is over the diff cap; split into 2+ implementation-seam parts with notes on each part's scope, or set size_waiver explaining why the single requirement cannot be split"}
+			return []string{"split: the estimate is over the split limit (two thirds of the diff cap); split into 2+ implementation-seam parts with notes on each part's scope, or set size_waiver explaining why the single requirement cannot be split"}
 		}
-		return []string{"split: the estimate is over the diff cap; split the task into parts that each fit, every requirement and scenario id in exactly one part"}
+		return []string{"split: the estimate is over the split limit (two thirds of the diff cap); split the task into parts that each fit, every requirement and scenario id in exactly one part"}
 	}
 	var problems []string
 	seen := map[string]int{}

@@ -1,6 +1,7 @@
 package engineer
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -34,6 +35,9 @@ const (
 	DefaultMaxTurns       = 60
 	DefaultSessionTimeout = 20 * time.Minute
 	DefaultCommandTimeout = 10 * time.Minute
+	// CheckAllowance is the time each check of a candidate inside a session adds to the session's limit: the
+	// session waits while the factory builds and tests what it handed over.
+	CheckAllowance = 15 * time.Minute
 
 	PromptFile = "prompts/engineer-v2.md"
 )
@@ -96,7 +100,11 @@ type Input struct {
 	RealHome   string
 
 	Session func(omprpc.Spec) omprpc.Outcome
-	Exec    func(runner.Spec) (runner.Observation, error)
+	// Gate runs the checks that follow the Engineer (QC, the screen check) on a candidate that passed the Engineer's
+	// own verification. Its blocking findings refuse engineer_done inside the same session, so the Engineer fixes
+	// them with everything it has read still in context instead of a later, fresh session starting over.
+	Gate func(candidate string) ([]record.Finding, error)
+	Exec func(runner.Spec) (runner.Observation, error)
 }
 
 type Result struct {
@@ -229,6 +237,9 @@ type run struct {
 	res        Result
 	refs       []record.Ref
 	did        []string
+	// rounds counts the candidates checked in this run; gateErr is a failure of the checking itself, not of the work.
+	rounds  int
+	gateErr error
 }
 
 func Run(in Input) (Result, error) {
@@ -298,64 +309,89 @@ func (r *run) prepare() error {
 	return nil
 }
 
+// loop runs sessions until a candidate passes or the fix attempts are spent. Each engineer_done is checked inside
+// its session (session.go onCall): a refused candidate is fixed in that same session. A new session starts only
+// when one ends with its candidate still refused, e.g. out of turns, and attempts remain.
 func (r *run) loop() error {
 	in := r.in
+	defer func() { r.res.FixAttemptsUsed = max(r.rounds-1, 0) }()
 	failuresText, previous := "", ""
-	for attempt := 0; ; attempt++ {
-		sess, err := r.runSession(attempt, failuresText, previous)
+	for n := 0; ; n++ {
+		sess, err := r.runSession(n, failuresText, previous)
 		if err != nil {
 			return err
+		}
+		if r.gateErr != nil {
+			return r.gateErr
 		}
 		if sess.escalation != "" {
 			r.res.Verdict, r.res.Question = record.Blocked, sess.escalation
 			r.res.QuestionOptions, r.res.QuestionRecommended = sess.options, sess.recommended
 			return nil
 		}
-		if sess.final == nil {
-			if r.res.Candidate != "" {
-				if err := r.tree.MoveBranchTo(r.base); err != nil {
-					return err
-				}
-				r.res.Candidate = ""
-			}
-			r.res.SessionStatus = sess.outcome.Status
-			if sess.outcome.Status == omprpc.StatusTurnCap {
-				r.res.Verdict, r.res.TurnCap = record.Fail, true
-				r.res.Findings = []record.Finding{{ID: "engineer:session:" + sess.outcome.Status, Severity: record.Blocking, Rule: CheckTurnCap,
-					Message: fmt.Sprintf("the session ran out of turns before it finished (%s). Its work is still in the worktree, uncommitted: read `git status` and `git diff` first and continue from it instead of starting over", sess.outcome.Detail)}}
+		if sess.checked {
+			r.res.Summary, r.res.Tests = sess.final.Summary, sess.final.Tests
+			r.res.Requirements, r.res.Scenarios = sess.final.Requirements, sess.final.Scenarios
+			r.res.Candidate, previous = sess.candidate, sess.final.Summary
+			if len(sess.failures) == 0 {
+				r.res.Verdict, r.res.Findings = record.Pass, nil
 				return nil
 			}
-			r.res.Verdict, r.res.ExecutionFailure = record.Blocked, true
-			r.res.RateLimited = sess.outcome.Status == omprpc.StatusRateLimited
-			r.res.Findings = []record.Finding{{ID: "engineer:session:" + sess.outcome.Status, Severity: record.Blocking, Rule: "execution-failure",
-				Message: fmt.Sprintf("the session ended %q: %s", sess.outcome.Status, sess.outcome.Detail)}}
+			r.res.Findings, r.res.Verdict = findingsOf(sess.failures), record.Fail
+			r.res.DiffCap = slices.ContainsFunc(sess.failures, func(f Failure) bool { return f.Check == CheckDiffCap })
+			if r.res.DiffCap || r.rounds > in.FixAttempts {
+				return nil
+			}
+			failuresText = failureText(sess.failures)
+			continue
+		}
+		if r.res.Candidate != "" {
+			if err := r.tree.MoveBranchTo(r.base); err != nil {
+				return err
+			}
+			r.res.Candidate = ""
+		}
+		r.res.SessionStatus = sess.outcome.Status
+		if sess.outcome.Status == omprpc.StatusTurnCap {
+			r.res.Verdict, r.res.TurnCap = record.Fail, true
+			r.res.Findings = []record.Finding{{ID: "engineer:session:" + sess.outcome.Status, Severity: record.Blocking, Rule: CheckTurnCap,
+				Message: fmt.Sprintf("the session ran out of turns before it finished (%s). Its work is still in the worktree, uncommitted: read `git status` and `git diff` first and continue from it instead of starting over", sess.outcome.Detail)}}
 			return nil
 		}
-		r.res.Summary, r.res.Tests = sess.final.Summary, sess.final.Tests
-		r.res.Requirements, r.res.Scenarios = sess.final.Requirements, sess.final.Scenarios
-		previous = sess.final.Summary
-		candidate, err := r.commit(attempt, sess.final.Summary)
-		if err != nil {
-			return err
-		}
-		r.res.Candidate = candidate
-		failures, err := r.verify(candidate, attempt)
-		if err != nil {
-			return err
-		}
-		if len(failures) == 0 {
-			r.res.Verdict, r.res.Findings = record.Pass, nil
-			return nil
-		}
-		r.res.Findings = findingsOf(failures)
-		r.res.Verdict = record.Fail
-		r.res.DiffCap = slices.ContainsFunc(failures, func(f Failure) bool { return f.Check == CheckDiffCap })
-		if r.res.DiffCap || attempt >= in.FixAttempts {
-			return nil
-		}
-		r.res.FixAttemptsUsed++
-		failuresText = failureText(failures)
+		r.res.Verdict, r.res.ExecutionFailure = record.Blocked, true
+		r.res.RateLimited = sess.outcome.Status == omprpc.StatusRateLimited
+		r.res.Findings = []record.Finding{{ID: "engineer:session:" + sess.outcome.Status, Severity: record.Blocking, Rule: "execution-failure",
+			Message: fmt.Sprintf("the session ended %q: %s", sess.outcome.Status, sess.outcome.Detail)}}
+		return nil
 	}
+}
+
+// check commits what the session handed over and runs the Engineer's verification, then the Gate (QC and the
+// screen check) when that passes. It returns the candidate and what refuses it.
+func (r *run) check(summary string) (string, []Failure, error) {
+	attempt := r.rounds
+	r.rounds++
+	candidate, err := r.commit(attempt, summary)
+	if err != nil {
+		return "", nil, err
+	}
+	r.res.Candidate = candidate
+	failures, err := r.verify(candidate, attempt)
+	if err != nil || len(failures) > 0 || r.in.Gate == nil {
+		return candidate, failures, err
+	}
+	findings, err := r.in.Gate(candidate)
+	if err != nil {
+		return candidate, nil, err
+	}
+	for _, f := range findings {
+		if f.Severity != record.Blocking {
+			continue
+		}
+		failures = append(failures, Failure{Check: cmp.Or(f.Rule, "check"), Subject: f.Path, Message: f.Message})
+	}
+	r.note("Checked candidate %.12s inside the session: %d failure(s)", candidate, len(failures))
+	return candidate, failures, nil
 }
 
 func (r *run) note(format string, args ...any) { r.did = append(r.did, fmt.Sprintf(format, args...)) }

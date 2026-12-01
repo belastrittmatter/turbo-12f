@@ -59,9 +59,11 @@ type runSession struct {
 	lanes map[string]*sandbox.Lane
 	// installed are the worktrees whose dependencies this run installed (runSession.ensureDeps).
 	installed map[string]bool
-	plans     map[string]*analyzer.Plan
-	deploys   *devops.Batch
-	runAgain  bool
+	// checked are the QC and UI check outcomes each lane's candidate earned inside its Engineer session.
+	checked  map[string]sessionChecks
+	plans    map[string]*analyzer.Plan
+	deploys  *devops.Batch
+	runAgain bool
 }
 
 func (s *runSession) stopCages() {

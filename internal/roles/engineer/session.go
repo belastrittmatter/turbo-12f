@@ -27,6 +27,10 @@ type sessionResult struct {
 	escalation  string
 	options     []string
 	recommended string
+	// checked: the factory checked the session's last engineer_done; candidate and failures are what it found.
+	checked   bool
+	candidate string
+	failures  []Failure
 }
 
 type promptData struct {
@@ -69,7 +73,17 @@ func (r *run) onCall(sess *sessionResult) omprpc.OnCall {
 				return false, err.Error(), false
 			}
 			sess.final = &f
-			return true, "accepted", true
+			candidate, failures, err := r.check(f.Summary)
+			if err != nil {
+				r.gateErr = err
+				return true, "accepted", true
+			}
+			sess.checked, sess.candidate, sess.failures = true, candidate, failures
+			if len(failures) == 0 || r.rounds > r.in.FixAttempts || slices.ContainsFunc(failures, func(f Failure) bool { return f.Check == CheckDiffCap }) {
+				return true, "accepted", true
+			}
+			return false, "The factory committed and checked your candidate, and refused it. Fix exactly these failures in this session, " +
+				"change nothing unrelated, then call engineer_done again:\n\n" + failureText(failures), false
 		case ToolEscalate:
 			q, _ := args["question"].(string)
 			if strings.TrimSpace(q) == "" {
@@ -112,9 +126,10 @@ func (r *run) runSession(attempt int, failures, previous string) (*sessionResult
 		r.context = append(r.context, r.skillItems...)
 	}
 	transcript := filepath.Join(r.scratch, fmt.Sprintf("session-%d.transcript.jsonl", n))
+	limit := in.SessionTimeout + time.Duration(in.FixAttempts+1)*CheckAllowance
 	spec := omprpc.Spec{Dir: in.Worktree, Prompt: prompt, OnCall: r.onCall(sess), MaxTurns: in.MaxTurns,
-		Timeout: in.SessionTimeout, Transcript: transcript, MaxRejections: omprpc.DefaultMaxRejections, MaxCost: in.MaxCostUSD}
-	ask, err := approvals.GuardFor(in.Home, in.Request, in.Lane, Role, time.Now().Add(in.SessionTimeout))
+		Timeout: limit, Transcript: transcript, MaxRejections: omprpc.DefaultMaxRejections + in.FixAttempts, MaxCost: in.MaxCostUSD}
+	ask, err := approvals.GuardFor(in.Home, in.Request, in.Lane, Role, time.Now().Add(limit))
 	if err != nil {
 		return nil, err
 	}

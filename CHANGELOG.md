@@ -307,6 +307,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- The Engineer's `engineer_done` runs QC and the screen check on the candidate inside its session; failures refuse
+  the call so the same session fixes them, and the lane's QC and UI check reuse a pass instead of running again.
+- Lanes are sized at half of `budgets.diff_cap_lines`; the Analyzer splits a plan above two thirds of it. Plans name
+  every screen shared styles touch and the assertion that kills each changed line's mutant.
 - `t12 ui` uses `design/tokens/tokens.css` (Obsidian + Plum + Orchid), dark by default; status colors use the
   `--info/--success/--warning/--danger` tokens. Every surface uses Geist Sans and Mono with Noto and Nerd fallbacks.
 - `t12 ui` redesign: every page leads with what needs you and its action; Simple shows essentials, Detailed the rest.
