@@ -14,7 +14,7 @@ func TestMetricsEventNamesAreRecordsEventNames(t *testing.T) {
 		"spec-written": {EvSpecWritten, metrics.EvSpecWritten}, "confirmed": {EvConfirmed, metrics.EvConfirmed},
 		"role-report": {EvRoleReport, metrics.EvRoleReport}, "bug-reported": {EvBugReported, metrics.EvBugReported},
 		"request-blocked": {EvRequestBlocked, metrics.EvRequestBlocked}, "session": {EvSession, metrics.EvSession},
-		"step-done": {EvStepDone, metrics.EvStepDone},
+		"step-done": {EvStepDone, metrics.EvStepDone}, "step-started": {EvStepStarted, metrics.EvStepStarted},
 	} {
 		if pair[0] != pair[1] || pair[0] != name {
 			t.Errorf("%s: record has %q, metrics has %q", name, pair[0], pair[1])

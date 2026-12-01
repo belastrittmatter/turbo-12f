@@ -20,7 +20,9 @@ func WaitID(conversation string, seq int, kind string) string {
 
 // WaitsFromEvents derives the waits on a person from a conversation's events: a question (or a batch of
 // questions asked together) until the next answer or input, a blocked lane until its answer, and a written plan
-// until the person confirms it or asks for a change. A wait with no end yet is returned open.
+// until the person confirms it or asks for a change. A lane's question or block also ends when the lane starts a
+// step again: a person's Try again resumes the factory without an answer, and from then on nothing waits on them.
+// A wait with no end yet is returned open.
 func WaitsFromEvents(conversation, project string, events []Event) []Wait {
 	var waits []Wait
 	open := map[int]bool{}
@@ -80,6 +82,10 @@ func WaitsFromEvents(conversation, project string, events []Event) []Wait {
 			})
 		case EvConfirmed:
 			closeWhere(e, func(w Wait) bool { return w.Kind == WaitPlanConfirm })
+		case EvStepStarted:
+			closeWhere(e, func(w Wait) bool {
+				return (w.Kind == WaitBlocked || w.Kind == WaitQuestion) && w.Lane != "" && w.Lane == e.Lane
+			})
 		}
 	}
 	return waits

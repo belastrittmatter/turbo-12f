@@ -119,6 +119,7 @@ const (
 	EvSendBack       = "send-back"
 	EvSession        = "session"
 	EvStepDone       = "step-done"
+	EvStepStarted    = "step-started"
 )
 
 // Report is the part of a role report the derivations read.

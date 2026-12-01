@@ -198,6 +198,36 @@ func TestPlanWaitEndsWhenAChangeIsRequested(t *testing.T) {
 	}
 }
 
+// A person's Try again resumes a blocked lane without an answer: once the lane starts a step again, nothing waits on
+// them, so the wait must end there and not grow while the factory works.
+func TestALanesWaitEndsWhenTheLaneStartsAgain(t *testing.T) {
+	events := []Event{
+		ev(1, 0, EvRequestBlocked, "t1", "red-team", nil),
+		ev(2, 20, EvQuestion, "t2", "engineer", map[string]any{"text": "Which db?"}),
+		ev(3, 30, EvQuestion, "", "context-creator", map[string]any{"text": "Name?"}),
+		ev(4, 50, EvStepStarted, "t2", "", nil),
+		ev(5, 90, EvStepStarted, "t1", "", nil),
+		ev(6, 100, EvRequestBlocked, "t1", "qc", nil),
+	}
+	waits := WaitsFromEvents("r", "", events)
+	if len(waits) != 4 {
+		t.Fatalf("got %d waits: %+v", len(waits), waits)
+	}
+	blocked, question, asked, again := waits[0], waits[1], waits[2], waits[3]
+	if blocked.Answered.Sub(blocked.Asked) != 90*time.Second {
+		t.Fatalf("t1's block should end when t1 starts again (and not when t2 does): %+v", blocked)
+	}
+	if question.Answered.Sub(question.Asked) != 30*time.Second {
+		t.Fatalf("t2's question should end when t2 starts again: %+v", question)
+	}
+	if !asked.Answered.IsZero() {
+		t.Fatalf("a question before the build waits for a person, whatever lane starts: %+v", asked)
+	}
+	if again.Kind != WaitBlocked || again.Lane != "t1" || !again.Answered.IsZero() {
+		t.Fatalf("a new block after the restart is a new open wait: %+v", again)
+	}
+}
+
 func questionEvent(seq int, at float64, turn int, id, text, must, rec string, options ...string) Event {
 	var opts []any
 	for _, o := range options {
