@@ -60,10 +60,12 @@ type runSession struct {
 	// installed are the worktrees whose dependencies this run installed (runSession.ensureDeps).
 	installed map[string]bool
 	// checked are the QC and UI check outcomes each lane's candidate earned inside its Engineer session.
-	checked  map[string]sessionChecks
-	plans    map[string]*analyzer.Plan
-	deploys  *devops.Batch
-	runAgain bool
+	checked map[string]sessionChecks
+	// gateSlots bounds the in-session checks running at once (engineerGate).
+	gateSlots chan struct{}
+	plans     map[string]*analyzer.Plan
+	deploys   *devops.Batch
+	runAgain  bool
 }
 
 func (s *runSession) stopCages() {

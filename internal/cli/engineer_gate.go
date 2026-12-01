@@ -21,6 +21,8 @@ type sessionChecks struct {
 // not the Engineer's to fix: the candidate is let through and the lane's own QC step reports it.
 func (s *runSession) engineerGate(c orchestrator.Ctx) func(string) ([]record.Finding, error) {
 	return func(candidate string) ([]record.Finding, error) {
+		release := s.takeGateSlot()
+		defer release()
 		qcOut, shots, err := s.runQC(c)
 		if err != nil {
 			return nil, err
@@ -51,6 +53,19 @@ func (s *runSession) engineerGate(c orchestrator.Ctx) func(string) ([]record.Fin
 		s.mu.Unlock()
 		return nil, nil
 	}
+}
+
+// takeGateSlot bounds the checks Engineer sessions run at once by the run's check slots, as the lane QC steps
+// are: several lanes building and running browsers together would starve the machine.
+func (s *runSession) takeGateSlot() func() {
+	s.mu.Lock()
+	if s.gateSlots == nil {
+		s.gateSlots = make(chan struct{}, max(1, s.checkSlots))
+	}
+	slots := s.gateSlots
+	s.mu.Unlock()
+	slots <- struct{}{}
+	return func() { <-slots }
 }
 
 func (s *runSession) inWorktree(c orchestrator.Ctx, findings []record.Finding) ([]record.Finding, error) {
