@@ -82,19 +82,6 @@ export const cellMeta: Record<StepCell, { label: string; tone: Tone }> = {
   "": { label: "Not reached", tone: "neutral" },
 }
 
-/** The running look, shared by the Progress track and every step cell: a filled dot with a turning notch and a soft
- * pulse, still when the person asks for reduced motion. */
-export function RunningMark({ className, label = "Running" }: { className?: string; label?: string }) {
-  return (
-    <span role="img" aria-label={label} className={cn("relative inline-grid size-5 shrink-0 place-items-center", className)}>
-      <span aria-hidden className="bg-info/40 absolute inset-0 animate-ping rounded-full motion-reduce:hidden" />
-      <span aria-hidden className="bg-info text-background relative grid size-full place-items-center rounded-full">
-        <CircleNotch className="size-[70%] animate-spin motion-reduce:animate-none" weight="bold" />
-      </span>
-    </span>
-  )
-}
-
 export function CellIcon({ cell, className }: { cell: StepCell; className?: string }) {
   const tone = toneClasses[cellMeta[cell].tone].text
   const label = cellMeta[cell].label
@@ -103,7 +90,7 @@ export function CellIcon({ cell, className }: { cell: StepCell; className?: stri
     case "done":
       return <CheckCircle className={common} weight="fill" aria-label={label} />
     case "running":
-      return <RunningMark className={cn("size-5", className)} label={label} />
+      return <CircleNotch className={cn(common, "animate-spin motion-reduce:animate-none")} weight="bold" aria-label={label} />
     case "sent-back":
       return <ArrowUUpLeft className={common} weight="bold" aria-label={label} />
     case "stopped":

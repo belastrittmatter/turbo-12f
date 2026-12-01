@@ -6,7 +6,6 @@ import { ConnectGate, useCan } from "@/components/connect-gate"
 import { api, ApiError } from "@/api/client"
 import type { BoardAutomation, BoardCard, BoardColumnId, BoardNeed } from "@/api/types"
 import { BoardColumnView } from "@/components/board/board-column"
-import { BoardRepository } from "@/components/board/board-repository"
 import { BoardSettings } from "@/components/board/board-settings"
 import { BoardToolbar } from "@/components/board/board-toolbar"
 import { useBoardDnd } from "@/components/board/use-board-dnd"
@@ -222,7 +221,6 @@ export function ProjectBoardPage() {
               </>
             }
           >
-            {!client && <BoardRepository repository={d.repository} url={d.repositoryUrl} />}
             <BoardToolbar
               view={view}
               live={board.live}

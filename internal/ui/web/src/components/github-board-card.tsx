@@ -17,16 +17,6 @@ const kindLabel: Record<string, string> = {
   custom: "Issue",
 }
 
-/** Sends one conversation's plan and its tasks to the project's GitHub repository again. Belongs to the conversation, not the project: the board holds the issues. */
-export function PlanSyncButton({ id, synced, disabled, run }: { id: string; synced: boolean; disabled: boolean; run: RunAction }) {
-  return (
-    <Button type="button" variant="outline" size="xs" disabled={disabled} onClick={() => void run(`/api/c/${id}/github/sync`, {}, "Plan and issues synced to GitHub.")}>
-      <ArrowsClockwise aria-hidden />
-      {synced ? "Re-sync plan" : "Sync plan to GitHub"}
-    </Button>
-  )
-}
-
 export function GitHubBoardCard({
   id,
   board,
@@ -47,6 +37,10 @@ export function GitHubBoardCard({
   const repoSlug = board?.repo ?? ""
   const repoURL = board?.url || (repoSlug ? safeGitHubRepoURL({ slug: repoSlug }) : "") || ""
   const issues = board?.issues ?? []
+
+  const syncNow = () => {
+    void run(`/api/c/${id}/github/sync`, {}, "Plan and issues synced to GitHub.")
+  }
 
   const submitIssue = async (e: FormEvent) => {
     e.preventDefault()
@@ -97,7 +91,12 @@ export function GitHubBoardCard({
               </Button>
             </>
           )}
-          {canManage && <PlanSyncButton id={id} synced={issues.length > 0} disabled={disabled} run={run} />}
+          {canManage && (
+            <Button type="button" variant="outline" size="xs" disabled={disabled} onClick={syncNow}>
+              <ArrowsClockwise aria-hidden />
+              {issues.length > 0 ? "Re-sync plan" : "Sync plan to GitHub"}
+            </Button>
+          )}
           {canManage && repoSlug && (
             <Button type="button" variant="secondary" size="xs" disabled={disabled} onClick={() => setCreating((v) => !v)}>
               {creating ? <X aria-hidden /> : <Plus aria-hidden />}
