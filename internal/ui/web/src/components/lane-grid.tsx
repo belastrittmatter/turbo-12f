@@ -144,7 +144,7 @@ function TrackCell({ step, i, count, cell, run, position, lane }: { step: string
   )
 }
 
-export function LaneGrid({ steps, lanes }: { steps: string[]; lanes: Lane[] }) {
+export function LaneGrid({ steps, lanes, owners }: { steps: string[]; lanes: Lane[]; owners?: Record<string, string> }) {
   if (lanes.length === 0) return <p className="text-muted-foreground text-sm">No parts yet.</p>
   return (
     <div className="space-y-3">
@@ -157,7 +157,7 @@ export function LaneGrid({ steps, lanes }: { steps: string[]; lanes: Lane[] }) {
               </th>
               {steps.map((s) => (
                 <th key={s} scope="col" className="px-2 py-2 text-center font-medium">
-                  <StepHead id={s} />
+                  <StepHead id={s} owner={owners?.[s]} />
                 </th>
               ))}
             </tr>

@@ -312,7 +312,7 @@ func TestFlowGraphKeepsContextParkedDuringOpenQuestionsAndSkipsReleaseStepInFixL
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(g2.Lanes) != 1 || len(g2.Lanes[0].Steps) != len(orchestrator.LanePlan) || !g2.Lanes[0].Merged {
+	if len(g2.Lanes) != 1 || len(g2.Lanes[0].Steps) != len(orchestrator.Classic.Steps) || !g2.Lanes[0].Merged {
 		t.Fatalf("expected exact 11 lane steps without phantom release step and merged=true, got %+v", g2.Lanes[0])
 	}
 	for _, st := range g2.Lanes[0].Steps {

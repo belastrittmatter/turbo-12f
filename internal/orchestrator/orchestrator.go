@@ -1,7 +1,6 @@
 package orchestrator
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -33,8 +32,6 @@ const (
 	Release      = "release"
 	SRE          = "sre"
 )
-
-var LanePlan = []string{Analyze, Engineer, QC, UICheck, Deslop, RedTeam, CodeReview, Policy, Merge, DeployDryRun, SRE}
 
 const ReleaseLane = "release"
 
@@ -122,7 +119,12 @@ var ErrBlocked = errors.New("request blocked")
 var ErrWaiting = errors.New("waiting for approval")
 
 func Run(cfg Config, steps map[string]StepFunc) error {
-	for _, s := range append(slices.Clone(LanePlan), Release) {
+	events, err := cfg.Home.Events(cfg.Request)
+	if err != nil {
+		return err
+	}
+	flow := FlowOf(events)
+	for _, s := range append(slices.Clone(flow.Steps), Release) {
 		if steps[s] == nil {
 			return fmt.Errorf("no role wired for step %q", s)
 		}
@@ -135,7 +137,7 @@ func Run(cfg Config, steps map[string]StepFunc) error {
 	if err != nil {
 		return err
 	}
-	r := &run{cfg: cfg, steps: steps, slots: newSlots(cfg.Capacity, cfg.OnSlot), tokens: pool, tasks: tasks, locks: newFileLocks(), queue: mergeQueue{onEvent: cfg.OnMergeQueue}, parked: map[string]bool{}}
+	r := &run{cfg: cfg, flow: flow, steps: steps, slots: newSlots(cfg.Capacity, cfg.OnSlot), tokens: pool, tasks: tasks, locks: newFileLocks(), queue: mergeQueue{onEvent: cfg.OnMergeQueue}, parked: map[string]bool{}}
 	stop := make(chan struct{})
 	var liveWG sync.WaitGroup
 	if cfg.LiveCapacity != nil {
@@ -222,6 +224,7 @@ func Run(cfg Config, steps map[string]StepFunc) error {
 
 type run struct {
 	cfg     Config
+	flow    Flow
 	steps   map[string]StepFunc
 	slots   *slots
 	tokens  *pool
@@ -573,12 +576,13 @@ func (r *run) runLane(ctx Ctx, state lane, chain int) ([]strategist.Task, error)
 			r.locks.release(id)
 		}
 	}()
-	if state.done[CodeReview] && !state.done[Merge] {
+	review := r.flow.Review()
+	if state.done[review] && !state.done[Merge] {
 		r.queue.add(1)
 		queued = true
 	}
-	for i := 0; i < len(LanePlan); i++ {
-		step := LanePlan[i]
+	for i := 0; i < len(r.flow.Steps); i++ {
+		step := r.flow.Steps[i]
 		if state.done[step] {
 			continue
 		}
@@ -673,7 +677,7 @@ func (r *run) runLane(ctx Ctx, state lane, chain int) ([]strategist.Task, error)
 			case Engineer:
 				ctx.Resume = ""
 				state.sizeCap = false
-			case CodeReview:
+			case review:
 				r.queue.add(1)
 				queued = true
 			case Merge:
@@ -722,24 +726,6 @@ func withBy(detail map[string]any) map[string]any {
 	out := map[string]any{"by": "orchestrator"}
 	maps.Copy(out, detail)
 	return out
-}
-
-func indexOf(step string) int {
-	for i, s := range LanePlan {
-		if s == step {
-			return i
-		}
-	}
-	return -1
-}
-
-func SendBackTarget(e record.Event) string {
-	to, _ := e.Detail["to"].(string)
-	to = cmp.Or(e.Step, to)
-	if indexOf(to) >= 0 {
-		return to
-	}
-	return Engineer
 }
 
 func summary(fs []record.Finding, fallback string) string {
@@ -935,6 +921,7 @@ func laneState(h record.Home, req, id string) (lane, error) {
 	if err != nil {
 		return lane{}, err
 	}
+	flow := FlowOf(events)
 	st := lane{done: map[string]bool{}, hashes: map[string]int{}}
 	for _, e := range events {
 		if e.Lane != id {
@@ -967,8 +954,8 @@ func laneState(h record.Home, req, id string) (lane, error) {
 			st.resume, _ = e.Detail["resume"].(string)
 			st.syncStaging, _ = e.Detail["sync_staging"].(bool)
 			st.sizeCap, _ = e.Detail["size_cap"].(bool)
-			to := SendBackTarget(e)
-			for _, s := range LanePlan[indexOf(to):] {
+			to := flow.SendBackTarget(e)
+			for _, s := range flow.Steps[flow.Index(to):] {
 				delete(st.done, s)
 			}
 		case record.EvAnswer:

@@ -49,7 +49,7 @@ func (s *script) steps() map[string]orchestrator.StepFunc {
 	if s.resumes == nil {
 		s.resumes = map[string][]string{}
 	}
-	for _, name := range append(slices.Clone(orchestrator.LanePlan), orchestrator.Release) {
+	for _, name := range append(slices.Concat(orchestrator.Classic.Steps, []string{orchestrator.QA}), orchestrator.Release) {
 		m[name] = func(c orchestrator.Ctx) (orchestrator.Outcome, error) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
@@ -113,6 +113,28 @@ func TestAQCFailureSendsTheFindingBackToTheEngineerAsAFixAttempt(t *testing.T) {
 	}
 	if p := home.Verify("r-1"); len(p) > 0 {
 		t.Fatal(p)
+	}
+}
+
+// The team flow runs only its own steps, and QA's finding goes straight back to the Developer as a fix attempt.
+func TestTheTeamFlowRunsItsStepsAndSendsQAFindingsToTheDeveloper(t *testing.T) {
+	cfg, home := setup(t)
+	if _, err := orchestrator.ChooseFlow(home, "r-1", orchestrator.Team.Name); err != nil {
+		t.Fatal(err)
+	}
+	s := &script{fail: map[string][]record.Verdict{"t1/qa": {record.Fail}}}
+	if err := orchestrator.Run(cfg, s.steps()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"t1/analyze", "t1/engineer", "t1/qa", "t1/engineer", "t1/qa", "t1/merge-policy", "t1/merge", "t1/deploy-dry-run", "release/release"}
+	if !slices.Equal(s.calls, want) {
+		t.Fatalf("calls %v, want %v", s.calls, want)
+	}
+	if !strings.Contains(s.resumes[orchestrator.Engineer][1], "qa broke") {
+		t.Fatalf("the Developer was not told what QA found: %q", s.resumes[orchestrator.Engineer])
+	}
+	if f, err := orchestrator.ChooseFlow(home, "r-1", orchestrator.Classic.Name); err != nil || f.Name != orchestrator.Team.Name {
+		t.Fatalf("a request keeps the flow it chose: %v (%v)", f.Name, err)
 	}
 }
 

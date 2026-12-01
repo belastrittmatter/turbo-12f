@@ -700,7 +700,7 @@ func TestPreferencesAreReadByTheTeamAndChangedByOperatorsThroughConfigSet(t *tes
 	for _, f := range detailed.Fields {
 		safety = safety || f.Safety
 	}
-	if !detailed.Detailed || !detailed.has("commands.unit") || !safety || !strings.Contains(strings.Join(detailed.Fixed, "\n"), "No role can be switched off.") || !detailed.SoleOperator {
+	if !detailed.Detailed || !detailed.has("commands.unit") || !safety || !strings.Contains(strings.Join(detailed.Fixed, "\n"), "No step of the conversation's flow can be switched off.") || !detailed.SoleOperator {
 		t.Fatalf("the Operator's detailed page lacks project keys, the fixed rules or the safety tag: %+v", detailed)
 	}
 	if rec := a.post("/api/p/bakery-blog/preferences", url.Values{"key": {"tools.docs"}, "value": {"off"}}, op); rec.Code != http.StatusConflict {

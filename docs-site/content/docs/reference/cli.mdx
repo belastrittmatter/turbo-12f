@@ -118,7 +118,7 @@ bin/t12 release merge --conversation <id> --by Lan
 | `t12 scorecard` | `[--home DIR] [--days 30] [--json]` | Prints the rolling factory scorecard and check coverage over `--days`. |
 | `t12 config` | `check\|explain --repo DIR`; `set --repo DIR [--home DIR] --key K --value V --by NAME --why TEXT`; `list\|approve\|reject [--home DIR] [--proposal NAME --by NAME --why TEXT [--operator-checked]]` | Validates, explains, or updates `.t12/preferences.json` on `staging`/`t12-staging` (safety keys wait as `proposal` documents for an Operator). |
 | `t12 rules` | `list [--home DIR]`; `approve\|reject [--home DIR] --proposal NAME --by NAME --why TEXT [--project-dir DIR]`; `judge [--home DIR] --rule ID --verdict confirm\|dismiss` | Operator-only management of `strategist-rule-*` (`--project-dir`), `guardrail-*` proposals, and Deslop hit judgments (`judge`). |
-| `t12 eval` | `run [--role ROLES] [--offline] [--json]`; `seams --home DIR --request ID`; `capture --home DIR --request ID --lane L --role R --out DIR` | Runs offline/live role golden evals, checks 4 `LanePlan` handoff seams, or captures redacted fixtures. |
+| `t12 eval` | `run [--role ROLES] [--offline] [--json]`; `seams --home DIR --request ID`; `capture --home DIR --request ID --lane L --role R --out DIR` | Runs offline/live role golden evals, checks 4 lane-step handoff seams, or captures redacted fixtures. |
 
 </Tab>
 

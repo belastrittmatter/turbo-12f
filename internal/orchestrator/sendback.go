@@ -120,7 +120,7 @@ func (r *run) handleSendBack(ctx *Ctx, state *lane, step string, out Outcome, qu
 	if kind == "retry-token" {
 		state.hashes[hash]++
 	}
-	for _, s := range LanePlan[indexOf(to):] {
+	for _, s := range r.flow.Steps[r.flow.Index(to):] {
 		delete(state.done, s)
 	}
 	if *queued {
@@ -132,7 +132,7 @@ func (r *run) handleSendBack(ctx *Ctx, state *lane, step string, out Outcome, qu
 		*holding = false
 	}
 	ctx.Resume = resume
-	return indexOf(to) - 1, nil
+	return r.flow.Index(to) - 1, nil
 }
 
 func sizeCapRepeatReason(findings []record.Finding) string {

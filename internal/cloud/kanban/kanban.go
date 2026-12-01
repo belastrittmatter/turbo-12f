@@ -215,7 +215,7 @@ func DeriveLaneStatus(lane string, events []record.Event) string {
 			status = StatusBacklog
 		case record.EvStepStarted:
 			switch ev.Step {
-			case orchestrator.QC, orchestrator.UICheck:
+			case orchestrator.QC, orchestrator.UICheck, orchestrator.QA:
 				status = StatusInQC
 			case orchestrator.CodeReview, orchestrator.Policy, orchestrator.RedTeam, orchestrator.Deslop:
 				status = StatusInReview

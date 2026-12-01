@@ -72,6 +72,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | Key | Kind | Default or constraint | Safety | Description |
 | --- | --- | --- | --- | --- |
 | `schema` | `number` | `1` (`1..1`, read-only via `t12 config set`) | No | File layout schema version. |
+| `flow` | `choice` | `"classic"` (`classic`, `team`) | No | The steps each part runs. `classic`: Analyzer, Engineer, QC, UI check, Deslop, Red team, Code review, merge policy, merge, deploy dry run, SRE. `team`: Tech Lead plans, Developer builds, QA runs the tests, the screens and one review, DevOps runs the merge policy, merge and deploy dry run. A conversation keeps the flow it started with. |
 | `roles.default.harness` | `choice` | `T12_HARNESS` or `"agy"` (`agy`, `omp`, `claude`) | No | Default agent harness for all roles. `t12 ui` offers only `agy` and `omp`; a saved `claude` choice runs through `omp` on an `anthropic/` model. |
 | `roles.default.model` | `text` | `T12_MODEL` (or `"gemini-4-neon"` for `agy`) | No | Default model identifier for all roles. |
 | `roles.default.thinking` | `choice` | `T12_THINKING` or `"medium"` (`agy`: `low..xhigh`, `claude`: `low..max`, `omp`: `off..max`) | No | Default reasoning effort (`"default"` resets to harness default). |
@@ -134,7 +135,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 9. Context creator trust status is derived.
 10. No code comments outside the directive allowlist.
 11. The project repo cannot add MCP servers.
-12. No role can be switched off.
+12. No step of the conversation's flow can be switched off.
 
 </Accordion>
 </Accordions>

@@ -70,3 +70,12 @@ test("LaneGrid draws the driven track, a red kerb on a stopped step and attempt 
   expect(screen.getByRole("img", { name: "Build: done after 3 attempts, sent back twice by Tests" })).toBeTruthy()
   expect(container.querySelector("tbody")?.textContent).toContain("×3")
 })
+
+test("a team conversation names who does each step under its head", () => {
+  const lane: Lane = { lane: "t1", title: "Menu", state: "Building", reason: "", resumable: false, cells: ["done", "running", ""] }
+  const { container } = render(
+    <LaneGrid steps={["analyze", "engineer", "qa"]} lanes={[lane]} owners={{ analyze: "Tech Lead", engineer: "Developer", qa: "QA" }} />,
+  )
+  const heads = [...container.querySelectorAll("thead th")].map((th) => th.textContent)
+  expect(heads).toEqual(["Part", "PlanTech Lead", "BuildDeveloper", "ChecksQA"])
+})

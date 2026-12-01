@@ -3,6 +3,8 @@
   "rules": [
     {"found_by": "qc", "severity": "blocking", "route": "engineer", "tokens": 0,
      "why": "A red build, type check, lint or test on the candidate is mechanical: the Engineer fixes it as a fix attempt."},
+    {"found_by": "qa", "severity": "blocking", "route": "engineer", "tokens": 0,
+     "why": "The team's QA sends what it found straight back to the Developer as a fix attempt."},
     {"found_by": "merge", "severity": "blocking", "route": "engineer", "tokens": 0,
      "why": "A conflict or a red recheck on the merged tree is mechanical: the Engineer rebases and fixes it."},
     {"found_by": "deploy-dry-run", "severity": "blocking", "route": "engineer", "tokens": 0,

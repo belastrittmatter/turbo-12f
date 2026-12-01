@@ -71,7 +71,7 @@ function Fact({ label, to, tip, children }: { label: string; to?: string; tip?: 
 export function PartsByStep({ d }: { d: OverviewPage }) {
   return (
     <Tile id="grid" info={tips.grid} title="Parts by step" icon={<Rows aria-hidden />}>
-      <LaneGrid steps={d.steps} lanes={d.lanes} />
+      <LaneGrid steps={d.steps} lanes={d.lanes} owners={d.owners} />
     </Tile>
   )
 }

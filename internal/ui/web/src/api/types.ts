@@ -490,6 +490,8 @@ export type CostSource = "priced" | "reported" | "unreported"
 export type OverviewPage = PageBase &
   Job & {
     steps: string[]
+    /** The team member who does each step, when the conversation runs as a team. */
+    owners?: Record<string, string>
     lanes: Lane[]
     spend: Spend
     roles: RoleCost[]
@@ -514,6 +516,8 @@ export type OverviewPage = PageBase &
 export type ProgressPage = PageBase &
   Job & {
     steps: string[]
+    /** The team member who does each step, when the conversation runs as a team. */
+    owners?: Record<string, string>
     lanes: Lane[]
     spend: Spend
     roles: RoleCost[]

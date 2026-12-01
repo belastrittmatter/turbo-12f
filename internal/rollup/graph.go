@@ -620,18 +620,23 @@ func (d data) flowLanes(detailed bool) []FlowLane {
 	return out
 }
 
+// qaChecks are the checks the team's QA step runs; their reports belong to that step.
+var qaChecks = []string{orchestrator.QC, orchestrator.UICheck, orchestrator.CodeReview}
+
 func reportStepID(r record.RoleReport, stepIndex map[string]int) string {
 	if _, ok := stepIndex[r.Step]; ok {
 		return r.Step
 	}
-	if mapped, ok := roleToStep[r.Role]; ok {
+	for _, key := range []string{r.Role, r.Step} {
+		mapped, ok := roleToStep[key]
+		if !ok {
+			continue
+		}
 		if _, exists := stepIndex[mapped]; exists {
 			return mapped
 		}
-	}
-	if mapped, ok := roleToStep[r.Step]; ok {
-		if _, exists := stepIndex[mapped]; exists {
-			return mapped
+		if _, team := stepIndex[orchestrator.QA]; team && slices.Contains(qaChecks, mapped) {
+			return orchestrator.QA
 		}
 	}
 	return ""

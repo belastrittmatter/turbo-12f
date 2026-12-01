@@ -28,12 +28,14 @@ export function StepLabel({ id, className }: { id: string; className?: string })
   )
 }
 
-export function StepHead({ id }: { id: string }) {
+/** A step's column head; `owner` is the team member who does it when the conversation runs as a team. */
+export function StepHead({ id, owner }: { id: string; owner?: string }) {
   const s = stepInfo(id)
   return (
     <StepTip id={id} className="inline-flex flex-col items-center gap-1 px-1 text-[0.6875rem] leading-none font-medium whitespace-nowrap">
       <s.icon className="size-4" aria-hidden />
       <span>{s.label}</span>
+      {owner && <span className="text-muted-foreground font-normal">{owner}</span>}
     </StepTip>
   )
 }

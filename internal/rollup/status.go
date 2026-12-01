@@ -111,7 +111,7 @@ func Summarize(h record.Home, req string) (EventSummary, error) {
 
 func SummarizeEvents(req string, events []record.Event) EventSummary {
 	st := record.NewStatusTracker(req, false)
-	lr := newLaneReducer()
+	lr := newLaneReducer(orchestrator.FlowOf(events))
 	confirmed := false
 	sum := EventSummary{Request: req}
 	for i, e := range events {
@@ -234,7 +234,7 @@ func Status(h record.Home, req string, detailed bool) (string, error) {
 	}
 
 	fmt.Fprintf(&b, "Request `%s`, state %s. Retry tokens used: %d.\n\n", req, d.status.State, used)
-	steps := orchestrator.LanePlan
+	steps := lr.flow.Steps
 	b.WriteString("| Lane | " + strings.Join(steps, " | ") + " |\n|---|" + strings.Repeat("---|", len(steps)) + "\n")
 	for _, t := range tasks {
 		cells := lr.grid(t.Lane, steps)
@@ -299,6 +299,7 @@ var plainStep = map[string]string{
 	orchestrator.Analyze:    "planning the work",
 	orchestrator.Engineer:   "building it",
 	orchestrator.QC:         "running the tests",
+	orchestrator.QA:         "testing and reviewing it",
 	orchestrator.UICheck:    "comparing the screens with the test site",
 	orchestrator.Deslop:     "tidying the code",
 	orchestrator.RedTeam:    "checking its security",

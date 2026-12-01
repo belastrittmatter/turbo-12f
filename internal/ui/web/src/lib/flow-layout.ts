@@ -87,7 +87,7 @@ const SIMPLE_BUCKETS: { key: string; label: string; iconId: string; stepIds: str
     key: "check",
     label: "Checks",
     iconId: "qc",
-    stepIds: ["qc", "ui-check", "deslop", "red-team", "code-review", "merge-policy"],
+    stepIds: ["qc", "ui-check", "deslop", "red-team", "code-review", "qa", "merge-policy"],
   },
   { key: "ship", label: "Stage", iconId: "merge", stepIds: ["merge", "deploy-dry-run", "sre"] },
 ]

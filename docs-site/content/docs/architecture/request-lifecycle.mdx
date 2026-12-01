@@ -34,7 +34,7 @@ Every feature, fix, or incident moves through `turbo-12f` as an append-only requ
 
 ## Lane plan and sequential vs target execution
 
-Each worktree lane runs an 11-step sequence defined by `orchestrator.LanePlan`:
+Each worktree lane runs the steps of the conversation's flow (`orchestrator.Flow`, chosen once from the project's `flow` preference and recorded as a `flow-chosen` event). The `classic` flow has 11 steps:
 
 | Step | Role | Responsibility |
 | --- | --- | --- |
@@ -49,6 +49,8 @@ Each worktree lane runs an 11-step sequence defined by `orchestrator.LanePlan`:
 | 9 | `merge` (`internal/mergequeue`) | Verifies the request's hash chain, takes the `home:merge-queue` lease, rebases onto `staging`, rechecks if tree changed, and fast-forwards |
 | 10 | `deploy-dry-run` (`internal/roles/devops`) | Validates staging deploy artifact once the quiet window clears |
 | 11 | `sre` (`internal/roles/sre`) | Watches staging health probes over a short observation window |
+
+The `team` flow runs `analyze` (Tech Lead), `engineer` (Developer), `qa` (QA: `qc`, then `ui-check`, then one `code-review` session, stopping at the first that fails), and `merge-policy`, `merge`, `deploy-dry-run` (DevOps). A blocking `qa` finding goes back to the Developer as a fix attempt, and the Strategist agent is never asked.
 
 <Callout type="info" title="Sequential implementation vs. target parallel checks">
 [design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/docs/factory/design.md) specifies running `E2E`, `UI check`, and `Red team` in parallel after `qc`. Today `runLane` in `internal/orchestrator/orchestrator.go` runs every step strictly sequentially.

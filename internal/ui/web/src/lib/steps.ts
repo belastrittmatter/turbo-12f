@@ -32,6 +32,7 @@ const screens: StepInfo = { id: "ui-check", label: "Screens", icon: Monitor, des
 const tidy: StepInfo = { id: "deslop", label: "Tidy", icon: Broom, description: "Cleans up copied, unused and over-built code." }
 const security: StepInfo = { id: "red-team", label: "Security", icon: ShieldCheck, description: "Looks for leaked secrets, unsafe packages and ways around sign-in." }
 const review: StepInfo = { id: "code-review", label: "Review", icon: Eye, description: "A separate reviewer reads every change against what was asked for." }
+const qa: StepInfo = { id: "qa", label: "Checks", icon: TestTube, description: "Runs the tests and takes pictures of every screen, then one reviewer reads the change against what was asked for." }
 const policy: StepInfo = { id: "merge-policy", label: "Policy", icon: Scales, description: "Checks the change against the factory's rules before it joins the test site." }
 const merge: StepInfo = { id: "merge", label: "Merge", icon: GitMerge, description: "Joins the finished part to the test site." }
 const deploy: StepInfo = { id: "deploy-dry-run", label: "Pre-deploy", icon: RocketLaunch, description: "Practises the release without touching the live site." }
@@ -46,7 +47,7 @@ const roles: StepInfo[] = [
 ]
 
 const known = new Map<string, StepInfo>()
-for (const s of [plan, build, tests, screens, tidy, security, review, policy, merge, deploy, watch, install, ...roles]) known.set(s.id, s)
+for (const s of [plan, build, tests, screens, tidy, security, review, qa, policy, merge, deploy, watch, install, ...roles]) known.set(s.id, s)
 known.set("analyzer", plan)
 known.set("static", tests)
 known.set("report", { id: "report", label: "Report", icon: ClipboardText, description: "Writes the summary of what was done." })

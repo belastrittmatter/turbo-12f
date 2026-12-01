@@ -122,6 +122,14 @@ The copy of the code, with every test removed, that green and refactor work in.
 One of the two review roles: `reviewer-bugs` judges a candidate's bugs and security, `reviewer-quality` its code quality, test value and scope.
 _Avoid_: review (as a role name), security reviewer
 
+**Flow**:
+The steps every part of a conversation runs, chosen once per conversation from the project's `flow` preference: `classic` (a separate session for each check) or `team`. Recorded as a `flow-chosen` event, so a later preference change never moves a running conversation.
+_Avoid_: pipeline (the older tdd/deep path of a run), lane plan
+
+**Team**:
+The `team` flow, named like a small development team. The Product Owner (the Context creator) talks with the person; the Tech Lead splits the work into parts, files a GitHub issue for each and plans each part; the Developer builds it; QA runs the tests, takes the screens and reviews it in one step; DevOps runs the merge policy, the merge and the deploy dry run. A QA finding goes straight back to the Developer.
+_Avoid_: squad, crew
+
 ## Context
 
 **Context creator**:

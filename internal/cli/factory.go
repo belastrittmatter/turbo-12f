@@ -346,6 +346,11 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 				s.checkSlots = max(1, n/2)
 			}
 		}
+		flow, err := orchestrator.ChooseFlow(s.h, *req, s.prefs.Flow)
+		if err != nil {
+			return fmt.Errorf("%s flow: %w", project.PreferencesPath, err)
+		}
+		fmt.Fprintf(e.stdout, "flow: %s (%s)\n", flow.Name, strings.Join(flow.Steps, ", "))
 		steps := s.steps()
 		cfg := orchestrator.Config{
 			Home: s.h, Request: *req, Repo: b.repo, Staging: s.p.Branches.Staging,
@@ -359,7 +364,9 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 				s.say(orchestrator.Ctx{Lane: lane}, "paused as a Problem at %s: %s; the other lanes carry on\n", step, reason)
 			},
 		}
-		if !*skipReview {
+		// The team routes a failed check by its rules alone: QA's findings go back to the Developer, a part too big
+		// for one change goes back to the Tech Lead. Classic asks the Strategist when no rule decides.
+		if !*skipReview && flow.Name != orchestrator.Team.Name {
 			cfg.Strategist = s.strategistDecide
 		}
 		if *releaseOnly {

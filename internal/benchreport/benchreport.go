@@ -42,7 +42,7 @@ var phases = map[string]string{
 	rolecontext.Role: "plan", strategist.Role: "plan",
 	analyzer.Role: "implement", engineer.Role: "implement",
 	orchestrator.QC: "verify", "qc-explorer": "verify", orchestrator.UICheck: "verify", orchestrator.RedTeam: "verify",
-	orchestrator.Deslop: "verify", sre.Role: "verify", "sre-triage": "verify",
+	orchestrator.Deslop: "verify", sre.Role: "verify", "sre-triage": "verify", orchestrator.QA: "verify",
 	orchestrator.CodeReview: "review",
 }
 

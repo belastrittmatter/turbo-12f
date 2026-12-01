@@ -85,7 +85,7 @@ func TestTheDetailedGridShowsOnlyTheCurrentRound(t *testing.T) {
 	}
 	cells := strings.Split(row, "|")
 	col := func(step string) string {
-		for i, s := range orchestrator.LanePlan {
+		for i, s := range orchestrator.Classic.Steps {
 			if s == step {
 				return strings.TrimSpace(cells[i+2])
 			}

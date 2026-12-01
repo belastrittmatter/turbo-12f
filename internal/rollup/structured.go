@@ -307,8 +307,8 @@ func (d data) openFindings() []OpenFinding {
 }
 
 func (d data) lanes() []Lane {
-	steps := orchestrator.LanePlan
 	lr := reduceLanes(d.events)
+	steps := lr.flow.Steps
 	out := []Lane{}
 	for _, t := range lr.tasks() {
 		cells := make([]StepCell, len(steps))
@@ -458,14 +458,16 @@ func (d data) roleCosts() ([]RoleCost, []ModelUse) {
 }
 
 type Progress struct {
-	Steps        []string      `json:"steps"`
-	Lanes        []Lane        `json:"lanes"`
-	Spend        Spend         `json:"spend"`
-	Roles        []RoleCost    `json:"roles"`
-	Models       []ModelUse    `json:"models"`
-	ExtraTries   int           `json:"extraTries"`
-	OpenFindings []OpenFinding `json:"openFindings"`
-	Recent       []EventRow    `json:"recent"`
+	Steps []string `json:"steps"`
+	// Owners names the team member who does each step when the conversation runs as a team.
+	Owners       map[string]string `json:"owners,omitempty"`
+	Lanes        []Lane            `json:"lanes"`
+	Spend        Spend             `json:"spend"`
+	Roles        []RoleCost        `json:"roles"`
+	Models       []ModelUse        `json:"models"`
+	ExtraTries   int               `json:"extraTries"`
+	OpenFindings []OpenFinding     `json:"openFindings"`
+	Recent       []EventRow        `json:"recent"`
 }
 
 const recentEvents = 12
@@ -478,7 +480,8 @@ func ProgressOf(h record.Home, req string) (Progress, error) {
 	used, _ := d.tries()
 	rows := d.eventRows("", 0)
 	roles, models := d.roleCosts()
-	return Progress{Steps: slices.Clone(orchestrator.LanePlan), Lanes: d.lanes(), Spend: d.spendOf(roles), Roles: roles, Models: models, ExtraTries: used,
+	flow := orchestrator.FlowOf(d.events)
+	return Progress{Steps: slices.Clone(flow.Steps), Owners: flow.Owners, Lanes: d.lanes(), Spend: d.spendOf(roles), Roles: roles, Models: models, ExtraTries: used,
 		OpenFindings: d.openFindings(), Recent: rows[max(0, len(rows)-recentEvents):]}, nil
 }
 

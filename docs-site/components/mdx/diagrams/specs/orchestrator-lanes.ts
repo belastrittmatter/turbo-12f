@@ -4,7 +4,7 @@ export const orchestratorLanesDiagram: DiagramSpec = {
   id: 'orchestrator-lanes',
   title: 'One lane, step by step',
   summary:
-    'Each task runs the ordered 11-step LanePlan backed by step-done checkpoints; any failure hands control to the deterministic Router.',
+    'Each task runs the ordered 11 steps of the classic flow backed by step-done checkpoints; any failure hands control to the deterministic Router.',
   viewBox: { width: 920, height: 428 },
   zones: [
     {
@@ -14,7 +14,7 @@ export const orchestratorLanesDiagram: DiagramSpec = {
       y: 18,
       width: 880,
       height: 248,
-      label: '11-step LanePlan · sequential per lane · step-done checkpoints',
+      label: '11-step classic flow · sequential per lane · step-done checkpoints',
       tone: 'info',
       innerNodes: ['ol-analyze', 'ol-engineer', 'ol-checks', 'ol-red', 'ol-policy', 'ol-merge', 'ol-deploy'],
     },

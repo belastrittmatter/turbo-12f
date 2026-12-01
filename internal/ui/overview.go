@@ -117,6 +117,7 @@ type overviewPage struct {
 	pageBase
 	jobView
 	Steps        []string              `json:"steps"`
+	Owners       map[string]string     `json:"owners,omitempty"`
 	Lanes        []rollup.Lane         `json:"lanes"`
 	Spend        rollup.Spend          `json:"spend"`
 	Roles        []rollup.RoleCost     `json:"roles"`
@@ -177,7 +178,7 @@ func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, v viewer) 
 	if brief.Focus.Slop == nil {
 		brief.Focus.Slop = []rollup.FocusItem{}
 	}
-	page := overviewPage{pageBase: s.baseOf(a, r), jobView: job, Steps: prog.Steps, Lanes: prog.Lanes, Spend: prog.Spend, Roles: prog.Roles, Models: prog.Models, ExtraTries: prog.ExtraTries,
+	page := overviewPage{pageBase: s.baseOf(a, r), jobView: job, Steps: prog.Steps, Owners: prog.Owners, Lanes: prog.Lanes, Spend: prog.Spend, Roles: prog.Roles, Models: prog.Models, ExtraTries: prog.ExtraTries,
 		OpenFindings: prog.OpenFindings, Recent: prog.Recent, Release: s.releaseStateOf(a.ID, events), Bound: bound, Building: building, Preview: s.previewOf(a),
 		Quality:      qualityGlance{Found: q.Found, Escaped: len(q.Escaped), Questions: q.BlockingQuestions},
 		Outcomes:     brief.Outcomes,

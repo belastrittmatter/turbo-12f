@@ -19,7 +19,7 @@ const (
 
 func slotOf(step string) string {
 	switch step {
-	case Analyze, Engineer, CodeReview:
+	case Analyze, Engineer, CodeReview, QA:
 		return agentSlot
 	}
 	return checkSlot

@@ -52,22 +52,27 @@ func loadShots(h record.Home, req, lane string) ([]qc.Shot, error) {
 		if ev.Type != record.EvStepDone || ev.Lane != lane || ev.Step != orchestrator.QC {
 			continue
 		}
-		path, _ := ev.Detail["shots"].(string)
-		if path == "" {
-			return nil, nil
-		}
-		sum, _ := ev.Detail["shots_sha256"].(string)
-		data, err := h.ReadBlob(req, record.Ref{Path: path, SHA256: sum})
-		if err != nil {
-			return nil, fmt.Errorf("the lane's screen shots: %w", err)
-		}
-		var shots []qc.Shot
-		if err := json.Unmarshal(data, &shots); err != nil {
-			return nil, fmt.Errorf("the lane's screen shots %s: %w", path, err)
-		}
-		return shots, nil
+		return shotsOf(h, req, ev.Detail)
 	}
 	return nil, fmt.Errorf("lane %s has no QC pass to compare", lane)
+}
+
+// shotsOf reads the screen shots a QC outcome's detail points at (none when it has no shots).
+func shotsOf(h record.Home, req string, detail map[string]any) ([]qc.Shot, error) {
+	path, _ := detail["shots"].(string)
+	if path == "" {
+		return nil, nil
+	}
+	sum, _ := detail["shots_sha256"].(string)
+	data, err := h.ReadBlob(req, record.Ref{Path: path, SHA256: sum})
+	if err != nil {
+		return nil, fmt.Errorf("the lane's screen shots: %w", err)
+	}
+	var shots []qc.Shot
+	if err := json.Unmarshal(data, &shots); err != nil {
+		return nil, fmt.Errorf("the lane's screen shots %s: %w", path, err)
+	}
+	return shots, nil
 }
 
 func e2eScenarioIDs(plan *analyzer.Plan) []string {

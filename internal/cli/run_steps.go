@@ -37,6 +37,7 @@ func (s *runSession) steps() map[string]orchestrator.StepFunc {
 		orchestrator.Deslop:       s.withDeps(s.stepDeslop),
 		orchestrator.RedTeam:      s.withDeps(s.stepRedTeam),
 		orchestrator.CodeReview:   s.withDeps(s.stepCodeReview),
+		orchestrator.QA:           s.withDeps(s.stepQA),
 		orchestrator.Policy:       s.stepPolicy,
 		orchestrator.Merge:        s.stepMerge,
 		orchestrator.DeployDryRun: s.stepDeployDryRun,
@@ -267,6 +268,36 @@ func (s *runSession) runUICheck(c orchestrator.Ctx, shots []qc.Shot) (orchestrat
 	}
 	s.say(c, "ui check: %s (%d shot(s), %d finding(s))\n", r.Verdict, len(shots), len(r.Findings))
 	return orchestrator.Outcome{Verdict: r.Verdict, Findings: blockingOnly(r.Findings)}, nil
+}
+
+// stepQA is the team's QA: the tests, the screens, then one reviewer, stopping at the first check that does not pass
+// so the Developer gets one list to fix. The step keeps the tests' screen shots in its detail.
+func (s *runSession) stepQA(c orchestrator.Ctx) (orchestrator.Outcome, error) {
+	tests, inSession := s.checkedInSession(c, orchestrator.QC)
+	var shots []qc.Shot
+	var err error
+	if inSession {
+		shots, err = shotsOf(s.h, c.Request, tests.Detail)
+	} else {
+		tests, shots, err = s.runQC(c)
+	}
+	if err != nil || tests.Verdict != record.Pass {
+		return tests, err
+	}
+	screens, inSession := s.checkedInSession(c, orchestrator.UICheck)
+	if !inSession {
+		if screens, err = s.runUICheck(c, shots); err != nil {
+			return screens, err
+		}
+	}
+	if screens.Verdict != record.Pass {
+		return screens, nil
+	}
+	review, err := s.stepCodeReview(c)
+	if err != nil || review.Verdict != record.Pass {
+		return review, err
+	}
+	return orchestrator.Outcome{Verdict: record.Pass, Detail: tests.Detail}, nil
 }
 
 func (s *runSession) stepDeslop(c orchestrator.Ctx) (orchestrator.Outcome, error) {

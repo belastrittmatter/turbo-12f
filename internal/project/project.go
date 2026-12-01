@@ -202,7 +202,9 @@ type ContextPrefs struct {
 }
 
 type Preferences struct {
-	Schema      int           `json:"schema"`
+	Schema int `json:"schema"`
+	// Flow is the steps each part runs (orchestrator.Flows): "classic" (unset is the same) or "team".
+	Flow        string        `json:"flow,omitempty"`
 	Roles       Roles         `json:"roles"`
 	Budgets     Budgets       `json:"budgets"`
 	Capacity    Capacity      `json:"capacity"`
@@ -225,6 +227,9 @@ type Preferences struct {
 	} `json:"decisions,omitzero"`
 	Context ContextPrefs `json:"context,omitzero"`
 }
+
+// FlowNames are the flows a project may choose (orchestrator.Flows holds their steps); the first is the default.
+var FlowNames = []string{"classic", "team"}
 
 var DocsTools = []string{"context7", "off"}
 

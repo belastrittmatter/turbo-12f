@@ -51,16 +51,17 @@ func (l *reducedLane) ensureStep(id string) int {
 }
 
 type laneReducer struct {
+	flow  orchestrator.Flow
 	order []string
 	byID  map[string]*reducedLane
 }
 
-func newLaneReducer() *laneReducer {
-	return &laneReducer{byID: map[string]*reducedLane{}}
+func newLaneReducer(flow orchestrator.Flow) *laneReducer {
+	return &laneReducer{flow: flow, byID: map[string]*reducedLane{}}
 }
 
 func reduceLanes(events []record.Event) *laneReducer {
-	r := newLaneReducer()
+	r := newLaneReducer(orchestrator.FlowOf(events))
 	for _, e := range events {
 		r.step(e)
 	}
@@ -80,9 +81,9 @@ func (r *laneReducer) step(e record.Event) {
 			return
 		}
 		r.order = append(r.order, e.Lane)
-		steps := make([]reducedStep, len(orchestrator.LanePlan))
-		stepIndex := make(map[string]int, len(orchestrator.LanePlan))
-		for i, s := range orchestrator.LanePlan {
+		steps := make([]reducedStep, len(r.flow.Steps))
+		stepIndex := make(map[string]int, len(r.flow.Steps))
+		for i, s := range r.flow.Steps {
 			stepIndex[s] = i
 			steps[i] = reducedStep{id: s, status: NodePending}
 		}
@@ -157,7 +158,7 @@ func (r *laneReducer) step(e record.Event) {
 		case e.Type == orchestrator.EvSendBack:
 			r.move(l, StateFixing)
 			explicitTo := cmp.Or(e.Step, detailString(e.Detail, "to"))
-			target := orchestrator.SendBackTarget(e)
+			target := r.flow.SendBackTarget(e)
 			from := detailString(e.Detail, "from")
 			if idx, ok := l.stepIndex[target]; ok {
 				for i := idx; i < len(l.steps); i++ {
