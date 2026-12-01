@@ -123,7 +123,7 @@ export function readConversation(d: OverviewPage, ask: AskFacts | null, asked: R
     ask: null,
     confirm: null,
     run: null,
-    release: d.release.standing || null,
+    release: d.release.standing && d.release.standing !== "waiting for sign-off" ? d.release.standing : null,
   }
 
   const meta: [SectorKey, string][] = [

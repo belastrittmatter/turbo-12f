@@ -91,15 +91,15 @@ export function PipelineTrack({ reading, lanes, detailed, title, actions, status
   return (
     <section aria-labelledby="track-title" className="bg-card relative overflow-hidden rounded-xl border p-4 shadow-xs md:p-5">
       {finished && <span aria-hidden className="chequered pointer-events-none absolute inset-y-0 right-0 w-40 [mask-image:linear-gradient(to_left,black,transparent)]" />}
-      <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 @max-xl/main:flex-col @max-xl/main:items-start @max-xl/main:gap-y-2.5">
         <h2 id="track-title" className="text-sm font-medium">
           {title}
         </h2>
-        {actions && <div className="flex flex-wrap items-center gap-1">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-x-2 gap-y-1">{actions}</div>}
       </div>
 
-      <div className="relative mt-5 pr-7">
-        <div className="relative h-6">
+      <div className="relative mt-5">
+        <div className="relative mr-7 h-6">
           <span aria-hidden className="track-dots absolute inset-x-0 top-1/2 h-1 -translate-y-1/2" />
           <span aria-hidden className="racing-line absolute top-1/2 left-0 h-[3px] -translate-y-1/2 rounded-full" style={{ width: driven }} />
           {sectors.map((s, i) => (
@@ -117,20 +117,24 @@ export function PipelineTrack({ reading, lanes, detailed, title, actions, status
           />
         </div>
 
-        <ol aria-label="Progress" className="mt-3 grid grid-cols-4">
+        <ol aria-label="Progress" className="mt-3 grid grid-cols-4 pr-7 @max-xl/main:grid-cols-1 @max-xl/main:divide-y @max-xl/main:pr-0">
           {sectors.map((s) => {
             const Glyph = sectorIcon[s.key]
             return (
-              <li key={s.key} aria-current={s.standing === "here" ? "step" : undefined} className="min-w-0 pr-2">
-                <p className={cn("flex items-center gap-1.5 text-sm font-medium", s.standing === "ahead" && "text-muted-foreground")}>
-                  <Glyph className="hidden size-4 shrink-0 sm:block" weight={s.standing === "here" ? "fill" : "regular"} aria-hidden />
+              <li
+                key={s.key}
+                aria-current={s.standing === "here" ? "step" : undefined}
+                className="min-w-0 pr-2 @max-xl/main:grid @max-xl/main:grid-cols-[6.5rem_minmax(0,1fr)] @max-xl/main:items-start @max-xl/main:gap-x-3 @max-xl/main:py-2.5 @max-xl/main:pr-0"
+              >
+                <p className={cn("flex items-center gap-1.5 text-sm font-medium @max-xl/main:leading-4", s.standing === "ahead" && "text-muted-foreground")}>
+                  <Glyph className="hidden size-4 shrink-0 sm:block @max-xl/main:block" weight={s.standing === "here" ? "fill" : "regular"} aria-hidden />
                   {s.label}
                 </p>
-                <div className="mt-1">
+                <div className="mt-1 min-w-0 @max-xl/main:mt-0">
                   <Status sector={s} />
+                  {s.key === "run" && lanes.length > 0 && <PartsBar lanes={lanes} />}
+                  {detailed && s.fact && <p className="text-muted-foreground mt-1 font-mono text-xs tabular-nums">{s.fact}</p>}
                 </div>
-                {s.key === "run" && lanes.length > 0 && <PartsBar lanes={lanes} />}
-                {detailed && s.fact && <p className="text-muted-foreground mt-1 font-mono text-xs tabular-nums">{s.fact}</p>}
               </li>
             )
           })}

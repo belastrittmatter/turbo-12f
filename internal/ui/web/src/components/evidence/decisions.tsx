@@ -126,37 +126,50 @@ function DecisionRow({ d, a, me, active }: { d: Decision; a: Actions; me: string
   const [changing, setChanging] = useState(false)
   const kind = decisionKind(d)
   return (
-    <TableRow id={`d-${d.id}`} className={cn("scroll-mt-4", active && "bg-accent/50")}>
-        <TableCell className="min-w-56 align-top whitespace-normal">
-          <p className="text-sm leading-snug">{d.question}</p>
-          {d.options.length > 0 && (
-            <details className="text-muted-foreground mt-1.5 text-xs">
-              <summary className="hover:text-foreground select-none">{d.options.length} options</summary>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                {d.options.map((o) => (
-                  <li key={o} className={cn("break-words", o === d.choice && "text-foreground font-medium")}>
-                    {o}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </TableCell>
-        <TableCell className="min-w-56 align-top font-medium whitespace-normal">
-          <p className="break-words">{d.choice}</p>
-          {a.acceptor && d.changeable && !changing && (
-            <Button variant="outline" size="sm" className="mt-2" onClick={() => setChanging(true)}>
-              Change
-            </Button>
-          )}
-          {changing && <ChangeForm d={d} a={a} onDone={() => setChanging(false)} />}
-        </TableCell>
-        <TableCell className="text-muted-foreground min-w-56 align-top text-sm whitespace-normal">{d.reason}</TableCell>
-        <TableCell className="min-w-40 align-top whitespace-normal">
-          <Decider by={d.by} me={me} />
-          {kind === "for-you" && <p className="text-muted-foreground mt-1 text-xs">Chosen for you</p>}
-        </TableCell>
-      </TableRow>
+    <TableRow
+      id={`d-${d.id}`}
+      className={cn(
+        "scroll-mt-4",
+        active && "bg-accent/50",
+        "@max-2xl/main:grid @max-2xl/main:grid-cols-[minmax(0,1fr)_auto] @max-2xl/main:items-center @max-2xl/main:gap-x-3 @max-2xl/main:gap-y-1.5 @max-2xl/main:px-4 @max-2xl/main:py-3",
+      )}
+    >
+      <TableCell className="min-w-40 align-top whitespace-normal @max-2xl/main:contents">
+        <p className="text-sm leading-snug [overflow-wrap:anywhere] @max-2xl/main:text-muted-foreground @max-2xl/main:order-1 @max-2xl/main:col-span-2 @max-2xl/main:text-xs">{d.question}</p>
+        {d.options.length > 0 && (
+          <details className="text-muted-foreground mt-1.5 text-xs @max-2xl/main:order-6 @max-2xl/main:col-span-2 @max-2xl/main:mt-0">
+            <summary className="hover:text-foreground select-none">{d.options.length} options</summary>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+              {d.options.map((o) => (
+                <li key={o} className={cn("break-words", o === d.choice && "text-foreground font-medium")}>
+                  {o}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </TableCell>
+      <TableCell className="min-w-48 align-top font-medium whitespace-normal @max-2xl/main:contents">
+        <p className="[overflow-wrap:anywhere] @max-2xl/main:order-2 @max-2xl/main:col-span-2">{d.choice}</p>
+        {a.acceptor && d.changeable && !changing && (
+          <Button variant="outline" size="sm" className="mt-2 @max-2xl/main:order-5 @max-2xl/main:mt-0" onClick={() => setChanging(true)}>
+            Change
+          </Button>
+        )}
+        {changing && (
+          <div className="@max-2xl/main:order-7 @max-2xl/main:col-span-2">
+            <ChangeForm d={d} a={a} onDone={() => setChanging(false)} />
+          </div>
+        )}
+      </TableCell>
+      <TableCell className="text-muted-foreground min-w-48 align-top text-sm whitespace-normal [overflow-wrap:anywhere] @max-2xl/main:order-3 @max-2xl/main:col-span-2 @max-2xl/main:block @max-2xl/main:min-w-0 @max-2xl/main:p-0 @max-2xl/main:text-xs">
+        {d.reason}
+      </TableCell>
+      <TableCell className="min-w-32 align-top whitespace-normal @max-2xl/main:order-4 @max-2xl/main:min-w-0 @max-2xl/main:p-0">
+        <Decider by={d.by} me={me} />
+        {kind === "for-you" && <p className="text-muted-foreground mt-1 text-xs @max-2xl/main:mt-0.5">Chosen for you</p>}
+      </TableCell>
+    </TableRow>
   )
 }
 
@@ -182,7 +195,7 @@ export function DecisionsDetailed({ decisions, a, me }: { decisions: Decision[];
           ) : (
             <ScrollRegion label="Decisions" className="rounded-xl border">
               <Table>
-                <TableHeader>
+                <TableHeader className="@max-2xl/main:hidden">
                   <TableRow>
                     <TableHead>Question</TableHead>
                     <TableHead>Chosen</TableHead>

@@ -96,13 +96,13 @@ function EventRow({ r, detailed }: { r: ProjectLogRow; detailed: boolean }) {
       {look.tone === "danger" && <span aria-hidden className="kerb-danger absolute inset-y-0 left-0 w-1" />}
       <Link
         to={`/c/${r.request}/evidence/logs`}
-        className="group hover:bg-accent/40 focus-visible:ring-ring/50 grid items-center gap-x-6 gap-y-1 px-1 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset sm:grid-cols-[10.5rem_minmax(0,1fr)_auto]"
+        className="group hover:bg-accent/40 focus-visible:ring-ring/50 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 px-1 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset @xl/main:grid-cols-[10.5rem_minmax(0,1fr)_auto]"
       >
         <span className={cn("flex items-center gap-2 text-sm", look.tone === "danger" && "pl-3")}>
           <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", toneClasses[dotTone[look.tone]].dot)} />
           <span className={cn(look.tone === "neutral" ? "text-muted-foreground" : "text-foreground font-medium")}>{look.label}</span>
         </span>
-        <div className="min-w-0">
+        <div className={cn("order-last col-span-2 min-w-0 @xl/main:order-none @xl/main:col-span-1", look.tone === "danger" && "pl-3 @xl/main:pl-0")}>
           {detail.full ? <Tip label={<span className="font-mono text-xs break-all">{detail.full}</span>}>{line}</Tip> : line}
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs">
             <span>{plainTitle(r.title)}</span>

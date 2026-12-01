@@ -337,7 +337,7 @@ export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; 
       </div>
       <div role="region" aria-label={label} tabIndex={0} className="focus-visible:ring-ring/50 overflow-x-auto rounded-lg border outline-none focus-visible:ring-2">
         <table className="w-full text-sm tabular-nums">
-          <thead>
+          <thead className="@max-2xl/main:hidden">
             <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
               {columns.map((c) => (
                 <SortHead key={c.key} col={c} sort={sort} onSort={onSort} />
@@ -356,19 +356,32 @@ export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; 
               const first = !grouped || ownerOf(r.role).id !== ownerOf(rows[i - 1]?.role ?? "").id
               const script = !r.use.model && !r.use.harness
               return (
-                <tr key={`${r.role}|${r.use.harness}|${r.use.model}|${r.use.thinking}`} className={cn(grouped && first && i > 0 && "border-t")}>
-                  <th scope="row" className="px-3 py-2 text-left font-medium whitespace-nowrap">
+                <tr
+                  key={`${r.role}|${r.use.harness}|${r.use.model}|${r.use.thinking}`}
+                  className={cn(
+                    grouped && first && i > 0 && "border-t",
+                    "@max-2xl/main:flex @max-2xl/main:flex-wrap @max-2xl/main:items-baseline @max-2xl/main:gap-x-3 @max-2xl/main:gap-y-1 @max-2xl/main:px-3 @max-2xl/main:py-2.5",
+                    i > 0 && "@max-2xl/main:border-t",
+                  )}
+                >
+                  <th scope="row" className={cn("px-3 py-2 text-left font-medium whitespace-nowrap @max-2xl/main:w-full @max-2xl/main:p-0", !first && "@max-2xl/main:hidden")}>
                     {first ? <OwnerName id={r.role} /> : <span className="sr-only">{ownerOf(r.role).name}</span>}
                   </th>
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="px-3 py-2 whitespace-nowrap @max-2xl/main:p-0">
                     <StepLabel id={r.role} />
                   </td>
-                  <td className={cn("px-3 py-2 break-all", !r.use.model && "text-muted-foreground")}>{modelName(r.use)}</td>
-                  <td className={cn("px-3 py-2 whitespace-nowrap", (script || !r.use.thinking) && "text-muted-foreground")}>{reasoningName(r.use)}</td>
-                  <td className="px-3 py-2 text-right">{formatNumber(r.use.runs)}</td>
-                  <td className={cn("px-3 py-2 text-right", r.use.tokens === 0 && "text-muted-foreground")}>{formatNumber(r.use.tokens)}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{formatDuration(r.use.seconds)}</td>
-                  <td className="px-3 py-2">
+                  <td className={cn("px-3 py-2 whitespace-nowrap @max-2xl/main:p-0", !r.use.model && "text-muted-foreground")}>{modelName(r.use)}</td>
+                  <td className={cn("px-3 py-2 whitespace-nowrap @max-2xl/main:p-0", (script || !r.use.thinking) && "text-muted-foreground", script && "@max-2xl/main:hidden")}>{reasoningName(r.use)}</td>
+                  <td className="px-3 py-2 text-right @max-2xl/main:p-0">
+                    <span className="text-muted-foreground @2xl/main:hidden">Runs </span>
+                    {formatNumber(r.use.runs)}
+                  </td>
+                  <td className={cn("px-3 py-2 text-right @max-2xl/main:p-0", r.use.tokens === 0 && "text-muted-foreground", script && "@max-2xl/main:hidden")}>
+                    <span className="text-muted-foreground @2xl/main:hidden">Tokens </span>
+                    {formatNumber(r.use.tokens)}
+                  </td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap @max-2xl/main:p-0">{formatDuration(r.use.seconds)}</td>
+                  <td className={cn("px-3 py-2 @max-2xl/main:w-full @max-2xl/main:p-0", script && "@max-2xl/main:hidden")}>
                     {r.use.usd <= 0 && r.use.tokens > 0 ? (
                       <span className="text-muted-foreground text-xs">Cost not reported</span>
                     ) : (

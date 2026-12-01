@@ -34,7 +34,7 @@ The visual rules live in `DESIGN.md` (tokens, racing cues, §7 Interaction) and 
 | Row of big numbers | `MetricRow` + `MetricCell` in `ui-kit.tsx` | Tabs with `onSelect`, links with `to`, plain with `tip`. |
 | Tooltip | `Tip` / `Tooltip` in `optics/tooltip.tsx` | One provider at the root, `TOOLTIP_DELAY` (150 ms). A hand-drawn tooltip (the Gantt) waits the same delay and marks its trigger `data-slot="tooltip-trigger"`. Native `title=` only on iframes. |
 | Cursor | `@layer base` in `src/index.css` | pointer, help, not-allowed, progress, wait are derived from the element. Components set only grab, zoom-in and resize. A disabled button with a reason uses `focusableWhenDisabled` so its tooltip still opens. |
-| Page width | `@container/main` on `#main` in `app-shell.tsx` | Page grids use `@3xl/main:`…`@5xl/main:`, not `md:`/`lg:`/`xl:`: the sidebar takes 16rem, so the window is not the page. Viewport breakpoints stay for the shell, dialogs and auth pages. |
+| Page width | `@container/main` on `#main` in `app-shell.tsx` | Page grids use `@3xl/main:`…`@5xl/main:`, not `md:`/`lg:`/`xl:`: the sidebar takes 16rem, so the window is not the page. Viewport breakpoints stay for the shell, dialogs and auth pages. A bare `grid` gets one `minmax(0,1fr)` track from `@layer base`, so a wide child can't widen the page. A table with long cells stacks its rows below `@2xl/main` (`@max-2xl/main:` + `data-label`, as in `team-metrics.tsx`); a row of chips or tabs is `Chips`: one row that scrolls (`scroll-fade-x`), never wrapped. Check every page at 390 with Detailed on. |
 | Racing cues | `kerb`, `kerb-danger`, `racing-line`, `track-dots`, `chequered` in `index.css` | One meaning each (`DESIGN.md` §5). The chequered tile is the goal: merged. |
 
 ## Copy and colour

@@ -9,6 +9,19 @@ import { Meter, Tile } from "@/components/ui-kit"
 import { formatDuration, formatNumber, formatPercent, formatUsd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+/**
+ * Below `@2xl/main` each table row stacks into a small card: the name and score share the first line, the other
+ * numbers follow as "Label value" pairs that wrap. The labels come from `data-label`, so the markup stays one table.
+ */
+const tableClass = "w-full text-sm tabular-nums @max-2xl/main:block"
+const headClass = "@max-2xl/main:hidden"
+const bodyClass = "divide-y @max-2xl/main:block"
+const rowClass = "hover:bg-muted/40 transition-colors @max-2xl/main:flex @max-2xl/main:flex-wrap @max-2xl/main:items-start @max-2xl/main:px-3.5 @max-2xl/main:py-3"
+const nameCell = "@max-2xl/main:block @max-2xl/main:w-[calc(100%-6rem)] @max-2xl/main:p-0"
+const scoreCell = "@max-2xl/main:block @max-2xl/main:w-24 @max-2xl/main:p-0"
+const pairCell =
+  "@max-2xl/main:inline-flex @max-2xl/main:gap-1 @max-2xl/main:p-0 @max-2xl/main:pt-1.5 @max-2xl/main:pr-4 @max-2xl/main:text-xs @max-2xl/main:before:text-muted-foreground @max-2xl/main:before:content-[attr(data-label)]"
+
 function scoreTone(score: number): string {
   if (score >= 80) return "bg-success/15 text-success border-success/30"
   if (score >= 55) return "bg-warning/15 text-warning border-warning/30"
@@ -36,8 +49,8 @@ export function TeamRolesTile({
         <p className="text-muted-foreground text-sm">No role runs recorded yet.</p>
       ) : (
         <ScrollRegion label="Roles in the factory team" className="rounded-lg border">
-          <table className="w-full text-sm tabular-nums">
-            <thead>
+          <table className={tableClass}>
+            <thead className={headClass}>
               <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
                 <th scope="col" className="px-3.5 py-2 font-medium">Role</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Score</th>
@@ -49,21 +62,21 @@ export function TeamRolesTile({
                 <th scope="col" className="px-3.5 py-2 text-right font-medium">Cost</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className={bodyClass}>
               {roles.map((r) => {
                 const cost = r.usd > 0 ? r.usd : (r.estimatedUsd ?? 0)
                 return (
-                  <tr key={r.role} className="hover:bg-muted/40 transition-colors">
-                    <td className="px-3.5 py-2.5 text-left">
+                  <tr key={r.role} className={rowClass}>
+                    <td className={cn("px-3.5 py-2.5 text-left", nameCell)}>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium">{r.title}</span>
                         <Badge variant="outline" className="font-mono text-[0.625rem]">
                           {r.role}
                         </Badge>
                       </div>
-                      <p className="text-muted-foreground line-clamp-1 text-xs">{r.responsibility}</p>
+                      <p className="text-muted-foreground line-clamp-1 text-xs @max-2xl/main:line-clamp-none">{r.responsibility}</p>
                     </td>
-                    <td className="px-3 py-2.5 text-right">
+                    <td className={cn("px-3 py-2.5 text-right", scoreCell)}>
                       <span
                         className={cn(
                           "inline-flex items-center justify-center rounded-full border px-2 py-0.5 text-xs font-semibold",
@@ -73,17 +86,17 @@ export function TeamRolesTile({
                         {formatNumber(r.effectiveness)}/100
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 text-right">{formatPercent(r.contributionShare)}</td>
-                    <td className="px-3 py-2.5 text-right">
+                    <td data-label="Share" className={cn("px-3 py-2.5 text-right", pairCell)}>{formatPercent(r.contributionShare)}</td>
+                    <td data-label="Runs" className={cn("px-3 py-2.5 text-right", pairCell)}>
                       {formatNumber(r.runs)}
                       {r.failed > 0 && (
                         <span className="text-muted-foreground ml-1 text-xs">({formatNumber(r.failed)} fail)</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-right">{formatPercent(r.passRate)}</td>
-                    <td className="px-3 py-2.5 text-right">{formatNumber(r.findings)}</td>
-                    <td className="px-3 py-2.5 text-right whitespace-nowrap">{formatDuration(r.seconds)}</td>
-                    <td className="px-3.5 py-2.5 text-right">{cost > 0 ? formatUsd(cost) : "n/a"}</td>
+                    <td data-label="Pass rate" className={cn("px-3 py-2.5 text-right", pairCell)}>{formatPercent(r.passRate)}</td>
+                    <td data-label="Findings" className={cn("px-3 py-2.5 text-right", pairCell)}>{formatNumber(r.findings)}</td>
+                    <td data-label="Time" className={cn("px-3 py-2.5 text-right whitespace-nowrap", pairCell)}>{formatDuration(r.seconds)}</td>
+                    <td data-label="Cost" className={cn("px-3.5 py-2.5 text-right", pairCell)}>{cost > 0 ? formatUsd(cost) : "n/a"}</td>
                   </tr>
                 )
               })}
@@ -116,8 +129,8 @@ export function ContributorsTile({
         <p className="text-muted-foreground text-sm">No operator activity recorded yet.</p>
       ) : (
         <ScrollRegion label="Contributions by person" className="rounded-lg border">
-          <table className="w-full text-sm tabular-nums">
-            <thead>
+          <table className={tableClass}>
+            <thead className={headClass}>
               <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
                 <th scope="col" className="px-3.5 py-2 font-medium">Person</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Score</th>
@@ -130,12 +143,12 @@ export function ContributorsTile({
                 <th scope="col" className="px-3.5 py-2 text-right font-medium">Spend</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className={bodyClass}>
               {contributors.map((c) => {
                 const cost = c.usd > 0 ? c.usd : (c.estimatedUsd ?? 0)
                 return (
-                  <tr key={c.actor} className="hover:bg-muted/40 transition-colors">
-                    <td className="px-3.5 py-2.5 text-left">
+                  <tr key={c.actor} className={rowClass}>
+                    <td className={cn("px-3.5 py-2.5 text-left", nameCell)}>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="font-medium">{c.actor}</span>
                         {c.tags[0] && (
@@ -145,14 +158,16 @@ export function ContributorsTile({
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 text-right">{formatNumber(c.score)}</td>
-                    <td className="px-3 py-2.5 text-right">{formatNumber(c.requestsOpened)}</td>
-                    <td className="px-3 py-2.5 text-right">{formatNumber(c.released)}</td>
-                    <td className="px-3 py-2.5 text-right">{c.requestsOpened > 0 ? formatPercent(c.shipRate) : "–"}</td>
-                    <td className="px-3 py-2.5 text-right">{formatNumber(c.criteriaShipped)}</td>
-                    <td className="px-3 py-2.5 text-right">{formatNumber(c.decisionsAnswered)}</td>
-                    <td className="px-3 py-2.5 text-right">{formatNumber(c.actions)}</td>
-                    <td className="px-3.5 py-2.5 text-right">{cost > 0 ? formatUsd(cost) : "–"}</td>
+                    <td data-label="Score" className={cn("px-3 py-2.5 text-right", scoreCell, "@max-2xl/main:inline-flex @max-2xl/main:justify-end @max-2xl/main:gap-1 @max-2xl/main:font-medium @max-2xl/main:before:text-muted-foreground @max-2xl/main:before:font-normal @max-2xl/main:before:content-[attr(data-label)]")}>
+                      {formatNumber(c.score)}
+                    </td>
+                    <td data-label="Conversations" className={cn("px-3 py-2.5 text-right", pairCell)}>{formatNumber(c.requestsOpened)}</td>
+                    <td data-label="Released" className={cn("px-3 py-2.5 text-right", pairCell)}>{formatNumber(c.released)}</td>
+                    <td data-label="Ship rate" className={cn("px-3 py-2.5 text-right", pairCell)}>{c.requestsOpened > 0 ? formatPercent(c.shipRate) : "–"}</td>
+                    <td data-label="Criteria" className={cn("px-3 py-2.5 text-right", pairCell)}>{formatNumber(c.criteriaShipped)}</td>
+                    <td data-label="Decisions" className={cn("px-3 py-2.5 text-right", pairCell)}>{formatNumber(c.decisionsAnswered)}</td>
+                    <td data-label="Actions" className={cn("px-3 py-2.5 text-right", pairCell)}>{formatNumber(c.actions)}</td>
+                    <td data-label="Spend" className={cn("px-3.5 py-2.5 text-right", pairCell)}>{cost > 0 ? formatUsd(cost) : "–"}</td>
                   </tr>
                 )
               })}

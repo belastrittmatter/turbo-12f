@@ -161,7 +161,7 @@ function Turn({
           {m.writer.slice(0, 1)}
         </MessageAvatar>
         <AIMessageContent
-          className="min-w-0 max-w-full"
+          className="min-w-0 max-w-full *:data-[slot=bubble]:@max-xl:max-w-[94%]"
           header={
             <span>
               {m.writer}
@@ -181,7 +181,7 @@ function Turn({
       <AIMessage from="assistant">
         <FactoryAvatar />
         <AIMessageContent header={<span>{m.writer}<ReplyStamp ts={m.ts} took={m.took} /></span>}>
-          <Bubble variant="outline">
+          <Bubble variant="outline" className="@max-xl:max-w-[94%]">
             <BubbleContent>
               <Clamped fade="from-background">{cleanFactoryMessage(m.text, hasInlinePlan, stripQuestions || asked.length > 0)}</Clamped>
             </BubbleContent>

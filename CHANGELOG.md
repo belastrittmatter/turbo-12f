@@ -423,6 +423,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- On a phone, Usage was twice the screen wide, settings values ran off the edge, tables of decisions, logs, models and
+  roles hid columns, and filter chips piled up; they now stack, wrap or scroll in one row.
 - On phones, tablets and laptops with the sidebar open, pages stacked or squeezed their tiles by the window's width;
   they now follow the room the page actually has, and tile headers, part rows and Observer decisions wrap.
 - A split part whose scenarios went to a sibling could never finish: the Engineer was told to list scenarios its brief

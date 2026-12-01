@@ -48,7 +48,7 @@ function Waiting({
     <li className="relative py-4 pl-5">
       {operator && <span className="kerb absolute inset-y-3 left-0 w-1 rounded-full" aria-hidden />}
       <p className="text-sm text-pretty">
-        <span className="font-medium">{label}</span> to <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[0.8125rem]">{w.value}</code>
+        <span className="font-medium">{label}</span> to <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[0.8125rem] [overflow-wrap:anywhere]">{w.value}</code>
         <span className="text-muted-foreground">
           . {w.by} asked: {w.why}
         </span>
@@ -92,17 +92,17 @@ function Waiting({
 /** The value as it reads in a row: mono for numbers and lists, a muted single word when nothing is set. */
 function ValueText({ f }: { f: PrefField }) {
   const text = prefValueText(f)
-  return <span className={cn("min-w-0 text-sm break-words", text && monoKinds[f.kind] && "font-mono text-[0.8125rem]", !text && "text-muted-foreground")}>{text || "Default"}</span>
+  return <span className={cn("min-w-0 text-sm [overflow-wrap:anywhere]", text && monoKinds[f.kind] && "font-mono text-[0.8125rem]", !text && "text-muted-foreground")}>{text || "Default"}</span>
 }
 
 /** A read-only value from the project's own configuration: label and value; the help waits in a tooltip. */
 function FactRow({ f, detailed }: { f: PrefField; detailed: boolean }) {
   return (
-    <li className="flex items-baseline justify-between gap-6 py-2">
+    <li className="flex flex-col gap-0.5 py-2 @xl/main:flex-row @xl/main:items-baseline @xl/main:justify-between @xl/main:gap-6">
       <Tip label={fieldTip(f, detailed)}>
-        <span className="text-sm font-medium">{prefLabel(f.key)}</span>
+        <span className="text-sm font-medium @xl/main:shrink-0">{prefLabel(f.key)}</span>
       </Tip>
-      <span className="min-w-0 text-right">
+      <span className="min-w-0 @xl/main:max-w-[65%] @xl/main:text-right">
         <ValueText f={f} />
       </span>
     </li>
@@ -129,7 +129,7 @@ function FieldRow({
   const editable = operator && f.file === d.editableFile
   return (
     <li className="py-3">
-      <div className="flex items-center justify-between gap-6">
+      <div className="flex flex-col gap-2 @xl/main:flex-row @xl/main:items-center @xl/main:justify-between @xl/main:gap-6">
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-sm font-medium">
             <Tip label={fieldTip(f, d.detailed)}>
@@ -145,7 +145,7 @@ function FieldRow({
           </p>
           <p className="text-muted-foreground line-clamp-2 text-sm text-pretty">{sentence(f.help)}</p>
         </div>
-        <div className="flex shrink-0 items-center justify-end gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 @xl/main:max-w-[50%] @xl/main:shrink-0 @xl/main:flex-nowrap @xl/main:justify-end @xl/main:text-right">
           <ValueText f={f} />
           {editable && !editing && (
             <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => setEditing(f.key)} aria-label={`Change ${prefLabel(f.key)}`}>

@@ -138,12 +138,23 @@ function EventTableRow({ e, open, active, onToggle }: { e: EventRow; open: boole
   const title = eventTitle(e)
   return (
     <>
-      <TableRow id={`event-${e.seq}`} className={cn("scroll-mt-4", active && "bg-accent/50", weight === "problem" && "bg-danger/5")}>
-        <TableCell className="text-muted-foreground w-14 align-top text-xs tabular-nums">
-          <span className="font-mono">{e.seq}</span>
+      <TableRow
+        id={`event-${e.seq}`}
+        className={cn(
+          "scroll-mt-4",
+          active && "bg-accent/50",
+          weight === "problem" && "bg-danger/5",
+          "@max-2xl/main:flex @max-2xl/main:flex-wrap @max-2xl/main:items-center @max-2xl/main:gap-x-3 @max-2xl/main:gap-y-1 @max-2xl/main:px-4 @max-2xl/main:py-3",
+        )}
+      >
+        <TableCell className="text-muted-foreground w-14 align-top text-xs tabular-nums @max-2xl/main:w-auto @max-2xl/main:p-0">
+          <span className="font-mono">
+            <span className="font-sans @2xl/main:hidden">No. </span>
+            {e.seq}
+          </span>
         </TableCell>
-        <TableCell className="text-muted-foreground w-36 align-top text-xs whitespace-nowrap tabular-nums">{formatTime(e.ts)}</TableCell>
-        <TableCell className="min-w-56 align-top whitespace-normal">
+        <TableCell className="text-muted-foreground w-36 align-top text-xs whitespace-nowrap tabular-nums @max-2xl/main:w-auto @max-2xl/main:p-0">{formatTime(e.ts)}</TableCell>
+        <TableCell className="min-w-56 align-top whitespace-normal @max-2xl/main:order-first @max-2xl/main:w-full @max-2xl/main:min-w-0 @max-2xl/main:p-0">
           <button type="button" aria-expanded={open} onClick={onToggle} className="focus-visible:ring-ring/50 flex w-full items-start gap-2 rounded text-left outline-none focus-visible:ring-2">
             <span className="mt-0.5 shrink-0">
               <EventIcon weight={weight} parked={e.type === "lane-parked" || e.type === "approval"} />
@@ -155,8 +166,8 @@ function EventTableRow({ e, open, active, onToggle }: { e: EventRow; open: boole
             {open ? <CaretDown className="text-muted-foreground mt-1 size-3 shrink-0" aria-hidden /> : <CaretRight className="text-muted-foreground mt-1 size-3 shrink-0" aria-hidden />}
           </button>
         </TableCell>
-        <TableCell className="w-40 align-top whitespace-normal">{e.step || e.role ? <StepLabel id={e.step || e.role} className="text-xs" /> : null}</TableCell>
-        <TableCell className="w-32 align-top">
+        <TableCell className="w-40 align-top whitespace-normal @max-2xl/main:w-auto @max-2xl/main:p-0">{e.step || e.role ? <StepLabel id={e.step || e.role} className="text-xs" /> : null}</TableCell>
+        <TableCell className="w-32 align-top @max-2xl/main:w-auto @max-2xl/main:p-0">
           <Seal e={e} />
         </TableCell>
       </TableRow>
@@ -244,7 +255,7 @@ export function LogsDetailed({ events }: { events: EventRow[] }) {
             <>
               <ScrollRegion label="Events" className="rounded-xl border">
                 <Table>
-                  <TableHeader>
+                  <TableHeader className="@max-2xl/main:hidden">
                     <TableRow>
                       <TableHead>No.</TableHead>
                       <TableHead>When</TableHead>

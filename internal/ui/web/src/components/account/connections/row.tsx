@@ -88,27 +88,32 @@ export function ConnectionRow({
     </span>
   )
   return (
-    <Row edge={state === "expired" ? "failed" : undefined} icon={<Glyph className="size-5" aria-hidden />} trailing={action}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-        <Tip label={usedFor[connection.kind]}>
-          <h3 tabIndex={0} className="focus-visible:ring-ring/50 rounded text-sm font-medium outline-none focus-visible:ring-2">
-            {connection.name}
-          </h3>
-        </Tip>
-        {state === "unavailable" ? <Tip label="Ask the Operator to set up GitHub sign-in.">{label}</Tip> : label}
+    <Row edge={state === "expired" ? "failed" : undefined} icon={<Glyph className="size-5" aria-hidden />}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            <Tip label={usedFor[connection.kind]}>
+              <h3 tabIndex={0} className="focus-visible:ring-ring/50 rounded text-sm font-medium outline-none focus-visible:ring-2">
+                {connection.name}
+              </h3>
+            </Tip>
+            {state === "unavailable" ? <Tip label="Ask the Operator to set up GitHub sign-in.">{label}</Tip> : label}
+          </div>
+          {facts.length > 0 && <p className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-3 text-xs">{facts}</p>}
+          {outcome}
+          {detailed && dates.length > 0 && (
+            <dl className="mt-3 grid gap-x-10 text-xs @4xl/main:grid-cols-2">
+              {dates.map((r) => (
+                <div key={r.label} className="flex min-w-0 items-baseline justify-between gap-4 border-b py-1.5">
+                  <dt className="text-muted-foreground shrink-0">{r.label}</dt>
+                  <dd className="min-w-0 text-right text-pretty">{r.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+        {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
       </div>
-      {facts.length > 0 && <p className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-3 text-xs">{facts}</p>}
-      {outcome}
-      {detailed && dates.length > 0 && (
-        <dl className="mt-3 grid gap-x-10 text-xs sm:grid-cols-2">
-          {dates.map((r) => (
-            <div key={r.label} className="flex min-w-0 items-baseline justify-between gap-4 border-b py-1.5">
-              <dt className="text-muted-foreground shrink-0">{r.label}</dt>
-              <dd className="min-w-0 text-right text-pretty">{r.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
     </Row>
   )
 }

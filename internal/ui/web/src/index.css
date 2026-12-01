@@ -211,6 +211,13 @@
     font-style: italic;
   }
 
+  /* A grid with no column utility gets one track that may shrink. The implicit `auto` track grows to its widest
+     child's min-content (a wide table, a row of chips), which pushed whole pages past the edge of a phone.
+     Any grid-cols-* utility overrides this; flow-column grids keep their implicit columns. */
+  :where(.grid:not(.grid-flow-col)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   /*
    * Cursors live here and nowhere else (DESIGN.md §7). Components never set them,
    * except the special ones: grab, zoom-in, resize.
@@ -365,6 +372,44 @@
     @media (prefers-reduced-motion: no-preference) {
       animation: kerb-run 1.1s linear infinite;
     }
+  }
+}
+
+/* A one-row scroller (chips, tabs) fades the edge that has more beyond it, so a cut-off row reads as scrollable.
+   The fades follow the scroller's own scroll position; when everything fits there is no timeline and no fade. */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade-start {
+  to {
+    --fade-start: 2rem;
+  }
+}
+@keyframes scroll-fade-end {
+  from {
+    --fade-end: 2rem;
+  }
+}
+@utility scroll-fade-x {
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 2rem;
+  mask:
+    linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to right, black, transparent) 0 0 / var(--fade-start) 100% no-repeat no-clip,
+    linear-gradient(to right, transparent, black) 100% 0 / var(--fade-end) 100% no-repeat no-clip;
+  animation: scroll-fade-start linear both, scroll-fade-end linear both;
+  animation-timeline: scroll(self inline);
+  animation-range: 0 2rem, calc(100% - 2rem) 100%;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 @utility kerb-danger {

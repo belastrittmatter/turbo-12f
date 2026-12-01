@@ -93,7 +93,7 @@ export function Tile({
 /** Equal cells edge to edge across a Tile, split by hairlines: the Vercel analytics strip. */
 export function MetricRow({ label, tabs = false, className, children }: { label: string; tabs?: boolean; className?: string; children: ReactNode }) {
   return (
-    <div role={tabs ? "tablist" : "list"} aria-label={label} className={cn("-mx-4 grid grid-cols-2 border-y [&>*]:border-r [&>*]:border-b [&>*:last-child]:border-r-0", className)}>
+    <div role={tabs ? "tablist" : "list"} aria-label={label} className={cn("-mx-4 grid grid-cols-2 border-y has-[>:nth-child(3):last-child]:grid-cols-3 [&>*]:border-r [&>*]:border-b [&>*:last-child]:border-r-0", className)}>
       {children}
     </div>
   )
@@ -210,7 +210,7 @@ export type Chip<T extends string> = { value: T; label: string; count?: number }
 
 export function Chips<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: Chip<T>[] }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label={label} className="scroll-fade-x flex max-w-full min-w-0 gap-1.5">
       {options.map((o) => {
         const on = o.value === value
         return (
@@ -218,9 +218,12 @@ export function Chips<T extends string>({ label, value, onChange, options }: { l
             key={o.value}
             type="button"
             aria-pressed={on}
-            onClick={() => onChange(o.value)}
+            onClick={(e) => {
+              onChange(o.value)
+              e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })
+            }}
             className={cn(
-              "focus-visible:ring-ring/50 inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm outline-none transition-colors focus-visible:ring-2",
+              "focus-visible:ring-ring/50 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset",
               on ? "bg-foreground text-background border-foreground" : "text-muted-foreground hover:text-foreground hover:bg-accent",
             )}
           >
