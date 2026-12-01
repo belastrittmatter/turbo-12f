@@ -228,7 +228,21 @@ func (c *Client) CreateRepo(ctx context.Context, owner, name string, private, au
 	if err := c.do(ctx, http.MethodPost, endpoint, payload, &raw); err != nil {
 		return ghrepo.Repo{}, err
 	}
-	return toRepo(raw), nil
+	repo := toRepo(raw)
+	// GitHub can leave Actions off on a new repository, so the CI workflow DevOps pushes would never run. Turning it
+	// on needs the administration permission the create just used; a failure must not orphan the repository made.
+	_ = c.EnableActions(ctx, repo.FullName)
+	return repo, nil
+}
+
+// EnableActions turns GitHub Actions on for a repository, allowing every action (PUT /repos/{repo}/actions/permissions).
+func (c *Client) EnableActions(ctx context.Context, repoSlug string) error {
+	parsed, err := ghrepo.ParseRepoRef(repoSlug)
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("/repos/%s/%s/actions/permissions", url.PathEscape(parsed.Owner), url.PathEscape(parsed.Name))
+	return c.do(ctx, http.MethodPut, path, map[string]any{"enabled": true, "allowed_actions": "all"}, nil)
 }
 
 func (c *Client) ListIssues(ctx context.Context, repoSlug, state, query string, limit int) ([]ghissue.IssueSummary, error) {

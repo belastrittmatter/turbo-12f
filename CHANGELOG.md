@@ -423,6 +423,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A repository the factory creates has GitHub Actions turned on, so its CI workflow runs; GitHub left it off before.
 - A project on a person's own GitHub account had an empty board and no CI runs: both read GitHub with the factory's
   login (404, or no gh on cloud). They now use the connector's GitHub, then the viewer's.
 - The board said "Synced" when it could not read GitHub; it now shows that GitHub was not read.
