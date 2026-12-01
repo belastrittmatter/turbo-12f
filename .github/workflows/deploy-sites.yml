@@ -1,0 +1,79 @@
+# Deploys the docs and the marketing site to Vercel production only when a push to main changes them.
+#
+# Vercel's free plan allows 100 deployments a day per team, and a git deployment that its ignoreCommand cancels still
+# counts: on 1 Dec 2026, 15 of the 100 were docs and site builds cancelled because the push did not touch them. So the
+# two projects take no git deployments of main (their vercel.json) and this workflow, filtered by path, deploys them.
+#
+# Needs the repository secret VERCEL_TOKEN (a Vercel token with access to the cone-labs team).
+name: Deploy docs and site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs-site/**"
+      - "site/**"
+      - "design/tokens/**"
+      - "AGENTS.md"
+      - "README.md"
+      - "llms.txt"
+      - ".github/workflows/deploy-sites.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-sites
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs: ${{ steps.filter.outputs.docs }}
+      site: ${{ steps.filter.outputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: filter
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"; echo "site=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" 2>/dev/null || git diff --name-only HEAD~1 HEAD)
+          if echo "$changed" | grep -qE '^(docs-site/|AGENTS\.md$|README\.md$|llms\.txt$|\.github/workflows/deploy-sites\.yml$)'; then docs=true; else docs=false; fi
+          if echo "$changed" | grep -qE '^(site/|design/tokens/|\.github/workflows/deploy-sites\.yml$)'; then site=true; else site=false; fi
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"; echo "site=$site" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: changes
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: docs
+            project: prj_fbrk19qYd0gkQcnGMnE3GJgSfe3f
+          - name: site
+            project: prj_eAPDaKqLFdMkZ5do7zhqZopus90C
+    steps:
+      - name: Skip when untouched
+        id: want
+        run: |
+          case "${{ matrix.name }}" in
+            docs) echo "go=${{ needs.changes.outputs.docs }}" >> "$GITHUB_OUTPUT" ;;
+            site) echo "go=${{ needs.changes.outputs.site }}" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - uses: actions/checkout@v4
+        if: steps.want.outputs.go == 'true'
+      - name: Deploy to production
+        if: steps.want.outputs.go == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_mUWDPu9eMFKWmDWOGhZi0dXn
+          VERCEL_PROJECT_ID: ${{ matrix.project }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Set the VERCEL_TOKEN secret: gh secret set VERCEL_TOKEN --repo ${{ github.repository }}"
+            exit 1
+          fi
+          npx -y vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"

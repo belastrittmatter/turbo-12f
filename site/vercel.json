@@ -4,7 +4,7 @@
   "buildCommand": "bun run build",
   "installCommand": "bun install --frozen-lockfile",
   "ignoreCommand": "sh ../scripts/vercel-ignore.sh . ../design/tokens ../scripts/vercel-ignore.sh",
-  "git": { "deploymentEnabled": { "staging": false } },
+  "git": { "deploymentEnabled": { "staging": false, "main": false } },
   "outputDirectory": "dist",
   "headers": [
     {

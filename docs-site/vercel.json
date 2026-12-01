@@ -13,7 +13,8 @@
   },
   "git": {
     "deploymentEnabled": {
-      "staging": false
+      "staging": false,
+      "main": false
     }
   }
 }

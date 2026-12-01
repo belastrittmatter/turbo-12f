@@ -38,10 +38,13 @@ Run `turbo-12f` with zero local machine limits:
 - **OAuth token renewal:** If Google revokes or expires the stored OAuth refresh token, re-run `./scripts/cloud-setup.sh --agy-oauth cone-labs`.
 - **Moving from the state repository:** `t12 db import --home DIR` loads an old state home (including `cloud/jobs`, `cloud/tasks` and `project-env/`) into Postgres. To carry the old project variables over, set `T12_PROJECT_ENV_KEY` to the base64 of the old `project-env/key` file first. The `state_repo` / `state_branch` workflow inputs and `T12_STATE_REPO` / `T12_STATE_BRANCH` are gone; copy the new `t12-worker.yml` into `T12_WORKFLOW_REPO`.
 - **Worker workflow rename:** The workflow input `product` is now `project`, and the action `init-product` is now `init-project`. Copy `.github/workflows/t12-worker.yml` from this repository into `T12_WORKFLOW_REPO` again after you update Vercel.
-- **Fewer Vercel deployments:** each `vercel.json` (app, `docs-site/`, `site/`) runs `scripts/vercel-ignore.sh` as its
-  `ignoreCommand`: it skips the build when the push changed none of that project's files since its last deployment,
-  and builds whenever it cannot tell (Vercel's shallow clone may lack that commit; the script fetches it first). The
-  docs and marketing projects do not deploy `staging` at all. A free Vercel team allows 100 deployments a day.
+- **Fewer Vercel deployments:** a free Vercel team allows 100 deployments a day, and a deployment the
+  `ignoreCommand` cancels still counts. The app's `vercel.json` runs `scripts/vercel-ignore.sh` as its
+  `ignoreCommand`: it skips the build when the push changed none of the app's files since its last deployment, and
+  builds whenever it cannot tell. The docs and marketing projects take no git deployments at all: the
+  `deploy-sites.yml` workflow deploys each to production only when a push to `main` changes its files (path filter,
+  so an untouched project creates no deployment). It needs the repository secret `VERCEL_TOKEN`; run it by hand with
+  `gh workflow run deploy-sites.yml` to deploy both.
 
 ## Async `need-decision` Flow (Human-in-the-Loop)
 
