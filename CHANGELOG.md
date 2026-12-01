@@ -403,6 +403,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- The Analyzer may list a new test file in its plan's test changes; it no longer stops to ask how to list one.
 - An OK for a part waiting on a merge policy rule works in the cloud ("no waiting rule matched" before), and only an
   Operator or a listed approver may OK the auth, licence and delivery rules there, as on the command line.
 - A new project made in the cloud starts: its runner takes the project the cloud just registered as its own.

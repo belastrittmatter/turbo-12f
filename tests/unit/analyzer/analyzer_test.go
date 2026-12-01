@@ -156,6 +156,24 @@ func TestAValidPlanIsAcceptedStoredAndRecordedAsTheApproach(t *testing.T) {
 	}
 }
 
+// The Analyzer lists the tests a change adds next to the ones it edits; a new test file is not a mistake to refuse,
+// while a protected path still is.
+func TestAPlanMayListANewTestFileInTestChanges(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	plan := goodPlan()
+	plan["test_changes"] = []any{map[string]any{"path": "test/home.test.ts", "why": "assert the list of posts"}}
+	if _, err := analyzer.Run(f.input(answer(analyzer.ToolPlan, plan, f.accepts))); err != nil {
+		t.Fatal(err)
+	}
+	bad := goodPlan()
+	bad["test_changes"] = []any{map[string]any{"path": ".agents/test.json", "why": "x"}}
+	if _, err := analyzer.Run(f.input(answer(analyzer.ToolPlan, bad, refused(t, ".agents/test.json is a protected path")),
+		answer(analyzer.ToolPlan, goodPlan(), f.accepts))); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestARefusedPlanNamesEveryProblemAndTheSessionCanFixIt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

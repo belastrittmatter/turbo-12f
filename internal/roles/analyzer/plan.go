@@ -152,9 +152,15 @@ func validate(p Plan, c planContext) []string {
 	}
 	for i, t := range p.TestChanges {
 		if strings.TrimSpace(t.Why) == "" {
-			add("test_changes[%d] %s: say why an existing test changes", i, t.Path)
+			add("test_changes[%d] %s: say why the test is added or changes", i, t.Path)
 		}
-		problems = append(problems, checkPath(fmt.Sprintf("test_changes[%d]", i), t.Path, "edit", c)...)
+		// A test change carries no add/edit/delete of its own: a path already in the tree is an edit, any other path a
+		// new test. Requiring an edit made the Analyzer stop and ask how to list a new test file.
+		change := "add"
+		if _, err := os.Stat(filepath.Join(c.worktree, filepath.FromSlash(filepath.Clean(t.Path)))); err == nil {
+			change = "edit"
+		}
+		problems = append(problems, checkPath(fmt.Sprintf("test_changes[%d]", i), t.Path, change, c)...)
 	}
 	for _, tag := range p.RiskTags {
 		if !slices.Contains(RiskTags, tag) {
