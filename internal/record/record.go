@@ -393,7 +393,13 @@ func (h Home) readEvents(req string) ([]Event, []db.EventRow, error) {
 	return h.uncachedEvents(req)
 }
 
+// Verify checks the request's log: seq order, the hash chain, each line against its hash columns, and every file an
+// event refers to. A Home made WithEventCache (the web server, which checks on every page) reads only what it has not
+// checked yet (verifycache.go); everything else reads the whole log.
 func (h Home) Verify(req string) []string {
+	if h.cacheEvents {
+		return h.verifyIncremental(req)
+	}
 	events, rows, err := h.uncachedEvents(req)
 	if err != nil {
 		return []string{err.Error()}
@@ -401,15 +407,20 @@ func (h Home) Verify(req string) []string {
 	if len(events) == 0 {
 		return []string{"request " + req + " has no events"}
 	}
-	sums, err := h.fileSums(req)
+	sums, err := h.fileSums(req, nil)
 	if err != nil {
 		return []string{err.Error()}
 	}
+	return checkChain(req, Genesis(req), 1, events, rows, sums)
+}
+
+// checkChain checks events, which continue a verified prefix ending at prev with the event numbered first (the genesis
+// hash and 1 for a whole log), and the stored rows they were read from.
+func checkChain(req, prev string, first int, events []Event, rows []db.EventRow, sums map[string]string) []string {
 	var problems []string
-	prev := Genesis(req)
 	for i, e := range events {
-		if e.Seq != i+1 {
-			problems = append(problems, fmt.Sprintf("event %d has seq %d", i+1, e.Seq))
+		if e.Seq != first+i {
+			problems = append(problems, fmt.Sprintf("event %d has seq %d", first+i, e.Seq))
 		}
 		if e.Request != req {
 			problems = append(problems, fmt.Sprintf("event %d names request %q", e.Seq, e.Request))
@@ -462,9 +473,16 @@ func blobPath(rel string) (string, error) {
 	return clean, nil
 }
 
-// fileSums is the sha256 of every file of the request, by path.
-func (h Home) fileSums(req string) (map[string]string, error) {
-	res, err := h.DB.Query(h.ctx(), `SELECT path, sha256 FROM files WHERE scope = $1`, RequestScope(req))
+// fileSums is the sha256 of the request's files by path: every file, or only those named in paths when it is not nil.
+func (h Home) fileSums(req string, paths []string) (map[string]string, error) {
+	q, args := `SELECT path, sha256 FROM files WHERE scope = $1`, []any{RequestScope(req)}
+	if paths != nil {
+		if len(paths) == 0 {
+			return map[string]string{}, nil
+		}
+		q, args = q+` AND path = ANY($2::text[])`, append(args, db.TextArray(paths))
+	}
+	res, err := h.DB.Query(h.ctx(), q, args...)
 	if err != nil {
 		return nil, err
 	}

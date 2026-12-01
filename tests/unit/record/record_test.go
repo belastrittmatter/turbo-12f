@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
@@ -167,6 +168,69 @@ func TestEvidenceRefsVerifyReadBackAndDetectATamperedFile(t *testing.T) {
 		if _, err := home.Blob(req, bad, nil); err == nil {
 			t.Errorf("blob path %q was accepted", bad)
 		}
+	}
+}
+
+// The web server checks a log on every page and reads only what it has not checked yet; it must still find a file
+// pointed at other bytes, the last checked event edited behind the trigger's back, and a log that was cut.
+func TestTheWebServersVerifyStillFindsTamperingAfterAPrefixChecksOut(t *testing.T) {
+	t.Parallel()
+	home := newHome(t)
+	web := home.WithEventCache()
+	a, err := home.Evidence(req, "u1", "engineer", "out.txt", []byte("one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := web.Verify(req); len(p) > 0 {
+		t.Fatalf("verify: %v", p)
+	}
+	if _, err := home.Append(req, record.Event{Type: record.EvInput, Detail: map[string]any{"text": "later"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := web.Verify(req); len(p) > 0 {
+		t.Fatalf("verify after a new event: %v", p)
+	}
+	if _, err := home.Blob(req, a.Path, []byte("forged")); err != nil {
+		t.Fatal(err)
+	}
+	if p := web.Verify(req); len(p) != 1 || !strings.Contains(p[0], "event 2") {
+		t.Fatalf("verify after a file was replaced: %v", p)
+	}
+
+	other := "r-2"
+	if _, err := home.Create(other, map[string]any{"title": "t"}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if _, err := home.Append(other, record.Event{Type: record.EvInput, Detail: map[string]any{"i": i}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p := web.Verify(other); len(p) > 0 {
+		t.Fatalf("verify: %v", p)
+	}
+	rows, err := home.DB.ReadEvents(t.Context(), record.RequestStream(other), 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := make([][]byte, len(rows))
+	for i, r := range rows {
+		lines[i] = r.Line
+	}
+	original := lines[3]
+	lines[3] = []byte(strings.Replace(string(lines[3]), `"i":2`, `"i":9`, 1))
+	dbtest.RewriteEvents(t, home.DB, record.RequestStream(other), lines)
+	if p := web.Verify(other); len(p) == 0 || !strings.Contains(strings.Join(p, "; "), "event 4 was edited") {
+		t.Fatalf("verify after the last checked event was edited: %v", p)
+	}
+	lines[3] = original
+	dbtest.RewriteEvents(t, home.DB, record.RequestStream(other), lines)
+	if p := web.Verify(other); len(p) > 0 {
+		t.Fatalf("verify after the log was put back: %v", p)
+	}
+	dbtest.ClearEvents(t, home.DB, record.RequestStream(other))
+	if p := web.Verify(other); len(p) != 1 || !strings.Contains(p[0], "has no events") {
+		t.Fatalf("verify after the log was lost: %v", p)
 	}
 }
 

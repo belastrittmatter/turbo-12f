@@ -224,12 +224,28 @@ func (s *Server) evidence(w http.ResponseWriter, r *http.Request, v viewer) {
 		notFound(w)
 		return
 	}
-	data, err := s.Home.ReadFile(record.RequestScope(a.ID), "evidence/"+name)
+	// A screenshot is fetched again on every visit to sign-off, and its bytes come out of the database (as hex, twice
+	// their size). Its sha256 is its ETag: the browser keeps it, and asking again costs one small query.
+	scope, file := record.RequestScope(a.ID), "evidence/"+name
+	sum, err := s.Home.FileSum(scope, file)
 	if err != nil {
 		notFound(w)
 		return
 	}
-	w.Header().Set("X-Content-Type-Options", "nosniff")
+	etag := `"` + sum + `"`
+	h := w.Header()
+	h.Set("ETag", etag)
+	h.Set("Cache-Control", "private, max-age=86400")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	data, err := s.Home.ReadFile(scope, file)
+	if err != nil {
+		notFound(w)
+		return
+	}
+	h.Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
 }
 

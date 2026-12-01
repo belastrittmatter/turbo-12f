@@ -401,6 +401,9 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- An open conversation page no longer re-reads its whole log from the database on every refresh to check the release
+  gate: it checks only new events, so one tab reads ~150 KB per refresh instead of ~3.4 MB.
+- Sign-off screenshots are cached by the browser and revalidated by their hash instead of downloaded on every visit.
 - The plain report keeps its own wording rules for text agents wrote: factory words get plain names and a sentence
   over 25 words is cut and marked "..."; the detailed report keeps it whole.
 - A page of a working conversation stops refetching while its tab is hidden or idle and refreshes once on return, so
