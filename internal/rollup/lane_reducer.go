@@ -31,6 +31,8 @@ type reducedLane struct {
 	reason    string
 	resumable bool
 	merged    bool
+	// prepared is when the lane's dependencies were last installed: the agent of the step running then starts after it.
+	prepared  int64
 	split     bool
 	dependsOn []string
 	parent    string
@@ -145,6 +147,8 @@ func (r *laneReducer) step(e record.Event) {
 				idx := l.ensureStep(e.Step)
 				l.steps[idx].attempts++
 			}
+		case e.Type == record.EvStepDone && e.Step == "install-deps":
+			l.prepared = int64(e.TS)
 		case e.Type == record.EvStepDone && e.Detail["by"] == "orchestrator":
 			if e.Step != "" {
 				idx := l.ensureStep(e.Step)

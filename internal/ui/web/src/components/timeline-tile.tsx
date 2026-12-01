@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/optics/skeleton"
 import { MetricCell, MetricRow, Tile } from "@/components/ui-kit"
 import { pollUnlessAway } from "@/lib/away"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
-import { spanTokens, waitLabel } from "@/lib/gantt"
+import { snapshotNow, spanTokens, waitLabel } from "@/lib/gantt"
 import { ownerOf, ownerOrder, owners } from "@/lib/owners"
 import { usePage, type Page } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
@@ -82,7 +82,7 @@ export function TimelineSummary({ page, cost }: { page: TimelinePage; cost?: Con
   const [metric, setMetric] = useState<Metric>("time")
   const t = page.totals
   const tokens = t.tokensIn + t.tokensOut + t.cacheRead + t.cacheWrite
-  const now = page.endMs ?? Date.now()
+  const now = snapshotNow(page.asOfMs, Date.now())
   const rows = useMemo(() => splitRows(page.spans, page.waits, metric, now), [page.spans, page.waits, metric, now])
   const pick = (m: Metric) => ({ selected: metric === m, onSelect: () => setMetric(m) })
   return (

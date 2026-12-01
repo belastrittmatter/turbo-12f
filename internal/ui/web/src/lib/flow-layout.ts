@@ -568,7 +568,7 @@ export function layoutFlowGraph(graph: FlowGraph, mode: LayoutMode): LayoutResul
     const joinSources = leaves.length > 0 ? leaves : lanes.filter((pl) => !pl.isSplit)
     for (const pl of joinSources) {
       const lastStep = pl.steps[pl.steps.length - 1]
-      const done = pl.lane.merged || lastStep?.status === "done"
+      const done = lastStep?.status === "done"
       edges.push({
         id: `join:${pl.lane.id}->${firstPost.stage.id}`,
         kind: "join",

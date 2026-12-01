@@ -5,6 +5,7 @@ import { Link } from "react-router"
 import type { ScorecardPage } from "@/api/types"
 import { BarList, DaysChart, compactNumber, type DayKey } from "@/components/charts"
 import { Tip } from "@/components/optics/tooltip"
+import { barTone, RankRow } from "@/components/rank-row"
 import { toneClasses, type Tone } from "@/components/status"
 import { plural } from "@/components/telemetry/section"
 import { modelLabel } from "@/components/telemetry/model-label"
@@ -53,27 +54,6 @@ export function Daily({ d, metric, setMetric }: { d: ScorecardPage; metric: DayK
     >
       <DaysChart data={d.byDay} metric={metric} chartType="bar" label={`${m.chip} per day, ${d.days} days`} />
     </Tile>
-  )
-}
-
-const barTone = { passed: "bg-foreground/[0.07]", failed: "bg-warning/30", blocked: "bg-warning/15", share: "bg-foreground/[0.07]" }
-
-/** A ranked row: label left, value right, the share as a faint bar behind. `segments` split the bar (weights). */
-function RankRow({ label, value, extra, width, segments }: { label: ReactNode; value: ReactNode; extra?: ReactNode; width: number; segments: { weight: number; className: string }[] }) {
-  const total = segments.reduce((sum, s) => sum + s.weight, 0)
-  return (
-    <li className="relative flex items-center justify-between gap-4 rounded-md px-2 py-2 text-sm">
-      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 flex overflow-hidden rounded-md" style={{ width: `${width}%` }}>
-        {segments.map((s, i) => (
-          <span key={i} className={s.className} style={{ width: `${total > 0 ? (s.weight / total) * 100 : 0}%` }} />
-        ))}
-      </span>
-      <span className="relative flex min-w-0 items-center gap-2">{label}</span>
-      <span className="relative flex shrink-0 items-baseline gap-3 tabular-nums">
-        {extra}
-        <span className="min-w-12 text-right">{value}</span>
-      </span>
-    </li>
   )
 }
 

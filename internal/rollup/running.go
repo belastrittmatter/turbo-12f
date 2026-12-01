@@ -34,7 +34,8 @@ func WithRunningSpans(page metrics.TimelinePage, events []record.Event, now time
 	lr := reduceLanes(events)
 	var running []metrics.TimelineSpan
 	for _, id := range lr.order {
-		for _, st := range lr.byID[id].steps {
+		lane := lr.byID[id]
+		for _, st := range lane.steps {
 			role, agent := agentRoleOf[st.id]
 			if !agent || st.status != NodeRunning || st.started <= 0 {
 				continue
@@ -44,6 +45,11 @@ func WithRunningSpans(page metrics.TimelinePage, events []record.Event, now time
 				return s.Lane == id && s.Role == role && s.StartMs >= startMs-startSlack.Milliseconds()
 			}) {
 				continue
+			}
+			// The agent starts once the lane's dependencies are installed, up to half a minute after the step began; a
+			// bar drawn from the step's start would jump right when the finished session replaces it.
+			if lane.prepared > st.started {
+				startMs = lane.prepared * 1000
 			}
 			sp := metrics.TimelineSpan{
 				ID:      "running:" + id + ":" + st.id + ":" + strconv.FormatInt(st.started, 10),

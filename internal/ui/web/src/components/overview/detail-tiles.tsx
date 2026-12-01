@@ -1,28 +1,29 @@
 import { CheckCircle, WarningCircle } from "@phosphor-icons/react"
-import { useState, type ReactNode } from "react"
+import { Link } from "react-router"
 
 import type { MetricGroup, OverviewPage, TimelinePage, TimelineSpan } from "@/api/types"
 import { ActivityLog } from "@/components/activity-log"
 import { FactoryDiagram } from "@/components/factory-diagram"
-import { FindingsList, LaneGrid, ModelUseTable, OwnerName, reachedGoal } from "@/components/lane-grid"
-import { Button } from "@/components/optics/button"
+import { FindingsList, isMerged, LaneGrid, ModelUseTable } from "@/components/lane-grid"
+import { barTone, RankRow } from "@/components/rank-row"
 import { toneClasses, type Tone } from "@/components/status"
 import { plainReasons } from "@/components/signoff/verdict"
 import { StepLabel } from "@/components/step-name"
-import { Meter, MetricCell, MetricRow, Tile } from "@/components/ui-kit"
+import { MetricCell, MetricRow, Tile } from "@/components/ui-kit"
 import { failingSpans, failureRate } from "@/components/views/factory-panels"
-import { formatNumber } from "@/lib/format"
+import { formatNumber, formatPercent } from "@/lib/format"
 import { failedExit } from "@/lib/gantt"
-import { ownerOf, ownerOrder } from "@/lib/owners"
+import { ownerOf } from "@/lib/owners"
 import { conversationPath } from "@/lib/request-tabs"
+import { stepLabel } from "@/lib/steps"
 import type { Page } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`
 
-/** Every part against the conversation's steps, ending in the goal; the header counts the parts that reached it. */
+/** Every part against the conversation's steps, ending in the goal; the header counts the parts merged so far. */
 export function PartsTile({ d }: { d: OverviewPage }) {
-  const ready = d.lanes.filter(reachedGoal).length
+  const ready = d.lanes.filter(isMerged).length
   const meta = [`${formatNumber(ready)}/${formatNumber(d.lanes.length)} merged`, d.extraTries > 0 ? plural(d.extraTries, "extra try", "extra tries") : ""].filter(Boolean).join(" · ")
   return (
     <Tile id="grid" title="Parts" meta={meta}>
@@ -138,76 +139,88 @@ export function groupSpans(spans: TimelineSpan[], key: (s: TimelineSpan) => stri
 }
 
 /** Amber from one failed call in ten; tool errors slow the work down, they do not stop it. */
-const rateTone = (rate: number) => (rate >= 0.1 ? "bg-warning" : "bg-muted-foreground")
+const slowsWork = (rate: number) => rate >= 0.1
 
-function RateRow({ name, g }: { name: ReactNode; g: MetricGroup }) {
-  const rate = failureRate(g.toolCalls, g.toolFailures)
-  return (
-    <li className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-3 py-1.5 text-sm">
-      <span className="min-w-0 truncate">{name}</span>
-      <Meter value={g.toolFailures} max={Math.max(1, g.toolCalls)} tone={rateTone(rate)} className="h-1.5" />
-      <span className="text-muted-foreground w-16 text-right text-xs tabular-nums">
-        {formatNumber(g.toolFailures)}/{formatNumber(g.toolCalls)}
-      </span>
-    </li>
-  )
-}
+const worstRunsShown = 3
 
-const listLimit = 5
-
-/** How often the agents' tool calls failed, by role and by model, then the runs that did not end cleanly. A failed
- * tool call is one the agent saw fail and usually retried; a run that ended in an error is the one to read. */
-export function ToolErrorsTile({ timeline }: { timeline: Page<TimelinePage> }) {
-  const [all, setAll] = useState(false)
+/** How often the agents' tool calls failed: the totals, the steps ranked by failed calls with their failure rate as the bar,
+ * then the few runs to read first. A failed tool call is one the agent saw fail and usually retried; a run that ended in
+ * an error is the one to read. The full list of runs is in Evidence. */
+export function ToolErrorsTile({ id, detailed, timeline }: { id: string; detailed: boolean; timeline: Page<TimelinePage> }) {
   const t = timeline.data
   if (!t) return null
   const now = t.endMs ?? Date.now()
   const calls = t.totals.toolCalls
   const failed = t.totals.toolFailures
-  const byOwner = groupSpans(t.spans, (s) => ownerOf(s.role).name, now).sort((a, b) => ownerOrder.indexOf(ownerOf(a.key).id) - ownerOrder.indexOf(ownerOf(b.key).id))
-  const byModel = groupSpans(t.spans, (s) => (s.model ? `${s.harness}/${s.model}` : s.harness), now).sort((a, b) => b.toolCalls - a.toolCalls)
-  const ended = t.spans.filter((s) => failedExit(s) || s.error !== "")
-  const flaky = failingSpans(t.spans).filter((s) => !ended.includes(s))
-  const runs = [...ended, ...flaky.toSorted((a, b) => b.toolFailures - a.toolFailures)]
-  const shown = all ? runs : runs.slice(0, listLimit)
+  const rate = failureRate(calls, failed)
+  const ranked = groupSpans(t.spans, (s) => s.role, now)
+    .filter((g) => g.toolFailures > 0)
+    .sort((a, b) => b.toolFailures - a.toolFailures || failureRate(b.toolCalls, b.toolFailures) - failureRate(a.toolCalls, a.toolFailures))
+  const worst = ranked[0]
+  const highest = Math.max(...ranked.map((g) => failureRate(g.toolCalls, g.toolFailures)))
+  const ended = new Set(t.spans.filter((s) => failedExit(s) || s.error !== ""))
+  const runs = [...ended, ...failingSpans(t.spans).filter((s) => !ended.has(s)).toSorted((a, b) => b.toolFailures - a.toolFailures)]
+  const to = conversationPath(id, "evidence/factory", detailed)
   return (
-    <Tile id="tool-errors" title="Tool errors" meta={calls > 0 ? `${formatNumber(failed)}/${formatNumber(calls)} calls · ${Math.round(failureRate(calls, failed) * 100)}%` : undefined}>
-      {failed === 0 && ended.length === 0 ? (
+    <Tile id="tool-errors" title="Tool errors" to={to}>
+      {failed === 0 && ended.size === 0 ? (
         <p className="text-muted-foreground flex items-center gap-2 text-sm">
           <CheckCircle className="text-success size-4" weight="fill" aria-hidden /> No tool call failed.
         </p>
       ) : (
         <>
-          <div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
+          <MetricRow label="Tool errors">
+            <MetricCell label="Failed calls" value={formatNumber(failed)} hint={`of ${formatNumber(calls)}`} tone={slowsWork(rate) ? toneClasses.warn.text : undefined} />
+            <MetricCell
+              label="Failure rate"
+              value={formatPercent(rate)}
+              tone={slowsWork(rate) ? toneClasses.warn.text : undefined}
+              tip="Failed tool calls as a share of all of them. The agent saw each failure and usually tried again."
+            />
+            <MetricCell label="Worst step" value={worst ? stepLabel(worst.key) : "–"} hint={worst ? `${formatNumber(worst.toolFailures)} failed` : undefined} tone="truncate" />
+          </MetricRow>
+          {ranked.length > 0 && (
             <div>
-              <h3 className="text-muted-foreground mb-1 text-xs font-medium">By role</h3>
-              <ul>
-                {byOwner.map((g) => (
-                  <RateRow key={g.key} name={<OwnerName id={g.key} />} g={g} />
-                ))}
+              <h3 className="text-muted-foreground mb-1 text-xs font-medium">By step</h3>
+              <ul className="-mx-2 flex flex-col">
+                {ranked.map((g) => {
+                  const r = failureRate(g.toolCalls, g.toolFailures)
+                  return (
+                    <RankRow
+                      key={g.key}
+                      label={
+                        <>
+                          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", ownerOf(g.key).bg)} />
+                          {g.key ? <StepLabel id={g.key} /> : "Unknown"}
+                        </>
+                      }
+                      extra={
+                        <span className="text-muted-foreground text-xs">
+                          {formatNumber(g.toolFailures)}/{formatNumber(g.toolCalls)}
+                        </span>
+                      }
+                      value={<span className={slowsWork(r) ? toneClasses.warn.text : "text-muted-foreground"}>{formatPercent(r)}</span>}
+                      width={highest > 0 ? (r / highest) * 100 : 0}
+                      segments={[{ weight: 1, className: slowsWork(r) ? barTone.failed : barTone.share }]}
+                    />
+                  )
+                })}
               </ul>
             </div>
-            <div>
-              <h3 className="text-muted-foreground mb-1 text-xs font-medium">By model</h3>
-              <ul>
-                {byModel.map((g) => (
-                  <RateRow key={g.key} name={g.key || "Unknown"} g={g} />
-                ))}
-              </ul>
-            </div>
-          </div>
+          )}
           {runs.length > 0 && (
             <div>
-              <h3 className="text-muted-foreground mb-1 text-xs font-medium">Runs</h3>
+              <h3 className="text-muted-foreground mb-1 text-xs font-medium">Worst runs</h3>
               <ul className="divide-y">
-                {shown.map((s) => {
-                  const bad = ended.includes(s)
+                {runs.slice(0, worstRunsShown).map((s) => {
+                  const bad = ended.has(s)
                   return (
-                    <li key={s.id} className="flex items-start gap-3 py-2 text-sm">
-                      <WarningCircle className={cn("mt-0.5 size-4 shrink-0", bad ? "text-warning" : "text-muted-foreground")} weight={bad ? "fill" : "regular"} aria-hidden />
+                    <li key={s.id} className="flex items-start gap-3 py-2 text-sm first:pt-0">
+                      <WarningCircle className={cn("mt-0.5 size-4 shrink-0", bad ? toneClasses.warn.text : "text-muted-foreground")} weight={bad ? "fill" : "regular"} aria-hidden />
                       <div className="min-w-0 flex-1">
-                        <p>
-                          <StepLabel id={s.role} /> <span className="text-muted-foreground">· {s.lane || "whole conversation"}</span>
+                        <p className="flex flex-wrap items-center gap-x-2">
+                          <StepLabel id={s.role} />
+                          <span className="text-muted-foreground text-xs">{s.lane || "Whole conversation"}</span>
                         </p>
                         {(s.error || bad) && <p className="text-muted-foreground line-clamp-2 text-xs text-pretty">{s.error || `Ended: ${s.exit}`}</p>}
                       </div>
@@ -218,10 +231,10 @@ export function ToolErrorsTile({ timeline }: { timeline: Page<TimelinePage> }) {
                   )
                 })}
               </ul>
-              {runs.length > listLimit && (
-                <Button variant="ghost" size="sm" className="-ml-2" onClick={() => setAll((v) => !v)}>
-                  {all ? "Show fewer" : `Show ${formatNumber(runs.length - listLimit)} more`}
-                </Button>
+              {runs.length > worstRunsShown && (
+                <Link to={to} className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-1 inline-block rounded text-xs outline-none hover:underline focus-visible:ring-2">
+                  {formatNumber(runs.length - worstRunsShown)} more in Evidence
+                </Link>
               )}
             </div>
           )}

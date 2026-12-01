@@ -93,12 +93,14 @@ type Totals struct {
 	ToolFailures  int64   `json:"toolFailures"`
 }
 
-// TimelinePage is GET /api/c/{id}/timeline.
+// TimelinePage is GET /api/c/{id}/timeline. AsOfMs is the moment it was read: a bar still running has lasted until
+// then, so a page that is shown later must not stretch it by its own clock for longer than it can know.
 type TimelinePage struct {
 	Conversation string         `json:"conversation"`
 	Project      string         `json:"project"`
 	StartMs      *int64         `json:"startMs"`
 	EndMs        *int64         `json:"endMs"`
+	AsOfMs       int64          `json:"asOfMs"`
 	Running      bool           `json:"running"`
 	Spans        []TimelineSpan `json:"spans"`
 	Waits        []TimelineWait `json:"waits"`
@@ -107,7 +109,7 @@ type TimelinePage struct {
 
 // Timeline reads a conversation's spans and waits.
 func (s *Store) Timeline(ctx context.Context, conversation string, now time.Time) (TimelinePage, error) {
-	page := TimelinePage{Conversation: conversation, Spans: []TimelineSpan{}, Waits: []TimelineWait{}}
+	page := TimelinePage{Conversation: conversation, AsOfMs: ms(now), Spans: []TimelineSpan{}, Waits: []TimelineWait{}}
 	res, err := s.db.Query(ctx, `SELECT a.span_id, a.role, a.lane, a.mode, a.harness, a.model, a.run_id, a.started_at, a.ended_at,
     a.tokens_in, a.tokens_out, a.tokens_cache_read, a.tokens_cache_write, a.cost_usd::float8, a.attrs ->> 'cost_source',
     a.tool_calls, a.tool_failures, a.exit, a.error, COALESCE(NULLIF(a.project, ''), NULLIF(c.project, ''), (SELECT doc -> 'project' ->> 'name' FROM documents WHERE kind = 'context-state' AND key = a.conversation_id), '')

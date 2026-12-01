@@ -107,6 +107,9 @@ func TestSpansAndWaitsReachTheTimeline(t *testing.T) {
 	if page.StartMs == nil || *page.StartMs != base.UnixMilli() {
 		t.Fatalf("start %v", page.StartMs)
 	}
+	if page.AsOfMs != base.Add(time.Hour).UnixMilli() {
+		t.Fatalf("asOf %d", page.AsOfMs)
+	}
 
 	// Replaying a session upserts: nothing is duplicated and the ended span replaces the running one.
 	r.Span(Span{ID: "s:r-1:running", Conversation: "r-1", Lane: "t2", Role: "qc", Harness: "omp", Started: base.Add(500 * time.Second), Ended: base.Add(530 * time.Second), Exit: "accepted"})

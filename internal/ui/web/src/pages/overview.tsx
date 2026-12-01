@@ -209,7 +209,7 @@ function OverviewBody({
               <StepsChart points={series} />
             </Tile>
           )}
-          {ops && <ToolErrorsTile timeline={timeline} />}
+          {ops && <ToolErrorsTile id={id} detailed={detailed} timeline={timeline} />}
           {ops && <ModelsTile id={id} d={d} detailed={detailed} />}
         </>
       )}

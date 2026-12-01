@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, expect, test } from "vite-plus/test"
 
 import type { Lane } from "@/api/types"
-import { LaneGrid, ModelUseTable, cellSentence, trackPosition } from "@/components/lane-grid"
+import { LaneGrid, ModelUseTable, cellSentence, reachedGoal, trackPosition } from "@/components/lane-grid"
 
 afterEach(() => {
   cleanup()
@@ -82,7 +82,7 @@ test("each team member is named once above the steps they own, and every track e
     ["QA", "1"],
     ["DevOps", "3"],
   ])
-  expect(screen.getByRole("img", { name: "Goal: not merged yet" })).toBeTruthy()
+  expect(screen.getByRole("img", { name: "Goal: not reached yet" })).toBeTruthy()
 })
 
 test("a merged part reaches the chequered goal and drops its state chip", () => {
@@ -91,6 +91,18 @@ test("a merged part reaches the chequered goal and drops its state chip", () => 
   expect(screen.getByRole("img", { name: "Goal reached: merged into the test site" })).toBeTruthy()
   expect(container.querySelector("tbody")?.textContent).not.toContain("Ready to try on the test site")
   expect(container.querySelector("table")!.querySelectorAll(".track-dots")).toHaveLength(0)
+})
+
+test("a part merged into the test site is not at the goal while a step of its track, the deploy dry run, is still to come", () => {
+  const steps = ["analyze", "engineer", "qa", "merge-policy", "merge", "deploy-dry-run"]
+  const lane: Lane = { lane: "t1", title: "Menu", state: "Ready to try on the test site", reason: "", resumable: false, cells: ["done", "done", "done", "done", "done", ""] }
+  const { rerender } = render(<LaneGrid steps={steps} lanes={[lane]} />)
+  expect(screen.getByRole("img", { name: "Goal: not reached yet" })).toBeTruthy()
+  expect(reachedGoal(lane)).toBe(false)
+  rerender(<LaneGrid steps={steps} lanes={[{ ...lane, cells: ["done", "done", "done", "done", "done", "running"] }]} />)
+  expect(screen.getByRole("img", { name: "Goal: not reached yet" })).toBeTruthy()
+  rerender(<LaneGrid steps={steps} lanes={[{ ...lane, cells: ["done", "done", "done", "done", "done", "done"] }]} />)
+  expect(screen.getByRole("img", { name: "Goal reached: merged into the test site" })).toBeTruthy()
 })
 
 test("the part list gives every part its title, state and a sector per step with attempt counts", () => {

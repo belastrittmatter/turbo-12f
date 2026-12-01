@@ -306,6 +306,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 ### Changed
 
 - A conversation already under way opens on Overview from lists, search and project pages; a new one opens the chat.
+- Map steps show their role as a thin border; Tool errors is three numbers, steps ranked by failed calls and the 3
+  worst runs; Models lists model runs only, scripted checks sit apart.
 - New conversation, Usage, Observer, Connections, Settings, your profile, the team page, both switchers and Add
   project follow the design rules; missing setup is one amber line, and the user menu's tooltip no longer covers it.
 - Project pages follow the design rules: noun titles without a sentence under them, numbers in one row, status as a
@@ -424,6 +426,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A live conversation's Timeline, Parts and Map jumped back and forth: a slow read was cancelled every poll, running
+  bars grew with the browser clock, and the goal lit at merge before Pre-deploy ran. They now only move forward.
 - Clicking the open conversation in a project's Conversations list left the sidebar stuck on the list.
 - On a phone the session timeline, Parts and the sign-off Checklist were unreadable; each lane is now one bar of steps.
 - On a phone, Usage was twice the screen wide, settings values ran off the edge, tables of decisions, logs, models and

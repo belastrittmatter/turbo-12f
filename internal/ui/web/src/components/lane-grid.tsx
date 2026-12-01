@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/too
 import { CellIcon, StateChip, cellMeta } from "@/components/status"
 import { ClampText, Meter, SearchInput } from "@/components/ui-kit"
 import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
-import { defaultSort, filterRows, filtersOn, firstDirection, modelName, noFilters, reasoningName, rowCost, sortRows, toUseRows, type Filters, type Sort, type SortKey } from "@/lib/model-use"
+import { defaultSort, filterRows, filtersOn, firstDirection, modelName, noFilters, reasoningName, rowCost, sortRows, splitUseRows, toUseRows, type Filters, type Sort, type SortKey, type UseRow } from "@/lib/model-use"
 import { ownerOf, ownerOrder, owners as team, type Owner } from "@/lib/owners"
 import { cn } from "@/lib/utils"
 import { SectorDot, SectorTrack } from "@/components/sector-track"
@@ -48,8 +48,12 @@ export function CellLegend({ dots, className }: { dots?: boolean; className?: st
 const needsPerson = new Set(["Waiting for your OK", "Stuck: needs you"])
 const merged = new Set(["Ready to try on the test site", "Live"])
 
-/** A part reaches its goal when it is merged into the test site, or live. */
-export const reachedGoal = (l: Pick<Lane, "state">): boolean => merged.has(l.state)
+/** The part's work is merged into the test site (or live); the deploy dry run may still follow. */
+export const isMerged = (l: Pick<Lane, "state">): boolean => merged.has(l.state)
+
+/** A part reaches its goal when it is merged into the test site (or live) and every step of its track is done: the
+ * deploy dry run still follows the merge, so a merged part with a step left is on its way, not there. */
+export const reachedGoal = (l: Pick<Lane, "state" | "cells">): boolean => isMerged(l) && (l.state === "Live" || l.cells.every((c) => c === "done"))
 
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`)
 const attemptsOf = (run: CellRun | undefined) => run?.attempts ?? 0
@@ -162,7 +166,7 @@ function GoalCell({ i, count, position, reached }: { i: number; count: number; p
   return (
     <td className="relative p-0 text-center">
       <Track i={i} count={count} position={position} />
-      <Cell label={reached ? "Goal reached: merged into the test site" : "Goal: not merged yet"}>
+      <Cell label={reached ? "Goal reached: merged into the test site" : "Goal: not reached yet"}>
         <FlagCheckered aria-hidden weight={reached ? "fill" : "regular"} className={cn("size-4", reached ? "text-foreground" : "text-muted-foreground opacity-60")} />
       </Cell>
     </td>
@@ -322,15 +326,17 @@ export function OwnerName({ id, className }: { id: string; className?: string })
 }
 
 /** Every model each role used, by team member in the order the team works. Sort by any column and narrow by role,
- * model and harness. Rows group under their team member only while sorted by role. */
+ * model and harness. Rows group under their team member only while sorted by role. Steps the factory ran itself
+ * have no model, tokens or cost: they sit apart under "Scripted checks" with their runs and time. */
 export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; label?: string }) {
   const [sort, setSort] = useState<Sort>(defaultSort)
   const [filters, setFilters] = useState<Filters>(noFilters)
-  const all = useMemo(() => toUseRows(roles), [roles])
+  const { models: all, scripts: allScripts } = useMemo(() => splitUseRows(toUseRows(roles)), [roles])
   const rows = useMemo(() => sortRows(filterRows(all, filters), sort), [all, filters, sort])
+  const scripts = useMemo(() => sortRows(filterRows(allScripts, filters), scriptSort), [allScripts, filters])
   const max = Math.max(1, ...all.map(rowCost))
   const choices = useMemo(() => {
-    const present = new Set(all.map((r) => ownerOf(r.role).id))
+    const present = new Set([...all, ...allScripts].map((r) => ownerOf(r.role).id))
     const models = [...new Set(all.map((r) => modelName(r.use)))].sort()
     const harnesses = [...new Set(all.map((r) => r.use.harness).filter(Boolean))].sort()
     return {
@@ -338,8 +344,8 @@ export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; 
       model: [{ value: "", label: "All models" }, ...models.map((m) => ({ value: m, label: m }))],
       harness: [{ value: "", label: "All harnesses" }, ...harnesses.map((h) => ({ value: h, label: harnessLabel(h) }))],
     }
-  }, [all])
-  if (all.length === 0) return <p className="text-muted-foreground text-sm">No spend yet.</p>
+  }, [all, allScripts])
+  if (all.length === 0 && allScripts.length === 0) return <p className="text-muted-foreground text-sm">No spend yet.</p>
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const onSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: firstDirection(key) }))
   const grouped = sort.key === "owner"
@@ -348,42 +354,122 @@ export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; 
       <div role="search" aria-label={`Filter ${label.toLowerCase()}`} className="flex flex-wrap items-center gap-2">
         <SearchInput value={filters.q} onChange={(q) => set({ q })} label="Search roles and models" placeholder="Search" className="w-full sm:w-48" />
         <FilterSelect label="Role" value={filters.role} onChange={(role) => set({ role })} items={choices.role} />
-        <FilterSelect label="Model" value={filters.model} onChange={(model) => set({ model })} items={choices.model} />
+        {all.length > 0 && <FilterSelect label="Model" value={filters.model} onChange={(model) => set({ model })} items={choices.model} />}
         {choices.harness.length > 2 && <FilterSelect label="Harness" value={filters.harness} onChange={(harness) => set({ harness })} items={choices.harness} />}
         {filtersOn(filters) && (
           <Button variant="ghost" size="sm" onClick={() => setFilters(noFilters)}>
             Clear filters
           </Button>
         )}
-        <span className="text-muted-foreground ml-auto text-xs tabular-nums" aria-live="polite">
-          {formatNumber(rows.length)} of {formatNumber(all.length)}
-        </span>
+        {all.length > 0 && (
+          <span className="text-muted-foreground ml-auto text-xs tabular-nums" aria-live="polite">
+            {formatNumber(rows.length)} of {formatNumber(all.length)}
+          </span>
+        )}
       </div>
-      <div role="region" aria-label={label} tabIndex={0} className="focus-visible:ring-ring/50 overflow-x-auto rounded-lg border outline-none focus-visible:ring-2">
+      {all.length > 0 && (
+        <div role="region" aria-label={label} tabIndex={0} className="focus-visible:ring-ring/50 overflow-x-auto rounded-lg border outline-none focus-visible:ring-2">
+          <table className="w-full text-sm tabular-nums">
+            <thead className="@max-2xl/main:hidden">
+              <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
+                {columns.map((c) => (
+                  <SortHead key={c.key} col={c} sort={sort} onSort={onSort} />
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={columns.length} className="text-muted-foreground px-3 py-6 text-center">
+                    No rows match.
+                  </td>
+                </tr>
+              )}
+              {rows.map((r, i) => {
+                const first = !grouped || ownerOf(r.role).id !== ownerOf(rows[i - 1]?.role ?? "").id
+                return (
+                  <tr
+                    key={`${r.role}|${r.use.harness}|${r.use.model}|${r.use.thinking}`}
+                    className={cn(
+                      grouped && first && i > 0 && "border-t",
+                      "@max-2xl/main:flex @max-2xl/main:flex-wrap @max-2xl/main:items-baseline @max-2xl/main:gap-x-3 @max-2xl/main:gap-y-1 @max-2xl/main:px-3 @max-2xl/main:py-2.5",
+                      i > 0 && "@max-2xl/main:border-t",
+                    )}
+                  >
+                    <th scope="row" className={cn("px-3 py-2 text-left font-medium whitespace-nowrap @max-2xl/main:w-full @max-2xl/main:p-0", !first && "@max-2xl/main:hidden")}>
+                      {first ? <OwnerName id={r.role} /> : <span className="sr-only">{ownerOf(r.role).name}</span>}
+                    </th>
+                    <td className="px-3 py-2 whitespace-nowrap @max-2xl/main:p-0">
+                      <StepLabel id={r.role} />
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap @max-2xl/main:p-0">{modelName(r.use)}</td>
+                    <td className={cn("px-3 py-2 whitespace-nowrap @max-2xl/main:p-0", !r.use.thinking && "text-muted-foreground")}>{reasoningName(r.use)}</td>
+                    <td className="px-3 py-2 text-right @max-2xl/main:p-0">
+                      <span className="text-muted-foreground @2xl/main:hidden">Runs </span>
+                      {formatNumber(r.use.runs)}
+                    </td>
+                    <td className={cn("px-3 py-2 text-right @max-2xl/main:p-0", r.use.tokens === 0 && "text-muted-foreground")}>
+                      <span className="text-muted-foreground @2xl/main:hidden">Tokens </span>
+                      {formatNumber(r.use.tokens)}
+                    </td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap @max-2xl/main:p-0">{formatDuration(r.use.seconds)}</td>
+                    <td className="px-3 py-2 @max-2xl/main:w-full @max-2xl/main:p-0">
+                      {r.use.usd <= 0 && r.use.tokens > 0 ? (
+                        <span className="text-muted-foreground text-xs">Cost not reported</span>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <Meter value={r.use.usd} max={max} tone={ownerOf(r.role).bg} className="flex-1" />
+                          <span className={cn("w-16 text-right", r.use.usd <= 0 && "text-muted-foreground")}>{formatUsd(r.use.usd)}</span>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {scripts.length > 0 && <ScriptedChecks rows={scripts} />}
+      {all.length === 0 && scripts.length === 0 && <p className="text-muted-foreground text-sm">No rows match.</p>}
+    </div>
+  )
+}
+
+/** Scripted checks read in the order the team works, then by name. */
+const scriptSort: Sort = { key: "owner", dir: "asc" }
+
+/** Steps the factory ran itself, no model behind them: the work, how often it ran and how long it took. */
+function ScriptedChecks({ rows }: { rows: UseRow[] }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-medium">Scripted checks</h3>
+      <div role="region" aria-label="Scripted checks" tabIndex={0} className="focus-visible:ring-ring/50 overflow-x-auto rounded-lg border outline-none focus-visible:ring-2">
         <table className="w-full text-sm tabular-nums">
           <thead className="@max-2xl/main:hidden">
             <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
-              {columns.map((c) => (
-                <SortHead key={c.key} col={c} sort={sort} onSort={onSort} />
-              ))}
+              <th scope="col" className="px-3 py-2 font-medium">
+                Role
+              </th>
+              <th scope="col" className="w-full px-3 py-2 font-medium">
+                Work
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">
+                Runs
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">
+                Time
+              </th>
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={columns.length} className="text-muted-foreground px-3 py-6 text-center">
-                  No rows match.
-                </td>
-              </tr>
-            )}
             {rows.map((r, i) => {
-              const first = !grouped || ownerOf(r.role).id !== ownerOf(rows[i - 1]?.role ?? "").id
-              const script = !r.use.model && !r.use.harness
+              const first = ownerOf(r.role).id !== ownerOf(rows[i - 1]?.role ?? "").id
               return (
                 <tr
-                  key={`${r.role}|${r.use.harness}|${r.use.model}|${r.use.thinking}`}
+                  key={r.role}
                   className={cn(
-                    grouped && first && i > 0 && "border-t",
+                    first && i > 0 && "border-t",
                     "@max-2xl/main:flex @max-2xl/main:flex-wrap @max-2xl/main:items-baseline @max-2xl/main:gap-x-3 @max-2xl/main:gap-y-1 @max-2xl/main:px-3 @max-2xl/main:py-2.5",
                     i > 0 && "@max-2xl/main:border-t",
                   )}
@@ -394,34 +480,18 @@ export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; 
                   <td className="px-3 py-2 whitespace-nowrap @max-2xl/main:p-0">
                     <StepLabel id={r.role} />
                   </td>
-                  <td className={cn("px-3 py-2 whitespace-nowrap @max-2xl/main:p-0", !r.use.model && "text-muted-foreground")}>{modelName(r.use)}</td>
-                  <td className={cn("px-3 py-2 whitespace-nowrap @max-2xl/main:p-0", (script || !r.use.thinking) && "text-muted-foreground", script && "@max-2xl/main:hidden")}>{reasoningName(r.use)}</td>
-                  <td className="px-3 py-2 text-right @max-2xl/main:p-0">
+                  <td className="px-3 py-2 text-right @max-2xl/main:ml-auto @max-2xl/main:p-0">
                     <span className="text-muted-foreground @2xl/main:hidden">Runs </span>
                     {formatNumber(r.use.runs)}
                   </td>
-                  <td className={cn("px-3 py-2 text-right @max-2xl/main:p-0", r.use.tokens === 0 && "text-muted-foreground", script && "@max-2xl/main:hidden")}>
-                    <span className="text-muted-foreground @2xl/main:hidden">Tokens </span>
-                    {formatNumber(r.use.tokens)}
-                  </td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap @max-2xl/main:p-0">{formatDuration(r.use.seconds)}</td>
-                  <td className={cn("px-3 py-2 @max-2xl/main:w-full @max-2xl/main:p-0", script && "@max-2xl/main:hidden")}>
-                    {r.use.usd <= 0 && r.use.tokens > 0 ? (
-                      <span className="text-muted-foreground text-xs">Cost not reported</span>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <Meter value={r.use.usd} max={max} tone={ownerOf(r.role).bg} className="flex-1" />
-                        <span className={cn("w-16 text-right", r.use.usd <= 0 && "text-muted-foreground")}>{formatUsd(r.use.usd)}</span>
-                      </div>
-                    )}
-                  </td>
+                  <td className={cn("px-3 py-2 text-right whitespace-nowrap @max-2xl/main:p-0", r.use.seconds < 1 && "text-muted-foreground")}>{formatDuration(r.use.seconds)}</td>
                 </tr>
               )
             })}
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
   )
 }
 

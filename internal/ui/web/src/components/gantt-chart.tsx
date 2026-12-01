@@ -16,6 +16,7 @@ import {
   ganttRows,
   laneLabel,
   panWindow,
+  snapshotNow,
   spanKey,
   spanTokens,
   tickLabel,
@@ -231,7 +232,7 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
     // The growing bars only need a clock while someone looks; a hidden tab would re-render the chart every second.
     return pollUnlessAway(() => setTick(Date.now()), 1000)
   }, [running, nowProp])
-  const now = nowProp ?? tick
+  const now = nowProp ?? snapshotNow(page.asOfMs, tick)
   const patternId = useId()
   const [measure, measured] = useWidth()
   const width = measured > 0 ? measured : 720

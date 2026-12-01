@@ -13,17 +13,17 @@ export type Owner = {
   text: string
   /** SVG fill. */
   fill: string
-  /** Left edge marker for rows. */
-  edge: string
+  /** 1px frame of a node, in the member's colour. Fade it with opacity, not a second token. */
+  border: string
 }
 
 export const owners: Record<OwnerId, Owner> = {
-  po: { id: "po", name: "Product Owner", bg: "bg-role-po", text: "text-role-po", fill: "fill-role-po", edge: "border-l-role-po" },
-  lead: { id: "lead", name: "Tech Lead", bg: "bg-role-lead", text: "text-role-lead", fill: "fill-role-lead", edge: "border-l-role-lead" },
-  dev: { id: "dev", name: "Developer", bg: "bg-role-dev", text: "text-role-dev", fill: "fill-role-dev", edge: "border-l-role-dev" },
-  qa: { id: "qa", name: "QA", bg: "bg-role-qa", text: "text-role-qa", fill: "fill-role-qa", edge: "border-l-role-qa" },
-  ops: { id: "ops", name: "DevOps", bg: "bg-role-ops", text: "text-role-ops", fill: "fill-role-ops", edge: "border-l-role-ops" },
-  factory: { id: "factory", name: "Factory", bg: "bg-muted-foreground", text: "text-muted-foreground", fill: "fill-muted-foreground", edge: "border-l-muted-foreground" },
+  po: { id: "po", name: "Product Owner", bg: "bg-role-po", text: "text-role-po", fill: "fill-role-po", border: "border-role-po" },
+  lead: { id: "lead", name: "Tech Lead", bg: "bg-role-lead", text: "text-role-lead", fill: "fill-role-lead", border: "border-role-lead" },
+  dev: { id: "dev", name: "Developer", bg: "bg-role-dev", text: "text-role-dev", fill: "fill-role-dev", border: "border-role-dev" },
+  qa: { id: "qa", name: "QA", bg: "bg-role-qa", text: "text-role-qa", fill: "fill-role-qa", border: "border-role-qa" },
+  ops: { id: "ops", name: "DevOps", bg: "bg-role-ops", text: "text-role-ops", fill: "fill-role-ops", border: "border-role-ops" },
+  factory: { id: "factory", name: "Factory", bg: "bg-muted-foreground", text: "text-muted-foreground", fill: "fill-muted-foreground", border: "border-muted-foreground" },
 }
 
 /** Team order: who works first. */

@@ -317,3 +317,21 @@ test("split parent resolves downstream dependsOn to terminal child leaf for laye
   const joins = res.edges.filter((e) => e.kind === "join")
   expect(joins.map((e) => e.id)).toEqual(["join:t2->release"])
 })
+
+test("a merged part joins the release only once its last step is done, not while the deploy dry run is still to come", () => {
+  const join = (last: StepNode["status"]) => {
+    const steps = ALL_STEPS.map((s, i) => mkStep(s, i === ALL_STEPS.length - 1 ? last : "done"))
+    const graph: FlowGraph = {
+      lastSeq: 1,
+      active: true,
+      steps: ALL_STEPS,
+      pre: [mkStage("human", "done"), mkStage("context", "done"), mkStage("strategist", "done")],
+      lanes: [mkLane("t1", { merged: true, steps })],
+      post: [mkStage("release"), mkStage("bugbash"), mkStage("live")],
+    }
+    return layoutFlowGraph(graph, "simple").edges.find((e) => e.kind === "join")?.status
+  }
+  expect(join("pending")).toBe("pending")
+  expect(join("running")).toBe("pending")
+  expect(join("done")).toBe("done")
+})

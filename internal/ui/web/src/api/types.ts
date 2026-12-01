@@ -1694,6 +1694,8 @@ export type TimelinePage = {
   project: string
   startMs: number | null
   endMs: number | null
+  /** When the server read this page; the clock that running bars are measured against. */
+  asOfMs: number
   running: boolean
   spans: TimelineSpan[]
   waits: TimelineWait[]

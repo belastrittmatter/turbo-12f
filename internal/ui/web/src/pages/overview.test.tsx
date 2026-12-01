@@ -48,6 +48,7 @@ const timeline: TimelinePage = {
   project: "",
   startMs: 1,
   endMs: null,
+  asOfMs: 3000,
   running: false,
   spans: [
     { id: "s1", role: "engineer", lane: "L1", mode: "build", harness: "omp", model: "sonnet", run: "r", startMs: 1000, endMs: 2000, tokensIn: 1, tokensOut: 1, cacheRead: 0, cacheWrite: 0, costUsd: 0.5, costSource: "", toolCalls: 4, toolFailures: 2, exit: "", error: "" },

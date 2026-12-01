@@ -13,7 +13,7 @@ import { CellIcon, StateChip, toneClasses } from "@/components/status"
 import { useModalFocus, wrapTab } from "@/lib/modal-focus"
 import { FLOW_LAYOUT, computeFocusBox, layoutFlowGraph, type DisplayStep, type EdgeKind, type LayoutResult } from "@/lib/flow-layout"
 import { formatAgo, formatDuration } from "@/lib/format"
-import { ownerOf, ownerOrder, owners } from "@/lib/owners"
+import { ownerOf, ownerOrder, owners, type Owner } from "@/lib/owners"
 import { stepInfo } from "@/lib/steps"
 import { useDiagramCamera } from "@/lib/use-diagram-camera"
 import { useFlowStream, type StreamConnection } from "@/lib/use-flow-stream"
@@ -313,7 +313,21 @@ function stepSentence(st: DisplayStep): string {
   return cellSentence(st.key, st.cell, { attempts: st.attempts, sentBack: st.sentBack, sentBackBy: st.sentBackBy })
 }
 
-/** One step of a part: the state icon Parts by step draws, a stripe in its owner's colour, its name under it. The tooltip says the rest. */
+const frameLook: Record<NodeStatus, string> = {
+  pending: "opacity-30",
+  done: "opacity-60",
+  "sent-back": "opacity-60",
+  parked: "opacity-60",
+  running: "border-2",
+  stopped: "",
+}
+
+/** The node's outline: 1px in its owner's colour, faint while the step is done or waiting, 2px at full strength while an agent works on it. Red only for a stopped step. */
+function NodeFrame({ owner, status }: { owner: Owner; status: NodeStatus }) {
+  return <span aria-hidden className={cn("pointer-events-none absolute inset-0 rounded-[inherit] border", status === "stopped" ? "border-danger" : owner.border, frameLook[status])} />
+}
+
+/** One step of a part: the state icon Parts by step draws inside a frame in its owner's colour, its name under it. The tooltip says the rest. */
 function StepBlock({ st, selected, onSelect }: { st: DisplayStep; selected: boolean; onSelect: () => void }) {
   const owner = owners[st.owner]
   const sentence = stepSentence(st)
@@ -333,8 +347,8 @@ function StepBlock({ st, selected, onSelect }: { st: DisplayStep; selected: bool
       >
         <span className={cn("relative rounded-lg", selected && "ring-ring ring-2")} style={{ width: GLYPH_W, height: GLYPH_W }}>
           <span className={cn("grid size-full place-items-center rounded-lg p-[2px]", st.cue)}>
-            <span className="bg-card relative grid size-full place-items-center overflow-hidden rounded-md border">
-              <span aria-hidden className={cn("absolute inset-x-0 top-0 h-[3px]", owner.bg)} />
+            <span className="bg-card relative grid size-full place-items-center rounded-md">
+              <NodeFrame owner={owner} status={st.status} />
               <CellIcon cell={st.cell} />
             </span>
           </span>
@@ -344,7 +358,7 @@ function StepBlock({ st, selected, onSelect }: { st: DisplayStep; selected: bool
             </span>
           )}
         </span>
-        <span aria-hidden className="text-muted-foreground w-full truncate text-center text-[0.625rem] leading-none">
+        <span aria-hidden className={cn("w-full truncate text-center text-[0.625rem] leading-none", st.status === "running" ? "text-foreground font-medium" : "text-muted-foreground")}>
           {st.label}
         </span>
       </TooltipTrigger>
@@ -462,11 +476,12 @@ const DiagramScene = memo(function DiagramScene({ layout, selected, onSelect }: 
               onClick={() => onSelect({ kind: "stage", id: s.id })}
               style={{ left: ps.x, top: ps.y, width: ps.width, height: ps.height }}
               className={cn(
-                "bg-card hover:bg-accent/60 focus-visible:ring-ring/50 absolute flex flex-col justify-between rounded-xl border px-3 py-2 text-left shadow-xs outline-none transition-colors focus-visible:ring-2",
-                toneClasses[meta.tone].card,
+                "bg-card hover:bg-accent/60 focus-visible:ring-ring/50 absolute flex flex-col justify-between rounded-xl px-3 py-2 text-left shadow-xs outline-none transition-colors focus-visible:ring-2",
+                s.status === "running" && "shadow-sm",
                 isSel && "ring-ring ring-2",
               )}
             >
+              <NodeFrame owner={ownerOf(s.role || s.id)} status={s.status} />
               <div className="flex items-center justify-between gap-1.5">
                 <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
                   <info.icon className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
@@ -496,12 +511,12 @@ const DiagramScene = memo(function DiagramScene({ layout, selected, onSelect }: 
                 onClick={select}
                 style={{ left: st.x, top: st.y, width: st.width, height: st.height }}
                 className={cn(
-                  "bg-background hover:bg-accent/60 focus-visible:ring-ring/50 absolute flex flex-col justify-between rounded-lg border border-l-[3px] px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2",
-                  toneClasses[meta.tone].card,
-                  owners[st.owner].edge,
+                  "bg-background hover:bg-accent/60 focus-visible:ring-ring/50 absolute flex flex-col justify-between rounded-lg px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2",
+                  st.status === "running" && "shadow-sm",
                   isSel && "ring-ring ring-2",
                 )}
               >
+                <NodeFrame owner={owners[st.owner]} status={st.status} />
                 <div className="flex items-center justify-between gap-1">
                   <span className="flex min-w-0 items-center gap-1 text-xs font-medium">
                     <info.icon className="text-muted-foreground size-3.5 shrink-0" aria-hidden />

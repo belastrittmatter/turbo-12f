@@ -25,6 +25,7 @@ const timeline: TimelinePage = {
   project: "bakery-blog",
   startMs: t0,
   endMs: t0 + 20 * 60_000,
+  asOfMs: t0 + 20 * 60_000,
   running: false,
   spans: [
     span({ id: "c1", role: "context-creator", lane: "", startMs: t0, endMs: t0 + 40_000, toolCalls: 3, toolFailures: 0 }),
@@ -128,6 +129,18 @@ test("a running session is drawn to the end of the timeline and labelled as runn
   const bar = screen.getAllByRole("img").find((b) => b.getAttribute("tabindex") === "0")
   expect(bar?.getAttribute("aria-label")).toContain("running since")
   expect(within(screen.getByRole("table")).getByText("running")).toBeTruthy()
+})
+
+test("a running bar is not stretched past what the snapshot knew when the page stopped updating", () => {
+  // The page was read two minutes into the session; the viewer's clock says nine (a tab nobody touched, or a cache).
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(t0 + 9 * 60_000)
+  const stale: TimelinePage = { ...timeline, running: true, asOfMs: t0 + 2 * 60_000, spans: [span({ id: "r1", lane: "t9", endMs: null, exit: "" })], waits: [] }
+  render(<GanttChart page={stale} />)
+  const lane = screen.getByText("Lane t9", { selector: "details span" }).closest("details")
+  if (!lane) throw new Error("no lane t9 strip")
+  expect(within(lane).getByText("3 min", { exact: false }).textContent).toContain("so far")
+  vi.useRealTimers()
 })
 
 test("narrow pages get one stacked bar per lane: a segment per step, a hatched one per wait, and a step list with durations", () => {

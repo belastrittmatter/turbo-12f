@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test"
 
 import type { TimelineSpan, TimelineWait } from "@/api/types"
-import { clampWindow, endOf, failedExit, fitDomain, ganttLinks, ganttRows, laneSummaries, panWindow, ticks, zoomWindow } from "@/lib/gantt"
+import { STALE_AFTER_MS, clampWindow, endOf, failedExit, fitDomain, ganttLinks, ganttRows, laneSummaries, panWindow, snapshotNow, ticks, zoomWindow } from "@/lib/gantt"
 
 const t0 = Date.parse("2026-11-20T10:00:00Z")
 
@@ -77,6 +77,15 @@ test("the fitted domain covers every bar, reaches now while something runs, and 
 test("a running bar ends where the timeline ends", () => {
   expect(endOf(span({ endMs: null }), 42)).toBe(42)
   expect(endOf(span({ endMs: 7 }), 42)).toBe(7)
+})
+
+test("a running bar is measured to the viewer's clock, but only a little past the moment the page was read", () => {
+  const read = t0 + 120_000
+  expect(snapshotNow(read, read + 4_000)).toBe(read + 4_000)
+  expect(snapshotNow(read, read + STALE_AFTER_MS)).toBe(read + STALE_AFTER_MS)
+  expect(snapshotNow(read, read + 9 * 60_000)).toBe(read + STALE_AFTER_MS)
+  expect(snapshotNow(read, read - 5_000)).toBe(read)
+  expect(snapshotNow(undefined, 42)).toBe(42)
 })
 
 test("zoom keeps the point under the cursor still and stays inside the full domain", () => {

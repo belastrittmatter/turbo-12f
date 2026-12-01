@@ -92,6 +92,15 @@ export function laneSummaries(page: Pick<TimelinePage, "spans" | "waits">, now: 
 /** The time a bar ends at: its own end, or the end of the timeline while it still runs. */
 export const endOf = (item: { endMs: number | null }, domainEnd: number): number => item.endMs ?? domainEnd
 
+/** How far past the moment a timeline was read a running bar may be stretched by the viewer's clock. The page is read
+ * every ten seconds, so a snapshot older than this stopped updating (a tab left alone, a failed read, a cache from
+ * minutes ago): a bar stretched further would show a duration nobody measured, then jump back when the page catches up. */
+export const STALE_AFTER_MS = 30_000
+
+/** The time a running bar is drawn up to: the viewer's clock, but never before the page was read nor more than
+ * STALE_AFTER_MS after it. A page that carries no read time (kept by the browser from an older server) uses the clock. */
+export const snapshotNow = (asOfMs: number | undefined, clock: number): number => (asOfMs ? Math.min(Math.max(clock, asOfMs), asOfMs + STALE_AFTER_MS) : clock)
+
 /** A connector from one bar to the one that came next. Keys are `span:<id>` or `wait:<id>`. */
 export type GanttLink = { from: string; to: string }
 

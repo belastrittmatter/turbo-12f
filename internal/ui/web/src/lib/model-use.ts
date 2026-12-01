@@ -3,13 +3,14 @@ import { ownerOf, ownerOrder } from "@/lib/owners"
 import { formatReasoning } from "@/lib/reasoning"
 import { stepLabel } from "@/lib/steps"
 
+/** A step the factory ran itself: no model, no harness. Its work has runs and time, never tokens or cost. */
+export const isScript = (u: ModelUse): boolean => !u.model && !u.harness
+
 export function modelName(u: ModelUse): string {
-  if (u.model) return u.model
-  return u.harness ? `${u.harness} default model` : "Script"
+  return u.model || (u.harness ? `${u.harness} default model` : "")
 }
 
 export function reasoningName(u: ModelUse): string {
-  if (!u.model && !u.harness) return "None"
   if (u.thinking) return formatReasoning(u.thinking)
   return u.harness ? `${u.harness} default effort` : "Model default effort"
 }
@@ -17,6 +18,12 @@ export function reasoningName(u: ModelUse): string {
 export type UseRow = { role: string; use: ModelUse }
 
 export const toUseRows = (roles: RoleCost[]): UseRow[] => roles.flatMap((r) => r.models.map((use) => ({ role: r.role, use })))
+
+/** Agent work and scripted steps are different things: the table lists the first, the "Scripted checks" list the second. */
+export const splitUseRows = (rows: UseRow[]): { models: UseRow[]; scripts: UseRow[] } => ({
+  models: rows.filter((r) => !isScript(r.use)),
+  scripts: rows.filter((r) => isScript(r.use)),
+})
 
 /** A row whose model reported tokens but no price shows "Cost not reported"; it sorts as free. */
 export const rowCost = (r: UseRow): number => Math.max(0, r.use.usd)

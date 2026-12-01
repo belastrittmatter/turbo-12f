@@ -27,7 +27,7 @@ The visual rules live in `DESIGN.md` (tokens, racing cues, §7 Interaction) and 
 
 | Concept | Home | Use |
 |---|---|---|
-| Team member and colour of a step or role | `src/lib/owners.ts` | `ownerOf(stepOrRoleOrName)` → `name`, `bg`, `text`, `fill`, `edge`. Classic checks belong to QA, ship steps to DevOps, so one colour means one person in both flows. Colours are `--role-*` in `design/tokens/tokens.css`. |
+| Team member and colour of a step or role | `src/lib/owners.ts` | `ownerOf(stepOrRoleOrName)` → `name`, `bg`, `text`, `fill`, `border`. Classic checks belong to QA, ship steps to DevOps, so one colour means one person in both flows. Colours are `--role-*` in `design/tokens/tokens.css`. A step's colour is a thin `border`, never a thick stripe. |
 | Step label, icon, one-line description | `src/lib/steps.ts` | `stepInfo(id)`, `stepLabel(id)`; `StepLabel`/`StepHead` in `step-name.tsx`. The tooltip is the description only. |
 | Step state icon | `src/components/status.tsx` | `CellIcon` (done, running, sent back, stopped, not reached); `RunningMark` is the one running look, used by Progress and every grid. Part states: `StateChip`, `stateInfo`. |
 | Card | `Tile` in `src/components/ui-kit.tsx` | `title` 1-2 nouns, `meta` for a muted count, `to` for the chevron link. `info` only for a number that needs a sentence. |
