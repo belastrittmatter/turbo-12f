@@ -82,7 +82,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 ### Added
 
 - A project can run the `team` flow: Tech Lead plans, Developer builds, QA tests, screens and reviews in one step,
-  DevOps merges; three agent sessions per part instead of five. Set `flow` in the project's preferences.
+  DevOps merges; three agent sessions per part instead of five, QA's one review on three reviewers' budget.
 - Parts by step draws each part as a track with attempt counts and a kerb on stopped steps; "Deploy check" is now
   Pre-deploy.
 - Models and reasoning sorts by any column and filters by role, model or harness; highest cost comes first.

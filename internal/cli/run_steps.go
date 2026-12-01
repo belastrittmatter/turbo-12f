@@ -293,7 +293,7 @@ func (s *runSession) stepQA(c orchestrator.Ctx) (orchestrator.Outcome, error) {
 	if screens.Verdict != record.Pass {
 		return screens, nil
 	}
-	review, err := s.stepCodeReview(c)
+	review, err := s.codeReview(c, qaReviewMaxCostUSD)
 	if err != nil || review.Verdict != record.Pass {
 		return review, err
 	}
@@ -379,12 +379,21 @@ func (s *runSession) runOriginCheck(c orchestrator.Ctx) (orchestrator.Outcome, e
 }
 
 func (s *runSession) stepCodeReview(c orchestrator.Ctx) (orchestrator.Outcome, error) {
+	return s.codeReview(c, 0)
+}
+
+// qaReviewMaxCostUSD is the team QA's review budget: the one review stands in for Code review, Deslop and Red team, so
+// it gets their three budgets. One review of a 668-line part used 150,000 tokens against a single reviewer's 125,000.
+const qaReviewMaxCostUSD = 3 * codereview.DefaultMaxCostUSD
+
+// codeReview runs the review session; maxCostUSD 0 is the reviewer's default budget.
+func (s *runSession) codeReview(c orchestrator.Ctx, maxCostUSD float64) (orchestrator.Outcome, error) {
 	var criteria []string
 	for _, l := range taskChange(s.change, c.Task).Requirements() {
 		criteria = append(criteria, l.Requirement.ID+": "+l.Requirement.Text)
 	}
 	crModel := s.prefs.Roles.For("code-review")
-	opt := codereview.Options{Skip: s.skipReview, Harness: crModel.Harness, Model: crModel.Model, Thinking: crModel.Thinking}
+	opt := codereview.Options{Skip: s.skipReview, Harness: crModel.Harness, Model: crModel.Model, Thinking: crModel.Thinking, MaxCostUSD: maxCostUSD}
 	wt := c.Worktree
 	if !s.skipReview {
 		var err error
