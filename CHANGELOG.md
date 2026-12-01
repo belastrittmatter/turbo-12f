@@ -431,6 +431,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- In the cloud, answering a question in a new conversation on an existing project failed with "has no staging branch":
+  the worker never fetched the project. It now finds the project's repository by name.
 - Release in the cloud failed with "transport 'https' not allowed": the merge to main was pushed with the factory's
   offline git. It is now pushed with networked git, like the rest of publishing.
 - A release check that failed stayed failed for that staging tree even after the factory fixed the false alarm; a

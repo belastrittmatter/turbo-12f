@@ -727,6 +727,14 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 				}
 			}
 		}
+		if prodName != "" && repoSlug == "" {
+			if cp, ok, perr := home.FindProjectByName(prodName); perr == nil && ok {
+				repoSlug = cp.Repository
+				if cp.RepoDir != "" {
+					prodDir = cp.RepoDir
+				}
+			}
+		}
 		if prodDir == "" && prodName != "" {
 			prodDir = record.ProjectDir(cfg.HomeDir, prodName)
 		}
@@ -753,10 +761,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 			return err
 		}
 		if conv, verr := rolecontext.View(home, task.RequestID); verr == nil {
-			if conv.ProjectDir != "" {
-				prodDir = conv.ProjectDir
-			}
-			cfg.Repository = cmp.Or(conv.Repository, task.Repository, cfg.Repository)
+			prodDir, cfg.Repository = conversationRepo(home, conv, task, prodDir, cfg.Repository)
 		}
 		if cfg.Repository != "" && prodDir != "" {
 			if err := cfg.prepareProjectRepo(prodDir); err != nil {
@@ -780,10 +785,7 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 			return err
 		}
 		if conv, verr := rolecontext.View(home, task.RequestID); verr == nil {
-			if conv.ProjectDir != "" {
-				prodDir = conv.ProjectDir
-			}
-			cfg.Repository = cmp.Or(conv.Repository, task.Repository, cfg.Repository)
+			prodDir, cfg.Repository = conversationRepo(home, conv, task, prodDir, cfg.Repository)
 		}
 		if cfg.Repository != "" && prodDir != "" {
 			if err := cfg.prepareProjectRepo(prodDir); err != nil {
@@ -1046,6 +1048,27 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 	default:
 		return fmt.Errorf("unknown cloud worker action %q", cfg.Action)
 	}
+}
+
+// conversationRepo is where a conversation's project lives and which GitHub repository it is. A conversation started
+// on an existing project carries only the project's name until it is confirmed, so the repository comes from the
+// project itself; without it the worker never fetches the project and every git command in it fails.
+func conversationRepo(home record.Home, conv rolecontext.Conversation, task cloudstate.AskTask, prodDir, repo string) (string, string) {
+	if conv.ProjectDir != "" {
+		prodDir = conv.ProjectDir
+	}
+	repo = cmp.Or(conv.Repository, task.Repository, repo)
+	name := cmp.Or(conv.Project, task.Project)
+	if name == "" {
+		return prodDir, repo
+	}
+	if cp, ok, err := home.FindProjectByName(name); err == nil && ok {
+		repo = cmp.Or(repo, cp.Repository)
+		if prodDir == "" {
+			prodDir = cmp.Or(cp.RepoDir, record.ProjectDir(home.Dir, name))
+		}
+	}
+	return prodDir, repo
 }
 
 func resolveFromBound(home record.Home, reqID, prodName, repoSlug string) (string, string, string) {
