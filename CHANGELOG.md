@@ -82,6 +82,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 ### Added
 
 - Usage shows the database transfer for today and the month against the plan's 5 GB, and the calls made today.
+- `scripts/neon-archive.sh` copies an old Neon database to this machine and serves it locally, so old runs stay
+  readable without spending a live database's transfer.
 - Conversations run the `team` flow by default: Tech Lead plans, Developer builds, QA tests, screens and reviews in
   one step, DevOps merges. On the same request it cost half of `classic`; set `flow` to `classic` to keep it.
 - Parts by step draws each part as a track with attempt counts and a kerb on stopped steps; "Deploy check" is now
@@ -427,6 +429,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- In the cloud, a new project's conversation showed a red "The test site did not start" before its repository existed.
 - Open pages read their whole data from the database every few seconds, using up the free plan's monthly transfer in
   a day; an unchanged page now costs one tiny check, and a fresh server starts from stored snapshots.
 - A live conversation's Timeline, Parts and Map jumped back and forth: a slow read was cancelled every poll, running

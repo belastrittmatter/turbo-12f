@@ -190,16 +190,6 @@ export function classifyError(raw: string, opts: ClassifyOptions = {}): ErrorGui
   }
 
   if (phase === "preview" && !/gh auth|authenticat|not logged in/i.test(message)) {
-    if (/unavailable in cloud mode/i.test(message)) {
-      return {
-        category: "preview-cloud",
-        title: "There is no live preview in the cloud",
-        summary: "In the cloud, the project is viewed through its GitHub repository.",
-        steps: ["Open the project's repository on GitHub from the project page."],
-        canRetry: false,
-        raw: message,
-      }
-    }
     return {
       category: "preview",
       title: defaultTitle(phase),

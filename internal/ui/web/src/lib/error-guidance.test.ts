@@ -51,13 +51,9 @@ test("a bare exit status says the run stopped and points to the details without 
   expect(g.steps[0]).toMatch(/Technical details/)
 })
 
-test("a preview message about the GitHub repository is not a GitHub sign-in problem", () => {
-  const cloud = classifyError("Local preview port is unavailable in cloud mode; view the project via its GitHub repository.", { phase: "preview", isOperator: true })
-  expect(cloud.category).toBe("preview-cloud")
-  expect(cloud.suggestedLink).toBeUndefined()
-  expect(cloud.canRetry).toBe(false)
-
+test("a preview failure shows its own message and can be retried", () => {
   const other = classifyError("port 5173 is busy", { phase: "preview" })
   expect(other.category).toBe("preview")
   expect(other.summary).toBe("port 5173 is busy")
+  expect(other.canRetry).toBe(true)
 })

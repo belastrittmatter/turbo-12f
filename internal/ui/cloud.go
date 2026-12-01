@@ -251,12 +251,13 @@ func (s *Server) cloudRequestHealth(cp *record.ConnectedProject) (bool, string) 
 	return true, ""
 }
 
+// cloudPreviewView points at the project's repository. A draft project has none until setup creates it; that is not a
+// failure, so the view is empty rather than an error.
 func (s *Server) cloudPreviewView(projectName string) previewView {
-	msg := "Local preview port is unavailable in cloud mode; view the project via its GitHub repository."
 	if cp, ok, err := s.Home.FindProjectByName(projectName); err == nil && ok && cp.Repository != "" {
-		return previewView{URL: "https://github.com/" + cp.Repository, Failed: ""}
+		return previewView{URL: "https://github.com/" + cp.Repository}
 	}
-	return previewView{Failed: msg}
+	return previewView{}
 }
 
 func (s *Server) isCloud() bool { return s.Cloud != nil }
