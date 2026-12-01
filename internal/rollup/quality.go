@@ -100,10 +100,9 @@ func blockingQuestions(events []record.Event) int {
 }
 
 func (q *Quality) addEvents(h record.Home, req string, events []record.Event) error {
-	decisions, err := h.Decisions(req)
-	if err != nil {
-		return err
-	}
+	// A decision matters only to name the cause class of a reported bug, so the decisions are read when there is one.
+	var decisions []record.Decision
+	decisionsRead := false
 	found := map[string]bool{}
 	for _, e := range events {
 		switch {
@@ -119,6 +118,13 @@ func (q *Quality) addEvents(h record.Home, req string, events []record.Event) er
 			esc := Escaped{Request: req, Task: e.Lane}
 			esc.Title, _ = e.Detail["title"].(string)
 			esc.Severity, _ = e.Detail["severity"].(string)
+			if !decisionsRead {
+				var err error
+				if decisions, err = h.Decisions(req); err != nil {
+					return err
+				}
+				decisionsRead = true
+			}
 			if i := slices.IndexFunc(decisions, func(d record.Decision) bool { return d.Kind == "cause-class" && d.Lane == esc.Task }); i >= 0 {
 				esc.CauseClass = decisions[i].Choice
 			}

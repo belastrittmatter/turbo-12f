@@ -81,3 +81,27 @@ func TestBlobWriteIsRetriedAfterHalfWrite(t *testing.T) {
 		t.Fatalf("completed blob: %v", err)
 	}
 }
+
+func TestABlobReadTwiceIsReadFromTheDatabaseOnce(t *testing.T) {
+	c := dbtest.New(t)
+	sum, err := c.PutBlob(ctx(t), []byte("a picture"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.GetBlob(ctx(t), sum); err != nil {
+		t.Fatal(err)
+	}
+	before := c.Calls()
+	for range 5 {
+		data, err := c.GetBlob(ctx(t), sum)
+		if err != nil || string(data) != "a picture" {
+			t.Fatalf("GetBlob = %q, %v", data, err)
+		}
+	}
+	if n := c.Calls() - before; n != 0 {
+		t.Fatalf("five repeat reads cost %d database calls, want none", n)
+	}
+	if _, err := c.GetBlob(ctx(t), db.BlobHash([]byte("never stored"))); !errors.Is(err, db.ErrNotFound) {
+		t.Fatalf("an unknown blob: %v, want ErrNotFound", err)
+	}
+}

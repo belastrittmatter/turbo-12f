@@ -10,6 +10,7 @@ func (h Home) DeleteRequest(req string) error {
 		return err
 	}
 	h.eventCache().forget(req)
+	h.blobSnapshots().forget(req)
 	if err := h.DB.PurgeEvents(h.ctx(), RequestStream(req)); err != nil {
 		return err
 	}
@@ -19,6 +20,8 @@ func (h Home) DeleteRequest(req string) error {
 		db.Idem(`DELETE FROM role_reports WHERE request_id = $1`, req),
 		db.Idem(`DELETE FROM decisions WHERE scope = $1`, req),
 		db.Idem(`DELETE FROM documents WHERE kind = 'context-state' AND key = $1`, req),
+		db.Idem(`DELETE FROM documents WHERE kind = $2 AND key = $1`, req, KindLogSnapshot),
+		db.Idem(`DELETE FROM documents WHERE kind = $2 AND starts_with(key, $1 || '/')`, req, KindLogBlobs),
 		db.Idem(`DELETE FROM conversations WHERE request_id = $1`, req))
 	return err
 }

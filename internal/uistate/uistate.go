@@ -246,9 +246,25 @@ func (s Store) Summaries(ctx context.Context) (map[string]json.RawMessage, error
 	return out, nil
 }
 
-// SaveSummary stores a summary under key, replacing the one there.
+// Summary reads one stored summary; ok is false when there is none.
+func (s Store) Summary(ctx context.Context, key string) (raw json.RawMessage, ok bool, err error) {
+	d, err := s.DB.GetDoc(ctx, KindSummary, key)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil, false, nil
+	}
+	return d.Data, err == nil, err
+}
+
+// SaveSummary stores a summary under key, replacing the one there. The statement returns nothing: PutDoc would send
+// the document back, and the database's transfer is what summaries exist to save.
 func (s Store) SaveSummary(ctx context.Context, key string, v any) error {
-	_, err := s.DB.PutDoc(ctx, KindSummary, key, v, db.Any)
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = s.DB.ExecIdem(ctx, `
+INSERT INTO documents (kind, key, doc) VALUES ($1, $2, $3::jsonb)
+ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 1, updated_at = now()`, KindSummary, key, json.RawMessage(raw))
 	return err
 }
 

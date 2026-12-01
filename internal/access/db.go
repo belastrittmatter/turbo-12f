@@ -105,9 +105,24 @@ type (
 
 // Read returns the accounts, project teams, workspaces, testers and waiting sign-ups. Sessions and one-time
 // tokens are not part of it.
+//
+// A Store from Open serves it from the process's last read while the access_head revision is unchanged (see
+// cache.go); the State is the caller's own copy.
 func (s Store) Read() (State, error) {
-	st, _, err := s.load(bg(), false)
-	return st, err
+	if s.cache == nil {
+		st, _, err := s.load(bg(), false)
+		return st, err
+	}
+	st, gen, ok, err := s.cachedSnapshot()
+	if err != nil || ok {
+		return st, err
+	}
+	st, rev, err := s.load(bg(), false)
+	if err != nil {
+		return State{}, err
+	}
+	s.cache.storeSnapshot(st, rev, gen)
+	return st, nil
 }
 
 func (s Store) load(ctx context.Context, withSecrets bool) (State, int64, error) {
@@ -501,6 +516,7 @@ func (s Store) update(fn func(*State) ([]map[string]any, error)) error {
 			return err
 		}
 		_, err = s.DB.Batch(ctx, stmts...)
+		s.cache.invalidate()
 		if err == nil || !isStale(err) {
 			return mapWriteErr(err)
 		}
@@ -557,12 +573,41 @@ ORDER BY (u.tailscale = $1) DESC LIMIT 1`, login)
 }
 
 // User returns the account that holds a live session.
+// A Store from Open remembers the account of a session for a short while (see cache.go); a sign-out on this
+// process, or any change to the identity tables, ends that at once.
 func (s Store) User(sessionID string) (User, bool, error) {
 	if sessionID == "" {
 		return User{}, false, nil
 	}
-	return s.oneUser(`SELECT `+userCols+` FROM sessions x JOIN users u ON u.email = x.email
-WHERE x.id = $1 AND x.expires_at >= to_timestamp($2::float8)`, hash(sessionID), unix(s.now()))
+	key := hash(sessionID)
+	var gen uint64
+	if s.cache != nil {
+		u, g, ok, err := s.cachedUserFor(key)
+		if err != nil || ok {
+			return u, ok, err
+		}
+		gen = g
+	}
+	res, err := s.DB.Query(bg(), `SELECT `+userCols+`, (SELECT rev FROM access_head), extract(epoch FROM x.expires_at)::float8
+FROM sessions x JOIN users u ON u.email = x.email
+WHERE x.id = $1 AND x.expires_at >= to_timestamp($2::float8)`, key, unix(s.now()))
+	if err != nil || res.Len() == 0 {
+		return User{}, false, err
+	}
+	var (
+		u       User
+		rev     int64
+		expires float64
+	)
+	row := res.Row(0)
+	if err := row.Scan(&u.Email, &u.Operator, &u.Created, &u.PasswordHash, &u.Tailscale, &u.NeedsOnboarding, &u.Handle,
+		&u.GitHubID, &u.GitHubLogin, &u.GitHubLinked, &u.Avatar, &rev, &expires); err != nil {
+		return User{}, false, err
+	}
+	if s.cache != nil {
+		s.cache.storeUser(key, u, rev, expires, gen)
+	}
+	return u, true, nil
 }
 
 // OtherSessions counts the live sessions of the account other than keepSessionID.
@@ -586,7 +631,9 @@ func (s Store) SignOut(sessionID string) error {
 	if sessionID == "" {
 		return nil
 	}
-	_, err := s.DB.ExecIdem(bg(), `DELETE FROM sessions WHERE id = $1`, hash(sessionID))
+	key := hash(sessionID)
+	_, err := s.DB.ExecIdem(bg(), `DELETE FROM sessions WHERE id = $1`, key)
+	s.cache.forgetUser(key)
 	return err
 }
 

@@ -336,7 +336,7 @@ func (s *Server) projectDeliveredRows(ids []string) []projectDeliveryRow {
 			continue
 		}
 		var title string
-		if st, err := s.Home.Status(id); err == nil {
+		if st, err := s.Home.LogStatus(id); err == nil {
 			title = s.title(id, st.Title)
 		} else {
 			title = id
@@ -505,7 +505,7 @@ func (s *Server) projectObserverState(name string, idsSet map[string]bool) proje
 			out.Current.Project = name
 		}
 	}
-	if entries, err := observer.ReadLog(s.Home); err == nil {
+	if entries, err := s.observerEntries(); err == nil {
 		for _, e := range slices.Backward(entries) {
 			if len(out.Recent) == 10 {
 				break

@@ -21,10 +21,17 @@ const helperEnv = "PROCGROUP_TEST_HELPER"
 // TestMain lets the test binary stand in for t12: it starts a session the way t12 does and then waits for a signal.
 func TestMain(m *testing.M) {
 	if how := os.Getenv(helperEnv); how != "" {
-		stop := procgroup.ExitOnSignal(2 * time.Second)
+		var hooks []func()
+		if marker := os.Getenv("PROCGROUP_TEST_MARKER"); marker != "" {
+			hooks = append(hooks, func() { _ = os.WriteFile(marker, []byte("saved"), 0o600) })
+		}
+		stop := procgroup.ExitOnSignal(2*time.Second, hooks...)
 		pidFile := os.Getenv("PROCGROUP_TEST_PIDFILE")
 		argv := []string{"sh", "-c", "echo $$ > '" + pidFile + "'; exec sleep 60"}
 		switch how {
+		case "hook":
+			_ = os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o600) // listening now
+			time.Sleep(time.Minute)
 		case "omprpc":
 			p, err := omprpc.OSStarter{}.Start(argv, "", nil)
 			if err != nil {
@@ -116,5 +123,27 @@ func TestSignalEndsTheSessionsATwelveStarted(t *testing.T) {
 				t.Errorf("the session %d outlived the signal", session)
 			}
 		})
+	}
+}
+
+// What the process has to save before it is gone is saved after the sessions end and before it exits.
+func TestSignalRunsTheExitHooks(t *testing.T) {
+	dir := t.TempDir()
+	pidFile, marker := filepath.Join(dir, "pid"), filepath.Join(dir, "marker")
+	helper := exec.Command(os.Args[0], "-test.run=^$")
+	helper.Env = append(os.Environ(), helperEnv+"=hook", "PROCGROUP_TEST_PIDFILE="+pidFile, "PROCGROUP_TEST_MARKER="+marker)
+	if err := helper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	readPID(t, pidFile)
+	if err := helper.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	_ = helper.Wait()
+	if code := helper.ProcessState.ExitCode(); code != 143 {
+		t.Errorf("the helper exited %d, want 143", code)
+	}
+	if saved, _ := os.ReadFile(marker); string(saved) != "saved" {
+		t.Errorf("the exit hook did not run before the exit: %q", saved)
 	}
 }

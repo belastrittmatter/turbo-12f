@@ -186,12 +186,7 @@ func Main(args []string, stdout, stderr io.Writer, deps Deps) int {
 		return 2
 	}
 	cmd := commands[args[0]]
-	if !ownSignals[args[0]] {
-		defer procgroup.ExitOnSignal(2 * time.Second)()
-	}
-	set := flag.NewFlagSet("t12 "+args[0], flag.ContinueOnError)
-	set.SetOutput(stderr)
-	set.Usage = func() { fmt.Fprintf(stderr, "usage: t12 %s %s\n", args[0], cmd.usage) }
+	flush := func() {}
 	if deps.DB == nil && !noDatabase[args[0]] {
 		c, err := schema.Open(context.Background())
 		if err != nil {
@@ -199,7 +194,16 @@ func Main(args []string, stdout, stderr io.Writer, deps Deps) int {
 			return 1
 		}
 		deps.DB = c
+		var stop func()
+		flush, stop = meterDB(c)
+		defer stop()
 	}
+	if !ownSignals[args[0]] {
+		defer procgroup.ExitOnSignal(2*time.Second, flush)()
+	}
+	set := flag.NewFlagSet("t12 "+args[0], flag.ContinueOnError)
+	set.SetOutput(stderr)
+	set.Usage = func() { fmt.Fprintf(stderr, "usage: t12 %s %s\n", args[0], cmd.usage) }
 	if err := cmd.run(env{stdout, stderr, deps}, set, args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) || errors.Is(err, errUsage) {
 			return 2

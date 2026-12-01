@@ -85,7 +85,7 @@ func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
 			}
 		})
 	}
-	wg.Go(func() { status, statusErr = s.Home.Status(a.ID) })
+	wg.Go(func() { status, statusErr = s.Home.LogStatus(a.ID) })
 	wg.Go(func() { stateSum, stateErr = rolecontext.HomeSummary(s.Home, a.ID) })
 	wg.Go(func() { meta = s.readConvMeta(a.ID) })
 	wg.Wait()
@@ -486,7 +486,7 @@ func (s *Server) releaseActionsOf(a reqAccess, v viewer, bound bool, relState st
 	if !bound || !a.Acceptor || relState == "delivered" {
 		return releaseActionsView{}
 	}
-	g, carried, b, err := s.releaseGateFor(context.Background(), a.ID)
+	g, carried, b, err := s.gateOf(context.Background(), a.ID)
 	if err != nil {
 		return releaseActionsView{}
 	}
@@ -568,7 +568,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 		ReleaseActions:    s.releaseActionsOf(a, v, bound, rel.State),
 		Activity:          s.liveActivityOf(a.ID),
 	}
-	if prog, perr := rollup.ProgressOf(s.Home, a.ID); perr == nil {
+	if prog, perr := s.progressOf(a.ID); perr == nil {
 		page.Lanes = nonNil(prog.Lanes)
 		page.Recent = nonNil(prog.Recent)
 	}
@@ -741,6 +741,9 @@ func (s *Server) requestImage(w http.ResponseWriter, r *http.Request, v viewer) 
 		notFound(w)
 		return
 	}
+	// The attachment's sha256 is its ETag, so a browser that has the picture is answered 304 without the bytes.
+	w.Header().Set("ETag", `"`+match.Ref.SHA256+`"`)
+	w.Header().Set("Cache-Control", "private, max-age=3600")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", validated.MIMEType)
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(validated.Data))

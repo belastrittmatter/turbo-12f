@@ -31,18 +31,44 @@ func (h Home) verifiedLogs() *verifiedLogs {
 	return h.DB.Memo("record.verified", func() any { return &verifiedLogs{m: map[string]verifiedLog{}} }).(*verifiedLogs)
 }
 
+func (c *verifiedLogs) get(req string) verifiedLog {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.m[req]
+}
+
+// storedVerified is how far the stored snapshot says the log was verified, as a verifiedLog this process can start
+// from: only when the files were the same then (stamp) and the verification is not older than VerifiedFor.
+func (h Home) storedVerified(req, stamp string) verifiedLog {
+	e := h.eventCache().entry(req)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	h.seedOne(req, e)
+	sv := e.snapVer
+	if sv.Seq == 0 || sv.Seq > len(e.events) || sv.Files != stamp {
+		return verifiedLog{}
+	}
+	at := time.Unix(sv.At, 0)
+	if time.Since(at) >= VerifiedFor {
+		return verifiedLog{}
+	}
+	last := e.events[sv.Seq-1]
+	return verifiedLog{seq: sv.Seq, prev: last.Prev, hash: last.Hash, files: stamp, at: at}
+}
+
 // verifyIncremental is Verify reading only what this process has not verified yet. Measured on a conversation of
 // 2,000 events, a page that checked its release gate read 3.4 MB from the database each time; Neon bills that
 // transfer, and the conversation page asks every 2 seconds.
 func (h Home) verifyIncremental(req string) []string {
 	cache := h.verifiedLogs()
-	cache.mu.Lock()
-	v := cache.m[req]
-	cache.mu.Unlock()
+	v := cache.get(req)
 
 	stamp, err := h.fileStamp(req)
 	if err != nil {
 		return []string{err.Error()}
+	}
+	if v.seq == 0 {
+		v = h.storedVerified(req, stamp)
 	}
 	if v.files != stamp || time.Since(v.at) >= VerifiedFor {
 		v = verifiedLog{}
@@ -100,6 +126,10 @@ func (h Home) verifyIncremental(req string) []string {
 	cache.mu.Lock()
 	cache.m[req] = verifiedLog{seq: last.Seq, prev: last.Prev, hash: last.Hash, files: stamp, at: at}
 	cache.mu.Unlock()
+	e := h.eventCache().entry(req)
+	e.mu.Lock()
+	h.persistSnapshot(req, e)
+	e.mu.Unlock()
 	return nil
 }
 

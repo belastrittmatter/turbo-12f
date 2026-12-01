@@ -57,7 +57,16 @@ func pairOf(f record.Finding) (Pair, bool) {
 	return p, true
 }
 
+// pairs are the before and after pictures of the conversation's UI checks; they come from the role reports, so they are
+// kept as a stored value while the log has not moved (see rollup.Stamped).
 func (s *Server) pairs(req string) ([]Pair, error) {
+	if !s.summaryOn() {
+		return s.pairsOf(req)
+	}
+	return rollup.Stamped(s.Home, "pairs", req, s.summaryBuild(), "", func() ([]Pair, error) { return s.pairsOf(req) })
+}
+
+func (s *Server) pairsOf(req string) ([]Pair, error) {
 	reports, err := s.Home.Reports(req)
 	if err != nil {
 		return nil, err

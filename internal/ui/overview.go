@@ -73,7 +73,7 @@ func (s *Server) requestPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	if !ok {
 		return
 	}
-	prog, err := rollup.ProgressOf(s.Home, a.ID)
+	prog, err := s.progressOf(a.ID)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -144,7 +144,7 @@ func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, v viewer) 
 	if !ok {
 		return
 	}
-	prog, err := rollup.ProgressOf(s.Home, a.ID)
+	prog, err := s.progressOf(a.ID)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -159,24 +159,19 @@ func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		s.fail(w, err)
 		return
 	}
-	decisions, err := s.Home.Decisions(a.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	q, err := rollup.QualityOf(s.Home, a.ID)
+	q, err := s.qualityOf(a.ID)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	job, building := s.jobOf(a)
-	brief, err := rollup.BriefOf(s.Home, a.ID)
+	brief, err := s.briefOf(a.ID, q)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if brief.Focus.Slop == nil {
-		brief.Focus.Slop = []rollup.FocusItem{}
+	if brief.Slop == nil {
+		brief.Slop = []rollup.FocusItem{}
 	}
 	page := overviewPage{pageBase: s.baseOf(a, r), jobView: job, Steps: prog.Steps, Owners: prog.Owners, Lanes: prog.Lanes, Spend: prog.Spend, Roles: prog.Roles, Models: prog.Models, ExtraTries: prog.ExtraTries,
 		OpenFindings: prog.OpenFindings, Recent: prog.Recent, Release: s.releaseStateOf(a.ID, events), Bound: bound, Building: building, Preview: s.previewOf(a),
@@ -184,23 +179,37 @@ func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		Outcomes:     brief.Outcomes,
 		Authorship:   brief.Authorship,
 		Warnings:     brief.Warnings,
-		AdvisorySlop: brief.Focus.Slop}
+		AdvisorySlop: brief.Slop}
 	if q.CatchRate >= 0 {
 		rate := q.CatchRate
 		page.Quality.CatchRate = &rate
 	}
-	page.Decisions.Total = len(decisions)
-	for _, d := range decisions {
-		if d.DecidedForYou {
-			page.Decisions.Chosen++
-		}
-	}
+	page.Decisions = decisionsOf(events)
 	if change, _, err := s.loadBoundChange(a.ID); err == nil {
 		pass, fail, bugs := rollup.BugBashTally(events)
 		page.BugBash = &bugbashTally{Tried: pass + fail, Total: len(spec.UATSteps(change)), Pass: pass, Fail: fail, Bugs: bugs}
 	}
 	page.Spend, page.CostSource = withPricedCost(page.Spend, s.pricedSpend([]string{a.ID}), a.ID)
 	writeJSON(w, http.StatusOK, page)
+}
+
+// decisionsOf counts the decisions the log records, as many as Home.Decisions reads (an event of the type with a file
+// behind it) without reading their files.
+func decisionsOf(events []record.Event) decisionTally {
+	var t decisionTally
+	for _, e := range events {
+		if e.Type != record.EvDecision {
+			continue
+		}
+		if ref, ok := e.Detail["ref"].(map[string]any); !ok || ref["path"] == "" || ref["path"] == nil {
+			continue
+		}
+		t.Total++
+		if forYou, _ := e.Detail["decided_for_you"].(bool); forYou {
+			t.Chosen++
+		}
+	}
+	return t
 }
 
 func (s *Server) releaseStateOf(id string, events []record.Event) releaseState {
@@ -210,7 +219,7 @@ func (s *Server) releaseStateOf(id string, events []record.Event) releaseState {
 			out.State = "delivered"
 		}
 	}
-	g, _, _, err := s.releaseGateFor(context.Background(), id)
+	g, _, _, err := s.gateOf(context.Background(), id)
 	if err != nil {
 		return out
 	}

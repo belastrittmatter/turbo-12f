@@ -42,6 +42,51 @@ export function UsageWindow({ d, days }: { d: ScorecardPage; days: number }) {
   )
 }
 
+const transferUnits = ["B", "KB", "MB", "GB", "TB"]
+
+/** Bytes the way Neon counts its plan, in thousands: 5 GB is 5,000,000,000. */
+export function formatTransfer(bytes: number): string {
+  let value = Math.max(0, bytes)
+  let unit = 0
+  while (value >= 1000 && unit < transferUnits.length - 1) {
+    value /= 1000
+    unit++
+  }
+  return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${transferUnits[unit]}`
+}
+
+/** How much of the plan's month the transfer has used: amber from 70 %, red from 90 %, when the database is about to
+ * stop answering. Under 70 % it is plain. */
+export function transferTone(monthBytes: number, limitBytes: number): string | undefined {
+  if (limitBytes <= 0) return undefined
+  const used = monthBytes / limitBytes
+  if (used >= 0.9) return toneClasses.danger.text
+  if (used >= 0.7) return toneClasses.warn.text
+  return undefined
+}
+
+const unknown = "—"
+
+/** What the database has sent the factory, against Neon's monthly allowance. Operator only: its figures are the whole
+ * factory's. A factory that has not saved a count yet shows a dash, not a zero. */
+export function DatabaseUsage({ d }: { d: ScorecardPage }) {
+  const u = d.database
+  return (
+    <Tile id="usage-database" title="Database">
+      <MetricRow label="Database" className="-mb-4 grid-cols-3 overflow-hidden rounded-b-xl border-b-0 [&>*]:border-b-0">
+        <MetricCell label="Transfer today" value={u ? formatTransfer(u.todayBytes) : unknown} />
+        <MetricCell
+          label="Transfer this month"
+          value={u ? formatTransfer(u.monthBytes) : unknown}
+          hint={u ? `${formatPercent(u.monthBytes / u.monthLimitBytes)} of ${formatTransfer(u.monthLimitBytes)}` : undefined}
+          tone={u ? transferTone(u.monthBytes, u.monthLimitBytes) : undefined}
+        />
+        <MetricCell label="Calls today" value={u ? formatNumber(u.todayCalls) : unknown} />
+      </MetricRow>
+    </Tile>
+  )
+}
+
 export function Daily({ d, metric, setMetric }: { d: ScorecardPage; metric: DayKey; setMetric: (m: DayKey) => void }) {
   const m = measures[metric]
   const busiest = d.byDay.reduce<ScorecardPage["byDay"][number] | null>((best, item) => (item[metric] > (best?.[metric] ?? 0) ? item : best), null)

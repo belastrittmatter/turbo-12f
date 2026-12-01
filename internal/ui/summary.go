@@ -1,11 +1,14 @@
 package ui
 
 import (
+	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 
+	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 	"github.com/huyle-gradion/turbo-12f/internal/uistate"
@@ -122,4 +125,98 @@ func (s *Server) savedGate(saved map[string]json.RawMessage, key, stamp string) 
 
 func (s *Server) saveGate(key, stamp string, e gateEntry) {
 	s.saveSummary(gateSummaryKey(key), gateDoc{Build: s.summaryBuild(), Stamp: stamp, Gate: e.gate, Carried: e.carried})
+}
+
+// gateOf is releaseGateFor for the pages a conversation polls (overview and conversation). The gate reads every
+// conversation's log, the release ledger and the staging tree, so a process that starts cold would read them all to
+// answer one page. The gate is kept, in memory and as a stored summary, under a stamp of everything it was computed
+// from, and computed again only when the stamp changes. A stamp that cannot be had (a repository that is not on this
+// machine's disk) means no keeping.
+func (s *Server) gateOf(ctx context.Context, id string) (release.GateResult, []release.Carried, release.Bound, error) {
+	stamp, key, b := s.pageGateStamp(id)
+	if stamp == "" {
+		return s.releaseGateFor(ctx, id)
+	}
+	if e, ok := s.gates.get(key, stamp); ok {
+		return e.gate, e.carried, b, nil
+	}
+	if raw, ok, err := s.state().Summary(ctx, gateSummaryKey(key)); err == nil && ok {
+		if e, ok := s.savedGate(map[string]json.RawMessage{gateSummaryKey(key): raw}, key, stamp); ok {
+			s.gates.put(key, stamp, e)
+			return e.gate, e.carried, b, nil
+		}
+	}
+	g, carried, b, err := s.releaseGateFor(ctx, id)
+	if err == nil {
+		e := gateEntry{gate: g, carried: carried}
+		s.gates.put(key, stamp, e)
+		s.saveGate(key, stamp, e)
+	}
+	return g, carried, b, err
+}
+
+// pageGateStamp is the stamp, the key and the binding of the gate of conversation id; the stamp is "" when the gate
+// is not to be kept.
+func (s *Server) pageGateStamp(id string) (stamp, key string, b release.Bound) {
+	if !s.summaryOn() {
+		return "", "", b
+	}
+	var ok bool
+	if s.Cloud != nil {
+		if b, ok = s.cloudBound(id); !ok {
+			return "", "", b
+		}
+	} else {
+		var err error
+		if b, err = release.BoundOf(s.Home, id); err != nil {
+			return "", "", b
+		}
+	}
+	convs, err := s.state().Conversations(s.ctx())
+	if err != nil {
+		return "", "", b
+	}
+	ledger, convsSum := s.ledgerStamp(), convsStamp(convs)
+	key = "page:" + cmp.Or(b.Repo, b.GitHub, "req:"+id)
+	if s.Cloud == nil {
+		return s.gateStamp(ledger, convsSum, b.Repo), key, b
+	}
+	tree, err := s.Cloud.StagingTree(s.ctx(), s.Home, b.Project.Name, b.GitHub, cmp.Or(b.Project.Branches.Staging, project.DefaultStagingBranch))
+	if err != nil || tree == "" || ledger == "" {
+		return "", "", b
+	}
+	return fmt.Sprintf("cloud|%s|%s|%s|%s", ledger, convsSum, b.Project.Name, tree), key, b
+}
+
+// qualityOf is the conversation's quality, from the stored facts of the conversations that share its repository
+// (rollup.QualityCached) unless stored summaries are off.
+func (s *Server) qualityOf(id string) (rollup.Quality, error) {
+	if !s.summaryOn() {
+		return rollup.QualityOf(s.Home, id)
+	}
+	return rollup.QualityCached(s.Home, id, s.summaryBuild())
+}
+
+// progressOf, graphOf and briefOf are the rollups the polled pages show, kept as stored values while the conversation's
+// log has not moved (rollup.derived) unless stored summaries are off.
+func (s *Server) progressOf(id string) (rollup.Progress, error) {
+	if !s.summaryOn() {
+		return rollup.ProgressOf(s.Home, id)
+	}
+	return rollup.ProgressCached(s.Home, id, s.summaryBuild())
+}
+
+func (s *Server) graphOf(id string, detailed bool) (rollup.FlowGraph, error) {
+	if !s.summaryOn() {
+		return rollup.GraphOf(s.Home, id, detailed)
+	}
+	return rollup.GraphCached(s.Home, id, detailed, s.summaryBuild())
+}
+
+func (s *Server) briefOf(id string, q rollup.Quality) (rollup.BriefGlance, error) {
+	if !s.summaryOn() {
+		b, err := rollup.BriefWithQuality(s.Home, id, q)
+		return rollup.BriefGlance{Outcomes: b.Outcomes, Authorship: b.Authorship, Warnings: b.Warnings, Slop: b.Focus.Slop}, err
+	}
+	return rollup.BriefGlanceCached(s.Home, id, q, s.summaryBuild())
 }

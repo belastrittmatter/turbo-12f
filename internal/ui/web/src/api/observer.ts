@@ -4,7 +4,7 @@ import type { ApprovalsPage, CommandDecision, ModeId, ModePage, ObserverPage } f
 
 export const paths = { mode: "/api/mode", approvals: "/api/approvals", observer: "/api/observer" } as const
 
-const pollMs = 3000
+const pollMs = 10000
 const modePollMs = 15000
 
 export const useMode = (): Live<ModePage> => useLive<ModePage>(paths.mode, modePollMs)

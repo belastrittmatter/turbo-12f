@@ -503,6 +503,7 @@ func runMain() error {
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
+	defer startDBMeter(c)()
 	defer metrics.StartFromEnv()()
 	if err := os.MkdirAll(cfg.HomeDir, 0o700); err != nil {
 		return err

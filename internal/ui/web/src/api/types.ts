@@ -954,6 +954,7 @@ export type ProjectUsageRow = {
 export type ScorecardPage = {
   days: number
   detailed: boolean
+  database?: { todayBytes: number; monthBytes: number; monthLimitBytes: number; todayCalls: number }
   from: number
   to: number
   requests: number

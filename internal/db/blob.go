@@ -135,8 +135,12 @@ func (c *Client) HasBlob(ctx context.Context, sha string) (bool, error) {
 	return res.Len() > 0, nil
 }
 
-// GetBlob reads a blob back and checks its content against its hash; ErrNotFound if it is not stored.
+// GetBlob reads a blob back and checks its content against its hash; ErrNotFound if it is not stored. The bytes may
+// be shared with other readers (see blobCache): do not modify them.
 func (c *Client) GetBlob(ctx context.Context, sha string) ([]byte, error) {
+	if data, ok := c.blobs().get(sha); ok {
+		return data, nil
+	}
 	row, err := c.QueryRow(ctx, `SELECT size, chunks FROM blobs WHERE sha256 = $1`, sha)
 	if err != nil {
 		return nil, err
@@ -172,5 +176,6 @@ func (c *Client) GetBlob(ctx context.Context, sha string) ([]byte, error) {
 	if int64(len(data)) != size || BlobHash(data) != sha {
 		return nil, fmt.Errorf("db: blob %s does not match its hash", sha)
 	}
+	c.blobs().put(sha, data)
 	return data, nil
 }

@@ -28,7 +28,7 @@ type streamFingerprint struct {
 }
 
 func (s *Server) flowTitle(id string) string {
-	status, err := s.Home.Status(id)
+	status, err := s.Home.LogStatus(id)
 	if err != nil {
 		fmt.Fprintf(s.Log, "t12 ui: request %s: %v\n", id, err)
 		return ""
@@ -38,7 +38,7 @@ func (s *Server) flowTitle(id string) string {
 
 func (s *Server) flowGraphOf(a reqAccess, r *http.Request) (flowGraphPage, error) {
 	det := detailed(r)
-	g, err := rollup.GraphOf(s.Home, a.ID, det)
+	g, err := s.graphOf(a.ID, det)
 	if err != nil {
 		return flowGraphPage{}, err
 	}

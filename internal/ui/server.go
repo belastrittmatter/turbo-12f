@@ -70,6 +70,7 @@ type Server struct {
 	// BoardSyncEvery is how often a self-hosted server syncs every project's board with GitHub: 0 means 2 minutes, negative turns it off.
 	BoardSyncEvery time.Duration
 	boardLoop      boardLoop
+	dbm            dbMetering
 	Metrics        *metrics.Store
 	Setup          *setup.Manager
 	Cloud          CloudBackend
@@ -91,6 +92,7 @@ type Server struct {
 	pwIPFails      map[string][]time.Time
 	pwInFlight     map[string]int
 	homeCache      homeCache
+	cond           conditionalState
 	gates          gateCache
 	setupMu        sync.Mutex
 	closeMu        sync.Mutex
@@ -104,6 +106,7 @@ func (s *Server) Handler() http.Handler {
 	s.Home = s.Home.WithEventCache()
 	s.startObserver()
 	s.startBoardSync()
+	s.startDBMeter()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/session", s.session)
 	mux.HandleFunc("POST /api/signin", s.signIn)
@@ -135,9 +138,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/account/general", s.signedIn(s.saveAccountGeneral))
 	mux.HandleFunc("POST /api/account/sessions/revoke", s.signedIn(s.signOutOtherSessions))
 	mux.HandleFunc("POST /api/account/delete", s.signedIn(s.deleteAccount))
-	mux.HandleFunc("GET /api/home", s.signedIn(s.home))
+	mux.HandleFunc("GET /api/home", s.signedIn(s.conditional(listPage, s.home)))
 	mux.HandleFunc("POST /api/notifications/state", s.signedIn(s.updateNotificationState))
-	mux.HandleFunc("GET /api/projects", s.signedIn(s.projectsPage))
+	mux.HandleFunc("GET /api/projects", s.signedIn(s.conditional(listPage, s.projectsPage)))
 	mux.HandleFunc("POST /api/projects", s.signedIn(s.createProject))
 	mux.HandleFunc("GET /api/access", s.signedIn(s.operator(s.accessPage)))
 	mux.HandleFunc("POST /api/access/invite", s.signedIn(s.operator(s.invite)))
@@ -148,11 +151,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/access/transfer", s.signedIn(s.operator(s.transfer)))
 	mux.HandleFunc("GET /api/agent", s.signedIn(s.agentPage))
 	mux.HandleFunc("POST /api/agent", s.signedIn(s.operator(s.setAgent)))
-	mux.HandleFunc("GET /api/mode", s.signedIn(s.modePage))
+	mux.HandleFunc("GET /api/mode", s.signedIn(s.conditional(modeSpec, s.modePage)))
 	mux.HandleFunc("POST /api/mode", s.signedIn(s.operator(s.setMode)))
-	mux.HandleFunc("GET /api/approvals", s.signedIn(s.approvalsPage))
+	mux.HandleFunc("GET /api/approvals", s.signedIn(s.conditional(approvalsSpec, s.approvalsPage)))
 	mux.HandleFunc("POST /api/approvals/{id}", s.signedIn(s.decideApproval))
-	mux.HandleFunc("GET /api/observer", s.signedIn(s.observerPage))
+	mux.HandleFunc("GET /api/observer", s.signedIn(s.conditional(observerSpec, s.observerPage)))
 	mux.HandleFunc("POST /api/observer", s.signedIn(s.operator(s.setObserver)))
 	mux.HandleFunc("GET /api/github/repos", s.signedIn(s.githubRepos))
 	mux.HandleFunc("GET /api/github/owners", s.signedIn(s.githubOwners))
@@ -221,18 +224,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/t/{team}/requests/deny", s.signedIn(s.denyTeamRequest))
 	mux.HandleFunc("POST /api/t/{team}/projects", s.signedIn(s.assignTeamProject))
 	mux.HandleFunc("GET /", s.spa())
-	return s.headers(mux)
+	return s.metered(s.headers(mux))
 }
 
 func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
-	mux.HandleFunc("GET "+prefix, s.signedIn(s.requestPage))
-	mux.HandleFunc("GET "+prefix+"/overview", s.signedIn(s.overviewPage))
-	mux.HandleFunc("GET "+prefix+"/graph", s.signedIn(s.graphPage))
+	mux.HandleFunc("GET "+prefix, s.signedIn(s.conditional(convPage, s.requestPage)))
+	mux.HandleFunc("GET "+prefix+"/overview", s.signedIn(s.conditional(convPage, s.overviewPage)))
+	mux.HandleFunc("GET "+prefix+"/graph", s.signedIn(s.conditional(convPage, s.graphPage)))
 	mux.HandleFunc("GET "+prefix+"/stream", s.signedIn(s.graphStream))
-	mux.HandleFunc("GET "+prefix+"/settings", s.signedIn(s.settingsPage))
-	mux.HandleFunc("GET "+prefix+"/conversation", s.signedIn(s.conversationPage))
+	mux.HandleFunc("GET "+prefix+"/settings", s.signedIn(s.conditional(convPage, s.settingsPage)))
+	mux.HandleFunc("GET "+prefix+"/conversation", s.signedIn(s.conditional(convPage, s.conversationPage)))
 	mux.HandleFunc("GET "+prefix+"/decisions", s.signedIn(s.decisionsPage))
-	mux.HandleFunc("GET "+prefix+"/questions", s.signedIn(s.questionsPage))
+	mux.HandleFunc("GET "+prefix+"/questions", s.signedIn(s.conditional(convPage, s.questionsPage)))
 	mux.HandleFunc("POST "+prefix+"/answer", s.signedIn(s.answer))
 	mux.HandleFunc("POST "+prefix+"/issues", s.signedIn(s.updateRequestIssues))
 	mux.HandleFunc("POST "+prefix+"/repo-name", s.signedIn(s.setRepoName))
@@ -245,8 +248,8 @@ func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("GET "+prefix+"/acceptance", s.signedIn(s.acceptancePage))
 	mux.HandleFunc("GET "+prefix+"/trace", s.signedIn(s.tracePage))
 	mux.HandleFunc("GET "+prefix+"/quality", s.signedIn(s.qualityPage))
-	mux.HandleFunc("GET "+prefix+"/timeline", s.signedIn(s.timelinePage))
-	mux.HandleFunc("GET "+prefix+"/release", s.signedIn(s.releasePage))
+	mux.HandleFunc("GET "+prefix+"/timeline", s.signedIn(s.conditional(convPage, s.timelinePage)))
+	mux.HandleFunc("GET "+prefix+"/release", s.signedIn(s.conditional(convPage, s.releasePage)))
 	mux.HandleFunc("POST "+prefix+"/signoff", s.signedIn(s.releaseAction("signoff")))
 	mux.HandleFunc("POST "+prefix+"/hold", s.signedIn(s.releaseAction("hold")))
 	mux.HandleFunc("POST "+prefix+"/merge", s.signedIn(s.releaseAction("merge")))
@@ -316,6 +319,9 @@ func (s *Server) headers(next http.Handler) http.Handler {
 		if r.Method == http.MethodPost && !s.sameOrigin(r) {
 			deny(w, http.StatusForbidden, "cross-site request refused")
 			return
+		}
+		if r.Method == http.MethodPost {
+			defer s.cond.writes.Add(1)
 		}
 		next.ServeHTTP(w, r)
 	})

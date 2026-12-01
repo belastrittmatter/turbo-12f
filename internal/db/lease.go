@@ -74,6 +74,7 @@ ON CONFLICT (name) DO UPDATE SET
   expires_at  = EXCLUDED.expires_at
 WHERE leases.expires_at <= now() OR leases.owner = EXCLUDED.owner
 RETURNING generation, expires_at`, name, owner, ttlSecs(ttl))
+	c.liveLeases().forget()
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +125,7 @@ RETURNING expires_at`, l.Name, l.Owner, l.Generation, ttlSecs(l.TTL))
 // Release gives the lease up. It is a no-op if the lease was already taken over, and safe to call twice.
 func (l *Lease) Release(ctx context.Context) error {
 	_, err := l.c.ExecIdem(ctx, `DELETE FROM leases WHERE name = $1 AND owner = $2 AND generation = $3`, l.Name, l.Owner, l.Generation)
+	l.c.liveLeases().forget()
 	return err
 }
 

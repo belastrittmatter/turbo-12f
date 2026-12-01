@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/db"
@@ -73,8 +75,50 @@ type confirmation struct {
 	ChangeID         string `json:"change_id"`
 }
 
-func loadState(home record.Home, req string) (*state, error) {
+// stateDocs holds the last state document read of each conversation, so that a read asks the database for the
+// document's revision (a few bytes) and fetches the document (59 KB on a long conversation) only when it changed.
+// The conversation's pages read it several times each and are polled.
+type stateDocs struct {
+	mu sync.Mutex
+	m  map[string]db.Doc
+}
+
+const stateDocsMax = 64
+
+// readState is GetDoc of the conversation's state, served from memory while the stored revision and write time are
+// the ones held. A document that was deleted and written again has another write time, whatever its revision.
+func readState(home record.Home, req string) (db.Doc, error) {
+	memo := home.DB.Memo("context.state", func() any { return &stateDocs{m: map[string]db.Doc{}} }).(*stateDocs)
+	row, err := home.DB.QueryRow(context.Background(), `SELECT rev, updated_at FROM documents WHERE kind = $1 AND key = $2`, StateKind, req)
+	if err != nil {
+		return db.Doc{}, err
+	}
+	var rev int64
+	var at time.Time
+	if err := row.Scan(&rev, &at); err != nil {
+		return db.Doc{}, err
+	}
+	memo.mu.Lock()
+	held, ok := memo.m[req]
+	memo.mu.Unlock()
+	if ok && held.Rev == rev && held.UpdatedAt.Equal(at) {
+		return held, nil
+	}
 	doc, err := home.DB.GetDoc(context.Background(), StateKind, req)
+	if err != nil {
+		return db.Doc{}, err
+	}
+	memo.mu.Lock()
+	if len(memo.m) >= stateDocsMax {
+		clear(memo.m)
+	}
+	memo.m[req] = doc
+	memo.mu.Unlock()
+	return doc, nil
+}
+
+func loadState(home record.Home, req string) (*state, error) {
+	doc, err := readState(home, req)
 	if errors.Is(err, db.ErrNotFound) {
 		return nil, nil
 	}
@@ -283,7 +327,7 @@ type StateSummary struct {
 }
 
 func HomeSummary(home record.Home, req string) (StateSummary, error) {
-	doc, err := home.DB.GetDoc(context.Background(), StateKind, req)
+	doc, err := readState(home, req)
 	if errors.Is(err, db.ErrNotFound) {
 		return StateSummary{}, nil
 	}

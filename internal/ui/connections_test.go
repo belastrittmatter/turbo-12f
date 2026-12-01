@@ -23,11 +23,18 @@ func viewerOf(f accountFixture, t *testing.T, email string) viewer {
 	return viewer{User: f.user(t, email)}
 }
 
+// addUser inserts an account the way a writer must: moving access_head, which is what tells a Store that its cached
+// read of the identity tables is out of date.
 func (f accountFixture) addUser(t *testing.T, email string) {
 	t.Helper()
-	if _, err := f.srv.Home.DB.Exec(context.Background(), `INSERT INTO users (email) VALUES ($1)`, email); err != nil {
+	ctx := context.Background()
+	if _, err := f.srv.Home.DB.Exec(ctx, `INSERT INTO users (email) VALUES ($1)`, email); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.srv.Home.DB.Exec(ctx, `UPDATE access_head SET rev = rev + 1`); err != nil {
+		t.Fatal(err)
+	}
+	f.acc.Invalidate()
 }
 
 func connectionsOf(t *testing.T, f accountFixture, v viewer) (connectionsPage, string) {

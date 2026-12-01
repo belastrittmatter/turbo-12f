@@ -59,10 +59,20 @@ func TestSecurityHeadersAndHowTheAppIsServed(t *testing.T) {
 	a := newApp(t)
 	op := a.operator()
 	rec := a.get("/api/home", op)
-	for header, want := range map[string]string{"Referrer-Policy": "same-origin", "X-Frame-Options": "DENY", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"} {
+	for header, want := range map[string]string{"Referrer-Policy": "same-origin", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff"} {
 		if rec.Header().Get(header) != want {
 			t.Errorf("%s = %q", header, rec.Header().Get(header))
 		}
+	}
+	// A polled page is revalidated by the browser (private, no-cache + ETag) and never shared; everything else, and every refusal, is not kept.
+	if cc := rec.Header().Get("Cache-Control"); cc != "private, no-cache" || strings.Contains(cc, "public") || rec.Header().Get("ETag") == "" || !strings.Contains(rec.Header().Get("Vary"), "Cookie") {
+		t.Errorf("polled page: Cache-Control %q, ETag %q, Vary %q", cc, rec.Header().Get("ETag"), rec.Header().Get("Vary"))
+	}
+	if refused := a.get("/api/home", ""); refused.Code != http.StatusUnauthorized || refused.Header().Get("Cache-Control") != "no-store" || refused.Header().Get("ETag") != "" {
+		t.Errorf("signed-out polled page: %d, Cache-Control %q, ETag %q", refused.Code, refused.Header().Get("Cache-Control"), refused.Header().Get("ETag"))
+	}
+	if other := a.get("/api/people", op); other.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("a page that is not versioned: Cache-Control %q", other.Header().Get("Cache-Control"))
 	}
 	const csp = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'"
 	if got := rec.Header().Get("Content-Security-Policy"); got != csp {

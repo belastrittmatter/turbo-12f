@@ -54,8 +54,18 @@ func (h Home) WithLease(name string, ttl, wait time.Duration, fn func(ctx contex
 	}
 }
 
-// LeaseHeld says some other holder has the lease right now.
+// leaseViewTTL bounds how old the live-lease view of a web server's Home may be (see LeaseHeld).
+const leaseViewTTL = 3 * time.Second
+
+// LeaseHeld says some other holder has the lease right now. A Home with the web server's caches (WithEventCache)
+// answers from the process's view of the live leases, at most leaseViewTTL old, so a page that polls does not ask
+// the database for each lock; it only shows or refuses early, the lock itself is taken in the database.
 func (h Home) LeaseHeld(name string) bool {
+	if h.cacheEvents {
+		names, err := h.DB.LiveLeaseNames(h.ctx(), leaseViewTTL)
+		_, held := names[name]
+		return err == nil && held
+	}
 	_, ok, err := h.DB.LeaseHolder(h.ctx(), name)
 	return err == nil && ok
 }
@@ -126,6 +136,14 @@ func (h Home) RequestLockedAny(kinds []RequestLock, req string) bool {
 	if h.DB == nil || len(kinds) == 0 || checkID("request", req) != nil {
 		return false
 	}
+	if h.cacheEvents {
+		for _, k := range kinds {
+			if h.LeaseHeld(k.lease(req)) {
+				return true
+			}
+		}
+		return false
+	}
 	names := make(db.TextArray, len(kinds))
 	for i, k := range kinds {
 		names[i] = k.lease(req)
@@ -138,7 +156,11 @@ func (h Home) RequestLockedAny(kinds []RequestLock, req string) bool {
 // about many requests. An error reads as "not locked", as RequestLocked does.
 func (h Home) RequestLockProbe() func(kind RequestLock, req string) bool {
 	live := map[string]bool{}
-	if h.DB != nil {
+	if h.DB != nil && h.cacheEvents {
+		if names, err := h.DB.LiveLeaseNames(h.ctx(), leaseViewTTL); err == nil {
+			return func(kind RequestLock, req string) bool { _, ok := names[kind.lease(req)]; return ok }
+		}
+	} else if h.DB != nil {
 		if leases, err := h.DB.LeasesWithPrefix(h.ctx(), "req:"); err == nil {
 			for _, l := range leases {
 				live[l.Name] = true

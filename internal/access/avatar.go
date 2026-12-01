@@ -3,6 +3,7 @@ package access
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -80,6 +81,19 @@ func (s Store) SetTeamIcon(by User, teamSlug, descriptor string) error {
 		st.Workspaces[teamSlug] = wt
 		return []map[string]any{{"by": by.Email, "action": "set-team-icon", "team": teamSlug, "icon": kindOf(descriptor)}}, nil
 	})
+}
+
+// UsesPicture reports whether an account or a team has descriptor ("blob:<sha256>") as its avatar or icon.
+func (st State) UsesPicture(descriptor string) bool {
+	if slices.ContainsFunc(st.Users, func(u User) bool { return u.Avatar == descriptor }) {
+		return true
+	}
+	for _, wt := range st.Workspaces {
+		if wt.Icon == descriptor {
+			return true
+		}
+	}
+	return false
 }
 
 func kindOf(d string) string {

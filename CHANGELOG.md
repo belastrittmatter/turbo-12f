@@ -81,6 +81,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Usage shows the database transfer for today and the month against the plan's 5 GB, and the calls made today.
 - Conversations run the `team` flow by default: Tech Lead plans, Developer builds, QA tests, screens and reviews in
   one step, DevOps merges. On the same request it cost half of `classic`; set `flow` to `classic` to keep it.
 - Parts by step draws each part as a track with attempt counts and a kerb on stopped steps; "Deploy check" is now
@@ -426,6 +427,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- Open pages read their whole data from the database every few seconds, using up the free plan's monthly transfer in
+  a day; an unchanged page now costs one tiny check, and a fresh server starts from stored snapshots.
 - A live conversation's Timeline, Parts and Map jumped back and forth: a slow read was cancelled every poll, running
   bars grew with the browser clock, and the goal lit at merge before Pre-deploy ran. They now only move forward.
 - Clicking the open conversation in a project's Conversations list left the sidebar stuck on the list.

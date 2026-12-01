@@ -53,6 +53,7 @@ func (s *Server) Close() {
 	s.closeMu.Unlock()
 	s.stopObserver()
 	s.stopBoardSync()
+	s.stopDBMeter()
 	s.closeSetup()
 	var wg sync.WaitGroup
 	s.jobs.mu.Lock()

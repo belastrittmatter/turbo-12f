@@ -85,7 +85,7 @@ func (s *Server) projectLogsPage(w http.ResponseWriter, r *http.Request, v viewe
 			continue
 		}
 		title := id
-		if st, err := s.Home.Status(id); err == nil {
+		if st, err := s.Home.LogStatus(id); err == nil {
 			title = s.title(id, st.Title)
 		}
 		titles[id] = title

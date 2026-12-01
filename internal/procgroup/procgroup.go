@@ -66,10 +66,11 @@ func KillAll(grace time.Duration) {
 	}
 }
 
-// ExitOnSignal makes SIGINT and SIGTERM end the tracked groups (KillAll with grace) and then exit with 128 plus
-// the signal number. The returned function stops listening; once a signal has arrived it waits for that exit, so
-// a caller whose sessions just ended cannot return its own exit code first.
-func ExitOnSignal(grace time.Duration) (stop func()) {
+// ExitOnSignal makes SIGINT and SIGTERM end the tracked groups (KillAll with grace), run beforeExit (what the process
+// must save before it is gone, each quick), and then exit with 128 plus the signal number. The returned function stops
+// listening; once a signal has arrived it waits for that exit, so a caller whose sessions just ended cannot return its
+// own exit code first.
+func ExitOnSignal(grace time.Duration, beforeExit ...func()) (stop func()) {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 	quit, stopped := make(chan struct{}), make(chan struct{})
@@ -77,6 +78,9 @@ func ExitOnSignal(grace time.Duration) (stop func()) {
 		select {
 		case sig := <-sigs:
 			KillAll(grace)
+			for _, f := range beforeExit {
+				f()
+			}
 			os.Exit(128 + int(sig.(syscall.Signal)))
 		case <-quit:
 			close(stopped)

@@ -210,7 +210,7 @@ test("ignores historical Observer confirm logs and refreshes once when a new con
 
   projects = ["bakery-blog", "old-shop"]
   obsState = obsWatching([confirmEntry("2026-11-26T05:00:03Z", "r2", "bakery-blog"), ...obsState.log])
-  await advance(3000)
+  await advance(10000)
 
   expect(countRequests(fetchSpy, "/api/projects")).toBe(1)
   expect(useApp.getState().seen).toEqual(["bakery-blog", "old-shop"])

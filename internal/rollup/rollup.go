@@ -103,7 +103,7 @@ func loadWith(h record.Home, req string, pr *Pricing) (data, error) {
 	if d.decisions, err = h.Decisions(req); err != nil {
 		return d, err
 	}
-	d.status, err = h.Status(req)
+	d.status, err = h.LogStatus(req)
 	return d, err
 }
 

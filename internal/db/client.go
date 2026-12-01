@@ -38,6 +38,7 @@ type Client struct {
 	cfg   Config
 	http  *http.Client
 	calls *atomic.Int64
+	bytes *atomic.Int64
 	memo  *sync.Map
 }
 
@@ -55,6 +56,11 @@ func (c *Client) Memo(key string, mk func() any) any {
 // to a bounded number of round trips.
 func (c *Client) Calls() int64 { return c.calls.Load() }
 
+// Bytes is how many response body bytes this Client has read from the database, every attempt of every call, errors
+// included: Neon meters what it sends, and a retried read sends again. Like Calls it is shared with every WithSchema
+// Client.
+func (c *Client) Bytes() int64 { return c.bytes.Load() }
+
 // New builds a Client from cfg. It does not contact the database.
 func New(cfg Config) (*Client, error) {
 	cfg, err := cfg.withDefaults()
@@ -71,7 +77,7 @@ func New(cfg Config) (*Client, error) {
 		}
 		cfg.Endpoint = "http://" + brokerHost + "/sql"
 	}
-	return &Client{cfg: cfg, http: &http.Client{Transport: tr}, calls: new(atomic.Int64), memo: new(sync.Map)}, nil
+	return &Client{cfg: cfg, http: &http.Client{Transport: tr}, calls: new(atomic.Int64), bytes: new(atomic.Int64), memo: new(sync.Map)}, nil
 }
 
 // WithSchema returns a Client that shares this one's transport and scopes every request to schema.
@@ -82,7 +88,7 @@ func (c *Client) WithSchema(schema string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{cfg: cfg, http: c.http, calls: c.calls, memo: new(sync.Map)}, nil
+	return &Client{cfg: cfg, http: c.http, calls: c.calls, bytes: c.bytes, memo: new(sync.Map)}, nil
 }
 
 // Schema is the schema this Client is scoped to, or "" for the connection's default.
@@ -279,6 +285,7 @@ func (c *Client) attempt(ctx context.Context, body []byte, asBatch, scoped bool,
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(resp.Body)
+	c.bytes.Add(int64(len(data)))
 	if err != nil {
 		return nil, &transportError{scrub(err)}
 	}

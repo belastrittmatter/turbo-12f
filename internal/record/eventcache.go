@@ -31,6 +31,15 @@ type eventEntry struct {
 	mu      sync.Mutex
 	events  []Event
 	checked time.Time
+
+	// What the stored snapshot (snapshot.go) holds of this log. seeded says the held events came from it and the next
+	// read must begin with the last of them, to prove the log still has it.
+	snapTried  bool
+	seeded     bool
+	noSnap     bool
+	snapSeq    int
+	snapVerSeq int
+	snapVer    snapshotVerified
 }
 
 func (h Home) eventCache() *eventCache {
@@ -74,6 +83,18 @@ func (e *eventEntry) fresh() bool {
 // extend appends the events in rows (only Seq and Line are set) that continue the held prefix. It reports false,
 // changing nothing, when they do not: a log that was removed and made again, which the caller answers by starting over.
 func (e *eventEntry) extend(req string, rows []db.EventRow) (bool, error) {
+	if e.seeded {
+		// The first row is the snapshot's last event: it must be there, at its seq, with the hash the snapshot names.
+		if len(rows) == 0 || rows[0].Seq != int64(len(e.events)) {
+			return false, nil
+		}
+		var last Event
+		if err := json.Unmarshal(rows[0].Line, &last); err != nil || last.Hash != e.events[len(e.events)-1].Hash {
+			return false, nil
+		}
+		rows = rows[1:]
+		e.seeded = false
+	}
 	if len(rows) == 0 {
 		return true, nil
 	}
@@ -104,8 +125,13 @@ func (h Home) cachedEvents(req string) ([]Event, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if !e.fresh() {
+		h.seedOne(req, e)
 		for restarted := false; ; restarted = true {
-			rows, err := h.DB.EventLines(h.ctx(), RequestStream(req), int64(len(e.events)), 0)
+			after := int64(len(e.events))
+			if e.seeded {
+				after--
+			}
+			rows, err := h.DB.EventLines(h.ctx(), RequestStream(req), after, 0)
 			if err != nil {
 				return nil, err
 			}
@@ -116,7 +142,7 @@ func (h Home) cachedEvents(req string) ([]Event, error) {
 			if ok {
 				break
 			}
-			e.events = nil
+			e.reset()
 			if restarted {
 				// The log does not chain from its genesis. Serve what is stored; Verify reports the break.
 				events, _, err := h.uncachedEvents(req)
@@ -124,6 +150,7 @@ func (h Home) cachedEvents(req string) ([]Event, error) {
 			}
 		}
 		e.checked = time.Now()
+		h.persistSnapshot(req, e)
 	}
 	return slices.Clone(e.events), nil
 }
@@ -158,15 +185,39 @@ func (h Home) PrimeEvents(reqs []string, atLeast map[string]int64) error {
 	var stale []want
 	streams, afters := db.TextArray{}, db.TextArray{}
 	index := map[string]want{}
+	// Logs this process holds nothing of start from their stored snapshots, all asked for at once.
+	var cold []string
 	for _, req := range reqs {
 		e := c.entry(req)
 		e.mu.Lock()
+		if len(e.events) == 0 && !e.snapTried {
+			cold = append(cold, req)
+		}
+		e.mu.Unlock()
+	}
+	var snaps map[string]snapshotDoc
+	if len(cold) > 0 {
+		snaps = h.loadSnapshots(cold)
+	}
+	for _, req := range reqs {
+		e := c.entry(req)
+		e.mu.Lock()
+		if len(e.events) == 0 && !e.snapTried {
+			e.snapTried = true
+			if d, ok := snaps[req]; ok {
+				e.seed(req, d)
+			}
+		}
 		if !e.fresh() || int64(len(e.events)) < atLeast[req] {
 			w := want{req, e}
 			stale = append(stale, w)
 			index[RequestStream(req)] = w
 			streams = append(streams, RequestStream(req))
-			afters = append(afters, strconv.Itoa(len(e.events)))
+			after := len(e.events)
+			if e.seeded {
+				after--
+			}
+			afters = append(afters, strconv.Itoa(after))
 		}
 		e.mu.Unlock()
 	}
@@ -182,11 +233,17 @@ func (h Home) PrimeEvents(reqs []string, atLeast map[string]int64) error {
 		w.e.mu.Lock()
 		rows := got[stream]
 		// Only rows that start right after what the entry holds now can be applied; another reader may have moved it.
-		for len(rows) > 0 && rows[0].Seq <= int64(len(w.e.events)) {
+		for !w.e.seeded && len(rows) > 0 && rows[0].Seq <= int64(len(w.e.events)) {
 			rows = rows[1:]
+		}
+		if w.e.seeded && (len(rows) == 0 || rows[0].Seq != int64(len(w.e.events))) {
+			// Not the snapshot's last event: cachedEvents decides what is wrong when this log is read.
+			w.e.mu.Unlock()
+			continue
 		}
 		if ok, err := w.e.extend(w.req, rows); err == nil && ok {
 			w.e.checked = now
+			h.persistSnapshot(w.req, w.e)
 		}
 		w.e.mu.Unlock()
 	}

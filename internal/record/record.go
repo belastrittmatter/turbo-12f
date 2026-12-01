@@ -31,6 +31,7 @@ type Home struct {
 	Dir         string
 	Preferences string
 	cacheEvents bool
+	snapEvery   int
 }
 
 // WithEventCache is a Home whose reads of request logs are served from the process's incremental event cache
@@ -400,6 +401,10 @@ func (h Home) Verify(req string) []string {
 	if h.cacheEvents {
 		return h.verifyIncremental(req)
 	}
+	stamp, err := h.fileStamp(req)
+	if err != nil {
+		return []string{err.Error()}
+	}
 	events, rows, err := h.uncachedEvents(req)
 	if err != nil {
 		return []string{err.Error()}
@@ -411,7 +416,11 @@ func (h Home) Verify(req string) []string {
 	if err != nil {
 		return []string{err.Error()}
 	}
-	return checkChain(req, Genesis(req), 1, events, rows, sums)
+	problems := checkChain(req, Genesis(req), 1, events, rows, sums)
+	if len(problems) == 0 {
+		h.snapshotAfterFullVerify(req, events, stamp, time.Now())
+	}
+	return problems
 }
 
 // checkChain checks events, which continue a verified prefix ending at prev with the event numbered first (the genesis

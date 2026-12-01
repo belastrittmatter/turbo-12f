@@ -156,7 +156,7 @@ func (s *Server) bugbashPage(w http.ResponseWriter, r *http.Request, v viewer) {
 func (s *Server) backlog(ids []string) ([]BugRow, error) {
 	var out []BugRow
 	for _, id := range ids {
-		status, err := s.Home.Status(id)
+		status, err := s.Home.LogStatus(id)
 		if err != nil {
 			return nil, err
 		}

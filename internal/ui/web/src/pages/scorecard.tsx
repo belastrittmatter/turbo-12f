@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useSearchParams } from "react-router"
 
 import type { ScorecardPage } from "@/api/types"
-import { Daily, DetailedTables, Models, Projects, RuleSuggestions, Runs, UsageWindow } from "@/components/account/usage-sections"
+import { Daily, DatabaseUsage, DetailedTables, Models, Projects, RuleSuggestions, Runs, UsageWindow } from "@/components/account/usage-sections"
 import { TopBarActions } from "@/components/app-shell"
 import type { DayKey } from "@/components/charts"
 import { Loaded, PageBody, PageHeader, PageSkeleton } from "@/components/page"
@@ -53,6 +53,7 @@ export function ScorecardPageView() {
                 </Alert>
               )}
               <UsageWindow d={d} days={days} />
+              <DatabaseUsage d={d} />
               <Daily d={d} metric={metric} setMetric={setMetric} />
               <div className="grid items-start gap-4 @4xl/main:grid-cols-2">
                 <Models d={d} />

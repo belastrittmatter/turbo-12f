@@ -157,11 +157,14 @@ func TestProjectsEndpointEmptyAndAuth(t *testing.T) {
 
 	rec := a.get("/api/projects", op)
 	assertProjectsOK(t, rec, []string{}, "empty GET /api/projects")
-	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
-		t.Fatalf("Cache-Control = %q, want no-store", cc)
+	if cc := rec.Header().Get("Cache-Control"); cc != "private, no-cache" {
+		t.Fatalf("Cache-Control = %q, want private, no-cache", cc)
 	}
-	if etag := rec.Header().Get("ETag"); etag != "" {
-		t.Fatalf("ETag = %q, want empty", etag)
+	if rec.Header().Get("ETag") == "" || !strings.Contains(rec.Header().Get("Vary"), "Cookie") {
+		t.Fatalf("ETag = %q, Vary = %q, want a version that varies by cookie", rec.Header().Get("ETag"), rec.Header().Get("Vary"))
+	}
+	if cc := unauth.Header().Get("Cache-Control"); cc != "no-store" || unauth.Header().Get("ETag") != "" {
+		t.Fatalf("an auth refusal must not be kept: Cache-Control = %q, ETag = %q", cc, unauth.Header().Get("ETag"))
 	}
 	if !strings.Contains(rec.Body.String(), `"seen":[]`) {
 		t.Fatalf("empty projects JSON = %s, want non-null empty array", rec.Body.String())

@@ -506,6 +506,7 @@ func (s *Server) boardImage(w http.ResponseWriter, r *http.Request, v viewer) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("ETag", `"`+img.SHA+`"`)
 	http.ServeContent(w, r, img.Name, time.Time{}, bytes.NewReader(data))
 }
 

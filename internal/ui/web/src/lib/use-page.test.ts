@@ -150,3 +150,28 @@ test("a read that takes longer than the poll interval is let land instead of bei
   expect(reads).toHaveLength(2)
   expect(result.current.data?.n).toBe(2)
 })
+
+test("keeps showing its data across a 304", async () => {
+  const fetchMock = vi.fn<typeof fetch>()
+  vi.stubGlobal("fetch", fetchMock)
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ busy: true, n: 1 }), { status: 200, headers: { ETag: '"v1"' } }))
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 304, headers: { ETag: '"v1"' } }))
+  fetchMock.mockResolvedValue(new Response(JSON.stringify({ busy: false, n: 2 }), { status: 200, headers: { ETag: '"v2"' } }))
+
+  const { result } = renderHook(() => usePage<Payload>("/api/r/etag/conversation", 5000))
+  await act(async () => {})
+  expect(result.current.data?.n).toBe(1)
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+  })
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(result.current.data?.n).toBe(1)
+  expect(result.current.error).toBeNull()
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+  })
+  expect(result.current.data?.n).toBe(2)
+  vi.unstubAllGlobals()
+})

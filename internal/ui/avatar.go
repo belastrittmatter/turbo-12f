@@ -154,20 +154,20 @@ func (s *Server) setTeamIcon(w http.ResponseWriter, r *http.Request, v viewer) {
 }
 
 // servePicture sends an uploaded picture. Only a hash that some account or team really uses is served, so the route
-// cannot be used to read other blobs by their hash.
+// cannot be used to read other blobs by their hash. The picture is addressed by its content hash, so the browser
+// keeps it for good (immutable) and the server keeps it in the blob cache.
 func (s *Server) servePicture(w http.ResponseWriter, r *http.Request, _ viewer) {
 	sum := r.PathValue("sha")
 	if !avatarHashRe.MatchString(sum) {
 		notFound(w)
 		return
 	}
-	res, err := s.Home.DB.Query(s.ctx(), `SELECT 1 FROM users WHERE avatar = $1
-UNION ALL SELECT 1 FROM workspaces WHERE doc->>'icon' = $1 LIMIT 1`, "blob:"+sum)
+	st, err := s.Access.Read()
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if res.Len() == 0 {
+	if !st.UsesPicture("blob:" + sum) {
 		notFound(w)
 		return
 	}

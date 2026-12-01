@@ -122,7 +122,7 @@ func (s *Server) projectStoragePage(w http.ResponseWriter, r *http.Request, v vi
 		co := dirUse(filepath.Join(home, "checkouts", id), deadline)
 		checkouts.add(co)
 		title := id
-		if st, err := s.Home.Status(id); err == nil {
+		if st, err := s.Home.LogStatus(id); err == nil {
 			title = s.title(id, st.Title)
 		}
 		convs = append(convs, storageConversation{ID: id, Title: title, Bytes: fp.EvidenceBytes + fp.RecordBytes + co.bytes})

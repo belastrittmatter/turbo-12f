@@ -117,9 +117,13 @@ type State struct {
 type Store struct {
 	DB  *db.Client
 	Now func() time.Time
+
+	// cache is shared by every copy of the Store that Open returned; a Store built as a literal has none and reads
+	// the database each time.
+	cache *cache
 }
 
-func Open(c *db.Client) Store { return Store{DB: c} }
+func Open(c *db.Client) Store { return Store{DB: c, cache: newCache()} }
 
 func (s Store) now() time.Time {
 	if s.Now != nil {

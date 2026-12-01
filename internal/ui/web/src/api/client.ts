@@ -19,6 +19,11 @@ export class ApiError extends Error {
 
 const fallback = "Something went wrong. Try again."
 
+/** Pages the factory versions (ETag) answer 304 while nothing changed. A browser turns that into the cached 200 by
+ * itself; if one reaches us anyway, the last body of the same path stands for it. */
+const remembered = new Map<string, unknown>()
+const REMEMBERED_MAX = 64
+
 async function send<T>(method: "GET" | "POST", path: string, init: RequestInit): Promise<T> {
   let res: Response
   try {
@@ -38,6 +43,12 @@ async function send<T>(method: "GET" | "POST", path: string, init: RequestInit):
       payload = null
     }
   }
+  if (res.status === 304 && method === "GET" && remembered.has(path)) return remembered.get(path) as T
+  if (res.ok && method === "GET" && res.headers.get("ETag")) {
+    remembered.delete(path)
+    remembered.set(path, payload)
+    if (remembered.size > REMEMBERED_MAX) remembered.delete(remembered.keys().next().value as string)
+  }
   if (!res.ok) {
     const message = typeof payload === "object" && payload !== null && "error" in payload && typeof payload.error === "string" ? payload.error : fallback
     const fields: Record<string, string> = {}
@@ -47,6 +58,7 @@ async function send<T>(method: "GET" | "POST", path: string, init: RequestInit):
       }
     }
     if (res.status === 401) {
+      remembered.clear()
       const { session, setSession } = useApp.getState()
       if (session?.signedIn) setSession({ signedIn: false, mail: session.mail })
     }

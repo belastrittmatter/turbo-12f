@@ -196,3 +196,53 @@ func TestWithLeaseCancelsWorkWhenLeaseIsLost(t *testing.T) {
 		t.Fatalf("err = %v, want ErrLeaseLost", err)
 	}
 }
+
+func TestLiveLeaseNamesAreReusedButOwnChangesShowAtOnce(t *testing.T) {
+	c := dbtest.New(t)
+	has := func(name string) bool {
+		t.Helper()
+		names, err := c.LiveLeaseNames(ctx(t), time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, ok := names[name]
+		return ok
+	}
+	if has("run:v1") {
+		t.Fatal("a lease nobody holds reads as held")
+	}
+	before := c.Calls()
+	for range 10 {
+		has("run:v1")
+	}
+	if n := c.Calls() - before; n != 0 {
+		t.Fatalf("ten reads of a fresh view cost %d calls, want none", n)
+	}
+	l, err := c.AcquireLease(ctx(t), "run:v1", "alice", 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !has("run:v1") {
+		t.Fatal("a lease taken by this client does not show at once")
+	}
+	if err := l.Release(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if has("run:v1") {
+		t.Fatal("a lease released by this client still shows")
+	}
+	// A different process cannot be seen through the view until it is asked again.
+	if _, err := c.Exec(ctx(t), `INSERT INTO leases (name, owner, generation, acquired_at, renewed_at, expires_at) VALUES ('run:v2', 'bob', 1, now(), now(), now() + interval '1 minute')`); err != nil {
+		t.Fatal(err)
+	}
+	if has("run:v2") {
+		t.Fatal("the view was refreshed inside its age")
+	}
+	names, err := c.LiveLeaseNames(ctx(t), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := names["run:v2"]; !ok {
+		t.Fatal("asking for a view of age 0 did not read the database")
+	}
+}

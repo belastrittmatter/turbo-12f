@@ -473,7 +473,11 @@ type Progress struct {
 const recentEvents = 12
 
 func ProgressOf(h record.Home, req string) (Progress, error) {
-	d, err := load(h, req)
+	return progressWith(h, req, nil)
+}
+
+func progressWith(h record.Home, req string, pr *Pricing) (Progress, error) {
+	d, err := loadWith(h, req, pr)
 	if err != nil {
 		return Progress{}, err
 	}

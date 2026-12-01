@@ -96,11 +96,16 @@ var reviewGateRoles = []struct {
 }
 
 func BriefOf(h record.Home, req string) (ReviewBrief, error) {
-	d, err := load(h, req)
+	q, err := QualityOf(h, req)
 	if err != nil {
 		return ReviewBrief{}, err
 	}
-	q, err := QualityOf(h, req)
+	return BriefWithQuality(h, req, q)
+}
+
+// BriefWithQuality is BriefOf for a caller that has the conversation's quality already (see QualityCached).
+func BriefWithQuality(h record.Home, req string, q Quality) (ReviewBrief, error) {
+	d, err := load(h, req)
 	if err != nil {
 		return ReviewBrief{}, err
 	}

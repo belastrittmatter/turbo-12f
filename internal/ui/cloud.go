@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,7 +21,6 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
-	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 	"github.com/huyle-gradion/turbo-12f/internal/setup"
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
@@ -212,52 +212,20 @@ func (s *Server) releaseGateFor(ctx context.Context, id string) (release.GateRes
 	if err != nil || tree == "" {
 		return release.GateResult{}, nil, b, errNoRequest
 	}
-	ids, err := s.Home.Requests()
+	// What each conversation says of the gate comes from its stored facts (gatefacts.go); only a conversation whose log
+	// has moved is read.
+	facts, err := s.gateFactsOfAll()
 	if err != nil {
 		return release.GateResult{}, nil, b, err
 	}
 	var carried []release.Carried
-	for _, rid := range ids {
-		events, err := s.Home.Events(rid)
-		if err != nil {
+	for _, rid := range slices.Sorted(maps.Keys(facts)) {
+		f := facts[rid]
+		bound := (b.Repo != "" && f.Repo == b.Repo) || (b.GitHub != "" && strings.EqualFold(f.GitHub, b.GitHub))
+		if !bound || !f.Merged || f.Delivered {
 			continue
 		}
-		boundMatch := false
-		merged := false
-		delivered := false
-		for _, e := range events {
-			switch e.Type {
-			case record.EvProjectBound:
-				r, _ := e.Detail["repo"].(string)
-				g, _ := e.Detail["github"].(string)
-				boundMatch = (b.Repo != "" && r == b.Repo) || (b.GitHub != "" && strings.EqualFold(g, b.GitHub))
-			case record.EvStepDone:
-				if e.Step == "merge" && e.Detail["by"] == "orchestrator" {
-					merged = true
-				}
-			case record.EvDelivered:
-				delivered = true
-			}
-		}
-		if !boundMatch || !merged || delivered {
-			continue
-		}
-		c := release.Carried{Request: rid}
-		for _, t := range rollup.TasksFromEvents(events) {
-			plan, perr := rollup.PlanFromEvents(s.Home, rid, events, t.Lane)
-			if perr != nil {
-				continue
-			}
-			for _, m := range plan.Criteria {
-				c.Scenarios = append(c.Scenarios, m.ID)
-			}
-			for _, sc := range plan.Screens {
-				if !slices.Contains(c.Screens, sc) {
-					c.Screens = append(c.Screens, sc)
-				}
-			}
-		}
-		carried = append(carried, c)
+		carried = append(carried, release.Carried{Request: rid, Scenarios: f.Scenarios, Screens: f.Screens})
 	}
 	g, err := release.Gate(release.GateInput{
 		Ledger:  release.LedgerOf(s.Home, b.Project.Name),

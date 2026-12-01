@@ -350,6 +350,24 @@ func readAll[T any](h Home, req, typ string) ([]T, error) {
 			missing = append(missing, paths[i])
 		}
 	}
+	// A process that holds none of the blobs starts from the stored snapshot of them, which holds the lot in one
+	// request instead of one chunk row per blob.
+	if len(missing) > 0 && h.cacheEvents {
+		if snap := h.snapshotBlobs(req, typ); len(snap) > 0 {
+			missing = missing[:0]
+			for i, ref := range refs {
+				if have[i] != nil {
+					continue
+				}
+				if data, ok := snap[ref.SHA256]; ok {
+					have[i] = data
+					h.keepBlob(ref.SHA256, data)
+				} else {
+					missing = append(missing, paths[i])
+				}
+			}
+		}
+	}
 	var files map[string][]byte
 	if len(missing) > 0 {
 		var err error
@@ -370,11 +388,19 @@ func readAll[T any](h Home, req, typ string) ([]T, error) {
 			}
 			h.keepBlob(ref.SHA256, data)
 		}
+		have[i] = data
 		var v T
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
+	}
+	if h.cacheEvents && h.blobSnapshotDue(req, typ, len(refs)) {
+		all := make(map[string][]byte, len(refs))
+		for i, ref := range refs {
+			all[ref.SHA256] = have[i]
+		}
+		h.saveBlobSnapshot(req, typ, all)
 	}
 	return out, nil
 }
@@ -451,7 +477,9 @@ func (t *StatusTracker) Step(e Event) {
 	}
 }
 
-func (h Home) Status(req string) (Status, error) {
+// LogStatus is Status from the log alone: everything but SpentUSD, which needs every role report read. A page that
+// shows the title or the state asks for this.
+func (h Home) LogStatus(req string) (Status, error) {
 	events, err := h.Events(req)
 	if err != nil {
 		return Status{}, err
@@ -460,7 +488,14 @@ func (h Home) Status(req string) (Status, error) {
 	for _, e := range events {
 		tr.Step(e)
 	}
-	s := tr.Status
+	return tr.Status, nil
+}
+
+func (h Home) Status(req string) (Status, error) {
+	s, err := h.LogStatus(req)
+	if err != nil {
+		return Status{}, err
+	}
 	reports, err := h.Reports(req)
 	if err != nil {
 		return s, err

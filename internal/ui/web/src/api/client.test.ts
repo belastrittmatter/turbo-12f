@@ -77,3 +77,15 @@ test("aborted 401 responses in get do not sign out the active session", async ()
   await expect(req).rejects.toMatchObject({ name: "AbortError" })
   expect(useApp.getState().session?.signedIn).toBe(true)
 })
+
+test("a 304 stands for the last body of the same path", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ n: 1 }), { status: 200, headers: { ETag: '"v1"' } }))
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 304, headers: { ETag: '"v1"' } }))
+  expect(await api.get("/api/r/x/overview")).toEqual({ n: 1 })
+  expect(await api.get("/api/r/x/overview")).toEqual({ n: 1 })
+})
+
+test("a 304 for a path never seen is an error", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 304 }))
+  await expect(api.get("/api/r/never/overview")).rejects.toMatchObject({ status: 304 })
+})

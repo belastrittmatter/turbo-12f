@@ -73,7 +73,7 @@ func (s *Server) userInbox(st access.State, u access.User) (items []InboxItem, f
 	s.logWarnings("inbox of "+u.Email, warnings)
 	gates := map[string]gateEntry{}
 	for _, id := range slices.Sorted(maps.Keys(visible)) {
-		status, err := s.Home.Status(id)
+		status, err := s.Home.LogStatus(id)
 		if err == nil {
 			var more []InboxItem
 			more, err = s.inboxOf(st, viewer{User: u}, requestRow{ID: id, Title: status.Title, Project: visible[id]}, gates)

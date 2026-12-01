@@ -105,7 +105,11 @@ var roleToStep = map[string]string{
 }
 
 func GraphOf(h record.Home, req string, detailed bool) (FlowGraph, error) {
-	d, err := load(h, req)
+	return graphWith(h, req, detailed, nil)
+}
+
+func graphWith(h record.Home, req string, detailed bool, pr *Pricing) (FlowGraph, error) {
+	d, err := loadWith(h, req, pr)
 	if err != nil {
 		return FlowGraph{}, err
 	}

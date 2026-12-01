@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -36,6 +37,33 @@ type Observer struct {
 }
 
 const observerLogShown = 50
+
+// observerLog is the observer's log as this process has read it. The log only grows, so a poll asks the database for
+// the lines after the last one it has (usually none) instead of the whole log every few seconds.
+type observerLog struct {
+	mu      sync.Mutex
+	lastID  int64
+	entries []observer.Entry
+}
+
+func (s *Server) observerEntries() ([]observer.Entry, error) {
+	c := s.Home.DB.Memo("observer-log", func() any { return &observerLog{} }).(*observerLog)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	lines, err := s.Home.DB.ReadLog(s.ctx(), observer.LogStream, c.lastID, 0)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range lines {
+		var e observer.Entry
+		if err := json.Unmarshal(l.Line, &e); err != nil {
+			return nil, fmt.Errorf("the observer log line %d is unreadable: %w", l.ID, err)
+		}
+		c.entries = append(c.entries, e)
+		c.lastID = l.ID
+	}
+	return c.entries[:len(c.entries):len(c.entries)], nil
+}
 
 func (s *Server) observerLoop() *observer.Loop {
 	s.Observer.loopMu.Lock()
@@ -257,7 +285,7 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 		wg        sync.WaitGroup
 	)
 	wg.Go(func() { set, errs[0] = observer.ReadSetting(s.Home) })
-	wg.Go(func() { entries, errs[1] = observer.ReadLog(s.Home) })
+	wg.Go(func() { entries, errs[1] = s.observerEntries() })
 	wg.Go(func() { st, errs[2] = s.Access.Read() })
 	wg.Go(func() { convs, errs[3] = s.state().Conversations(s.ctx()) })
 	wg.Go(func() { connected, errs[4] = s.Home.ConnectedProjects() })
