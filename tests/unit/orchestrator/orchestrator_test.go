@@ -138,6 +138,22 @@ func TestTheTeamFlowRunsItsStepsAndSendsQAFindingsToTheDeveloper(t *testing.T) {
 	}
 }
 
+// A new conversation runs the team by default; one whose parts already ran before flows existed keeps Classic, so a
+// build resumed after the switch never changes its steps halfway.
+func TestAFlowDefaultsToTheTeamButAResumedClassicBuildStaysClassic(t *testing.T) {
+	_, home := setup(t)
+	if f, err := orchestrator.ChooseFlow(home, "r-1", ""); err != nil || f.Name != orchestrator.Team.Name {
+		t.Fatalf("a new conversation chose %q (%v), want the team", f.Name, err)
+	}
+	_, old := setup(t)
+	if err := old.StepStarted("r-1", "t1", orchestrator.Analyze); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := orchestrator.ChooseFlow(old, "r-1", ""); err != nil || f.Name != orchestrator.Classic.Name {
+		t.Fatalf("a conversation whose parts ran before flows chose %q (%v), want classic", f.Name, err)
+	}
+}
+
 func TestAnEngineerSessionOutOfTurnsResumesTheEngineerToContinueItsWork(t *testing.T) {
 	cfg, home := setup(t)
 	s := &script{}

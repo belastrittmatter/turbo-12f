@@ -81,8 +81,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
-- A project can run the `team` flow: Tech Lead plans, Developer builds, QA tests, screens and reviews in one step,
-  DevOps merges; three agent sessions per part instead of five, QA's one review on three reviewers' budget.
+- Conversations run the `team` flow by default: Tech Lead plans, Developer builds, QA tests, screens and reviews in
+  one step, DevOps merges. On the same request it cost half of `classic`; set `flow` to `classic` to keep it.
 - Parts by step draws each part as a track with attempt counts and a kerb on stopped steps; "Deploy check" is now
   Pre-deploy.
 - Models and reasoning sorts by any column and filters by role, model or harness; highest cost comes first.

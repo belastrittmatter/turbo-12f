@@ -49,19 +49,21 @@ var (
 		Analyze: TechLead, Engineer: Developer, QA: QATester, Policy: DevOps, Merge: DevOps, DeployDryRun: DevOps,
 	}}
 
-	Flows = []Flow{Classic, Team}
+	// Flows are the flows a project may choose; the first, Team, is the default. On the same request and model it cost
+	// half of Classic and used one extra try where Classic used eight (docs/adr/0006).
+	Flows = []Flow{Team, Classic}
 )
 
 func FlowNamed(name string) (Flow, error) {
 	for _, f := range Flows {
-		if f.Name == cmp.Or(name, Classic.Name) {
+		if f.Name == cmp.Or(name, Flows[0].Name) {
 			return f, nil
 		}
 	}
 	return Flow{}, fmt.Errorf("no flow %q; the flows are %v", name, project.FlowNames)
 }
 
-// FlowOf is the flow a request's log chose; a log that never chose one runs Classic.
+// FlowOf is the flow a request's log chose; a log that never chose one ran before flows existed, so it ran Classic.
 func FlowOf(events []record.Event) Flow {
 	for _, e := range slices.Backward(events) {
 		if e.Type == EvFlowChosen {
@@ -74,7 +76,8 @@ func FlowOf(events []record.Event) Flow {
 	return Classic
 }
 
-// ChooseFlow records name as the request's flow unless the request already chose one, and returns the flow it runs.
+// ChooseFlow records name as the request's flow unless the request already chose one, and returns the flow it runs. A
+// request whose parts already ran before flows existed keeps Classic, so a resumed build never changes its steps.
 func ChooseFlow(h record.Home, req, name string) (Flow, error) {
 	events, err := h.Events(req)
 	if err != nil {
@@ -86,6 +89,9 @@ func ChooseFlow(h record.Home, req, name string) (Flow, error) {
 	f, err := FlowNamed(name)
 	if err != nil {
 		return Flow{}, err
+	}
+	if slices.ContainsFunc(events, func(e record.Event) bool { return e.Type == record.EvStepStarted && e.Lane != "" }) {
+		f = Classic
 	}
 	_, err = h.Append(req, record.Event{Type: EvFlowChosen, Detail: map[string]any{"flow": f.Name, "steps": f.Steps}})
 	return f, err

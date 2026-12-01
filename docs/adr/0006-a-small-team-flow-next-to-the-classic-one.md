@@ -23,14 +23,35 @@ release checks are the same in both flows.
 
 ## Decisions
 
-- **One codebase, one switch.** A project chooses with the `flow` preference (`classic`, the default, or `team`). A
-  conversation records its flow in a `flow-chosen` event before its first part starts and keeps it; everything that
-  reads a conversation (orchestrator, rollups, the web) takes the steps from that event.
+- **One codebase, one switch.** A project chooses with the `flow` preference (`team`, the default since the measurement
+  below, or `classic`). A conversation records its flow in a `flow-chosen` event before its first part starts and keeps
+  it; everything that reads a conversation (orchestrator, rollups, the web) takes the steps from that event. A
+  conversation whose parts ran before flows existed keeps `classic`.
 - **The record, the cage, the merge queue, the release gate and sign-off are shared.** The team flow changes which steps
   run, not what counts as evidence.
 - **Measured, then decided.** The same request runs once in each flow with the same model; we compare whether the hidden
   or release checks pass, wall time, cost, agent sessions and how often a person was needed. If `team` does not lose,
   it becomes the default and classic steps come back one at a time, each only if it beats `team` (ADR 0003).
+
+## Measured 2026-12-01: team becomes the default
+
+The personal time-planner request (the same first message and answers, agy `gemini-4-hydrogen`, production cloud):
+classic as conversation `r-20261130-094841-0342`, team as `r-20261201-044831-b2ed` on a fresh project.
+
+| | Classic | Team |
+|---|---|---|
+| Parts merged, release checks (E2E and build, every screen, red team) | 7 of 7, pass | 6 of 6, pass |
+| Model fees | $16.64 | $8.21 |
+| Tokens | 31.0 M | 15.5 M |
+| Session time | 2 h 57 min | 2 h 15 min |
+| Extra tries | 8 | 1 |
+| Agent sessions | 103 | 50 |
+| Problems the checks caught | 15 | 1 |
+
+Six factory bugs stopped the team run and each needed a person; they are fixed and were not the flow's doing (cloud
+project init, approving in the cloud, test files in a plan, toast and multi-screen shots, the review budget). The team
+catches fewer problems because it runs fewer checks; the release checks passed in both. One run each is evidence, not
+proof: FactoryBench runs decide whether a classic step comes back.
 
 ## How to change a flow
 
