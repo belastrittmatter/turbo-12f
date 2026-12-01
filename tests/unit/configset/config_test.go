@@ -184,3 +184,25 @@ func TestConfigSetAndExplainValidateDiffCapRange(t *testing.T) {
 		t.Fatalf("explain missing diff cap help: %d %s", code, explain)
 	}
 }
+
+// Setting a preference to the value staging already holds is done, not a failed empty commit.
+func TestSettingAPreferenceToItsCurrentValueSucceedsWithoutACommit(t *testing.T) {
+	repo := projectRepo(t)
+	home := recordtest.New(t)
+	set := func() (int, string) {
+		return run(t, home, "config", "set", "--repo", repo, "--home", home.Dir, "--key", "flow", "--value", "team", "--by", "lan", "--why", "try the team")
+	}
+	if code, out := set(); code != 0 {
+		t.Fatalf("first set: %d %s", code, out)
+	}
+	head := git(t, repo, "rev-parse", "staging")
+	if code, out := set(); code != 0 || !strings.Contains(out, "already team") {
+		t.Fatalf("setting the same value again: %d %s", code, out)
+	}
+	if again := git(t, repo, "rev-parse", "staging"); again != head {
+		t.Fatalf("staging moved from %s to %s for an unchanged value", head, again)
+	}
+	if got := stagingPrefs(t, repo)["flow"]; got != "team" {
+		t.Fatalf("flow on staging = %v", got)
+	}
+}

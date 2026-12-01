@@ -403,6 +403,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A new project made in the cloud starts: its runner takes the project the cloud just registered as its own.
+- Setting a preference to the value it already has succeeds instead of failing on an empty commit.
 - An open conversation page no longer re-reads its whole log from the database on every refresh to check the release
   gate: it checks only new events, so one tab reads ~150 KB per refresh instead of ~3.4 MB.
 - Sign-off screenshots are cached by the browser and revalidated by their hash instead of downloaded on every visit.

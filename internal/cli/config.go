@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"flag"
@@ -103,9 +104,13 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 		return err
 	}
 	if verb == "set" {
-		safety, err := checkPreference(*repo, *key, *value)
+		safety, unchanged, err := checkPreference(*repo, *key, *value)
 		if err != nil {
 			return err
+		}
+		if unchanged {
+			fmt.Fprintf(e.stdout, "%s is already %s on staging\n", *key, *value)
+			return nil
 		}
 		if safety && *by != operator.Username {
 			abs, err := filepath.Abs(*repo)
@@ -163,22 +168,23 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 	return nil
 }
 
-func checkPreference(repo, key, value string) (bool, error) {
+// checkPreference reports whether key is in the safety group and whether staging already holds value for it.
+func checkPreference(repo, key, value string) (safety, unchanged bool, err error) {
 	p, _, err := project.LoadRepo(repo)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	staging := cmp.Or(p.Branches.Staging, project.StagingBranchOf(repo))
 	projectJSON, err := project.ConfigAt(repo, "refs/heads/"+staging)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	prefsJSON, err := gitio.Exec.FileAt(repo, "refs/heads/"+staging, project.PreferencesPath)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	_, safety, err := project.SetPreference(projectJSON, prefsJSON, key, value)
-	return safety, err
+	out, safety, err := project.SetPreference(projectJSON, prefsJSON, key, value)
+	return safety, bytes.Equal(out, prefsJSON), err
 }
 
 func applyPreference(h record.Home, repo, key, value, by, why, approval string) (string, error) {
