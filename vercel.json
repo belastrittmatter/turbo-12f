@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "buildCommand": "bash scripts/vercel-build.sh",
-  "ignoreCommand": "git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ':!docs-site' ':!site' ':!docs' ':!bench' ':!tests' ':!.github' ':!CHANGELOG.md'",
+  "ignoreCommand": "sh scripts/vercel-ignore.sh . ':!docs-site' ':!site' ':!docs' ':!bench' ':!tests' ':!.github' ':!CHANGELOG.md'",
   "outputDirectory": "internal/ui/web/dist",
   "regions": ["sin1"],
   "functions": {

@@ -395,6 +395,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- Vercel builds no longer fail in seconds with "bad object": the skip check fetches the last deployed commit first and
+  builds when it cannot.
 - Time and cost and Models and reasoning count every agent run, including context creator, strategist and observer.
 - Sign-off "after" screenshots of unplanned changes load again; a missing screenshot shows a placeholder, not alt text.
 - The sidebar shows Evidence when a page link returns to an evidence page; agent timeline tooltips are never clipped.
