@@ -96,6 +96,31 @@ func TestThePlainReportHasItsSixPartsInPlainWords(t *testing.T) {
 	}
 }
 
+// Titles and decisions are written by agents; the plain report must still keep its own wording rules.
+func TestThePlainReportFitsAgentTextToItsOwnRules(t *testing.T) {
+	t.Parallel()
+	h := bakeryRequest(t)
+	long := "A React app made of Optics components with Sonner toasts, Vaul drawers, Base UI menus, a shared layout and one set of colors, fonts and spacing for every page."
+	if _, err := h.Append("r-1", record.Event{Lane: "t5", Type: orchestrator.EvTaskAdded,
+		Detail: map[string]any{"id": "t5", "title": "Shared layout, design tokens, schema, and route seams"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.WriteDecision(record.Decision{Request: "r-1", Kind: "decided-for-you", Question: "Which stack?", Choice: long,
+		Reason: long, By: "factory:strategist", DecidedForYou: true}); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := rollup.Plain(h, "r-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plain, "Shared layout, design settings, schema, and route seams") || !strings.Contains(plain, "- Which stack? A React app") {
+		t.Errorf("agent text is missing or not fitted:\n%s", plain)
+	}
+	if problems := rollup.Lint(plain); len(problems) != 0 {
+		t.Fatalf("the plain report breaks the wording rules: %v\n%s", problems, plain)
+	}
+}
+
 func TestThePlainReportDoesNotCountFreeSendBacksAsExtraTries(t *testing.T) {
 	t.Parallel()
 	h := bakeryRequest(t)

@@ -401,6 +401,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- The plain report keeps its own wording rules for text agents wrote: factory words get plain names and a sentence
+  over 25 words is cut and marked "..."; the detailed report keeps it whole.
 - A page of a working conversation stops refetching while its tab is hidden or idle and refreshes once on return, so
   an open tab no longer keeps the database awake.
 - "Waiting on a person" in the agent timeline ends when a blocked part starts again after Try again; it no longer

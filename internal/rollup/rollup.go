@@ -174,7 +174,7 @@ func Plain(h record.Home, req string) (string, error) {
 	b.WriteString("### What's done\n\n")
 	ready := 0
 	for _, t := range tasks {
-		fmt.Fprintf(&b, "- %s: %s.\n", t.Title, strings.ToLower(t.State[:1])+t.State[1:])
+		fmt.Fprintf(&b, "- %s: %s.\n", spec.PlainFit(t.Title), strings.ToLower(t.State[:1])+t.State[1:])
 		if t.State == StateOnTest {
 			ready++
 		}
@@ -192,7 +192,7 @@ func Plain(h record.Home, req string) (string, error) {
 	chosen := 0
 	for _, dec := range d.decisions {
 		if dec.DecidedForYou {
-			fmt.Fprintf(&b, "- %s %s. %s\n", strings.TrimSpace(dec.Question), strings.TrimSpace(dec.Choice), strings.TrimSpace(dec.Reason))
+			fmt.Fprintf(&b, "- %s %s %s\n", plainSentence(dec.Question), plainSentence(dec.Choice), plainSentence(dec.Reason))
 			chosen++
 		}
 	}
@@ -209,11 +209,11 @@ func Plain(h record.Home, req string) (string, error) {
 		case StateOnTest, StateLive:
 			continue
 		case StateStuck:
-			fmt.Fprintf(&b, "- %s is stuck and needs you.\n", t.Title)
+			fmt.Fprintf(&b, "- %s is stuck and needs you.\n", spec.PlainFit(t.Title))
 		case StateYourOK:
-			fmt.Fprintf(&b, "- %s waits for your OK before it goes on the test site.\n", t.Title)
+			fmt.Fprintf(&b, "- %s waits for your OK before it goes on the test site.\n", spec.PlainFit(t.Title))
 		default:
-			fmt.Fprintf(&b, "- %s is not finished yet.\n", t.Title)
+			fmt.Fprintf(&b, "- %s is not finished yet.\n", spec.PlainFit(t.Title))
 		}
 		open++
 	}
@@ -260,6 +260,16 @@ func Plain(h record.Home, req string) (string, error) {
 	fmt.Fprintf(&b, "%s The models read and wrote %.1f million units of text. Work time: %s. Extra tries used: %d.\n",
 		fees, float64(units)/1e6, plainDuration(secs), extra)
 	return b.String(), nil
+}
+
+// plainSentence is text an agent wrote, fitted to the plain view and closed as a sentence, so the next one starts
+// a sentence of its own and the word limit counts each apart.
+func plainSentence(s string) string {
+	s = strings.TrimSpace(spec.PlainFit(strings.TrimSpace(s)))
+	if s == "" || strings.ContainsAny(s[len(s)-1:], ".!?") {
+		return s
+	}
+	return s + "."
 }
 
 func Lint(text string) []spec.Problem { return spec.LintPlain(text) }

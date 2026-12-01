@@ -433,6 +433,33 @@ func TestLintPlain(t *testing.T) {
 	}
 }
 
+func TestPlainFitKeepsThePlainViewsOwnRules(t *testing.T) {
+	long := "A React app made of Optics components with Sonner toasts, Vaul drawers, Base UI menus, a shared layout, one set of colors, fonts and spacing for every page and screen."
+	for _, in := range []string{
+		"Shared layout, design tokens, schema, and route seams",
+		"The Engineer commits to a branch; CI and QC check each lane — then the code review.",
+		long,
+		long + " " + long,
+	} {
+		out := spec.PlainFit(in)
+		if ps := spec.LintPlain(out); len(ps) != 0 {
+			t.Errorf("PlainFit(%q) = %q still breaks the rules: %v", in, out, ps)
+		}
+	}
+	if got := spec.PlainFit("Shared layout, design tokens, schema"); got != "Shared layout, design settings, schema" {
+		t.Errorf("design tokens: %q", got)
+	}
+	if got := spec.PlainFit("The Engineer asked QC."); got != "The Builder asked tests." {
+		t.Errorf("role names: %q", got)
+	}
+	if got := spec.PlainFit(long); !strings.HasSuffix(got, "...") || len(strings.Fields(got)) != spec.PlainSentenceWords {
+		t.Errorf("a long sentence is cut at the limit and marked: %q", got)
+	}
+	if got := spec.PlainFit("Short and plain. Another one."); got != "Short and plain. Another one." {
+		t.Errorf("plain text must not change: %q", got)
+	}
+}
+
 func TestBrief(t *testing.T) {
 	brief := spec.Brief(bakery())
 	for _, want := range []string{

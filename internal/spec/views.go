@@ -357,17 +357,59 @@ func exampleLine(s Scenario) string {
 	return fmt.Sprintf("when %s, then %s.", softClauses(s.When), softClauses(s.Then))
 }
 
+// plainBanned are the factory's words the plain view must not use, each with the plain words that replace it when
+// PlainFit rewrites text an agent wrote (keys are the lower-cased match).
 var plainBanned = []struct {
-	re   *regexp.Regexp
-	word string
+	re    *regexp.Regexp
+	word  string
+	plain map[string]string
 }{
-	{regexp.MustCompile(`(?i)\blanes?\b`), "lane"},
-	{regexp.MustCompile(`(?i)\bbranch(es)?\b`), "branch"},
-	{regexp.MustCompile(`(?i)\bcommits?\b`), "commit"},
-	{regexp.MustCompile(`\bCI\b`), "CI"},
-	{regexp.MustCompile(`(?i)\btokens?\b`), "token"},
-	{regexp.MustCompile(`(?i)\bhash(es)?\b`), "hash"},
-	{regexp.MustCompile(`(?i)\b(strategist|orchestrator|engineer|analyzer|deslop|devops|context creator|red team|code review)\b|\bQC\b|\bSRE\b`), "a role name"},
+	{regexp.MustCompile(`(?i)\blanes?\b`), "lane", map[string]string{"lane": "part", "lanes": "parts"}},
+	{regexp.MustCompile(`(?i)\bbranch(es)?\b`), "branch", map[string]string{"branch": "version", "branches": "versions"}},
+	{regexp.MustCompile(`(?i)\bcommits?\b`), "commit", map[string]string{"commit": "change", "commits": "changes"}},
+	{regexp.MustCompile(`\bCI\b`), "CI", map[string]string{"ci": "automated checks"}},
+	{regexp.MustCompile(`(?i)\btokens?\b`), "token", map[string]string{"token": "unit of text", "tokens": "units of text"}},
+	{regexp.MustCompile(`(?i)\bhash(es)?\b`), "hash", map[string]string{"hash": "fingerprint", "hashes": "fingerprints"}},
+	{regexp.MustCompile(`(?i)\b(strategist|orchestrator|engineer|analyzer|deslop|devops|context creator|red team|code review)\b|\bQC\b|\bSRE\b`), "a role name",
+		map[string]string{"strategist": "planner", "orchestrator": "factory", "engineer": "builder", "analyzer": "planner", "deslop": "tidy check",
+			"devops": "setup step", "context creator": "question step", "red team": "security check", "code review": "review", "qc": "tests", "sre": "operations"}},
+}
+
+// designTokens is a design word, not a model's unit of text, so it gets its own plain name before the token rule.
+var designTokens = regexp.MustCompile(`(?i)\bdesign tokens?\b`)
+
+// PlainFit makes text an agent wrote (a part's title, a decision) keep the plain view's own rules: the factory's
+// words get their plain names, a dash becomes a comma, and a sentence over PlainSentenceWords words is cut there and
+// marked "..."; the detailed report keeps the whole text.
+func PlainFit(s string) string {
+	s = designTokens.ReplaceAllString(s, "design settings")
+	for _, ban := range plainBanned {
+		s = ban.re.ReplaceAllStringFunc(s, func(m string) string {
+			plain := ban.plain[strings.ToLower(m)]
+			if r := []rune(m); len(r) > 1 && unicode.IsUpper(r[0]) && !unicode.IsUpper(r[1]) {
+				return strings.ToUpper(plain[:1]) + plain[1:]
+			}
+			return plain
+		})
+	}
+	s = strings.ReplaceAll(strings.ReplaceAll(s, " — ", ", "), "—", ", ")
+	var b strings.Builder
+	last := 0
+	for _, m := range sentenceSplit.FindAllStringIndex(s, -1) {
+		b.WriteString(clipSentence(s[last:m[0]]))
+		b.WriteString(s[m[0]:m[1]])
+		last = m[1]
+	}
+	b.WriteString(clipSentence(s[last:]))
+	return b.String()
+}
+
+func clipSentence(sentence string) string {
+	words := strings.Fields(sentence)
+	if len(words) <= PlainSentenceWords {
+		return sentence
+	}
+	return strings.Join(words[:PlainSentenceWords], " ") + "..."
 }
 
 const (
