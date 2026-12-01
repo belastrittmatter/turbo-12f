@@ -73,6 +73,8 @@ const VIEWPORTS: { width: number; height: number }[] = %s;
 const FROZEN_TIME = new Date('%s');
 const OUT = '%s';
 const SETTLE_MS = %d;
+// Sonner, Radix and react-toastify toast containers.
+const TOAST_CSS = '[data-sonner-toaster], [data-radix-toast-viewport], .Toastify { visibility: hidden !important; }';
 
 const AXE_SOURCE: string | null = (() => {
   try {
@@ -111,7 +113,9 @@ AfterStep(async ({ page, $step, $testInfo }) => {
           overflow: document.documentElement.scrollWidth > window.innerWidth,
         };
       });
-      const options = { fullPage: true, animations: 'disabled', caret: 'hide' } as const;
+      // A toast comes and goes on its own timers, which the frozen clock does not hold, so the same screen showed
+      // a different toast frame run to run and failed the byte compare. Shots hide toasts; the screen behind them stays.
+      const options = { fullPage: true, animations: 'disabled', caret: 'hide', style: TOAST_CSS } as const;
       let first = await page.screenshot(options);
       let second = await page.screenshot(options);
       const settleBy = Date.now() + SETTLE_MS;
