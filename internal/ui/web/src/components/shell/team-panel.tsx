@@ -27,9 +27,9 @@ function ProjectRow({ entry, pathname, collapsed, onNavigate }: Shared & { entry
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={active}
-        tooltip={label}
+        tooltip={{ children: label, hidden: false }}
         className={cn(rail, "h-9 gap-2.5 px-2.5 text-sm")}
-        render={<Link to={base} title={entry.name} aria-label={collapsed ? label : undefined} aria-current={active ? "page" : undefined} onClick={onNavigate} />}
+        render={<Link to={base} aria-label={collapsed ? label : undefined} aria-current={active ? "page" : undefined} onClick={onNavigate} />}
       >
         <span
           aria-hidden

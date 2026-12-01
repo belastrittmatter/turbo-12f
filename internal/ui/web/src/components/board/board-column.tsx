@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Switch } from "@/components/optics/switch"
 import { formatAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 export const automationIcons: Record<string, Icon> = {
   github: GithubLogo,
@@ -112,15 +113,19 @@ export function BoardColumnView({ column, index, furthest, last, detailed, view,
           </span>
           <div className="ml-auto flex items-center gap-0.5">
             {column.id === "backlog" && canCreate && (
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="New ticket in Backlog" title="New ticket (N)" onClick={onCreate}>
-                <Plus weight="bold" aria-hidden />
-              </Button>
+              <Tip label="New ticket (N)">
+                <Button type="button" variant="ghost" size="icon-sm" aria-label="New ticket in Backlog" onClick={onCreate}>
+                  <Plus weight="bold" aria-hidden />
+                </Button>
+              </Tip>
             )}
             {!client && (
               <DropdownMenu>
-                <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`${column.name} column menu`} title="More" />}>
-                  <DotsThree weight="bold" aria-hidden />
-                </DropdownMenuTrigger>
+                <Tip label="More">
+                  <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`${column.name} column menu`} />}>
+                    <DotsThree weight="bold" aria-hidden />
+                  </DropdownMenuTrigger>
+                </Tip>
                 <DropdownMenuContent align="end" className="min-w-44">
                   {column.id === "backlog" && canCreate && (
                     <DropdownMenuItem onClick={onCreate}>

@@ -3,6 +3,7 @@ import { Robot } from "@phosphor-icons/react"
 import type { BoardAssignee } from "@/api/types"
 import { assigneeView, initials } from "@/lib/board"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 const palette = [
   "bg-chart-2/20 text-chart-2",
@@ -22,16 +23,21 @@ export function AssigneeAvatar({ id, assignees, size = "sm", className }: { id: 
   const who = assigneeView(id, assignees)
   const box = size === "md" ? "size-7 text-[0.7rem]" : "size-5 text-[0.6rem]"
   if (who.kind === "none") {
-    return <span role="img" aria-label="Unassigned" title="Unassigned" className={cn("border-foreground/25 shrink-0 rounded-full border border-dashed", box, className)} />
+    return (
+      <Tip label="Unassigned">
+        <span role="img" aria-label="Unassigned" className={cn("border-foreground/25 shrink-0 rounded-full border border-dashed", box, className)} />
+      </Tip>
+    )
   }
   return (
-    <span
-      role="img"
-      aria-label={`Assigned to ${who.name}`}
-      title={who.name}
-      className={cn("grid shrink-0 place-items-center rounded-full font-medium", box, who.kind === "agent" ? "bg-info text-background" : hue(id), className)}
-    >
-      {who.kind === "agent" ? <Robot className={size === "md" ? "size-4" : "size-3"} weight="fill" aria-hidden /> : initials(who.name)}
-    </span>
+    <Tip label={who.name}>
+      <span
+        role="img"
+        aria-label={`Assigned to ${who.name}`}
+        className={cn("grid shrink-0 place-items-center rounded-full font-medium", box, who.kind === "agent" ? "bg-info text-background" : hue(id), className)}
+      >
+        {who.kind === "agent" ? <Robot className={size === "md" ? "size-4" : "size-3"} weight="fill" aria-hidden /> : initials(who.name)}
+      </span>
+    </Tip>
   )
 }

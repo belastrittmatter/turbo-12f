@@ -15,6 +15,7 @@ import { assigneeView, kindOf, safeGitHubURL, visibleLabels } from "@/lib/board"
 import { useCan } from "@/components/connect-gate"
 import { formatAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 export type CardMode = "idle" | "placeholder" | "lifted"
 
@@ -89,29 +90,34 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
       <div className="text-muted-foreground relative flex items-center gap-1.5 text-xs">
         <span className="tabular-nums">#{card.number}</span>
         <span aria-hidden>·</span>
-        <span title={new Date(card.createdAt * 1000).toLocaleString()}>{formatAgo(card.createdAt)}</span>
+        <Tip label={new Date(card.createdAt * 1000).toLocaleString()}>
+          <span>{formatAgo(card.createdAt)}</span>
+        </Tip>
         {kind && (
           <Badge variant="outline" className="h-4 px-1.5 text-[0.65rem]">
             {kind}
           </Badge>
         )}
         {card.factory && (
-          <Badge variant="outline" className="h-4 px-1.5 text-[0.65rem]" title="The factory opened this issue and moves it as it works">
-            {card.lane ? `Factory · ${card.lane}` : "Factory"}
-          </Badge>
+          <Tip label="The factory opened this issue and moves it as it works">
+            <Badge variant="outline" className="h-4 px-1.5 text-[0.65rem]">
+              {card.lane ? `Factory · ${card.lane}` : "Factory"}
+            </Badge>
+          </Tip>
         )}
         {card.github && github ? (
-          <a
-            data-no-drag
-            href={github}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`Open GitHub issue #${card.github.number}`}
-            title={`GitHub #${card.github.number}`}
-            className="hover:text-foreground focus-visible:ring-ring/50 -m-0.5 rounded p-0.5 outline-none focus-visible:ring-2"
-          >
-            <GithubLogo className="size-3.5" weight="fill" aria-hidden />
-          </a>
+          <Tip label={`GitHub #${card.github.number}`}>
+            <a
+              data-no-drag
+              href={github}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Open GitHub issue #${card.github.number}`}
+              className="hover:text-foreground focus-visible:ring-ring/50 -m-0.5 rounded p-0.5 outline-none focus-visible:ring-2"
+            >
+              <GithubLogo className="size-3.5" weight="fill" aria-hidden />
+            </a>
+          </Tip>
         ) : null}
         {draggable && (
           <span data-drag-handle aria-hidden className="ml-auto -mr-1 touch-none rounded p-0.5 opacity-0 transition-opacity group-hover/card:opacity-60 [@media(pointer:coarse)]:opacity-60">
@@ -173,24 +179,28 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
             <HandWaving className="text-primary size-4 shrink-0" weight="fill" aria-hidden />
             {asks[need].text}
           </p>
-          <Button
-            type="button"
-            size="sm"
-            disabled={busy || ((need === "build" || need === "retry") && !can.allowed)}
-            title={(need === "build" || need === "retry") && !can.allowed ? can.reason : undefined}
-            onClick={() => (need === "build" || need === "retry" ? onAct(card, need) : onOpen(card))}
-            aria-label={`${asks[need].action}: ${card.title}`}
-          >
-            {(need === "build" || need === "retry") && <Hammer aria-hidden />}
-            {asks[need].action}
-          </Button>
+          <Tip label={(need === "build" || need === "retry") && !can.allowed ? can.reason : undefined}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy || ((need === "build" || need === "retry") && !can.allowed)}
+              focusableWhenDisabled={(need === "build" || need === "retry") && !can.allowed}
+              onClick={() => (need === "build" || need === "retry" ? onAct(card, need) : onOpen(card))}
+              aria-label={`${asks[need].action}: ${card.title}`}
+            >
+              {(need === "build" || need === "retry") && <Hammer aria-hidden />}
+              {asks[need].action}
+            </Button>
+          </Tip>
         </div>
       )}
       {card.column === "backlog" && canEdit && !card.requestId && !card.factory && (
         <div data-no-drag className="relative mt-2.5 flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={busy || !can.allowed} title={can.allowed ? undefined : can.reason} onClick={() => onStart(card)} aria-label={`Start work on ${card.title}`}>
-            Start <ArrowRight aria-hidden />
-          </Button>
+          <Tip label={can.allowed ? undefined : can.reason}>
+            <Button type="button" variant="outline" size="sm" disabled={busy || !can.allowed} focusableWhenDisabled={!can.allowed} onClick={() => onStart(card)} aria-label={`Start work on ${card.title}`}>
+              Start <ArrowRight aria-hidden />
+            </Button>
+          </Tip>
           {card.ready ? (
             <>
               <Badge variant="secondary" className="h-5 px-2 text-[0.7rem]">

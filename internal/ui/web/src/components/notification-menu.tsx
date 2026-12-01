@@ -23,6 +23,7 @@ import { fetchHome } from "@/lib/home"
 import { useApp } from "@/lib/store"
 import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 type Filter = "all" | "unread" | "needs" | "testing"
 type Action = "read" | "unread" | "remove" | "read-all" | "clear-all"
@@ -137,74 +138,79 @@ export function NotificationMenu() {
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : total > 0 ? `Notifications (${total})` : "Notifications"}
-            title={unreadCount > 0 ? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}` : "Notifications"}
-            className={cn(
-              "relative h-8 w-8 rounded-lg",
-              unreadCount > 0 && "border-warning/40 text-warning hover:text-warning dark:hover:text-warning",
-            )}
-          />
-        }
-      >
-        <Bell className="size-4" weight={unreadCount > 0 ? "fill" : "regular"} aria-hidden />
-        {unreadCount > 0 && (
-          <span
-            aria-hidden
-            data-slot="notification-unread-badge"
-            className="absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-warning px-1 text-[0.625rem] leading-none font-semibold text-background tabular-nums shadow-xs"
-          >
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </span>
-        )}
-      </PopoverTrigger>
+      <Tip label={unreadCount > 0 ? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}` : "Notifications"}>
+        <PopoverTrigger
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : total > 0 ? `Notifications (${total})` : "Notifications"}
+              className={cn(
+                "relative h-8 w-8 rounded-lg",
+                unreadCount > 0 && "border-warning/40 text-warning hover:text-warning dark:hover:text-warning",
+              )}
+            />
+          }
+        >
+          <Bell className="size-4" weight={unreadCount > 0 ? "fill" : "regular"} aria-hidden />
+          {unreadCount > 0 && (
+            <span
+              aria-hidden
+              data-slot="notification-unread-badge"
+              className="absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-warning px-1 text-[0.625rem] leading-none font-semibold text-background tabular-nums shadow-xs"
+            >
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
+        </PopoverTrigger>
+      </Tip>
       <PopoverContent align="end" sideOffset={8} className="w-80 gap-0 p-0 sm:w-[26rem]">
         <div className="flex items-center justify-between gap-2 border-b px-3.5 py-2.5">
           <PopoverTitle className="text-sm font-semibold">Notifications</PopoverTitle>
           <div className="flex items-center gap-1">
             {unreadCount > 0 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                disabled={busy}
-                onClick={() => void mutate("read-all", items.filter((i) => !i.read).map((i) => i.id))}
-                title="Mark all as read"
-              >
-                <Checks className="size-3.5" aria-hidden />
-                <span className="hidden sm:inline">Mark all read</span>
-              </Button>
+              <Tip label="Mark all as read">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => void mutate("read-all", items.filter((i) => !i.read).map((i) => i.id))}
+                >
+                  <Checks className="size-3.5" aria-hidden />
+                  <span className="hidden sm:inline">Mark all read</span>
+                </Button>
+              </Tip>
             )}
             {total > 0 && (
+              <Tip label="Clear all notifications">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => void mutate("clear-all", items.map((i) => i.id))}
+                  aria-label="Clear all notifications"
+                >
+                  <Trash className="size-3.5" aria-hidden />
+                  <span className="hidden sm:inline">Clear</span>
+                </Button>
+              </Tip>
+            )}
+            <Tip label="Refresh notifications">
               <Button
                 type="button"
                 variant="ghost"
-                size="xs"
-                disabled={busy}
-                onClick={() => void mutate("clear-all", items.map((i) => i.id))}
-                aria-label="Clear all notifications"
-                title="Clear all notifications"
+                size="icon-xs"
+                aria-label="Refresh notifications"
+                aria-busy={refreshing}
+                disabled={refreshing}
+                onClick={() => void refresh()}
               >
-                <Trash className="size-3.5" aria-hidden />
-                <span className="hidden sm:inline">Clear</span>
+                <ArrowsClockwise className={cn("size-3.5", refreshing && "motion-safe:animate-spin")} aria-hidden />
               </Button>
-            )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Refresh notifications"
-              title="Refresh notifications"
-              disabled={refreshing}
-              onClick={() => void refresh()}
-            >
-              <ArrowsClockwise className={cn("size-3.5", refreshing && "motion-safe:animate-spin")} aria-hidden />
-            </Button>
+            </Tip>
           </div>
         </div>
 
@@ -278,32 +284,34 @@ export function NotificationMenu() {
                       </span>
                     </Link>
                     <div className="flex shrink-0 items-center gap-0.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        disabled={busy}
-                        aria-label={item.read ? `Mark ${heading} as unread` : `Mark ${heading} as read`}
-                        title={item.read ? "Mark as unread" : "Mark as read"}
-                        onClick={() => void mutate(item.read ? "unread" : "read", [item.id])}
-                      >
-                        {item.read ? (
-                          <EnvelopeSimple className="size-3.5" aria-hidden />
-                        ) : (
-                          <EnvelopeOpen className="size-3.5" aria-hidden />
-                        )}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        disabled={busy}
-                        aria-label={`Remove ${heading} notification`}
-                        title="Remove notification"
-                        onClick={() => void mutate("remove", [item.id])}
-                      >
-                        <X className="size-3.5" aria-hidden />
-                      </Button>
+                      <Tip label={item.read ? "Mark as unread" : "Mark as read"}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          disabled={busy}
+                          aria-label={item.read ? `Mark ${heading} as unread` : `Mark ${heading} as read`}
+                          onClick={() => void mutate(item.read ? "unread" : "read", [item.id])}
+                        >
+                          {item.read ? (
+                            <EnvelopeSimple className="size-3.5" aria-hidden />
+                          ) : (
+                            <EnvelopeOpen className="size-3.5" aria-hidden />
+                          )}
+                        </Button>
+                      </Tip>
+                      <Tip label="Remove notification">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          disabled={busy}
+                          aria-label={`Remove ${heading} notification`}
+                          onClick={() => void mutate("remove", [item.id])}
+                        >
+                          <X className="size-3.5" aria-hidden />
+                        </Button>
+                      </Tip>
                     </div>
                   </li>
                 )

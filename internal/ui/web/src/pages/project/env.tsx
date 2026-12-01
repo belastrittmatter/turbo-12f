@@ -20,6 +20,7 @@ import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
 import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
+import { Tip } from "@/components/optics/tooltip"
 
 const environmentInfo: Record<ProjectEnvironment, { label: string; hint: string }> = {
   development: { label: "Development", hint: "The factory's own runs: building, checking and verifying the project." },
@@ -199,9 +200,11 @@ export function ProjectEnvPage() {
                 actions={
                   d.canEdit &&
                   d.vars.length > 0 && (
-                    <Button type="button" onClick={() => setDialog({ existing: null })} disabled={full} title={full ? `The limit is ${formatNumber(d.maxVars)} variables.` : undefined}>
-                      <Plus aria-hidden /> Add variable
-                    </Button>
+                    <Tip label={full ? `The limit is ${formatNumber(d.maxVars)} variables.` : undefined}>
+                      <Button type="button" onClick={() => setDialog({ existing: null })} disabled={full} focusableWhenDisabled>
+                        <Plus aria-hidden /> Add variable
+                      </Button>
+                    </Tip>
                   )
                 }
               >

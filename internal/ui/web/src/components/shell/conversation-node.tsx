@@ -9,6 +9,7 @@ import { StatusDot } from "@/components/status"
 import type { ConversationActions } from "@/lib/conversation-actions"
 import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 const focusRing = "ring-sidebar-ring outline-none focus-visible:ring-2"
 
@@ -36,18 +37,19 @@ export function ConversationMenu({ conv, project, actions, className }: { conv: 
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <button
-              type="button"
-              aria-label={`More actions for ${label}`}
-              title="More"
-              className={cn("text-muted-foreground hover:bg-sidebar-border hover:text-foreground grid size-7 shrink-0 place-items-center rounded-md transition-opacity data-popup-open:opacity-100", focusRing, className)}
-            />
-          }
-        >
-          <DotsThree className="size-4" weight="bold" aria-hidden />
-        </DropdownMenuTrigger>
+        <Tip label="More">
+          <DropdownMenuTrigger
+            render={
+              <button
+                type="button"
+                aria-label={`More actions for ${label}`}
+                className={cn("text-muted-foreground hover:bg-sidebar-border hover:text-foreground grid size-7 shrink-0 place-items-center rounded-md transition-opacity data-popup-open:opacity-100", focusRing, className)}
+              />
+            }
+          >
+            <DotsThree className="size-4" weight="bold" aria-hidden />
+          </DropdownMenuTrigger>
+        </Tip>
         <DropdownMenuContent align="end" className="w-auto min-w-44">
           <RowAction icon={PencilSimple} label="Rename" onSelect={() => setDialog("rename")} />
           <RowAction icon={conv.pinned ? PushPinSlash : PushPin} label={conv.pinned ? "Unpin" : "Pin"} onSelect={() => void act(() => actions.pin(conv.id, !conv.pinned))} />
@@ -86,25 +88,26 @@ export function ConversationNode({
   const label = plainTitle(conv.title)
   return (
     <li className="group/conv relative">
-      <Link
-        to={`/c/${conv.id}`}
-        title={label}
-        onClick={onNavigate}
-        aria-current={pathname === `/c/${conv.id}` ? "page" : undefined}
-        className={cn(
-          "hover:bg-sidebar-accent relative flex min-h-9 items-start gap-2.5 rounded-lg py-2 pr-9 pl-2.5 text-[0.8125rem] leading-snug transition-colors",
-          focusRing,
-          current && "text-foreground font-medium",
-        )}
-      >
-        <span className={cn("mt-[0.3125rem] flex shrink-0", conv.running && "animate-pulse")}>
-          <StatusDot now={conv.now} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 break-words">{label}</span>
-          {conv.needs && <span className="text-muted-foreground mt-0.5 block truncate text-xs font-normal">{conv.needs}</span>}
-        </span>
-      </Link>
+      <Tip label={label}>
+        <Link
+          to={`/c/${conv.id}`}
+          onClick={onNavigate}
+          aria-current={pathname === `/c/${conv.id}` ? "page" : undefined}
+          className={cn(
+            "hover:bg-sidebar-accent relative flex min-h-9 items-start gap-2.5 rounded-lg py-2 pr-9 pl-2.5 text-[0.8125rem] leading-snug transition-colors",
+            focusRing,
+            current && "text-foreground font-medium",
+          )}
+        >
+          <span className={cn("mt-[0.3125rem] flex shrink-0", conv.running && "animate-pulse")}>
+            <StatusDot now={conv.now} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 break-words">{label}</span>
+            {conv.needs && <span className="text-muted-foreground mt-0.5 block truncate text-xs font-normal">{conv.needs}</span>}
+          </span>
+        </Link>
+      </Tip>
       {conv.pinned && !current && <PushPin className="text-muted-foreground pointer-events-none absolute top-3 right-3 size-3 group-focus-within/conv:hidden group-hover/conv:hidden" weight="fill" aria-hidden />}
       <ConversationMenu
         conv={conv}

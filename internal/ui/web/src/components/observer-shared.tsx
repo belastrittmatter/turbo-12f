@@ -23,6 +23,7 @@ import { toneClasses, type Tone } from "@/components/status"
 import { formatAgoAt } from "@/lib/format"
 import type { TabSlug } from "@/lib/request-tabs"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 export const observerStatusLook: Record<ObserverStatus, { label: string; tone: Tone; idle: string }> = {
   off: { label: "Off", tone: "neutral", idle: "The factory waits for people to give each OK." },
@@ -155,10 +156,12 @@ export function ObserverEntryCard({ entry, showRequest = true }: { entry: Observ
         {entry.text && <p className="bg-muted/50 line-clamp-2 rounded-md border px-2 py-1.5 text-xs whitespace-pre-wrap break-words">{entry.text}</p>}
         {entry.reason && <p className="text-muted-foreground line-clamp-2 text-xs text-pretty break-words">{entry.reason}</p>}
         {entry.result !== "done" && (
-          <p title={entry.error || undefined} className={cn("line-clamp-2 w-fit max-w-full rounded-md px-2 py-0.5 text-xs font-medium break-words", toneClasses[result.tone].chip)}>
-            {result.label}
-            {entry.error && `: ${entry.error}`}
-          </p>
+          <Tip label={entry.error || undefined}>
+            <p className={cn("line-clamp-2 w-fit max-w-full rounded-md px-2 py-0.5 text-xs font-medium break-words", toneClasses[result.tone].chip)}>
+              {result.label}
+              {entry.error && `: ${entry.error}`}
+            </p>
+          </Tip>
         )}
         <ObserverConsidered entry={entry} />
       </div>

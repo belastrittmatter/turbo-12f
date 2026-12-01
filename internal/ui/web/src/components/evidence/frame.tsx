@@ -5,6 +5,7 @@ import { Link } from "react-router"
 import type { Attention, Headline } from "@/components/evidence/summary"
 import { Button } from "@/components/optics/button"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 const edge: Record<Attention, string | null> = {
   none: null,
@@ -100,8 +101,8 @@ export function ProofLink({ to, children = "Details" }: { to: string; children?:
 /** A line or two of a longer text in a short list. The whole text is in the detailed view, one link away. */
 export function Brief({ text, lines = 2, className }: { text: string; lines?: 1 | 2 | 3; className?: string }) {
   return (
-    <p title={text} className={cn("break-words text-pretty", lines === 1 ? "line-clamp-1" : lines === 2 ? "line-clamp-2" : "line-clamp-3", className)}>
-      {text}
-    </p>
+    <Tip label={text}>
+      <p className={cn("break-words text-pretty", lines === 1 ? "line-clamp-1" : lines === 2 ? "line-clamp-2" : "line-clamp-3", className)}>{text}</p>
+    </Tip>
   )
 }

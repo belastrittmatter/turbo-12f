@@ -5,6 +5,7 @@ import { Link } from "react-router"
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/optics/sidebar"
 import { NeedsCount, RowEdge } from "@/components/shell/marks"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 /** Collapsed to icons, a row is a square tile; the active one is filled. */
 export const rail =
@@ -13,7 +14,7 @@ export const railIcon = "size-[18px] shrink-0 group-data-[collapsible=icon]:size
 export const railLabel = "truncate group-data-[collapsible=icon]:hidden"
 export const focusRing = "ring-sidebar-ring outline-none focus-visible:ring-2"
 export const iconButton =
-  "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground ring-sidebar-ring grid size-7 place-items-center rounded-md outline-hidden transition-colors focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-40"
+  "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground ring-sidebar-ring grid size-7 place-items-center rounded-md outline-hidden transition-colors focus-visible:ring-2 disabled:opacity-40"
 
 const row = "relative h-9 gap-2.5 px-2.5 text-sm"
 
@@ -49,7 +50,6 @@ export function NavLink({ to, onNavigate, unavailable, ...props }: RowProps & { 
         <SidebarMenuButton
           aria-disabled="true"
           tabIndex={-1}
-          title={unavailable}
           tooltip={`${props.label}: ${unavailable}`}
           className={cn(rail, row, "cursor-not-allowed opacity-45 hover:bg-transparent active:bg-transparent")}
           render={<span aria-label={`${props.label}. ${unavailable}`} role="link" />}
@@ -88,20 +88,21 @@ export function DrillRow({ onOpen, ...props }: RowProps & { onOpen: () => void }
 export function BackHeader({ title, name, onBack, actions }: { title: ReactNode; name: string; onBack: () => void; actions?: ReactNode }) {
   return (
     <div className="relative mb-1">
-      <button
-        type="button"
-        onClick={onBack}
-        aria-label={`Back from ${name}`}
-        title="Back"
-        className={cn(
-          "group/back text-foreground hover:bg-sidebar-accent flex h-9 w-full items-center gap-2 rounded-lg pl-1.5 text-left text-sm font-semibold transition-colors",
-          actions ? "pr-9" : "pr-2.5",
-          focusRing,
-        )}
-      >
-        <CaretLeft className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 ease-out group-hover/back:-translate-x-0.5 group-focus-visible/back:-translate-x-0.5 motion-reduce:transition-none" aria-hidden />
-        <span className="flex min-w-0 flex-1 items-center gap-2">{title}</span>
-      </button>
+      <Tip label="Back">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label={`Back from ${name}`}
+          className={cn(
+            "group/back text-foreground hover:bg-sidebar-accent flex h-9 w-full items-center gap-2 rounded-lg pl-1.5 text-left text-sm font-semibold transition-colors",
+            actions ? "pr-9" : "pr-2.5",
+            focusRing,
+          )}
+        >
+          <CaretLeft className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 ease-out group-hover/back:-translate-x-0.5 group-focus-visible/back:-translate-x-0.5 motion-reduce:transition-none" aria-hidden />
+          <span className="flex min-w-0 flex-1 items-center gap-2">{title}</span>
+        </button>
+      </Tip>
       {actions && <div className="absolute top-1 right-1">{actions}</div>}
     </div>
   )

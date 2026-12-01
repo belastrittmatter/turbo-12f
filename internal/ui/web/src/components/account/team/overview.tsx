@@ -22,6 +22,7 @@ import { fetchHome } from "@/lib/home"
 import { refreshProjects } from "@/lib/projects"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 function projectCost(spend: TeamProjectRow["spend"]): number {
   return spend.usd > 0 ? spend.usd : (spend.estimatedUsd ?? 0)
@@ -134,11 +135,13 @@ function Members({ d }: { d: TeamPage }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <ul aria-label="Members" className="flex -space-x-2">
           {shown.map((m) => (
-            <li key={m.email} title={m.name || m.email}>
-              <PersonLink email={m.email} aria-label={m.name || m.email}>
-                <PersonAvatar email={m.email} label={m.name || m.email} className="ring-background ring-2" />
-              </PersonLink>
-            </li>
+            <Tip key={m.email} label={m.name || m.email}>
+              <li>
+                <PersonLink email={m.email} aria-label={m.name || m.email}>
+                  <PersonAvatar email={m.email} label={m.name || m.email} className="ring-background ring-2" />
+                </PersonLink>
+              </li>
+            </Tip>
           ))}
         </ul>
         <p className="text-muted-foreground text-sm">
@@ -250,10 +253,12 @@ export function TeamOverview({ d, syncAfterMutation }: { d: TeamPage; syncAfterM
             </div>
             <div>
               <dt className="inline">Created </dt>
-              <dd className="text-foreground inline" title={formatTime(d.created)}>
-                {formatAgo(d.created)}
-                {d.createdBy ? ` by ${d.createdBy}` : ""}
-              </dd>
+              <Tip label={formatTime(d.created)}>
+                <dd className="text-foreground inline">
+                  {formatAgo(d.created)}
+                  {d.createdBy ? ` by ${d.createdBy}` : ""}
+                </dd>
+              </Tip>
             </div>
             <div>
               <dt className="inline">Your role </dt>

@@ -1,5 +1,6 @@
 import type { BoardPartState, BoardRun } from "@/api/types"
 import { cn } from "@/lib/utils"
+import { Tip } from "@/components/optics/tooltip"
 
 /** How far one sector of a run has got. "here" is where the work stands while nothing is moving and nothing is asked. */
 export type PipState = "idle" | "here" | "run" | "pass" | "needs" | "fail"
@@ -31,14 +32,16 @@ const look: Record<PipState, { edge: string; fill: string; ink: string }> = {
   fail: { edge: "bg-danger", fill: "bg-[color-mix(in_oklab,var(--danger)_22%,var(--card))]", ink: "text-foreground" },
 }
 
-function Pip({ state, children, title }: { state: PipState; children: string; title?: string }) {
+function Pip({ state, children, tip }: { state: PipState; children: string; tip?: string }) {
   const c = look[state]
   return (
-    <li data-pip={state} title={title} className={cn("relative flex h-[1.375rem] min-w-0 flex-1 items-center justify-center px-1 text-[0.625rem] leading-none font-medium whitespace-nowrap", clip, c.edge)}>
-      <span aria-hidden className={cn("absolute inset-px", clip, c.fill, state === "run" && "animate-pulse motion-reduce:animate-none")} />
-      <span className={cn("relative truncate", c.ink)}>{children}</span>
-      <span className="sr-only">: {word[state]}</span>
-    </li>
+    <Tip label={tip}>
+      <li data-pip={state} className={cn("relative flex h-[1.375rem] min-w-0 flex-1 items-center justify-center px-1 text-[0.625rem] leading-none font-medium whitespace-nowrap", clip, c.edge)}>
+        <span aria-hidden className={cn("absolute inset-px", clip, c.fill, state === "run" && "animate-pulse motion-reduce:animate-none")} />
+        <span className={cn("relative truncate", c.ink)}>{children}</span>
+        <span className="sr-only">: {word[state]}</span>
+      </li>
+    </Tip>
   )
 }
 
@@ -48,7 +51,7 @@ export function RolePips({ run, className }: { run: Pick<BoardRun, "stage" | "ru
   return (
     <ol aria-label="Steps of this run" className={cn("flex gap-[3px]", className)}>
       {sectorNames.map((name, i) => (
-        <Pip key={name} state={states[i]!} title={`${name}: ${word[states[i]!]}`}>
+        <Pip key={name} state={states[i]!} tip={`${name}: ${word[states[i]!]}`}>
           {name}
         </Pip>
       ))}
@@ -73,11 +76,13 @@ export function PartPips({ parts, className }: { parts: BoardPartState[]; classN
   return (
     <ol aria-label={`${done} of ${parts.length} parts ready`} className={cn("flex flex-wrap gap-[3px]", className)}>
       {parts.map((p, i) => (
-        <li key={i} data-part={p} title={`Part ${i + 1}: ${partWord[p]}`} className={cn("h-2 w-4 [clip-path:polygon(0.25rem_0,100%_0,calc(100%-0.25rem)_100%,0_100%)]", partLook[p])}>
-          <span className="sr-only">
-            Part {i + 1}: {partWord[p]}
-          </span>
-        </li>
+        <Tip key={i} label={`Part ${i + 1}: ${partWord[p]}`}>
+          <li data-part={p} className={cn("h-2 w-4 [clip-path:polygon(0.25rem_0,100%_0,calc(100%-0.25rem)_100%,0_100%)]", partLook[p])}>
+            <span className="sr-only">
+              Part {i + 1}: {partWord[p]}
+            </span>
+          </li>
+        </Tip>
       ))}
     </ol>
   )
