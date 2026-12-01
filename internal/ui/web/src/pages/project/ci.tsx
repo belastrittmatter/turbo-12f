@@ -50,7 +50,7 @@ function Version({ c, latest, detailed }: { c: CICandidate; latest: boolean; det
             <CaretDown className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
           </span>
         </summary>
-        <ul className="grid gap-x-8 px-4 pt-1 pb-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-x-8 px-4 pt-1 pb-4 sm:grid-cols-2 @5xl/main:grid-cols-3">
           {checks.map((ck) => (
             <li key={ck.name} className="py-1.5 text-sm">
               <div className="flex items-center justify-between gap-3">

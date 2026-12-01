@@ -1,5 +1,6 @@
 import { GearSix, Plus } from "@phosphor-icons/react"
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { createPortal } from "react-dom"
 import { useSearchParams } from "react-router"
 
 import { ConnectGate, useCan } from "@/components/connect-gate"
@@ -248,7 +249,7 @@ export function ProjectBoardPage() {
             {d.canEdit && !startGate.allowed && <ConnectGate reason={startGate.reason ?? "Connect agy or omp under Your connections to start a conversation."} action="Connect an AI" className="mb-3" />}
             <div
               ref={boardRef}
-              className="grid auto-cols-[minmax(17rem,82%)] snap-x snap-mandatory scroll-px-1 grid-flow-col gap-3 overflow-x-auto pr-3 pb-4 sm:auto-cols-[minmax(17rem,46%)] lg:snap-none lg:auto-cols-auto lg:grid-flow-row lg:grid-cols-4 lg:overflow-visible"
+              className="grid auto-cols-[minmax(17rem,82%)] snap-x snap-mandatory scroll-px-1 grid-flow-col gap-3 overflow-x-auto pr-3 pb-4 sm:auto-cols-[minmax(17rem,46%)] @4xl/main:snap-none @4xl/main:auto-cols-auto @4xl/main:grid-flow-row @4xl/main:grid-cols-4 @4xl/main:overflow-visible"
             >
               {dnd.shown.map((c, index) => (
                 <BoardColumnView
@@ -280,7 +281,7 @@ export function ProjectBoardPage() {
                 />
               ))}
             </div>
-            {dnd.drag?.ghost && (
+            {dnd.drag?.ghost && createPortal(
               <ul className="pointer-events-none fixed top-0 left-0 z-50 rotate-1" style={{ width: dnd.drag.ghost.width, transform: `translate(${dnd.drag.ghost.x - dnd.drag.ghost.offsetX}px, ${dnd.drag.ghost.y - dnd.drag.ghost.offsetY}px)` }}>
                 <KanbanCard
                   card={dnd.drag.ghost.card}
@@ -298,7 +299,8 @@ export function ProjectBoardPage() {
                   onKeyDown={() => undefined}
                   consumeClick={() => false}
                 />
-              </ul>
+              </ul>,
+              document.body,
             )}
             <TicketDialog
               open={creating}

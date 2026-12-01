@@ -56,7 +56,7 @@ function Summary({ d, project }: { d: ProjectPage; project: string }) {
   const share = working + d.waiting > 0 ? formatPercent(working / (working + d.waiting)) : dash
   const cost = d.spend.usd > 0 || d.spend.tokens === 0 ? formatUsd(d.spend.usd) : dash
   return (
-    <MetricRow label="Project summary" className="mx-0 border-b-0 sm:grid-cols-4">
+    <MetricRow label="Project summary" className="mx-0 border-b-0 @4xl/main:grid-cols-4">
       <MetricCell label="Caught" value={d.catchRate == null ? dash : formatPercent(d.catchRate)} hint={found + escaped > 0 ? `${formatNumber(found)} of ${formatNumber(found + escaped)} problems` : "No problems found"} tip="Problems the checks found before release, out of all the problems found." />
       <MetricCell label="Released" value={total === 0 ? dash : `${formatNumber(d.released ?? 0)}/${formatNumber(total)}`} hint="conversations" />
       <MetricCell label="Working" value={share} hint={working + d.waiting > 0 ? `${formatDuration(working)} of ${formatDuration(working + d.waiting)}` : undefined} tip="Share of the time the factory worked rather than waited for people or checks." />

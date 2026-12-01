@@ -331,9 +331,9 @@ export function BugbashSection({ id, detailed, page }: { id: string; detailed: b
           <div className="space-y-4">
             {d.busy && <BusyBanner>The factory is working on this. This page refreshes by itself.</BusyBanner>}
             <FailedBanner failed={d.failed} />
-            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className="grid items-start gap-6 @5xl/main:grid-cols-[minmax(0,1fr)_22rem]">
               {d.steps.length > 0 ? <Steps d={d} id={id} detailed={detailed} pending={pending} run={run} /> : <p className="text-muted-foreground text-sm">No steps yet.</p>}
-              <div className="space-y-4 xl:sticky xl:top-16">
+              <div className="space-y-4 @5xl/main:sticky @5xl/main:top-16">
                 {d.canTest && (
                   <Tile id="report" title="Report a problem">
                     <Report id={id} pending={pending} run={run} />

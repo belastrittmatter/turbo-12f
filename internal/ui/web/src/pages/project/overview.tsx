@@ -144,7 +144,7 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
           />
         )}
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="grid gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_19rem]">
           <div className="min-w-0 space-y-4">
             <NeedsYou d={d} approvals={approvals} canStart={canStart} onChanged={refetch} />
             <InProgress d={d} canStart={canStart} onStart={() => setComposeOpen(true)} />

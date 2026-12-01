@@ -152,7 +152,7 @@ export function SloppinessMonitor({ project, id = "sloppiness", className }: { p
         )
       ) : (
         <div className="space-y-5">
-          <ul className="grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-3" aria-label={`${scopes.find((s) => s.value === scope)?.label} metrics`}>
+          <ul className="grid gap-x-8 gap-y-5 md:grid-cols-2 @5xl/main:grid-cols-3" aria-label={`${scopes.find((s) => s.value === scope)?.label} metrics`}>
             {d.metrics.map((m) => (
               <MetricCard key={m.metric} metric={m} fromMs={d.fromMs} toMs={d.toMs} range={d.range} />
             ))}

@@ -26,14 +26,14 @@ export function scrollToSection(id: GarageSectionId) {
 /** Jump links to each group; on wide screens it stays beside the content. */
 export function GarageNav({ sections }: { sections: { id: GarageSectionId; label: string }[] }) {
   return (
-    <nav aria-label="Settings groups" className="flex flex-wrap gap-x-5 gap-y-1 lg:sticky lg:top-6 lg:flex-col lg:gap-y-0.5 lg:self-start">
+    <nav aria-label="Settings groups" className="flex flex-wrap gap-x-5 gap-y-1 @4xl/main:sticky @4xl/main:top-6 @4xl/main:flex-col @4xl/main:gap-y-0.5 @4xl/main:self-start">
       {sections.map((s) => (
         <button
           key={s.id}
           type="button"
           onClick={() => scrollToSection(s.id)}
           className={cn(
-            "focus-visible:ring-ring/50 rounded-md py-1.5 text-left text-sm outline-none focus-visible:ring-2 lg:px-2",
+            "focus-visible:ring-ring/50 rounded-md py-1.5 text-left text-sm outline-none focus-visible:ring-2 @4xl/main:px-2",
             s.id === "danger" ? "text-danger" : "text-muted-foreground hover:text-foreground",
           )}
         >

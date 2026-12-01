@@ -209,7 +209,7 @@ export function TeamOverview({ d, syncAfterMutation }: { d: TeamPage; syncAfterM
 
       <Tile id="team-projects" title="Projects" meta={d.projects.length} action={adders}>
         {(d.projects.length > 0 || d.totalRequests > 0) && (
-          <MetricRow label="Team totals" className={detailed ? "[&>*]:border-b-0 sm:grid-cols-4" : "[&>*]:border-b-0 sm:grid-cols-3"}>
+          <MetricRow label="Team totals" className={detailed ? "[&>*]:border-b-0 @4xl/main:grid-cols-4" : "[&>*]:border-b-0 sm:grid-cols-3"}>
             <MetricCell label="Conversations" value={formatNumber(d.totalRequests)} />
             <MetricCell label="Released" value={formatNumber(d.released)} />
             <MetricCell label="Spent" value={formatUsd(projectCost(d.spend))} />
@@ -223,8 +223,8 @@ export function TeamOverview({ d, syncAfterMutation }: { d: TeamPage; syncAfterM
 
       {detailed && (
         <BentoGrid>
-          <ContributorsTile contributors={d.contributors} className="md:col-span-6 xl:col-span-12" />
-          <TeamRolesTile roles={d.teamRoles} className="md:col-span-6 xl:col-span-12" />
+          <ContributorsTile contributors={d.contributors} className="@3xl/main:col-span-6 @5xl/main:col-span-12" />
+          <TeamRolesTile roles={d.teamRoles} className="@3xl/main:col-span-6 @5xl/main:col-span-12" />
         </BentoGrid>
       )}
 

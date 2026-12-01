@@ -99,14 +99,14 @@ export function QualitySection({ id, detailed }: { id: string; detailed: boolean
 
             {detailed && (
               <BentoGrid>
-                <Tile id="severity" title="Findings" className="md:col-span-3 xl:col-span-4">
+                <Tile id="severity" title="Findings" className="@3xl/main:col-span-3 @5xl/main:col-span-4">
                   <ul className="-mx-2 space-y-1">
                     {severity.map((s) => (
                       <RankedRow key={s.label} label={s.label} value={s.value} max={severityMax} lead={s.lead} />
                     ))}
                   </ul>
                 </Tile>
-                <Tile id="rework" title="Rework" className="md:col-span-3 xl:col-span-4">
+                <Tile id="rework" title="Rework" className="@3xl/main:col-span-3 @5xl/main:col-span-4">
                   {rework.length === 0 ? (
                     <p className="text-muted-foreground flex items-center gap-2 text-sm">
                       <CheckCircle className="text-success size-4" weight="fill" aria-hidden /> Nothing was sent back
@@ -119,10 +119,10 @@ export function QualitySection({ id, detailed }: { id: string; detailed: boolean
                     </ul>
                   )}
                 </Tile>
-                <Tile id="open" title="Blockers" meta={d.openFindings.length > 0 ? formatNumber(d.openFindings.length) : undefined} className="md:col-span-6 xl:col-span-4">
+                <Tile id="open" title="Blockers" meta={d.openFindings.length > 0 ? formatNumber(d.openFindings.length) : undefined} className="@3xl/main:col-span-6 @5xl/main:col-span-4">
                   <FindingsList findings={d.openFindings} empty="No blockers" />
                 </Tile>
-                <Tile id="roles" title="Verdicts" className="md:col-span-6 xl:col-span-12">
+                <Tile id="roles" title="Verdicts" className="@3xl/main:col-span-6 @5xl/main:col-span-12">
                   <ScrollRegion label="Role verdicts" className="rounded-lg border">
                     <table className="w-full text-sm tabular-nums">
                       <thead>

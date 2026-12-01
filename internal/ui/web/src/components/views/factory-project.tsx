@@ -107,7 +107,7 @@ function OperatorPanels({ project, d }: { project: string; d: ProjectPage }) {
                 }))
             return (
               <>
-                <MetricRow label="Health" className="sm:grid-cols-4">
+                <MetricRow label="Health" className="@4xl/main:grid-cols-4">
                   <MetricCell label="Spent" value={formatUsd(m.totals.costUsd)} hint={`${formatNumber(m.totals.spans)} runs`} />
                   <MetricCell label="Per conversation" value={formatUsd(m.totals.conversations > 0 ? m.totals.costUsd / m.totals.conversations : 0)} hint={`${formatNumber(m.totals.conversations)} ${m.totals.conversations === 1 ? "conversation" : "conversations"}`} />
                   <MetricCell label="Tool failures" value={formatPercent(rate)} hint={`${formatNumber(m.totals.toolFailures)}/${formatNumber(m.totals.toolCalls)} calls`} tone={rate >= 0.1 ? "text-warning" : undefined} />
@@ -135,7 +135,7 @@ function OperatorPanels({ project, d }: { project: string; d: ProjectPage }) {
         </PanelState>
       </Tile>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 @5xl/main:grid-cols-2">
         <Tile id="op-queue" title="Queue" meta={open.length > 0 ? formatNumber(open.length) : undefined}>
           {open.length === 0 ? (
             <EmptyLine icon={CheckCircle} tone="success">
@@ -191,7 +191,7 @@ function LeadPanels({ project }: { project: string }) {
   const board = useBoard(project)
 
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid gap-4 @5xl/main:grid-cols-2">
       <Tile id="lead-time" title="Time by step" meta="30d">
         <PanelState page={metrics}>
           {(m) => {
@@ -214,7 +214,7 @@ function LeadPanels({ project }: { project: string }) {
             const broken = cards.filter((c) => c.syncError).length
             return (
               <>
-                <MetricRow label="Board" className="sm:grid-cols-4">
+                <MetricRow label="Board" className="@4xl/main:grid-cols-4">
                   {b.columns.map((c) => (
                     <MetricCell key={c.id} label={c.name} value={formatNumber(c.cards.length)} />
                   ))}
@@ -239,7 +239,7 @@ function ChecksPanels({ project, d }: { project: string; d: ProjectPage }) {
   const metrics = useProjectMetrics(project, "30d")
 
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid gap-4 @5xl/main:grid-cols-2">
       <Tile id="checks-defects" title="Defects">
         <MetricRow label="Defects" className="-mb-4 grid-cols-3 border-b-0 [&>*]:border-b-0">
           <MetricCell label="Found" value={formatNumber(d.found)} />

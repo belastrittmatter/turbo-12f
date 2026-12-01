@@ -192,7 +192,7 @@ function OverviewBody({
       {d.lanes.length > 0 && (factory || detailed) && <PartsTile d={d} />}
 
       {detailed ? (
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid gap-4 @5xl/main:grid-cols-2">
           <ReleaseTile id={id} d={d} detailed={detailed} />
           <ActivityTile id={id} d={d} detailed={detailed} />
         </div>

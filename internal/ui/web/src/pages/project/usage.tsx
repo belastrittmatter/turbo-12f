@@ -34,7 +34,7 @@ export function ProjectUsagePage() {
             <div className="grid gap-4">
               <UsageWindow d={d} days={days} />
               <Daily d={d} metric={metric} setMetric={setMetric} />
-              <div className="grid items-start gap-4 lg:grid-cols-2">
+              <div className="grid items-start gap-4 @4xl/main:grid-cols-2">
                 <Models d={d} />
                 <Runs d={d} />
               </div>

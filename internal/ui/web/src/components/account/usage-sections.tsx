@@ -293,7 +293,7 @@ function Quality({ d }: { d: ScorecardPage }) {
   const escaped = d.escapedDefects ?? 0
   return (
     <Tile id="usage-quality" title="Quality">
-      <MetricRow label="Quality" className="-mb-4 grid-cols-2 overflow-hidden rounded-b-xl border-b-0 sm:grid-cols-4 [&>*]:border-b-0">
+      <MetricRow label="Quality" className="-mb-4 grid-cols-2 overflow-hidden rounded-b-xl border-b-0 @4xl/main:grid-cols-4 [&>*]:border-b-0">
         <MetricCell label="Criteria done" value={d.criteriaTotal ? `${formatNumber(d.criteriaMet ?? 0)}/${formatNumber(d.criteriaTotal)}` : dash} />
         <MetricCell label="Problems caught" value={d.catchRate == null ? dash : formatPercent(d.catchRate)} hint={d.catchRate == null ? undefined : `${formatNumber(d.foundDefects ?? 0)} found`} />
         <MetricCell label="Escaped" value={formatNumber(escaped)} tone={escaped > 0 ? toneClasses.warn.text : undefined} tip="Problems that got through to release." />

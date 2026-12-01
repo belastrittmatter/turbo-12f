@@ -59,7 +59,7 @@ export function ReviewBody({ review, detailed }: { review: ReviewBrief; detailed
   const slopEmpty = slopIncomplete ? `Not checked: ${slopGate.detail}.` : "None."
   return (
     <>
-      <ul className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3" aria-label="Automated checks">
+      <ul className="grid gap-x-6 sm:grid-cols-2 @4xl/main:grid-cols-3" aria-label="Automated checks">
         {review.gates.map((g) => {
           const look = gateOf(g.status)
           return (
@@ -95,7 +95,7 @@ export function ReviewBody({ review, detailed }: { review: ReviewBrief; detailed
 
       <FocusList heading="Risky changes" empty="None." items={review.focus.risks} total={review.focus.risksTotal} />
       {detailed && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 @4xl/main:grid-cols-2">
           <FocusList heading="Choices" empty="None." items={review.focus.decisions} total={review.focus.decisionsTotal} />
           <FocusList heading="Slop" empty={slopEmpty} items={review.focus.slop} total={review.focus.slopTotal} />
         </div>
@@ -114,7 +114,7 @@ export function reviewSummary(review: ReviewBrief): string {
 export function NumbersRow({ review }: { review: ReviewBrief }) {
   const o = review.outcomes
   return (
-    <MetricRow label="Numbers" className="-mb-4 border-b-0 lg:grid-cols-5 [&>*]:border-b-0">
+    <MetricRow label="Numbers" className="-mb-4 border-b-0 @4xl/main:grid-cols-5 [&>*]:border-b-0">
       <MetricCell label="Requirements" tip={stat["Criteria shipped"]} value={o.criteriaTotal > 0 ? `${formatNumber(o.criteriaMet)}/${formatNumber(o.criteriaTotal)}` : "–"} hint="shipped" />
       <MetricCell
         label="Caught"

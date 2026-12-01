@@ -162,7 +162,7 @@ export function ObserverEntryCard({ entry, showRequest = true, showProject = tru
   const kind = observerKinds[entry.kind]
   return (
     <li className="grid gap-1">
-      <div className="flex min-w-0 items-center gap-1.5 text-sm">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
         <kind.icon className="text-muted-foreground size-4 shrink-0" aria-hidden />
         <span className="min-w-0 truncate">
           <span className="font-medium">{kind.label}</span>
@@ -173,7 +173,7 @@ export function ObserverEntryCard({ entry, showRequest = true, showProject = tru
             </>
           )}
         </span>
-        <span className="text-muted-foreground ml-auto flex max-w-[60%] min-w-0 items-center gap-2 text-xs">
+        <span className="text-muted-foreground flex min-w-0 basis-full items-center gap-2 pl-[1.375rem] text-xs @xl/main:ml-auto @xl/main:max-w-[60%] @xl/main:basis-auto @xl/main:pl-0">
           <ResultMark entry={entry} />
           {showRequest && <RequestLink id={entry.request} tab={kind.tab} className="text-muted-foreground hover:text-foreground min-w-0 truncate font-normal" />}
           {showRequest && showProject && entry.project && <span className="shrink-0 font-mono">{entry.project}</span>}

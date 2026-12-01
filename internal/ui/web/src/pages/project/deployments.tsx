@@ -237,7 +237,7 @@ export function ProjectDeploymentsPage() {
         {(d) => (
           <ProjectPageFrame project={project} title="Deployments">
             <div className="space-y-4">
-              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+              <div className="grid gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_19rem]">
                 <div className="min-w-0 space-y-4">
                   <FailedAttempt project={project} attempts={unresolved(d.promotions)} showChecks={rollup.data?.role !== "client" && rollup.data?.level !== "client"} />
                   {rollup.data && (

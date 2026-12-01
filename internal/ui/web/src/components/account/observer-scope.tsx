@@ -72,7 +72,7 @@ export function ObserverScope({ observer, operator, onClose }: { observer: Obser
 
   return (
     <div className="grid gap-4 border-t pt-4">
-      <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
+      <div className="grid gap-6 @4xl/main:grid-cols-2 @4xl/main:gap-8">
         <div className="grid content-start gap-2">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-medium">

@@ -178,7 +178,7 @@ function PartRun({
       edge={attention}
       icon={<info.icon className={cn("size-4", toneClasses[info.tone].text)} weight={ready ? "fill" : "bold"} aria-label={lane.state} />}
       trailing={
-        <div className="flex w-40 items-center justify-end gap-3">
+        <div className="flex items-center justify-end gap-3 @2xl/main:w-40">
           {retries > 0 && (
             <span className="text-warning inline-flex items-center gap-1 text-xs tabular-nums">
               <ArrowUUpLeft className="size-3.5" weight="bold" aria-hidden /> {count(retries, "retry", "retries")}

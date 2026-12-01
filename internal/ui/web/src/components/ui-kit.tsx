@@ -12,7 +12,7 @@ import { formatDuration } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 export function BentoGrid({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("grid grid-cols-1 gap-4 md:grid-cols-6 xl:grid-cols-12", className)}>{children}</div>
+  return <div className={cn("grid grid-cols-1 gap-4 @3xl/main:grid-cols-6 @5xl/main:grid-cols-12", className)}>{children}</div>
 }
 
 export function InfoTip({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
@@ -62,7 +62,7 @@ export function Tile({
   const heading = `${id}-title`
   return (
     <section aria-labelledby={heading} className={cn("bg-card flex min-w-0 flex-col gap-3 rounded-xl border p-4 shadow-xs", className)}>
-      <div className="flex min-h-6 items-center justify-between gap-2">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <h2 id={heading} className={cn("flex min-w-0 items-center gap-2 text-sm font-medium", icon ? "text-muted-foreground" : "text-foreground")}>
             {icon}
@@ -178,7 +178,7 @@ export function StatTile({
         <span className="min-w-0">{label}</span>
         <InfoTip label={label}>{info}</InfoTip>
       </p>
-      <p className={cn("font-semibold tracking-tight tabular-nums", compact ? "text-2xl" : "text-2xl xl:text-3xl")}>
+      <p className={cn("font-semibold tracking-tight tabular-nums", compact ? "text-2xl" : "text-2xl @5xl/main:text-3xl")}>
         {text !== undefined ? (
           text
         ) : seconds !== undefined ? (

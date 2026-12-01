@@ -179,7 +179,7 @@ export function MilestonesTile({
       info="Progress across planned sprints and roadmap checkpoints for this project."
       className={className}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 @4xl/main:grid-cols-3">
         {milestones.map((m) => (
           <Card key={m.name} className="gap-2.5 p-3.5">
             <div className="flex items-center justify-between gap-2">

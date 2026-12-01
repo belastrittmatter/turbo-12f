@@ -66,7 +66,7 @@ export function ReleaseTile({ id, d, detailed }: { id: string; d: OverviewPage; 
           </ul>
         )}
       </div>
-      <MetricRow label="Release checks" className="mt-auto -mb-4 border-b-0 sm:grid-cols-4 [&>*]:border-b-0">
+      <MetricRow label="Release checks" className="mt-auto -mb-4 border-b-0 @4xl/main:grid-cols-4 [&>*]:border-b-0">
         <MetricCell
           label="Requirements"
           value={o.criteriaTotal > 0 ? `${formatNumber(o.criteriaMet)}/${formatNumber(o.criteriaTotal)}` : "–"}

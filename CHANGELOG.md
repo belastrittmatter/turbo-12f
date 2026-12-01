@@ -423,6 +423,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- On phones, tablets and laptops with the sidebar open, pages stacked or squeezed their tiles by the window's width;
+  they now follow the room the page actually has, and tile headers, part rows and Observer decisions wrap.
 - A repository the factory creates has GitHub Actions turned on, so its CI workflow runs; GitHub left it off before.
 - A project on a person's own GitHub account had an empty board and no CI runs: both read GitHub with the factory's
   login (404, or no gh on cloud). They now use the connector's GitHub, then the viewer's.

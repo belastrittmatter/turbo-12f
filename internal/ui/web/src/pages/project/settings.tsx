@@ -44,7 +44,7 @@ export function ProjectSettingsPage() {
   return (
     <PageBody>
       <ProjectPageFrame project={project} title="Settings">
-        <div className="grid gap-x-12 gap-y-6 lg:grid-cols-[12rem_minmax(0,1fr)]">
+        <div className="grid gap-x-12 gap-y-6 @4xl/main:grid-cols-[12rem_minmax(0,1fr)]">
           <GarageNav sections={sections} />
           <div className="mx-auto min-w-0 max-w-4xl">
             <Loaded page={page} skeleton={<PageSkeleton rows={2} />}>

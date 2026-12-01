@@ -125,7 +125,7 @@ export function PersonPageView() {
         {(d) => (
           <>
             <Header d={d} refetch={page.refetch} />
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_16rem]">
               <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
                 <PinnedProjects projects={d.pinned} />
                 <ActivitySection key={d.handle || "me"} path={`/api/people/${encodeURIComponent(d.handle || "me")}/activity`} label={`Activity of ${d.name}`} />

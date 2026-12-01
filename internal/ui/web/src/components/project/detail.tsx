@@ -25,7 +25,7 @@ export function ProjectFigures({ d, milestone: withMilestone }: { d: ProjectPage
   const next = milestone ? share(milestone.done, milestone.total, "") : { value: "–", hint: d.milestones.length > 0 ? "All finished" : "None planned" }
   return (
     <Tile id="project-figures" title="Progress">
-      <MetricRow label="Progress" className={cn("-mb-4 border-b-0 [&>*]:border-b-0", withMilestone ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
+      <MetricRow label="Progress" className={cn("-mb-4 border-b-0 [&>*]:border-b-0", withMilestone ? "@4xl/main:grid-cols-4" : "sm:grid-cols-3")}>
         <MetricCell label="Parts" value={parts.value} hint={parts.hint} />
         <MetricCell label="Requirements" value={requirements.value} hint={requirements.hint} />
         {withMilestone && (
@@ -62,7 +62,7 @@ export function ProjectFacts({ d }: { d: ProjectPage }) {
   const preview = d.preview
   return (
     <Tile id="project-facts" title="Repository">
-      <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-3 [&_dt]:text-muted-foreground [&_dd]:mt-0.5">
+      <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2 @4xl/main:grid-cols-3 [&_dt]:text-muted-foreground [&_dd]:mt-0.5">
         <div>
           <dt>GitHub</dt>
           <dd>
@@ -156,11 +156,11 @@ export function ClientCharts({ d }: { d: ProjectPage }) {
     Date.now() / 1000,
   )
   return (
-    <div className="grid gap-4 lg:grid-cols-5">
-      <Tile id="client-delivery" title="Delivery" className="lg:col-span-3">
+    <div className="grid gap-4 @4xl/main:grid-cols-5">
+      <Tile id="client-delivery" title="Delivery" className="@4xl/main:col-span-3">
         <DeliveryChart points={series} />
       </Tile>
-      <Tile id="client-quality" title="Quality" className="lg:col-span-2">
+      <Tile id="client-quality" title="Quality" className="@4xl/main:col-span-2">
         <Gauge value={d.catchRate} label="caught early" />
         <MetricRow label="Problems" className="grid-cols-2">
           <MetricCell label="Found" value={formatNumber(d.found)} />

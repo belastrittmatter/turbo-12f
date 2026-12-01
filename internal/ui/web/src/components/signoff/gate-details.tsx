@@ -5,7 +5,7 @@ import type { GateInfo } from "@/api/types"
 /** What the release gate looked at: the checks it ran, the tree it ran them on, and who else is in this release. */
 export function GateBody({ g }: { g: GateInfo }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 @4xl/main:grid-cols-2">
       {g.checks.length > 0 && (
         <table className="w-full rounded-lg border text-sm">
           <caption className="sr-only">Release checks</caption>
