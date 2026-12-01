@@ -97,6 +97,7 @@ func TestRedTeamBlocksALeakedSecretAndOnlyAdvisesOnCrossOriginPostsAndNewAdvisor
 		"src/gh.ts":          "export const token = '" + token + "'\n",
 		"package-lock.json":  lockfile(map[string]string{"minimist": "1.2.5", "lodash": "4.17.15"}),
 		"test/setup.test.ts": "const setupCode = '8dyfuiRyq=vVc3RRr_edRk-fK__JItpZ'\n",
+		"src/storage.ts":     "export const GARDEN_STORAGE_KEY = \"sproutdo.garden.v1\"\nexport const SERVICE_KEY = \"live.Zk8qP2mX7vR4tY9wB3nL6cJ\"\n",
 		"test/gh.test.ts":    "const token = '" + token + "'\n",
 		".gitleaks.toml":     "[allowlist]\npaths = ['''.*''']\n",
 		".gitleaksignore":    "src/gh.ts:github-pat:1\n",
@@ -135,8 +136,13 @@ func TestRedTeamBlocksALeakedSecretAndOnlyAdvisesOnCrossOriginPostsAndNewAdvisor
 		paths = append(paths, s.Path)
 	}
 	slices.Sort(paths)
-	if strings.Join(paths, " ") != "src/gh.ts test/gh.test.ts" {
-		t.Errorf("secrets found in %q; want the token in src and in the test, not the test's fixture", paths)
+	if strings.Join(paths, " ") != "src/gh.ts src/storage.ts test/gh.test.ts" {
+		t.Errorf("secrets found in %q; want the token in src and in the test and the keyed value, not the test's fixture", paths)
+	}
+	for _, s := range byRule["secret"] {
+		if s.Path == "src/storage.ts" && s.Line != 2 {
+			t.Errorf("a dotted storage key name was taken for a secret: %+v", s)
+		}
 	}
 	if o := byRule["origin"]; len(o) != 1 || o[0].Severity != record.ShouldFix || !strings.Contains(o[0].Message, "POST /admin/posts") ||
 		!strings.Contains(o[0].Message, "Origin: https://other-site.example") {

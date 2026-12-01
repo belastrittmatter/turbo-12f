@@ -36,6 +36,10 @@ id = "generic-api-key"
 [[rules.allowlists]]
 description = "test fixtures: a value in a test file is not a credential by entropy alone"
 paths = ['''(^|/)(tests?|e2e|__tests__|fixtures?)/''', '''\.(test|spec)\.[cm]?[jt]sx?$''']
+[[rules.allowlists]]
+description = "key names: lower-case words joined by dots (a storage or config key such as app.settings.v1), not a credential"
+regexTarget = "secret"
+regexes = ['''^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+$''']
 `
 
 func DefaultOSVCache() string {

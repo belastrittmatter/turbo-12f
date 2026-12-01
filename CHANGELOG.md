@@ -431,6 +431,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- The red team took a storage key name such as `sproutdo.garden.v1` for a leaked API key and refused the release;
+  lower-case dotted names are not secrets. A real key in the same shape of line is still caught.
 - In the cloud, parts the factory had merged were lost when the project's staging branch moved on GitHub during a run:
   the rejected push was ignored. The worker now merges GitHub's staging in, pushes again, and fails loudly on conflict.
 - UI check pictured a page under the wrong screen when a step only mentioned it ("in Settings order" on Today's Garden)
