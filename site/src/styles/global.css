@@ -94,6 +94,7 @@
     color: var(--foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    font-size-adjust: from-font;
     text-rendering: optimizeLegibility;
   }
   h1, h2, h3 {
@@ -270,7 +271,9 @@
 .marquee-track {
   display: flex;
   width: max-content;
-  animation: marquee 38s linear infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: marquee 38s linear infinite;
+  }
 }
 .marquee:hover .marquee-track {
   animation-play-state: paused;
@@ -325,12 +328,14 @@
     transition: rotate 0.25s ease;
   }
   .faq details::details-content {
-    transition: block-size 0.28s ease, content-visibility 0.28s;
+    transition-property: block-size, content-visibility;
+    transition-duration: 0.28s;
+    transition-timing-function: ease;
     transition-behavior: allow-discrete;
   }
 }
 
-/* Pause motion offscreen; stop it for reduced motion */
+/* Pause motion offscreen */
 [data-loop] .anim,
 [data-loop] .anim * {
   animation-play-state: paused;
@@ -339,13 +344,6 @@
 [data-loop].in-view .anim * {
   animation-play-state: running;
 }
-@media (prefers-reduced-motion: reduce) {
-  .anim,
-  .anim *,
-  .marquee-track {
-    animation: none !important;
-  }
-}
 
 @keyframes pulse-dot {
   50% {
@@ -353,11 +351,8 @@
   }
 }
 .pulse {
-  animation: pulse-dot 1.1s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .pulse {
-    animation: none;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pulse-dot 1.1s ease-in-out infinite;
   }
 }
 

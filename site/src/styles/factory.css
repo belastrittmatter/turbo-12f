@@ -36,7 +36,6 @@
   --edge: var(--c-info);
   --fill: color-mix(in oklab, var(--c-info) 20%, var(--background));
   --ink: var(--foreground);
-  animation: pip-pulse 1.1s ease-in-out infinite;
 }
 .pip[data-s="pass"] {
   --edge: color-mix(in oklab, var(--c-success) 75%, var(--background));
@@ -53,9 +52,9 @@
     opacity: 0.6;
   }
 }
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: no-preference) {
   .pip[data-s="run"] {
-    animation: none;
+    animation: pip-pulse 1.1s ease-in-out infinite;
   }
 }
 

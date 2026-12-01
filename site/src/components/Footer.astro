@@ -55,9 +55,9 @@ const cols = [
       <div class="grid grid-cols-2 gap-x-10 gap-y-10 sm:grid-cols-4 sm:gap-x-12 md:gap-x-16">
         {cols.map((c) => (
           <nav aria-label={c.title} class="flex flex-col gap-4">
-            <h2 class="text-foreground text-[15px] font-semibold tracking-normal">{c.title}</h2>
+            <h2 class="text-foreground text-[0.9375rem] font-semibold tracking-normal">{c.title}</h2>
             <ul class="flex flex-col gap-1.5">
-              {c.items.map((i) => <li><a href={i.href} class="text-muted-foreground hover:text-primary text-[15px] leading-7 transition-colors">{i.label}</a></li>)}
+              {c.items.map((i) => <li><a href={i.href} class="text-muted-foreground hover:text-primary text-[0.9375rem] leading-7 transition-colors">{i.label}</a></li>)}
             </ul>
           </nav>
         ))}
