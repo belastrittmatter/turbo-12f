@@ -431,6 +431,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- Release in the cloud failed with "transport 'https' not allowed": the merge to main was pushed with the factory's
+  offline git. It is now pushed with networked git, like the rest of publishing.
 - A release check that failed stayed failed for that staging tree even after the factory fixed the false alarm; a
   failure is now only reused by the same factory build, and a newer one checks again.
 - The red team took a storage key name such as `sproutdo.garden.v1` for a leaked API key and refused the release;

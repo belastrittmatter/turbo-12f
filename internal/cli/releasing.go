@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os/user"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
@@ -152,8 +154,9 @@ func releaseMerge(e env, h record.Home, g release.GateResult, cs []release.Carri
 		return fmt.Errorf("merge %s into %s: %w", p.Branches.Staging, p.Branches.Main, err)
 	}
 	if b.GitHub != "" {
-		if out, err := gitio.Run(b.Repo, "push", "origin", p.Branches.Main); err != nil {
-			return fmt.Errorf("push %s: %v %s", p.Branches.Main, err, out)
+		// gitio is the factory's offline git (GIT_ALLOW_PROTOCOL=none); publishing to GitHub is the one networked step.
+		if out, errOut, err := ghrepo.OSGitRun(context.Background(), b.Repo, "push", "origin", "--", "refs/heads/"+p.Branches.Main+":refs/heads/"+p.Branches.Main); err != nil {
+			return fmt.Errorf("push %s: %v %s", p.Branches.Main, err, strings.TrimSpace(out+"\n"+errOut))
 		}
 	}
 	res, err := devops.Promote(h, devops.PromoteSpec{Request: req, Project: p.Name, RepoDir: b.Repo, Ref: p.Branches.Main, Deployer: devops.DryRunOnly{}})
