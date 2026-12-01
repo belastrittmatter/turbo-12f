@@ -94,7 +94,9 @@ Before(async ({ page }) => {
 AfterStep(async ({ page, $step, $testInfo }) => {
   const title = $step.title.toLowerCase();
   const hits = SCREENS.filter((s) => title.includes(s.term.toLowerCase()));
-  if (hits.length === 0) {
+  // A step that names several screens ("the nav shows Task Inbox, Eisenhower Matrix, ...") shows only one of them, so
+  // each name would label the same page as another screen and fail UI check on screens the change never touched.
+  if (hits.length !== 1) {
     return;
   }
   const scenario = $testInfo.tags.map((t) => t.replace(/^@/, '')).find((t) => /-SC-\d+$/.test(t)) ?? 'unknown';
