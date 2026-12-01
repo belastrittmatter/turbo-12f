@@ -99,6 +99,14 @@ AfterStep(async ({ page, $step, $testInfo }) => {
   if (hits.length !== 1) {
     return;
   }
+  // A step can name a screen while another one is open ("daily tasks come first, in their Settings order" on Today's
+  // Garden). When the page's title or main heading names a different screen and not this one, the step is not a
+  // picture of this screen.
+  const heading = (await page.evaluate(() => document.title + ' ' + Array.from(document.querySelectorAll('h1'), (h) => h.textContent ?? '').join(' ')).catch(() => '')).toLowerCase();
+  const shown = SCREENS.filter((s) => heading.includes(s.term.toLowerCase()));
+  if (shown.length > 0 && !shown.some((s) => hits.includes(s))) {
+    return;
+  }
   const scenario = $testInfo.tags.map((t) => t.replace(/^@/, '')).find((t) => /-SC-\d+$/.test(t)) ?? 'unknown';
   const point = (capturePoints.get($testInfo.testId) ?? 0) + 1;
   capturePoints.set($testInfo.testId, point);

@@ -431,6 +431,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- UI check pictured a page under the wrong screen when a step only mentioned it ("in Settings order" on Today's Garden)
+  and then refused the part; a step is not pictured when the page's title or heading names another screen.
 - A part's question asked while other parts were building could not be answered: its options and answer box were
   greyed out. They now take an answer at once; only Send waits until the building parts stop.
 - A conversation with several parts showed "done: on staging" as soon as the first part landed; it is done once all are.
