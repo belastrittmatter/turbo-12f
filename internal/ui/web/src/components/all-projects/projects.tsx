@@ -2,7 +2,7 @@ import { WarningOctagon } from "@phosphor-icons/react"
 import { Link } from "react-router"
 
 import type { ProjectRow } from "@/components/all-projects/model"
-import { DraftPill } from "@/components/shell/marks"
+import { DraftMark } from "@/components/shell/marks"
 import type { DraftEntry } from "@/components/shell/sidebar-model"
 import { formatAgo } from "@/lib/format"
 import { projectPath } from "@/lib/request-tabs"
@@ -77,7 +77,7 @@ export function ProjectStatusList({ rows, drafts }: { rows: ProjectRow[]; drafts
               <span className="min-w-0 flex-1 space-y-0.5 text-sm">
                 <span className="flex items-center gap-2">
                   <span className="truncate font-mono text-[0.8125rem] font-medium">{d.name}</span>
-                  <DraftPill />
+                  <DraftMark />
                 </span>
                 <span className="text-muted-foreground block text-pretty">Not created yet. Confirm it in the conversation.</span>
               </span>

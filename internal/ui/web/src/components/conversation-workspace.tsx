@@ -1,36 +1,23 @@
-import {
-  ArrowRight,
-  Bug,
-  CaretDown,
-  CaretRight,
-  Eye,
-  FlowArrow,
-  Hammer,
-  Images,
-  Pause,
-  Rocket,
-  Sparkle,
-  TerminalWindow,
-} from "@phosphor-icons/react"
+import { CaretDown, CaretRight, Eye, Hammer, Rocket, Sparkle, TerminalWindow } from "@phosphor-icons/react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 
 import type { ConversationPage } from "@/api/types"
 import { FailedBanner } from "@/components/banners"
-import { Confirm } from "@/components/confirm"
-import { FactoryDiagram } from "@/components/factory-diagram"
 import { Markdown } from "@/components/markdown"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
 import { Spinner } from "@/components/optics/spinner"
-import { PartRow } from "@/components/part-row"
-import { SnapshotGrid } from "@/components/signoff/snapshot-grid"
-import { stateInfo, toneClasses } from "@/components/status"
-import { formatDuration, formatTime } from "@/lib/format"
-import { requestPath, sectionPath } from "@/lib/request-tabs"
+import { Tip } from "@/components/optics/tooltip"
+import { SnapshotStrip } from "@/components/signoff/snapshot-strip"
+import { plainReasons } from "@/components/signoff/verdict"
+import { ReleaseButtons } from "@/components/signoff/verdict-card"
+import { nowTone, StatusDot, stateInfo, type Tone } from "@/components/status"
+import { Tile } from "@/components/ui-kit"
+import { formatDuration, formatNumber, formatTime } from "@/lib/format"
+import { requestPath } from "@/lib/request-tabs"
 import type { RunAction } from "@/lib/use-actions"
-import { cn } from "@/lib/utils"
 
 export function LiveActivityCard({ d, children }: { d: ConversationPage; children?: ReactNode }) {
   const working = Boolean(d.job) || d.busy || d.building || d.working || Boolean(d.activity)
@@ -121,6 +108,7 @@ export function ConfirmedPlanCard({ d }: { d: ConversationPage }) {
   const defaultOpen = !d.building && d.lanes.length === 0
   const [open, setOpen] = useState(defaultOpen)
   if (!d.confirmed || !d.confirmedPlain) return null
+  const by = `Confirmed by ${d.confirmed}`
   return (
     <Card className="gap-3 p-4">
       <button
@@ -131,10 +119,10 @@ export function ConfirmedPlanCard({ d }: { d: ConversationPage }) {
       >
         <div className="flex min-w-0 items-center gap-2">
           <Sparkle className="size-4 shrink-0 text-success" aria-hidden />
-          <span className="font-medium text-sm">Confirmed plan</span>
-          <Badge variant="outline" className="text-xs">
-            Confirmed by {d.confirmed}
-          </Badge>
+          <span className="font-medium text-sm">Plan</span>
+          <Tip label={by}>
+            <span className="text-muted-foreground truncate text-xs">{by}</span>
+          </Tip>
         </div>
         {open ? <CaretDown className="text-muted-foreground size-4 shrink-0" aria-hidden /> : <CaretRight className="text-muted-foreground size-4 shrink-0" aria-hidden />}
       </button>
@@ -147,11 +135,19 @@ export function ConfirmedPlanCard({ d }: { d: ConversationPage }) {
   )
 }
 
-const releaseText: Record<ConversationPage["release"]["state"], string> = {
-  none: "Nothing to release yet",
-  red: "Not ready to release",
-  green: "Ready to release",
-  delivered: "Released",
+const release: Record<ConversationPage["release"]["state"], { word: string; tone: Tone }> = {
+  none: { word: "Nothing to release yet", tone: "neutral" },
+  red: { word: "Not ready", tone: "warn" },
+  green: { word: "Ready to release", tone: "success" },
+  delivered: { word: "Released", tone: "success" },
+}
+
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** The conversation's state as a dot and a word. A state the lanes do not know gets its colour from the "now" line. */
+function stateTone(d: ConversationPage): Tone {
+  const info = stateInfo(d.state)
+  return info.rank < stateInfo("").rank ? info.tone : nowTone(d.now)
 }
 
 export function DeliveryWorkspace({
@@ -162,7 +158,6 @@ export function DeliveryWorkspace({
   working,
   needsYou = false,
   run,
-  onRefetch,
 }: {
   d: ConversationPage
   id: string
@@ -171,27 +166,34 @@ export function DeliveryWorkspace({
   working: boolean
   needsYou?: boolean
   run: RunAction
-  onRefetch: () => void
 }) {
   const show = Boolean(d.confirmed) || d.bound || d.lanes.length > 0 || d.activity?.action === "confirm"
   if (!show) return null
 
-  const anyDone = d.lanes.some((l) => stateInfo(l.state).tone === "success")
-  const releaseNotYet = d.release.state === "red" && !anyDone
-  const gateTone = d.release.state === "red" ? toneClasses.danger : d.release.state === "none" ? toneClasses.neutral : toneClasses.success
+  const ready = d.lanes.filter((l) => stateInfo(l.state).tone === "success").length
+  const releaseNotYet = d.release.state === "red" && ready === 0
+  const look = releaseNotYet ? { word: "Not yet", tone: "neutral" as Tone } : release[d.release.state]
+  const word = d.release.state === "red" && d.release.standing && !releaseNotYet ? sentence(d.release.standing) : look.word
+  const reasons = d.release.state === "red" && !releaseNotYet ? plainReasons(d.release.reasons, id) : []
   const pairs = d.pairs ?? []
+  const signoff = requestPath(id, "release", detailed)
+  const projectRelease = d.project ? `/p/${encodeURIComponent(d.project)}#project-release` : ""
+  const manage = `Manage release on ${d.project}`
 
   return (
     <div className="space-y-4">
-      <Card className="gap-4 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <p className="text-muted-foreground text-xs font-medium">Current status</p>
-            {!needsYou && <p className="text-xl font-medium leading-snug text-balance sm:text-2xl">{d.now || "Setting up the build."}</p>}
-          </div>
-          <Badge variant="secondary" className="h-6 px-2.5 text-xs capitalize">
-            {d.state}
-          </Badge>
+      <Tile id="status" title="Status" to={requestPath(id, "overview", detailed)}>
+        <div className="space-y-1">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <StatusDot tone={stateTone(d)} />
+            <span className="capitalize">{d.state}</span>
+          </p>
+          {!needsYou && <p className="text-muted-foreground text-sm text-pretty">{d.now || "Setting up the build."}</p>}
+          {d.lanes.length > 0 && (
+            <p className="text-muted-foreground text-xs">
+              Parts <span className="text-foreground font-medium tabular-nums">{formatNumber(ready)}/{formatNumber(d.lanes.length)}</span> ready
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -212,18 +214,6 @@ export function DeliveryWorkspace({
                 <Eye aria-hidden /> Start the test site
               </Button>
             ))}
-          <Link
-            to={requestPath(id, "progress", detailed)}
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 px-2 py-1 text-xs underline-offset-4 hover:underline"
-          >
-            Full progress <ArrowRight className="size-3" aria-hidden />
-          </Link>
-          <Link
-            to={requestPath(id, "overview", detailed)}
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 px-2 py-1 text-xs underline-offset-4 hover:underline"
-          >
-            Overview <ArrowRight className="size-3" aria-hidden />
-          </Link>
         </div>
 
         <FailedBanner
@@ -233,144 +223,50 @@ export function DeliveryWorkspace({
           onRetry={d.bound ? () => void run(`/api/c/${id}/preview`, {}, "The test site is starting.") : undefined}
           retryDisabled={pending}
         />
+      </Tile>
 
-        {releaseNotYet && (
-          <div className="border-t pt-3">
-            <p className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
-              <span aria-hidden className={cn("size-2.5 rounded-full opacity-40", toneClasses.neutral.dot)} />
-              Release: not yet
+      {d.release.state !== "none" && (
+        <Tile
+          id="release"
+          title="Release"
+          to={signoff}
+          action={
+            projectRelease && (
+              <Tip label={manage}>
+                <Link
+                  to={projectRelease}
+                  aria-label={manage}
+                  className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/50 grid size-6 place-items-center rounded-md outline-none focus-visible:ring-2"
+                >
+                  <Rocket className="size-4" aria-hidden />
+                </Link>
+              </Tip>
+            )
+          }
+        >
+          <div className="space-y-1">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <StatusDot tone={look.tone} />
+              {word}
             </p>
-          </div>
-        )}
-
-        {d.release.state !== "none" && !releaseNotYet && (
-          <div className="space-y-3 border-t pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="flex items-center gap-2 text-sm font-medium">
-                <span aria-hidden className={cn("size-2.5 rounded-full", gateTone.dot)} />
-                {releaseText[d.release.state]}
-                {d.release.standing && <span className="text-muted-foreground font-normal">· {d.release.standing}</span>}
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                {d.bound && (
-                  <Button render={<Link to={sectionPath(id, "release", "bugbash", detailed)} />} nativeButton={false} variant="ghost" size="sm">
-                    <Bug aria-hidden /> Bug bash
-                  </Button>
-                )}
-                <Button render={<Link to={requestPath(id, "release", detailed)} />} nativeButton={false} variant="ghost" size="sm">
-                  <Images aria-hidden /> Visuals & sign-off
-                </Button>
-              </div>
-            </div>
-
-            {d.release.reasons.length > 0 && (
-              <ul className="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs">
-                {d.release.reasons.slice(0, 3).map((r) => (
+            {reasons.length > 0 && (
+              <ul className="text-muted-foreground space-y-0.5 pl-4 text-xs">
+                {reasons.slice(0, 3).map((r) => (
                   <li key={r} className="text-pretty">
                     {r}
                   </li>
                 ))}
               </ul>
             )}
-
-            {(d.releaseActions.canSignOff || d.releaseActions.canRelease || d.releaseActions.canHold || d.project) && (
-              <div className="flex flex-wrap items-center gap-2">
-                {d.releaseActions.canSignOff && (
-                  <Button size="sm" disabled={pending} onClick={() => void run(`/api/c/${id}/signoff`, {}, "Signed off.")}>
-                    Sign off
-                  </Button>
-                )}
-                {d.releaseActions.canHold && (
-                  <Confirm
-                    trigger={
-                      <Button variant="outline" size="sm" disabled={pending}>
-                        <Pause aria-hidden /> Hold
-                      </Button>
-                    }
-                    title="Hold back this release?"
-                    description="Explain why this change should wait before releasing."
-                    confirmLabel="Hold back"
-                    field={{ label: "Why hold?" }}
-                    disabled={pending}
-                    onConfirm={(why) => run(`/api/c/${id}/hold`, { why }, "Held back.")}
-                  />
-                )}
-                {d.project && (
-                  <Button
-                    variant={d.releaseActions.canRelease ? "default" : "outline"}
-                    size="sm"
-                    nativeButton={false}
-                    render={<Link to={`/p/${encodeURIComponent(d.project)}#project-release`} />}
-                  >
-                    <Rocket aria-hidden /> Manage release on {d.project}
-                  </Button>
-                )}
-              </div>
-            )}
-            {d.project && (
-              <p className="text-muted-foreground text-xs">
-                Production releases are managed at the project level in{" "}
-                <Link to={`/p/${encodeURIComponent(d.project)}#project-release`} className="font-mono underline underline-offset-2">
-                  {d.project}
-                </Link>
-                .
-              </p>
-            )}
           </div>
-        )}
-      </Card>
-
-      {pairs.length > 0 && (
-        <Card className="gap-3 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Images className="text-muted-foreground size-4" aria-hidden />
-              Session visual snapshots ({pairs.length})
-            </div>
-            <Link
-              to={requestPath(id, "release", detailed)}
-              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline"
-            >
-              Full before/after diff <ArrowRight className="size-3" aria-hidden />
-            </Link>
-          </div>
-          <SnapshotGrid id={id} project={d.project} pairs={pairs} />
-        </Card>
+          {!releaseNotYet && <ReleaseButtons d={d.releaseActions} id={id} pending={pending} run={run} size="sm" />}
+        </Tile>
       )}
 
-      <Card className="gap-3 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <FlowArrow className="text-muted-foreground size-4" aria-hidden />
-            Live pipeline
-          </div>
-          <Link
-            to={`${requestPath(id, "progress", detailed)}#flow`}
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline"
-          >
-            Open full map <ArrowRight className="size-3" aria-hidden />
-          </Link>
-        </div>
-        <FactoryDiagram id={id} detailed={detailed} variant="preview" onSeqAdvance={onRefetch} />
-      </Card>
-
-      {d.lanes.length > 0 && (
-        <Card className="gap-3 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">Parts ({d.lanes.length})</span>
-            <Link
-              to={requestPath(id, "progress", detailed)}
-              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline"
-            >
-              Details <ArrowRight className="size-3" aria-hidden />
-            </Link>
-          </div>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {d.lanes.map((l) => (
-              <PartRow key={l.lane} title={l.title} lane={l.lane} state={l.state} reason={l.reason} />
-            ))}
-          </ul>
-        </Card>
+      {pairs.length > 0 && (
+        <Tile id="screens" title="Screens" meta={`${formatNumber(pairs.length)} changed`} to={signoff}>
+          <SnapshotStrip id={id} project={d.project} pairs={pairs} />
+        </Tile>
       )}
     </div>
   )

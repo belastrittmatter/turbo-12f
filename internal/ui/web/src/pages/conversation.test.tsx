@@ -377,9 +377,10 @@ test("renders confirmed workspace with inline build, preview, release controls, 
   expect(await screen.findByRole("button", { name: "Continue build" })).toBeTruthy()
   expect(screen.getByRole("button", { name: /the test site/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Sign off" })).toBeTruthy()
-  expect(screen.getByText("Basket UI")).toBeTruthy()
+  expect(screen.getByText("1/1")).toBeTruthy()
+  expect(screen.queryByText("Basket UI")).toBeNull()
 
-  fireEvent.click(screen.getByRole("button", { name: /Confirmed plan/i }))
+  fireEvent.click(screen.getByRole("button", { name: /^Plan/ }))
   expect(await screen.findByText("Confirmed basket plan.")).toBeTruthy()
 
   await act(async () => {
@@ -409,10 +410,10 @@ test("renders session visual snapshots and routes production release to project 
   })
   await act(async () => {})
 
-  expect(await screen.findByText("Session visual snapshots (1)")).toBeTruthy()
+  expect(await screen.findByText("1 changed")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Compare before and after: Home screen at 1,280 × 720" })).toBeTruthy()
-  const manageLink = screen.getByText(/Manage release on shop/i).closest("a")
-  expect(manageLink?.getAttribute("href")).toBe("/p/shop#project-release")
+  expect(screen.getByRole("link", { name: "Manage release on shop" }).getAttribute("href")).toBe("/p/shop#project-release")
+  expect(screen.getByRole("link", { name: "Open Screens" }).getAttribute("href")).toBe("/c/r1/signoff")
 })
 
 test("renders live step activity lines while setup or devops is running and actionable error guidance on failure", async () => {
@@ -914,8 +915,8 @@ test("after the plan is confirmed the messages come first and the status and nex
   })
   await act(async () => {})
 
-  const transcript = await screen.findByText("Conversation transcript")
-  const status = screen.getByText("Current status")
+  const transcript = await screen.findByRole("heading", { name: "Transcript" })
+  const status = screen.getByRole("heading", { name: "Status" })
   expect(transcript.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
@@ -944,7 +945,7 @@ test("a part's open question is the one next step: the question, its options and
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Continue build" })).toBeNull()
   expect(screen.queryByText("Not ready to release")).toBeNull()
-  expect(screen.getByText("Release: not yet")).toBeTruthy()
+  expect(screen.getByText("Not yet")).toBeTruthy()
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /8080/ }))

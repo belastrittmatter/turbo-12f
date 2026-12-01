@@ -72,7 +72,7 @@ export const evidenceLinks: ConversationLink[] = [
   { label: "Questions", icon: ChatsCircle, path: "evidence/questions" },
   { label: "Decisions", icon: Scales, path: "evidence/decisions" },
   { label: "Plan", icon: ClipboardText, path: "evidence/plan" },
-  { label: "What happened inside the factory", icon: FlowArrow, path: "evidence/factory" },
+  { label: "Factory", icon: FlowArrow, path: "evidence/factory" },
   { label: "Logs", icon: Terminal, path: "evidence/logs" },
 ]
 

@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router"
 import { useApprovals, useObserver } from "@/api/observer"
 import type { Session } from "@/api/types"
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/optics/sidebar"
-import { DraftPill, NeedsCount } from "@/components/shell/marks"
+import { DraftMark, NeedsCount } from "@/components/shell/marks"
 import { BackHeader, DrillRow, NavLink, Panel, rail } from "@/components/shell/nav-rows"
 import type { DraftEntry, ProjectEntry, Scope } from "@/components/shell/sidebar-model"
 import { cn } from "@/lib/utils"
@@ -44,7 +44,7 @@ function ProjectRow({ entry, pathname, collapsed, onNavigate }: Shared & { entry
         {!collapsed && (
           <>
             <span className="min-w-0 flex-1 truncate font-mono text-[0.8125rem]">{entry.name}</span>
-            {draft && <DraftPill />}
+            {draft && <DraftMark />}
             {entry.needs > 0 && <NeedsCount count={entry.needs} label="waiting on you" />}
           </>
         )}

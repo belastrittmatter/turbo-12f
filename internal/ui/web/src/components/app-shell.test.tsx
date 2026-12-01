@@ -472,7 +472,7 @@ test("Evidence and the conversation's Settings are panels of their own, with the
     ["Questions", "/c/c-1/evidence/questions"],
     ["Decisions", "/c/c-1/evidence/decisions"],
     ["Plan", "/c/c-1/evidence/plan"],
-    ["What happened inside the factory", "/c/c-1/evidence/factory"],
+    ["Factory", "/c/c-1/evidence/factory"],
     ["Logs", "/c/c-1/evidence/logs"],
   ]
   for (const [name, href] of expected) {

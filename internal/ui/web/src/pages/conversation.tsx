@@ -29,7 +29,7 @@ import { Button } from "@/components/optics/button"
 import { Card } from "@/components/optics/card"
 import { MessageAvatar } from "@/components/optics/message"
 import { Spinner } from "@/components/optics/spinner"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
+import { Tip, Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Chat, ChatContent, ChatFooter, ChatScrollButton, ChatTurn, ChatViewport } from "@/components/optics/ai-elements/chat"
@@ -41,6 +41,7 @@ import { DEFAULT_MAX_ISSUES, resolveSources, revalidateIssueDraft } from "@/lib/
 import { buildTurnFormData } from "@/lib/image-attach"
 import { formatTime } from "@/lib/format"
 import { RequestFrame } from "@/components/request-frame"
+import { Tile } from "@/components/ui-kit"
 import { useApp } from "@/lib/store"
 import { plainTitle } from "@/lib/text"
 import { useActions, type RunAction } from "@/lib/use-actions"
@@ -189,6 +190,17 @@ function Turn({
       </AIMessage>
       {showAsked && asked.length > 0 && <QABlock questions={asked} byId={questionsById} detailed={detailed} />}
     </div>
+  )
+}
+
+/** Where the draft's files live, for those who read them: srs.md and the change folder. */
+function DraftFiles({ path }: { path: string }) {
+  return (
+    <Tip label="The draft's files: srs.md and the change folder">
+      <code tabIndex={0} className="bg-muted text-muted-foreground w-fit rounded px-1.5 py-0.5 font-mono text-xs">
+        {path}
+      </code>
+    </Tip>
   )
 }
 
@@ -383,14 +395,12 @@ function Conversation({
   detailed,
   pendingPath,
   run,
-  onRefetch,
 }: {
   d: ConversationPage
   id: string
   detailed: boolean
   pendingPath: string | null
   run: RunAction
-  onRefetch: () => void
 }) {
   const [preview, setPreview] = useState<PreviewImage | null>(null)
   const [editingIssues, setEditingIssues] = useState(false)
@@ -453,8 +463,7 @@ function Conversation({
         <ConversationColumns>
           <div className="w-full min-w-0 space-y-4">
             {d.messages.length > 0 && (
-              <Card className="gap-4 p-4 sm:p-5">
-                <h2 className="text-muted-foreground text-xs font-medium">Conversation transcript</h2>
+              <Tile id="transcript" title="Transcript" meta={d.messages.length}>
                 <div className="space-y-4">
                   {d.messages.map((m, i) => (
                     <Turn
@@ -468,7 +477,7 @@ function Conversation({
                     />
                   ))}
                 </div>
-              </Card>
+              </Tile>
             )}
             <ConfirmedPlanCard d={d} />
             <div ref={nextAnchor} className="scroll-mt-4 space-y-4 empty:hidden">
@@ -515,22 +524,9 @@ function Conversation({
                 ) : (
                   !d.plain && !working && !interrupted && activeQuestions.length === 0 && d.gate.reason && <NotReady reason={d.gate.reason} />
                 ))}
-              <DeliveryWorkspace
-                d={d}
-                id={id}
-                detailed={detailed}
-                pending={pending}
-                working={anyWorking}
-                needsYou={needsYou}
-                run={run}
-                onRefetch={onRefetch}
-              />
+              <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} needsYou={needsYou} run={run} />
             </div>
-            {detailed && d.draft && (
-              <p className="text-muted-foreground text-sm">
-                The draft's files (srs.md, the change folder): <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{d.draft}</code>
-              </p>
-            )}
+            {detailed && d.draft && <DraftFiles path={d.draft} />}
             <ImagePreviewDialog image={preview} onClose={() => setPreview(null)} />
           </div>
         </ConversationColumns>
@@ -627,12 +623,8 @@ function Conversation({
                     />
                   )}
                   <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
-                  <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} onRefetch={onRefetch} />
-                  {detailed && d.draft && (
-                    <p className="text-muted-foreground text-sm">
-                      The draft's files (srs.md, the change folder): <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{d.draft}</code>
-                    </p>
-                  )}
+                  <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} />
+                  {detailed && d.draft && <DraftFiles path={d.draft} />}
                 </ChatTurn>
               </ChatContent>
             </ChatViewport>
@@ -715,7 +707,7 @@ export function ConversationTab() {
   return (
     <RequestFrame id={id} page={page} fill={fill}>
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
-        {(d) => <Conversation key={id} d={d} id={id} detailed={detailed} pendingPath={pendingPath} run={run} onRefetch={page.refetch} />}
+        {(d) => <Conversation key={id} d={d} id={id} detailed={detailed} pendingPath={pendingPath} run={run} />}
       </Loaded>
     </RequestFrame>
   )

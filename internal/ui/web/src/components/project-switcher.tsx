@@ -2,7 +2,7 @@ import { Check, CaretUpDown, FolderSimple, FolderSimpleDashed, Plus, SquaresFour
 import { useLocation, useNavigate } from "react-router"
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
-import { DraftPill } from "@/components/shell/marks"
+import { DraftMark } from "@/components/shell/marks"
 import { FALLBACK_DRAFT_NAME, useSidebarModel } from "@/components/shell/sidebar-model"
 import { usePlace } from "@/components/shell/use-place"
 import { useTeamScope } from "@/lib/team-scope"
@@ -33,7 +33,7 @@ export function ProjectSwitcher() {
           >
             <Glyph className="text-muted-foreground size-4 shrink-0" aria-hidden />
             <span className={label ? "truncate font-mono text-[0.8125rem]" : "truncate"}>{label || "All projects"}</span>
-            {draftName && <DraftPill className="max-sm:hidden" />}
+            {draftName && <DraftMark className="max-sm:hidden" />}
             <CaretUpDown className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
           </button>
         }
@@ -52,7 +52,7 @@ export function ProjectSwitcher() {
             <span className="flex flex-1 items-center justify-between gap-2">
               <span className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-mono text-[0.8125rem]">{d.name}</span>
-                <DraftPill />
+                <DraftMark />
               </span>
               {place.kind === "draft" && place.conversation === d.conv.id && <Check className="size-3.5" aria-hidden />}
             </span>

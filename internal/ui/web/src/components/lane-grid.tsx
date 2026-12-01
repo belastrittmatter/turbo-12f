@@ -155,11 +155,7 @@ function GoalCell({ i, count, position, reached }: { i: number; count: number; p
     <td className="relative p-0 text-center">
       <Track i={i} count={count} position={position} />
       <Cell label={reached ? "Goal reached: merged into the test site" : "Goal: not merged yet"}>
-        {reached ? (
-          <span aria-hidden className="chequered size-5 rounded-[3px]" />
-        ) : (
-          <FlagCheckered aria-hidden className="text-muted-foreground size-4 opacity-60" />
-        )}
+        <FlagCheckered aria-hidden weight={reached ? "fill" : "regular"} className={cn("size-4", reached ? "text-foreground" : "text-muted-foreground opacity-60")} />
       </Cell>
     </td>
   )

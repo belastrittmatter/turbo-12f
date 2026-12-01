@@ -305,6 +305,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- The conversation page keeps the transcript, plan, Status, Release and three Screens; Map and Parts live on the
+  Overview only. Sidebar counts are small pills, Draft is a muted word, and Evidence's factory page is "Factory".
 - Sign-off is a verdict, a checklist of nouns with n/m values and folded detail; its tabs show status as a dot
   and a word, and Quality's numbers sit in one row with team colours.
 - Preferences show every role's agent, model and reasoning as one table; keys, files and long help wait in
@@ -417,6 +419,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A merged part's goal in Parts was a faint grey square; it is now a solid chequered flag.
 - The Timeline showed an agent working for days when its build had died; a running span now needs a running build.
 - A project an Operator created landed in no team; migration 14 moves such projects into their creator's team.
 - UI check screen shots hide toasts, and a step that names several screens takes no shot: either one failed screens
