@@ -1,7 +1,7 @@
 import NumberFlow from "@number-flow/react"
 import { ArrowDown, Bug, CaretDown, Check, PaperPlaneTilt, UserPlus, X } from "@phosphor-icons/react"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Link, Navigate } from "react-router"
+import { Link, Navigate, useSearchParams } from "react-router"
 
 import type { Page } from "@/lib/use-page"
 import type { BugbashPage, BugbashStep } from "@/api/types"
@@ -13,11 +13,12 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Textarea } from "@/components/optics/textarea"
+import { Tip } from "@/components/optics/tooltip"
 import { RequestFrame } from "@/components/request-frame"
 import { Fold } from "@/components/signoff/fold"
 import { SectorBar } from "@/components/signoff/sector-bar"
 import { StatusDot } from "@/components/status"
-import { Chips, ClampText, SearchInput } from "@/components/ui-kit"
+import { Chips, ClampText, SearchInput, Tile } from "@/components/ui-kit"
 import { formatNumber, matches } from "@/lib/format"
 import { plainTitle } from "@/lib/text"
 import { useActions, type RunAction } from "@/lib/use-actions"
@@ -185,7 +186,6 @@ function Testers({ d, id, pending, run }: { d: BugbashPage; id: string; pending:
           ))}
         </ul>
       )}
-      <p className="text-muted-foreground text-sm">A tester sees only this page, until the conversation is released.</p>
       <form
         className="flex flex-col gap-3 sm:flex-row sm:items-end"
         onSubmit={(e) => {
@@ -197,9 +197,11 @@ function Testers({ d, id, pending, run }: { d: BugbashPage; id: string; pending:
           <Label htmlFor="tester-email">Email</Label>
           <Input id="tester-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="off" />
         </div>
-        <Button type="submit" size="lg" disabled={pending}>
-          <UserPlus aria-hidden /> Invite to test
-        </Button>
+        <Tip label="A tester sees only this page until the project is released.">
+          <Button type="submit" size="lg" disabled={pending}>
+            <UserPlus aria-hidden /> Invite to test
+          </Button>
+        </Tip>
       </form>
     </div>
   )
@@ -233,21 +235,28 @@ function Steps({ d, id, detailed, pending, run }: { d: BugbashPage; id: string; 
   return (
     <div className="space-y-4">
       <div className="space-y-2.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <p className="text-muted-foreground text-sm">
-            <span className="text-foreground text-3xl font-semibold tabular-nums">
-              <NumberFlow value={tried} locales="en-US" />
-            </span>{" "}
-            of <NumberFlow value={d.steps.length} locales="en-US" /> steps tried
-            {fail > 0 && <span className="text-danger font-medium">, {formatNumber(fail)} failed</span>}
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-muted-foreground text-xs">Tried</p>
+            <p className="flex flex-wrap items-baseline gap-x-3">
+              <span className="text-3xl leading-tight font-semibold tabular-nums">
+                <NumberFlow value={tried} locales="en-US" />/<NumberFlow value={d.steps.length} locales="en-US" />
+              </span>
+              {fail > 0 && (
+                <span className="text-danger inline-flex items-center gap-1.5 text-sm font-medium">
+                  <StatusDot tone="danger" />
+                  {formatNumber(fail)} failed
+                </span>
+              )}
+            </p>
+          </div>
           {nextStep !== undefined && tried > 0 && d.steps.length > 8 && (
             <Button variant="ghost" size="sm" onClick={jump}>
               <ArrowDown aria-hidden /> Jump to next step
             </Button>
           )}
         </div>
-        <SectorBar sectors={d.steps.map((s) => (s.result === "pass" ? "pass" : s.result === "fail" ? "fail" : "todo"))} label={`${tried} of ${d.steps.length} steps tried`} />
+        <SectorBar sectors={d.steps.map((s) => (s.result === "pass" ? "pass" : s.result === "fail" ? "fail" : "todo"))} label={`${tried}/${d.steps.length} tried`} />
       </div>
 
       {detailed && (
@@ -302,7 +311,8 @@ function Steps({ d, id, detailed, pending, run }: { d: BugbashPage; id: string; 
 
 export function BugbashSection({ id, detailed, page }: { id: string; detailed: boolean; page: Page<BugbashPage> }) {
   const { pending, run } = useActions(page.refetch)
-  const [inviting, setInviting] = useState(detailed)
+  const [params] = useSearchParams()
+  const [inviting, setInviting] = useState(detailed || params.get("invite") === "1")
 
   return (
     <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
@@ -325,24 +335,12 @@ export function BugbashSection({ id, detailed, page }: { id: string; detailed: b
               {d.steps.length > 0 ? <Steps d={d} id={id} detailed={detailed} pending={pending} run={run} /> : <p className="text-muted-foreground text-sm">No steps yet.</p>}
               <div className="space-y-4 xl:sticky xl:top-16">
                 {d.canTest && (
-                  <section aria-labelledby="report-title" className="bg-card space-y-3 rounded-xl border p-4 shadow-xs">
-                    <div>
-                      <h2 id="report-title" className="text-sm font-medium">
-                        Found something else?
-                      </h2>
-                      <p className="text-muted-foreground mt-0.5 text-xs text-pretty">Tell us about a problem no step covers. It becomes a fix the factory builds.</p>
-                    </div>
+                  <Tile id="report" title="Report a problem">
                     <Report id={id} pending={pending} run={run} />
-                  </section>
+                  </Tile>
                 )}
                 {d.backlog.length > 0 && (
-                  <section aria-labelledby="followup-title" className="bg-card space-y-3 rounded-xl border p-4 shadow-xs">
-                    <div>
-                      <h2 id="followup-title" className="text-sm font-medium">
-                        Bugs found here
-                      </h2>
-                      <p className="text-muted-foreground mt-0.5 text-xs">Most serious first. Each becomes a fix the factory builds.</p>
-                    </div>
+                  <Tile id="followup" title="Bugs found" meta={formatNumber(d.backlog.length)}>
                     <ul className="divide-y">
                       {d.backlog.map((b) => (
                         <li key={b.request} className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
@@ -364,10 +362,10 @@ export function BugbashSection({ id, detailed, page }: { id: string; detailed: b
                         </li>
                       ))}
                     </ul>
-                  </section>
+                  </Tile>
                 )}
                 {d.access.acceptor && !d.tester && (
-                  <Fold id="testers" title="Invite someone to test" summary={d.testers.length > 0 ? `${d.testers.length} invited` : undefined} open={inviting} onOpenChange={setInviting}>
+                  <Fold id="testers" title="Testers" summary={d.testers.length > 0 ? formatNumber(d.testers.length) : undefined} open={inviting} onOpenChange={setInviting}>
                     <Testers d={d} id={id} pending={pending} run={run} />
                   </Fold>
                 )}

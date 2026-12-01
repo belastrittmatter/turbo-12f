@@ -3,7 +3,7 @@ import { useMemo, useState } from "react"
 
 import { Badge } from "@/components/optics/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
+import { Tip, Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
 import { Chips } from "@/components/ui-kit"
 import { formatNumber } from "@/lib/format"
 import { CompareViewer } from "./compare-viewer"
@@ -75,7 +75,7 @@ export function Gallery({ id, project, pairs, detailed }: { id: string; project:
               <span className={name === otherScreens ? undefined : "font-mono"}>{name}</span>
               <span className="text-muted-foreground text-xs font-normal tabular-nums">{formatNumber(list.length)}</span>
             </h3>
-            <ul className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(22rem,1fr))]">
+            <ul className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(18rem,1fr))]">
               {list.map((p) => {
                 const i = pairs.indexOf(p)
                 const d = deviceOf(p)
@@ -84,7 +84,13 @@ export function Gallery({ id, project, pairs, detailed }: { id: string; project:
                   <li key={`${p.before}-${p.after}`} className="bg-background rounded-xl border p-3">
                     <p className="mb-2 flex flex-wrap items-center gap-2 text-sm">
                       <Glyph className="size-4" aria-hidden />
-                      <span className="font-medium">{sizeOf(p) || deviceLabel[d]}</span>
+                      {detailed ? (
+                        <Tip label={<span className="font-mono text-[0.6875rem] break-all">{p.before}<br />{p.after}</span>}>
+                          <span tabIndex={0} className="font-medium outline-none">{sizeOf(p) || deviceLabel[d]}</span>
+                        </Tip>
+                      ) : (
+                        <span className="font-medium">{sizeOf(p) || deviceLabel[d]}</span>
+                      )}
                       {!p.predicted && (
                         <Tooltip>
                           <TooltipTrigger render={<Badge variant="outline" tabIndex={0} />}>not in the plan</TooltipTrigger>
@@ -104,13 +110,6 @@ export function Gallery({ id, project, pairs, detailed }: { id: string; project:
                         <Shot key={side} src={evidenceUrl(id, p[side])} side={side} alt={pairAlt(p, side)} title={pairTitle(p)} onOpen={() => setOpen(i)} />
                       ))}
                     </div>
-                    {detailed && (
-                      <p className="text-muted-foreground mt-2 font-mono text-[0.6875rem] break-all">
-                        {p.before}
-                        <br />
-                        {p.after}
-                      </p>
-                    )}
                   </li>
                 )
               })}

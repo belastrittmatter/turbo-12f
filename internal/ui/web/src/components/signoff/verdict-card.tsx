@@ -83,7 +83,7 @@ export function VerdictCard({ verdict, d, id, pending, run, children }: { verdic
         </span>
         <div className="min-w-0 flex-1 space-y-3">
           <div>
-            <h2 id="verdict-title" className="text-2xl leading-tight font-semibold tracking-tight text-balance md:text-3xl">
+            <h2 id="verdict-title" className="text-xl leading-tight font-semibold tracking-tight text-balance md:text-2xl">
               {verdict.headline}
             </h2>
             {verdict.support && <p className="text-muted-foreground mt-1.5 max-w-prose text-sm text-pretty">{verdict.support}</p>}

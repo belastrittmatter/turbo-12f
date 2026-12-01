@@ -162,7 +162,7 @@ test("the simple view leaves tool errors and models to the detailed view", async
 
   renderAt({ ...overview, lanes: [lane("Being built")] }, "/c/r1/overview?view=detailed")
   expect(await screen.findByRole("heading", { name: "Tool errors" })).toBeTruthy()
-  expect(await screen.findByText("2 of 4 calls failed")).toBeTruthy()
+  expect((await screen.findAllByText("2/4")).length).toBeGreaterThan(0)
   expect(screen.getByRole("heading", { name: "Models" })).toBeTruthy()
 })
 
@@ -365,7 +365,7 @@ test("a preview that did not start is retried beside the message", async () => {
   const post = vi.spyOn(api, "post").mockResolvedValue({})
   renderOverview({ ...overview, lanes: [lane("Being built")], preview: { running: false, url: "http://127.0.0.1:8800", other: "", failed: "port busy" } })
 
-  expect(await screen.findByText(/The preview did not start: port busy/)).toBeTruthy()
+  expect(await screen.findByText(/The test site did not start: port busy/)).toBeTruthy()
   const alert = screen.getByRole("alert")
   fireEvent.click(alert.querySelector("button")!)
   await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/preview", {}), { timeout: 4000 })
@@ -377,7 +377,7 @@ test("a cloud conversation's preview is its GitHub repository, not a failed prev
 
   const link = await screen.findByRole("button", { name: /Open on GitHub/ })
   expect(link.getAttribute("href")).toBe("https://github.com/acme/planner")
-  expect(screen.queryByRole("button", { name: /Start the preview/ })).toBeNull()
+  expect(screen.queryByRole("button", { name: /Start the test site/ })).toBeNull()
   expect(screen.queryByRole("alert")).toBeNull()
 })
 

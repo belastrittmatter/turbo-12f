@@ -1,21 +1,18 @@
-import { ArrowSquareOut, Eye, Hammer, UserPlus } from "@phosphor-icons/react"
-import { useState, type ReactNode } from "react"
+import { ArrowSquareOut, Bug, Eye, Hammer } from "@phosphor-icons/react"
+import type { ReactNode } from "react"
 import { Link, useParams } from "react-router"
 
 import type { SettingsPage } from "@/api/types"
 import { BusyBanner, FailedBanner } from "@/components/banners"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { ProjectPreferencesPanel } from "@/components/project-preferences"
-import { Badge } from "@/components/optics/badge"
-import { Button } from "@/components/optics/button"
-import { Input } from "@/components/optics/input"
-import { Label } from "@/components/optics/label"
+import { Button, buttonVariants } from "@/components/optics/button"
 import { RequestFrame } from "@/components/request-frame"
 import { CopyButton } from "@/components/ui-kit"
 import { formatTime } from "@/lib/format"
 import { useActions } from "@/lib/use-actions"
 import { useRequestPage } from "@/lib/use-request"
-import type { SettingsSection } from "@/lib/request-tabs"
+import { conversationPath, type SettingsSection } from "@/lib/request-tabs"
 
 function Fact({ label, children, copy }: { label: string; children: ReactNode; copy?: string }) {
   return (
@@ -48,7 +45,6 @@ export function SettingsTab() {
   const { section } = useParams()
   const active: SettingsSection = section === "actions" || section === "preferences" ? section : "general"
   const { pending, run } = useActions(page.refetch)
-  const [email, setEmail] = useState("")
 
   return (
     <RequestFrame id={id} page={page}>
@@ -63,7 +59,7 @@ export function SettingsTab() {
               {active === "general" && (
                 <section aria-labelledby="facts-title">
                   <h2 id="facts-title" className="text-xl font-semibold">
-                    About this conversation
+                    Conversation
                   </h2>
                   <dl className="mt-4 divide-y border-y">
                     <Fact label="Conversation id" copy={d.id}>
@@ -74,11 +70,6 @@ export function SettingsTab() {
                     <Fact label="Created">{d.created > 0 ? formatTime(d.created) : <span className="text-muted-foreground">Unknown</span>}</Fact>
                     <Fact label="Repository" copy={d.repo || undefined}>
                       {mono(d.repo)}
-                    </Fact>
-                    <Fact label="State">
-                      <Badge variant="secondary" className="capitalize">
-                        {d.state}
-                      </Badge>
                     </Fact>
                   </dl>
                   {d.project && (
@@ -97,10 +88,9 @@ export function SettingsTab() {
                   <h2 id="actions-title" className="text-xl font-semibold">
                     Actions
                   </h2>
-                  <p className="text-muted-foreground mt-1 text-sm">What you can do with the factory for this conversation. A button that is off says why.</p>
                   <ul className="mt-4 divide-y border-y">
                     <ActionRow
-                      title="Build or rebuild"
+                      title="Build"
                       action={
                         <Button disabled={!d.canBuild || pending || working} onClick={() => void run(`/api/c/${id}/build`, {}, "The build has started.")}>
                           <Hammer aria-hidden /> Build it
@@ -116,64 +106,41 @@ export function SettingsTab() {
                             : "Only the person who accepts this conversation, or an Operator, can start a build."}
                     </ActionRow>
                     <ActionRow
-                      title="Preview"
+                      title="Test site"
                       action={
-                        <Button variant="secondary" disabled={!d.canPreview || pending || d.preview.running} onClick={() => void run(`/api/c/${id}/preview`, {}, "The preview is starting.")}>
-                          <Eye aria-hidden /> Start the preview
-                        </Button>
+                        d.preview.running ? (
+                          <a href={d.preview.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "secondary" })}>
+                            <ArrowSquareOut aria-hidden /> Open the test site
+                          </a>
+                        ) : (
+                          <Button variant="secondary" disabled={!d.canPreview || pending} onClick={() => void run(`/api/c/${id}/preview`, {}, "The test site is starting.")}>
+                            <Eye aria-hidden /> Start the test site
+                          </Button>
+                        )
                       }
                     >
                       {d.preview.running ? (
-                        <>
-                          Running at{" "}
-                          <a className="text-foreground font-mono underline underline-offset-4" href={d.preview.url} target="_blank" rel="noopener noreferrer">
-                            {d.preview.url}
-                          </a>
-                        </>
+                        <span className="font-mono text-[0.8125rem]">{d.preview.url}</span>
                       ) : d.preview.other ? (
-                        `A preview of ${d.preview.other} holds the port; it serves one project at a time.`
+                        `The test site of ${d.preview.other} holds the port; it serves one project at a time.`
                       ) : !d.bound ? (
                         "Available once the plan is confirmed."
                       ) : d.preview.failed ? (
-                        `The last preview did not start: ${d.preview.failed}`
+                        `The last test site did not start: ${d.preview.failed}`
                       ) : (
                         "Starts the project on this machine so you can try it."
                       )}
                     </ActionRow>
-                    <li className="space-y-3 py-4">
-                      <div>
-                        <p className="text-sm font-medium">Testers</p>
-                        <p className="text-muted-foreground mt-0.5 text-sm">
-                          {d.canInviteTesters ? "A tester sees only the bug bash page, until the conversation is released." : "Only the person who accepts this conversation can invite testers."}
-                        </p>
-                      </div>
-                      {d.testers.length > 0 && (
-                        <ul className="flex flex-wrap gap-2" aria-label="Current testers">
-                          {d.testers.map((t) => (
-                            <li key={t}>
-                              <Badge variant="secondary" className="h-6 px-2.5 text-xs">
-                                {t}
-                              </Badge>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      <form
-                        className="flex flex-col gap-3 sm:flex-row sm:items-end"
-                        onSubmit={(e) => {
-                          e.preventDefault()
-                          void run(`/api/c/${id}/bugbash/invite`, { email: email.trim() }, "The invitation is sent.").then((ok) => ok && setEmail(""))
-                        }}
-                      >
-                        <div className="grid flex-1 gap-1.5 sm:max-w-sm">
-                          <Label htmlFor="tester-email">Email</Label>
-                          <Input id="tester-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={!d.canInviteTesters} autoComplete="off" />
-                        </div>
-                        <Button type="submit" disabled={!d.canInviteTesters || pending}>
-                          <UserPlus aria-hidden /> Invite to test
-                        </Button>
-                      </form>
-                    </li>
+                    <ActionRow
+                      title="Testers"
+                      action={
+                        <Link to={conversationPath(id, "signoff?section=bugbash", detailed)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                          <Bug aria-hidden /> Open bug bash
+                        </Link>
+                      }
+                    >
+                      {d.testers.length > 0 ? `${d.testers.length} invited` : "None yet"}
+                    </ActionRow>
                   </ul>
                 </section>
               )}

@@ -375,7 +375,7 @@ test("renders confirmed workspace with inline build, preview, release controls, 
   await act(async () => {})
 
   expect(await screen.findByRole("button", { name: "Continue build" })).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Open preview" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: /the test site/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Sign off" })).toBeTruthy()
   expect(screen.getByText("Basket UI")).toBeTruthy()
 

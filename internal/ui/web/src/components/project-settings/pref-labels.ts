@@ -3,12 +3,12 @@ import { formatReasoning } from "@/lib/reasoning"
 
 export type PrefGroup = "models" | "limits" | "merging" | "checks" | "facts"
 
-export const prefGroups: { id: PrefGroup; title: string; blurb: string }[] = [
-  { id: "models", title: "Which agent and model work", blurb: "What the factory's agents run on, and how hard they think." },
-  { id: "limits", title: "Limits and capacity", blurb: "How much the factory may try and how much it runs at once." },
-  { id: "merging", title: "Merging and approval", blurb: "When a person has to say yes before a change lands." },
-  { id: "checks", title: "Checks and tools", blurb: "What the factory looks up and how long it waits." },
-  { id: "facts", title: "The project's own configuration", blurb: "Set in the project's repository by DevOps. You can read it here." },
+export const prefGroups: { id: PrefGroup; title: string }[] = [
+  { id: "models", title: "Team and models" },
+  { id: "limits", title: "Limits" },
+  { id: "merging", title: "Approval" },
+  { id: "checks", title: "Checks and tools" },
+  { id: "facts", title: "Project configuration" },
 ]
 
 const roleNames: Record<string, string> = {
@@ -56,8 +56,8 @@ const labels: Record<string, string> = {
 export function prefLabel(key: string): string {
   const known = labels[key]
   if (known) return known
-  const role = /^roles\.([^.]+)\.(harness|model|thinking)$/.exec(key)
-  if (role) return `${roleNames[role[1]!] ?? role[1]}: ${roleParts[role[2]!]}`
+  const role = roleKey(key)
+  if (role) return `${roleNames[role.role] ?? role.role}: ${roleParts[role.part]}`
   const command = /^commands\.(.+)$/.exec(key)
   if (command) return `Command: ${command[1]!.replace(/_/g, " ")}`
   const flat = key.replace(/[._]/g, " ")
@@ -66,10 +66,20 @@ export function prefLabel(key: string): string {
 
 export function prefGroup(f: PrefField, editableFile: string): PrefGroup {
   if (f.file !== editableFile) return "facts"
-  if (f.key.startsWith("roles.")) return "models"
+  if (f.key.startsWith("roles.") || f.key === "flow") return "models"
   if (f.key.startsWith("budgets.") || f.key.startsWith("capacity.") || f.key === "context.max_issue_inputs") return "limits"
   if (f.key.startsWith("merge_policy.") || f.key.startsWith("autonomy.") || f.key.startsWith("strategist.") || f.key.startsWith("decisions.")) return "merging"
   return "checks"
+}
+
+/** The role group and part of a `roles.<group>.<part>` key, or null for any other key. */
+export function roleKey(key: string): { role: string; part: "harness" | "model" | "thinking" } | null {
+  const m = /^roles\.([^.]+)\.(harness|model|thinking)$/.exec(key)
+  return m ? { role: m[1]!, part: m[2] as "harness" | "model" | "thinking" } : null
+}
+
+export function sentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 export function unquote(v: string): string {

@@ -91,7 +91,7 @@ test("the pit wall puts what needs you first, with its action, then work in prog
   expect(screen.getByRole("link", { name: "Initial release v1" })).toBeTruthy()
   expect(screen.getByText("The check passes")).toBeTruthy()
   expect(screen.getByRole("button", { name: /Open checks/ }).getAttribute("href")).toBe("/p/bakery-blog/ci")
-  expect(screen.getByRole("button", { name: "Open the preview" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Open the test site" })).toBeTruthy()
   expect(screen.queryByRole("table")).toBeNull()
   expect(screen.queryByText("acme/bakery-blog")).toBeNull()
 })

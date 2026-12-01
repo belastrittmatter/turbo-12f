@@ -226,6 +226,11 @@ func TestTimelineShowsAWorkingAgentFromItsStepStartedEventUntilItsSpanArrives(t 
 		return decodeJSON[metrics.TimelinePage](t, rr.Body.Bytes())
 	}
 
+	if page := timeline(); len(page.Spans) != 1 || page.Running {
+		t.Fatalf("with no build running, a step that started and never ended is not a working agent: %+v", page)
+	}
+	unlockRun := holdExternalLock(t, a.home, record.LockRun, bakeryReq)
+	defer unlockRun()
 	page := timeline()
 	if len(page.Spans) != 2 || !page.Running || page.Totals.Spans != 2 {
 		t.Fatalf("the finished plan and the working build: %+v", page)

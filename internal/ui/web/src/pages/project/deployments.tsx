@@ -131,7 +131,7 @@ function TestSite({ d }: { d: DeploymentsPage }) {
         <>
           <Outcome tone="success">Running</Outcome>
           <Button render={<a href={pv.url} target="_blank" rel="noopener noreferrer" />} nativeButton={false} variant="outline" size="sm">
-            <ArrowSquareOut aria-hidden /> Open the preview
+            <ArrowSquareOut aria-hidden /> Open the test site
           </Button>
         </>
       ) : pv.other ? (

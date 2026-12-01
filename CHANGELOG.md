@@ -305,6 +305,11 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- Sign-off is a verdict, a checklist of nouns with n/m values and folded detail; its tabs show status as a dot
+  and a word, and Quality's numbers sit in one row with team colours.
+- Preferences show every role's agent, model and reasoning as one table; keys, files and long help wait in
+  tooltips, and unset values read Default.
+- The preview is called the test site everywhere, and testers are invited from the bug bash only.
 - The conversation Overview has short titles, Timeline measures you can split by team member, Release with four
   checks, and Tool errors in place of Failing runs plus Harness and model health.
 - Each team member has one colour across Parts, Timeline, Map and Models; Parts names each member once above their
@@ -412,6 +417,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- The Timeline showed an agent working for days when its build had died; a running span now needs a running build.
 - A project an Operator created landed in no team; migration 14 moves such projects into their creator's team.
 - UI check screen shots hide toasts, and a step that names several screens takes no shot: either one failed screens
   the change never touched.

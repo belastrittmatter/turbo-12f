@@ -1,9 +1,11 @@
-import { ArrowSquareOut, CheckCircle, Circle, XCircle } from "@phosphor-icons/react"
+import { ArrowSquareOut, CaretRight, CheckCircle, Circle, XCircle } from "@phosphor-icons/react"
 import { Link } from "react-router"
 import type { ReactNode } from "react"
 
 import type { AcceptancePage, BugbashPage, ReleasePage, SettingsPage } from "@/api/types"
 import { Button } from "@/components/optics/button"
+import { toneClasses } from "@/components/status"
+import { Tile } from "@/components/ui-kit"
 import { conversationPath } from "@/lib/request-tabs"
 import { formatNumber } from "@/lib/format"
 import type { RunAction } from "@/lib/use-actions"
@@ -13,7 +15,8 @@ import { resultKind } from "./checks"
 
 type State = "problem" | "todo" | "done"
 
-type Item = { key: string; state: State; title: string; detail?: ReactNode; bar?: { sectors: Sector[]; label: string }; action?: ReactNode }
+/** One thing to look at before signing off: a noun, its number or word on the right, and at most one action. */
+type Item = { key: string; state: State; label: string; value?: ReactNode; detail?: ReactNode; bar?: { sectors: Sector[]; label: string }; action?: ReactNode }
 
 const rank: Record<State, number> = { problem: 0, todo: 1, done: 2 }
 
@@ -23,13 +26,13 @@ const stateIcon: Record<State, ReactNode> = {
   done: <CheckCircle className="text-success size-5" weight="fill" aria-label="Done" />,
 }
 
-const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`
+const ratio = (a: number, b: number) => `${formatNumber(a)}/${formatNumber(b)}`
 
-/** Link styled as a small button, for places inside the app. */
-function GoTo({ to, children, primary = false }: { to: string; children: ReactNode; primary?: boolean }) {
+/** A link inside the app, as a quiet button with a chevron. */
+function GoTo({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Button variant={primary ? "secondary" : "ghost"} size="sm" render={<Link to={to} />}>
-      {children}
+    <Button variant="ghost" size="sm" render={<Link to={to} />}>
+      {children} <CaretRight aria-hidden />
     </Button>
   )
 }
@@ -64,8 +67,8 @@ export function Checklist({
       items.push({
         key: `ok-${t.lane}`,
         state: "todo",
-        title: t.title,
-        detail: "Waits for your OK before it goes on the test site.",
+        label: t.title,
+        value: "Waits for you",
         action: (
           <Button variant="secondary" size="sm" disabled={pending} onClick={() => void run(`/api/c/${id}/approve`, { lane: t.lane }, "Approved.")}>
             OK, go ahead
@@ -78,16 +81,17 @@ export function Checklist({
     const p = settings.preview
     items.push({
       key: "site",
-      state: "todo",
-      title: "Try it on the test site",
-      detail: p.failed ? <span className="text-danger">The test site did not start: {p.failed}</span> : p.other ? `A test site of ${p.other} holds the port.` : "Click through what you asked for.",
+      state: p.failed ? "problem" : "todo",
+      label: "Test site",
+      value: p.running ? "Running" : p.failed ? "Did not start" : p.other ? "Busy" : "Not started",
+      detail: p.failed ? <span className="text-danger">{p.failed}</span> : p.other ? `${p.other} holds the port.` : undefined,
       action: p.running ? (
         <Button variant="secondary" size="sm" render={<a href={p.url} target="_blank" rel="noopener noreferrer" />}>
-          Open the test site <ArrowSquareOut aria-hidden />
+          Open <ArrowSquareOut aria-hidden />
         </Button>
       ) : p.other ? undefined : (
         <Button variant="secondary" size="sm" disabled={pending} onClick={() => void run(`/api/c/${id}/preview`, {}, "The test site is starting.")}>
-          Start the test site
+          Start
         </Button>
       ),
     })
@@ -100,23 +104,26 @@ export function Checklist({
     items.push({
       key: "bugbash",
       state: failed > 0 ? "problem" : tried === steps.length ? "done" : "todo",
-      title: failed > 0 ? `Bug bash: ${plural(failed, "step failed", "steps failed")}` : tried === steps.length ? `Bug bash: all ${formatNumber(steps.length)} steps passed` : `Bug bash: ${formatNumber(tried)} of ${formatNumber(steps.length)} steps tried`,
+      label: "Bug bash",
+      value: ratio(tried, steps.length),
+      detail: failed > 0 ? <span className="text-danger">{formatNumber(failed)} failed</span> : undefined,
       bar: { sectors: steps.map((s): Sector => (s.result === "pass" ? "pass" : s.result === "fail" ? "fail" : "todo")), label: `${tried} of ${steps.length} bug bash steps tried` },
-      action: <GoTo to={section("bugbash")} primary={tried < steps.length}>{tried === 0 ? "Start" : tried < steps.length ? "Continue" : "Review"}</GoTo>,
+      action: <GoTo to={section("bugbash")}>{tried === 0 ? "Start" : tried < steps.length ? "Continue" : "Review"}</GoTo>,
     })
   }
 
   if (checks && checks.rows.length > 0) {
     const kinds = checks.rows.map(resultKind)
     const fail = kinds.filter((k) => k === "fail").length
-    const pendingN = kinds.filter((k) => k === "pending").length
-    const pass = kinds.length - fail - pendingN
+    const notRun = kinds.filter((k) => k === "pending").length
+    const pass = kinds.length - fail - notRun
     items.push({
       key: "checks",
-      state: fail > 0 ? "problem" : pendingN > 0 ? "todo" : "done",
-      title: fail > 0 ? `${plural(fail, "check fails", "checks fail")}` : pendingN > 0 ? `${plural(pendingN, "check has", "checks have")} not run yet` : `All ${formatNumber(pass)} checks pass`,
-      detail: fail > 0 || pendingN > 0 ? `${formatNumber(pass)} of ${formatNumber(kinds.length)} pass.` : undefined,
-      action: <GoTo to={section("checks")}>{fail > 0 || pendingN > 0 ? "See which" : "See checks"}</GoTo>,
+      state: fail > 0 ? "problem" : notRun > 0 ? "todo" : "done",
+      label: "Checks",
+      value: ratio(pass, kinds.length),
+      detail: fail > 0 ? <span className="text-danger">{formatNumber(fail)} failing</span> : notRun > 0 ? `${formatNumber(notRun)} not run yet` : undefined,
+      action: <GoTo to={section("checks")}>See</GoTo>,
     })
   }
 
@@ -126,24 +133,23 @@ export function Checklist({
     const incomplete = review.gates.filter((g) => g.status === "incomplete").length + review.warnings.length + review.proposalErrors.length
     const risks = review.focus.risksTotal
     const state: State = failedGates.length > 0 ? "problem" : risks > 0 || incomplete > 0 ? "todo" : "done"
+    const passed = review.gates.filter((g) => g.status === "passed").length
     items.push({
       key: "review",
       state,
-      title:
-        failedGates.length > 0
-          ? failedGates.length === 1
-            ? `${failedGates[0]?.name} failed`
-            : `${formatNumber(failedGates.length)} of the factory's own checks failed`
-          : risks > 0
-            ? `${plural(risks, "risky change", "risky changes")} to look at`
-            : incomplete > 0
-              ? "One of the factory's own reviews did not finish"
-              : "The factory's own review found nothing to flag",
-      detail: failedGates.length > 0 && risks > 0 ? `${plural(risks, "risky change needs", "risky changes need")} a look too.` : undefined,
+      label: "Review",
+      value: ratio(passed, review.gates.length),
+      detail: [
+        failedGates.length > 0 ? `${failedGates.map((g) => g.name).join(", ")} failed` : "",
+        risks > 0 ? `${formatNumber(risks)} risky ${risks === 1 ? "change" : "changes"}` : "",
+        failedGates.length === 0 && incomplete > 0 ? "Did not finish" : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
       action:
         state === "done" ? undefined : (
           <Button variant="ghost" size="sm" onClick={onOpenReview}>
-            Look
+            Look <CaretRight aria-hidden />
           </Button>
         ),
     })
@@ -155,34 +161,35 @@ export function Checklist({
     items.push({
       key: "parts",
       state: ready ? "done" : "todo",
-      title: ready ? `All ${formatNumber(tasksTotal)} parts are ready` : `${formatNumber(tasksReady)} of ${formatNumber(tasksTotal)} parts are ready`,
-      detail: ready ? undefined : "The factory is still working on the rest.",
-      action: ready ? undefined : <GoTo to={section("report")}>See parts</GoTo>,
+      label: "Parts",
+      value: ratio(tasksReady, tasksTotal),
+      detail: ready ? undefined : "Still being built",
+      action: ready ? undefined : <GoTo to={section("report")}>See</GoTo>,
     })
   }
 
   if (items.length === 0) return null
   const sorted = items.map((item, order) => ({ item, order })).sort((a, b) => rank[a.item.state] - rank[b.item.state] || a.order - b.order)
+  const done = items.filter((i) => i.state === "done").length
 
   return (
-    <section aria-labelledby="checklist-title" className="space-y-2">
-      <h2 id="checklist-title" className="text-muted-foreground px-1 text-sm font-medium">
-        What to check
-      </h2>
-      <ul className="bg-card divide-y rounded-xl border shadow-xs">
+    <Tile id="checklist" title="Checklist" meta={ratio(done, items.length)}>
+      <ul className="-mx-4 -mb-4 divide-y border-t">
         {sorted.map(({ item }) => (
-          <li key={item.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+          <li key={item.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
             <span className="shrink-0">{stateIcon[item.state]}</span>
-            <div className="min-w-0 flex-1 basis-56 space-y-1.5">
-              <p className={cn("text-sm text-pretty", item.state === "done" ? "text-muted-foreground" : "font-medium")}>{item.title}</p>
-              {item.detail && <p className="text-muted-foreground text-xs text-pretty">{item.detail}</p>}
-              {item.bar && <SectorBar sectors={item.bar.sectors} label={item.bar.label} className="max-w-xs" />}
+            <div className="min-w-0 flex-1 basis-40">
+              <p className={cn("truncate text-sm", item.state === "done" ? "text-muted-foreground" : "font-medium")}>{item.label}</p>
+              {item.detail && <p className="text-muted-foreground truncate text-xs">{item.detail}</p>}
             </div>
-            {item.action && <div className="shrink-0">{item.action}</div>}
+            {item.bar && <SectorBar sectors={item.bar.sectors} label={item.bar.label} className="hidden max-w-56 flex-1 sm:flex" />}
+            {item.value !== undefined && (
+              <span className={cn("w-24 shrink-0 text-right text-sm tabular-nums", item.state === "problem" ? toneClasses.danger.text : item.state === "done" && "text-muted-foreground")}>{item.value}</span>
+            )}
+            <div className="flex w-28 shrink-0 justify-end">{item.action}</div>
           </li>
         ))}
       </ul>
-    </section>
+    </Tile>
   )
 }
-

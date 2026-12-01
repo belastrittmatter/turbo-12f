@@ -7,6 +7,7 @@ import { FactoryDiagram } from "@/components/factory-diagram"
 import { FindingsList, LaneGrid, ModelUseTable, OwnerName, reachedGoal } from "@/components/lane-grid"
 import { Button } from "@/components/optics/button"
 import { toneClasses, type Tone } from "@/components/status"
+import { plainReasons } from "@/components/signoff/verdict"
 import { StepLabel } from "@/components/step-name"
 import { Meter, MetricCell, MetricRow, Tile } from "@/components/ui-kit"
 import { failingSpans, failureRate } from "@/components/views/factory-panels"
@@ -43,6 +44,7 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export function ReleaseTile({ id, d, detailed }: { id: string; d: OverviewPage; detailed: boolean }) {
   const look = release[d.release.state]
   const word = d.release.state === "red" && d.release.standing ? sentence(d.release.standing) : look.word
+  const reasons = d.release.state === "red" ? plainReasons(d.release.reasons, id) : []
   const o = d.outcomes
   const bb = d.bugbash
   const rate = d.quality.catchRate
@@ -54,9 +56,9 @@ export function ReleaseTile({ id, d, detailed }: { id: string; d: OverviewPage; 
           <span aria-hidden className={cn("size-2 rounded-full", toneClasses[look.tone].dot)} />
           {word}
         </p>
-        {d.release.state === "red" && d.release.reasons.length > 0 && (
+        {reasons.length > 0 && (
           <ul className="text-muted-foreground space-y-0.5 pl-4 text-xs">
-            {d.release.reasons.map((r) => (
+            {reasons.map((r) => (
               <li key={r} className="text-pretty">
                 {r}
               </li>
@@ -144,8 +146,8 @@ function RateRow({ name, g }: { name: ReactNode; g: MetricGroup }) {
     <li className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-3 py-1.5 text-sm">
       <span className="min-w-0 truncate">{name}</span>
       <Meter value={g.toolFailures} max={Math.max(1, g.toolCalls)} tone={rateTone(rate)} className="h-1.5" />
-      <span className="text-muted-foreground w-28 text-right text-xs tabular-nums">
-        {formatNumber(g.toolFailures)} of {formatNumber(g.toolCalls)}
+      <span className="text-muted-foreground w-16 text-right text-xs tabular-nums">
+        {formatNumber(g.toolFailures)}/{formatNumber(g.toolCalls)}
       </span>
     </li>
   )
@@ -169,7 +171,7 @@ export function ToolErrorsTile({ timeline }: { timeline: Page<TimelinePage> }) {
   const runs = [...ended, ...flaky.toSorted((a, b) => b.toolFailures - a.toolFailures)]
   const shown = all ? runs : runs.slice(0, listLimit)
   return (
-    <Tile id="tool-errors" title="Tool errors" meta={calls > 0 ? `${formatNumber(failed)} of ${formatNumber(calls)} calls · ${Math.round(failureRate(calls, failed) * 100)}%` : undefined}>
+    <Tile id="tool-errors" title="Tool errors" meta={calls > 0 ? `${formatNumber(failed)}/${formatNumber(calls)} calls · ${Math.round(failureRate(calls, failed) * 100)}%` : undefined}>
       {failed === 0 && ended.length === 0 ? (
         <p className="text-muted-foreground flex items-center gap-2 text-sm">
           <CheckCircle className="text-success size-4" weight="fill" aria-hidden /> No tool call failed.
@@ -207,8 +209,11 @@ export function ToolErrorsTile({ timeline }: { timeline: Page<TimelinePage> }) {
                         <p>
                           <StepLabel id={s.role} /> <span className="text-muted-foreground">· {s.lane || "whole conversation"}</span>
                         </p>
-                        <p className="text-muted-foreground line-clamp-2 text-xs text-pretty">{s.error || (bad ? `Ended: ${s.exit}` : `${formatNumber(s.toolFailures)} of ${formatNumber(s.toolCalls)} calls failed`)}</p>
+                        {(s.error || bad) && <p className="text-muted-foreground line-clamp-2 text-xs text-pretty">{s.error || `Ended: ${s.exit}`}</p>}
                       </div>
+                      <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                        {formatNumber(s.toolFailures)}/{formatNumber(s.toolCalls)}
+                      </span>
                     </li>
                   )
                 })}

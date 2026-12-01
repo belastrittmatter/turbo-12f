@@ -203,13 +203,13 @@ export function DeliveryWorkspace({
           {d.bound &&
             (d.preview.running ? (
               <Button variant="outline" size="sm" nativeButton={false} render={<a href={d.preview.url} target="_blank" rel="noopener noreferrer" />}>
-                <Eye aria-hidden /> Open preview
+                <Eye aria-hidden /> Open the test site
               </Button>
             ) : d.preview.other ? (
-              <span className="text-muted-foreground text-xs">A preview of {d.preview.other} holds the port.</span>
+              <span className="text-muted-foreground text-xs">{d.preview.other} holds the test site.</span>
             ) : (
-              <Button variant="outline" size="sm" disabled={pending} onClick={() => void run(`/api/c/${id}/preview`, {}, "The preview is starting.")}>
-                <Eye aria-hidden /> Open preview
+              <Button variant="outline" size="sm" disabled={pending} onClick={() => void run(`/api/c/${id}/preview`, {}, "The test site is starting.")}>
+                <Eye aria-hidden /> Start the test site
               </Button>
             ))}
           <Link
@@ -228,9 +228,9 @@ export function DeliveryWorkspace({
 
         <FailedBanner
           failed={d.preview.failed}
-          lead="The preview did not start"
+          lead="The test site did not start"
           phase="preview"
-          onRetry={d.bound ? () => void run(`/api/c/${id}/preview`, {}, "The preview is starting.") : undefined}
+          onRetry={d.bound ? () => void run(`/api/c/${id}/preview`, {}, "The test site is starting.") : undefined}
           retryDisabled={pending}
         />
 

@@ -1,84 +1,21 @@
-import { FloppyDisk, Lock, PencilSimple, ShieldWarning } from "@phosphor-icons/react"
-import { useState } from "react"
+import { Lock, PencilSimple, ShieldWarning } from "@phosphor-icons/react"
+import { useState, type ReactNode } from "react"
 
 import type { PrefField, PrefsPage } from "@/api/types"
 import { BusyBanner, FailedBanner, Notice } from "@/components/banners"
 import { Confirm } from "@/components/confirm"
-import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
-import { Input } from "@/components/optics/input"
-import { Label } from "@/components/optics/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
+import { Tip } from "@/components/optics/tooltip"
 import { Loaded, PageSkeleton } from "@/components/page"
-import { prefGroup, prefGroups, prefLabel, prefValueText, unquote } from "@/components/project-settings/pref-labels"
-import { InfoTip } from "@/components/ui-kit"
-import { formatReasoning } from "@/lib/reasoning"
+import { FieldForm, fieldTip } from "@/components/project-settings/field-form"
+import { prefGroup, prefGroups, prefLabel, prefValueText, roleKey, sentence } from "@/components/project-settings/pref-labels"
+import { RoleModels } from "@/components/project-settings/role-models"
 import { useApp } from "@/lib/store"
 import { useActions, type RunAction } from "@/lib/use-actions"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 
-function choiceLabel(key: string, v: string): string {
-  if (!key.endsWith(".thinking")) return v
-  return v === "default" ? "Harness default" : formatReasoning(v)
-}
-
-const monoKinds = new Set(["text", "number", "list", "command", "paths", "slug"])
-
-function FieldForm({ f, project, pending, run, onDone }: { f: PrefField; project: string; pending: boolean; run: RunAction; onDone: () => void }) {
-  const raw = unquote(f.value)
-  const choices = (f.enum ?? []).map((v) => ({ value: v, label: choiceLabel(f.key, v) }))
-  const [value, setValue] = useState(f.kind === "choice" && raw === "" ? (choices[0]?.value ?? "") : raw)
-  const [why, setWhy] = useState("")
-  const id = `pref-${f.key}`
-  return (
-    <form
-      className="grid gap-3 pt-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void run(`/api/p/${encodeURIComponent(project)}/preferences`, { key: f.key, value, why: why.trim() }, f.safety ? "Saved. It waits for an Operator to approve it." : "Saved.").then(
-          (ok) => ok && onDone(),
-        )
-      }}
-    >
-      <div className="grid gap-1.5">
-        <Label htmlFor={id} id={`${id}-label`}>
-          New value
-        </Label>
-        {f.kind === "choice" ? (
-          <Select value={value} onValueChange={(v) => setValue(String(v))} items={choices}>
-            <SelectTrigger id={id} aria-labelledby={`${id}-label`} className="h-9 w-full text-sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {choices.map((c) => (
-                <SelectItem key={c.value} value={c.value}>
-                  {c.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : f.kind === "number" ? (
-          <Input id={id} type="number" min={f.min} max={f.max} value={value} onChange={(e) => setValue(e.target.value)} required className="h-9 font-mono text-sm" />
-        ) : (
-          <Input id={id} value={value} onChange={(e) => setValue(e.target.value)} placeholder={f.kind} required className="h-9 font-mono text-sm" />
-        )}
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-why`}>Why</Label>
-        <Input id={`${id}-why`} value={why} onChange={(e) => setWhy(e.target.value)} required autoComplete="off" className="h-9 text-sm" />
-      </div>
-      <div className="flex gap-2">
-        <Button type="submit" className="h-9" disabled={pending}>
-          <FloppyDisk aria-hidden /> Save
-        </Button>
-        <Button type="button" variant="ghost" className="h-9" onClick={onDone}>
-          Cancel
-        </Button>
-      </div>
-    </form>
-  )
-}
+const monoKinds: Record<string, true> = { text: true, number: true, list: true, command: true, paths: true, slug: true }
 
 function Waiting({
   w,
@@ -152,6 +89,26 @@ function Waiting({
   )
 }
 
+/** The value as it reads in a row: mono for numbers and lists, a muted single word when nothing is set. */
+function ValueText({ f }: { f: PrefField }) {
+  const text = prefValueText(f)
+  return <span className={cn("min-w-0 text-sm break-words", text && monoKinds[f.kind] && "font-mono text-[0.8125rem]", !text && "text-muted-foreground")}>{text || "Default"}</span>
+}
+
+/** A read-only value from the project's own configuration: label and value; the help waits in a tooltip. */
+function FactRow({ f, detailed }: { f: PrefField; detailed: boolean }) {
+  return (
+    <li className="flex items-baseline justify-between gap-6 py-2">
+      <Tip label={fieldTip(f, detailed)}>
+        <span className="text-sm font-medium">{prefLabel(f.key)}</span>
+      </Tip>
+      <span className="min-w-0 text-right">
+        <ValueText f={f} />
+      </span>
+    </li>
+  )
+}
+
 function FieldRow({
   f,
   d,
@@ -170,46 +127,57 @@ function FieldRow({
   run: RunAction
 }) {
   const editable = operator && f.file === d.editableFile
-  const text = prefValueText(f)
   return (
-    <li className="py-4">
-      <div className="grid gap-x-8 gap-y-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] sm:items-start">
+    <li className="py-3">
+      <div className="flex items-center justify-between gap-6">
         <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-            {prefLabel(f.key)}
+          <p className="flex items-center gap-1.5 text-sm font-medium">
+            <Tip label={fieldTip(f, d.detailed)}>
+              <span>{prefLabel(f.key)}</span>
+            </Tip>
             {f.safety && (
-              <Badge variant="outline" className="border-warning/50 text-warning gap-1">
-                <ShieldWarning aria-hidden /> Needs approval
-              </Badge>
+              <Tip label="An Operator approves a change first">
+                <span role="img" aria-label="An Operator approves a change first" className="text-warning grid size-5 place-items-center">
+                  <ShieldWarning className="size-4" aria-hidden />
+                </span>
+              </Tip>
             )}
-            <InfoTip label={prefLabel(f.key)}>{f.safety ? "A change waits for an Operator to approve it before it takes effect." : "A change takes effect on staging as soon as it is saved."}</InfoTip>
           </p>
-          <p className="text-muted-foreground mt-0.5 text-sm text-pretty">{f.help.charAt(0).toUpperCase() + f.help.slice(1)}</p>
-          {d.detailed && (
-            <p className="text-muted-foreground mt-1 font-mono text-xs">
-              {f.key}, {f.file}
-              {!f.set && ", default"}
-            </p>
-          )}
+          <p className="text-muted-foreground line-clamp-2 text-sm text-pretty">{sentence(f.help)}</p>
         </div>
-        <div className="flex min-w-0 items-start justify-between gap-3 sm:justify-end">
-          <p className={cn("min-w-0 text-sm break-words sm:text-right", text && monoKinds.has(f.kind) && "font-mono text-[0.8125rem]", !text && "text-muted-foreground")}>
-            {text || "Not set, so the default applies"}
-          </p>
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          <ValueText f={f} />
           {editable && !editing && (
-            <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => setEditing(f.key)} aria-label={`Change ${prefLabel(f.key)}`}>
+            <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => setEditing(f.key)} aria-label={`Change ${prefLabel(f.key)}`}>
               <PencilSimple aria-hidden /> Change
             </Button>
           )}
         </div>
       </div>
       {editable && editing && <FieldForm key={`${f.key}:${f.value}`} f={f} project={d.project} pending={pending} run={run} onDone={() => setEditing(null)} />}
-      {operator && !editable && (
-        <p className="text-muted-foreground mt-1.5 flex items-center gap-1.5 text-xs">
-          <Lock className="size-3.5" aria-hidden /> Set in the project's own configuration by DevOps
-        </p>
-      )}
     </li>
+  )
+}
+
+function LockMark({ label, tip }: { label: string; tip: string }) {
+  return (
+    <Tip label={tip}>
+      <span role="img" aria-label={label} className="text-muted-foreground grid size-5 place-items-center">
+        <Lock className="size-4" aria-hidden />
+      </span>
+    </Tip>
+  )
+}
+
+function Group({ id, title, aside, children }: { id: string; title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-labelledby={`pref-${id}`}>
+      <h3 id={`pref-${id}`} className="flex items-center gap-2 text-base font-semibold">
+        {title}
+        {aside}
+      </h3>
+      {children}
+    </section>
   )
 }
 
@@ -229,7 +197,7 @@ export function ProjectPreferencesPanel({ project, detailed, embedded = false }:
       refreshLabel={embedded ? "The preferences could not be refreshed" : undefined}
     >
       {(d) => (
-        <div className="space-y-10">
+        <div className="space-y-8">
           {d.busy && <BusyBanner>The factory is committing your change on staging. This page refreshes by itself.</BusyBanner>}
           <FailedBanner failed={d.failed} lead="The last change did not go through" />
           {!operator && <Notice>Only an Operator changes these settings; you see them as they are on staging.</Notice>}
@@ -248,38 +216,43 @@ export function ProjectPreferencesPanel({ project, detailed, embedded = false }:
           )}
 
           {prefGroups.map((g) => {
-            const fields = d.fields.filter((f) => prefGroup(f, d.editableFile) === g.id)
+            const fields = d.fields.filter((f) => prefGroup(f, d.editableFile) === g.id && (d.detailed || f.key !== "schema"))
             if (fields.length === 0) return null
+            const roles = fields.filter((f) => roleKey(f.key))
+            const rows = fields.filter((f) => !roleKey(f.key))
+            const facts = g.id === "facts"
             return (
-              <section key={g.id} aria-labelledby={`pref-${g.id}`}>
-                <h3 id={`pref-${g.id}`} className="text-base font-semibold">
-                  {g.title}
-                </h3>
-                <p className="text-muted-foreground text-sm">{g.blurb}</p>
-                <ul className="mt-2 divide-y border-y">
-                  {fields.map((f) => (
-                    <FieldRow key={`${f.file}:${f.key}`} f={f} d={d} operator={operator} editing={editing === f.key} setEditing={setEditing} pending={pending} run={run} />
-                  ))}
-                </ul>
-              </section>
+              <Group key={g.id} id={g.id} title={g.title} aside={facts && <LockMark label="Set by DevOps in the repository" tip="DevOps sets these in the project's repository." />}>
+                {roles.length > 0 && (
+                  <div className="mt-2">
+                    <RoleModels fields={roles} d={d} operator={operator} editing={editing} setEditing={setEditing} pending={pending} run={run} />
+                  </div>
+                )}
+                {rows.length > 0 && (
+                  <ul className={cn("divide-y border-y", roles.length > 0 ? "mt-4" : "mt-2")}>
+                    {rows.map((f) =>
+                      facts ? (
+                        <FactRow key={`${f.file}:${f.key}`} f={f} detailed={d.detailed} />
+                      ) : (
+                        <FieldRow key={`${f.file}:${f.key}`} f={f} d={d} operator={operator} editing={editing === f.key} setEditing={setEditing} pending={pending} run={run} />
+                      ),
+                    )}
+                  </ul>
+                )}
+              </Group>
             )
           })}
 
           {d.detailed && d.fixed.length > 0 && (
-            <section aria-labelledby="pref-fixed">
-              <h3 id="pref-fixed" className="text-base font-semibold">
-                Rules nobody can change
-              </h3>
-              <p className="text-muted-foreground text-sm">They are built into the factory, so no setting turns them off.</p>
+            <Group id="fixed" title="Fixed rules" aside={<LockMark label="Built into the factory" tip="Built into the factory, so no setting turns them off." />}>
               <ul className="mt-2 divide-y border-y">
                 {d.fixed.map((r) => (
-                  <li key={r} className="flex items-start gap-3 py-2.5 text-sm">
-                    <Lock className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+                  <li key={r} className="py-2 text-sm">
                     {r}
                   </li>
                 ))}
               </ul>
-            </section>
+            </Group>
           )}
         </div>
       )}

@@ -111,7 +111,7 @@ test("renders project preferences on the Preferences settings page and saves edi
   mountSettings()
 
   expect(await screen.findByText("Preferences for shop")).toBeTruthy()
-  expect(screen.queryByText("About this conversation")).toBeNull()
+  expect(screen.queryByRole("heading", { name: "Conversation" })).toBeNull()
   expect(screen.getByRole("link", { name: /Open full page/ }).getAttribute("href")).toBe("/p/shop/settings")
 
   fireEvent.click(await screen.findByRole("button", { name: "Change Extra tries after a blocking finding" }))
@@ -209,9 +209,10 @@ test("fetches detailed preferences and renders fixed rules when detailed view is
 
   mountSettings("/c/r-20261126-100000-aaaa/settings/preferences?view=detailed")
 
-  expect(await screen.findByText("Rules nobody can change")).toBeTruthy()
+  expect(await screen.findByText("Fixed rules")).toBeTruthy()
   expect(screen.getByText("All changes merge through staging first.")).toBeTruthy()
-  expect(screen.getByText("Set in the project's own configuration by DevOps")).toBeTruthy()
+  expect(screen.getByText("Project configuration")).toBeTruthy()
+  expect(screen.getByRole("img", { name: "Set by DevOps in the repository" })).toBeTruthy()
   expect(getSpy).toHaveBeenCalledWith("/api/p/shop/preferences?view=detailed", expect.any(AbortSignal))
 })
 
@@ -246,7 +247,7 @@ test("shows localized preferences error with retry, while General and Actions st
 
   expect(await screen.findByText("Could not load preferences for shop")).toBeTruthy()
   expect(screen.getByText(/staging's settings fail their check/)).toBeTruthy()
-  expect(screen.queryByText("About this conversation")).toBeNull()
+  expect(screen.queryByRole("heading", { name: "Conversation" })).toBeNull()
 
   failPrefs = false
   await act(async () => {
@@ -262,15 +263,41 @@ test("General shows the conversation facts and its project link; Actions shows t
   })
 
   const general = mountSettings("/c/r-20261126-100000-aaaa/settings/general")
-  expect(await screen.findByText("About this conversation")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Conversation" })).toBeTruthy()
   expect(screen.getByRole("link", { name: /Open shop workspace/ }).getAttribute("href")).toBe("/p/shop")
-  expect(screen.queryByText("Build or rebuild")).toBeNull()
+  expect(screen.queryByText("State")).toBeNull()
+  expect(screen.queryByRole("heading", { name: "Actions" })).toBeNull()
   expect(screen.queryByText("Preferences for shop")).toBeNull()
   general.unmount()
 
   mountSettings("/c/r-20261126-100000-aaaa/settings/actions")
-  expect(await screen.findByText("Build or rebuild")).toBeTruthy()
-  expect(screen.queryByText("About this conversation")).toBeNull()
+  expect(await screen.findByText("Build")).toBeTruthy()
+  expect(screen.getByText("Test site")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Start the test site" })).toBeTruthy()
+  expect(screen.queryByRole("heading", { name: "Conversation" })).toBeNull()
+})
+
+test("Actions sends testers to the bug bash and counts who is invited", async () => {
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/c/r-20261126-100000-aaaa/settings") return { ...baseSettings, testers: ["a@example.com", "b@example.com"] } as never
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+
+  mountSettings("/c/r-20261126-100000-aaaa/settings/actions")
+  expect(await screen.findByText("2 invited")).toBeTruthy()
+  expect(screen.getByRole("link", { name: /Open bug bash/ }).getAttribute("href")).toBe("/c/r-20261126-100000-aaaa/signoff?section=bugbash")
+  expect(screen.queryByLabelText("Email")).toBeNull()
+})
+
+test("shows a running test site as a link to its address", async () => {
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/c/r-20261126-100000-aaaa/settings") return { ...baseSettings, preview: { url: "http://127.0.0.1:4100", running: true, other: "", failed: "" } } as never
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+
+  mountSettings("/c/r-20261126-100000-aaaa/settings/actions")
+  expect((await screen.findByRole("link", { name: /Open the test site/ })).getAttribute("href")).toBe("http://127.0.0.1:4100")
+  expect(screen.getByText("None yet")).toBeTruthy()
 })
 
 test("omits preferences editor for legacy conversations not yet bound to a project", async () => {
@@ -285,4 +312,47 @@ test("omits preferences editor for legacy conversations not yet bound to a proje
 
   expect(await screen.findByText("Project preferences appear here once this conversation is bound to a project.")).toBeTruthy()
   expect(getSpy.mock.calls.filter(([p]) => p.includes("/preferences"))).toHaveLength(0)
+})
+
+test("shows the role models as one table and opens the form for the cell an Operator picks", async () => {
+  const roleField = (key: string, value: string, kind = "text") => ({
+    key,
+    file: ".t12/preferences.json",
+    kind,
+    help: "what the role uses",
+    enum: [],
+    min: 0,
+    max: 0,
+    safety: true,
+    required: false,
+    value,
+    set: value !== "",
+  })
+  const rolePrefs: PrefsPage = {
+    ...basePrefs,
+    fields: [roleField("roles.default.model", '"gpt-5"'), roleField("roles.review.model", ""), roleField("roles.review.harness", "")],
+  }
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/c/r-20261126-100000-aaaa/settings") return baseSettings as never
+    if (path === "/api/p/shop/preferences") return rolePrefs as never
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+  const postSpy = vi.spyOn(api, "post").mockResolvedValue({} as never)
+
+  mountSettings()
+
+  expect(await screen.findByRole("columnheader", { name: "Reasoning" })).toBeTruthy()
+  expect(screen.getByRole("rowheader", { name: "Review" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Change Every step: model" }).textContent).toBe("gpt-5")
+  expect(screen.getByRole("button", { name: "Change Review steps: model" }).textContent).toBe("–")
+  expect(screen.queryByText("Not set, so the default applies")).toBeNull()
+
+  fireEvent.click(screen.getByRole("button", { name: "Change Review steps: model" }))
+  const input = (await screen.findByLabelText("New value", { selector: "input" })) as HTMLInputElement
+  fireEvent.change(input, { target: { value: "claude-opus" } })
+  fireEvent.change(screen.getByLabelText("Why"), { target: { value: "stronger review" } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  })
+  expect(postSpy).toHaveBeenCalledWith("/api/p/shop/preferences", { key: "roles.review.model", value: "claude-opus", why: "stronger review" })
 })

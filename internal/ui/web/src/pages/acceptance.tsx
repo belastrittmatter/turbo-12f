@@ -1,4 +1,4 @@
-import { CheckCircle, CircleDashed, ListChecks, XCircle } from "@phosphor-icons/react"
+import { ListChecks } from "@phosphor-icons/react"
 import { useState } from "react"
 
 import type { AcceptancePage } from "@/api/types"
@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ScrollRegion } from "@/components/scroll-region"
 import { SectorBar } from "@/components/signoff/sector-bar"
 import { resultKind, resultTone, type CheckRow, type ResultKind } from "@/components/signoff/checks"
-import { toneClasses } from "@/components/status"
+import { StatusDot, toneClasses } from "@/components/status"
 import { Chips, ClampText, SearchInput } from "@/components/ui-kit"
 import { formatNumber, matches } from "@/lib/format"
 import type { Page } from "@/lib/use-page"
@@ -18,16 +18,17 @@ import { cn } from "@/lib/utils"
 
 type Filter = "all" | "attention" | ResultKind
 
-function ResultBadge({ result }: { result: string }) {
+function ResultMark({ result }: { result: string }) {
   const tone = resultTone(result)
-  const Glyph = tone === "success" ? CheckCircle : tone === "danger" ? XCircle : CircleDashed
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", toneClasses[tone].chip)}>
-      <Glyph className="size-3.5" weight={tone === "neutral" ? "bold" : "fill"} aria-hidden />
+    <span className={cn("inline-flex items-center gap-1.5 text-xs whitespace-nowrap", tone === "danger" && cn("font-medium", toneClasses.danger.text))}>
+      <StatusDot tone={tone} />
       {result}
     </span>
   )
 }
+
+const head = "normal-case tracking-normal"
 
 const all = "__all__"
 
@@ -58,10 +59,7 @@ function Checks({ d, detailed }: { d: AcceptancePage; detailed: boolean }) {
   }
   const shown = d.rows.filter((r) => inFilter(r) && (lane === all || r.lane === lane) && (tier === all || r.tier === tier) && matches(q, r.id, r.name, r.task, r.test, r.code.join(" ")))
 
-  const headline =
-    attention === 0
-      ? `All ${formatNumber(passing)} checks pass.`
-      : `${formatNumber(passing)} of ${formatNumber(d.rows.length)} checks pass.`
+  const status = failing > 0 ? { tone: "danger" as const, word: `${formatNumber(failing)} fail` } : waiting > 0 ? { tone: "neutral" as const, word: `${formatNumber(waiting)} not checked yet` } : { tone: "success" as const, word: "All pass" }
   const options: { value: Filter; label: string; count: number }[] = detailed
     ? [
         { value: "all", label: "All", count: d.rows.length },
@@ -76,15 +74,18 @@ function Checks({ d, detailed }: { d: AcceptancePage; detailed: boolean }) {
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <h2 className="text-2xl font-semibold tracking-tight text-balance">{headline}</h2>
-        {(failing > 0 || waiting > 0) && (
-          <p className="text-muted-foreground text-sm">
-            {[failing > 0 && `${formatNumber(failing)} failing`, waiting > 0 && `${formatNumber(waiting)} not checked yet`].filter(Boolean).join(", ")}.
+      <div className="space-y-2.5">
+        <div>
+          <p className="text-muted-foreground text-xs">Passing</p>
+          <p className="text-3xl leading-tight font-semibold tabular-nums">
+            {formatNumber(passing)}/{formatNumber(d.rows.length)}
           </p>
-        )}
-        <SectorBar sectors={kinds.map((k) => (k === "pass" ? "pass" : k === "fail" ? "fail" : "todo"))} label={headline} className="max-w-xl" />
-        {detailed && <p className="text-muted-foreground text-sm">Every requirement and scenario of the conversation, the test that checks it, the code that changed for it, and where it stands.</p>}
+          <p className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-xs">
+            <StatusDot tone={status.tone} />
+            {status.word}
+          </p>
+        </div>
+        <SectorBar sectors={kinds.map((k) => (k === "pass" ? "pass" : k === "fail" ? "fail" : "todo"))} label={`${passing}/${d.rows.length} pass`} className="max-w-xl" />
       </div>
 
       {hidden ? (
@@ -133,11 +134,11 @@ function Checks({ d, detailed }: { d: AcceptancePage; detailed: boolean }) {
               <Table className={detailed ? "table-fixed" : undefined}>
                 <TableHeader>
                   <TableRow>
-                    {detailed && <TableHead className="w-32">Id</TableHead>}
-                    <TableHead className={detailed ? "w-[30%]" : undefined}>What</TableHead>
-                    {detailed && <TableHead className="w-[22%]">Test</TableHead>}
-                    {detailed && <TableHead className="w-[22%]">Code</TableHead>}
-                    <TableHead className="w-40">Result</TableHead>
+                    {detailed && <TableHead className={cn("w-32", head)}>Id</TableHead>}
+                    <TableHead className={cn(detailed && "w-[30%]", head)}>What</TableHead>
+                    {detailed && <TableHead className={cn("w-[22%]", head)}>Test</TableHead>}
+                    {detailed && <TableHead className={cn("w-[22%]", head)}>Code</TableHead>}
+                    <TableHead className={cn("w-40", head)}>Result</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -160,7 +161,7 @@ function Checks({ d, detailed }: { d: AcceptancePage; detailed: boolean }) {
                         </TableCell>
                       )}
                       <TableCell className="align-top">
-                        <ResultBadge result={r.result} />
+                        <ResultMark result={r.result} />
                       </TableCell>
                     </TableRow>
                   ))}

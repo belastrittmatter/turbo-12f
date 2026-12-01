@@ -40,13 +40,16 @@ func (s *Server) timelinePage(w http.ResponseWriter, r *http.Request, v viewer) 
 		s.fail(w, err)
 		return
 	}
-	// A span is recorded when its session ends; the log's step-started events tell which agents are working now.
-	events, err := s.Home.Events(a.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
+	// A span is recorded when its session ends; while a build runs, the log's step-started events tell which agents are
+	// working now. A step that started in a build that died never ends, so without a running build there is none.
+	if s.buildBusy(a.ID) {
+		events, err := s.Home.Events(a.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		page = rollup.WithRunningSpans(page, events, now)
 	}
-	page = rollup.WithRunningSpans(page, events, now)
 	if page.Project == "" {
 		page.Project = a.Project
 	}

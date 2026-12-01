@@ -28,7 +28,6 @@ export function plainReason(text: string, id: string): string {
   return capital(own.replace(/\s*on staging tree [0-9a-f]{7,}/g, ""))
 }
 
-/** Reasons that only say this conversation itself lacks the person's sign-off: the sign-off button already says so. */
 /** What the live site said when the release went out: "promoted" is the only clean answer. */
 function releasedAs(delivered: string): Pick<Verdict, "headline" | "tone" | "finished"> {
   const outcome = /\(production: ([^)]+)\)/.exec(delivered)?.[1]
@@ -39,8 +38,14 @@ function releasedAs(delivered: string): Pick<Verdict, "headline" | "tone" | "fin
 
 const aboutOwnStanding = (reason: string, id: string) => reason === `${id} is not signed off` || reason.startsWith(`${id} is held back`)
 
+/** The release gate's reasons in plain words, without the ones that only say this conversation lacks the person's
+ * sign-off: the sign-off word or button already says so. The sign-off page and the overview both show them. */
+export function plainReasons(reasons: string[], id: string): string[] {
+  return reasons.filter((r) => !aboutOwnStanding(r, id)).map((r) => plainReason(r, id))
+}
+
 export function verdictOf(d: ReleasePage, g: GateInfo): Verdict {
-  const reasons = g.reasons.filter((r) => !aboutOwnStanding(r, d.id)).map((r) => plainReason(r, d.id))
+  const reasons = plainReasons(g.reasons, d.id)
   const failedCheck = g.checks.some((c) => c.verdict.toLowerCase() !== "pass")
   const signedOff = d.standing.startsWith("signed off")
   const base = { reasons, failedCheck, needsYou: false, finished: false }

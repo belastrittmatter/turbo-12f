@@ -103,7 +103,7 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
         <>
           {d.preview.running && (
             <Button render={<a href={d.preview.url} target="_blank" rel="noopener noreferrer" />} nativeButton={false} variant="outline" size="sm">
-              <ArrowSquareOut aria-hidden /> Open the preview
+              <ArrowSquareOut aria-hidden /> Open the test site
             </Button>
           )}
           {(d.canManageAccess || !client) && (
