@@ -1,27 +1,33 @@
-import { useState } from "react"
+import { Cpu, Pulse } from "@phosphor-icons/react"
+import { useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 
 import type { ScorecardPage } from "@/api/types"
-import { BarList, DaysChart, ModelShareChart, StackedRoles, compactNumber, type DayKey } from "@/components/charts"
+import { BarList, DaysChart, compactNumber, type DayKey } from "@/components/charts"
+import { Tip } from "@/components/optics/tooltip"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { SloppinessMonitor } from "@/components/sloppiness-monitor"
 import { StepLabel } from "@/components/step-name"
-import { Headline, plural, TelemetrySection } from "@/components/telemetry/section"
+import { toneClasses } from "@/components/status"
+import { plural } from "@/components/telemetry/section"
 import { modelLabel } from "@/components/telemetry/model-label"
 import { DataTable } from "@/components/telemetry/tables"
 import { WindowSwitch, windowLabel } from "@/components/telemetry/window-switch"
 import { ContributorsTile, TeamRolesTile } from "@/components/team-metrics"
-import { Chips, ClampText } from "@/components/ui-kit"
+import { Chips, ClampText, MetricCell, MetricRow, Tile } from "@/components/ui-kit"
 import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatDay, formatDuration, formatNumber, formatPercent, formatUsd } from "@/lib/format"
+import { ownerOf } from "@/lib/owners"
+import { stepInfo, stepLabel } from "@/lib/steps"
 import { usePage } from "@/lib/use-page"
+import { cn } from "@/lib/utils"
 import { ProjectPageFrame, projectApi, projectPath, useProjectName } from "@/pages/project/shared"
 import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
 
-const measures: Record<DayKey, { chip: string; format: (n: number) => string; noun: string }> = {
-  tokens: { chip: "Tokens", format: compactNumber, noun: "tokens" },
-  usd: { chip: "Cost", format: formatUsd, noun: "spent" },
-  requests: { chip: "Conversations", format: formatNumber, noun: "conversations" },
+const measures: Record<DayKey, { chip: string; format: (n: number) => string }> = {
+  tokens: { chip: "Tokens", format: compactNumber },
+  usd: { chip: "Cost", format: formatUsd },
+  requests: { chip: "Conversations", format: formatNumber },
 }
 
 const day = (seconds: number) => formatDay(new Date(seconds * 1000).toISOString().slice(0, 10))
@@ -30,45 +36,111 @@ function Over({ d, metric, setMetric }: { d: ScorecardPage; metric: DayKey; setM
   const m = measures[metric]
   const busiest = d.byDay.reduce<ScorecardPage["byDay"][number] | null>((best, item) => (item[metric] > (best?.[metric] ?? 0) ? item : best), null)
   return (
-    <TelemetrySection
-      id="over-time"
-      title="Day by day"
-      answer={busiest ? `Busiest day: ${formatDay(busiest.date)}, ${m.format(busiest[metric])} ${m.noun}.` : "Nothing happened in this window."}
+    <Tile
+      id="usage-daily"
+      title="Daily"
+      meta={busiest ? `Busiest ${formatDay(busiest.date)}, ${m.format(busiest[metric])}` : undefined}
       action={<Chips label="Measure" value={metric} onChange={setMetric} options={(Object.keys(measures) as DayKey[]).map((k) => ({ value: k, label: measures[k].chip }))} />}
     >
       <DaysChart data={d.byDay} metric={metric} chartType="bar" label={`${measures[metric].chip} per day, ${d.days} days`} />
-    </TelemetrySection>
+    </Tile>
+  )
+}
+
+const barTone = { passed: "bg-foreground/[0.07]", failed: "bg-warning/30", blocked: "bg-warning/15", share: "bg-foreground/[0.07]" }
+
+/** A ranked row: label left, value right, the share as a faint bar behind. `segments` split the bar (weights). */
+function RankRow({ label, value, extra, width, segments }: { label: ReactNode; value: ReactNode; extra?: ReactNode; width: number; segments: { weight: number; className: string }[] }) {
+  const total = segments.reduce((sum, s) => sum + s.weight, 0)
+  return (
+    <li className="relative flex items-center justify-between gap-4 rounded-md px-2 py-2 text-sm">
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 flex overflow-hidden rounded-md" style={{ width: `${width}%` }}>
+        {segments.map((s, i) => (
+          <span key={i} className={s.className} style={{ width: `${total > 0 ? (s.weight / total) * 100 : 0}%` }} />
+        ))}
+      </span>
+      <span className="relative flex min-w-0 items-center gap-2">{label}</span>
+      <span className="relative flex shrink-0 items-baseline gap-3 tabular-nums">
+        {extra}
+        <span className="min-w-12 text-right">{value}</span>
+      </span>
+    </li>
+  )
+}
+
+function Empty({ icon: Icon, children }: { icon: typeof Cpu; children: ReactNode }) {
+  return (
+    <p className="text-muted-foreground flex items-center gap-2 text-sm">
+      <Icon className="size-4" aria-hidden /> {children}
+    </p>
   )
 }
 
 function Models({ d }: { d: ScorecardPage }) {
-  const rows = (d.models ?? []).map((m) => ({ label: modelLabel(m), tokens: m.tokens, usd: m.usd, runs: m.runs }))
-  const total = rows.reduce((sum, r) => sum + r.tokens, 0)
-  const top = rows.toSorted((a, b) => b.tokens - a.tokens)[0]
-  const answer = !top
-    ? "No model was used in this window."
-    : rows.filter((r) => r.tokens > 0).length <= 1
-      ? `${top.label} did all of the work.`
-      : `${top.label} used ${formatPercent(top.tokens / Math.max(1, total))} of the tokens.`
+  const rows = (d.models ?? []).map((m) => ({ key: `${m.harness}/${m.model}/${m.thinking}`, label: modelLabel(m), tokens: m.tokens, usd: m.usd, runs: m.runs }))
+  const byTokens = rows.some((r) => r.tokens > 0)
+  const weight = (r: (typeof rows)[number]) => (byTokens ? r.tokens : r.runs)
+  const ranked = rows.toSorted((a, b) => weight(b) - weight(a))
+  const largest = Math.max(1, ...ranked.map(weight))
   return (
-    <TelemetrySection id="models" title="Models" answer={answer}>
-      <ModelShareChart rows={rows} />
-    </TelemetrySection>
+    <Tile id="usage-models" title="Models" meta={ranked.length > 0 ? (byTokens ? "tokens" : "runs") : undefined}>
+      {ranked.length === 0 ? (
+        <Empty icon={Cpu}>No model used in this window</Empty>
+      ) : (
+        <ul className="-mx-2 flex flex-col">
+          {ranked.map((r) => (
+            <RankRow
+              key={r.key}
+              label={<span className="min-w-0 break-words">{r.label}</span>}
+              extra={r.usd > 0 ? <span className="text-muted-foreground text-xs">{formatUsd(r.usd)}</span> : undefined}
+              value={byTokens ? compactNumber(r.tokens) : formatNumber(r.runs)}
+              width={(weight(r) / largest) * 100}
+              segments={[{ weight: 1, className: barTone.share }]}
+            />
+          ))}
+        </ul>
+      )}
+    </Tile>
   )
 }
 
-function Roles({ d }: { d: ScorecardPage }) {
-  const runs = d.totalRuns ?? d.roles.reduce((sum, r) => sum + r.runs, 0)
+function Roles({ d, runs }: { d: ScorecardPage; runs: number }) {
   const passed = d.roles.reduce((sum, r) => sum + r.passed, 0)
-  const failed = d.roles.reduce((sum, r) => sum + r.failed, 0)
+  const ranked = d.roles.toSorted((a, b) => b.runs - a.runs)
+  const largest = Math.max(1, ...ranked.map((r) => r.runs))
   return (
-    <TelemetrySection
-      id="roles"
-      title="Runs by step"
-      answer={runs === 0 ? "No runs in this window." : `${formatPercent(passed / runs)} of ${plural(runs, "run")} passed${failed > 0 ? `, ${failed} failed` : ""}.`}
-    >
-      {d.roles.length === 0 ? <p className="text-muted-foreground text-sm">The factory has not run anything here in this window.</p> : <StackedRoles rows={d.roles} />}
-    </TelemetrySection>
+    <Tile id="usage-runs" title="Runs" meta={runs > 0 ? `${formatNumber(passed)}/${formatNumber(runs)} passed` : undefined}>
+      {ranked.length === 0 ? (
+        <Empty icon={Pulse}>Nothing ran in this window</Empty>
+      ) : (
+        <ul className="-mx-2 flex flex-col">
+          {ranked.map((r) => (
+            <RankRow
+              key={r.role}
+              label={
+                <>
+                  <span aria-hidden className={cn("size-2 shrink-0 rounded-full", ownerOf(r.role).bg)} />
+                  <Tip label={`${stepInfo(r.role).description} ${formatNumber(r.passed)} passed${r.blocked > 0 ? `, ${formatNumber(r.blocked)} blocked` : ""}.`}>
+                    <span tabIndex={0} className="focus-visible:ring-ring/50 min-w-0 truncate rounded outline-none focus-visible:ring-2">
+                      {stepLabel(r.role)}
+                    </span>
+                  </Tip>
+                </>
+              }
+              extra={r.failed > 0 ? <span className="text-warning text-xs">{formatNumber(r.failed)} failed</span> : undefined}
+              value={formatNumber(r.runs)}
+              width={(r.runs / largest) * 100}
+              segments={[
+                { weight: r.passed, className: barTone.passed },
+                { weight: r.failed, className: barTone.failed },
+                { weight: r.blocked, className: barTone.blocked },
+                { weight: Math.max(0, r.runs - r.passed - r.failed - r.blocked), className: barTone.passed },
+              ]}
+            />
+          ))}
+        </ul>
+      )}
+    </Tile>
   )
 }
 
@@ -191,26 +263,25 @@ export function ProjectUsagePage() {
 
   return (
     <PageBody>
-      <ProjectPageFrame
-        project={project}
-        title="Usage"
-        description={page.data ? `${day(page.data.from)} to ${day(page.data.to)}. Runs, spend and models for this project.` : "Runs, spend and models for this project."}
-      >
+      <ProjectPageFrame project={project} title="Usage" actions={<WindowSwitch base={projectPath(project, "usage")} days={days} detailed={detailed} />}>
         <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
           {(d) => {
             const runs = d.totalRuns ?? d.roles.reduce((sum, r) => sum + r.runs, 0)
             const failed = d.roles.reduce((sum, r) => sum + r.failed, 0)
             return (
-              <div>
-                <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-                  <Headline className="mb-0">
-                    {windowLabel(days)}: <strong>{plural(runs, "run")}</strong>, <strong>{formatUsd(d.usd)}</strong>, <strong>{failed === 0 ? "no failures" : plural(failed, "failure")}</strong>.
-                  </Headline>
-                  <WindowSwitch base={projectPath(project, "usage")} days={days} detailed={detailed} />
-                </div>
+              <div className="grid gap-4">
+                <Tile id="usage-window" title={windowLabel(days)} meta={`${day(d.from)} to ${day(d.to)}`}>
+                  <MetricRow label="Totals" className="grid-cols-3 [&>*]:border-b-0">
+                    <MetricCell label="Runs" value={formatNumber(runs)} hint={plural(d.requests, "conversation")} />
+                    <MetricCell label="Spend" value={formatUsd(d.usd)} hint={`${compactNumber(d.tokens)} tokens`} />
+                    <MetricCell label="Failed" value={formatNumber(failed)} tone={failed > 0 ? toneClasses.warn.text : undefined} />
+                  </MetricRow>
+                </Tile>
                 <Over d={d} metric={metric} setMetric={setMetric} />
-                <Models d={d} />
-                <Roles d={d} />
+                <div className="grid items-start gap-4 lg:grid-cols-2">
+                  <Models d={d} />
+                  <Roles d={d} runs={runs} />
+                </div>
                 {detailed && <DetailedTables d={d} project={project} />}
               </div>
             )

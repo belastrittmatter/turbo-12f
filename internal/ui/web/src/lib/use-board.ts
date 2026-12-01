@@ -13,10 +13,16 @@ export const liveSyncEveryMs = 15_000
 export const liveEveryMs = 4_000
 export const idleEveryMs = 20_000
 
+/** What the last sync said about itself: warnings it returned, or why it failed. Empty when it came back clean. */
+export type SyncOutcome = { warnings: string[]; failure: string }
+
+const cleanSync: SyncOutcome = { warnings: [], failure: "" }
+
 export function useBoard(project: string) {
   const [data, setData] = useState<BoardPage | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [lastSync, setLastSync] = useState<SyncOutcome>(cleanSync)
   const alive = useRef(true)
 
   const load = useCallback(async () => {
@@ -35,10 +41,15 @@ export function useBoard(project: string) {
     setSyncing(true)
     try {
       const result = await api.post<BoardSyncResult>(projectApi(project, "board/sync"))
+      if (alive.current) setLastSync(result.warnings.length > 0 ? { warnings: result.warnings, failure: "" } : cleanSync)
       await load()
       return result
     } catch (err) {
-      if (alive.current && err instanceof ApiError && data === null) setError(err)
+      if (alive.current) {
+        const message = err instanceof ApiError ? err.message : "Something went wrong. Try again."
+        setLastSync({ warnings: [], failure: message })
+        if (err instanceof ApiError && data === null) setError(err)
+      }
       return null
     } finally {
       if (alive.current) setSyncing(false)
@@ -54,6 +65,7 @@ export function useBoard(project: string) {
     alive.current = true
     setData(null)
     setError(null)
+    setLastSync(cleanSync)
     void load().then(() => syncRef.current())
     return () => {
       alive.current = false
@@ -86,5 +98,5 @@ export function useBoard(project: string) {
     }
   }, [live, load])
 
-  return { data, setData, error, load, sync, syncing, live }
+  return { data, setData, error, load, sync, syncing, lastSync, live }
 }

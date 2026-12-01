@@ -83,39 +83,38 @@ test("a client of the owning team reads the client view: the decisions they can 
 
   expect(await screen.findByRole("heading", { name: /Needs you/ }, { timeout: 4000 })).toBeTruthy()
   expect(screen.getByText("Confirm release notes")).toBeTruthy()
-  expect(screen.getByText("Planned work finished")).toBeTruthy()
+  expect(screen.getByRole("region", { name: "Progress" })).toBeTruthy()
   expect(screen.getByText("Next milestone")).toBeTruthy()
-  expect(screen.getByText("Delivery over time")).toBeTruthy()
-  expect(screen.queryByText("Harness and model health")).toBeNull()
-  expect(screen.queryByText("Checks on the staged work")).toBeNull()
+  expect(screen.getByText("Delivery")).toBeTruthy()
+  expect(screen.queryByRole("region", { name: "Health" })).toBeNull()
+  expect(screen.queryByText("Defects")).toBeNull()
 
   fireEvent.click(screen.getByRole("button", { name: "Approve" }))
   await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r-20261125-100000-aa01/approve", { lane: "L1" }), { timeout: 4000 })
 })
 
-test("an operator opens the factory view with harness health, cost, queue, failures and sloppiness alerts", async () => {
+test("an operator opens the factory view with health, queue, failures and sloppiness", async () => {
   resetAppStore(operatorUser)
   vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, role: "operator" }))
   renderProject()
 
-  expect(await screen.findByText("Harness and model health")).toBeTruthy()
-  expect(await screen.findByText(/over their limit: Low contrast text|is over its limit: Low contrast text/)).toBeTruthy()
-  expect(screen.getByRole("link", { name: "Open the sloppiness monitor" }).getAttribute("href")).toBe("/p/bakery-blog/analytics#sloppiness")
+  expect(await screen.findByRole("region", { name: "Health" })).toBeTruthy()
+  expect(await screen.findByText("Low contrast text")).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Open Sloppiness" }).getAttribute("href")).toBe("/p/bakery-blog/analytics#sloppiness")
   expect(screen.getByText("Queue")).toBeTruthy()
   expect(screen.getByText("Failures")).toBeTruthy()
-  expect(screen.queryByText("Plan drift")).toBeNull()
+  expect(screen.queryByText("Time by step")).toBeNull()
 })
 
-test("a member of the owning team who is not an operator gets the lead layout: lanes, plan drift, decisions and the board", async () => {
+test("a member of the owning team who is not an operator gets the lead layout: time by step and the board", async () => {
   resetAppStore(viewerUser)
   vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "editor", role: "member" }))
   renderProject()
 
-  expect(await screen.findByText("Plan drift")).toBeTruthy()
-  expect(screen.getByText("Blockers")).toBeTruthy()
+  expect(await screen.findByText("Time by step")).toBeTruthy()
   expect(await screen.findByText("Implement")).toBeTruthy()
-  expect(screen.queryByText("Harness and model health")).toBeNull()
-  expect(screen.queryByText("Checks on the staged work")).toBeNull()
+  expect(screen.queryByRole("region", { name: "Health" })).toBeNull()
+  expect(screen.queryByText("Defects")).toBeNull()
 })
 
 test("a viewer of the owning team reads the factory's checks, read-only", async () => {
@@ -123,22 +122,22 @@ test("a viewer of the owning team reads the factory's checks, read-only", async 
   vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "viewer", role: "viewer", canStart: false }))
   renderProject()
 
-  expect(await screen.findByText("Checks on the staged work")).toBeTruthy()
-  expect(screen.getByText("Bugs found and missed")).toBeTruthy()
-  expect(screen.queryByText("Delivery over time")).toBeNull()
+  expect(await screen.findByText("Defects")).toBeTruthy()
+  expect(await screen.findByText("Code quality")).toBeTruthy()
+  expect(screen.queryByText("Delivery")).toBeNull()
 })
 
 test("the view follows the role, not a switch: the same person is a client of one team and a member of another", async () => {
   resetAppStore(viewerUser)
   vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "client", role: "client", canStart: true }))
   renderProject()
-  expect(await screen.findByText("Delivery over time")).toBeTruthy()
+  expect(await screen.findByText("Delivery")).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Factory view" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Client view" })).toBeNull()
 
   cleanup()
   vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, level: "editor", role: "owner" }))
   renderProject()
-  expect(await screen.findByText("Plan drift")).toBeTruthy()
-  expect(screen.queryByText("Delivery over time")).toBeNull()
+  expect(await screen.findByText("Time by step")).toBeTruthy()
+  expect(screen.queryByText("Delivery")).toBeNull()
 })

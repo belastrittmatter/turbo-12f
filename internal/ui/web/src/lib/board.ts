@@ -188,4 +188,9 @@ export type BoardSyncResult = {
   warnings: string[]
 }
 
+/** True when a sync's warnings say the repository's issues could not be read, so an empty Backlog means "unknown", not "none". */
+export function githubUnreadable(warnings: string[]): boolean {
+  return warnings.some((w) => /could not read github/i.test(w))
+}
+
 export const confidenceLabels = ["No evidence yet", "Early signs", "Partly proven", "Mostly proven", "Well proven", "Fully proven"]

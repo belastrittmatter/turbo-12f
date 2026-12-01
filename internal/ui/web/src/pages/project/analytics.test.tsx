@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
@@ -28,22 +28,26 @@ function renderPage(url = "/p/bakery-blog/analytics") {
   )
 }
 
-test("ProjectAnalyticsPage answers quality, delivery, time and spend in one sentence each", async () => {
+test("ProjectAnalyticsPage shows caught, released, working and spend as numbers, then a small tile for each", async () => {
   vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(healthyProjectPage)) as typeof api.get)
   renderPage()
 
-  expect(await screen.findByText("100% of problems were caught before release.")).toBeTruthy()
+  const summary = await screen.findByRole("list", { name: "Project summary" })
+  expect(within(summary).getByText("Caught").nextElementSibling?.textContent).toBe("100%")
+  expect(within(summary).getByText("Released").nextElementSibling?.textContent).toBe("1/2")
+  expect(within(summary).getByText("Working").nextElementSibling?.textContent).toBe("11%")
+  expect(within(summary).getByText("Spend").nextElementSibling?.textContent).toBe("$0.67")
+  for (const name of ["Quality", "Delivery", "Time", "Spend"]) expect(screen.getByRole("heading", { name })).toBeTruthy()
   expect(screen.getByRole("img", { name: "1 caught before release, 0 escaped" })).toBeTruthy()
-  expect(screen.getByText(/1 of 2 conversations released\./)).toBeTruthy()
   expect(screen.getByRole("img", { name: /Working 1 min, waiting 9 min/ })).toBeTruthy()
-  expect(screen.getByText("$0.67 for 2k tokens.")).toBeTruthy()
-  expect(screen.getByRole("link", { name: /See usage over time/ }).getAttribute("href")).toBe("/p/bakery-blog/usage")
+  expect(screen.getByRole("link", { name: "Open Spend" }).getAttribute("href")).toBe("/p/bakery-blog/usage")
+  expect(screen.queryByText(/problems were caught/)).toBeNull()
 })
 
 test("ProjectAnalyticsPage keeps people and team tables in Detailed", async () => {
   vi.spyOn(api, "get").mockImplementation(((path: string) => (path.startsWith("/api/metrics/") ? Promise.resolve({ metrics: [], offenders: [], fromMs: 0, toMs: 1, range: "30d" }) : Promise.resolve(healthyProjectPage))) as typeof api.get)
   const simple = renderPage()
-  expect(await screen.findByText(/problems were caught/)).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Quality" })).toBeTruthy()
   expect(screen.queryByText("Software Engineer")).toBeNull()
   simple.unmount()
 

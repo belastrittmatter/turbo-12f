@@ -20,6 +20,32 @@ type WorkflowRun struct {
 	UpdatedAt  string `json:"updated_at"`
 	HeadBranch string `json:"head_branch"`
 	Event      string `json:"event"`
+	// The fields below are read by a project's CI page.
+	DisplayTitle string `json:"display_title"`
+	HeadSHA      string `json:"head_sha"`
+	RunNumber    int    `json:"run_number"`
+	Actor        struct {
+		Login string `json:"login"`
+	} `json:"actor"`
+}
+
+// ListRepoWorkflowRuns is the newest runs of every workflow of a repository.
+func (c *Client) ListRepoWorkflowRuns(ctx context.Context, repoSlug string, perPage int) ([]WorkflowRun, error) {
+	parsed, err := ghrepo.ParseRepoRef(repoSlug)
+	if err != nil {
+		return nil, err
+	}
+	if perPage <= 0 {
+		perPage = 20
+	}
+	path := fmt.Sprintf("/repos/%s/%s/actions/runs?per_page=%d", url.PathEscape(parsed.Owner), url.PathEscape(parsed.Name), perPage)
+	var out struct {
+		WorkflowRuns []WorkflowRun `json:"workflow_runs"`
+	}
+	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.WorkflowRuns, nil
 }
 
 type WorkflowStep struct {

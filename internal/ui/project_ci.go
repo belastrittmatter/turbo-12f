@@ -12,6 +12,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghcli"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 )
 
@@ -100,7 +101,7 @@ func (s *Server) projectCIPage(w http.ResponseWriter, r *http.Request, v viewer)
 	case slug == "":
 		page.Workflows.Reason = "This project has no GitHub repository yet, so there are no GitHub Actions runs to show. Publish it to GitHub and its workflow runs appear here."
 	default:
-		runs, err := s.listWorkflowRuns(r.Context(), slug, workflowRunLimit)
+		runs, err := s.listWorkflowRuns(r.Context(), pc.name, v.User.Email, slug, workflowRunLimit)
 		if err != nil {
 			page.Workflows.Reason = err.Error()
 			break
@@ -151,9 +152,30 @@ func (s *Server) projectGateCandidates(name string) ([]ciCandidate, error) {
 	return out, nil
 }
 
-func (s *Server) listWorkflowRuns(ctx context.Context, repoSlug string, limit int) ([]WorkflowRunSummary, error) {
+// listWorkflowRuns reads a project's GitHub Actions runs through the GitHub API with the project's GitHub connection
+// (see projectGitHubToken), else with the host's gh login. A cloud server has no gh, so without a connection it
+// could never show runs.
+func (s *Server) listWorkflowRuns(ctx context.Context, project, who, repoSlug string, limit int) ([]WorkflowRunSummary, error) {
 	if s.ListWorkflowRuns != nil {
 		return s.ListWorkflowRuns(repoSlug, limit)
+	}
+	if tok := s.projectGitHubToken(ctx, project, who); tok != "" {
+		c := &ghapi.Client{Token: tok}
+		if s.GitHub != nil {
+			c.BaseURL, c.HTTP = strings.TrimSpace(s.GitHub.APIURL), s.GitHub.HTTP
+		}
+		cx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		runs, err := c.ListRepoWorkflowRuns(cx, repoSlug, limit)
+		if err != nil {
+			return nil, fmt.Errorf("could not read workflow runs of %s: %w", repoSlug, err)
+		}
+		out := make([]WorkflowRunSummary, 0, len(runs))
+		for _, run := range runs {
+			out = append(out, workflowRunSummary(run.ID, run.Name, run.DisplayTitle, run.Status, run.Conclusion, run.HTMLURL, run.HeadBranch, run.HeadSHA,
+				run.Event, run.Actor.Login, run.RunNumber, run.CreatedAt, run.UpdatedAt))
+		}
+		return out, nil
 	}
 	ref, err := ghrepo.ParseRepoRef(repoSlug)
 	if err != nil {
@@ -194,13 +216,18 @@ func (s *Server) listWorkflowRuns(ctx context.Context, repoSlug string, limit in
 	}
 	out := make([]WorkflowRunSummary, 0, len(body.WorkflowRuns))
 	for _, run := range body.WorkflowRuns {
-		url := ""
-		if strings.HasPrefix(run.HTMLURL, "https://github.com/") {
-			url = run.HTMLURL
-		}
-		out = append(out, WorkflowRunSummary{ID: run.ID, Name: run.Name, Title: run.DisplayTitle, Status: run.Status, Conclusion: run.Conclusion,
-			URL: url, Branch: run.HeadBranch, SHA: run.HeadSHA, Event: run.Event, Actor: run.Actor.Login, RunNumber: run.RunNumber,
-			CreatedAt: run.CreatedAt, UpdatedAt: run.UpdatedAt})
+		out = append(out, workflowRunSummary(run.ID, run.Name, run.DisplayTitle, run.Status, run.Conclusion, run.HTMLURL, run.HeadBranch, run.HeadSHA,
+			run.Event, run.Actor.Login, run.RunNumber, run.CreatedAt, run.UpdatedAt))
 	}
 	return out, nil
+}
+
+// workflowRunSummary keeps a run's link only when it points at github.com.
+func workflowRunSummary(id int64, name, title, status, conclusion, htmlURL, branch, sha, event, actor string, number int, created, updated string) WorkflowRunSummary {
+	url := ""
+	if strings.HasPrefix(htmlURL, "https://github.com/") {
+		url = htmlURL
+	}
+	return WorkflowRunSummary{ID: id, Name: name, Title: title, Status: status, Conclusion: conclusion, URL: url, Branch: branch, SHA: sha, Event: event,
+		Actor: actor, RunNumber: number, CreatedAt: created, UpdatedAt: updated}
 }

@@ -8,7 +8,6 @@ import { PersonLink } from "@/components/person/person-link"
 import { cardState, type BoardView } from "@/components/board/card-state"
 import { ConfidenceMeter } from "@/components/board/confidence-meter"
 import { PartPips, RolePips } from "@/components/kanban/pips"
-import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { StatusLine } from "@/components/kanban/status-line"
 import { assigneeView, kindOf, safeGitHubURL, visibleLabels } from "@/lib/board"
@@ -16,6 +15,7 @@ import { useCan } from "@/components/connect-gate"
 import { formatAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
+import { toneClasses } from "@/components/status"
 
 export type CardMode = "idle" | "placeholder" | "lifted"
 
@@ -88,21 +88,20 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
       ) : null}
       {finished && <span aria-hidden className="chequered pointer-events-none absolute top-0 right-0 h-12 w-24 [mask-image:linear-gradient(to_bottom_left,black,transparent)]" />}
       <div className="text-muted-foreground relative flex items-center gap-1.5 text-xs">
-        <span className="tabular-nums">#{card.number}</span>
+        <span className="font-mono tabular-nums">#{card.number}</span>
         <span aria-hidden>·</span>
         <Tip label={new Date(card.createdAt * 1000).toLocaleString()}>
           <span>{formatAgo(card.createdAt)}</span>
         </Tip>
         {kind && (
-          <Badge variant="outline" className="h-4 px-1.5 text-[0.65rem]">
-            {kind}
-          </Badge>
+          <>
+            <span aria-hidden>·</span>
+            <span>{kind}</span>
+          </>
         )}
         {card.factory && (
           <Tip label="The factory opened this issue and moves it as it works">
-            <Badge variant="outline" className="h-4 px-1.5 text-[0.65rem]">
-              {card.lane ? `Factory · ${card.lane}` : "Factory"}
-            </Badge>
+            <span>{card.lane ? `Factory · ${card.lane}` : "Factory"}</span>
           </Tip>
         )}
         {card.github && github ? (
@@ -139,28 +138,17 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
         {card.title}
       </button>
       {(labels.length > 0 || blocked) && (
-        <ul className="relative mt-2 flex flex-wrap gap-1" aria-label="Labels">
+        <ul className="text-muted-foreground relative mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs" aria-label="Labels">
           {blocked && (
-            <li>
-              <Badge variant="outline" className="h-4 px-1.5 text-[0.65rem]">
-                Blocked
-              </Badge>
+            <li className="text-foreground flex items-center gap-1.5">
+              <span aria-hidden className={cn("size-1.5 rounded-full", toneClasses.warn.dot)} />
+              Blocked
             </li>
           )}
           {labels.slice(0, 3).map((l) => (
-            <li key={l}>
-              <Badge variant="secondary" className="h-4 px-1.5 text-[0.65rem]">
-                {l}
-              </Badge>
-            </li>
+            <li key={l}>{l}</li>
           ))}
-          {labels.length > 3 && (
-            <li>
-              <Badge variant="outline" className="h-4 px-1.5 text-[0.65rem]">
-                +{labels.length - 3}
-              </Badge>
-            </li>
-          )}
+          {labels.length > 3 && <li>+{labels.length - 3}</li>}
         </ul>
       )}
       <StatusLine tone={state.tone} className="relative mt-2.5">
@@ -203,9 +191,9 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
           </Tip>
           {card.ready ? (
             <>
-              <Badge variant="secondary" className="h-5 px-2 text-[0.7rem]">
+              <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
                 <Check aria-hidden /> Ready for the factory
-              </Badge>
+              </span>
               <button type="button" disabled={busy} onClick={() => onReady(card, false)} aria-label={`Take ${card.title} off the factory's list`} className={quiet}>
                 Not ready
               </button>

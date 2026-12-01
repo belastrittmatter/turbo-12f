@@ -9,6 +9,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
+import { Tip } from "@/components/optics/tooltip"
 import { fetchHome } from "@/lib/home"
 import { refreshProjects } from "@/lib/projects"
 import { projectApi } from "@/pages/project/shared"
@@ -101,13 +102,14 @@ function DeleteProjectDialog({ project, open, onOpenChange }: { project: string;
   )
 }
 
-function DangerRow({ title, description, action }: { title: string; description: ReactNode; action: ReactNode }) {
+function DangerRow({ title, detail, action }: { title: string; detail: ReactNode; action: ReactNode }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4">
-      <div className="min-w-0 flex-1 basis-80">
-        <p className="text-sm font-medium">{title}</p>
-        <p className="text-muted-foreground mt-0.5 text-sm text-pretty">{description}</p>
-      </div>
+      <Tip label={detail}>
+        <span tabIndex={0} className="focus-visible:ring-ring/50 rounded text-sm font-medium outline-none focus-visible:ring-2">
+          {title}
+        </span>
+      </Tip>
       {action}
     </li>
   )
@@ -136,8 +138,8 @@ export function DangerZone({ project, archived, archivedAt, onChanged }: { proje
     <>
       <ul className="border-danger/40 max-w-3xl divide-y border-y">
         <DangerRow
-          title={archived ? "Restore this project" : "Archive this project"}
-          description={
+          title={archived ? "Restore" : "Archive"}
+          detail={
             archived
               ? `Put it back in the sidebar and project picker so people can open new conversations again.${archivedAt ? ` Archived ${archivedAt}.` : ""}`
               : "Hide it from the sidebar and project picker. Conversations and repository files stay, and you can restore it any time."
@@ -166,8 +168,8 @@ export function DangerZone({ project, archived, archivedAt, onChanged }: { proje
           }
         />
         <DangerRow
-          title="Delete this project"
-          description={
+          title="Delete"
+          detail={
             <>
               Disconnects <span className="font-mono">{project}</span> from the factory and removes its team access, Observer targets, environment variables and local clone. Repositories on GitHub are
               not touched. This cannot be undone.

@@ -44,9 +44,8 @@ test("ProjectEnvPage lists variables masked, saves a new one with its environmen
   renderPage()
 
   expect(await screen.findByText("STRIPE_SANDBOX_KEY")).toBeTruthy()
-  expect(screen.getByLabelText("Value hidden").textContent).toBe("••••••••••••")
-  expect(screen.getByText("Development")).toBeTruthy()
-  expect(screen.getByText("Preview")).toBeTruthy()
+  expect(screen.getByText("Development, Preview")).toBeTruthy()
+  expect(screen.getByLabelText("Values are write-only")).toBeTruthy()
 
   fireEvent.click(screen.getByRole("button", { name: "Add variable" }))
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "FEATURE_FLAG" } })

@@ -89,11 +89,38 @@ test("the pit wall puts what needs you first, with its action, then work in prog
   expect(progress.queryByRole("link", { name: "Menu filter" })).toBeNull()
 
   expect(screen.getByRole("link", { name: "Initial release v1" })).toBeTruthy()
-  expect(screen.getByText("The check passes")).toBeTruthy()
-  expect(screen.getByRole("button", { name: /Open checks/ }).getAttribute("href")).toBe("/p/bakery-blog/ci")
+  expect(screen.getByText("Passes")).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Open Checks" }).getAttribute("href")).toBe("/p/bakery-blog/ci")
   expect(screen.getByRole("button", { name: "Open the test site" })).toBeTruthy()
   expect(screen.queryByRole("table")).toBeNull()
   expect(screen.queryByText("acme/bakery-blog")).toBeNull()
+})
+
+test("a conversation waiting for sign-off links to its sign-off page and never signs off from the overview", async () => {
+  const signoff = { request: "r-20261125-110000-bb02", title: "Order confirmation email", what: "It is on the test site: try it, then sign off", kind: "signoff" as const, lane: "" }
+  vi.spyOn(api, "get").mockImplementation(serve({ ...healthyProjectPage, inbox: [signoff], approvals: [], requests: [openWork] }))
+  const post = vi.spyOn(api, "post")
+  renderProjectPage()
+
+  const needs = within(await screen.findByRole("region", { name: /Needs you/ }))
+  expect(needs.getByRole("button", { name: "Review" }).getAttribute("href")).toBe("/c/r-20261125-110000-bb02/signoff")
+  expect(needs.queryByRole("button", { name: "Sign off" })).toBeNull()
+  expect(needs.queryByText(/try it, then sign off/)).toBeNull()
+  expect(post).not.toHaveBeenCalled()
+})
+
+test("Detailed health shows the measures for the chosen window as tabs", async () => {
+  const get = vi.spyOn(api, "get").mockImplementation(serve(healthyProjectPage))
+  renderProjectPage("detailed")
+
+  const health = within(await screen.findByRole("region", { name: "Health" }))
+  expect(await health.findByText("$0.67")).toBeTruthy()
+  expect(health.getByText("5%")).toBeTruthy()
+  expect(health.getByRole("tab", { name: "Last 30 days" }).getAttribute("aria-selected")).toBe("true")
+  await act(async () => {
+    fireEvent.click(health.getByRole("tab", { name: "Last 7 days" }))
+  })
+  expect(get.mock.calls.some(([path]) => String(path).endsWith("metrics?range=7d"))).toBe(true)
 })
 
 test("a conversation that stopped on its own is listed under needs you with the way to it", async () => {
@@ -243,7 +270,7 @@ test("Detailed says whether the observer is watching this project", async () => 
   }
   vi.spyOn(api, "get").mockImplementation(serve(convScopedPage))
   renderProjectPage("detailed")
-  expect(await screen.findByText("Watching 1 conversation on this project.")).toBeTruthy()
+  expect(await screen.findByText("1 conversation")).toBeTruthy()
 })
 
 test("a client sees no Access button and no link to the factory-only checks page", async () => {
@@ -253,7 +280,7 @@ test("a client sees no Access button and no link to the factory-only checks page
 
   await screen.findByRole("region", { name: /Needs you/ })
   expect(screen.queryByRole("button", { name: "Access" })).toBeNull()
-  expect(screen.queryByRole("button", { name: /Open checks/ })).toBeNull()
-  expect(screen.getByRole("button", { name: /All releases/ })).toBeTruthy()
-  expect(screen.queryByText("Harness and model health")).toBeNull()
+  expect(screen.queryByRole("link", { name: "Open Checks" })).toBeNull()
+  expect(screen.getByRole("link", { name: "Open Release" }).getAttribute("href")).toBe("/p/bakery-blog/deployments")
+  expect(screen.queryByText("Health")).toBeNull()
 })

@@ -1,4 +1,4 @@
-import { ChatCircleText, DotsThree, FlagCheckered, GearSix, GitMerge, GithubLogo, Lightbulb, Plus, Robot, ShieldCheck, type Icon } from "@phosphor-icons/react"
+import { ChatCircleText, DotsThree, FlagCheckered, GearSix, GitMerge, GithubLogo, Lightbulb, Plus, Robot, ShieldCheck, Warning, type Icon } from "@phosphor-icons/react"
 import type { KeyboardEvent, PointerEvent } from "react"
 
 import type { BoardAssignee, BoardAutomation, BoardCard, BoardColumn, BoardNeed } from "@/api/types"
@@ -23,21 +23,13 @@ export const automationIcons: Record<string, Icon> = {
 export function AutomationRow({ automation, canEdit, busy, onToggle }: { automation: BoardAutomation; canEdit: boolean; busy: boolean; onToggle: (key: string, on: boolean) => void }) {
   const Glyph = automationIcons[automation.icon] ?? Robot
   const detail = !automation.available ? automation.reason : automation.lastNote
+  const when = automation.available && automation.lastRun ? ` · ${formatAgo(automation.lastRun)}` : ""
   return (
-    <li className="flex items-start gap-2 py-1">
-      <Glyph className={cn("mt-0.5 size-4 shrink-0", automation.enabled ? "text-foreground" : "text-muted-foreground")} aria-hidden />
-      <div className="min-w-0 flex-1">
-        <p className={cn("text-xs leading-snug", automation.enabled ? "text-foreground" : "text-muted-foreground")}>{automation.label}</p>
-        {detail && (
-          <p className="text-muted-foreground mt-0.5 text-[0.7rem] leading-snug text-pretty">
-            {detail}
-            {automation.available && automation.lastRun ? ` · ${formatAgo(automation.lastRun)}` : ""}
-          </p>
-        )}
-      </div>
-      <span className="text-muted-foreground mt-0.5 w-5 text-right text-[0.65rem]" aria-hidden>
-        {automation.enabled ? "On" : "Off"}
-      </span>
+    <li className="flex items-center gap-2 py-1">
+      <Glyph className={cn("size-4 shrink-0", automation.enabled ? "text-foreground" : "text-muted-foreground")} aria-hidden />
+      <Tip label={detail ? `${detail}${when}` : undefined}>
+        <span className={cn("min-w-0 flex-1 truncate text-xs", automation.enabled ? "text-foreground" : "text-muted-foreground")}>{automation.label}</span>
+      </Tip>
       <Switch
         size="sm"
         checked={automation.enabled}
@@ -67,6 +59,8 @@ type Props = {
   /** The card an action is on its way for. */
   busyCard: string
   filtered: boolean
+  /** The last sync could not read the repository's issues, so an empty Backlog is not proof there are none. */
+  githubUnread: boolean
   onOpen: (card: BoardCard) => void
   onStart: (card: BoardCard) => void
   onAct: (card: BoardCard, need: BoardNeed) => void
@@ -95,10 +89,19 @@ function LaneTrack({ index, furthest, last }: { index: number; furthest: number;
   )
 }
 
-export function BoardColumnView({ column, index, furthest, last, detailed, view, assignees, canEdit, canCreate, modeOf, busyAutomation, busyCard, filtered, onOpen, onStart, onAct, onReady, onCreate, onSettings, onToggle, onPointerDown, onKeyDown, consumeClick }: Props) {
+export function BoardColumnView({ column, index, furthest, last, detailed, view, assignees, canEdit, canCreate, modeOf, busyAutomation, busyCard, filtered, githubUnread, onOpen, onStart, onAct, onReady, onCreate, onSettings, onToggle, onPointerDown, onKeyDown, consumeClick }: Props) {
   const heading = `board-column-${column.id}`
   const client = view === "client"
   const running = client ? [] : column.automations.filter((a) => a.enabled && a.available)
+  const emptyNote: { text: string; warn?: boolean } = filtered
+    ? { text: "No cards match the filters." }
+    : column.id === "backlog"
+      ? client
+        ? { text: "Nothing filed yet. Send the team your first ticket." }
+        : githubUnread
+          ? { text: "GitHub issues could not be read", warn: true }
+          : { text: "No tickets yet" }
+      : { text: "Empty" }
   return (
     <section data-board-column={column.id} aria-labelledby={heading} className="flex min-w-0 snap-start flex-col gap-2">
       <header className="space-y-1.5">
@@ -180,15 +183,8 @@ export function BoardColumnView({ column, index, furthest, last, detailed, view,
           ))}
           {column.cards.length === 0 && (
             <li className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-2 px-3 py-6 text-center text-sm text-pretty">
-              {filtered
-                ? "No cards match the filters."
-                : column.id === "backlog"
-                  ? client
-                    ? "Nothing filed yet. Send the team your first ticket."
-                    : "No tickets yet. Create one, or let GitHub issues arrive."
-                  : canEdit
-                    ? "Nothing here yet. Drag a card in."
-                    : "Nothing here yet."}
+              {emptyNote.warn && <Warning className="text-warning size-5" weight="fill" aria-hidden />}
+              {emptyNote.text}
               {!filtered && column.id === "backlog" && canCreate && (
                 <Button type="button" variant="outline" size="sm" onClick={onCreate}>
                   <Plus aria-hidden /> {client ? "New ticket" : "Create the first ticket"}

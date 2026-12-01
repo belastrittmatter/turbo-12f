@@ -49,6 +49,10 @@ test("ProjectStoragePage shows what takes the space, hides empty folders, and cl
   renderPage()
 
   expect(await screen.findByText("Evidence")).toBeTruthy()
+  expect(screen.getByText("112 MB")).toBeTruthy()
+  expect(screen.getByText("4.7 GB")).toBeTruthy()
+  expect(screen.getByText("of 7.5 GB")).toBeTruthy()
+  expect(screen.getByText("95.4 MB")).toBeTruthy()
   expect(screen.queryByText("Worktrees")).toBeNull()
   expect(screen.queryByText("Add reviews")).toBeNull()
 

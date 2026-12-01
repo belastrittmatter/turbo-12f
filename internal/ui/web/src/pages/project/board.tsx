@@ -17,7 +17,7 @@ import { Button } from "@/components/optics/button"
 import { toast } from "@/components/optics/sonner"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
-import { applyMove, columnOrder, filterColumns, neighbour, noFilters, type BoardFilters, type BoardMutation, type BoardScope } from "@/lib/board"
+import { applyMove, columnOrder, filterColumns, githubUnreadable, neighbour, noFilters, type BoardFilters, type BoardMutation, type BoardScope } from "@/lib/board"
 import { isTyping } from "@/lib/modal-focus"
 import { useActions } from "@/lib/use-actions"
 import { useBoard } from "@/lib/use-board"
@@ -173,10 +173,11 @@ export function ProjectBoardPage() {
       toast.error("The board could not sync. Try again.")
       return
     }
-    const changed = result.imported + result.updated + result.pushed + result.moved
     if (result.skipped) return
-    toast.success(changed > 0 ? `Synced: ${result.imported} imported, ${result.updated} updated, ${result.pushed} sent to GitHub.` : "Already up to date.")
     for (const w of result.warnings) toast.error(w)
+    if (result.warnings.length > 0) return
+    const changed = result.imported + result.updated + result.pushed + result.moved
+    toast.success(changed > 0 ? `Synced: ${result.imported} imported, ${result.updated} updated, ${result.pushed} sent to GitHub.` : "Already up to date.")
   }
 
   const setIssue = (id: string | null) => {
@@ -202,11 +203,6 @@ export function ProjectBoardPage() {
           <ProjectPageFrame
             project={project}
             title="Board"
-            description={
-              client
-                ? "Send the team a ticket and follow it from the backlog to done. It tells you when it needs you."
-                : "Tickets move from Backlog to Done as the factory plans, builds and checks them."
-            }
             actions={
               <>
                 {!client && (
@@ -234,6 +230,8 @@ export function ProjectBoardPage() {
               lastSyncedAt={d.sync.lastSyncedAt}
               syncError={d.sync.error}
               retryAfter={d.sync.retryAfter}
+              warnings={board.lastSync.warnings}
+              failure={board.lastSync.failure}
               syncing={board.syncing}
               showSync={d.repository !== ""}
               onSync={() => void syncNow()}
@@ -265,6 +263,7 @@ export function ProjectBoardPage() {
                   canEdit={d.canEdit}
                   canCreate={canCreate}
                   filtered={filtered}
+                  githubUnread={githubUnreadable(board.lastSync.warnings)}
                   busyAutomation={busyAutomation}
                   busyCard={busyCard}
                   modeOf={(id) => (id !== draggingId ? "idle" : dragMode === "pointer" ? "placeholder" : "lifted")}
@@ -321,7 +320,19 @@ export function ProjectBoardPage() {
                 void board.load()
               }}
             />
-            {!client && <BoardSettings open={settings} onOpenChange={setSettings} page={d} busyKey={busyAutomation} syncing={board.syncing} onToggle={(key, on) => void toggle(key, on)} onSync={() => void syncNow()} />}
+            {!client && (
+              <BoardSettings
+                open={settings}
+                onOpenChange={setSettings}
+                page={d}
+                busyKey={busyAutomation}
+                syncing={board.syncing}
+                warnings={board.lastSync.warnings}
+                failure={board.lastSync.failure}
+                onToggle={(key, on) => void toggle(key, on)}
+                onSync={() => void syncNow()}
+              />
+            )}
             <TicketSheet
               project={project}
               issueId={openId}

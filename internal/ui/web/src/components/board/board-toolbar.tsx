@@ -7,7 +7,8 @@ import { Button } from "@/components/optics/button"
 import { Label } from "@/components/optics/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/optics/popover"
 import { Chips, SearchInput } from "@/components/ui-kit"
-import { activeFilterCount, confidenceLabels, noFilters, type BoardFilters, type BoardScope } from "@/lib/board"
+import { toneClasses, type Tone } from "@/components/status"
+import { activeFilterCount, confidenceLabels, githubUnreadable, noFilters, type BoardFilters, type BoardScope } from "@/lib/board"
 import { formatAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
@@ -109,6 +110,8 @@ export function BoardToolbar({
   lastSyncedAt,
   syncError,
   retryAfter,
+  warnings,
+  failure,
   syncing,
   showSync,
   onSync,
@@ -124,19 +127,15 @@ export function BoardToolbar({
   lastSyncedAt?: number
   syncError?: string
   retryAfter?: number
+  /** What the last sync in this browser returned as warnings. */
+  warnings: string[]
+  /** Why the last sync in this browser failed, when it did. */
+  failure: string
   syncing: boolean
   showSync: boolean
   onSync: () => void
 }) {
-  const status = syncing
-    ? "Syncing…"
-    : retryAfter
-      ? `GitHub asked us to wait until ${new Date(retryAfter * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-      : syncError
-        ? "Last sync had a problem"
-        : lastSyncedAt
-          ? `Synced ${formatAgo(lastSyncedAt)}`
-          : "Not synced yet"
+  const status = syncStatus({ syncing, warnings, failure, retryAfter, syncError, lastSyncedAt })
   const client = view === "client"
   const scopes = client ? clientScopes : factoryScopes
   return (
@@ -151,19 +150,34 @@ export function BoardToolbar({
             Updating live
           </span>
         )}
-      {showSync && !client && (
-        <div className="flex items-center gap-1.5" role="status">
-          <Tip label={syncError || undefined}>
-            <span className={cn(syncError && !syncing && "text-danger")}>{status}</span>
-          </Tip>
-          <Tip label="Sync with GitHub now">
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Sync with GitHub now" aria-busy={syncing || undefined} disabled={syncing} onClick={onSync}>
-              <ArrowsClockwise className={cn(syncing && "animate-spin")} aria-hidden />
-            </Button>
-          </Tip>
-        </div>
-      )}
+        {showSync && !client && (
+          <div className="flex items-center gap-1.5" role="status">
+            <Tip label={status.tip}>
+              <span className={cn("flex items-center gap-1.5", status.tone === "warn" && "text-foreground")}>
+                <span aria-hidden className={cn("size-1.5 rounded-full", toneClasses[status.tone].dot)} />
+                {status.word}
+              </span>
+            </Tip>
+            <Tip label="Sync with GitHub now">
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="Sync with GitHub now" aria-busy={syncing || undefined} disabled={syncing} onClick={onSync}>
+                <ArrowsClockwise className={cn(syncing && "animate-spin")} aria-hidden />
+              </Button>
+            </Tip>
+          </div>
+        )}
       </div>
     </div>
   )
+}
+
+/** One dot and one word for how the last sync went. "Synced" appears only when nothing went wrong; the detail waits in the tooltip. */
+function syncStatus({ syncing, warnings, failure, retryAfter, syncError, lastSyncedAt }: { syncing: boolean; warnings: string[]; failure: string; retryAfter?: number; syncError?: string; lastSyncedAt?: number }): { tone: Tone; word: string; tip?: string } {
+  if (syncing) return { tone: "info", word: "Syncing…" }
+  if (githubUnreadable(warnings)) return { tone: "warn", word: "GitHub not read", tip: warnings.join(" ") }
+  if (failure) return { tone: "warn", word: "Sync failed", tip: failure }
+  if (retryAfter) return { tone: "warn", word: `Paused until ${new Date(retryAfter * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`, tip: "GitHub asked us to wait before the next sync." }
+  if (warnings.length > 0) return { tone: "warn", word: "Sync warning", tip: warnings.join(" ") }
+  if (syncError) return { tone: "warn", word: "Sync problem", tip: syncError }
+  if (lastSyncedAt) return { tone: "neutral", word: `Synced ${formatAgo(lastSyncedAt)}` }
+  return { tone: "neutral", word: "Not synced yet" }
 }

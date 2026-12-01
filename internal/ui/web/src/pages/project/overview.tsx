@@ -17,11 +17,12 @@ import { GitHubIssues } from "@/components/project/github-issues"
 import { InProgress } from "@/components/project/in-progress"
 import { NeedsYou } from "@/components/project/needs-you"
 import { ChecksHealth, LatestRelease } from "@/components/project/pit-rail"
+import { DotWord } from "@/components/project/standing"
 import { MilestonesTile } from "@/components/team-metrics"
 import { FactoryProjectPanels } from "@/components/views/factory-project"
 import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { useAudience } from "@/lib/audience"
-import { formatAgo, formatNumber } from "@/lib/format"
+import { formatNumber } from "@/lib/format"
 import { safeGitHubRepoURL } from "@/lib/github-repo"
 import { fetchHome } from "@/lib/home"
 import { factoryLayout } from "@/lib/persona"
@@ -58,15 +59,14 @@ function ArchivedNotice({ project, level, refetch }: { project: string; level: P
   return (
     <Alert>
       <Archive aria-hidden />
-      <AlertTitle>This project is archived</AlertTitle>
-      <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-        <span>Archived projects are hidden from the active sidebar and cannot start new conversations.</span>
-        {level === "operator" && (
+      <AlertTitle>Archived</AlertTitle>
+      {level === "operator" && (
+        <AlertDescription>
           <Button type="button" variant="outline" size="sm" onClick={() => void restore()}>
             <Archive aria-hidden /> Restore project
           </Button>
-        )}
-      </AlertDescription>
+        </AlertDescription>
+      )}
     </Alert>
   )
 }
@@ -98,7 +98,6 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
         ) : null
       }
       title={project}
-      description={d.requests.length > 0 ? `Last activity ${formatAgo(d.updated)}.` : "Nothing has started on this project yet."}
       actions={
         <>
           {d.preview.running && (
@@ -128,9 +127,7 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
           <Alert variant="destructive">
             <WarningCircle aria-hidden />
             <AlertTitle>Repository unavailable</AlertTitle>
-            <AlertDescription>
-              {repo.diagnostic || "The local Git repository for this project is missing or has unreadable configuration."} Historical conversation records remain readable below.
-            </AlertDescription>
+            <AlertDescription>{repo.diagnostic || "The local Git repository is missing or its configuration cannot be read."}</AlertDescription>
           </Alert>
         )}
 
@@ -147,19 +144,19 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
           />
         )}
 
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <div className="min-w-0 space-y-8">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="min-w-0 space-y-4">
             <NeedsYou d={d} approvals={approvals} canStart={canStart} onChanged={refetch} />
             <InProgress d={d} canStart={canStart} onStart={() => setComposeOpen(true)} />
           </div>
-          <aside aria-label="Release and checks" className="space-y-8 lg:border-l lg:pl-8">
+          <aside aria-label="Release and checks" className="space-y-4">
             <LatestRelease project={project} release={d.release} />
             <ChecksHealth project={project} release={d.release} showChecks={!client} />
           </aside>
         </div>
 
         {detailed && (
-          <div className="space-y-8 border-t pt-8">
+          <div className="space-y-4">
             <ProjectFigures d={d} milestone={!factory} />
             {factory ? <FactoryProjectPanels layout={layout} project={project} d={d} /> : <ClientCharts d={d} />}
             {d.requests.length > 0 && <ConversationsTable d={d} />}
@@ -181,9 +178,9 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
         )}
 
         {d.unreadable > 0 && (
-          <p className="text-muted-foreground text-sm">
-            {formatNumber(d.unreadable)} {d.unreadable === 1 ? "conversation" : "conversations"} could not be read and {d.unreadable === 1 ? "is" : "are"} not counted.
-          </p>
+          <DotWord tone="warn" tip="These conversations could not be read and are not counted.">
+            {formatNumber(d.unreadable)} unreadable
+          </DotWord>
         )}
       </div>
     </ProjectPageFrame>

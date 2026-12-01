@@ -1,7 +1,8 @@
-import { Crown, Lightning, SealCheck, Trophy, UsersThree } from "@phosphor-icons/react"
+import { Trophy, UsersThree } from "@phosphor-icons/react"
 
 import type { ContributorStat, MilestoneStat, TeamRoleStat } from "@/api/types"
 import { Badge } from "@/components/optics/badge"
+import { Tip } from "@/components/optics/tooltip"
 import { Card } from "@/components/optics/card"
 import { ScrollRegion } from "@/components/scroll-region"
 import { Meter, Tile } from "@/components/ui-kit"
@@ -135,45 +136,23 @@ export function ContributorsTile({
                 return (
                   <tr key={c.actor} className="hover:bg-muted/40 transition-colors">
                     <td className="px-3.5 py-2.5 text-left">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="font-medium">{c.actor}</span>
-                        {c.tags.map((tag) => (
-                          <Badge
-                            key={tag}
-                            variant={tag === "Most Effective" ? "default" : "secondary"}
-                            className="gap-1 text-[0.625rem]"
-                          >
-                            {tag === "Most Effective" ? (
-                              <Crown className="size-2.5" weight="fill" aria-hidden />
-                            ) : tag === "Most Active" ? (
-                              <Lightning className="size-2.5" weight="fill" aria-hidden />
-                            ) : (
-                              <SealCheck className="size-2.5" weight="fill" aria-hidden />
-                            )}
-                            {tag}
-                          </Badge>
-                        ))}
+                        {c.tags[0] && (
+                          <Tip label={c.tags.length > 1 ? c.tags.join(" · ") : undefined}>
+                            <span className="text-muted-foreground text-xs">{c.tags[0]}</span>
+                          </Tip>
+                        )}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <span
-                        className={cn(
-                          "inline-flex items-center justify-center rounded-full border px-2 py-0.5 text-xs font-semibold",
-                          scoreTone(c.score),
-                        )}
-                      >
-                        {formatNumber(c.score)}/100
-                      </span>
-                    </td>
+                    <td className="px-3 py-2.5 text-right">{formatNumber(c.score)}</td>
                     <td className="px-3 py-2.5 text-right">{formatNumber(c.requestsOpened)}</td>
                     <td className="px-3 py-2.5 text-right">{formatNumber(c.released)}</td>
-                    <td className="px-3 py-2.5 text-right">
-                      {c.requestsOpened > 0 ? formatPercent(c.shipRate) : "—"}
-                    </td>
+                    <td className="px-3 py-2.5 text-right">{c.requestsOpened > 0 ? formatPercent(c.shipRate) : "–"}</td>
                     <td className="px-3 py-2.5 text-right">{formatNumber(c.criteriaShipped)}</td>
                     <td className="px-3 py-2.5 text-right">{formatNumber(c.decisionsAnswered)}</td>
                     <td className="px-3 py-2.5 text-right">{formatNumber(c.actions)}</td>
-                    <td className="px-3.5 py-2.5 text-right">{cost > 0 ? formatUsd(cost) : "n/a"}</td>
+                    <td className="px-3.5 py-2.5 text-right">{cost > 0 ? formatUsd(cost) : "–"}</td>
                   </tr>
                 )
               })}

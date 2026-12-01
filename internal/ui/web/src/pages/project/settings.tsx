@@ -33,36 +33,36 @@ export function ProjectSettingsPage() {
   }, [ready, target, operator])
 
   const sections: { id: GarageSectionId; label: string }[] = [
-    { id: "about", label: "About this project" },
-    { id: "settings", label: "How the factory works" },
-    { id: "access", label: "Who has access" },
-    ...(operator ? [{ id: "danger" as const, label: "Archive or delete" }] : []),
+    { id: "about", label: "General" },
+    { id: "settings", label: "Preferences" },
+    { id: "access", label: "Access" },
+    ...(operator ? [{ id: "danger" as const, label: "Danger zone" }] : []),
   ]
 
   if (isTeamOnly(page)) return <TeamOnlyPage project={project} />
 
   return (
     <PageBody>
-      <ProjectPageFrame project={project} title="Settings" description="Details, how the factory works on this project, and who can see it.">
+      <ProjectPageFrame project={project} title="Settings">
         <div className="grid gap-x-12 gap-y-6 lg:grid-cols-[12rem_minmax(0,1fr)]">
           <GarageNav sections={sections} />
           <div className="mx-auto min-w-0 max-w-4xl">
             <Loaded page={page} skeleton={<PageSkeleton rows={2} />}>
               {(d) => (
                 <>
-                  <GarageSection id="about" title="About this project">
-                    <AboutProject d={d} detailed={detailed} />
+                  <GarageSection id="about" title="General">
+                    <AboutProject d={d} />
                   </GarageSection>
-                  <GarageSection id="settings" title="How the factory works" description="The settings the factory follows for this project on staging. Only an Operator can change them.">
+                  <GarageSection id="settings" title="Preferences">
                     <ProjectPreferencesPanel key={project} project={project} detailed={detailed} />
                   </GarageSection>
-                  <GarageSection id="access" title="Who has access" description="People you invite get their role across every conversation in this project.">
+                  <GarageSection id="access" title="Access">
                     <div className="max-w-3xl">
                       <ProjectAccessPanel key={project} project={project} />
                     </div>
                   </GarageSection>
                   {operator && (
-                    <GarageSection id="danger" title="Archive or delete" tone="danger" description="Keep these apart from everyday settings. Deleting cannot be undone.">
+                    <GarageSection id="danger" title="Danger zone" tone="danger">
                       <DangerZone project={project} archived={Boolean(d.archived)} archivedAt={d.archivedAt} onChanged={page.refetch} />
                     </GarageSection>
                   )}

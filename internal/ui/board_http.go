@@ -198,7 +198,7 @@ func (s *Server) boardContext(w http.ResponseWriter, r *http.Request, v viewer) 
 	level, _ := st.Level(v.User, name)
 	canEdit := v.User.Operator || level == access.Editor
 	return boardAccess{
-		svc:       base.With(boardFactory{s: s, v: v}),
+		svc:       s.boardWithGitHub(base.With(boardFactory{s: s, v: v}), name, v.User.Email),
 		project:   s.boardProject(name),
 		st:        st,
 		canEdit:   canEdit,

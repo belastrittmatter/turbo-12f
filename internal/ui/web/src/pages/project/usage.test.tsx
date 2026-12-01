@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
 
@@ -61,21 +61,23 @@ function renderPage(url: string) {
   )
 }
 
-test("ProjectUsagePage leads with one sentence: runs, spend and failures for the window", async () => {
+test("ProjectUsagePage leads with runs, spend and failures for the window, then daily, models and runs", async () => {
   const get = vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(usage)) as typeof api.get)
   renderPage("/p/shop/usage?days=7")
 
-  expect(await screen.findByText("42 runs")).toBeTruthy()
-  expect(screen.getByText("$3.10")).toBeTruthy()
-  expect(screen.getByText("2 failures")).toBeTruthy()
-  expect(screen.getByText(/Busiest day: 21 Nov, 4k tokens\./)).toBeTruthy()
-  expect(screen.getByText(/did all of the work\./)).toBeTruthy()
+  const totals = within(await screen.findByRole("list", { name: "Totals" }))
+  expect(totals.getByText("Runs").nextElementSibling?.textContent).toBe("42")
+  expect(totals.getByText("Spend").nextElementSibling?.textContent).toBe("$3.10")
+  expect(totals.getByText("Failed").nextElementSibling?.textContent).toBe("2")
+  expect(screen.getByText("Busiest 21 Nov, 4k")).toBeTruthy()
+  expect(screen.getByText("40/42 passed")).toBeTruthy()
+  expect(screen.getByText("2 failed")).toBeTruthy()
   expect(get).toHaveBeenCalledWith("/api/p/shop/usage?days=7", expect.any(AbortSignal))
   expect(screen.queryByText("Every step")).toBeNull()
 })
 
 test("ProjectUsagePage puts the tables in Detailed", async () => {
-  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve(usage)) as typeof api.get)
+  vi.spyOn(api, "get").mockImplementation(((path: string) => (path.startsWith("/api/metrics/") ? new Promise(() => {}) : Promise.resolve(usage))) as typeof api.get)
   renderPage("/p/shop/usage?days=7&view=detailed")
 
   expect(await screen.findByText("Every step")).toBeTruthy()

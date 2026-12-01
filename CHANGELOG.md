@@ -305,6 +305,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- Project pages follow the design rules: noun titles without a sentence under them, numbers in one row, status as a
+  dot and a word, and plain words for log events.
 - The conversation page keeps the transcript, plan, Status, Release and three Screens; Map and Parts live on the
   Overview only. Sidebar counts are small pills, Draft is a muted word, and Evidence's factory page is "Factory".
 - Sign-off is a verdict, a checklist of nouns with n/m values and folded detail; its tabs show status as a dot
@@ -419,6 +421,9 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A project on a person's own GitHub account had an empty board and no CI runs: both read GitHub with the factory's
+  login (404, or no gh on cloud). They now use the connector's GitHub, then the viewer's.
+- The board said "Synced" when it could not read GitHub; it now shows that GitHub was not read.
 - A merged part's goal in Parts was a faint grey square; it is now a solid chequered flag.
 - The Timeline showed an agent working for days when its build had died; a running span now needs a running build.
 - A project an Operator created landed in no team; migration 14 moves such projects into their creator's team.

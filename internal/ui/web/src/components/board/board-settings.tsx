@@ -3,10 +3,19 @@ import { GithubLogo } from "@phosphor-icons/react"
 import type { BoardPage } from "@/api/types"
 import { automationIcons } from "@/components/board/board-column"
 import { Button } from "@/components/optics/button"
-import { Sheet, SheetDescription, SheetHeader, SheetPopup, SheetTitle } from "@/components/optics/sheet"
+import { Sheet, SheetHeader, SheetPopup, SheetTitle } from "@/components/optics/sheet"
 import { Switch } from "@/components/optics/switch"
-import { safeGitHubURL } from "@/lib/board"
+import { toneClasses } from "@/components/status"
+import { InfoTip } from "@/components/ui-kit"
+import { githubUnreadable, safeGitHubURL } from "@/lib/board"
 import { formatAgo } from "@/lib/format"
+import { cn } from "@/lib/utils"
+
+/** The one line that says what is wrong with the board's GitHub sync, or "" when the last sync was clean. */
+function syncProblem(error: string | undefined, warnings: string[], failure: string): string {
+  if (githubUnreadable(warnings)) return `GitHub not read. ${warnings.join(" ")}`
+  return failure || warnings.join(" ") || error || ""
+}
 
 export function BoardSettings({
   open,
@@ -14,6 +23,8 @@ export function BoardSettings({
   page,
   busyKey,
   syncing,
+  warnings,
+  failure,
   onToggle,
   onSync,
 }: {
@@ -22,20 +33,26 @@ export function BoardSettings({
   page: BoardPage
   busyKey: string
   syncing: boolean
+  /** What the last sync in this browser returned or why it failed; empty when it was clean. */
+  warnings: string[]
+  failure: string
   onToggle: (key: string, on: boolean) => void
   onSync: () => void
 }) {
   const repoUrl = safeGitHubURL(page.repositoryUrl)
+  const problem = syncProblem(page.sync.error, warnings, failure)
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetPopup className="w-full overflow-y-auto sm:max-w-md" aria-label="Board settings">
         <SheetHeader className="pr-12">
           <SheetTitle className="text-xl font-semibold tracking-tight">Board settings</SheetTitle>
-          <SheetDescription>Choose which automations work for this project. They act as the person who triggered the sync, so only Editors can turn them on.</SheetDescription>
         </SheetHeader>
         <div className="space-y-6 px-4 pb-8">
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold">GitHub</h3>
+            <h3 className="flex items-center gap-1 text-sm font-semibold">
+              GitHub
+              <InfoTip label="GitHub sync">Issues sync both ways: new GitHub issues arrive in Backlog, and issues you create or edit here are sent to GitHub. When both sides changed the same issue, the later edit wins and the board's history records it.</InfoTip>
+            </h3>
             {page.repository ? (
               <div className="space-y-2 rounded-lg border p-3 text-sm">
                 <p className="flex items-center gap-1.5">
@@ -48,12 +65,13 @@ export function BoardSettings({
                     page.repository
                   )}
                 </p>
-                <p className="text-muted-foreground text-xs text-pretty">
-                  Issues sync both ways: new GitHub issues arrive in Backlog, and issues you create or edit here are sent to GitHub. When both sides changed the same issue, the later edit wins and the board's history records it.
-                </p>
-                <p className="text-xs">
-                  {page.sync.lastSyncedAt ? `Last synced ${formatAgo(page.sync.lastSyncedAt)}.` : "Not synced yet."}
-                  {page.sync.error && <span className="text-danger"> {page.sync.error}</span>}
+                <p className="flex items-center gap-1.5 text-xs">
+                  <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", problem ? toneClasses.warn.dot : toneClasses.neutral.dot)} />
+                  {problem ? (
+                    <span className="min-w-0 text-pretty">{problem}</span>
+                  ) : (
+                    <span className="text-muted-foreground">{page.sync.lastSyncedAt ? `Synced ${formatAgo(page.sync.lastSyncedAt)}` : "Not synced yet"}</span>
+                  )}
                 </p>
                 <Button type="button" variant="outline" size="sm" disabled={syncing} onClick={onSync}>
                   {syncing ? "Syncing…" : "Sync now"}
@@ -97,7 +115,7 @@ export function BoardSettings({
             </section>
           ))}
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold">How Confidence is calculated</h3>
+            <h3 className="text-sm font-semibold">Confidence</h3>
             <p className="text-muted-foreground text-sm text-pretty">{page.confidenceFormula}</p>
           </section>
         </div>

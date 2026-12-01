@@ -187,7 +187,7 @@ test("the board reads as a track of four lanes, and each card shows what it is, 
   const dark = screen.getByText("Dark mode").closest("li")
   expect(within(dark as HTMLElement).getByRole("img", { name: "Assigned to Implement agent" })).toBeTruthy()
   expect(within(dark as HTMLElement).getByText("Being built")).toBeTruthy()
-  expect(screen.getAllByText("Nothing here yet. Drag a card in.", { exact: false })).toHaveLength(2)
+  expect(screen.getAllByText("Empty")).toHaveLength(2)
 })
 
 test("the board names the project's GitHub repository and links to its issues and pull requests", async () => {
@@ -211,7 +211,7 @@ test("a project without a repository shows no repository row, and a client is no
 
   mockApi({ board: () => ({ ...page(), ...client }) })
   mount()
-  await screen.findByText(/Send the team a ticket/)
+  await screen.findByText("Add wish list")
   expect(screen.queryByRole("group", { name: "GitHub repository" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Issues on GitHub" })).toBeNull()
 })
@@ -237,7 +237,7 @@ test("Detailed shows every lane's automations with their switches, last runs and
   }
   expect(screen.getByRole("switch", { name: "Plans new tasks: off" })).toBeTruthy()
   expect(screen.getByRole("switch", { name: "Runs the Implement agent: on" })).toBeTruthy()
-  expect(screen.getByText(/Closed #9: pull request #5 merged/)).toBeTruthy()
+  expect(screen.queryByText(/Closed #9/)).toBeNull()
   const wish = screen.getByText("Add wish list").closest("li")
   expect(within(wish as HTMLElement).getByRole("meter").getAttribute("aria-valuenow")).toBe("3")
 })
@@ -500,7 +500,7 @@ test("a client sees the board in plain words: tickets and comments, no Start, no
   const { post } = mockApi({ board: () => withCard("c1", { mine: true, createdBy: "kim@example.com" }, client) })
   mount("/p/bakery-blog/board?view=detailed")
   await screen.findByText("Add wish list")
-  expect(screen.getByText(/Send the team a ticket/)).toBeTruthy()
+  expect(screen.queryByText(/Send the team a ticket/)).toBeNull()
   expect(screen.queryByRole("button", { name: /^Start work on/ })).toBeNull()
   expect(screen.queryByRole("button", { name: "Settings" })).toBeNull()
   expect(screen.queryByRole("switch")).toBeNull()
@@ -577,7 +577,46 @@ test("an empty Backlog tells a client to send a ticket and a team member to crea
   vi.restoreAllMocks()
   mockApi({ board: () => ({ ...page(), total: 0, columns: columns().map((c) => ({ ...c, cards: [] })) }) })
   mount()
-  expect(await screen.findByText(/No tickets yet. Create one/)).toBeTruthy()
+  expect(await screen.findByText("No tickets yet")).toBeTruthy()
+})
+
+const gitHubNotRead = { ...syncResult, warnings: ["Could not read GitHub issues: github: HTTP 404: Not Found"] }
+
+function emptyBoard() {
+  return { ...page(), total: 0, columns: columns().map((c) => ({ ...c, cards: [] })) }
+}
+
+test("a sync that could not read GitHub is never shown as a success: the toolbar and the empty Backlog say so", async () => {
+  const { post } = mockApi({ board: emptyBoard })
+  post.mockImplementation(((path: string) => (path === "/api/p/bakery-blog/board/sync" ? Promise.resolve(gitHubNotRead) : Promise.reject(new Error(`unexpected POST ${path}`)))) as typeof api.post)
+  mount()
+  expect(await screen.findByText("GitHub not read")).toBeTruthy()
+  expect(screen.queryByText(/^Synced/)).toBeNull()
+  expect(screen.getByText("GitHub issues could not be read")).toBeTruthy()
+  expect(screen.queryByText("No tickets yet")).toBeNull()
+})
+
+test("a sync that fails is not shown as a success either, even though the board already has data", async () => {
+  const { post } = mockApi()
+  post.mockImplementation(((path: string) => (path === "/api/p/bakery-blog/board/sync" ? Promise.reject(new ApiError(502, "GitHub did not answer")) : Promise.reject(new Error(`unexpected POST ${path}`)))) as typeof api.post)
+  mount()
+  expect(await screen.findByText("Sync failed")).toBeTruthy()
+  expect(screen.queryByText(/^Synced/)).toBeNull()
+  expect(screen.getByText("Add wish list")).toBeTruthy()
+})
+
+test("a clean sync says when it last ran, and the next clean sync clears an earlier warning", async () => {
+  let result: Record<string, unknown> = gitHubNotRead
+  const { post } = mockApi()
+  post.mockImplementation(((path: string) => (path === "/api/p/bakery-blog/board/sync" ? Promise.resolve(result) : Promise.reject(new Error(`unexpected POST ${path}`)))) as typeof api.post)
+  mount()
+  expect(await screen.findByText("GitHub not read")).toBeTruthy()
+  result = syncResult
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Sync with GitHub now" }))
+  })
+  expect(await screen.findByText(/^Synced/)).toBeTruthy()
+  expect(screen.queryByText("GitHub not read")).toBeNull()
 })
 
 test("while a card is being worked on the board reads itself again every few seconds", async () => {

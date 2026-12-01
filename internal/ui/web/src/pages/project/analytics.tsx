@@ -1,29 +1,34 @@
-import { WarningCircle } from "@phosphor-icons/react"
-import { Link } from "react-router"
+import type { ReactNode } from "react"
 
 import type { ProjectPage } from "@/api/types"
-import { BarList, compactNumber } from "@/components/charts"
-import { buttonVariants } from "@/components/optics/button"
+import { compactNumber } from "@/components/charts"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
+import { Tip } from "@/components/optics/tooltip"
 import { SloppinessMonitor } from "@/components/sloppiness-monitor"
 import { DrivenTrack } from "@/components/telemetry/driven-track"
 import { modelLabel } from "@/components/telemetry/model-label"
-import { plural, TelemetrySection } from "@/components/telemetry/section"
 import { ContributorsTile, MilestonesTile, TeamRolesTile } from "@/components/team-metrics"
+import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
+import { MetricCell, MetricRow, Tile } from "@/components/ui-kit"
 import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatDuration, formatNumber, formatPercent, formatUsd } from "@/lib/format"
 import { usePage } from "@/lib/use-page"
+import { cn } from "@/lib/utils"
 import { ProjectPageFrame, projectApi, projectPath, useProjectName } from "@/pages/project/shared"
-import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
 
-function Legend({ items }: { items: { color: string; label: string; value: string }[] }) {
+/** One label and its value, left and right, with a dot in the colour the bar above uses. */
+function Legend({ items }: { items: { color?: string; label: string; value: ReactNode; tip?: string }[] }) {
   return (
-    <ul className="text-muted-foreground mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+    <ul className="space-y-1.5 text-sm">
       {items.map((i) => (
-        <li key={i.label} className="flex items-center gap-2">
-          <span className={`size-2.5 rounded-full ${i.color}`} aria-hidden />
-          {i.label}
-          <span className="text-foreground font-medium tabular-nums">{i.value}</span>
+        <li key={i.label} className="flex items-center justify-between gap-3">
+          <Tip label={i.tip}>
+            <span className="text-muted-foreground flex min-w-0 items-center gap-2">
+              {i.color && <span aria-hidden className={cn("size-2 shrink-0 rounded-full", i.color)} />}
+              {i.label}
+            </span>
+          </Tip>
+          <span className="font-medium tabular-nums">{i.value}</span>
         </li>
       ))}
     </ul>
@@ -33,7 +38,7 @@ function Legend({ items }: { items: { color: string; label: string; value: strin
 function Split({ parts, label }: { parts: { value: number; color: string }[]; label: string }) {
   const total = parts.reduce((sum, p) => sum + p.value, 0)
   return (
-    <div role="img" aria-label={label} className="bg-muted flex h-3 w-full gap-px overflow-hidden rounded-full">
+    <div role="img" aria-label={label} className="bg-muted flex h-2 w-full gap-px overflow-hidden rounded-full">
       {parts.map((p, i) => (
         <span key={i} className={`h-full ${p.color}`} style={{ width: `${total > 0 ? (p.value / total) * 100 : 0}%` }} />
       ))}
@@ -41,64 +46,74 @@ function Split({ parts, label }: { parts: { value: number; color: string }[]; la
   )
 }
 
-function QualitySection({ d }: { d: ProjectPage }) {
+const dash = "–"
+
+function Summary({ d, project }: { d: ProjectPage; project: string }) {
+  const found = d.found ?? 0
+  const escaped = d.escaped ?? 0
+  const total = d.requests.length
+  const working = d.spend.seconds
+  const share = working + d.waiting > 0 ? formatPercent(working / (working + d.waiting)) : dash
+  const cost = d.spend.usd > 0 || d.spend.tokens === 0 ? formatUsd(d.spend.usd) : dash
+  return (
+    <MetricRow label="Project summary" className="mx-0 border-b-0 sm:grid-cols-4">
+      <MetricCell label="Caught" value={d.catchRate == null ? dash : formatPercent(d.catchRate)} hint={found + escaped > 0 ? `${formatNumber(found)} of ${formatNumber(found + escaped)} problems` : "No problems found"} tip="Problems the checks found before release, out of all the problems found." />
+      <MetricCell label="Released" value={total === 0 ? dash : `${formatNumber(d.released ?? 0)}/${formatNumber(total)}`} hint="conversations" />
+      <MetricCell label="Working" value={share} hint={working + d.waiting > 0 ? `${formatDuration(working)} of ${formatDuration(working + d.waiting)}` : undefined} tip="Share of the time the factory worked rather than waited for people or checks." />
+      <MetricCell label="Spend" value={cost} hint={d.spend.tokens > 0 ? `${compactNumber(d.spend.tokens)} tokens` : undefined} to={projectPath(project, "usage")} />
+    </MetricRow>
+  )
+}
+
+function QualityTile({ d }: { d: ProjectPage }) {
   const found = d.found ?? 0
   const escaped = d.escaped ?? 0
   const slop = d.advisorySlop ?? 0
   const questions = d.questions ?? 0
-  const answer = d.catchRate == null ? "No problems have been found yet." : `${formatPercent(d.catchRate)} of problems were caught before release.`
   return (
-    <TelemetrySection id="quality" title="Quality" answer={answer}>
+    <Tile id="quality" title="Quality">
       <Split
         label={`${found} caught before release, ${escaped} escaped`}
         parts={[
-          { value: found, color: "bg-success" },
-          { value: escaped, color: "bg-danger" },
+          { value: found, color: "bg-muted-foreground/50" },
+          { value: escaped, color: "bg-warning" },
         ]}
       />
       <Legend
         items={[
-          { color: "bg-success", label: "Caught before release", value: formatNumber(found) },
-          { color: "bg-danger", label: "Escaped to release", value: formatNumber(escaped) },
+          { color: "bg-muted-foreground/50", label: "Caught", value: formatNumber(found), tip: "Found by the checks before release." },
+          { color: "bg-warning", label: "Escaped", value: formatNumber(escaped), tip: "Got through to release." },
+          { label: "Advisory findings", value: formatNumber(slop) },
+          { label: "Follow-up questions", value: formatNumber(questions), tip: "Asked by the factory after plans were confirmed." },
         ]}
       />
-      {escaped > 0 && (
-        <p className="text-danger mt-4 flex items-center gap-1.5 text-sm">
-          <WarningCircle className="size-4 shrink-0" weight="fill" aria-hidden />
-          {plural(escaped, "problem")} got through to release.
-        </p>
-      )}
-      <p className="text-muted-foreground mt-4 text-sm">
-        {slop === 0 ? "No advisory findings." : `${plural(slop, "advisory finding")} for the team to look at.`}{" "}
-        {questions > 0 && `The factory asked ${plural(questions, "follow-up question")} after plans were confirmed.`}
-      </p>
-    </TelemetrySection>
+    </Tile>
   )
 }
 
-function DeliverySection({ d }: { d: ProjectPage }) {
+function DeliveryTile({ d }: { d: ProjectPage }) {
   const total = d.requests.length
   const released = d.released ?? 0
   const met = d.criteriaMet ?? 0
   const planned = d.criteriaTotal ?? 0
   return (
-    <TelemetrySection id="delivery" title="Delivery" answer={total === 0 ? "Nothing has been asked for yet." : `${released} of ${plural(total, "conversation")} released.`}>
+    <Tile id="delivery" title="Delivery">
       <DrivenTrack value={released} max={total} label={`${released} of ${total} conversations released`} />
-      {planned > 0 && (
-        <p className="text-muted-foreground mt-4 text-sm tabular-nums">
-          <span className="text-foreground font-medium">{formatNumber(met)}</span> of {formatNumber(planned)} agreed criteria are done across all conversations.
-        </p>
-      )}
-    </TelemetrySection>
+      <Legend
+        items={[
+          { label: "Released", value: total === 0 ? dash : `${formatNumber(released)} of ${formatNumber(total)}` },
+          { label: "Criteria done", value: planned > 0 ? `${formatNumber(met)} of ${formatNumber(planned)}` : dash, tip: "Agreed criteria met across all conversations." },
+        ]}
+      />
+    </Tile>
   )
 }
 
-function TimeSection({ d }: { d: ProjectPage }) {
+function TimeTile({ d }: { d: ProjectPage }) {
   const working = d.spend.seconds
   const waiting = d.waiting
-  const share = working + waiting > 0 ? working / (working + waiting) : 0
   return (
-    <TelemetrySection id="time" title="Time" answer={working + waiting === 0 ? "No time recorded yet." : `The factory worked ${formatPercent(share)} of the time; the rest it waited.`}>
+    <Tile id="time" title="Time">
       <Split
         label={`Working ${formatDuration(working)}, waiting ${formatDuration(waiting)}`}
         parts={[
@@ -109,32 +124,35 @@ function TimeSection({ d }: { d: ProjectPage }) {
       <Legend
         items={[
           { color: "bg-info", label: "Working", value: formatDuration(working) },
-          { color: "bg-muted-foreground/40", label: "Waiting for people or checks", value: formatDuration(waiting) },
+          { color: "bg-muted-foreground/40", label: "Waiting", value: formatDuration(waiting), tip: "Waiting for people or checks." },
         ]}
       />
-    </TelemetrySection>
+    </Tile>
   )
 }
 
-function SpendSection({ d, project }: { d: ProjectPage; project: string }) {
+function SpendTile({ d, project }: { d: ProjectPage; project: string }) {
   const models = d.models
     .filter((m) => m.tokens > 0)
     .sort((a, b) => b.tokens - a.tokens)
     .slice(0, 5)
-  const cost = d.spend.usd > 0 || d.spend.tokens === 0 ? formatUsd(d.spend.usd) : "Cost not reported"
+  const max = Math.max(1, ...models.map((m) => m.tokens))
   return (
-    <TelemetrySection
-      id="spend"
-      title="Spend"
-      answer={d.spend.tokens === 0 ? "Nothing spent yet." : `${cost} for ${compactNumber(d.spend.tokens)} tokens.`}
-      action={
-        <Link to={projectPath(project, "usage")} className={buttonVariants({ variant: "outline", size: "sm" })}>
-          See usage over time
-        </Link>
-      }
-    >
-      <BarList rows={models.map((m) => ({ label: modelLabel(m), value: m.tokens, tone: "bg-chart-2" }))} format={compactNumber} empty="No model usage yet." />
-    </TelemetrySection>
+    <Tile id="spend" title="Spend" meta="Tokens" to={projectPath(project, "usage")}>
+      {models.length === 0 ? (
+        <p className="text-muted-foreground text-sm">–</p>
+      ) : (
+        <ul className="space-y-1">
+          {models.map((m, i) => (
+            <li key={`${modelLabel(m)}-${i}`} className="relative flex items-center justify-between gap-3 rounded px-2 py-1.5 text-sm">
+              <span aria-hidden className="bg-foreground/[0.07] absolute inset-y-0 left-0 rounded" style={{ width: `${Math.max(2, (m.tokens / max) * 100)}%` }} />
+              <span className="relative min-w-0 truncate">{modelLabel(m)}</span>
+              <span className="relative font-mono text-xs tabular-nums">{compactNumber(m.tokens)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Tile>
   )
 }
 
@@ -148,16 +166,19 @@ export function ProjectAnalyticsPage() {
 
   return (
     <PageBody>
-      <ProjectPageFrame project={project} title="Analytics" description="How well, how fast and at what cost this project's conversations are going.">
+      <ProjectPageFrame project={project} title="Analytics">
         <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
           {(d) => (
-            <div>
-              <QualitySection d={d} />
-              <DeliverySection d={d} />
-              <TimeSection d={d} />
-              <SpendSection d={d} project={project} />
+            <div className="space-y-4">
+              <Summary d={d} project={project} />
+              <div className="grid gap-4 md:grid-cols-2">
+                <QualityTile d={d} />
+                <DeliveryTile d={d} />
+                <TimeTile d={d} />
+                <SpendTile d={d} project={project} />
+              </div>
               {detailed && (
-                <div className="space-y-4 border-t pt-7">
+                <div className="space-y-4">
                   <ContributorsTile contributors={d.contributors ?? []} />
                   <TeamRolesTile roles={d.teamRoles ?? []} />
                   <MilestonesTile milestones={d.milestones ?? []} />

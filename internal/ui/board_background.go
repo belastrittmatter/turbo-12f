@@ -3,11 +3,14 @@ package ui
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/board"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 )
 
 // boardSyncEvery is how often a self-hosted server syncs every project's board with GitHub.
@@ -33,6 +36,48 @@ func (s *Server) boardBase() *board.Service {
 		return board.NewService(s.Home.DB, board.NewHTTPGitHub())
 	}
 	return nil
+}
+
+// boardWithGitHub is svc reading and writing GitHub for one project: with the GitHub connection of the person who
+// connected the project (as the cloud reads a project's repository), else that of who is acting, else the factory's
+// own login. The factory's login cannot see a repository on a person's own account, which left such boards empty: the
+// sync read nothing and said GitHub answered 404.
+func (s *Server) boardWithGitHub(svc *board.Service, project, who string) *board.Service {
+	hg, ok := svc.GitHub.(*board.HTTPGitHub)
+	if !ok || s.Home.DB == nil {
+		return svc
+	}
+	fallback := hg.Token
+	// The token is looked up once per use of the service (one request or one sync), not once per GitHub call.
+	pick := sync.OnceValue(func() string { return s.projectGitHubToken(context.Background(), project, who) })
+	gh := *hg
+	gh.Token = func(ctx context.Context) (string, error) {
+		if tok := pick(); tok != "" {
+			return tok, nil
+		}
+		return fallback(ctx)
+	}
+	c := *svc
+	c.GitHub = &gh
+	return &c
+}
+
+// projectGitHubToken is the GitHub token for a project's repository: the GitHub connection of the person who
+// connected the project, else that of who. Empty when neither has one, and the caller uses the factory's own login.
+func (s *Server) projectGitHubToken(ctx context.Context, project, who string) string {
+	var people []string
+	if cp, found, err := s.Home.FindProjectByName(project); err == nil && found && strings.Contains(cp.ConnectedBy, "@") {
+		people = append(people, strings.ToLower(strings.TrimSpace(cp.ConnectedBy)))
+	}
+	if who = strings.ToLower(strings.TrimSpace(who)); strings.Contains(who, "@") && !slices.Contains(people, who) {
+		people = append(people, who)
+	}
+	for _, p := range people {
+		if tok, err := connections.Open(s.Home).GitHubToken(ctx, p, s.githubApp()); err == nil && tok != "" {
+			return tok
+		}
+	}
+	return ""
 }
 
 func (s *Server) boardSystem() (*board.Service, board.Actor) {
@@ -66,7 +111,7 @@ func (s *Server) BoardEvent(ctx context.Context, event string, body []byte) (boa
 	if !ok || cp.Archived {
 		return board.EventResult{Ignored: "no active project for " + repo}, nil
 	}
-	return svc.ApplyEvent(ctx, board.Project{Name: cp.Name, Repository: cp.Repository}, actor, event, body)
+	return s.boardWithGitHub(svc, cp.Name, "").ApplyEvent(ctx, board.Project{Name: cp.Name, Repository: cp.Repository}, actor, event, body)
 }
 
 // startBoardSync runs the background sync of a self-hosted server. A cloud deployment has no long-lived process: it
@@ -138,7 +183,7 @@ func (s *Server) syncBoards(every time.Duration) {
 		if st, err := svc.Store.Sync(ctx, p.Name); err == nil && st.LastSyncedAt != nil && time.Since(*st.LastSyncedAt) < every/2 {
 			continue
 		}
-		res, err := svc.Sync(ctx, p, actor)
+		res, err := s.boardWithGitHub(svc, cp.Name, "").Sync(ctx, p, actor)
 		if err != nil {
 			s.boardLog("board sync %s: %v", p.Name, err)
 			continue

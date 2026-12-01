@@ -4,9 +4,8 @@ import { useState, type FormEvent } from "react"
 import { api } from "@/api/client"
 import type { EnvPage, ProjectEnvVar, ProjectEnvironment } from "@/api/types"
 import { Confirm } from "@/components/confirm"
-import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
@@ -14,7 +13,7 @@ import { toast } from "@/components/optics/sonner"
 import { Textarea } from "@/components/optics/textarea"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { ScrollRegion } from "@/components/scroll-region"
-import { CopyButton, InfoTip } from "@/components/ui-kit"
+import { CopyButton } from "@/components/ui-kit"
 import { formatAgoAt, formatNumber } from "@/lib/format"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
@@ -29,19 +28,7 @@ const environmentInfo: Record<ProjectEnvironment, { label: string; hint: string 
 }
 
 const howValuesAreKept =
-  "Each value is encrypted on this machine and handed only to the processes of the environments you pick. Nobody can read it back here: to change a value, replace it. The factory scrubs saved values from the command output it records as evidence and logs."
-
-function EnvBadges({ envs }: { envs: ProjectEnvironment[] }) {
-  return (
-    <div className="flex flex-wrap gap-1">
-      {envs.map((e) => (
-        <Badge key={e} variant="outline" className="text-xs">
-          {environmentInfo[e]?.label ?? e}
-        </Badge>
-      ))}
-    </div>
-  )
-}
+  "Write-only. Values are encrypted here and handed only to the environments you pick: you can replace one, never read it back. Saved values are scrubbed from recorded output and logs."
 
 function EnvDialog({
   project,
@@ -190,11 +177,14 @@ export function ProjectEnvPage() {
             <>
               <ProjectPageFrame
                 project={project}
-                title="Environment variables"
-                description={
-                  <span className="inline-flex flex-wrap items-center gap-x-1">
-                    Secrets and settings for this project's builds, previews and deployments. Values are write-only.
-                    <InfoTip label="How values are kept">{howValuesAreKept}</InfoTip>
+                title={
+                  <span className="inline-flex items-center gap-3">
+                    Environment variables
+                    <Tip label={howValuesAreKept}>
+                      <span tabIndex={0} role="img" aria-label="Values are write-only" className="text-muted-foreground focus-visible:ring-ring/50 rounded outline-none focus-visible:ring-2">
+                        <LockKey className="size-5" aria-hidden />
+                      </span>
+                    </Tip>
                   </span>
                 }
                 actions={
@@ -209,15 +199,12 @@ export function ProjectEnvPage() {
                 }
               >
                 {d.vars.length === 0 ? (
-                  <Empty className="border border-dashed">
+                  <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <LockKey />
                       </EmptyMedia>
                       <EmptyTitle>No variables yet</EmptyTitle>
-                      <EmptyDescription>
-                        {d.canEdit ? "Add one and it reaches the next run, preview or deployment of this project." : "Only an Operator or an Editor of this project can add them."}
-                      </EmptyDescription>
                     </EmptyHeader>
                     {d.canEdit && (
                       <EmptyContent>
@@ -229,10 +216,6 @@ export function ProjectEnvPage() {
                   </Empty>
                 ) : (
                   <section aria-label="Variables" className="w-full">
-                    <p className="text-muted-foreground mb-2 text-sm tabular-nums">
-                      {formatNumber(d.vars.length)} {d.vars.length === 1 ? "variable" : "variables"}
-                      {full ? ", the limit" : ""}
-                    </p>
                     <ScrollRegion label="Environment variables">
                       <table className="w-full text-sm">
                         <thead className="max-md:hidden">
@@ -240,14 +223,11 @@ export function ProjectEnvPage() {
                             <th scope="col" className="py-2 pr-3 font-medium">
                               Name
                             </th>
-                            <th scope="col" className="px-3 py-2 font-medium">
-                              Value
-                            </th>
-                            <th scope="col" className="px-3 py-2 font-medium">
+                            <th scope="col" className="w-full px-3 py-2 font-medium">
                               Used in
                             </th>
-                            <th scope="col" className="px-3 py-2 font-medium">
-                              Last changed
+                            <th scope="col" className="px-3 py-2 text-right font-medium">
+                              Updated
                             </th>
                             {d.canEdit && (
                               <th scope="col" className="py-2 pl-3 text-right font-medium">
@@ -258,22 +238,20 @@ export function ProjectEnvPage() {
                         </thead>
                         <tbody className="divide-y">
                           {d.vars.map((v) => (
-                            <tr key={v.name} className="align-middle max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-1.5 max-md:py-3">
+                            <tr key={v.name} className="group align-middle max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:py-3">
                               <th scope="row" className="py-2.5 pr-3 text-left max-md:order-1 max-md:p-0">
                                 <span className="inline-flex items-center gap-0.5">
                                   <span className="font-mono text-[0.8125rem] font-medium break-all">{v.name}</span>
-                                  <CopyButton text={v.name} label={`Copy the name ${v.name}`} />
+                                  <span className="pointer-coarse:opacity-100 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                                    <CopyButton text={v.name} label={`Copy the name ${v.name}`} />
+                                  </span>
                                 </span>
                               </th>
-                              <td className="text-muted-foreground px-3 py-2.5 font-mono text-xs tracking-widest max-md:hidden" aria-label="Value hidden">
-                                ••••••••••••
-                              </td>
-                              <td className="px-3 py-2.5 max-md:order-3 max-md:col-span-2 max-md:p-0">
-                                <EnvBadges envs={v.environments} />
-                              </td>
-                              <td className="text-muted-foreground px-3 py-2.5 text-xs max-md:order-4 max-md:col-span-2 max-md:p-0">
-                                {formatAgoAt(v.updatedAt)}
-                                {v.updatedBy ? ` by ${v.updatedBy}` : ""}
+                              <td className="text-muted-foreground px-3 py-2.5 max-md:order-3 max-md:col-span-2 max-md:p-0 max-md:text-xs">{v.environments.map((e) => environmentInfo[e]?.label ?? e).join(", ")}</td>
+                              <td className="text-muted-foreground px-3 py-2.5 text-right text-xs tabular-nums max-md:order-4 max-md:col-span-2 max-md:p-0 max-md:text-left">
+                                <Tip label={v.updatedBy ? `By ${v.updatedBy}` : undefined}>
+                                  <span tabIndex={v.updatedBy ? 0 : undefined}>{formatAgoAt(v.updatedAt)}</span>
+                                </Tip>
                               </td>
                               {d.canEdit && (
                                 <td className="py-2.5 pl-3 max-md:order-2 max-md:p-0">

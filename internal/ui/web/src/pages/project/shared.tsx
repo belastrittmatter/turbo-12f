@@ -19,20 +19,19 @@ export function projectApi(project: string, section = ""): string {
 }
 
 /**
- * The frame every project page shares. Pages other than the project's own overview say which project they belong to
- * with a link back to it above the title; the overview passes `eyebrow={null}` because its title is the project.
+ * The frame every project page shares: a short noun title and the page's actions, no explanatory sentence (the page
+ * shows what it is). Pages other than the project's own overview say which project they belong to with a link back
+ * to it above the title; the overview passes `eyebrow={null}` because its title is the project.
  */
 export function ProjectPageFrame({
   project,
   title,
-  description,
   actions,
   eyebrow,
   children,
 }: {
   project: string
   title: ReactNode
-  description?: ReactNode
   actions?: ReactNode
   eyebrow?: ReactNode | null
   children: ReactNode
@@ -47,7 +46,7 @@ export function ProjectPageFrame({
     )
   return (
     <>
-      <PageHeader title={title} description={description} actions={actions} eyebrow={home} />
+      <PageHeader title={title} actions={actions} eyebrow={home} />
       {children}
     </>
   )

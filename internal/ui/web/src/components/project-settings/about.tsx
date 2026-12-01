@@ -1,11 +1,11 @@
-import { CheckCircle, WarningCircle } from "@phosphor-icons/react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 
 import type { ProjectPage } from "@/api/types"
+import { toneClasses } from "@/components/status"
 import { formatTime } from "@/lib/format"
 import { safeGitHubRepoURL } from "@/lib/github-repo"
-import { projectPath } from "@/pages/project/shared"
+import { cn } from "@/lib/utils"
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -18,7 +18,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 const none = (text: string) => <span className="text-muted-foreground">{text}</span>
 
-export function AboutProject({ d, detailed }: { d: ProjectPage; detailed: boolean }) {
+export function AboutProject({ d }: { d: ProjectPage }) {
   const repo = d.repository
   const repoUrl = repo.slug ? safeGitHubRepoURL({ slug: repo.slug, url: repo.url }) : undefined
   return (
@@ -38,15 +38,10 @@ export function AboutProject({ d, detailed }: { d: ProjectPage; detailed: boolea
               ) : (
                 <span className="font-mono">{repo.slug}</span>
               )}
-              {repo.healthy ? (
-                <span className="text-success inline-flex items-center gap-1 text-xs">
-                  <CheckCircle className="size-3.5" weight="fill" aria-hidden /> Healthy
-                </span>
-              ) : (
-                <span className="text-danger inline-flex items-center gap-1 text-xs">
-                  <WarningCircle className="size-3.5" weight="fill" aria-hidden /> Needs attention
-                </span>
-              )}
+              <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
+                <span aria-hidden className={cn("size-2 rounded-full", repo.healthy ? toneClasses.success.dot : toneClasses.danger.dot)} />
+                {repo.healthy ? "Healthy" : "Needs attention"}
+              </span>
             </span>
           ) : (
             none("Not on GitHub yet")
@@ -70,14 +65,6 @@ export function AboutProject({ d, detailed }: { d: ProjectPage; detailed: boolea
         {d.started > 0 && <Fact label="First conversation">{formatTime(d.started)}</Fact>}
         {d.archived && <Fact label="Status">Archived{d.archivedAt ? ` ${d.archivedAt}` : ""}</Fact>}
       </dl>
-      {!detailed && (
-        <p className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3 text-sm">
-          Name, type and branches come from the project's own configuration.
-          <Link to={`${projectPath(d.project, "settings")}?view=detailed&tab=preferences`} className="text-foreground underline underline-offset-2">
-            Show it under Detailed
-          </Link>
-        </p>
-      )}
     </div>
   )
 }

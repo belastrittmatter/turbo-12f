@@ -48,12 +48,14 @@ test("ProjectDeploymentsPage shows production, preview, promotion history and re
     </MemoryRouter>,
   )
 
-  expect(await screen.findByText("Promotion history")).toBeTruthy()
+  expect(await screen.findByText("History")).toBeTruthy()
   expect(screen.getByText("Live")).toBeTruthy()
   expect(screen.getByText("Running")).toBeTruthy()
   expect(screen.getByText("Failed")).toBeTruthy()
   expect(screen.getByText("deploy exited 1")).toBeTruthy()
   expect(screen.getByRole("link", { name: "Initial release v1" })).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Menu filter" }).getAttribute("href")).toBe("/c/r-20261125-100000-aa01/signoff")
+  expect((await screen.findByRole("link", { name: "Initial setup" })).getAttribute("href")).toBe("/c/r-20261125-090000-aa00")
 
   fireEvent.click(await screen.findByRole("button", { name: "Release to everyone" }))
   await act(async () => {
@@ -78,7 +80,7 @@ test("ProjectDeploymentsPage says plainly when nothing has been promoted", async
     </MemoryRouter>,
   )
 
-  expect(await screen.findByText("Nothing promoted")).toBeTruthy()
-  expect(screen.getByText(/No build has been promoted yet/)).toBeTruthy()
-  expect(screen.getByText(/No deployable build has been kept yet/)).toBeTruthy()
+  expect(await screen.findByText("Dry run only")).toBeTruthy()
+  expect(screen.getByText("No promotions yet")).toBeTruthy()
+  expect(screen.getByText("No builds kept yet")).toBeTruthy()
 })

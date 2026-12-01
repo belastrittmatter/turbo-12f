@@ -1,10 +1,11 @@
-import { ArrowRight, Plus, Tray } from "@phosphor-icons/react"
+import { Plus, Tray } from "@phosphor-icons/react"
 import { Link } from "react-router"
 
 import type { ProjectPage } from "@/api/types"
 import { Button } from "@/components/optics/button"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/optics/empty"
+import { Tip } from "@/components/optics/tooltip"
 import { inProgress } from "@/components/project/needs"
+import { Tile } from "@/components/ui-kit"
 import { requestStage, stages } from "@/lib/client-view"
 import { formatAgo } from "@/lib/format"
 import { plainTitle } from "@/lib/text"
@@ -28,26 +29,21 @@ export function StageTrack({ stage, className }: { stage: number; className?: st
 function WorkRow({ r }: { r: Row }) {
   const stage = requestStage(r)
   const label = stages[Math.min(stage, stages.length - 1)]?.label ?? ""
-  const tryIt = stage === 4
-  const parts = r.lanes > 0 ? `${r.lanesDone} of ${r.lanes} ${r.lanes === 1 ? "part" : "parts"} finished` : "not planned yet"
   return (
-    <li className="hover:bg-muted/40 relative grid items-center gap-x-6 gap-y-2 px-1 py-3.5 transition-colors sm:grid-cols-[minmax(0,1fr)_13rem_6rem]">
+    <li className="hover:bg-muted/40 relative grid items-center gap-x-6 gap-y-2 px-4 py-3 transition-colors sm:grid-cols-[minmax(0,1fr)_11rem_3rem]">
       <div className="min-w-0">
         <Link to={`/c/${r.id}`} className="focus-visible:ring-ring/50 line-clamp-1 rounded font-medium outline-none after:absolute after:inset-0 focus-visible:ring-2">
           {plainTitle(r.title)}
         </Link>
-        <p className="text-muted-foreground line-clamp-1 text-sm">{r.now || `Updated ${formatAgo(r.updated)}`}</p>
+        <p className="text-muted-foreground line-clamp-1 text-sm">{r.now || formatAgo(r.updated)}</p>
       </div>
       <div className="min-w-0">
         <StageTrack stage={stage} />
-        <p className="text-muted-foreground mt-1.5 text-xs">
-          <span className="text-foreground font-medium">{label}</span>, {parts}
-        </p>
+        <p className="mt-1.5 text-xs font-medium">{label}</p>
       </div>
-      <span className="text-primary inline-flex items-center gap-1 text-sm font-medium sm:justify-end">
-        {tryIt ? "Try it" : "Open"}
-        <ArrowRight className="size-4" aria-hidden />
-      </span>
+      <Tip label={r.lanes > 0 ? "Parts finished" : "Not planned yet"}>
+        <span className="text-muted-foreground relative text-right text-sm tabular-nums">{r.lanes > 0 ? `${r.lanesDone}/${r.lanes}` : "–"}</span>
+      </Tip>
     </li>
   )
 }
@@ -58,38 +54,28 @@ export function InProgress({ d, canStart, onStart }: { d: Pick<ProjectPage, "inb
 
   if (d.requests.length === 0) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Tray />
-          </EmptyMedia>
-          <EmptyTitle>No conversations yet</EmptyTitle>
-          <EmptyDescription>{canStart ? "Start your first conversation on this project to plan and build the next change." : "No conversations on this project that you can see yet."}</EmptyDescription>
-        </EmptyHeader>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <p className="text-muted-foreground flex items-center gap-2 text-sm">
+          <Tray className="size-4" aria-hidden /> No conversations yet
+        </p>
         {canStart && (
-          <EmptyContent>
-            <Button type="button" onClick={onStart}>
-              <Plus aria-hidden /> Start first conversation
-            </Button>
-          </EmptyContent>
+          <Button type="button" size="sm" onClick={onStart}>
+            <Plus aria-hidden /> Start first conversation
+          </Button>
         )}
-      </Empty>
+      </div>
     )
   }
 
   if (rows.length === 0) return null
 
   return (
-    <section aria-labelledby="in-progress">
-      <h2 id="in-progress" className="flex items-baseline gap-2 text-lg font-semibold">
-        In progress
-        <span className="text-muted-foreground text-sm font-normal tabular-nums">{rows.length}</span>
-      </h2>
-      <ul className="divide-y">
+    <Tile id="in-progress" title="In progress" meta={rows.length} className="overflow-hidden">
+      <ul className="-mx-4 -mb-4 divide-y border-t">
         {rows.map((r) => (
           <WorkRow key={r.id} r={r} />
         ))}
       </ul>
-    </section>
+    </Tile>
   )
 }

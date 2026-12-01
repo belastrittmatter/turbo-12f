@@ -5,25 +5,12 @@ import { cn } from "@/lib/utils"
 export type GarageSectionId = "about" | "settings" | "access" | "danger"
 
 /** One group of the garage. The danger group wears the danger tone and sits last, apart from the rest. */
-export function GarageSection({
-  id,
-  title,
-  description,
-  tone = "default",
-  children,
-}: {
-  id: GarageSectionId
-  title: string
-  description?: ReactNode
-  tone?: "default" | "danger"
-  children: ReactNode
-}) {
+export function GarageSection({ id, title, tone = "default", children }: { id: GarageSectionId; title: string; tone?: "default" | "danger"; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className={cn("scroll-mt-6 border-t pt-8 pb-10 first:border-t-0 first:pt-0", tone === "danger" && "border-danger/40")}>
       <h2 id={`${id}-title`} className={cn("text-xl font-semibold", tone === "danger" && "text-danger")}>
         {title}
       </h2>
-      {description && <p className="text-muted-foreground mt-1 max-w-2xl text-sm text-pretty">{description}</p>}
       <div className="mt-5">{children}</div>
     </section>
   )

@@ -60,9 +60,9 @@ function mount() {
 test("a version whose checks fail comes before the ones that pass, with the failing check named", async () => {
   mount()
   await screen.findByText("Release checks")
-  const rows = screen.getAllByText(/^(\d+ of \d+ checks? fails?|All \d+ checks pass|The check passes)$/).map((el) => el.textContent)
-  expect(rows[0]).toBe("1 of 2 checks fail")
-  expect(rows[1]).toBe("The check passes")
+  const rows = screen.getAllByText(/^(\d+ failing|All \d+ pass|Passes)$/).map((el) => el.textContent)
+  expect(rows[0]).toBe("1 failing")
+  expect(rows[1]).toBe("Passes")
   expect(screen.getByText("menu opens")).toBeTruthy()
 })
 
@@ -72,5 +72,22 @@ test("GitHub Actions runs list the failed one first, each with the way to its lo
   const list = within(screen.getByRole("heading", { name: "GitHub Actions" }).closest("section") as HTMLElement)
   const titles = list.getAllByText(/^Run \d$/).map((el) => el.textContent)
   expect(titles).toEqual(["Run 2", "Run 3", "Run 1"])
-  expect(list.getAllByRole("button", { name: /View logs/ }).map((a) => a.getAttribute("href"))[0]).toBe("https://github.com/acme/bakery/actions/runs/2")
+  expect(list.getAllByRole("link", { name: "CI" }).map((a) => a.getAttribute("href"))[0]).toBe("https://github.com/acme/bakery/actions/runs/2")
+  expect(list.getByText("Failed")).toBeTruthy()
+  expect(list.getByText("In progress")).toBeTruthy()
+})
+
+test("a run that could not be read is one plain line, not install instructions", async () => {
+  const reason = "GitHub CLI (gh) is not installed; install gh and run gh auth login (or set GH_TOKEN)"
+  vi.spyOn(api, "get").mockImplementation((() => Promise.resolve({ ...page, workflows: { available: false, reason, runs: [] } })) as typeof api.get)
+  render(
+    <MemoryRouter initialEntries={["/p/bakery-blog/ci"]}>
+      <Routes>
+        <Route path="/p/:project/ci" element={<ProjectCIPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByText("GitHub Actions could not be read")).toBeTruthy()
+  expect(screen.queryByText(/gh auth login/)).toBeNull()
 })
