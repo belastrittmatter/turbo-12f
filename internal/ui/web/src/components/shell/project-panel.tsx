@@ -7,6 +7,7 @@ import { ConversationNode } from "@/components/shell/conversation-node"
 import { BackHeader, DrillRow, NavLink, Panel, focusRing } from "@/components/shell/nav-rows"
 import type { Scope } from "@/components/shell/sidebar-model"
 import type { ConversationActions } from "@/lib/conversation-actions"
+import { useLanding } from "@/lib/landing"
 import { projectLinks, projectPath } from "@/lib/request-tabs"
 import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
@@ -48,6 +49,7 @@ export function ProjectRoot({ entry, pathname, collapsed, client, onNavigate, on
 
 function ArchivedList({ entry, actions, onNavigate }: { entry: Scope; actions: ConversationActions; onNavigate: () => void }) {
   const [open, setOpen] = useState(false)
+  const landing = useLanding()
   if (entry.archived.length === 0) return null
   return (
     <li className="mt-1">
@@ -65,7 +67,7 @@ function ArchivedList({ entry, actions, onNavigate }: { entry: Scope; actions: C
         <ul className="mt-px flex flex-col gap-px pl-2">
           {entry.archived.map((r) => (
             <li key={r.id} className="flex items-center gap-1">
-              <Link to={`/c/${r.id}`} onClick={onNavigate} className={cn("text-muted-foreground hover:text-foreground min-w-0 flex-1 truncate rounded-lg px-2.5 py-1.5 text-xs", focusRing)}>
+              <Link to={landing(r.id)} onClick={onNavigate} className={cn("text-muted-foreground hover:text-foreground min-w-0 flex-1 truncate rounded-lg px-2.5 py-1.5 text-xs", focusRing)}>
                 {plainTitle(r.title)}
               </Link>
               <Tip label="Restore">

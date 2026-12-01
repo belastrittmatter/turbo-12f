@@ -314,7 +314,7 @@ test("inside a project the list is the project's sections; its conversations are
 
   fireEvent.click(within(nav).getByRole("button", { name: "Conversations" }))
   const panel = within(nav).getByRole("group", { name: "Conversations" })
-  expect(within(panel).getByRole("link", { name: "Fix checkout tax" }).getAttribute("href")).toBe("/c/c-2")
+  expect(within(panel).getByRole("link", { name: "Fix checkout tax" }).getAttribute("href")).toBe("/c/c-2/overview")
   expect(within(panel).queryByRole("link", { name: "Add sourdough menu" })).toBeNull()
   const labels = within(panel).getAllByRole("link").map((a) => a.textContent)
   expect(labels.indexOf("Gift cards")).toBeLessThan(labels.indexOf("Fix checkout tax"))
@@ -513,6 +513,33 @@ test("moving from the workspace to a project to a conversation swaps the panel i
   expect(await within(nav).findByRole("link", { name: "Sign-off" })).toBeTruthy()
   expect(within(nav).getByRole("button", { name: "Back from Fix checkout tax" })).toBeTruthy()
 })
+
+test("a conversation opens on Overview once it is under way, on the Conversation page while it is new", () => {
+  const asking: Home = { ...richHome, requests: [...richHome.requests, { ...row, id: "c-5", title: "Wishlist page", fullTitle: "Wishlist page", project: "shop", now: "Asking", state: "asking", updated: 400 }] }
+  const view = mountShell("/p/shop", operatorUser, ["bakery-blog", "shop"], asking)
+  const nav = mainNav(view.container)
+  fireEvent.click(within(nav).getByRole("button", { name: /^Conversations/ }))
+  const panel = within(nav).getByRole("group", { name: "Conversations" })
+  expect(within(panel).getByRole("link", { name: "Fix checkout tax" }).getAttribute("href")).toBe("/c/c-2/overview")
+  expect(within(panel).getByRole("link", { name: /^Wishlist page/ }).getAttribute("href")).toBe("/c/c-5")
+})
+
+// Clicking the conversation you are on does not change the path, so the sidebar cannot learn from the page that you meant to go in.
+for (const [stage, state, path] of [["under way", "building", "/c/c-2/overview"], ["new", "asking", "/c/c-2"]] as const) {
+  test(`from the project, the conversations list and the ${stage} conversation you are on opens its pages again`, () => {
+    const home: Home = { ...richHome, requests: richHome.requests.map((r) => (r.id === "c-2" ? { ...r, state } : r)) }
+    const view = mountShell(path, operatorUser, ["bakery-blog", "shop"], home)
+    const nav = mainNav(view.container)
+
+    fireEvent.click(within(nav).getByRole("button", { name: "Back from Fix checkout tax" }))
+    fireEvent.click(within(nav).getByRole("button", { name: "Back from Conversations" }))
+    fireEvent.click(within(nav).getByRole("button", { name: "Conversations" }))
+    fireEvent.click(within(nav).getByRole("link", { name: "Fix checkout tax" }))
+
+    expect(within(nav).getByRole("group", { name: "Conversation" })).toBeTruthy()
+    expect(within(nav).getByRole("link", { name: "Sign-off" }).getAttribute("href")).toBe("/c/c-2/signoff")
+  })
+}
 const needsHome: Home = {
   ...richHome,
   inbox: [{ request: "c-1", title: "Add sourdough menu", what: "Waiting for your OK", kind: "signoff", lane: "L1" }],

@@ -13,6 +13,7 @@ import { Chips, SearchInput, Tile } from "@/components/ui-kit"
 import { requestStage, stages } from "@/lib/client-view"
 import { formatDuration, formatNumber, formatUsd, matches } from "@/lib/format"
 import { resolveSources } from "@/lib/github-issue"
+import { useLanding } from "@/lib/landing"
 import { plainTitle } from "@/lib/text"
 
 type Filter = "all" | "active" | "needs" | "done"
@@ -22,6 +23,7 @@ const ratio = (done: number, total: number) => (total > 0 ? `${formatNumber(done
 
 /** Every conversation on the project, to search and compare: stage, progress, time and spend. */
 export function ConversationsTable({ d }: { d: ProjectPage }) {
+  const landing = useLanding()
   const [q, setQ] = useState("")
   const [filter, setFilter] = useState<Filter>("all")
   const rows = useMemo(
@@ -77,7 +79,7 @@ export function ConversationsTable({ d }: { d: ProjectPage }) {
                   <tr key={r.id} className="hover:bg-muted/40 transition-colors">
                     <td className="max-w-lg px-1 py-3">
                       <Tip label={<span className="font-mono">{r.id}</span>}>
-                        <Link to={`/c/${r.id}`} className="line-clamp-2 font-medium outline-none hover:underline focus-visible:underline">
+                        <Link to={landing(r.id)} className="line-clamp-2 font-medium outline-none hover:underline focus-visible:underline">
                           {plainTitle(r.title)}
                         </Link>
                       </Tip>

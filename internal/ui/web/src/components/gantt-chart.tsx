@@ -1,4 +1,4 @@
-import { ArrowsHorizontal, MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react"
+import { ArrowsHorizontal, CaretRight, MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react"
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 import { createPortal } from "react-dom"
 
@@ -23,8 +23,11 @@ import {
   waitKey,
   waitLabel,
   zoomWindow,
+  laneSummaries,
   type Domain,
   type GanttRow,
+  type LaneItem,
+  type LaneSummary,
 } from "@/lib/gantt"
 import { ownerOf, ownerOrder, owners } from "@/lib/owners"
 import { stepLabel } from "@/lib/steps"
@@ -157,6 +160,66 @@ function rowHeight(r: GanttRow): number {
   return r.kind === "lane" ? LANE_H : ROW_H
 }
 
+const itemLabel = (i: LaneItem) => (i.kind === "span" ? stepLabel(i.span.role) : waitLabel(i.wait.kind))
+
+/** The wait stripe, as a plain background so a flex segment can wear it. */
+const HATCH = "bg-[repeating-linear-gradient(45deg,var(--muted-foreground)_0_2px,var(--muted)_2px_6px)]"
+
+/** A lane without a clock: its steps in order as one bar, each segment as wide as its share of the lane's time but never
+ * thinner than a tap-sized sliver, so a short step stays visible however long the others ran. Below the bar sit the
+ * steps with their durations. Wide pages draw the same lane on the shared time axis instead. */
+function LaneStrip({ lane }: { lane: LaneSummary }) {
+  return (
+    <details className="group rounded-lg border">
+      <summary className="hover:bg-muted/40 block list-none space-y-2 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center justify-between gap-3">
+          <span className="flex items-center gap-1.5 text-sm font-medium">
+            <CaretRight className="text-muted-foreground size-3 transition-transform group-open:rotate-90" aria-hidden />
+            {laneLabel(lane.lane)}
+          </span>
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {formatDuration((lane.endMs - lane.startMs) / 1000)}
+            {lane.running ? " so far" : ""} · from {clock(lane.startMs)}
+          </span>
+        </span>
+        <span className="flex h-4 gap-0.5" aria-hidden>
+          {lane.items.map((i) => (
+            <span
+              key={i.key}
+              style={{ flexGrow: Math.max(i.seconds, 1) }}
+              className={cn(
+                "min-w-2 basis-0 rounded-sm",
+                i.kind === "wait" ? cn(HATCH, "border-muted-foreground/60 border") : ownerOf(i.span.role).bg,
+                i.kind === "span" && failedExit(i.span) && "ring-destructive ring-2 ring-inset",
+                i.endMs === null && "motion-safe:animate-pulse",
+              )}
+            />
+          ))}
+        </span>
+      </summary>
+      <ol className="divide-y border-t text-sm">
+        {lane.items.map((i) => (
+          <li key={i.key} className="flex items-center gap-2 px-3 py-1.5">
+            <span
+              className={cn("size-2.5 shrink-0 rounded-sm", i.kind === "wait" ? cn(HATCH, "border-muted-foreground/60 border") : ownerOf(i.span.role).bg)}
+              aria-hidden
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block">
+                {itemLabel(i)}
+                {i.kind === "span" && i.span.mode ? <span className="text-muted-foreground"> · {i.span.mode}</span> : null}
+              </span>
+              {i.kind === "span" && failedExit(i.span) ? <span className="text-destructive block text-xs">Ended {i.span.exit}</span> : null}
+            </span>
+            <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{clock(i.startMs)}</span>
+            <span className="w-14 shrink-0 text-right text-xs font-medium tabular-nums">{i.endMs === null ? "running" : formatDuration(i.seconds)}</span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  )
+}
+
 /** The agent timeline of a conversation: one bar per agent invocation, grouped by lane then role, coloured by
  * harness, with the time spent waiting on people hatched. Zoom with the buttons, ctrl + wheel, or + and -; pan by
  * dragging or with the arrow keys; every bar can be focused to read its numbers. */
@@ -195,6 +258,7 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
   const drag = useRef<{ x: number; win: Domain } | null>(null)
   const box = useRef<HTMLDivElement | null>(null)
 
+  const lanes = useMemo(() => laneSummaries(page, now), [page, now])
   const x = (t: number) => LABEL_W + ((t - view.start) / (view.end - view.start)) * plotW
   const height = AXIS_H + rows.reduce((h, r) => h + rowHeight(r), 0) + 8
   const zoomed = win !== null && (win.end - win.start < full.end - full.start - 1 || win.start !== full.start)
@@ -316,7 +380,7 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
             </li>
           )}
         </ul>
-        <div className="flex items-center gap-1" role="group" aria-label="Zoom the timeline">
+        <div className="flex items-center gap-1 @max-2xl/main:hidden" role="group" aria-label="Zoom the timeline">
           <Button type="button" variant="outline" size="icon" aria-label="Zoom in" onClick={() => zoom(1.5)}>
             <MagnifyingGlassPlus aria-hidden />
           </Button>
@@ -339,7 +403,7 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
         tabIndex={0}
         onKeyDown={onKey}
         onMouseLeave={() => setTip(null)}
-        className="focus-visible:ring-ring/50 relative overflow-hidden rounded-lg border outline-none focus-visible:ring-2"
+        className="focus-visible:ring-ring/50 relative overflow-hidden rounded-lg border outline-none focus-visible:ring-2 @max-2xl/main:hidden"
       >
         <svg width={width} height={height} role="presentation" className="block select-none">
           <defs>
@@ -479,6 +543,12 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
           })}
         </svg>
         {tip && <Tooltip tip={tip} domainEnd={full.end} />}
+      </div>
+
+      <div className="space-y-2 @2xl/main:hidden">
+        {lanes.map((l) => (
+          <LaneStrip key={l.lane} lane={l} />
+        ))}
       </div>
 
       <details className="text-sm">

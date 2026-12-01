@@ -174,19 +174,17 @@ export function Checklist({
 
   return (
     <Tile id="checklist" title="Checklist" meta={ratio(done, items.length)}>
-      <ul className="-mx-4 -mb-4 divide-y border-t">
+      <ul className="-mx-4 -mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] divide-y border-t @2xl/main:grid-cols-[auto_minmax(0,1fr)_minmax(0,12rem)_6rem_7rem]">
         {sorted.map(({ item }) => (
-          <li key={item.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
-            <span className="shrink-0">{stateIcon[item.state]}</span>
-            <div className="min-w-0 flex-1 basis-40">
-              <p className={cn("truncate text-sm", item.state === "done" ? "text-muted-foreground" : "font-medium")}>{item.label}</p>
-              {item.detail && <p className="text-muted-foreground truncate text-xs">{item.detail}</p>}
-            </div>
-            {item.bar && <SectorBar sectors={item.bar.sectors} label={item.bar.label} className="hidden max-w-56 flex-1 sm:flex" />}
+          <li key={item.key} className="col-span-full grid grid-cols-subgrid items-center gap-x-3 px-4 py-2.5">
+            <span className="col-start-1 row-start-1 shrink-0 @2xl/main:row-[1/span_2]">{stateIcon[item.state]}</span>
+            <p className={cn("col-start-2 row-start-1 min-w-0 text-sm break-words", item.state === "done" ? "text-muted-foreground" : "font-medium")}>{item.label}</p>
+            {item.detail && <p className="text-muted-foreground row-start-2 mt-0.5 col-[2/-1] text-xs @2xl/main:col-[2]">{item.detail}</p>}
+            {item.bar && <SectorBar sectors={item.bar.sectors} label={item.bar.label} className="col-start-3 row-[1/span_2] hidden max-w-56 @2xl/main:flex" />}
             {item.value !== undefined && (
-              <span className={cn("w-24 shrink-0 text-right text-sm tabular-nums", item.state === "problem" ? toneClasses.danger.text : item.state === "done" && "text-muted-foreground")}>{item.value}</span>
+              <span className={cn("col-start-3 row-start-1 text-right text-sm tabular-nums @2xl/main:col-start-4 @2xl/main:row-[1/span_2]", item.state === "problem" ? toneClasses.danger.text : item.state === "done" && "text-muted-foreground")}>{item.value}</span>
             )}
-            <div className="flex w-28 shrink-0 justify-end">{item.action}</div>
+            <div className="col-start-4 row-start-1 flex justify-end @2xl/main:col-start-5 @2xl/main:row-[1/span_2]">{item.action}</div>
           </li>
         ))}
       </ul>

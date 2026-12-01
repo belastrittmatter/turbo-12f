@@ -64,9 +64,10 @@ test("LaneGrid draws the driven track, a red kerb on a stopped step and attempt 
     runs: [{ attempts: 1 }, { attempts: 3, sentBack: 2, sentBackBy: ["qc"] }, { attempts: 2 }, { attempts: 0 }],
   }
   const { container } = render(<LaneGrid steps={["analyze", "engineer", "qc", "merge"]} lanes={[lane]} />)
-  expect(container.querySelectorAll(".racing-line")).toHaveLength(4)
-  expect(container.querySelectorAll(".track-dots")).toHaveLength(4)
-  expect(container.querySelectorAll(".kerb-danger")).toHaveLength(1)
+  const table = container.querySelector("table")!
+  expect(table.querySelectorAll(".racing-line")).toHaveLength(4)
+  expect(table.querySelectorAll(".track-dots")).toHaveLength(4)
+  expect(table.querySelectorAll(".kerb-danger")).toHaveLength(1)
   expect(screen.getByRole("img", { name: "Build: done after 3 attempts, sent back twice by Tests" })).toBeTruthy()
   expect(container.querySelector("tbody")?.textContent).toContain("×3")
 })
@@ -89,5 +90,26 @@ test("a merged part reaches the chequered goal and drops its state chip", () => 
   const { container } = render(<LaneGrid steps={["analyze", "engineer", "qa"]} lanes={[lane]} />)
   expect(screen.getByRole("img", { name: "Goal reached: merged into the test site" })).toBeTruthy()
   expect(container.querySelector("tbody")?.textContent).not.toContain("Ready to try on the test site")
-  expect(container.querySelectorAll(".track-dots")).toHaveLength(0)
+  expect(container.querySelector("table")!.querySelectorAll(".track-dots")).toHaveLength(0)
+})
+
+test("the part list gives every part its title, state and a sector per step with attempt counts", () => {
+  const lane: Lane = {
+    lane: "t1",
+    title: "Menu",
+    state: "Stuck: needs you",
+    reason: "",
+    resumable: true,
+    cells: ["done", "done", "stopped", ""],
+    runs: [{ attempts: 1 }, { attempts: 3, sentBack: 2, sentBackBy: ["qc"] }, { attempts: 2 }, { attempts: 0 }],
+  }
+  render(<LaneGrid steps={["analyze", "engineer", "qc", "merge"]} lanes={[lane]} />)
+  const list = screen.getAllByRole("list", { name: "Parts by step" })[0]!
+  expect(list.textContent).toContain("Menu")
+  expect(list.textContent).toContain("t1")
+  expect(list.textContent).toContain("Stuck: needs you")
+  expect(list.textContent).toContain("Build: Done")
+  expect(list.textContent).toContain("Tests: Stopped")
+  expect(list.textContent).toContain("×3")
+  expect(list.querySelectorAll("ol > li")).toHaveLength(4)
 })

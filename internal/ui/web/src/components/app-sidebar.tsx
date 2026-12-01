@@ -139,11 +139,16 @@ export function AppSidebar({ user }: { user: SignedIn }) {
   const here = parseNavPath(pathname)
   const conv = here.kind === "conversation" ? entry?.convs.find((c) => c.id === here.id) : undefined
   const back = (from: Exclude<Drill, null>) => () => setDrill(parent[from])
+  // A row of the list opens its conversation's own panel, also when it is the page you are on: the path does not change, so the page cannot do it.
+  const openConversation = () => {
+    setDrill("conversation")
+    onNavigate()
+  }
 
   // The panel that really shows decides the depth, not the drill asked for: a drill with nothing to show falls back to the list.
   const shown = ((): { level: Exclude<Drill, null> | "root"; panel: ReactNode } => {
     if (entry && collapsed) return { level: "root", panel: <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed client={client} onOpenConversations={() => open("conversations")} /> }
-    if (entry && drill === "conversations") return { level: "conversations", panel: <ConversationsPanel entry={entry} pathname={pathname} onNavigate={onNavigate} actions={actions} onBack={back("conversations")} /> }
+    if (entry && drill === "conversations") return { level: "conversations", panel: <ConversationsPanel entry={entry} pathname={pathname} onNavigate={openConversation} actions={actions} onBack={back("conversations")} /> }
     if (entry && conv && drill === "conversation") return { level: "conversation", panel: <ConversationPanel conv={conv} project={projectName} pathname={pathname} actions={actions} onBack={back("conversation")} onOpen={(next) => open(next === "evidence" ? "evidence" : "convsettings")} onNavigate={onNavigate} /> }
     if (entry && conv && drill === "evidence") return { level: "evidence", panel: <EvidencePanel conv={conv} pathname={pathname} onBack={back("evidence")} onNavigate={onNavigate} /> }
     if (entry && conv && drill === "convsettings") return { level: "convsettings", panel: <ConversationSettingsPanel conv={conv} pathname={pathname} onBack={back("convsettings")} onNavigate={onNavigate} /> }

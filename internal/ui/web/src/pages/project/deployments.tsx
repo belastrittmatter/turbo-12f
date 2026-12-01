@@ -12,6 +12,7 @@ import type { Tone } from "@/components/status"
 import { Tile } from "@/components/ui-kit"
 import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatAgo, formatTime } from "@/lib/format"
+import { useLanding } from "@/lib/landing"
 import { plainTitle } from "@/lib/text"
 import { usePage } from "@/lib/use-page"
 import { projectApi, projectPath, ProjectPageFrame, shortId, useProjectName } from "@/pages/project/shared"
@@ -192,6 +193,7 @@ function PromotionHistory({ d }: { d: DeploymentsPage }) {
 }
 
 function KeptBuilds({ d, titleOf }: { d: DeploymentsPage; titleOf: (id: string) => string }) {
+  const landing = useLanding()
   return (
     <Tile id="kept-builds" title="Builds" meta={d.builds.length > 0 ? d.builds.length : undefined}>
       {d.builds.length === 0 ? (
@@ -208,7 +210,7 @@ function KeptBuilds({ d, titleOf }: { d: DeploymentsPage; titleOf: (id: string) 
                 </span>
               </Tip>
               {b.request ? (
-                <Link to={`/c/${b.request}`} className="truncate hover:underline max-sm:order-last max-sm:col-span-2">
+                <Link to={landing(b.request)} className="truncate hover:underline max-sm:order-last max-sm:col-span-2">
                   {titleOf(b.request)}
                 </Link>
               ) : (

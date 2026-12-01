@@ -127,7 +127,21 @@ test("a running session is drawn to the end of the timeline and labelled as runn
   render(<GanttChart page={running} now={t0 + 10 * 60_000} />)
   const bar = screen.getAllByRole("img").find((b) => b.getAttribute("tabindex") === "0")
   expect(bar?.getAttribute("aria-label")).toContain("running since")
-  expect(screen.getByText("running")).toBeTruthy()
+  expect(within(screen.getByRole("table")).getByText("running")).toBeTruthy()
+})
+
+test("narrow pages get one stacked bar per lane: a segment per step, a hatched one per wait, and a step list with durations", () => {
+  render(<GanttChart page={timeline} now={t0 + 30 * 60_000} />)
+  const lane = screen.getByText("Lane t1", { selector: "details span" }).closest("details")
+  if (!lane) throw new Error("no lane t1 strip")
+  expect(within(lane).getByText("9 min · from", { exact: false })).toBeTruthy()
+  const rows = within(lane).getAllByRole("listitem")
+  expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("1 min"), expect.stringContaining("8 min")])
+  expect(rows[1]?.textContent).toContain("Ended rejected")
+
+  const whole = screen.getByText("Whole conversation", { selector: "details span" }).closest("details")
+  if (!whole) throw new Error("no whole conversation strip")
+  expect(within(whole).getAllByRole("listitem").map((r) => r.textContent)).toEqual([expect.stringContaining("40 s"), expect.stringContaining("3 min")])
 })
 
 test("the overview tile loads the timeline of its conversation and shows totals over the chart", async () => {

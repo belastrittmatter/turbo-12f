@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test"
 
 import type { TimelineSpan, TimelineWait } from "@/api/types"
-import { clampWindow, endOf, failedExit, fitDomain, ganttLinks, ganttRows, panWindow, ticks, zoomWindow } from "@/lib/gantt"
+import { clampWindow, endOf, failedExit, fitDomain, ganttLinks, ganttRows, laneSummaries, panWindow, ticks, zoomWindow } from "@/lib/gantt"
 
 const t0 = Date.parse("2026-11-20T10:00:00Z")
 
@@ -37,6 +37,28 @@ test("rows group by lane then role, in the order work started, with each lane's 
   ])
   const engineer = rows.find((r) => r.key === "spans:t1:engineer")
   expect(engineer?.kind === "spans" && engineer.spans.map((s) => s.id)).toEqual(["e1", "e2"])
+})
+
+test("a lane summary lists its sessions and waits in start order, runs to now while one is open, and orders lanes by first start", () => {
+  const lanes = laneSummaries(
+    {
+      spans: [
+        span({ id: "e1", lane: "t1", startMs: t0 + 120_000, endMs: null }),
+        span({ id: "a1", lane: "t1", startMs: t0, endMs: t0 + 60_000 }),
+        span({ id: "c1", lane: "", startMs: t0 - 5_000, endMs: t0 }),
+      ],
+      waits: [wait({ id: "w1", lane: "t1", startMs: t0 + 60_000, endMs: t0 + 120_000 })],
+    },
+    t0 + 300_000,
+  )
+  expect(lanes.map((l) => l.lane)).toEqual(["", "t1"])
+  const t1 = lanes.find((l) => l.lane === "t1")
+  expect(t1?.items.map((i) => i.key)).toEqual(["span:a1", "wait:w1", "span:e1"])
+  expect(t1?.items.map((i) => i.seconds)).toEqual([60, 60, 180])
+  expect(t1?.seconds).toBe(300)
+  expect(t1?.running).toBe(true)
+  expect(t1?.endMs).toBe(t0 + 300_000)
+  expect(lanes.find((l) => l.lane === "")?.running).toBe(false)
 })
 
 test("the fitted domain covers every bar, reaches now while something runs, and is never empty", () => {

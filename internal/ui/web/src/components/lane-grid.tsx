@@ -13,17 +13,25 @@ import { formatDuration, formatNumber, formatUsd } from "@/lib/format"
 import { defaultSort, filterRows, filtersOn, firstDirection, modelName, noFilters, reasoningName, rowCost, sortRows, toUseRows, type Filters, type Sort, type SortKey } from "@/lib/model-use"
 import { ownerOf, ownerOrder, owners as team, type Owner } from "@/lib/owners"
 import { cn } from "@/lib/utils"
+import { SectorDot, SectorTrack } from "@/components/sector-track"
 import { StepHead, StepLabel } from "@/components/step-name"
 import { stepLabel } from "@/lib/steps"
 
 const legend: StepCell[] = ["done", "running", "sent-back", "stopped", ""]
 
-export function CellLegend() {
+/** The key to a track of cells. `dots` draws them as sectors, as the phone layout does, instead of icons. */
+export function CellLegend({ dots, className }: { dots?: boolean; className?: string }) {
   return (
-    <ul className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-xs" aria-label="Legend">
+    <ul className={cn("text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-xs", className)} aria-label="Legend">
       {legend.map((c) => (
         <li key={c || "none"} className="inline-flex items-center gap-1.5">
-          <CellIcon cell={c} className="size-4" />
+          {dots ? (
+            <span aria-hidden className="grid size-4 place-items-center">
+              <SectorDot cell={c} />
+            </span>
+          ) : (
+            <CellIcon cell={c} className="size-4" />
+          )}
           {cellMeta[c].label}
         </li>
       ))}
@@ -173,12 +181,13 @@ function ownerGroups(steps: string[]): { owner: Owner; span: number }[] {
   return groups
 }
 
+/** The parts matrix: every part a row, every step a column, the racing line across each row. A page too narrow for the columns lists each part with its steps as a compact track instead. */
 export function LaneGrid({ steps, lanes }: { steps: string[]; lanes: Lane[] }) {
   if (lanes.length === 0) return <p className="text-muted-foreground text-sm">No parts yet.</p>
   const count = steps.length + 1
   return (
     <div className="space-y-3">
-      <div role="region" aria-label="Parts by step" tabIndex={0} className="focus-visible:ring-ring/50 overflow-x-auto rounded-lg border outline-none focus-visible:ring-2">
+      <div role="region" aria-label="Parts by step" tabIndex={0} className="focus-visible:ring-ring/50 overflow-x-auto rounded-lg border outline-none focus-visible:ring-2 @max-2xl/main:hidden">
         <table className="w-full border-collapse text-sm">
           <thead className="bg-muted/50 text-muted-foreground text-xs">
             <tr>
@@ -230,7 +239,22 @@ export function LaneGrid({ steps, lanes }: { steps: string[]; lanes: Lane[] }) {
           </tbody>
         </table>
       </div>
-      <CellLegend />
+      <ul aria-label="Parts by step" className="divide-y rounded-lg border @2xl/main:hidden">
+        {lanes.map((l) => (
+          <li key={l.lane} className="space-y-2.5 px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-sm leading-snug font-medium break-words">{l.title}</p>
+              <p className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <span className="font-mono">{l.lane}</span>
+                {!reachedGoal(l) && <StateChip state={l.state} className="px-1.5 py-0 text-[0.6875rem]" />}
+              </p>
+            </div>
+            <SectorTrack steps={steps} cells={l.cells} runs={l.runs} className="mt-3" />
+          </li>
+        ))}
+      </ul>
+      <CellLegend className="@max-2xl/main:hidden" />
+      <CellLegend dots className="@2xl/main:hidden" />
     </div>
   )
 }

@@ -45,6 +45,50 @@ export function ganttRows(page: Pick<TimelinePage, "spans" | "waits">): GanttRow
   return rows
 }
 
+/** One step of a lane, or one wait on a person, with how long it took (to `now` while it still runs). */
+export type LaneItem =
+  | { kind: "span"; key: string; startMs: number; endMs: number | null; seconds: number; span: TimelineSpan }
+  | { kind: "wait"; key: string; startMs: number; endMs: number | null; seconds: number; wait: TimelineWait }
+
+/** A lane as a short list of what ran in it, in order, without a shared clock: for a window too narrow to draw time. */
+export type LaneSummary = {
+  lane: string
+  /** First start to last end (to `now` while anything runs): the lane's own clock time. */
+  startMs: number
+  endMs: number
+  running: boolean
+  /** What ran in the lane, in the order it started. */
+  items: LaneItem[]
+  /** Sum of the items' durations: the base of each item's share of the bar. */
+  seconds: number
+}
+
+/** Every lane's sessions and waits in start order, lanes in the order work started in them. */
+export function laneSummaries(page: Pick<TimelinePage, "spans" | "waits">, now: number): LaneSummary[] {
+  const lanes = new Map<string, LaneItem[]>()
+  const add = (lane: string, item: LaneItem) => {
+    const list = lanes.get(lane)
+    if (list) list.push(item)
+    else lanes.set(lane, [item])
+  }
+  const secondsOf = (startMs: number, endMs: number | null) => Math.max(0, ((endMs ?? now) - startMs) / 1000)
+  for (const span of page.spans) add(span.lane, { kind: "span", key: spanKey(span), startMs: span.startMs, endMs: span.endMs, seconds: secondsOf(span.startMs, span.endMs), span })
+  for (const wait of page.waits) add(wait.lane, { kind: "wait", key: waitKey(wait), startMs: wait.startMs, endMs: wait.endMs, seconds: secondsOf(wait.startMs, wait.endMs), wait })
+  return [...lanes.entries()]
+    .map(([lane, list]) => {
+      const items = list.toSorted((a, b) => a.startMs - b.startMs)
+      return {
+        lane,
+        startMs: Math.min(...items.map((i) => i.startMs)),
+        endMs: Math.max(...items.map((i) => i.endMs ?? now)),
+        running: items.some((i) => i.endMs === null),
+        items,
+        seconds: items.reduce((sum, i) => sum + i.seconds, 0),
+      }
+    })
+    .sort((a, b) => a.startMs - b.startMs || a.lane.localeCompare(b.lane))
+}
+
 /** The time a bar ends at: its own end, or the end of the timeline while it still runs. */
 export const endOf = (item: { endMs: number | null }, domainEnd: number): number => item.endMs ?? domainEnd
 

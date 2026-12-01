@@ -5,6 +5,7 @@ import { Link } from "react-router"
 import type { FinishedRow, NeedKind, NeedRow, RunningRow } from "@/components/all-projects/model"
 import { Button } from "@/components/optics/button"
 import { formatAgo } from "@/lib/format"
+import { useLanding } from "@/lib/landing"
 import { conversationPath } from "@/lib/request-tabs"
 import { cn } from "@/lib/utils"
 
@@ -56,6 +57,7 @@ function Where({ project }: { project: string }) {
 
 /** What waits on a person, across every project. The striped kerb on the left edge says "now"; it turns red when something failed. */
 export function NeedsList({ rows }: { rows: NeedRow[] }) {
+  const landing = useLanding()
   if (rows.length === 0) return null
   return (
     <Group id="home-needs" title="Needs you" count={rows.length}>
@@ -68,7 +70,7 @@ export function NeedsList({ rows }: { rows: NeedRow[] }) {
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <Link
-                    to={conversationPath(row.id, "")}
+                    to={landing(row.id)}
                     className="focus-visible:ring-ring/50 min-w-0 rounded-sm font-medium text-balance outline-none hover:underline focus-visible:ring-2"
                   >
                     {row.title}
@@ -137,13 +139,14 @@ export function RunningList({ rows }: { rows: RunningRow[] }) {
 
 /** What was finished lately, kept quiet: the chequered flag marks it as done. */
 export function FinishedList({ rows }: { rows: FinishedRow[] }) {
+  const landing = useLanding()
   if (rows.length === 0) return null
   return (
     <Group id="home-finished" title="Finished" count={rows.length} lead={<span aria-hidden className="chequered ring-border h-3.5 w-8 rounded-[3px] ring-1" />}>
       <Rows rows={rows}>
         {(row) => (
           <Link
-            to={conversationPath(row.id, "")}
+            to={landing(row.id)}
             className="focus-visible:ring-ring/50 hover:bg-accent/40 text-muted-foreground hover:text-foreground -mx-2 flex items-baseline gap-2 rounded-lg px-2 py-2 text-sm outline-none focus-visible:ring-2"
           >
             <span className="min-w-0 flex-1 truncate">{row.title}</span>

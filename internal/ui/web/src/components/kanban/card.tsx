@@ -13,6 +13,7 @@ import { StatusLine } from "@/components/kanban/status-line"
 import { assigneeView, kindOf, safeGitHubURL, visibleLabels } from "@/lib/board"
 import { useCan } from "@/components/connect-gate"
 import { formatAgo } from "@/lib/format"
+import { useLanding } from "@/lib/landing"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
 import { toneClasses } from "@/components/status"
@@ -55,6 +56,7 @@ const quiet = "text-muted-foreground hover:text-foreground focus-visible:ring-ri
  * and, when the run needs the viewer, a kerb edge with the button that settles it.
  */
 export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, detailed = false, busy = false, onOpen, onStart, onAct, onReady, onPointerDown, onKeyDown, consumeClick }: Props) {
+  const landing = useLanding()
   const github = card.github ? safeGitHubURL(card.github.url) : undefined
   const pr = card.prUrl ? safeGitHubURL(card.prUrl) : undefined
   const state = cardState(card, view)
@@ -222,7 +224,7 @@ export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, de
         )}
         <span className="flex shrink-0 items-center gap-3">
           {card.requestId && view === "factory" && (
-            <Link data-no-drag to={`/c/${card.requestId}`} className="text-primary font-medium underline-offset-2 hover:underline focus-visible:ring-ring/50 rounded outline-none focus-visible:ring-2">
+            <Link data-no-drag to={landing(card.requestId)} className="text-primary font-medium underline-offset-2 hover:underline focus-visible:ring-ring/50 rounded outline-none focus-visible:ring-2">
               Open conversation
             </Link>
           )}

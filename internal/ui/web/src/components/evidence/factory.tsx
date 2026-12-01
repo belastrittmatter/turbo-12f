@@ -1,7 +1,7 @@
 import { ArrowUUpLeft, CaretDown, CaretUp } from "@phosphor-icons/react"
 import { useState } from "react"
 
-import type { Lane, LaneSummary, ProgressPage, StepCell, StepSummary, TimelinePage } from "@/api/types"
+import type { Lane, LaneSummary, ProgressPage, StepSummary, TimelinePage } from "@/api/types"
 import { proofPath, useCapped } from "@/components/evidence/anchor"
 import { EvidenceHeadline, MoreButton, ProofLink, Row, Rows, Section } from "@/components/evidence/frame"
 import { count, factoryHeadline } from "@/components/evidence/summary"
@@ -12,61 +12,14 @@ import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "@/components/optics/trace"
 import { StepLabel } from "@/components/step-name"
-import { cellMeta, stateInfo, toneClasses, VerdictIcon, type Tone } from "@/components/status"
+import { SectorTrack } from "@/components/sector-track"
+import { stateInfo, toneClasses, VerdictIcon } from "@/components/status"
 import { ClampText } from "@/components/ui-kit"
 import { usePage } from "@/lib/use-page"
 import { formatDuration, formatNumber, formatTime, formatUsd } from "@/lib/format"
 import { stepLabel } from "@/lib/steps"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
-
-const ring: Record<Tone, string> = {
-  neutral: "ring-muted-foreground/30",
-  info: "ring-info/30",
-  success: "ring-success/30",
-  warn: "ring-warning/30",
-  danger: "ring-danger/30",
-}
-
-/**
- * A part's journey as a racing track: one sector per step. The orchid line is the path already driven, ending on the sector the part
- * is at now; dots are sectors not reached yet; a finished part ends in a chequered flag.
- */
-export function SectorTrack({ steps, cells }: { steps: string[]; cells: StepCell[] }) {
-  const n = steps.length
-  if (n === 0) return null
-  const reached = cells.reduce<number>((last, c, i) => (c ? i : last), -1)
-  const finished = cells.length === n && cells.every((c) => c === "done")
-  const inset = `${50 / n}%`
-  return (
-    <ol className="relative grid h-5 items-center" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }} aria-label="Progress, step by step">
-      <span aria-hidden className="track-dots absolute top-1/2 h-1 -translate-y-1/2" style={{ left: inset, right: inset }} />
-      {reached > 0 && <span aria-hidden className="racing-line absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full" style={{ left: inset, width: `${(reached * 100) / n}%` }} />}
-      {steps.map((s, i) => {
-        const cell = cells[i] ?? ""
-        const tone = cellMeta[cell].tone
-        const here = i === reached && !finished
-        const flag = finished && i === n - 1
-        return (
-          <Tip key={s} label={`${stepLabel(s)}: ${cellMeta[cell].label}`}>
-            <li className="relative z-10 grid place-items-center">
-              <span
-                className={cn(
-                  "block rounded-full",
-                  flag ? "chequered bg-card border-foreground/50 size-3.5 rounded-[3px] border" : cell === "" ? "bg-card border-muted-foreground/40 size-2 border" : cn("size-2.5", toneClasses[tone].dot),
-                  here && cn("ring-4", ring[tone]),
-                )}
-              />
-              <span className="sr-only">
-                {stepLabel(s)}: {cellMeta[cell].label}
-              </span>
-            </li>
-          </Tip>
-        )
-      })}
-    </ol>
-  )
-}
 
 function Bullets({ label, items }: { label: string; items: string[] }) {
   if (items.length === 0) return null
@@ -250,7 +203,7 @@ function TimelineSection({ conversation }: { conversation: string }) {
   return (
     <Section title="Timeline of agent sessions" count={page.data.spans.length}>
       <div className="bg-card space-y-3 rounded-xl border p-4">
-        <p className="text-muted-foreground max-w-3xl text-xs text-pretty">{timelineNote}</p>
+        <p className="text-muted-foreground max-w-3xl text-xs text-pretty @max-2xl/main:hidden">{timelineNote}</p>
         <GanttChart page={page.data} />
       </div>
     </Section>

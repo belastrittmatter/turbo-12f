@@ -7,6 +7,7 @@ import { DeleteDialog, RenameDialog } from "@/components/shell/conversation-dial
 import type { SidebarConv } from "@/components/shell/sidebar-model"
 import { StatusDot } from "@/components/status"
 import type { ConversationActions } from "@/lib/conversation-actions"
+import { useLanding } from "@/lib/landing"
 import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
@@ -69,7 +70,7 @@ export function ConversationMenu({ conv, project, actions, className }: { conv: 
   )
 }
 
-/** A conversation in a list. The one you are in is marked and keeps its menu in view. */
+/** A conversation in a list: it opens where its stage says (`useLanding`). The one you are in is marked and keeps its menu in view. */
 export function ConversationNode({
   conv,
   project,
@@ -86,13 +87,14 @@ export function ConversationNode({
   onNavigate: () => void
 }) {
   const label = plainTitle(conv.title)
+  const landing = useLanding()
   return (
     <li className="group/conv relative">
       <Tip label={label}>
         <Link
-          to={`/c/${conv.id}`}
+          to={landing(conv.id)}
           onClick={onNavigate}
-          aria-current={pathname === `/c/${conv.id}` ? "page" : undefined}
+          aria-current={current ? "true" : undefined}
           className={cn(
             "hover:bg-sidebar-accent relative flex min-h-9 items-start gap-2.5 rounded-lg py-2 pr-9 pl-2.5 text-[0.8125rem] leading-snug transition-colors",
             focusRing,

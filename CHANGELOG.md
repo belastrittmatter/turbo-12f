@@ -305,6 +305,7 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- A conversation already under way opens on Overview from lists, search and project pages; a new one opens the chat.
 - New conversation, Usage, Observer, Connections, Settings, your profile, the team page, both switchers and Add
   project follow the design rules; missing setup is one amber line, and the user menu's tooltip no longer covers it.
 - Project pages follow the design rules: noun titles without a sentence under them, numbers in one row, status as a
@@ -423,6 +424,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- Clicking the open conversation in a project's Conversations list left the sidebar stuck on the list.
+- On a phone the session timeline, Parts and the sign-off Checklist were unreadable; each lane is now one bar of steps.
 - On a phone, Usage was twice the screen wide, settings values ran off the edge, tables of decisions, logs, models and
   roles hid columns, and filter chips piled up; they now stack, wrap or scroll in one row.
 - On phones, tablets and laptops with the sidebar open, pages stacked or squeezed their tiles by the window's width;

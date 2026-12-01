@@ -14,6 +14,7 @@ import { plural } from "@/components/telemetry/section"
 import { MetricCell, MetricRow, Tile } from "@/components/ui-kit"
 import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { formatNumber } from "@/lib/format"
+import { useLanding } from "@/lib/landing"
 import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 import { formatBytes, ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
@@ -24,6 +25,7 @@ const keptAsProof = "Worktrees, evidence and records are the proof of what the f
 export function ProjectStoragePage() {
   useTopBarViewSwitch()
   const project = useProjectName()
+  const landing = useLanding()
   const detailed = useDetailed()
   const page = usePage<StoragePage>(projectApi(project, "storage"))
 
@@ -135,7 +137,7 @@ export function ProjectStoragePage() {
                             head: "Conversation",
                             cell: (c) => (
                               <Tip label={<span className="font-mono">{c.id}</span>}>
-                                <Link to={`/c/${c.id}`} className="hover:underline">
+                                <Link to={landing(c.id)} className="hover:underline">
                                   {c.title}
                                 </Link>
                               </Tip>

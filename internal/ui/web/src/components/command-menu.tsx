@@ -13,6 +13,7 @@ import {
 } from "@/components/optics/command"
 import { TitleTip } from "@/components/title-tip"
 import { ensureFreshHome } from "@/lib/home"
+import { useLanding } from "@/lib/landing"
 import { parseNavPath } from "@/lib/nav-context"
 import { conversationLinks, conversationPath, projectLinks, projectPath } from "@/lib/request-tabs"
 import { plainTitle } from "@/lib/text"
@@ -34,6 +35,7 @@ export function CommandMenu({ user }: { user: SignedIn }) {
   const setOpen = useApp((s) => s.setCommandOpen)
   const home = useApp((s) => s.home)
   const seen = useApp((s) => s.seen)
+  const landing = useLanding()
   const setTheme = useApp((s) => s.setThemePref)
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
@@ -114,7 +116,7 @@ export function CommandMenu({ user }: { user: SignedIn }) {
         {conversations.length > 0 && (
           <CommandGroup heading="Conversations">
             {conversations.slice(0, 200).map((r) => (
-              <CommandItem key={r.id} value={`${plainTitle(r.title)} ${r.id} ${r.project}`} onSelect={() => go(`/c/${r.id}`)} className={itemClass}>
+              <CommandItem key={r.id} value={`${plainTitle(r.title)} ${r.id} ${r.project}`} onSelect={() => go(landing(r.id))} className={itemClass}>
                 <TitleTip shown={r.title} full={r.fullTitle} focusable={false} className="min-w-0 flex-1 truncate">
                   {plainTitle(r.title)}
                 </TitleTip>

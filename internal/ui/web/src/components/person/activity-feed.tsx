@@ -5,6 +5,7 @@ import { Link } from "react-router"
 import type { ActivityItem, ActivityKind } from "@/api/types"
 import { Button } from "@/components/optics/button"
 import { formatMonth, formatShort } from "@/lib/heat-map"
+import { useLanding } from "@/lib/landing"
 import { Tile } from "@/components/ui-kit"
 import { plainTitle } from "@/lib/text"
 
@@ -39,7 +40,7 @@ function verb(kind: ActivityKind, n: number): string {
 }
 
 /** Where the thing lives in the app. */
-function hrefOf(item: ActivityItem): string | null {
+function hrefOf(item: ActivityItem, landing: (id: string) => string): string | null {
   switch (item.kind) {
     case "ticket":
     case "comment":
@@ -47,13 +48,14 @@ function hrefOf(item: ActivityItem): string | null {
     case "signoff":
       return item.ref ? `/c/${encodeURIComponent(item.ref)}/signoff` : null
     default:
-      return item.ref ? `/c/${encodeURIComponent(item.ref)}` : null
+      return item.ref ? landing(item.ref) : null
   }
 }
 
 function ItemRow({ item }: { item: ActivityItem }) {
+  const landing = useLanding()
   const Icon = icons[item.kind]
-  const href = hrefOf(item)
+  const href = hrefOf(item, landing)
   const title = plainTitle(item.title ?? "") || (item.kind === "ticket" || item.kind === "comment" ? "a ticket" : "a conversation")
   return (
     <li className="flex items-start gap-3 py-2.5">

@@ -87,7 +87,7 @@ export function TimelineSummary({ page, cost }: { page: TimelinePage; cost?: Con
   const pick = (m: Metric) => ({ selected: metric === m, onSelect: () => setMetric(m) })
   return (
     <div className="space-y-3">
-      <MetricRow label="Measure" tabs className="sm:grid-cols-3 @4xl/main:grid-cols-5">
+      <MetricRow label="Measure" tabs className="@4xl/main:grid-cols-5">
         <MetricCell label="Agent time" value={formatDuration(t.seconds)} hint={`${formatNumber(t.spans)} session${t.spans === 1 ? "" : "s"}`} {...pick("time")} />
         <MetricCell label="Waiting on people" value={formatDuration(t.waitSeconds)} hint={page.waits.length === 0 ? "No waits" : `${formatNumber(page.waits.length)} wait${page.waits.length === 1 ? "" : "s"}`} {...pick("wait")} />
         <MetricCell

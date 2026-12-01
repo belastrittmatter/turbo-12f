@@ -20,6 +20,7 @@ import { SectorBar } from "@/components/signoff/sector-bar"
 import { StatusDot } from "@/components/status"
 import { Chips, ClampText, SearchInput, Tile } from "@/components/ui-kit"
 import { formatNumber, matches } from "@/lib/format"
+import { useLanding } from "@/lib/landing"
 import { plainTitle } from "@/lib/text"
 import { useActions, type RunAction } from "@/lib/use-actions"
 import { sectionPath } from "@/lib/request-tabs"
@@ -311,6 +312,7 @@ function Steps({ d, id, detailed, pending, run }: { d: BugbashPage; id: string; 
 
 export function BugbashSection({ id, detailed, page }: { id: string; detailed: boolean; page: Page<BugbashPage> }) {
   const { pending, run } = useActions(page.refetch)
+  const landing = useLanding()
   const [params] = useSearchParams()
   const [inviting, setInviting] = useState(detailed || params.get("invite") === "1")
 
@@ -351,7 +353,7 @@ export function BugbashSection({ id, detailed, page }: { id: string; detailed: b
                             {d.tester ? (
                               <span className="text-sm font-medium">{plainTitle(b.title)}</span>
                             ) : (
-                              <Link to={`/c/${b.request}`} className="text-sm font-medium underline-offset-4 hover:underline">
+                              <Link to={landing(b.request)} className="text-sm font-medium underline-offset-4 hover:underline">
                                 {plainTitle(b.title)}
                               </Link>
                             )}

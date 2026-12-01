@@ -7,6 +7,7 @@ import { Confirm } from "@/components/confirm"
 import { Button } from "@/components/optics/button"
 import { projectNeeds, type Need } from "@/components/project/needs"
 import { EmptyLine } from "@/components/project/standing"
+import { useLanding } from "@/lib/landing"
 import { plainTitle } from "@/lib/text"
 import { useActions } from "@/lib/use-actions"
 import { cn } from "@/lib/utils"
@@ -19,11 +20,12 @@ function Edge({ danger }: { danger?: boolean }) {
 
 function DecisionRow({ need, run, pending }: { need: Extract<Need, { kind: "decision" }>; run: ReturnType<typeof useActions>["run"]; pending: boolean }) {
   const { item } = need
+  const landing = useLanding()
   return (
     <li className={rowClass}>
       <Edge />
       <div className="min-w-0 flex-1 basis-64">
-        <Link to={`/c/${item.request}`} className="block truncate font-medium underline-offset-4 hover:underline">
+        <Link to={landing(item.request)} className="block truncate font-medium underline-offset-4 hover:underline">
           {plainTitle(item.title)}
         </Link>
         <p className="text-muted-foreground truncate text-sm">{item.kind === "part" ? item.what : "Ready to sign off"}</p>
@@ -57,6 +59,7 @@ function DecisionRow({ need, run, pending }: { need: Extract<Need, { kind: "deci
 
 function StoppedRow({ need }: { need: Extract<Need, { kind: "stopped" }> }) {
   const r = need.request
+  const landing = useLanding()
   return (
     <li className={rowClass}>
       <Edge danger />
@@ -64,7 +67,7 @@ function StoppedRow({ need }: { need: Extract<Need, { kind: "stopped" }> }) {
         <p className="truncate font-medium">{plainTitle(r.title)}</p>
         <p className="text-muted-foreground line-clamp-1 text-sm text-pretty">{r.now}</p>
       </div>
-      <Button size="sm" variant="outline" render={<Link to={`/c/${r.id}`} />} nativeButton={false}>
+      <Button size="sm" variant="outline" render={<Link to={landing(r.id)} />} nativeButton={false}>
         See what stopped
       </Button>
     </li>

@@ -8,6 +8,7 @@ import { DeliveryChart, RequirementsChart } from "@/components/views/client-char
 import { deliverySeries, nextMilestone, spendForecast } from "@/lib/client-view"
 import { formatNumber, formatUsd } from "@/lib/format"
 import { safeGitHubRepoURL } from "@/lib/github-repo"
+import { useLanding } from "@/lib/landing"
 import { cn } from "@/lib/utils"
 
 /** Done over total as a big "6/6" with its share under it; unknown is "–". */
@@ -55,6 +56,7 @@ export function ProjectFigures({ d, milestone: withMilestone }: { d: ProjectPage
 
 /** Where the project's code lives, how the test site and the observer are doing. */
 export function ProjectFacts({ d }: { d: ProjectPage }) {
+  const landing = useLanding()
   const repo = d.repository
   const repoUrl = repo.slug ? safeGitHubRepoURL({ slug: repo.slug, url: repo.url }) : undefined
   const obs = d.observer
@@ -125,7 +127,7 @@ export function ProjectFacts({ d }: { d: ProjectPage }) {
                 <DotWord tone="info" pulse>
                   Acting on
                 </DotWord>
-                <Link to={`/c/${obs.current.request}`} className="font-mono text-xs underline underline-offset-4">
+                <Link to={landing(obs.current.request)} className="font-mono text-xs underline underline-offset-4">
                   {obs.current.request}
                 </Link>
               </>

@@ -10,6 +10,7 @@ import { PanelState, failureRate, roleName } from "@/components/views/factory-pa
 import { useBoard, useProjectMetrics, type MetricsRange } from "@/components/views/use-view-data"
 import { formatDuration, formatNumber, formatPercent, formatUsd } from "@/lib/format"
 import type { FactoryLayout } from "@/lib/persona"
+import { useLanding } from "@/lib/landing"
 import { stepLabel } from "@/lib/steps"
 import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
@@ -84,6 +85,7 @@ function SloppinessTile({ id, title, metrics, to }: { id: string; title: string;
 }
 
 function OperatorPanels({ project, d }: { project: string; d: ProjectPage }) {
+  const landing = useLanding()
   const [range, setRange] = useState<MetricsRange>("30d")
   const metrics = useProjectMetrics(project, range)
   const open = unfinished(d)
@@ -145,7 +147,7 @@ function OperatorPanels({ project, d }: { project: string; d: ProjectPage }) {
             <ul className="divide-y">
               {open.slice(0, 6).map((r) => (
                 <li key={r.id} className="flex items-center justify-between gap-3 py-2 text-sm first:pt-0 last:pb-0">
-                  <Link to={`/c/${r.id}`} className="line-clamp-1 font-medium hover:underline">
+                  <Link to={landing(r.id)} className="line-clamp-1 font-medium hover:underline">
                     {plainTitle(r.title)}
                   </Link>
                   {stuck(r) ? (

@@ -93,7 +93,7 @@ export function Tile({
 /** Equal cells edge to edge across a Tile, split by hairlines: the Vercel analytics strip. */
 export function MetricRow({ label, tabs = false, className, children }: { label: string; tabs?: boolean; className?: string; children: ReactNode }) {
   return (
-    <div role={tabs ? "tablist" : "list"} aria-label={label} className={cn("-mx-4 grid grid-cols-2 border-y has-[>:nth-child(3):last-child]:grid-cols-3 [&>*]:border-r [&>*]:border-b [&>*:last-child]:border-r-0", className)}>
+    <div role={tabs ? "tablist" : "list"} aria-label={label} className={cn("-mx-4 grid grid-cols-2 border-y has-[>:nth-child(3):last-child]:grid-cols-3 @max-4xl/main:[&>*:last-child:nth-child(odd):not(:nth-child(3))]:col-span-2 [&>*]:border-r [&>*]:border-b [&>*:last-child]:border-r-0", className)}>
       {children}
     </div>
   )
