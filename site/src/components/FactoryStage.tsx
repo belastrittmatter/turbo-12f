@@ -169,7 +169,7 @@ export default function FactoryStage({ chain }: { chain: ChainLink[] }) {
             <span className="font-medium">{REQUEST}</span>
           </p>
           {!reduced && (
-            <button type="button" onClick={() => setPaused((p) => !p)} aria-pressed={paused} className="text-muted-foreground hover:text-foreground inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs transition-colors">
+            <button type="button" onClick={() => setPaused((p) => !p)} className="text-muted-foreground hover:text-foreground inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs transition-colors">
               {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
               {paused ? "Play" : "Pause"}
             </button>
