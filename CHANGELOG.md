@@ -401,6 +401,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A page of a working conversation stops refetching while its tab is hidden or idle and refreshes once on return, so
+  an open tab no longer keeps the database awake.
 - "Waiting on a person" in the agent timeline ends when a blocked part starts again after Try again; it no longer
   grows while the factory works.
 - The Red team's origin check finds routes under their mount (`app.route('/api/tasks', tasks)`, `basePath`) and

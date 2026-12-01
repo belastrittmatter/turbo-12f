@@ -62,6 +62,28 @@ test("polls while a job works for the page even when the page itself is not busy
   expect(get).toHaveBeenCalledTimes(2)
 })
 
+test("a hidden tab does not poll a busy page, and refreshes once when it is shown again", async () => {
+  let visibility: DocumentVisibilityState = "visible"
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility })
+  const get = vi.spyOn(api, "get").mockResolvedValue({ busy: true, n: 1 } satisfies Payload)
+  renderHook(() => usePage<Payload>("/api/r/x", 2000))
+  await act(async () => {})
+  expect(get).toHaveBeenCalledTimes(1)
+
+  visibility = "hidden"
+  document.dispatchEvent(new Event("visibilitychange"))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60000)
+  })
+  expect(get).toHaveBeenCalledTimes(1)
+
+  visibility = "visible"
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  expect(get).toHaveBeenCalledTimes(2)
+})
+
 test("an unmounted page stops polling", async () => {
   const get = vi.spyOn(api, "get").mockResolvedValue({ busy: true, n: 1 } satisfies Payload)
   const { unmount } = renderHook(() => usePage<Payload>("/api/r/x", 5000))
