@@ -1,0 +1,4 @@
+    129 read_file: file does not exist
+     19 run_command: permission check failed for unsandboxed "'/usr/bin/docker' '--host' 'unix:///
+      1 run_command: tool call denied by pre-tool hook: shell commands are disabled for this task;
+      1 context_turn: unknown tool: "context_turn" — check spelling

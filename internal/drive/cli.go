@@ -81,14 +81,6 @@ type Config struct {
 	NotifyCmd               []string
 }
 
-// Settings returns the config-version suffixes for this runner configuration.
-func (c Config) Settings() []string {
-	if c.Harness == "agy" {
-		return c.Omp.ModelSettings()
-	}
-	return c.Omp.Settings()
-}
-
 // UsageError is a command line the runner refuses; it exits 2.
 type UsageError struct{ Msg string }
 
@@ -118,7 +110,7 @@ func Parse(args []string) (Config, error) {
 		roleThink   repeated
 		maxCost     = set.String("omp-max-cost", "", "USD one worker session may spend; the runner aborts the session past it")
 		skillsCache = set.String("skills-cache", "", "where `t12-adapter skills sync` put the pinned skills (default: <home>/skills)")
-		runsDir     = set.String("runs", "", "directory where FactoryBench dispatch and worker logs are written")
+		runsDir     = set.String("runs", "", "directory where dispatch and worker logs are written")
 		queue       = set.String("queue", "", "directory of task files to admit each pass")
 		maxActive   = set.Int("max", 1, "most runs active at once")
 		laneCap     = set.Int("lane-cap", LaneCap, "most lane steps one run may have in flight, whatever its max_lanes says")

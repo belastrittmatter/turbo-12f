@@ -6,11 +6,9 @@ import (
 	"os/user"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
-	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
@@ -162,23 +160,14 @@ func releaseMerge(e env, h record.Home, g release.GateResult, cs []release.Carri
 	if err != nil {
 		return err
 	}
-	prefs := sync.OnceValue(func() project.Preferences { return benchPreferences(b.Repo, p.Branches.Main) })
-	var flush []func(time.Time)
-	defer func() {
-		deadline := time.Now().Add(benchFlushLimit)
-		for _, stop := range flush {
-			stop(deadline)
-		}
-	}()
 	for _, c := range cs {
 		outcome := res.Promotion.Outcome
 		rolledBack := outcome == "failed" || outcome == "rolled-back"
-		delivered, err := h.Append(c.Request, record.Event{Type: record.EvDelivered, Detail: map[string]any{"tree": g.Tree, "by": by,
+		_, err := h.Append(c.Request, record.Event{Type: record.EvDelivered, Detail: map[string]any{"tree": g.Tree, "by": by,
 			"promotion": outcome, "rolled_back": rolledBack}})
 		if err != nil {
 			return err
 		}
-		flush = append(flush, reportToBench(h, c.Request, delivered.Seq-1, prefs, nil))
 		state := "delivered"
 		switch {
 		case rolledBack:

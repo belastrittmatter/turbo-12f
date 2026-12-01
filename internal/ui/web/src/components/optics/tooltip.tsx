@@ -7,15 +7,8 @@ import type { VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/optics/button";
 
-type TooltipProviderContextValue = {
-	hasProvider: boolean;
-	delay: number;
-};
-
-const TooltipProviderContext = React.createContext<TooltipProviderContextValue>({
-	hasProvider: false,
-	delay: 400,
-});
+/** Hover delay for every tooltip in the app. Mounted once at the root; neighbours open instantly after the first. */
+export const TOOLTIP_DELAY = 400;
 
 type TooltipInstanceContextValue = {
 	shouldKeepOpenRef: React.RefObject<boolean>;
@@ -23,7 +16,6 @@ type TooltipInstanceContextValue = {
 	isPointerOverTriggerRef: React.RefObject<boolean>;
 	isPointerOverContentRef: React.RefObject<boolean>;
 	openTooltip: () => void;
-	delay: number;
 };
 
 const TooltipInstanceContext = React.createContext<TooltipInstanceContextValue>({
@@ -32,53 +24,24 @@ const TooltipInstanceContext = React.createContext<TooltipInstanceContextValue>(
 	isPointerOverTriggerRef: { current: false },
 	isPointerOverContentRef: { current: false },
 	openTooltip: () => {},
-	delay: 400,
 });
 
-export type TooltipProviderProps = React.ComponentProps<typeof TooltipPrimitive.Provider> & {
-	delayDuration?: number;
-	skipDelayDuration?: number;
-};
-
-function TooltipProvider({
-	delay = 400,
-	delayDuration = undefined,
-	skipDelayDuration: _skipDelayDuration = 0,
-	children,
-	...props
-}: TooltipProviderProps) {
-	const resolvedDelayDuration = delayDuration ?? delay;
-
-	return (
-		<TooltipProviderContext.Provider value={{ hasProvider: true, delay: resolvedDelayDuration }}>
-			<TooltipPrimitive.Provider delay={resolvedDelayDuration} {...props}>
-				{children}
-			</TooltipPrimitive.Provider>
-		</TooltipProviderContext.Provider>
-	);
+function TooltipProvider({ children }: { children?: React.ReactNode }) {
+	return <TooltipPrimitive.Provider delay={TOOLTIP_DELAY}>{children}</TooltipPrimitive.Provider>;
 }
 
 export type TooltipProps = Omit<
 	React.ComponentProps<typeof TooltipPrimitive.Root>,
 	"onOpenChange"
 > & {
-	delay?: number;
 	onOpenChange?: (open: boolean, eventDetails?: TooltipPrimitive.Root.ChangeEventDetails) => void;
 };
 
-function Tooltip({
-	open: controlledOpen,
-	onOpenChange,
-	delay: localDelay,
-	...props
-}: TooltipProps) {
-	const { hasProvider, delay: providerDelay } = React.useContext(TooltipProviderContext);
+function Tooltip({ open: controlledOpen, onOpenChange, ...props }: TooltipProps) {
 	const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
 
 	const isControlled = controlledOpen !== undefined;
 	const isOpen = isControlled ? controlledOpen : uncontrolledOpen;
-
-	const effectiveDelay = localDelay ?? providerDelay ?? 400;
 
 	const shouldKeepOpenRef = React.useRef(false);
 	const isPointerOverTriggerRef = React.useRef(false);
@@ -128,7 +91,7 @@ function Tooltip({
 		onOpenChange?.(nextOpen, eventDetails);
 	}
 
-	const tooltipRoot = (
+	return (
 		<TooltipInstanceContext.Provider
 			value={{
 				shouldKeepOpenRef,
@@ -136,18 +99,11 @@ function Tooltip({
 				isPointerOverTriggerRef,
 				isPointerOverContentRef,
 				openTooltip,
-				delay: effectiveDelay,
 			}}
 		>
 			<TooltipPrimitive.Root open={isOpen} onOpenChange={handleOpenChange} {...props} />
 		</TooltipInstanceContext.Provider>
 	);
-
-	if (hasProvider) {
-		return tooltipRoot;
-	}
-
-	return <TooltipProvider delay={effectiveDelay}>{tooltipRoot}</TooltipProvider>;
 }
 
 export type TooltipTriggerProps = React.ComponentProps<typeof TooltipPrimitive.Trigger>;
@@ -167,7 +123,6 @@ function TooltipTrigger({
 		isPointerOverTriggerRef,
 		isPointerOverContentRef,
 		openTooltip,
-		delay,
 	} = React.useContext(TooltipInstanceContext);
 
 	const longPressTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -233,11 +188,11 @@ function TooltipTrigger({
 					openTooltip();
 					if (event.cancelable) event.preventDefault();
 				}
-			}, delay);
+			}, TOOLTIP_DELAY);
 
 			onTouchStart?.(event);
 		},
-		[onTouchStart, setShouldKeepOpen, isPointerOverTriggerRef, openTooltip, delay],
+		[onTouchStart, setShouldKeepOpen, isPointerOverTriggerRef, openTooltip],
 	);
 
 	const handleTouchEnd = React.useCallback<NonNullable<TooltipTriggerProps["onTouchEnd"]>>(
@@ -356,9 +311,31 @@ function TooltipContent({
 	);
 }
 
+/**
+ * Tooltip around one element: `<Tip label="Refresh"><Button aria-label="Refresh" /></Tip>`.
+ * An empty label renders the element as is, so a conditional reason needs no branch.
+ */
+function Tip({
+	label,
+	side,
+	children,
+}: {
+	label: React.ReactNode;
+	side?: TooltipContentProps["side"];
+	children: React.ReactElement<{ children?: React.ReactNode }>;
+}) {
+	if (!label) return children;
+	return (
+		<Tooltip>
+			<TooltipTrigger render={children}>{children.props.children}</TooltipTrigger>
+			<TooltipContent side={side}>{label}</TooltipContent>
+		</Tooltip>
+	);
+}
+
 Tooltip.displayName = "Tooltip";
 TooltipTrigger.displayName = "TooltipTrigger";
 TooltipContent.displayName = "TooltipContent";
 TooltipProvider.displayName = "TooltipProvider";
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, Tip };

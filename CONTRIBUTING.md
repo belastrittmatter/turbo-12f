@@ -17,8 +17,8 @@ describes.
     `t12 act`, `t12 board`, `t12 retro`...) is the main CLI. It links no
     `net/http` package (direct or transitive). v1 state verbs perform
     deterministic local steps on the state home, while v2 commands invoke local
-    model harnesses (`agy`, `omp`, `claude`), subprocess adapters (`gh` and
-    `factorybench` via `internal/adapters/{ghcli,ghissue,ghrepo,fbreport}`), or
+    model harnesses (`agy`, `omp`, `claude`), subprocess adapters (`gh` via
+    `internal/adapters/{ghcli,ghissue,ghrepo}`), or
     `t12-ui`.
   - `t12-<name>` is a separate program, built from `cmd/t12-<name>`. A
     command is its own program when it links `net/http` directly (`t12-adapter`,

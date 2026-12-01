@@ -32,7 +32,7 @@ import (
 )
 
 func init() {
-	commands["ask"] = command{"[--home DIR] ((--project-dir DIR | --repo OWNER/REPO|URL) [--issue OWNER/REPO#N|URL]... [--source OWNER/REPO#N] [--image PATH]... [--json] [TEXT] | --conversation ID [--answer TEXT] [--add-issue REF]... [--remove-issue REF]... [--set-issues REF]... [--image PATH]... [--json])", cmdAsk}
+	commands["ask"] = command{"[--home DIR] ((--project-dir DIR | --repo OWNER/REPO|URL) [--issue OWNER/REPO#N|URL]... [--image PATH]... [--json] [TEXT] | --conversation ID [--answer TEXT] [--add-issue REF]... [--remove-issue REF]... [--set-issues REF]... [--image PATH]... [--json])", cmdAsk}
 	commands["confirm"] = command{"[--home DIR] --conversation ID --acceptor NAME [--project-dir DIR] [--name SLUG] [--github OWNER/NAME]", cmdConfirm}
 	commands["run"] = command{"[--home DIR] --conversation ID [--skip-review]", cmdRun}
 }
@@ -280,7 +280,6 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 		s.h.Preferences = store.SHA256(prefsJSON)
 		s.p, s.prefs, s.cmds = pc.Project, pc.Preferences, pc.Project.Commands
 		s.au = s.prefs.ResolveAutonomy(os.Getenv(project.AutonomyEnv))
-		defer reportRunToBench(s.h, *req, s.prefs, e.stdout)()
 		if s.adapter, s.image, err = sandbox.ResolveAdapter(sandbox.OSHost, "", s.p.CageImage); err != nil {
 			return err
 		}

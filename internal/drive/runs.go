@@ -14,7 +14,7 @@ import (
 
 var unsafeLaneChars = regexp.MustCompile(`[^\w-]`)
 
-// runsLogger writes the --runs manifest FactoryBench's dashboard reads:
+// runsLogger writes the --runs manifest:
 // runner.log dispatch/completion/card-move lines and per-lane worker logs.
 type runsLogger struct {
 	mu       sync.Mutex

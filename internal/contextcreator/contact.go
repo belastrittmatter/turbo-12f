@@ -21,7 +21,7 @@ const (
 func ConfirmOptions() []string { return []string{ConfirmYes, ConfirmChange} }
 
 // channelHasOptions says whether the person can pick an option on a channel: at the terminal they type its
-// number. A GitHub comment and the benchmark's reply are free text, so options are shown as a list there and
+// number. A GitHub comment is free text, so options are shown as a list there and
 // an answer is read as words.
 func channelHasOptions(channel string) bool { return channel == ChannelTerminal }
 

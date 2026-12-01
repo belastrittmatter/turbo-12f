@@ -13,6 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/e2e"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
+	"github.com/huyle-gradion/turbo-12f/internal/readonlysession"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/deslop"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
@@ -160,6 +161,9 @@ func (s *runSession) releaseChecks(c orchestrator.Ctx) (release.Checks, error) {
 			return checks, err
 		}
 		ro := s.roAgent("red-team", cage)
+		// The release attack covers the whole app, not one part: on a single part's budget its first session ran out
+		// and the check started again on a doubled one (production, Dec 2026).
+		ro.MaxCostUSD = 2 * readonlysession.DefaultMaxCostUSD
 		rin.Agent = &ro
 		rin.RiskTags = []string{"auth", "input", "data"}
 	}

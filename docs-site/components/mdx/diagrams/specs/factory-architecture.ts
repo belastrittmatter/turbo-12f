@@ -54,7 +54,7 @@ export const factoryArchitectureDiagram: DiagramSpec = {
       width: 596,
       height: 58,
       title: 'Containment and drivers',
-      subtitle: 'sandbox · cage · *rpc · readonlysession · eval · bencheval',
+      subtitle: 'sandbox · cage · *rpc · readonlysession · eval',
       badge: 'Layer 3',
       codeRef: 'internal/cage',
       description: 'Landlock and Docker cages, revert guards, harness RPCs, Context7 socket, skill checks, role evals, and bench grading.',

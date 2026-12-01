@@ -123,7 +123,7 @@ Therefore:
 | 42 | `H/limits.json` (calibrated defaults) | `limits` | atomic | mutable | `documents` kind `limits` |
 | 43 | `H/merge-queue.lock`, `H/queue.lock`, `H/runner.lock`, `H/deps-cache-<key>.lock`, `H/ui-baseline-<hash>.lock` | `mergequeue`, `queue`, `drive`, `roles/devops`, `roles/uicheck` | exclusive; some blocking forever, `queue.lock` and `runner.lock` try once | - | leases `home:merge-queue`, `queue:admission`, `runner:<host-or-home-id>`, `home:deps-cache-<key>`, `home:ui-baseline-<hash>` |
 | 44 | `H/state-layout.json`, `H/migrate.lock` | `migrate` | flock `migrate.lock` | write-once | obsolete: `schema_migrations` plus the importer replace the layout migrations; delete package `migrate` after cutover |
-| 45 | in-memory FactoryBench report queue (`fbreport.Sender`, shells out to `factorybench emit`) | `adapters/fbreport` | mutex | mutable | `outbox` topic `factorybench`, `dedupe_key` = event identity, so a crashed process loses nothing |
+| 45 | in-memory report queue to the benchmark service (retired 2026-12-01 with that service) | removed | mutex | mutable | none |
 | 46 | `cloud/llm` `transcript.jsonl`, UI job logs `<jobDir>/<slot>.log`, `adapters/docs` log | `cloud/llm`, `ui`, `adapters/docs` | none / mutex | append-only | `log_entries` streams `llm:<session>`, `job-log:<key>`, `docs:<project>` |
 
 ### Stays local (compute scratch, rebuilt from GitHub + database)
@@ -360,8 +360,8 @@ and ships tests on `dbtest.New`. Order matters only where a slice depends on ano
 | **S2 access** | `internal/access` (State, notifications, profile, log) | 17-21 | `identity` (100) | S1 only for `record.Home` shape |
 | **S3 UI state** | `internal/ui` (convmeta, inbox-sent, agent, staged commands, job logs, `homecache`), `cmd/t12-ui` | 4, 21, 22, 24, 46 | `ui` (300) | S1, S2 |
 | **S4 roles and approvals** | `roles/context` (context state, mock comments), `contextcreator`, `roles/release`, `roles/devops`, `roles/sre`, `roles/deslop`, `roles/strategist`, `rollup`, `limits`, `approvals`, `observer`, `mergequeue`, `queue`, `drive` locks | 5, 23, 32-35, 37-43 | `observer` (400), `release` (600) | S1 |
-| **S5 cloud** | `cloud/backend`, delete `cloud/ghstate`, `cmd/t12-cloud-worker`, `api/index.go`, `projectenv` (key from `T12_PROJECT_ENV_KEY`), `adapters/fbreport` (outbox) | 26-31, 45 | `cloud` (500), `projectenv` (120) | S1 |
-| **S6 metrics** | recording hooks in `orchestrator`, `drive`, `runner`, `adapters/fbreport`; `rollup` queries; Gantt/overview endpoints | new tables | `metrics` (700, only if old reports carry cost/duration) | none after DBCore (tables are independent); wires into S1's event append |
+| **S5 cloud** | `cloud/backend`, delete `cloud/ghstate`, `cmd/t12-cloud-worker`, `api/index.go`, `projectenv` (key from `T12_PROJECT_ENV_KEY`) | 26-31, 45 | `cloud` (500), `projectenv` (120) | S1 |
+| **S6 metrics** | recording hooks in `orchestrator`, `drive`, `runner`; `rollup` queries; Gantt/overview endpoints | new tables | `metrics` (700, only if old reports carry cost/duration) | none after DBCore (tables are independent); wires into S1's event append |
 | **S7 board** | `cloud/kanban`, GitHub issue sync, board API and UI | new tables | none | none after DBCore |
 
 S6 and S7 can start immediately. S2, S4 and S5 can run in parallel once S1 fixes the `record.Home`/lease surface. S1's

@@ -251,11 +251,11 @@ type Result struct {
 // Out is both streams.
 func (r Result) Out() string { return r.Stdout + r.Stderr }
 
-// Env is the environment of the programs: the machine's without FACTORYBENCH_* or forge tokens, this
+// Env is the environment of the programs: the machine's without forge tokens, this
 // fixture's timed-run lock and the folders the cage may read, then set.
 func (f *Fixture) Env(set map[string]string) []string {
 	skip := func(name string) bool {
-		return strings.HasPrefix(name, "FACTORYBENCH_") || slices.Contains([]string{"GITHUB_TOKEN", "GITLAB_TOKEN", "BITBUCKET_TOKEN"}, name)
+		return slices.Contains([]string{"GITHUB_TOKEN", "GITLAB_TOKEN", "BITBUCKET_TOKEN"}, name)
 	}
 	var env []string
 	for _, kv := range os.Environ() {

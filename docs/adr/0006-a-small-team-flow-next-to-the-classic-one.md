@@ -36,7 +36,8 @@ release checks are the same in both flows.
 ## Measured 2026-12-01: team becomes the default
 
 The personal time-planner request (the same first message and answers, agy `gemini-4-hydrogen`, production cloud):
-classic as conversation `r-20261130-094841-0342`, team as `r-20261201-044831-b2ed` on a fresh project.
+classic as conversation `r-20261130-094841-0342`, team as `r-20261201-044831-b2ed` on a fresh project. The reports,
+per-role numbers and the team run's agent spans are kept in `docs/evidence/flow-comparison-2026-12-01/`.
 
 | | Classic | Team |
 |---|---|---|
@@ -51,7 +52,17 @@ classic as conversation `r-20261130-094841-0342`, team as `r-20261201-044831-b2e
 Six factory bugs stopped the team run and each needed a person; they are fixed and were not the flow's doing (cloud
 project init, approving in the cloud, test files in a plan, toast and multi-screen shots, the review budget). The team
 catches fewer problems because it runs fewer checks; the release checks passed in both. One run each is evidence, not
-proof: FactoryBench runs decide whether a classic step comes back.
+proof: a classic step comes back only when a stored comparison like this one, on the same request and model, shows it
+wins.
+
+## Learned from the team run (2026-12-01)
+
+150 of its 809 tool calls failed, each costing a model turn that re-reads the session's context: 129 reads of files
+that do not exist (guessed names) and 19 commands the account's sandbox policy refused, mostly `ls`, `find` and `git
+status` run to learn the layout. Every session now starts with the worktree's file list. Half of the first in-session
+checks failed on the same few things (a step binding written twice, React's set-state-in-effect lint rule,
+`exactOptionalPropertyTypes`); the Engineer's prompt names them. The release red team starts on a whole-app budget
+instead of running out once on a single part's.
 
 ## How to change a flow
 

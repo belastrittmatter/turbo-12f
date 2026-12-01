@@ -12,7 +12,7 @@ import (
 // Tool is a host tool of a session: its name, the version of its schema, and the schema itself. The factory
 // sends the schema to omp and checks every call against it, because omp may not enforce it. A change to a
 // schema bumps its Version (a test holds the table), and the versions and hashes of all schemas are part of the
-// configuration hash `t12-cc bench-version` prints.
+// configuration hash a conversation records.
 type Tool struct {
 	Name        string
 	Version     int

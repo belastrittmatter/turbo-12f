@@ -4,7 +4,7 @@ description: Every binary under cmd/, exit codes, signal handling, v2 t12 subcom
 mode: reference
 ---
 
-`cmd/` builds fourteen binaries. Five (`t12`, `t12-ui`, `t12-adapter`, `t12-container`, `t12-bench`) load `~/.config/t12/env` at startup via `envfile.Load(envfile.Path())`; `t12-bench` loads it per subcommand.
+`cmd/` builds thirteen binaries. Four (`t12`, `t12-ui`, `t12-adapter`, `t12-container`) load `~/.config/t12/env` at startup via `envfile.Load(envfile.Path())`.
 
 Every `t12` command except `profile-check` needs `DATABASE_URL` (the Neon database): without it the command stops with `db.ErrNoDatabaseURL`. `t12 db` reads it itself. Records live in the database, so `--home DIR` is only the scratch root for worktrees and caches.
 
@@ -71,7 +71,7 @@ bin/t12 release merge --conversation <id> --by Lan
 
 | Command | Full flags | Notes |
 | --- | --- | --- |
-| `t12 ask` (new) | `[--home DIR] (--project-dir DIR \| --repo OWNER/REPO\|URL \| --draft) [--repo-branch BRANCH] [--type web-blog\|web-app\|desktop] [--issue OWNER/REPO#N\|URL]... [--issue-file PATH] [--issues-file PATH] [--source OWNER/REPO#N] [--image PATH]... [--by NAME] [--id ID] [--json] [TEXT]` | Needs `--project-dir`, `--repo`, or `--draft` (a local draft with no repository yet); `--repo` accepts only `web-blog` or `web-app`; `--source` records offline `factorybench` refs. |
+| `t12 ask` (new) | `[--home DIR] (--project-dir DIR \| --repo OWNER/REPO\|URL \| --draft) [--repo-branch BRANCH] [--type web-blog\|web-app\|desktop] [--issue OWNER/REPO#N\|URL]... [--issue-file PATH] [--issues-file PATH] [--image PATH]... [--by NAME] [--id ID] [--json] [TEXT]` | Needs `--project-dir`, `--repo`, or `--draft` (a local draft with no repository yet); `--repo` accepts only `web-blog` or `web-app`. |
 | `t12 ask` (continue) | `--conversation ID [--answer TEXT] [--add-issue REF]... [--remove-issue REF]... [--set-issues REF]... [--issues-file PATH] [--by NAME] [--image PATH]... [--resume] [--json]` | Issue-edit flags never combine with `--image`. |
 | `t12 confirm` | `--conversation ID --acceptor NAME [--home DIR] [--project-dir DIR] [--name SLUG] [--github OWNER/NAME]` | Repo flags optional when already bound; defaults to `~/t12/<SLUG>`. The `desktop` catalogue refuses until it is buildable. |
 
@@ -151,10 +151,9 @@ bin/t12 release merge --conversation <id> --by Lan
 
 | Binary | Role | Network boundary | Loads `envfile` |
 | --- | --- | --- | --- |
-| `t12` | Main CLI for `v2` requests and legacy `v1` runs | Links no `net/http` outside `internal/db` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCodeButTheDatabaseClient`); reaches Neon over its HTTPS SQL API; spawns `git`, `docker`, harnesses (`agy`, `omp`, `claude`), subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`), `t12-ui`, `t12-adapter` | Yes |
+| `t12` | Main CLI for `v2` requests and legacy `v1` runs | Links no `net/http` outside `internal/db` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCodeButTheDatabaseClient`); reaches Neon over its HTTPS SQL API; spawns `git`, `docker`, harnesses (`agy`, `omp`, `claude`), subprocess adapters (`ghcli`, `ghissue`, `ghrepo`), `t12-ui`, `t12-adapter` | Yes |
 | `t12-ui` | Web server (`internal/ui`) serving SPA, API, SSE, Observer, SMTP | Imports `net/http` and `net/smtp`; binds `127.0.0.1:8790` by default | Yes |
 | `t12-adapter` | Host adapter for forges, issues, trunk jobs, skills, Context7, SRE | Imports `net/http`; holds host tokens and makes outbound HTTP calls | Yes |
-| `t12-bench` | FactoryBench grader (`grade`, `tokens`, `events`, `summarize`) for hidden checks and `pass@k`/`pass^k` stats | Reads the database (`DATABASE_URL`) and links `net/http` through `internal/db`; executes checks via `served.App` | `grade`, `tokens`, `events` |
 | `t12-cage` | Linux Landlock + PID/user namespace wrapper (`internal/cage`) | Network code is the database client only; Landlock denies TCP unless `--network` is passed | No |
 | `t12-container` | Wraps `bin/t12` inside read-only `--network none` Docker container | Network code is the database client only; the container reaches the database through a unix-socket broker (`T12_DB_BROKER`) the host runs, so `DATABASE_URL` stays outside | Yes |
 | `t12-cloud-worker` | GitHub Actions worker that runs one cloud action per job (`ask`, `answer`, `issues`, `init-project`, `connect`, `confirm`, `run`, `release-merge`, `config-set`) | Reads and writes the same database as the Vercel function; links `net/http` | No |
@@ -162,7 +161,7 @@ bin/t12 release merge --conversation <id> --by Lan
 | `t12-job` | Legacy `v1` trunk runner (`cubic`, `sentry`, `sonarqube`) | Links `net/http` transitively via `internal/adapters/common`; delegates HTTP calls to `t12-adapter` | No |
 | `t12-mutate` | Standalone Go mutation testing and test-pruning tool | Offline (links no `net/http`) | No |
 | `t12-queue` | Legacy `v1` task queue dispatcher launching sibling `t12` | Links `net/http` transitively via `internal/adapters/common`; launches lanes via sibling `t12` | No |
-| `t12-runner` | Legacy `v1` inner-loop driver with optional `factorybench` emit | Links `net/http` transitively via `internal/adapters/common` and `internal/skills`; spawns harnesses and `t12-adapter` | No |
+| `t12-runner` | Legacy `v1` inner-loop driver | Links `net/http` transitively via `internal/adapters/common` and `internal/skills`; spawns harnesses and `t12-adapter` | No |
 | `t12-cc` | Legacy `v1` standalone Context creator CLI | Links `net/http` transitively via `internal/adapters/common` and `internal/skills`; spawns `omp` sessions | No |
 | `t12-wizard` | Legacy `v1` guided workspace CLI | Links `net/http` only through the database client; runs `git`, `gh`, `t12`, `t12-runner`, `t12-adapter` | No |
 

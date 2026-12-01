@@ -171,7 +171,6 @@ Each table or document kind replaces a file the factory once kept under `<home>`
 | Connected projects | `projects`; GitHub snapshots in `project_snapshots`. |
 | Project variables | `project_env_vars`, sealed with `T12_PROJECT_ENV_KEY` (the key is never in the database). |
 | Cloud jobs and queued tasks | `cloud_jobs`, `cloud_tasks`; job logs in `log_entries` streams `job-log:<key>`. |
-| FactoryBench events | `outbox`, topic `factorybench`. |
 | Locks | `leases`, see below. |
 
 </Tab>

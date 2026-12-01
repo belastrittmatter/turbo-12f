@@ -18,8 +18,8 @@ var (
 	Tiers = []string{TierMustSettle, TierDefaultOffered, TierNeverRaise}
 	// GapStatuses are the two states of a gap.
 	GapStatuses = []string{GapOpen, GapSettled}
-	// Channels are where a person's words come from: the terminal, a GitHub issue, the benchmark.
-	Channels = []string{ChannelTerminal, ChannelGitHub, ChannelBench}
+	// Channels are where a person's words come from: the terminal or a GitHub issue.
+	Channels = []string{ChannelTerminal, ChannelGitHub}
 )
 
 // Tags of a map bullet.
@@ -51,7 +51,6 @@ const (
 const (
 	ChannelTerminal = "terminal"
 	ChannelGitHub   = "github"
-	ChannelBench    = "bench"
 )
 
 // Bullet is one line of the project map. ID is given by the factory when the bullet is added (`b1`, `b2` ...) and

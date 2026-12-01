@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/adapters/fbreport"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghissue"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
@@ -280,7 +279,6 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	id := set.String("id", "", "the new conversation's id (t12 ui picks it to show the conversation at once); empty is a fresh one")
 	issueFile := set.String("issue-file", "", "JSON snapshot of a pre-fetched GitHub issue (t12 ui passes this)")
 	issuesFile := set.String("issues-file", "", "JSON array snapshot of pre-fetched GitHub issues (t12 ui passes this)")
-	source := set.String("source", "", "the work item ref the conversation comes from (owner/repo#N): recorded without fetching from GitHub, reported to FactoryBench")
 	draft := set.Bool("draft", false, "open a local draft conversation without a repository yet")
 	resume := set.Bool("resume", false, "with --conversation: run the pending turn again (after a pause in t12 ui)")
 	asJSON := set.Bool("json", false, "print JSON output")
@@ -307,9 +305,6 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 		}
 		return err
 	}
-	if len(issues) > 0 && *source != "" {
-		return failUsage("--issue and --source cannot be used together")
-	}
 	if *repoFlag != "" && *projectDir != "" {
 		return failUsage("--repo and --project-dir cannot be used together")
 	}
@@ -333,7 +328,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 		return failUsage("--issue-file and --issues-file cannot be used together")
 	}
 	hasIssueUpdate := len(addIssues) > 0 || len(removeIssues) > 0 || len(setIssues) > 0
-	if hasIssueUpdate && (len(issues) > 0 || *source != "" || *repoFlag != "") {
+	if hasIssueUpdate && (len(issues) > 0 || *repoFlag != "") {
 		return failUsage("--add-issue, --remove-issue, and --set-issues only go with --conversation")
 	}
 	if hasIssueUpdate && *req == "" {
@@ -344,8 +339,6 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	switch {
 	case len(issues) > 0:
 		refFlag = "--issue"
-	case *source != "":
-		refFlag = "--source"
 	case *repoFlag != "":
 		refFlag = "--repo"
 	}
@@ -357,9 +350,6 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	}
 	if (hasIssueUpdate || *issuesFile != "") && *req != "" && len(images) > 0 {
 		return failUsage("--image cannot be combined with issue updates; attach images with --answer on a separate turn")
-	}
-	if item, ok := fbreport.WorkItem(*source); *source != "" && (!ok || item["issue"] == json.Number("0")) {
-		return failUsage(fmt.Sprintf("--source must be owner/repo#N, got %q", *source))
 	}
 
 	var scopeRepo string
@@ -412,7 +402,7 @@ func cmdAsk(e env, set *flag.FlagSet, args []string) error {
 	var newID string
 	var issueInput *rolecontext.IssueInput
 	var startIssues []ghissue.Issue
-	sourceRef := *source
+	var sourceRef string
 	refExists := func(h record.Home) error {
 		if refFlag != "" && !strings.ContainsAny(newID, "/\\") && newID != ".." {
 			if _, _, exists := h.EventsStat(newID); exists {

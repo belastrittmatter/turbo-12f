@@ -3,9 +3,9 @@
 HTTP adapters run in `bin/t12-adapter NAME ARGS` outside `cmd/t12`.
 They hold API tokens and make direct HTTP calls (`net/http`), while
 `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` link no `net/http`.
-Subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`) live
+Subprocess adapters (`ghcli`, `ghissue`, `ghrepo`) live
 under `internal/adapters/` as well and are invoked directly by v2 `t12`
-commands via local binaries (`gh`, `factorybench`). All binaries are
+commands via the local `gh` binary. All binaries are
 built together (`go build -o bin/ ./cmd/...` in `factory/`);
 `bin/t12-runner` and `bin/t12-queue` find their siblings in the same
 directory.
@@ -419,54 +419,6 @@ Operator step, once per machine: the `t12-worker` profile starts with
 no login. Run `omp --profile t12-worker`, then `/login`, and leave.
 Until then a worker session cannot reach a model and the step is
 reported as an error.
-
-With `FACTORYBENCH_URL` (and `FACTORYBENCH_TOKEN`) set, the runner reports
-each issue-sourced run to FactoryBench through the `factorybench` binary,
-as one attempt per run and invocation. omp does not honour the Claude
-Code telemetry variables (it reads only the standard `OTEL_*` ones, over
-`http/protobuf`, and FactoryBench takes only JSON), so the runner sends
-everything itself:
-
-- `attempt.started`, `pr.linked` and `attempt.finished`. The factory config
-  version is `turbo-12f@<sha>+omp@<version>+profile:<name>`, then
-  `+models:<--omp-model>,<role>=<model>,...` and
-  `+thinking:<role>=<level>,...` when those flags are given, so changing a
-  model starts a new config.
-- `usage`, one per model per worker session (failed and rate-limited
-  sessions too), from the usage omp puts on each assistant message and
-  cache refresh. Key `usage:<session>:<model>`. `input` is the
-  non-cached input, `cache_read`, `cache_write` and `reasoning` are left
-  out when zero, `reported_cost_usd` is omp's own `usage.cost.total` and is
-  left out when omp reported none, `phase` comes from the role's kind
-  (`analyzer`, `red`, `green`, `refactor`: `implement`; `review`:
-  `review`), and `duration_ms`, the session's wall time, is on the first
-  model's event only. A session omp reported nothing for sends nothing.
-- `gate`, one per check result in the run's event log since the attempt
-  started, read after every step: `tdd-list` (`tdd-list` and
-  `tdd-list-failed`, and the analyzer's rejected output), `red`
-  (`tdd-red`, `red-failed`), `green` (`tdd-green`, `tdd-green-failed`),
-  `refactor` (`tdd-refactor`, `tdd-refactor-failed`), `integration`
-  (`tdd-integrated`; `tdd-integration-failed` and
-  `tdd-integration-conflict` fail), `final` (`tdd-final`,
-  `tdd-lane-final`, `tdd-final-failed`), `verification`
-  (`verification-passed`, `verification-failed`), `verifier`
-  (`verifier-passed`, `verifier-failed`), `mutation`
-  (`mutation-survived`), and each static check under its own name
-  (`static-passed`, `static-failed`). Key `gate:<name>[@<unit>]:<n>`,
-  `n` counting that check's results from the attempt's start. The reason
-  is one line and never command output: a failed check says `exit <code>`,
-  a refusal its message.
-  Each event carries the time it was logged.
-- `human.waiting` once when a run's `next` turns to `human: ` (reason:
-  the text after it; key `wait:<n>`) and `human.resumed` once it names a
-  step again (key `resume:<n>`).
-
-Reporting never slows the runner: the events are sent in order by one
-background goroutine, and at its end the runner waits at most 20 s for
-what is still queued. `factorybench` spools what it cannot deliver
-(`factorybench emit --flush` resends it); events not yet tried when the
-wait ends are dropped. With `FACTORYBENCH_URL` unset nothing is read or
-sent.
 
 ### Pinned third-party skills
 

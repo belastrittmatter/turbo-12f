@@ -13,7 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
 
-// Moves are the moves of version 0 of the Context creator. All of them are moves of the benchmark.
+// Moves are the moves of version 0 of the Context creator.
 var Moves = []string{"capture", "mirror", "ask", "confirm"}
 
 // BulletUpdate is a change to one map bullet; a field the call left out is nil.

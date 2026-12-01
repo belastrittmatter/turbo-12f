@@ -219,7 +219,6 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 	}
 	env := map[string]string{"T12_TASK_ID": taskID, "T12_ROLE": role, "T12_SESSION": session,
 		"T12_WORKTREE": cwd, "T12_GUARD_POLICY": guardPath}
-	attempt := d.attempts.begin(d, taskID)
 	modelName, thinking := d.Omp.ModelFor(role), d.Omp.ThinkingFor(role)
 	var argv []string
 	var sessionEnv []string
@@ -355,7 +354,6 @@ func (d *Driver) workerStep(row Row, role string) StepResult {
 		Label: label, StartupTimeout: startup,
 	})
 	d.runs.dispatchEnd(d.RunsDir, d.Now(), pid, workerLog, transcript, outcome.Status, outcome.Detail)
-	reportUsage(attempt, session, kind, d.Now().Sub(began), outcome.Usage)
 	metrics.RecordSpan(d.sessionSpan(record, taskID, laneName, kind, session, modelName, began, d.Now(), outcome))
 	if outcome.Status == omprpc.StatusAccepted && len(accepted) > 0 {
 		return StepResult{Line: accepted[len(accepted)-1]}

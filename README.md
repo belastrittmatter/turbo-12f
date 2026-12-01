@@ -84,7 +84,7 @@ to end from the shell.
 
 ## Binaries (`cmd/*`)
 
-Build all 14 binaries into `bin/` (not committed):
+Build all 13 binaries into `bin/` (not committed):
 
 ```sh
 go build -o bin/ ./cmd/...
@@ -100,8 +100,7 @@ go build -o bin/ ./cmd/...
 | `t12-runner` | v1 autonomous loop driving `omp` workers across queued runs and parallel lanes | Yes |
 | `t12-queue` | v1 queue admission controller (`t12 prepare` over a task directory) | Yes |
 | `t12-job` | Standalone job runner helper | Yes |
-| `t12-cc` | Standalone Context creator CLI (`start`, `reply`, `chat`, `confirm`, `archive`, `bench-turn`) | Yes |
-| `t12-bench` | FactoryBench helpers (`grade`, `tokens`, `events`, `summarize`) | Database client only |
+| `t12-cc` | Standalone Context creator CLI (`start`, `reply`, `chat`, `confirm`, `archive`) | Yes |
 | `t12-cage` | Linux Landlock plus PID and user namespace sandbox helper | Database client only |
 | `t12-container` | Docker container sandbox helper; reaches the database through a host unix-socket broker | Database client only |
 | `t12-mutate` | Local and CI Go mutation testing and test-pruning tool | No |

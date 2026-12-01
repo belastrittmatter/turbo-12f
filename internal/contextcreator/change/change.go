@@ -1,12 +1,8 @@
 // Package change reads a change folder, parses its spec deltas and runs gates 1 to 3 of the Context
 // creator (docs/factory/context-creator.md "The four gates").
 //
-// The rules are the ones of FactoryBench's change package (internal/contextbench/change in the
-// Factory-Bench repository, branch feat/context-bench, spec docs/context-bench.md "Change folder" and
-// "Scoring"): that module is separate, so the logic is copied here, not imported. A folder that passes
-// there passes here, and the other way round, with one widening: a spec delta may sit under a nested
-// capability path (`specs/sinks/margince/spec.md`), because the living specs have nested capabilities.
-// Keep the two in step: a gate rule changes in both or in neither.
+// A spec delta may sit under a nested capability path (`specs/sinks/margince/spec.md`), because the living
+// specs have nested capabilities.
 package change
 
 import (

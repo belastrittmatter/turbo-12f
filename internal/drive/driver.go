@@ -50,15 +50,12 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/huyle-gradion/turbo-12f/internal/adapters/fbreport"
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -100,44 +97,6 @@ func (o OmpConfig) ModelFor(role string) string {
 
 func (o OmpConfig) ThinkingFor(role string) string { return o.RoleThinking[role] }
 
-// Settings are the parts of the factory's config version that follow the runner and omp: the
-// profile, the models (the common one, then each role's own) and the thinking levels. What the
-// profile itself sets is not known here; a run with no model names the profile only.
-func (o OmpConfig) Settings() []string {
-	var settings []string
-	if o.Profile != "" {
-		settings = append(settings, "profile:"+o.Profile)
-	}
-	return append(settings, o.ModelSettings()...)
-}
-
-// ModelSettings returns only the model and thinking settings (for harnesses with no omp profile).
-func (o OmpConfig) ModelSettings() []string {
-	var settings []string
-	if models := o.Model + roleList(o.Model != "", o.RoleModels); models != "" {
-		settings = append(settings, "models:"+models)
-	}
-	if thinking := roleList(false, o.RoleThinking); thinking != "" {
-		settings = append(settings, "thinking:"+thinking)
-	}
-	return settings
-}
-
-// roleList is `role=value` for each entry in role order, each led by a comma, the first only
-// when more is true.
-func roleList(more bool, entries map[string]string) string {
-	roles := slices.Sorted(maps.Keys(entries))
-	var list strings.Builder
-	for _, role := range roles {
-		if more {
-			list.WriteString(",")
-		}
-		more = true
-		list.WriteString(role + "=" + entries[role])
-	}
-	return list.String()
-}
-
 // Worktrees makes and removes the scratch worktrees a green, refactor or verifier session runs in:
 // blind ones (hidden test files) for green and refactor, a plain one for the verifier.
 type Worktrees interface {
@@ -165,7 +124,7 @@ func (osWorktrees) ExportFolders(dest, base string, folders []string) (string, e
 func (osWorktrees) Remove(dest string) error { return workspace.Remove(dest) }
 
 // Driver is one runner invocation. New fills the parts that are the same everywhere; a test
-// replaces Cmd, Worktrees, Session, FB, Sleep, Now and NewSessionID.
+// replaces Cmd, Worktrees, Session, Sleep, Now and NewSessionID.
 type Driver struct {
 	// Home is the factory's state: its database, and the scratch root the runner's subprocesses get as --home.
 	Home record.Home
@@ -193,8 +152,6 @@ type Driver struct {
 	Cmd          Commander
 	Worktrees    Worktrees
 	Session      func(omprpc.Spec) omprpc.Outcome
-	FB           fbreport.Exec
-	FBDrain      time.Duration
 	Getenv       func(string) string
 	Environ      []string
 	Sleep        func(time.Duration)
@@ -206,7 +163,6 @@ type Driver struct {
 	// worktrees serialises blind worktree creation and removal: concurrent `git worktree add`
 	// and `prune` in one repository race.
 	worktrees sync.Mutex
-	attempts  attempts
 	runs      runsLogger
 }
 
@@ -215,7 +171,7 @@ func New(home record.Home, omp OmpConfig, binDir, scratch string) *Driver {
 	return &Driver{
 		Home: home, Harness: "omp", AgyCmd: []string{"agy"}, Omp: omp, BinDir: binDir, Scratch: scratch,
 		MaxActive: 1, LaneCap: LaneCap, BackoffBase: BackoffBaseS, BackoffMax: BackoffMaxS,
-		Cmd: OSCommander{}, Worktrees: osWorktrees{}, Session: omprpc.RunWorker, FB: fbreport.OSExec{}, FBDrain: FBDrain,
+		Cmd: OSCommander{}, Worktrees: osWorktrees{}, Session: omprpc.RunWorker,
 		Getenv: os.Getenv, Environ: os.Environ(), Sleep: time.Sleep, Now: time.Now,
 		NewSessionID: randomHex, Stdout: os.Stdout, Stderr: os.Stderr,
 	}
@@ -256,14 +212,8 @@ func (d *Driver) Rows() ([]Row, error) {
 }
 
 // Step takes the one step the row's `next` names, for the run or, when the row has a Unit, for
-// that lane. Afterwards the check results the step logged go to FactoryBench.
+// that lane.
 func (d *Driver) Step(row Row) StepResult {
-	result := d.step(row)
-	d.attempts.checks(row.TaskID)
-	return result
-}
-
-func (d *Driver) step(row Row) StepResult {
 	head, _, _ := strings.Cut(row.Action(), ": ")
 	for _, name := range Deterministic {
 		if head == name {

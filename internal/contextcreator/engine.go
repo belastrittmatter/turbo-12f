@@ -250,9 +250,6 @@ func (e *Engine) attachments(st *State) ([]namedText, error) {
 
 // frameOf reads the project frame and the living specs of the conversation's project at its trunk.
 func (e *Engine) frameOf(st *State) (frame, project, error) {
-	if st.Source != nil && st.Source.Kind == SourceBench {
-		return e.benchFrame(st)
-	}
 	g := e.git(st.Repo)
 	trunk, err := g.revParse("refs/heads/" + st.Trunk)
 	if err != nil {

@@ -8,7 +8,7 @@ You are the **Engineer**: one session that delivers one task as a change in the 
 2. Read the code the change touches and the tests next to it. Reuse what is there; add nothing nobody asked for.
 3. Write the tests first, in new test files or by adding tests to existing test files that match the test globs. Each changed test file must **fail on the old code** and pass with your change: a test that passes without your change proves nothing and is refused. Test behaviour through the public interface.
 4. Write the code that makes them pass. Keep the change as small as the brief allows.
-5. Run the build and your new tests yourself until both pass. If your sandbox refuses a command, do not ask a person about it: go on, the factory runs every check for you when you finish.
+5. Run the build and your new tests yourself until both pass. If your sandbox refuses a command, do not run it again or reword it, and do not ask a person about it: go on, the factory runs every check for you when you finish. Because a command may be refused, write to the project's own lint and type rules from the start: read its lint config (`eslint.config.*` or the like) and the strict flags of its `tsconfig` before you write code. The checks most often failed on the first try were lint rules such as React's rule against setting state synchronously inside an effect, and TypeScript's `exactOptionalPropertyTypes` (an optional property takes no explicit `undefined`).
 6. Finish with `engineer_done`. The factory then commits your work and runs, in this same session, the build, your new tests on the old and new code, typecheck, lint, the whole unit tier, the scenarios in the browser with screen shots, the mutation of your changed lines, and the screen comparison with staging. If anything fails, your call comes back refused with the failures (screen shots it names are copied into `.t12-evidence/`): fix exactly those, then call `engineer_done` again. Your earlier work stays committed; keep editing on top of it.
 
 ## Rules the script enforces
@@ -44,7 +44,7 @@ You are the **Engineer**: one session that delivers one task as a change in the 
 
 ## Scenarios in the browser
 
-The plan maps some scenarios to the `e2e` tier. Their feature files under `e2e/features/` are the scenarios the person confirmed, written for you from the spec: never edit, move or add feature files, QC compares them with the spec. Write the step bindings in `e2e/steps/*.ts` with playwright-bdd (`const { Given, When, Then } = createBdd();`, see `e2e/steps/home.ts`), so each step drives the page and checks what the scenario says. Run them with the command above.
+The plan maps some scenarios to the `e2e` tier. Their feature files under `e2e/features/` are the scenarios the person confirmed, written for you from the spec: never edit, move or add feature files, QC compares them with the spec. Write the step bindings in `e2e/steps/*.ts` with playwright-bdd (`const { Given, When, Then } = createBdd();`, see `e2e/steps/home.ts`), so each step drives the page and checks what the scenario says. One step text has one binding across all of `e2e/steps/`: before you write a binding, search those files for its text and reuse the one there, because a second binding of the same text fails every scenario ("Multiple definitions matched scenario step"). Run them with the command above.
 {{- end}}
 
 Source globs (production code): {{join .SourceGlobs ", "}}

@@ -1,0 +1,49 @@
+{
+  "compared": "2026-12-01",
+  "request": "personal time planner (input.md: same first message and answers)",
+  "harness": "agy",
+  "model": "gemini-4-hydrogen",
+  "thinking": "medium",
+  "where": "production cloud (app.cone-orgs.ggff.net, GitHub Actions worker)",
+  "source": "the release report of each run (classic-report.md, team-report.md, 'What it cost' and 'Cost per role'); team spans from agent_spans",
+  "runs": {
+    "classic": {
+      "conversation": "r-20261130-094841-0342",
+      "project": "personal-time-planner",
+      "release_pr": "https://github.com/huyhuyhuy8s/personal-time-planner/pull/25",
+      "parts_merged": 7,
+      "parts_planned": 7,
+      "release_checks": {"full_e2e_and_build": "pass", "every_screen": "pass", "red_team": "pass"},
+      "model_fees_usd": 16.64,
+      "tokens": 30953960,
+      "session_seconds": 10620,
+      "extra_tries": 8,
+      "questions_while_building": 3,
+      "problems_caught": 15,
+      "agent_sessions_by_role": {"analyzer": 19, "code-review": 18, "context-creator": 6, "deslop": 11, "engineer": 32, "red-team": 13, "strategist": 4},
+      "agent_sessions": 103,
+      "usd_by_role": {"analyzer": 3.73, "code-review": 1.48, "context-creator": 0.44, "deslop": 0.93, "engineer": 8.48, "red-team": 1.04, "strategist": 0.54}
+    },
+    "team": {
+      "conversation": "r-20261201-044831-b2ed",
+      "project": "time-planner-team",
+      "release_pr": "https://github.com/huyhuyhuy8s/time-planner-team/pull/23",
+      "parts_merged": 6,
+      "parts_planned": 6,
+      "release_checks": {"full_e2e_and_build": "pass", "every_screen": "pass", "red_team": "pass"},
+      "model_fees_usd": 8.21,
+      "tokens": 15457004,
+      "session_seconds": 8100,
+      "extra_tries": 1,
+      "questions_while_building": 3,
+      "problems_caught": 1,
+      "agent_sessions_by_role": {"analyzer": 8, "code-review": 17, "context-creator": 4, "engineer": 11, "red-team": 9, "strategist": 1},
+      "agent_sessions": 50,
+      "usd_by_role": {"analyzer": 2.07, "code-review": 1.32, "context-creator": 0.46, "engineer": 3.93, "red-team": 0.31, "strategist": 0.13},
+      "stops_by_factory_bugs": 6,
+      "tool_calls": 809,
+      "failed_tool_calls": 150,
+      "failed_tool_calls_by_kind": {"read_file of a path that does not exist": 129, "run_command refused by the account's sandbox policy": 19, "shell disabled for the role": 1, "unknown tool name": 1}
+    }
+  }
+}

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,13 +14,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
-	"github.com/huyle-gradion/turbo-12f/internal/adapters/fbreport"
 	adapter "github.com/huyle-gradion/turbo-12f/internal/adapters/jobs"
 	"github.com/huyle-gradion/turbo-12f/tests/support/cagehost"
-	"github.com/huyle-gradion/turbo-12f/tests/support/exefile"
 )
 
 func TestExecRunnerReportsStatusOutputDirectoryAndEnvironment(t *testing.T) {
@@ -185,76 +181,5 @@ func TestSonarqubeUnreachableServerExitsOneAndWritesNothing(t *testing.T) {
 	code, stderr, findings := runAdapter(t, "sonarqube", job, map[string]string{"SONAR_TOKEN": "tok"}, nil)
 	if code != 1 || !strings.Contains(stderr, "transport") || findings != nil {
 		t.Fatalf("exit %d (%s), findings %v", code, stderr, findings)
-	}
-}
-
-func TestOSExecReturnsStdoutWhateverTheExitStatus(t *testing.T) {
-	t.Parallel()
-	out, err := fbreport.OSExec{}.Run([]string{"sh", "-c", "echo partial; exit 4"}, "", 5*time.Second)
-	if err != nil || out != "partial\n" {
-		t.Fatalf("out %q, err %v", out, err)
-	}
-}
-
-func TestOSExecRunsInTheGivenDirectory(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	out, err := fbreport.OSExec{}.Run([]string{"pwd", "-P"}, dir, 5*time.Second)
-	real, _ := filepath.EvalSymlinks(dir)
-	if err != nil || strings.TrimSpace(out) != real {
-		t.Fatalf("out %q, err %v", out, err)
-	}
-}
-
-// Not parallel: the fake binaries are found through PATH.
-func TestAttemptReportsThroughTheFactorybenchBinaryAndConfigVersionReadsGitAndOmp(t *testing.T) {
-	bin := t.TempDir()
-	log := filepath.Join(bin, "emitted.log")
-	script := func(name, body string) {
-		if err := exefile.Write(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	script("factorybench", `echo "$@" >> '`+log+`'`)
-	script("omp", `echo "omp/9.9.9"`)
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	root := t.TempDir()
-	git(t, root, "init", "-q", "-b", "main", root)
-	if err := os.WriteFile(filepath.Join(root, "f"), []byte("f"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	git(t, root, "add", ".")
-	git(t, root, "commit", "-q", "-m", "one")
-	short := git(t, root, "rev-parse", "--short", "HEAD")
-
-	version := fbreport.ConfigVersion(fbreport.OSExec{}, []string{"omp"}, root)
-	if version != "turbo-12f@"+short+"+omp@9.9.9" {
-		t.Fatalf("version %q", version)
-	}
-	events := func() [][]byte { return [][]byte{[]byte("opened https://github.com/acme/web/pull/3")} }
-	send := fbreport.NewSender(fbreport.OSExec{}, dbtest.New(t))
-	a := fbreport.NewAttempt(map[string]any{"source": map[string]any{"ref": "acme/web#8"}}, version, events, send)
-	a.Start()
-	a.Finish("done", "")
-	send.Wait(30 * time.Second)
-	data, err := os.ReadFile(log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	prefixes := []string{"emit attempt.started --attempt " + a.ID + " --key started --json ",
-		"emit pr.linked --attempt " + a.ID + " --key pr --json ",
-		"emit attempt.finished --attempt " + a.ID + " --key finished --json "}
-	if len(lines) != 3 {
-		t.Fatalf("factorybench calls %v", lines)
-	}
-	for i, prefix := range prefixes {
-		if !strings.HasPrefix(lines[i], prefix) {
-			t.Errorf("call %d: %q does not start with %q", i, lines[i], prefix)
-		}
-	}
-	if !strings.HasSuffix(lines[1], `{"pr_url":"https://github.com/acme/web/pull/3"}`) {
-		t.Errorf("pr.linked payload: %q", lines[1])
 	}
 }

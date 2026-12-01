@@ -87,7 +87,7 @@ See [`llms.txt`](llms.txt) and `docs-site/` for the current architecture and CLI
   (reporting back through `t12 deliver`). `cmd/t12`, `cmd/t12-cage`, and
   `cmd/t12-container` link no `net/http`. v2 `t12` commands (`ask`, `confirm`,
   `run`) invoke local model harnesses (`agy`, `omp`, `claude`) and subprocess
-  adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`).
+  adapters (`ghcli`, `ghissue`, `ghrepo`).
 
 ## What this does not claim
 
@@ -205,5 +205,5 @@ See [`llms.txt`](llms.txt) and `docs-site/` for the current architecture and CLI
   `TestTheCoreAndTheCageProgramsLinkNoNetworkCode`). v1 core state commands (`prepare`,
   `act`, `tdd-step`, `qc`, `check`, `verify`) make no network or model calls; v2 `t12`
   commands (`ask`, `confirm`, `run`) invoke local model harnesses and local subprocess
-  adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`). Unit tests run offline against
+  adapters (`ghcli`, `ghissue`, `ghrepo`). Unit tests run offline against
   synthetic repos and fakes.

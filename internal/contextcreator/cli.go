@@ -32,8 +32,6 @@ commands:
   show     --id ID
   confirm  --id ID [--queue DIR] [--base BRANCH] [--as-opener-override]
   archive  --id ID --repo PATH [--trunk BRANCH]
-  bench-version                             print the factory_config_version (FactoryBench cmd: subjects)
-  bench-turn --state DIR                    one FactoryBench turn: JSON on stdin, one JSON reply on stdout
 
 common flags: --omp-cmd CMD (omp) --omp-profile NAME (t12-worker) --omp-model M --omp-thinking LEVEL
               --max-cost USD (per session) --max-turns N (30) --builders K (2)
@@ -146,14 +144,13 @@ func Main(args []string, env Env) int {
 }
 
 // commands are the t12-cc commands.
-var commands = []string{"start", "reply", "resume", "chat", "status", "show", "confirm", "archive", "poll", "bench-version", "bench-turn", "help"}
+var commands = []string{"start", "reply", "resume", "chat", "status", "show", "confirm", "archive", "poll", "help"}
 
 // boolFlags are the flags that take no value.
 var boolFlags = map[string]bool{"as-opener-override": true, "all": true, "h": true, "help": true}
 
-// commandFirst moves the command to the front when flags come before it: FactoryBench runs `<argv> bench-turn
-// --state DIR` with a subject argv such as `t12-cc --omp-model m`, so the command is the last word of that
-// command line and its flags may come before it.
+// commandFirst moves the command to the front when flags come before it (`t12-cc --omp-model m resume --id ID`),
+// so the command is the first word that is not a flag or a flag's value.
 func commandFirst(args []string) []string {
 	if !strings.HasPrefix(args[0], "-") || args[0] == "-h" || args[0] == "--help" {
 		return args
@@ -188,29 +185,6 @@ func dispatch(cmd string, args []string, env Env) error {
 	switch cmd {
 	case "-h", "--help", "help":
 		return flag.ErrHelp
-	case "bench-version":
-		if err := parse(set, args); err != nil {
-			return err
-		}
-		cfg, err := CurrentConfig(*f.model)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintln(env.Stdout, cfg.Version)
-		return nil
-	case "bench-turn":
-		state := set.String("state", "", "the folder that holds the whole conversation of this attempt")
-		if err := parse(set, args, "state"); err != nil {
-			return err
-		}
-		if *f.home == "" {
-			*f.home = *state
-		}
-		o, err := f.options()
-		if err != nil {
-			return err
-		}
-		return BenchTurnMain(o, env, *state)
 	case "start":
 		a := startFlags(set)
 		if err := parse(set, args, "home", "repo", "project"); err != nil {

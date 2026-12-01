@@ -58,7 +58,7 @@ The target v2 design in [design.md](https://github.com/All-Chat-Bridge-for-CRM/C
 | --- | --- | --- |
 | Foundation | `internal/db`, `internal/store`, `internal/schema`, `internal/gitio`, `internal/dag`, `internal/envfile`, `internal/project` | Postgres client and migrations, canonical JSON and SHA-256 helpers, tool schemas, git helpers, DAG ordering, configs |
 | Record & specs | `internal/record`, `internal/access`, `internal/connections`, `internal/projectenv`, `internal/metrics`, `internal/spec`, `internal/rollup`, `internal/approvals`, v1 `internal/model` | Hash-chained streams, accounts and per-user connections, sealed project variables, OpenSpec views, rollups, approvals |
-| Containment | `internal/sandbox`, `internal/cage`, `internal/container`, `internal/readonlysession`, `*rpc`, `internal/workersession`, `internal/docs`, `internal/served`, `internal/skillmap`, `internal/runner`, `internal/eval`, `internal/bencheval` | Landlock/Docker cages, revert guards, harness RPCs, Context7 socket, skill checks, role evals and bench grading |
+| Containment | `internal/sandbox`, `internal/cage`, `internal/container`, `internal/readonlysession`, `*rpc`, `internal/workersession`, `internal/docs`, `internal/served`, `internal/skillmap`, `internal/runner`, `internal/eval` | Landlock/Docker cages, revert guards, harness RPCs, Context7 socket, skill checks, role evals |
 | Roles & merge | `internal/roles/*`, `internal/mergequeue`, `internal/mergepolicy`, `internal/adapters/*` | Thirteen role packages, staging rebase queue, policy rules, external adapters |
 | Orchestration | `internal/orchestrator`, `internal/observer`, `internal/setup`, `internal/docschat` | Lane DAG scheduling, slot pools, in-process file locks, failure routing, Observer loop, onboarding setup, docs chat |
 | Entry points | `internal/cli`, `internal/ui`, `internal/cloud/*`, `cmd/*` | CLI dispatch, embedded React dashboard with SSE, the cloud backend, and 13 helper binaries beside `t12` |
@@ -97,11 +97,11 @@ External Node tooling is isolated to `internal/ui/web` (`bun` and `vite-plus` fo
 
 | Program group | Binaries | Network and model policy |
 | --- | --- | --- |
-| Core & cages | `cmd/t12`, `cmd/t12-cage`, `cmd/t12-container` | Import `net/http` only through `internal/db`; cages run offline; `t12` invokes local harnesses and subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`, `t12-adapter context7 call`) |
+| Core & cages | `cmd/t12`, `cmd/t12-cage`, `cmd/t12-container` | Import `net/http` only through `internal/db`; cages run offline; `t12` invokes local harnesses and subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `t12-adapter context7 call`) |
 | Web UI server | `cmd/t12-ui` | Serves SPA, auth, approvals, and Observer; forks sibling `t12` for mutations |
 | Cloud worker | `cmd/t12-cloud-worker` | Runs in GitHub Actions against the shared database; resolves the requesting person's credentials from a per-run reference |
 | Network adapters | `cmd/t12-adapter`, plus v1 `t12-runner`, `t12-cc`, `t12-job`, `t12-queue` | Links `net/http` directly or transitively (`internal/adapters/common`, `internal/skills`); handles the Context7 Unix-socket proxy, intake, delivery, and SRE HTTP probes |
-| Helper tools | `cmd/t12-mutate`, `cmd/t12-wizard`, `cmd/t12-bench`, `cmd/t12-neon-local` | Mutation testing, host setup, and FactoryBench grading link HTTP only through `internal/db`; `t12-neon-local` is the test-only Neon SQL shim |
+| Helper tools | `cmd/t12-mutate`, `cmd/t12-wizard`, `cmd/t12-neon-local` | Mutation testing and host setup link HTTP only through `internal/db`; `t12-neon-local` is the test-only Neon SQL shim |
 
 When a core or cage binary needs direct HTTP calls or UI actions, it calls a sibling binary across an OS process or Unix-socket boundary (`sibling("t12")` in `cmd/t12-ui`, `t12-adapter sre probe --url` in SRE, `t12-adapter context7 serve` and `call` for docs lookups, `db.Broker` for the database).
 

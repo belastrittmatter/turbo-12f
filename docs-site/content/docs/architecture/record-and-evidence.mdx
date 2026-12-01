@@ -71,7 +71,6 @@ A holder that dies stops renewing, so its lease frees itself and no stale lock f
 | **`RoleReport`** | Step execution (`Did`, `Done`, `NotDone`, `Next`), `Verdict`, `Findings`, `Checks` (`CheckCoverage`: `ran`/`skipped`/`noop-true`), `Cost`, `Context`, `Cage`, `Preferences`, and Context7 `Docs`; also copied to `role_reports` |
 | **`Decision`** | Strategist rules, `"answered-for-you"`, Observer actions (`observer-<kind>`, `By: "observer"`), and rule proposals; Observer state lives in `log_entries` stream `observer` and the `observer-inflight` document |
 | **`Session` (`EvSession`)** | Harness runs with `Tools` calls and `SessionUsage` tokens; read-only sessions keep numbered transcripts (`transcript-<id>[-N].jsonl`) behind a `TranscriptRef`; `approval-asked` / `approval-decided` outcomes come from `approvals.EndSession` |
-| **FactoryBench (`internal/benchreport`)** | Maps the request stream to `attempt.started` (`+autonomy:<level>`), `usage`, `activity`, `gate`, `send_back`, `check_coverage`, `noop_checks`, and `human.waiting`/`resumed`; delivery goes through the `outbox` table |
 
 ## Read-side projections in internal/rollup
 

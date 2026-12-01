@@ -290,7 +290,6 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 - The root profile declares the products `factory` and `chatbridge`, takes tasks from Asana and delivers through GitHub.
 - A `factory` CI workflow runs build, vet and the test tiers on Ubuntu and macOS; `t12 profile-check --repo DIR`
   validates a profile.
-- The runner reports omp workers' usage, gate results and human waits to FactoryBench (`FACTORYBENCH_URL`).
 - `docs/rules.md`: one row per protection the factory claims, split into checks and judgments.
 - New web products start from `templates/web-react`: React on Optics (Base UI), Sonner, Vaul, cmdk, NumberFlow, motion
   effects; Roboto, Instrument Serif, Geist Mono. Engineer pins `frontend-design`, `pick-ui-library`; default `fonts`.
@@ -300,15 +299,17 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
   visible focus outline.
 - Every agent session of the new core logs a `session` event: harness, model, times, status, turns, tokens and cost
   per model (no cost when the harness reported none) and tool calls, read from omp's stream. (#200)
-- `t12 ask --issue owner/repo#N` opens a request that `t12 run` and `t12 release merge` report to FactoryBench
-  (`FACTORYBENCH_URL`, `FACTORYBENCH_TOKEN`): sessions, tools, gates, send-backs and waits. (#201)
+- `t12 ask --issue owner/repo#N` opens a request from a GitHub issue. (#201)
 - Claude Code is a third harness of the new core (`T12_HARNESS=claude`, `internal/ccrpc`); it needs its own
   `CLAUDE_CONFIG_DIR`, and a PreToolUse hook runs the omp guard's `decide()` and cages Bash calls. (#202)
-- `factory/bench/`: `bench.sh` runs one task on one harness end to end and reports it to FactoryBench; `baseline.sh`
-  repeats every task on every harness. Run data lives in `T12_BENCH_HOME`. (#203)
 
 ### Changed
 
+- Every agent session starts with the list of files in its worktree. In the team comparison run, 129 of 150 failed
+  tool calls were reads of guessed file names, each costing a whole model turn.
+- The Engineer is told the checks it most often failed first (a duplicate step binding, set-state-in-effect,
+  `exactOptionalPropertyTypes`) and not to retry a refused command; the release red team starts on a whole-app budget.
+- Flow comparisons are kept as stored run metrics under `docs/evidence/`; the first compares classic and team.
 - A candidate over the diff cap is kept: the Engineer may trim it once, then the split parts start from its files.
   Every in-session refusal says how much of the cap the change uses.
 - The Engineer's `engineer_done` runs QC and the screen check on the candidate inside its session; failures refuse
@@ -573,6 +574,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Removed
 
+- FactoryBench reporting, the `bench/` harness, `t12-bench`, `t12 ask --source` and `t12-cc bench-version` and
+  `bench-turn` are gone; flows are compared by stored run metrics under `docs/evidence/`.
 - The `/access` and `/teams` pages and `GET /api/teams` are gone; they redirect to the team's People and Overview tabs,
   which now hold access approvals, password and Tailscale reset and the Operator controls.
 - Remove the Context creator's 4-session blind spec gate (Gate 4); readiness now relies on quotes, open points, and

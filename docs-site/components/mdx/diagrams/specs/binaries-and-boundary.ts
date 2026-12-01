@@ -62,10 +62,10 @@ export const binariesAndBoundaryDiagram: DiagramSpec = {
       y: 270,
       width: 336,
       height: 64,
-      title: 't12-wizard · t12-mutate · t12-bench',
-      subtitle: 'setup, mutation & bench grading',
+      title: 't12-wizard · t12-mutate',
+      subtitle: 'setup & mutation',
       codeRef: 'cmd/t12-mutate',
-      description: 'Local setup, Go mutation, and FactoryBench grading utilities. They link net/http only through internal/db; t12-mutate links none.',
+      description: 'Local setup and Go mutation utilities. t12-wizard links net/http only through internal/db; t12-mutate links none.',
     },
     {
       id: 't12-ui',

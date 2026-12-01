@@ -52,12 +52,12 @@ const (
 	EventResume      = "resume"
 )
 
-// Event is something that happens to a conversation. Every caller (the CLI, the GitHub poll, the benchmark)
+// Event is something that happens to a conversation. Every caller (the CLI, the GitHub poll)
 // turns what it hears into an Event and gives it to Step.
 type Event struct {
 	Type    string
 	Channel string
-	// Author is who said it: a git identity at the terminal, a GitHub login, `person` in the benchmark.
+	// Author is who said it: a git identity at the terminal, a GitHub login.
 	Author string
 	Text   string
 	// Option is the 1-based option the person picked from the pending contact; Step sets it when the channel has

@@ -15,7 +15,7 @@ const MaxReadBytes = 16 << 10
 const TranscriptPath = "transcript.md"
 
 // readable is one file the Context creator may read with read_file: an attachment, the project frame, a living
-// spec, or the transcript. A file the benchmark named but could not show has a Note and no text.
+// spec, or the transcript. A file that cannot be shown has a Note and no text.
 type readable struct {
 	Path string
 	Text string

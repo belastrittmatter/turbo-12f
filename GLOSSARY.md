@@ -193,10 +193,6 @@ Code that reaches a model, a tracker or a forge on the factory's behalf.
 
 ## Measurement
 
-**Attempt**:
-One runner invocation on one issue-sourced run, as reported to FactoryBench.
-_Avoid_: run (when talking about benchmark data)
-
 **Baseline factory**:
 One deep model session per task with the whole pstack loaded, followed by the same checks and reviewers; every factory feature must beat it to stay.
 

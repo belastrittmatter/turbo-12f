@@ -1,7 +1,6 @@
 package contextcreator_test
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -97,21 +96,14 @@ func TestTheHashOfAPromptSetFollowsTheContentOfEveryPromptAndSchema(t *testing.T
 	}
 }
 
-func TestBenchVersionPrintsTheConfigVersionOfThisBuild(t *testing.T) {
-	g := newRig(t, rigOptions{})
-	c := &cli{t: t, g: g}
-	if code := c.run("", "bench-version"); code != 0 || !regexp.MustCompile(`^t12-cc@[0-9a-f]{12}/default\n$`).MatchString(c.stdout.String()) {
-		t.Fatalf("bench-version: %d %q %s", code, c.stdout.String(), c.stderr.String())
+func TestConfigVersionNamesTheHashAndTheModelOfThisBuild(t *testing.T) {
+	plain, err := contextcreator.CurrentConfig("")
+	if err != nil || plain.Version != "t12-cc@"+plain.Hash[:12]+"/default" {
+		t.Fatalf("config %+v %v", plain, err)
 	}
-	plain := c.stdout.String()
-	// Flags may come before the command: FactoryBench runs `<argv> bench-version`.
-	if code := c.run("", "--omp-model", "anthropic/m", "bench-version"); code != 0 || !strings.HasSuffix(c.stdout.String(), "/anthropic/m\n") ||
-		!strings.HasPrefix(c.stdout.String(), strings.TrimSuffix(plain, "/default\n")) {
-		t.Errorf("with a model: %d %q %s", code, c.stdout.String(), c.stderr.String())
-	}
-	cfg, err := contextcreator.CurrentConfig("")
-	if err != nil || cfg.Version+"\n" != plain || cfg.Hash[:12] != strings.TrimSuffix(strings.TrimPrefix(plain, "t12-cc@"), "/default\n") {
-		t.Errorf("config %+v %v", cfg, err)
+	named, err := contextcreator.CurrentConfig("anthropic/m")
+	if err != nil || named.Version != "t12-cc@"+plain.Hash[:12]+"/anthropic/m" {
+		t.Errorf("with a model: %+v %v", named, err)
 	}
 }
 

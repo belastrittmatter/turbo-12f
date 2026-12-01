@@ -117,9 +117,6 @@ func TestTheDefaultsAreOmpAnd30To600SecondsBackoffAndSkillsUnderTheHome(t *testi
 		agyCfg.Omp.ModelFor("engineer") != "gemini-4-carbon-medium" || agyCfg.RunsDir != absRuns {
 		t.Errorf("agy config: %+v", agyCfg)
 	}
-	if got := agyCfg.Settings(); !reflect.DeepEqual(got, []string{"models:gemini-4-carbon-medium"}) {
-		t.Errorf("agy Settings() = %v, want [models:gemini-4-carbon-medium] (no omp profile)", got)
-	}
 }
 
 func TestShlexSplitReadsQuotesAndEscapesLikePython(t *testing.T) {

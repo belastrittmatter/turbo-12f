@@ -74,7 +74,7 @@ Secrets live only in `~/.config/t12/env` (mode 600, refused otherwise). Agent se
 | Agent sessions | `internal/readonlysession`, `internal/agyrpc`, `internal/omprpc`; prompts in `prompts/`, skills in `skills/` |
 | The cage | `internal/sandbox`, `internal/runner`, `internal/served` (a build served fresh) |
 | The app | `internal/ui` (React SPA in `internal/ui/web/`, embedded into `t12-ui`), `internal/access` |
-| Programs that link `net/http` | `cmd/t12-adapter`, `cmd/t12-ui`, `cmd/t12-cc`, `cmd/t12-runner`, `cmd/t12-queue`, `cmd/t12-job`; `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` link no `net/http` (v2 `t12` invokes local subprocess adapters `ghcli`, `ghissue`, `ghrepo`, `fbreport` and local model harnesses) |
+| Programs that link `net/http` | `cmd/t12-adapter`, `cmd/t12-ui`, `cmd/t12-cc`, `cmd/t12-runner`, `cmd/t12-queue`, `cmd/t12-job`; `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` link no `net/http` (v2 `t12` invokes local subprocess adapters `ghcli`, `ghissue`, `ghrepo` and local model harnesses) |
 
 ## Changing it safely
 
@@ -117,7 +117,7 @@ takes about 10 minutes on its own on an Intel Mac, since it runs the Docker cage
 - **No cloud account (decision H10):** deploys and promotion are dry runs; SRE reports that nothing is deployed.
 - **No project repository on GitHub:** the GitHub mirror (D32), its privacy warning (E4), CI drift reading and
   branch protection wait for one.
-- **The benchmark (D38 to D41, E9, E10):** needs the FactoryBench tasks and a judge from a different model family.
+- **The benchmark (D38 to D41, E9, E10):** needs the stored run metrics of the compared flows (`docs/evidence/`) and a judge from a different model family.
 
 [`docs/factory/handoff.md`](../../docs/factory/handoff.md) has the latest state of the build plan and of the demo
 runs.

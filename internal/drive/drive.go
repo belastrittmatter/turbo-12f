@@ -162,12 +162,10 @@ func taskIDs(rows []Row) []string {
 
 // Drive makes pass after pass until no step moves a run, then reports what waits for a person.
 func (d *Driver) Drive() error {
-	d.attempts.open(d)
 	sched := NewScheduler(d, d, SchedulerOptions{
 		LaneCap: d.LaneCap, BackoffBase: d.BackoffBase, BackoffMax: d.BackoffMax,
 		Sleep: d.Sleep, Now: d.Now, Out: d.Stdout,
 	})
-	defer d.attempts.finish(d.FBDrain, sched.StuckReason)
 	handled := map[string]bool{}
 	for moved := true; moved; {
 		moved = false
@@ -182,7 +180,6 @@ func (d *Driver) Drive() error {
 		if err != nil {
 			return err
 		}
-		d.attempts.waits(rows)
 		d.runs.observeBoard(d, rows)
 		for _, taskID := range taskIDs(rows) {
 			ran, err := sched.RunTask(taskID)
@@ -208,7 +205,6 @@ func (d *Driver) Drive() error {
 	if err != nil {
 		return err
 	}
-	d.attempts.waits(rows)
 	stuck := sched.Stuck()
 	for _, row := range rows {
 		if row.Phase == "local-verified" {

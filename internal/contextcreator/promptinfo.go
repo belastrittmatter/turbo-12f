@@ -11,12 +11,11 @@ import (
 	"strings"
 
 	factory "github.com/huyle-gradion/turbo-12f/assets"
-	"github.com/huyle-gradion/turbo-12f/internal/adapters/fbreport"
 )
 
 // PromptInfo identifies one prompt file as a session used it: the file, the `Version: N` line it carries
 // right after its title, and the SHA-256 of its bytes. The version is for people (bump it when you change the
-// file; a test holds the table), the hash is what the benchmark and the state record.
+// file; a test holds the table), the hash is what the state records.
 type PromptInfo struct {
 	File    string `json:"file"`
 	Version int    `json:"version"`
@@ -104,7 +103,7 @@ func CurrentConfig(model string) (Config, error) {
 		schemas = append(schemas, SchemaInfo{Tool: t.Name, Version: t.Version, SHA256: t.Hash()})
 	}
 	hash := ConfigHash(prompts, schemas)
-	return Config{Version: fbreport.ContextConfigVersion(hash[:12], model), Hash: hash, Prompts: prompts, Schemas: schemas,
+	return Config{Version: configVersion(hash[:12], model), Hash: hash, Prompts: prompts, Schemas: schemas,
 		Models: map[string]string{}}, nil
 }
 
@@ -116,4 +115,14 @@ func (c Config) promptOf(file string) PromptInfo {
 		}
 	}
 	return PromptInfo{File: file}
+}
+
+// configVersion is the version string of a Context creator configuration: `t12-cc@<12 hex of the hash of every
+// prompt and tool schema it uses>/<model>`. state.json keeps it, so a conversation names the exact prompts it
+// came from.
+func configVersion(hash12, model string) string {
+	if model == "" {
+		model = "default"
+	}
+	return "t12-cc@" + hash12 + "/" + model
 }

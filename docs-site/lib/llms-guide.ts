@@ -39,7 +39,7 @@ const SECTION_METAS: Readonly<Record<string, SectionMeta>> = {
 
 export const LLMS_INVARIANTS: readonly string[] = [
   '`factory/go.mod` has no `require` lines, no `go.sum`, and `ignore ./docs-site`; compile offline with the Go standard library only.',
-  'Keep `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` free of `net/http` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCode`); `v2` `t12` invokes local harnesses and subprocess adapters (`ghcli`, `ghissue`, `ghrepo`, `fbreport`), while HTTP servers, API clients, and standalone offline tools live in `cmd/t12-ui`, `cmd/t12-adapter`, `cmd/t12-bench`, and the remaining `cmd/t12-*` binaries.',
+  'Keep `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` free of `net/http` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCode`); `v2` `t12` invokes local harnesses and subprocess adapters (`ghcli`, `ghissue`, `ghrepo`), while HTTP servers, API clients, and standalone offline tools live in `cmd/t12-ui`, `cmd/t12-adapter`, and the remaining `cmd/t12-*` binaries.',
   'Current `v2` conversation pipelines (`requests/<id>/`, driven by `t12 conversation` / `--conversation` and repo-backed `projects.json`) coexist with legacy `v1` runs (`runs/<task-id>.json`, `model.Version = 8`) until cutover `G1`; direct new work to `v2`.',
   'Check `pgrep -fl factory/bin/t12` before rebuilding `factory/bin/`; build into `/tmp/t12d/` if a request is running.',
   'Keep neutral verification wording under `prompts/`, `skills/`, and `catalogue/*.json` (`go -C factory test ./tests/unit/skillmap/...`).',
@@ -87,7 +87,7 @@ export const LLMS_TASK_ROUTES: readonly TaskRouteSpec[] = [
     ],
   },
   {
-    summary: 'Look up CLI flags (`t12 repo init`, `t12 eval`), `t12-bench`, `T12_AUTONOMY` and `.t12/` schemas, state-home directories, catalogues, `/api/c/{id}` endpoints, or agent feeds',
+    summary: 'Look up CLI flags (`t12 repo init`, `t12 eval`), `T12_AUTONOMY` and `.t12/` schemas, state-home directories, catalogues, `/api/c/{id}` endpoints, or agent feeds',
     slugs: [
       'reference/cli',
       'reference/configuration',

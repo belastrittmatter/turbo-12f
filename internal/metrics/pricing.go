@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The price tables are FactoryBench's (internal/pricing/prices): USD per million tokens, one file per
+// The price tables (prices/*.json) are USD per million tokens, one file per
 // effective date, never edited once published. A session is priced by the table in force on the day it
 // started. Add a new dated file when prices change; the newest file dated on or before the session wins.
 //

@@ -1,0 +1,36 @@
+started_at	role	lane	harness	model	tool_calls	tool_failures	tokens_in	tokens_out	tokens_cache_read	cost_usd	seconds	exit
+2026-12-01 04:49:22.472804+00	context-creator		agy	gemini-4-hydrogen	1	1	64212	16814	21766	0.2241	114	accepted
+2026-12-01 04:53:11.623599+00	context-creator		agy	gemini-4-hydrogen	0	0	25046	14383	0	0.1454	91	accepted
+2026-12-01 04:56:12.358451+00	context-creator		agy	gemini-4-hydrogen	0	0	26931	6016	0	0.0855	43	accepted
+2026-12-01 05:00:37.881981+00	strategist		agy	gemini-4-hydrogen	30	7	34864	9435	128582	0.1327	73	accepted
+2026-12-01 05:02:10.186492+00	analyzer	t1	agy	gemini-4-hydrogen	50	14	137378	16593	463776	0.3653	138	accepted
+2026-12-01 05:04:34.328953+00	engineer	t1	agy	gemini-4-hydrogen	56	11	189578	37548	1161113	0.6531	643	accepted
+2026-12-01 05:15:23.356555+00	code-review	t1	agy	gemini-4-hydrogen	12	2	86490	5277	71684	0.1747	40	accepted
+2026-12-01 05:24:59.267542+00	analyzer	t2	agy	gemini-4-hydrogen	35	8	127182	19085	461340	0.3685	137	accepted
+2026-12-01 05:27:23.672641+00	engineer	t2	agy	gemini-4-hydrogen	57	4	88584	22041	989187	0.3724	362	accepted
+2026-12-01 05:33:32.22377+00	code-review	t2	agy	gemini-4-hydrogen	14	0	38053	4499	119307	0.0998	37	accepted
+2026-12-01 05:36:54.335629+00	analyzer	t3	agy	gemini-4-hydrogen	37	8	142113	15629	493972	0.3674	121	accepted
+2026-12-01 05:43:13.772453+00	analyzer	t3	agy	gemini-4-hydrogen	22	3	58200	9363	299237	0.1800	77	accepted
+2026-12-01 05:44:37.75869+00	engineer	t3	agy	gemini-4-hydrogen	51	10	187976	22837	847028	0.5168	589	accepted
+2026-12-01 05:54:33.636894+00	code-review	t3	agy	gemini-4-hydrogen	20	7	49795	5944	187442	0.1333	47	accepted
+2026-12-01 05:58:20.267161+00	analyzer	t4	agy	gemini-4-hydrogen	27	6	100231	8309	264599	0.2325	66	accepted
+2026-12-01 05:58:20.490098+00	analyzer	t5	agy	gemini-4-hydrogen	25	6	47286	9031	190490	0.1529	69	accepted
+2026-12-01 05:59:38.431602+00	engineer	t4	agy	gemini-4-hydrogen	54	13	196704	23158	1239287	0.5617	531	accepted
+2026-12-01 05:59:39.55031+00	engineer	t5	agy	gemini-4-hydrogen	61	11	125755	44732	1703307	0.6519	703	accepted
+2026-12-01 06:08:37.95726+00	code-review	t4	agy	gemini-4-hydrogen	8	1	34291	4057	86639	0.0884	36	accepted
+2026-12-01 06:11:30.333221+00	analyzer	t5	agy	gemini-4-hydrogen	22	4	50141	6943	261116	0.1469	63	accepted
+2026-12-01 06:12:41.25775+00	engineer	t5	agy	gemini-4-hydrogen	6	2	37645	2310	136269	0.0840	592	accepted
+2026-12-01 06:22:40.939843+00	code-review	t5	agy	gemini-4-hydrogen	4	1	46769	5009	122515	0.1169	40	accepted
+2026-12-01 06:23:33.750589+00	engineer	t5	agy	gemini-4-hydrogen	15	1	102749	6002	196628	0.2139	1187	accepted
+2026-12-01 06:48:10.040038+00	engineer	t5	agy	gemini-4-hydrogen	8	0	33273	2520	85207	0.0752	656	accepted
+2026-12-01 06:59:13.052008+00	code-review	t5	agy	gemini-4-hydrogen	10	2	89608	7806	84050	0.1993	57	accepted
+2026-12-01 07:03:03.145458+00	analyzer	t6	agy	gemini-4-hydrogen	29	5	104085	10857	250871	0.2564	91	accepted
+2026-12-01 07:04:41.695212+00	engineer	t6	agy	gemini-4-hydrogen	48	6	205728	30202	1191907	0.6245	660	accepted
+2026-12-01 07:20:43.013324+00	engineer	t6	agy	gemini-4-hydrogen	4	0	49840	1529	40542	0.0893	288	accepted
+2026-12-01 07:25:37.741666+00	code-review	t6	agy	gemini-4-hydrogen	16	1	112840	7053	119412	0.2311	56	cost-cap
+2026-12-01 07:34:35.733089+00	code-review	t6	agy	gemini-4-hydrogen	5	0	50104	5543	126405	0.1262	44	accepted
+2026-12-01 07:35:25.980858+00	engineer	t6	agy	gemini-4-hydrogen	5	1	38126	2135	127740	0.0828	292	accepted
+2026-12-01 07:40:23.936998+00	code-review	t6	agy	gemini-4-hydrogen	12	1	58052	6121	182046	0.1466	50	accepted
+2026-12-01 07:45:32.234326+00	red-team	release	agy	gemini-4-hydrogen	31	6	56710	6791	304906	0.1589	64	cost-cap
+2026-12-01 07:46:44.255462+00	red-team	release	agy	gemini-4-hydrogen	34	8	54783	7061	244879	0.1535	69	accepted
+(34 rows)

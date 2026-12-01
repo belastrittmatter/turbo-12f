@@ -13,8 +13,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/change"
 )
 
-// The fixtures are FactoryBench's (internal/contextbench/fixtures/changes in the Factory-Bench repository):
-// the same good folder and the same bad variants, so the factory's gates 1 to 3 give the verdicts the bench's do.
+// The fixtures are one good change folder and its bad variants; gates 1 to 3 must give each its verdict.
 const fixtures = "testdata/changes"
 
 type expect struct {

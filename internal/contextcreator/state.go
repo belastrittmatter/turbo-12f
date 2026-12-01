@@ -41,7 +41,7 @@ const (
 )
 
 // Input is one file the person handed over: the name it had, the text it was converted to (kept in inputs/).
-// A binary file the benchmark names but cannot show has Binary and Bytes, and no text.
+// A binary file that cannot be shown has Binary and Bytes, and no text.
 type Input struct {
 	Name   string `json:"name"`
 	Stored string `json:"stored"`
@@ -128,9 +128,8 @@ type Archival struct {
 	At     string `json:"at"`
 }
 
-// Source is where a conversation came from when it did not start at the terminal: a GitHub issue, or the
-// benchmark (whose state folder holds the whole conversation). For an issue it keeps the opener's login and what
-// has been read and posted, so a poll reads only the opener's new comments.
+// Source is where a conversation came from when it did not start at the terminal: a GitHub issue. It keeps the
+// opener's login and what has been read and posted, so a poll reads only the opener's new comments.
 type Source struct {
 	Kind string `json:"kind"`
 	// GitHub: the repo, the issue number, the id of the last comment read and the ids of the comments t12-cc
@@ -141,15 +140,11 @@ type Source struct {
 	Own         []int64 `json:"own_comments,omitempty"`
 	// PostedTurn is the Context creator turn whose message was last posted to the issue.
 	PostedTurn int `json:"posted_turn,omitempty"`
-	// BenchTurn is the benchmark's number of the last turn it was given: a send-back runs two of the conversation's
-	// turns in one of the benchmark's, so Turns cannot tell which one comes next.
-	BenchTurn int `json:"bench_turn,omitempty"`
 }
 
 // Kinds of Source.
 const (
 	SourceGitHub = "github"
-	SourceBench  = "bench"
 )
 
 // Contact is what the Context creator says to a person, whatever the channel: a message, the answer it
@@ -260,20 +255,16 @@ const (
 	SpeakerCreator = "creator"
 )
 
-// Store is the conversations of a state home. Home is the state home's scratch folder; a store with Root set
-// uses that folder as the scratch of its conversation (the benchmark's `--state DIR`).
+// Store is the conversations of a state home. Home is the state home's scratch folder.
 type Store struct {
-	DB         *db.Client
-	Home, Root string
+	DB   *db.Client
+	Home string
 }
 
 func (s Store) home() record.Home { return record.Home{DB: s.DB, Dir: s.Home} }
 
 // Dir is the scratch folder of a conversation: omp sessions and the working directory. Nothing in it is state.
 func (s Store) Dir(id string) string {
-	if s.Root != "" {
-		return s.Root
-	}
 	return filepath.Join(s.Home, "context", id)
 }
 

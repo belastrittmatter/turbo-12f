@@ -158,7 +158,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 
 | Variable | Default | Used by | Description |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | Required | `t12`, `t12-ui`, `t12-cloud-worker`, Vercel function, `t12-bench`, `t12-container` (host side) | Pooled Neon `postgres://` connection string. Without it a process stops with `db.ErrNoDatabaseURL`. Stripped from child processes; staging and production use separate databases. |
+| `DATABASE_URL` | Required | `t12`, `t12-ui`, `t12-cloud-worker`, Vercel function, `t12-container` (host side) | Pooled Neon `postgres://` connection string. Without it a process stops with `db.ErrNoDatabaseURL`. Stripped from child processes; staging and production use separate databases. |
 | `T12_PROJECT_ENV_KEY` | Empty | `internal/projectenv`, `internal/connections` | Base64 (or 64 hex digits) of 32 random bytes. Seals project variables and each person's connections; never stored in the database. |
 | `T12_SHARED_CREDENTIALS` | Off | `internal/connections`, `internal/ui`, `t12-cloud-worker` | `1`, `true`, `yes`, or `on` lets an Operator without own connections use the factory's own GitHub and `agy`/`omp` credentials. Everyone else connects their own. |
 | `T12_GITHUB_CLIENT_ID`, `T12_GITHUB_CLIENT_SECRET` | Empty | `t12-ui`, `internal/connections`, `t12-cloud-worker` | The GitHub App's pair. Both set turns on Sign in with GitHub and lets runs refresh people's GitHub tokens. |
@@ -177,7 +177,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 
 | Variable | Default | Used by | Description |
 | --- | --- | --- | --- |
-| `T12_ENV_FILE` | `~/.config/t12/env` | `t12`, `t12-ui`, `t12-adapter`, `t12-container`, `t12-bench grade` | Overrides the host environment file path. |
+| `T12_ENV_FILE` | `~/.config/t12/env` | `t12`, `t12-ui`, `t12-adapter`, `t12-container` | Overrides the host environment file path. |
 | `T12_HOME` | `~/t12/home` | `t12`, `t12-ui` | Overrides the default scratch root when `--home` is omitted (`~` expanded). The cloud worker and Vercel function default to a temp directory. |
 | `T12_ROOT` | `/var/lib/t12` / `~/t12` | `docker-compose.yml`, `bootstrap-cages.sh` | Shared host/container root for `home/`, `cache/`, and repos. |
 | `T12_OSV_CACHE` | `~/t12/cache/osv` | `redteam`, `setup.sh`, `bootstrap-cages.sh` | Offline OSV vulnerability database dir (`~/.cache/t12/osv` fallback). |
@@ -193,7 +193,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `T12_HARNESS` | `"agy"` | `internal/project`, `t12-ui` | Default host harness (`agy`, `omp`, `claude`). `t12 ui` offers only `agy` and `omp`. |
 | `T12_MODEL` | `"gemini-4-neon"` | `internal/project`, `t12-ui` | Default host model string. |
 | `T12_THINKING` | `"medium"` | `internal/project`, `t12-ui` | Default reasoning effort (`agy`: `low..xhigh`, `claude`: `low..max`, `omp`: `off..max`). |
-| `T12_AUTONOMY` | Empty | `t12 run`, `t12-ui`, `benchreport` | Runtime mode (`review`, `default`, `auto`, `turbo`) injected from the `approval-mode` document. |
+| `T12_AUTONOMY` | Empty | `t12 run`, `t12-ui` | Runtime mode (`review`, `default`, `auto`, `turbo`) injected from the `approval-mode` document. |
 | `T12_OMP_PROFILE` | `"t12-worker"` | `internal/omprpc` | Overrides `omp` profile (`"default"` omits `--profile`). |
 | `T12_CLAUDE_AUTH` | Empty | `internal/ccrpc` | `api_key` runs the `claude` harness on `ANTHROPIC_API_KEY` instead of a logged-in `CLAUDE_CONFIG_DIR`. |
 | `T12_CREDENTIALS_HOME` | Unset | `internal/connections` | Per-run home the harnesses read sign-in files from; set by the factory for a person's run. |
@@ -259,7 +259,6 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `SENTRY_TOKEN`, `SONAR_TOKEN` | Empty | `t12-adapter` | API tokens for Sentry and SonarQube trunk jobs. |
 | `CONTEXT7_API_KEY` | Empty | `t12-adapter context7` | Upstream API key forwarded over Context7 Unix socket proxy. |
 | `CLOUDFLARE_API_TOKEN` | Empty | `internal/roles/devops` | Checked on deploy target selection (current builds execute `DryRunOnly`). |
-| `FACTORYBENCH_URL`, `FACTORYBENCH_TOKEN` | Empty | `t12`, `t12-runner`, `benchreport` | Queues FactoryBench events in the `outbox` table (topic `factorybench`) and sends them when set with `--issue` or `--source`. |
 
 </Tab>
 

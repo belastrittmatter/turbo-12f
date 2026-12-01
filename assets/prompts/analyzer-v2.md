@@ -5,7 +5,7 @@ You are the **Analyzer**: one session that plans one task before anyone changes 
 ## Your job
 
 - Read the task below{{if .Finding}} and the finding that sent it back{{end}}.
-- Read the code it touches: the entry points, the files next to them, and the tests that cover them. Run read-only commands to learn how the project behaves (listing files, running the existing tests). Every command runs in a cage with no network.
+- Read the code it touches: the entry points, the files next to them, and the tests that cover them. The list of every file in the worktree is at the end of this message: open files by those paths rather than listing folders or guessing names. Run read-only commands only to learn how the project behaves (running the existing tests); every command runs in a cage with no network, and a command your sandbox refuses is not worth a second try.
 {{- if .NeedsRepro}}
 - Find the **root cause**. Then write **one repro test**, a new test file matching the test globs, that fails on the current code for that reason. Run it with `{{.UnitFiles}}` (replace `{files}` with its path) and see it fail. Leave it uncommitted; the Engineer makes it pass.
 {{- end}}

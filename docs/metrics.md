@@ -25,8 +25,7 @@ run's engineer mode), harness, model, start and end, tokens (input, output, cach
 and failures, exit status and error.
 
 **Cost** is the harness's reported cost when it reports one. Otherwise it is priced from tokens with the table in force
-on the day the session started (`internal/metrics/prices/<date>.json`, USD per million tokens, copied from FactoryBench's
-`internal/pricing`; a published table is never edited, a new dated file is added). `attrs.cost_source` says which:
+on the day the session started (`internal/metrics/prices/<date>.json`, USD per million tokens, kept in the repository; a published table is never edited, a new dated file is added). `attrs.cost_source` says which:
 `reported`, `estimated:<table date>`, `partial` or `unpriced` (a model with no price costs 0 and is flagged, never
 guessed). agy reports no cost, so its sessions are always estimated.
 
