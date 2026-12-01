@@ -311,6 +311,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 ### Changed
 
 - A conversation already under way opens on Overview from lists, search and project pages; a new one opens the chat.
+- Lease renewals and job updates no longer rewrite an index each time: two unused indexes on columns every update
+  changes are dropped (migration 0017), so those updates stay in place and leave no dead rows behind.
 - Map steps show their role as a thin border; Tool errors is three numbers, steps ranked by failed calls and the 3
   worst runs; Models lists model runs only, scripted checks sit apart.
 - New conversation, Usage, Observer, Connections, Settings, your profile, the team page, both switchers and Add
