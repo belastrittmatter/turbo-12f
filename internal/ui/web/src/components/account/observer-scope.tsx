@@ -94,7 +94,7 @@ export function ObserverScope({ observer, operator, onClose }: { observer: Obser
             )}
           </div>
           {availableProjects.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No active projects yet. Connect one from the sidebar.</p>
+            <p className="text-muted-foreground text-sm">No active projects</p>
           ) : (
             <ul className="-mx-2 grid max-h-64 content-start overflow-y-auto">
               {availableProjects.map((p) => (
@@ -118,7 +118,7 @@ export function ObserverScope({ observer, operator, onClose }: { observer: Obser
         <div className="grid content-start gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-medium">
-              Single conversations <span className="text-muted-foreground font-normal tabular-nums">{selectedConvs.length} chosen</span>
+              Conversations <span className="text-muted-foreground font-normal tabular-nums">{selectedConvs.length} of {(availableConvs ?? []).length}</span>
             </h3>
             <Chips
               label="Conversation status"
@@ -133,7 +133,7 @@ export function ObserverScope({ observer, operator, onClose }: { observer: Obser
           </div>
           {(availableConvs ?? []).length > 0 && <SearchInput value={convQuery} onChange={setConvQuery} label="Filter conversations" placeholder="Filter conversations…" />}
           {filteredConvs.length === 0 ? (
-            <p className="text-muted-foreground py-3 text-sm">No matching conversations.</p>
+            <p className="text-muted-foreground py-3 text-sm">Nothing matches</p>
           ) : (
             <ul className="-mx-2 grid max-h-64 content-start overflow-y-auto">
               {filteredConvs.map((c) => (
@@ -157,14 +157,8 @@ export function ObserverScope({ observer, operator, onClose }: { observer: Obser
       </div>
 
       {operator ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-          <p className="text-muted-foreground text-sm tabular-nums">
-            {totalSelected === 0
-              ? observer.on
-                ? "Nothing chosen. Saving turns Observer off."
-                : "Nothing chosen yet. Pick projects or conversations to start."
-              : `${selectedProjects.length} ${selectedProjects.length === 1 ? "project" : "projects"} and ${selectedConvs.length} ${selectedConvs.length === 1 ? "conversation" : "conversations"} chosen`}
-          </p>
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+          {totalSelected === 0 && observer.on && <p className="text-muted-foreground mr-auto text-sm">Saving turns Observer off</p>}
           <div className="flex items-center gap-2">
             {totalSelected > 0 && (
               <Button

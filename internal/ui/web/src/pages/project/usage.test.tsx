@@ -73,14 +73,16 @@ test("ProjectUsagePage leads with runs, spend and failures for the window, then 
   expect(screen.getByText("40/42 passed")).toBeTruthy()
   expect(screen.getByText("2 failed")).toBeTruthy()
   expect(get).toHaveBeenCalledWith("/api/p/shop/usage?days=7", expect.any(AbortSignal))
-  expect(screen.queryByText("Every step")).toBeNull()
 })
 
-test("ProjectUsagePage puts the tables in Detailed", async () => {
-  vi.spyOn(api, "get").mockImplementation(((path: string) => (path.startsWith("/api/metrics/") ? new Promise(() => {}) : Promise.resolve(usage))) as typeof api.get)
+test("ProjectUsagePage keeps one form of models and runs, the ranked rows, in Detailed too", async () => {
+  const withIdleModel = { ...usage, models: [...(usage.models ?? []), { harness: "", model: "", thinking: "", runs: 9, tokens: 0, usd: 0, seconds: 30 }] }
+  vi.spyOn(api, "get").mockImplementation(((path: string) => (path.startsWith("/api/metrics/") ? new Promise(() => {}) : Promise.resolve(withIdleModel))) as typeof api.get)
   renderPage("/p/shop/usage?days=7&view=detailed")
 
-  expect(await screen.findByText("Every step")).toBeTruthy()
-  expect(screen.getByRole("region", { name: "Every step, in full" })).toBeTruthy()
-  expect(screen.getByText("Every model")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Quality" })).toBeTruthy()
+  expect(screen.queryByText("Every step")).toBeNull()
+  expect(screen.queryByText("Every model")).toBeNull()
+  expect(screen.queryByText("Default model")).toBeNull()
+  expect(screen.getAllByText("10 min")).toHaveLength(2)
 })

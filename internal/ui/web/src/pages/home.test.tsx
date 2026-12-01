@@ -288,7 +288,7 @@ test("renders empty home cleanly for operator and non-operator viewer", async ()
   expect(screen.getByLabelText("What do you want?")).toBeTruthy()
 })
 
-test("New conversation is the composer alone: no needs-you, in-progress or finished lists, only a pointer to All projects", async () => {
+test("New conversation is the composer alone: no needs-you, in-progress or finished lists, no pointer to All projects", async () => {
   stubApi(() => Promise.resolve({ ...sampleHome, inbox: [{ request: "r-20261122-100000-aaaa", title: "Bakery blog: comments", what: "Waiting for your OK", kind: "signoff", lane: "L1" }] }))
 
   render(
@@ -300,7 +300,7 @@ test("New conversation is the composer alone: no needs-you, in-progress or finis
   expect(screen.getByLabelText("What do you want?")).toBeTruthy()
   expect(screen.queryByRole("heading", { name: /Needs you|In progress|Finished/ })).toBeNull()
   expect(screen.queryByText("Bakery blog: comments")).toBeNull()
-  expect(screen.getByRole("link", { name: "All projects" }).getAttribute("href")).toBe("/projects")
+  expect(screen.queryByText(/Already started something/)).toBeNull()
 })
 
 const homeData: Home = {
@@ -705,7 +705,7 @@ test("connects GitHub repository and initializes local repository via ConnectPro
 
   fireEvent.click(await screen.findByRole("combobox", { name: "Project" }))
   fireEvent.click(await screen.findByRole("button", { name: /Create new project/ }))
-  fireEvent.change(await screen.findByLabelText("Project name"), { target: { value: "bakery-blog" } })
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "bakery-blog" } })
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Create repository" }))
   })
@@ -718,7 +718,7 @@ test("connects GitHub repository and initializes local repository via ConnectPro
   fireEvent.click(await screen.findByRole("combobox", { name: "Project" }))
   fireEvent.click(await screen.findByRole("button", { name: /Connect repo/ }))
   fireEvent.change(await screen.findByLabelText("GitHub repository"), { target: { value: "acme/storefront" } })
-  fireEvent.change(screen.getByLabelText("Project name (optional)"), { target: { value: "shop" } })
+  fireEvent.change(screen.getByLabelText("Name (optional)"), { target: { value: "shop" } })
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Connect repository" }))
   })
@@ -921,4 +921,35 @@ test("a signed-in operator with no team sees the composer while /api/home is sti
   })
   expect(screen.getByLabelText("What do you want?")).toBeTruthy()
   expect(useApp.getState().home?.requests).toHaveLength(1)
+})
+
+test("without GitHub the New project dialog says so once, with the way to connect, and cannot submit", async () => {
+  vi.useRealTimers()
+  resetAppStore({ ...operatorUser, can: { startConversation: { allowed: true }, createProject: { allowed: false, reason: "Connect GitHub under Your connections to create the project." } } })
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === "/api/home") return emptyHome as never
+    if (path === "/api/agent") return sampleAgent as never
+    if (path === "/api/observer") return observerOff as never
+    if (path === "/api/approvals") return { pending: [], recent: [] } as never
+    if (path === "/api/projects") return { seen: [] } as never
+    if (path.startsWith("/api/github/repos")) throw new ApiError(409, "Connect GitHub under Your connections first: runs use your own credentials.")
+    return Promise.reject(new Error(`unexpected GET ${path}`))
+  })
+
+  render(
+    <MemoryRouter>
+      <HomePage />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole("combobox", { name: "Project" }))
+  fireEvent.click(await screen.findByRole("button", { name: /Connect repo/ }))
+  const dialog = await screen.findByRole("dialog")
+  await within(dialog).findByLabelText("GitHub repository")
+  await act(async () => {})
+  const lines = within(dialog).getAllByRole("status")
+  expect(lines).toHaveLength(1)
+  expect(lines[0]!.textContent).toContain("GitHub is not connected")
+  expect(within(lines[0]!).getByRole("link", { name: "Connect" }).getAttribute("href")).toBe("/connections")
+  expect(within(dialog).queryByRole("button", { name: "Retry" })).toBeNull()
+  expect((within(dialog).getByRole("button", { name: "Connect repository" }) as HTMLButtonElement).disabled).toBe(true)
 })

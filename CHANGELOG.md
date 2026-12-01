@@ -305,6 +305,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- New conversation, Usage, Observer, Connections, Settings, your profile, the team page, both switchers and Add
+  project follow the design rules; missing setup is one amber line, and the user menu's tooltip no longer covers it.
 - Project pages follow the design rules: noun titles without a sentence under them, numbers in one row, status as a
   dot and a word, and plain words for log events.
 - The conversation page keeps the transcript, plan, Status, Release and three Screens; Map and Parts live on the

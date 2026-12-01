@@ -232,7 +232,7 @@ test("in a conversation the panel shows only that conversation's waiting command
   fireEvent.click(screen.getByRole("button", { name: /^Observer: Watching/ }))
   expect(await screen.findByText("rm -rf build/a")).toBeTruthy()
   expect(screen.queryByText("rm -rf build/b")).toBeNull()
-  expect(screen.getByText(/1 more command waits/)).toBeTruthy()
+  expect(screen.getByText(/1 waiting in other conversations/)).toBeTruthy()
 })
 
 test("ObserverPageView renders workspace controls, quick toggle, and open full console link in sheet", async () => {
@@ -279,7 +279,8 @@ test("ObserverPageView renders workspace controls, quick toggle, and open full c
   )
   await act(async () => {})
 
-  expect(screen.getByText("Answered color question")).toBeTruthy()
+  fireEvent.click(screen.getByText("Options and evidence"))
+  expect(await screen.findByText("Answered color question")).toBeTruthy()
   await act(async () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Watch all projects" })[0]!)
   })

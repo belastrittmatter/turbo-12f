@@ -10,6 +10,7 @@ import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
 import { Textarea } from "@/components/optics/textarea"
 import { ErrorState, PageSkeleton } from "@/components/page"
+import { Tip } from "@/components/optics/tooltip"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
@@ -44,12 +45,12 @@ const fields = [
 
 type Draft = Required<Pick<UserProfile, (typeof fields)[number]>>
 
-const standards: { key: keyof Draft; label: string; hint: string }[] = [
-  { key: "alwaysAccept", label: "What you always accept", hint: "Sensible defaults, small copy changes, the simpler layout…" },
-  { key: "nonNegotiables", label: "What you never accept", hint: "Losing data, fake placeholder text, a change nobody asked for…" },
-  { key: "observerMustWait", label: "What should always wait for you", hint: "Prices, billing, anything a customer will see first…" },
-  { key: "observerMayAnswer", label: "What the Observer may answer for you", hint: "Wording, colours, naming, small layout choices…" },
-  { key: "generalContext", label: "Anything else it should know", hint: "Who you build for, what you care about most…" },
+const standards: { key: keyof Draft; label: string; example: string }[] = [
+  { key: "alwaysAccept", label: "What you always accept", example: "Sensible defaults, small copy changes, the simpler layout…" },
+  { key: "nonNegotiables", label: "What you never accept", example: "Losing data, fake placeholder text, a change nobody asked for…" },
+  { key: "observerMustWait", label: "What should always wait for you", example: "Prices, billing, anything a customer will see first…" },
+  { key: "observerMayAnswer", label: "What the Observer may answer for you", example: "Wording, colours, naming, small layout choices…" },
+  { key: "generalContext", label: "Anything else it should know", example: "Who you build for, what you care about most…" },
 ]
 
 const emptyDraft = (p?: UserProfile): Draft => ({
@@ -93,24 +94,21 @@ function Choice({
       <legend className="mb-1 text-sm font-medium">{legend}</legend>
       <div className="grid gap-2 sm:grid-cols-3">
         {options.map((o) => (
-          <label
-            key={o.value}
-            className="has-[:focus-visible]:ring-ring/50 has-[:checked]:border-primary has-[:checked]:bg-primary/5 hover:bg-accent/40 block rounded-lg border p-3 transition-colors has-[:focus-visible]:ring-2"
-          >
-            <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="sr-only" />
-            <span className="flex items-center gap-1.5 text-sm font-medium">
+          <Tip key={o.value} label={o.hint}>
+            <label className="has-[:focus-visible]:ring-ring/50 has-[:checked]:border-primary has-[:checked]:bg-primary/5 hover:bg-accent/40 flex items-center gap-1.5 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors has-[:focus-visible]:ring-2">
+              <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="sr-only" />
               {value === o.value && <Check className="text-primary size-3.5" weight="bold" aria-hidden />}
               {o.label}
-            </span>
-            <span className="text-muted-foreground mt-1 block text-xs text-pretty">{o.hint}</span>
-          </label>
+              <span className="sr-only">{o.hint}</span>
+            </label>
+          </Tip>
         ))}
       </div>
     </fieldset>
   )
 }
 
-function Field({ id, label, hint, value, max, error, children }: { id: string; label: string; hint?: string; value: string; max: number; error?: string; children: ReactNode }) {
+function Field({ id, label, value, max, error, children }: { id: string; label: string; value: string; max: number; error?: string; children: ReactNode }) {
   const count = [...value.trim()].length
   return (
     <div className="grid gap-1.5">
@@ -123,7 +121,6 @@ function Field({ id, label, hint, value, max, error, children }: { id: string; l
         )}
       </div>
       {children}
-      {hint && !error && <p className="text-muted-foreground text-xs">{hint}</p>}
       <FieldError message={error} />
     </div>
   )
@@ -253,12 +250,9 @@ export function ProfileForm({
       )}
 
       <section aria-labelledby={`${base}-decide`} className="space-y-6">
-        <div>
-          <h2 id={`${base}-decide`} className="text-lg font-semibold">
-            How you decide
-          </h2>
-          <p className="text-muted-foreground mt-1 text-sm text-pretty">Three answers cover most routine questions. Skip any you are unsure about.</p>
-        </div>
+        <h2 id={`${base}-decide`} className="text-lg font-semibold">
+          How you decide
+        </h2>
 
         <div className="grid gap-3">
           <Field id={`${base}-tradeoff`} label="When there is a trade-off, what wins?" value={draft.tradeoffPriority} max={limits.short} error={fieldErrors.tradeoffPriority}>
@@ -294,16 +288,14 @@ export function ProfileForm({
 
       <details className="group" open={holds || Object.keys(fieldErrors).some((k) => standards.some((s) => s.key === k))}>
         <summary className="focus-visible:ring-ring/50 -mx-1 flex list-none items-center justify-between rounded-md px-1 py-1 text-lg font-semibold outline-none focus-visible:ring-2 [&::-webkit-details-marker]:hidden">
-          <span>
-            Your rules <span className="text-muted-foreground text-sm font-normal">optional</span>
-          </span>
+          <span>Your rules</span>
           <span className="text-muted-foreground text-sm font-normal group-open:hidden">Add</span>
           <span className="text-muted-foreground hidden text-sm font-normal group-open:inline">Hide</span>
         </summary>
         <div className="mt-5 grid gap-5">
           {standards.map((s) => (
-            <Field key={s.key} id={`${base}-${s.key}`} label={s.label} hint={s.hint} value={draft[s.key]} max={limits.long} error={fieldErrors[s.key]}>
-              <Textarea id={`${base}-${s.key}`} rows={2} value={draft[s.key]} onChange={(e) => set(s.key, e.target.value as never)} />
+            <Field key={s.key} id={`${base}-${s.key}`} label={s.label} value={draft[s.key]} max={limits.long} error={fieldErrors[s.key]}>
+              <Textarea id={`${base}-${s.key}`} rows={2} value={draft[s.key]} placeholder={s.example} onChange={(e) => set(s.key, e.target.value as never)} />
             </Field>
           ))}
         </div>

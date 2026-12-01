@@ -1,35 +1,29 @@
-import { CheckCircle, CircleDashed, GithubLogo, Spinner, TerminalWindow, WarningCircle, XCircle, Sparkle, type Icon } from "@phosphor-icons/react"
+import { CheckCircle, GithubLogo, Spinner, TerminalWindow, XCircle, Sparkle, type Icon } from "@phosphor-icons/react"
 import type { ReactNode } from "react"
 
 import type { ConnectionKind, ConnectionTestResult, ConnectionView } from "@/api/types"
-import { ago, copy, when } from "@/components/account/connections/model"
+import { ago, usedFor, when } from "@/components/account/connections/model"
 import { Row } from "@/components/evidence/frame"
+import { Tip } from "@/components/optics/tooltip"
+import { StatusDot, type Tone } from "@/components/status"
 import { cn } from "@/lib/utils"
 
 const glyph: Record<ConnectionKind, Icon> = { github: GithubLogo, agy: Sparkle, omp: TerminalWindow }
 
-type Tone = "connected" | "attention" | "idle"
+type State = "connected" | "expired" | "idle" | "unavailable"
 
-function toneOf(c: ConnectionView): Tone {
-  if (c.reconnect) return "attention"
-  return c.connected ? "connected" : "idle"
+function stateOf(c: ConnectionView, unavailable: boolean): State {
+  if (c.reconnect) return "expired"
+  if (c.connected) return "connected"
+  return unavailable ? "unavailable" : "idle"
 }
 
-const status: Record<Tone, { icon: Icon; text: string; word: string; weight: "fill" | "regular" }> = {
-  connected: { icon: CheckCircle, text: "text-success", word: "Connected", weight: "fill" },
-  attention: { icon: WarningCircle, text: "text-danger", word: "Sign in again", weight: "fill" },
-  idle: { icon: CircleDashed, text: "text-muted-foreground", word: "Not connected", weight: "regular" },
-}
-
-/** Colour, icon and word: a connection is never only a colour. */
-function Status({ tone }: { tone: Tone }) {
-  const { icon: Glyph, text, word, weight } = status[tone]
-  return (
-    <span className={cn("inline-flex items-center gap-1 text-xs font-medium", text)}>
-      <Glyph className="size-3.5" weight={weight} aria-hidden />
-      {word}
-    </span>
-  )
+/** A missing setup is amber; an expired sign-in blocks runs, so it is the one red. */
+const status: Record<State, { tone: Tone; word: string }> = {
+  connected: { tone: "success", word: "Connected" },
+  expired: { tone: "danger", word: "Expired" },
+  idle: { tone: "neutral", word: "Not connected" },
+  unavailable: { tone: "warn", word: "Not set up" },
 }
 
 /** The outcome of "Test connection", one line per thing the connection holds. */
@@ -56,47 +50,58 @@ export function TestOutcome({ results, testing }: { results?: ConnectionTestResu
   )
 }
 
-/** One of the person's own connections: what it holds, when a run last used it, and the actions that change or check it. */
+/** One of the person's own connections: its name (what it is used for in a tooltip), its state and the actions that change or check it. */
 export function ConnectionRow({
   connection,
-  summary,
+  unavailable = false,
   detailed,
   action,
   outcome,
 }: {
   connection: ConnectionView
-  summary: string
+  /** GitHub sign-in is not configured on this factory, so there is nothing to connect. */
+  unavailable?: boolean
   detailed: boolean
   action: ReactNode
   outcome?: ReactNode
 }) {
-  const tone = toneOf(connection)
+  const state = stateOf(connection, unavailable)
   const Glyph = glyph[connection.kind]
-  const held = (connection.provides ?? []).map((p) => p.title)
-  const used = connection.connected ? (connection.lastUsedAt ? `Last used ${ago(connection.lastUsedAt)}` : "Not used by a run yet") : ""
-  const rows: { label: string; value: string }[] = [
-    { label: "Used for", value: copy[connection.kind].usedFor },
-    ...(connection.connected && connection.label ? [{ label: "Connected as", value: `@${connection.label}` }] : []),
-    ...(connection.connected && connection.licence ? [{ label: "Licence", value: connection.licence }] : []),
-    ...(held.length > 0 && connection.kind !== "github" ? [{ label: "Holds", value: held.join(", ") }] : []),
-    ...(connection.connected ? [{ label: "Added or changed", value: when(connection.updatedAt) }] : []),
-    ...(connection.lastUsedAt ? [{ label: "Last used by a run", value: when(connection.lastUsedAt) }] : []),
-    ...(connection.expiresAt ? [{ label: "Token renews", value: `${when(connection.expiresAt)}, automatically` }] : []),
-    { label: "Stored", value: "Sealed on the server, never shown again" },
-  ]
+  const held = connection.connected && connection.kind !== "github" ? (connection.provides ?? []).map((p) => p.title) : []
+  const facts: ReactNode[] = []
+  if (connection.connected && connection.kind === "github" && connection.label) facts.push(<span key="as">@{connection.label}</span>)
+  if (connection.connected && connection.licence) facts.push(<span key="licence">Licence: {connection.licence}</span>)
+  if (held.length > 0) facts.push(<span key="held">{held.join(" · ")}</span>)
+  if (connection.connected && connection.lastUsedAt) facts.push(<span key="used">Last used {ago(connection.lastUsedAt)}</span>)
+  const dates: { label: string; value: string }[] = connection.connected
+    ? [
+        { label: "Added or changed", value: when(connection.updatedAt) },
+        ...(connection.lastUsedAt ? [{ label: "Last used by a run", value: when(connection.lastUsedAt) }] : []),
+        ...(connection.expiresAt ? [{ label: "Token renews", value: when(connection.expiresAt) }] : []),
+      ]
+    : []
+  const { tone, word } = status[state]
+  const label = (
+    <span tabIndex={state === "unavailable" ? 0 : undefined} className={cn("inline-flex items-center gap-1.5 text-xs", state === "expired" ? "text-danger font-medium" : "text-muted-foreground")}>
+      <StatusDot tone={tone} />
+      {word}
+    </span>
+  )
   return (
-    <Row edge={tone === "attention" ? "failed" : undefined} icon={<Glyph className="size-5" aria-hidden />} trailing={action}>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <h3 className="text-sm font-medium">{connection.name}</h3>
-        <Status tone={tone} />
-        {used && <span className="text-muted-foreground text-xs">{used}</span>}
+    <Row edge={state === "expired" ? "failed" : undefined} icon={<Glyph className="size-5" aria-hidden />} trailing={action}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <Tip label={usedFor[connection.kind]}>
+          <h3 tabIndex={0} className="focus-visible:ring-ring/50 rounded text-sm font-medium outline-none focus-visible:ring-2">
+            {connection.name}
+          </h3>
+        </Tip>
+        {state === "unavailable" ? <Tip label="Ask the Operator to set up GitHub sign-in.">{label}</Tip> : label}
       </div>
-      <p className="text-muted-foreground mt-0.5 text-sm text-pretty">{summary}</p>
-      {held.length > 0 && connection.kind !== "github" && <p className="mt-1 text-xs">{held.join(" · ")}</p>}
+      {facts.length > 0 && <p className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-3 text-xs">{facts}</p>}
       {outcome}
-      {detailed && (
+      {detailed && dates.length > 0 && (
         <dl className="mt-3 grid gap-x-10 text-xs sm:grid-cols-2">
-          {rows.map((r) => (
+          {dates.map((r) => (
             <div key={r.label} className="flex min-w-0 items-baseline justify-between gap-4 border-b py-1.5">
               <dt className="text-muted-foreground shrink-0">{r.label}</dt>
               <dd className="min-w-0 text-right text-pretty">{r.value}</dd>

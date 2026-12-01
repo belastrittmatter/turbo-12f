@@ -11,7 +11,7 @@ import { Button } from "@/components/optics/button"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
-import { formatTime } from "@/lib/format"
+import { StatusDot } from "@/components/status"
 import { useApp } from "@/lib/store"
 
 /** Who you are to your teammates: a name, a handle to be invited by, and the email you sign in with. */
@@ -62,7 +62,7 @@ export function ProfileSettings({ d, refetch }: { d: AccountSettingsPage; refetc
   }
 
   return (
-    <SettingsGroup id="you" title="You" description="What teammates see when they add you to a team.">
+    <SettingsGroup id="you" title="You">
       <div className="mb-6 flex items-center gap-3">
         <Avatar descriptor={d.avatar} label={d.displayName || d.email} className="size-14 text-lg" />
         <div className="min-w-0">
@@ -74,7 +74,7 @@ export function ProfileSettings({ d, refetch }: { d: AccountSettingsPage; refetc
               </Badge>
             )}
           </p>
-          <p className="text-muted-foreground text-sm">Member since {formatTime(d.created)}</p>
+          <p className="text-muted-foreground text-sm">Member since {new Date(d.created * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
         </div>
         <PictureEditor
           path="/api/account/avatar"
@@ -90,7 +90,7 @@ export function ProfileSettings({ d, refetch }: { d: AccountSettingsPage; refetc
       <form onSubmit={(e) => void submit(e)} className="grid max-w-md gap-4">
         <div className="grid gap-1.5">
           <Label htmlFor="settings-name">Name</Label>
-          <Input id="settings-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="How teammates see you" maxLength={120} autoComplete="name" />
+          <Input id="settings-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" maxLength={120} autoComplete="name" />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="settings-handle">Handle</Label>
@@ -106,15 +106,17 @@ export function ProfileSettings({ d, refetch }: { d: AccountSettingsPage; refetc
               className="pl-7 font-mono"
               maxLength={30}
               autoComplete="off"
-              aria-describedby="settings-handle-help"
             />
           </div>
-          <p id="settings-handle-help" className="text-muted-foreground text-sm">
-            2–30 lowercase letters, digits, hyphens or underscores. It is unique, and teammates can invite you with it instead of your email.
-          </p>
           {handleChanged && check && cleanHandle !== "" && (
-            <p role="status" className={check.ok ? "text-success text-sm" : "text-danger text-sm"}>
-              {check.ok ? `@${check.handle} is free.` : check.reason}{" "}
+            <p role="status" className={check.ok ? "text-muted-foreground flex items-center gap-1.5 text-xs" : "text-danger text-sm"}>
+              {check.ok ? (
+                <>
+                  <StatusDot tone="success" /> Free
+                </>
+              ) : (
+                check.reason
+              )}{" "}
               {!check.ok && check.suggestion && (
                 <button type="button" className="text-foreground underline underline-offset-4" onClick={() => setHandle(check.suggestion ?? "")}>
                   Use @{check.suggestion}
@@ -126,7 +128,6 @@ export function ProfileSettings({ d, refetch }: { d: AccountSettingsPage; refetc
         <div className="grid gap-1.5">
           <Label htmlFor="settings-email">Email</Label>
           <Input id="settings-email" value={d.email} readOnly disabled />
-          <p className="text-muted-foreground text-sm">Your email is how you sign in. It cannot be changed here.</p>
         </div>
         {error && (
           <p role="alert" className="text-danger text-sm">

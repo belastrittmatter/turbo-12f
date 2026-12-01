@@ -1,22 +1,17 @@
-import { CheckCircle, CircleDashed } from "@phosphor-icons/react"
 import type { ReactNode } from "react"
 
+import { Tip } from "@/components/optics/tooltip"
+import { StatusDot } from "@/components/status"
 import { cn } from "@/lib/utils"
 
-/**
- * One group of settings: what the group is on the left, its rows on the right.
- * On a phone the title sits above the rows. Hairlines separate rows; there is no card around them.
- */
-export function SettingsGroup({ id, title, description, children, className }: { id?: string; title: string; description?: ReactNode; children: ReactNode; className?: string }) {
+/** One group of settings, in the style of the project garage: a noun for a title, its rows below, a hairline above. The danger group wears the danger tone. */
+export function SettingsGroup({ id, title, tone = "default", children }: { id: string; title: string; tone?: "default" | "danger"; children: ReactNode }) {
   return (
-    <section aria-labelledby={id ? `${id}-title` : undefined} id={id} className={cn("grid gap-x-12 gap-y-4 py-8 first:pt-0 lg:grid-cols-[15rem_minmax(0,1fr)]", className)}>
-      <div className="max-w-sm">
-        <h2 id={id ? `${id}-title` : undefined} className="text-base font-semibold">
-          {title}
-        </h2>
-        {description && <p className="text-muted-foreground mt-1 text-sm text-pretty">{description}</p>}
-      </div>
-      <div className="min-w-0 max-w-2xl">{children}</div>
+    <section id={id} aria-labelledby={`${id}-title`} className={cn("border-t pt-8 pb-10 first:border-t-0 first:pt-0", tone === "danger" && "border-danger/40")}>
+      <h2 id={`${id}-title`} className={cn("text-xl font-semibold", tone === "danger" && "text-danger")}>
+        {title}
+      </h2>
+      <div className="mt-5 min-w-0">{children}</div>
     </section>
   )
 }
@@ -30,17 +25,29 @@ export function SettingsRows({ label, children }: { label: string; children: Rea
   )
 }
 
-/** One row: what it is and its state on the left, the one action it needs on the right. `below` holds a form that opens from the action. */
-export function SettingsRow({ title, status, description, action, below }: { title: ReactNode; status?: ReactNode; description?: ReactNode; action?: ReactNode; below?: ReactNode }) {
+/**
+ * One row: its name and state on the left, the one action it needs on the right. `detail` is a quiet fact under the name
+ * (never a sentence of advice); `hint` is the rare line that belongs in a tooltip on the name. `below` holds a form that opens from the action.
+ */
+export function SettingsRow({ title, status, detail, hint, action, below }: { title: ReactNode; status?: ReactNode; detail?: ReactNode; hint?: ReactNode; action?: ReactNode; below?: ReactNode }) {
+  const name = <h3 className="text-sm font-medium">{title}</h3>
   return (
     <li className="grid gap-3 py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div className="min-w-0 flex-1 basis-60">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h3 className="text-sm font-medium">{title}</h3>
+            {hint ? (
+              <Tip label={hint}>
+                <h3 tabIndex={0} className="focus-visible:ring-ring/50 rounded text-sm font-medium outline-none focus-visible:ring-2">
+                  {title}
+                </h3>
+              </Tip>
+            ) : (
+              name
+            )}
             {status}
           </div>
-          {description && <p className="text-muted-foreground mt-0.5 text-sm text-pretty">{description}</p>}
+          {detail && <p className="text-muted-foreground mt-0.5 text-sm">{detail}</p>}
         </div>
         {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
       </div>
@@ -49,12 +56,11 @@ export function SettingsRow({ title, status, description, action, below }: { tit
   )
 }
 
-/** A state in a word and an icon, so it never rests on colour alone. */
+/** A state as a small dot and one word. */
 export function StateWord({ on, children }: { on: boolean; children: ReactNode }) {
-  const Glyph = on ? CheckCircle : CircleDashed
   return (
-    <span className={cn("inline-flex items-center gap-1 text-sm", on ? "text-success" : "text-muted-foreground")}>
-      <Glyph className="size-4" weight={on ? "fill" : "regular"} aria-hidden />
+    <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
+      <StatusDot tone={on ? "success" : "neutral"} />
       {children}
     </span>
   )

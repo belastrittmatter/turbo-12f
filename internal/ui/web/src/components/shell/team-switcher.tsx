@@ -3,9 +3,10 @@ import { useState } from "react"
 import { useNavigate } from "react-router"
 
 import { TeamIcon } from "@/components/avatar"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
 import { useApp } from "@/lib/store"
 import { useTeamScope } from "@/lib/team-scope"
+import { cn } from "@/lib/utils"
 import { CreateTeamDialog } from "@/pages/team"
 
 const trigger =
@@ -33,7 +34,6 @@ export function TeamSwitcher({ onNavigate }: { onNavigate: () => void }) {
             }
           />
           <DropdownMenuContent align="start" className="min-w-56">
-            <DropdownMenuLabel className="text-xs">Team workspace</DropdownMenuLabel>
             {teams.map((t) => (
               <DropdownMenuItem
                 key={t.slug}
@@ -48,10 +48,7 @@ export function TeamSwitcher({ onNavigate }: { onNavigate: () => void }) {
                     <TeamIcon icon={t.icon} name={t.name} className="size-5 text-[0.6875rem]" />
                     <span className="truncate">{t.name}</span>
                   </span>
-                  <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                    <span>{t.projectCount}</span>
-                    {current.slug === t.slug && <Check className="size-3.5" aria-hidden />}
-                  </span>
+                  <Check className={cn("size-3.5 shrink-0", current.slug !== t.slug && "invisible")} aria-hidden />
                 </span>
               </DropdownMenuItem>
             ))}

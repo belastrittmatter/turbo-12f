@@ -340,7 +340,7 @@ export function AgentPicker({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tip label={!currentConnected ? `${summary} (${harnessUnavailableReason(agent, current.harness)})` : summary}>
+      <Tip label={!currentConnected ? harnessUnavailableReason(agent, current.harness) : undefined}>
         <PopoverTrigger
           render={
             <button
@@ -349,7 +349,7 @@ export function AgentPicker({
               aria-label={`Agent: ${summary}`}
               className={cn(
                 "text-muted-foreground hover:text-foreground hover:bg-muted/70 focus-visible:ring-ring/50 inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 disabled:opacity-50",
-                (agent.error || !currentConnected) && "text-danger",
+                agent.error ? "text-danger" : !currentConnected && "text-warning",
               )}
             />
           }
@@ -361,7 +361,7 @@ export function AgentPicker({
             </span>
             <span className="text-foreground truncate font-medium">{modelText}</span>
             {reasoningText && <span className="text-muted-foreground shrink-0">{reasoningText}</span>}
-            {!currentConnected && <span className="text-danger shrink-0 text-[0.6875rem]">Not connected</span>}
+            {!currentConnected && <span className="text-warning shrink-0 text-[0.6875rem]">Not connected</span>}
           </span>
           <CaretDown className="size-3 shrink-0 opacity-60" aria-hidden />
         </PopoverTrigger>

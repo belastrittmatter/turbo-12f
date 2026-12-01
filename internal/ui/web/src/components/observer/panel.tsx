@@ -48,19 +48,20 @@ function WatchHere({ observer, project, conversation }: { observer: ObserverPage
   )
 }
 
-/** What it is doing now, in one sentence, with the one switch that matters here. */
+/** Observer's state as a dot and a word, what it is doing now, and the one switch that matters here. */
 function DoingNow({ observer, operator, project, conversation }: { observer: ObserverPage; operator: boolean; project: string; conversation: string }) {
-  const look = observerStatusLook[observer.status]
   const current = observer.current
   const here = conversation !== "" && (observer.availableConversations ?? []).some((c) => c.id === conversation)
   const watchingHere = observer.on && (observer.conversations ?? []).includes(conversation)
+  const notHere = here && observer.on && !watchingHere
+  const state = notHere ? "off" : observer.status
   return (
     <section aria-label="What it is doing now" className="grid gap-2">
       <div className="flex items-center gap-2">
-        <ObserverStatusDot status={observer.status} />
-        <span className="text-sm font-medium">{look.label}</span>
+        <ObserverStatusDot status={state} />
+        <span className="text-sm font-medium">{notHere ? "Not watching" : observerStatusLook[state].label}</span>
       </div>
-      {current ? (
+      {current && (
         <p className="flex flex-wrap items-center gap-1.5 text-sm text-pretty">
           <span>
             {observerKinds[current.kind].label}
@@ -72,10 +73,6 @@ function DoingNow({ observer, operator, project, conversation }: { observer: Obs
             )}
           </span>
           {current.request !== conversation && <ObserverProjectBadge project={current.project} />}
-        </p>
-      ) : (
-        <p className="text-muted-foreground text-sm text-pretty">
-          {here ? (watchingHere ? "Watching this conversation. Nothing to decide right now." : "Not watching this conversation.") : look.idle}
         </p>
       )}
       {operator ? (
@@ -144,7 +141,7 @@ export function ObserverPanel({
       </div>
       <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain p-4">
         {!observer ? (
-          <p className="text-muted-foreground text-sm">{error ? `The Observer did not load: ${error.message}` : "Loading the Observer."}</p>
+          <p className="text-muted-foreground text-sm">{error ? `The Observer did not load: ${error.message}` : "Loading"}</p>
         ) : (
           <>
             {waiting.length > 0 && (
@@ -156,27 +153,22 @@ export function ObserverPanel({
               </section>
             )}
             {elsewhere > 0 && (
-              <p className="text-muted-foreground text-sm">
-                {elsewhere === 1 ? "1 more command waits" : `${elsewhere} more commands wait`} in other conversations.{" "}
-                <Link to="/observer" onClick={onNavigate} className="text-foreground font-medium underline underline-offset-4">
-                  Review them
-                </Link>
-              </p>
+              <Link to="/observer" onClick={onNavigate} className="text-foreground text-sm font-medium underline underline-offset-4">
+                {elsewhere} waiting in other conversations
+              </Link>
             )}
             <DoingNow observer={observer} operator={operator} project={activeProject} conversation={activeConversation} />
             <Block title="Recent decisions">
               {log.length === 0 ? (
-                <p className="text-muted-foreground text-sm text-pretty">
-                  {scopeName ? `No decisions in ${scopeName} yet.` : "No decisions yet. Each one shows here with its reason once the Observer acts."}
-                </p>
+                <p className="text-muted-foreground text-sm">{scopeName ? `No decisions in ${scopeName} yet` : "No decisions yet"}</p>
               ) : (
                 <>
                   <ul className="grid gap-4 divide-y [&>li]:pt-4 [&>li:first-child]:pt-0">
                     {log.slice(0, DECISIONS_SHOWN).map((e, i) => (
-                      <ObserverEntryCard key={`${e.at}-${e.kind}-${e.item}-${i}`} entry={e} showRequest={!activeConversation} />
+                      <ObserverEntryCard key={`${e.at}-${e.kind}-${e.item}-${i}`} entry={e} showRequest={!activeConversation} showProject={!activeProject} />
                     ))}
                   </ul>
-                  {log.length > DECISIONS_SHOWN && <p className="text-muted-foreground text-xs">Latest {DECISIONS_SHOWN} of {log.length}.</p>}
+                  {log.length > DECISIONS_SHOWN && <p className="text-muted-foreground text-xs tabular-nums">{DECISIONS_SHOWN} of {log.length}</p>}
                 </>
               )}
             </Block>

@@ -17,6 +17,7 @@ import { Label } from "@/components/optics/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
 import { toast } from "@/components/optics/sonner"
 import { teamRoleOptions } from "@/components/team-setup-panel"
+import { StatusDot } from "@/components/status"
 import { CopyButton } from "@/components/ui-kit"
 import { formatTime } from "@/lib/format"
 import { useApp } from "@/lib/store"
@@ -160,29 +161,38 @@ function InvitedRow({ m, d, busy, run }: { m: TeamMemberView; d: TeamPage; busy:
         </span>
       }
       trailing={
-        d.canManage && (
-          <Confirm
-            trigger={
-              <Button type="button" variant="outline" size="sm" disabled={busy}>
-                Revoke invite
-              </Button>
-            }
-            title={`Revoke the invite for ${m.email}?`}
-            description="They are removed from this team and the sign-in link stops working."
-            confirmLabel="Revoke"
-            destructive
-            onConfirm={() => run(`/api/t/${encodeURIComponent(d.slug)}/invites/revoke`, { email: m.email })}
-          />
-        )
+        <>
+          <span className="text-muted-foreground w-28 text-sm capitalize">{m.role}</span>
+          {d.canManage && (
+            <Confirm
+              trigger={
+                <Button type="button" variant="outline" size="sm" disabled={busy}>
+                  Revoke invite
+                </Button>
+              }
+              title={`Revoke the invite for ${m.email}?`}
+              description="They are removed from this team and the sign-in link stops working."
+              confirmLabel="Revoke"
+              destructive
+              onConfirm={() => run(`/api/t/${encodeURIComponent(d.slug)}/invites/revoke`, { email: m.email })}
+            />
+          )}
+        </>
       }
     >
-      <div className="truncate text-sm font-medium">{m.email}</div>
-      <Tip label={m.pending ? formatTime(m.pending.created) : undefined}>
-        <div className="text-muted-foreground text-xs">
-          Invited as {m.role}
-          {m.pending && ` by ${m.pending.by} ${agoInWords(m.pending.created)}`}
-        </div>
-      </Tip>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="truncate text-sm font-medium">{m.email}</span>
+        <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
+          <StatusDot tone="neutral" /> Invited
+        </span>
+      </div>
+      {m.pending && (
+        <Tip label={formatTime(m.pending.created)}>
+          <div className="text-muted-foreground truncate text-xs">
+            {m.pending.by} · {agoInWords(m.pending.created)}
+          </div>
+        </Tip>
+      )}
     </PersonRow>
   )
 }
@@ -203,7 +213,6 @@ export function TeamPeople({ d, access, syncAfterMutation }: { d: TeamPage; acce
 
   const active = d.members.filter((m) => !m.pending)
   const invited = d.members.filter((m) => m.pending)
-  const ownerCount = active.filter((m) => m.role === "owner").length
   const contacts: KnownContact[] = d.knownContacts ?? []
   const accounts = new Map((access?.data?.users ?? []).map((u) => [u.email, u]))
 
@@ -219,13 +228,7 @@ export function TeamPeople({ d, access, syncAfterMutation }: { d: TeamPage; acce
           onInvited={refetchAll}
           email={inviteEmail}
           setEmail={setInviteEmail}
-          mailHint={
-            !d.mail && !isOperator ? (
-              <p className="text-muted-foreground text-xs text-pretty">This factory does not send mail, so you can add people who already have an account. Ask an Operator to create accounts for new addresses.</p>
-            ) : (
-              <p className="text-muted-foreground text-xs text-pretty">Owners and members build in every project of this team. Viewers read it. Clients ask for work and sign off; they see the client view.</p>
-            )
-          }
+          mailHint={!d.mail && !isOperator ? <p className="text-muted-foreground text-xs text-pretty">This factory sends no mail: only people with an account can be added.</p> : null}
         />
       )}
 
@@ -238,9 +241,6 @@ export function TeamPeople({ d, access, syncAfterMutation }: { d: TeamPage; acce
             <InvitedRow key={m.email} m={m} d={d} busy={busy} run={run} />
           ))}
         </Rows>
-        {d.canManage && ownerCount <= 1 && active.length > 1 && (
-          <p className="text-muted-foreground text-xs text-pretty">This team has one owner. Make someone else an owner before that person can leave or step down.</p>
-        )}
       </div>
     </div>
   )

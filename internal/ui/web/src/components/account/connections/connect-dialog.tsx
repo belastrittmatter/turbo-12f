@@ -5,10 +5,10 @@ import { api, ApiError } from "@/api/client"
 import type { ConnectionView } from "@/api/types"
 import { FilePick } from "@/components/account/connections/file-pick"
 import { gcpProblem } from "@/components/account/connections/model"
-import { TrustNotes } from "@/components/account/connections/trust"
+import { SecurityNote } from "@/components/account/connections/trust"
 import { Alert, AlertDescription } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
-import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
+import { Dialog, DialogClose, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Textarea } from "@/components/optics/textarea"
@@ -126,15 +126,10 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
         <form onSubmit={submit} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4" autoComplete="off">
           <DialogHeader>
             <DialogTitle>{connection.connected ? `Manage your ${name} connection` : `Connect ${name}`}</DialogTitle>
-            <DialogDescription>
-              {kind === "agy"
-                ? "agy runs on Gemini. Give it a key made for this factory, or sign in with Google: with your personal account, or under the licence of your Google Cloud project."
-                : "omp runs on Anthropic and OpenAI models. Add a key for each provider you want to use, or use omp's own sign-in."}
-            </DialogDescription>
           </DialogHeader>
 
           <div className="grid max-h-[calc(100dvh-16rem)] min-w-0 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto pr-1">
-            <TrustNotes compact />
+            <SecurityNote />
 
             {connection.connected && holds.length > 0 && (
               <div className="grid gap-1.5">
@@ -193,19 +188,14 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                     placeholder="AIza…"
                     help={
                       <>
-                        Create one in <Link href="https://aistudio.google.com/apikey">Google AI Studio</Link>, just for this factory. You can set a quota and delete it any time.
+                        Create one in <Link href="https://aistudio.google.com/apikey">Google AI Studio</Link>.
                       </>
                     }
                   />
                 ) : (
                   <div className="grid gap-3">
-                    {agyWay === "signin" ? (
-                      <p className="text-muted-foreground text-xs text-pretty">Runs use your personal Google account and its free or paid personal plan.</p>
-                    ) : (
+                    {agyWay === "project" && (
                       <>
-                        <p className="text-muted-foreground text-xs text-pretty">
-                          Runs use the Gemini Enterprise licence of a Google Cloud project instead of your personal account, and are billed to it. Your Google account needs a licence seat on that project.
-                        </p>
                         <div className="grid gap-1.5">
                           <Label htmlFor="connection-agy-project">Google Cloud project ID</Label>
                           <Input
@@ -218,7 +208,7 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                             placeholder="my-project-123"
                           />
                           <p className="text-muted-foreground text-xs text-pretty">
-                            The project's ID, not its name or number: pick it in the <Link href="https://console.cloud.google.com/projectselector2/home/dashboard">Google Cloud console</Link>.
+                            Not its name or number. Find it in the <Link href="https://console.cloud.google.com/projectselector2/home/dashboard">Google Cloud console</Link>.
                           </p>
                         </div>
                         <div className="grid gap-1.5">
@@ -232,12 +222,12 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                             autoCapitalize="none"
                             placeholder="global"
                           />
-                          <p className="text-muted-foreground text-xs text-pretty">Where the model runs: global, a multi-region such as us or eu, or a region such as europe-west4. Empty means global.</p>
+                          <p className="text-muted-foreground text-xs text-pretty">Empty means global.</p>
                         </div>
                       </>
                     )}
                     {agyWay === "project" && holdsSignIn && !draft.tokenFile && !draft.token.trim() ? (
-                      <p className="text-muted-foreground text-xs text-pretty">Your Google sign-in stays as it is. Choose a sign-in file below only to replace it.</p>
+                      <p className="text-muted-foreground text-xs text-pretty">Your Google sign-in stays as it is unless you choose a file below.</p>
                     ) : null}
                     {pasteInstead ? (
                       <div className="grid gap-1.5">
@@ -250,21 +240,17 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                         label="agy sign-in file"
                         as="base64"
                         path="~/.gemini/antigravity-cli/antigravity-oauth-token"
-                        hint="agy writes this file only when it cannot use your system keyring. If the folder has no such file, see below."
                         onValue={(v) => set({ tokenFile: v })}
                       />
                     )}
                     {!pasteInstead && (
                       <div className="grid gap-1 rounded-md border px-3 py-2">
                         <p className="text-xs font-medium">No antigravity-oauth-token file?</p>
-                        <p className="text-muted-foreground text-xs text-pretty">
-                          On a desktop, agy keeps its sign-in in the system keyring, not in a file. Sign in once with the keyring turned off for that one run, and agy saves the file instead:
-                        </p>
                         <div className="flex items-center gap-2">
                           <code className="min-w-0 flex-1 font-mono text-xs break-all">{agyFileCommand}</code>
                           <CopyButton text={agyFileCommand} label="Copy the sign-in command" />
                         </div>
-                        <p className="text-muted-foreground text-xs text-pretty">Type /login in agy, finish in the browser, quit, then choose the file above. Your keyring sign-in is left as it is.</p>
+                        <p className="text-muted-foreground text-xs text-pretty">Run it, type /login, finish in the browser, quit, then choose the file above.</p>
                       </div>
                     )}
                     <button type="button" className="text-muted-foreground w-fit text-xs underline underline-offset-4" onClick={() => setPasteInstead((p) => !p)}>
@@ -275,10 +261,8 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                       label="Credential scope (only if agy created one)"
                       as="base64"
                       path="~/.config/antigravity/credential-user-scope"
-                      hint="Most people do not have this file; skip it if the path is not there."
                       onValue={(v) => set({ scopeFile: v })}
                     />
-                    <p className="text-muted-foreground text-xs text-pretty">A sign-in file gives the factory the same access as your Google sign-in on this machine. Prefer an API key if you can.</p>
                   </div>
                 )}
               </>
@@ -292,7 +276,7 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                   placeholder="sk-ant-…"
                   help={
                     <>
-                      For Claude models. Create one in the <Link href="https://console.anthropic.com/settings/keys">Anthropic console</Link>, just for this factory.
+                      Create one in the <Link href="https://console.anthropic.com/settings/keys">Anthropic console</Link>.
                     </>
                   }
                 />
@@ -304,7 +288,7 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                   placeholder="sk-…"
                   help={
                     <>
-                      For GPT models. Create one on <Link href="https://platform.openai.com/api-keys">OpenAI's API keys page</Link>, with only the permissions it needs.
+                      Create one on <Link href="https://platform.openai.com/api-keys">OpenAI's API keys page</Link>.
                     </>
                   }
                 />
@@ -313,7 +297,7 @@ export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { c
                   label="Or omp's own sign-in file"
                   as="text"
                   path="~/.omp/profiles/t12-worker/auth.json"
-                  hint="omp saves it after `omp --profile t12-worker` and /login. A key above is safer: a sign-in file carries everything that sign-in can do."
+                  hint="Saved by `omp --profile t12-worker` after /login."
                   onValue={(v) => set({ authJson: v })}
                 />
               </>

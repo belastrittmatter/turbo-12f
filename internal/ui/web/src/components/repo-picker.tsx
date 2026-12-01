@@ -1,11 +1,11 @@
 import { ArrowClockwise, CaretDown, CaretUpDown, Check, Folder, GithubLogo, Lock, Plus, X } from "@phosphor-icons/react"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Link } from "react-router"
 
 import { api } from "@/api/client"
 import type { GitHubRepo, GitHubReposResponse } from "@/api/types"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
+import { ConnectGate, GITHUB_NOT_CONNECTED, isGitHubNotConnected } from "@/components/connect-gate"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/optics/command"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
@@ -68,7 +68,7 @@ export function RepoPicker({
   const [loaded, setLoaded] = useState(() => initialCache !== null)
   const [loading, setLoading] = useState(false)
   const [authNotice, setAuthNotice] = useState<string | null>(() =>
-    initialCache && !initialCache.authenticated ? initialCache.error || "Connect GitHub under Your connections to browse your repositories." : null,
+    initialCache && !initialCache.authenticated ? initialCache.error || GITHUB_NOT_CONNECTED : null,
   )
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [internalPasteText, setInternalPasteText] = useState("")
@@ -104,7 +104,7 @@ export function RepoPicker({
     setLoaded(true)
     if (!res.authenticated) {
       setRepos([])
-      setAuthNotice(res.error || "Connect GitHub under Your connections to browse your repositories.")
+      setAuthNotice(res.error || GITHUB_NOT_CONNECTED)
     } else {
       setAuthNotice(null)
       setRepos(res.repos ?? [])
@@ -133,7 +133,10 @@ export function RepoPicker({
         if (err instanceof DOMException && err.name === "AbortError") return
         if (seq !== reqSeq.current) return
         setLoaded(true)
-        if (!cached) {
+        if (isGitHubNotConnected(err)) {
+          setRepos([])
+          setAuthNotice(GITHUB_NOT_CONNECTED)
+        } else if (!cached) {
           setAuthNotice(null)
           setFetchError(err instanceof Error ? err.message : "Could not load GitHub repositories.")
         }
@@ -232,7 +235,7 @@ export function RepoPicker({
         onBlur={() => {
           if (pasteText.trim()) applyAndMaybeClose(pasteText)
         }}
-        placeholder="Or paste owner/repo or GitHub repo URL"
+        placeholder="Paste owner/repo or URL"
         autoComplete="off"
         className={cn("font-mono text-xs", inline && "h-8")}
       />
@@ -250,54 +253,52 @@ export function RepoPicker({
 
   const popover = (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <Tip label={inline ? repoTargetLabel(target) : undefined}>
-        <PopoverTrigger
-          render={
-            inline ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                role="combobox"
-                aria-expanded={open}
-                aria-label="Project"
-                disabled={disabled}
-                className="text-foreground hover:bg-muted/80 h-7 max-w-44 justify-start gap-1.5 rounded-md px-2 font-mono text-xs font-medium sm:max-w-60"
-              />
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                role="combobox"
-                aria-expanded={open}
-                aria-labelledby="project-label"
-                disabled={disabled}
-                className="w-full justify-between font-mono text-xs sm:w-64 sm:text-sm"
-              />
-            )
-          }
-        >
-          {inline ? (
-            <>
-              {target.kind === "repo" ? (
-                <GithubLogo className="size-3.5 shrink-0" aria-hidden />
-              ) : (
-                <Folder className="size-3.5 shrink-0" aria-hidden />
-              )}
-              <span className="min-w-0 truncate">{repoTargetLabel(target)}</span>
-              <CaretDown className="text-muted-foreground size-3 shrink-0 opacity-70" aria-hidden />
-            </>
+      <PopoverTrigger
+        render={
+          inline ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              role="combobox"
+              aria-expanded={open}
+              aria-label="Project"
+              disabled={disabled}
+              className="text-foreground hover:bg-muted/80 h-7 max-w-44 justify-start gap-1.5 rounded-md px-2 font-mono text-xs font-medium sm:max-w-60"
+            />
           ) : (
-            <>
-              <span className="flex min-w-0 items-center gap-1.5 truncate">
-                {targetHasGitHub && <GithubLogo className="size-3.5 shrink-0" aria-hidden />}
-                <span className="truncate">{repoTargetLabel(target)}</span>
-              </span>
-              <CaretUpDown className="text-muted-foreground ml-2 size-3.5 shrink-0" aria-hidden />
-            </>
-          )}
-        </PopoverTrigger>
-      </Tip>
+            <Button
+              type="button"
+              variant="outline"
+              role="combobox"
+              aria-expanded={open}
+              aria-labelledby="project-label"
+              disabled={disabled}
+              className="w-full justify-between font-mono text-xs sm:w-64 sm:text-sm"
+            />
+          )
+        }
+      >
+        {inline ? (
+          <>
+            {target.kind === "repo" ? (
+              <GithubLogo className="size-3.5 shrink-0" aria-hidden />
+            ) : (
+              <Folder className="size-3.5 shrink-0" aria-hidden />
+            )}
+            <span className="min-w-0 truncate">{repoTargetLabel(target)}</span>
+            <CaretDown className="text-muted-foreground size-3 shrink-0 opacity-70" aria-hidden />
+          </>
+        ) : (
+          <>
+            <span className="flex min-w-0 items-center gap-1.5 truncate">
+              {targetHasGitHub && <GithubLogo className="size-3.5 shrink-0" aria-hidden />}
+              <span className="truncate">{repoTargetLabel(target)}</span>
+            </span>
+            <CaretUpDown className="text-muted-foreground ml-2 size-3.5 shrink-0" aria-hidden />
+          </>
+        )}
+      </PopoverTrigger>
       <PopoverContent
         align="start"
         side="bottom"
@@ -307,7 +308,7 @@ export function RepoPicker({
       >
         <Command className="rounded-lg">
           <CommandInput
-            placeholder="Search projects or GitHub repos…"
+            placeholder="Search projects or repos…"
             endAdornment={
               canConnect ? (
                 <Tip label="Refresh GitHub repositories">
@@ -326,28 +327,7 @@ export function RepoPicker({
             }
           />
           <CommandList className="max-h-[340px] min-h-[180px]">
-            {authNotice && (
-              <div className="bg-muted/50 text-muted-foreground mx-2 my-1.5 flex items-start justify-between gap-2 rounded-md border px-2.5 py-2 text-xs">
-                <span>{authNotice}</span>
-                <div className="flex shrink-0 items-center gap-2">
-                  <Link
-                    to="/connections"
-                    onClick={() => setOpen(false)}
-                    className="text-foreground font-medium underline underline-offset-2"
-                  >
-                    Connect GitHub
-                  </Link>
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => void loadRepos(false)}
-                    className="text-foreground shrink-0 font-medium hover:underline disabled:opacity-50"
-                  >
-                    Retry
-                  </button>
-                </div>
-              </div>
-            )}
+            {authNotice && <ConnectGate reason={authNotice} action="Connect" onNavigate={() => setOpen(false)} className="px-3 py-2 text-xs" />}
             {fetchError && (
               <div className="bg-danger/10 text-danger mx-2 my-1.5 flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs">
                 <span>{fetchError}</span>
@@ -374,10 +354,7 @@ export function RepoPicker({
                   }}
                 >
                   <Check className={cn("size-3.5 shrink-0", target.kind === "none" ? "opacity-100" : "opacity-0")} aria-hidden />
-                  <div className="flex min-w-0 flex-1 items-baseline gap-2">
-                    <span className="truncate text-xs font-medium">New project</span>
-                    <span className="text-muted-foreground truncate text-xs">Created automatically; name its GitHub repo later</span>
-                  </div>
+                  <span className="truncate text-xs font-medium">New project</span>
                 </CommandItem>
               </CommandGroup>
             )}

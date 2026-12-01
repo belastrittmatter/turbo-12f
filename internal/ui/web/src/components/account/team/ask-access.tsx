@@ -63,7 +63,7 @@ export function AskAccess({ slug, onJoined }: { slug: string; onJoined: () => vo
   if (missing) {
     return (
       <div className="mx-auto max-w-xl pt-4 md:pt-[8vh]">
-        <PageHeader title="No team here" description="This address does not belong to a team. Check the link, or go back to your workspace." />
+        <PageHeader title="No team here" />
         <Button render={<Link to="/" />}>
           <ArrowLeft aria-hidden /> Back to your workspace
         </Button>
@@ -76,12 +76,9 @@ export function AskAccess({ slug, onJoined }: { slug: string; onJoined: () => vo
     <div className="mx-auto max-w-xl pt-4 md:pt-[8vh]">
       <PageHeader title={page.name} description={page.description} />
       {page.state === "none" ? (
-        <div className="space-y-4">
-          <p className="text-sm text-pretty">You are not on this team yet. Ask to join: its admins get your request with a short code, check it with you, and let you in.</p>
-          <Button disabled={busy} onClick={() => void act("ask")}>
-            <HandWaving aria-hidden /> Ask for access
-          </Button>
-        </div>
+        <Button disabled={busy} onClick={() => void act("ask")}>
+          <HandWaving aria-hidden /> Ask for access
+        </Button>
       ) : (
         <div className="space-y-5">
           <div className="border-y py-5">
@@ -89,10 +86,10 @@ export function AskAccess({ slug, onJoined }: { slug: string; onJoined: () => vo
             <p aria-label={`Your check code is ${page.code}`} className="mt-1 font-mono text-4xl font-semibold tracking-[0.3em] tabular-nums">
               {page.code}
             </p>
-            <p className="mt-3 text-sm text-pretty">Tell a team admin this code. They check that it matches before they let you in.</p>
+            <p className="mt-3 text-sm">Tell a team admin this code.</p>
           </div>
           <div role="status" className="text-muted-foreground flex items-center gap-2 text-sm">
-            <Spinner size="size-4" /> This page opens the team as soon as you are let in.
+            <Spinner size="size-4" /> Waiting for an admin
           </div>
           <Button variant="ghost" className="-ml-3" disabled={busy} onClick={() => void act("withdraw")}>
             <ArrowLeft aria-hidden /> Withdraw my request

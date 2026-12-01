@@ -59,11 +59,16 @@ function RequestRow({ slug, teamName, r, busy, run }: { slug: string; teamName: 
         </>
       }
     >
-      <div className="truncate text-sm font-medium">{who}</div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="truncate text-sm font-medium">{who}</span>
+        <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
+          Code <span className="text-foreground font-mono text-sm font-semibold tracking-[0.2em]">{r.code}</span>
+        </span>
+      </div>
       <Tip label={formatTime(r.created)}>
-        <div className="text-muted-foreground text-xs">
-          {r.name && <span>{r.email}. </span>}Asked {agoInWords(r.created)}. Their check code is{" "}
-          <span className="text-foreground font-mono text-sm font-semibold tracking-[0.2em]">{r.code}</span>
+        <div className="text-muted-foreground truncate text-xs">
+          {r.name && `${r.email} · `}
+          {agoInWords(r.created)}
         </div>
       </Tip>
     </PersonRow>
@@ -76,7 +81,6 @@ export function TeamRequests({ d, busy, run }: { d: TeamPage; busy: boolean; run
   if (!d.canManage || requests.length === 0) return null
   return (
     <Section title="Asking to join" count={requests.length}>
-      <p className="text-muted-foreground text-sm text-pretty">Ask each person for the code on their screen and approve only when it matches. Choose a role first: factory roles run the work, a client asks for it.</p>
       <Rows label="People asking to join">
         {requests.map((r) => (
           <RequestRow key={r.email} slug={d.slug} teamName={d.name} r={r} busy={busy} run={run} />

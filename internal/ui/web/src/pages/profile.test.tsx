@@ -221,7 +221,7 @@ test("with no answers yet the Observer says what to do instead of showing an emp
       </Routes>
     </MemoryRouter>,
   )
-  expect(await screen.findByText(/Answer a few questions in your conversations/)).toBeTruthy()
+  expect(await screen.findByText(/It learns from the questions you answer/)).toBeTruthy()
 })
 
 test("after onboarding a user without a team is asked to set one up, and the team is persisted and invited through the API", async () => {

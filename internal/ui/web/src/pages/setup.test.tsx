@@ -39,7 +39,8 @@ function renderPage(page: ConnectionsPage, url = "/connections", owners?: () => 
 test("every signed-in person sees their own connections, not an Operator gate", async () => {
   resetAppStore(viewerUser)
   renderPage(none)
-  expect(await screen.findByText("Connect your accounts to run conversations")).toBeTruthy()
+  expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeTruthy()
+  expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0)
   expect(screen.queryByText("Operator access required")).toBeNull()
   const list = screen.getByRole("list", { name: "Your connections" })
   expect(within(list).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["GitHub", "agy", "omp"])
@@ -75,7 +76,7 @@ test("an API key is sent once, sealed, and never shown back", async () => {
   const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "omp is connected to your account." } as never)
   fireEvent.click(await screen.findByRole("button", { name: "Connect omp" }))
   const dialog = await screen.findByRole("dialog")
-  expect(within(dialog).getByText("How your credentials are protected")).toBeTruthy()
+  expect(within(dialog).getByText(/Sealed on the server/)).toBeTruthy()
   expect(within(dialog).getByText("Read how connections are secured").closest("a")?.getAttribute("href")).toContain("connections-security.md")
   const key = within(dialog).getByLabelText("Anthropic API key") as HTMLInputElement
   expect(key.type).toBe("password")
@@ -172,8 +173,8 @@ test("a connected tool shows what it holds and when a run used it, and a single 
       },
     ],
   })
-  expect(await screen.findByText("Your connections are ready")).toBeTruthy()
-  expect(screen.getByText(/Signed in as @lan-dev/)).toBeTruthy()
+  expect(await screen.findByText("@lan-dev")).toBeTruthy()
+  expect(screen.getAllByText("Connected")).toHaveLength(2)
   expect(screen.getByText("Last used 3 hours ago")).toBeTruthy()
   expect(screen.getByText("Anthropic API key · OpenAI API key")).toBeTruthy()
   const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "done" } as never)
@@ -205,7 +206,7 @@ test("Test connection asks the provider and says what it found, in words", async
 test("an expired GitHub sign-in is called out with the way to fix it", async () => {
   resetAppStore(viewerUser)
   renderPage({ ...none, connections: [{ kind: "github", name: "GitHub", connected: true, reconnect: true }, idle("agy", "agy"), idle("omp", "omp")] })
-  expect(await screen.findByText("Sign in with GitHub again")).toBeTruthy()
+  expect(await screen.findByText("Expired")).toBeTruthy()
   expect(screen.getByText("Sign in again", { selector: "a" })).toBeTruthy()
 })
 
@@ -216,20 +217,27 @@ test("a factory without a sealing key says so and keeps the paste buttons off", 
   expect((screen.getByRole("button", { name: "Connect omp" }) as HTMLButtonElement).disabled).toBe(true)
 })
 
-test("the way back from GitHub is announced and the detailed view adds what is stored", async () => {
+test("the way back from GitHub is announced and the security note is said once", async () => {
   resetAppStore(viewerUser)
   renderPage(none, "/connections?view=detailed&github=denied")
   expect(await screen.findByText("You cancelled the GitHub sign-in, so nothing changed.")).toBeTruthy()
-  expect(screen.getAllByText("Sealed on the server, never shown again").length).toBe(3)
-  expect(screen.getByText("How your credentials are protected")).toBeTruthy()
-  expect(screen.getByText(/never lent to a run unless the Operator turns that on/)).toBeTruthy()
+  expect(screen.getAllByText(/Sealed on the server/)).toHaveLength(1)
+  expect(screen.queryByText(/How your credentials are protected/)).toBeNull()
+  expect(screen.queryByText(/Used for/)).toBeNull()
+  expect(screen.queryByText(/Runs fall back to the factory/)).toBeNull()
+})
+
+test("a factory that lends its own credentials says so", async () => {
+  resetAppStore(viewerUser)
+  renderPage({ ...none, shared: true })
+  expect(await screen.findByText(/Runs fall back to the factory's own credentials/)).toBeTruthy()
 })
 
 test("the team prompt sits on the same card padding as the connection rows", async () => {
   resetAppStore(viewerUser)
   useApp.getState().setHome({ ...emptyHome, teams: [] })
   renderPage(none)
-  const prompt = await screen.findByText("Next: set up your team")
+  const prompt = await screen.findByRole("heading", { name: "Team" })
   const promptRow = prompt.closest("li") as HTMLElement
   const connectionRow = screen.getByRole("heading", { name: "GitHub" }).closest("li") as HTMLElement
   expect(promptRow.className).toBe(connectionRow.className)

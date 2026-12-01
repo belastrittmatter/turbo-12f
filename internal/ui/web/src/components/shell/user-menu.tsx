@@ -12,7 +12,7 @@ import { themeIcons, themeLabels, themeOrder } from "@/components/shell/theme-op
 import { resetPeople } from "@/lib/people"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
-import { Tip } from "@/components/optics/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
 
 type SignedIn = Extract<Session, { signedIn: true }>
 
@@ -40,6 +40,7 @@ export function UserMenu({ user, collapsed = false }: { user: SignedIn; collapse
   const setPref = useApp((s) => s.setThemePref)
   const setSession = useApp((s) => s.setSession)
   const [linkingTS, setLinkingTS] = useState(false)
+  const [open, setOpen] = useState(false)
   const shownName = user.displayName?.trim() || user.email
 
   const linkTailscale = async () => {
@@ -56,32 +57,37 @@ export function UserMenu({ user, collapsed = false }: { user: SignedIn; collapse
   }
 
   return (
-    <DropdownMenu>
-      <Tip label={shownName}>
-        <DropdownMenuTrigger
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <Tooltip disabled={!collapsed || open}>
+        <TooltipTrigger
           render={
-            <button
-              type="button"
-              aria-label="Account menu"
-              className={cn(
-                "hover:bg-sidebar-accent focus-visible:ring-ring/50 data-popup-open:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left outline-none focus-visible:ring-2",
-                collapsed && "size-10 justify-center p-0",
-              )}
-            >
-              <Avatar descriptor={user.avatar} label={shownName} className="size-7" />
-              {!collapsed && (
-                <>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{shownName}</span>
-                    {(user.handle || shownName !== user.email) && <span className="text-muted-foreground block truncate text-xs">{user.handle ? `@${user.handle}` : user.email}</span>}
-                  </span>
-                  <CaretUpDown className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                </>
-              )}
-            </button>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Account menu"
+                  className={cn(
+                    "hover:bg-sidebar-accent focus-visible:ring-ring/50 data-popup-open:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left outline-none focus-visible:ring-2",
+                    collapsed && "size-10 justify-center p-0",
+                  )}
+                >
+                  <Avatar descriptor={user.avatar} label={shownName} className="size-7" />
+                  {!collapsed && (
+                    <>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{shownName}</span>
+                        {(user.handle || shownName !== user.email) && <span className="text-muted-foreground block truncate text-xs">{user.handle ? `@${user.handle}` : user.email}</span>}
+                      </span>
+                      <CaretUpDown className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                    </>
+                  )}
+                </button>
+              }
+            />
           }
         />
-      </Tip>
+        <TooltipContent side="right">{shownName}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent side={collapsed ? "right" : "top"} align={collapsed ? "end" : "start"} className="min-w-56">
         <DropdownMenuLabel>
           <span className="text-foreground block truncate text-sm">{shownName}</span>

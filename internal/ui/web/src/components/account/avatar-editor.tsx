@@ -4,7 +4,7 @@ import { useRef, useState } from "react"
 import { api } from "@/api/client"
 import { Avatar } from "@/components/avatar"
 import { Button } from "@/components/optics/button"
-import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle, DialogTrigger } from "@/components/optics/dialog"
+import { Dialog, DialogClose, DialogFooter, DialogHeader, DialogPopup, DialogTitle, DialogTrigger } from "@/components/optics/dialog"
 import { toast } from "@/components/optics/sonner"
 import { AVATAR_PRESETS, presetLabels } from "@/lib/avatar"
 import { refreshPeople } from "@/lib/people"
@@ -79,7 +79,6 @@ export function PictureEditor({
       <DialogPopup containerClassName="max-w-md gap-4">
         <DialogHeader>
           <DialogTitle>Change {noun}</DialogTitle>
-          <DialogDescription>Upload a picture (PNG, JPEG or GIF, under 4 MB; it is cropped to a square) or choose one the factory draws.</DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-4">
           <Avatar descriptor={current} label={label} square={square} className="size-16 text-xl" />

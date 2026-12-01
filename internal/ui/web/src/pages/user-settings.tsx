@@ -37,11 +37,11 @@ export function UserSettingsPageView() {
   if (!session?.signedIn) return null
 
   return (
-    <PageBody>
-      <PageHeader title="Settings" description="Your details, how you sign in, and the teams and projects you belong to." />
+    <PageBody narrow>
+      <PageHeader title="Settings" />
       <Loaded page={page} skeleton={<PageSkeleton rows={3} />}>
         {(d) => (
-          <div className="divide-y">
+          <div>
             <ProfileSettings key={`${d.displayName ?? ""}|${d.handle ?? ""}`} d={d} refetch={page.refetch} />
             <SignInSettings d={d} refetch={page.refetch} />
             <Memberships d={d} />

@@ -1,15 +1,16 @@
-import { Camera, CalendarBlank, Envelope } from "@phosphor-icons/react"
+import { At, Camera, CalendarBlank, Envelope } from "@phosphor-icons/react"
 import { Link, Navigate, useParams } from "react-router"
 
 import type { PersonProfile } from "@/api/types"
 import { PictureEditor } from "@/components/account/avatar-editor"
 import { Avatar, TeamIcon } from "@/components/avatar"
 import { Button } from "@/components/optics/button"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/optics/empty"
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/optics/empty"
 import { Loaded, PageBody, PageHeader, PageSkeleton } from "@/components/page"
 import { ActivitySection } from "@/components/person/activity-section"
 import { EditProfile } from "@/components/person/edit-profile"
 import { PinnedProjects } from "@/components/person/pinned"
+import { Tile } from "@/components/ui-kit"
 import { formatShort } from "@/lib/heat-map"
 import { useApp } from "@/lib/store"
 import { usePage } from "@/lib/use-page"
@@ -19,14 +20,14 @@ const roleLabels = { owner: "Owner", member: "Member", viewer: "Viewer", client:
 function Header({ d, refetch }: { d: PersonProfile; refetch: () => void }) {
   return (
     <PageHeader
-      eyebrow={d.handle ? `@${d.handle}` : "No handle yet"}
+      eyebrow={d.handle ? `@${d.handle}` : undefined}
       title={
         <span className="flex items-center gap-3">
           <Avatar descriptor={d.avatar} label={d.name} className="size-12 text-base" />
           <span className="min-w-0 truncate">{d.name}</span>
         </span>
       }
-      description={d.bio || (d.self ? "You have not written a bio yet." : undefined)}
+      description={d.bio || undefined}
       actions={
         d.self && (
           <>
@@ -52,21 +53,10 @@ function Header({ d, refetch }: { d: PersonProfile; refetch: () => void }) {
 
 function Aside({ d }: { d: PersonProfile }) {
   return (
-    <aside aria-label={`About ${d.name}`} className="grid content-start gap-6">
-      {d.self && !d.handle && (
-        <p className="text-sm text-pretty">
-          Claim a handle to share this page.{" "}
-          <Link to="/settings" className="text-primary underline underline-offset-4">
-            Choose a handle
-          </Link>
-        </p>
-      )}
-      <section aria-label="Teams">
-        <h2 className="text-base font-semibold">Teams</h2>
-        {d.teams.length === 0 ? (
-          <p className="text-muted-foreground mt-1 text-sm">{d.self ? "You are not on a team yet." : "No teams you can see."}</p>
-        ) : (
-          <ul className="mt-2 grid gap-1">
+    <aside aria-label={`About ${d.name}`} className="grid content-start gap-4">
+      {d.teams.length > 0 && (
+        <Tile id="person-teams" title="Teams" meta={d.teams.length}>
+          <ul className="grid gap-0.5">
             {d.teams.map((t) => (
               <li key={t.slug}>
                 <Link to={`/t/${encodeURIComponent(t.slug)}`} className="hover:bg-accent focus-visible:bg-accent -mx-2 flex items-center gap-2.5 rounded-md px-2 py-1.5 outline-none">
@@ -77,9 +67,17 @@ function Aside({ d }: { d: PersonProfile }) {
               </li>
             ))}
           </ul>
+        </Tile>
+      )}
+      <ul className="text-muted-foreground grid gap-1.5 px-1 text-sm">
+        {d.self && !d.handle && (
+          <li className="flex items-center gap-2">
+            <At aria-hidden className="size-4 shrink-0" />
+            <Link to="/settings" className="text-primary underline-offset-4 hover:underline">
+              Choose a handle
+            </Link>
+          </li>
         )}
-      </section>
-      <ul className="text-muted-foreground grid gap-1.5 text-sm">
         {d.joined && (
           <li className="flex items-center gap-2">
             <CalendarBlank aria-hidden className="size-4 shrink-0" /> Joined {formatShort(d.joined).replace(/^\w+, /, "")}
@@ -110,7 +108,6 @@ export function PersonPageView() {
         <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>No one has the handle @{handle.replace(/^@/, "")}</EmptyTitle>
-            <EmptyDescription>Check the spelling, or find the person from a team's people.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button render={<Link to="/" />} variant="outline">
@@ -128,15 +125,10 @@ export function PersonPageView() {
         {(d) => (
           <>
             <Header d={d} refetch={page.refetch} />
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_16rem]">
-              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-8">
-                <PinnedProjects projects={d.pinned} self={d.self} />
-                <ActivitySection
-                  key={d.handle || "me"}
-                  path={`/api/people/${encodeURIComponent(d.handle || "me")}/activity`}
-                  label={`Activity of ${d.name}`}
-                  emptyFeed={d.self ? "Your work shows up here: conversations you start, questions you answer, plans you confirm." : `Nothing from ${d.name} in the projects you can see.`}
-                />
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
+                <PinnedProjects projects={d.pinned} />
+                <ActivitySection key={d.handle || "me"} path={`/api/people/${encodeURIComponent(d.handle || "me")}/activity`} label={`Activity of ${d.name}`} />
               </div>
               <Aside d={d} />
             </div>

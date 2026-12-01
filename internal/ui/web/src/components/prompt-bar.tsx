@@ -172,8 +172,8 @@ export function PromptBar(props: PromptBarProps) {
     props.placeholder ??
     (props.mode === "new"
       ? hasIssues
-        ? "Optional extra notes or constraints to add to the issue, or attach files and images"
-        : "Describe what you want to build or change, or press + to attach files, images, or issues"
+        ? "Extra notes (optional)"
+        : "Describe what to build or change"
       : disabled
         ? "The factory is working on this…"
         : locked
@@ -628,7 +628,7 @@ export function PromptBar(props: PromptBarProps) {
           </div>
         </div>
       </form>
-      {!can.allowed && <ConnectGate reason={can.reason ?? "Connect agy or omp under Your connections to start a conversation."} action="Connect an AI" className="mt-3" />}
+      {!can.allowed && <ConnectGate reason="No AI connected" action="Connect" className="mt-3 px-1" />}
       <ImagePreviewDialog image={localPreview} onClose={() => setLocalPreview(null)} />
     </>
   )

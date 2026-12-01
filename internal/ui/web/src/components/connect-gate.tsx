@@ -1,8 +1,7 @@
-import { PlugsConnected } from "@phosphor-icons/react"
 import { Link } from "react-router"
 
+import { ApiError } from "@/api/client"
 import type { Capability } from "@/api/types"
-import { Button } from "@/components/optics/button"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
@@ -17,16 +16,25 @@ export function useCan(): { startConversation: Capability; createProject: Capabi
   return { startConversation: can?.startConversation ?? allowed, createProject: can?.createProject ?? allowed }
 }
 
-/** The reason an action is off, with the one button that turns it on: Your connections. */
-export function ConnectGate({ reason, action, className }: { reason: string; action: string; className?: string }) {
+/** What the amber line says when GitHub is the missing connection. */
+export const GITHUB_NOT_CONNECTED = "GitHub is not connected"
+
+/** The server answers 409 when the person has no usable GitHub connection yet. */
+export function isGitHubNotConnected(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 409
+}
+
+/** Missing setup, said once: an amber dot, the reason, and the one link that fixes it (Your connections). */
+export function ConnectGate({ reason, action, className, onNavigate }: { reason: string; action: string; className?: string; onNavigate?: () => void }) {
   return (
-    <div role="status" className={cn("text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm", className)}>
+    <div role="status" className={cn("text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm", className)}>
       <span className="inline-flex items-center gap-1.5 text-pretty">
-        <PlugsConnected className="size-4 shrink-0" aria-hidden /> {reason}
+        <span className="bg-warning size-1.5 shrink-0 rounded-full" aria-hidden />
+        {reason}
       </span>
-      <Button render={<Link to="/connections" />} nativeButton={false} variant="outline" size="sm">
+      <Link to="/connections" onClick={onNavigate} className="text-foreground focus-visible:ring-ring/50 rounded-sm font-medium underline underline-offset-4 outline-none focus-visible:ring-2">
         {action}
-      </Button>
+      </Link>
     </div>
   )
 }

@@ -104,27 +104,13 @@ export function SignInSettings({ d, refetch }: { d: AccountSettingsPage; refetch
   }
 
   return (
-    <SettingsGroup id="sign-in" title="Signing in" description="How you get into the factory, and where you are signed in now.">
+    <SettingsGroup id="sign-in" title="Signing in">
       <SettingsRows label="Sign-in methods">
         {(d.githubEnabled || d.githubLogin) && (
           <SettingsRow
             title="GitHub"
-            status={
-              <StateWord on={Boolean(d.githubLogin)}>
-                {d.githubLogin ? (
-                  <>
-                    Connected as <span className="font-mono">@{d.githubLogin}</span>
-                  </>
-                ) : (
-                  "Not connected"
-                )}
-              </StateWord>
-            }
-            description={
-              d.githubLogin
-                ? "You can sign in with this GitHub account."
-                : "Sign in with GitHub instead of an email link. The factory only reads your GitHub id and verified email addresses."
-            }
+            status={<StateWord on={Boolean(d.githubLogin)}>{d.githubLogin ? "Connected" : "Not connected"}</StateWord>}
+            detail={d.githubLogin ? <span className="text-foreground font-mono">@{d.githubLogin}</span> : undefined}
             action={
               d.githubLogin ? (
                 <Confirm
@@ -151,7 +137,6 @@ export function SignInSettings({ d, refetch }: { d: AccountSettingsPage; refetch
         <SettingsRow
           title="Password"
           status={<StateWord on={session.hasPassword}>{session.hasPassword ? "Set" : "Not set"}</StateWord>}
-          description={session.hasPassword ? "Used for email sign-in." : "Add one to sign in with your email address."}
           action={
             <Button type="button" variant="outline" size="sm" aria-expanded={changingPassword} onClick={() => setChangingPassword((v) => !v)}>
               {changingPassword ? "Cancel" : session.hasPassword ? "Change password" : "Set a password"}
@@ -173,19 +158,8 @@ export function SignInSettings({ d, refetch }: { d: AccountSettingsPage; refetch
         <SettingsRow
           title="Tailscale"
           status={<StateWord on={Boolean(session.tailscale)}>{session.tailscale ? "Linked" : "Not linked"}</StateWord>}
-          description={
-            session.tailscale ? (
-              <>
-                Signs you in automatically as <span className="text-foreground font-mono">{session.tailscale}</span> over Tailscale Serve.
-              </>
-            ) : session.currentTailscale ? (
-              <>
-                Tailscale knows you as <span className="text-foreground font-mono">{session.currentTailscale}</span>. Link it to sign in automatically.
-              </>
-            ) : (
-              "Open the factory through Tailscale Serve to link it, or ask an Operator to link it from your team's people page."
-            )
-          }
+          detail={session.tailscale ? <span className="text-foreground font-mono">{session.tailscale}</span> : undefined}
+          hint={!session.tailscale && !session.currentTailscale ? "Open the factory through Tailscale Serve to link it." : undefined}
           action={
             <>
               {session.currentTailscale && session.currentTailscale !== session.tailscale && (
@@ -213,11 +187,7 @@ export function SignInSettings({ d, refetch }: { d: AccountSettingsPage; refetch
 
         <SettingsRow
           title="Other devices"
-          description={
-            d.otherSessions === 0
-              ? "You are signed in on this device only."
-              : `You are also signed in on ${d.otherSessions} other ${d.otherSessions === 1 ? "session" : "sessions"}. Sign them out if you do not recognize them.`
-          }
+          detail={d.otherSessions === 0 ? "This device only" : `${d.otherSessions} other ${d.otherSessions === 1 ? "session" : "sessions"}`}
           action={
             <Confirm
               trigger={

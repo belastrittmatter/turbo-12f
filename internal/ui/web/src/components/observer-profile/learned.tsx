@@ -115,14 +115,9 @@ export function LearnedFromAnswers() {
 
   return (
     <section aria-labelledby={heading} className="space-y-4">
-      <div>
-        <h2 id={heading} className="text-lg font-semibold">
-          Learned from your answers
-        </h2>
-        <p className="text-muted-foreground mt-1 text-sm text-pretty">
-          The Observer reads the questions you answered in your conversations. It only uses what you confirm here, and you can change or forget any of it.
-        </p>
-      </div>
+      <h2 id={heading} className="text-lg font-semibold">
+        Learned from your answers
+      </h2>
       {error && (
         <p role="alert" className="text-danger text-sm">
           {error}
@@ -130,11 +125,7 @@ export function LearnedFromAnswers() {
       )}
       {!page && !error && <Skeleton className="h-16 w-full" />}
       {page && confirmed.length === 0 && suggestions.length === 0 && (
-        <p className="text-muted-foreground text-sm text-pretty">
-          {page.answers === 0
-            ? "Nothing yet. Answer a few questions in your conversations and what the Observer notices will show up here for you to confirm."
-            : "Nothing new to confirm."}
-        </p>
+        <p className="text-muted-foreground text-sm">{page.answers === 0 ? "Nothing yet. It learns from the questions you answer in conversations." : "Nothing to confirm."}</p>
       )}
       {suggestions.length > 0 && (
         <div>

@@ -187,7 +187,8 @@ test("Overview shows the team, its projects with their health, and no form until
   expect(screen.queryByText("Software Engineer")).toBeNull()
   expect(screen.queryByText(/All teams/i)).toBeNull()
   // The team's heat map sits under the header; it has no feed of people's work.
-  expect(await screen.findByRole("heading", { name: /5 actions in the last 52 weeks/ })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Activity" })).toBeTruthy()
+  expect(within(screen.getByRole("list", { name: "Counts" })).getByText("Answers")).toBeTruthy()
   expect(screen.getByRole("grid", { name: "Activity of Core Platform" })).toBeTruthy()
   expect(screen.queryByRole("region", { name: "Recent activity" })).toBeNull()
 
@@ -238,7 +239,7 @@ test("People lists members and invites together, and an owner invites, removes a
   const people = screen.getByRole("list", { name: "People" })
   expect(people.textContent).toContain("dev@example.com")
   expect(within(people).getByText("new@example.com")).toBeTruthy()
-  expect(within(people).getByText(/Invited as viewer by lan@example.com/)).toBeTruthy()
+  expect(within(people).getByText("Invited")).toBeTruthy()
 
   fireEvent.change(screen.getByPlaceholderText("teammate@example.com or @handle"), { target: { value: "@alice" } })
   await act(async () => {

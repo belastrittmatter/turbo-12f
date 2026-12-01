@@ -46,7 +46,7 @@ test("commands waiting for an OK come first, each with Approve and Deny beside i
   mount(observerOff, [command])
 
   const waiting = await screen.findByRole("heading", { name: /Waiting for your OK/ })
-  const watching = screen.getByRole("heading", { name: "What it watches" })
+  const watching = screen.getByRole("heading", { name: "Watching" })
   expect(waiting.compareDocumentPosition(watching) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.getByText("npm publish")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy()
@@ -57,7 +57,7 @@ test("with nothing waiting the page opens on what Observer watches and its decis
   resetAppStore(operatorUser)
   mount(observerOff, [])
 
-  expect(await screen.findByRole("heading", { name: "What it watches" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Watching" })).toBeTruthy()
   expect(screen.queryByRole("heading", { name: /Waiting for your OK/ })).toBeNull()
   expect(screen.getByText("No decisions yet")).toBeTruthy()
 })
@@ -72,4 +72,38 @@ test("an Operator can open the scope editor and pick projects to watch", async (
     fireEvent.click(project)
   })
   expect(screen.getByRole("button", { name: "Start watching" })).toHaveProperty("disabled", false)
+})
+
+test("a decision that failed is history: a muted word, with the error left for hover and the project hidden when there is only one", async () => {
+  resetAppStore(operatorUser)
+  mount(
+    {
+      ...observerOff,
+      log: [
+        {
+          at: new Date().toISOString(),
+          request: "r1",
+          project: "bakery-blog",
+          kind: "build",
+          item: "L1",
+          options: null,
+          chosen: "build",
+          text: "",
+          reason: "The plan is ready.",
+          evidence: null,
+          result: "failed",
+          error: "project gate did not pass",
+          by: "observer",
+          for: "op@x.io",
+          enabled_by: "op@x.io",
+        },
+      ],
+    },
+    [],
+  )
+
+  const failed = await screen.findByText("Failed")
+  expect(failed.className).toContain("text-muted-foreground")
+  expect(screen.queryByText(/project gate did not pass/)).toBeNull()
+  expect(screen.queryByText("bakery-blog")).toBeNull()
 })

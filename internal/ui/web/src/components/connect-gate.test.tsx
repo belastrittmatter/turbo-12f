@@ -44,9 +44,9 @@ test("the composer stays, but sending is off with the reason and a way to connec
   expect(send.disabled).toBe(true)
   fireEvent.keyDown(screen.getByLabelText("What do you want?"), { key: "Enter", ctrlKey: true })
   expect(post).not.toHaveBeenCalled()
-  expect(screen.getByRole("status").textContent).toContain(noAI)
+  expect(screen.getByRole("status").textContent).toContain("No AI connected")
 
-  fireEvent.click(screen.getByText("Connect an AI"))
+  fireEvent.click(screen.getByText("Connect"))
   expect(screen.getByTestId("connections-page")).toBeTruthy()
 })
 

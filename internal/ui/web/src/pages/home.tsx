@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Link, useSearchParams } from "react-router"
+import { useSearchParams } from "react-router"
 
 import type { Home } from "@/api/types"
 import { type Agent } from "@/components/agent-tile"
@@ -35,10 +35,7 @@ export function HomePage() {
           {(d) => {
             return (
               <div className="w-full space-y-6">
-                <header className="space-y-2">
-                  <h1 className="text-3xl leading-tight font-semibold text-balance md:text-4xl">What would you like to build?</h1>
-                  <p className="text-muted-foreground text-sm text-pretty">Start a conversation, attach files or issues, and let the factory plan and build it.</p>
-                </header>
+                <h1 className="text-3xl leading-tight font-semibold text-balance md:text-4xl">What would you like to build?</h1>
 
                 <PromptBar
                   key={initialProject ?? ""}
@@ -62,16 +59,6 @@ export function HomePage() {
                     setConnectOpen(true)
                   }}
                 />
-
-                {d.requests.length > 0 && (
-                  <p className="text-muted-foreground text-sm">
-                    Already started something? Find it under{" "}
-                    <Link to="/projects" className="text-foreground focus-visible:ring-ring/50 rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2">
-                      All projects
-                    </Link>
-                    .
-                  </p>
-                )}
 
                 <ConnectProjectDialog
                   open={connectOpen}

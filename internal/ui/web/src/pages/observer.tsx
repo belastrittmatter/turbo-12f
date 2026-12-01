@@ -8,11 +8,12 @@ import { ObserverHistory } from "@/components/account/observer-history"
 import { ObserverScope } from "@/components/account/observer-scope"
 import { CommandApprovals, RequestLink } from "@/components/command-approvals"
 import { Section } from "@/components/evidence/frame"
-import { ObserverProjectBadge, ObserverStatusDot, observerKinds, observerStatusLook } from "@/components/observer-shared"
+import { ObserverStatusDot, observerKinds, observerStatusLook } from "@/components/observer-shared"
 import { Button } from "@/components/optics/button"
 import { toast } from "@/components/optics/sonner"
 import { PageBody, PageHeader, PageSkeleton } from "@/components/page"
-import { formatAgoAt, formatNumber } from "@/lib/format"
+import { MetricCell, MetricRow, Tile } from "@/components/ui-kit"
+import { formatAgoAt } from "@/lib/format"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { ProfileWizard } from "@/pages/profile"
@@ -23,8 +24,6 @@ const tabs: { id: Tab; label: string }[] = [
   { id: "activity", label: "Activity" },
   { id: "profile", label: "Observer profile" },
 ]
-
-const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`
 
 function TabBar({ active, onSelect }: { active: Tab; onSelect: (t: Tab) => void }) {
   return (
@@ -48,63 +47,43 @@ function TabBar({ active, onSelect }: { active: Tab; onSelect: (t: Tab) => void 
   )
 }
 
-/** The one sentence that says what Observer is doing right now. */
-function Doing({ data }: { data: ObserverPage }) {
-  if (data.current) {
-    return (
-      <>
-        {observerKinds[data.current.kind].label} in <RequestLink id={data.current.request} tab={observerKinds[data.current.kind].tab} />
-        <ObserverProjectBadge project={data.current.project} />
-      </>
-    )
-  }
-  if (!data.on) return <>{observerStatusLook.off.idle}</>
-  const scope = [
-    data.projects.length > 0 && plural(data.projects.length, "project", "projects"),
-    data.conversations.length > 0 && plural(data.conversations.length, "conversation", "conversations"),
-  ].filter(Boolean)
-  return (
-    <>
-      {scope.length > 0 ? scope.join(" and ") : "Nothing chosen yet"}
-      {data.by ? ` for ${data.by}` : ""}, since {formatAgoAt(data.since)}.
-    </>
-  )
-}
-
-function Watching({ data, operator, onOpenProfile }: { data: ObserverPage; operator: boolean; onOpenProfile: () => void }) {
+/** Observer's state as a dot and one word, what it is doing under it, and how much it watches. */
+function Watching({ data, operator }: { data: ObserverPage; operator: boolean }) {
   const [editing, setEditing] = useState(false)
-  const shown = data.projects.slice(0, 5)
+  const doing = data.current ? (
+    <>
+      {observerKinds[data.current.kind].label} in <RequestLink id={data.current.request} tab={observerKinds[data.current.kind].tab} />
+    </>
+  ) : data.on ? (
+    `since ${formatAgoAt(data.since)}`
+  ) : undefined
   return (
-    <div className="grid gap-3">
-      <div className="flex items-start gap-3">
-        <ObserverStatusDot status={data.status} className="mt-1.5" />
-        <p className="min-w-0 flex-1 text-sm text-pretty">
-          <span className="font-medium">{observerStatusLook[data.status].label}.</span>{" "}
-          <span className="text-muted-foreground">
-            <Doing data={data} />
-          </span>
-        </p>
-      </div>
-      {shown.length > 0 && (
-        <ul aria-label="Watched projects" className="flex flex-wrap gap-1.5">
-          {shown.map((p) => (
-            <li key={p}>
-              <ObserverProjectBadge project={p} />
-            </li>
-          ))}
-          {data.projects.length > shown.length && <li className="text-muted-foreground self-center text-xs">and {data.projects.length - shown.length} more</li>}
-        </ul>
-      )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <Tile
+      id="observer-watching"
+      title="Watching"
+      action={
         <Button type="button" variant="outline" size="sm" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
           {editing ? "Close" : operator ? "Change what it watches" : "See what it watches"}
         </Button>
-        <button type="button" onClick={onOpenProfile} className="text-primary focus-visible:ring-ring/50 rounded text-sm font-medium underline underline-offset-2 outline-none focus-visible:ring-2">
-          {data.profileReady ? "Edit profile" : "Set up profile"}
-        </button>
-      </div>
+      }
+    >
+      <MetricRow label="Observer status" className={cn("grid-cols-3 [&>*]:border-b-0", !editing && "-mb-4 overflow-hidden rounded-b-xl border-b-0")}>
+        <MetricCell
+          label="Status"
+          value={
+            <span className="inline-flex items-center gap-2">
+              <ObserverStatusDot status={data.status} />
+              {observerStatusLook[data.status].label}
+            </span>
+          }
+          hint={doing}
+          tip={data.on && data.by ? `Turned on by ${data.by}` : undefined}
+        />
+        <MetricCell label="Projects" value={data.projects.length} tip={data.projects.length > 0 ? data.projects.join(", ") : undefined} />
+        <MetricCell label="Conversations" value={data.conversations.length} />
+      </MetricRow>
       {editing && <ObserverScope observer={data} operator={operator} onClose={() => setEditing(false)} />}
-    </div>
+    </Tile>
   )
 }
 
@@ -152,7 +131,6 @@ export function ObserverPageView() {
     <PageBody>
       <PageHeader
         title="Observer"
-        description="Answers routine questions for you so conversations keep moving. Commands still wait for your OK."
         actions={
           tab === "activity" && operator && data ? (
             <Button type="button" variant={data.on ? "outline" : "default"} disabled={toggling || (!data.on && nothingToWatch)} onClick={() => void toggleMaster()}>
@@ -171,28 +149,22 @@ export function ObserverPageView() {
       ) : !data ? (
         observer.error ? (
           <p role="alert" className="text-danger text-sm">
-            Could not load Observer: {observer.error.message}. Reload the page to try again.
+            Could not load Observer: {observer.error.message}
           </p>
         ) : (
           <PageSkeleton rows={3} />
         )
       ) : (
-        <div className="space-y-8">
+        <div className="grid gap-4">
           {pending.length > 0 && (
             <Section title="Waiting for your OK" count={pending.length}>
               <CommandApprovals items={pending} showRequest edge />
             </Section>
           )}
-
-          <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-            <Section title="What it watches">
-              <Watching data={data} operator={operator} onOpenProfile={() => selectTab("profile")} />
-            </Section>
-
-            <Section title="Decisions so far" count={data.log.length > 0 ? data.log.length : undefined}>
-              <ObserverHistory log={data.log} />
-            </Section>
-          </div>
+          <Watching data={data} operator={operator} />
+          <Tile id="observer-decisions" title="Decisions" meta={data.log.length > 0 ? data.log.length : undefined}>
+            <ObserverHistory log={data.log} />
+          </Tile>
         </div>
       )}
     </PageBody>

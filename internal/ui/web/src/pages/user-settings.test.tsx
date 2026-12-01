@@ -124,7 +124,7 @@ test("signing-in group manages password, Tailscale and other sessions", async ()
   })
   expect(postSpy).toHaveBeenCalledWith("/api/account/tailscale", { unlink: "1" })
 
-  expect(screen.getByText(/also signed in on 2 other sessions/)).toBeTruthy()
+  expect(screen.getByText("2 other sessions")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Sign out other sessions" }))
   await act(async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sign them out" }))

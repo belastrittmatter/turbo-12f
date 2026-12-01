@@ -5,6 +5,7 @@ import { Link } from "react-router"
 import type { ActivityItem, ActivityKind } from "@/api/types"
 import { Button } from "@/components/optics/button"
 import { formatMonth, formatShort } from "@/lib/heat-map"
+import { Tile } from "@/components/ui-kit"
 import { plainTitle } from "@/lib/text"
 
 const icons: Record<ActivityKind, ComponentType<{ className?: string; "aria-hidden"?: boolean }>> = {
@@ -76,8 +77,9 @@ function ItemRow({ item }: { item: ActivityItem }) {
 }
 
 /** What someone did, newest first, a heading per month like GitHub's. `day` narrows it to one day of the graph. */
-export function ActivityFeed({ items, day, onClearDay, hasMore, empty }: { items: ActivityItem[]; day: string | null; onClearDay: () => void; hasMore: boolean; empty: string }) {
+export function ActivityFeed({ items, day, onClearDay, hasMore }: { items: ActivityItem[]; day: string | null; onClearDay: () => void; hasMore: boolean }) {
   const shown = day ? items.filter((i) => i.date === day) : items
+  if (items.length === 0) return null
   const months: { month: string; items: ActivityItem[] }[] = []
   for (const item of shown) {
     const month = formatMonth(item.date)
@@ -86,17 +88,20 @@ export function ActivityFeed({ items, day, onClearDay, hasMore, empty }: { items
     else months.push({ month, items: [item] })
   }
   return (
-    <section aria-label="Recent activity" className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">{day ? `Activity on ${formatShort(day)}` : "Recent activity"}</h2>
-        {day && (
+    <Tile
+      id="activity-feed"
+      title="Recent activity"
+      meta={day ? formatShort(day) : hasMore ? `Latest ${items.length}` : undefined}
+      action={
+        day && (
           <Button type="button" variant="ghost" size="sm" onClick={onClearDay}>
             <X aria-hidden /> Show all
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {months.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{empty}</p>
+        <p className="text-muted-foreground text-sm">Nothing</p>
       ) : (
         months.map((m) => (
           <div key={m.month}>
@@ -112,7 +117,6 @@ export function ActivityFeed({ items, day, onClearDay, hasMore, empty }: { items
           </div>
         ))
       )}
-      {hasMore && !day && <p className="text-muted-foreground text-xs">Showing the latest {items.length}. Pick another year to see earlier work.</p>}
-    </section>
+    </Tile>
   )
 }

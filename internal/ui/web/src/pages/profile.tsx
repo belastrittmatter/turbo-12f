@@ -1,6 +1,6 @@
 import { ArrowRight, Check } from "@phosphor-icons/react"
 import { useState } from "react"
-import { Link, useNavigate } from "react-router"
+import { useNavigate } from "react-router"
 
 import { api } from "@/api/client"
 import { ThemeSwitch } from "@/components/app-shell"
@@ -146,15 +146,7 @@ export function OnboardingPage() {
 export function ProfilePageView() {
   return (
     <PageBody>
-      <PageHeader
-        title="Observer profile"
-        description="The Observer answers routine questions the way you would. A few answers are enough; it learns the rest from yours."
-        actions={
-          <Link to="/" className="text-muted-foreground hover:text-foreground text-sm underline-offset-4 hover:underline">
-            Back to conversations
-          </Link>
-        }
-      />
+      <PageHeader title="Observer profile" />
       <div className="mx-auto max-w-3xl">
         <ProfileWizard mode="settings" />
       </div>

@@ -1,14 +1,13 @@
 import { ArrowClockwise, Check, FolderPlus, GithubLogo, Lock, MagnifyingGlass, SpinnerGap, WarningCircle } from "@phosphor-icons/react"
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react"
-import { Link } from "react-router"
 
 import { api } from "@/api/client"
 import type { CreateProjectResponse, GitHubRepo, GitHubReposResponse } from "@/api/types"
 import { Alert, AlertDescription } from "@/components/optics/alert"
 import { Badge } from "@/components/optics/badge"
-import { ConnectGate, useCan } from "@/components/connect-gate"
+import { ConnectGate, GITHUB_NOT_CONNECTED, isGitHubNotConnected, useCan } from "@/components/connect-gate"
 import { Button } from "@/components/optics/button"
-import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
+import { Dialog, DialogClose, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/optics/dialog"
 import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
@@ -27,7 +26,7 @@ const initTypeOptions = [
 ]
 
 const connectTypeOptions = [
-  { value: "auto", label: "Auto-detect stack from repository" },
+  { value: "auto", label: "Auto-detect" },
   ...initTypeOptions,
 ]
 
@@ -62,11 +61,12 @@ function ConnectProjectDialogForm({
   const initialReposCache = readCache<GitHubReposResponse>("/api/github/repos")
   const [repos, setRepos] = useState<GitHubRepo[]>(() => (initialReposCache?.authenticated ? (initialReposCache.repos ?? []) : []))
   const [authNotice, setAuthNotice] = useState<string | null>(() =>
-    initialReposCache && !initialReposCache.authenticated ? initialReposCache.error || "Sign in to GitHub in Connections to browse your repositories." : null,
+    initialReposCache && !initialReposCache.authenticated ? initialReposCache.error || GITHUB_NOT_CONNECTED : null,
   )
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [loadingRepos, setLoadingRepos] = useState(() => initialReposCache === null)
   const can = useCan().createProject
+  const gate = authNotice ?? (can.allowed ? null : GITHUB_NOT_CONNECTED)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -77,7 +77,7 @@ function ConnectProjectDialogForm({
     if (!res.authenticated) {
       setRepos([])
       setFetchError(null)
-      setAuthNotice(res.error || "Sign in to GitHub in Connections to browse your repositories.")
+      setAuthNotice(res.error || GITHUB_NOT_CONNECTED)
     } else {
       setAuthNotice(null)
       setFetchError(null)
@@ -87,6 +87,11 @@ function ConnectProjectDialogForm({
 
   const applyReposError = useCallback((err: unknown) => {
     setRepos([])
+    if (isGitHubNotConnected(err)) {
+      setFetchError(null)
+      setAuthNotice(GITHUB_NOT_CONNECTED)
+      return
+    }
     setAuthNotice(null)
     setFetchError(err instanceof Error ? err.message : "Could not load GitHub repositories.")
   }, [])
@@ -208,7 +213,6 @@ function ConnectProjectDialogForm({
     <form onSubmit={(e) => void submit(e)} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>Add project</DialogTitle>
-        <DialogDescription>Every project is backed by a Git repository. Connect an existing GitHub repository or initialize a new starter repository.</DialogDescription>
       </DialogHeader>
 
       <div role="tablist" aria-label="Project source" className="bg-muted/60 grid grid-cols-2 gap-1 rounded-lg border p-1">
@@ -271,29 +275,6 @@ function ConnectProjectDialogForm({
             <div className="text-muted-foreground flex items-center gap-2 rounded-lg border px-3 py-2 text-xs">
               <SpinnerGap className="size-3.5 animate-spin" aria-hidden />
               <span>Loading GitHub repositories…</span>
-            </div>
-          )}
-
-          {authNotice && (
-            <div className="bg-muted/50 text-muted-foreground flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs">
-              <span>{authNotice}</span>
-              <div className="flex items-center gap-2">
-                <Link
-                  to="/connections"
-                  onClick={onClose}
-                  className="text-foreground font-medium underline underline-offset-2"
-                >
-                  Connect GitHub
-                </Link>
-                <button
-                  type="button"
-                  disabled={loadingRepos}
-                  onClick={() => void loadRepos()}
-                  className="text-foreground font-medium underline-offset-2 hover:underline"
-                >
-                  Retry
-                </button>
-              </div>
             </div>
           )}
 
@@ -373,19 +354,19 @@ function ConnectProjectDialogForm({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label htmlFor="connect-repo-slug">Project name (optional)</Label>
+              <Label htmlFor="connect-repo-slug">Name (optional)</Label>
               <Input
                 id="connect-repo-slug"
                 value={customSlug}
                 disabled={submitting}
                 onChange={(e) => setCustomSlug(e.target.value)}
-                placeholder="Auto from repository"
+                placeholder="From repository"
                 autoComplete="off"
                 className="font-mono text-xs"
               />
             </div>
             <div className="grid gap-1.5">
-              <Label id="connect-repo-type-label">Project type</Label>
+              <Label id="connect-repo-type-label">Type</Label>
               <Select value={connectType} onValueChange={(v) => setConnectType(String(v))} items={connectTypeOptions}>
                 <SelectTrigger aria-labelledby="connect-repo-type-label" className="w-full text-xs">
                   <SelectValue />
@@ -404,7 +385,7 @@ function ConnectProjectDialogForm({
       ) : (
         <div className="grid gap-3">
           <div className="grid gap-1.5">
-            <Label htmlFor="init-project-slug">Project name</Label>
+            <Label htmlFor="init-project-slug">Name</Label>
             <Input
               id="init-project-slug"
               value={initSlug}
@@ -417,10 +398,9 @@ function ConnectProjectDialogForm({
               autoComplete="off"
               className="font-mono text-xs"
             />
-            <p className="text-muted-foreground text-xs">Lowercase letters, digits, and dashes. Creates a new Git repository with main and staging branches.</p>
           </div>
           <div className="grid gap-1.5">
-            <Label id="init-project-type-label">Starter template</Label>
+            <Label id="init-project-type-label">Template</Label>
             <Select value={initType} onValueChange={(v) => setInitType(String(v))} items={initTypeOptions}>
               <SelectTrigger aria-labelledby="init-project-type-label" className="w-full text-xs">
                 <SelectValue />
@@ -455,7 +435,7 @@ function ConnectProjectDialogForm({
         </div>
       )}
 
-      {!can.allowed && <ConnectGate reason={can.reason ?? "Connect GitHub under Your connections to create the project."} action="Connect GitHub" />}
+      {gate && <ConnectGate reason={gate} action="Connect" onNavigate={onClose} />}
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="outline" disabled={submitting} />}>Cancel</DialogClose>
         <Button type="submit" disabled={submitting || !can.allowed} aria-busy={submitting}>

@@ -31,10 +31,10 @@ export function Memberships({ d }: { d: AccountSettingsPage }) {
           navigate(`/t/${encodeURIComponent(slug)}/people`)
         }}
       />
-      <SettingsGroup id="teams" title="Teams" description="Teams share projects and who can work on them.">
+      <SettingsGroup id="teams" title="Teams">
         {d.teams.length === 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border-y py-4">
-            <p className="text-muted-foreground text-sm">You are not on a team yet. Create one to share projects, or ask a team owner to invite you.</p>
+            <p className="text-muted-foreground text-sm">None yet.</p>
             <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
               <Plus aria-hidden /> Create a team
             </Button>
@@ -50,7 +50,11 @@ export function Memberships({ d }: { d: AccountSettingsPage }) {
                       {t.name}
                     </Link>
                   }
-                  description={`${t.memberCount} ${t.memberCount === 1 ? "person" : "people"}, you are ${/^[aeiou]/i.test(t.role) ? "an" : "a"} ${t.role}`}
+                  detail={
+                    <>
+                      {t.memberCount} {t.memberCount === 1 ? "person" : "people"} · <span className="capitalize">{t.role}</span>
+                    </>
+                  }
                   action={
                     t.canManage && (
                       <Button render={<Link to={`/t/${encodeURIComponent(t.slug)}/people`} />} variant="outline" size="sm">
@@ -68,9 +72,9 @@ export function Memberships({ d }: { d: AccountSettingsPage }) {
         )}
       </SettingsGroup>
 
-      <SettingsGroup id="projects" title="Projects" description={everything ? "As an Operator you can open and edit every project." : "Everything you can open, and how you got access."}>
+      <SettingsGroup id="projects" title="Projects">
         {d.projects.length === 0 ? (
-          <p className="text-muted-foreground border-y py-4 text-sm">You do not have access to any project yet. Ask an Operator or a team owner to add you.</p>
+          <p className="text-muted-foreground border-y py-4 text-sm">None yet.</p>
         ) : (
           <>
             <SettingsRows label="Your projects">
@@ -82,7 +86,7 @@ export function Memberships({ d }: { d: AccountSettingsPage }) {
                       {p.name}
                     </Link>
                   }
-                  description={everything ? undefined : p.via === "operator" ? "Operator access" : p.via === "team" && p.team ? `Through team ${p.team.name}` : "Shared with you directly"}
+                  detail={everything ? undefined : p.via === "operator" ? "Operator access" : p.via === "team" && p.team ? `Through team ${p.team.name}` : "Shared with you directly"}
                   action={everything ? undefined : <span className="text-muted-foreground text-sm">{levelWord(p.level)}</span>}
                 />
               ))}

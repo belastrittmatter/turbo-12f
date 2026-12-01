@@ -1,11 +1,10 @@
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 
 import type { ReactNode } from "react"
 
 import { Tooltip as HintTooltip, TooltipContent, TooltipTrigger } from "@/components/optics/tooltip"
 import { formatDay, formatNumber, formatUsd } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { stepLabel } from "@/lib/steps"
 
 const axis = { fill: "var(--muted-foreground)", fontSize: 12 }
 const tip = { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--popover-foreground)", fontSize: 12 }
@@ -71,26 +70,6 @@ export function BarList({ rows, format = formatNumber, empty = "Nothing to show.
   )
 }
 
-export function StackedRoles({ rows }: { rows: { role: string; passed: number; failed: number; blocked: number }[] }) {
-  const data = rows.map((r) => ({ role: stepLabel(r.role), Passed: r.passed, Failed: r.failed, Blocked: r.blocked }))
-  return (
-    <div aria-hidden className="w-full" style={{ height: Math.max(180, data.length * 34 + 60) }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16 }}>
-          <CartesianGrid horizontal={false} stroke="var(--border)" strokeDasharray="2 4" />
-          <XAxis type="number" allowDecimals={false} tick={axis} stroke="var(--border)" />
-          <YAxis type="category" dataKey="role" width={110} interval={0} tick={axis} stroke="var(--border)" />
-          <Tooltip cursor={{ fill: "var(--muted)" }} contentStyle={tip} />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="Passed" stackId="r" fill={chartColors.pass} isAnimationActive={false} />
-          <Bar dataKey="Failed" stackId="r" fill={chartColors.fail} isAnimationActive={false} />
-          <Bar dataKey="Blocked" stackId="r" fill={chartColors.blocked} isAnimationActive={false} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  )
-}
-
 export type DayKey = "requests" | "tokens" | "usd"
 export type DayChartType = "area" | "bar"
 
@@ -147,56 +126,6 @@ export function DaysChart({
           </AreaChart>
         )}
       </ResponsiveContainer>
-    </div>
-  )
-}
-
-// Status colours (green, amber, red) are never used for a model: they mean pass, blocked and failed.
-const palette = ["var(--chart-3)", "var(--chart-2)", "var(--chart-1)", "var(--muted-foreground)", "var(--chart-5)"]
-
-/** Who used the tokens: one stacked bar for the split, one row per model with its share. */
-export function ModelShareChart({ rows, empty = "No model usage recorded in this window." }: { rows: { label: string; tokens: number; usd: number; runs: number }[]; empty?: string }) {
-  if (rows.length === 0) {
-    return <p className="text-muted-foreground text-sm">{empty}</p>
-  }
-  const byTokens = rows.some((r) => r.tokens > 0)
-  const weight = (r: { tokens: number; runs: number }) => (byTokens ? r.tokens : r.runs)
-  const total = rows.reduce((sum, r) => sum + weight(r), 0)
-  const slices = rows
-    .map((r) => ({ ...r, share: total > 0 ? weight(r) / total : 0 }))
-    .filter((s) => s.share > 0 || total === 0)
-    .sort((a, b) => b.share - a.share)
-    .map((r, idx) => ({ ...r, color: palette[idx % palette.length]! }))
-  return (
-    <div className="space-y-4">
-      <div
-        className="bg-muted flex h-2.5 w-full gap-px overflow-hidden rounded-full"
-        role="img"
-        aria-label={`Share of ${byTokens ? "tokens" : "runs"} by model: ${slices.map((s) => `${s.label} ${Math.round(s.share * 100)}%`).join(", ")}`}
-      >
-        {slices
-          .filter((s) => s.share > 0)
-          .map((s) => (
-            <span key={s.label} className="h-full" style={{ width: `${s.share * 100}%`, backgroundColor: s.color }} />
-          ))}
-      </div>
-      <ul className="divide-y text-sm">
-        {slices.map((s) => (
-          <li key={s.label} className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} aria-hidden />
-              <span className="min-w-0 break-words">
-                {s.label}
-              </span>
-            </span>
-            <span className="text-muted-foreground shrink-0 text-right text-xs tabular-nums">
-              {byTokens ? `${formatNumber(s.tokens)} tokens` : `${formatNumber(s.runs)} runs`}
-              {s.usd > 0 ? `, ${formatUsd(s.usd)}` : ""}
-              <span className="text-foreground ml-2 font-medium">{Math.round(s.share * 100)}%</span>
-            </span>
-          </li>
-        ))}
-      </ul>
     </div>
   )
 }
