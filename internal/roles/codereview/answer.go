@@ -121,6 +121,28 @@ func packsFor(packs []Pack, changed []string, stack, worktree string) []Pack {
 	return out
 }
 
+// BlockingBrief is the part of the Engineer's brief that names the blocking rules code review applies to files
+// like planned, so the Engineer writes to them instead of learning them from a send-back after the whole lane ran.
+func BlockingBrief(planned []string, stack, worktree string) (string, error) {
+	all, err := Packs()
+	if err != nil {
+		return "", err
+	}
+	var lines []string
+	for _, p := range packsFor(all, planned, stack, worktree) {
+		for _, r := range p.Rules {
+			if r.Severity == "blocking" {
+				lines = append(lines, fmt.Sprintf("- %s: %s", r.ID, r.Check))
+			}
+		}
+	}
+	if len(lines) == 0 {
+		return "", nil
+	}
+	return "## Code review refuses\n\nCode review reads the finished lane and sends it back for any of these; write the change so none applies:\n" +
+		strings.Join(lines, "\n"), nil
+}
+
 func ruleIDs(packs []Pack) []string {
 	ids := []string{"spec", "unrequested"}
 	for _, p := range packs {

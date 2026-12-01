@@ -105,8 +105,8 @@ func TestRoutesDiscoveryAndOriginProbesOffline(t *testing.T) {
 			t.Errorf("originCheck script leaked non-route %q:\n%s", bogus, originScript)
 		}
 	}
-	if strings.Count(originScript, "'http://127.0.0.1:8787/admin/posts'") != 1 {
-		t.Errorf("duplicate /admin/posts probe in script:\n%s", originScript)
+	if strings.Count(originScript, "'http://127.0.0.1:8787/admin/posts'") != 2 {
+		t.Errorf("want one /admin/posts probe from each origin:\n%s", originScript)
 	}
 
 	wantAttackRoutes := []string{
@@ -123,5 +123,51 @@ func TestRoutesDiscoveryAndOriginProbesOffline(t *testing.T) {
 	}
 	if !slices.Equal(attackRoutes, wantAttackRoutes) {
 		t.Fatalf("attack routes = %v, want %v", attackRoutes, wantAttackRoutes)
+	}
+}
+
+func TestAHonoWriteRouteThatIgnoresTheOriginBlocksUnderItsMountedPath(t *testing.T) {
+	_, wt, base, home := laneRepo(t)
+	commitFiles(t, wt, map[string]string{
+		"src/worker/routes/tasks.ts": "export const tasksRoutes = new Hono<{ Bindings: Env }>()\n" +
+			"tasksRoutes.post('/', create)\n  .patch('/:id', update)\ntasksRoutes.delete('/:id', remove)\n",
+		"src/worker/index.ts": "const app = new Hono().basePath('/api')\napp.use('/api/*', cors())\napp.route('/tasks', tasksRoutes)\n",
+	})
+	var script string
+	answers := map[string]string{
+		"POST /api/tasks":     "201| 201|",
+		"PATCH /api/tasks/1":  "400| 400|",
+		"DELETE /api/tasks/1": "403| 204|",
+	}
+	cage := func(s runner.Spec) (runner.Observation, error) {
+		script = s.Argv[2]
+		var out strings.Builder
+		for route, codes := range answers {
+			if strings.Contains(script, "-X "+strings.Fields(route)[0]+" ") {
+				out.WriteString(route + " " + codes + "\n")
+			}
+		}
+		return runner.Observation{Stdout: out.String()}, nil
+	}
+	res, err := redteam.Run(redteam.Input{
+		Home: home, Request: req, Lane: "t1", Worktree: wt, Base: base,
+		OSVCache: t.TempDir(), Serve: []string{"true"}, ServeURL: "http://127.0.0.1:8787", Image: "fake", Exec: cage,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"'http://127.0.0.1:8787/api/tasks'", "'http://127.0.0.1:8787/api/tasks/1'", "Origin: http://127.0.0.1:8787", "Origin: https://other-site.example"} {
+		if !strings.Contains(script, want) {
+			t.Errorf("the origin probes lack %q:\n%s", want, script)
+		}
+	}
+	blocked := map[string]bool{}
+	for _, f := range res.Findings {
+		if f.Rule == "origin" && f.Severity == record.Blocking {
+			blocked[strings.Fields(f.Message)[0]+" "+strings.Fields(f.Message)[1]] = true
+		}
+	}
+	if res.Verdict != record.Fail || !blocked["POST /api/tasks"] || !blocked["PATCH /api/tasks/1"] || blocked["DELETE /api/tasks/1"] {
+		t.Fatalf("verdict %s, blocking origin findings %v: want POST (accepted) and PATCH (same answer to both origins), not DELETE (refused from the other site)", res.Verdict, blocked)
 	}
 }

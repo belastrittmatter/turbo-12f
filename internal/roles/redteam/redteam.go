@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -166,13 +167,17 @@ func Run(in Input) (Result, error) {
 	if len(in.Serve) == 0 {
 		rep.NotDone = append(rep.NotDone, "The origin check: the project has no serve command.")
 	} else {
-		origin, out, err := originCheck(in, commit)
+		origin, out, probe, err := originCheck(in, commit)
 		fmt.Fprintf(&evidence, "== origin check\n%s\n", out)
-		if err != nil {
+		switch {
+		case err != nil:
 			failed = append(failed, "origin check: "+err.Error())
-		} else {
+		case probe.sent > 0 && probe.reached == 0:
+			rep.NotDone = append(rep.NotDone, fmt.Sprintf("The origin check: none of the %d write routes it found answered (404 or 405), so it proves nothing about them.", probe.sent))
+		default:
 			findings = append(findings, origin...)
-			rep.Did = append(rep.Did, fmt.Sprintf("Served %.12s fresh in its cage and sent a cross-origin POST to every write route: %d accepted.", commit, countRule(origin, "origin")))
+			rep.Did = append(rep.Did, fmt.Sprintf("Served %.12s fresh in its cage and sent each of %d write routes a request from another site and one from the site itself: %d reached, %d without an Origin check.",
+				commit, probe.sent, probe.reached, len(origin)))
 		}
 	}
 
@@ -277,16 +282,6 @@ func squashLane(in Input, head string) (string, int, []record.Finding, string, e
 	}
 	leaks, out, err := gitleaks(in, squash)
 	return squash, n, leaks, out, err
-}
-
-func countRule(fs []record.Finding, rule string) int {
-	n := 0
-	for _, f := range fs {
-		if f.Rule == rule {
-			n++
-		}
-	}
-	return n
 }
 
 func countSeverity(fs []record.Finding, severity string) int {
@@ -443,6 +438,10 @@ var (
 	routerRouteRe    = regexp.MustCompile(`\.` + routeMethod + `\(\s*` + quotedPath)
 	effectEndpointRe = regexp.MustCompile(`\bHttpApiEndpoint\.` + routeMethod + `\(\s*` + quotedName + `(?:\s*,\s*` + quotedPath + `|\s*\)\s*` + "`(/[^`]*)`" + `)`)
 	routeParamRe     = regexp.MustCompile(`:[A-Za-z_]\w*`)
+	// mountRe finds a router mounted under a path: Hono's app.route('/api/tasks', tasks), Express's app.use('/api', api).
+	mountRe = regexp.MustCompile(`([A-Za-z_$][\w$]*)\s*\.\s*(?:route|use)\(\s*` + quotedPath + `\s*,\s*([A-Za-z_$][\w$]*)\s*[,)]`)
+	// basePathRe finds a Hono app created with a base path: const api = new Hono().basePath('/api').
+	basePathRe = regexp.MustCompile(`([A-Za-z_$][\w$]*)\s*=\s*new\s+Hono\b[^;\n]*?\.basePath\(\s*` + quotedPath)
 )
 
 type route struct {
@@ -502,8 +501,112 @@ func collectRouteMatches(re *regexp.Regexp, src string, out []route) []route {
 	return out
 }
 
-func extractRoutes(src string) []route {
-	rs := collectRouteMatches(routerRouteRe, src, nil)
+// mounts are the path prefixes routers are mounted under, by the router's variable name. Names are matched across
+// files: a router exported as tasksRoutes is mounted under that name where it is imported.
+type mounts struct {
+	under map[string][]string // router -> parent router, mount path pairs flattened as "parent\x00path"
+	base  map[string]string
+}
+
+func firstPath(groups []string) string {
+	for _, g := range groups {
+		if g != "" {
+			return g
+		}
+	}
+	return ""
+}
+
+func (m *mounts) read(src string) {
+	for _, g := range mountRe.FindAllStringSubmatch(src, -1) {
+		parent, child := g[1], g[len(g)-1]
+		m.under[child] = append(m.under[child], parent+"\x00"+firstPath(g[2:len(g)-1]))
+	}
+	for _, g := range basePathRe.FindAllStringSubmatch(src, -1) {
+		m.base[g[1]] = firstPath(g[2:])
+	}
+}
+
+// prefix is the path a router's routes are served under.
+func (m *mounts) prefix(router string, depth int) string {
+	own := m.base[router]
+	if depth > 8 || len(m.under[router]) == 0 {
+		return own
+	}
+	parent, at, _ := strings.Cut(m.under[router][0], "\x00")
+	return joinPath(joinPath(m.prefix(parent, depth+1), at), own)
+}
+
+func joinPath(prefix, p string) string {
+	prefix = strings.TrimRight(prefix, "/")
+	switch {
+	case prefix == "":
+		return p
+	case p == "" || p == "/":
+		return prefix
+	}
+	return prefix + p
+}
+
+// receiverBefore is the variable a method call at src[dot] is made on, following a chain back to its head:
+// tasks.post('/').patch('/:id') gives tasks for both calls.
+func receiverBefore(src string, dot int) string {
+	for range 32 {
+		j := dot - 1
+		for j >= 0 && (src[j] == ' ' || src[j] == '\t' || src[j] == '\n' || src[j] == '\r') {
+			j--
+		}
+		if j < 0 {
+			return ""
+		}
+		if src[j] != ')' {
+			end := j + 1
+			for j >= 0 && (src[j] == '_' || src[j] == '$' || src[j] >= 'a' && src[j] <= 'z' || src[j] >= 'A' && src[j] <= 'Z' || src[j] >= '0' && src[j] <= '9') {
+				j--
+			}
+			return src[j+1 : end]
+		}
+		depth := 0
+		for ; j >= 0; j-- {
+			if src[j] == ')' {
+				depth++
+			} else if src[j] == '(' {
+				depth--
+				if depth == 0 {
+					break
+				}
+			}
+		}
+		j--
+		for j >= 0 && (src[j] == '_' || src[j] == '$' || src[j] >= 'a' && src[j] <= 'z' || src[j] >= 'A' && src[j] <= 'Z' || src[j] >= '0' && src[j] <= '9') {
+			j--
+		}
+		if j < 0 || src[j] != '.' {
+			return ""
+		}
+		dot = j
+	}
+	return ""
+}
+
+func extractRoutes(src string, m *mounts) []route {
+	var rs []route
+	for _, idx := range routerRouteRe.FindAllStringSubmatchIndex(src, -1) {
+		method := strings.ToUpper(src[idx[2]:idx[3]])
+		if method == "DEL" {
+			method = "DELETE"
+		}
+		var rawPath string
+		for g := 4; g+1 < len(idx); g += 2 {
+			if idx[g] >= 0 {
+				rawPath = src[idx[g]:idx[g+1]]
+				break
+			}
+		}
+		if p, ok := normalizeRoutePath(joinPath(m.prefix(receiverBefore(src, idx[0]), 0), rawPath)); ok {
+			rs = append(rs, route{method: method, path: p})
+		}
+	}
 	return collectRouteMatches(effectEndpointRe, src, rs)
 }
 
@@ -512,13 +615,19 @@ func routes(in Input, commit string) ([]route, error) {
 	if err != nil {
 		return nil, err
 	}
-	var rs []route
+	var sources []string
+	m := &mounts{under: map[string][]string{}, base: map[string]string{}}
 	for p := range strings.SplitSeq(listing, "\x00") {
 		if p == "" {
 			continue
 		}
 		src, _ := gitio.Exec.FileAt(in.Worktree, commit, p)
-		for _, r := range extractRoutes(string(src)) {
+		sources = append(sources, string(src))
+		m.read(string(src))
+	}
+	var rs []route
+	for _, src := range sources {
+		for _, r := range extractRoutes(src, m) {
 			if !slices.Contains(rs, r) {
 				rs = append(rs, r)
 			}
@@ -535,49 +644,78 @@ func freshApp(in Input, script string) (runner.Observation, error) {
 	return in.app().Fresh("red-team-"+in.Request+"-"+in.Lane, script)
 }
 
-func originCheck(in Input, commit string) ([]record.Finding, string, error) {
+// originProbe counts the write routes the origin check sent requests to and those that answered (not 404 or 405).
+type originProbe struct{ sent, reached int }
+
+const foreignOrigin = "https://other-site.example"
+
+// originCheck sends each write route one request from another site and one from the site itself. A route that
+// answers both the same way never looked at the Origin header, which code review refuses (sec-origin), so the
+// finding blocks here, where it is cheaper to fix. A route that refuses both (401, 403) cannot be told apart and is
+// left to code review.
+func originCheck(in Input, commit string) ([]record.Finding, string, originProbe, error) {
 	rs, err := routes(in, commit)
 	if err != nil {
-		return nil, "", err
+		return nil, "", originProbe{}, err
+	}
+	self := in.ServeURL
+	if u, err := url.Parse(in.ServeURL); err == nil && u.Host != "" {
+		self = u.Scheme + "://" + u.Host
 	}
 	var probes strings.Builder
+	var probe originProbe
+	curl := func(method, path, origin string) string {
+		return fmt.Sprintf(`"$(curl -s -o /dev/null -w '%%{http_code}|%%{redirect_url}' -X %s -H 'Origin: %s' -H 'Content-Type: application/json' --data '{}' '%s%s')"`,
+			method, origin, in.ServeURL, path)
+	}
 	for _, r := range rs {
 		if r.method == "GET" {
 			continue
 		}
-		fmt.Fprintf(&probes, "echo '%s %s '\"$(curl -s -o /dev/null -w '%%{http_code} %%{redirect_url}' -X %s -H 'Origin: https://other-site.example' -H 'Content-Type: application/x-www-form-urlencoded' --data 'title=x&body=x' '%s%s')\"\n",
-			r.method, r.path, r.method, in.ServeURL, r.path)
+		probe.sent++
+		fmt.Fprintf(&probes, "echo '%s %s '%s' '%s\n", r.method, r.path, curl(r.method, r.path, foreignOrigin), curl(r.method, r.path, self))
 	}
 	if probes.Len() == 0 {
-		return nil, "no write route in src", nil
+		return nil, "no write route in src", probe, nil
 	}
 	obs, err := freshApp(in, probes.String())
 	out := obs.Stdout + obs.Stderr
 	if err != nil {
-		return nil, out, err
+		return nil, out, probe, err
 	}
 	var fs []record.Finding
 	for line := range strings.SplitSeq(strings.TrimSpace(obs.Stdout), "\n") {
 		parts := strings.Fields(line)
-		if len(parts) < 3 {
+		if len(parts) < 4 {
 			continue
 		}
-		code, _ := strconv.Atoi(parts[2])
-		recipe := fmt.Sprintf("curl -X %s -H 'Origin: https://other-site.example' --data 'title=x&body=x' %s%s", parts[0], in.ServeURL, parts[1])
-		redirect := ""
-		if len(parts) > 3 {
-			redirect = parts[3]
+		method, path := parts[0], parts[1]
+		fcode, fredirect, _ := strings.Cut(parts[2], "|")
+		scode, _, _ := strings.Cut(parts[3], "|")
+		foreign, _ := strconv.Atoi(fcode)
+		same, _ := strconv.Atoi(scode)
+		unreached := func(c int) bool { return c == 0 || c == 404 || c == 405 }
+		if unreached(foreign) && unreached(same) {
+			continue
 		}
+		probe.reached++
+		recipe := fmt.Sprintf("curl -X %s -H 'Origin: %s' -H 'Content-Type: application/json' --data '{}' %s%s", method, foreignOrigin, in.ServeURL, path)
+		id := store.SHA256([]byte(method + path))[:8]
 		switch {
-		case code >= 200 && code < 300:
-			fs = append(fs, record.Finding{ID: "red-team-origin-" + store.SHA256([]byte(parts[0] + parts[1]))[:8], Severity: record.ShouldFix, Rule: "origin",
-				Message: fmt.Sprintf("%s %s answers a POST from another site with HTTP %d on a fresh app, so a cross-site form can call it. Replay: `%s`. If it changes data for a signed-in person, check the Origin header (or a SameSite session cookie).", parts[0], parts[1], code, recipe)})
-		case code >= 300 && code < 400 && !strings.Contains(strings.ToLower(redirect), "sign") && !strings.Contains(strings.ToLower(redirect), "login"):
-			fs = append(fs, record.Finding{ID: "red-team-origin-redirect-" + store.SHA256([]byte(parts[0] + parts[1]))[:8], Severity: record.ShouldFix, Rule: "origin-redirect",
-				Message: fmt.Sprintf("%s %s answers a cross-origin write with a redirect to %q (HTTP %d); it may have written. Replay: `%s`.", parts[0], parts[1], redirect, code, recipe)})
+		case foreign >= 200 && foreign < 300:
+			fs = append(fs, record.Finding{ID: "red-team-origin-" + id, Severity: record.Blocking, Rule: "origin",
+				Message: fmt.Sprintf("%s %s accepts a write from another site (HTTP %d on a fresh app), so a page on any site can change data here. Check the request's Origin against the site's own origin and answer 403 when it differs (code review rule sec-origin). Replay: `%s`.", method, path, foreign, recipe)})
+		case foreign >= 300 && foreign < 400:
+			if l := strings.ToLower(fredirect); !strings.Contains(l, "sign") && !strings.Contains(l, "login") {
+				fs = append(fs, record.Finding{ID: "red-team-origin-redirect-" + id, Severity: record.ShouldFix, Rule: "origin-redirect",
+					Message: fmt.Sprintf("%s %s answers a write from another site with a redirect to %q (HTTP %d); it may have written. Replay: `%s`.", method, path, fredirect, foreign, recipe)})
+			}
+		case foreign == same && foreign != 401 && foreign != 403:
+			fs = append(fs, record.Finding{ID: "red-team-origin-unchecked-" + id, Severity: record.Blocking, Rule: "origin",
+				Message: fmt.Sprintf("%s %s answers a write from another site exactly as one from the site itself (HTTP %d both), so it never checks the Origin header. Check the request's Origin against the site's own origin and answer 403 when it differs (code review rule sec-origin). Replay: `%s`.", method, path, foreign, recipe)})
 		}
 	}
-	return fs, out, nil
+	return fs, out, probe, nil
 }
 
 func tailText(s string, n int) string {

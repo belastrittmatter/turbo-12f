@@ -399,6 +399,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- The Red team's origin check finds routes under their mount (`app.route('/api/tasks', tasks)`, `basePath`) and
+  blocks a write that answers another site like its own; it and code review's blocking rules reach the Engineer.
 - Vercel builds no longer fail in seconds with "bad object": the skip check fetches the last deployed commit first and
   builds when it cannot.
 - Time and cost and Models and reasoning count every agent run, including context creator, strategist and observer.

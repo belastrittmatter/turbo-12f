@@ -170,9 +170,13 @@ func (s *runSession) stepEngineer(c orchestrator.Ctx) (orchestrator.Outcome, err
 	for _, f := range plan.Files {
 		plannedFiles = append(plannedFiles, f.Path)
 	}
+	reviewRules, err := codereview.BlockingBrief(plannedFiles, s.p.Stack, wt)
+	if err != nil {
+		return orchestrator.Outcome{}, err
+	}
 	r, err := engineer.Run(engineer.Input{
 		Home: s.h, Request: c.Request, Lane: c.Lane, Worktree: wt, BaseCommit: c.Base, Staging: c.Staging,
-		Brief: joinBrief(spec.Brief(taskChange(s.change, c.Task)), plan.Markdown(), strategist.ParallelContext(c.Tasks, c.Task)), Harness: s.prefs.Roles.Default.Harness, Model: s.prefs.Roles.Default.Model, Thinking: s.prefs.Roles.Default.Thinking, Docs: s.prefs.DocsOn(), OmpProfile: omprpc.HostProfile(),
+		Brief: joinBrief(spec.Brief(taskChange(s.change, c.Task)), plan.Markdown(), strategist.ParallelContext(c.Tasks, c.Task), reviewRules), Harness: s.prefs.Roles.Default.Harness, Model: s.prefs.Roles.Default.Model, Thinking: s.prefs.Roles.Default.Thinking, Docs: s.prefs.DocsOn(), OmpProfile: omprpc.HostProfile(),
 		FixAttempts: s.au.FixAttempts, DiffCapLines: diffCap,
 		Commands:  engineer.Commands{Build: s.cmds.Build, Lint: s.cmds.Lint, Typecheck: s.cmds.Typecheck, Unit: s.cmds.Unit, UnitFiles: s.cmds.UnitFiles, E2E: s.cmds.E2E},
 		TestGlobs: s.p.Globs.Test, SourceGlobs: s.p.Globs.Source, ExcludePaths: s.p.Deslop.ExcludePaths, Resume: resume, Image: s.p.CageImage, Cage: cage,
@@ -308,6 +312,25 @@ func (s *runSession) stepRedTeam(c orchestrator.Ctx) (orchestrator.Outcome, erro
 		out.Detail = map[string]any{"squashed": r.Squashed, "squashed_from": r.SquashedFrom}
 	}
 	return out, nil
+}
+
+// runOriginCheck runs only the Red team's origin check: served fresh, each write route gets a request from
+// another site and one from itself. It is cheap enough to run on every candidate inside the Engineer's session.
+func (s *runSession) runOriginCheck(c orchestrator.Ctx) (orchestrator.Outcome, error) {
+	if len(s.cmds.Serve) == 0 {
+		return orchestrator.Outcome{Verdict: record.Pass}, nil
+	}
+	wt, err := filepath.EvalSymlinks(c.Worktree)
+	if err != nil {
+		return orchestrator.Outcome{}, err
+	}
+	r, err := redteam.Run(redteam.Input{Home: s.h, Request: c.Request, Lane: c.Lane, Worktree: wt, Base: c.Base,
+		Serve: s.cmds.Serve, ServeURL: s.p.ServeURL, Image: s.p.CageImage, SkipScanners: true})
+	if err != nil {
+		return orchestrator.Outcome{}, err
+	}
+	s.say(c, "origin check: %s (%d finding(s))\n", r.Verdict, len(r.Findings))
+	return orchestrator.Outcome{Verdict: r.Verdict, Findings: blockingOnly(r.Findings)}, nil
 }
 
 func (s *runSession) stepCodeReview(c orchestrator.Ctx) (orchestrator.Outcome, error) {

@@ -15,10 +15,10 @@ type sessionChecks struct {
 	steps  map[string]orchestrator.Outcome
 }
 
-// engineerGate runs QC and then the screen check on each candidate the Engineer hands over in its session. What
-// blocks comes back as the refusal of engineer_done, with the screen shots it names copied into the worktree, so
-// the Engineer fixes it while it still holds the code in context. A QC that could not run at all (Blocked) is
-// not the Engineer's to fix: the candidate is let through and the lane's own QC step reports it.
+// engineerGate runs QC, the screen check and the Red team's origin check on each candidate the Engineer hands over
+// in its session. What blocks comes back as the refusal of engineer_done, with the screen shots it names copied
+// into the worktree, so the Engineer fixes it while it still holds the code in context. A check that could not
+// run at all (Blocked) is not the Engineer's to fix: the candidate is let through and the lane's own step reports it.
 func (s *runSession) engineerGate(c orchestrator.Ctx) func(string) ([]record.Finding, error) {
 	return func(candidate string) ([]record.Finding, error) {
 		release := s.takeGateSlot()
@@ -44,6 +44,13 @@ func (s *runSession) engineerGate(c orchestrator.Ctx) func(string) ([]record.Fin
 			return nil, nil
 		default:
 			return s.inWorktree(c, uiOut.Findings)
+		}
+		originOut, err := s.runOriginCheck(c)
+		if err != nil {
+			return nil, err
+		}
+		if originOut.Verdict == record.Fail {
+			return s.inWorktree(c, originOut.Findings)
 		}
 		s.mu.Lock()
 		if s.checked == nil {
