@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -91,7 +92,7 @@ func (s *runSession) releaseChecks(c orchestrator.Ctx) (release.Checks, error) {
 		return release.Checks{}, err
 	}
 	ledger := release.LedgerOf(s.h, s.p.Name)
-	if cached, ok, err := ledger.LoadChecks(tree); err != nil || ok {
+	if cached, ok, err := ledger.LoadChecks(tree); err != nil || (ok && (cached.Pass() || cached.Factory == factoryBuild())) {
 		return cached, err
 	}
 	base, err := gitio.Exec.RevParse(s.b.repo, s.p.Branches.Main)
@@ -111,7 +112,7 @@ func (s *runSession) releaseChecks(c orchestrator.Ctx) (release.Checks, error) {
 	}
 	rc := c
 	rc.Lane, rc.Worktree, rc.Base = orchestrator.ReleaseLane, wt, base
-	checks := release.Checks{Tree: tree, Commit: commit, At: float64(time.Now().UnixMilli()) / 1000}
+	checks := release.Checks{Tree: tree, Commit: commit, At: float64(time.Now().UnixMilli()) / 1000, Factory: factoryBuild()}
 	inst, err := devops.Install(s.h, devops.InstallSpec{Request: c.Request, Lane: rc.Lane, Dir: wt, Image: s.p.CageImage})
 	if err != nil {
 		return checks, err
@@ -251,6 +252,20 @@ func (s *runSession) releaseChecks(c orchestrator.Ctx) (release.Checks, error) {
 			Failed: release.ScenarioIDs(ex.Findings)})
 	}
 	return checks, ledger.SaveChecks(checks)
+}
+
+// factoryBuild is the VCS revision this binary was built from ("" when it was built without one, as in tests).
+func factoryBuild() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	for _, s := range info.Settings {
+		if s.Key == "vcs.revision" {
+			return s.Value
+		}
+	}
+	return ""
 }
 
 func (s *runSession) fixRelease(c orchestrator.Ctx, checks release.Checks) (again bool, err error) {

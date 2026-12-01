@@ -431,6 +431,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- A release check that failed stayed failed for that staging tree even after the factory fixed the false alarm; a
+  failure is now only reused by the same factory build, and a newer one checks again.
 - The red team took a storage key name such as `sproutdo.garden.v1` for a leaked API key and refused the release;
   lower-case dotted names are not secrets. A real key in the same shape of line is still caught.
 - In the cloud, parts the factory had merged were lost when the project's staging branch moved on GitHub during a run:
