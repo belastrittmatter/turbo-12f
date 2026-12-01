@@ -236,6 +236,12 @@ func (c workerConfig) prepareProjectRepo(prodDir string) error {
 	return nil
 }
 
+// sharedBranches are the branches the factory and people both write to; they are pushed without force.
+var sharedBranches = []string{"main", "master", "staging", "t12-staging"}
+
+// pushProjectRepo pushes the project's shared branches (never forced) and its lane branches (forced). When GitHub
+// moved a shared branch during the job the push is rejected; the factory's merges are then reconciled with what is
+// on GitHub (fast-forward, or a merge commit) and pushed again, so neither side's work is lost.
 func (c workerConfig) pushProjectRepo(prodDir string) error {
 	if c.Repository == "" || prodDir == "" {
 		return nil
@@ -245,7 +251,7 @@ func (c workerConfig) pushProjectRepo(prodDir string) error {
 	}
 	env := c.gitEnv()
 	var refs []string
-	for _, b := range []string{"main", "master", "staging", "t12-staging"} {
+	for _, b := range sharedBranches {
 		if _, err := runGit(env, prodDir, "rev-parse", "--verify", "refs/heads/"+b); err == nil {
 			refs = append(refs, "refs/heads/"+b)
 		}
@@ -261,8 +267,110 @@ func (c workerConfig) pushProjectRepo(prodDir string) error {
 		return nil
 	}
 	args := append([]string{"push", "origin"}, refs...)
+	_, pushErr := runGit(env, prodDir, args...)
+	if pushErr == nil {
+		return nil
+	}
+	if _, err := runGit(env, prodDir, "fetch", "origin"); err != nil {
+		return errors.Join(pushErr, err)
+	}
+	for _, b := range sharedBranches {
+		if err := reconcileSharedBranch(env, prodDir, b); err != nil {
+			return err
+		}
+	}
 	_, err := runGit(env, prodDir, args...)
 	return err
+}
+
+// reconcileSharedBranch brings the local branch to include origin's, after a fetch: nothing when it already does, a
+// fast-forward when it is behind, a merge commit when the two diverged. A conflict aborts the merge and is an error.
+func reconcileSharedBranch(env []string, prodDir, branch string) error {
+	local, remote := "refs/heads/"+branch, "refs/remotes/origin/"+branch
+	old, err := runGit(env, prodDir, "rev-parse", "--verify", "--quiet", local)
+	if err != nil {
+		return nil
+	}
+	if _, err := runGit(env, prodDir, "rev-parse", "--verify", "--quiet", remote); err != nil {
+		return nil
+	}
+	if has, err := isAncestor(env, prodDir, remote, local); err != nil || has {
+		return err
+	}
+	behind, err := isAncestor(env, prodDir, local, remote)
+	if err != nil {
+		return err
+	}
+	checkedOut := branchWorktree(env, prodDir, branch)
+	if behind {
+		if checkedOut != "" {
+			_, err := runGit(env, checkedOut, "merge", "--ff-only", remote)
+			return err
+		}
+		_, err := runGit(env, prodDir, "update-ref", local, remote, old)
+		return err
+	}
+	dir := checkedOut
+	if dir == "" {
+		tmp, err := os.MkdirTemp("", "t12-reconcile-*")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmp)
+		dir = filepath.Join(tmp, "wt")
+		if _, err := runGit(env, prodDir, "worktree", "add", "--detach", dir, local); err != nil {
+			return err
+		}
+		defer func() { _, _ = runGit(env, prodDir, "worktree", "remove", "--force", dir) }()
+	}
+	merge := []string{"-c", "user.name=t12-cloud-worker", "-c", "user.email=t12-cloud-worker@users.noreply.github.com",
+		"merge", "--no-edit", "-m", "Merge origin/" + branch + " into " + branch, remote}
+	if _, merr := runGit(env, dir, merge...); merr != nil {
+		files, _ := runGit(env, dir, "diff", "--name-only", "--diff-filter=U")
+		_, _ = runGit(env, dir, "merge", "--abort")
+		if files = strings.Join(strings.Fields(files), ", "); files != "" {
+			return fmt.Errorf("%s on GitHub moved and conflicts with the factory's merges: %s", branch, files)
+		}
+		return merr
+	}
+	if checkedOut != "" {
+		return nil
+	}
+	merged, err := runGit(env, dir, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	_, err = runGit(env, prodDir, "update-ref", local, merged, old)
+	return err
+}
+
+func isAncestor(env []string, dir, ancestor, descendant string) (bool, error) {
+	_, err := runGit(env, dir, "merge-base", "--is-ancestor", ancestor, descendant)
+	if err == nil {
+		return true, nil
+	}
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, err
+}
+
+// branchWorktree is the path of the worktree that has branch checked out, or "".
+func branchWorktree(env []string, dir, branch string) string {
+	out, err := runGit(env, dir, "worktree", "list", "--porcelain")
+	if err != nil {
+		return ""
+	}
+	path := ""
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			path = strings.TrimPrefix(line, "worktree ")
+		case line == "branch refs/heads/"+branch:
+			return path
+		}
+	}
+	return ""
 }
 
 func (c workerConfig) snapshotProject(prodName, prodDir string) {
@@ -792,13 +900,23 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 			if kerr := syncKanbanAndLanePRs(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, stagingBranch, cfg.gitEnv(), tail); kerr != nil {
 				_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
 			}
-			_ = cfg.pushProjectRepo(prodDir)
+			perr := cfg.pushProjectRepo(prodDir)
+			if perr != nil {
+				_, _ = fmt.Fprintf(tail, "push failed: %v\n", perr)
+				if err == nil {
+					err = perr
+					runRec.Conclusion = "failure"
+					runRec.Error = perr.Error()
+					runRec.Lines = tail.snapshot()
+					_ = cfg.State.SaveJob(runRec)
+				}
+			}
 			cfg.snapshotProject(cfg.Project, prodDir)
 			opened, syncErr := syncNeedDecisionIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, tail)
 			if syncErr != nil {
 				_, _ = fmt.Fprintf(tail, "need-decision sync warning: %v\n", syncErr)
 			}
-			if err != nil && opened > 0 {
+			if err != nil && opened > 0 && perr == nil {
 				runRec.Conclusion = "success"
 				runRec.Error = ""
 				_ = cfg.State.SaveJob(runRec)
@@ -856,13 +974,19 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 		if kerr := syncKanbanAndLanePRs(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, stagingBranch, cfg.gitEnv(), tail); kerr != nil {
 			_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
 		}
-		_ = cfg.pushProjectRepo(prodDir)
+		perr := cfg.pushProjectRepo(prodDir)
+		if perr != nil {
+			_, _ = fmt.Fprintf(tail, "push failed: %v\n", perr)
+			if err == nil {
+				err = perr
+			}
+		}
 		cfg.snapshotProject(cfg.Project, prodDir)
 		opened, syncErr := syncNeedDecisionIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.RequestID, cfg.Repository, prodDir, tail)
 		if syncErr != nil {
 			_, _ = fmt.Fprintf(tail, "need-decision sync warning: %v\n", syncErr)
 		}
-		if err != nil && opened > 0 {
+		if err != nil && opened > 0 && perr == nil {
 			_, _ = fmt.Fprintf(tail, "waiting for human decision on %d GitHub issue(s)\n", opened)
 			return nil
 		}
@@ -1025,6 +1149,7 @@ func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, h
 			return err
 		}
 	}
+	var pushErr error
 	for _, reqID := range reqIDs {
 		events, err := home.Events(reqID)
 		if err != nil {
@@ -1089,7 +1214,10 @@ func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, h
 			if kerr := syncKanbanAndLanePRs(ctx, client, home, reqID, cmp.Or(repoSlug, iss.Repo), prodDir, stagingBranch, c.gitEnv(), tail); kerr != nil {
 				_, _ = fmt.Fprintf(tail, "kanban sync warning: %v\n", kerr)
 			}
-			_ = c.pushProjectRepo(prodDir)
+			if perr := c.pushProjectRepo(prodDir); perr != nil {
+				_, _ = fmt.Fprintf(tail, "push failed: %v\n", perr)
+				pushErr = errors.Join(pushErr, perr)
+			}
 			c.snapshotProject(prodName, prodDir)
 			opened, syncErr := syncNeedDecisionIssues(ctx, client, home, reqID, cmp.Or(repoSlug, iss.Repo), prodDir, tail)
 			if syncErr != nil {
@@ -1102,7 +1230,7 @@ func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, h
 		}
 		_ = answeredAny
 	}
-	return nil
+	return pushErr
 }
 
 // kanbanSyncMu serializes every kanban sync of this worker process: the live loop during a run and the sync after it

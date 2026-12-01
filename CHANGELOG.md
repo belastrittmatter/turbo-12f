@@ -431,6 +431,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- In the cloud, parts the factory had merged were lost when the project's staging branch moved on GitHub during a run:
+  the rejected push was ignored. The worker now merges GitHub's staging in, pushes again, and fails loudly on conflict.
 - UI check pictured a page under the wrong screen when a step only mentioned it ("in Settings order" on Today's Garden)
   and then refused the part; a step is not pictured when the page's title or heading names another screen.
 - A part's question asked while other parts were building could not be answered: its options and answer box were
