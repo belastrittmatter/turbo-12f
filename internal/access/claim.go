@@ -32,7 +32,8 @@ func (st State) TeamsToBuildIn(u User) []WorkspaceTeam {
 
 // ClaimProject puts a project a person just started into one of their teams, so it belongs to a team from the first
 // minute and the whole team can work in it. teamSlug names the team; empty means their earliest team, and a person
-// with no team gets a personal one, an Operator included. The project must not belong to another team.
+// with no team gets a personal one. The project must not belong to another team. An Operator may leave the team
+// empty: their projects need none.
 func (s Store) ClaimProject(by User, project, teamSlug string) (WorkspaceTeam, error) {
 	project = strings.TrimSpace(project)
 	teamSlug = strings.TrimSpace(teamSlug)
@@ -48,6 +49,9 @@ func (s Store) ClaimProject(by User, project, teamSlug string) (WorkspaceTeam, e
 			return nil, ErrDenied
 		}
 		u := st.Users[i]
+		if u.Operator && teamSlug == "" {
+			return nil, nil
+		}
 		var logged []map[string]any
 		var wt WorkspaceTeam
 		switch {

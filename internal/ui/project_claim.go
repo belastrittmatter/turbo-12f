@@ -7,8 +7,8 @@ import (
 )
 
 // claimNewProject makes a project the person just started belong to one of their teams (a personal one when they have
-// none), so it is theirs and their team's from the first minute: nobody has to grant access afterwards. An Operator is
-// no exception: a project always belongs to a team.
+// none), so it is theirs and their team's from the first minute: nobody has to grant access afterwards. An Operator's
+// projects need no team unless they name one.
 func (s *Server) claimNewProject(u access.User, name, team string) error {
 	if _, err := s.Access.ClaimProject(u, name, team); err != nil {
 		return err
