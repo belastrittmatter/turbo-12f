@@ -425,6 +425,11 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 - On phones, tablets and laptops with the sidebar open, pages stacked or squeezed their tiles by the window's width;
   they now follow the room the page actually has, and tile headers, part rows and Observer decisions wrap.
+- A split part whose scenarios went to a sibling could never finish: the Engineer was told to list scenarios its brief
+  did not have, and asked a person again after every answer. A part now finishes with none when it owns none.
+- A new web project ran its E2E scenarios in parallel on one database, so screen shots caught other scenarios' rows
+  and the UI check stopped parts it did not concern; scenarios now run one at a time.
+- A new web project refuses API writes from another site in one place, so a new route is no longer sent back for it.
 - A repository the factory creates has GitHub Actions turned on, so its CI workflow runs; GitHub left it off before.
 - A project on a person's own GitHub account had an empty board and no CI runs: both read GitHub with the factory's
   login (404, or no gh on cloud). They now use the connector's GitHub, then the viewer's.

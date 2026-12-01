@@ -52,6 +52,22 @@ func TestCheckFinalHoldsTheSessionToTheIdsItWasGiven(t *testing.T) {
 	}
 }
 
+func TestCheckFinalLetsAPartWithoutScenariosFinishWithNone(t *testing.T) {
+	t.Parallel()
+	c := finalContext(t)
+	c.Brief = "### BLK-REQ-002: overlap warning (time-blocks)\n\nThe planner SHALL warn about overlapping slots.\n\n" +
+		"## Plan (Analyzer)\n\nUnit tests only; the E2E scenario belongs to the sibling part t4-3.\n"
+	if _, err := engineer.CheckFinal(map[string]any{"summary": "s", "tests": []any{"src/a.test.ts"},
+		"requirements": []any{"BLK-REQ-002"}, "scenarios": []any{}}, c); err != nil {
+		t.Fatalf("a part with no scenario of its own was refused: %v", err)
+	}
+	c.Brief += "- Scenario BLK-SC-002, warns on overlap:\n  - Given two slots\n"
+	if _, err := engineer.CheckFinal(map[string]any{"summary": "s", "tests": []any{"src/a.test.ts"},
+		"requirements": []any{"BLK-REQ-002"}, "scenarios": []any{}}, c); err == nil || !strings.Contains(err.Error(), "scenarios must list the ids") {
+		t.Fatalf("a listed scenario was left unclaimed: %v", err)
+	}
+}
+
 func TestTheFinalSchemaAndHostToolsNameBothTools(t *testing.T) {
 	t.Parallel()
 	schema := engineer.FinalSchema()

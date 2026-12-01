@@ -50,7 +50,9 @@ func stringList(v any) ([]string, bool) {
 	return out, true
 }
 
-var scenarioWord = regexp.MustCompile(`(?i)\bscenario\b`)
+// scenarioLine matches a scenario the brief lists ("- Scenario BLK-SC-002, …" or "#### Scenario: SLUG-1-S1"),
+// not a passing mention of the word: a split part whose scenarios went to a sibling has none to claim.
+var scenarioLine = regexp.MustCompile(`(?im)^[-#\s]*scenario:?\s+[a-z0-9]+(-[a-z0-9]+)+`)
 
 func mentions(brief, id string) bool {
 	re, err := regexp.Compile(`(?i)(^|[^A-Za-z0-9_-])` + regexp.QuoteMeta(strings.TrimSpace(id)) + `($|[^A-Za-z0-9_-])`)
@@ -98,7 +100,7 @@ func CheckFinal(args map[string]any, c FinalContext) (Final, error) {
 
 func idProblems(name string, claimed, known []string, brief string) []string {
 	var problems []string
-	if len(claimed) == 0 && (len(known) > 0 || name == "requirements" || name == "scenarios" && scenarioWord.MatchString(brief)) {
+	if len(claimed) == 0 && (len(known) > 0 || name == "requirements" || name == "scenarios" && scenarioLine.MatchString(brief)) {
 		problems = append(problems, name+" must list the ids your tests cover")
 	}
 	for _, id := range claimed {
