@@ -58,8 +58,10 @@ export function usePage<T extends object>(path: string, pollMs = 5000, options?:
 
   const current = loaded?.path === path ? loaded : null
   const data = current?.data ?? initial
-  const shown = data as { busy?: boolean; working?: boolean; building?: boolean; activity?: unknown } | null | undefined
-  const busy = shown?.busy === true || shown?.working === true || shown?.building === true || Boolean(shown?.activity)
+  const shown = data as { busy?: boolean; working?: boolean; building?: boolean; activity?: unknown; waitPaused?: boolean; trySite?: { busy?: boolean } } | null | undefined
+  // A conversation that waited on a person past its limit changes only when someone acts, and acting refetches.
+  // A test site being published is a job too: the page follows it until the site is live or refused.
+  const busy = shown?.waitPaused !== true && (shown?.busy === true || shown?.working === true || shown?.building === true || Boolean(shown?.activity) || shown?.trySite?.busy === true)
 
   // While the factory works the page refetches every pollMs, but only while someone looks: a hidden or idle tab
   // skips its turns (each fetch reads the database, which then never sleeps) and refreshes once on return.

@@ -5,6 +5,7 @@ import type { ConversationPage, OverviewPage } from "@/api/types"
 import { Loaded, PageSkeleton } from "@/components/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/optics/alert"
 import { Button } from "@/components/optics/button"
+import { TryOnlineButton, TrySiteLine } from "@/components/project/try-online"
 import { PlanSyncButton } from "@/components/plan-sync-button"
 import { useLaneQuestions } from "@/components/needs-you"
 import { RequestFrame } from "@/components/request-frame"
@@ -123,7 +124,7 @@ function OverviewBody({
   const asking = d.state === "asking" && d.lanes.length === 0
   const ask = asking && conv ? { planReady: Boolean(conv.plain), questions: conv.questions?.length ?? 0 } : null
   const timeline = useTimeline(id)
-  const laneQuestions = useLaneQuestions(id)
+  const laneQuestions = useLaneQuestions(id, d.waitPaused === true)
   const reading = readConversation(d, ask, new Set(laneQuestions.map((q) => q.lane ?? "")))
   const eta = reading.running ? etaSeconds(timeline.data?.spans ?? [], reading.ready, reading.total, Date.now()) : null
   const series = stepSeries(timeline.data?.spans.map((s) => s.endMs) ?? [], Date.now())
@@ -137,6 +138,9 @@ function OverviewBody({
       {conv && <JobButtons d={conv} id={id} pendingPath={pendingPath} run={run} />}
       {canSync && <PlanSyncButton id={id} synced={(conv.githubBoard?.issues.length ?? 0) > 0} disabled={pending || conv.busy} run={run} />}
       {!reading.finished && <PreviewAction id={id} d={d} pending={pending} run={run} />}
+      {!reading.finished && conv?.bound && conv.trySite && (
+        <TryOnlineButton site={conv.trySite} pending={pending} onPublish={() => void run(`/api/c/${id}/try`, {}, "Publishing the test site. It takes a few minutes.")} />
+      )}
     </>
   )
 
@@ -151,6 +155,7 @@ function OverviewBody({
         status={
           <>
             <PreviewFailed id={id} d={d} pending={pending} run={run} />
+            {conv?.bound && conv.trySite && <TrySiteLine site={conv.trySite} />}
             {conv && <WorkStatus d={conv} id={id} interrupted={interrupted} pendingPath={pendingPath} run={run} />}
           </>
         }

@@ -113,8 +113,6 @@ type gateInfo struct {
 	Production string        `json:"production"`
 }
 
-const productionNote = "no cloud account, so a merge promotes as a dry run (decision H10)"
-
 type releasePage struct {
 	pageBase
 	jobView
@@ -191,7 +189,7 @@ func (s *Server) releasePage(w http.ResponseWriter, r *http.Request, v viewer) {
 		s.fail(w, err)
 		return
 	}
-	page.GateInfo = &gateInfo{Green: g.Green, Tree: g.Tree, Reasons: nonNil(g.Reasons), Requests: []gateRequest{}, Checks: []gateCheck{}, Production: productionNote}
+	page.GateInfo = &gateInfo{Green: g.Green, Tree: g.Tree, Reasons: nonNil(g.Reasons), Requests: []gateRequest{}, Checks: []gateCheck{}, Production: s.productionNote(v)}
 	for _, id := range slices.Sorted(maps.Keys(g.States)) {
 		page.GateInfo.Requests = append(page.GateInfo.Requests, gateRequest{Request: id, Standing: g.States[id]})
 	}
@@ -283,6 +281,9 @@ type inboxInput struct {
 	tasks     []rollup.Task
 	boundRepo string
 	delivered bool
+	// active says whether somebody is acting on the conversation (a job runs, or a person paused or stopped one): it
+	// does not pause then. It is asked only of a conversation that waits and whose last event is old.
+	active func() bool
 }
 
 // gateInputs say which gates a page may keep: the stamps its gates are valid for (see gateCache). The zero value keeps none.
@@ -349,18 +350,29 @@ func (s *Server) prefillGates(st access.State, v viewer, items []inboxInput, gat
 }
 
 func (s *Server) inboxFromEntries(st access.State, v viewer, items []inboxInput, gi gateInputs) []InboxItem {
+	out, _ := s.inboxSplit(st, v, items, gi)
+	return out
+}
+
+// inboxSplit is the inbox of items without the conversations that are paused (see rollup.WaitPaused), which it lists
+// apart: they wait on the person as before, but nobody is told.
+func (s *Server) inboxSplit(st access.State, v viewer, items []inboxInput, gi gateInputs) (out []InboxItem, paused map[string]bool) {
 	gates := map[string]gateEntry{}
 	s.prefillGates(st, v, items, gates, gi)
-	var out []InboxItem
+	paused = map[string]bool{}
 	for _, in := range items {
 		more, err := s.inboxFor(st, v, in.row, in.opener, in.tasks, in.boundRepo, in.delivered, gates)
 		if err != nil {
 			fmt.Fprintf(s.Log, "t12 ui: inbox of %s, request %s: %v\n", v.User.Email, in.row.ID, err)
 			continue
 		}
+		if len(more) > 0 && s.staleLine(in.row.Project, in.row.Updated) != "" && (in.active == nil || !in.active()) {
+			paused[in.row.ID] = true
+			continue
+		}
 		out = append(out, more...)
 	}
-	return out
+	return out, paused
 }
 
 func canAcceptConversation(st access.State, u access.User, project, opener string) bool {
@@ -397,7 +409,15 @@ func (s *Server) inboxOf(st access.State, v viewer, row requestRow, gates map[st
 			delivered = true
 		}
 	}
-	return s.inboxFor(st, v, row, opener, tasks, boundRepo, delivered, gates)
+	items, err := s.inboxFor(st, v, row, opener, tasks, boundRepo, delivered, gates)
+	if err != nil || len(items) == 0 {
+		return nil, err
+	}
+	// A conversation nobody answered for longer than its limit is paused: it is not in anyone's inbox, nor mailed.
+	if line := s.staleLine(row.Project, row.Updated); line != "" && !s.controlOf(row.ID).halted() {
+		return nil, nil
+	}
+	return items, nil
 }
 
 func (s *Server) inboxFor(st access.State, v viewer, row requestRow, opener string, tasks []rollup.Task, boundRepo string, delivered bool, gates map[string]gateEntry) ([]InboxItem, error) {
@@ -423,9 +443,14 @@ func (s *Server) inboxFor(st access.State, v viewer, row requestRow, opener stri
 	if ge.err != nil {
 		return nil, ge.err
 	}
-	if slices.ContainsFunc(ge.carried, func(c release.Carried) bool { return c.Request == row.ID }) &&
-		!strings.HasPrefix(ge.gate.States[row.ID], "signed off") && ge.gate.States[row.ID] != "held back" {
+	if signOffPending(ge, row.ID) {
 		out = append(out, InboxItem{Request: row.ID, Title: row.Title, What: "It is on the test site: try it, then sign off", Kind: inboxSignOff})
 	}
 	return out, nil
+}
+
+// signOffPending is whether the release gate holds conversation id for a person's sign-off.
+func signOffPending(ge gateEntry, id string) bool {
+	return slices.ContainsFunc(ge.carried, func(c release.Carried) bool { return c.Request == id }) &&
+		!strings.HasPrefix(ge.gate.States[id], "signed off") && ge.gate.States[id] != "held back"
 }

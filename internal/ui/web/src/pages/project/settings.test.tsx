@@ -59,9 +59,9 @@ test("ProjectSettingsPage lets an Operator change a setting, showing Harness def
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({})
 
   render(
-    <MemoryRouter initialEntries={["/p/shop/settings?tab=preferences"]}>
+    <MemoryRouter initialEntries={["/p/shop/settings/preferences"]}>
       <Routes>
-        <Route path="/p/:project/settings" element={<ProjectSettingsPage />} />
+        <Route path="/p/:project/settings/:section" element={<ProjectSettingsPage />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -91,7 +91,7 @@ test("ProjectSettingsPage lets an Operator change a setting, showing Harness def
   })
 })
 
-test("ProjectSettingsPage lists who has access and keeps archive and delete last, with both actions", async () => {
+test("ProjectSettingsPage shows access on its own page and archive and delete on the Operator's danger page", async () => {
   useApp.setState({
     session: { signedIn: true, mail: false, email: "op@example.com", operator: true, hasPassword: false, csrf: "tok" },
   })
@@ -127,15 +127,25 @@ test("ProjectSettingsPage lists who has access and keeps archive and delete last
   const postSpy = vi.spyOn(api, "post").mockResolvedValue({ ok: true, archived: true, notice: "Done." } as never)
 
   render(
-    <MemoryRouter initialEntries={["/p/shop/settings?tab=access"]}>
+    <MemoryRouter initialEntries={["/p/shop/settings/access"]}>
       <Routes>
-        <Route path="/" element={<div data-testid="home-landed">Home</div>} />
-        <Route path="/p/:project/settings" element={<ProjectSettingsPage />} />
+        <Route path="/p/:project/settings/:section" element={<ProjectSettingsPage />} />
       </Routes>
     </MemoryRouter>,
   )
 
   expect(await screen.findByText("member@example.com")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Archive project" })).toBeNull()
+  cleanup()
+
+  render(
+    <MemoryRouter initialEntries={["/p/shop/settings/danger"]}>
+      <Routes>
+        <Route path="/" element={<div data-testid="home-landed">Home</div>} />
+        <Route path="/p/:project/settings/:section" element={<ProjectSettingsPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
 
   fireEvent.click(await screen.findByRole("button", { name: "Archive project" }))
   await act(async () => {

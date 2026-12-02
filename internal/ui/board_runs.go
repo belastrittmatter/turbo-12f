@@ -21,6 +21,8 @@ type boardRunView struct {
 	Needs string `json:"needs,omitempty"`
 	// Stuck: a part stopped after several tries and needs a person.
 	Stuck bool `json:"stuck,omitempty"`
+	// WaitPaused: it waited on a person for longer than its limit (see rollup.WaitPaused); Words say so and nothing is asked of the viewer.
+	WaitPaused bool `json:"waitPaused,omitempty"`
 	// Parts lists each part as idle, run, pass, ok (waiting for an OK) or fail.
 	Parts []string `json:"parts"`
 }
@@ -68,12 +70,20 @@ func (s *Server) boardRuns(w http.ResponseWriter, r *http.Request, v viewer, a b
 				continue
 			}
 			if card.Column != "done" {
-				inputs = append(inputs, inboxInput{row: requestRow{ID: e.id, Title: e.title, Project: pc.name}, opener: e.opener, tasks: e.tasks, boundRepo: e.boundRepo, delivered: e.delivered})
+				inputs = append(inputs, inboxInput{
+					row:       requestRow{ID: e.id, Title: e.title, Project: pc.name, Updated: e.updated},
+					opener:    e.opener,
+					tasks:     e.tasks,
+					boundRepo: e.boundRepo,
+					delivered: e.delivered,
+					active:    func() bool { return s.controlOf(e.id).halted() },
+				})
 			}
 		}
 	}
 	inbox := map[string]string{}
-	for _, it := range s.inboxFromEntries(a.st, v, inputs, gateInputs{}) {
+	items, paused := s.inboxSplit(a.st, v, inputs, gateInputs{})
+	for _, it := range items {
 		if inbox[it.Request] == "" || it.Kind == inboxPart {
 			inbox[it.Request] = map[string]string{inboxPart: "ok", inboxSignOff: "signoff"}[it.Kind]
 		}
@@ -85,14 +95,20 @@ func (s *Server) boardRuns(w http.ResponseWriter, r *http.Request, v viewer, a b
 			if card.RequestID == "" || e == nil || card.Column == "done" {
 				continue
 			}
-			card.Run = s.boardRunOf(e, a, v, inbox[e.id])
+			var asleep string
+			if paused[e.id] {
+				asleep = s.staleLine(pc.name, e.updated)
+			} else {
+				asleep = s.entryPause(pc.name, e, false, func() bool { return s.controlOf(e.id).halted() })
+			}
+			card.Run = s.boardRunOf(e, a, v, inbox[e.id], asleep)
 			card.Mine = card.Mine || strings.EqualFold(strings.TrimPrefix(e.opener, "person:"), v.User.Email)
 		}
 	}
 	return true
 }
 
-func (s *Server) boardRunOf(e *homeReqEntry, a boardAccess, v viewer, asked string) *boardRunView {
+func (s *Server) boardRunOf(e *homeReqEntry, a boardAccess, v viewer, asked, asleep string) *boardRunView {
 	run := &boardRunView{Words: strings.TrimSpace(e.now), Parts: []string{}}
 	building := s.buildBusy(e.id)
 	run.Running = building || s.actionBusy(e.id)
@@ -122,6 +138,10 @@ func (s *Server) boardRunOf(e *homeReqEntry, a boardAccess, v viewer, asked stri
 		run.Stage = 3
 	default:
 		run.Stage = 2
+	}
+	if asleep != "" && !run.Running {
+		run.WaitPaused, run.Stuck, run.Words = true, false, asleep
+		return run
 	}
 	switch {
 	case asked != "":

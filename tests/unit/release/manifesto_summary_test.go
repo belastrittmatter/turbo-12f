@@ -95,7 +95,7 @@ func TestPRBodyForegoundsOutcomesDisclosesAuthorshipAndDeduplicatesBoundedFocus(
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := release.RenderPRBody(h, rID, release.GateResult{Tree: "deadbeef1234", States: map[string]string{rID: "waiting for sign-off"}}, nil, plain, detailed)
+	body, err := release.RenderPRBody(h, rID, release.GateResult{Tree: "deadbeef1234", States: map[string]string{rID: "waiting for sign-off"}}, nil, plain, detailed, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,5 +164,47 @@ func TestPRBodyForegoundsOutcomesDisclosesAuthorshipAndDeduplicatesBoundedFocus(
 	}
 	if strings.Contains(withoutBrief, "### Outcomes (Manifesto #19)") || !strings.Contains(withoutBrief, "### Tasks") {
 		t.Fatalf("DetailedWithoutBrief must omit review brief and keep detailed sections:\n%s", withoutBrief)
+	}
+}
+
+func TestPRBodyClosesEveryIssueTheCarriedConversationsOpened(t *testing.T) {
+	t.Parallel()
+	h := recordtest.New(t)
+	const first, second = "r-closes-first", "r-closes-second"
+	for _, id := range []string{first, second} {
+		if _, err := h.Create(id, map[string]any{"title": id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, ev := range []struct {
+		req string
+		ev  record.Event
+	}{
+		{first, record.Event{Type: "github-issue-synced", Detail: map[string]any{"kind": "plan", "number": 1}}},
+		{first, record.Event{Type: "github-issue-synced", Detail: map[string]any{"kind": "feature", "number": 2}}},
+		{first, record.Event{Lane: "t1", Type: "lane-issue-synced", Detail: map[string]any{"number": 5, "status": "status:backlog"}}},
+		{first, record.Event{Lane: "t1", Type: "lane-issue-synced", Detail: map[string]any{"number": 5, "status": "status:done"}}},
+		{first, record.Event{Lane: "t1", Type: "decision-issue-opened", Detail: map[string]any{"number": 20}}},
+		{second, record.Event{Type: "github-issue-synced", Detail: map[string]any{"kind": "plan", "number": 10}}},
+	} {
+		if _, err := h.Append(ev.req, ev.ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	closes, err := release.ClosingIssues(h, first, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := release.RenderPRBody(h, first, release.GateResult{States: map[string]string{}}, nil, "", "", closes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Closes #1\n", "Closes #2\n", "Closes #5\n", "Closes #10\n", "Closes #20"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("release PR body missing %q:\n%s", want, body)
+		}
+	}
+	if strings.Count(body, "Closes #5\n") != 1 {
+		t.Errorf("lane issue #5 listed more than once:\n%s", body)
 	}
 }

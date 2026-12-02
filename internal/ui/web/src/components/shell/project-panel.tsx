@@ -8,7 +8,8 @@ import { BackHeader, DrillRow, NavLink, Panel, focusRing } from "@/components/sh
 import type { Scope } from "@/components/shell/sidebar-model"
 import type { ConversationActions } from "@/lib/conversation-actions"
 import { useLanding } from "@/lib/landing"
-import { projectLinks, projectPath } from "@/lib/request-tabs"
+import { projectLinks, projectPath, projectSettingsLink, projectSettingsLinks } from "@/lib/request-tabs"
+import { useApp } from "@/lib/store"
 import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
@@ -28,11 +29,13 @@ const NOT_YET = "Available once the project is confirmed"
  * Inside a project the list is the project's own sections; its conversations are one drill-in away. A draft project
  * has the same list in the same order: the sections that need the repository wait, greyed, until it is confirmed.
  */
-export function ProjectRoot({ entry, pathname, collapsed, client, onNavigate, onOpenConversations }: Shared & { entry: Scope; client: boolean; onOpenConversations: () => void }) {
+export function ProjectRoot({ entry, pathname, collapsed, client, onNavigate, onOpenConversations, onOpenSettings }: Shared & { entry: Scope; client: boolean; onOpenConversations: () => void; onOpenSettings: () => void }) {
   const draft = entry.kind === "draft"
   const base = projectPath(entry.name)
   const inConversation = entry.convs.some((c) => pathname.startsWith(`/c/${c.id}`))
-  const [overview, ...rest] = client ? projectLinks.filter((l) => CLIENT_PAGES.has(l.path)) : projectLinks
+  const settings = projectPath(entry.name, "settings")
+  const inSettings = !draft && (pathname === settings || pathname.startsWith(`${settings}/`))
+  const [overview, ...rest] = (client ? projectLinks.filter((l) => CLIENT_PAGES.has(l.path)) : projectLinks).filter((l) => l !== projectSettingsLink)
   const row = (l: (typeof projectLinks)[number]) => {
     const to = projectPath(entry.name, l.path)
     const active = !draft && (l.path ? pathname === to || pathname.startsWith(`${to}/`) : pathname === base || pathname === `${base}/`)
@@ -43,7 +46,31 @@ export function ProjectRoot({ entry, pathname, collapsed, client, onNavigate, on
       {overview && row(overview)}
       <DrillRow label="Conversations" icon={ChatsCircle} active={inConversation} collapsed={collapsed} needs={entry.needs} onOpen={onOpenConversations} />
       {rest.map(row)}
+      {!client &&
+        (draft ? (
+          row(projectSettingsLink)
+        ) : (
+          <DrillRow label={projectSettingsLink.label} icon={projectSettingsLink.icon} active={inSettings} collapsed={collapsed} onOpen={onOpenSettings} />
+        ))}
     </SidebarMenu>
+  )
+}
+
+/** The project's settings, one row per page, under a back header: the same shape as a conversation's settings. */
+export function ProjectSettingsPanel({ entry, pathname, onBack, onNavigate }: Omit<Shared, "collapsed"> & { entry: Scope; onBack: () => void }) {
+  const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
+  return (
+    <Panel label="Project settings">
+      <BackHeader title="Settings" name="Settings" onBack={onBack} />
+      <SidebarMenu className="gap-0.5">
+        {projectSettingsLinks
+          .filter((l) => operator || !l.operatorOnly)
+          .map((l) => {
+            const to = projectPath(entry.name, l.path)
+            return <NavLink key={l.path} collapsed={false} to={to} label={l.label} icon={l.icon} active={pathname === to} onNavigate={onNavigate} />
+          })}
+      </SidebarMenu>
+    </Panel>
   )
 }
 

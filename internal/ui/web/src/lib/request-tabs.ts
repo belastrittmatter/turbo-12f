@@ -21,6 +21,8 @@ import {
   SlidersHorizontal,
   SquaresFour,
   Terminal,
+  UsersThree,
+  Warning,
   type Icon,
 } from "@phosphor-icons/react"
 
@@ -93,6 +95,18 @@ export const conversationLinks: ConversationLink[] = [
   ...settingsLinks,
 ]
 
+/** A project's settings, one page each, like a conversation's; the danger zone is the Operator's alone. */
+export type ProjectSettingsSection = "general" | "preferences" | "access" | "danger"
+
+export const projectSettingsLink: ConversationLink = { label: "Settings", icon: GearSix, path: "settings/general" }
+
+export const projectSettingsLinks: (ConversationLink & { section: ProjectSettingsSection })[] = [
+  { label: "General", icon: GearSix, path: "settings/general", section: "general" },
+  { label: "Preferences", icon: SlidersHorizontal, path: "settings/preferences", section: "preferences" },
+  { label: "Access", icon: UsersThree, path: "settings/access", section: "access" },
+  { label: "Danger zone", icon: Warning, path: "settings/danger", section: "danger", operatorOnly: true },
+]
+
 /** The sections of a project, in sidebar order; `path` is under /p/:project. */
 export const projectLinks: ConversationLink[] = [
   { label: "Overview", icon: SquaresFour, path: "" },
@@ -104,7 +118,7 @@ export const projectLinks: ConversationLink[] = [
   { label: "Environment Variables", icon: Key, path: "env" },
   { label: "Storage", icon: Database, path: "storage" },
   { label: "Usage", icon: Gauge, path: "usage" },
-  { label: "Settings", icon: GearSix, path: "settings" },
+  projectSettingsLink,
 ]
 
 export function projectPath(project: string, path = ""): string {

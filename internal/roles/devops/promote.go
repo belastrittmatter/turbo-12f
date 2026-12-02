@@ -217,14 +217,16 @@ func Classify(output string) FailureClass {
 }
 
 type Promotion struct {
-	Tree     string  `json:"tree"`
-	Commit   string  `json:"commit"`
-	Deployer string  `json:"deployer"`
-	Outcome  string  `json:"outcome"`
-	Class    string  `json:"class,omitempty"`
-	Previous string  `json:"previous,omitempty"`
-	Detail   string  `json:"detail,omitempty"`
-	At       float64 `json:"at"`
+	Tree     string `json:"tree"`
+	Commit   string `json:"commit"`
+	Deployer string `json:"deployer"`
+	Outcome  string `json:"outcome"`
+	Class    string `json:"class,omitempty"`
+	Previous string `json:"previous,omitempty"`
+	Detail   string `json:"detail,omitempty"`
+	// URL is where a real deploy went live (empty for a dry run).
+	URL string  `json:"url,omitempty"`
+	At  float64 `json:"at"`
 }
 
 func Promotions(home record.Home, project string) ([]Promotion, error) {
@@ -314,9 +316,20 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 	case err != nil:
 		return res, err
 	case art.Dir == "":
+		if _, dry := spec.Deployer.(DryRunOnly); dry {
+			p.Outcome, p.Detail = "refused", NoAccountAdvice
+			return finish(p, record.Blocked, record.Finding{ID: "promote-no-account", Severity: record.Blocking, Rule: "promote.no-account", Message: NoAccountAdvice})
+		}
 		p.Outcome, p.Detail = "refused", "the built files of this tree are not on this host"
 		return finish(p, record.Blocked, record.Finding{ID: "promote-no-build", Severity: record.Blocking, Rule: "promote.no-build",
 			Message: fmt.Sprintf("The artifact of tree %.12s is kept, but its built files are not on this host: run the staging dry-run for this tree here, then promote again.", tree)})
+	}
+	if pre, ok := spec.Deployer.(interface{ Preflight(Artifact) error }); ok {
+		if err := pre.Preflight(art); err != nil {
+			p.Outcome, p.Detail = "refused", err.Error()
+			return finish(p, record.Blocked, record.Finding{ID: "promote-unservable", Severity: record.Blocking, Rule: "promote.unservable",
+				Message: "Production is refused: " + err.Error()})
+		}
 	}
 	rep.Did = append(rep.Did, fmt.Sprintf("Found the artifact staging built for this tree at %.12s (request %s)", art.Commit, art.Request))
 
@@ -366,6 +379,9 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 			Message: "The production deploy failed: an incident. " + p.Detail})
 	}
 	rep.Did = append(rep.Did, fmt.Sprintf("Deployed with %s: %s", spec.Deployer.Name(), store.LastLine(out)))
+	if u, ok := spec.Deployer.(interface{ URL() string }); ok {
+		p.URL = u.URL()
+	}
 	if err := spec.Deployer.Healthy("production"); err != nil {
 		p.Outcome, p.Class, p.Detail = "rolled-back", string(Incident), err.Error()
 		if previous == nil {
@@ -394,7 +410,11 @@ func Promote(home record.Home, spec PromoteSpec) (PromoteResult, error) {
 	if previous != nil {
 		p.Previous = previous.Tree
 	}
-	rep.Done = append(rep.Done, fmt.Sprintf("Production runs tree %.12s", tree))
+	if p.URL != "" {
+		rep.Done = append(rep.Done, fmt.Sprintf("Production runs tree %.12s at %s", tree, p.URL))
+	} else {
+		rep.Done = append(rep.Done, fmt.Sprintf("Production runs tree %.12s", tree))
+	}
 	return finish(p, record.Pass)
 }
 

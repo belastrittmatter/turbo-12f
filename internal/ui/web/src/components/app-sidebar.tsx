@@ -8,7 +8,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, Sid
 import { NewConversationRow, rail, railIcon } from "@/components/shell/nav-rows"
 import { ConversationPanel, ConversationSettingsPanel, EvidencePanel } from "@/components/shell/conversation-panel"
 import { PanelStage } from "@/components/shell/panel-stage"
-import { ConversationsPanel, ProjectRoot } from "@/components/shell/project-panel"
+import { ConversationsPanel, ProjectRoot, ProjectSettingsPanel } from "@/components/shell/project-panel"
 import { useProjectRole } from "@/components/shell/project-role"
 import { useSidebarModel, type Scope } from "@/components/shell/sidebar-model"
 import { SettingsPanel, TeamRoot, inSettings } from "@/components/shell/team-panel"
@@ -56,17 +56,18 @@ function useHomeSync() {
  * The panel a drill-in row opens in place of the list. Each one is a step deeper than the last and "Back" is the step
  * before it: conversations (of a project) > conversation > evidence or the conversation's settings.
  */
-type Drill = "conversations" | "conversation" | "evidence" | "convsettings" | "settings" | null
+type Drill = "conversations" | "conversation" | "evidence" | "convsettings" | "projsettings" | "settings" | null
 
 /** How deep each panel is in the whole sidebar: the stage slides toward the right when this grows, and back when it shrinks. */
-const drillDepth: Record<Exclude<Drill, null> | "root", number> = { root: 0, settings: 1, conversations: 1, conversation: 2, evidence: 3, convsettings: 3 }
+const drillDepth: Record<Exclude<Drill, null> | "root", number> = { root: 0, settings: 1, conversations: 1, projsettings: 1, conversation: 2, evidence: 3, convsettings: 3 }
 
-const parent: Record<Exclude<Drill, null>, Drill> = { conversations: null, conversation: "conversations", evidence: "conversation", convsettings: "conversation", settings: null }
+const parent: Record<Exclude<Drill, null>, Drill> = { conversations: null, conversation: "conversations", evidence: "conversation", convsettings: "conversation", projsettings: null, settings: null }
 
 /** The page you are on decides which panel shows; a row you open yourself overrides it until you navigate. */
 function drillFor(pathname: string): Drill {
   const here = parseNavPath(pathname)
   if (here.kind === "conversation") return here.drill === "evidence" ? "evidence" : here.drill === "settings" ? "convsettings" : "conversation"
+  if (here.kind === "project" && /^\/p\/[^/]+\/settings(\/|$)/.test(pathname)) return "projsettings"
   return inSettings(pathname) ? "settings" : null
 }
 
@@ -147,12 +148,13 @@ export function AppSidebar({ user }: { user: SignedIn }) {
 
   // The panel that really shows decides the depth, not the drill asked for: a drill with nothing to show falls back to the list.
   const shown = ((): { level: Exclude<Drill, null> | "root"; panel: ReactNode } => {
-    if (entry && collapsed) return { level: "root", panel: <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed client={client} onOpenConversations={() => open("conversations")} /> }
+    if (entry && collapsed) return { level: "root", panel: <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed client={client} onOpenConversations={() => open("conversations")} onOpenSettings={() => open("projsettings")} /> }
     if (entry && drill === "conversations") return { level: "conversations", panel: <ConversationsPanel entry={entry} pathname={pathname} onNavigate={openConversation} actions={actions} onBack={back("conversations")} /> }
     if (entry && conv && drill === "conversation") return { level: "conversation", panel: <ConversationPanel conv={conv} project={projectName} pathname={pathname} actions={actions} onBack={back("conversation")} onOpen={(next) => open(next === "evidence" ? "evidence" : "convsettings")} onNavigate={onNavigate} /> }
     if (entry && conv && drill === "evidence") return { level: "evidence", panel: <EvidencePanel conv={conv} pathname={pathname} onBack={back("evidence")} onNavigate={onNavigate} /> }
     if (entry && conv && drill === "convsettings") return { level: "convsettings", panel: <ConversationSettingsPanel conv={conv} pathname={pathname} onBack={back("convsettings")} onNavigate={onNavigate} /> }
-    if (entry) return { level: "root", panel: <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed={false} client={client} onOpenConversations={() => open("conversations")} /> }
+    if (entry?.kind === "project" && !client && drill === "projsettings") return { level: "projsettings", panel: <ProjectSettingsPanel entry={entry} pathname={pathname} onBack={back("projsettings")} onNavigate={onNavigate} /> }
+    if (entry) return { level: "root", panel: <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed={false} client={client} onOpenConversations={() => open("conversations")} onOpenSettings={() => open("projsettings")} /> }
     if (place.kind === "workspace" && drill === "settings" && !collapsed) return { level: "settings", panel: <SettingsPanel team={scope.current?.slug ?? ""} onBack={() => setDrill(null)} onNavigate={onNavigate} /> }
     return { level: "root", panel: <TeamRoot user={user} drafts={model.drafts} projects={model.projects} needs={needs} pathname={pathname} collapsed={collapsed} onNavigate={onNavigate} onOpenSettings={() => open("settings")} /> }
   })()

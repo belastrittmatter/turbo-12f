@@ -94,6 +94,7 @@ type projectRequest struct {
 	Building      bool         `json:"building"`
 	Busy          bool         `json:"busy"`
 	NeedsYou      bool         `json:"needsYou"`
+	WaitPaused    bool         `json:"waitPaused,omitempty"`
 	Source        *sourceView  `json:"source,omitempty"`
 	Sources       []sourceView `json:"sources,omitempty"`
 }
@@ -532,6 +533,8 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 	roll := rollup.OfProject(s.Home, ids)
 	inboxInputs := make([]inboxInput, 0, len(roll.Requests))
 	openersByID := make(map[string]string, len(roll.Requests))
+	// asleep is what each paused conversation says; see rollup.WaitPaused.
+	asleep := map[string]string{}
 	for _, row := range roll.Requests {
 		e := entryMap[row.ID]
 		opener, boundRepo, delivered := "", repoDir, false
@@ -544,15 +547,26 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 			tasks, _ = rollup.Tasks(s.Home, row.ID)
 		}
 		openersByID[row.ID] = rollup.NormalizeActor(opener)
+		halted := func() bool { return s.controlOf(row.ID).halted() }
 		inboxInputs = append(inboxInputs, inboxInput{
-			row:       requestRow{ID: row.ID, Title: title, Project: name},
+			row:       requestRow{ID: row.ID, Title: title, Project: name, Updated: row.Updated},
 			opener:    opener,
 			tasks:     tasks,
 			boundRepo: boundRepo,
 			delivered: delivered,
+			active:    halted,
 		})
+		if line := s.staleLine(name, row.Updated); line != "" && rollup.WaitsOnPerson(row.State, tasks, false) && !halted() {
+			asleep[row.ID] = line
+		}
 	}
-	inboxItems := nonNil(s.inboxFromEntries(st, v, inboxInputs, gateInputs{}))
+	items, signOffs := s.inboxSplit(st, v, inboxInputs, gateInputs{})
+	inboxItems := nonNil(items)
+	for _, in := range inboxInputs {
+		if signOffs[in.row.ID] {
+			asleep[in.row.ID] = s.staleLine(name, in.row.Updated)
+		}
+	}
 	needsYouSet := map[string]bool{}
 	for _, it := range inboxItems {
 		needsYouSet[it.Request] = true
@@ -620,6 +634,9 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 			pr.Now = e.now
 			pr.Source = e.source
 			pr.Sources = e.sources
+		}
+		if line := asleep[row.ID]; line != "" {
+			pr.Now, pr.WaitPaused = line, true
 		}
 		reqRows = append(reqRows, pr)
 	}

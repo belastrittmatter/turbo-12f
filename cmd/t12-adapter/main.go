@@ -9,6 +9,7 @@
 //	t12-adapter context7  serve --socket PATH --log FILE [--upstream URL]
 //	t12-adapter context7  call --socket PATH --tool NAME < ARGS.json
 //	t12-adapter sre  probe --url URL
+//	t12-adapter hosting  call < CALL.json
 //
 // Exit 0 means the adapter ran (a delivery adapter wrote a report, whatever its outcome);
 // 1 means it could not finish; 2 means bad arguments.
@@ -22,6 +23,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/delivery"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/docs"
+	"github.com/huyle-gradion/turbo-12f/internal/adapters/hosting"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/intake"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/jobs"
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/sre"
@@ -30,7 +32,7 @@ import (
 )
 
 const usage = "usage: t12-adapter NAME ARGS...\n" +
-	"  NAME: github gitlab bitbucket asana | github-issues gitlab-issues asana-tasks | cubic sentry sonarqube | skills | spec-check | context7 | sre"
+	"  NAME: github gitlab bitbucket asana | github-issues gitlab-issues asana-tasks | cubic sentry sonarqube | skills | spec-check | context7 | sre | hosting"
 
 func main() {
 	if err := envfile.Load(envfile.Path()); err != nil {
@@ -59,6 +61,8 @@ func run(args []string, env common.Env) int {
 		return intake.SpecCheckMain(rest, env)
 	case name == "context7":
 		return docs.Main(rest, env)
+	case name == "hosting":
+		return hosting.Main(rest, env)
 	case name == "sre":
 		return sre.Main(rest, env)
 	}

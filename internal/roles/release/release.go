@@ -38,8 +38,11 @@ func Open(in Input) (Result, error) {
 	start := time.Now()
 	body := in.Body
 	if body == "" && in.Home.DB != nil && in.Request != "" {
-		var err error
-		if body, err = RenderPRBody(in.Home, in.Request, GateResult{States: map[string]string{}}, nil, "", ""); err != nil {
+		closes, err := ClosingIssues(in.Home, in.Request)
+		if err != nil {
+			return Result{}, err
+		}
+		if body, err = RenderPRBody(in.Home, in.Request, GateResult{States: map[string]string{}}, nil, "", "", closes); err != nil {
 			return Result{}, err
 		}
 	}

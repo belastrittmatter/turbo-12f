@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
@@ -267,6 +269,6 @@ func GateText(g GateResult, checks *Checks) string {
 	for _, r := range g.Reasons {
 		b.WriteString("- Not yet: " + r + "\n")
 	}
-	b.WriteString("\nProduction: no cloud account, so a merge promotes as a dry run (decision H10).\n")
+	b.WriteString("\nProduction: " + devops.ProductionLine(devops.AccountFromEnv(os.Getenv)) + ".\n")
 	return b.String()
 }

@@ -427,3 +427,55 @@ test("a bare exit status does not stand alone when a stuck part says why", async
   expect(screen.queryByText("exit status 2")).toBeNull()
   expect(screen.queryByText("The build stopped with an error")).toBeNull()
 })
+
+const pausedLine = "No answer in 1 day, so the factory stopped."
+const askedPart = { ...lane("Stuck: needs you"), reason: "- [blocking] question for a person: Which port?" }
+const portQuestion: QuestionEntry = { id: "q1", asker: "engineer", lane: "L1", text: "Which port?", options: [], status: "open", answer: "" }
+
+const callsTo = (fragment: string) => vi.mocked(api.get).mock.calls.filter(([path]) => String(path).includes(fragment)).length
+
+test("a conversation nobody answered is Paused, stays answerable, and nothing polls it", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  resetAppStore(viewerUser)
+  laneQuestions = [portQuestion]
+  renderOverview({ ...overview, lanes: [askedPart], now: pausedLine, waitPaused: true })
+
+  expect(await screen.findByText(pausedLine)).toBeTruthy()
+  expect(screen.getByRole("region", { name: "Paused" })).toBeTruthy()
+  expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull()
+  expect(await screen.findByText("Which port?")).toBeTruthy()
+  expect(screen.getByRole("button", { name: /Send answer and go on/ })).toBeTruthy()
+
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(callsTo("/questions")).toBe(1)
+  expect(callsTo("/overview")).toBe(1)
+})
+
+test("the same conversation before the limit keeps reading its questions", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  resetAppStore(viewerUser)
+  laneQuestions = [portQuestion]
+  renderOverview({ ...overview, lanes: [askedPart] })
+
+  expect(await screen.findByText("Which port?")).toBeTruthy()
+  expect(callsTo("/questions")).toBe(1)
+  await vi.advanceTimersByTimeAsync(11_000)
+  expect(callsTo("/questions")).toBeGreaterThan(1)
+})
+
+test("a bound cloud conversation offers the free test site online and posts to its own route", async () => {
+  resetAppStore(viewerUser)
+  const post = vi.spyOn(api, "post").mockResolvedValue({})
+  conversation = {
+    ...talk,
+    confirmed: "viewer@example.com",
+    bound: true,
+    lanes: [lane("Being built")],
+    trySite: { state: "refused", reason: "The factory's free test sites are all in use.", busy: false, canPublish: true, ttlMinutes: 120 },
+  }
+  renderOverview({ ...overview, lanes: [lane("Being built")] })
+  fireEvent.click(await screen.findByRole("button", { name: "Try it online for 2 hours" }))
+  await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/api/c/r1/try", {}), { timeout: 4000 })
+  expect(screen.getByText("Refused")).toBeTruthy()
+  expect(screen.getByText("The factory's free test sites are all in use.")).toBeTruthy()
+})

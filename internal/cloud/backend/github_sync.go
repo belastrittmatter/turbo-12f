@@ -9,6 +9,7 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghcli"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/issuelink"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
@@ -61,7 +62,7 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 					}
 				}
 			}
-		case "github-issue-synced":
+		case issuelink.EvIssueSynced:
 			kind, _ := ev.Detail["kind"].(string)
 			title, _ := ev.Detail["title"].(string)
 			ref, _ := ev.Detail["ref"].(string)
@@ -178,7 +179,7 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 			out = append(out, item)
 			syncedTitles[planTitle] = true
 			_, _ = home.Append(reqID, record.Event{
-				Type: "github-issue-synced",
+				Type: issuelink.EvIssueSynced,
 				Detail: map[string]any{
 					"kind":   "plan",
 					"repo":   repoSlug,
@@ -242,7 +243,7 @@ func SyncPlanIssues(ctx context.Context, client *ghapi.Client, home record.Home,
 			syncedTitles["cap:"+cp.Name] = true
 			syncedTitles[featTitle] = true
 			_, _ = home.Append(reqID, record.Event{
-				Type: "github-issue-synced",
+				Type: issuelink.EvIssueSynced,
 				Detail: map[string]any{
 					"kind":       "feature",
 					"capability": cp.Name,

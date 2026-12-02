@@ -104,6 +104,7 @@ var preferenceSettings = append([]setting{
 					{key: "budgets.retry_tokens_per_task", kind: kInt, min: 0, max: 5, safety: true, help: "extra tries a request may spend after a blocking finding"},
 					{key: "budgets.fix_attempts_per_lane", kind: kInt, min: 1, max: 5, safety: true, help: "mechanical fix attempts the Engineer gets in one lane"},
 					{key: "budgets.diff_cap_lines", kind: kInt, min: 0, max: MaxDiffCapLines, help: "most added production source lines one candidate may carry (tests, E2E files, lockfiles, deletions, renames and binary assets do not count; 0 disables the cap)"},
+					{key: "budgets.wait_hours", kind: kInt, min: -1, max: MaxWaitHours, help: "hours a conversation may wait on a person (an unanswered question, a part that needs an OK, a sign-off) before it is paused and stops costing resources until someone acts (0 is 24 hours, -1 never pauses)"},
 					{key: "capacity.agent_slots", kind: kInt, min: 1, max: 16, help: "agent sessions that run at once across the request's lanes"},
 					{key: "capacity.check_slots", kind: kInt, min: 0, max: 64, help: "checks (QC, merges, dry-runs) that run at once; 0 is half the CPU cores"},
 					{key: "capacity.overlap", kind: kEnum, enum: OverlapPolicies, help: "parallel: lanes that plan the same files meet at the merge; wait: the later lane waits for the earlier merge"},

@@ -7,15 +7,17 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/huyle-gradion/turbo-12f/internal/access"
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 )
 
-// Your connections: each person's own GitHub, agy, omp and Claude credentials. They are sealed per person; the page
+// Your connections: each person's own GitHub, agy, omp, Cloudflare and Vercel credentials. They are sealed per person; the page
 // shows whether each is connected, never the credential. GitHub comes from signing in with GitHub (the link flow of
 // github_signin.go); the others are pasted here.
 
@@ -46,6 +48,9 @@ type connectionsPage struct {
 	Sealing bool `json:"sealing"`
 	// Shared is whether the Operator lets runs fall back to the factory's own credentials.
 	Shared bool `json:"shared"`
+	// CanDeploy is whether the person may connect a hosting account (Cloudflare, Vercel): an Operator, or an Editor of a
+	// project. A person who only reads or asks for work has no release to deploy.
+	CanDeploy bool `json:"canDeploy"`
 }
 
 type connectionTestResponse struct {
@@ -60,7 +65,7 @@ func (s *Server) connectionsPage(w http.ResponseWriter, r *http.Request, v viewe
 		s.fail(w, err)
 		return
 	}
-	page := connectionsPage{Connections: make([]connectionView, 0, len(list)), GitHubSignIn: s.GitHub.enabled(), Shared: connections.SharedAllowed()}
+	page := connectionsPage{Connections: make([]connectionView, 0, len(list)), GitHubSignIn: s.GitHub.enabled(), Shared: connections.SharedAllowed(), CanDeploy: s.canDeploy(v)}
 	_, keyErr := projectenv.ParseKey(os.Getenv(projectenv.KeyEnv))
 	page.Sealing = keyErr == nil
 	for _, st := range list {
@@ -107,6 +112,30 @@ func apiKey(raw, name string) (string, error) {
 	}
 	return key, nil
 }
+
+// canDeploy says whether the person may connect a hosting account: an Operator, or an Editor of any project.
+func (s *Server) canDeploy(v viewer) bool {
+	if v.User.Operator {
+		return true
+	}
+	st, err := s.Access.Read()
+	if err != nil {
+		return false
+	}
+	projects, _, err := s.allProjects()
+	if err != nil {
+		return false
+	}
+	for name := range projects {
+		if level, ok := st.Level(v.User, name); ok && level == access.Editor {
+			return true
+		}
+	}
+	return false
+}
+
+// accountID checks the shape of a pasted Cloudflare account id, never whether the account exists.
+var accountIDShape = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
 
 // connectionFields reads the form a kind is saved from. GitHub is not pasted: it comes from signing in with GitHub.
 // agy is one way or the other (a Gemini API key or a Google sign-in file, with or without a Google Cloud project to
@@ -165,6 +194,29 @@ func connectionFields(kind string, r *http.Request) (map[string]string, error) {
 			return nil, errors.New("add an Anthropic key, an OpenAI key or omp's sign-in file")
 		}
 		return map[string]string{connections.FieldAnthropicKey: anthropic, connections.FieldOpenAIKey: openai, connections.FieldAuthJSON: auth}, nil
+	case connections.Cloudflare:
+		token, err := apiKey(r.PostFormValue("cloudflareToken"), "a Cloudflare API token")
+		if err != nil {
+			return nil, err
+		}
+		account := strings.TrimSpace(r.PostFormValue("cloudflareAccount"))
+		if token == "" && account == "" {
+			return nil, errors.New("paste your Cloudflare API token and account id")
+		}
+		if account != "" && !accountIDShape.MatchString(account) {
+			return nil, errors.New("a Cloudflare account id is 32 letters and digits: copy it from the right-hand side of your dashboard's Workers & Pages page")
+		}
+		return map[string]string{connections.FieldCloudflareToken: token, connections.FieldCloudflareAccount: account}, nil
+	case connections.Vercel:
+		token, err := apiKey(r.PostFormValue("vercelToken"), "a Vercel token")
+		if err != nil {
+			return nil, err
+		}
+		team := strings.TrimSpace(r.PostFormValue("vercelTeam"))
+		if token == "" && team == "" {
+			return nil, errors.New("paste your Vercel token")
+		}
+		return map[string]string{connections.FieldVercelToken: token, connections.FieldVercelTeam: team}, nil
 	}
 	return nil, errors.New("GitHub is connected by signing in with GitHub")
 }
@@ -176,13 +228,17 @@ func (s *Server) connectionSave(w http.ResponseWriter, r *http.Request, v viewer
 		deny(w, http.StatusBadRequest, "could not read form")
 		return
 	}
+	if slices.Contains(connections.DeployKinds, kind) && !s.canDeploy(v) {
+		deny(w, http.StatusForbidden, "only an Operator or an Editor of a project connects a hosting account")
+		return
+	}
 	vals, err := connectionFields(kind, r)
 	if err != nil {
 		deny(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	store := connections.Open(s.Home)
-	if kind == connections.Omp || (kind == connections.Agy && vals[connections.FieldGeminiKey] == "" && vals[connections.FieldOAuthToken] == "") {
+	if kind == connections.Omp || slices.Contains(connections.DeployKinds, kind) || (kind == connections.Agy && vals[connections.FieldGeminiKey] == "" && vals[connections.FieldOAuthToken] == "") {
 		err = store.Merge(v.User.Email, kind, vals)
 	} else {
 		err = store.Save(v.User.Email, kind, vals, "", time.Time{})

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -34,10 +35,17 @@ const (
 	GitHub = "github"
 	Agy    = "agy"
 	Omp    = "omp"
+	// Cloudflare and Vercel are the person's own hosting accounts: the release's production step deploys to them.
+	// Neither is read by a run that does not deploy (see DeployKinds).
+	Cloudflare = "cloudflare"
+	Vercel     = "vercel"
 )
 
 // Kinds lists them in the order the page shows them.
-var Kinds = []string{GitHub, Agy, Omp}
+var Kinds = []string{GitHub, Agy, Omp, Cloudflare, Vercel}
+
+// DeployKinds are the kinds that put a project on the internet. Only a release's production step opens them.
+var DeployKinds = []string{Cloudflare, Vercel}
 
 // SharedEnv names the environment variable the Operator sets to 1 to let runs fall back to the factory's own
 // credentials (GITHUB_TOKEN, ANTHROPIC_API_KEY, the host's agy/omp sign-in) when a person has not connected theirs.
@@ -63,6 +71,12 @@ const (
 	FieldAuthJSON     = "auth_json"
 	FieldAnthropicKey = "anthropic_api_key"
 	FieldOpenAIKey    = "openai_api_key"
+	// A Cloudflare connection is an API token with Workers Scripts Edit, D1 Edit and Account read, and the id of
+	// the account it belongs to. A Vercel connection is a token and, for a team, the team's slug or id.
+	FieldCloudflareToken   = "cloudflare_api_token"
+	FieldCloudflareAccount = "cloudflare_account_id"
+	FieldVercelToken       = "vercel_token"
+	FieldVercelTeam        = "vercel_team"
 )
 
 // Fields lists what a connection of a kind can hold, in the order the page names them. A field is also what a person
@@ -71,6 +85,9 @@ var Fields = map[string][]string{
 	GitHub: {FieldAccessToken},
 	Agy:    {FieldGeminiKey, FieldOAuthToken, FieldGCPProject},
 	Omp:    {FieldAnthropicKey, FieldOpenAIKey, FieldAuthJSON},
+
+	Cloudflare: {FieldCloudflareToken, FieldCloudflareAccount},
+	Vercel:     {FieldVercelToken, FieldVercelTeam},
 }
 
 // FieldTitle is a field as the page names it.
@@ -90,9 +107,22 @@ func FieldTitle(field string) string {
 		return "Anthropic API key"
 	case FieldOpenAIKey:
 		return "OpenAI API key"
+	case FieldCloudflareToken:
+		return "Cloudflare API token"
+	case FieldCloudflareAccount:
+		return "Cloudflare account id"
+	case FieldVercelToken:
+		return "Vercel token"
+	case FieldVercelTeam:
+		return "Vercel team"
 	}
 	return field
 }
+
+var (
+	cloudflareAccountID = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
+	vercelTeam          = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+)
 
 // MaxValueBytes bounds one field of a credential.
 const MaxValueBytes = 64 << 10
@@ -110,6 +140,9 @@ var (
 type NotConnectedError struct{ Kind string }
 
 func (e *NotConnectedError) Error() string {
+	if slices.Contains(DeployKinds, e.Kind) {
+		return "Connect your own " + Title(e.Kind) + " account under Your connections to deploy there."
+	}
 	return "Connect " + Title(e.Kind) + " under Your connections first: runs use your own credentials."
 }
 
@@ -124,6 +157,10 @@ func Title(kind string) string {
 		return "agy"
 	case Omp:
 		return "omp"
+	case Cloudflare:
+		return "Cloudflare"
+	case Vercel:
+		return "Vercel"
 	}
 	return kind
 }
@@ -232,6 +269,22 @@ func (c credential) validate(kind string) error {
 	}
 	if held == 0 {
 		return fmt.Errorf("%w: give your %s credential first", ErrBadInput, Title(kind))
+	}
+	switch kind {
+	case Cloudflare:
+		if c[FieldCloudflareToken] == "" || c[FieldCloudflareAccount] == "" {
+			return fmt.Errorf("%w: a Cloudflare connection needs both the API token and the account id", ErrBadInput)
+		}
+		if !cloudflareAccountID.MatchString(c[FieldCloudflareAccount]) {
+			return fmt.Errorf("%w: a Cloudflare account id is 32 letters and digits (copy it from the dashboard's account home)", ErrBadInput)
+		}
+	case Vercel:
+		if c[FieldVercelToken] == "" {
+			return fmt.Errorf("%w: give your Vercel token (the team is optional)", ErrBadInput)
+		}
+		if t := c[FieldVercelTeam]; t != "" && !vercelTeam.MatchString(t) {
+			return fmt.Errorf("%w: a Vercel team is its slug (cone-labs) or its id (team_...), not its display name", ErrBadInput)
+		}
 	}
 	if kind == Agy && c[FieldGeminiKey] != "" && c[FieldOAuthToken] != "" {
 		return fmt.Errorf("%w: agy takes a Gemini API key or a Google sign-in, not both", ErrBadInput)

@@ -263,24 +263,38 @@ export function LaneGrid({ steps, lanes }: { steps: string[]; lanes: Lane[] }) {
   )
 }
 
-type Column = { key: SortKey; label: string; align?: "right"; className?: string }
+type Column = { key: SortKey; label: string; align?: "right"; width: string }
 
+/** One set of widths for both tables, so Scripted checks lines up under Models: Role, Work, Runs and Time sit in the same place. */
 const columns: Column[] = [
-  { key: "owner", label: "Role" },
-  { key: "role", label: "Work" },
-  { key: "model", label: "Model" },
-  { key: "reasoning", label: "Reasoning" },
-  { key: "runs", label: "Runs", align: "right" },
-  { key: "tokens", label: "Tokens", align: "right" },
-  { key: "time", label: "Time", align: "right" },
-  { key: "cost", label: "Cost", className: "w-48" },
+  { key: "owner", label: "Role", width: "14%" },
+  { key: "role", label: "Work", width: "12%" },
+  { key: "model", label: "Model", width: "17%" },
+  { key: "reasoning", label: "Reasoning", width: "11%" },
+  { key: "runs", label: "Runs", align: "right", width: "7%" },
+  { key: "tokens", label: "Tokens", align: "right", width: "11%" },
+  { key: "time", label: "Time", align: "right", width: "8%" },
+  { key: "cost", label: "Cost", width: "20%" },
 ]
+
+/** Fixed layout with the shared widths; below @2xl the rows stack and the widths no longer apply. */
+const useTable = "w-full text-sm tabular-nums @2xl/main:min-w-[56rem] @2xl/main:table-fixed"
+
+function UseCols() {
+  return (
+    <colgroup className="@max-2xl/main:hidden">
+      {columns.map((c) => (
+        <col key={c.key} style={{ width: c.width }} />
+      ))}
+    </colgroup>
+  )
+}
 
 function SortHead({ col, sort, onSort }: { col: Column; sort: Sort; onSort: (key: SortKey) => void }) {
   const on = sort.key === col.key
   const Caret = !on ? CaretUpDown : sort.dir === "asc" ? CaretUp : CaretDown
   return (
-    <th scope="col" aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className={cn("px-1 py-1 font-medium", col.className)}>
+    <th scope="col" aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} className="px-1 py-1 font-medium">
       <button
         type="button"
         onClick={() => onSort(col.key)}
@@ -369,7 +383,8 @@ export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; 
       </div>
       {all.length > 0 && (
         <div role="region" aria-label={label} tabIndex={0} className="focus-visible:ring-ring/50 overflow-x-auto rounded-lg border outline-none focus-visible:ring-2">
-          <table className="w-full text-sm tabular-nums">
+          <table className={useTable}>
+            <UseCols />
             <thead className="@max-2xl/main:hidden">
               <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
                 {columns.map((c) => (
@@ -396,14 +411,14 @@ export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; 
                       i > 0 && "@max-2xl/main:border-t",
                     )}
                   >
-                    <th scope="row" className={cn("px-3 py-2 text-left font-medium whitespace-nowrap @max-2xl/main:w-full @max-2xl/main:p-0", !first && "@max-2xl/main:hidden")}>
+                    <th scope="row" className={cn("truncate px-3 py-2 text-left font-medium whitespace-nowrap @max-2xl/main:w-full @max-2xl/main:p-0", !first && "@max-2xl/main:hidden")}>
                       {first ? <OwnerName id={r.role} /> : <span className="sr-only">{ownerOf(r.role).name}</span>}
                     </th>
                     <td className="px-3 py-2 whitespace-nowrap @max-2xl/main:p-0">
                       <StepLabel id={r.role} />
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap @max-2xl/main:p-0">{modelName(r.use)}</td>
-                    <td className={cn("px-3 py-2 whitespace-nowrap @max-2xl/main:p-0", !r.use.thinking && "text-muted-foreground")}>{reasoningName(r.use)}</td>
+                    <td className="truncate px-3 py-2 whitespace-nowrap @max-2xl/main:p-0">{modelName(r.use)}</td>
+                    <td className={cn("truncate px-3 py-2 whitespace-nowrap @max-2xl/main:p-0", !r.use.thinking && "text-muted-foreground")}>{reasoningName(r.use)}</td>
                     <td className="px-3 py-2 text-right @max-2xl/main:p-0">
                       <span className="text-muted-foreground @2xl/main:hidden">Runs </span>
                       {formatNumber(r.use.runs)}
@@ -445,21 +460,19 @@ function ScriptedChecks({ rows }: { rows: UseRow[] }) {
     <section className="space-y-2">
       <h3 className="text-sm font-medium">Scripted checks</h3>
       <div role="region" aria-label="Scripted checks" tabIndex={0} className="focus-visible:ring-ring/50 overflow-x-auto rounded-lg border outline-none focus-visible:ring-2">
-        <table className="w-full text-sm tabular-nums">
+        <table className={useTable}>
+          <UseCols />
           <thead className="@max-2xl/main:hidden">
             <tr className="bg-muted/50 text-muted-foreground text-left text-xs">
-              <th scope="col" className="px-3 py-2 font-medium">
-                Role
-              </th>
-              <th scope="col" className="w-full px-3 py-2 font-medium">
-                Work
-              </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
-                Runs
-              </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
-                Time
-              </th>
+              {columns.map((c) =>
+                c.key === "owner" || c.key === "role" || c.key === "runs" || c.key === "time" ? (
+                  <th key={c.key} scope="col" className={cn("px-3 py-2 font-medium", c.align === "right" && "text-right")}>
+                    {c.label}
+                  </th>
+                ) : (
+                  <td key={c.key} aria-hidden />
+                ),
+              )}
             </tr>
           </thead>
           <tbody>
@@ -474,17 +487,20 @@ function ScriptedChecks({ rows }: { rows: UseRow[] }) {
                     i > 0 && "@max-2xl/main:border-t",
                   )}
                 >
-                  <th scope="row" className={cn("px-3 py-2 text-left font-medium whitespace-nowrap @max-2xl/main:w-full @max-2xl/main:p-0", !first && "@max-2xl/main:hidden")}>
+                  <th scope="row" className={cn("truncate px-3 py-2 text-left font-medium whitespace-nowrap @max-2xl/main:w-full @max-2xl/main:p-0", !first && "@max-2xl/main:hidden")}>
                     {first ? <OwnerName id={r.role} /> : <span className="sr-only">{ownerOf(r.role).name}</span>}
                   </th>
                   <td className="px-3 py-2 whitespace-nowrap @max-2xl/main:p-0">
                     <StepLabel id={r.role} />
                   </td>
+                  <td aria-hidden colSpan={2} className="@max-2xl/main:hidden" />
                   <td className="px-3 py-2 text-right @max-2xl/main:ml-auto @max-2xl/main:p-0">
                     <span className="text-muted-foreground @2xl/main:hidden">Runs </span>
                     {formatNumber(r.use.runs)}
                   </td>
+                  <td aria-hidden className="@max-2xl/main:hidden" />
                   <td className={cn("px-3 py-2 text-right whitespace-nowrap @max-2xl/main:p-0", r.use.seconds < 1 && "text-muted-foreground")}>{formatDuration(r.use.seconds)}</td>
+                  <td aria-hidden className="@max-2xl/main:hidden" />
                 </tr>
               )
             })}

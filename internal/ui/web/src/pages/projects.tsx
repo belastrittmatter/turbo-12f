@@ -3,7 +3,7 @@ import { useState } from "react"
 
 import type { Home } from "@/api/types"
 import { ArchivedProjects } from "@/components/all-projects/archived"
-import { FinishedList, NeedsList, RunningList } from "@/components/all-projects/lists"
+import { FinishedList, NeedsList, PausedList, RunningList } from "@/components/all-projects/lists"
 import { readHome, readProjectRows } from "@/components/all-projects/model"
 import { ProjectStatusList } from "@/components/all-projects/projects"
 import { ConnectProjectDialog } from "@/components/connect-project-dialog"
@@ -68,8 +68,9 @@ export function ProjectsPageView() {
                   <div className="min-w-0 space-y-9">
                     <NeedsList rows={lists.needs} />
                     <RunningList rows={lists.running} />
+                    <PausedList rows={lists.paused} />
                     <FinishedList rows={lists.finished} />
-                    {lists.needs.length + lists.running.length + lists.finished.length === 0 && (
+                    {lists.needs.length + lists.running.length + lists.paused.length + lists.finished.length === 0 && (
                       <p className="text-muted-foreground text-sm text-pretty">Nothing is waiting on you and nothing is running. Start a conversation to change that.</p>
                     )}
                   </div>

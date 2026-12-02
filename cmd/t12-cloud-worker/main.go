@@ -25,6 +25,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/cloudstate"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/decisions"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/issuelink"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
 	"github.com/huyle-gradion/turbo-12f/internal/credhome"
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
@@ -33,6 +34,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
+	"github.com/huyle-gradion/turbo-12f/internal/roles/release"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
@@ -1007,14 +1009,41 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 		if err := cfg.prepareProjectRepo(prodDir); err != nil {
 			return err
 		}
+		mainBranch := project.DefaultMainBranch
+		delivering := []string{cfg.RequestID}
+		if b, berr := release.BoundOf(home, cfg.RequestID); berr == nil {
+			mainBranch = cmp.Or(b.Project.Branches.Main, mainBranch)
+			if cs, _, cerr := release.CarriedBy(home, b.Repo); cerr == nil {
+				for _, c := range cs {
+					if !slices.Contains(delivering, c.Request) {
+						delivering = append(delivering, c.Request)
+					}
+				}
+			}
+		}
 		if err := cfg.runT12(tail, "release", "merge", "--home", cfg.HomeDir, "--conversation", cfg.RequestID, "--by", cfg.Acceptor); err != nil {
 			return err
 		}
 		if err := cfg.pushProjectRepo(prodDir); err != nil {
 			return err
 		}
+		commit, _ := runGit(cfg.gitEnv(), prodDir, "rev-parse", "--short", "refs/heads/"+mainBranch)
+		if cerr := closeDeliveredIssues(context.Background(), &ghapi.Client{Token: cfg.Token}, home, cfg.Repository, delivering, mainBranch, commit, tail); cerr != nil {
+			_, _ = fmt.Fprintf(tail, "closing the delivered issues: %v\n", cerr)
+		}
 		cfg.snapshotProject(cfg.Project, prodDir)
 		return nil
+
+	case "try-publish":
+		// A short-lived test site on the factory's own account. The publish records its own outcome (live, refused with
+		// its reason, or failed) in the database, which the conversation reads; nothing is pushed.
+		if prodDir == "" && cfg.RequestID != "" {
+			prodDir, cfg.Project, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Project, cfg.Repository)
+		}
+		if err := cfg.prepareProjectRepo(prodDir); err != nil {
+			return err
+		}
+		return cfg.runT12(tail, "try", "publish", "--home", cfg.HomeDir, "--conversation", cfg.RequestID, "--by", cfg.Acceptor)
 
 	case "config-set":
 		if err := cfg.prepareProjectRepo(prodDir); err != nil {
@@ -1104,6 +1133,9 @@ func resolveDecisionAssignees(prodDir string) []string {
 	return decisions.ParseAssignees(os.Getenv("T12_DECISION_ASSIGNEES"))
 }
 
+// syncNeedDecisionIssues keeps one need-decision issue per lane that waits for a person: a lane that asks again
+// (each worker round records a new question) reuses its open issue, and an open issue whose lane was answered or moved
+// on is closed. It returns how many lanes wait on an issue.
 func syncNeedDecisionIssues(ctx context.Context, client *ghapi.Client, home record.Home, reqID, repoSlug, prodDir string, tail io.Writer) (int, error) {
 	if client == nil || reqID == "" || repoSlug == "" {
 		return 0, nil
@@ -1113,11 +1145,16 @@ func syncNeedDecisionIssues(ctx context.Context, client *ghapi.Client, home reco
 		return 0, err
 	}
 	pending := decisions.PendingQuestions(reqID, events)
-	if len(pending) == 0 {
+	asked := slices.ContainsFunc(events, func(ev record.Event) bool { return ev.Type == decisions.EvDecisionIssueOpened })
+	if len(pending) == 0 && !asked {
 		return 0, nil
 	}
+	open, err := client.ListBoardIssues(ctx, repoSlug, "open")
+	if err != nil {
+		return 0, err
+	}
 	assignees := resolveDecisionAssignees(prodDir)
-	opened := 0
+	waiting := 0
 	for _, q := range pending {
 		title, body := decisions.FormatIssue(decisions.Metadata{
 			RequestID:   reqID,
@@ -1125,14 +1162,29 @@ func syncNeedDecisionIssues(ctx context.Context, client *ghapi.Client, home reco
 			Step:        q.Step,
 			QuestionSeq: q.QuestionSeq,
 		}, q.TaskTitle, q.Role, q.Question, q.Options, q.Recommended)
-		iss, err := client.CreateIssueWithOptions(ctx, repoSlug, ghapi.IssueCreateOptions{
-			Title:     title,
-			Body:      body,
-			Labels:    []string{decisions.LabelNeedDecision},
-			Assignees: assignees,
-		})
-		if err != nil {
-			return opened, err
+		num, ref, url := 0, "", ""
+		if cur, ok := openDecisionIssue(open, reqID, q.Lane); ok {
+			if !decisions.SameQuestion(cur.Body, body) {
+				if err := client.UpdateIssue(ctx, repoSlug, cur.Number, ghapi.IssueUpdateOptions{Title: title, Body: body}); err != nil {
+					return waiting, err
+				}
+				_ = client.CreateIssueComment(ctx, repoSlug, cur.Number, decisions.BotMarker+"\nThe task asked again with a different question; this issue now carries it.")
+			}
+			num, ref, url, title = cur.Number, cur.Ref, cur.URL, cmp.Or(title, cur.Title)
+		} else {
+			iss, err := client.CreateIssueWithOptions(ctx, repoSlug, ghapi.IssueCreateOptions{
+				Title:     title,
+				Body:      body,
+				Labels:    []string{decisions.LabelNeedDecision},
+				Assignees: assignees,
+			})
+			if err != nil {
+				return waiting, err
+			}
+			num, ref, url, title = iss.Number, iss.Ref, iss.URL, iss.Title
+			if tail != nil {
+				_, _ = fmt.Fprintf(tail, "need-decision issue opened: %s (lane %s)\n", iss.URL, q.Lane)
+			}
 		}
 		if _, err := home.Append(reqID, record.Event{
 			Lane: q.Lane,
@@ -1140,22 +1192,116 @@ func syncNeedDecisionIssues(ctx context.Context, client *ghapi.Client, home reco
 			Type: decisions.EvDecisionIssueOpened,
 			Detail: map[string]any{
 				"repo":         repoSlug,
-				"number":       iss.Number,
-				"ref":          iss.Ref,
-				"url":          iss.URL,
-				"title":        iss.Title,
+				"number":       num,
+				"ref":          ref,
+				"url":          url,
+				"title":        title,
 				"question_seq": q.QuestionSeq,
 				"assignees":    assignees,
 			},
 		}); err != nil {
-			return opened, err
+			return waiting, err
 		}
-		opened++
-		if tail != nil {
-			_, _ = fmt.Fprintf(tail, "need-decision issue opened: %s (lane %s)\n", iss.URL, q.Lane)
+		waiting++
+	}
+	if waiting > 0 {
+		if events, err = home.Events(reqID); err != nil {
+			return waiting, err
 		}
 	}
-	return opened, nil
+	keep := map[int]bool{}
+	for _, iss := range decisions.OpenDecisionIssues(reqID, events) {
+		keep[iss.Number] = true
+	}
+	for _, iss := range open {
+		meta, ok := decisions.ParseMetadata(iss.Body)
+		if !ok || meta.RequestID != reqID || keep[iss.Number] {
+			continue
+		}
+		_ = client.CreateIssueComment(ctx, repoSlug, iss.Number, decisions.BotMarker+"\nClosing this: the question was answered, or the task moved on.")
+		if err := client.CloseIssue(ctx, repoSlug, iss.Number); err != nil {
+			return waiting, err
+		}
+		if tail != nil {
+			_, _ = fmt.Fprintf(tail, "need-decision issue closed: %s (lane %s)\n", iss.URL, meta.Lane)
+		}
+	}
+	return waiting, nil
+}
+
+// openDecisionIssue is the newest open need-decision issue of a lane of the conversation.
+func openDecisionIssue(open []ghapi.BoardIssue, reqID, lane string) (ghapi.BoardIssue, bool) {
+	var best ghapi.BoardIssue
+	for _, iss := range open {
+		if meta, ok := decisions.ParseMetadata(iss.Body); ok && meta.RequestID == reqID && meta.Lane == lane && iss.Number > best.Number {
+			best = iss
+		}
+	}
+	return best, best.Number > 0
+}
+
+// closeDeliveredIssues closes the open issues of conversations a release delivered (plan, feature, lane and
+// need-decision issues, found by the records and by the markers in the issue bodies) with a note naming where the
+// work went. GitHub closes them itself when it sees the release pull request merge; this covers what that misses.
+func closeDeliveredIssues(ctx context.Context, client *ghapi.Client, home record.Home, repoSlug string, reqs []string, mainBranch, commit string, tail io.Writer) error {
+	if client == nil || repoSlug == "" {
+		return nil
+	}
+	var delivered []string
+	numbers := map[int]bool{}
+	var prURL string
+	for _, req := range reqs {
+		events, err := home.Events(req)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(events, func(ev record.Event) bool { return ev.Type == record.EvDelivered }) {
+			continue
+		}
+		delivered = append(delivered, req)
+		for _, n := range issuelink.Numbers(events) {
+			numbers[n] = true
+		}
+		for _, ev := range events {
+			if u, _ := ev.Detail["url"].(string); ev.Type == record.EvReleasePR && u != "" {
+				prURL = u
+			}
+		}
+	}
+	if len(delivered) == 0 {
+		return nil
+	}
+	open, err := client.ListBoardIssues(ctx, repoSlug, "open")
+	if err != nil {
+		return err
+	}
+	note := decisions.BotMarker + "\nDelivered: this work is released to `" + mainBranch + "`"
+	if prURL != "" {
+		note += " in " + prURL
+	}
+	if commit != "" {
+		note += " (commit `" + commit + "`)"
+	}
+	note += "."
+	var firstErr error
+	for _, iss := range open {
+		if !numbers[iss.Number] && !slices.ContainsFunc(delivered, func(req string) bool { return kanban.OwnsIssue(iss.Body, req) }) {
+			continue
+		}
+		_ = client.CreateIssueComment(ctx, repoSlug, iss.Number, note)
+		upd := ghapi.IssueUpdateOptions{State: "closed"}
+		if slices.ContainsFunc(iss.Labels, func(l string) bool { return strings.HasPrefix(l, "status:") }) {
+			upd.Labels = kanban.MergeLabels(iss.Labels, "", kanban.StatusDone)
+		}
+		if err := client.UpdateIssue(ctx, repoSlug, iss.Number, upd); err != nil {
+			firstErr = errors.Join(firstErr, fmt.Errorf("issue #%d: %w", iss.Number, err))
+			continue
+		}
+		if tail != nil {
+			_, _ = fmt.Fprintf(tail, "delivered issue closed: %s\n", iss.URL)
+		}
+	}
+	return firstErr
 }
 
 func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, home record.Home, tail *rollingTail) error {
@@ -1336,7 +1482,7 @@ func syncKanban(ctx context.Context, client *ghapi.Client, home record.Home, req
 			if c, _ := ev.Detail["change"].(string); c != "" {
 				changeID = c
 			}
-		case "github-issue-synced":
+		case issuelink.EvIssueSynced:
 			if kind, _ := ev.Detail["kind"].(string); kind == "plan" {
 				if n, ok := ev.Detail["number"].(float64); ok {
 					planNumber = int(n)
@@ -1535,6 +1681,9 @@ func syncKanban(ctx context.Context, client *ghapi.Client, home record.Home, req
 		if lanePR[lane] == 0 {
 			prTitle, prBody := kanban.RenderLanePR(reqID, task, changePtr, laneIssue[lane], reports, true)
 			pr, prErr := ensureLanePR(ctx, client, repoSlug, prTitle, prBody, branch, stagingBranch, false)
+			if prErr != nil && tail != nil {
+				_, _ = fmt.Fprintf(tail, "lane PR not opened for lane %s: %v\n", lane, prErr)
+			}
 			if prErr == nil && pr.Number > 0 {
 				if _, aerr := home.Append(reqID, record.Event{
 					Lane: lane,
@@ -1572,6 +1721,13 @@ func syncKanban(ctx context.Context, client *ghapi.Client, home record.Home, req
 			return aerr
 		}
 		lanePRMerged[lane] = true
+		if n := laneIssue[lane]; n > 0 {
+			note := decisions.BotMarker + "\nMerged into `" + stagingBranch + "` as `" + shortSHA(commit) + "`"
+			if lanePR[lane] > 0 {
+				note += " (pull request #" + strconv.Itoa(lanePR[lane]) + ")"
+			}
+			_ = client.CreateIssueComment(ctx, repoSlug, n, note+".")
+		}
 	}
 
 	for _, t := range tasks {
@@ -1599,6 +1755,9 @@ func syncKanban(ctx context.Context, client *ghapi.Client, home record.Home, req
 			_ = client.UpdatePullRequest(ctx, repoSlug, prNum, "", prBody, "")
 		} else {
 			pr, prErr := ensureLanePR(ctx, client, repoSlug, prTitle, prBody, branch, stagingBranch, draft)
+			if prErr != nil && tail != nil {
+				_, _ = fmt.Fprintf(tail, "lane PR not opened for lane %s: %v\n", t.ID, prErr)
+			}
 			if prErr == nil && pr.Number > 0 {
 				if _, aerr := home.Append(reqID, record.Event{
 					Lane: t.ID,
@@ -1624,7 +1783,36 @@ func syncKanban(ctx context.Context, client *ghapi.Client, home record.Home, req
 	return nil
 }
 
+// lanePRAttempts and lanePRRetryDelay: GitHub may refuse a pull request for a branch that was pushed a moment ago
+// (the head is not yet visible, or a rate limit), so opening one is tried again before the lane goes without it.
+var (
+	lanePRAttempts   = 3
+	lanePRRetryDelay = 2 * time.Second
+)
+
+func shortSHA(sha string) string {
+	return sha[:min(len(sha), 12)]
+}
+
 func ensureLanePR(ctx context.Context, client *ghapi.Client, repoSlug, title, body, head, base string, draft bool) (ghapi.PullRequest, error) {
+	var err error
+	for attempt := range lanePRAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ghapi.PullRequest{}, ctx.Err()
+			case <-time.After(lanePRRetryDelay * time.Duration(attempt)):
+			}
+		}
+		var pr ghapi.PullRequest
+		if pr, err = openLanePR(ctx, client, repoSlug, title, body, head, base, draft); err == nil {
+			return pr, nil
+		}
+	}
+	return ghapi.PullRequest{}, err
+}
+
+func openLanePR(ctx context.Context, client *ghapi.Client, repoSlug, title, body, head, base string, draft bool) (ghapi.PullRequest, error) {
 	pr, err := client.CreatePullRequest(ctx, repoSlug, ghapi.PullRequestCreateOptions{
 		Title: title,
 		Body:  body,

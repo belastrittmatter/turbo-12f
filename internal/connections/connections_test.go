@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -644,5 +645,136 @@ func TestPrepareRunsAgyOnTheLicenceTheConnectionNames(t *testing.T) {
 	// The project is not a secret: it stays readable in the run's log, unlike the sign-in file.
 	if got := strings.Join(person(map[string]string{FieldOAuthToken: "dG9rZW4=", FieldGCPProject: "ada-enterprise-1", FieldGCPLocation: "europe-west4"}).Secrets(), ","); strings.Contains(got, "ada-enterprise-1") || strings.Contains(got, "europe-west4") {
 		t.Fatalf("secrets = %s", got)
+	}
+}
+
+const cfAccount = "0123456789abcdef0123456789abcdef"
+
+func TestAHostingAccountIsSealedValidatedAndNeverReadBack(t *testing.T) {
+	s := newStore(t, "ada@x.test")
+	const token = "cf-very-secret-token-0123456789"
+	must(t, s.Save("ada@x.test", Cloudflare, map[string]string{FieldCloudflareToken: token, FieldCloudflareAccount: cfAccount}, "", time.Time{}))
+	res, err := s.Home.DB.Query(context.Background(), `SELECT nonce, cipher, label FROM user_connections WHERE kind = 'cloudflare'`)
+	must(t, err)
+	var nonce, cipher, label string
+	must(t, res.Row(0).Scan(&nonce, &cipher, &label))
+	if strings.Contains(nonce+cipher+label, token) || strings.Contains(nonce+cipher+label, cfAccount) {
+		t.Fatal("the stored row shows the credential")
+	}
+	list, err := s.List("ada@x.test")
+	must(t, err)
+	var st Status
+	for _, l := range list {
+		if l.Kind == Cloudflare {
+			st = l
+		}
+	}
+	raw, _ := json.Marshal(st)
+	if !st.Connected || strings.Contains(string(raw), token) || strings.Contains(string(raw), cfAccount) {
+		t.Fatalf("status = %s", raw)
+	}
+
+	for name, fields := range map[string]map[string]string{
+		"a token without its account":  {FieldCloudflareToken: token},
+		"an account that is not an id": {FieldCloudflareToken: token, FieldCloudflareAccount: "my-account"},
+	} {
+		if err := s.Save("ada@x.test", Cloudflare, fields, "", time.Time{}); !errors.Is(err, ErrBadInput) {
+			t.Errorf("%s was accepted: %v", name, err)
+		}
+	}
+	if err := s.Save("ada@x.test", Vercel, map[string]string{FieldVercelToken: "vc-token-0123456789", FieldVercelTeam: "Cone Labs"}, "", time.Time{}); !errors.Is(err, ErrBadInput) {
+		t.Errorf("a team display name was accepted: %v", err)
+	}
+	must(t, s.Save("ada@x.test", Vercel, map[string]string{FieldVercelToken: "vc-token-0123456789"}, "", time.Time{}))
+	if err := s.Save("ada@x.test", Vercel, map[string]string{FieldCloudflareToken: "x"}, "", time.Time{}); !errors.Is(err, ErrBadInput) {
+		t.Errorf("a Vercel connection took a Cloudflare field: %v", err)
+	}
+}
+
+func TestOnlyAReleaseOpensTheHostingAccountsAndTheRunGetsWranglersVariables(t *testing.T) {
+	s := newStore(t, "ada@x.test")
+	must(t, s.Save("ada@x.test", Cloudflare, map[string]string{FieldCloudflareToken: "cf-token-0123456789", FieldCloudflareAccount: cfAccount}, "", time.Time{}))
+	must(t, s.Save("ada@x.test", Vercel, map[string]string{FieldVercelToken: "vc-token-0123456789", FieldVercelTeam: "cone-labs"}, "", time.Time{}))
+
+	other, err := s.Resolve(context.Background(), "ada@x.test", GitHubApp{}, DeployKinds...)
+	must(t, err)
+	if other.Has(Cloudflare) || other.Has(Vercel) {
+		t.Fatal("a run that does not deploy must not hold the hosting accounts")
+	}
+	list, _ := s.List("ada@x.test")
+	for _, l := range list {
+		if (l.Kind == Cloudflare || l.Kind == Vercel) && l.LastUsedAt != "" {
+			t.Fatalf("%s was marked used by a run that did not open it", l.Kind)
+		}
+	}
+	re, err := other.Prepare(filepath.Join(t.TempDir(), "other"), false, "", "t12-worker")
+	must(t, err)
+	if strings.Contains(strings.Join(re.Set, "\n"), "cf-token") {
+		t.Fatal("the token reached a run that does not deploy")
+	}
+
+	creds, err := s.Resolve(context.Background(), "ada@x.test", GitHubApp{})
+	must(t, err)
+	re, err = creds.Prepare(filepath.Join(t.TempDir(), "release"), false, "", "t12-worker")
+	must(t, err)
+	set := strings.Join(re.Set, "\n")
+	for _, want := range []string{"CLOUDFLARE_API_TOKEN=cf-token-0123456789", "CLOUDFLARE_ACCOUNT_ID=" + cfAccount, "VERCEL_TOKEN=vc-token-0123456789", "VERCEL_TEAM=cone-labs"} {
+		if !strings.Contains(set, want) {
+			t.Errorf("the release's environment lacks %s", want)
+		}
+	}
+	for _, name := range []string{"CLOUDFLARE_API_TOKEN", "VERCEL_TOKEN"} {
+		if !slices.Contains(re.Drop, name) {
+			t.Errorf("the host's own %s must be dropped before the person's is set", name)
+		}
+	}
+	for _, v := range creds.Secrets() {
+		if v == cfAccount || v == "cone-labs" {
+			t.Errorf("%q is an identifier, not a secret to mask", v)
+		}
+	}
+	if secrets := strings.Join(creds.Secrets(), " "); !strings.Contains(secrets, "cf-token-0123456789") {
+		t.Fatalf("the token must be masked in logs: %s", secrets)
+	}
+	if err := (Credentials{Fields: map[string]map[string]string{}}).Need(false, Cloudflare); err == nil || !strings.Contains(err.Error(), "own Cloudflare account") {
+		t.Fatalf("missing connection says %v", err)
+	}
+}
+
+func TestTestingAHostingAccountAsksTheProviderForItsOwnAccount(t *testing.T) {
+	s := newStore(t, "ada@x.test")
+	var paths []string
+	var auth []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.RequestURI())
+		auth = append(auth, r.Header.Get("Authorization"))
+		if strings.Contains(r.URL.Path, "/accounts/") && r.Header.Get("Authorization") != "Bearer cf-good-token-0123" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte(`{"echo":"cf-good-token-0123"}`))
+	}))
+	t.Cleanup(srv.Close)
+	v := Verifier{CloudflareURL: srv.URL, VercelURL: srv.URL}
+	must(t, s.Save("ada@x.test", Cloudflare, map[string]string{FieldCloudflareToken: "cf-good-token-0123", FieldCloudflareAccount: cfAccount}, "", time.Time{}))
+	must(t, s.Save("ada@x.test", Vercel, map[string]string{FieldVercelToken: "vc-token-0123456789", FieldVercelTeam: "cone-labs"}, "", time.Time{}))
+	res, err := s.Test(context.Background(), "ada@x.test", Cloudflare, GitHubApp{}, v)
+	must(t, err)
+	if len(res) != 1 || !res[0].OK || !res[0].Verified {
+		t.Fatalf("cloudflare = %+v", res)
+	}
+	res, err = s.Test(context.Background(), "ada@x.test", Vercel, GitHubApp{}, v)
+	must(t, err)
+	if len(res) != 1 || !res[0].OK {
+		t.Fatalf("vercel = %+v", res)
+	}
+	if paths[0] != "/accounts/"+cfAccount || paths[1] != "/v2/teams?slug=cone-labs" || auth[1] != "Bearer vc-token-0123456789" {
+		t.Fatalf("asked %v with %v", paths, auth)
+	}
+	must(t, s.Save("ada@x.test", Cloudflare, map[string]string{FieldCloudflareToken: "cf-bad-token-01234", FieldCloudflareAccount: cfAccount}, "", time.Time{}))
+	res, _ = s.Test(context.Background(), "ada@x.test", Cloudflare, GitHubApp{}, v)
+	raw, _ := json.Marshal(res)
+	if res[0].OK || strings.Contains(string(raw), "cf-") || !strings.Contains(res[0].Message, "Account read") {
+		t.Fatalf("a refused token must say what scopes it needs and show nothing secret: %s", raw)
 	}
 }

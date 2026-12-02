@@ -215,7 +215,7 @@ test("App sends signed-in users with needsOnboarding to /onboarding and serves /
     </MemoryRouter>,
   )
   await act(async () => {})
-  expect((await screen.findByTestId("project-settings-loc")).textContent).toBe("/p/shop/settings")
+  expect((await screen.findByTestId("project-settings-loc")).textContent).toBe("/p/shop/settings/general")
   cleanup()
 
   stubSignedInSession()
@@ -225,5 +225,5 @@ test("App sends signed-in users with needsOnboarding to /onboarding and serves /
     </MemoryRouter>,
   )
   await act(async () => {})
-  expect((await screen.findByTestId("project-settings-loc")).textContent).toBe("/p/shop/settings?tab=preferences&view=detailed")
+  expect((await screen.findByTestId("project-settings-loc")).textContent).toBe("/p/shop/settings/preferences?view=detailed")
 })

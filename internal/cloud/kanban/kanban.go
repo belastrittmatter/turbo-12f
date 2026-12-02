@@ -10,7 +10,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/decisions"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
+	"github.com/huyle-gradion/turbo-12f/internal/cloud/issuelink"
 	"github.com/huyle-gradion/turbo-12f/internal/orchestrator"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
@@ -25,7 +27,7 @@ const (
 	StatusBlocked    = "status:blocked"
 	StatusDone       = "status:done"
 
-	EvLaneIssueSynced = "lane-issue-synced"
+	EvLaneIssueSynced = issuelink.EvLaneIssueSynced
 	EvLanePROpened    = "lane-pr-opened"
 	EvLanePRMerged    = "lane-pr-merged"
 
@@ -141,6 +143,19 @@ func FindLaneIssue(issues []ghapi.BoardIssue, reqID, lane string) (ghapi.BoardIs
 		}
 	}
 	return ghapi.BoardIssue{}, false
+}
+
+// OwnsIssue reports whether an issue body ties the issue to the conversation: a lane, plan or feature marker, or the
+// metadata of a need-decision issue.
+func OwnsIssue(body, reqID string) bool {
+	if reqID == "" {
+		return false
+	}
+	if strings.Contains(body, "<!-- t12-kanban request:"+reqID) {
+		return true
+	}
+	meta, ok := decisions.ParseMetadata(body)
+	return ok && meta.RequestID == reqID
 }
 
 func renderAcceptance(task strategist.Task, change *spec.Change, checked bool) (story, checklist string) {

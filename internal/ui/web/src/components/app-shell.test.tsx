@@ -302,7 +302,6 @@ test("inside a project the list is the project's sections; its conversations are
     ["Environment Variables", "/p/shop/env"],
     ["Storage", "/p/shop/storage"],
     ["Usage", "/p/shop/usage"],
-    ["Settings", "/p/shop/settings"],
   ]
   for (const [name, href] of sections) {
     expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(href)
@@ -348,6 +347,18 @@ test("inside a project the list is the project's sections; its conversations are
 
   fireEvent.click(within(nav).getByRole("button", { name: /^Back from/ }))
   expect(within(nav).getByRole("link", { name: "Board" })).toBeTruthy()
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Settings" }))
+  const settings = within(nav).getByRole("group", { name: "Project settings" })
+  const pages = within(settings).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])
+  expect(pages).toEqual([
+    ["General", "/p/shop/settings/general"],
+    ["Preferences", "/p/shop/settings/preferences"],
+    ["Access", "/p/shop/settings/access"],
+    ["Danger zone", "/p/shop/settings/danger"],
+  ])
+  fireEvent.click(within(nav).getByRole("button", { name: /^Back from/ }))
+  expect(within(nav).getByRole("link", { name: "Board" })).toBeTruthy()
 })
 
 test("a client sees only what they paid for in a project; the factory's roles see every section", () => {
@@ -361,12 +372,14 @@ test("a client sees only what they paid for in a project; the factory's roles se
   for (const name of ["Overview", "Board", "Deployment"]) expect(within(clientNav).getByRole("link", { name })).toBeTruthy()
   expect(within(clientNav).getByRole("button", { name: "Conversations" })).toBeTruthy()
   for (const name of hidden) expect(shown).not.toContain(name)
+  expect(within(clientNav).queryByRole("button", { name: "Settings" })).toBeNull()
   client.unmount()
 
   for (const [user, role] of [[viewerUser, "member"], [viewerUser, "viewer"], [operatorUser, "client"]] as const) {
     const view = mountShell("/p/shop", user, ["bakery-blog", "shop"], teamHome(role))
     const nav = mainNav(view.container)
-    for (const name of hidden) expect(within(nav).getByRole("link", { name })).toBeTruthy()
+    for (const name of hidden.filter((n) => n !== "Settings")) expect(within(nav).getByRole("link", { name })).toBeTruthy()
+    expect(within(nav).getByRole("button", { name: "Settings" })).toBeTruthy()
     view.unmount()
   }
 })
@@ -819,4 +832,19 @@ test("with no team the switcher offers Create team", () => {
   const nav = mainNav(view.container)
   expect(within(nav).getByRole("button", { name: "Create team" })).toBeTruthy()
   expect(within(nav).queryByRole("button", { name: "Switch team workspace" })).toBeNull()
+})
+
+test("a paused conversation is not counted as waiting on you anywhere, and says Paused beside its name", () => {
+  const line = "No answer in 1 day, so the factory stopped."
+  const pausedHome: Home = { ...richHome, requests: richHome.requests.map((r) => (r.id === "c-1" ? { ...r, state: "blocked", now: line, waitPaused: true } : r)) }
+  const team = mountShell("/", operatorUser, ["bakery-blog", "shop"], pausedHome)
+  expect(within(mainNav(team.container)).queryByText("waiting on you")).toBeNull()
+  team.unmount()
+
+  const view = mountShell("/p/bakery-blog", operatorUser, ["bakery-blog", "shop"], pausedHome)
+  const nav = mainNav(view.container)
+  const drill = within(nav).getByRole("button", { name: /^Conversations/ })
+  expect(within(drill).queryByText("waiting on you")).toBeNull()
+  fireEvent.click(drill)
+  expect(within(nav).getByRole("link", { name: /Add sourdough menu/ }).textContent).toContain("Paused")
 })

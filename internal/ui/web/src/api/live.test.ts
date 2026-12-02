@@ -127,3 +127,23 @@ test("the last unmount stops polling", async () => {
   await setVisibility("visible")
   expect(api.get).toHaveBeenCalledTimes(2)
 })
+
+test("an interval of 0 reads the feed once and never again, not on return either", async () => {
+  const { result } = renderHook(() => useLive<{ n: number }>(path, 0))
+  await settle()
+  expect(result.current.data).toEqual({ n: 1 })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms * 20)
+  })
+  await setVisibility("hidden")
+  await setVisibility("visible")
+  expect(api.get).toHaveBeenCalledTimes(1)
+  await act(async () => {
+    refreshLive(path)
+  })
+  expect(api.get).toHaveBeenCalledTimes(2)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms * 20)
+  })
+  expect(api.get).toHaveBeenCalledTimes(2)
+})

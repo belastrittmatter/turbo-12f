@@ -11,6 +11,7 @@ import { Card } from "@/components/optics/card"
 import { Spinner } from "@/components/optics/spinner"
 import { Tip } from "@/components/optics/tooltip"
 import { SnapshotStrip } from "@/components/signoff/snapshot-strip"
+import { TryOnline } from "@/components/project/try-online"
 import { plainReasons } from "@/components/signoff/verdict"
 import { ReleaseButtons } from "@/components/signoff/verdict-card"
 import { nowTone, StatusDot, stateInfo, type Tone } from "@/components/status"
@@ -146,6 +147,7 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** The conversation's state as a dot and a word. A state the lanes do not know gets its colour from the "now" line. */
 function stateTone(d: ConversationPage): Tone {
+  if (d.waitPaused) return "neutral"
   const info = stateInfo(d.state)
   return info.rank < stateInfo("").rank ? info.tone : nowTone(d.now)
 }
@@ -186,7 +188,7 @@ export function DeliveryWorkspace({
         <div className="space-y-1">
           <p className="flex items-center gap-2 text-sm font-medium">
             <StatusDot tone={stateTone(d)} />
-            <span className="capitalize">{d.state}</span>
+            <span className="capitalize">{d.waitPaused ? "Paused" : d.state}</span>
           </p>
           {!needsYou && <p className="text-muted-foreground text-sm text-pretty">{d.now || "Setting up the build."}</p>}
           {d.lanes.length > 0 && (
@@ -215,6 +217,10 @@ export function DeliveryWorkspace({
               </Button>
             ))}
         </div>
+
+        {d.bound && d.trySite && (
+          <TryOnline site={d.trySite} pending={pending} onPublish={() => void run(`/api/c/${id}/try`, {}, "Publishing the test site. It takes a few minutes.")} />
+        )}
 
         <FailedBanner
           failed={d.preview.failed}

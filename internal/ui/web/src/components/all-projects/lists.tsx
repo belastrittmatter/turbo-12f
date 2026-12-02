@@ -1,8 +1,8 @@
-import { ChatsCircle, CircleNotch, HandPalm, Rocket, WarningOctagon, type Icon } from "@phosphor-icons/react"
+import { ChatsCircle, CircleNotch, HandPalm, PauseCircle, Rocket, WarningOctagon, type Icon } from "@phosphor-icons/react"
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
-import type { FinishedRow, NeedKind, NeedRow, RunningRow } from "@/components/all-projects/model"
+import type { FinishedRow, NeedKind, NeedRow, PausedRow, RunningRow } from "@/components/all-projects/model"
 import { Button } from "@/components/optics/button"
 import { formatAgo } from "@/lib/format"
 import { useLanding } from "@/lib/landing"
@@ -152,6 +152,31 @@ export function FinishedList({ rows }: { rows: FinishedRow[] }) {
             <span className="min-w-0 flex-1 truncate">{row.title}</span>
             <Where project={row.project} />
             <span className="shrink-0 text-xs tabular-nums">{formatAgo(row.updated)}</span>
+          </Link>
+        )}
+      </Rows>
+    </Group>
+  )
+}
+
+/** Conversations nobody answered for longer than their limit: the factory stopped, and answering resumes them. Kept quiet, never red. */
+export function PausedList({ rows }: { rows: PausedRow[] }) {
+  const landing = useLanding()
+  if (rows.length === 0) return null
+  return (
+    <Group id="home-paused" title="Paused" count={rows.length} lead={<PauseCircle aria-hidden className="text-muted-foreground size-4" weight="fill" />}>
+      <Rows rows={rows}>
+        {(row) => (
+          <Link
+            to={landing(row.id)}
+            className="focus-visible:ring-ring/50 hover:bg-accent/40 text-muted-foreground hover:text-foreground -mx-2 block space-y-0.5 rounded-lg px-2 py-2 text-sm outline-none focus-visible:ring-2"
+          >
+            <span className="flex items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate">{row.title}</span>
+              <Where project={row.project} />
+              <span className="shrink-0 text-xs tabular-nums">{formatAgo(row.updated)}</span>
+            </span>
+            <span className="block text-xs text-pretty">{row.now}</span>
           </Link>
         )}
       </Rows>

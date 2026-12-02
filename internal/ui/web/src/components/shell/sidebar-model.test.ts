@@ -55,3 +55,17 @@ test("projects outside the selected team follow the team's own and are marked lo
     ["b", true],
   ])
 })
+
+test("a paused conversation is not counted as waiting on you, even with its inbox item still around", () => {
+  const m = buildSidebarModel({
+    ...empty,
+    seen: ["shop"],
+    own: ["shop"],
+    requests: [req({ id: "c-1", project: "shop", state: "blocked", waitPaused: true }), req({ id: "c-2", project: "shop", state: "blocked" })],
+    inbox: [{ request: "c-1", title: "t", what: "Waiting for your OK", kind: "signoff", lane: "" }],
+  })
+  const shop = m.projects[0]
+  expect(shop?.needs).toBe(1)
+  expect(shop?.convs.find((c) => c.id === "c-1")).toMatchObject({ needs: "", paused: true })
+  expect(shop?.convs.find((c) => c.id === "c-2")?.paused).toBe(false)
+})

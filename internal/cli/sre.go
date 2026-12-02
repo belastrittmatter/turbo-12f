@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/project"
@@ -105,7 +106,7 @@ func sreTriage(e env, set *flag.FlagSet, args []string) error {
 		return fmt.Errorf("request %s has no failing SRE window to triage", *req)
 	}
 	if *rollback {
-		pr, err := devops.RollBack(h, b.Project.Name, devops.DryRunOnly{}, time.Now())
+		pr, err := devops.RollBack(h, b.Project.Name, devops.AccountFromEnv(os.Getenv).Deployer(b.Project.Name, b.Repo), time.Now())
 		if err != nil {
 			fmt.Fprintf(e.stdout, "no rollback: %v\n", err)
 		} else {

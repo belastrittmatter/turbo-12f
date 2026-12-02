@@ -17,7 +17,9 @@ type projectPromotion struct {
 	Class    string `json:"class,omitempty"`
 	Previous string `json:"previous,omitempty"`
 	Detail   string `json:"detail,omitempty"`
-	At       int64  `json:"at"`
+	// URL is where a real deploy went live.
+	URL string `json:"url,omitempty"`
+	At  int64  `json:"at"`
 }
 
 type projectBuild struct {
@@ -28,9 +30,12 @@ type projectBuild struct {
 }
 
 type projectDeploymentsPage struct {
-	Project    string               `json:"project"`
-	Target     string               `json:"target"`
+	Project string `json:"project"`
+	Target  string `json:"target"`
+	// Connected says the viewer connected a hosting account, so their releases deploy for real.
+	Connected  bool                 `json:"connected"`
 	Preview    previewView          `json:"preview"`
+	TrySite    *trySiteView         `json:"trySite,omitempty"`
 	Live       *projectPromotion    `json:"live"`
 	Promotions []projectPromotion   `json:"promotions"`
 	Builds     []projectBuild       `json:"builds"`
@@ -50,7 +55,7 @@ func (s *Server) projectDeploymentsPage(w http.ResponseWriter, r *http.Request, 
 	promotions := make([]projectPromotion, 0, len(history))
 	for _, p := range history {
 		promotions = append(promotions, projectPromotion{Tree: p.Tree, Commit: p.Commit, Deployer: p.Deployer, Outcome: p.Outcome,
-			Class: p.Class, Previous: p.Previous, Detail: p.Detail, At: int64(p.At)})
+			Class: p.Class, Previous: p.Previous, Detail: p.Detail, URL: p.URL, At: int64(p.At)})
 	}
 	var live *projectPromotion
 	for i := len(promotions) - 1; i >= 0; i-- {
@@ -66,9 +71,12 @@ func (s *Server) projectDeploymentsPage(w http.ResponseWriter, r *http.Request, 
 	}
 	slices.Reverse(promotions)
 
+	cf, vc := s.hostingOf(v)
 	writeJSON(w, http.StatusOK, projectDeploymentsPage{
 		Project:    pc.name,
-		Target:     productionNote,
+		Target:     devops.ProductionLineFor(cf, vc),
+		Connected:  cf || vc,
+		TrySite:    s.trySiteOfProject(pc.name, false),
 		Preview:    s.previewOfProject(pc.name),
 		Live:       live,
 		Promotions: promotions,

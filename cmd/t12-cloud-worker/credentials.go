@@ -20,6 +20,9 @@ import (
 // The worker resolves it from the database, where the person's connections are sealed.
 const credentialsEnv = "T12_INPUT_CREDENTIALS"
 
+// deployAction is the one action that reads the person's Cloudflare and Vercel connections.
+const deployAction = "release-merge"
+
 // resolveCredentials gives this run the credentials of the person who asked for it: their GitHub token (refreshed
 // when it nears expiry), and their agy, omp and Claude sign-ins in a credential home. The factory's own credentials
 // stay in the environment only when the Operator turned T12_SHARED_CREDENTIALS on. The process environment is
@@ -40,13 +43,19 @@ func (c *workerConfig) resolveCredentials(ctx context.Context, home record.Home,
 		}
 		shared = store.SharedFor(email)
 		app := connections.GitHubAppFromEnv(os.Getenv)
-		if creds, err = store.Resolve(ctx, email, app); err != nil {
+		// The person's hosting accounts are for the release's production step only: no other action, and no agent it
+		// starts, ever holds them.
+		var withhold []string
+		if c.Action != deployAction {
+			withhold = connections.DeployKinds
+		}
+		if creds, err = store.Resolve(ctx, email, app, withhold...); err != nil {
 			return fmt.Errorf("credentials: %w", err)
 		}
 	} else if !shared {
 		return errors.New("this run names no person to run for and shared factory credentials are off (T12_SHARED_CREDENTIALS); start it from the app")
 	}
-	if ref != "" {
+	if ref != "" && c.Action != "try-publish" {
 		harness := project.HostRoleModel().Harness
 		if rm, ok := c.agentSetting(); ok {
 			harness = rm.Harness

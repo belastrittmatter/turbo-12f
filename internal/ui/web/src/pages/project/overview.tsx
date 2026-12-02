@@ -144,15 +144,13 @@ function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage;
           />
         )}
 
-        <div className="grid gap-4 @4xl/main:grid-cols-[minmax(0,1fr)_19rem]">
-          <div className="min-w-0 space-y-4">
-            <NeedsYou d={d} approvals={approvals} canStart={canStart} onChanged={refetch} />
-            <InProgress d={d} canStart={canStart} onStart={() => setComposeOpen(true)} />
-          </div>
-          <aside aria-label="Release and checks" className="space-y-4">
+        <div className="space-y-4">
+          <NeedsYou d={d} approvals={approvals} canStart={canStart} onChanged={refetch} />
+          <InProgress d={d} canStart={canStart} onStart={() => setComposeOpen(true)} />
+          <section aria-label="Release and checks" className="grid gap-4 @3xl/main:grid-cols-2">
             <LatestRelease project={project} release={d.release} />
             <ChecksHealth project={project} release={d.release} showChecks={!client} />
-          </aside>
+          </section>
         </div>
 
         {detailed && (

@@ -5,6 +5,8 @@ import { Link, useSearchParams } from "react-router"
 import { ApiError, api } from "@/api/client"
 import type { ConnectionKind, ConnectionTestResult, ConnectionView, ConnectionsPage } from "@/api/types"
 import { ConnectDialog, type PastedKind } from "@/components/account/connections/connect-dialog"
+import { DeployDialog, type DeployProvider } from "@/components/account/connections/deploy-dialog"
+import { isDeployKind } from "@/components/account/connections/model"
 import { ConnectionRow, TestOutcome } from "@/components/account/connections/row"
 import { SecurityNote } from "@/components/account/connections/trust"
 import { Row, Rows } from "@/components/evidence/frame"
@@ -35,6 +37,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
   const [tests, setTests] = useState<Partial<Record<ConnectionKind, ConnectionTestResult[] | "testing">>>({})
   const returned = githubOutcome(params.get("github"))
 
+  const [deploying, setDeploying] = useState<DeployProvider | null>(null)
   useEffect(() => {
     const ctl = new AbortController()
     api
@@ -57,6 +60,10 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
   if (!page && loadError) return <ErrorState error={loadError} onRetry={() => setReloadGen((n) => n + 1)} />
   if (!page) return <PageSkeleton rows={3} />
   const list = page.connections ?? []
+  /** Runs use the first three; the release's production step uses the Deploy pair. */
+  const own = list.filter((c) => !isDeployKind(c.kind))
+  const deploy = list.filter((c) => isDeployKind(c.kind))
+  const deployingTo = deploying ? deploy.find((c) => c.kind === deploying) : undefined
 
   const pasted = editing ? list.find((c) => c.kind === editing) : undefined
   const test = async (kind: ConnectionKind) => {
@@ -91,6 +98,16 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
         </>
       )
     }
+    if (isDeployKind(c.kind)) {
+      return (
+        <>
+          {check}
+          <Button type="button" variant={c.connected ? "outline" : "default"} size="sm" disabled={!page.sealing} onClick={() => setDeploying(c.kind as DeployProvider)} aria-label={`${c.connected ? "Manage" : "Connect"} ${c.name}`}>
+            {c.connected ? "Manage" : "Connect"}
+          </Button>
+        </>
+      )
+    }
     return (
       <>
         {check}
@@ -121,7 +138,7 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
         </Alert>
       )}
       <Rows label="Your connections">
-        {list.map((c) => (
+        {own.map((c) => (
           <ConnectionRow
             key={c.kind}
             connection={c}
@@ -132,6 +149,23 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           />
         ))}
       </Rows>
+      {!compact && page.canDeploy && deploy.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="text-sm font-medium">Deploy</h2>
+          <p className="text-muted-foreground text-xs text-pretty">Put a released project on your own account and your own domain, with no limits from the factory. With none connected, a release stays a dry run.</p>
+          <Rows label="Deploy">
+            {deploy.map((c) => (
+              <ConnectionRow
+                key={c.kind}
+                connection={c}
+                detailed={detailed}
+                action={actionOf(c)}
+                outcome={<TestOutcome results={Array.isArray(tests[c.kind]) ? (tests[c.kind] as ConnectionTestResult[]) : undefined} testing={tests[c.kind] === "testing"} />}
+              />
+            ))}
+          </Rows>
+        </div>
+      )}
       <GitHubAppCheck active={list.some((c) => c.kind === "github" && c.connected && !c.reconnect)} />
       {!compact && (
         <div className="space-y-1">
@@ -145,6 +179,20 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
           kind={editing}
           onOpenChange={(open) => {
             if (!open) setEditing(null)
+          }}
+          onChanged={(notice) => {
+            toast.success(notice)
+            setTests({})
+            setReloadGen((n) => n + 1)
+          }}
+        />
+      )}
+      {deployingTo && deploying && (
+        <DeployDialog
+          connection={deployingTo}
+          provider={deploying}
+          onOpenChange={(open) => {
+            if (!open) setDeploying(null)
           }}
           onChanged={(notice) => {
             toast.success(notice)

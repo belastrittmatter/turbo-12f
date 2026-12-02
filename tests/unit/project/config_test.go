@@ -493,6 +493,29 @@ func TestContextMaxIssueInputsPreference(t *testing.T) {
 	mustProblem(t, validProject, str(`{"context": {"max_issue_inputs": 25}}`), "context.max_issue_inputs: must be between 1 and 20")
 }
 
+func TestWaitHoursIsTheLimitOfAWaitOnAPerson(t *testing.T) {
+	cases := []struct {
+		name  string
+		prefs *string
+		want  time.Duration
+	}{
+		{"no preferences file", nil, 24 * time.Hour},
+		{"unset", str(`{}`), 24 * time.Hour},
+		{"zero is the default", str(`{"budgets": {"wait_hours": 0}}`), 24 * time.Hour},
+		{"override", str(`{"budgets": {"wait_hours": 6}}`), 6 * time.Hour},
+		{"negative never pauses", str(`{"budgets": {"wait_hours": -1}}`), 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := mustParse(t, validProject, c.prefs).Preferences.Budgets.WaitLimit(); got != c.want {
+				t.Fatalf("WaitLimit() = %v, want %v", got, c.want)
+			}
+		})
+	}
+	mustProblem(t, validProject, str(`{"budgets": {"wait_hours": -2}}`), "budgets.wait_hours: must be between -1 and 720")
+	mustProblem(t, validProject, str(`{"budgets": {"wait_hours": 721}}`), "budgets.wait_hours: must be between -1 and 720")
+}
+
 func TestPerRoleOverridesInheritanceValidationAndClearing(t *testing.T) {
 	t.Setenv("T12_HARNESS", "")
 	t.Setenv("T12_MODEL", "")

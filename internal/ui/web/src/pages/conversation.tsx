@@ -434,7 +434,8 @@ function Conversation({
   const lastFactoryIdx = d.messages.reduce((acc, m, i) => (m.from !== "person" ? i : acc), -1)
   const reduceMotion = useReducedMotion() ?? false
   const { parts, commands } = useNeeds(id, d.lanes)
-  const laneQuestions = useLaneQuestions(id)
+  const paused = d.waitPaused ? d.now : ""
+  const laneQuestions = useLaneQuestions(id, paused !== "")
   const needsYou = parts.length > 0 || commands.length > 0
   const showFailures = !anyWorking && laneQuestions.length === 0
   const stuckShown = parts.some((p) => p.state === STUCK)
@@ -504,7 +505,7 @@ function Conversation({
                 />
               )}
               <LiveActivityCard d={d}>{d.job && workControls}</LiveActivityCard>
-              <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
+              <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} paused={paused} />
               {!d.confirmed && !d.busy && d.plain && d.mockUI && (
                 <MockUIStudio
                   id={id}
@@ -622,7 +623,7 @@ function Conversation({
                       onAcceptAll={() => sendQuick({ text: "yes" }, "Sent.")}
                     />
                   )}
-                  <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} />
+                  <NeedsYou id={id} lanes={d.lanes} access={d.access} working={anyWorking} pending={pending} run={run} paused={paused} />
                   <DeliveryWorkspace d={d} id={id} detailed={detailed} pending={pending} working={anyWorking} run={run} />
                   {detailed && d.draft && <DraftFiles path={d.draft} />}
                 </ChatTurn>

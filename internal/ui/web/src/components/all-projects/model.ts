@@ -29,7 +29,10 @@ export type RunningRow = {
 
 export type FinishedRow = { id: string; title: string; project: string; updated: number }
 
-export type HomeLists = { needs: NeedRow[]; running: RunningRow[]; finished: FinishedRow[] }
+/** A conversation that waited on a person for longer than its limit; `now` is the one line it says. */
+export type PausedRow = FinishedRow & { now: string }
+
+export type HomeLists = { needs: NeedRow[]; running: RunningRow[]; finished: FinishedRow[]; paused: PausedRow[] }
 
 const rank: Record<NeedKind, number> = { stuck: 0, signoff: 1, part: 2, questions: 3 }
 
@@ -50,6 +53,8 @@ const isDone = (r: HomeRequest) => r.state.startsWith("done") || r.state === "re
 
 /** What a conversation waits on a person for, if anything. One rule for the lists, the project counts and the sidebar. */
 export function needOf(r: HomeRequest, inbox: InboxItem | undefined): { kind: NeedKind; why: string } | null {
+  // A conversation that waited past its limit waits on nobody until someone acts on it: the server also leaves it out of the inbox.
+  if (r.waitPaused) return null
   // The sentence the factory wrote is the freshest word on a conversation: it says "stuck" before the state does.
   if (r.state === "blocked" || (!isDone(r) && nowTone(r.now) === "danger")) return { kind: "stuck", why: r.now }
   if (inbox) return { kind: inbox.kind === "signoff" ? "signoff" : "part", why: inbox.what }
@@ -68,6 +73,7 @@ export function readHome(home: Pick<Home, "requests" | "inbox">): HomeLists {
   const needs: NeedRow[] = []
   const running: RunningRow[] = []
   const finished: FinishedRow[] = []
+  const paused: PausedRow[] = []
   const byUpdated = new Map<string, number>()
 
   for (const r of home.requests) {
@@ -81,6 +87,7 @@ export function readHome(home: Pick<Home, "requests" | "inbox">): HomeLists {
         project: projectOf(r),
         updated: r.updated,
       })
+    else if (r.waitPaused) paused.push({ id: r.id, title: plainTitle(r.title), project: projectOf(r), updated: r.updated, now: r.now })
     else
       running.push({
         id: r.id,
@@ -97,7 +104,8 @@ export function readHome(home: Pick<Home, "requests" | "inbox">): HomeLists {
   needs.sort((a, b) => rank[a.kind] - rank[b.kind] || recent(a, b))
   running.sort((a, b) => Number(b.working) - Number(a.working) || recent(a, b))
   finished.sort(recent)
-  return { needs, running, finished }
+  paused.sort(recent)
+  return { needs, running, finished, paused }
 }
 
 /** One project and where it stands, in numbers a person can act on. */
@@ -108,6 +116,8 @@ export type ProjectRow = {
   needs: number
   running: number
   finished: number
+  /** Conversations that waited on a person for longer than their limit. */
+  paused: number
   /** The latest activity in any of its conversations; 0 when it has none. */
   updated: number
   /** The factory cannot reach the repository. */
@@ -128,6 +138,7 @@ export function readProjectRows(lists: HomeLists, home: Pick<Home, "requests" | 
   const needs = count(lists.needs)
   const running = count(lists.running)
   const finished = count(lists.finished)
+  const paused = count(lists.paused)
   const updated = new Map<string, number>()
   for (const r of home.requests) if (r.project) updated.set(r.project, Math.max(updated.get(r.project) ?? 0, r.updated))
   const stats = new Map(home.projectStats.map((s) => [s.name, s]))
@@ -139,6 +150,7 @@ export function readProjectRows(lists: HomeLists, home: Pick<Home, "requests" | 
       needs: needs.get(name) ?? 0,
       running: running.get(name) ?? 0,
       finished: finished.get(name) ?? 0,
+      paused: paused.get(name) ?? 0,
       updated: updated.get(name) ?? 0,
       healthy: stats.get(name)?.healthy ?? true,
       diagnostic: stats.get(name)?.diagnostic ?? "",

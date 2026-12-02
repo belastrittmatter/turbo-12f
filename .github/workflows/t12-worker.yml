@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Worker action (ask, answer, issues, confirm, run, poll-decisions, progress-report, release-merge, connect, init-project, config-set, config-decide)
+        description: Worker action (ask, answer, issues, confirm, run, poll-decisions, progress-report, release-merge, try-publish, connect, init-project, config-set, config-decide)
         required: true
         type: string
       request_id:
@@ -139,7 +139,7 @@ jobs:
       # hash: the first run after a Dockerfile change builds and pushes it, later runs pull it. bootstrap-cages.sh
       # then pulls the pinned runtime and scanner images and downloads the red team's offline npm database.
       - name: Prepare lane cages
-        if: inputs.action == 'run' || inputs.action == 'confirm' || inputs.action == 'release-merge'
+        if: inputs.action == 'run' || inputs.action == 'confirm' || inputs.action == 'release-merge' || inputs.action == 'try-publish'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           T12_OSV_CACHE: /tmp/t12-osv
@@ -183,7 +183,7 @@ jobs:
           T12_OSV_CACHE: /tmp/t12-osv
           # Verification runs in the project's Docker cage, as on macOS. Landlock (the Linux default) denies every
           # TCP bind, so a web project's E2E server (wrangler dev on 127.0.0.1:8787) cannot start under it.
-          T12_SANDBOX_ADAPTER: ${{ (inputs.action == 'run' || inputs.action == 'confirm' || inputs.action == 'release-merge') && 'docker' || '' }}
+          T12_SANDBOX_ADAPTER: ${{ (inputs.action == 'run' || inputs.action == 'confirm' || inputs.action == 'release-merge' || inputs.action == 'try-publish') && 'docker' || '' }}
           T12_GITHUB_OWNER: ${{ vars.T12_GITHUB_OWNER || github.repository_owner }}
           ANTHROPIC_API_KEY: ${{ vars.T12_SHARED_CREDENTIALS == '1' && secrets.ANTHROPIC_API_KEY || '' }}
           GEMINI_API_KEY: ${{ vars.T12_SHARED_CREDENTIALS == '1' && secrets.GEMINI_API_KEY || '' }}
@@ -192,6 +192,16 @@ jobs:
           T12_THINKING: ${{ vars.T12_THINKING || 'medium' }}
           T12_UNIT_LIMIT_S: ${{ vars.T12_UNIT_LIMIT_S || '60' }}
           T12_DECISION_ASSIGNEES: ${{ vars.T12_DECISION_ASSIGNEES || '' }}
+          # The factory's own hosting account for free test sites reaches only the action that publishes one (and the
+          # sweep step below), never an action that starts an agent. Limits and the domain are plain repository variables.
+          T12_TRY_VERCEL_TOKEN: ${{ inputs.action == 'try-publish' && secrets.T12_TRY_VERCEL_TOKEN || '' }}
+          T12_TRY_VERCEL_TEAM: ${{ inputs.action == 'try-publish' && vars.T12_TRY_VERCEL_TEAM || '' }}
+          T12_TRY_CLOUDFLARE_TOKEN: ${{ inputs.action == 'try-publish' && secrets.T12_TRY_CLOUDFLARE_TOKEN || '' }}
+          T12_TRY_CLOUDFLARE_ACCOUNT: ${{ inputs.action == 'try-publish' && vars.T12_TRY_CLOUDFLARE_ACCOUNT || '' }}
+          T12_TRY_DOMAIN: ${{ vars.T12_TRY_DOMAIN || '' }}
+          T12_TRY_TTL: ${{ vars.T12_TRY_TTL || '' }}
+          T12_TRY_MAX_LIVE: ${{ vars.T12_TRY_MAX_LIVE || '' }}
+          T12_TRY_PER_PROJECT_DAY: ${{ vars.T12_TRY_PER_PROJECT_DAY || '' }}
           T12_INPUT_ACTION: ${{ inputs.action }}
           T12_INPUT_REQUEST_ID: ${{ inputs.request_id }}
           T12_INPUT_PROJECT: ${{ inputs.project }}
@@ -201,3 +211,22 @@ jobs:
           T12_INPUT_CREDENTIALS: ${{ inputs.credentials }}
           T12_INPUT_ARGS_JSON: ${{ inputs.args_json }}
         run: env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY ./bin/t12-cloud-worker
+
+      # Expired test sites (internal/trysite) are deleted at the provider by the next publish and by this step of any
+      # job that runs anyway: one small database read when nothing expired, no job ever waits for an expiry.
+      - name: Sweep expired test sites
+        if: always() && inputs.action != 'docs-chat'
+        continue-on-error: true
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          T12_PROJECT_ENV_KEY: ${{ secrets.T12_PROJECT_ENV_KEY }}
+          T12_TRY_VERCEL_TOKEN: ${{ secrets.T12_TRY_VERCEL_TOKEN }}
+          T12_TRY_VERCEL_TEAM: ${{ vars.T12_TRY_VERCEL_TEAM || '' }}
+          T12_TRY_CLOUDFLARE_TOKEN: ${{ secrets.T12_TRY_CLOUDFLARE_TOKEN }}
+          T12_TRY_CLOUDFLARE_ACCOUNT: ${{ vars.T12_TRY_CLOUDFLARE_ACCOUNT || '' }}
+        run: |
+          if [ -z "$T12_TRY_VERCEL_TOKEN$T12_TRY_CLOUDFLARE_TOKEN" ]; then
+            echo "No test-site account is configured; nothing to sweep."
+            exit 0
+          fi
+          ./bin/t12 try sweep

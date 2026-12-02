@@ -104,6 +104,8 @@ export function ConversationsTable({ d }: { d: ProjectPage }) {
                         <DotWord tone="success">Done</DotWord>
                       ) : isStopped(r) ? (
                         <DotWord tone="danger">Stopped</DotWord>
+                      ) : r.waitPaused ? (
+                        <DotWord tone="neutral">Paused</DotWord>
                       ) : r.needsYou ? (
                         <DotWord tone="warn">Needs you</DotWord>
                       ) : (

@@ -1,4 +1,4 @@
-import { CheckCircle, GithubLogo, Spinner, TerminalWindow, XCircle, Sparkle, type Icon } from "@phosphor-icons/react"
+import { CheckCircle, CloudArrowUp, GithubLogo, Spinner, TerminalWindow, Triangle, XCircle, Sparkle, type Icon } from "@phosphor-icons/react"
 import type { ReactNode } from "react"
 
 import type { ConnectionKind, ConnectionTestResult, ConnectionView } from "@/api/types"
@@ -8,7 +8,7 @@ import { Tip } from "@/components/optics/tooltip"
 import { StatusDot, type Tone } from "@/components/status"
 import { cn } from "@/lib/utils"
 
-const glyph: Record<ConnectionKind, Icon> = { github: GithubLogo, agy: Sparkle, omp: TerminalWindow }
+const glyph: Record<ConnectionKind, Icon> = { github: GithubLogo, agy: Sparkle, omp: TerminalWindow, cloudflare: CloudArrowUp, vercel: Triangle }
 
 type State = "connected" | "expired" | "idle" | "unavailable"
 

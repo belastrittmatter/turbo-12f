@@ -37,6 +37,8 @@ type BoardIssue struct {
 
 type IssueUpdateOptions struct {
 	State     string
+	Title     string
+	Body      string
 	Labels    []string
 	Assignees []string
 	Milestone int
@@ -132,6 +134,12 @@ func (c *Client) UpdateIssue(ctx context.Context, repoSlug string, number int, o
 	payload := map[string]any{}
 	if strings.TrimSpace(opts.State) != "" {
 		payload["state"] = strings.TrimSpace(opts.State)
+	}
+	if strings.TrimSpace(opts.Title) != "" {
+		payload["title"] = strings.TrimSpace(opts.Title)
+	}
+	if opts.Body != "" {
+		payload["body"] = opts.Body
 	}
 	if opts.Labels != nil {
 		payload["labels"] = opts.Labels

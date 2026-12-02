@@ -27,7 +27,8 @@ import (
 // the decision (accounts, teams, projects, the conversation itself) is in the version. Nobody can make one up.
 //
 // What the scopes cannot see is bounded by the minute: a job status that comes from GitHub, a file on the disk of a
-// self-hosted server, a lease that lapsed. A page is never older than a minute.
+// self-hosted server, a lease that lapsed. A page is never older than a minute, except the page of a paused conversation
+// (one that waited on a person for longer than its limit, see pause.go): it changes only with an event, so it keeps an hour.
 
 const (
 	etagKeyKind = "etag-key"
@@ -201,11 +202,11 @@ func (s *Server) pageVersion(r *http.Request, v viewer, spec pageSpec) (string, 
 	}
 	field(s.cond.writes.Load())
 	if !archived {
-		now := time.Now
-		if s.cond.now != nil {
-			now = s.cond.now
+		bucket := etagBucket
+		if _, paused := s.waits.paused.Load(conv); paused {
+			bucket = pausedPageBucket
 		}
-		field(now().Unix() / int64(etagBucket/time.Second))
+		field(s.clock().Unix() / int64(bucket/time.Second))
 	}
 	return `"` + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16]) + `"`, true
 }

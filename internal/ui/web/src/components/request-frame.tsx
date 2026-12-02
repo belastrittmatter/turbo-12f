@@ -46,6 +46,7 @@ export function RequestFrame({
         fullTitle: fresh.fullTitle,
         now: fresh.now,
         state: fresh.state,
+        waitPaused: fresh.waitPaused,
         project: fresh.project,
         repository: fresh.repository,
         source: fresh.source,
@@ -59,7 +60,8 @@ export function RequestFrame({
   const title = head?.title || (tester ? "Bug bash" : page.loading ? "" : id)
   const fullTitle = head?.fullTitle || title
   const now = head?.now || ""
-  const state = head?.state || ""
+  const paused = head?.waitPaused === true
+  const state = paused ? "Paused" : head?.state || ""
   const project = head?.project || ""
   const repository = head?.repository
   const repoHref = safeGitHubRepoURL(repository)
@@ -80,7 +82,7 @@ export function RequestFrame({
         {state && (
           <Tip label={now || undefined}>
             <Badge variant="outline" className="h-6 shrink-0 gap-1.5 px-2.5 text-xs capitalize">
-              <StatusDot now={now} />
+              <StatusDot now={now} tone={paused ? "neutral" : undefined} />
               {state}
             </Badge>
           </Tip>

@@ -46,6 +46,28 @@ Run `turbo-12f` with zero local machine limits:
   so an untouched project creates no deployment). It needs the repository secret `VERCEL_TOKEN`; run it by hand with
   `gh workflow run deploy-sites.yml` to deploy both.
 
+## Putting a project on the internet
+
+Two ways, both through the worker's one networked step (the build cages stay offline):
+
+- **Their own account.** A person connects Cloudflare (API token with *Workers Scripts Edit*, *D1 Edit* and *Account read*,
+  plus the account id) or Vercel (a token, scoped to the team, and the team slug) under Your connections. They are sealed
+  like the other connections and reach only the `release-merge` job. Its production step then runs `wrangler deploy`
+  (Cloudflare; the D1 database is found or created and its migrations applied first) or uploads the static output through
+  `POST /v13/deployments` (Vercel), checks the address answers and shows it on the release. With nothing connected,
+  production stays a dry run and says where to connect. The factory cannot open an account for anyone: email
+  verification and the terms are theirs to accept, so the page links the sign-up and takes the pasted token.
+- **The factory's free test site** ("Try it online for 2 hours"), on the factory's own account: set the repository
+  secrets `T12_TRY_VERCEL_TOKEN` or `T12_TRY_CLOUDFLARE_TOKEN` and the repository variables `T12_TRY_VERCEL_TEAM` or
+  `T12_TRY_CLOUDFLARE_ACCOUNT` (Cloudflare is used first when both are set; Vercel serves static output only, so a project
+  with a Worker/API/database is told it needs its own account). `T12_TRY_DOMAIN` (variable, e.g. `try.turbo-12f.ggff.net`)
+  serves a site at `<project>.<domain>` once a wildcard `CNAME *.try.turbo-12f.ggff.net` points at `cname.vercel-dns.com`
+  (Vercel; add the domain to the team too) or at the Cloudflare zone; until then the provider's own address is used.
+  Limits: `T12_TRY_TTL` (2h), `T12_TRY_MAX_LIVE` (3 across the factory), `T12_TRY_PER_PROJECT_DAY` (3). Set the three limit
+  variables on the Vercel function as well, so a click past a limit is answered without a worker run.
+  A site is "expired" for everyone after its time; the provider's copy is deleted by the next publish and by a sweep step
+  of every worker job (one small database read when nothing expired). Nothing sleeps or polls.
+
 ## Async `need-decision` Flow (Human-in-the-Loop)
 
 When an Analyzer or Engineer escalates an ambiguous decision during a cloud run, the worker opens a GitHub Issue tagged `need-decision` on the project repository with `Option A` / `Option B` / `Option C` choices and assigns any configured BA/PM GitHub handles (`decisions.assignees` in `.t12/preferences.json`, or `T12_DECISION_ASSIGNEES`).

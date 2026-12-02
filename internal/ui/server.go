@@ -93,6 +93,7 @@ type Server struct {
 	pwInFlight     map[string]int
 	homeCache      homeCache
 	cond           conditionalState
+	waits          waitLimits
 	gates          gateCache
 	setupMu        sync.Mutex
 	closeMu        sync.Mutex
@@ -261,6 +262,7 @@ func (s *Server) registerConversationRoutes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("POST "+prefix+"/stop", s.signedIn(s.haltJob(false)))
 	mux.HandleFunc("POST "+prefix+"/resume", s.signedIn(s.resume))
 	mux.HandleFunc("POST "+prefix+"/preview", s.signedIn(s.preview))
+	mux.HandleFunc("POST "+prefix+"/try", s.signedIn(s.tryPublish))
 	mux.HandleFunc("GET "+prefix+"/bugbash", s.signedIn(s.bugbashPage))
 	mux.HandleFunc("POST "+prefix+"/bugbash/mark", s.signedIn(s.bugbashAction("mark")))
 	mux.HandleFunc("POST "+prefix+"/bugbash/report", s.signedIn(s.bugbashAction("report")))
@@ -960,6 +962,9 @@ type requestRow struct {
 	Updated    int64  `json:"updated"`
 	Running    bool   `json:"running,omitempty"`
 	Pinned     bool   `json:"pinned,omitempty"`
+	// WaitPaused: the conversation waited on a person for longer than its limit (see rollup.WaitPaused), so Now says
+	// so and nothing counts it as waiting on them.
+	WaitPaused bool `json:"waitPaused,omitempty"`
 }
 
 type projectStat struct {
@@ -1107,7 +1112,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			page.ArchivedRequests = append(page.ArchivedRequests, row)
 			continue
 		}
-		row.Running = !strings.HasPrefix(e.state, "done") && s.controlWith(e.id, locked).Job != ""
+		ctl := s.controlWith(e.id, locked)
+		row.Running = !strings.HasPrefix(e.state, "done") && ctl.Job != ""
+		active := ctl.halted
+		if line := s.entryPause(project, e, false, active); line != "" {
+			row.WaitPaused, row.Now = true, line
+		}
 		page.Requests = append(page.Requests, row)
 		inboxInputs = append(inboxInputs, inboxInput{
 			row:       row,
@@ -1115,6 +1125,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 			tasks:     e.tasks,
 			boundRepo: e.boundRepo,
 			delivered: e.delivered,
+			active:    active,
 		})
 	}
 	byNewest := func(a, b requestRow) int { return strings.Compare(b.ID, a.ID) }
@@ -1199,7 +1210,14 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, v viewer) {
 	if len(prodTeams) > 0 {
 		page.ProjectTeams = prodTeams
 	}
-	page.Inbox = nonNil(s.inboxFromEntries(st, v, inboxInputs, in.gates))
+	var asleep map[string]bool
+	page.Inbox, asleep = s.inboxSplit(st, v, inboxInputs, in.gates)
+	page.Inbox = nonNil(page.Inbox)
+	for i := range page.Requests {
+		if row := &page.Requests[i]; asleep[row.ID] {
+			row.WaitPaused, row.Now = true, s.staleLine(row.Project, row.Updated)
+		}
+	}
 	for _, id := range st.TesterOf(v.User) {
 		if e, ok := byID[id]; ok {
 			if !e.delivered {

@@ -83,6 +83,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Connect your own Cloudflare or Vercel account under Your connections: the release's production step then deploys
+  for real and health-checks it; with none connected production stays a dry run and says where to connect.
+- "Try it online for 2 hours": a free test site on the factory's account (`T12_TRY_*`), 3 live at once and 3 a day
+  per project, swept on the next publish or any worker job; migration 0018, worker action `try-publish`.
 - Usage shows the database transfer for today and the month against the plan's 5 GB, and the calls made today.
 - `scripts/neon-archive.sh` copies an old Neon database to this machine and serves it locally, so old runs stay
   readable without spending a live database's transfer.
@@ -310,6 +314,12 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- A conversation that waits on a person for over `budgets.wait_hours` (24) is Paused: it stops polling and counts
+  nowhere as waiting on you; any answer, Resume or sign-off ends it.
+- Project settings open like a conversation's: Settings drills into General, Preferences, Access and Danger zone,
+  one page each (`/p/:project/settings/:section`); old `?tab=` and `#group` links land on their page.
+- Project Overview: Needs you and In progress take the full width, Release and Checks sit side by side below them;
+  Scripted checks share the Models table's column widths, so Role, Work, Runs and Time line up.
 - A conversation already under way opens on Overview from lists, search and project pages; a new one opens the chat.
 - Lease renewals and job updates no longer rewrite an index each time: two unused indexes on columns every update
   changes are dropped (migration 0017), so those updates stay in place and leave no dead rows behind.
@@ -433,6 +443,12 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- In the cloud, a delivered conversation's plan, feature, lane and question issues stayed open; the release now closes
+  them with a note naming the release pull request and commit, and its body lists `Closes #n` for each.
+- In the cloud, every worker round opened another Need Decision issue for a lane that asked again and none closed
+  after an answer; a lane keeps one open issue and the older ones are closed.
+- In the cloud, a lane's pull request that GitHub refused was lost without a trace; it is tried again and the log says
+  why it failed, and the lane's issue names the commit it merged as.
 - In the cloud, answering a question in a new conversation on an existing project failed with "has no staging branch":
   the worker never fetched the project. It now finds the project's repository by name.
 - Release in the cloud failed with "transport 'https' not allowed": the merge to main was pushed with the factory's

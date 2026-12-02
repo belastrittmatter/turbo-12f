@@ -1,4 +1,4 @@
-import { CaretUp, ChatCircleText, CheckCircle, FlagCheckered, Hammer, Rocket, SealCheck, WarningOctagon, type Icon } from "@phosphor-icons/react"
+import { CaretUp, ChatCircleText, CheckCircle, FlagCheckered, Hammer, PauseCircle, Rocket, SealCheck, WarningOctagon, type Icon } from "@phosphor-icons/react"
 import { useId, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
@@ -183,19 +183,31 @@ const nextLine = ["Next: you confirm the plan.", "Next: the factory builds it.",
 export function NextBand({ reading, eta, ...ctx }: Ctx & { reading: Reading; eta: number | null }) {
   const { id, d, pending, run } = ctx
   const { parts, commands } = useNeeds(id, d.lanes)
-  const questions = useLaneQuestions(id)
+  const paused = d.waitPaused ? d.now : ""
+  const questions = useLaneQuestions(id, paused !== "")
   const rows = reading.needs.length + parts.length + commands.length
   if (rows === 0) return <CalmBand reading={reading} eta={eta} d={d} id={id} detailed={ctx.detailed} />
-  const danger = reading.needs.some((n) => n.kind === "failed") || parts.some((p) => p.state === STUCK && !laneQuestion(questions, p.lane))
+  const danger = paused === "" && (reading.needs.some((n) => n.kind === "failed") || parts.some((p) => p.state === STUCK && !laneQuestion(questions, p.lane)))
   return (
-    <NeedsFrame label="Needs you" danger={danger}>
+    <NeedsFrame label={paused ? "Paused" : "Needs you"} danger={danger} quiet={paused !== ""}>
+      {paused && (
+        <div className="flex items-start gap-3">
+          <span className={cn("grid size-8 shrink-0 place-items-center rounded-full", toneClasses.neutral.chip)}>
+            <PauseCircle className="size-4.5" weight="bold" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <p className="text-base leading-snug font-medium">Paused</p>
+            <p className="text-muted-foreground mt-0.5 text-sm text-pretty">{paused}</p>
+          </div>
+        </div>
+      )}
       <ul className="grid gap-5 [&>li+li]:border-t [&>li+li]:pt-5">
         {reading.needs
           .filter((n) => n.kind === "failed")
           .map((n) => (
             <NeedRow key={n.kind} need={n} here={reading.here} {...ctx} />
           ))}
-        <PartNeeds id={id} parts={parts} access={d.access} working={d.busy || d.building} pending={pending} run={run} />
+        <PartNeeds id={id} parts={parts} access={d.access} working={d.busy || d.building} pending={pending} run={run} paused={paused} />
         {commands.length > 0 && (
           <li className="grid gap-3">
             <p className="text-base font-medium">Commands waiting for an OK</p>
@@ -221,16 +233,16 @@ const waitingCopy = [
 
 function CalmBand({ reading, eta, d, id, detailed }: { reading: Reading; eta: number | null; d: OverviewPage; id: string; detailed: boolean }) {
   const done = reading.finished
-  const Glyph = done ? FlagCheckered : CheckCircle
+  const Glyph = done ? FlagCheckered : d.waitPaused ? PauseCircle : CheckCircle
   const wait = reading.mood === "waiting" ? waitingCopy[reading.here] : undefined
-  const title = done ? "Released. Nothing is left to do." : (wait?.title ?? "Nothing needed from you")
-  const sub = done ? "" : (wait?.sub ?? d.now)
+  const title = done ? "Released. Nothing is left to do." : d.waitPaused ? "Paused" : (wait?.title ?? "Nothing needed from you")
+  const sub = done ? "" : d.waitPaused ? d.now : (wait?.sub ?? d.now)
   const next = nextLine[reading.here] ?? ""
   return (
     <section aria-label="Needs you" className="bg-card relative flex flex-wrap items-center justify-between gap-x-6 gap-y-2 overflow-hidden rounded-xl border p-4 md:px-5">
       {done && <span aria-hidden className="chequered pointer-events-none absolute inset-y-0 right-0 w-40 [mask-image:linear-gradient(to_left,black,transparent)]" />}
       <div className="relative flex min-w-0 flex-1 basis-72 items-start gap-3">
-        <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", wait ? toneClasses.neutral.chip : toneClasses.success.chip)}>
+        <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", wait || d.waitPaused ? toneClasses.neutral.chip : toneClasses.success.chip)}>
           <Glyph className="size-5" weight="fill" aria-hidden />
         </span>
         <div className="min-w-0">

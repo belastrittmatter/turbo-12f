@@ -84,6 +84,10 @@ func TestSyncNeedDecisionIssuesOpensAndDeduplicates(t *testing.T) {
 	var gotBody string
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/repos/acme/app/issues" {
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
 		if r.Method != http.MethodPost || r.URL.Path != "/repos/acme/app/issues" {
 			http.NotFound(w, r)
 			return
@@ -214,6 +218,7 @@ func TestSyncKanbanAndLanePRsCreatesMilestonesIssuesAndPRs(t *testing.T) {
 	}
 
 	var milestones []string
+	laneComments := map[string][]string{}
 	issueCreates := map[string][]string{}
 	issueUpdates := 0
 	prCreates := map[string]string{}
@@ -265,6 +270,14 @@ func TestSyncKanbanAndLanePRsCreatesMilestonesIssuesAndPRs(t *testing.T) {
 			nextPR++
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"number":` + strconv.Itoa(num) + `,"state":"open","html_url":"https://github.com/acme/app/pull/` + strconv.Itoa(num) + `","head":{"ref":` + strconv.Quote(body.Head) + `},"base":{"ref":"staging"}}`))
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/comments"):
+			var body struct {
+				Body string `json:"body"`
+			}
+			_ = json.Unmarshal(raw, &body)
+			laneComments[r.URL.Path] = append(laneComments[r.URL.Path], body.Body)
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":1}`))
 		case r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/repos/acme/app/pulls/"):
 			_, _ = w.Write([]byte(`{"state":"open"}`))
 		default:
@@ -290,6 +303,9 @@ func TestSyncKanbanAndLanePRsCreatesMilestonesIssuesAndPRs(t *testing.T) {
 	}
 	if !strings.Contains(prCreates["t12/"+reqID+"/t1"], "Closes #10") || !strings.Contains(prCreates["t12/"+reqID+"/t2"], "Closes #11") {
 		t.Fatalf("prCreates = %+v", prCreates)
+	}
+	if got := strings.Join(laneComments["/repos/acme/app/issues/10/comments"], "\n"); !strings.Contains(got, "`"+c1[:12]+"`") || !strings.Contains(got, "pull request #20") {
+		t.Fatalf("the merged lane's issue must say where its work went, comments = %q", got)
 	}
 	refs := run(originDir, "for-each-ref", "--format=%(refname)", "refs/heads/")
 	for _, wantRef := range []string{"refs/heads/staging", "refs/heads/t12/" + reqID + "/t1", "refs/heads/t12/" + reqID + "/t2"} {

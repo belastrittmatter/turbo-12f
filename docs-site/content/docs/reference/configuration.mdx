@@ -82,6 +82,7 @@ A repo written before the rename keeps `.t12/product.json`, which is still read 
 | `budgets.retry_tokens_per_task` | `number` | `2` (`0..5`) | Yes | Pooled retry tokens per task when Strategist reroutes findings. |
 | `budgets.fix_attempts_per_lane` | `number` | `3` (`1..5`) | Yes | Mechanical fix attempts given to Engineer within one lane. |
 | `budgets.diff_cap_lines` | `number` | `800` (`T12_DIFF_CAP_LINES`, `0..10000`) | No | Max added source lines per candidate before splitting (`0` disables). |
+| `budgets.wait_hours` | `number` | `0` (`-1..720`; `0` is 24 hours, `-1` never) | No | Hours a conversation may wait on a person before it is paused (stops costing resources until someone acts). |
 
 </Tab>
 

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -141,6 +142,12 @@ func ParseMetadata(body string) (Metadata, bool) {
 		return Metadata{}, false
 	}
 	return out, true
+}
+
+// SameQuestion reports whether two need-decision issue bodies ask the same thing: they are equal but for the
+// metadata comment, which changes with every round.
+func SameQuestion(a, b string) bool {
+	return strings.TrimSpace(metaRe.ReplaceAllString(a, "")) == strings.TrimSpace(metaRe.ReplaceAllString(b, ""))
 }
 
 func extractOptions(issueBody string) map[string]string {
@@ -359,7 +366,21 @@ func OpenDecisionIssues(reqID string, events []record.Event) []OpenIssue {
 		if iss.Lane != "" && iss.QuestionSeq > 0 && laneAnsweredSeq[iss.Lane] > iss.QuestionSeq {
 			continue
 		}
+		if i := slices.IndexFunc(open, func(o OpenIssue) bool { return sameIssue(o, iss) }); i >= 0 {
+			// One issue asked again for a later question (it was reused): keep the latest question.
+			if iss.QuestionSeq > open[i].QuestionSeq {
+				open[i] = iss
+			}
+			continue
+		}
 		open = append(open, iss)
 	}
 	return open
+}
+
+func sameIssue(a, b OpenIssue) bool {
+	if a.Ref != "" && a.Ref == b.Ref {
+		return true
+	}
+	return a.Number > 0 && a.Number == b.Number && a.Repo == b.Repo
 }

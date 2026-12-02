@@ -157,3 +157,56 @@ func TestWorkerRunsAgyOnTheGoogleCloudProjectThePersonChose(t *testing.T) {
 		t.Fatalf("the project, which is no secret, is masked in the log:\n%s", masks.String())
 	}
 }
+
+func TestOnlyTheReleaseStepGetsThePersonsHostingAccountsAndTryPublishNeedsNoAgent(t *testing.T) {
+	const cfID = "0123456789abcdef0123456789abcdef"
+	for _, tc := range []struct {
+		action string
+		wantCF bool
+	}{
+		{"release-merge", true},
+		{"run", false},
+		{"try-publish", false},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			cfg, home, store := workerWithPeople(t)
+			cfg.Action = tc.action
+			if err := store.Save("ada@x.test", connections.Cloudflare, map[string]string{
+				connections.FieldCloudflareToken: "cf-secret-token-0123456789", connections.FieldCloudflareAccount: cfID}, "", time.Time{}); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("CLOUDFLARE_API_TOKEN", "FACTORY-CF")
+			ref, err := store.Grant("ada@x.test", "r-1", time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv(credentialsEnv, ref)
+			if err := cfg.resolveCredentials(context.Background(), home, &bytes.Buffer{}); err != nil {
+				t.Fatal(err)
+			}
+			env := strings.Join(cfg.workerEnv(), "\n")
+			if strings.Contains(env, "FACTORY-CF") {
+				t.Fatal("the factory's own Cloudflare token reached a person's run")
+			}
+			if got := strings.Contains(env, "CLOUDFLARE_API_TOKEN=cf-secret-token-0123456789"); got != tc.wantCF {
+				t.Fatalf("the person's Cloudflare token in the %s environment = %v, want %v", tc.action, got, tc.wantCF)
+			}
+		})
+	}
+
+	// A person with no agent connection can still publish a test site: nothing there runs an agent.
+	cfg, home, store := workerWithPeople(t)
+	if _, err := store.Delete("ada@x.test", connections.Agy); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := store.Grant("ada@x.test", "r-2", time.Hour)
+	t.Setenv(credentialsEnv, ref)
+	cfg.Action = "try-publish"
+	if err := cfg.resolveCredentials(context.Background(), home, &bytes.Buffer{}); err != nil {
+		t.Fatalf("try-publish without an agy connection: %v", err)
+	}
+	cfg.Action = "run"
+	if err := cfg.resolveCredentials(context.Background(), home, &bytes.Buffer{}); err == nil {
+		t.Fatal("a run that starts an agent still needs the person's agy connection")
+	}
+}

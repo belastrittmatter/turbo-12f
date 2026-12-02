@@ -42,7 +42,13 @@ test("a page the server refuses to a client says it is for the team, calmly, wit
 
 test("settings, which reads the project page itself, shows the same state when the viewer's role is client", async () => {
   vi.spyOn(api, "get").mockResolvedValue({ ...healthyProjectPage, level: "client", role: "client" } as never)
-  open("/p/bakery-blog/settings", <ProjectSettingsPage />)
+  render(
+    <MemoryRouter initialEntries={["/p/bakery-blog/settings/general"]}>
+      <Routes>
+        <Route path="/p/:project/settings/:section" element={<ProjectSettingsPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
 
   expect(await screen.findByRole("heading", { name: TEAM_ONLY_MESSAGE })).toBeTruthy()
   expect(screen.queryByText("About this project")).toBeNull()

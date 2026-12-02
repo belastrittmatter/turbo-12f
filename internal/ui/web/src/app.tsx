@@ -62,13 +62,16 @@ function LegacyRequestRedirect() {
   return <Navigate replace to={`${path}${search}${hash}`} />
 }
 
-function ProjectPreferencesRedirect() {
+/** Old project settings addresses (one page with ?tab= or #group, and /preferences) go to the page of that section. */
+const oldSettingsSection: Record<string, string> = { general: "general", about: "general", preferences: "preferences", settings: "preferences", access: "access", danger: "danger" }
+
+function ProjectSettingsRedirect({ section }: { section?: string }) {
   const { project = "" } = useParams()
   const [params] = useSearchParams()
   const { hash } = useLocation()
-  const next = new URLSearchParams({ tab: "preferences" })
-  if (params.get("view") === "detailed") next.set("view", "detailed")
-  return <Navigate replace to={`/p/${encodeURIComponent(project)}/settings?${next.toString()}${hash}`} />
+  const to = section ?? oldSettingsSection[params.get("tab") ?? hash.slice(1)] ?? "general"
+  const view = params.get("view") === "detailed" ? "?view=detailed" : ""
+  return <Navigate replace to={`/p/${encodeURIComponent(project)}/settings/${to}${view}`} />
 }
 
 function NotFound() {
@@ -197,13 +200,14 @@ export function App() {
           <Route path="p/:project/env" element={<ProjectEnvPage />} />
           <Route path="p/:project/storage" element={<ProjectStoragePage />} />
           <Route path="p/:project/usage" element={<ProjectUsagePage />} />
-          <Route path="p/:project/preferences" element={<ProjectPreferencesRedirect />} />
+          <Route path="p/:project/preferences" element={<ProjectSettingsRedirect section="preferences" />} />
           <Route path="teams" element={<TeamsRedirect />} />
           <Route path="welcome/team" element={<TeamSetupPageView />} />
           <Route path="t/:team" element={<TeamDetailPageView />} />
           <Route path="u/:handle" element={<PersonPageView />} />
           <Route path="t/:team/people" element={<TeamDetailPageView />} />
-          <Route path="p/:project/settings" element={<ProjectSettingsPage />} />
+          <Route path="p/:project/settings" element={<ProjectSettingsRedirect />} />
+          <Route path="p/:project/settings/:section" element={<ProjectSettingsPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

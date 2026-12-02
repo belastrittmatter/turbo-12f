@@ -1,4 +1,4 @@
-import { Check, Hammer, HandWaving } from "@phosphor-icons/react"
+import { Check, Hammer, HandWaving, PauseCircle } from "@phosphor-icons/react"
 import { useId, useState, type ReactNode } from "react"
 
 import { refreshLive, useLive } from "@/api/live"
@@ -17,7 +17,8 @@ import type { RunAction } from "@/lib/use-actions"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
 
-type Props = { id: string; lanes: Task[]; access: ReqAccess; working: boolean; pending: boolean; run: RunAction }
+/** `paused` is the line a paused conversation says ("" when it is not): its questions are read once, not polled, and nothing about it is red. */
+type Props = { id: string; lanes: Task[]; access: ReqAccess; working: boolean; pending: boolean; run: RunAction; paused: string }
 
 /** The parts and the commands that cannot go on without a person. */
 export function useNeeds(id: string, lanes: Task[]): { parts: Task[]; commands: Approval[] } {
@@ -30,9 +31,9 @@ export function useNeeds(id: string, lanes: Task[]): { parts: Task[]; commands: 
 
 const questionsPath = (id: string) => `/api/c/${id}/questions`
 
-/** The questions a part has asked a person and nobody has answered yet. */
-export function useLaneQuestions(id: string): QuestionEntry[] {
-  const rows = useLive<QuestionsPage>(questionsPath(id), 5000).data?.questions
+/** The questions a part has asked a person and nobody has answered yet. A paused conversation's are read once: only an event changes them. */
+export function useLaneQuestions(id: string, paused: boolean): QuestionEntry[] {
+  const rows = useLive<QuestionsPage>(questionsPath(id), paused ? 0 : 5000).data?.questions
   return Array.isArray(rows) ? rows.filter((q) => Boolean(q.lane) && q.status === "open" && Array.isArray(q.options)) : []
 }
 
@@ -185,9 +186,10 @@ function Actions({ id, lane, question, access, working, pending, run }: Omit<Pro
 }
 
 function PartNeed({ lane, ...props }: Omit<Props, "lanes"> & { lane: Task }) {
-  const questions = useLaneQuestions(props.id)
+  const questions = useLaneQuestions(props.id, props.paused !== "")
   const question = lane.state === STUCK && props.access.run && lane.resumable ? laneQuestion(questions, lane.lane) : undefined
-  const info = stateInfo(question ? YOUR_OK : lane.state)
+  const paused = props.paused !== ""
+  const info = paused ? { tone: "neutral" as const, icon: PauseCircle } : stateInfo(question ? YOUR_OK : lane.state)
   const asking = question !== undefined
   return (
     <li className={cn(asking ? "grid gap-3" : "flex flex-wrap items-start justify-between gap-x-6 gap-y-3")}>
@@ -199,7 +201,7 @@ function PartNeed({ lane, ...props }: Omit<Props, "lanes"> & { lane: Task }) {
           <Tip label={lane.title}>
             <p className="line-clamp-2 text-sm leading-snug font-medium break-words">{lane.title}</p>
           </Tip>
-          <p className={cn("text-xs font-medium", toneClasses[info.tone].text)}>{asking ? "Waiting for your answer" : lane.state}</p>
+          <p className={cn("text-xs font-medium", toneClasses[info.tone].text)}>{asking ? "Waiting for your answer" : paused ? "Paused" : lane.state}</p>
           {lane.reason && !asking && (
             <Tip label={lane.reason}>
               <p className="text-muted-foreground mt-1 line-clamp-2 text-xs break-words">{lane.reason}</p>
@@ -225,11 +227,11 @@ export function PartNeeds({ parts, ...props }: Omit<Props, "lanes"> & { parts: T
   )
 }
 
-/** A frame for what needs a person: a striped kerb on the left edge says "now", red when something failed. */
-export function NeedsFrame({ label, danger = false, children }: { label: string; danger?: boolean; children: ReactNode }) {
+/** A frame for what needs a person: a striped kerb on the left edge says "now", red when something failed; a paused conversation's has none. */
+export function NeedsFrame({ label, danger = false, quiet = false, children }: { label: string; danger?: boolean; quiet?: boolean; children: ReactNode }) {
   return (
     <section aria-label={label} className="bg-card relative overflow-hidden rounded-xl border shadow-xs">
-      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", danger ? "kerb-danger" : "kerb")} />
+      {!quiet && <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", danger ? "kerb-danger" : "kerb")} />}
       <div className="grid gap-4 py-4 pr-4 pl-6">{children}</div>
     </section>
   )
@@ -238,15 +240,17 @@ export function NeedsFrame({ label, danger = false, children }: { label: string;
 /** The needs of a conversation as its own card, for pages that show nothing else about the work. */
 export function NeedsYou(props: Props) {
   const { parts, commands } = useNeeds(props.id, props.lanes)
-  const questions = useLaneQuestions(props.id)
+  const questions = useLaneQuestions(props.id, props.paused !== "")
   if (parts.length === 0 && commands.length === 0) return null
-  const failing = parts.some((p) => p.state === STUCK && !laneQuestion(questions, p.lane))
+  const failing = props.paused === "" && parts.some((p) => p.state === STUCK && !laneQuestion(questions, p.lane))
+  const label = props.paused ? "Paused" : "We need you"
   return (
     <div className="mb-4">
-      <NeedsFrame label="We need you" danger={failing}>
+      <NeedsFrame label={label} danger={failing} quiet={props.paused !== ""}>
         <h2 className="flex items-center gap-2 text-base font-medium">
-          <HandWaving className="size-5" aria-hidden /> We need you
+          {props.paused ? <PauseCircle className="size-5" aria-hidden /> : <HandWaving className="size-5" aria-hidden />} {label}
         </h2>
+        {props.paused && <p className="text-muted-foreground -mt-2 text-sm text-pretty">{props.paused}</p>}
         {commands.length > 0 && (
           <section aria-labelledby="needs-you-commands" className="grid gap-3">
             <h3 id="needs-you-commands" className="text-sm font-medium">

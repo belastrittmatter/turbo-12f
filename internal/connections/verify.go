@@ -27,6 +27,9 @@ type Verifier struct {
 	AnthropicURL string
 	OpenAIURL    string
 	GeminiURL    string
+	// CloudflareURL and VercelURL are the hosting providers' APIs.
+	CloudflareURL string
+	VercelURL     string
 }
 
 func (v Verifier) client() *http.Client {
@@ -122,6 +125,26 @@ func (s Store) Test(ctx context.Context, email, kind string, app GitHubApp, v Ve
 			add(f, okk, true, msg)
 		case FieldGeminiKey:
 			okk, msg := v.ask(ctx, base(v.GeminiURL, "https://generativelanguage.googleapis.com")+"/v1beta/models?pageSize=1", map[string]string{"x-goog-api-key": val}, "Google")
+			add(f, okk, true, msg)
+		case FieldCloudflareToken:
+			okk, msg := v.ask(ctx, base(v.CloudflareURL, "https://api.cloudflare.com/client/v4")+"/accounts/"+url.PathEscape(c[FieldCloudflareAccount]),
+				map[string]string{"Authorization": "Bearer " + val}, "Cloudflare")
+			if okk {
+				msg = "Cloudflare accepted the token for this account."
+			} else if strings.HasSuffix(msg, "refused it. Replace it with a working one.") {
+				msg = "Cloudflare refused the token for this account. Check the account id, and that the token has Account read, Workers Scripts Edit and D1 Edit."
+			}
+			add(f, okk, true, msg)
+		case FieldVercelToken:
+			path := "/v2/user"
+			if team := c[FieldVercelTeam]; team != "" {
+				if strings.HasPrefix(team, "team_") {
+					path = "/v2/teams/" + url.PathEscape(team)
+				} else {
+					path = "/v2/teams?slug=" + url.QueryEscape(team)
+				}
+			}
+			okk, msg := v.ask(ctx, base(v.VercelURL, "https://api.vercel.com")+path, map[string]string{"Authorization": "Bearer " + val}, "Vercel")
 			add(f, okk, true, msg)
 		case FieldAuthJSON:
 			var obj map[string]any

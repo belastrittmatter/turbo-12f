@@ -45,6 +45,12 @@ func (t Tree) ExistsAt(commit, path string) bool {
 	return succeeds(t.Dir, "cat-file", "-e", commit+":"+path)
 }
 
+// FileAt is the file's content at the commit, nil when the commit has no such file.
+func (t Tree) FileAt(commit, path string) ([]byte, error) { return Exec.FileAt(t.Dir, commit, path) }
+
+// Files lists the files of the commit under prefix ("." for all).
+func (t Tree) Files(commit, prefix string) ([]string, error) { return Exec.Files(t.Dir, commit, prefix) }
+
 // DirtyPaths is every changed, staged or untracked path, exactly as git names it.
 // A rename lists both its new and its old path.
 func (t Tree) DirtyPaths() ([]string, error) {

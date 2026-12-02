@@ -76,7 +76,7 @@ func (s *Server) userInbox(st access.State, u access.User) (items []InboxItem, f
 		status, err := s.Home.LogStatus(id)
 		if err == nil {
 			var more []InboxItem
-			more, err = s.inboxOf(st, viewer{User: u}, requestRow{ID: id, Title: status.Title, Project: visible[id]}, gates)
+			more, err = s.inboxOf(st, viewer{User: u}, requestRow{ID: id, Title: status.Title, Project: visible[id], Updated: int64(status.LastEvent.TS)}, gates)
 			items = append(items, more...)
 		}
 		if err != nil {

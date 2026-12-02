@@ -79,7 +79,11 @@ func (b *fakeBoard) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/repos/acme/app/issues":
 		b.listCalls++
 		out := []map[string]any{}
+		state := r.URL.Query().Get("state")
 		for _, iss := range b.issues {
+			if state == "open" && iss.State != "open" {
+				continue
+			}
 			labels := []map[string]string{}
 			for _, l := range iss.Labels {
 				labels = append(labels, map[string]string{"name": l})
@@ -110,6 +114,8 @@ func (b *fakeBoard) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		var in struct {
 			State  string   `json:"state"`
+			Title  string   `json:"title"`
+			Body   string   `json:"body"`
 			Labels []string `json:"labels"`
 		}
 		_ = json.Unmarshal(raw, &in)
@@ -119,6 +125,12 @@ func (b *fakeBoard) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.State != "" {
 			iss.State = in.State
+		}
+		if in.Title != "" {
+			iss.Title = in.Title
+		}
+		if in.Body != "" {
+			iss.Body = in.Body
 		}
 		_, _ = w.Write([]byte(`{}`))
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/comments"):

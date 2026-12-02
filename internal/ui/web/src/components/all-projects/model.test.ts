@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test"
 
 import type { HomeRequest } from "@/api/types"
-import { readHome } from "@/components/all-projects/model"
+import { needOf, readHome, readProjectRows } from "@/components/all-projects/model"
 
 const req = (id: string, state: string, extra: Partial<HomeRequest> = {}): HomeRequest => ({
   id,
@@ -59,4 +59,26 @@ test("the sentence of the factory moves a conversation: stuck work needs you, wo
   })
   expect(lists.needs.map((n) => n.id)).toEqual(["a"])
   expect(lists.finished.map((f) => f.id).sort()).toEqual(["b", "c"])
+})
+
+test("a paused conversation waits on nobody: it is listed apart and counted as paused on its project", () => {
+  const line = "No answer in 1 day, so the factory stopped."
+  const lists = readHome({
+    requests: [
+      req("a", "blocked", { now: line, waitPaused: true }),
+      req("b", "asking", { now: line, waitPaused: true, updated: 200 }),
+      req("c", "building", { now: "Part 2 is stuck and needs you." }),
+    ],
+    inbox: [],
+  })
+  expect(lists.needs.map((n) => n.id)).toEqual(["c"])
+  expect(lists.paused.map((p) => [p.id, p.now])).toEqual([
+    ["b", line],
+    ["a", line],
+  ])
+  expect(lists.running).toEqual([])
+
+  const [shop] = readProjectRows(lists, { requests: [], projectStats: [] }, [{ name: "shop", loose: false }])
+  expect(shop).toMatchObject({ needs: 1, paused: 2, running: 0 })
+  expect(needOf(req("a", "blocked", { waitPaused: true }), { request: "a", title: "a", what: "Waiting for your OK", kind: "signoff", lane: "" })).toBeNull()
 })

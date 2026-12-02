@@ -57,6 +57,9 @@ type pageBase struct {
 	Source       *sourceView     `json:"source,omitempty"`
 	Sources      []sourceView    `json:"sources,omitempty"`
 	MaxIssues    int             `json:"maxIssues,omitempty"`
+	// WaitPaused: the conversation waited on a person for longer than its project's limit (see rollup.WaitPaused). Now
+	// says so; pages stop polling and nothing counts it as waiting on the person.
+	WaitPaused bool `json:"waitPaused,omitempty"`
 }
 
 type jobView struct {
@@ -126,6 +129,9 @@ func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
 		return base
 	}
 	base.Now = rollup.NowFromEvents(events)
+	if line := s.pauseOfLog(a.ID, a.Project, status.State, events); line != "" {
+		base.Now, base.WaitPaused = line, true
+	}
 	if base.Project == "" {
 		repoName, _ := rollup.RepoName(events)
 		base.DraftProject = draftProjectName(repoName, stateSum.ChangeID, rollup.FirstInput(events), status.Title)
@@ -474,6 +480,7 @@ type conversationPage struct {
 	Building          bool                   `json:"building"`
 	BuildFailed       string                 `json:"buildFailed,omitempty"`
 	Preview           previewView            `json:"preview"`
+	TrySite           *trySiteView           `json:"trySite,omitempty"`
 	Lanes             []rollup.Lane          `json:"lanes"`
 	Recent            []rollup.EventRow      `json:"recent"`
 	Release           releaseState           `json:"release"`
@@ -562,6 +569,7 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 		Building:          s.buildBusy(a.ID),
 		BuildFailed:       runJb.failed,
 		Preview:           s.previewOf(a),
+		TrySite:           s.trySiteOf(a, bound),
 		Lanes:             []rollup.Lane{},
 		Recent:            []rollup.EventRow{},
 		Release:           rel,

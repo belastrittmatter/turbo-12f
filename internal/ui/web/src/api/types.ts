@@ -313,6 +313,8 @@ export type HomeRequest = {
   pinned?: boolean
   source?: RequestSource
   sources?: RequestSource[]
+  /** It waited on a person for longer than its project's limit: `now` says so and it is not counted as waiting on you. */
+  waitPaused?: boolean
 }
 
 export type Home = {
@@ -422,9 +424,24 @@ export type PageBase = {
   source?: RequestSource
   sources?: RequestSource[]
   maxIssues?: number
+  /** The conversation waited on a person for longer than its project's limit: `now` says so, pages stop polling, and it is not counted as waiting on you. */
+  waitPaused?: boolean
 }
 export type Job = { busy: boolean; failed: string }
 export type Preview = { running: boolean; url: string; other: string; failed: string }
+
+/** The project's free test site on the internet ("Try it online"): one state. `url` is set only while it is live, `remainingSeconds` is the time left when it was read. */
+export type TrySite = {
+  state: "none" | "building" | "live" | "expired" | "refused" | "failed"
+  url?: string
+  expiresAt?: string
+  remainingSeconds?: number
+  reason?: string
+  provider?: string
+  busy: boolean
+  canPublish: boolean
+  ttlMinutes: number
+}
 
 export type OutcomeSummary = {
   tasksReady: number
@@ -734,6 +751,7 @@ export type ConversationPage = PageBase &
     building: boolean
     buildFailed?: string
     preview: Preview
+    trySite?: TrySite
     lanes: Lane[]
     recent: EventRow[]
     release: { state: "none" | "red" | "green" | "delivered"; standing: string; reasons: string[] }
@@ -1052,6 +1070,7 @@ export type ProjectPage = {
     building: boolean
     busy: boolean
     needsYou: boolean
+    waitPaused?: boolean
     source?: RequestSource
     sources?: RequestSource[]
     started: number
@@ -1144,6 +1163,8 @@ export type ProjectPromotion = {
   class?: string
   previous?: string
   detail?: string
+  /** Where a real deploy went live. */
+  url?: string
   at: number
 }
 
@@ -1157,6 +1178,9 @@ export type ProjectBuild = {
 export type DeploymentsPage = {
   project: string
   target: string
+  /** The viewer connected a hosting account, so their releases deploy for real. */
+  connected: boolean
+  trySite?: TrySite
   preview: Preview
   live: ProjectPromotion | null
   promotions: ProjectPromotion[]
@@ -1542,6 +1566,8 @@ export type BoardRun = {
   running: boolean
   needs?: BoardNeed
   stuck?: boolean
+  /** It waited on a person for longer than its limit: `words` say so and nothing is asked of the viewer. */
+  waitPaused?: boolean
   parts: BoardPartState[]
 }
 
@@ -1783,7 +1809,7 @@ export type ProjectMetricsPage = {
   sloppiness: SloppinessMetric[]
 }
 
-export type ConnectionKind = "github" | "agy" | "omp"
+export type ConnectionKind = "github" | "agy" | "omp" | "cloudflare" | "vercel"
 
 export type ConnectionPart = { field: string; title: string }
 
@@ -1808,6 +1834,8 @@ export type ConnectionsPage = {
   githubSignIn: boolean
   sealing: boolean
   shared: boolean
+  /** An Operator or an Editor of a project: the people who may connect a hosting account. */
+  canDeploy: boolean
 }
 
 /** The people the viewer shares a team with, and themselves: whose picture and handle they may show anywhere. */

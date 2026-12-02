@@ -20,8 +20,11 @@ const none: ConnectionsPage = {
   githubSignIn: true,
   sealing: true,
   shared: false,
-  connections: [idle("github", "GitHub"), idle("agy", "agy"), idle("omp", "omp")],
+  canDeploy: false,
+  connections: [idle("github", "GitHub"), idle("agy", "agy"), idle("omp", "omp"), idle("cloudflare", "Cloudflare"), idle("vercel", "Vercel")],
 }
+
+const editor: ConnectionsPage = { ...none, canDeploy: true }
 
 function renderPage(page: ConnectionsPage, url = "/connections", owners?: () => unknown) {
   vi.spyOn(api, "get").mockImplementation(async (path: string) => {
@@ -243,4 +246,103 @@ test("the team prompt sits on the same card padding as the connection rows", asy
   expect(promptRow.className).toBe(connectionRow.className)
   expect(promptRow.parentElement?.className).toBe(connectionRow.parentElement?.className)
   expect(screen.getByText("Set up a team").closest("a")?.getAttribute("href")).toBe("/welcome/team")
+})
+
+test("a person who edits no project is not offered hosting accounts", async () => {
+  resetAppStore(viewerUser)
+  renderPage(none)
+  await screen.findByRole("list", { name: "Your connections" })
+  expect(screen.queryByRole("list", { name: "Deploy" })).toBeNull()
+  expect(screen.queryByRole("heading", { name: "Deploy" })).toBeNull()
+})
+
+test("an Editor sees a Deploy section with a Cloudflare and a Vercel card, apart from the credentials runs use", async () => {
+  resetAppStore(viewerUser)
+  renderPage(editor)
+  expect(await screen.findByRole("heading", { level: 2, name: "Deploy" })).toBeTruthy()
+  const own = screen.getByRole("list", { name: "Your connections" })
+  expect(within(own).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["GitHub", "agy", "omp"])
+  const deploy = screen.getByRole("list", { name: "Deploy" })
+  expect(within(deploy).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Cloudflare", "Vercel"])
+  expect(within(deploy).getAllByText("Not connected")).toHaveLength(2)
+})
+
+test("Cloudflare: the guide says the factory cannot sign you up, links the account and the token, and names the least a token needs", async () => {
+  resetAppStore(viewerUser)
+  renderPage(editor)
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true, notice: "Cloudflare is connected to your account." } as never)
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Cloudflare" }))
+  const dialog = await screen.findByRole("dialog")
+  expect(within(dialog).getByText(/The factory cannot open a Cloudflare account for you/)).toBeTruthy()
+  expect(within(dialog).getByRole("link", { name: /Create a Cloudflare account/ }).getAttribute("href")).toBe("https://dash.cloudflare.com/sign-up")
+  expect(within(dialog).getByRole("link", { name: /Create a custom API token/ }).getAttribute("href")).toBe("https://dash.cloudflare.com/profile/api-tokens")
+  for (const scope of [/Workers Scripts · Edit/, /D1 · Edit/, /Account Settings · Read/]) expect(dialog.textContent).toMatch(scope)
+
+  const token = within(dialog).getByLabelText("Cloudflare API token") as HTMLInputElement
+  expect(token.type).toBe("password")
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
+  expect(await within(dialog).findByText("Paste your Cloudflare API token first.")).toBeTruthy()
+  fireEvent.change(token, { target: { value: "cf-token-0123456789-abcdef" } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
+  expect(await within(dialog).findByText("Paste your Cloudflare account id too.")).toBeTruthy()
+  fireEvent.change(within(dialog).getByLabelText("Account id"), { target: { value: "my-account" } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
+  expect(await within(dialog).findByText(/32 letters and digits/)).toBeTruthy()
+  expect(post).not.toHaveBeenCalled()
+
+  fireEvent.change(within(dialog).getByLabelText("Account id"), { target: { value: "0123456789abcdef0123456789abcdef" } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/cloudflare", { cloudflareToken: "cf-token-0123456789-abcdef", cloudflareAccount: "0123456789abcdef0123456789abcdef" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(document.body.textContent).not.toContain("cf-token-0123456789-abcdef")
+})
+
+test("Vercel: a token scoped to the team, with the team's short name optional", async () => {
+  resetAppStore(viewerUser)
+  renderPage(editor)
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Vercel" }))
+  const dialog = await screen.findByRole("dialog")
+  expect(within(dialog).getByRole("link", { name: /Create a Vercel account/ }).getAttribute("href")).toBe("https://vercel.com/signup")
+  expect(within(dialog).getByRole("link", { name: /Create a token/ }).getAttribute("href")).toBe("https://vercel.com/account/tokens")
+  expect(dialog.textContent).toMatch(/scope it to your team/)
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
+  expect(await within(dialog).findByText("Paste your Vercel token first.")).toBeTruthy()
+  fireEvent.change(within(dialog).getByLabelText("Vercel token"), { target: { value: "vercel-token-0123456789" } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/vercel", { vercelToken: "vercel-token-0123456789" }))
+
+  cleanup()
+  post.mockClear()
+  renderPage(editor)
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Vercel" }))
+  const again = await screen.findByRole("dialog")
+  fireEvent.change(within(again).getByLabelText("Vercel token"), { target: { value: "vercel-token-0123456789" } })
+  fireEvent.change(within(again).getByLabelText("Team (optional)"), { target: { value: "cone-labs" } })
+  fireEvent.click(within(again).getByRole("button", { name: "Connect" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/vercel", { vercelToken: "vercel-token-0123456789", vercelTeam: "cone-labs" }))
+})
+
+test("a connected hosting account keeps its token when only the team changes, and can drop the team on its own", async () => {
+  resetAppStore(viewerUser)
+  const connected: ConnectionsPage = {
+    ...editor,
+    connections: [
+      ...editor.connections.filter((c) => c.kind !== "vercel"),
+      { kind: "vercel", name: "Vercel", connected: true, provides: [{ field: "vercel_token", title: "Vercel token" }, { field: "vercel_team", title: "Vercel team" }] },
+    ],
+  }
+  renderPage(connected)
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true } as never)
+  fireEvent.click(await screen.findByRole("button", { name: "Manage Vercel" }))
+  const dialog = await screen.findByRole("dialog")
+  expect(within(dialog).queryByRole("button", { name: "Remove Vercel token" })).toBeNull()
+  fireEvent.change(within(dialog).getByLabelText("Team (optional)"), { target: { value: "other-team" } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/vercel", { vercelTeam: "other-team" }))
+  cleanup()
+  renderPage(connected)
+  fireEvent.click(await screen.findByRole("button", { name: "Manage Vercel" }))
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove Vercel team" }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/connections/vercel/remove", { part: "vercel_team" }))
 })

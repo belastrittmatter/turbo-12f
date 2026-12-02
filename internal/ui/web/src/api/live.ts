@@ -38,6 +38,7 @@ function publish(feed: Feed, snap: Live<unknown>) {
 
 function schedule(path: string, feed: Feed) {
   clearTimeout(feed.timer)
+  if (feed.ms <= 0) return
   feed.timer = setTimeout(() => load(path, feed), feed.ms)
 }
 
@@ -86,7 +87,7 @@ export function refreshLive(path: string) {
 }
 
 onBack(() => {
-  for (const [path, feed] of feeds) load(path, feed)
+  for (const [path, feed] of feeds) if (feed.ms > 0) load(path, feed)
 })
 
 export function subscribeLive<T>(path: string, ms: number, onUpdate: (snap: Live<T>) => void): () => void {
@@ -97,6 +98,7 @@ export function subscribeLive<T>(path: string, ms: number, onUpdate: (snap: Live
   return stop
 }
 
+/** `ms` is how often the feed reads again; 0 reads it once, when someone starts watching, and never again (`refreshLive` still reads it). */
 export function useLive<T>(path: string, ms: number): Live<T> {
   const subscribe = useCallback((notify: () => void) => watch(path, ms, notify), [path, ms])
   const snap = useSyncExternalStore(subscribe, () => feeds.get(path)?.snap ?? cachedSnap(path))

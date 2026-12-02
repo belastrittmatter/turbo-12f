@@ -7,6 +7,7 @@ import { Tip } from "@/components/optics/tooltip"
 import { Loaded, PageBody, PageSkeleton } from "@/components/page"
 import { ReleaseGate } from "@/components/project/release-gate"
 import { DotWord, EmptyLine } from "@/components/project/standing"
+import { siteHost, TrySiteLine } from "@/components/project/try-online"
 import { ScrollRegion } from "@/components/scroll-region"
 import type { Tone } from "@/components/status"
 import { Tile } from "@/components/ui-kit"
@@ -82,14 +83,14 @@ function Releases({ d }: { d: DeploymentsPage }) {
   )
 }
 
-/** What is live. With no cloud account every merge is a dry run, and that is one word with its reason on hover, not a sentence repeated down the page. */
+/** What is live: the real address of the last deploy. With no account connected every merge is a dry run, and that is one word with its reason on hover and a link to connect one. */
 function Production({ d }: { d: DeploymentsPage }) {
   const live = d.live
-  const why = d.target.replace(/\s*\(decision [A-Z]\d+\)/, "").replace(/^./, (c) => c.toUpperCase())
+  const why = `${d.target.replace(/^./, (c) => c.toUpperCase())}.`
   return (
     <Tile id="live-now" title="Production" className="relative overflow-hidden">
       <span aria-hidden className="chequered pointer-events-none absolute inset-y-0 right-0 w-24 [mask-image:linear-gradient(to_left,black,transparent)]" />
-      {live ? (
+      {live?.url ? (
         <div className="relative space-y-2">
           <div className="flex items-center justify-between gap-3">
             <DotWord tone="success" tip={`Promoted by ${live.deployer}`}>
@@ -102,13 +103,25 @@ function Production({ d }: { d: DeploymentsPage }) {
             <dd className="font-mono">{shortId(live.tree)}</dd>
             <dt className="text-muted-foreground">Commit</dt>
             <dd className="font-mono">{shortId(live.commit)}</dd>
+            <dt className="text-muted-foreground">Address</dt>
+            <dd className="min-w-0">
+              <a href={live.url} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 underline underline-offset-4">
+                <span className="truncate">{siteHost(live.url)}</span>
+                <ArrowSquareOut className="size-3 shrink-0" aria-hidden />
+              </a>
+            </dd>
           </dl>
         </div>
       ) : (
-        <div className="relative">
+        <div className="relative space-y-1.5">
           <DotWord tone="neutral" tip={why}>
-            Dry run only
+            {d.connected ? "Not deployed yet" : "Dry run only"}
           </DotWord>
+          {!d.connected && (
+            <Link to="/connections" className="text-muted-foreground hover:text-foreground block text-xs underline underline-offset-4">
+              Connect your own account to deploy
+            </Link>
+          )}
         </div>
       )}
     </Tile>
@@ -146,6 +159,7 @@ function TestSite({ d }: { d: DeploymentsPage }) {
           Not running
         </DotWord>
       )}
+      {d.trySite && d.trySite.state !== "none" && <TrySiteLine site={d.trySite} />}
     </Tile>
   )
 }

@@ -23,6 +23,8 @@ export type Sector = {
   mood: Mood | null
   /** The status in one or two plain words, shown next to its icon so colour is never the only signal. */
   word: string
+  /** The sector the work stands in while the conversation is paused. */
+  paused: boolean
   /** A figure for the detailed view. */
   fact: string | null
 }
@@ -53,6 +55,8 @@ export type Reading = {
   ready: number
   total: number
   running: boolean
+  /** The work waited on a person for longer than its limit: the track says "Paused" in a muted look, whatever the mood. */
+  paused: boolean
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -139,7 +143,8 @@ export function readConversation(d: OverviewPage, ask: AskFacts | null, asked: R
       label,
       standing,
       mood: standing === "here" ? mood : null,
-      word: standing === "done" ? done[key] : standing === "here" && mood ? words[key][mood] : ahead[key],
+      paused: standing === "here" && d.waitPaused === true,
+      word: standing === "done" ? done[key] : standing === "here" && d.waitPaused ? "Paused" : standing === "here" && mood ? words[key][mood] : ahead[key],
       fact: standing === "ahead" ? null : facts[key],
     }
   })
@@ -154,7 +159,7 @@ export function readConversation(d: OverviewPage, ask: AskFacts | null, asked: R
   if (here === 2 && !problem && !running && run && d.bound && approvals.length === 0 && asking.length === 0) needs.push({ kind: "build" })
   if (here === 3 && mood === "you") needs.push({ kind: "signoff", reason: d.release.reasons[0] ?? "" })
 
-  return { sectors, here, position, finished: here >= 4, mood: here >= 4 ? "done" : mood!, stuck, approvals, needs, ready, total, running }
+  return { sectors, here, position, finished: here >= 4, mood: here >= 4 ? "done" : mood!, paused: d.waitPaused === true && here < 4, stuck, approvals, needs, ready, total, running }
 }
 
 /**

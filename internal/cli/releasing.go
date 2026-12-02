@@ -2,14 +2,17 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"os"
 	"os/user"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/ghrepo"
+	"github.com/huyle-gradion/turbo-12f/internal/db"
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
@@ -159,7 +162,11 @@ func releaseMerge(e env, h record.Home, g release.GateResult, cs []release.Carri
 			return fmt.Errorf("push %s: %v %s", p.Branches.Main, err, strings.TrimSpace(out+"\n"+errOut))
 		}
 	}
-	res, err := devops.Promote(h, devops.PromoteSpec{Request: req, Project: p.Name, RepoDir: b.Repo, Ref: p.Branches.Main, Deployer: devops.DryRunOnly{}})
+	deployer := devops.AccountFromEnv(os.Getenv).Deployer(p.Name, b.Repo)
+	if err := ensureBuilt(h, b, req, deployer); err != nil {
+		return err
+	}
+	res, err := devops.Promote(h, devops.PromoteSpec{Request: req, Project: p.Name, RepoDir: b.Repo, Ref: p.Branches.Main, Deployer: deployer})
 	if err != nil {
 		return err
 	}
@@ -181,5 +188,39 @@ func releaseMerge(e env, h record.Home, g release.GateResult, cs []release.Carri
 		fmt.Fprintf(e.stdout, "%s: %s\n", c.Request, state)
 	}
 	fmt.Fprintf(e.stdout, "merged %s into %s; production: %s (%s)\n", p.Branches.Staging, p.Branches.Main, res.Promotion.Outcome, res.Promotion.Deployer)
+	if res.Promotion.URL != "" {
+		fmt.Fprintf(e.stdout, "production is live at %s\n", res.Promotion.URL)
+	}
+	if res.Promotion.Outcome == "refused" && res.Promotion.Detail != "" {
+		fmt.Fprintf(e.stdout, "production was refused: %s\n", res.Promotion.Detail)
+	}
+	return nil
+}
+
+// ensureBuilt makes the built files of main's tree present on this host when a real deploy is about to upload them.
+// A worker job starts with an empty scratch, so a tree whose artifact the staging dry-run kept (in the database) has
+// no dist/ here: it is built again, the same way. A tree no staging dry-run kept is left alone: Promote refuses it.
+func ensureBuilt(h record.Home, b release.Bound, req string, d devops.Deployer) error {
+	if _, ok := d.(*devops.AccountDeployer); !ok {
+		return nil
+	}
+	p := b.Project
+	tree, err := gitio.Exec.RevParse(b.Repo, p.Branches.Main+"^{tree}")
+	if err != nil {
+		return err
+	}
+	art, err := devops.LoadArtifact(h, p.Name, tree)
+	if errors.Is(err, db.ErrNotFound) || (err == nil && art.Dir != "") {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	res, err := devops.DeployDryRun(h, devops.DeploySpec{Request: req, RepoDir: b.Repo, Commit: p.Branches.Main, Image: p.CageImage})
+	if err != nil {
+		return err
+	}
+	if res.Verdict != record.Pass {
+		return fmt.Errorf("the production build of %s failed (%s): see its deploy report; nothing was deployed", p.Branches.Main, res.Verdict)
+	}
 	return nil
 }

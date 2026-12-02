@@ -152,6 +152,8 @@ function OperatorPanels({ project, d }: { project: string; d: ProjectPage }) {
                   </Link>
                   {stuck(r) ? (
                     <DotWord tone="danger">Stopped</DotWord>
+                  ) : r.waitPaused ? (
+                    <DotWord tone="neutral">Paused</DotWord>
                   ) : r.needsYou ? (
                     <DotWord tone="warn">Waiting</DotWord>
                   ) : r.building ? (

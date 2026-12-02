@@ -14,6 +14,8 @@ export type SidebarConv = {
   running: boolean
   pinned: boolean
   needs: string
+  /** It waited on a person for longer than its limit: shown as Paused, never as waiting on you. */
+  paused: boolean
 }
 
 export type ProjectEntry = {
@@ -77,11 +79,12 @@ export function buildSidebarModel(input: Inputs): SidebarModel {
     const conv: SidebarConv = {
       id: r.id,
       title: head?.title || r.title,
-      now: head?.now ?? r.now,
+      now: r.waitPaused ? r.now : (head?.now ?? r.now),
       updated: r.updated,
       running: Boolean(r.running),
       pinned: Boolean(r.pinned),
       needs: needOf(r, wants.get(r.id))?.why ?? "",
+      paused: Boolean(r.waitPaused),
     }
     if (project) {
       const list = byProject.get(project) ?? []

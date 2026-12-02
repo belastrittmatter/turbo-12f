@@ -1,4 +1,4 @@
-import { ChatCircleText, CircleNotch, Clock, FlagCheckered, HandPalm, Hammer, Rocket, SealCheck, WarningOctagon, type Icon } from "@phosphor-icons/react"
+import { ChatCircleText, CircleNotch, Clock, FlagCheckered, HandPalm, Hammer, PauseCircle, Rocket, SealCheck, WarningOctagon, type Icon } from "@phosphor-icons/react"
 import type { ReactNode } from "react"
 
 import type { Lane, StepCell } from "@/api/types"
@@ -21,6 +21,14 @@ const moodLook: Record<Mood, { marker: string; icon: Icon; iconClass: string; te
 const moodCell: Partial<Record<Mood, StepCell>> = { working: "running", blocked: "stopped" }
 
 function Status({ sector }: { sector: Sector }) {
+  if (sector.paused) {
+    return (
+      <p className="text-muted-foreground flex items-start gap-1.5 text-xs font-medium">
+        <PauseCircle className="mt-px size-4 shrink-0" weight="fill" aria-hidden />
+        <span>{sector.word}</span>
+      </p>
+    )
+  }
   const cell: StepCell | undefined = sector.standing === "done" ? "done" : sector.standing === "ahead" || !sector.mood ? "" : moodCell[sector.mood]
   if (cell !== undefined) {
     return (
@@ -69,11 +77,13 @@ function PartsBar({ lanes }: { lanes: Lane[] }) {
   )
 }
 
-function Marker({ mood }: { mood: Mood }) {
-  const look = moodLook[mood]
+const pausedLook = { marker: "bg-muted-foreground", icon: PauseCircle, iconClass: "" }
+
+function Marker({ mood, paused }: { mood: Mood; paused: boolean }) {
+  const look = paused ? pausedLook : moodLook[mood]
   return (
     <span className="absolute top-1/2 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center">
-      {mood === "working" && <span aria-hidden className="bg-info/40 absolute inset-0 animate-ping rounded-full motion-reduce:hidden" />}
+      {mood === "working" && !paused && <span aria-hidden className="bg-info/40 absolute inset-0 animate-ping rounded-full motion-reduce:hidden" />}
       <span className={cn("text-background ring-card relative grid size-6 place-items-center rounded-full ring-4", look.marker)}>
         <look.icon className={cn("size-3.5", look.iconClass)} weight="bold" aria-hidden />
       </span>
@@ -107,7 +117,7 @@ export function PipelineTrack({ reading, lanes, detailed, title, actions, status
           ))}
           {!finished && mood !== "done" && (
             <span aria-hidden className="absolute top-0 left-0 h-6" style={{ left: driven }}>
-              <Marker mood={mood} />
+              <Marker mood={mood} paused={reading.paused} />
             </span>
           )}
           <FlagCheckered

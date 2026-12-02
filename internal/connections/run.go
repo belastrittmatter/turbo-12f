@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/huyle-gradion/turbo-12f/internal/credhome"
+	"github.com/huyle-gradion/turbo-12f/internal/hosting"
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
@@ -20,14 +21,19 @@ import (
 var hostSecretVars = []string{
 	"GITHUB_TOKEN", "GH_TOKEN", "T12_GH_TOKEN", "TURBO_GITHUB_TOKEN", "GIT_ASKPASS",
 	"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDE_CONFIG_DIR", "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL",
+	hosting.CloudflareTokenEnv, hosting.CloudflareAccountEnv, hosting.VercelTokenEnv, hosting.VercelTeamEnv,
 }
 
 // Resolve opens the person's connections for a run, refreshing the GitHub token first. A GitHub sign-in that cannot
-// be refreshed any more counts as not connected (Expired reports it). The master key missing is an error.
-func (s Store) Resolve(ctx context.Context, email string, app GitHubApp) (Credentials, error) {
+// be refreshed any more counts as not connected (Expired reports it). The master key missing is an error. Kinds named
+// in withhold are left out, and are not marked as used.
+func (s Store) Resolve(ctx context.Context, email string, app GitHubApp, withhold ...string) (Credentials, error) {
 	c, err := s.Load(email)
 	if err != nil {
 		return Credentials{}, err
+	}
+	for _, k := range withhold {
+		delete(c.Fields, k)
 	}
 	if c.Has(GitHub) {
 		tok, err := s.GitHubToken(ctx, email, app)
@@ -115,6 +121,21 @@ func (c Credentials) Prepare(dir string, shared bool, hostHome, ompProfile strin
 				runner.RegisterSecret(key)
 				re.Set = append(re.Set, env+"="+key)
 			}
+		}
+	}
+	if c.Has(Cloudflare) {
+		tok := c.Get(Cloudflare, FieldCloudflareToken)
+		runner.RegisterSecret(tok)
+		re.Drop = append(re.Drop, hosting.CloudflareTokenEnv, hosting.CloudflareAccountEnv)
+		re.Set = append(re.Set, hosting.CloudflareTokenEnv+"="+tok, hosting.CloudflareAccountEnv+"="+c.Get(Cloudflare, FieldCloudflareAccount))
+	}
+	if c.Has(Vercel) {
+		tok := c.Get(Vercel, FieldVercelToken)
+		runner.RegisterSecret(tok)
+		re.Drop = append(re.Drop, hosting.VercelTokenEnv, hosting.VercelTeamEnv)
+		re.Set = append(re.Set, hosting.VercelTokenEnv+"="+tok)
+		if team := c.Get(Vercel, FieldVercelTeam); team != "" {
+			re.Set = append(re.Set, hosting.VercelTeamEnv+"="+team)
 		}
 	}
 	files := map[string][]byte{}
@@ -213,7 +234,8 @@ func (c Credentials) Secrets() []string {
 	var out []string
 	for _, fields := range c.Fields {
 		for name, v := range fields {
-			if name == FieldExpiresAt || name == FieldRefreshExpiry || name == FieldGCPProject || name == FieldGCPLocation {
+			if name == FieldExpiresAt || name == FieldRefreshExpiry || name == FieldGCPProject || name == FieldGCPLocation ||
+				name == FieldCloudflareAccount || name == FieldVercelTeam {
 				continue
 			}
 			if name == FieldOAuthToken || name == FieldScope {

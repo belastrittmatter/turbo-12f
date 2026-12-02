@@ -32,6 +32,8 @@ const (
 	DefaultFixAttempts    = 3
 	DefaultDiffCapLines   = 800
 	MaxDiffCapLines       = 10000
+	DefaultWaitHours      = 24
+	MaxWaitHours          = 720
 	DiffCapEnv            = "T12_DIFF_CAP_LINES"
 	DefaultUnitTimeoutS   = 60
 	MaxUnitTimeoutS       = 600
@@ -171,10 +173,24 @@ func mergeRoleModel(base, override RoleModel) RoleModel {
 	return NormalizeRoleModel(RoleModel{Harness: harness, Model: model, Thinking: thinking})
 }
 
+// Budgets caps what a conversation may spend. WaitHours is how long one may wait on a person (an unanswered
+// question, a part that needs an OK, a sign-off) before it counts as paused: 0 is DefaultWaitHours, negative never.
 type Budgets struct {
 	RetryTokensPerTask int `json:"retry_tokens_per_task"`
 	FixAttemptsPerLane int `json:"fix_attempts_per_lane"`
 	DiffCapLines       int `json:"diff_cap_lines"`
+	WaitHours          int `json:"wait_hours"`
+}
+
+// WaitLimit is how long a conversation may wait on a person before it is paused; 0 means never.
+func (b Budgets) WaitLimit() time.Duration {
+	switch {
+	case b.WaitHours < 0:
+		return 0
+	case b.WaitHours == 0:
+		return DefaultWaitHours * time.Hour
+	}
+	return time.Duration(b.WaitHours) * time.Hour
 }
 
 // CheckSlots 0 is half the CPU cores of the machine that runs it. Overlap is "parallel" (lanes whose plans

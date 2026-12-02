@@ -43,7 +43,7 @@ func (s *runSession) stepRelease(c orchestrator.Ctx) (orchestrator.Outcome, erro
 		}
 		s.runAgain = s.runAgain || again
 	}
-	gate, _, _, err := release.GateFor(s.h, c.Request)
+	gate, carried, _, err := release.GateFor(s.h, c.Request)
 	if err != nil {
 		return orchestrator.Outcome{}, err
 	}
@@ -58,7 +58,17 @@ func (s *runSession) stepRelease(c orchestrator.Ctx) (orchestrator.Outcome, erro
 	if err != nil {
 		return orchestrator.Outcome{}, err
 	}
-	body, err := release.RenderPRBody(s.h, c.Request, gate, &checks, plain, detailed)
+	reqs := []string{c.Request}
+	for _, k := range carried {
+		if !slices.Contains(reqs, k.Request) {
+			reqs = append(reqs, k.Request)
+		}
+	}
+	closes, err := release.ClosingIssues(s.h, reqs...)
+	if err != nil {
+		return orchestrator.Outcome{}, err
+	}
+	body, err := release.RenderPRBody(s.h, c.Request, gate, &checks, plain, detailed, closes)
 	if err != nil {
 		return orchestrator.Outcome{}, err
 	}

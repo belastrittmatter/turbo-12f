@@ -17,7 +17,7 @@ import (
 const (
 	deployTargetKind   = "deploy-target"
 	DeployTargetDryRun = "deploy target: dry-run only (no account, H10)"
-	deployTargetSkel   = "deploy target: dry-run only (a Cloudflare token is set, but a real deploy is outside the walking skeleton)"
+	deployTargetSkel   = "deploy target: dry-run only (a Cloudflare token is set without an account id)"
 )
 
 var uploadSize = regexp.MustCompile(`Total Upload:\s*([^\n]+)`)
@@ -125,7 +125,11 @@ func DeployDryRun(home record.Home, spec DeploySpec) (DeployResult, error) {
 	} else {
 		b.done("The deploy dry-run exited 0 in %.1fs", run.Obs.DurationS)
 	}
-	b.notDone("Nothing was uploaded: no real deploy is wired in the walking skeleton")
+	if AccountFromEnv(os.Getenv).Connected() {
+		b.notDone("Nothing was uploaded: staging only builds the deployable; the release's production step deploys it")
+	} else {
+		b.notDone("Nothing was uploaded: no hosting account is connected, so the deploy stops at the dry-run")
+	}
 	tree, err := gitio.Exec.RevParse(spec.RepoDir, res.Commit+"^{tree}")
 	if err != nil {
 		return res, err
@@ -146,9 +150,12 @@ func DeployDryRun(home record.Home, spec DeploySpec) (DeployResult, error) {
 func recordTarget(s *session, b *builder) (record.Ref, error) {
 	choice := DeployTargetDryRun
 	reason := "No Cloudflare account or API token exists on this host (decision H10), so wrangler builds the deployable and stops before upload."
-	if os.Getenv("CLOUDFLARE_API_TOKEN") != "" {
+	if acct := AccountFromEnv(os.Getenv); acct.Connected() {
+		choice = "deploy target: " + acct.Names() + " for production; this staging step stays a dry run"
+		reason = "A hosting account is connected: the release's production step deploys there after the release gate. Staging never uploads."
+	} else if os.Getenv("CLOUDFLARE_API_TOKEN") != "" {
 		choice = deployTargetSkel
-		reason = "A Cloudflare token is set, but the walking skeleton only builds the deployable and never uploads it."
+		reason = "A Cloudflare token is set without CLOUDFLARE_ACCOUNT_ID, so wrangler builds the deployable and stops before upload."
 	}
 	existing, err := s.home.Decisions(s.request)
 	if err != nil {

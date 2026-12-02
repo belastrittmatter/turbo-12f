@@ -12,10 +12,11 @@ const plural = (n: number, one: string) => `${n} ${one}`
 
 /** The status of a project in one sentence; what needs a person comes first and is the only part in full colour. */
 function Status({ row }: { row: ProjectRow }) {
-  if (row.needs + row.running + row.finished === 0) return <span className="text-muted-foreground">No conversations yet</span>
+  if (row.needs + row.running + row.paused + row.finished === 0) return <span className="text-muted-foreground">No conversations yet</span>
   const parts = [
     row.needs > 0 && <span key="n" className="text-foreground font-medium">{plural(row.needs, row.needs === 1 ? "needs you" : "need you")}</span>,
     row.running > 0 && <span key="r">{plural(row.running, "in progress")}</span>,
+    row.paused > 0 && <span key="p">{plural(row.paused, "paused")}</span>,
     row.finished > 0 && <span key="f">{plural(row.finished, "finished")}</span>,
   ].filter(Boolean)
   return (
