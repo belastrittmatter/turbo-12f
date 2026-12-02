@@ -61,7 +61,10 @@ One GitHub App serves production, staging, and a local `t12 ui` at once, because
 ```sh
 T12_GITHUB_CLIENT_ID=Iv23...
 T12_GITHUB_CLIENT_SECRET=...
+T12_GITHUB_APP_SLUG=turbo-12f
 ```
+
+`T12_GITHUB_APP_SLUG` is optional: it is the App's slug, used for its install link when a person has no installation.
 
 The callback address is `<public address>/api/signin/github/callback`. The public address is `T12_PUBLIC_URL`, else the Vercel URL, else `--url`. For a local `t12 ui`, register `http://127.0.0.1:8790/api/signin/github/callback` on the App.
 
@@ -71,7 +74,7 @@ The callback address is `<public address>/api/signin/github/callback`. The publi
 - **Expire user authorization tokens:** On. The factory stores the refresh token sealed and renews the token itself.
 - **Webhook:** Off. No webhook is needed for sign-in.
 - **Account permission:** Email addresses, read-only.
-- **Repository permissions:** Contents, Pull requests, Issues, Administration, and Workflows, each read and write, plus Metadata read-only. These let runs act as the person.
+- **Repository permissions:** Contents, Pull requests, Issues, Administration, Repository creation, and Workflows, each read and write, plus Metadata read-only. These let runs act as the person; GitHub answers "Resource not accessible by integration" when Administration or Repository creation is missing.
 - **Installation:** Any account. Each person installs the App once on their own account, with all repositories, so the repositories the factory creates for them are covered.
 
 An account is matched on the numeric GitHub user id, not the login. The full setup is in [`docs/hosting.md`](https://github.com/cone-labs/turbo-12f/blob/main/docs/hosting.md#sign-in-with-github).
@@ -169,7 +172,7 @@ Put secrets in `~/.config/t12/env` (`0600`) for the service user rather than ins
 Seed the initial versioned release and install the `com.t12.ui`, `com.t12.docs`, and `com.t12.updater` LaunchAgents:
 
 ```sh
-scripts/autoupdate.sh --seed-from /path/to/ConvoRelay --stage-only --link-current --force
+scripts/autoupdate.sh --seed-from /path/to/turbo-12f --stage-only --link-current --force
 scripts/install-launchagents.sh --url https://<host>.<tailnet>.ts.net
 ```
 
@@ -178,7 +181,7 @@ The updater checks `origin/main` every 3 minutes, swaps `~/t12/current` when idl
 For containerized macOS deployments, `autoupdate-docker.sh` delegates to `autoupdate.sh --docker`. Stage and install with `--container`:
 
 ```sh
-T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" scripts/autoupdate-docker.sh --seed-from /path/to/ConvoRelay --stage-only --link-current
+T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" scripts/autoupdate-docker.sh --seed-from /path/to/turbo-12f --stage-only --link-current
 scripts/install-launchagents.sh --container --root "$T12_ROOT" --env-file "$T12_ROOT/compose.env" --engine colima --colima-profile t12
 ```
 
@@ -189,7 +192,7 @@ scripts/install-launchagents.sh --container --root "$T12_ROOT" --env-file "$T12_
 Run `t12-ui`, `t12`, `mise` toolchains, docs, and a Tailscale sidecar with `docker-compose.yml`.
 
 1. Keep `T12_ROOT` identical on the host and inside the container (`T12_ROOT=/var/lib/t12` on Linux, `T12_ROOT=/Users/<you>/t12` on macOS Colima) with `DOCKER_SOCK=/var/run/docker.sock`. On macOS Colima, set `T12_CONTAINER_ENGINE=colima` and `T12_COLIMA_PROFILE=t12`.
-2. Copy `.env.compose.example` to `"$T12_ROOT/compose.env"` (`0600`), replace `T12_PUBLIC_URL`, and set `TS_AUTHKEY`.
+2. Copy `.env.compose.example` to `"$T12_ROOT/compose.env"` (`0600`), set `DATABASE_URL` and `T12_PROJECT_ENV_KEY`, replace `T12_PUBLIC_URL`, and set `TS_AUTHKEY`.
 3. Bootstrap sibling cage images and the offline OSV cache (add `--engine colima --colima-profile t12` on macOS Colima):
 
 ```sh
@@ -208,8 +211,8 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file "$T1
    - **`agy`:** Set `T12_HARNESS=agy` (credentials persist in `t12-agy-config` and `t12-agy-gemini`; headless `GEMINI_API_KEY` or `AGY_ADC_AUTH=true` also work).
    - **Auto-updates:** Run `T12_COMPOSE_ENV_FILE="$T12_ROOT/compose.env" scripts/autoupdate-docker.sh`.
 
-<Callout type="warn" title="Forward the database settings yourself">
-  The `factory` service in `docker-compose.yml` does not list `DATABASE_URL`, `T12_PROJECT_ENV_KEY`, `T12_GITHUB_CLIENT_ID`, or `T12_GITHUB_CLIENT_SECRET` under `environment:`. Add the ones you need there, or the container stops with `DATABASE_URL is not set`.
+<Callout type="warn" title="The container needs the database settings">
+  The `factory` service reads `DATABASE_URL`, `T12_PROJECT_ENV_KEY`, `T12_GITHUB_CLIENT_ID`, `T12_GITHUB_CLIENT_SECRET`, and `T12_SHARED_CREDENTIALS` from `compose.env`. Without `DATABASE_URL` the container stops with `DATABASE_URL is not set`.
 </Callout>
 
 </Tab>

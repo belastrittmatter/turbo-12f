@@ -30,15 +30,17 @@ Every state transition, test verdict, decision, and token count in a request app
 | `log_entries` | Plain append logs: `access`, `observer`, `release:<project>:signoffs`, `promotions:<project>` | Append-only |
 | `leases` | Locks with a TTL on the database clock | Renewed while held, freed when the holder dies |
 | `runs`, `lanes`, `decisions`, `role_reports`, `approvals`, `outbox` | Structured copies and queues derived from or beside the event log | Row operations |
+| `changes` | One revision counter per scope (a conversation, `convs`, `access`, `approvals`, one person's own state, `global`) that database triggers bump on every write to the tables a page reads | Counters only go up; lease renewals do not bump them |
+| `db_usage` | Response bytes and HTTPS calls each process (`ui`, `worker`) has read, one row per day and source | Added to about once a minute |
 
 ## Hash-chained event logs
 
 `internal/record` ([record.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/record/record.go)) chains events into the `request:<id>` stream using canonical JSON from `internal/store`:
 
 - **Genesis & chaining:** Sequence `1` links to `SHA256("t12-request-genesis:" + req)`. Each event strips `hash`, encodes via `store.Canonical`, writes its SHA-256 into `hash`, and links the prior digest in `prev`.
-- **Atomic appending:** One statement inserts the event only if it extends the chain, writes the event's blobs, and bumps `conversations.last_seq`. A lost race retries; repeated losers queue on a short `append:<stream>` lease.
+- **Atomic appending:** One statement inserts the event only if it extends the chain, records the names and hashes of the event's files, and bumps `conversations.last_seq`. A lost race retries; repeated losers queue on a short `append:<stream>` lease.
 - **Sequenced blobs & cache keys:** `freshName` prefixes evidence and reports with a 4-digit sequence (`0001-...`); `EventsStat` returns `(last seq, last event time)` for SSE ticks; `StatusTracker` reads state in one pass.
-- **Full verification (`Home.Verify`):** Replays `Seq`, `Request`, `Prev`, and `Hash`, checks that the stored hash columns match the verbatim line, verifies every blob digest, and rejects paths that leave the request.
+- **Full verification (`Home.Verify`):** Replays `Seq`, `Request`, `Prev`, and `Hash`, checks that the stored hash columns match the verbatim line, verifies every blob digest an event names, and rejects paths that leave the request. The web server, which checks on every page, verifies only what it has not checked yet (`verifycache.go`).
 
 <Accordions>
 <Accordion id="record-locks" title="Leases that replaced lock files (lease.go, projects.go)">
@@ -50,7 +52,7 @@ Every state transition, test verdict, decision, and token count in a request app
 | `RequestLocked` / `IsLocked` | Expose active external CLI work to `t12-ui` and Observer by reading live leases |
 | `projects` table | Connected GitHub repository registry managed via `Home.ConnectedProjects` ([projects.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/record/projects.go)); no registry file or lock |
 
-A holder that dies stops renewing, so its lease frees itself and no stale lock file needs cleaning up.
+A holder that dies stops renewing, so its lease frees itself and no stale lock file needs cleaning up. A web server shows which requests are busy from one view of the live lease names that is at most 3 s old (`db.Client.LiveLeaseNames`); the lock itself is always taken in the database.
 
 </Accordion>
 <Accordion id="record-import" title="Importing an old state home">
@@ -69,22 +71,23 @@ A holder that dies stops renewing, so its lease frees itself and no stale lock f
 | Record type | What it captures |
 | --- | --- |
 | **`RoleReport`** | Step execution (`Did`, `Done`, `NotDone`, `Next`), `Verdict`, `Findings`, `Checks` (`CheckCoverage`: `ran`/`skipped`/`noop-true`), `Cost`, `Context`, `Cage`, `Preferences`, and Context7 `Docs`; also copied to `role_reports` |
-| **`Decision`** | Strategist rules, `"answered-for-you"`, Observer actions (`observer-<kind>`, `By: "observer"`), and rule proposals; Observer state lives in `log_entries` stream `observer` and the `observer-inflight` document |
+| **`Decision`** | Strategist rules (the team flow routes by rules alone; only `classic` adds Strategist agent decisions), `"answered-for-you"`, Observer actions (`observer-<kind>`, `By: "observer"`), and rule proposals; Observer state lives in `log_entries` stream `observer` and the `observer-inflight` document |
 | **`Session` (`EvSession`)** | Harness runs with `Tools` calls and `SessionUsage` tokens; read-only sessions keep numbered transcripts (`transcript-<id>[-N].jsonl`) behind a `TranscriptRef`; `approval-asked` / `approval-decided` outcomes come from `approvals.EndSession` |
 
 ## Read-side projections in internal/rollup
 
 `internal/rollup` derives all status views, flow graphs, and scorecards directly by folding `events`, `reports`, and `decisions`:
 
-- **Twelve lane states:** `StateWaiting`, `StateBuilding`, `StateChecking`, `StateFixing`, `StateYourOK`, `StateOnTest`, `StateHeldBack`, `StateStuck`, `StateLive`, `StateUndone`, `StateLiveFixes`, and `StateSplit` power UI and CLI summaries via single-pass helpers (`TasksFromEvents`, `Summarize`, `NowFromEvents`, `PlanFromEvents`, `QualityFromEvents`).
-- **Flow graph (`GraphOf` & `ApplyLiveJob` in [graph.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/rollup/graph.go)):** Folds events into `FlowGraph`; only `EvStepDone` with `Detail["by"] == "orchestrator"` advances lane steps, and `EvSendBack` emits `ReworkEdge` only when `from` exists in `stepIndex`.
+- **Twelve lane states:** `StateWaiting`, `StateBuilding`, `StateChecking`, `StateFixing`, `StateYourOK`, `StateOnTest`, `StateHeldBack`, `StateStuck`, `StateLive`, `StateUndone`, `StateLiveFixes`, and `StateSplit` power UI and CLI summaries via single-pass helpers (`TasksFromEvents`, `Summarize`, `NowFromEvents`, `PlanFromEvents`, `QualityFromEvents`). A lane paused as a Problem reads as resumable, and a person's answer moves a stuck part on.
+- **Waiting on a person (`wait.go`):** `WaitsOnPerson` says a conversation is blocked, asking, or has a part that is stuck or waits for an OK; `WaitPaused` says it has had no event for longer than the project's `budgets.wait_hours`, and `PausedNow` words it. Nothing is written: any new event ends the pause.
+- **Flow graph (`GraphOf` & `ApplyLiveJob` in [graph.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/rollup/graph.go)):** Folds events into `FlowGraph`, taking its steps from the conversation's flow: the `flow-chosen` event written before its first part starts (`team` or `classic`; a log with none ran `classic`). Only `EvStepDone` with `Detail["by"] == "orchestrator"` advances lane steps, and `EvSendBack` emits `ReworkEdge` only when `from` exists in `stepIndex`.
 - **Acceptance & quality:** `Acceptance` maps scenarios to tests and files; `QualityOf` computes catch rate from pre-merge versus escaped bugs.
-- **Scorecards & outcomes:** `Score`/`Outcomes` run `RecordOutcomesFor` on `t12 run` and `t12 release merge`, aggregate `CheckCoverage`, and propose `guardrail-*` documents after `EscapedGuardrailMin = 2` escaped bugs.
+- **Scorecards & outcomes:** `Score` records outcomes for every conversation (`RecordOutcomes`, also `t12 outcomes`), and `t12 run` and `t12 release merge` record them for their conversations (`RecordOutcomesFor`) as `decision-outcome` events. Scorecards aggregate `CheckCoverage` and propose `guardrail-*` documents after `EscapedGuardrailMin = 2` escaped bugs.
 
 <Accordions>
 <Accordion id="record-round-trips" title="Bounded database round trips for pages">
 
-Each network call costs a round trip, so the web server keeps two process-local caches in `db.Client.Memo`: an event cache holding the verified prefix of each log (`PrimeEvents` fills many logs in one query) and a blob cache keyed by SHA-256. A miss is always correct. The home page also stores derived summaries as `ui-home-summary` documents stamped with `last_seq`; `T12_UI_SUMMARY_STORE=off` disables them.
+Each network call costs a round trip, so the web server keeps two process-local caches in `db.Client.Memo`: an event cache holding the verified prefix of each log (`PrimeEvents` fills many logs in one query) and a blob cache keyed by SHA-256. A miss is always correct. The home page also stores derived summaries as `ui-home-summary` documents stamped with `last_seq`; `T12_UI_SUMMARY_STORE=off` disables them. A polled page is versioned by the `changes` revisions of the scopes it reads: a request that sends that version in `If-None-Match` gets a 304 without the page being built, and no page is older than a minute (`internal/ui/conditional.go`).
 
 </Accordion>
 <Accordion id="record-metrics" title="Metrics derived from the record">

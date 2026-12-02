@@ -1,6 +1,6 @@
 ---
 title: Agent roles
-description: How the thirteen role packages under internal/roles and the internal/observer loop combine deterministic scripts with bounded LLM sessions.
+description: How the team flow's five members map onto the thirteen role packages under internal/roles and the internal/observer loop, each combining deterministic scripts with bounded LLM sessions.
 mode: explanation
 ---
 
@@ -8,7 +8,7 @@ Every automated step in `turbo-12f` wraps its LLM session inside a Go script she
 
 <CompareGrid>
   <CompareCard title="What the Go shell guarantees" tone="primary">
-    - **Bounded context:** Prompts receive explicit trees, scopes, findings, or diff hunks.
+    - **Bounded context:** Prompts receive explicit trees, scopes, findings, or diff hunks, and every session that works in a worktree starts with the list of its files, so it opens paths instead of guessing them.
     - **Deterministic verdicts:** Exit codes, diff checks, SHA-256 baselines, and replays compute `Pass`/`Fail`/`Blocked`.
     - **Least-privilege tools:** Each role gets only the read/write surface its step requires.
   </CompareCard>
@@ -19,56 +19,72 @@ Every automated step in `turbo-12f` wraps its LLM session inside a Go script she
   </CompareCard>
 </CompareGrid>
 
+## The team and its packages
+
+A conversation runs one of two flows (`orchestrator.Flow`, chosen from the project's `flow` preference). The default, `team`, groups the role packages into the members of a small development team; each part costs three agent sessions (plan, build, review), and a failed check is routed by rules alone.
+
+| Team member | Lane steps | Packages it drives | Agent sessions per part |
+| --- | --- | --- | --- |
+| Product Owner | None: talks with the person before any part exists | `internal/roles/context` | None per part (it runs during the conversation) |
+| Tech Lead | Splits the conversation into parts, then `analyze` | `internal/roles/strategist` (`Route`, `Split`), `internal/roles/analyzer` | One plan |
+| Developer | `engineer` | `internal/roles/engineer` | One build, plus fix attempts |
+| QA | `qa`: tests, then screens, then one review; stops at the first that fails | `internal/roles/qc`, `internal/roles/uicheck`, `internal/roles/codereview` | One review, on three times the budget of a single classic reviewer |
+| DevOps | `merge-policy`, `merge`, `deploy-dry-run` | `internal/mergepolicy`, `internal/mergequeue`, `internal/roles/devops` | None (scripts) |
+
+The `classic` flow runs the same packages as eleven separate steps and adds `deslop`, `red-team`, and `sre` to every lane, plus a Strategist session (`strategist.Decide`) for failures no rule routes. Both flows share the release checks (`qc`, `uicheck`, `redteam`, `deploy-dry-run`, optional `qc.explorer`), the record, the cages, the merge queue, and sign-off. See [ADR 0006](https://github.com/cone-labs/turbo-12f/blob/main/docs/adr/0006-a-small-team-flow-next-to-the-classic-one.md) for the measurement that made `team` the default.
+
+## All role packages
+
 While [design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/docs/factory/design.md) groups the system into 11 logical roles, the codebase splits quality into `qc`, `uicheck`, and `explorer` plus `release`, totaling 13 packages under `internal/roles/` alongside layer-5 `internal/orchestrator`.
 
 <FactoryDiagram name="roles" />
 
-## Containment modes across roles
+### Containment modes across roles
 
 | Mode | Roles and timeouts | Workspace access |
 | --- | --- | --- |
-| **No commands** | `context`, `strategist` plan (`3m`), `sre` triage (`10m`), `observer` (`5m`) | `NoCommands: true` denies `bash`. `context` runs in an empty scratch folder; `observer` reads only the evidence files staged for the item |
-| **Read-only (`guardTree`)** | `deslop` (`5m`), `redteam` (`10m`), `codereview` (`10m`), `strategist` route (`3m`), `explorer` (`15m`) | `readonlysession.Run` (`confine: true`, optional `allow_read`) reverts edits on exit |
-| **Scoped write cage** | `analyzer` (`15m`), `engineer` (`20m`) | `analyzer` writes `TestGlobs`; `engineer` uses a Docker lane cage |
+| **No commands** | `context`, `strategist` plan (`3m`), `sre` triage (`10m`), `observer` (`5m`) | `NoCommands: true` denies `bash` for `strategist` plan, `sre` and `observer`. `context` runs in an empty scratch folder with no built-in tools; `observer` reads only the evidence files staged for the item |
+| **Read-only (`guardTree`)** | `codereview` (`10m`, also QA's review), `deslop` (`5m`), `redteam` (`10m`), `strategist` route (`3m`), `explorer` (`15m`) | `readonlysession.Run` (`confine: true`, optional `allow_read`) reverts edits on exit |
+| **Scoped write cage** | `analyzer` (`15m`), `engineer` (`20m`, plus `15m` for each check of a candidate) | `analyzer` writes `TestGlobs`; `engineer` uses a Docker lane cage |
 
 `devops`, `release`, and `qc` run no LLM session. `devops` bootstrap writes the starter template, `.t12/` config, and the CI workflow into a fresh repository on the host.
 
-## Intake and routing
+### Intake and routing
 
 | Role | Package | Trigger | Key deterministic guard | Details |
 | --- | --- | --- | --- | --- |
-| Context creator | `internal/roles/context` | `t12 ask`, UI | Verbatim quote check, zero open points, 25 lint rules, mock UI contrast check | [Context and specs](/docs/architecture/context-and-specs) |
-| Strategist | `internal/roles/strategist` | `t12 run`, splits, errors | `rules.json` table, DAG partition check, `Tasks` fallback | [Strategist](/docs/architecture/roles-planning-and-build#strategist-internalrolesstrategist) |
+| Context creator (Product Owner) | `internal/roles/context` | `t12 ask`, UI | Verbatim quote check, zero open points, 25 lint rules, mock UI contrast check | [Context and specs](/docs/architecture/context-and-specs) |
+| Strategist (Tech Lead's split) | `internal/roles/strategist` | `t12 run`, splits; failures only in `classic` | `rules.json` table, DAG partition check, `Tasks` fallback | [Strategist](/docs/architecture/roles-planning-and-build#strategist-internalrolesstrategist) |
 
-## Build and check
+### Build and check
 
 | Role | Package | Trigger | Key deterministic guard | Details |
 | --- | --- | --- | --- | --- |
-| Analyzer | `internal/roles/analyzer` | Lane step 1 | `FinalSchema()`, `diffCap`, `reproFailsOnBase` | [Analyzer](/docs/architecture/roles-planning-and-build#analyzer-internalrolesanalyzer) |
-| Engineer | `internal/roles/engineer` | Lane step 2 | Docker lane cage, `turn-cap`, 7 `verify.go` gates | [Engineer](/docs/architecture/roles-planning-and-build#engineer-internalrolesengineer) |
-| QC | `internal/roles/qc` | Lane step 3, release | Sequential `build`–`mutation` + `ui-capture` (`qc-cache`) | [QC](/docs/architecture/roles-quality-and-security#qc-internalrolesqc) |
-| UI check | `internal/roles/uicheck` | Lane step 4, release | Settled PNG SHA-256 baselines, overflow/unstyled rules, advisory axe-core findings | [UI check](/docs/architecture/roles-quality-and-security#ui-check-internalrolesuicheck) |
+| Analyzer (Tech Lead) | `internal/roles/analyzer` | Lane step 1 | `FinalSchema()`, `diffCap`, `reproFailsOnBase` | [Analyzer](/docs/architecture/roles-planning-and-build#analyzer-internalrolesanalyzer) |
+| Engineer (Developer) | `internal/roles/engineer` | Lane step 2 | Docker lane cage, `turn-cap`, 7 `verify.go` gates, QC, screen and origin checks on each candidate inside the session | [Engineer](/docs/architecture/roles-planning-and-build#engineer-internalrolesengineer) |
+| QC (QA) | `internal/roles/qc` | `qa` first check; `classic` step 3; release | Sequential `build`–`mutation` + `ui-capture` (`qc-cache`) | [QC](/docs/architecture/roles-quality-and-security#qc-internalrolesqc) |
+| UI check (QA) | `internal/roles/uicheck` | `qa` second check; `classic` step 4; release | Settled PNG SHA-256 baselines, overflow/unstyled rules, advisory axe-core findings | [UI check](/docs/architecture/roles-quality-and-security#ui-check-internalrolesuicheck) |
 | Explorer | `internal/roles/explorer` | Release (`qc.explorer`) | Fresh `served.App` replay of Playwright/`curl` recipes | [Explorer](/docs/architecture/roles-quality-and-security#explorer-internalrolesexplorer) |
 
-## Security and review
+### Security and review
 
 | Role | Package | Trigger | Key deterministic guard | Details |
 | --- | --- | --- | --- | --- |
-| Deslop | `internal/roles/deslop` | Lane step 5 | Stack packs (`ts`, `go`, `python`, `rust`), `.md` fixer, `t12 rules judge` | [Deslop](/docs/architecture/roles-quality-and-security#deslop-internalrolesdeslop) |
-| Red team | `internal/roles/redteam` | Lane step 6, release | `gitleaks`, offline `osv-scanner`, `originCheck` (Hono/Effect), replayed probes | [Red team](/docs/architecture/roles-quality-and-security#red-team-internalrolesredteam) |
-| Code review | `internal/roles/codereview` | Lane step 7 | `unrequested` / `invented-dependency` gate, stack-filtered packs | [Code review](/docs/architecture/roles-quality-and-security#code-review-internalrolescodereview) |
+| Deslop | `internal/roles/deslop` | `classic` step 5 | Stack packs (`typescript`, `go`, `python`, `rust`), `.md` fixer, `t12 rules judge` | [Deslop](/docs/architecture/roles-quality-and-security#deslop-internalrolesdeslop) |
+| Red team | `internal/roles/redteam` | `classic` step 6; release | `gitleaks`, offline `osv-scanner`, `originCheck` on a freshly served app, replayed probes | [Red team](/docs/architecture/roles-quality-and-security#red-team-internalrolesredteam) |
+| Code review (QA) | `internal/roles/codereview` | `qa` last check; `classic` step 7 | `unrequested` / `invented-dependency` gate, stack-filtered packs | [Code review](/docs/architecture/roles-quality-and-security#code-review-internalrolescodereview) |
 
-## Delivery and operations
+### Delivery and operations
 
 | Role | Package | Trigger | Key deterministic guard | Details |
 | --- | --- | --- | --- | --- |
-| DevOps | `internal/roles/devops` | `confirm`, dry-run, `merge` | Pure Go: empty-repo bootstrap, `InstallTimeoutRetries`, `DryRunOnly{}` promotions | [DevOps](/docs/architecture/roles-delivery-and-observer#devops-internalrolesdevops) |
+| DevOps | `internal/roles/devops` | `confirm`, `deploy-dry-run`, `merge` | Pure Go: empty-repo bootstrap, `InstallTimeoutRetries`, promotions that stay `DryRunOnly{}` until a hosting account is connected | [DevOps](/docs/architecture/roles-delivery-and-observer#devops-internalrolesdevops) |
 | Release | `internal/roles/release` | `release` lane, `gate`, `merge` | Pure Go: tree-pinned ledgers, proof `Bisect`, `--no-ff` merge | [Release and SRE](/docs/architecture/release-and-sre) |
-| SRE | `internal/roles/sre` | `sre` step, `watch`, `triage` | `t12-adapter sre probe`, fingerprints, `24h` `RollBack` | [Release and SRE](/docs/architecture/release-and-sre) |
+| SRE | `internal/roles/sre` | `classic` `sre` step, `t12 sre watch`, `triage` | `t12-adapter sre probe`, fingerprints, `24h` `RollBack` | [Release and SRE](/docs/architecture/release-and-sre) |
 | Observer | `internal/observer` | `t12 ui` loop (`10s`) | `NoCommands: true`, 9-kind priority, acts with the opener's rights | [Observer](/docs/architecture/roles-delivery-and-observer#observer-internalobserver) |
 
 <Takeaway>
-Every role isolates AI judgment inside a Go harness: scripts supply exact context, enforce workspace confinement, and compute the final `RoleReport` verdict.
+Every role isolates AI judgment inside a Go harness: scripts supply exact context, enforce workspace confinement, and compute the final `RoleReport` verdict. The team flow decides only how many of those harnesses a part passes through.
 </Takeaway>
 
 ## Deep-dive guides by stage

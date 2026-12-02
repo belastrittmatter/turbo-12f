@@ -29,7 +29,7 @@ export const failureRoutingDiagram: DiagramSpec = {
       subtitle: 'rules or conflict',
       tone: 'primary',
       codeRef: 'internal/orchestrator/orchestrator.go',
-      description: 'Rules map conflicts and build breaks to Engineer fix; design issues route to Analyzer.',
+      description: 'Rules map QA findings, conflicts, and build breaks to a Developer (Engineer) fix; plans that cannot be built route to the Tech Lead (Analyzer).',
     },
     {
       id: 'fr-fix-dec',
@@ -185,7 +185,7 @@ export const failureRoutingDiagram: DiagramSpec = {
         {
           id: 'f1',
           title: 'Detect repeated root cause',
-          description: 'Strategist hashes the failure signature and spots a second consecutive occurrence.',
+          description: 'The orchestrator hashes the failure signature and spots a second consecutive occurrence.',
           activeNodes: ['fr-fail', 'fr-pick', 'fr-seen-dec'],
           activeEdges: ['e-fp', 'e-ana'],
         },

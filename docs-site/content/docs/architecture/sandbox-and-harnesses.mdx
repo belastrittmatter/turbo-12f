@@ -37,6 +37,7 @@ On Linux and macOS (`MinMacOSMajor = 26`), [sandbox.go](https://github.com/cone-
 - **User & engine resolution ([docker_host.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/sandbox/docker_host.go)):** `ContainerUser()` passes `uid:gid` on Linux and `0:0` on Darwin (`T12_CONTAINER_USER` overrides). `ResolveDockerHost` and `DockerClientEnv` select Docker or Colima sockets under `T12_CONTAINER_ENGINE` (`auto`, `docker`, `colima`), stripping `DOCKER_CONTEXT`.
 - **State-home checkouts & `deps-cache`:** Checkouts mount from `<home>/checkouts/` with a startup mount probe (`24h` sweep); `node_modules` cache under `<home>/deps-cache/` (`8`-entry LRU, `14d` TTL).
 - **Persistent lane cages (`sandbox.StartLane`):** Starts one background container per lane (`t12-lane-<hex>`, `--label t12.lane=<req>`) with `.git` mounted read-only to avoid per-turn container startup cost.
+- **Cloud worker uses Docker cages:** The `t12-worker.yml` job sets `T12_SANDBOX_ADAPTER=docker` for `run`, `confirm`, `release-merge`, and `try-publish`, because Landlock denies every TCP bind and a web project's E2E server (`wrangler dev` on `127.0.0.1:8787`) could not start under it. A `Prepare lane cages` step first pulls (or builds and pushes) the project's cage image, then `scripts/bootstrap-cages.sh` pulls the pinned runtime and scanner images and the red team's offline npm database.
 - **Offline after install:** `devops.Install` sets `Network: true` only when `adapter == "docker"` during Project Gate dependency installs; `qc`, `uicheck`, and `redteam` stay offline.
 - **Environment scrubbing (`IsForbiddenEnvKey`):** Strips API keys, tokens, `DATABASE_URL`, `PROD`/`PRODUCTION` vars, git overrides, `PYTHONPATH`, `LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, `AGY_ADC_AUTH`, `GOOGLE_*`, and `DOCKER_HOST`.
 
@@ -68,7 +69,7 @@ The broker does not parse SQL, so the container has the host's database access f
 <Accordions>
 <Accordion id="agy-auth-forwarding" title="agy model flags and credential forwarding details">
 
-- **Model, effort & token caps:** `project.SplitAgyRoleModel` splits legacy slugs, and `agyrpc.Argv` emits `--model` and `--effort`. `agyrpc.RunWorker` records `Session.ToolCalls` from `step_update` and enforces `MaxTokens` (`StatusCostCap`).
+- **Model, effort & token caps:** `project.SplitAgyRoleModel` splits legacy slugs, and `agyrpc.Argv` emits `--model` and `--effort`. `agyrpc.RunWorker` records `Session.ToolCalls` from `step_update` and enforces `MaxTokens` and a dollar budget (`StatusCostCap`); the budget is measured in a derived token cap that counts cache reads at a quarter. A session whose shell commands agy refused (`command` or `unsandboxed`) ends as `StatusNoCall` and says how many were refused.
 - **Scratch home credentials (`PrepareSession`):** Copies `antigravity-oauth-token`, `credential-user-scope`, and conditional `application_default_credentials.json` (`0600`) from the run's credential home (`T12_CREDENTIALS_HOME`, else the real home) into scratch homes.
 - **Conditional keys:** Forwards `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL` only when `settings.json` sets `"modelProvider": "gemini"`, and forwards `AGY_ADC_AUTH` / `GOOGLE_*` only when `AGY_ADC_AUTH` is `true` or `1`.
 
@@ -82,7 +83,7 @@ The broker does not parse SQL, so the container has the host's database access f
 
 ## Per-person credentials per run
 
-Runs use the credentials of the person who asked for them, held in `internal/connections` and sealed with `T12_PROJECT_ENV_KEY`. Each person connects GitHub (a GitHub App user token), agy (a Gemini key or Google sign-in, optionally with a Google Cloud project and location), and omp (Anthropic or OpenAI keys, or its own sign-in).
+Runs use the credentials of the person who asked for them, held in `internal/connections` and sealed with `T12_PROJECT_ENV_KEY`. Each person connects GitHub (a GitHub App user token), agy (a Gemini key or Google sign-in, optionally with a Google Cloud project and location), and omp (Anthropic or OpenAI keys, or its own sign-in). Two optional hosting connections, Cloudflare (API token and account id) and Vercel (token and optional team), are for a release's production deploy only: the cloud worker redeems them for the `release-merge` action alone, never for an action that starts an agent.
 
 | Where the run starts | How it gets the credentials |
 | --- | --- |

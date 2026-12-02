@@ -38,12 +38,12 @@ const SECTION_METAS: Readonly<Record<string, SectionMeta>> = {
 };
 
 export const LLMS_INVARIANTS: readonly string[] = [
-  '`factory/go.mod` has no `require` lines, no `go.sum`, and `ignore ./docs-site`; compile offline with the Go standard library only.',
-  'Keep `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` free of `net/http` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCode`); `v2` `t12` invokes local harnesses and subprocess adapters (`ghcli`, `ghissue`, `ghrepo`), while HTTP servers, API clients, and standalone offline tools live in `cmd/t12-ui`, `cmd/t12-adapter`, and the remaining `cmd/t12-*` binaries.',
-  'Current `v2` conversation pipelines (`requests/<id>/`, driven by `t12 conversation` / `--conversation` and repo-backed `projects.json`) coexist with legacy `v1` runs (`runs/<task-id>.json`, `model.Version = 8`) until cutover `G1`; direct new work to `v2`.',
-  'Check `pgrep -fl factory/bin/t12` before rebuilding `factory/bin/`; build into `/tmp/t12d/` if a request is running.',
-  'Keep neutral verification wording under `prompts/`, `skills/`, and `catalogue/*.json` (`go -C factory test ./tests/unit/skillmap/...`).',
-  'Add one `factory/CHANGELOG.md` bullet under `## Unreleased` (at most 2 lines of 120 characters ending in the PR number), and keep code out of comments (`AGENTS.md`: "Comments are liability", machine directives only).',
+  '`go.mod` at the repository root has no `require` lines, no `go.sum`, and `ignore ./docs-site`; compile offline with the Go standard library only.',
+  'Keep `cmd/t12`, `cmd/t12-cage`, and `cmd/t12-container` free of `net/http` except through `internal/db` (`TestTheCoreAndTheCageProgramsLinkNoNetworkCodeButTheDatabaseClient`); `v2` `t12` invokes local harnesses and subprocess adapters (`ghcli`, `ghissue`, `ghrepo`), while HTTP servers, API clients, and standalone offline tools live in `cmd/t12-ui`, `cmd/t12-adapter`, and the remaining `cmd/t12-*` binaries.',
+  'Neon Postgres (`DATABASE_URL`) is the only store (ADR 0005): a new store takes a `*db.Client` and ships a numbered migration, and the state home is scratch. Conversations (`t12 conversation` / `--conversation`) are the unit of work; legacy `v1` runs (run record `Version 8`, `internal/model`) coexist until cutover `G1`, so direct new work to `v2`.',
+  'Check `pgrep -fl bin/t12` before rebuilding `bin/`; build into `/tmp/t12d/` and set `T12_BIN` if a request is running.',
+  'Keep neutral verification wording under `assets/prompts/`, `assets/skills/`, and `catalogue/*.json` (`go test ./tests/unit/skillmap/...`).',
+  'Add one `CHANGELOG.md` bullet under `## Unreleased`, in a `### Breaking`, `Added`, `Changed`, `Fixed`, `Removed` or `Security` group (at most 2 lines of 120 characters, no nested bullets; `tests/unit/changelog`).',
 ];
 
 export const LLMS_TASK_ROUTES: readonly TaskRouteSpec[] = [
@@ -65,7 +65,7 @@ export const LLMS_TASK_ROUTES: readonly TaskRouteSpec[] = [
     ],
   },
   {
-    summary: 'Trace intake specs, conversation execution, Strategist DAG lanes, release gates, SRE triage, or blocked runs',
+    summary: 'Trace intake specs, conversation execution (the `team` and `classic` flows), Strategist-planned lanes, release gates, SRE triage, or blocked runs',
     slugs: [
       'architecture/context-and-specs',
       'architecture/request-lifecycle',
@@ -98,7 +98,7 @@ export const LLMS_TASK_ROUTES: readonly TaskRouteSpec[] = [
     ],
   },
   {
-    summary: 'Add a CLI command, UI action, setting, prompt, skill, rule, catalogue, or diagram',
+    summary: 'Add a CLI command, UI action, setting, flow step, prompt, skill, rule, catalogue, or diagram',
     slugs: ['development/extending', 'development/contributing', 'development/adrs'],
   },
   {
@@ -203,11 +203,11 @@ export function renderLlmsTxt(options: {
   const lines: string[] = [
     '# turbo-12f',
     '',
-    '> Local Go software factory under `factory/` that turns plain-language project requests into verified commits on staging and main.',
+    '> Go software factory, run on your machine or in the cloud, that turns plain-language project requests into verified commits on staging and main.',
     '',
     intro,
     '',
-    'Before modifying code under `factory/`, follow these invariants:',
+    'Before modifying code, follow these invariants:',
     '',
     ...LLMS_INVARIANTS.map((item) => `- ${item}`),
     '',
@@ -244,7 +244,7 @@ export function renderLlmsTxt(options: {
   } else {
     lines.push(
       '- [Full documentation corpus](/llms-full.txt): Single-file concatenation of every documentation page for full-context loading.',
-      '- [Repository agent rules](/agents.md): Setup steps, model selection, build commands, and changelog format rules.',
+      '- [Repository agent guide](/agents.md): AGENTS.md, else README.md: setup, build and test commands.',
     );
   }
   lines.push('');

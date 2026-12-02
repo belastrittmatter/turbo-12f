@@ -4,7 +4,7 @@ description: Follow how a plain-English request moves through intake, parallel l
 mode: explanation
 ---
 
-`turbo-12f` connects your project ideas, AI coding harnesses, automated test cages, and human approvals into one workflow. You steer what gets built and when it ships; the factory handles planning, execution, and verification in between.
+`turbo-12f` connects your project ideas, AI coding harnesses, automated test cages, and human approvals into one workflow. You steer what gets built and when it ships; a small team of agents (Product Owner, Tech Lead, Developer, QA, and DevOps) handles planning, building, and checking in between.
 
 It runs the same way on your own machine or hosted in the cloud. Every record lives in one Neon Postgres database, and every run uses the connections of the person who started it.
 
@@ -16,7 +16,7 @@ Every request moves through four stages. Each stage answers a specific question 
 | --- | --- | --- |
 | **1. Ask** | Is the request clear, complete, and grounded in what you asked for? | A confirmed specification with plain-language summary and UAT checklist |
 | **2. Build** | Can isolated lanes implement the work test-first within scope? | Tested commits on lane branches that stay inside planned files and size limits |
-| **3. Check** | Does the combined code pass automated quality, UI, and security checks? | Passing build, lint, unit, mutation, E2E, visual diff, and security reports |
+| **3. Check** | Does each part pass its tests, its screens, and a review, and does the combined code pass the release checks? | Passing build, lint, unit, mutation, E2E, visual diff, review, and release security reports |
 | **4. Release** | Are you satisfied with the live behavior on `staging`? | A signed-off release gate and a clean merge onto `main` |
 
 ## What stays with people vs. what runs automatically
@@ -30,9 +30,9 @@ The normal path asks for your input twice: once to confirm the specification bef
     - **Bug bash & release:** Walk through acceptance steps on `staging` and sign off the merge to `main`.
   </CompareCard>
   <CompareCard title="What the factory automates" tone="primary">
-    - **Task decomposition:** Split large specs into dependency-ordered parallel lanes.
-    - **Test-first coding:** Write failing tests on base, implement in an offline cage, and enforce size limits.
-    - **Multi-layer checks:** Run unit, mutation, browser E2E, screenshot baselines, hygiene rules, and security probes.
+    - **Task decomposition:** The Tech Lead splits large specs into dependency-ordered parallel parts.
+    - **Test-first coding:** The Developer writes failing tests on base, implements in an offline cage, and stays within size limits.
+    - **Multi-layer checks:** QA runs unit, mutation, browser E2E, and screenshot checks plus one review per part; the release adds security scans of the whole app.
   </CompareCard>
 </CompareGrid>
 
@@ -40,9 +40,9 @@ The normal path asks for your input twice: once to confirm the specification bef
 
 Suppose you ask for *"a bakery blog with a public post list, post detail pages, and an author editor"*:
 
-1. **Context creator asks targeted questions.** Once you answer the goal, who uses it, which pages exist, the main journey, the look, and what stays out, it locks an unambiguous spec.
+1. **The Product Owner asks targeted questions.** Once you answer the goal, who uses it, which pages exist, the main journey, the look, and what stays out, it locks an unambiguous spec.
 2. **Confirmation prepares the workspace.** Once your project repo is created or connected, `confirm` verifies the base build in Docker and commits the spec to `staging`.
-3. **Lanes build and verify in parallel.** Independent features (like layout, public pages, and the author editor) run in separate worktrees, then merge one by one into `staging`.
+3. **The team builds and checks in parallel.** The Tech Lead splits independent features (like layout, public pages, and the author editor) into parts; each runs in its own worktree, where the Developer builds it and QA checks it, then DevOps merges the parts one by one into `staging`.
 4. **You test and release.** After automated release checks pass on `staging`, you run the generated bug-bash checklist, sign off, and preview the released `main` build.
 
 ## Key terms
@@ -50,7 +50,8 @@ Suppose you ask for *"a bakery blog with a public post list, post detail pages, 
 - **Request:** One confirmed project or feature conversation, tracked with its own event log and retry budget.
 - **Project:** The repository the factory builds in. Anyone signed in can start or connect one in their own team.
 - **Connection:** Your own GitHub, `agy`, or `omp` credentials, which the factory uses for the runs you start.
-- **Lane:** An isolated worktree pipeline taking a single task from analysis through tests, review, and merge into `staging`.
+- **Lane:** An isolated worktree pipeline taking a single part from planning through tests, review, and merge into `staging`.
+- **Flow:** The steps every lane of a request runs: `team` (the default) or `classic`, which gives every check its own session.
 - **Cage:** An offline Landlock or Docker boundary that confines agent commands and blocks network access and host secrets.
 - **`staging`:** The integration branch where verified lanes land and run full-project checks before release.
 - **Release gate:** The final script check ensuring all tests, sign-offs, and bug-bash items are green before merging to `main`.

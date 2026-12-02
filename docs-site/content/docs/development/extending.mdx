@@ -1,6 +1,6 @@
 ---
 title: Extend the factory
-description: Step-by-step recipes to add CLI verbs, UI actions, database stores, project settings, prompts, role skills, review rules, catalogues, and diagrams.
+description: Step-by-step recipes to add CLI verbs, UI actions, database stores, project settings, flow steps, prompts, role skills, review rules, catalogues, and diagrams.
 mode: how-to
 ---
 
@@ -13,6 +13,7 @@ Follow these code-anchored recipes to add commands, stores, settings, prompts, r
 | [CLI verb & UI action](#add-a-cli-verb-and-ui-action) | `internal/cli/`, `internal/ui/`, `internal/ui/web/` | `go test -short ./tests/unit/cli/... ./tests/unit/ui/...` |
 | [Database store](#add-a-store) | `internal/db/schema/migrations/`, your package, an `internal/db/importer` hook | `go test ./internal/<pkg>/...` with `T12_TEST_DATABASE_URL` set |
 | [Project preference](#add-a-project-preference) | `internal/project/{project,schema}.go`, `internal/ui/prefs.go` | `go test ./tests/unit/project/...` |
+| [Flow step](#change-a-flow) | `internal/orchestrator/`, `internal/cli/run_steps.go`, `assets/strategist/rules.json`, `internal/ui/web/src/lib/steps.ts` | `go test ./internal/cli/ -run TestEveryFlowStepIsWiredAndOwned` |
 | [Prompt or role skill](#add-or-edit-a-prompt-or-role-skill) | `assets/prompts/*.md`, `assets/skills/*/SKILL.md`, `assets/skills/map.json` | `go test ./tests/unit/skillmap/...` |
 | [Deslop or Code review rule](#add-a-deslop-or-code-review-rule) | `assets/deslop/*/rules.json`, `assets/codereview/packs/*.json` | `go test ./tests/unit/{deslop,codereview}/...` |
 | [Project catalogue](#add-a-project-catalogue) | `catalogue/<type>.json`, `catalogue/templates/`, `internal/project/project.go` | `go test ./tests/unit/project/...` |
@@ -125,14 +126,32 @@ go test ./internal/<pkg>/...
 ## Add a project preference
 
 1. **Add struct field:** Add the exported field and `json` tag to `Preferences` in `internal/project/project.go` and set any non-zero default in `DefaultPreferences()`.
-2. **Register schema rule:** Add a `setting` entry to `preferenceSettings` in `internal/project/schema.go` (`key`, `kind` in `kString`/`kSlug`/`kInt`/`kEnum`/`kArgv`/`kStrings`/`kGlobs`/`kBool`, bounds/`enum`, `help`).
+2. **Register schema rule:** Add a `setting` entry to `preferenceSettings` in `internal/project/schema.go` (`key`, `kind` in `kString`/`kSlug`/`kRepo`/`kInt`/`kEnum`/`kArgv`/`kStrings`/`kGlobs`/`kBool`, bounds/`enum`, `help`).
 3. **Mark safety keys:** Set `safety: true` whenever relaxing the key could hide defects. `t12 config set` then stores the change as a `proposal` document (`config-<key>-<timestamp>.json`) until an Operator approves it with `t12 config approve`.
-4. **Expose in UI (optional):** Add the key to `plainKeys` in `internal/ui/prefs.go` to show it on the plain Preferences tab.
+4. **Expose in UI (optional):** Add the key to `plainKeys` in `internal/ui/prefs.go` to show it on the plain Preferences page.
 5. **Test:**
 
 ```sh
 go test ./tests/unit/project/...
 ```
+
+## Change a flow
+
+A flow is the ordered steps every lane of a conversation runs. `team` (the default) has six, `classic` has eleven; both end with the merge policy, the merge and the deploy dry run (ADR 0006). To add a step to a flow:
+
+1. **Step constant:** Add the step name as a constant in `internal/orchestrator` (next to `Analyze`, `Engineer`, `QA`).
+2. **StepFunc:** Add its `StepFunc` to the map returned by `cli.runSession.steps` in `internal/cli/run_steps.go`.
+3. **Flow and owner:** Add the step to the flow's `Steps` in `internal/orchestrator/flow.go`, in run order, with the step right before `Policy` as the lane's last check. For the `team` flow also add an entry to `Owners`, naming the team member who does it.
+4. **Routing rule:** Add a `found_by` rule for the step to `assets/strategist/rules.json`, so a blocking finding has a route (for example `qa` goes to `engineer` with `"tokens": 0`, a fix attempt). The `team` flow routes failures by these rules alone and never asks the Strategist agent.
+5. **Web label:** Add a label, icon and description for the step to `internal/ui/web/src/lib/steps.ts`; the lane grid shows it, with the team member under it for a team conversation.
+
+`TestEveryFlowStepIsWiredAndOwned` fails until the step is wired, owned and routed:
+
+```sh
+go test ./internal/cli/ -run TestEveryFlowStepIsWiredAndOwned
+```
+
+A conversation records its flow in a `flow-chosen` event before its first part starts, and everything that reads a conversation takes its steps from that event. Changing a flow therefore never moves a conversation that already started.
 
 ## Add or edit a prompt or role skill
 
@@ -207,7 +226,7 @@ go test ./tests/unit/codereview/...
 
 1. Create `catalogue/<type>.json` (`^[a-z0-9][a-z0-9-]*$`) with `type`, `version` (`1` or higher), `title`, `template`, `project`, `defaults`, and `must_haves`.
 2. List `must_haves` in exact order (`goal`, `users`, `pages`, `core-journey`, `look`, `out-of-scope`), each with `question` and `why_ask` plus `recommended` on `pages` and `look`. Give each `defaults` entry an `id` slug, `topic`, `question`, `default`, `reason` and at least one `alternatives` value other than the default (keeping strings compliant with `wording_test.go`).
-3. For buildable types, add `catalogue/templates/<template-name>/` with a `package.json` and set `template` to `templates/<template-name>`. Leave `template` empty for plan-only types like `desktop.json`. Add `<type>` to `ProjectTypes` (`internal/project/project.go`) so a project's `type` setting accepts it (`t12 ask --type` takes the catalogue name).
+3. For buildable types, add `catalogue/templates/<template-name>/` with a `package.json` and set `template` to `templates/<template-name>`. Leave `template` empty for plan-only types like `desktop.json`. A new project's `t12 ask --type` reads `catalogue/<type>.json` directly; add `<type>` to `ProjectTypes` (`internal/project/project.go`) so a project's `type` setting and `t12 ask --repo --type` accept it.
 4. Test:
 
 ```sh

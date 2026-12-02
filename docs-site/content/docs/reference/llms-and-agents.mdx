@@ -17,7 +17,7 @@ Coding agents can read **turbo-12f** directly as clean Markdown instead of scrap
     Clean Markdown source for any single documentation route.
   </StageItem>
   <StageItem label="Repo rules" title="/agents.md">
-    Repository setup, model config, builds, and CHANGELOG rules.
+    The repository guide: `AGENTS.md`, else `README.md` (this checkout has no `AGENTS.md`).
   </StageItem>
 </StageStrip>
 
@@ -36,7 +36,7 @@ Point Claude Code at the repository instructions and generated docs index at che
 
 ```text
 Read README.md and llms.txt before changing code in this repository.
-Run go test -short ./tests/unit/... after edits.
+Run go test ./tests/unit/... ./internal/... ./cmd/... after edits.
 ```
 
 Or pass a hosted documentation endpoint with WebFetch when working outside the repo:
@@ -83,11 +83,11 @@ curl -s http://127.0.0.1:8791/llms-full.txt | wc -l
 | --- | --- | --- | --- |
 | Docs index | `/llms.txt` | `llms.txt` | Invariants, task router, and links to every page |
 | Full corpus | `/llms-full.txt` | Generated on build | Single-file concatenation of every docs page |
-| Single page | `/llms.mdx/docs/<slug>.md` | `content/docs/<slug>.mdx` | Processed Markdown for one specific page |
-| Repo agent guide | `/agents.md` | `AGENTS.md`, else `README.md` | Setup, model config, build safety, and PR rules |
+| Single page | `/llms.mdx/docs/<slug>.md` | `docs-site/content/docs/<slug>.mdx` | Processed Markdown for one specific page |
+| Repo agent guide | `/agents.md` | `AGENTS.md`, else `README.md` | Whatever that file holds; here the `README.md` (setup, build and test commands) |
 
 <Callout type="info" title="Keeping llms.txt in sync">
-Whenever you add a docs page, rename frontmatter `title` or `description`, or edit `meta.json`, run `bun run sync:llms` inside `docs-site/`. CI and local checks enforce `bun run check:llms`.
+Whenever you add a docs page, rename frontmatter `title` or `description`, or edit `meta.json`, run `bun run sync:llms` inside `docs-site/`. `bun run check:llms` verifies that the repo's `llms.txt` matches the MDX frontmatter and `meta.json`; no CI workflow runs it, so run it before you push.
 </Callout>
 
 <Takeaway title="Pick the smallest file your agent needs">

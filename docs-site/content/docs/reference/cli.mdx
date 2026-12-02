@@ -8,7 +8,7 @@ mode: reference
 
 Every `t12` command except `profile-check` needs `DATABASE_URL` (the Neon database): without it the command stops with `db.ErrNoDatabaseURL`. `t12 db` reads it itself. Records live in the database, so `--home DIR` is only the scratch root for worktrees and caches.
 
-Every `v2` verb defaults `--home DIR` to `$T12_HOME` or `~/t12/home`, except `t12 repo auth`, `t12 config check|explain`, and `t12 eval run` (no `--home`), while `t12 eval seams|capture` require `--home`. On `t12 db`, only `import` reads `--home`.
+Every `v2` verb defaults `--home DIR` to `$T12_HOME` or `~/t12/home`, except `t12 repo auth`, `t12 config check|explain`, and `t12 eval run` (no `--home`), while `t12 eval seams|capture` require `--home`. On `t12 db`, only `import` reads `--home`; `t12 try sweep` takes it but does not use it.
 
 <StageStrip cols={4}>
   <StageItem step="Intake" title="Ask & confirm">
@@ -64,7 +64,7 @@ bin/t12 release merge --conversation <id> --by Lan
 | --- | --- | --- |
 | `t12 ask` | `--home`, `--project-dir` \| `--repo` \| `--draft`, `--type`, `--issue`, `--image`, `--conversation`, `--answer`, `--resume` | Starts or continues a repo-backed Context creator conversation with up to `5` images (`5 MiB`) or `5` (`1..20`) GitHub issues. |
 | `t12 confirm` | `--conversation ID`, `--acceptor NAME`, `--name SLUG`, `--project-dir`, `--github` | Checks start gate and toolchain, scaffolds or verifies an adopted repo, runs Project Gate, and commits OpenSpec on `staging`. |
-| `t12 run` | `--conversation ID`, `--skip-review`, `--answer TEXT`, `--lane L`, `--sprint N`, `--by observer`, `--release` | Runs the orchestrator pipeline (`T12_AUTONOMY` aware) and records outcomes; `--release` runs release checks only. |
+| `t12 run` | `--conversation ID`, `--skip-review`, `--answer TEXT`, `--lane L`, `--sprint N`, `--by observer`, `--release` | Runs the conversation's flow (`team` by default, or `classic`; it prints `flow: <name> (<steps>)` and records it) with `T12_AUTONOMY` applied, and records outcomes; `--release` runs release checks only. |
 
 <Accordions>
 <Accordion id="ask-repo-flags" title="Full flag signatures for t12 ask and t12 confirm">
@@ -100,11 +100,12 @@ bin/t12 release merge --conversation <id> --by Lan
 
 | Command | Flags and defaults | Purpose |
 | --- | --- | --- |
-| `t12 approve` | `--conversation ID`, `--lane LANE`, `--by NAME` (required); `[--home DIR] [--rule RULE] [--send-back TEXT [--observer]]` | Approves a parked `merge_policy` lane or returns it to Analyzer with `--send-back`. |
+| `t12 approve` | `--conversation ID`, `--lane LANE`, `--by NAME` (required); `[--home DIR] [--rule RULE] [--send-back TEXT [--observer]]` | Approves a parked `merge_policy` lane or returns it to the Analyzer step (the Tech Lead's plan in the `team` flow) with `--send-back`. |
 | `t12 bugbash` | `mark\|report --conversation ID [--home DIR] [--by EMAIL] [--step N --result pass\|fail] [--note TEXT] [--id NEWID]` | Records UAT step outcomes on `staging` (`--note` required on `fail`/`report`) and opens linked bug conversations. |
-| `t12 release` | `signoff\|hold\|gate\|merge --conversation ID [--home DIR] [--by NAME] [--why TEXT]` (`hold` requires `--why`) | `gate` checks readiness and coverage; `signoff`/`hold` take the `release` lease; `merge` (`release` + `run-merge` leases) merges `--no-ff` to `main`, records outcomes, and runs dry-run promote. |
-| `t12 promote` | `--conversation ID` (required); `[--home DIR] [--ref main]` | Runs `devops.Promote` (`DryRunOnly`) for `--ref`, exiting `1` unless `pass`. |
+| `t12 release` | `signoff\|hold\|gate\|merge --conversation ID [--home DIR] [--by NAME] [--why TEXT]` (`hold` requires `--why`) | `gate` checks readiness and coverage; `signoff`/`hold` take the `release` lease; `merge` (`release` + `run-merge` leases) merges `--no-ff` to `main`, pushes `main` to the project's GitHub repository, records outcomes, then promotes to production. Production goes to the Cloudflare or Vercel account the environment holds (see [External integrations](/docs/reference/configuration#environment-variables)); with none it stays a dry run. |
+| `t12 promote` | `--conversation ID` (required); `[--home DIR] [--ref main]` | Promotes `--ref` to production with the same deployer as `release merge` (a held Cloudflare or Vercel account, else dry run) and prints where it went live. Exits `1` unless `pass`; a refusal (`promote.no-account`, `promote.no-build`, `promote.unservable`) is not a pass. |
 | `t12 preview` | `--conversation ID` (required); `[--home DIR] [--ref <project main>] [--port 8800]` | Checks out `--ref` into `worktrees/preview-<project>-<port>` and serves inside Docker on `127.0.0.1:<port>`. |
+| `t12 try` | `publish --conversation ID [--home DIR] [--by NAME] [--ref BRANCH]`; `sweep` | `publish` builds the project's `staging` tip (else `main`, or `--ref`) and puts it online on the factory's own hosting account as a short-lived test site (limits and account in `T12_TRY_*`); `sweep` deletes the sites that expired. |
 
 </Tab>
 
@@ -113,10 +114,10 @@ bin/t12 release merge --conversation <id> --by Lan
 | Command | Flags and defaults | Purpose |
 | --- | --- | --- |
 | `t12 sre watch` | `--conversation ID`, `--url URL` (required); `[--home DIR] [--target NAME] [--for 10m] [--every 30s]` | Probes `--url` via `t12-adapter sre probe`, updates fingerprints, and exits `1` on failures or new fingerprints. |
-| `t12 sre triage` | `--conversation ID` (required); `[--home DIR] [--rollback]` | Classifies latest watch failure (`ProjectDefect`, `PlatformOutage`, `noise`); `--rollback` attempts `24h` rollback. |
+| `t12 sre triage` | `--conversation ID` (required); `[--home DIR] [--rollback]` | Classifies latest watch failure (`ProjectDefect`, `PlatformOutage`, `noise`); `--rollback` attempts the `24h` rollback through the same deployer as `t12 promote`. |
 | `t12 outcomes` | `[--home DIR]` | Records decision outcomes across conversations (`rollup.RecordOutcomes`). |
 | `t12 scorecard` | `[--home DIR] [--days 30] [--json]` | Prints the rolling factory scorecard and check coverage over `--days`. |
-| `t12 config` | `check\|explain --repo DIR`; `set --repo DIR [--home DIR] --key K --value V --by NAME --why TEXT`; `list\|approve\|reject [--home DIR] [--proposal NAME --by NAME --why TEXT [--operator-checked]]` | Validates, explains, or updates `.t12/preferences.json` on `staging`/`t12-staging` (safety keys wait as `proposal` documents for an Operator). |
+| `t12 config` | `check\|explain --repo DIR`; `set --repo DIR [--home DIR] --key K --value V --by NAME --why TEXT`; `list\|approve\|reject [--home DIR] [--proposal NAME --by NAME --why TEXT [--operator-checked]]` | Validates, explains, or updates `.t12/preferences.json` on `staging`/`t12-staging` (safety keys wait as `proposal` documents for an Operator; a value the branch already holds is reported as unchanged, not committed). A proposal keeps its own repository, so `approve` takes no `--repo`. |
 | `t12 rules` | `list [--home DIR]`; `approve\|reject [--home DIR] --proposal NAME --by NAME --why TEXT [--project-dir DIR]`; `judge [--home DIR] --rule ID --verdict confirm\|dismiss` | Operator-only management of `strategist-rule-*` (`--project-dir`), `guardrail-*` proposals, and Deslop hit judgments (`judge`). |
 | `t12 eval` | `run [--role ROLES] [--offline] [--json]`; `seams --home DIR --request ID`; `capture --home DIR --request ID --lane L --role R --out DIR` | Runs offline/live role golden evals, checks 4 lane-step handoff seams, or captures redacted fixtures. |
 
@@ -156,7 +157,7 @@ bin/t12 release merge --conversation <id> --by Lan
 | `t12-adapter` | Host adapter for forges, issues, trunk jobs, skills, Context7, SRE | Imports `net/http`; holds host tokens and makes outbound HTTP calls | Yes |
 | `t12-cage` | Linux Landlock + PID/user namespace wrapper (`internal/cage`) | Network code is the database client only; Landlock denies TCP unless `--network` is passed | No |
 | `t12-container` | Wraps `bin/t12` inside read-only `--network none` Docker container | Network code is the database client only; the container reaches the database through a unix-socket broker (`T12_DB_BROKER`) the host runs, so `DATABASE_URL` stays outside | Yes |
-| `t12-cloud-worker` | GitHub Actions worker that runs one cloud action per job (`ask`, `answer`, `issues`, `init-project`, `connect`, `confirm`, `run`, `release-merge`, `config-set`) | Reads and writes the same database as the Vercel function; links `net/http` | No |
+| `t12-cloud-worker` | GitHub Actions worker that runs one cloud action per job (`ask`, `answer`, `issues`, `init-project`, `connect`, `confirm`, `run`, `poll-decisions`, `progress-report`, `release-merge`, `try-publish`, `config-set`, `config-decide`) | Reads and writes the same database as the Vercel function; links `net/http` | No |
 | `t12-neon-local` | Test-only shim that answers Neon's `POST /sql` over a local PostgreSQL | Listens on loopback; reached only through `T12_DB_ENDPOINT`; never used in production | No |
 | `t12-job` | Legacy `v1` trunk runner (`cubic`, `sentry`, `sonarqube`) | Links `net/http` transitively via `internal/adapters/common`; delegates HTTP calls to `t12-adapter` | No |
 | `t12-mutate` | Standalone Go mutation testing and test-pruning tool | Offline (links no `net/http`) | No |

@@ -4,7 +4,7 @@ description: How Context creator decides readiness via a 3-part Go gate, ingests
 mode: explanation
 ---
 
-`turbo-12f` anchors every specification to words the requester wrote so downstream agents cannot invent unasked scope. [internal/roles/context](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/turn.go) runs a toolless conversation until three deterministic Go checks pass, then exports OpenSpec files plus three audience views.
+`turbo-12f` anchors every specification to words the requester wrote so downstream agents cannot invent unasked scope. [internal/roles/context](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/context/turn.go) runs a toolless conversation until three deterministic Go checks pass, then exports OpenSpec files plus three audience views. Context creator is the Product Owner of the default `team` flow: it talks with the person and writes the spec, and owns no lane step. Both flows start from the same spec.
 
 <StageStrip cols={3}>
   <StageItem step="Gate 1" title="Verbatim quotes">
@@ -117,7 +117,7 @@ Across [context-creator-v2.md](https://github.com/cone-labs/turbo-12f/blob/main/
 
 ## Export standards (`openspec/changes/<id>/` and generated views)
 
-Context writes canonical **OpenSpec** source files plus three read-only views (`spec.IsView` in [files.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/spec/files.go) and [views.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/spec/views.go)), committed to `staging` on `t12 confirm`:
+Context writes canonical **OpenSpec** source files plus three read-only views (`spec.IsView` in [files.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/spec/files.go) and [views.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/spec/views.go)), committed to `staging` on `t12 confirm`. A confirmation stands only while its spec is on the project's `staging` branch: one made into a repository that was lost (a cloud runner's scratch disk) is committed again into the new repository instead of being reported as done.
 
 | File | Kind | Purpose |
 | --- | --- | --- |

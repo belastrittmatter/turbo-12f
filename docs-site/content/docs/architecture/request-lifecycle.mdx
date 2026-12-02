@@ -1,6 +1,6 @@
 ---
 title: Request lifecycle and orchestration
-description: End-to-end execution from ask and confirm through Strategist DAG lanes, capacity scheduling, autonomy modes, and failure recovery ladders.
+description: End-to-end execution from ask and confirm through the team flow's dependency-ordered lanes, capacity scheduling, autonomy modes, and failure recovery ladders.
 mode: explanation
 ---
 
@@ -10,8 +10,8 @@ Every feature, fix, or incident moves through `turbo-12f` as an append-only requ
   <StageItem step="Stage 1" title="Ask & confirm">
     Lock an OpenSpec change with verbatim quotes, then pass the Project Gate.
   </StageItem>
-  <StageItem step="Stage 2" title="Strategist & lanes">
-    Plan dependency-ordered worktrees and run each lane through 11 steps.
+  <StageItem step="Stage 2" title="Tech Lead & lanes">
+    Split the spec into dependency-ordered worktrees and run each lane through the flow's steps (six in `team`).
   </StageItem>
   <StageItem step="Stage 3" title="Merge to staging">
     Evaluate merge policy, rebase sequentially, and wait for a quiet queue.
@@ -25,32 +25,54 @@ Every feature, fix, or incident moves through `turbo-12f` as an append-only requ
 
 1. **Intake (`t12 ask`):** Starts on `--project-dir` or `--repo`, collects quoted must-haves, images, and issues via `t12 conversation issues` or `POST /api/c/{id}/issues`, and clears readiness checks.
 2. **Confirmation (`t12 confirm`):** Binds the request to a new or adopted repository, initializes `.t12/`, and runs `devops.ProjectGate` to verify clean branches, pinned skills, dependencies, and base checks on `branches.staging`. `--acceptor` names the person who accepts the conversation.
-3. **Lane execution (`t12 run`):** Calls `orchestrator.Run` ([orchestrator.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/orchestrator.go)). Strategist splits the spec into dependency-linked tasks (`EvTaskAdded`) that run in parallel worktree lanes.
+3. **Lane execution (`t12 run`):** Calls `orchestrator.Run` ([orchestrator.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/orchestrator.go)). `orchestrator.ChooseFlow` records the conversation's flow, then the Tech Lead's split (`strategist.Route`) turns the spec into dependency-linked tasks (`EvTaskAdded`) that run in parallel worktree lanes.
 4. **Release lane:** Once non-parked lanes merge into `staging`, `orchestrator.Run` launches the request-level `release` lane (`ReleaseLane = "release"`).
-5. **Release checks & bisection:** [factory.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/cli/factory.go) runs `qc`, `uicheck`, `redteam`, and `deploy-dry-run` (plus optional `qc.explorer`) on `staging`. Failures trigger `fixRelease` bisection and `<culprit>-rf<N>` fix lanes for up to `3` passes.
-6. **Promotion (`t12 release merge`):** After `t12 release gate` turns green and the acceptor signs off, `branches.staging` merges `--no-ff` into `branches.main` (`main`, `master`, or `staging`). On a team project the acceptor is any owner, member or Operator (a client only on their own requests); otherwise the opener.
+5. **Release checks & bisection:** `stepRelease` ([run_release.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/cli/run_release.go)) installs dependencies on `staging`, then runs `qc`, `uicheck`, `redteam`, and `deploy-dry-run` (plus optional `qc.explorer`), the same in both flows. The result is stored per `staging` tree: a passed tree is not checked again, and a failed one is run again by a newer factory build. When Red team or the explorer proves a finding, `fixRelease` bisects the merges since `main` and opens `<culprit>-rf<N>` fix lanes for up to `3` passes.
+6. **Promotion (`t12 release merge`):** After `t12 release gate` turns green and the acceptor signs off, `branches.staging` merges `--no-ff` into `branches.main` (default `main`) once every request's hash chain verifies, and the merge is pushed to GitHub. On a team project the acceptor is any owner, member or Operator (a client only on their own requests); otherwise the opener. `devops.Promote` then deploys the artifact that staging built to the person's own Cloudflare or Vercel account, checks the site answers, and rolls back if it does not; with no account connected, production stays a dry run and is refused.
 
 <FactoryDiagram name="request-flow" />
 
-## Lane plan and sequential vs target execution
+## Flows: the steps every lane runs
 
-Each worktree lane runs the steps of the conversation's flow (`orchestrator.Flow`, chosen once from the project's `flow` preference and recorded as a `flow-chosen` event). The `classic` flow has 11 steps:
+Each worktree lane runs the steps of the conversation's flow ([flow.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/flow.go)). `ChooseFlow` reads the project's `flow` preference once and records it as a `flow-chosen` event before the first part starts, so a conversation keeps its flow when the preference changes later; a conversation whose lanes ran before flows existed keeps `classic`. `t12 run` prints the choice, for example `flow: team (analyze, engineer, qa, merge-policy, merge, deploy-dry-run)`.
+
+<Tabs items={['team (default)', 'classic']}>
+<Tab value="team (default)">
+
+| Step | Team member | Responsibility |
+| --- | --- | --- |
+| 1 | `analyze` (Tech Lead, `internal/roles/analyzer`) | Plans changed files, test specs, and predicted screens on `staging` |
+| 2 | `engineer` (Developer, `internal/roles/engineer`) | Writes failing tests first, then production code inside a Docker cage; each candidate it hands over is checked in its session (`qc`, `ui-check`, Red team's origin check) |
+| 3 | `qa` (QA, `stepQA`) | Runs `qc`, then `ui-check`, then one `code-review` session, stopping at the first that fails; reuses a `qc` or `ui-check` pass the Developer's session earned on the same commit |
+| 4 | `merge-policy` (DevOps, `internal/mergepolicy`) | Evaluates `data-loss`, `auth`, `licence`, `delivery`, and `review` bound to `git patch-id --stable` |
+| 5 | `merge` (DevOps, `internal/mergequeue`) | Verifies the request's hash chain, takes the `home:merge-queue` lease, rebases onto `staging`, rechecks if tree changed, and fast-forwards |
+| 6 | `deploy-dry-run` (DevOps, `internal/roles/devops`) | Validates staging deploy artifact once the quiet window clears |
+
+A part costs three agent sessions (plan, build, review). QA's one review stands in for Code review, Deslop, and Red team, so it gets three times a single reviewer's cost budget. A blocking `qa` finding goes back to the Developer as a fix attempt, and no Strategist session is asked. Deslop, Red team, and SRE do not run per part; Red team still runs in the release checks.
+
+</Tab>
+<Tab value="classic">
 
 | Step | Role | Responsibility |
 | --- | --- | --- |
 | 1 | `analyze` (`internal/roles/analyzer`) | Plans changed files, test specs, and predicted screens on `staging` |
-| 2 | `engineer` (`internal/roles/engineer`) | Writes failing tests first, then production code inside a Docker cage |
+| 2 | `engineer` (`internal/roles/engineer`) | Writes failing tests first, then production code inside a Docker cage; each candidate it hands over is checked in its session, and the lane's `qc` and `ui-check` steps reuse a pass on the same commit |
 | 3 | `qc` (`internal/roles/qc`) | Runs `build`, `typecheck`, `lint`, `comment-ban`, `test-guard`, `scenario-text`, `unit`, `e2e`, and `mutation` |
 | 4 | `ui-check` (`internal/roles/uicheck`) | Settles `5s` (`SettleSeconds`), compares PNG SHA-256 baselines, and flags overflow or unpredicted screens |
 | 5 | `deslop` (`internal/roles/deslop`) | Runs regex, AST, and clone hygiene rules plus a read-only audit |
 | 6 | `red-team` (`internal/roles/redteam`) | Runs `gitleaks`, `osv-scanner`, cross-origin POST checks, and visitor replay probes |
 | 7 | `code-review` (`internal/roles/codereview`) | Checks unrequested edits, unlisted dependencies, hypotheses, and prior findings |
-| 8 | `merge-policy` (`internal/mergepolicy`) | Evaluates `data-loss`, `auth`, `licence`, `delivery`, and `review` bound to `git patch-id --stable` |
-| 9 | `merge` (`internal/mergequeue`) | Verifies the request's hash chain, takes the `home:merge-queue` lease, rebases onto `staging`, rechecks if tree changed, and fast-forwards |
-| 10 | `deploy-dry-run` (`internal/roles/devops`) | Validates staging deploy artifact once the quiet window clears |
+| 8 | `merge-policy` (`internal/mergepolicy`) | Same as the team flow |
+| 9 | `merge` (`internal/mergequeue`) | Same as the team flow |
+| 10 | `deploy-dry-run` (`internal/roles/devops`) | Same as the team flow |
 | 11 | `sre` (`internal/roles/sre`) | Watches staging health probes over a short observation window |
 
-The `team` flow runs `analyze` (Tech Lead), `engineer` (Developer), `qa` (QA: `qc`, then `ui-check`, then one `code-review` session, stopping at the first that fails), and `merge-policy`, `merge`, `deploy-dry-run` (DevOps). A blocking `qa` finding goes back to the Developer as a fix attempt, and the Strategist agent is never asked.
+A part costs five agent sessions, and a failure no rule routes (or the second hit of the same root cause) asks a Strategist session where it goes.
+
+</Tab>
+</Tabs>
+
+In both flows the step right before `merge-policy` is the lane's last check (`Flow.Review`): `qa` in `team`, `code-review` in `classic`. Adding a step means a constant in `internal/orchestrator`, a `StepFunc` in `cli.runSession.steps`, an entry in the flow's `Steps` (and `Owners`), a `found_by` rule in `assets/strategist/rules.json`, and a label in the web's `lib/steps.ts`; `TestEveryFlowStepIsWiredAndOwned` fails until it is wired, owned, and routed.
 
 <Callout type="info" title="Sequential implementation vs. target parallel checks">
 [design.md](https://github.com/All-Chat-Bridge-for-CRM/ConvoRelay/blob/main/docs/factory/design.md) specifies running `E2E`, `UI check`, and `Red team` in parallel after `qc`. Today `runLane` in `internal/orchestrator/orchestrator.go` runs every step strictly sequentially.
@@ -64,15 +86,15 @@ The `team` flow runs `analyze` (Tech Lead), `engineer` (Developer), `qa` (QA: `q
 
 | Pool | Steps covered | Default capacity | Priority order |
 | --- | --- | --- | --- |
-| `agentSlot` | `analyze`, `engineer`, `code-review` | `4` (`project.DefaultAgentSlots`) | Resumed fixes first, longest `chain`, then FIFO |
-| `checkSlot` | `qc`, `ui-check`, `deslop`, `red-team`, `merge`, `deploy-dry-run`, `sre` | `max(1, NumCPU / 2)` (`DockerCPUs / 2` in Docker) | Same `priority{fix, chain, seq}` comparator |
+| `agentSlot` | `analyze`, `engineer`, `qa`, `code-review` | `4` (`project.DefaultAgentSlots`) | Resumed fixes first, longest `chain`, then FIFO |
+| `checkSlot` | `merge`, `deploy-dry-run`, and in `classic` `qc`, `ui-check`, `deslop`, `red-team`, `sre`; the checks an Engineer session runs on its candidates take one too | `max(1, NumCPU / 2)` (`DockerCPUs / 2` in Docker) | Same `priority{fix, chain}` comparator, then arrival order |
 | Unslotted | `merge-policy` | Unbounded | Runs immediately inside `runLane` |
 
 Three coordination rules in [queue.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/queue.go) and [slots.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/orchestrator/slots.go) prevent lane collisions inside one run:
 
 - **File locks (`fileLocks`):** In-process, active when `overlap` is `"wait"` (vs. default `"parallel"`). Engineer locks `Analyze` target paths in sorted order before editing and releases on `Merge` or send-back.
-- **Quiet window (`waitQuiet`):** Delays `deploy-dry-run` until `queued == 0` (counting lanes between `code-review` and `merge`) and `120s` (`DefaultQuietWindowS`) pass without queue changes.
-- **Live capacity resizing:** Every `15s` (`LiveCapacityEvery`), reads `.t12/config.json` and `.t12/preferences.json` from `refs/heads/<staging>` and updates pool limits live.
+- **Quiet window (`waitQuiet`):** Delays `deploy-dry-run` until `queued == 0` (counting lanes between the flow's last check and `merge`) and `120s` (`DefaultQuietWindowS`) pass without queue changes.
+- **Live capacity resizing:** Every `15s` (`LiveCapacityEvery`), reads `capacity.agent_slots` and `capacity.check_slots` from `.t12/preferences.json` on `refs/heads/<staging>` and updates pool limits live.
 
 Locks between processes are database leases, not lock files: a holder renews its lease while it works and a dead holder's lease expires on its own.
 
@@ -83,24 +105,24 @@ Locks between processes are database leases, not lock files: a holder renews its
 | `activity:<owner>` | Every CLI command | `t12-ui --drain` reports busy (exit 3) while any activity lease is live |
 | `append:<stream>` | Event appends that lose a race | Losers append one at a time; the chain check in the INSERT still guards it |
 
-## Strategist task planning and parallel lanes
+## Task planning (the Tech Lead's split) and parallel lanes
 
-Before launching lanes, Orchestrator calls `strategist.Route` ([plan.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/strategist/plan.go), [dag.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/dag/dag.go)) to build a task DAG, falling back to `strategist.Tasks` when planning is skipped or invalid.
+Before launching lanes, Orchestrator calls `strategist.Route` ([plan.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/roles/strategist/plan.go), [dag.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/dag/dag.go)) to build a task DAG, falling back to `strategist.Tasks` when planning is skipped or invalid. This split runs in both flows; in `team` it is the Tech Lead's first job.
 
 | Mechanism | How Orchestrator handles it |
 | --- | --- |
 | **Upfront queue & snapshots** | `QueueTasks` writes `EvTaskAdded` upfront (`Tasks` replays on resume); each step snapshots `Ctx.Tasks` under `tasksMu`. |
-| **Dynamic seam splits** | Oversized tasks split into `<parent.ID>-1..N` via `checkSplit` and `strategist.Split`. Split children require `size_waiver` (parking below `turbo`). |
+| **Dynamic seam splits** | Oversized tasks split into `<parent.ID>-1..N` via the Tech Lead's `split` plan (`checkSplit`) and `strategist.Split`; the over-size candidate is kept on the `t12/<request>/<lane>--oversize` branch so the parts start from its code. A split part that is still over the limit cannot split again and needs a `size_waiver`, which waits for a person below `turbo`. |
 | **Task Gate status** | `design.md` defines a pre-lane Task Gate to drop duplicate/passing work; today Strategist checks DAG partitions and Orchestrator enforces `depsDone`/`pausedDeps`. |
 
 See [Strategist internals](/docs/architecture/roles-planning-and-build#strategist-internalrolesstrategist) for `PlanTimeout` and partition rules.
 
-## Strategist rules, send-back sync, and fallback decisions
+## Failure routing rules, send-back sync, and the classic Strategist
 
-When a step fails or reports blocking findings, `orchestrator.route` checks deterministic rules (`rules.Match`) before calling `strategist.Decide`:
+When a step fails or reports blocking findings, `orchestrator.route` matches the deterministic rules in [rules.json](https://github.com/cone-labs/turbo-12f/blob/main/assets/strategist/rules.json) (`rules.Match`). In the `team` flow that is the whole decision: a `qa` finding goes to the Developer as a fix attempt (`tokens: 0`), and an `engineer` failure goes to the Tech Lead's `analyze` on a retry token.
 
 - **`merge` send-back sync (`sendback.go`):** `handleSendBack` emits `EvSendBack` with `"sync_staging": true`. At Engineer start, `syncWorktreeIfPending` calls `gitio.SyncOntoStaging`, squashes onto `staging`, blocks on binary/`UD` conflicts, and leaves text conflict markers with a cleared index for the caged Engineer.
-- **Fallback & rule proposals:** Unmatched steps (`analyze`) or repeat `rootHash` hits (`state.hashes[hash] == 1`) invoke `strategist.Decide` and feed `proposal` documents keyed `strategist-rule-*`.
+- **Classic only, Strategist fallback & rule proposals:** In `classic`, unmatched steps (`analyze`) or repeat `rootHash` hits (`state.hashes[hash] == 1`) invoke `strategist.Decide` and feed `proposal` documents keyed `strategist-rule-*`. `t12 run` leaves `Config.Strategist` unset for `team`, so no Strategist session runs.
 
 <FactoryDiagram name="failure-routing" />
 
@@ -110,9 +132,9 @@ Before spending a retry token or parking a lane, Orchestrator climbs five recove
 
 1. **In-place retry (`StepRetries`):** Retries infrastructure errors (`couldNotRun`) with no open questions, appending `EvRetried`.
 2. **Auto-answer (`AnswerQuestions`):** Calls `answerForYou` when questions stop a step, logs `"answered-for-you"` (`EvAnswer`), and reruns (`i--`).
-3. **Engineer fix attempts (`FixAttempts`, default `3`):** Handles `Conflict`, `turn-cap`, and `engineer`-routed failures at zero request tokens (`diff-cap` checks `gitio.Tree.AddedLineCount`).
-4. **Analyze retry tokens (`tokenPool`, default `2`):** Restarts from `analyze` (`ctx.Resume = "analyze"`). `diff-cap` send-backs and second hits (`state.hashes[hash] == 1`) of a `rootHash` run with `free: true`.
-5. **Lane pause (`EvProblem`):** Triggers on a third identical `rootHash` (`state.hashes[hash] >= 2`) or exhausted budgets, setting `errPaused` and `pausedDeps` while other lanes continue.
+3. **Engineer fix attempts (`FixAttempts`, default `3`):** Handles `Conflict`, `turn-cap`, and failures a rule routes to the Developer (`qa`, `qc`, `merge`, `deploy-dry-run`) at zero request tokens.
+4. **Analyze retry tokens (`tokenPool`, default `2`):** Sends the lane back to `analyze` with the failure as its resume prompt. A `diff-cap` finding (counted by `gitio.Tree.AddedLineCount`) and second hits (`state.hashes[hash] == 1`) of a `rootHash` run with `free: true`.
+5. **Lane pause (`EvProblem`):** Triggers on a third identical `rootHash` (`state.hashes[hash] >= 2`) or exhausted budgets, setting `errPaused` and `pausedDeps` while other lanes continue. A person's answer after a Problem (the UI's "Try again" sends one) reopens the lane with fresh fix attempts and hashes.
 
 [autonomy.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/project/autonomy.go) resolves four presets via `Preferences.ResolveAutonomy(os.Getenv("T12_AUTONOMY"))`. Selecting a mode in `t12 ui` writes the `approval-mode` document and injects `T12_AUTONOMY` into worker subprocesses; in `review` (`Request Review`), every shell command also waits in `internal/approvals`.
 

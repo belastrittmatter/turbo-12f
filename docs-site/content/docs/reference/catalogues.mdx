@@ -91,10 +91,11 @@ Both `web-blog` and `web-app` scaffold React 19 + Hono + Cloudflare D1 with shar
 | Build and types | `vite` `^8.3.8`, `@vitejs/plugin-react` `^6.3.0`, `typescript` `^6.0.3` | Strict TypeScript 6 (`tsconfig.client.json`, `tsconfig.worker.json`, `tsconfig.node.json`). |
 | Styling & UI | `tailwindcss` `^4.3.5`, `@tailwindcss/vite` `^4.3.5`, `@base-ui/react` `^1.9.0`, `cmdk` `^1.1.1`, `sonner` `^2.0.8`, `vaul-base` `^1.0.0`, `@number-flow/react` `^0.6.2`, `motion` `^14.14.0`, `lucide-react` `^1.78.0`, `@tanstack/react-table` `^8.21.3`, `recharts` `^2.15.4` | Minimal retained Optics starter primitives (Base UI) and self-hosted `@fontsource/*` / `@fontsource-variable/*` fonts. |
 | Validation & lint | `zod` `^4.6.7`, `eslint` `^10.15.0`, `typescript-eslint` `^8.73.0`, `eslint-plugin-react-hooks` `^7.1.1` | Runtime Zod schemas (`src/shared/posts.ts`) plus `no-floating-promises` and `no-misused-promises` in `eslint.config.js`. |
-| Worker & DB | `hono` `^4.13.21`, `wrangler` `^4.166.0`, `@cloudflare/workers-types` `^5.20261123.1` | `/healthz`, `/api/*`, central `handleError`, `ASSETS`, Cloudflare D1 (`DB`, `migrations/`). |
+| Worker & DB | `hono` `^4.13.21`, `wrangler` `^4.166.0`, `@cloudflare/workers-types` `^5.20261123.1` | `/healthz`, `/api/*` (writes from another origin answer `403`, `sameOriginWrites`), central `handleError`, `ASSETS`, Cloudflare D1 (`DB`, `migrations/`). |
 | Unit & mutation | `vitest` `^4.1.12`, `@testing-library/react` `^16.3.3`, `@testing-library/user-event` `^14.6.13`, `jsdom` `^31.0.1`, `@stryker-mutator/core` `10.1.1`, `@stryker-mutator/vitest-runner` `10.1.1` | `vitest run` and Stryker changed-line mutation checks. |
 | Browser E2E | `@playwright/test` `1.65.1`, `playwright-bdd` `9.2.1` | Chromium BDD (`http://127.0.0.1:8787`, `npm run e2e:serve`). |
 | Deterministic clock | `T12_NOW` Worker binding | `src/worker/lib/clock.ts` (`2026-01-01T09:00:00Z` in `e2e:serve`). |
+| Dependency overrides | `cross-spawn` `^7.1.2`, `@stryker-mutator/core` > `minimatch` `^11.0.8`, `qs` `^6.16.2` | `overrides` in `package.json`, so a new project passes the red-team dependency audit. |
 
 </Accordion>
 </Accordions>

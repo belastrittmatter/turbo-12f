@@ -90,7 +90,7 @@ export function loadAgentFiles(): readonly AgentFilePayload[] {
       rawUrl: '/agents.md',
       repoPath: 'AGENTS.md',
       description:
-        'Repository rules for setup, model configuration, safe builds, tests, and changelog format.',
+        'Repository guide (AGENTS.md, else README.md) for setup, build and test commands.',
       content: agentsContent,
     }),
   ];

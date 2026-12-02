@@ -42,14 +42,22 @@ mode: reference
 | Term | Definition | Avoid |
 | --- | --- | --- |
 | Orchestrator | Deterministic core scheduling lanes and enforcing script pass gates without calling a model. | `Strategist` |
-| Strategist | Role selecting initial lanes and routing later blocking findings to the next role. | `planner`, `router` |
+| Strategist | Role selecting initial lanes (both flows) and, in the `classic` flow only, deciding where a failed check goes when no routing rule does. | `planner`, `router` |
 | Routing rule | Strategist table row mapping finding kind, role, and task type to a route; project overrides win. | `policy`, `merge policy`, `route` |
 | Rule proposal | Evidence-backed routing rule drafted on repeated choices or poor scores; needs Operator approval. | `rule change`, `suggestion` |
-| Lane | Role route carrying one task or finding from Analyzer to `staging`; runs in parallel unless dependent. | `pipeline`, `split unit` |
-| Analyzer | Role gathering evidence on `staging` and writing the validated plan and repro test. | `test planner` |
-| Code review | Role auditing candidate diffs using deterministic rule packs first, then a read-only model pass. | `reviewer-bugs`, `reviewer-quality` |
-| Fix attempt | Lane-local budget spent when mechanical QC/CI failures return directly to Engineer without retry tokens. | `retry token`, `repair` |
-| Retry token | Request-pooled budget (`2` per task by default) spent when Strategist starts a lane from Analyzer. | `repair`, `attempt`, `fix attempt` |
+| Lane | Role route carrying one task or finding through its flow's steps to `staging`; runs in parallel unless dependent. | `pipeline`, `split unit` |
+| Flow | The steps every lane of a conversation runs, chosen once per conversation from the project's `flow` preference (`team` or `classic`) and recorded as a `flow-chosen` event before the first part starts. A later preference change never moves a running conversation; one whose lanes ran before flows existed keeps `classic`. | `pipeline`, `lane plan` |
+| Team flow | The default flow (`team`), run like a small development team in six lane steps: `analyze`, `engineer`, `qa`, `merge-policy`, `merge`, `deploy-dry-run`. Three agent sessions per part (plan, build, review); a blocking QA finding goes straight back to the Developer and no Strategist session is asked. | `squad`, `crew` |
+| Classic flow | The opt-in flow (`classic`) with eleven lane steps, each check in its own session: `analyze`, `engineer`, `qc`, `ui-check`, `deslop`, `red-team`, `code-review`, `merge-policy`, `merge`, `deploy-dry-run`, `sre`. Five agent sessions per part; the Strategist is asked where a failed check goes when no rule decides. | `legacy flow`, `old flow` |
+| Product Owner | Team member who is the Context creator: talks with the person and writes the spec with its scenarios. Owns no lane step. | none |
+| Tech Lead | Team member who splits the conversation into parts and files a GitHub issue for each, and runs the `analyze` step to plan each part. Takes over the Strategist's planning and the Analyzer. | none |
+| Developer | Team member who runs the `engineer` step: builds the part and its tests. | none |
+| QA | Team member whose one `qa` step runs the `qc` tests, then the `ui-check` screens, then one code review, stopping at the first that fails. Takes over QC, UI check and Code review per part. | `QC` |
+| DevOps | Team member who runs the `merge-policy`, `merge` and `deploy-dry-run` steps, all scripts. | `SRE` |
+| Analyzer | Role gathering evidence on `staging` and writing the validated plan and repro test; the Tech Lead runs this step in the `team` flow. | `test planner` |
+| Code review | Role auditing candidate diffs using deterministic rule packs first, then a read-only model pass; in the `team` flow it is the last check inside QA's single step. | `reviewer-bugs`, `reviewer-quality` |
+| Fix attempt | Lane-local budget spent when mechanical QC/CI failures, or a blocking QA finding in the `team` flow, return directly to Engineer without retry tokens. | `retry token`, `repair` |
+| Retry token | Request-pooled budget (`2` per task by default) spent when a blocking finding sends a lane back to the Analyzer step; the Strategist agent starts that lane only in the `classic` flow. | `repair`, `attempt`, `fix attempt` |
 | Problem | Task stopped after exhausted tokens or a 3rd repeat root cause, raised in plain words next turn. | `error`, `finding` |
 
 </Tab>
@@ -59,10 +67,10 @@ mode: reference
 | Term | Definition | Avoid |
 | --- | --- | --- |
 | Readiness gate | Pre-code checks: spec gate (before confirm), project gate (DevOps), and task gate (before lane). | `prepare` |
-| QC | Scripted build, typecheck, lint, unit, mutation, E2E, and UI capture checks. | `review` |
+| QC | Scripted build, typecheck, lint, unit, mutation, E2E, and UI capture checks; the first check of QA's step in the `team` flow. | `review` |
 | Finding | Typed issue (`blocking`, `should-fix`, `note`) with evidence; unproven blockers downgrade to `should-fix`. | `issue`, `bug report`, `error` |
 | Replay recipe | Scriptable requests and expected string on a blocking Red team hit, replayed before blocking. | `repro`, `proof of concept` |
-| Slop rule | Versioned Deslop check on changed lines, auto-fixing safe prose or flagging slop patterns. | `lint rule`, `rule pack`, `routing rule` |
+| Slop rule | Versioned Deslop check on changed lines, auto-fixing safe prose or flagging slop patterns. Runs per part only in the `classic` flow. | `lint rule`, `rule pack`, `routing rule` |
 | Role report | Structured JSON report per role (`verdict`, `findings`, `model`, `tokens`, `cost`, `seconds`, `did`/`done`). | `log`, `summary` |
 | Environment drift | Clean-machine CI failure on a tree the factory passed; routed to Strategist, not a fix attempt. | `flaky CI`, `CI failure` |
 | Cage | Factory execution boundary confining agent shell commands with no network; harness runs outside it. | `sandbox`, `container` |
@@ -87,6 +95,7 @@ mode: reference
 | Release PR | Single open PR per project from `staging` to `main`, updated as requests finish until merged. | `delivery`, `release branch` |
 | Release gate | Script check guarding `main` (green staging checks, green CI, sign-offs/holds, zero open Sev-1/2 bugs). | `merge policy`, `approval` |
 | Held request | Request kept out of the current release by Acceptor/Operator; reverted on `staging` for later. | `paused`, `blocked`, `deferred` |
+| Paused conversation | A conversation that waited on a person (an unanswered question, a part that needs an OK, a sign-off) for longer than its project's `budgets.wait_hours` (default 24 hours, `-1` never). It is derived from the last event, leaves the inbox and mail, and any new event ends it; a person's pause or stop is not this. | `held request`, `stuck` |
 | Promotion | Deploying to production the exact staging tree artifact without rebuilding. | `release build`, `prod deploy` |
 | Project config | Committed `.t12/config.json` facts about the project (stack, commands, globs, branches, delivery, SRE); legacy `.t12/product.json` is still read. Not the Profile. | `project profile`, `product profile`, `preferences` |
 | Profile | `.t12/project.json`: the rules every task of the project shares (static checks, tiers, budgets, intake, skills, delivery); a task may tighten it, never loosen it. Not the Project config. | `policy`, `project file` |

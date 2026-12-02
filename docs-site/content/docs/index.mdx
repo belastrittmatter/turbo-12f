@@ -10,6 +10,8 @@ Unlike an interactive coding chat, the factory separates **writing code** from *
 
 For example, ask for *"a bakery blog with a public post list, tagged posts, and an author editor"*. `turbo-12f` clarifies missing details, scaffolds the app, runs parallel build and review lanes, and hands you a release ready to preview and merge.
 
+By default each part is handled like a small development team: a Product Owner writes the spec, a Tech Lead plans, a Developer builds, QA checks, and DevOps ships. A project can opt into the `classic` flow instead, which gives every check its own agent session.
+
 <StageStrip cols={4}>
   <StageItem step="01 Ask" title="Clarify the spec">
     Turn a plain request into a verified specification with clear boundaries.
@@ -42,7 +44,7 @@ A coding agent edits files and runs commands on demand. `turbo-12f` wraps those 
   <CompareCard title="turbo-12f software factory" subtitle="Repeatable process around every change" tone="primary">
     - **Scope:** Anchors requirements to your exact words before code starts.
     - **Environment:** Runs builds and tests inside offline, secret-free cages.
-    - **Verification:** Enforces deterministic tests, UI baselines, and security replays on every lane.
+    - **Verification:** Enforces deterministic tests, UI baselines, and security replays before anything reaches `main`.
     - **Continuity:** Records every step, report, and decision in a tamper-evident log.
     - **Release control:** Parks risky diffs for approval and waits for your sign-off before merging to `main`.
   </CompareCard>

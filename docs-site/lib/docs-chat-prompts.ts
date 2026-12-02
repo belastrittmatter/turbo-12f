@@ -48,23 +48,23 @@ const DEFAULT_STARTER_PROMPTS: readonly string[] = [
 
 const SECTION_STARTER_PROMPTS: Readonly<Record<string, readonly string[]>> = {
   "getting-started": [
-    "What does factory/scripts/setup.sh install and verify?",
+    "What does scripts/setup.sh install and verify?",
     "How do I confirm a request and launch t12 run?",
     "How does t12 ui authenticate operators on localhost vs Tailscale?",
   ],
   fundamentals: [
     "Which checks are deterministic vs agent-driven?",
-    "What changes between cautious, balanced, and autonomous modes?",
+    "What changes between the review, default, auto, and turbo autonomy levels?",
     "What requires explicit human sign-off before merging to main?",
   ],
   architecture: [
-    "How does Strategist decompose a spec into parallel lanes?",
+    "How does the Tech Lead split a spec into parts, and what does the Strategist do in the classic flow?",
     "Which binaries stay offline and how does t12-cage isolate runs?",
     "How does release bisection handle a failing staging check?",
   ],
   reference: [
     "Which environment variables control T12_HARNESS and T12_MODEL?",
-    "Where are requests, state-home records, and evidence stored on disk?",
+    "What lives in Postgres and what stays in the state home?",
     "How do /llms.txt, /llms-full.txt, and /agents.md differ?",
   ],
   development: [

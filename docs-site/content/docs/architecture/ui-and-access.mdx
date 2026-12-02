@@ -58,6 +58,8 @@ Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'
 
 `internal/access` ([access.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/access/access.go), [db.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/access/db.go), [password.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/access/password.go)) keeps accounts and access in Postgres ([ADR 0005](https://github.com/cone-labs/turbo-12f/blob/main/docs/adr/0005-neon-source-of-truth.md)), never in a file under `<home>`. Each change reads one snapshot, edits it in memory, and writes the differing rows in one transaction that bumps `access_head`; a writer with a stale snapshot is rolled back and retried, so there is no lock.
 
+A process keeps what it read: it asks `access_head` again after `5s` (`headFresh`) and reuses a snapshot or a session's account for up to `30s`, and a change or sign-out made by that process drops the cache at once ([cache.go](https://github.com/cone-labs/turbo-12f/blob/main/internal/access/cache.go)).
+
 | Data | Where it lives |
 | --- | --- |
 | **People & sign-in** | `users` (handle, avatar, GitHub id and login, Tailscale login, password hash), `sessions` and `auth_tokens` (hashes only) |
@@ -76,7 +78,7 @@ Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'
 | Sign in with GitHub | One GitHub App (`T12_GITHUB_CLIENT_ID`, `T12_GITHUB_CLIENT_SECRET`); the flow uses state plus PKCE at `/api/signin/github`. A linked GitHub id signs in, else a verified email matches or creates an account |
 | First Operator | The first sign-up on a loopback address (`ui.Local`), `t12 ui --bootstrap`, or `set-password --operator`. In the cloud, `T12_OPERATOR_EMAIL` with `T12_OPERATOR_PASSWORD` makes that account the Operator while none exists |
 | Team access requests | One live request per person and team with a random 6-character check code shown to the team's owners and Operators (People page, bell, mail with SMTP); `7d` TTL, `5` per person, `50` per team |
-| Per-user connections | `internal/connections` seals GitHub, `agy`, and `omp` credentials with AES-256-GCM under `T12_PROJECT_ENV_KEY`; runs get a per-run reference, and factory-wide credentials apply to Operators only with `T12_SHARED_CREDENTIALS=1` |
+| Per-user connections | `internal/connections` seals GitHub, `agy`, `omp`, and the optional Cloudflare and Vercel hosting accounts with AES-256-GCM under `T12_PROJECT_ENV_KEY`; runs get a per-run reference, the hosting accounts reach only a release's production deploy, and factory-wide credentials apply to Operators only with `T12_SHARED_CREDENTIALS=1` |
 | Handles, avatars & profiles | Unique handles, avatars in the blob store, `/u/<handle>` with an activity heat map (`GET /api/people/{handle}/activity`), and a team heat map (`GET /api/t/{team}/activity`) |
 | Project access & lifecycle | Operators or project Editors share project access (`/api/p/{project}/access/*`); Operators archive, restore, or delete projects (`/api/p/{project}/archive` and `/api/p/{project}/delete`) |
 
@@ -92,7 +94,7 @@ Roles resolve in `State.RoleIn` and `State.Level` ([team.go](https://github.com/
 | **Team client** | Client | Open requests and file board tickets; confirm and sign off their own requests; read the client view; never start builds |
 | **Bug-bash tester** | None | The invited request's bug bash only |
 
-**Acceptor** is not a role someone is granted. `accessTo` sets `Acceptor` for the person who opened the request, and for every Editor on a team project; the `t12 confirm` flag `--acceptor` records who confirmed. Confirm, approve, change, sign-off, and tester invites check it.
+**Acceptor** is not a role someone is granted. `accessTo` sets `Acceptor` for every Editor (and Operator) on a team project, but for a client only on requests they opened; on a project no team owns it is the person who opened the request, or an Operator when no person opened it. The `t12 confirm` flag `--acceptor` records who confirmed. Confirm, approve, change, sign-off, and tester invites check it.
 
 The view of a project is the viewer's role in the team that owns it (`access.ViewOf`): clients read the client view, everyone else the factory view. There is no switch and no saved choice.
 
@@ -106,9 +108,10 @@ The frontend under `internal/ui/web` uses React 19, React Router 7, Zustand, Tai
 
 | Layer | Implementation and cadence |
 | --- | --- |
-| Page polling (`usePage`) | Fetches JSON and polls every `5000ms` while `data.busy`, `data.working`, or an activity is shown |
+| Page polling (`usePage`) | Fetches JSON and polls every `5000ms` while `data.busy`, `data.working`, or an activity is shown, skipping turns while the tab is hidden or idle and refreshing once on return; a conversation paused for waiting too long (`waitPaused`) is not polled |
+| Conditional pages | A polled page carries a keyed-hash `ETag` built from the change-scope revisions it reads (the `changes` table, migration `0015`), the viewer, the build, and the minute; a matching `If-None-Match` gets `304` without rebuilding the page. A paused conversation's version lasts an hour |
 | Home cache & `ProjectSync` | Coalesced `fetchHome`/`ensureFreshHome` (`15s` freshness) plus `GET /api/projects` on confirms, unseen projects, tab focus, and a `15s` timer |
-| Global controls (`useLive<T>`) | Shared timer per key (`mode` `15s`, `approvals` `3s`, `observer` `3s`), pausing when tab is hidden |
+| Global controls (`useLive<T>`) | Shared timer per key (`mode` `15s`, `approvals` `10s`, `observer` `10s`), pausing when the tab is hidden |
 | Navigation & workspace | Sidebar with team switcher and account menu, centered `PromptBar` composer on `/` with `ModeMenu` permission, and the `/c/:id` workspace (inline `Confirm`, `LiveActivityCard`, `DeliveryWorkspace`) |
 | Board, metrics & people | `/p/:project/board` (Backlog, Implement, Verify, Done), `/usage` and `/p/:project/analytics` metrics views with a Gantt timeline, `/u/:handle` profiles and `/t/:team` pages with heat maps |
 | Intake, setup & guidance | `RepoPicker`, multi-issue `IssuePicker` (`POST /api/c/{id}/issues`), `AgentPicker`, `ErrorBoundary`, `classifyError` guidance, **Decide for me**, and `ViewSwitchControl` (`?view=detailed`) |
