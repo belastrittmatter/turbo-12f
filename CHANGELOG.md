@@ -316,6 +316,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- Pictures and other stored files come out of the database as base64, not bytea hex: a third less of Neon's monthly
+  transfer per read (300 KB read: 600 KB on the wire before, 400 KB now).
 - Deployments reads like Vercel's: Production shows the live site drawn small beside its domain, status and source;
   one list holds every attempt, build and test site, filtered by All, Production, Test site, Builds or Problems.
 - New projects use Geist Sans and Geist Mono, with Noto Sans for other languages and Nerd Font icons; Geist Serif,

@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -12,10 +13,11 @@ import (
 
 // Neon's HTTPS SQL endpoint accepts a request body and returns a response of up to 64 MB each (Neon serverless
 // driver docs, "Use the driver over HTTP"). Blobs are content-addressed by sha256 and stored as bytea chunks of
-// BlobChunkSize. A bytea parameter travels as hex inside JSON, so a chunk costs twice its size on the wire: a
+// BlobChunkSize. A bytea parameter travels as hex inside JSON, so a written chunk costs twice its size on the wire: a
 // 1 MiB chunk is a 2 MiB string, and a request carries up to blobBatchBytes of raw chunk data (4 MiB, 8 MiB on the
-// wire), a response blobReadBytes (16 MiB raw, 32 MiB on the wire): both stay well under the limit even with
-// JSON overhead, and a blob of any size is moved in as many requests as it needs.
+// wire). Reads, which are what Neon's transfer allowance counts, come back as base64 instead (4/3 of the size), a
+// response up to blobReadBytes (16 MiB raw, under 22 MiB on the wire): both stay well under the limit even with JSON
+// overhead, and a blob of any size is moved in as many requests as it needs.
 const (
 	BlobChunkSize  = 1 << 20
 	blobBatchBytes = 4 << 20
@@ -153,7 +155,8 @@ func (c *Client) GetBlob(ctx context.Context, sha string) ([]byte, error) {
 	data := make([]byte, 0, size)
 	per := max(1, blobReadBytes/BlobChunkSize)
 	for from := 0; from < chunks; from += per {
-		res, err := c.Query(ctx, `SELECT data, encoding FROM blob_chunks WHERE sha256 = $1 AND idx >= $2 AND idx < $3 ORDER BY idx`, sha, from, from+per)
+		// base64 without the line breaks encode() puts in every 76 characters: two thirds of what bytea's hex would cost.
+		res, err := c.Query(ctx, `SELECT replace(encode(data, 'base64'), E'\n', ''), encoding FROM blob_chunks WHERE sha256 = $1 AND idx >= $2 AND idx < $3 ORDER BY idx`, sha, from, from+per)
 		if err != nil {
 			return nil, err
 		}
@@ -161,10 +164,13 @@ func (c *Client) GetBlob(ctx context.Context, sha string) ([]byte, error) {
 			return nil, fmt.Errorf("db: blob %s has %d of its chunks at %d", sha, res.Len(), from)
 		}
 		for i := range res.Len() {
-			var stored []byte
-			var enc string
-			if err := res.Row(i).Scan(&stored, &enc); err != nil {
+			var b64, enc string
+			if err := res.Row(i).Scan(&b64, &enc); err != nil {
 				return nil, err
+			}
+			stored, err := base64.StdEncoding.DecodeString(b64)
+			if err != nil {
+				return nil, fmt.Errorf("db: blob %s chunk %d: %w", sha, from+i, err)
 			}
 			part, err := UnpackChunk(stored, enc)
 			if err != nil {
