@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "git": {
+    "deploymentEnabled": {
+      "staging": false
+    }
+  },
   "buildCommand": "bash scripts/vercel-build.sh",
   "ignoreCommand": "sh scripts/vercel-ignore.sh . ':!docs-site' ':!site' ':!docs' ':!bench' ':!tests' ':!.github' ':!CHANGELOG.md'",
   "outputDirectory": "internal/ui/web/dist",
