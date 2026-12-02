@@ -4,11 +4,12 @@ const stateWord: Record<PipState, string> = { idle: "waiting", run: "running", p
 
 export function LanePips({ pips }: { pips: PipState[] }) {
   return (
-    <ol className="flex gap-[3px]" aria-label="Lane steps">
+    <ol role="list" className="flex gap-[3px]">
       {STEPS.map((s, i) => (
-        <li key={s.name} className="pip" data-s={pips[i]} title={`${s.name}: ${stateWord[pips[i]]}`}>
-          <span className="sm:hidden">{i + 1}</span>
-          <span className="hidden sm:inline">{s.short}</span>
+        <li key={s.name} className="pip" data-s={pips[i]}>
+          <span aria-hidden="true" className="sm:hidden">{i + 1}</span>
+          <span aria-hidden="true" className="hidden sm:inline">{s.short}</span>
+          <span className="sr-only">{`${s.name}: ${stateWord[pips[i]]}`}</span>
         </li>
       ))}
     </ol>

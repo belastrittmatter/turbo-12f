@@ -2,16 +2,12 @@ export type PipState = "idle" | "run" | "pass" | "fail"
 export type Phase = "ask" | "confirm" | "run" | "release"
 
 export const STEPS = [
-  { short: "Analyze", name: "Analyzer" },
-  { short: "Engineer", name: "Engineer" },
-  { short: "QC", name: "QC" },
-  { short: "UI", name: "UI check" },
-  { short: "Deslop", name: "Deslop" },
-  { short: "Red team", name: "Red team" },
-  { short: "Review", name: "Code review" },
+  { short: "Plan", name: "Tech Lead" },
+  { short: "Build", name: "Developer" },
+  { short: "QA", name: "QA" },
 ] as const
 
-const STEP_MS = 700
+const STEP_MS = 1400
 const FAIL_HOLD_MS = 900
 const MERGE_AFTER_MS = 400
 
@@ -40,14 +36,14 @@ function laneEvents(lane: LaneSpec): { events: LaneEvent[]; mergedAt: number } {
       failed = true
       events.push({ t, pip: i, state: "fail", text: `${STEPS[i].name} failed: a test is red. Fix attempt 1 of 3` })
       t += FAIL_HOLD_MS
-      run(1, "Engineer fixes it in the same session")
+      run(1, "Developer fixes it in the same session")
       pass(1)
       run(i, `${STEPS[i].name} runs again`)
     }
     pass(i)
   }
   t += MERGE_AFTER_MS
-  events.push({ t, pip: null, state: "merged", text: "Merged into staging" })
+  events.push({ t, pip: null, state: "merged", text: "DevOps merged it into staging" })
   return { events, mergedAt: t }
 }
 
@@ -125,11 +121,11 @@ const laneBy = (id: string) => built.find((b) => b.id === id)!
 const filterFail = laneBy("filter").events.find((e) => e.state === "fail")!
 
 export const LOG: LogEntry[] = [
-  { t: 1900, text: "Context creator: one question answered" },
+  { t: 1900, text: "Product Owner: one question answered" },
   { t: 5000, text: "Spec confirmed, project gate passed" },
-  { t: T.run + 500, text: "Strategist planned 3 lanes" },
-  { t: laneBy("layout").events.find((e) => e.pip === 1 && e.state === "pass")!.t, text: "Shared layout: Engineer passed" },
-  { t: filterFail.t, text: "Tag filter: QC failed, back to Engineer" },
+  { t: T.run + 500, text: "Tech Lead split the spec into 3 parts" },
+  { t: laneBy("layout").events.find((e) => e.pip === 1 && e.state === "pass")!.t, text: "Shared layout: Developer passed" },
+  { t: filterFail.t, text: "Tag filter: QA failed, back to the Developer" },
   { t: laneBy("layout").mergedAt, text: "Shared layout merged into staging" },
   { t: laneBy("picker").mergedAt, text: "Tag picker merged into staging" },
   { t: laneBy("filter").mergedAt, text: "Tag filter merged into staging" },

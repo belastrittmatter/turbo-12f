@@ -109,7 +109,7 @@ function QuestionCard({ q, index, total, onAnswer }: { q: Question; index: numbe
 }
 
 function RunProgress({ lanes, instant }: { lanes: string[]; instant: boolean }) {
-  const STEP_MS = 420
+  const STEP_MS = 900
   const total = lanes.length * 220 + STEPS.length * STEP_MS + 600
   const [t, setT] = useState(instant ? total : 0)
   useEffect(() => {
@@ -132,8 +132,8 @@ function RunProgress({ lanes, instant }: { lanes: string[]; instant: boolean }) 
   }
   return (
     <div className="rounded-xl border p-4 sm:p-5">
-      <p className="mb-1 text-base font-medium">The Strategist planned {lanes.length} lanes</p>
-      <p className="text-muted-foreground mb-4 text-sm">Each lane runs the same seven steps at the same time.</p>
+      <p className="mb-1 text-base font-medium">The Tech Lead planned {lanes.length} parts</p>
+      <p className="text-muted-foreground mb-4 text-sm">The Tech Lead plans, the Developer builds and QA checks every part at the same time.</p>
       <ul className="space-y-3">
         {lanes.map((name, i) => (
           <li key={name}>
@@ -149,7 +149,7 @@ function RunProgress({ lanes, instant }: { lanes: string[]; instant: boolean }) 
             <p className="opacity-80">It waits for you. Only a person merges to main.</p>
           </>
         ) : (
-          <p>Lanes are building and checking. Scripts return the verdicts.</p>
+          <p>Parts are building and checking. Scripts return the verdicts.</p>
         )}
       </div>
     </div>
@@ -207,7 +207,7 @@ export default function Demo() {
     <div className="bg-card/60 overflow-hidden rounded-xl border" data-demo={stage}>
       <div className="flex items-center gap-3 border-b px-4 py-3">
         <span className="bg-primary size-2 rounded-full" />
-        <p className="text-sm font-medium">Context creator</p>
+        <p className="text-sm font-medium">Product Owner</p>
         <span className="text-muted-foreground ml-auto rounded-full border px-2.5 py-0.5 text-xs">Demo, runs in your browser</span>
       </div>
 
@@ -234,7 +234,7 @@ export default function Demo() {
               {hint && <p className="text-danger text-sm">{hint}</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <button type="submit" className="btn btn-primary">
-                  Ask the Context creator
+                  Ask the Product Owner
                 </button>
                 <span className="text-muted-foreground text-xs">or pick an example:</span>
               </div>

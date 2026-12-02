@@ -12,9 +12,9 @@ export type ChainLink = { hash: string; prev: string }
 const REQUEST = "Add category tags to the bakery blog"
 
 const columns: { id: Phase; name: string; role: string }[] = [
-  { id: "ask", name: "Ask", role: "Context creator" },
+  { id: "ask", name: "Ask", role: "Product Owner" },
   { id: "confirm", name: "Confirm", role: "Two gates" },
-  { id: "run", name: "Run", role: "Strategist, then lanes" },
+  { id: "run", name: "Run", role: "Tech Lead, Developer, QA" },
   { id: "release", name: "Release", role: "Gate, then a person" },
 ]
 
@@ -93,7 +93,7 @@ function RunBody({ f }: { f: Frame }) {
   return (
     <>
       {f.phase === "run" && <RequestCard />}
-      <p className={`text-muted-foreground text-xs transition-opacity ${f.planned ? "opacity-100" : "opacity-0"}`}>Strategist split the spec into {f.lanes.length} lanes. Each runs in its own offline cage.</p>
+      <p className={`text-muted-foreground text-xs transition-opacity ${f.planned ? "opacity-100" : "opacity-0"}`}>The Tech Lead split the spec into {f.lanes.length} parts. Each runs in its own offline cage.</p>
       <ul className="flex flex-col gap-2.5">
         {f.lanes.map((l) => (
           <li key={l.id} className={`rounded-md border border-dashed p-2 transition-opacity duration-300 ${f.planned && l.started ? "border-plum opacity-100" : "border-border opacity-40"}`}>
@@ -110,7 +110,7 @@ function RunBody({ f }: { f: Frame }) {
         <span className="tabular-nums">
           {merged} of {f.lanes.length}
         </span>
-        lanes merged into staging, one at a time
+        parts merged into staging, one at a time
       </p>
     </>
   )
@@ -216,9 +216,9 @@ export default function FactoryStage({ chain }: { chain: ChainLink[] }) {
         </div>
       </div>
       <p className="sr-only">
-        An illustration of one run: a request to add category tags is clarified, confirmed against a spec gate, split into three parallel lanes that each run seven checks, one lane fails QC and is fixed, the lanes merge into staging, and the release waits for a person to sign off before it reaches main.
+        An illustration of one run: a request to add category tags is clarified by the Product Owner, confirmed against a spec gate, and split by the Tech Lead into three parallel parts. In each part the Tech Lead plans, the Developer builds and QA checks; QA fails one part, the Developer fixes it, DevOps merges the parts into staging, and the release waits for a person to sign off before it reaches main.
       </p>
-      <p className="text-muted-foreground mt-3 text-xs">An illustration of one run, not live data. The factory app shows your own requests, lanes and event log.</p>
+      <p className="text-muted-foreground mt-3 text-xs">An illustration of one run, not live data. The factory app shows your own requests, parts and event log.</p>
     </LazyMotion>
   )
 }

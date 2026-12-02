@@ -4,7 +4,7 @@ import { doc } from "../lib/links"
 const items = [
   {
     q: "What is turbo-12f?",
-    a: "An open-source software factory. You describe a project or a change in plain language, the Context creator turns it into a confirmed spec, and parallel caged lanes build and check it. Passing work lands on staging, and a release pull request waits for your sign-off to main.",
+    a: "An open-source software factory run like a small development team. You describe a project or a change in plain language, the Product Owner turns it into a confirmed spec, the Tech Lead splits it into parts, and in parallel caged lanes the Developer builds each part and QA checks it. Passing work lands on staging, and a release pull request waits for your sign-off to main.",
   },
   {
     q: "Who decides whether work passes?",
@@ -12,11 +12,15 @@ const items = [
   },
   {
     q: "What happens when a check fails?",
-    a: "The failure output goes back to the same Engineer session, three attempts by default. A design flaw or a rejected review spends one of two retry tokens and sends the lane back to the Analyzer. If the same cause fails three times, or the tokens run out, the lane pauses and a person gets a plain-language summary.",
+    a: "QA's finding goes straight back to the same Developer session with the exact failure output, three attempts by default. A plan the Developer cannot build spends one of two retry tokens and goes back to the Tech Lead. If the same cause fails three times, or the tokens run out, the part pauses and a person gets a plain-language summary.",
+  },
+  {
+    q: "Can a project run every check in its own session?",
+    a: "Yes. Set the project's flow preference to classic, and QC, UI check, Deslop, Red team, Code review and SRE each get their own session for every part. The team flow is the default: on the same request and model it cost half as much and needed one extra try where classic needed eight. The release checks are the same in both.",
   },
   {
     q: "Can anything reach main without me?",
-    a: "No. Lanes merge into staging through a serialized merge queue, release checks run on the combined staging tree, and then a release pull request waits for a human. A human merge to main is one of twelve fixed factory rules that project settings cannot turn off.",
+    a: "No. Parts merge into staging through a serialized merge queue, release checks run on the combined staging tree, and then a release pull request waits for a human. A human merge to main is one of twelve fixed factory rules that project settings cannot turn off.",
   },
   {
     q: "Which models and machines does it use?",
@@ -24,7 +28,7 @@ const items = [
   },
   {
     q: "How do I see what happened in a run?",
-    a: "Every step, verdict, cost and decision is appended to a hash-chained event log, and t12 conversation verify checks the chain end to end. The factory app shows each run's lanes, gates and history.",
+    a: "Every step, verdict, cost and decision is appended to a hash-chained event log, and t12 conversation verify checks the chain end to end. The factory app shows each run's parts, who on the team did each step, the checks and the history.",
   },
   {
     q: "Is there a design system?",

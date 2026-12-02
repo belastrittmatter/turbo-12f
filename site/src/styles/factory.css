@@ -29,7 +29,7 @@
   clip-path: polygon(0.8125rem 0, 100% 0, calc(100% - 0.8125rem) 100%, 0 100%);
   transition: background-color 0.25s;
 }
-.pip > * {
+.pip > :not(.sr-only) {
   position: relative;
 }
 .pip[data-s="run"] {
