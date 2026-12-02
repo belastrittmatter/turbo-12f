@@ -17,7 +17,7 @@ import {
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, type ReactNode } from "react";
 import { DocsChatMarkdown, formatQuotePreview, isSafeHref } from "@/components/docs-chat-markdown";
 import {
   AIMessage,
@@ -89,6 +89,32 @@ export function formatModelLabel(rawModel?: string): string {
       .join(" ");
   }
   return trimmed;
+}
+
+const STATUS_WORD: Record<BackendStatusState["kind"], string> = {
+  idle: "Starting",
+  checking: "Connecting",
+  ready: "Online",
+  unavailable: "Offline",
+};
+
+/** Backend status as a dot and a word; the word is what screen readers and forced colours get. */
+export function BackendStatusMark({ status }: { status: BackendStatusState }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span
+        aria-hidden
+        className={cn(
+          "size-2 rounded-full",
+          status.kind === "ready" && "bg-success",
+          status.kind === "checking" && "bg-warning motion-safe:animate-pulse",
+          status.kind === "unavailable" && "bg-danger",
+          status.kind === "idle" && "bg-muted-foreground",
+        )}
+      />
+      {STATUS_WORD[status.kind]}
+    </span>
+  );
 }
 
 function getStageIndex(stage: DocsChatStage): number {
@@ -503,6 +529,7 @@ export function DocsChatPanel({
   onNavigate,
 }: DocsChatPanelProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerId = useId();
   const isPage = variant === "page";
   const isStreaming = requestState.kind === "streaming";
   const isUnavailable = backendStatus.kind === "unavailable";
@@ -518,12 +545,13 @@ export function DocsChatPanel({
   const contextualPrompts = useMemo(() => getStarterPrompts(pathname), [pathname]);
 
   useEffect(() => {
+    // field-sizing: content grows the composer natively; this measures it where that is unsupported.
     const element = textareaRef.current;
-    if (!element) {
+    if (!element || CSS.supports("field-sizing", "content")) {
       return;
     }
     element.style.height = "auto";
-    element.style.height = `${Math.min(element.scrollHeight, 160)}px`;
+    element.style.height = `${element.scrollHeight}px`;
   }, [input]);
 
   const handlePromptPick = (prompt: string) => {
@@ -546,16 +574,7 @@ export function DocsChatPanel({
         <>
           <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span
-                aria-hidden
-                className={cn(
-                  "size-2 shrink-0 rounded-full",
-                  isReady && "bg-emerald-500",
-                  isChecking && "animate-pulse bg-amber-500",
-                  isUnavailable && "bg-muted-foreground/50",
-                  backendStatus.kind === "idle" && "bg-muted-foreground/40",
-                )}
-              />
+              <BackendStatusMark status={backendStatus} />
               <div className="min-w-0 flex-1">
                 {title}
                 {subtitle}
@@ -567,8 +586,7 @@ export function DocsChatPanel({
                   href={expandHref}
                   onClick={() => onClose?.()}
                   aria-label="Open full-page assistant"
-                  title="Open full-page assistant"
-                  className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                  className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <Maximize2Icon className="size-3.5" aria-hidden />
                 </Link>
@@ -580,7 +598,6 @@ export function DocsChatPanel({
                   size="icon-sm"
                   onClick={onClear}
                   aria-label="Clear conversation"
-                  title="Clear conversation"
                 >
                   <Trash2Icon />
                 </Button>
@@ -592,7 +609,6 @@ export function DocsChatPanel({
                   size="icon-sm"
                   onClick={onClose}
                   aria-label="Close docs assistant"
-                  title="Close"
                 >
                   <XIcon />
                 </Button>
@@ -614,26 +630,17 @@ export function DocsChatPanel({
         <ChatViewport>
           {turns.length === 0 && requestState.kind === "idle" ? (
             isPage ? (
-              <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center px-6 py-10">
-                <div className="flex w-full flex-col items-center text-center">
-                  <div className="mb-4 flex size-11 items-center justify-center rounded-xl border border-border bg-card text-primary">
-                    {isChecking ? (
-                      <Loader2Icon className="size-5 animate-spin" aria-hidden />
-                    ) : (
-                      <BookOpenIcon className="size-5" aria-hidden />
-                    )}
-                  </div>
-                  <h1 className="font-sans text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
-                    Ask turbo-12f docs
-                  </h1>
-                  <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
-                    Answers come strictly from the indexed documentation pages with clickable
-                    citations and verbatim source excerpts.
-                  </p>
-                </div>
+              <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center px-6 py-10">
+                <h2 className="text-2xl font-semibold tracking-[-0.03em] text-balance text-foreground">
+                  Ask the turbo-12f docs
+                </h2>
+                <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
+                  Every answer links the pages it comes from.
+                </p>
+                <hr className="docs-plum-divider my-6" />
 
                 {isUnavailable && (
-                  <div className="mt-6 flex w-full justify-center">
+                  <div className="mb-6">
                     <OfflineNotice
                       message={unavailableMessage}
                       onRefreshStatus={onRefreshStatus}
@@ -642,29 +649,28 @@ export function DocsChatPanel({
                   </div>
                 )}
 
-                <div className="mt-8 grid w-full gap-2.5 sm:grid-cols-2">
+                <ul className="grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-2">
                   {WORKSPACE_PROMPT_GROUPS.map((group) => (
-                    <button
-                      key={group.id}
-                      type="button"
-                      onClick={() => handlePromptPick(group.prompt)}
-                      className="group flex cursor-pointer flex-col justify-between gap-1.5 rounded-xl border border-border bg-card p-3.5 text-left transition-colors hover:border-primary/40 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-foreground">
+                    <li key={group.id} className="grid">
+                      <button
+                        type="button"
+                        onClick={() => handlePromptPick(group.prompt)}
+                        className="group flex cursor-pointer flex-col gap-1 bg-card p-4 text-left transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                      >
+                        <span className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
                           {group.topic}
+                          <ArrowUpRightIcon
+                            className="size-3.5 shrink-0 text-muted-foreground group-hover:text-primary"
+                            aria-hidden
+                          />
                         </span>
-                        <ArrowUpRightIcon
-                          className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
-                          aria-hidden
-                        />
-                      </div>
-                      <p className="text-xs leading-relaxed text-muted-foreground">
-                        {group.prompt}
-                      </p>
-                    </button>
+                        <span className="text-xs text-pretty text-muted-foreground">
+                          {group.prompt}
+                        </span>
+                      </button>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </div>
             ) : isUnavailable ? (
               <div className="flex h-full min-h-full flex-col items-center justify-center p-4">
@@ -791,50 +797,52 @@ export function DocsChatPanel({
                 onSubmitQuestion(trimmedInput, { clearInput: true });
               }
             }}
-            className="flex min-w-0 flex-col rounded-2xl border border-border bg-card px-3.5 pt-2.5 pb-2 transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15"
+            className="flex min-w-0 flex-col rounded-2xl border border-input bg-card px-3.5 pt-2.5 pb-2 transition-colors focus-within:border-ring has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ring"
           >
+            <label htmlFor={composerId} className="sr-only">
+              Ask a question about the turbo-12f docs
+            </label>
             <textarea
+              id={composerId}
               ref={textareaRef}
               value={input}
               onChange={(event) => onInputChange(event.target.value)}
               onKeyDown={(event) => {
-                if (
-                  event.key === "Enter" &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing
-                ) {
-                  event.preventDefault();
-                  if (canSubmit) {
-                    onSubmitQuestion(trimmedInput, { clearInput: true });
-                  }
+                if (event.key !== "Enter" || event.shiftKey) {
+                  return;
                 }
+                event.preventDefault();
+                // An IME uses Enter to confirm a character; Safari reports that keystroke as keyCode 229.
+                if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                  return;
+                }
+                event.currentTarget.form?.requestSubmit();
               }}
               maxLength={MAX_QUESTION_LENGTH}
               disabled={composerDisabled}
               rows={isPage ? 2 : 1}
               placeholder={
                 isUnavailable
-                  ? "Docs assistant requires a live backend (t12 ui --serve-dir)"
-                  : "Ask about turbo-12f commands, architecture, or config..."
+                  ? "The assistant is offline"
+                  : "Ask about commands, architecture or config"
               }
-              aria-label="Ask a question about turbo-12f docs"
-              className="max-h-40 min-h-9 w-full resize-none bg-transparent text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
+              className="max-h-[10lh] min-h-[2lh] w-full resize-none bg-transparent text-sm leading-relaxed text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground disabled:cursor-not-allowed"
             />
             <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 pt-1">
-              <span className="truncate text-[0.6875rem] text-muted-foreground">
+              <span className="truncate text-xs text-muted-foreground" aria-live="polite">
                 {isChecking
-                  ? "Checking assistant availability..."
+                  ? "Connecting…"
                   : isStreaming
-                    ? "Generating cited answer..."
-                    : "Enter to send · Shift+Enter for new line"}
+                    ? "Writing a cited answer…"
+                    : "Enter to send, Shift+Enter for a new line"}
               </span>
               <div className="flex shrink-0 items-center gap-2">
                 {input.length >= CHAR_COUNTER_THRESHOLD && (
                   <span
                     className={cn(
-                      "font-mono text-[0.6875rem] tabular-nums",
+                      "font-mono text-xs tabular-nums",
                       input.length >= MAX_QUESTION_LENGTH
-                        ? "font-medium text-destructive"
+                        ? "font-medium text-danger"
                         : "text-muted-foreground",
                     )}
                   >

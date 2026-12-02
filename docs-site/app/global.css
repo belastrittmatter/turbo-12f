@@ -52,6 +52,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
   --color-sidebar: var(--sidebar);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -114,7 +117,10 @@ html {
   --accent-foreground: var(--color-fd-accent-foreground);
   --destructive: var(--color-fd-error);
   --border: var(--color-fd-border);
-  --input: var(--color-fd-border);
+  --input: #9c79a0;
+  --success: #147839;
+  --warning: #a94e08;
+  --danger: #9f1239;
   --ring: var(--color-fd-ring);
   --sidebar: var(--color-fd-card);
   --diagram-surface: #f7f4f8;
@@ -140,6 +146,10 @@ html {
 
 .dark {
   --plum-rule: #543554;
+  --input: #745b74;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #fb7185;
   --color-fd-background: #0c0c0c;
   --color-fd-foreground: #ffffff;
   --color-fd-muted: #18131a;

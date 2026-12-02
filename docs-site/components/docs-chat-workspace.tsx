@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeftIcon,
   CheckIcon,
   CopyIcon,
   ExternalLinkIcon,
@@ -12,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { DocsChatPanel, formatModelLabel } from "@/components/docs-chat-panel";
+import { BackendStatusMark, DocsChatPanel, formatModelLabel } from "@/components/docs-chat-panel";
 import { useDocsChatContext } from "@/components/docs-chat-provider";
 import { Button } from "@/components/optics/button";
 import {
@@ -32,6 +31,7 @@ function WorkspaceSidebar({ onThreadAction }: { onThreadAction?: () => void }) {
     threads,
     activeThreadId,
     backendStatus,
+    requestState,
     createThread,
     selectThread,
     deleteThread,
@@ -40,6 +40,9 @@ function WorkspaceSidebar({ onThreadAction }: { onThreadAction?: () => void }) {
   } = useDocsChatContext();
 
   const isReady = backendStatus.kind === "ready";
+  const activeThread = threads.find((thread) => thread.id === activeThreadId);
+  // The empty conversation already shows these topics as cards; repeat them here only once it has started.
+  const showTopics = (activeThread?.turns.length ?? 0) > 0 || requestState.kind !== "idle";
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-card text-card-foreground">
@@ -61,9 +64,7 @@ function WorkspaceSidebar({ onThreadAction }: { onThreadAction?: () => void }) {
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3">
         <div>
-          <p className="mb-2 px-2 font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">
-            Session threads
-          </p>
+          <h2 className="mb-2 px-2 text-xs font-medium text-muted-foreground">Conversations</h2>
           <div className="space-y-1">
             {threads.map((thread) => {
               const isActive = thread.id === activeThreadId;
@@ -72,7 +73,7 @@ function WorkspaceSidebar({ onThreadAction }: { onThreadAction?: () => void }) {
                 <div
                   key={thread.id}
                   className={cn(
-                    "group flex items-center gap-1 rounded-lg px-2 py-1.5 transition-colors",
+                    "group flex items-center gap-1 rounded-lg px-2 py-1 transition-colors",
                     isActive
                       ? "bg-accent text-foreground"
                       : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -84,7 +85,7 @@ function WorkspaceSidebar({ onThreadAction }: { onThreadAction?: () => void }) {
                       selectThread(thread.id);
                       onThreadAction?.();
                     }}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-xs"
+                    className="flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     <MessageSquareIcon className="size-3.5 shrink-0 opacity-70" aria-hidden />
                     <span className={cn("min-w-0 flex-1 truncate", isActive && "font-medium")}>
@@ -100,8 +101,8 @@ function WorkspaceSidebar({ onThreadAction }: { onThreadAction?: () => void }) {
                     <button
                       type="button"
                       onClick={() => deleteThread(thread.id)}
-                      aria-label={`Delete thread ${thread.title}`}
-                      className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100"
+                      aria-label={`Delete conversation ${thread.title}`}
+                      className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:opacity-100"
                     >
                       <Trash2Icon className="size-3" aria-hidden />
                     </button>
@@ -112,39 +113,37 @@ function WorkspaceSidebar({ onThreadAction }: { onThreadAction?: () => void }) {
           </div>
         </div>
 
-        <div>
-          <p className="mb-2 px-2 font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">
-            Starter topics
-          </p>
-          <div className="space-y-1">
-            {WORKSPACE_PROMPT_GROUPS.map((group) => (
-              <button
-                key={group.id}
-                type="button"
-                onClick={() => {
-                  if (isReady) {
-                    submitQuestion(group.prompt);
-                  } else {
-                    setInput(group.prompt);
-                  }
-                  onThreadAction?.();
-                }}
-                className="flex w-full cursor-pointer flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted/60"
-              >
-                <span className="text-xs font-medium text-foreground">{group.topic}</span>
-                <span className="line-clamp-1 text-[0.6875rem] text-muted-foreground">
-                  {group.description}
-                </span>
-              </button>
-            ))}
+        {showTopics && (
+          <div>
+            <h2 className="mb-2 px-2 text-xs font-medium text-muted-foreground">Topics</h2>
+            <div className="space-y-1">
+              {WORKSPACE_PROMPT_GROUPS.map((group) => (
+                <button
+                  key={group.id}
+                  type="button"
+                  onClick={() => {
+                    if (isReady) {
+                      submitQuestion(group.prompt);
+                    } else {
+                      setInput(group.prompt);
+                    }
+                    onThreadAction?.();
+                  }}
+                  className="flex w-full cursor-pointer flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <span className="text-xs font-medium text-foreground">{group.topic}</span>
+                  <span className="line-clamp-1 text-xs text-muted-foreground">
+                    {group.description}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="border-t border-border p-3">
-        <p className="mb-2 px-2 font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">
-          Agent resources
-        </p>
+        <h2 className="mb-2 px-2 text-xs font-medium text-muted-foreground">For agents</h2>
         <div className="space-y-1 text-xs">
           <Link
             href="/docs/reference/llms-and-agents"
@@ -271,63 +270,50 @@ export function DocsChatWorkspace() {
               </SheetPopup>
             </Sheet>
 
-            <div className="flex min-w-0 items-center gap-2">
-              <span
-                aria-hidden
-                className={cn(
-                  "size-2 shrink-0 rounded-full",
-                  isReady && "bg-emerald-500",
-                  isChecking && "animate-pulse bg-amber-500",
-                  !isReady && !isChecking && "bg-muted-foreground/50",
-                )}
-              />
-              <span className="truncate text-sm font-semibold text-foreground">
+            <div className="flex min-w-0 items-center gap-3">
+              <h1 className="truncate text-sm font-semibold text-foreground">
                 {activeThread?.title ?? "Docs assistant"}
-              </span>
-              <span className="hidden rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[0.6875rem] text-muted-foreground tabular-nums sm:inline-flex">
-                {isReady
-                  ? `${activeModelName} · ${backendStatus.status.pages} pages`
-                  : isChecking
-                    ? "Connecting..."
-                    : "Backend offline"}
-              </span>
+              </h1>
+              <BackendStatusMark status={backendStatus} />
+              {isReady && (
+                <span className="hidden truncate text-xs text-muted-foreground tabular-nums sm:inline">
+                  {backendStatus.status.pages} pages · {activeModelName}
+                </span>
+              )}
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
             {turns.length > 0 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={handleClear}
-                aria-label="Clear conversation"
-                className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-              >
-                <Trash2Icon className="size-3.5" />
-                <span className="hidden sm:inline">Clear</span>
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={handleCopyTranscript}
+                  aria-label={copiedTranscript ? "Transcript copied" : "Copy transcript"}
+                  className="gap-1.5 text-xs"
+                >
+                  {copiedTranscript ? (
+                    <CheckIcon className="size-3.5 text-success" />
+                  ) : (
+                    <CopyIcon className="size-3.5" />
+                  )}
+                  <span className="hidden sm:inline">{copiedTranscript ? "Copied" : "Copy"}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={handleClear}
+                  aria-label="Clear conversation"
+                  className="gap-1.5 text-xs"
+                >
+                  <Trash2Icon className="size-3.5" />
+                  <span className="hidden sm:inline">Clear</span>
+                </Button>
+              </>
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              disabled={turns.length === 0}
-              onClick={handleCopyTranscript}
-              className="gap-1.5 text-xs"
-            >
-              {copiedTranscript ? (
-                <>
-                  <CheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <CopyIcon className="size-3.5" />
-                  <span className="hidden sm:inline">Copy transcript</span>
-                </>
-              )}
-            </Button>
             <Button
               type="button"
               variant="ghost"
@@ -338,13 +324,6 @@ export function DocsChatWorkspace() {
               <PlusIcon className="size-3.5" />
               <span>New</span>
             </Button>
-            <Link
-              href="/docs"
-              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
-            >
-              <ArrowLeftIcon className="size-3" aria-hidden />
-              <span>Docs</span>
-            </Link>
           </div>
         </div>
 
