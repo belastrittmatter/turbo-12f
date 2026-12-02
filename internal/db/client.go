@@ -11,11 +11,40 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 )
+
+// traceEnv names a file every process appends one line to per database response: its bytes, the command that read it
+// and the statement. Unset, nothing is traced. It answers "which statement spends Neon's transfer" for one run or one
+// test, across every process it spawns.
+const traceEnv = "T12_DB_TRACE"
+
+var trace = sync.OnceValue(func() *os.File {
+	path := os.Getenv(traceEnv)
+	if path == "" {
+		return nil
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		slog.Warn("db trace not written", "path", path, "err", err)
+		return nil
+	}
+	return f
+})
+
+// traceProc is the command a trace line is for: the binary and its first word ("t12 run", "t12-ui").
+var traceProc = sync.OnceValue(func() string {
+	p := filepath.Base(os.Args[0])
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		p += " " + os.Args[1]
+	}
+	return p
+})
 
 // Stmt is one SQL statement with its parameters ($1, $2, ...).
 type Stmt struct {
@@ -227,12 +256,16 @@ func (c *Client) run(ctx context.Context, stmts []Stmt, opts BatchOptions, batch
 	if err != nil {
 		return nil, err
 	}
+	var label string
+	if trace() != nil {
+		label = brief(stmts)
+	}
 	started := time.Now()
 	var results []*Result
 	attempts := 0
 	for {
 		attempts++
-		results, err = c.attempt(ctx, body, asBatch, scoped, len(stmts), opts)
+		results, err = c.attempt(ctx, body, label, asBatch, scoped, len(stmts), opts)
 		if err == nil || !idempotent || attempts > c.cfg.Retries || ctx.Err() != nil || !errors.Is(err, ErrTransient) {
 			break
 		}
@@ -262,7 +295,7 @@ func (c *Client) run(ctx context.Context, stmts []Stmt, opts BatchOptions, batch
 	return results, nil
 }
 
-func (c *Client) attempt(ctx context.Context, body []byte, asBatch, scoped bool, want int, opts BatchOptions) ([]*Result, error) {
+func (c *Client) attempt(ctx context.Context, body []byte, label string, asBatch, scoped bool, want int, opts BatchOptions) ([]*Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.Endpoint, bytes.NewReader(body))
@@ -286,6 +319,9 @@ func (c *Client) attempt(ctx context.Context, body []byte, asBatch, scoped bool,
 	defer resp.Body.Close()
 	data, err := io.ReadAll(resp.Body)
 	c.bytes.Add(int64(len(data)))
+	if f := trace(); f != nil {
+		_, _ = fmt.Fprintf(f, "%d\t%s\t%s\n", len(data), traceProc(), label)
+	}
 	if err != nil {
 		return nil, &transportError{scrub(err)}
 	}

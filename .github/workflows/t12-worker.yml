@@ -211,7 +211,26 @@ jobs:
           T12_INPUT_JOB_KEY: ${{ inputs.job_key }}
           T12_INPUT_CREDENTIALS: ${{ inputs.credentials }}
           T12_INPUT_ARGS_JSON: ${{ inputs.args_json }}
+          # Every process of the run appends one line per database response (bytes, command, statement; never a
+          # parameter) here; the step after the run sums it, so a run that spends Neon's transfer says on what.
+          T12_DB_TRACE: ${{ runner.temp }}/db-trace.tsv
         run: env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY ./bin/t12-cloud-worker
+
+      - name: Database transfer by statement
+        if: always() && inputs.action != 'docs-chat'
+        continue-on-error: true
+        env:
+          TRACE: ${{ runner.temp }}/db-trace.tsv
+        run: |
+          [ -s "$TRACE" ] || { echo "No database reads were traced."; exit 0; }
+          {
+            awk -F'\t' '{ t += $1; n++ } END { printf "### Database transfer: %.1f MB in %d responses\n\n", t / 1e6, n }' "$TRACE"
+            echo '| KB | calls | command | statement |'
+            echo '|---:|---:|---|---|'
+            awk -F'\t' '{ k = $2 "\t" $3; b[k] += $1; c[k]++ } END { for (k in b) printf "%d\t%d\t%s\n", b[k], c[k], k }' "$TRACE" \
+              | sort -rn | head -25 \
+              | awk -F'\t' '{ gsub(/\|/, "\\|", $4); printf "| %d | %d | %s | `%s` |\n", $1 / 1000, $2, $3, $4 }'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Expired test sites (internal/trysite) are deleted at the provider by the next publish and by this step of any
       # job that runs anyway: one small database read when nothing expired, no job ever waits for an expiry.

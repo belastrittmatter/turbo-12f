@@ -83,6 +83,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Added
 
+- Each cloud run's summary shows its database transfer by statement (`T12_DB_TRACE` names the trace file), so a run
+  that eats Neon's 5 GB month says which query does it.
 - Connect your own Cloudflare or Vercel account under Your connections: the release's production step then deploys
   for real and health-checks it; with none connected production stays a dry run and says where to connect.
 - "Try it online for 2 hours": a free test site on the factory's account (`T12_TRY_*`), 3 live at once and 3 a day
