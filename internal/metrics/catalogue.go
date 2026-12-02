@@ -1,27 +1,21 @@
 package metrics
 
-// Direction says which way a metric is good.
 const (
-	Lower  = "lower"  // smaller is better
-	Higher = "higher" // larger is better
+	Lower  = "lower"
+	Higher = "higher"
 )
 
-// Def is the definition of one sloppiness metric. docs/metrics.md repeats it for people; a test keeps the two
-// in step.
 type Def struct {
 	Scope      string
 	Name       string
 	Title      string
-	Unit       string // count, ratio, seconds
-	Good       string // Lower or Higher
+	Unit       string
+	Good       string
 	Limit      float64
 	Definition string
-	// Hidden metrics are recorded but not drawn: they are inputs to another metric.
-	Hidden bool
+	Hidden     bool
 }
 
-// Breached says whether v is on the bad side of the limit. A value equal to the limit is not a breach, except
-// for a limit of 0 on a "lower is better" count, which no value above it may exceed anyway.
 func (d Def) Breached(v float64) bool {
 	if d.Good == Higher {
 		return v < d.Limit
@@ -29,7 +23,6 @@ func (d Def) Breached(v float64) bool {
 	return v > d.Limit
 }
 
-// Catalogue is every sloppiness metric, in display order.
 var Catalogue = []Def{
 	{ScopeUI, UIAxeSerious, "Serious accessibility issues", "count", Lower, 0,
 		"Elements axe-core reports with critical or serious impact on the screens a lane captured, summed over viewports.", false},
@@ -79,7 +72,6 @@ var Catalogue = []Def{
 		"Seconds from the person's first message to confirming the plan.", false},
 }
 
-// Lookup finds a metric's definition.
 func Lookup(name string) (Def, bool) {
 	for _, d := range Catalogue {
 		if d.Name == name {

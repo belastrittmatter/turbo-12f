@@ -1,10 +1,3 @@
-// Package dbtest gives a test its own Postgres schema on the test database, migrated and dropped with the
-// test, so tests never touch each other's rows nor the real database.
-//
-// It needs T12_TEST_DATABASE_URL (database t12_test: on Neon, or on the local Postgres behind cmd/t12-neon-local,
-// started by scripts/test-db.sh, which also prints T12_DB_ENDPOINT) and skips the test with a clear message when it
-// is unset. It refuses a URL whose database is not named like a test database and a URL that is DATABASE_URL: tests
-// never use the production variable.
 package dbtest
 
 import (
@@ -21,17 +14,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 )
 
-// EnvURL names the variable holding the test database's connection string.
 const EnvURL = "T12_TEST_DATABASE_URL"
 
-// URL returns the test connection string, or "" when it is not configured.
 func URL() string { return strings.TrimSpace(os.Getenv(EnvURL)) }
 
-// ambientProdURL is DATABASE_URL as the test process found it. Tests point DATABASE_URL at the test database for
-// child processes (t.Setenv), so the guard below compares against the value from before any test ran.
 var ambientProdURL = strings.TrimSpace(os.Getenv(db.EnvURL))
 
-// Base returns an unscoped client on the test database, skipping the test when it is not configured.
 func Base(t testing.TB) *db.Client {
 	t.Helper()
 	raw := URL()
@@ -61,8 +49,6 @@ func Base(t testing.TB) *db.Client {
 // its connection pool ("out of memory", "too many connection attempts"), so they take turns.
 var setup = make(chan struct{}, 4)
 
-// New returns a client scoped to a fresh schema with every migration applied. The schema is dropped when the
-// test ends.
 func New(t testing.TB) *db.Client {
 	t.Helper()
 	c := Scratch(t)
@@ -72,8 +58,6 @@ func New(t testing.TB) *db.Client {
 	return c
 }
 
-// migrate applies every migration to the schema c is scoped to, trying again when the shared test database is too
-// busy to answer (migrations are idempotent).
 func migrate(t testing.TB, c *db.Client) {
 	t.Helper()
 	var err error
@@ -91,7 +75,6 @@ func migrate(t testing.TB, c *db.Client) {
 	t.Fatalf("migrate test schema: %v", err)
 }
 
-// Scratch returns a client scoped to a fresh, empty schema (no migrations), dropped when the test ends.
 func Scratch(t testing.TB) *db.Client {
 	t.Helper()
 	base := Base(t)

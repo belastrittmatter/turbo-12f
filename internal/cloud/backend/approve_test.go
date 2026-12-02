@@ -9,8 +9,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
-// An OK given in the cloud must be the approval the merge policy reads on the next run, for the rules the lane waits on
-// now: a rule matched before an earlier park and since cleared is not approved again.
 func TestCloudApproveRecordsTheApprovalTheMergePolicyReads(t *testing.T) {
 	t.Parallel()
 	home := recordtest.New(t)

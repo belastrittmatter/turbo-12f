@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// Question metric names. docs/metrics.md defines each.
 const (
 	QuestionsAsked        = "questions.asked"
 	QuestionsRounds       = "questions.rounds"
@@ -64,7 +63,6 @@ func (q askedQuestion) optionNamed(answer string) (option, bool) {
 	return option{}, false
 }
 
-// suggested is true when the answer is the factory's own suggestion: the recommended text or option.
 func (q askedQuestion) suggested(answer string) bool {
 	a := norm(answer)
 	if a == "" {
@@ -84,8 +82,6 @@ func sameQuestionText(asked, answered string) bool {
 	return a != "" && b != "" && (a == b || strings.HasPrefix(a, b) || strings.HasPrefix(b, a))
 }
 
-// answersTo reads a person's message against the batch it answers: numbered "Answer:" blocks answer the
-// questions they name; a plain reply to a batch of exactly one question answers that question.
 func answersTo(text string, batch []askedQuestion) map[int]string {
 	out := map[int]string{}
 	text = strings.TrimSpace(text)
@@ -124,10 +120,9 @@ func decidedFor(v any) int {
 	return 0
 }
 
-// QuestionSamples measures the questions the factory asked in a conversation, from its events.
 func QuestionSamples(conversation, project string, events []Event) []Sample {
 	var (
-		batches        [][]askedQuestion // context questions, one batch per turn
+		batches        [][]askedQuestion
 		asked          int
 		touched        bool
 		first, confirm time.Time
@@ -192,7 +187,7 @@ func QuestionSamples(conversation, project string, events []Event) []Sample {
 					defaulted++
 				}
 			}
-			batches = append(batches, nil) // the batch is answered; the next question starts a new one
+			batches = append(batches, nil)
 		case EvSpecWritten:
 			if gate, ok := e.Detail["gate_open"].(bool); ok && !gate {
 				plans++

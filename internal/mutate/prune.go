@@ -21,9 +21,6 @@ import (
 	"time"
 )
 
-// SecurityPackages are the packages whose tests are never pruning
-// candidates: a test that exercises one of them guards a refusal or a
-// security property. Paths are relative to the module.
 var SecurityPackages = []string{
 	"internal/sandbox", "internal/cage", "internal/evidence",
 	"internal/store", "internal/model", "internal/profile",
@@ -31,8 +28,6 @@ var SecurityPackages = []string{
 
 var refusalWords = regexp.MustCompile(`(?i)refus|reject|den[yi]`)
 
-// IsRefusalTest reports whether a test name or any of its recorded failure
-// messages mentions a refusal (refuse, refused, reject, deny, denied, and their forms).
 func IsRefusalTest(name string, messages []string) bool {
 	if refusalWords.MatchString(name) {
 		return true
@@ -40,14 +35,12 @@ func IsRefusalTest(name string, messages []string) bool {
 	return slices.ContainsFunc(messages, refusalWords.MatchString)
 }
 
-// SecurityTargets returns the names of the Test functions in one test file
-// whose body refers to a package of SecurityPackages (through its import).
 func SecurityTargets(file string, src []byte, modPath string) (map[string]bool, error) {
 	f, err := parser.ParseFile(token.NewFileSet(), file, src, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
-	names := map[string]bool{} // local import names of security packages
+	names := map[string]bool{}
 	for _, imp := range f.Imports {
 		p, _ := strconv.Unquote(imp.Path.Value)
 		for _, sp := range SecurityPackages {
@@ -78,22 +71,13 @@ func SecurityTargets(file string, src []byte, modPath string) (map[string]bool, 
 	return out, nil
 }
 
-// TestInfo is what pruning knows about one test: the cover blocks it
-// reaches and the mutants (fingerprints) it kills.
 type TestInfo struct {
 	ID     string
 	Blocks []string
 	Kills  []string
-	Keep   bool // never a candidate: it guards a refusal, or its kills are not fully known
+	Keep   bool
 }
 
-// PruneCandidates returns the tests that can go without losing coverage or
-// kills: every block and every killed mutant of a candidate is also reached
-// or killed by a test that stays. Tests are examined from the least
-// covering up, and a test that is listed stops counting for the rest, so
-// deleting the whole list leaves every block and kill in place. A test marked
-// Keep, and a test that reaches no block at all (it is about something else),
-// is never listed.
 func PruneCandidates(tests []TestInfo) []string {
 	blockCount, killCount := map[string]int{}, map[string]int{}
 	for _, t := range tests {
@@ -135,18 +119,15 @@ func PruneCandidates(tests []TestInfo) []string {
 	return out
 }
 
-// PruneConfig is one pruning run.
 type PruneConfig struct {
 	Module string
-	Pkgs   []string   // packages whose coverage counts
-	Tests  [][]string // test tiers, each a list of package patterns
-	Report string     // mutation report with the kills; may be missing
+	Pkgs   []string
+	Tests  [][]string
+	Report string
 	Jobs   int
 	Out    io.Writer
 }
 
-// Prune measures the cover blocks of every test on its own and lists the
-// pruning candidates. It deletes nothing.
 func Prune(ctx context.Context, cfg PruneConfig) error {
 	modOut, err := goOutput(ctx, cfg.Module, "list", "-m")
 	if err != nil {
@@ -211,7 +192,7 @@ func Prune(ctx context.Context, cfg PruneConfig) error {
 		}
 	}
 
-	blocks := make([]map[string]bool, len(jobs)) // nil: the test fails alone
+	blocks := make([]map[string]bool, len(jobs))
 	var wg sync.WaitGroup
 	next := make(chan int)
 	for w := 0; w < max(1, cfg.Jobs); w++ {
@@ -254,8 +235,6 @@ func Prune(ctx context.Context, cfg PruneConfig) error {
 		}
 		slices.Sort(info.Blocks)
 		guard := security[j.id] || IsRefusalTest(j.name, messages[j.id])
-		// A mutant is run against a later tier only when the earlier ones missed it,
-		// so a later-tier test's kills are known only in part.
 		info.Keep = guard || j.tier > 0
 		switch {
 		case len(info.Blocks) == 0:
@@ -281,8 +260,6 @@ func Prune(ctx context.Context, cfg PruneConfig) error {
 	return nil
 }
 
-// coverOfTest runs one test alone and returns the keys of the blocks it
-// reached, or nil when it did not pass.
 func coverOfTest(ctx context.Context, tmp string, i int, bin, dir, name string) map[string]bool {
 	profile := filepath.Join(tmp, fmt.Sprintf("c%d.out", i))
 	defer os.Remove(profile)
@@ -296,7 +273,7 @@ func coverOfTest(ctx context.Context, tmp string, i int, bin, dir, name string) 
 	}
 	f, err := os.Open(profile)
 	if err != nil {
-		return map[string]bool{} // no profile: the test reached no instrumented code
+		return map[string]bool{}
 	}
 	defer f.Close()
 	bs, err := ParseCover(f)

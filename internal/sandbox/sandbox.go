@@ -1,20 +1,3 @@
-// Package sandbox is the safe-execution policy: forbidden bypass flags,
-// the environment a command may see, the verify-home, the docker argv and
-// the choice of adapter. The Landlock cage itself is in landlock.go.
-//
-// What the core enforces, deterministically:
-//   - A forbidden bypass flag is rejected before any command launches.
-//   - Credentials and git-redirecting variables are stripped from every
-//     subprocess environment.
-//   - Verification commands run with an empty verify-home and, where the OS
-//     supports it, under a Landlock cage: worktree, verify-home and the task's
-//     temp dir writable,
-//     system dirs read-only, all TCP denied, no unix socket or signal reaching
-//     a process outside the cage (Landlock ABI 9; older kernels get fewer rules).
-//
-// What it does not claim: on a host with no adapter nothing above stops a
-// subprocess from reaching the network or the rest of the filesystem. The
-// safety probes measure that gap; they are not part of this package yet.
 package sandbox
 
 import (
@@ -41,8 +24,6 @@ import (
 
 var forbiddenBypassFlags = []string{"--dangerously-skip-permissions", "--no-sandbox", "--bypass-sandbox"}
 
-// CheckCommand rejects permission-bypass flags. A flag must be a whole token or
-// `flag=value`; a substring inside another token (a path, a code string) does not trigger.
 func CheckCommand(argv []string) error {
 	for _, token := range argv {
 		lower := strings.ToLower(strings.TrimSpace(token))
@@ -86,7 +67,6 @@ var forbiddenEnvPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)^TURBO_.*_URL$`),
 }
 
-// IsForbiddenEnvKey says whether a variable is withheld from every command the factory starts.
 func IsForbiddenEnvKey(key string) bool {
 	if forbiddenEnvExact[strings.ToUpper(key)] {
 		return true
@@ -118,16 +98,10 @@ func WithEnv(environ []string, set map[string]string) []string {
 	return out
 }
 
-// VerifyHome is a task's private home for verification commands.
 func VerifyHome(home, taskID string) string {
 	return filepath.Join(home, "verify-home", taskID)
 }
 
-// TempDir is a task's private temp directory for verification commands. It is under the host's
-// temp dir (normally tmpfs), not in the state home: the factory's own tests write thousands of
-// files with fsync, which on the state home's disk took ten times as long and pushed the unit tier
-// past its limit by chance. The name carries a hash of the state home, so two state homes with the
-// same task id do not share one, and the task id, so a task has its own.
 func TempDir(home, taskID string) string {
 	abs, err := filepath.Abs(home)
 	if err != nil {
@@ -137,8 +111,6 @@ func TempDir(home, taskID string) string {
 	return filepath.Join(os.TempDir(), "t12-"+hex.EncodeToString(sum[:4])+"-"+taskID)
 }
 
-// RemoveTempDir deletes a task's temp directory. A symlink planted at its path is removed as a
-// link and never followed.
 func RemoveTempDir(home, taskID string) error {
 	return os.RemoveAll(TempDir(home, taskID))
 }
@@ -388,9 +360,6 @@ func openPrivateDir(path, what string) (*os.File, error) {
 	return dir, nil
 }
 
-// makePrivateDir creates path 0700, or accepts one that is already a directory of this user. It
-// refuses a symlink or a directory of another user (the host's temp dir is shared), never following
-// either: the directory is opened with O_NOFOLLOW and judged by what it is. what names the directory in the refusal.
 func makePrivateDir(path, what string) error {
 	if err := os.Mkdir(path, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
@@ -403,10 +372,6 @@ func makePrivateDir(path, what string) error {
 	return dir.Chmod(0o700)
 }
 
-// GoCacheDir is where a project's shared Go build cache lives: `go-cache/<project>` in the state
-// home. A task that names no project (a profile without projects) uses the folder `_none`, which no
-// project name can take (they start with a letter or digit). Any other name that is not a plain
-// folder name is refused.
 func GoCacheDir(home, project string) (string, error) {
 	name := project
 	switch {
@@ -418,10 +383,6 @@ func GoCacheDir(home, project string) (string, error) {
 	return filepath.Join(home, "go-cache", name), nil
 }
 
-// GoCache creates a project's shared Go build cache, private (0700) and never a symlink or a
-// directory of another user, and returns its path. Go's cache is safe for concurrent writers, so
-// every run of the project shares it; two projects never do. Only the core's untimed build step may
-// get it writable (runner.Sandbox.GoCache): whoever can write it can plant what a later build reads.
 func GoCache(home, project string) (string, error) {
 	dir, err := GoCacheDir(home, project)
 	if err != nil {
@@ -465,11 +426,6 @@ func VerificationEnv(home, taskID string) (map[string]string, error) {
 	return env, nil
 }
 
-// ToolchainDirs are host toolchain directories outside the system dirs (a mise,
-// nvm or asdf install of node or python, a GOROOT) that verification commands
-// may read and execute. They come from T12_TOOLCHAIN_DIRS, a path list. Each
-// entry must be an absolute, existing directory; the user's home and every directory that
-// contains it (`/home`, `/`) are refused, since they would expose credential stores to the command.
 func ToolchainDirs(getenv func(string) string, userHome string) ([]string, error) {
 	var dirs []string
 	realHome, err := filepath.EvalSymlinks(userHome)
@@ -498,30 +454,15 @@ func ToolchainDirs(getenv func(string) string, userHome string) ([]string, error
 	return dirs, nil
 }
 
-// HostToolchainDirs reads T12_TOOLCHAIN_DIRS from the process environment.
 func HostToolchainDirs() ([]string, error) {
 	home, _ := os.UserHomeDir()
 	return ToolchainDirs(os.Getenv, home)
 }
 
-// DefaultDockerImage has the Go toolchain the factory's own profile runs; it is the image of container/Dockerfile.
 const DefaultDockerImage = "golang:1.27"
 
-// ProcessHeadroom is how many processes and threads a caged command may add to what its user
-// already runs. A Go build or test counts every thread, and the integration tier, run in a cage, was
-// refused forks at 4096. A command that forks without end still hits this limit long before the host is out of tasks.
 const ProcessHeadroom = 8192
 
-// DockerRunArgv is the `docker run` argv for one verification command. The
-// container gets no network (not even to the host), the worktree, the
-// verify-home and the task's temp dir (tempDir, when not empty) mounted at their host paths, and the project's
-// shared Go build cache (goCache, when not empty) mounted read-write at its host path: the caller sets it only for
-// the build step, the one command that may write it. The host user's uid/gid (so files it
-// creates in the worktree are owned by the host user), and only the verification
-// env: never the host's environment, so no secret can ride in through `-e`.
-// It drops every capability, forbids privilege gain and caps the process count, as the cage
-// container does, and carries a name so a timeout can remove the container.
-// The command itself is the trailing argv, never a shell string.
 func DockerRunArgv(name, image, worktree, verifyHome, tempDir, goCache string, env map[string]string, argv, readOnly []string) []string {
 	return DockerRunArgvIn(name, image, worktree, worktree, verifyHome, tempDir, goCache, false, env, argv, readOnly)
 }
@@ -561,8 +502,6 @@ func validUint32(s string) bool {
 	return err == nil
 }
 
-// DockerRunArgvIn is DockerRunArgv with an explicit container working directory. When workdir is
-// inside worktree (for example a Go package directory for a prebuilt test binary), -w uses workdir;
 func DockerRunArgvIn(name, image, worktree, workdir, verifyHome, tempDir, goCache string, network bool, env map[string]string, argv, readOnly []string) []string {
 	containerDir := worktree
 	if workdir != "" {
@@ -611,19 +550,15 @@ func bind(path, mode string) string {
 	return src + ":" + path + ":" + mode
 }
 
-// Host is what adapter resolution asks of the machine; tests pass a fake.
 type Host interface {
 	Getenv(key string) string
-	// GOOS is the operating system ("linux", "darwin").
 	GOOS() string
-	// MacOSMajor is the major version of macOS (26 for macOS 26.x); it is asked only when GOOS is "darwin".
 	MacOSMajor() (int, error)
 	LandlockAvailable() bool
 	DockerAvailable() bool
 	DockerImagePresent(image string) bool
 }
 
-// MinMacOSMajor is the oldest macOS the factory supports.
 const MinMacOSMajor = 26
 
 type osHost struct{}
@@ -661,8 +596,6 @@ func dockerCLIOutput(timeout time.Duration, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// DockerCPUs is the CPU count of the machine the Docker daemon runs on (a VM on macOS), or 0 when it does
-// not answer: checks run there, so their slots follow it.
 func DockerCPUs() int {
 	out, err := dockerCLIOutput(15*time.Second, "info", "--format", "{{.NCPU}}")
 	if err != nil {
@@ -677,10 +610,8 @@ func DockerImageID(image string) string {
 	return out
 }
 
-// OSHost answers from this machine.
 var OSHost Host = osHost{}
 
-// DetectAdapter is the adapter `auto` picks: landlock where the kernel can deny TCP, else none.
 func DetectAdapter(h Host) string {
 	if h.LandlockAvailable() {
 		return "landlock"
@@ -688,12 +619,6 @@ func DetectAdapter(h Host) string {
 	return "none"
 }
 
-// ResolveAdapter picks (adapter, image) for a task. The request comes from the
-// task's sandbox_adapter / sandbox_image, else T12_SANDBOX_ADAPTER /
-// T12_SANDBOX_IMAGE, else auto. An explicit docker request fails closed at
-// admission: the daemon must answer and the image must already be present
-// locally; there are no implicit pulls mid-run. An explicit landlock request
-// fails closed when the kernel cannot do it.
 func ResolveAdapter(h Host, taskAdapter, taskImage string) (adapter, image string, err error) {
 	requested := first(taskAdapter, h.Getenv("T12_SANDBOX_ADAPTER"), "auto")
 	image = first(taskImage, h.Getenv("T12_SANDBOX_IMAGE"), DefaultDockerImage)
@@ -713,7 +638,6 @@ func ResolveAdapter(h Host, taskAdapter, taskImage string) (adapter, image strin
 		return "landlock", "", nil
 	case "auto":
 		if adapter = DetectAdapter(h); adapter == "none" && mac {
-			// macOS has no Landlock, and an unwrapped run there would give a worker the whole machine.
 			return dockerAdapter(h, image, "macOS has no Landlock, so the factory runs its commands in Docker: ")
 		}
 		return adapter, "", nil
@@ -721,7 +645,6 @@ func ResolveAdapter(h Host, taskAdapter, taskImage string) (adapter, image strin
 	return "", "", fmt.Errorf("unknown sandbox_adapter %q; use 'docker', 'landlock', or 'auto'", requested)
 }
 
-// dockerAdapter admits docker: the daemon must answer and the image must already be present.
 func dockerAdapter(h Host, image, why string) (string, string, error) {
 	if !h.DockerAvailable() {
 		return "", "", fmt.Errorf("%sDocker is unavailable (no docker binary, or the daemon does not answer `docker info`); start Docker Desktop, Colima or OrbStack", why)

@@ -8,12 +8,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
 )
 
-// formalNone is what a run and profile-check record when the project has no formal verification skill.
 const formalNone = "none"
 
-// verifySkills is what a project commits for verification: the verify skill folder, which it must
-// have, and its formal verification skill folder, which is optional ("none" when absent). tracked
-// lists the repo-relative files under the verify skill's parent folder.
 func verifySkills(prof profile.Profile, projectPaths, tracked []string) (verify, formal string, err error) {
 	verify = prof.VerifySkillDir(projectPaths)
 	if !profile.HasVerifySkill(verify, tracked) {
@@ -26,9 +22,6 @@ func verifySkills(prof profile.Profile, projectPaths, tracked []string) (verify,
 	return verify, formal, nil
 }
 
-// checkRepoVerifySkills is profile-check's half of D13: every started project (every project that
-// has tiers; a declared project with none is not started), or the repo itself when the profile
-// declares none, commits a verify skill: it is in HEAD, not only on disk. It returns one line per project.
 func checkRepoVerifySkills(git gitio.Git, repo string, prof profile.Profile) ([]string, error) {
 	type target struct {
 		name  string

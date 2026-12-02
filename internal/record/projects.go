@@ -40,7 +40,6 @@ func scanProject(r db.Row) (ConnectedProject, error) {
 	return p, nil
 }
 
-// ProjectUpsert is the statement that stores p, for the registry and for the importer.
 func ProjectUpsert(p ConnectedProject) db.Stmt {
 	return db.Idem(`
 INSERT INTO projects (`+projectCols+`)

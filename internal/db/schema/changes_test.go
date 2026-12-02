@@ -49,7 +49,6 @@ func appendEvent(t *testing.T, c *db.Client, stream string, seq int64, prev stri
 	return hash
 }
 
-// A row bumps the scope of the conversation it belongs to (and "convs"), never another conversation's.
 func TestChangesFollowTheConversationARowBelongsTo(t *testing.T) {
 	c := dbtest.New(t)
 	appendEvent(t, c, "request:"+convA, 1, "genesis")
@@ -81,7 +80,6 @@ func TestChangesFollowTheConversationARowBelongsTo(t *testing.T) {
 	}
 }
 
-// Appending an event also moves conversations.last_seq; the event is already counted, so that update is not.
 func TestChangesIgnoreSequenceBookkeepingAndLeaseRenewals(t *testing.T) {
 	c := dbtest.New(t)
 	if _, err := c.Exec(ctx(t), `INSERT INTO conversations (request_id, title) VALUES ($1, 'one')`, convA); err != nil {
@@ -133,7 +131,6 @@ func TestChangesIgnoreSequenceBookkeepingAndLeaseRenewals(t *testing.T) {
 	}
 }
 
-// Writers on different conversations, and on the same one, never deadlock or lose a count.
 func TestChangesSurviveConcurrentAppends(t *testing.T) {
 	c := dbtest.New(t)
 	const writers, each = 6, 10

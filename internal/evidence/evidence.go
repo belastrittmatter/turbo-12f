@@ -1,6 +1,3 @@
-// Package evidence writes an artifact with its hash and verifies it later by re-reading it. Evidence lives in
-// the database as files of the run's scope (blobs addressed by sha256); a missing file, a changed hash or a name
-// that leaves the evidence folder fails closed.
 package evidence
 
 import (
@@ -21,8 +18,6 @@ const Provenance = "observed-helper-execution"
 
 type Ref = map[string]any
 
-// RefPath is the path a ref records for evidence called name of the run called scope: a label for people, not a
-// place on disk. The file is found by scope and name.
 func RefPath(scope, name string) string { return path.Join("evidence", scope, name) }
 
 func cleanName(name string) (string, error) {
@@ -33,8 +28,6 @@ func cleanName(name string) (string, error) {
 	return clean, nil
 }
 
-// Write stores data as the named evidence file of the task. A name is a file name, or a path in
-// a subdirectory (a lane's `unit/`); one that leaves the evidence directory is refused.
 func Write(h record.Home, taskID, name string, data []byte) (Ref, error) {
 	clean, err := cleanName(name)
 	if err != nil {
@@ -53,8 +46,6 @@ func Write(h record.Home, taskID, name string, data []byte) (Ref, error) {
 	}, nil
 }
 
-// VerifyRef checks that the evidence the ref names is stored under the run called scope (the task id, or the
-// archive name of a superseded run) with the hash the ref recorded.
 func VerifyRef(h record.Home, scope string, ref Ref) error {
 	if ref == nil || ref["provenance"] != Provenance {
 		return fmt.Errorf("evidence ref missing provenance: %v", ref["name"])
@@ -77,7 +68,6 @@ func VerifyRef(h record.Home, scope string, ref Ref) error {
 	return nil
 }
 
-// Read returns the bytes of the evidence the ref names, after VerifyRef's checks and a re-hash of the bytes.
 func Read(h record.Home, scope string, ref Ref) ([]byte, error) {
 	if err := VerifyRef(h, scope, ref); err != nil {
 		return nil, err
@@ -97,8 +87,6 @@ func Read(h record.Home, scope string, ref Ref) ([]byte, error) {
 	return data, nil
 }
 
-// WriteObservation stores what a command did (argv, exit, duration, output) as evidence.
-// The ref carries the observation's numbers, so a later step can read them without the file.
 func WriteObservation(h record.Home, taskID, name string, obs runner.Observation, deps []string) (Ref, error) {
 	var text strings.Builder
 	fmt.Fprintf(&text, "$ %s\nexit=%d timed_out=%s duration_s=%s sandbox=%s deps=%s",
@@ -130,7 +118,6 @@ func pyBool(b bool) string {
 	return "False"
 }
 
-// pyFloat prints a number as Python's str(float) does: a whole number keeps its ".0".
 func pyFloat(f float64) string {
 	s := strconv.FormatFloat(f, 'f', -1, 64)
 	if !strings.ContainsAny(s, ".") {

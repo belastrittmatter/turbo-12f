@@ -197,9 +197,6 @@ func releaseMerge(e env, h record.Home, g release.GateResult, cs []release.Carri
 	return nil
 }
 
-// ensureBuilt makes the built files of main's tree present on this host when a real deploy is about to upload them.
-// A worker job starts with an empty scratch, so a tree whose artifact the staging dry-run kept (in the database) has
-// no dist/ here: it is built again, the same way. A tree no staging dry-run kept is left alone: Promote refuses it.
 func ensureBuilt(h record.Home, b release.Bound, req string, d devops.Deployer) error {
 	if _, ok := d.(*devops.AccountDeployer); !ok {
 		return nil

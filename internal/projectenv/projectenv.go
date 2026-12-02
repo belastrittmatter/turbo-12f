@@ -1,8 +1,3 @@
-// Package projectenv is the per-project environment-variable store: values are sealed with
-// AES-256-GCM, never returned in plaintext after they are saved, and handed only to the processes a run,
-// a preview or a deploy starts. The ciphertexts are rows of project_env_vars in Postgres; the master key is
-// never stored there: it comes from the environment variable T12_PROJECT_ENV_KEY (a Vercel secret on the
-// cloud, ~/.config/t12/env on a host).
 package projectenv
 
 import (
@@ -26,14 +21,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
-// KeyEnv names the environment variable holding the master key: the base64 (or 64 hex digits) of 32 random bytes.
 const KeyEnv = "T12_PROJECT_ENV_KEY"
 
-// ErrNoKey is what a store reports when it needs the master key and the environment has none.
 var ErrNoKey = errors.New(KeyEnv + " is not set: the project variables key lives in the environment (a Vercel secret, or ~/.config/t12/env), never in the database")
 
-// Environments a variable can be scoped to. Development is the factory's own runs (build, check,
-// verify); Preview is the served preview of the project; Production is the deploy step.
 const (
 	Development = "development"
 	Preview     = "preview"
@@ -46,19 +37,15 @@ const (
 	MaxVars       = 100
 	MaxValueBytes = 32 << 10
 	keyBytes      = 32
-	// minRedact is the shortest value the runner scrubs from command output; a one or two
-	// character value ("1", "on") would mangle every line that contains it.
-	minRedact = 6
+	minRedact     = 6
 )
 
 var (
-	namePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
-	// reservedPrefixes are the variables the sandbox sets for itself; a project must not move them.
+	namePattern      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 	reservedPrefixes = []string{"XDG_", "GIT_", "T12_", "LD_", "DYLD_", "NODE_OPTIONS"}
 	reservedNames    = []string{"HOME", "TMPDIR", "PATH", "GOCACHE", "GOENV", "GOFLAGS", "SHELL", "USER", "PWD"}
 )
 
-// Entry is what the store tells about a variable after it is saved: never the value.
 type Entry struct {
 	Name         string   `json:"name"`
 	Environments []string `json:"environments"`
@@ -66,7 +53,6 @@ type Entry struct {
 	UpdatedBy    string   `json:"updatedBy,omitempty"`
 }
 
-// sealed is one row of project_env_vars.
 type sealed struct {
 	Name         string
 	Environments []string
@@ -76,8 +62,6 @@ type sealed struct {
 	UpdatedBy    string
 }
 
-// Store reads and writes a project's variables through h's database. Its key is the environment's unless
-// WithKey gave it one.
 type Store struct {
 	Home record.Home
 	key  string
@@ -85,10 +69,8 @@ type Store struct {
 
 func Open(h record.Home) Store { return Store{Home: h} }
 
-// WithKey is the store using key (in the format of KeyEnv) instead of the environment's.
 func (s Store) WithKey(key string) Store { s.key = key; return s }
 
-// GenerateKey is a new master key in the format KeyEnv takes.
 func GenerateKey() string {
 	fresh := make([]byte, keyBytes)
 	if _, err := rand.Read(fresh); err != nil {
@@ -106,7 +88,6 @@ func checkProject(p string) error {
 	return nil
 }
 
-// ValidName says whether a variable name may be stored.
 func ValidName(name string) error {
 	if !namePattern.MatchString(name) {
 		return errors.New("a variable name starts with a letter or underscore and holds letters, digits and underscores (at most 128)")
@@ -141,7 +122,6 @@ func normalizeEnvs(envs []string) ([]string, error) {
 	return out, nil
 }
 
-// ParseKey decodes a master key as KeyEnv gives it: base64 (standard, URL or unpadded) or 64 hex digits of 32 bytes.
 func ParseKey(raw string) ([]byte, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -195,7 +175,6 @@ func entryOf(v sealed) Entry {
 	return Entry{Name: v.Name, Environments: slices.Clone(v.Environments), UpdatedAt: v.UpdatedAt.UTC().Format(time.RFC3339), UpdatedBy: v.UpdatedBy}
 }
 
-// List is every variable of a project by name, without values.
 func (s Store) List(project string) ([]Entry, error) {
 	if err := checkProject(project); err != nil {
 		return nil, err
@@ -211,8 +190,6 @@ func (s Store) List(project string) ([]Entry, error) {
 	return out, nil
 }
 
-// Set saves a variable (a new one, or a new value for the name), sealed. envs empty means all
-// three environments.
 func (s Store) Set(project, name, value string, envs []string, by string) (Entry, error) {
 	if err := checkProject(project); err != nil {
 		return Entry{}, err
@@ -247,7 +224,6 @@ func (s Store) Set(project, name, value string, envs []string, by string) (Entry
 		Cipher:    base64.StdEncoding.EncodeToString(g.Seal(nil, nonce, []byte(value), aad(project, name))),
 		UpdatedAt: time.Now().UTC().Truncate(time.Second), UpdatedBy: by,
 	}
-	// The limit is checked in the statement itself, so two writers cannot both take the last slot.
 	res, err := s.Home.DB.ExecIdem(s.ctx(), `
 INSERT INTO project_env_vars (project, name, environments, nonce, cipher, updated_at, updated_by)
 SELECT $1::text, $2::text, $3::jsonb, $4::text, $5::text, $6::timestamptz, $7::text
@@ -265,7 +241,6 @@ ON CONFLICT (project, name) DO UPDATE SET environments = EXCLUDED.environments, 
 	return entryOf(v), nil
 }
 
-// Delete removes one variable; it reports whether the name existed.
 func (s Store) Delete(project, name string) (bool, error) {
 	if err := checkProject(project); err != nil {
 		return false, err
@@ -277,7 +252,6 @@ func (s Store) Delete(project, name string) (bool, error) {
 	return res.Affected > 0, nil
 }
 
-// DeleteProject drops every variable of a project (the project is being deleted).
 func (s Store) DeleteProject(project string) error {
 	if err := checkProject(project); err != nil {
 		return err
@@ -286,8 +260,6 @@ func (s Store) DeleteProject(project string) error {
 	return err
 }
 
-// Resolve is the plaintext variables of one environment of a project, for a process the factory
-// is about to start. Nothing else reads values back.
 func (s Store) Resolve(project, environment string) (map[string]string, error) {
 	if err := checkProject(project); err != nil {
 		return nil, err
@@ -316,7 +288,6 @@ func (s Store) Resolve(project, environment string) (map[string]string, error) {
 	return out, nil
 }
 
-// open decrypts one stored variable.
 func open(g cipher.AEAD, project string, v sealed) (string, error) {
 	nonce, err := base64.StdEncoding.DecodeString(v.Nonce)
 	if err != nil {
@@ -333,10 +304,6 @@ func open(g cipher.AEAD, project string, v sealed) (string, error) {
 	return string(plain), nil
 }
 
-// Inject adds a project's variables of one environment to a process environment and has the
-// runner scrub their values from every command output it records. It is the one seam through which a
-// stored value reaches a process. An unreadable store, or a missing key, is an error: a run that silently lacks
-// its variables would fail in a way nobody can trace.
 func (s Store) Inject(env map[string]string, project, environment string) error {
 	vars, err := s.Resolve(project, environment)
 	if err != nil {
@@ -351,8 +318,6 @@ func (s Store) Inject(env map[string]string, project, environment string) error 
 	return nil
 }
 
-// ProjectOf is the project a conversation is bound to: the name its project-bound event records,
-// else the folder name of the repository it binds.
 func ProjectOf(h record.Home, request string) string {
 	events, err := h.Events(request)
 	if err != nil {
@@ -376,8 +341,6 @@ func ProjectOf(h record.Home, request string) string {
 	return name
 }
 
-// InjectForRequest is Inject for the project a conversation belongs to; a conversation with no
-// project has nothing to inject.
 func (s Store) InjectForRequest(env map[string]string, request, environment string) error {
 	project := ProjectOf(s.Home, request)
 	if project == "" || checkProject(project) != nil {
@@ -386,9 +349,6 @@ func (s Store) InjectForRequest(env map[string]string, request, environment stri
 	return s.Inject(env, project, environment)
 }
 
-// Seal encrypts plain with the master key for another store of secrets (the per-user connections). aad binds the
-// ciphertext to its row, so a value copied to another row does not open. The master key is the one the project
-// variables use; nothing is stored here.
 func (s Store) Seal(aad, plain []byte) (nonce, cipherText string, err error) {
 	g, err := s.aead()
 	if err != nil {
@@ -401,7 +361,6 @@ func (s Store) Seal(aad, plain []byte) (nonce, cipherText string, err error) {
 	return base64.StdEncoding.EncodeToString(n), base64.StdEncoding.EncodeToString(g.Seal(nil, n, plain, aad)), nil
 }
 
-// OpenSealed decrypts a value Seal produced under the same aad.
 func (s Store) OpenSealed(aad []byte, nonce, cipherText string) ([]byte, error) {
 	g, err := s.aead()
 	if err != nil {

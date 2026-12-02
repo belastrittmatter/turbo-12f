@@ -11,11 +11,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 )
 
-// A person's page: /u/<handle> in the web app, GET /api/people/<handle> here. Any signed-in person may open it. It
-// shows what the person chose to say (bio, pinned projects) and, of their teams and projects, only what the viewer
-// may see anyway.
-
-// meHandle stands for the viewer in /api/people/{handle} and /u/{handle}.
 const meHandle = "me"
 
 type personTeam struct {
@@ -37,9 +32,8 @@ type personLimits struct {
 }
 
 type personProfile struct {
-	Handle string `json:"handle"`
-	Name   string `json:"name"`
-	// Email is told to the person, to Operators and to people who share a team with them.
+	Handle   string          `json:"handle"`
+	Name     string          `json:"name"`
 	Email    string          `json:"email,omitempty"`
 	Avatar   string          `json:"avatar,omitempty"`
 	Bio      string          `json:"bio"`
@@ -60,7 +54,6 @@ func userOf(st access.State, email string) (access.User, bool) {
 	return access.User{}, false
 }
 
-// subjectOf finds the account a /u/<handle> address names; "me" is the viewer.
 func subjectOf(st access.State, v viewer, handle string) (access.User, bool) {
 	handle = access.NormalizeHandle(handle)
 	if handle == meHandle {
@@ -73,7 +66,6 @@ func subjectOf(st access.State, v viewer, handle string) (access.User, bool) {
 	return userOf(st, email)
 }
 
-// sharesTeam reports whether two people are members (not just invitees) of one team.
 func sharesTeam(st access.State, a, b string) bool {
 	for _, wt := range st.Workspaces {
 		if _, pa := wt.Invites[a]; wt.Members[a] != "" && !pa && wt.Members[b] != "" {
@@ -154,7 +146,6 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	}
 	pinnable, _ := visibleProjects(st, subject, projects)
 	for _, name := range pub.Pinned {
-		// Only what the owner can still open, and the viewer may open too.
 		if _, active := projects[name]; !active || !slices.Contains(pinnable, name) {
 			continue
 		}
@@ -174,7 +165,6 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request, v viewer) {
 }
 
 func parseActivityYear(r *http.Request, now time.Time) (int, bool) {
-	// No year, or 0, is the last 52 weeks.
 	raw := strings.TrimSpace(r.URL.Query().Get("year"))
 	if raw == "" {
 		return 0, true
@@ -183,7 +173,6 @@ func parseActivityYear(r *http.Request, now time.Time) (int, bool) {
 	return year, err == nil && (year == 0 || (year >= 2000 && year <= now.UTC().Year()+1))
 }
 
-// personActivityPage is the heat map and feed of one person, as the viewer may see them.
 func (s *Server) personActivityPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	now := time.Now()
 	year, ok := parseActivityYear(r, now)
@@ -210,8 +199,6 @@ func (s *Server) personActivityPage(w http.ResponseWriter, r *http.Request, v vi
 	writeJSON(w, http.StatusOK, page)
 }
 
-// teamActivityPage is the heat map of a team: what its members did in the team's own projects that the viewer may
-// see. It has no feed: the people behind it are on the team's page.
 func (s *Server) teamActivityPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	now := time.Now()
 	year, ok := parseActivityYear(r, now)
@@ -257,7 +244,6 @@ func (s *Server) teamActivityPage(w http.ResponseWriter, r *http.Request, v view
 	writeJSON(w, http.StatusOK, page)
 }
 
-// savePublicProfile saves the viewer's bio and pinned projects.
 func (s *Server) savePublicProfile(w http.ResponseWriter, r *http.Request, v viewer) {
 	if err := r.ParseForm(); err != nil {
 		deny(w, http.StatusBadRequest, "could not read the form")

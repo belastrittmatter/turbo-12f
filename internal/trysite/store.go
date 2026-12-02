@@ -11,7 +11,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// States of a publish attempt, as try_sites rows record them.
 const (
 	Building = "building"
 	Live     = "live"
@@ -19,14 +18,11 @@ const (
 	Failed   = "failed"
 )
 
-// Store is the record of publishes: the table try_sites. Every read here is one or two small statements, so the
-// database (Neon's free plan) is touched as little as possible.
 type Store struct {
 	DB  *db.Client
 	Now func() time.Time
 }
 
-// Open is the store on a database.
 func Open(c *db.Client) Store { return Store{DB: c, Now: time.Now} }
 
 func (s Store) now() time.Time {
@@ -36,10 +32,8 @@ func (s Store) now() time.Time {
 	return time.Now().UTC()
 }
 
-// advisoryLock serialises the reservation of a slot, so two publishes cannot both take the last one.
 const advisoryLock = 7412030
 
-// Refusal is a limit saying no, with the moment it frees up.
 type Refusal struct {
 	Reason  string
 	FreesAt time.Time
@@ -47,7 +41,6 @@ type Refusal struct {
 
 func (r *Refusal) Error() string { return r.Reason }
 
-// until says how long from now t is, in words.
 func until(now, t time.Time) string {
 	d := t.Sub(now).Round(time.Minute)
 	switch {
@@ -74,9 +67,6 @@ func plural(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
-// Check says whether the project may publish now: fewer than MaxLive other sites live across the factory, and
-// fewer than PerProjectDay publishes by this project in the last day. A project's own live site does not count
-// against the first limit: publishing again replaces it. It returns nil when the project may.
 func (s Store) Check(ctx context.Context, project string, l Limits) (*Refusal, error) {
 	now := s.now()
 	res, err := s.DB.Batch(ctx,
@@ -109,7 +99,6 @@ WHERE project = $1::text AND state IN ('building', 'live') AND created_at > $2::
 	return nil, nil
 }
 
-// reserve takes a slot for the project if the limits still allow it, and returns its id; 0 means a limit said no.
 func (s Store) reserve(ctx context.Context, a attempt, l Limits) (int64, error) {
 	now := s.now()
 	// Held to the end of the transaction: a second reservation waits here and then counts the first.
@@ -132,8 +121,6 @@ RETURNING id`,
 	return id, res[1].Row(0).Scan(&id)
 }
 
-// BuildGrace is how long past the site's lifetime a reserved slot is kept for the build and upload to finish; a
-// worker that died in between leaves a slot the sweep frees after it.
 const BuildGrace = 45 * time.Minute
 
 type attempt struct {
@@ -147,8 +134,6 @@ func (s Store) markLive(ctx context.Context, id int64, url string, ttl time.Dura
 	return expires, err
 }
 
-// markFailed ends an attempt that did not publish. When nothing reached the provider (uploaded false) there is
-// nothing to delete later, so the row forgets its resource; otherwise the next sweep removes what was started.
 func (s Store) markFailed(ctx context.Context, id int64, detail string, uploaded bool) error {
 	keep := ""
 	if uploaded {
@@ -160,19 +145,16 @@ resource = CASE WHEN $4::text = '' THEN '' ELSE resource END, extra = CASE WHEN 
 	return err
 }
 
-// recordRefusal writes the attempt that was turned away, so the page can say why.
 func (s Store) recordRefusal(ctx context.Context, project, provider, requestID, by, reason string) error {
 	_, err := s.DB.Exec(ctx, `INSERT INTO try_sites (project, provider, state, detail, request_id, requested_by, created_at)
 VALUES ($1::text, $2::text, 'refused', $3::text, $4::text, $5::text, $6::timestamptz)`, project, provider, reason, requestID, by, s.now())
 	return err
 }
 
-// RecordRefusal writes a refusal the caller decided itself (the server turning a click away at a limit).
 func (s Store) RecordRefusal(ctx context.Context, project, requestID, by, reason string) error {
 	return s.recordRefusal(ctx, project, "", requestID, by, reason)
 }
 
-// Prune drops the rows of sites deleted, refused or failed more than 30 days ago.
 func (s Store) prune(ctx context.Context) error {
 	_, err := s.DB.ExecIdem(ctx, `DELETE FROM try_sites WHERE created_at < $1::timestamptz AND (deleted_at IS NOT NULL OR state IN ('refused', 'failed'))`,
 		s.now().Add(-30*24*time.Hour))
@@ -187,17 +169,11 @@ type undeleted struct {
 	expires   time.Time
 }
 
-// SweepReport says what a sweep did.
 type SweepReport struct {
-	// Deleted is the number of expired sites removed at their provider (or found already gone).
 	Deleted int
-	// Failed holds the sites it could not remove; they stay for the next sweep.
-	Failed []error
+	Failed  []error
 }
 
-// Sweep deletes every expired site at its provider. One cheap read finds them; when none is expired nothing else
-// happens. A site whose provider is not in providers (its account was removed) is left alone. Several rows of one
-// project share their provider resource: it is deleted only once none of them is still live.
 func (s Store) Sweep(ctx context.Context, providers []Provider) (SweepReport, error) {
 	var rep SweepReport
 	res, err := s.DB.Query(ctx, `SELECT id, provider, resource, extra, expires_at FROM try_sites
@@ -275,28 +251,18 @@ func providerNamed(ps []Provider, name string) Provider {
 	return ps[i]
 }
 
-// Status is what the page shows of a project's test site: one state.
 type Status struct {
-	// State is "none" (never published), "building", "live", "expired", "refused" or "failed".
-	State string `json:"state"`
-	// URL is set only while the site is live: an expired site is not linked.
-	URL string `json:"url,omitempty"`
-	// ExpiresAt is when a live or expired site stops (or stopped) being served; RemainingSeconds is the time left
-	// of a live one.
+	State            string    `json:"state"`
+	URL              string    `json:"url,omitempty"`
 	ExpiresAt        time.Time `json:"expiresAt,omitzero"`
 	RemainingSeconds int64     `json:"remainingSeconds,omitempty"`
-	// Reason is why a refused or failed attempt did not publish.
-	Reason string `json:"reason,omitempty"`
-	// Provider is where it runs ("vercel", "cloudflare").
-	Provider string `json:"provider,omitempty"`
-	// At is when the attempt was made.
-	At time.Time `json:"at,omitzero"`
+	Reason           string    `json:"reason,omitempty"`
+	Provider         string    `json:"provider,omitempty"`
+	At               time.Time `json:"at,omitzero"`
 }
 
-// Slot is the job slot of a project's publish: one at a time per project.
 func Slot(project string) string { return "try:" + project }
 
-// StatusOf reads the project's latest attempt. It is one statement returning one row.
 func (s Store) StatusOf(ctx context.Context, project string) (Status, error) {
 	res, err := s.DB.Query(ctx, `SELECT provider, state, url, detail, expires_at, created_at FROM try_sites
 WHERE project = $1::text ORDER BY created_at DESC, id DESC LIMIT 1`, project)

@@ -14,11 +14,8 @@ import (
 
 func stateDir(ws Workspace) string { return filepath.Join(ws.WorkDir, "state") }
 
-// intakeLine is a line of `t12-adapter github-issues intake`: wrote|skipped|unchanged|has-run
-// <task id>: reason. The issue number is the digits that end the task id.
 var intakeLine = regexp.MustCompile(`^(wrote|skipped|unchanged|has-run) \S*?(\d+)(?::\s*(.*))?$`)
 
-// take labels each issue, runs intake once, and says what happened to each issue.
 func (w *wizard) take(ws Workspace, issues []int) error {
 	if ok, err := w.loggedIn(); err != nil {
 		return err
@@ -87,8 +84,6 @@ type boardRow struct {
 	Busy   bool   `json:"busy"`
 }
 
-// board is the rows of `t12 board`. A board that cannot be read gives no rows and a problem
-// to show; err means t12 could not be started at all.
 func (w *wizard) board(ws Workspace) (rows []boardRow, problem string, err error) {
 	r, err := w.exec("", nil, w.tool("t12"), "board", "--home", stateDir(ws), "--json")
 	if err != nil {
@@ -103,7 +98,6 @@ func (w *wizard) board(ws Workspace) (rows []boardRow, problem string, err error
 	return rows, "", nil
 }
 
-// sentence says, in one line, what a run needs from the person.
 func sentence(row boardRow) string {
 	task, next := row.TaskID, row.Next
 	_, after, _ := strings.Cut(next, ":")
@@ -141,9 +135,6 @@ func (w *wizard) status(ws Workspace) error {
 	return nil
 }
 
-// run starts the runner over the queue and, every progress interval, says which steps are
-// still going and for how long. The runner's own stdout passes through; its stderr is
-// kept and shown when it fails.
 func (w *wizard) run(ws Workspace) error {
 	state := stateDir(ws)
 	queue := filepath.Join(state, "queue")
@@ -207,7 +198,6 @@ func (w *wizard) run(ws Workspace) error {
 	return nil
 }
 
-// loadRun reads the run record of an issue.
 func (w *wizard) loadRun(ws Workspace, n int) (map[string]any, error) {
 	if w.LoadRun == nil {
 		return nil, fail("no way to read run records is configured")
@@ -227,8 +217,6 @@ func text(v any) string {
 	return s
 }
 
-// answer shows the open question of a run and records the answer through `t12 resume`.
-// It never answers by itself: without an answer from the person nothing is recorded.
 func (w *wizard) answer(ws Workspace, n int, given optString) error {
 	run, err := w.loadRun(ws, n)
 	if err != nil {
@@ -260,9 +248,6 @@ func (w *wizard) answer(ws Workspace, n int, given optString) error {
 	return nil
 }
 
-// deliver pushes the branch, opens the change request through the delivery adapter and
-// records the adapter's report. It stops at the first failing step and names the retry.
-// It never merges.
 func (w *wizard) deliver(ws Workspace, n int) error {
 	state, task := stateDir(ws), fmt.Sprintf("gh-%d", n)
 	run, err := w.loadRun(ws, n)
@@ -328,9 +313,6 @@ func (w *wizard) deliver(ws Workspace, n int) error {
 	return nil
 }
 
-// sync pulls the factory clone and the project's main branch and, with local rules,
-// rebases the trunk branch onto main. A rebase that conflicts is aborted and the project
-// clone is left on main.
 func (w *wizard) sync(ws Workspace) error {
 	project := filepath.Join(ws.WorkDir, "project")
 	git := func(dir string, args ...string) (Result, error) {

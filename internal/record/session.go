@@ -10,14 +10,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// EvSession records one finished agent session: what it cost and which tools it ran. A role run has one or
-// more sessions (the Engineer's fix attempts are several); the role report sums them, the session events keep
-// them apart for the benchmark.
 const EvSession = "session"
 
-// SessionUsage is what one model billed in a session. The token classes do not overlap: Input is the
-// non-cached input, CacheRead and CacheWrite are separate, Reasoning is part of Output. CostUSD is nil when the
-// harness reported no cost (agy), never 0 for unknown.
 type SessionUsage struct {
 	Model      string   `json:"model"`
 	Input      int      `json:"input"`
@@ -28,7 +22,6 @@ type SessionUsage struct {
 	CostUSD    *float64 `json:"cost_usd,omitempty"`
 }
 
-// SessionTool is one tool call of a session. At is when it started (Unix seconds); MS is 0 when it never ended.
 type SessionTool struct {
 	Name   string  `json:"name"`
 	Failed bool    `json:"failed,omitempty"`
@@ -36,8 +29,6 @@ type SessionTool struct {
 	MS     int64   `json:"ms"`
 }
 
-// Session is the detail of an EvSession event. ID is unique within the request. Tools is nil when the harness
-// client does not report tool calls, and empty when the session ran none.
 type Session struct {
 	ID      string         `json:"id"`
 	Harness string         `json:"harness"`
@@ -50,9 +41,6 @@ type Session struct {
 	Tools   []SessionTool  `json:"tools"`
 }
 
-// SessionDone appends an EvSession event for a session the role ran in lane at step ("" lane for a
-// request-level role such as the Context creator). An id the request already logged gets a "-2", "-3", ...
-// suffix, so a role run again (a re-review of the same commit) keeps its sessions apart.
 func (h Home) SessionDone(req, lane, role, step string, s Session) error {
 	if s.ID == "" || role == "" {
 		return fmt.Errorf("session event needs an id and a role")
@@ -93,7 +81,6 @@ func (h Home) SessionDone(req, lane, role, step string, s Session) error {
 		own["id"] = id
 		_, err = h.appendEvent(appendSpec{
 			req: req,
-			// another session logged meanwhile: its id may be the one chosen, so choose again
 			guard: func(head db.EventHead) error {
 				if head.Seq != int64(len(events)) {
 					return errStale
@@ -110,7 +97,6 @@ func (h Home) SessionDone(req, lane, role, step string, s Session) error {
 	}
 }
 
-// Sessions returns the request's session events in log order.
 func (h Home) Sessions(req string) ([]Event, error) {
 	events, err := h.Events(req)
 	if err != nil {
@@ -125,7 +111,6 @@ func (h Home) Sessions(req string) ([]Event, error) {
 	return out, nil
 }
 
-// Unix is t as the Unix seconds the session fields use; 0 for the zero time.
 func Unix(t time.Time) float64 {
 	if t.IsZero() {
 		return 0

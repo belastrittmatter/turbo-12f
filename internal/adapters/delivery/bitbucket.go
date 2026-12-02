@@ -11,7 +11,6 @@ import (
 // characters; anything shorter is too ambiguous, and the remote state is unknown.
 const minHash = 12
 
-// compareHead is match, mismatch or unknown for a possibly abbreviated hash.
 func compareHead(actual any, candidate string) string {
 	s, ok := actual.(string)
 	if !ok || len(s) < minHash {
@@ -23,7 +22,6 @@ func compareHead(actual any, candidate string) string {
 	return mismatch
 }
 
-// describeHead is the abbreviated hash a detail names, "missing" when there is none.
 func describeHead(actual any) string {
 	if !common.Truthy(actual) {
 		return "missing"

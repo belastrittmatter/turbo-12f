@@ -10,14 +10,11 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/procgroup"
 )
 
-// RealClock is the wall clock.
 type RealClock struct{}
 
 func (RealClock) Now() time.Time                         { return time.Now() }
 func (RealClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
-// OSStarter starts a real process in its own process group, so Kill reaches everything it started.
-// A nil env inherits the environment of this process.
 type OSStarter struct{}
 
 type osProc struct {
@@ -71,7 +68,6 @@ func (p *osProc) Stdin() io.WriteCloser { return p.stdin }
 func (p *osProc) Stdout() io.Reader     { return p.stdout }
 func (p *osProc) Stderr() io.Reader     { return p.stderr }
 
-// Wait returns the exit code, or minus the signal number when a signal ended the process.
 func (p *osProc) Wait() int {
 	_ = p.cmd.Wait()
 	procgroup.Untrack(p.cmd.Process.Pid)
@@ -82,7 +78,6 @@ func (p *osProc) Wait() int {
 	return state.ExitCode()
 }
 
-// Kill sends SIGKILL to the process group, and to the process alone if the group is gone.
 func (p *osProc) Kill() {
 	if syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL) != nil {
 		_ = p.cmd.Process.Kill()

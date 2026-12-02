@@ -5,15 +5,12 @@ import (
 	"math"
 )
 
-// Formula is the Confidence rule in words, shown next to the meter so nobody has to trust a number they cannot
-// explain.
 const Formula = "Confidence is 0 to 5 points from what the factory has actually recorded for the card: " +
 	"1 point for the spec (half once a conversation has started, all of it once the spec is confirmed and planned into tasks), " +
 	"2 points for acceptance criteria met, 1.5 points for the pull request's status checks passing, and " +
 	"0.5 points for a clean review (it shrinks as advisory findings pile up, to nothing at 5). " +
 	"The total is rounded to the nearest whole point. A card with no conversation has no evidence, so it scores 0."
 
-// Signals are the real measurements Confidence is derived from.
 type Signals struct {
 	Conversation     bool
 	Confirmed        bool
@@ -25,7 +22,6 @@ type Signals struct {
 	ChecksPassed     int
 }
 
-// Part is one term of the Confidence sum.
 type Part struct {
 	Name   string
 	Points float64
@@ -33,7 +29,6 @@ type Part struct {
 	Note   string
 }
 
-// Score applies Formula: the Confidence (0..5) and the terms it adds up.
 func Score(s Signals) (int, []Part) {
 	spec := Part{Name: "Spec", Max: 1, Note: "no conversation has started"}
 	switch {

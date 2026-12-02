@@ -33,7 +33,6 @@ type Task struct {
 	Sprint       int      `json:"sprint,omitempty"`
 }
 
-// AssignSprints assigns 1-indexed sprint checkpoint waves to tasks from their dependency DAG.
 func AssignSprints(tasks []Task) []Task {
 	out := slices.Clone(tasks)
 	byID := make(map[string]int, len(out))

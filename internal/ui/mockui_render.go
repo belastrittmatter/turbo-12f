@@ -12,10 +12,6 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
-// The mock UI is served as its own HTML document inside a sandboxed iframe. Everything on the page is drawn from
-// the factory's structured spec: text is escaped, colors are checked against #RRGGBB, pictures are SVG and
-// gradients. Nothing loads from the network.
-
 var colorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 var fontStacks = map[string]string{
@@ -27,15 +23,13 @@ var fontStacks = map[string]string{
 }
 
 type mockCtx struct {
-	spec   rolecontext.MockUISpec
-	scr    rolecontext.MockScreen
-	idx    int
-	device string
-	now    time.Time
-	th     rolecontext.MockTheme
-	design mockDesign
-	// designAsked is the design the viewer asked for ("" lets the template pick); links keep it so a screen change
-	// does not change the skin.
+	spec        rolecontext.MockUISpec
+	scr         rolecontext.MockScreen
+	idx         int
+	device      string
+	now         time.Time
+	th          rolecontext.MockTheme
+	design      mockDesign
 	designAsked string
 }
 
@@ -66,7 +60,6 @@ func rgba(hex string, a float64) string {
 	return fmt.Sprintf("rgba(%d,%d,%d,%.2f)", int(r), int(g), int(b), a)
 }
 
-// mix blends two colors; t is the share of b.
 func mix(a, b string, t float64) string {
 	ar, ag, ab := rgb(a)
 	br, bg, bb := rgb(b)
@@ -101,8 +94,6 @@ func (c *mockCtx) nav(extra string) string {
 	return b.String() + extra
 }
 
-// frameScript runs in the sandbox (no same-origin, no network). It ticks countdowns, plays the tiny game, and speaks
-// to the viewer: the viewer turns comment mode on, the page reports clicks as pins and draws the pins it is given.
 const frameScript = `(function(){
 var P=window.parent,cm=false,pins=[],active='';
 function post(m){m.t12=1;P.postMessage(m,'*')}
@@ -143,15 +134,12 @@ if(m.type==='pins'){pins=m.pins||[];active=m.active||'';draw();if(m.scroll){var 
 post({type:'ready',h:document.documentElement.scrollHeight});
 })();`
 
-// mockNote is a page that says in words why there is no mock to show, so a frame that cannot draw one is never
-// a blank white rectangle.
 func mockNote(msg string) string {
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mock UI</title>` +
 		`<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafc;color:#0f172a;font-family:` + fontStacks["sans"] +
 		`}p{max-width:28rem;padding:2rem;text-align:center;line-height:1.5}</style></head><body><p>` + esc(msg) + `</p></body></html>`
 }
 
-// renderMockUI builds one screen of the mock as a complete HTML document.
 func renderMockUI(spec rolecontext.MockUISpec, screenID, device, design, nonce string, now time.Time) string {
 	if len(spec.Screens) == 0 {
 		return mockNote("This mock has no screens to show yet.")

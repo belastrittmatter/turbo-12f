@@ -22,14 +22,10 @@ import (
 
 const DefaultMaxLanes = 3
 
-// DefaultReviews are the review roles every candidate needs an approval from: one for bugs and
-// security, one for code quality.
 var DefaultReviews = []string{"reviewer-bugs", "reviewer-quality"}
 
-// GatesRenamed is the refusal for a profile or task that still declares `gates`.
 var GatesRenamed = profile.GatesRenamed
 
-// Phases a run moves through; the state machine is the only control flow.
 var Phases = []string{"unadmitted", "ready", "tdd", "qc", "local-verified", "paused", "stopped"}
 
 var forwardTransitions = map[string][]string{
@@ -42,23 +38,15 @@ var forwardTransitions = map[string][]string{
 	"stopped":        {},
 }
 
-// Repair sources: what sent a run back into the tdd loop.
 const (
-	// RepairFromStatic is a static failure in a production file: green repairs it.
-	RepairFromStatic = "static"
-	// RepairFromStaticTest is a static failure in a test file: it goes back to red's tier-fix mode.
-	RepairFromStaticTest = "static-test"
-	// RepairFromVerification is a failed verification: green repairs it.
+	RepairFromStatic       = "static"
+	RepairFromStaticTest   = "static-test"
 	RepairFromVerification = "verification"
-	// RepairFromReview is a review that asked for changes: the analyzer answers it.
 	RepairFromReview       = "review"
 	RepairFromTierOverflow = "tier-overflow"
-	// RepairFromMutation is a surviving mutant: the run goes back to red in mutant mode.
-	RepairFromMutation = "mutation"
+	RepairFromMutation     = "mutation"
 )
 
-// Transitions are the phases a run may move to from each phase. A repair (a static or
-// verification failure, a change request) sends qc back to tdd.
 func Transitions(from string) []string {
 	out := slices.Clone(forwardTransitions[from])
 	if from == "qc" && !slices.Contains(out, "tdd") {
@@ -67,7 +55,6 @@ func Transitions(from string) []string {
 	return out
 }
 
-// Transition moves the run to another phase, or refuses a move the table does not allow.
 func Transition(run Run, to string) error {
 	from, _ := run["phase"].(string)
 	if to == from {
@@ -99,7 +86,6 @@ func Transition(run Run, to string) error {
 	return nil
 }
 
-// number reads a stored number, whether it was just set (float64) or loaded (json.Number).
 func number(v any) float64 {
 	switch t := v.(type) {
 	case float64:
@@ -119,10 +105,6 @@ func ArchiveDirName(taskID string, ts int64) string {
 	return fmt.Sprintf("%s.superseded-%d", taskID, ts)
 }
 
-// ArchiveRun is supersession, not reset: the old run record, its lanes, its evidence and its event log move
-// aside under a timestamped name, in one transaction, so a kill leaves either the old run or the archive and
-// never a mix. Nothing is overwritten or deleted; the archived record keeps every SHA and evidence ref, and the
-// archived log is the same chain (only its stream name changes: the lines and hashes are copied as they are).
 func ArchiveRun(h record.Home, run Run) (string, error) {
 	taskID := TaskID(run)
 	if _, err := h.DB.QueryRow(ctx(), `SELECT 1 FROM runs WHERE id = $1`, taskID); err != nil {
@@ -132,7 +114,6 @@ func ArchiveRun(h record.Home, run Run) (string, error) {
 		return "", err
 	}
 	base := ArchiveDirName(taskID, time.Now().Unix())
-	// events is append-only; its trigger lets a transaction that sets t12.purge delete (db.PurgeEvents does the same).
 	_, err := h.DB.Batch(ctx(),
 		db.S(`SELECT set_config('t12.purge', 'on', true)`),
 		db.S(`INSERT INTO events (stream, seq, prev_hash, hash, line, doc, created_at)
@@ -147,9 +128,6 @@ SELECT $2, seq, prev_hash, hash, line, doc, created_at FROM events WHERE stream 
 	return base, nil
 }
 
-// archivedEvidence is the evidence files (names under the run's scope) that the run record and its event log refer
-// to. Only those move with the archive: `prepare` writes the new run's first outputs under the same scope before it
-// archives the old run, and they must stay where they are.
 func archivedEvidence(h record.Home, taskID string, run Run) []string {
 	prefix := "evidence/" + taskID + "/"
 	rels := map[string]bool{}
@@ -167,8 +145,6 @@ func archivedEvidence(h record.Home, taskID string, run Run) []string {
 	return out
 }
 
-// collectEvidenceRefs adds the name, relative to the run's evidence scope, of every evidence ref (a map with a path
-// under prefix and a sha256) found anywhere in v.
 func collectEvidenceRefs(v any, prefix string, into map[string]bool) {
 	switch t := v.(type) {
 	case map[string]any:
@@ -193,18 +169,14 @@ func LaneWorktree(home, taskID, unit string) string {
 	return filepath.Join(home, "worktrees", taskID+"@"+unit)
 }
 
-// VerifyCheckoutDir is where a task's detached checkouts for verification live.
 func VerifyCheckoutDir(home, taskID string) string {
 	return filepath.Join(home, "verify", taskID)
 }
 
 func quote(v any) string { return profile.Repr(v) }
 
-// StaticKeys are the keys of a static check entry.
 var staticKeys = []string{"name", "command"}
 
-// CheckStatic is the admission check of one static entry: a name, a real argv, no bypass flag, and
-// no other key. A `gates` list, the old name, is refused with the new one.
 func CheckStatic(entry map[string]any) error {
 	command, ok := entry["command"].([]any)
 	if ok && len(command) > 0 {
@@ -240,7 +212,6 @@ func CheckStatic(entry map[string]any) error {
 	return nil
 }
 
-// Strings reads a JSON list of strings; anything else is nil.
 func Strings(v any) []string {
 	list, ok := v.([]any)
 	if !ok {
@@ -308,17 +279,14 @@ func pathsOverlap(a, b string) bool {
 	return a == b || strings.HasPrefix(a, b+sep) || strings.HasPrefix(b, a+sep)
 }
 
-// NewRunOptions are what `prepare` knows about the state home and the host.
 type NewRunOptions struct {
-	Supersedes string
-	// Defaults are the state home's calibrated defaults; nil means the built-ins.
+	Supersedes     string
 	Defaults       *limits.Calibrated
 	DefaultsSource string
 	SandboxAdapter string
 	SandboxImage   string
 }
 
-// NewRun is the run record `prepare` creates, from the merged task (see profile.Apply).
 func NewRun(task map[string]any, repo, home, baseCommit string, roles map[string]profile.Role, opt NewRunOptions) (Run, error) {
 	now := nowS()
 	defaults := limits.Builtin

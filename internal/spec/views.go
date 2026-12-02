@@ -357,8 +357,6 @@ func exampleLine(s Scenario) string {
 	return fmt.Sprintf("when %s, then %s.", softClauses(s.When), softClauses(s.Then))
 }
 
-// plainBanned are the factory's words the plain view must not use, each with the plain words that replace it when
-// PlainFit rewrites text an agent wrote (keys are the lower-cased match).
 var plainBanned = []struct {
 	re    *regexp.Regexp
 	word  string
@@ -375,12 +373,8 @@ var plainBanned = []struct {
 			"devops": "setup step", "context creator": "question step", "red team": "security check", "code review": "review", "qc": "tests", "sre": "operations"}},
 }
 
-// designTokens is a design word, not a model's unit of text, so it gets its own plain name before the token rule.
 var designTokens = regexp.MustCompile(`(?i)\bdesign tokens?\b`)
 
-// PlainFit makes text an agent wrote (a part's title, a decision) keep the plain view's own rules: the factory's
-// words get their plain names, a dash becomes a comma, and a sentence over PlainSentenceWords words is cut there and
-// marked "..."; the detailed report keeps the whole text.
 func PlainFit(s string) string {
 	s = designTokens.ReplaceAllString(s, "design settings")
 	for _, ban := range plainBanned {

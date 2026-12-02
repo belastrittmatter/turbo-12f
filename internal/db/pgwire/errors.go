@@ -2,10 +2,9 @@ package pgwire
 
 import "strings"
 
-// Error is an ErrorResponse from the server. Every field is the server's text, empty when the server sent none.
 type Error struct {
 	Severity         string
-	Code             string // SQLSTATE
+	Code             string
 	Message          string
 	Detail           string
 	Hint             string
@@ -38,7 +37,6 @@ func (e *Error) Error() string {
 	return b.String()
 }
 
-// parseError decodes the fields of an ErrorResponse (or NoticeResponse) body.
 func parseError(body []byte) *Error {
 	e := &Error{}
 	for len(body) > 0 && body[0] != 0 {

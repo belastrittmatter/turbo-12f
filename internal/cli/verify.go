@@ -11,9 +11,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// cmdVerify re-checks a run from its record alone: the event chain, every evidence ref, that the
-// recorded exit codes agree with the recorded statuses, that the worktree is where the phase says
-// it is, and that an issued manifest is unchanged. It changes nothing.
 func cmdVerify(e env, set *flag.FlagSet, args []string) error {
 	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
@@ -63,9 +60,6 @@ func cmdVerify(e env, set *flag.FlagSet, args []string) error {
 	return nil
 }
 
-// cmdRepair is the operator's recovery from a kill that fell between a save and its event, or cut an
-// event short. It is a command a person runs, never a step another command takes: it records the
-// gap in a `recovered` event, and refuses every other break in the chain. See model.Repair.
 func cmdRepair(e env, set *flag.FlagSet, args []string) error {
 	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
@@ -91,8 +85,6 @@ func cmdRepair(e env, set *flag.FlagSet, args []string) error {
 	})
 }
 
-// exitCodeProblems are the places where a recorded status and the recorded exit code disagree:
-// hashes alone do not prove a test passed.
 func exitCodeProblems(run model.Run) []string {
 	var problems []string
 	record := model.Obj(run["tdd"])

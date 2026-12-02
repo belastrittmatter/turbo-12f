@@ -117,7 +117,6 @@ func TestEncodeResultObjectModeAndDDL(t *testing.T) {
 	if v.RowAsArray || len(v.Rows) != 2 || v.Rows[0]["id"] != float64(1) || v.Rows[0]["name"] != `a"b` || v.Rows[1]["name"] != nil {
 		t.Fatalf("object mode rows = %s", got)
 	}
-	// DDL: no fields, no rows, rowCount null — the client falls back to len(rows)
 	got, err = encodeResult(&pgwire.Result{Tag: "CREATE TABLE", Command: "CREATE"}, true, true)
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +134,7 @@ func TestNonRawTypeMapping(t *testing.T) {
 	}{
 		{16, "t", `true`}, {16, "f", `false`},
 		{21, "7", `7`}, {23, "-5", `-5`}, {26, "11", `11`},
-		{20, "9007199254740993", `"9007199254740993"`}, // int8 stays a string
+		{20, "9007199254740993", `"9007199254740993"`},
 		{700, "1.5", `1.5`}, {701, "2e+20", `2e+20`}, {701, "NaN", `"NaN"`}, {701, "-Infinity", `"-Infinity"`},
 		{114, `{"a": 1}`, `{"a": 1}`}, {3802, `[1, 2]`, `[1, 2]`},
 		{25, "x", `"x"`}, {1114, "2026-01-02 03:04:05", `"2026-01-02 03:04:05"`}, {17, `\x00ff`, `"\\x00ff"`}, {1700, "1.10", `"1.10"`},
@@ -146,9 +145,9 @@ func TestNonRawTypeMapping(t *testing.T) {
 		{1007, "{}", `[]`},
 		{3807, `{"{\"a\": 1}"}`, `[{"a": 1}]`},
 		{1016, "{1,2}", `["1","2"]`},
-		{1007, "[0:1]={1,2}", `"[0:1]={1,2}"`}, // dimension decoration: left as text
+		{1007, "[0:1]={1,2}", `"[0:1]={1,2}"`},
 		{1007, "{1,2", `"{1,2"`},
-		{9999, "{1,2}", `"{1,2}"`}, // unknown type
+		{9999, "{1,2}", `"{1,2}"`},
 	} {
 		got, err := encodeResult(&pgwire.Result{Command: "SELECT", Fields: []pgwire.Field{{Name: "c", TypeOID: c.oid}}, Rows: [][]*string{{&c.in}}}, false, true)
 		if err != nil {

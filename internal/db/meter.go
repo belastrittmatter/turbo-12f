@@ -12,27 +12,18 @@ import (
 // so the Usage page shows the month against it.
 const NeonFreeTransferBytes int64 = 5_000_000_000
 
-// MeterEvery is the least time between two writes of one process's counts.
 const MeterEvery = time.Minute
 
-// Source names who a db_usage row is counted for.
 const (
 	SourceUI     = "ui"
 	SourceWorker = "worker"
 )
 
-// flushTimeout bounds one write of the counts: a slow database must not hold up a process that is exiting.
 const flushTimeout = 5 * time.Second
 
-// Meter saves what a Client has read from the database into db_usage, so a runaway shows on the Usage page before
-// Neon cuts the factory off. One Meter per process: it writes the difference since its last successful write as an
-// addition to the row of (UTC day, source), so many processes (several Vercel instances, workers) add up.
-//
-// Its own writes are not counted: they go through a Client with counters of its own. Without that an idle process
-// would find a call to save every time it saved one, and keep Neon's compute awake for nothing.
 type Meter struct {
-	c      *Client // the counted client whose traffic is saved
-	w      *Client // the client the saving goes through
+	c      *Client
+	w      *Client
 	source string
 	every  time.Duration
 	now    func() time.Time
@@ -40,10 +31,9 @@ type Meter struct {
 	mu        sync.Mutex
 	sentBytes int64
 	sentCalls int64
-	last      time.Time // the last attempt, successful or not
+	last      time.Time
 }
 
-// NewMeter meters c as source. It writes nothing until Flush, FlushDue or Run.
 func NewMeter(c *Client, source string) *Meter {
 	w := *c
 	w.calls, w.bytes, w.memo = new(atomic.Int64), new(atomic.Int64), new(sync.Map)
@@ -55,16 +45,12 @@ func NewMeter(c *Client, source string) *Meter {
 const upsertUsage = `INSERT INTO db_usage (day, source, bytes, calls) VALUES ($1::date, $2, $3, $4)
 ON CONFLICT (day, source) DO UPDATE SET bytes = db_usage.bytes + EXCLUDED.bytes, calls = db_usage.calls + EXCLUDED.calls`
 
-// Flush saves what has accrued since the last successful Flush, whatever the time since. A failure keeps the counts for
-// the next one. Call it once as the process exits; anything else wants FlushDue.
 func (m *Meter) Flush(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.flushLocked(ctx)
 }
 
-// FlushDue is Flush when the last attempt was at least MeterEvery ago, and nothing otherwise, so a caller on every
-// request still writes at most once a minute. It never fails its caller: a failure is logged and the counts are kept.
 func (m *Meter) FlushDue(ctx context.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -76,14 +62,12 @@ func (m *Meter) FlushDue(ctx context.Context) {
 	}
 }
 
-// Run calls FlushDue every MeterEvery until ctx ends, then saves once more. It returns after that last write.
 func (m *Meter) Run(ctx context.Context) {
 	t := time.NewTicker(m.every)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			// ctx is over; the last write has its own deadline.
 			last, cancel := context.WithTimeout(context.WithoutCancel(ctx), flushTimeout)
 			defer cancel()
 			if err := m.Flush(last); err != nil {
@@ -113,15 +97,12 @@ func (m *Meter) flushLocked(ctx context.Context) error {
 	return nil
 }
 
-// Usage is what db_usage holds for the month of a day.
 type Usage struct {
 	TodayBytes int64
 	MonthBytes int64
 	TodayCalls int64
 }
 
-// ReadUsage sums db_usage over every source for the UTC day of now and its month. ok is false when the month has no
-// row at all (nothing measured yet), so a page shows that as unknown instead of as zero.
 func ReadUsage(ctx context.Context, c *Client, now time.Time) (u Usage, ok bool, err error) {
 	row, err := c.QueryRow(ctx, `SELECT
 		COALESCE(sum(bytes) FILTER (WHERE day = $1::date), 0),

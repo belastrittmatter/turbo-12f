@@ -161,7 +161,6 @@ func TestConnectionsAreReusedAndReset(t *testing.T) {
 	if got := strings.Join(pg.statements(), "|"); got != want {
 		t.Fatalf("got %s", got)
 	}
-	// a different login gets its own connection
 	post(t, hs.URL, `{"query":"select 1"}`, map[string]string{"Neon-Connection-String": "postgres://other:pw@127.0.0.1:54328/t12_test"})
 	if n := pg.dialCount(); n != 2 {
 		t.Fatalf("dials = %d, want 2", n)
@@ -201,8 +200,6 @@ func TestRefusesAnUpstreamOffThisMachine(t *testing.T) {
 	}
 }
 
-// The real client against the shim: the headers and bodies internal/db sends are the ones the shim understands, a
-// scoped client's SET LOCAL batch works, and a database error comes back typed.
 func TestDBClientThroughTheShim(t *testing.T) {
 	hs, pg := start(t, echo)
 	c, err := db.New(db.Config{URL: connURL, Endpoint: hs.URL + "/sql", Schema: "t_abc", Retries: -1})

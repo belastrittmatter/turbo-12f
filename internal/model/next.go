@@ -5,9 +5,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// NextStep says who acts next on the run, and on what, as one short line. The runner routes on
-// it: `tdd-step`, `qc` and `check` are scripted steps, `<role>: <verb>` is a worker,
-// `human: ...` waits.
 func NextStep(run Run) string {
 	switch phase := Str(run["phase"]); phase {
 	case "ready":
@@ -67,9 +64,6 @@ func NextStep(run Run) string {
 	return "prepare"
 }
 
-// PendingReviews are the review steps (`<role>: review`) the candidate still lacks an approval
-// for, in the order of the run's required reviews. It is empty unless QC is at its review step.
-// The reviews are independent, so a runner may take them at once; NextStep names the first.
 func PendingReviews(run Run) []string {
 	if Str(run["phase"]) != "qc" || QCStepOf(run) != QCReview {
 		return nil
@@ -84,5 +78,4 @@ func PendingReviews(run Run) []string {
 	return pending
 }
 
-// IsBusy says another command holds the run's lock.
 func IsBusy(h record.Home, taskID string) bool { return h.LeaseHeld("run:" + taskID) }

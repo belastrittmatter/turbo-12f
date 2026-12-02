@@ -2,13 +2,10 @@ package record
 
 import "github.com/huyle-gradion/turbo-12f/internal/db"
 
-// LogStamp says where a request's log stands: its last seq and the time of its last event (Unix ns), as EventsStat
-// reports them for one request.
 type LogStamp struct {
 	Seq, ModNano int64
 }
 
-// LogStamps is EventsStat of every conversation, in one request.
 func (h Home) LogStamps() (map[string]LogStamp, error) {
 	res, err := h.DB.Query(h.ctx(), `SELECT request_id, last_seq, coalesce(extract(epoch FROM last_event_at) * 1e9, 0)::bigint FROM conversations`)
 	if err != nil {

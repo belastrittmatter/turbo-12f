@@ -17,11 +17,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
-// initName is argv[0] of the first process of the command's PID namespace.
-// t12-cage starts its own executable under this name in a new user and PID
-// namespace; the init below (run from this package's init function, so any
-// binary that imports cage can be the cage) starts the command under the
-// Landlock helper and reaps until the command is done.
 const initName = "t12-cage-init"
 
 type namespaced struct{}
@@ -32,7 +27,6 @@ type initSpec struct {
 }
 
 func init() {
-	// Started as the init helper means acting as it, whatever the argument count (see sandbox's helper).
 	if os.Args[0] == initName {
 		if len(os.Args) != 2 {
 			fmt.Fprintf(os.Stderr, "t12-cage: refusing to start: %s takes one cage plan\n", initName)
@@ -42,8 +36,6 @@ func init() {
 	}
 }
 
-// exitCode is the exit status of a finished process, 128 plus the signal when
-// a signal ended it.
 func exitCode(ws syscall.WaitStatus) int {
 	if ws.Signaled() {
 		return 128 + int(ws.Signal())
@@ -87,7 +79,6 @@ func runInit(spec string) int {
 	if err != nil {
 		return fail(err)
 	}
-	// The helper holds the write end until it execs the command or fails.
 	msg, _ := io.ReadAll(errRead)
 	for {
 		var ws syscall.WaitStatus
@@ -104,11 +95,6 @@ func runInit(spec string) int {
 	}
 }
 
-// Launch runs the plan in a new user and PID namespace under a Landlock cage
-// and returns the command's exit code. The namespace's first process dies with
-// this process, so nothing the command started outlives Launch, whether it
-// returns or the process is killed. INT, TERM and HUP end the run with
-// 128 plus the signal, after the namespace is killed.
 func (namespaced) Launch(p Plan) (int, error) {
 	// Go delivers PR_SET_PDEATHSIG when the parent thread exits, not the
 	// process: keep this thread for the whole run.

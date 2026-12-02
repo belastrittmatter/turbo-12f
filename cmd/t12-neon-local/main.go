@@ -1,9 +1,3 @@
-// Command t12-neon-local serves Neon's SQL-over-HTTP endpoint on top of a local PostgreSQL, for the factory's
-// database tests (scripts/test-db.sh starts it). Production never uses it: it is reached only through the
-// T12_DB_ENDPOINT override of internal/db, which refuses a non-loopback http endpoint.
-//
-//	t12-neon-local -listen 127.0.0.1:54329 -pg-socket ~/.local/share/t12/pg/sock -pg-port 54328
-//	t12-neon-local -listen 127.0.0.1:54329 -pg-addr 127.0.0.1:54328
 package main
 
 import (

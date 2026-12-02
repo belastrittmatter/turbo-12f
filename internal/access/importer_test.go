@@ -25,7 +25,7 @@ func writeFile(t *testing.T, path, content string) {
 func TestImportOldAccessHome(t *testing.T) {
 	c := dbtest.New(t)
 	home := filepath.Join(t.TempDir(), "home")
-	const far = 4102444800 // 2100-01-01
+	const far = 4102444800
 	writeFile(t, filepath.Join(home, "access", "access.json"), fmt.Sprintf(`{
  "users": [
   {"email":"op@example.com","operator":true,"created":1700000000.5,"password_hash":"pbkdf2-sha256$x","handle":"op"},

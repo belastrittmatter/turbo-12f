@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// GivenAnswer is what the person answered to one question of a batch.
 type GivenAnswer struct {
 	ID       string `json:"id,omitempty"`
 	MustHave string `json:"must_have,omitempty"`
@@ -24,9 +23,6 @@ var (
 	suggestionSep = " My suggestion: "
 )
 
-// historyOf turns the stored messages into the history the person reads: each factory message carries the batch it
-// asked, and each person message that answers a batch carries one Answer per question. Messages written before the
-// questions were kept with them are read back from their text.
 func historyOf(stored []message) []Message {
 	out := make([]Message, 0, len(stored))
 	var asked []Question
@@ -47,7 +43,6 @@ func historyOf(stored []message) []Message {
 	return out
 }
 
-// wallQuestions reads the numbered "To start, I still need:" list of a factory message that predates stored questions.
 func wallQuestions(text string, turn int) []Question {
 	_, wall, found := strings.Cut(text, wallHeading)
 	if !found {
@@ -75,9 +70,6 @@ func wallQuestions(text string, turn int) []Question {
 	return qs
 }
 
-// parseAnswers reads a person message against the batch it answers. A message of numbered "Answer:" blocks answers
-// the questions its blocks name; a plain reply to a batch of exactly one question answers that question when
-// plainSingle is set. Anything else (a free reply, "yes") is not a batch answer and returns nil.
 func parseAnswers(text string, asked []Question, plainSingle bool) []GivenAnswer {
 	if len(asked) == 0 {
 		return nil

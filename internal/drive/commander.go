@@ -11,20 +11,15 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 )
 
-// Result is what a finished command printed and how it ended.
 type Result struct {
 	Stdout, Stderr string
 	Code           int
 }
 
-// Commander runs one program to its end. dir "" is the runner's directory and timeout 0 is no
-// limit. The error is for a program that could not start or ran past the limit (it is killed);
-// a program that exits non-zero is a Result.
 type Commander interface {
 	Run(argv []string, dir string, timeout time.Duration) (Result, error)
 }
 
-// OSCommander runs real processes with stdin on /dev/null and the runner's environment.
 type OSCommander struct{}
 
 func (OSCommander) Run(argv []string, dir string, timeout time.Duration) (Result, error) {

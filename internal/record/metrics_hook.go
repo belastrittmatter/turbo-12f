@@ -4,18 +4,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 )
 
-// metricEvents are the event types that change what the metrics derive from a conversation: its waits on a
-// person and its question and code samples.
 var metricEvents = map[string]bool{
 	EvQuestion: true, EvInput: true, EvAnswer: true, EvSpecWritten: true, EvConfirmed: true, EvRequestBlocked: true,
 	EvStepDone: true, EvRoleReport: true, EvBugReported: true, EvLaneDone: true, EvMerged: true, EvDelivered: true,
-	"send-back": true, // orchestrator.EvSendBack
+	"send-back": true,
 }
 
-// observe tells the metrics recorder about an event that was appended to req's log. It never blocks and never
-// fails: a session event becomes an agent span, any other event that matters schedules a read of the
-// conversation on the recorder's own goroutine (coalesced, so a burst of events reads the log once). It does
-// nothing in a process that did not turn recording on.
 func (h Home) observe(req string, e Event) {
 	rec := metrics.Default()
 	if rec == nil {
@@ -31,7 +25,6 @@ func (h Home) observe(req string, e Event) {
 	rec.Observe(req, func() (metrics.Snapshot, error) { return h.metricsSnapshot(req) })
 }
 
-// metricsSnapshot is the conversation as the metrics derivations read it.
 func (h Home) metricsSnapshot(req string) (metrics.Snapshot, error) {
 	events, err := h.Events(req)
 	if err != nil {

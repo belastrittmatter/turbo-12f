@@ -8,7 +8,6 @@ import (
 	"sync"
 )
 
-// Redacted replaces a registered secret value wherever it shows in a command's output.
 const Redacted = "[redacted]"
 
 var secrets struct {
@@ -16,9 +15,6 @@ var secrets struct {
 	values []string
 }
 
-// RegisterSecret has every later Run scrub value from the stdout and stderr it observes, so a
-// project variable a command prints never reaches the evidence or the logs. Longer values are
-// scrubbed first so a value that contains another is removed whole.
 func RegisterSecret(value string) {
 	if value == "" {
 		return
@@ -32,7 +28,6 @@ func RegisterSecret(value string) {
 	slices.SortFunc(secrets.values, func(a, b string) int { return len(b) - len(a) })
 }
 
-// Scrub is s with every registered secret replaced.
 func Scrub(s string) string {
 	secrets.mu.RLock()
 	defer secrets.mu.RUnlock()
@@ -44,9 +39,6 @@ func Scrub(s string) string {
 	return s
 }
 
-// ScrubWriter scrubs registered secrets from a stream, line by line (a value never spans a
-// newline), so a long-lived process's output can be shown or logged safely. Close flushes the
-// last unfinished line.
 type ScrubWriter struct {
 	mu  sync.Mutex
 	w   io.Writer

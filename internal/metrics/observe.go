@@ -7,19 +7,14 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// Derive is everything a conversation's events and reports say: its waits and its question and code samples.
-// File churn is not here because it reads the project's other conversations; see observeStmts.
 func Derive(snap Snapshot) (waits []Wait, samples []Sample) {
 	waits = WaitsFromEvents(snap.Conversation, snap.Project, snap.Events)
 	samples = append(QuestionSamples(snap.Conversation, snap.Project, snap.Events), CodeSamples(snap)...)
 	return waits, samples
 }
 
-// ChurnWindowDays is how far back a file counts as re-touched.
 const ChurnWindowDays = 7
 
-// observeStmts derives a conversation's rows and adds its file churn: the share of the files it touched that
-// another conversation of the same project touched in the ChurnWindowDays before it.
 func observeStmts(ctx context.Context, c *db.Client, snap Snapshot) ([]db.Stmt, error) {
 	if snap.Project == "" {
 		snap.Project = ResolveProject(ctx, c, snap.Conversation)

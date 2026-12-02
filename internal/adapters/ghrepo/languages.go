@@ -9,7 +9,6 @@ import (
 )
 
 const (
-	// MaxLanguages is how many languages are reported per repository.
 	MaxLanguages = 4
 
 	languageBatchSize   = 40
@@ -17,9 +16,6 @@ const (
 	languageCacheLimit  = 4096
 )
 
-// Language is one entry of a repository's language breakdown. Share is the
-// fraction (0..1) of the repository's bytes written in that language; the
-// shares of the top languages do not sum to 1 when smaller ones are omitted.
 type Language struct {
 	Name  string  `json:"name"`
 	Color string  `json:"color,omitempty"`
@@ -53,11 +49,6 @@ func storeLanguages(entries map[string][]Language) {
 	}
 }
 
-// WithLanguages fills Repo.Languages (top MaxLanguages by size, GitHub
-// linguist colors) using one batched GraphQL request per languageBatchSize
-// repositories. Results are cached per repository and push time, so a repo is
-// only re-queried after it changes. It is best effort: repositories whose
-// breakdown cannot be fetched are returned without languages.
 func WithLanguages(ctx context.Context, run RunFunc, repos []Repo) []Repo {
 	if run == nil {
 		run = OSRun
@@ -117,14 +108,10 @@ type languageEdges struct {
 	} `json:"edges"`
 }
 
-// fetchLanguages queries the repositories at the given indexes. The returned
-// map is keyed by index into repos and omits repositories GitHub did not
-// answer for (for example ones the token cannot see anymore). It only reads repos.
 func fetchLanguages(ctx context.Context, run RunFunc, repos []Repo, batch []int) (map[int][]Language, error) {
 	var q strings.Builder
 	q.WriteString("query{")
 	for n, idx := range batch {
-		// Owner and Name were validated by validPart, so they cannot break out of the string literal.
 		fmt.Fprintf(&q, `r%d:repository(owner:%q,name:%q){languages(first:%d,orderBy:{field:SIZE,direction:DESC}){totalSize edges{size node{name color}}}}`,
 			n, repos[idx].Owner, repos[idx].Name, MaxLanguages)
 	}

@@ -34,7 +34,6 @@ func newPool(network, addr string, max int) *pool {
 	return &pool{network: network, addr: addr, sem: make(chan struct{}, max), idle: map[string][]idleConn{}}
 }
 
-// get returns a connection logged in as spec, waiting for a free slot. The caller must put it back with put.
 func (p *pool) get(ctx context.Context, spec connSpec) (*pgwire.Conn, error) {
 	select {
 	case p.sem <- struct{}{}:
@@ -63,7 +62,6 @@ func (p *pool) get(ctx context.Context, spec connSpec) (*pgwire.Conn, error) {
 	return c, nil
 }
 
-// startupParams are the session defaults Neon gives every connection, plus what the connection string asked for.
 func (p *pool) startupParams(spec connSpec) map[string]string {
 	m := map[string]string{
 		"application_name": "t12-neon-local",
@@ -94,7 +92,6 @@ func (p *pool) pop(key string) *pgwire.Conn {
 	return nil
 }
 
-// put gives c back. A broken connection, one left inside a transaction, or one that cannot be reset is closed.
 func (p *pool) put(spec connSpec, c *pgwire.Conn) {
 	defer func() { <-p.sem }()
 	if c.Broken() || c.InTx() {
@@ -118,7 +115,6 @@ func (p *pool) put(spec connSpec, c *pgwire.Conn) {
 	_ = c.Close()
 }
 
-// close closes every idle connection; connections in use are closed as they are put back.
 func (p *pool) close() {
 	p.mu.Lock()
 	p.closed = true

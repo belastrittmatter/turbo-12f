@@ -8,8 +8,6 @@ import (
 
 func init() { importer.Register("artifacts", importer.OrderRelease+1, importArtifacts) }
 
-// importArtifacts loads artifacts/<project>/<tree>/artifact.json and promotions.jsonl of an old home. The built
-// files (dist/) stay where they are: they are the cache LoadArtifact finds on the host that built them.
 func importArtifacts(ctx context.Context, e *importer.Env) error {
 	projects, err := e.ReadDir("artifacts")
 	if err != nil {

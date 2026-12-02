@@ -17,7 +17,7 @@ func TestBytesAreTheBodiesTheServerSent(t *testing.T) {
 		body := okOne
 		switch n {
 		case 1:
-			w.WriteHeader(http.StatusBadGateway) // a failed attempt was sent too, and the retry reads again
+			w.WriteHeader(http.StatusBadGateway)
 			body = "bad gateway"
 		case 3:
 			body = `{"results":[{"command":"SET","rowCount":null,"fields":[],"rows":[]},` + okOne + `]}`
@@ -44,7 +44,6 @@ func TestBytesAreTheBodiesTheServerSent(t *testing.T) {
 	}
 }
 
-// usageFake is a database that records what the meter adds to db_usage and can be made to fail.
 type usageFake struct {
 	mu   sync.Mutex
 	fail bool
@@ -117,7 +116,6 @@ func TestFlushAddsOnlyWhatAccruedSince(t *testing.T) {
 	if err := m.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// Nothing read since: no write, so an idle process never wakes the database.
 	if err := m.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -191,11 +189,10 @@ func TestFlushDueWritesAtMostOncePerInterval(t *testing.T) {
 	clock = clock.Add(time.Second)
 	m.FlushDue(ctx)
 	read()
-	m.FlushDue(ctx) // the same minute again
+	m.FlushDue(ctx)
 	if len(u.added()) != 1 {
 		t.Fatalf("want one write for the first minute, got %+v", u.added())
 	}
-	// A failed attempt also starts the minute: a broken database is not asked again at once.
 	u.failing(true)
 	clock = clock.Add(MeterEvery)
 	m.FlushDue(ctx)

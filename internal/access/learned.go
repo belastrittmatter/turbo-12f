@@ -13,18 +13,14 @@ import (
 
 var learnedIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
-// Answer is one question a person answered by choosing among options the factory offered.
 type Answer struct {
-	Request  string
-	Question string
-	Chosen   string
-	// Recommended says the factory recommended an option; Followed says the person chose it.
+	Request     string
+	Question    string
+	Chosen      string
 	Recommended bool
 	Followed    bool
 }
 
-// Suggestion is something the Observer thinks it learned from a person's answers. The person confirms, edits or
-// dismisses it; nothing reaches the Observer before that.
 type Suggestion struct {
 	ID      string `json:"id"`
 	Text    string `json:"text"`
@@ -32,11 +28,8 @@ type Suggestion struct {
 }
 
 const (
-	// minPattern is how many answers a habit needs before it is worth suggesting.
-	minPattern = 5
-	// maxExamples bounds the single answers offered as examples of a choice.
-	maxExamples = 5
-	// maxDismissed bounds the suggestions remembered as turned down.
+	minPattern   = 5
+	maxExamples  = 5
 	maxDismissed = 200
 )
 
@@ -48,8 +41,6 @@ func shorten(s string, n int) string {
 	return string([]rune(s)[:n-1]) + "…"
 }
 
-// Suggest turns answers, newest first, into suggestions: the person's habit with recommendations when it is clear, and
-// their latest single choices as examples. Suggestions the person already confirmed or dismissed are left out.
 func Suggest(answers []Answer, have UserProfile) []Suggestion {
 	known := map[string]bool{}
 	for _, it := range have.Learned {
@@ -143,7 +134,6 @@ func checkLearnedID(id string) error {
 	return nil
 }
 
-// ConfirmLearned stores what the Observer learned, in the words the person confirmed. Confirming an id again edits it.
 func (s Store) ConfirmLearned(email, id, text string) (UserProfile, error) {
 	if err := checkLearnedID(id); err != nil {
 		return UserProfile{}, err
@@ -167,7 +157,6 @@ func (s Store) ConfirmLearned(email, id, text string) (UserProfile, error) {
 	})
 }
 
-// DismissLearned drops a suggestion for good, or forgets one the person confirmed before; either way it is not suggested again.
 func (s Store) DismissLearned(email, id string) (UserProfile, error) {
 	if err := checkLearnedID(id); err != nil {
 		return UserProfile{}, err

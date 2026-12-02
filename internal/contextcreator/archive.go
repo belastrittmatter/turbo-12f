@@ -10,14 +10,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/change"
 )
 
-// ArchiveBranchOf is the branch that folds a merged change into the living specs.
 func ArchiveBranchOf(id string) string { return "archive/" + id }
 
-// Archive folds a merged change into the living specs: each spec delta of `<root>/changes/<id>` as it is on
-// trunk is applied to `<root>/specs/<capability>/spec.md` (created when new), and the folder moves to
-// `<root>/changes/archive/<UTC date>-<id>`. The result is one commit on the new branch archive/<id> from
-// trunk; it is merged like any change. It refuses a change whose change folder commit is not in the history of
-// trunk yet, and a delta whose MODIFIED or REMOVED requirement the living spec does not have.
 func (e *Engine) Archive(id, repo, trunk string) error {
 	if e.Home == "" {
 		return errors.New("--home is required")
@@ -55,7 +49,6 @@ func (e *Engine) Archive(id, repo, trunk string) error {
 	}
 	branch := ArchiveBranchOf(id)
 	subject := "docs(specs): archive change " + id
-	// commit is set when an earlier archive made the branch and could not save the state: it is reused.
 	var commit string
 	if g.branchExists(branch) {
 		if commit, err = g.revParse("refs/heads/" + branch); err != nil {
@@ -144,7 +137,6 @@ func (e *Engine) Archive(id, repo, trunk string) error {
 	return nil
 }
 
-// archivedAt is the folder an archive commit moved the change folder of conversation id to, under dir.
 func archivedAt(g git, commit, dir, id string) (string, error) {
 	entries, err := g.filesUnder(commit, dir)
 	if err != nil {

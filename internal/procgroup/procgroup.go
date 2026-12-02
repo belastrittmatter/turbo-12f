@@ -1,5 +1,3 @@
-// Package procgroup keeps the process groups this process started, so a signal that ends it ends them too:
-// an agent session runs in a group of its own, which a signal sent to ours does not reach.
 package procgroup
 
 import (
@@ -15,14 +13,12 @@ var (
 	live = map[int]bool{}
 )
 
-// Track records a started process that leads its own group.
 func Track(pgid int) {
 	mu.Lock()
 	live[pgid] = true
 	mu.Unlock()
 }
 
-// Untrack forgets a group once its leader has been waited for.
 func Untrack(pgid int) {
 	mu.Lock()
 	delete(live, pgid)
@@ -35,8 +31,6 @@ func tracked(pgid int) bool {
 	return live[pgid]
 }
 
-// KillAll sends SIGTERM to every tracked group, waits up to grace for them to end, and sends SIGKILL to the rest.
-// A group counts as ended once its leader has been waited for and no member is left.
 func KillAll(grace time.Duration) {
 	mu.Lock()
 	groups := make([]int, 0, len(live))
@@ -66,10 +60,6 @@ func KillAll(grace time.Duration) {
 	}
 }
 
-// ExitOnSignal makes SIGINT and SIGTERM end the tracked groups (KillAll with grace), run beforeExit (what the process
-// must save before it is gone, each quick), and then exit with 128 plus the signal number. The returned function stops
-// listening; once a signal has arrived it waits for that exit, so a caller whose sessions just ended cannot return its
-// own exit code first.
 func ExitOnSignal(grace time.Duration, beforeExit ...func()) (stop func()) {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)

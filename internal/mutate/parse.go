@@ -13,11 +13,6 @@ import (
 
 const msgLimit = 200
 
-// ParseTestJSON reads `go test -json` output. It returns the tests that
-// failed (top-level tests only, a failed subtest counts for its parent) and
-// whether a package failed to build. A package that failed without any
-// failed test (a crash, a panic outside a test) is returned as the test
-// "<pkg>.(package)". pkgPrefix is cut off the front of package paths.
 func ParseTestJSON(r io.Reader, pkgPrefix string) (failed []Kill, buildFailed bool, err error) {
 	type event struct {
 		Action, Package, Test, Output string
@@ -32,7 +27,7 @@ func ParseTestJSON(r io.Reader, pkgPrefix string) (failed []Kill, buildFailed bo
 	for sc.Scan() {
 		var ev event
 		if json.Unmarshal(sc.Bytes(), &ev) != nil {
-			continue // not a test2json line (a go command error)
+			continue
 		}
 		top, _, _ := strings.Cut(ev.Test, "/")
 		id := rel(ev.Package) + "." + top
@@ -66,8 +61,6 @@ func ParseTestJSON(r io.Reader, pkgPrefix string) (failed []Kill, buildFailed bo
 	return failed, buildFailed, nil
 }
 
-// failureMessage joins the informative output lines of a failed test and
-// cuts them to a short message.
 func failureMessage(lines []string) string {
 	var keep []string
 	for _, chunk := range lines {
@@ -86,15 +79,13 @@ func failureMessage(lines []string) string {
 	return strings.ToValidUTF8(msg, "")
 }
 
-// Block is one line of a Go cover profile.
 type Block struct {
-	File                string // as written by the tool: <import path>/<file>
+	File                string
 	StartLine, StartCol int
 	EndLine, EndCol     int
 	Statements, Count   int
 }
 
-// ParseCover reads a cover profile.
 func ParseCover(r io.Reader) ([]Block, error) {
 	var blocks []Block
 	sc := bufio.NewScanner(r)
@@ -124,17 +115,10 @@ func (b Block) contains(line, col int) bool {
 	return after && before
 }
 
-// key names a block without its count.
 func (b Block) key() string {
 	return b.File + ":" + strconv.Itoa(b.StartLine) + "." + strconv.Itoa(b.StartCol) + "," + strconv.Itoa(b.EndLine) + "." + strconv.Itoa(b.EndCol)
 }
 
-// Reaching returns the indexes of the profiles (one per test package)
-// whose tests reach the code at file:line:col. A profile with no block of
-// the file belongs to a test package that never links it and does not reach
-// it. Code that a profile knows the file of but has no block for
-// (declarations, signatures) cannot be judged, so every profile counts as
-// reaching it and it is always run.
 func Reaching(profiles [][]Block, file string, line, col int) []int {
 	var hit []int
 	for i, blocks := range profiles {

@@ -12,9 +12,6 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
-// The mock UI of a conversation: the factory's chosen template rendered as a sandboxed page, and the pins and
-// comments a person leaves on it. Pins are events on the conversation; the next intake turn reads the sent ones.
-
 type mockUICommentView = rolecontext.MockComment
 
 func (s *Server) registerMockUIRoutes(mux *http.ServeMux, prefix string) {
@@ -25,8 +22,6 @@ func (s *Server) registerMockUIRoutes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("POST "+prefix+"/mock-ui/comments/{comment}/delete", s.signedIn(s.deleteMockUIComment))
 }
 
-// fallbackMockSpec draws the dashboard for a conversation whose factory has not chosen a template (older
-// conversations): the screens and requirements the draft already has.
 func fallbackMockSpec(c rolecontext.Conversation) *rolecontext.MockUISpec {
 	mv := mockUIBase(c, nil)
 	if mv == nil {
@@ -65,7 +60,6 @@ func firstNonEmpty(ss ...string) string {
 	return ""
 }
 
-// mockSpecOf is the factory's mock, or the dashboard drawn from the draft when it has not sent one.
 func mockSpecOf(c rolecontext.Conversation) (spec *rolecontext.MockUISpec, designed bool) {
 	if c.MockUI != nil && len(c.MockUI.Screens) > 0 {
 		return c.MockUI, true
@@ -100,8 +94,6 @@ func (s *Server) mockUIFrame(w http.ResponseWriter, r *http.Request, v viewer) {
 	s.writeMockFrame(w, doc, nonce)
 }
 
-// writeMockFrame sends the mock as its own document. It may carry inline styles and one nonced script, and nothing
-// else: it runs in a sandbox without the app's origin, cannot fetch anything and cannot submit a form.
 func (s *Server) writeMockFrame(w http.ResponseWriter, doc, nonce string) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'nonce-"+nonce+"'; sandbox allow-scripts; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
@@ -110,8 +102,6 @@ func (s *Server) writeMockFrame(w http.ResponseWriter, doc, nonce string) {
 	_, _ = w.Write([]byte(doc))
 }
 
-// writeMockNote answers a frame request that has no mock with a readable page: the frame shows it where the mock
-// would be, instead of raw JSON or nothing.
 func (s *Server) writeMockNote(w http.ResponseWriter, status int, msg string) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
@@ -186,8 +176,6 @@ func (s *Server) deleteMockUIComment(w http.ResponseWriter, r *http.Request, v v
 	okJSON(w)
 }
 
-// sendMockUIComments hands the open comments to the factory: they are recorded as change requests the next intake
-// turn reads, and a turn starts now so the factory redraws the mock.
 func (s *Server) sendMockUIComments(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.mockEditor(w, r, v)
 	if !ok {

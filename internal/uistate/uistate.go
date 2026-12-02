@@ -1,6 +1,3 @@
-// Package uistate keeps what the web UI remembers in Postgres: what a person decided about a conversation (title,
-// pin, archive), the agent the UI starts jobs with, the inbox mails already sent, each user's own preferences and
-// the logs of the jobs the UI started. Nothing here touches the disk.
 package uistate
 
 import (
@@ -13,44 +10,31 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// Document kinds.
 const (
 	KindAgent     = "ui-agent"
 	KindInboxSent = "inbox-sent"
 	KindPrefs     = "user-prefs"
 )
 
-// ErrNoConversation is what a change to a conversation that does not exist reports.
 var ErrNoConversation = errors.New("conversation not found")
 
-// Store is the UI's state in one database.
 type Store struct{ DB *db.Client }
 
-// Open returns the store on c.
 func Open(c *db.Client) Store { return Store{DB: c} }
 
-// ConvMeta is what a person decides about a conversation without touching the factory's record: a title of their
-// own, a pin that lifts it to the top of its list, and an archive flag that tucks it away. Pinned and Archived are
-// columns of conversations; the title is conversations.doc.ui_title, because conversations.title is the title the
-// request was opened with.
 type ConvMeta struct {
 	Title    string
 	Pinned   bool
 	Archived bool
 }
 
-// Stamp says what a conversation's cached summary was built from: the last event of its log and the revision of
-// its context state. A summary is current while the stamp is the same.
 type Stamp struct {
 	Seq      int64
 	ModNano  int64
 	StateRev int64
-	// StateAt is when the context state was last written (Unix ns); with StateRev it tells a state that was deleted and
-	// written again from the one cached.
-	StateAt int64
+	StateAt  int64
 }
 
-// Conversation is one row of the home listing: the stamp of its summary and its ConvMeta.
 type Conversation struct {
 	ID    string
 	Stamp Stamp
@@ -69,7 +53,6 @@ func scanConversation(r db.Row) (Conversation, error) {
 	return c, err
 }
 
-// Conversations lists every conversation with its stamp and metadata, sorted by id, in one request.
 func (s Store) Conversations(ctx context.Context) ([]Conversation, error) {
 	res, err := s.DB.Query(ctx, convSelect+` ORDER BY c.request_id`)
 	if err != nil {
@@ -78,7 +61,6 @@ func (s Store) Conversations(ctx context.Context) ([]Conversation, error) {
 	return db.Collect(res, scanConversation)
 }
 
-// Conversation reads one conversation's stamp and metadata; ok is false when it does not exist.
 func (s Store) Conversation(ctx context.Context, id string) (c Conversation, ok bool, err error) {
 	row, err := s.DB.QueryRow(ctx, convSelect+` WHERE c.request_id = $1`, id)
 	if errors.Is(err, db.ErrNotFound) {
@@ -91,7 +73,6 @@ func (s Store) Conversation(ctx context.Context, id string) (c Conversation, ok 
 	return c, err == nil, err
 }
 
-// Meta reads a conversation's metadata. A conversation that does not exist has none.
 func (s Store) Meta(ctx context.Context, id string) (ConvMeta, error) {
 	c, _, err := s.Conversation(ctx, id)
 	return c.Meta, err
@@ -108,22 +89,18 @@ func (s Store) change(ctx context.Context, id, set string, args ...any) error {
 	return nil
 }
 
-// SetTitle gives the conversation a title of its own; an empty title restores the automatic one.
 func (s Store) SetTitle(ctx context.Context, id, title string) error {
 	return s.change(ctx, id, `doc = CASE WHEN $2::text = '' THEN doc - 'ui_title' ELSE jsonb_set(doc, '{ui_title}', to_jsonb($2::text)) END`, title)
 }
 
-// SetPinned pins or unpins the conversation.
 func (s Store) SetPinned(ctx context.Context, id string, pinned bool) error {
 	return s.change(ctx, id, `pinned = $2`, pinned)
 }
 
-// SetArchived archives or restores the conversation.
 func (s Store) SetArchived(ctx context.Context, id string, archived bool) error {
 	return s.change(ctx, id, `archived = $2`, archived)
 }
 
-// Load reads a document into v; found is false when it does not exist.
 func Load(ctx context.Context, c *db.Client, kind, key string, v any) (found bool, err error) {
 	d, err := c.GetDoc(ctx, kind, key)
 	if errors.Is(err, db.ErrNotFound) {
@@ -135,7 +112,6 @@ func Load(ctx context.Context, c *db.Client, kind, key string, v any) (found boo
 	return true, d.Decode(v)
 }
 
-// Agent returns the agent setting as stored; ok is false when none was chosen.
 func (s Store) Agent(ctx context.Context) (raw json.RawMessage, ok bool, err error) {
 	d, err := s.DB.GetDoc(ctx, KindAgent, "")
 	if errors.Is(err, db.ErrNotFound) {
@@ -144,13 +120,11 @@ func (s Store) Agent(ctx context.Context) (raw json.RawMessage, ok bool, err err
 	return d.Data, err == nil, err
 }
 
-// SetAgent stores the agent setting.
 func (s Store) SetAgent(ctx context.Context, v any) error {
 	_, err := s.DB.PutDoc(ctx, KindAgent, "", v, db.Any)
 	return err
 }
 
-// InboxSent is, per user, the keys of the inbox items already mailed.
 func (s Store) InboxSent(ctx context.Context) (map[string][]string, error) {
 	sent := map[string][]string{}
 	if _, err := Load(ctx, s.DB, KindInboxSent, "", &sent); err != nil {
@@ -159,7 +133,6 @@ func (s Store) InboxSent(ctx context.Context) (map[string][]string, error) {
 	return sent, nil
 }
 
-// SaveInboxSent replaces the record of what was mailed.
 func (s Store) SaveInboxSent(ctx context.Context, sent map[string][]string) error {
 	_, err := s.DB.PutDoc(ctx, KindInboxSent, "", sent, db.Any)
 	return err
@@ -167,7 +140,6 @@ func (s Store) SaveInboxSent(ctx context.Context, sent map[string][]string) erro
 
 func prefsKey(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
-// Footprint is what one conversation takes in the database: its evidence files, and its other files plus its event log.
 type Footprint struct {
 	EvidenceBytes int64
 	EvidenceFiles int
@@ -175,7 +147,6 @@ type Footprint struct {
 	RecordFiles   int
 }
 
-// Footprints measures the conversations in ids with two queries.
 func (s Store) Footprints(ctx context.Context, ids []string) (map[string]Footprint, error) {
 	out := make(map[string]Footprint, len(ids))
 	if len(ids) == 0 {
@@ -228,12 +199,8 @@ FROM events WHERE stream = ANY($1::text[]) GROUP BY 1`, db.TextArray(scopes))
 	})
 }
 
-// KindSummary is the documents kind of the home page's derived summaries (one per conversation, one per release gate).
-// Every one carries the stamp it was computed for and is only used while that stamp is current, so the documents can
-// be deleted at any time: the next page recomputes them.
 const KindSummary = "ui-home-summary"
 
-// Summaries reads every stored summary, by key, in one request.
 func (s Store) Summaries(ctx context.Context) (map[string]json.RawMessage, error) {
 	docs, err := s.DB.ListDocs(ctx, KindSummary, "")
 	if err != nil {
@@ -246,7 +213,6 @@ func (s Store) Summaries(ctx context.Context) (map[string]json.RawMessage, error
 	return out, nil
 }
 
-// Summary reads one stored summary; ok is false when there is none.
 func (s Store) Summary(ctx context.Context, key string) (raw json.RawMessage, ok bool, err error) {
 	d, err := s.DB.GetDoc(ctx, KindSummary, key)
 	if errors.Is(err, db.ErrNotFound) {
@@ -255,8 +221,6 @@ func (s Store) Summary(ctx context.Context, key string) (raw json.RawMessage, ok
 	return d.Data, err == nil, err
 }
 
-// SaveSummary stores a summary under key, replacing the one there. The statement returns nothing: PutDoc would send
-// the document back, and the database's transfer is what summaries exist to save.
 func (s Store) SaveSummary(ctx context.Context, key string, v any) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -268,7 +232,6 @@ ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 
 	return err
 }
 
-// DropSummaries deletes every stored summary, so that the pages build them again.
 func (s Store) DropSummaries(ctx context.Context) error {
 	_, err := s.DB.ExecIdem(ctx, `DELETE FROM documents WHERE kind = $1`, KindSummary)
 	return err

@@ -23,20 +23,13 @@ import (
 
 var _ tdd.Repo = gitio.Tree{}
 
-// TreeOf is the real worktree git; tests pass fakes through Deps.Trees.
 func TreeOf(dir string) tdd.Repo { return gitio.Tree{Dir: dir} }
 
-// stepHost is the engine's Host: it runs a tier or the lint command on a commit, in a
-// fresh detached checkout of exactly that commit and inside the run's sandbox, and saves the run.
-// With lane set it works for one lane: its checkouts are its own and it saves through the lane
-// (the run only takes the event and the lane's row). With integrating set it is the one merging
-// lanes into the run: it saves through a fresh copy of the run and follows phase.
 type stepHost struct {
 	env
 	home record.Home
 	run  model.Run
 	lane map[string]any
-	// integrating hosts (base set) save the lane records they name and refuse to record once the run left the phase they started in.
 	base *integration
 }
 
@@ -44,8 +37,6 @@ func (h stepHost) Save(event string, detail map[string]any) error {
 	return h.SaveLanes(event, detail)
 }
 
-// checkout is a detached checkout of the commit with the declared dependencies linked in
-// read-only, and everything a command in it needs.
 type checkout struct {
 	dir     string
 	env     map[string]string
@@ -83,18 +74,12 @@ func (h stepHost) checkout(commit string) (checkout, error) {
 			Image: model.Str(h.run["sandbox_image"]), ReadOnly: readOnly}}, nil
 }
 
-// dropTempDir removes the task's temp dir once its run can run no more verification commands.
-// What is in it is scratch; failing to remove it is worth a warning, not a refusal.
 func (h stepHost) dropTempDir(taskID string) {
 	if err := sandbox.RemoveTempDir(h.home.Dir, taskID); err != nil {
 		fmt.Fprintf(h.stderr, "warning: could not remove %s: %v\n", sandbox.TempDir(h.home.Dir, taskID), err)
 	}
 }
 
-// linkDeps links each declared dependency of the worktree into the checkout, so a command in the
-// checkout sees what the worktree has but git does not track. It returns the real paths, which
-// the sandbox opens read-only. A dependency that resolves outside the worktree (a symlink the
-// worker made to its own home) is refused: the sandbox would open that target to the tests.
 func linkDeps(run model.Run, worktree, checkout string) ([]string, error) {
 	realWorktree, err := filepath.EvalSymlinks(worktree)
 	if err != nil {
@@ -141,7 +126,6 @@ func outcomeOf(obs runner.Observation, ref evidence.Ref) tdd.Outcome {
 	return tdd.Outcome{ExitCode: obs.ExitCode, Output: obs.Stdout + obs.Stderr, Ref: ref, TimedOut: obs.TimedOut, DurationS: obs.DurationS}
 }
 
-// observeTier runs the tier on the commit in a fresh checkout. What it saw is not stored yet.
 func (h stepHost) observeTier(commit, tier string, argv []string) (runner.TierResult, []string, error) {
 	c, err := h.checkout(commit)
 	if err != nil {
@@ -152,7 +136,6 @@ func (h stepHost) observeTier(commit, tier string, argv []string) (runner.TierRe
 	return result, c.deps, err
 }
 
-// tierIn runs the tier in a checkout that is already made.
 func (h stepHost) tierIn(c checkout, tier string, argv []string) (runner.TierResult, error) {
 	record := model.Obj(h.run["tdd"])
 	build := model.StringList(record["test_build_command"])
@@ -167,8 +150,6 @@ func (h stepHost) tierIn(c checkout, tier string, argv []string) (runner.TierRes
 		GoJSON:  tdd.GoJSONRun(model.Str(record["test_report"]), argv)})
 }
 
-// RunTierMutated runs the tier on a fresh checkout of the commit with one span of one file
-// replaced, and stores what it saw as evidence `name`.
 func (h stepHost) RunTierMutated(commit, tier string, argv []string, name string, m tdd.Mutation) (tdd.Outcome, error) {
 	c, err := h.checkout(commit)
 	if err != nil {
@@ -193,9 +174,6 @@ func (h stepHost) RunTierMutated(commit, tier string, argv []string, name string
 	return h.storeTier(result, c.deps, tier, name)
 }
 
-// readSource is a regular file of a checkout, by its path in the repo. A path that leaves the
-// checkout, or a symlink or other special file at it, is refused: a write there could reach
-// outside the checkout.
 func readSource(dir, rel string) ([]byte, os.FileMode, error) {
 	if !profile.IsRelative(rel) {
 		return nil, 0, fmt.Errorf("%s is not a path inside the checkout", rel)
@@ -212,8 +190,6 @@ func readSource(dir, rel string) ([]byte, os.FileMode, error) {
 	return src, info.Mode().Perm(), err
 }
 
-// tierGoCache is the shared Go build cache a tier's untimed build step gets: the project's, created
-// on first use, or empty when the tier does not run Go.
 func tierGoCache(home, project string, command, build []string) (string, error) {
 	if !runner.RunsGo(command, build) {
 		return "", nil
@@ -221,7 +197,6 @@ func tierGoCache(home, project string, command, build []string) (string, error) 
 	return sandbox.GoCache(home, project)
 }
 
-// storeTier saves what observeTier saw as evidence `name` (the build as `<name>-build`) and says what it was.
 func (h stepHost) storeTier(result runner.TierResult, deps []string, tier, name string) (tdd.Outcome, error) {
 	taskID := model.TaskID(h.run)
 	if result.Build != nil {
@@ -252,18 +227,13 @@ func (h stepHost) RunTier(commit, tier string, argv []string, name string) (tdd.
 	return h.storeTier(result, deps, tier, name)
 }
 
-// commandRun is what one command run on a commit needs beyond its argv.
 type commandRun struct {
-	stdin string
-	// program is looked up on PATH and its folder made readable, so a tool installed outside the system dirs still runs in the cage.
-	program bool
-	env     map[string]string
-	// readOnly paths are readable in the sandbox besides the checkout.
+	stdin    string
+	program  bool
+	env      map[string]string
 	readOnly []string
 }
 
-// observeCommand runs the command on the commit in a fresh checkout, under what is left of the
-// time budget. What it saw is not stored yet.
 func (h stepHost) observeCommand(commit string, argv []string, with commandRun) (runner.Observation, []string, error) {
 	c, err := h.checkout(commit)
 	if err != nil {
@@ -302,7 +272,6 @@ func (h stepHost) RunLint(commit string, argv []string, name string) (tdd.Outcom
 	return h.storeCommand(obs, deps, name)
 }
 
-// requireProbes refuses a run that asks for safety probes that have not all passed.
 func requireProbes(run model.Run) error {
 	if required, _ := run["require_probes"].(bool); required && !probe.PassedRecorded(run["probes"]) {
 		return errors.New("safety probes have not passed for this run; run `probe` and fix the environment first")

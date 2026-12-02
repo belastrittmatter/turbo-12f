@@ -13,8 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Project levels: what a person may do in one project. Client is the level of a team's client: they ask for work
-// and sign off their own requests, but do not run the factory.
 const (
 	Viewer = "viewer"
 	Editor = "editor"
@@ -22,12 +20,10 @@ const (
 )
 
 const (
-	LinkTTL     = 15 * time.Minute
-	SignInEvery = time.Minute
-	SessionTTL  = 30 * 24 * time.Hour
-	// RequestTTL is how long a request for team access waits for an admin.
-	RequestTTL = 7 * 24 * time.Hour
-	// MaxTeamRequests bounds the waiting requests of one team and of one person, so nobody can flood an inbox.
+	LinkTTL           = 15 * time.Minute
+	SignInEvery       = time.Minute
+	SessionTTL        = 30 * 24 * time.Hour
+	RequestTTL        = 7 * 24 * time.Hour
 	MaxTeamRequests   = 50
 	MaxPersonRequests = 5
 )
@@ -69,20 +65,17 @@ type User struct {
 	Tailscale       string  `json:"tailscale,omitempty"`
 	NeedsOnboarding bool    `json:"needs_onboarding,omitempty"`
 	Handle          string  `json:"handle,omitempty"`
-	// GitHubID is the numeric GitHub user id this account is linked to (0 when none). The login is for display only.
-	// Avatar is "" (initials), "preset:<name>" or "blob:<sha256>"; see avatar.go.
-	Avatar       string  `json:"avatar,omitempty"`
-	GitHubID     int64   `json:"github_id,omitempty"`
-	GitHubLogin  string  `json:"github_login,omitempty"`
-	GitHubLinked float64 `json:"github_linked,omitempty"`
+	Avatar          string  `json:"avatar,omitempty"`
+	GitHubID        int64   `json:"github_id,omitempty"`
+	GitHubLogin     string  `json:"github_login,omitempty"`
+	GitHubLinked    float64 `json:"github_linked,omitempty"`
 }
 
 func (u User) HasPassword() bool { return u.PasswordHash != "" }
 
 type token struct {
-	Email   string `json:"email,omitempty"`
-	Purpose string `json:"purpose"`
-	// Payload is what a verify link carries to the account it creates: the password hash the person chose.
+	Email   string  `json:"email,omitempty"`
+	Purpose string  `json:"purpose"`
 	Payload string  `json:"payload,omitempty"`
 	Expires float64 `json:"expires"`
 }
@@ -92,8 +85,6 @@ type session struct {
 	Expires float64 `json:"expires"`
 }
 
-// TeamRequest is a person's request to join a team they are not on. Code is the short check code the person reads
-// out to a team admin, who sees the same code next to the request in the app.
 type TeamRequest struct {
 	Slug    string  `json:"slug"`
 	Email   string  `json:"email"`
@@ -103,23 +94,19 @@ type TeamRequest struct {
 }
 
 type State struct {
-	Users      []User                       `json:"users"`
-	Teams      map[string]map[string]string `json:"teams"`
-	Workspaces map[string]WorkspaceTeam     `json:"workspaces,omitempty"`
-	Tokens     map[string]token             `json:"tokens"`
-	Sessions   map[string]session           `json:"sessions"`
-	Testers    map[string][]string          `json:"testers,omitempty"`
-	// Requests are the waiting requests for team access, by team slug then email.
-	Requests map[string]map[string]TeamRequest `json:"requests,omitempty"`
+	Users      []User                            `json:"users"`
+	Teams      map[string]map[string]string      `json:"teams"`
+	Workspaces map[string]WorkspaceTeam          `json:"workspaces,omitempty"`
+	Tokens     map[string]token                  `json:"tokens"`
+	Sessions   map[string]session                `json:"sessions"`
+	Testers    map[string][]string               `json:"testers,omitempty"`
+	Requests   map[string]map[string]TeamRequest `json:"requests,omitempty"`
 }
 
-// Store reads and writes the identity tables. Open it with the process's database client.
 type Store struct {
 	DB  *db.Client
 	Now func() time.Time
 
-	// cache is shared by every copy of the Store that Open returned; a Store built as a literal has none and reads
-	// the database each time.
 	cache *cache
 }
 

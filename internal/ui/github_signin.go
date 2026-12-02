@@ -19,12 +19,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 )
 
-// Sign in with GitHub: one GitHub App for the whole factory (production, staging and local). The browser goes to
-// GitHub with a random state and a PKCE challenge, comes back to githubCallbackPath, and the factory trades the code
-// for a token only to read who the person is. The token is dropped before the response is written.
-
 const (
-	// githubReturnCookie remembers that a link started on the Connections page: the person comes back there.
 	githubReturnCookie = "t12_gh_return"
 	githubCallbackPath = "/api/signin/github/callback"
 	githubCookieName   = "t12_gh_oauth"
@@ -37,7 +32,6 @@ const (
 	defaultGitHubAPIURL       = "https://api.github.com"
 )
 
-// GitHubOAuth is the GitHub App's credentials. The URLs are GitHub's own unless a test points them at a fake.
 type GitHubOAuth struct {
 	ClientID     string
 	ClientSecret string
@@ -47,8 +41,6 @@ type GitHubOAuth struct {
 	HTTP         *http.Client
 }
 
-// GitHubOAuthFromEnv reads T12_GITHUB_CLIENT_ID and T12_GITHUB_CLIENT_SECRET. It returns nil unless both are set:
-// sign-in with GitHub is off then and the button stays hidden.
 func GitHubOAuthFromEnv(getenv func(string) string) *GitHubOAuth {
 	g := &GitHubOAuth{ClientID: strings.TrimSpace(getenv("T12_GITHUB_CLIENT_ID")), ClientSecret: strings.TrimSpace(getenv("T12_GITHUB_CLIENT_SECRET"))}
 	if !g.enabled() {
@@ -112,8 +104,6 @@ func (g *GitHubOAuth) do(ctx context.Context, req *http.Request, out any) error 
 	return json.Unmarshal(body, out)
 }
 
-// exchange trades the authorization code (with the PKCE verifier) for a user access token (and, when the App has
-// expiring user tokens, its refresh token).
 func (g *GitHubOAuth) exchange(ctx context.Context, code, redirectURI, verifier string) (connections.GitHubToken, error) {
 	form := url.Values{
 		"client_id":     {g.ClientID},
@@ -153,7 +143,6 @@ func (g *GitHubOAuth) get(ctx context.Context, token, path string, out any) erro
 	return g.do(ctx, req, out)
 }
 
-// identity reads the numeric id and login; withEmails also reads the verified addresses, primary first.
 func (g *GitHubOAuth) identity(ctx context.Context, token string, withEmails bool) (access.GitHubIdentity, error) {
 	var u struct {
 		ID    int64  `json:"id"`
@@ -197,8 +186,6 @@ func (s *Server) githubCookie(w http.ResponseWriter, state string) {
 	http.SetCookie(w, c)
 }
 
-// githubReturn sends the browser back into the app with the outcome as a plain code the page words for the person:
-// to Settings → Security after a link, to the sign-in page otherwise.
 func githubReturn(w http.ResponseWriter, r *http.Request, link bool, code string) {
 	target := "/signin"
 	if link {
@@ -226,8 +213,6 @@ func (s *Server) sessionUser(r *http.Request) (access.User, bool, error) {
 	return s.Access.User(c.Value)
 }
 
-// githubStart begins either flow. intent=link needs a live session and ties the GitHub account to it; without
-// intent it signs in.
 func (s *Server) githubStart(w http.ResponseWriter, r *http.Request) {
 	link := r.URL.Query().Get("intent") == "link"
 	if !s.GitHub.enabled() {
@@ -351,9 +336,6 @@ func (s *Server) githubCallback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
-// keepGitHubToken stores the GitHub token of a sign-in or link as the person's own GitHub connection: runs for them
-// push, open pull requests and create repositories as themselves. It never blocks the sign-in: a factory without a
-// sealing key simply has no connection to show, and the person is told on the Connections page.
 func (s *Server) keepGitHubToken(email, login string, token connections.GitHubToken) {
 	if err := connections.Open(s.Home).SaveGitHub(email, login, token); err != nil {
 		fmt.Fprintf(s.Log, "t12 ui: github connection not saved: %v\n", err)

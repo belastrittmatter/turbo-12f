@@ -1,8 +1,3 @@
-// Package hosting is the network side of internal/hosting: it puts a built web project on the internet through a
-// provider's own API, Vercel (static files) and Cloudflare (a Worker with its static assets and D1 databases, deployed
-// by wrangler). Only t12-adapter links it; the core reaches it through hosting.Adapter. It holds no state and reads
-// no environment but T12_WRANGLER: a caller gives it the credential it may use. Tokens are sent only in an
-// Authorization header and are never part of an error.
 package hosting
 
 import (
@@ -33,8 +28,6 @@ func (c apiClient) client() *http.Client {
 	return &http.Client{Timeout: 60 * time.Second}
 }
 
-// do sends one request and decodes a JSON answer into out (nil to ignore it). body, when not nil, is sent as JSON
-// unless raw is set.
 func (c apiClient) do(ctx context.Context, method, path string, header map[string]string, body any, raw []byte, out any) error {
 	var rd io.Reader
 	if raw != nil {

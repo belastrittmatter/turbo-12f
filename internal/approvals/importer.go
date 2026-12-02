@@ -12,8 +12,6 @@ import (
 
 func init() { importer.Register("approvals", importer.OrderObserver, importApprovals) }
 
-// importApprovals loads access/mode.json and approvals/<hour>/<id>.json (with <id>.decision.json) of an old home.
-// An ask the database already has is left as it is.
 func importApprovals(ctx context.Context, e *importer.Env) error {
 	var mode any
 	if found, err := e.ReadJSON("access/mode.json", &mode); err != nil {

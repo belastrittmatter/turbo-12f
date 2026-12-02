@@ -1,5 +1,3 @@
-// Package cli is the t12 command line. Each command is one deterministic
-// step: load the run record, validate, act, persist atomically.
 package cli
 
 import (
@@ -34,36 +32,27 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
-// TierRunner runs a test tier under its time limit; tests pass a fake.
 type TierRunner interface {
 	RunTier(spec runner.TierSpec) (runner.TierResult, error)
 }
 
-// Deps are the boundaries the commands cross; a test passes in-memory fakes.
 type Deps struct {
-	// DB is the database every record lives in; nil opens DATABASE_URL (and migrates) when a command starts.
-	DB    *db.Client
-	Git   gitio.Git
-	Host  sandbox.Host
-	Tiers TierRunner
-	// Run runs one command (lint, a probe); tests pass a fake.
-	Run func(runner.Spec) (runner.Observation, error)
-	// Trees is a worktree's git for the TDD engine.
-	Trees func(dir string) tdd.Repo
-	// Factory holds the role prompts and skills; nil means the ones built into this binary.
-	Factory fs.FS
-	Stdin   io.Reader
-	// ReadIssue fetches one GitHub issue by reference or URL; tests pass a fake.
+	DB               *db.Client
+	Git              gitio.Git
+	Host             sandbox.Host
+	Tiers            TierRunner
+	Run              func(runner.Spec) (runner.Observation, error)
+	Trees            func(dir string) tdd.Repo
+	Factory          fs.FS
+	Stdin            io.Reader
 	ReadIssue        func(ref string) (ghissue.Issue, error)
 	ListGitHubIssues func(repoSlug, state, query string, limit int) ([]ghissue.IssueSummary, error)
 	CheckGitHubAuth  func() (ghrepo.AuthStatus, error)
 	ListGitHubRepos  func(query string, limit int) ([]ghrepo.Repo, error)
 	GetGitHubRepo    func(ref string) (ghrepo.Repo, error)
 	CloneOrSyncRepo  func(ref ghrepo.RepoRef, targetDir, defaultBranch string) error
-	// AskSession overrides the Context creator model session; nil uses the configured harness.
-	AskSession func(omprpc.Spec) omprpc.Outcome
-	// EvalSession overrides the role eval model session when non-nil.
-	EvalSession func(omprpc.Spec) omprpc.Outcome
+	AskSession       func(omprpc.Spec) omprpc.Outcome
+	EvalSession      func(omprpc.Spec) omprpc.Outcome
 }
 
 func (d Deps) factory() fs.FS {
@@ -115,7 +104,6 @@ func (d Deps) cloneOrSyncRepo(ref ghrepo.RepoRef, targetDir, defaultBranch strin
 	return ghrepo.CloneOrSync(ref, targetDir, defaultBranch)
 }
 
-// Real is git, the machine and the timed runner behind the machine-wide lock.
 func Real() Deps {
 	return Deps{
 		Git:              gitio.Exec,
@@ -168,11 +156,9 @@ var commands = map[string]command{
 	"board":         {"--home DIR [--json]", cmdBoard},
 	"retro":         {"--home DIR [--json] [--min N]", cmdRetro},
 	"calibrate":     {"--home DIR [--apply]", cmdCalibrate},
-	// The in-cage half of `probe`: the t12 binary run as the probe program. Not listed in usage.
-	"_probe": {"credential SENTINEL | external OUTSIDE [SOCKET...]", cmdProbeAttempt},
+	"_probe":        {"credential SENTINEL | external OUTSIDE [SOCKET...]", cmdProbeAttempt},
 }
 
-// Main runs one t12 command and returns its exit code: 0 ok, 1 refused or failed, 2 usage.
 func Main(args []string, stdout, stderr io.Writer, deps Deps) int {
 	if len(args) == 0 || commands[args[0]].run == nil {
 		names := make([]string, 0, len(commands))
@@ -240,8 +226,6 @@ func withLaneActivity(h record.Home, taskID, unit string, fn func() error) error
 	})
 }
 
-// ownSignals are the commands that handle SIGINT and SIGTERM themselves; every other command ends the agent
-// sessions it started when a signal ends it.
 var ownSignals = map[string]bool{"preview": true, "ui": true}
 
 var errUsage = errors.New("usage")
@@ -272,13 +256,8 @@ func requireArgs(set *flag.FlagSet, required ...string) error {
 	return nil
 }
 
-// noDatabase are the commands that never touch the database.
 var noDatabase = map[string]bool{"profile-check": true, "_probe": true, "db": true}
 
-// openHome binds the database to the scratch root the --home flag names. A candidate never certifies itself:
-// a t12 that runs from inside the scratch root is refused. The home keeps what the command reads of a log and starts
-// from the log's stored snapshot (record.WithLogCache): a command reads the same log many times, and a `t12` the
-// cloud worker starts is cold every time.
 func (e env) openHome(raw string) (record.Home, error) {
 	resolved, err := record.ResolveHome(raw)
 	if err != nil {
@@ -343,8 +322,6 @@ func cmdInit(e env, set *flag.FlagSet, args []string) error {
 	})
 }
 
-// cmdProfileCheck reads and validates a repo's .t12/project.json without a state home or a run, so
-// CI can refuse a broken profile before the factory ever runs on the repo.
 func cmdProfileCheck(e env, set *flag.FlagSet, args []string) error {
 	repo := set.String("repo", "", "project repository")
 	if err := parse(set, args, "repo"); err != nil {
@@ -376,8 +353,6 @@ func cmdProfileCheck(e env, set *flag.FlagSet, args []string) error {
 	return nil
 }
 
-// checkAbsolutePrograms refuses a profile command whose program is an absolute path that does not
-// exist: such a path is one machine's install, and bare names are resolved on PATH at run time.
 func checkAbsolutePrograms(text []byte) error {
 	var doc any
 	if err := json.Unmarshal(text, &doc); err != nil {
@@ -417,8 +392,6 @@ func inside(child, parent string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// runFlags defines and reads --home and --task-id, which every run command takes; the flags a
-// command defined before calling it are required too when named.
 func runFlags(e env, set *flag.FlagSet, args []string, required ...string) (home record.Home, taskID string, err error) {
 	h := set.String("home", "", "state home")
 	id := set.String("task-id", "", "task id")
@@ -475,7 +448,6 @@ func runTaskStatus(e env, home record.Home, taskID, unit string) error {
 	return writeJSON(e, status)
 }
 
-// tddStatus is the tdd loop in a few numbers: where it is and what it has done.
 func tddStatus(run model.Run) any {
 	record := model.Obj(run["tdd"])
 	if record == nil {
@@ -499,14 +471,12 @@ type check struct {
 	detail string
 }
 
-// errFailed makes verify exit 1 after printing its checks, without an extra error line.
 var errFailed = errors.New("verification failed")
 
 func firstThree(items []string) string {
 	return strings.Join(items[:min(3, len(items))], "; ")
 }
 
-// walkRefs visits every evidence ref anywhere in the record, so a new kind of ref is verified without a list to update.
 func walkRefs(label string, value any, visit func(string, evidence.Ref)) {
 	switch v := value.(type) {
 	case map[string]any:
@@ -531,7 +501,6 @@ func walkRefs(label string, value any, visit func(string, evidence.Ref)) {
 	}
 }
 
-// baseTierSeconds is how long each fast tier took on the base commit when the run was prepared.
 func baseTierSeconds(run model.Run) map[string]any {
 	seconds := map[string]any{}
 	prepared, _ := run["prepare"].(map[string]any)

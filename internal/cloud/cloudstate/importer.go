@@ -14,8 +14,6 @@ func jsonValid(data []byte) bool { return json.Valid(data) }
 
 func init() { importer.Register("cloud", importer.OrderCloud, importCloud) }
 
-// importCloud loads cloud/jobs/*.json, cloud/tasks/*.json (with their -images folders) and
-// projects/<slug>/{config,preferences,meta}.json of an old home.
 func importCloud(ctx context.Context, e *importer.Env) error {
 	if err := importJobs(ctx, e); err != nil {
 		return err
@@ -53,8 +51,6 @@ func importJobs(ctx context.Context, e *importer.Env) error {
 	return e.Exec(ctx, stmts...)
 }
 
-// importTasks stores each queued task under the key it was named after; the images of a task sit in
-// cloud/tasks/<name>-images/NN/<file> and keep that NN/<file> path in the task's file scope.
 func importTasks(ctx context.Context, e *importer.Env) error {
 	entries, err := e.ReadDir("cloud/tasks")
 	if err != nil {

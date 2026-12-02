@@ -103,11 +103,9 @@ type jobSlot struct {
 	key   string
 	req   string
 	locks []record.RequestLock
-	// by is the person the job runs for: it starts with that person's connections, not the factory's.
-	by string
+	by    string
 }
 
-// as is the slot of a job that runs for the person with that email.
 func (j jobSlot) as(by string) jobSlot { j.by = by; return j }
 
 func actionSlot(req string) jobSlot {

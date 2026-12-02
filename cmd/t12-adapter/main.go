@@ -1,18 +1,3 @@
-// Command t12-adapter runs one host-side adapter. Adapters hold the host's credentials and
-// talk to the network; the core never imports them.
-//
-//	t12-adapter github|gitlab|bitbucket|asana  create-pr|create-mr|complete --home H --task-id ID --out FILE ...
-//	t12-adapter github-issues|gitlab-issues|asana-tasks  intake --out-dir DIR ...
-//	t12-adapter cubic|sentry|sonarqube  job --job JSON --repo R --commit C --home H --out FILE
-//	t12-adapter skills  sync --profile-json FILE --cache DIR [--update-hashes]
-//	t12-adapter spec-check [BODY] [--forge F] [--repo-root DIR]
-//	t12-adapter context7  serve --socket PATH --log FILE [--upstream URL]
-//	t12-adapter context7  call --socket PATH --tool NAME < ARGS.json
-//	t12-adapter sre  probe --url URL
-//	t12-adapter hosting  call < CALL.json
-//
-// Exit 0 means the adapter ran (a delivery adapter wrote a report, whatever its outcome);
-// 1 means it could not finish; 2 means bad arguments.
 package main
 
 import (

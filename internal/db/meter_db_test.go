@@ -37,11 +37,10 @@ func TestMeterUpsertsIntoDBUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	readSome()
-	if err := m.Flush(ctx); err != nil { // the same row of the day, added to
+	if err := m.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	read, calls := c.Bytes(), c.Calls() // everything this client has read: the meter saves all of it, and none of its own writes
-	// Another process (a worker) adds its own row; the page sums every source.
+	read, calls := c.Bytes(), c.Calls()
 	if _, err := c.Exec(ctx, `INSERT INTO db_usage (day, source, bytes, calls) VALUES (now() AT TIME ZONE 'UTC', 'worker', 5, 2)`); err != nil {
 		t.Fatal(err)
 	}

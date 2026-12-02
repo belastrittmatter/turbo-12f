@@ -17,7 +17,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
-// verifyChainOrError refuses a run whose event log or record does not verify.
 func verifyChainOrError(home record.Home, run model.Run) error {
 	if problems := model.VerifyChain(home, run); len(problems) > 0 {
 		return errors.New("event log failed verification: " + firstThree(problems))
@@ -25,7 +24,6 @@ func verifyChainOrError(home record.Home, run model.Run) error {
 	return nil
 }
 
-// lockedTestsProblem names the test files that differ from the red commit's, "" when none does.
 func lockedTestsProblem(repo tdd.Repo, record map[string]any) (string, error) {
 	if record == nil || model.Str(record["red_commit"]) == "" {
 		return "", nil
@@ -55,7 +53,6 @@ func lockedTestsProblem(repo tdd.Repo, record map[string]any) (string, error) {
 	return strings.Join(changed, ", "), nil
 }
 
-// expectedHead is the commit the worktree must be at in a phase, "" when no commit is pinned.
 func expectedHead(run model.Run, phase string) string {
 	switch phase {
 	case "ready":
@@ -68,9 +65,6 @@ func expectedHead(run model.Run, phase string) string {
 	return ""
 }
 
-// cmdCheck is certification: the whole evidence chain re-verified, then local-verified. It needs
-// every QC step passed on the candidate (static, verification, both reviews), so a candidate is
-// never certified on the fast tiers alone.
 func cmdCheck(e env, set *flag.FlagSet, args []string) error {
 	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
@@ -149,7 +143,6 @@ func certify(host stepHost) error {
 	return nil
 }
 
-// cmdManifest writes the manifest of a run waiting for certification, or a certified one.
 func cmdManifest(e env, set *flag.FlagSet, args []string) error {
 	out := set.String("out", "", "write the manifest here instead of into the evidence folder")
 	home, taskID, err := runFlags(e, set, args)

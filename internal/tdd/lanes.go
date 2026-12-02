@@ -12,18 +12,14 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
-// The check names a lane's refusals carry, and the mode a merge that slowed the unit tier sends the run into.
 const (
 	LaneScope   = "lane-scope"
 	LaneBudget  = "lane-budget"
 	TierFixMode = "tier-fix"
 )
 
-// laneFraction of the operations and cycles that are left goes to the lanes, by item count; the
-// rest stays with the run for integration greens and the cycles after the merge.
 const laneFractionNum, laneFractionDen = 3, 4
 
-// laneHost is the host as a LaneHost, or an error when it cannot run lanes.
 func (e Engine) laneHost() (LaneHost, error) {
 	lh, ok := e.Host.(LaneHost)
 	if !ok {
@@ -32,14 +28,12 @@ func (e Engine) laneHost() (LaneHost, error) {
 	return lh, nil
 }
 
-// laneDone marks a lane whose loop reached its final: it waits for integrate.
 func laneDone(tdd map[string]any) {
 	if model.Str(tdd["unit"]) != "" && tdd["step"] == "final" {
 		tdd["status"], tdd["finished_at"] = "done", model.NowS()
 	}
 }
 
-// maxLanes is how many lanes the run may split into; the default when the record names none.
 func maxLanes(tdd map[string]any) int {
 	if v, ok := tdd["max_lanes"]; ok {
 		return model.Int(v)
@@ -47,11 +41,8 @@ func maxLanes(tdd map[string]any) int {
 	return model.DefaultMaxLanes
 }
 
-// unitProblem is a rule a declared unit or the item list breaks: the check it is refused under.
 type unitProblem struct{ check, message string }
 
-// unitPath is a unit's path as stored (cleaned) and whether it names a directory; ok is false when
-// it is not a plain relative path with no glob characters.
 func unitPath(raw string) (path string, isDir, ok bool) {
 	if !model.IsWorktreePath(raw) || strings.ContainsAny(raw, "*?[]{}") || cleanPath(raw) == "." {
 		return "", false, false
@@ -81,7 +72,6 @@ func cleanPath(p string) string {
 
 var globFixed = regexp.MustCompile(`[*?\[]`)
 
-// globMayMatchIn says some test glob can match a file inside the directory.
 func globMayMatchIn(directory string, testGlobs []string) bool {
 	prefix := directory + "/"
 	for _, glob := range testGlobs {
@@ -129,8 +119,6 @@ type claim struct {
 	isDir           bool
 }
 
-// unitProblems checks the declared units and the items that name them. On success it returns the
-// units as stored: cleaned paths, the same shape as a lane's scope.
 func (e Engine) unitProblems(tdd map[string]any, units []map[string]any, items []any) (*unitProblem, []map[string]any, error) {
 	used := map[string]bool{}
 	for _, row := range model.List(e.Run["lanes"]) {
@@ -268,8 +256,6 @@ func (e Engine) unitProblems(tdd map[string]any, units []map[string]any, items [
 	return nil, stored, nil
 }
 
-// Share is what a lane of `weight` items out of `total` gets of the operations and cycles that are
-// left: three quarters of the pool, split by item count (rounded down), the rest kept for the run.
 func Share(weight, total, opsLeft, cyclesLeft int) map[string]any {
 	num, den := laneFractionNum, laneFractionDen
 	opLimit, cycleLimit := opsLeft*num*weight/(den*total), cyclesLeft*num*weight/(den*total)
@@ -280,24 +266,18 @@ func Share(weight, total, opsLeft, cyclesLeft int) map[string]any {
 
 func roundMs(s float64) float64 { return math.Round(s*1000) / 1000 }
 
-// TimeRoom is the seconds the unit tier has left under its limit on the integration branch.
 func TimeRoom(run model.Run) float64 {
 	return math.Max(0, roundMs(float64(TDDLimitS)-SuiteSeconds(run)))
 }
 
-// timeShare is the part of the room a lane of `weight` items out of `total` gets, in seconds.
 func timeShare(room float64, weight, total int) float64 {
 	return roundMs(room * float64(weight) / float64(total))
 }
 
-// timeUsed is the seconds a lane's new tests add to the unit tier: the time of a unit run on its
-// commit, less what the integration branch took when the lane forked.
 func timeUsed(lane map[string]any, unitRunS float64) float64 {
 	return math.Max(0, roundMs(unitRunS-model.Float(model.Obj(lane["budget"])["time_base_s"])))
 }
 
-// shareProblem is why a unit-tier run of a lane's red used more of the room than the lane's
-// share, "" when it did not or the lane has no time share.
 func shareProblem(lane map[string]any, unitRunS float64) string {
 	budget := model.Obj(lane["budget"])
 	share, ok := budget["time_s"]
@@ -312,7 +292,6 @@ func shareProblem(lane map[string]any, unitRunS float64) string {
 	return ""
 }
 
-// startLane forks the lane's branch and worktree from the integration tip and makes the lane active.
 func (e Engine) startLane(lh LaneHost, lane map[string]any) error {
 	fork := model.Str(model.Obj(e.Run["tdd"])["last_good_commit"])
 	if err := lh.StartLane(lane, fork); err != nil {
@@ -323,8 +302,6 @@ func (e Engine) startLane(lh LaneHost, lane map[string]any) error {
 	return nil
 }
 
-// fanOut turns a list of units into lanes: a record, a share of the budgets and, for a unit that
-// follows no other, a branch and a worktree forked from the integration tip.
 func (e Engine) fanOut(l lane, stored []map[string]any, rawItems []any, directives []string) (string, error) {
 	lh, err := e.laneHost()
 	if err != nil {
@@ -417,9 +394,6 @@ func itemIDs(lane map[string]any) []any {
 	return ids
 }
 
-// LaneBudgetPause pauses a lane that has spent its share of operations, naming its unit. It returns
-// the pause message, or "" while the lane has some left (or no more work to do: a lane at its final
-// needs only integrate).
 func (e Engine) LaneBudgetPause() (string, error) {
 	lane := e.Lane
 	limit, ok := model.Obj(lane["budget"])["op_limit"]
@@ -434,7 +408,6 @@ func (e Engine) LaneBudgetPause() (string, error) {
 	return "paused: " + question, nil
 }
 
-// CycleLimit is a lane's cycle limit, which is its own share; without one, the run's.
 func CycleLimit(run model.Run, tdd map[string]any) int {
 	if share, ok := model.Obj(tdd["budget"])["cycle_limit"]; ok {
 		return model.Int(share)

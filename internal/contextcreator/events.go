@@ -10,8 +10,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
 )
 
-// LogEvent is one line of the conversation event log: what happened to the conversation, in order. A person's reply carries
-// its channel and author; a gate result its gate and whether it passed; a rate limit and a retry say what ran.
 type LogEvent struct {
 	At         string `json:"at"`
 	Type       string `json:"type"`
@@ -25,7 +23,6 @@ type LogEvent struct {
 	TokensLeft *int   `json:"retry_tokens_left,omitempty"`
 }
 
-// Kinds of LogEvent besides the Event kinds.
 const (
 	LogGateResult = "gate_result"
 	LogRateLimit  = "rate_limit"
@@ -34,7 +31,6 @@ const (
 	LogReady      = "ready"
 )
 
-// eventSchema is what an Event must look like: a known type and channel, and a non-negative option.
 var eventSchema = schema.Object(map[string]any{
 	"type":    schema.Enum(EventStart, EventPersonReply, EventResume),
 	"channel": schema.Enum(Channels...),
@@ -67,7 +63,6 @@ func (e *Engine) logEvent(st *State, ev LogEvent, at time.Time) error {
 	return err
 }
 
-// Events reads the events of a conversation, in order.
 func (s Store) Events(id string) ([]LogEvent, error) {
 	lines, err := s.DB.ReadLog(context.Background(), ccstate.EventsStream(id), 0, 0)
 	if err != nil {

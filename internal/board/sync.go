@@ -11,25 +11,19 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// SyncResult is what one sync did.
 type SyncResult struct {
 	Imported  int
 	Updated   int
 	Pushed    int
 	Conflicts int
 	Moved     int
-	// Skipped says why the sync did nothing at all ("" when it ran).
-	Skipped  string
-	Notes    []string
-	Warnings []string
+	Skipped   string
+	Notes     []string
+	Warnings  []string
 }
 
 const maxPushesPerSync = 20
 
-// Sync brings the board and GitHub together: it pulls the issues changed since the last watermark, pushes the
-// cards GitHub has not seen, and lets the automations act on what the conversations and pull requests did.
-// Calls are bounded: pages per sync, pushes per sync, one pass per MinSyncInterval, and a rate limit pauses the
-// listener until GitHub says it may continue.
 func (s *Service) Sync(ctx context.Context, p Project, actor Actor) (SyncResult, error) {
 	var res SyncResult
 	err := s.Store.db.WithLease(ctx, "board-sync:"+p.Name, 3*time.Minute, false, func(ctx context.Context, _ *db.Lease) error {
@@ -84,8 +78,6 @@ func isLimited(err error) bool {
 	return errors.As(err, &rl)
 }
 
-// pull reads the issues GitHub changed since the watermark. Issues arrive oldest change first, so the watermark
-// only moves forward and a sync cut short by the page or rate limit resumes where it stopped.
 func (s *Service) pull(ctx context.Context, p Project, actor Actor, st *SyncState, res *SyncResult) error {
 	var since time.Time
 	if st.Since != nil {
@@ -254,9 +246,6 @@ func (s *Service) applyRemote(ctx context.Context, p Project, actor Actor, remot
 	s.audit(ctx, p, Audit{At: now, By: "sync", Action: "pulled", Issue: local.ID, Number: local.Number, Detail: detail})
 }
 
-// adoptRemote handles a GitHub issue the board has no card for: one of our own whose create answer was lost (found
-// by its marker), one the factory opened (it lands in the column its status label names, linked to its conversation,
-// and is never planned: the factory is already working on it), or a new issue to import into Backlog.
 func (s *Service) adoptRemote(ctx context.Context, p Project, actor Actor, remote GHIssue, res *SyncResult) {
 	now := s.now()
 	link := GitHubLink{Repository: p.Repository, Number: remote.Number, URL: remote.URL, NodeID: remote.NodeID, UpdatedAt: remote.UpdatedAt, SyncedAt: now}
@@ -337,10 +326,6 @@ func (s *Service) pushPending(ctx context.Context, p Project, res *SyncResult) {
 	}
 }
 
-// reconcile collects the cards a person marked ready, then reads each active card's conversation and pull request:
-// it links the pull request, derives Confidence, and runs the Implement, Verify and Done automations. With gh false it
-// only reads the factory. A card the factory opened keeps to the factory's own labels: its pull request is the
-// factory's business, so the Verify automations leave it alone.
 func (s *Service) reconcile(ctx context.Context, p Project, actor Actor, gh bool, res *SyncResult) {
 	issues, err := s.Store.List(ctx, p.Name)
 	if err != nil {
@@ -483,7 +468,6 @@ func (s *Service) reconcilePR(ctx context.Context, p Project, actor Actor, iss *
 	return nil
 }
 
-// autoMove is a move an automation makes: it lands at the end of the column and is audited as the automation's.
 func (s *Service) autoMove(ctx context.Context, p Project, iss *Issue, to Column, key, note string, res *SyncResult) error {
 	cards, err := s.Store.columnCards(ctx, p.Name, to, iss.ID)
 	if err != nil {
@@ -515,7 +499,6 @@ func (s *Service) autoMove(ctx context.Context, p Project, iss *Issue, to Column
 	return nil
 }
 
-// Detail is everything the issue drawer shows.
 type Detail struct {
 	Issue        Issue
 	Conversation *ConvSignals
@@ -527,8 +510,6 @@ type Detail struct {
 	Warnings     []string
 }
 
-// Detail reads one card with its conversation, pull request, checks and history. GitHub being unreachable
-// leaves those parts out with a warning instead of failing the card.
 func (s *Service) Detail(ctx context.Context, p Project, id string) (Detail, error) {
 	iss, err := s.Store.Get(ctx, p.Name, id)
 	if err != nil {
@@ -572,7 +553,6 @@ func (s *Service) Detail(ctx context.Context, p Project, id string) (Detail, err
 	return d, nil
 }
 
-// Summary renders an audit entry as a sentence for the history list.
 func (a Audit) Summary() string {
 	str := func(k string) string {
 		v, _ := a.Detail[k].(string)

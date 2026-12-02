@@ -1,6 +1,3 @@
-// Package retro reads the event logs of every run in a state home and proposes, for each lesson
-// that keeps recurring, the check that would catch it. Like `calibrate` it measures and proposes;
-// a human decides what changes. It reads and never writes.
 package retro
 
 import (
@@ -17,13 +14,10 @@ import (
 )
 
 const (
-	// MinCount is how often a lesson must recur to be proposed.
-	MinCount = 3
-	// IntegrationRate is the lane merge failure rate from which a project gets a proposal.
+	MinCount        = 3
 	IntegrationRate = 0.3
 )
 
-// StaticCheck is one static check across runs: in how many runs it ran and failed, and how long each run took.
 type StaticCheck struct {
 	Runs       int       `json:"runs"`
 	FailedRuns int       `json:"failed_runs"`
@@ -48,7 +42,6 @@ type Escalation struct {
 	Runs     []string `json:"runs"`
 }
 
-// Data is what the event logs say. Lists are ordered by how often, most first; a tie goes by name.
 type Data struct {
 	Runs              int                        `json:"runs"`
 	Static            map[string]StaticCheck     `json:"static"`
@@ -64,7 +57,6 @@ type Data struct {
 	limits.TierReport
 }
 
-// Proposal is one lesson that recurred and the check that would catch it.
 type Proposal struct {
 	Kind     string `json:"kind"`
 	Evidence string `json:"evidence"`
@@ -86,8 +78,6 @@ func seconds(v any) (float64, bool) {
 	return 0, false
 }
 
-// reviewFindings are the classes of the findings of one submitted review, "unclassified" for a
-// finding without a class; nil when the stored output cannot be read or does not match its hash.
 func reviewFindings(h record.Home, runName string, event map[string]any) []string {
 	ref := obj(obj(event["detail"])["output"])
 	data, err := evidence.Read(h, runName, ref)
@@ -112,7 +102,6 @@ func reviewFindings(h record.Home, runName string, event map[string]any) []strin
 	return classes
 }
 
-// project is the repository the home is bound to, or the scratch directory's path when it never was.
 func project(h record.Home) (string, error) {
 	config, ok, err := h.Config()
 	if err != nil {
@@ -146,7 +135,6 @@ func (m merges) project() *limits.Project {
 	return &limits.Project{Attempts: attempts, Failures: failures, Rate: float64(failures) / float64(attempts), Routes: routes}
 }
 
-// byCount orders keys most frequent first, ties by key.
 func byCount[K comparable](counts map[K]int, less func(a, b K) bool) []K {
 	keys := make([]K, 0, len(counts))
 	for k := range counts {
@@ -165,7 +153,6 @@ type pair struct{ a, b string }
 
 func lessPair(x, y pair) bool { return x.a < y.a || (x.a == y.a && x.b < y.b) }
 
-// Collect reads every run event log in the database. A log that cannot be read is skipped.
 func Collect(h record.Home) (Data, error) {
 	type staticCount struct {
 		runs, failed map[string]bool
@@ -305,12 +292,10 @@ func isRefusal(kind string) bool {
 	return false
 }
 
-// FindingClasses are the classes of finding that recurred, most runs first.
 func (d Data) FindingClasses() []string {
 	return byCount(d.RunsWithFinding, func(a, b string) bool { return a < b })
 }
 
-// Proposals are the lessons that recurred at least minCount times, each with a check that would catch it.
 func Proposals(d Data, minCount int) []Proposal {
 	var out []Proposal
 	names := make([]string, 0, len(d.Static))
@@ -367,7 +352,6 @@ func Proposals(d Data, minCount int) []Proposal {
 	return out
 }
 
-// ReportText is the retro for a person: static checks, stops, tier times, lane merges, reviews, proposals.
 func ReportText(home string, d Data, found []Proposal) string {
 	lines := []string{"turbo-12f retro — " + home, fmt.Sprintf("runs read: %d", d.Runs), "", "Static checks:"}
 	names := make([]string, 0, len(d.Static))

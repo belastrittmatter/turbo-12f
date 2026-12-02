@@ -1,14 +1,3 @@
-// Package metrics records what the factory spent and where it waited (agent spans, human waits) and how sloppy
-// its output was (sloppiness samples for the UI it built, its code and the questions it asked), and reads those
-// rows back for the timeline, project and sloppiness pages.
-//
-// Recording never blocks or fails the work it observes: a Recorder queues rows in a bounded buffer, writes them
-// from its own goroutines, retries a transient failure, and drops a row it cannot write with a counted warning.
-// Every row has a caller-chosen stable key (span_id, wait_id, sample_key), so a replayed event upserts instead
-// of duplicating, and the tables can be rebuilt from the conversation's event log.
-//
-// The package depends on the database client only. It has its own small Event type so that the record package
-// can call into it without an import cycle.
 package metrics
 
 import (
@@ -16,21 +5,18 @@ import (
 	"time"
 )
 
-// Sloppiness scopes.
 const (
 	ScopeUI        = "ui"
 	ScopeCode      = "code"
 	ScopeQuestions = "questions"
 )
 
-// Scopes lists the scopes in display order.
 var Scopes = []string{ScopeUI, ScopeCode, ScopeQuestions}
 
-// Span is one agent invocation: one session of one role on one harness and model.
 type Span struct {
-	ID           string // stable key; see SessionSpanID
+	ID           string
 	Conversation string
-	Project      string // "" resolves from the conversation row
+	Project      string
 	Run          string
 	Lane         string
 	Role         string
@@ -38,14 +24,12 @@ type Span struct {
 	Harness      string
 	Model        string
 	Started      time.Time
-	Ended        time.Time // zero while the session runs
+	Ended        time.Time
 	TokensIn     int64
 	TokensOut    int64
 	CacheRead    int64
 	CacheWrite   int64
 	CostUSD      float64
-	// CostSource says where CostUSD came from: "reported" by the harness, "estimated:<price table date>" from
-	// tokens, or "unpriced" when the model has no price.
 	CostSource   string
 	ToolCalls    int
 	ToolFailures int
@@ -54,23 +38,21 @@ type Span struct {
 	Attrs        map[string]any
 }
 
-// Wait is time the factory spent waiting on a person.
 type Wait struct {
 	ID           string
 	Conversation string
 	Project      string
 	Run          string
 	Lane         string
-	Kind         string // question, blocked, plan-confirm, approval
-	WaitingOn    string // person, acceptor, operator
+	Kind         string
+	WaitingOn    string
 	Asked        time.Time
-	Answered     time.Time // zero while open
+	Answered     time.Time
 	Attrs        map[string]any
 }
 
-// Sample is one measurement of UI, code or question quality.
 type Sample struct {
-	Key          string // stable sample_key
+	Key          string
 	Scope        string
 	Metric       string
 	Value        float64
@@ -83,8 +65,6 @@ type Sample struct {
 	Dims         map[string]any
 }
 
-// Event is the part of a conversation event the derivations read. Seq and TS are the event's own; TS is Unix
-// seconds with microseconds, as the event log writes it.
 type Event struct {
 	Seq    int
 	TS     float64
@@ -95,7 +75,6 @@ type Event struct {
 	Detail map[string]any
 }
 
-// Time is the event time.
 func (e Event) Time() time.Time { return fromUnix(e.TS) }
 
 func fromUnix(ts float64) time.Time {
@@ -105,8 +84,6 @@ func fromUnix(ts float64) time.Time {
 	return time.UnixMicro(int64(ts * 1e6)).UTC()
 }
 
-// Event types the derivations know. They are the values of record's Ev* constants; the record package has a
-// test that keeps the two in step.
 const (
 	EvInput          = "input"
 	EvQuestion       = "question"
@@ -122,7 +99,6 @@ const (
 	EvStepStarted    = "step-started"
 )
 
-// Report is the part of a role report the derivations read.
 type Report struct {
 	Role     string
 	Lane     string
@@ -134,14 +110,12 @@ type Report struct {
 	Ended    time.Time
 }
 
-// Check is one named check of a report.
 type Check struct {
 	Name   string
 	Status string
 	Detail string
 }
 
-// Finding is one finding of a report.
 type Finding struct {
 	ID       string
 	Severity string
@@ -149,7 +123,6 @@ type Finding struct {
 	Message  string
 }
 
-// Snapshot is a conversation as the derivations see it.
 type Snapshot struct {
 	Conversation string
 	Project      string
@@ -157,10 +130,8 @@ type Snapshot struct {
 	Reports      []Report
 }
 
-// Phases are the stages a conversation moves through, in order, for the time-per-phase view.
 var Phases = []string{"plan", "analyze", "implement", "verify", "review", "release", "other"}
 
-// PhaseOf is the phase a role's time belongs to.
 func PhaseOf(role string) string {
 	r := strings.ToLower(role)
 	switch {

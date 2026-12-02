@@ -45,60 +45,55 @@ const (
 const notBuilt = "The UI is not built: run factory/scripts/build-ui.sh"
 
 type Server struct {
-	Home           record.Home
-	Access         access.Store
-	BaseURL        string
-	TrustTailscale bool
-	Mail           func(to, subject, body string) error
-	GitHub         *GitHubOAuth // the GitHub App behind "Sign in with GitHub"; nil turns the button and both flows off
-	// PersonalGitHubViaHooks is for tests: a person with a GitHub connection is served by the host hooks
-	// (ListGitHubRepos, GetGitHubRepo, ...) standing in for GitHub, instead of calling api.github.com with their token.
+	Home                   record.Home
+	Access                 access.Store
+	BaseURL                string
+	TrustTailscale         bool
+	Mail                   func(to, subject, body string) error
+	GitHub                 *GitHubOAuth
 	PersonalGitHubViaHooks bool
-	// ConnVerifier is where "Test connection" asks (the providers' own endpoints unless a test points it elsewhere).
-	ConnVerifier     connections.Verifier
-	Log              io.Writer
-	T12              string
-	ReadIssue        func(ref string) (ghissue.Issue, error)
-	CheckGitHubAuth  func() (ghrepo.AuthStatus, error)
-	ListGitHubIssues func(repoSlug, state, query string, limit int) ([]ghissue.IssueSummary, error)
-	ListWorkflowRuns func(repoSlug string, limit int) ([]WorkflowRunSummary, error)
-	ListGitHubRepos  func(query string, limit int) ([]ghrepo.Repo, error)
-	GetGitHubRepo    func(ref string) (ghrepo.Repo, error)
-	CloneOrSyncRepo  func(ref ghrepo.RepoRef, targetDir, defaultBranch string) error
-	Observer         Observer
-	Board            *board.Service
-	// BoardSyncEvery is how often a self-hosted server syncs every project's board with GitHub: 0 means 2 minutes, negative turns it off.
-	BoardSyncEvery time.Duration
-	boardLoop      boardLoop
-	dbm            dbMetering
-	Metrics        *metrics.Store
-	Setup          *setup.Manager
-	Cloud          CloudBackend
-	Environment    string
-	StateBranch    string
-	StreamInterval time.Duration
-	// NoSummaryStore turns off the stored home summaries (see summary.go): every page computes them.
-	NoSummaryStore bool
-	BuildCommit    string
-	BuildTime      string
-	StartedAt      time.Time
-	OnShutdown     func()
-	AfterFunc      func(time.Duration, func()) func() bool
-	jobs           jobs
-	drain          drainGate
-	signIns        sync.WaitGroup
-	pwMu           sync.Mutex
-	pwFails        map[string][]time.Time
-	pwIPFails      map[string][]time.Time
-	pwInFlight     map[string]int
-	homeCache      homeCache
-	cond           conditionalState
-	waits          waitLimits
-	gates          gateCache
-	setupMu        sync.Mutex
-	closeMu        sync.Mutex
-	closed         chan struct{}
-	isClosed       bool
+	ConnVerifier           connections.Verifier
+	Log                    io.Writer
+	T12                    string
+	ReadIssue              func(ref string) (ghissue.Issue, error)
+	CheckGitHubAuth        func() (ghrepo.AuthStatus, error)
+	ListGitHubIssues       func(repoSlug, state, query string, limit int) ([]ghissue.IssueSummary, error)
+	ListWorkflowRuns       func(repoSlug string, limit int) ([]WorkflowRunSummary, error)
+	ListGitHubRepos        func(query string, limit int) ([]ghrepo.Repo, error)
+	GetGitHubRepo          func(ref string) (ghrepo.Repo, error)
+	CloneOrSyncRepo        func(ref ghrepo.RepoRef, targetDir, defaultBranch string) error
+	Observer               Observer
+	Board                  *board.Service
+	BoardSyncEvery         time.Duration
+	boardLoop              boardLoop
+	dbm                    dbMetering
+	Metrics                *metrics.Store
+	Setup                  *setup.Manager
+	Cloud                  CloudBackend
+	Environment            string
+	StateBranch            string
+	StreamInterval         time.Duration
+	NoSummaryStore         bool
+	BuildCommit            string
+	BuildTime              string
+	StartedAt              time.Time
+	OnShutdown             func()
+	AfterFunc              func(time.Duration, func()) func() bool
+	jobs                   jobs
+	drain                  drainGate
+	signIns                sync.WaitGroup
+	pwMu                   sync.Mutex
+	pwFails                map[string][]time.Time
+	pwIPFails              map[string][]time.Time
+	pwInFlight             map[string]int
+	homeCache              homeCache
+	cond                   conditionalState
+	waits                  waitLimits
+	gates                  gateCache
+	setupMu                sync.Mutex
+	closeMu                sync.Mutex
+	closed                 chan struct{}
+	isClosed               bool
 }
 
 func (s *Server) Idle() { s.signIns.Wait() }
@@ -311,8 +306,6 @@ func (s *Server) spa() http.HandlerFunc {
 func (s *Server) headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		// frame-src allows https so the Deployments page can draw the project's live and test sites small, in an
-		// inert, sandboxed frame. frame-ancestors still keeps this app out of anyone else's frame.
 		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
@@ -349,8 +342,6 @@ func (s *Server) sameOrigin(r *http.Request) bool {
 
 func (s *Server) secure() bool { return strings.HasPrefix(s.BaseURL, "https://") }
 
-// Local is true for a loopback address. The first person to sign up becomes the Operator only when both the
-// configured address and the address the request came in on are local: a tunnel forwards to a loopback port.
 func Local(baseURL string) bool {
 	u, err := url.Parse(baseURL)
 	if err != nil {
@@ -636,23 +627,22 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 }
 
 type signedInSession struct {
-	SignedIn         bool   `json:"signedIn"`
-	Mail             bool   `json:"mail"`
-	Environment      string `json:"environment,omitempty"`
-	StateBranch      string `json:"stateBranch,omitempty"`
-	Email            string `json:"email"`
-	Operator         bool   `json:"operator"`
-	HasPassword      bool   `json:"hasPassword"`
-	NeedsOnboarding  bool   `json:"needsOnboarding,omitempty"`
-	ProfileReady     bool   `json:"profileReady,omitempty"`
-	DisplayName      string `json:"displayName,omitempty"`
-	Handle           string `json:"handle,omitempty"`
-	Avatar           string `json:"avatar,omitempty"`
-	Tailscale        string `json:"tailscale,omitempty"`
-	CurrentTailscale string `json:"currentTailscale,omitempty"`
-	CSRF             string `json:"csrf"`
-	// Can is what this person may start, decided by what they connected (see capabilities.go).
-	Can *capabilities `json:"can,omitempty"`
+	SignedIn         bool          `json:"signedIn"`
+	Mail             bool          `json:"mail"`
+	Environment      string        `json:"environment,omitempty"`
+	StateBranch      string        `json:"stateBranch,omitempty"`
+	Email            string        `json:"email"`
+	Operator         bool          `json:"operator"`
+	HasPassword      bool          `json:"hasPassword"`
+	NeedsOnboarding  bool          `json:"needsOnboarding,omitempty"`
+	ProfileReady     bool          `json:"profileReady,omitempty"`
+	DisplayName      string        `json:"displayName,omitempty"`
+	Handle           string        `json:"handle,omitempty"`
+	Avatar           string        `json:"avatar,omitempty"`
+	Tailscale        string        `json:"tailscale,omitempty"`
+	CurrentTailscale string        `json:"currentTailscale,omitempty"`
+	CSRF             string        `json:"csrf"`
+	Can              *capabilities `json:"can,omitempty"`
 }
 
 type signedOutSession struct {
@@ -664,9 +654,7 @@ type signedOutSession struct {
 	Tailscale           string `json:"tailscale,omitempty"`
 	TailscaleAutoSignIn bool   `json:"tailscaleAutoSignIn,omitempty"`
 	GitHub              bool   `json:"github,omitempty"`
-	// SignUp is whether this factory lets a person create an account with an email address: it can mail a
-	// confirmation link, or it runs on the person's own machine. GitHub sign-up needs neither.
-	SignUp bool `json:"signUp,omitempty"`
+	SignUp              bool   `json:"signUp,omitempty"`
 }
 
 func (s *Server) resolvedEnvironment() string {
@@ -753,8 +741,6 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// signUp makes the account for an email address, proved by a mailed link, by a trusted network or by the machine. The answer is the same whether or not the address already had one:
-// the person is told to check their mail, which holds a confirmation link or a sign-in link.
 func (s *Server) signUp(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
 	tsLogin, _ := s.tailscaleLogin(r)
@@ -764,8 +750,7 @@ func (s *Server) signUp(w http.ResponseWriter, r *http.Request) {
 		Tailscale:     tsLogin,
 		FirstOperator: s.firstSignUp(r),
 		Mail:          s.Mail != nil,
-		// The tailnet vouches for who is asking, as the machine does for a person at its own keyboard.
-		Local: s.firstSignUp(r) || tsLogin != "",
+		Local:         s.firstSignUp(r) || tsLogin != "",
 	})
 	if err != nil {
 		s.denyAccessErr(w, err, "")
@@ -964,9 +949,7 @@ type requestRow struct {
 	Updated    int64  `json:"updated"`
 	Running    bool   `json:"running,omitempty"`
 	Pinned     bool   `json:"pinned,omitempty"`
-	// WaitPaused: the conversation waited on a person for longer than its limit (see rollup.WaitPaused), so Now says
-	// so and nothing counts it as waiting on them.
-	WaitPaused bool `json:"waitPaused,omitempty"`
+	WaitPaused bool   `json:"waitPaused,omitempty"`
 }
 
 type projectStat struct {
@@ -1018,8 +1001,6 @@ type homePage struct {
 	ProjectStats []projectStat `json:"projectStats"`
 }
 
-// homeInputs is what the home page reads before it computes anything. The reads do not depend on each other, so they
-// are made side by side: the page then costs one round trip of waiting for them, not one per read.
 type homeInputs struct {
 	st        access.State
 	convs     []uistate.Conversation

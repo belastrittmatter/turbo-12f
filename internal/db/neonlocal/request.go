@@ -8,7 +8,6 @@ import (
 	"strings"
 )
 
-// query is one statement of a request: SQL and its parameters already rendered as the text Postgres takes.
 type query struct {
 	sql    string
 	params []*string
@@ -19,13 +18,11 @@ type rawQuery struct {
 	Params []json.RawMessage `json:"params"`
 }
 
-// request is a decoded POST /sql body.
 type request struct {
 	batch   bool
 	queries []query
 }
 
-// decodeRequest parses {"query","params"} or {"queries":[{"query","params"},…]}.
 func decodeRequest(body []byte) (*request, error) {
 	var top struct {
 		rawQuery
@@ -102,7 +99,7 @@ func paramText(raw json.RawMessage) (*string, error) {
 		}
 		s := buf.String()
 		return &s, nil
-	default: // true, false, number
+	default:
 		s := string(raw)
 		return &s, nil
 	}
@@ -154,9 +151,8 @@ func quoteArrayElem(b *strings.Builder, s string) {
 	b.WriteByte('"')
 }
 
-// batchOptions are the Neon-Batch-* headers.
 type batchOptions struct {
-	isolation  string // "" or the SQL spelling ("READ COMMITTED")
+	isolation  string
 	readOnly   bool
 	deferrable bool
 }
@@ -195,7 +191,6 @@ func parseBool(header, v string) (bool, error) {
 	return false, fmt.Errorf("invalid %s %q: want true or false", header, v)
 }
 
-// begin is the BEGIN statement of a batch.
 func (o batchOptions) begin() string {
 	s := "BEGIN"
 	if o.isolation != "" {

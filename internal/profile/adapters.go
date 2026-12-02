@@ -15,8 +15,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// The keys below belong to the host-side adapters: the profile checks their shape, the
-// adapters (internal/adapters, cmd/t12-job, cmd/t12-queue) act on them. All are profile only.
 var (
 	deliveryAdapters = []string{"github", "gitlab", "bitbucket"}
 	skillKeys        = []string{"repo", "rev", "path", "include", "wrap", "roles", "when", "sha256"}
@@ -27,8 +25,6 @@ var (
 	jobNameRe        = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 )
 
-// Intake names the issue tracker whose labelled issues become task files. For
-// `asana-tasks` the scope is Project and Tag; for every other adapter Repo and Label.
 type Intake struct {
 	Adapter string `json:"adapter"`
 	Repo    string `json:"repo,omitempty"`
@@ -37,12 +33,10 @@ type Intake struct {
 	Tag     string `json:"tag,omitempty"`
 }
 
-// Delivery names the forge the runner opens the change request on once a run is local-verified.
 type Delivery struct {
 	Adapter string `json:"adapter"`
 }
 
-// When limits a skill to repos that show a dependency or a tracked file.
 type When struct {
 	Dependency string
 	Files      []string
@@ -55,9 +49,6 @@ func (w When) MarshalJSON() ([]byte, error) {
 	return json.Marshal(map[string][]string{"files": w.Files})
 }
 
-// Skill pins one third-party skill: the repo and commit it comes from, the files kept, the
-// roles that read it and the hash of the synced tree. The core only checks the shape and
-// picks a role's pins; it never fetches anything.
 type Skill struct {
 	Repo    string   `json:"repo"`
 	Rev     string   `json:"rev"`
@@ -69,7 +60,6 @@ type Skill struct {
 	SHA256  string   `json:"sha256"`
 }
 
-// SkillRef is the part of a pin a step records: which skill, at which commit, with which hash.
 type SkillRef struct {
 	Name   string `json:"name"`
 	Rev    string `json:"rev"`
@@ -85,7 +75,6 @@ func asObject(raw json.RawMessage) (map[string]any, bool) {
 	return obj, ok
 }
 
-// parseAdapterKeys reads intake, skills, delivery and jobs; roles are the profile's own.
 func (p *Profile) parseAdapterKeys(raw map[string]json.RawMessage) error {
 	if v, ok := raw["intake"]; ok {
 		intake, err := parseIntake(v)
@@ -169,7 +158,6 @@ func parseIntake(raw json.RawMessage) (Intake, error) {
 	return out, nil
 }
 
-// validOwnerName is `[^\s/]+(/[^\s/]+)+`: two or more parts with no space.
 func validOwnerName(s string) bool {
 	parts := strings.Split(s, "/")
 	if len(parts) < 2 {
@@ -215,7 +203,6 @@ func skillWhen(where string, v any) (*When, error) {
 	return &When{Files: list}, nil
 }
 
-// stringList is v as a list of strings, nil when it is not one (an empty list is non-nil).
 func stringList(v any) []string {
 	items, ok := v.([]any)
 	if !ok {
@@ -450,17 +437,13 @@ func checkJob(job map[string]any) error {
 	return fmt.Errorf("%s: command must be a string or a list", where)
 }
 
-// Source is the repo as it is at one commit: git only, no network.
 type Source interface {
-	// FileAt is the file's bytes at the commit, nil when the commit lacks it.
 	FileAt(commit, path string) ([]byte, error)
-	// Paths are every tracked path at the commit.
 	Paths(commit string) ([]string, error)
 }
 
 type gitSource struct{ dir string }
 
-// GitSource reads the git repo at dir.
 func GitSource(dir string) Source { return gitSource{dir} }
 
 func (g gitSource) FileAt(commit, path string) ([]byte, error) {
@@ -479,8 +462,6 @@ func (g gitSource) Paths(commit string) ([]string, error) {
 	return paths, nil
 }
 
-// ApplicableSkills are the pins `role` gets on this run, by name. A pin's `when` is read
-// from the repo at `commit` (package.json dependencies, tracked files): git only, no network.
 func (p Profile) ApplicableSkills(role string, src Source, commit string) ([]SkillRef, error) {
 	var names []string
 	for name, pin := range p.Skills {

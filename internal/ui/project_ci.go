@@ -18,7 +18,6 @@ import (
 
 const workflowRunLimit = 20
 
-// WorkflowRunSummary is one GitHub Actions run of a repository.
 type WorkflowRunSummary struct {
 	ID         int64
 	Name       string
@@ -119,8 +118,6 @@ func (s *Server) projectCIPage(w http.ResponseWriter, r *http.Request, v viewer)
 	writeJSON(w, http.StatusOK, page)
 }
 
-// projectGateCandidates is every release candidate the gate has checked for the project, newest
-// first: each tree with its checks and who signed it off.
 func (s *Server) projectGateCandidates(name string) ([]ciCandidate, error) {
 	ledger := release.LedgerOf(s.Home, name)
 	trees, err := ledger.Trees()
@@ -152,9 +149,6 @@ func (s *Server) projectGateCandidates(name string) ([]ciCandidate, error) {
 	return out, nil
 }
 
-// listWorkflowRuns reads a project's GitHub Actions runs through the GitHub API with the project's GitHub connection
-// (see projectGitHubToken), else with the host's gh login. A cloud server has no gh, so without a connection it
-// could never show runs.
 func (s *Server) listWorkflowRuns(ctx context.Context, project, who, repoSlug string, limit int) ([]WorkflowRunSummary, error) {
 	if s.ListWorkflowRuns != nil {
 		return s.ListWorkflowRuns(repoSlug, limit)
@@ -222,7 +216,6 @@ func (s *Server) listWorkflowRuns(ctx context.Context, project, who, repoSlug st
 	return out, nil
 }
 
-// workflowRunSummary keeps a run's link only when it points at github.com.
 func workflowRunSummary(id int64, name, title, status, conclusion, htmlURL, branch, sha, event, actor string, number int, created, updated string) WorkflowRunSummary {
 	url := ""
 	if strings.HasPrefix(htmlURL, "https://github.com/") {

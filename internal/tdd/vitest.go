@@ -15,8 +15,6 @@ import (
 // run's output, where the core reads it as it reads `go test -json`.
 var vitestReporterFlags = []string{"--reporter=json", "--outputFile=/dev/stdout"}
 
-// isVitest says a command runs Vitest: `vitest ...`, `vp test ...` (Vite+), or one of those
-// behind `npx`, `bunx` or `pnpx`.
 func isVitest(argv []string) bool {
 	if len(argv) == 0 {
 		return false
@@ -40,9 +38,6 @@ func isVitest(argv []string) bool {
 	return false
 }
 
-// WithVitestJSON adds --reporter=json and --outputFile=/dev/stdout to a Vitest command, each
-// unless the command already sets that flag. They go before a `--`, or at the end. ok is
-// false for a command that does not run Vitest, which is then run as it is.
 func WithVitestJSON(argv []string) (out []string, ok bool) {
 	if !isVitest(argv) {
 		return argv, false
@@ -63,7 +58,6 @@ func WithVitestJSON(argv []string) (out []string, ok bool) {
 	return append(out, argv[at:]...), true
 }
 
-// withReport asks the tier command for the structured report the profile's test_report names.
 func withReport(kind string, argv []string) []string {
 	switch kind {
 	case "go-json":
@@ -76,8 +70,6 @@ func withReport(kind string, argv []string) []string {
 	return argv
 }
 
-// vitestFailure is one failed test: the test file, the test's full name and where in the file
-// it failed (0 when the report names no line inside the file).
 type vitestFailure struct {
 	File, Name string
 	Line       int
@@ -85,17 +77,10 @@ type vitestFailure struct {
 
 func (f vitestFailure) String() string { return path.Base(f.File) + " > " + f.Name }
 
-// vitestReport is a Vitest JSON report read from a run's output.
 type vitestReport struct {
-	// Found is true when the output holds a report.
-	Found bool
-	// Text is what the other red checks read: each failure's messages and stack, and each
-	// suite that did not run, with the color codes removed. It names no test that passed.
-	Text string
-	// Failed are the assertion results with status failed.
-	Failed []vitestFailure
-	// Unloaded are the test files that failed without a failed test: a syntax error, a
-	// missing import, a throwing setup. Such a run never reached its tests.
+	Found    bool
+	Text     string
+	Failed   []vitestFailure
 	Unloaded []string
 }
 
@@ -121,8 +106,6 @@ var vitestStart = regexp.MustCompile(`\{\s*"numTotalTestSuites"`)
 
 var ansiRe = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
 
-// ParseVitestJSON reads the report `vitest --reporter=json` printed. Text around the report
-// (a banner, a warning) is ignored; output with no report gives Found false.
 func ParseVitestJSON(output string) vitestReport {
 	at := vitestStart.FindStringIndex(output)
 	if at == nil {

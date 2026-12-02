@@ -13,9 +13,6 @@ import (
 // pull_request_review_comment, check_suite and check_run (board.WebhookEvents). Repository permissions: Issues,
 // Pull requests and Checks read, so the board can read pull requests and their status checks.
 
-// boardWebhook applies a verified webhook event to the project board. It answers the delivery and returns true,
-// except for issue_comment, which it applies and then leaves to the decision-reply handler (a comment can be both
-// a pull request comment and the answer to a decision issue).
 func (c *cloudRuntime) boardWebhook(ctx context.Context, w http.ResponseWriter, event string, body []byte) bool {
 	if !board.HandlesEvent(event) {
 		return false

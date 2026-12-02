@@ -18,7 +18,6 @@ func TestAPersonWithNoTeamStartsAProjectInAPersonalTeam(t *testing.T) {
 	if lvl, ok := st.Level(kim, "kims-shop"); !ok || lvl != Editor || st.RoleIn(kim, "kims-shop") != TeamOwner {
 		t.Fatalf("kim on their project: level %q %v role %q", lvl, ok, st.RoleIn(kim, "kims-shop"))
 	}
-	// The next project goes to the same team, and asking again is harmless.
 	if again, err := s.ClaimProject(kim, "kims-blog", ""); err != nil || again.Slug != wt.Slug {
 		t.Fatalf("second claim = %+v err = %v", again, err)
 	}
@@ -47,7 +46,6 @@ func TestAProjectGoesOnlyIntoATeamTheirBuilderIsOnAndNeverStealsAnotherTeamsProj
 	if wt, err := s.ClaimProject(kim, "bread", "bakery"); err != nil || wt.Slug != "bakery" {
 		t.Fatalf("a member claims for their team: %+v %v", wt, err)
 	}
-	// "loaf" belongs to bakery already; someone outside it cannot take the name into their own team.
 	if _, err := s.ClaimProject(lee, "loaf", ""); !errors.Is(err, ErrDenied) {
 		t.Fatalf("lee took bakery's project: %v", err)
 	}
@@ -67,7 +65,6 @@ func TestAnOperatorsNewProjectBelongsToATeamToo(t *testing.T) {
 		t.Fatalf("the project is in %+v (%v), want the Operator's personal team %s", got, ok, wt.Slug)
 	}
 
-	// With a team of their own, the Operator's next project goes there, or into the team they name.
 	bakery, err := s.CreateTeam(op, "bakery", "Bakery", "")
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +113,6 @@ func TestTheMigrationMovesProjectsInNoTeamIntoTheirCreatorsTeamAndRunsOnce(t *te
 			t.Fatal(err)
 		}
 	}
-	// "loaf" is in a team already and is not touched, whoever made it.
 	if err := s.AssignProjectToTeam(op, "loaf", "cafe"); err != nil {
 		t.Fatal(err)
 	}

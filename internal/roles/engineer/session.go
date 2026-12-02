@@ -27,10 +27,9 @@ type sessionResult struct {
 	escalation  string
 	options     []string
 	recommended string
-	// checked: the factory checked the session's last engineer_done; candidate and failures are what it found.
-	checked   bool
-	candidate string
-	failures  []Failure
+	checked     bool
+	candidate   string
+	failures    []Failure
 }
 
 type promptData struct {
@@ -107,8 +106,6 @@ func (r *run) onCall(sess *sessionResult) omprpc.OnCall {
 	}
 }
 
-// sizeNote tells a refused session how much of the diff cap its change already uses, so fixing the failures does
-// not carry it over the cap unnoticed.
 func (r *run) sizeNote() string {
 	if r.in.DiffCapLines <= 0 {
 		return ""

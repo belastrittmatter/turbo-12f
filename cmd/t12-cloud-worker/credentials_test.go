@@ -36,7 +36,6 @@ func workerWithPeople(t *testing.T) (workerConfig, record.Home, connections.Stor
 	if err := store.Save("ada@x.test", connections.Agy, map[string]string{connections.FieldOAuthToken: `{"token":"ada-agy-oauth-json"}`}, "", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	// The environment the workflow hands the worker: the factory's own credentials.
 	for k, v := range map[string]string{
 		"GITHUB_TOKEN": "FACTORY-GH", "ANTHROPIC_API_KEY": "FACTORY-ANT", "GEMINI_API_KEY": "FACTORY-GEM",
 		connections.SharedEnv: "", credentialsEnv: "", credhome.Env: "",
@@ -84,7 +83,6 @@ func TestWorkerRunsWithTheRequestingPersonsCredentials(t *testing.T) {
 	if !strings.Contains(masks.String(), "::add-mask::ghu_ada_worker_token") {
 		t.Fatalf("the token is not masked in the Actions log:\n%s", masks.String())
 	}
-	// The job's log lines, which land in the database, never show a token.
 	var tail rollingTail
 	_, _ = tail.Write([]byte("remote: using ghu_ada_worker_token for push\n"))
 	if got := strings.Join(tail.snapshot(), "\n"); strings.Contains(got, "ghu_ada_worker_token") {
@@ -101,7 +99,6 @@ func TestWorkerRefusesARunWithoutItsPerson(t *testing.T) {
 	if err := cfg.resolveCredentials(context.Background(), home, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "expired") {
 		t.Fatalf("an unknown reference = %v", err)
 	}
-	// Bob has connected nothing: the run says what to connect and never borrows Ada's or the factory's.
 	ref, _ := store.Grant("bob@x.test", "r-2", time.Hour)
 	t.Setenv(credentialsEnv, ref)
 	err := cfg.resolveCredentials(context.Background(), home, &bytes.Buffer{})
@@ -132,7 +129,6 @@ func TestWorkerRunsAgyOnTheGoogleCloudProjectThePersonChose(t *testing.T) {
 	}, "", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	// The factory's own application default credentials must not outrank the person's licence.
 	t.Setenv("AGY_ADC_AUTH", "true")
 	ref, err := store.Grant("ada@x.test", "r-gcp", time.Hour)
 	if err != nil {
@@ -194,7 +190,6 @@ func TestOnlyTheReleaseStepGetsThePersonsHostingAccountsAndTryPublishNeedsNoAgen
 		})
 	}
 
-	// A person with no agent connection can still publish a test site: nothing there runs an agent.
 	cfg, home, store := workerWithPeople(t)
 	if _, err := store.Delete("ada@x.test", connections.Agy); err != nil {
 		t.Fatal(err)

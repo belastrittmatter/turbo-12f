@@ -14,9 +14,6 @@ import (
 
 func init() { importer.Register("identity", importer.OrderIdentity, importAccess) }
 
-// importAccess loads access/access.json, access/log.jsonl, access/profiles/* and access/notifications/* of an old
-// state home. Tokens and sessions are already stored as hashes in the file and are copied as they are. Profiles and
-// notification files are named after hash(email), so they are matched to the emails the state knows.
 func importAccess(ctx context.Context, e *importer.Env) error {
 	var st State
 	found, err := e.ReadJSON("access/access.json", &st)

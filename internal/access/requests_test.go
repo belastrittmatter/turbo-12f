@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// teamWithAdmin is a team owned by ada, with a project, and two other accounts that are not on it.
 func teamWithAdmin(t *testing.T) (s Store, ada, kim, lee User) {
 	t.Helper()
 	s, op := newAccountStore(t)
@@ -99,7 +98,6 @@ func TestTeamRequestsAreBounded(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// kim owns those teams; another account hits the per-person cap asking each.
 	stranger := addPasswordless(t, s, User{}, "stranger@example.com")
 	for i := range MaxPersonRequests {
 		if _, err := s.RequestTeamAccess(stranger, "t"+string(rune('a'+i))); err != nil {
@@ -161,7 +159,6 @@ func TestTheViewOfAProjectFollowsTheViewersRoleInTheOwningTeam(t *testing.T) {
 			t.Errorf("%s: role=%q view=%q level=%q start=%v manage=%v", c.who.Email, role, ViewOf(role), lvl, CanStart(lvl), st.CanManageProject(c.who, "loaf"))
 		}
 	}
-	// The same person reads another team's project by their role there.
 	if _, err := s.CreateTeam(kim, "studio", "Studio", ""); err != nil {
 		t.Fatal(err)
 	}

@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// Health checks that a freshly deployed site answers. A new address can take a minute to resolve, so it asks a few
-// times before it gives up.
 type Health struct {
 	HTTP  *http.Client
 	Tries int

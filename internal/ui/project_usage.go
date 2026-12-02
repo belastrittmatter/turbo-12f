@@ -8,9 +8,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
-// projectUsagePage is the scorecard of one project: the same figures as the factory-wide
-// scorecard, over the conversations of this project that the viewer can see. The factory-wide
-// proposals (guardrails, merge policy) are not about one project and are left out.
 func (s *Server) projectUsagePage(w http.ResponseWriter, r *http.Request, v viewer) {
 	pc, ok := s.projectContext(w, r, v)
 	if !ok {

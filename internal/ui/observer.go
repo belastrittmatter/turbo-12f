@@ -38,8 +38,6 @@ type Observer struct {
 
 const observerLogShown = 50
 
-// observerLog is the observer's log as this process has read it. The log only grows, so a poll asks the database for
-// the lines after the last one it has (usually none) instead of the whole log every few seconds.
 type observerLog struct {
 	mu      sync.Mutex
 	lastID  int64
@@ -273,7 +271,6 @@ func filterAllowedTargets(targets []string, allowed func(string) bool) []string 
 }
 
 func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) {
-	// What the page starts from is read side by side; what depends on it follows.
 	var (
 		set       observer.Setting
 		entries   []observer.Entry
@@ -302,7 +299,6 @@ func (s *Server) observerPage(w http.ResponseWriter, r *http.Request, v viewer) 
 	}
 	inv := s.buildProjectInventory(homeEnts, connected)
 	projectsMap := inv.active
-	// Who may see which conversation is what the home page decides from the same summaries.
 	visible := make(map[string]string, len(convs))
 	listed := make(map[string]bool, len(homeEnts))
 	for _, e := range homeEnts {

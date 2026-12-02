@@ -8,8 +8,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 )
 
-// instance is a Store with its own cache and clock over a database shared with other instances, as two Vercel
-// function instances are.
 func instance(c *db.Client) (Store, *time.Time) {
 	s := Open(c)
 	clock := time.Now()
@@ -84,7 +82,6 @@ func TestAChangeOnAnotherInstanceIsSeenWithinTheTTL(t *testing.T) {
 		t.Fatalf("level = %q, want editor", st.Teams["billing"]["dev@example.com"])
 	}
 
-	// Another instance lowers dev's level and then removes the account.
 	if err := b.SetLevel(op, "billing", "dev@example.com", Viewer); err != nil {
 		t.Fatal(err)
 	}

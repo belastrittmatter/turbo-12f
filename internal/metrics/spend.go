@@ -6,14 +6,11 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// Spend is what one conversation's recorded agent spans cost, priced from their tokens. Spans is how many were
-// recorded: a conversation with none has no priced cost, which is different from a priced cost of zero.
 type Spend struct {
 	Spans   int
 	CostUSD float64
 }
 
-// SpendOf prices the given conversations from their spans. A conversation with no spans is absent from the result.
 func (s *Store) SpendOf(ctx context.Context, conversations []string) (map[string]Spend, error) {
 	out := map[string]Spend{}
 	if len(conversations) == 0 {
@@ -38,7 +35,6 @@ FROM agent_spans WHERE conversation_id = ANY($1::text[]) GROUP BY conversation_i
 	return out, err
 }
 
-// SpendRow is the cost of the spans of one conversation that share a lane, role, mode, harness and model.
 type SpendRow struct {
 	Lane, Role, Mode, Harness, Model string
 	Spans                            int
@@ -46,8 +42,6 @@ type SpendRow struct {
 	CostUSD                          float64
 }
 
-// SpendRows prices the given conversations from their spans, one row per lane, role, mode, harness and model. A
-// conversation with no spans is absent from the result.
 func (s *Store) SpendRows(ctx context.Context, conversations []string) (map[string][]SpendRow, error) {
 	out := map[string][]SpendRow{}
 	if len(conversations) == 0 {

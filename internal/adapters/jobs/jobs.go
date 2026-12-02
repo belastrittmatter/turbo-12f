@@ -1,7 +1,3 @@
-// Package jobs holds the job adapters `t12-job` runs: cubic, sentry and sonarqube. Each
-// one is called as `<adapter> job --job JSON --repo R --commit C --home H --out F`, writes
-// `{"findings": [...]}` to F and exits 0, or exits 1 and writes nothing: a job that cannot
-// establish the remote state must not look like a job that found nothing.
 package jobs
 
 import (
@@ -17,7 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Main runs one job adapter (cubic, sentry or sonarqube) and returns its exit status.
 func Main(adapter string, args []string, env common.Env) int {
 	switch adapter {
 	case "cubic":
@@ -30,14 +25,10 @@ func Main(adapter string, args []string, env common.Env) int {
 	return env.Exit(common.Fatal{Code: 2, Msg: fmt.Sprintf("jobs: unknown adapter %q", adapter)})
 }
 
-// options are the flags t12-job passes. Every adapter takes them all; each reads what it needs.
 type options struct {
 	job, repo, commit, home, out string
 }
 
-// readArgs parses `job --job JSON ...` and the job definition. A flag the adapter does not
-// understand is a usage error (2); a missing --job or --out, or a job that is not a JSON
-// object, is a failure (1), as the Python adapters crashed on them.
 func readArgs(adapter string, args []string) (options, map[string]any, error) {
 	var o options
 	if len(args) == 0 || args[0] != "job" {
@@ -67,7 +58,6 @@ func readArgs(adapter string, args []string) (options, map[string]any, error) {
 	return o, job, nil
 }
 
-// decode is one JSON value with nothing after it, numbers kept as written.
 func decode(data []byte) (any, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
@@ -81,7 +71,6 @@ func decode(data []byte) (any, error) {
 	return v, nil
 }
 
-// finding is one entry of the findings file. Title and URL stay as the source gave them.
 type finding struct {
 	Fingerprint string `json:"fingerprint"`
 	Title       any    `json:"title"`
@@ -102,7 +91,6 @@ func writeFindings(path string, findings []finding) error {
 	return store.AtomicWrite(path, data, 0o644)
 }
 
-// field is a required key of a decoded object (Python's `obj["key"]`).
 func field(obj any, key string) (any, error) {
 	m, isObject := obj.(map[string]any)
 	if !isObject {
@@ -115,7 +103,6 @@ func field(obj any, key string) (any, error) {
 	return v, nil
 }
 
-// getOr is Python's `obj.get(key, def)`: def only when the key is absent, a null stays null.
 func getOr(obj any, key string, def any) any {
 	if m, isObject := obj.(map[string]any); isObject {
 		if v, present := m[key]; present {
@@ -125,6 +112,4 @@ func getOr(obj any, key string, def any) any {
 	return def
 }
 
-// jobNameRe is what the profile accepts as a job name; the cubic adapter keeps state in a
-// folder of that name, so nothing else may reach it.
 var jobNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)

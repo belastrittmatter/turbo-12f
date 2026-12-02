@@ -8,28 +8,14 @@ import (
 	"sort"
 )
 
-// A `go test -json` run prints every line a test prints as an event of its own, and a run, pause and
-// cont event for each test besides. A unit tier whose passing tests are chatty is megabytes of events,
-// nearly all of them events of tests that passed, and the head-and-tail cap drops the middle of such
-// a stream, the failing test's events with it. goJSONFilter keeps the stream small and whole instead:
-// it holds every event of a running test (its output, its run, pause and cont) until the test ends,
-// and writes them out only when the test failed or never ended. A test that passed or was skipped
-// leaves its end event, which carries its time; nothing else of it is kept. Every event of the
-// package itself (start, output, the summary, a build failure) and every line that is not an event
-// passes through at once, as the exact bytes the go tool printed.
 const (
-	// holdHead and holdTail bound what one running test may have held: its first and its last
-	// events, so a passing test that prints without end cannot exhaust memory and a failing one
-	// still shows how it began and how it ended. What lies between them is replaced by one event.
 	holdHead = 32 << 10
 	holdTail = 96 << 10
-	// maxLine is the longest line the filter waits for the end of; a longer one goes through as it is.
-	maxLine = streamKeep
+	maxLine  = streamKeep
 )
 
 type testKey struct{ pkg, test string }
 
-// heldTest is the events of one running test.
 type heldTest struct {
 	seq                int
 	head, tail         [][]byte
@@ -89,8 +75,6 @@ func (f *goJSONFilter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// Close writes out what is still held: a test that never ended did not pass, and a last line
-// with no newline is whatever the process printed last.
 func (f *goJSONFilter) Close() error {
 	f.flush(func(testKey) bool { return true })
 	if len(f.line) > 0 {
@@ -131,7 +115,6 @@ func (f *goJSONFilter) handle(line []byte) {
 	f.emit(line)
 }
 
-// flush writes out, oldest first, the held tests the match picks, and forgets them.
 func (f *goJSONFilter) flush(match func(testKey) bool) {
 	var keys []testKey
 	for k := range f.held {

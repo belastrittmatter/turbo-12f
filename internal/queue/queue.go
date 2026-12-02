@@ -1,14 +1,3 @@
-// Package queue is t12-queue: one pass over a directory of task files that starts the tasks
-// which cannot collide with the runs already going.
-//
-// A task with no run yet starts (through `t12 prepare`) when every task it depends on is
-// local-verified and merged into its base, its touches overlap no run that is still
-// unmerged, and fewer than --max runs are active. Every other task stays queued, with the
-// reason printed. Running the pass again is safe: a task that already has a run is never
-// prepared again. Start one orchestrator per `started` line.
-//
-// Host-side, like the delivery adapters: it reads run records and calls the CLI, and the
-// core never imports it.
 package queue
 
 import (
@@ -30,8 +19,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Run is the part of a run record the queue reads. Touches is nil when the record has no
-// usable list of paths: such a run claims everything.
 type Run struct {
 	TaskID    string
 	Phase     string
@@ -40,9 +27,6 @@ type Run struct {
 	Touches   []string
 }
 
-// Task is the part of a queued task file the queue reads. Touches is nil when the file's
-// touches are not a list of strings (prepare refuses those, but the task still waits its
-// turn like any other). Depends on entries that are not strings are left to prepare.
 type Task struct {
 	ID        string
 	Path      string
@@ -50,16 +34,11 @@ type Task struct {
 	DependsOn []string
 }
 
-// Host is what the pass asks of the world: git and the CLI.
 type Host interface {
-	// IsAncestor says whether commit is reachable from ref in the project repo.
 	IsAncestor(commit, ref string) bool
-	// Prepare starts the task through `t12 prepare`. ok is false when prepare refused it;
-	// stderr is then its message. err means prepare could not be started at all.
 	Prepare(home, taskPath string) (ok bool, stderr string, err error)
 }
 
-// Normalize is a touches list as the core stores it; nil for anything that is not a list of strings.
 func Normalize(touches any) []string {
 	var list []string
 	switch t := touches.(type) {
@@ -83,8 +62,6 @@ func Normalize(touches any) []string {
 	return out
 }
 
-// Overlaps says whether two touches lists name the same path or one inside the other.
-// A list that is missing (nil) overlaps everything.
 func Overlaps(a, b []string) bool {
 	if a == nil || b == nil {
 		return true
@@ -99,15 +76,11 @@ func Overlaps(a, b []string) bool {
 	return false
 }
 
-// claim is the touches one task holds.
 type claim struct {
 	id      string
 	touches []string
 }
 
-// Admit is one pass over the tasks, in the order given (file-name order), over the runs that
-// exist. It prints one line per task that has no run yet and returns the first error that
-// stops the pass.
 func Admit(h Host, home string, runs []Run, tasks []Task, maxActive int, out io.Writer) error {
 	byTask := map[string]Run{}
 	var order []string
@@ -171,8 +144,6 @@ func Admit(h Host, home string, runs []Run, tasks []Task, maxActive int, out io.
 	return nil
 }
 
-// LoadRuns reads every run record in the database, in task-id order; archived (superseded)
-// records are ignored.
 func LoadRuns(h record.Home) ([]Run, error) {
 	names, err := model.RunNames(h, false)
 	if err != nil {
@@ -199,7 +170,6 @@ func LoadRuns(h record.Home) ([]Run, error) {
 	return runs, nil
 }
 
-// LoadTasks reads every .json task file in dir, in file-name order.
 func LoadTasks(dir string) ([]Task, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -257,7 +227,6 @@ func (h osHost) Prepare(home, taskPath string) (bool, string, error) {
 	return false, "", fmt.Errorf("cannot run %s: %v", h.t12, err)
 }
 
-// Main is t12-queue. args are the flags after the program name.
 func Main(args []string, env common.Env) int {
 	set := flag.NewFlagSet("t12-queue", flag.ContinueOnError)
 	homeFlag := set.String("home", "", "state home")
@@ -289,12 +258,10 @@ type lockBusy struct{}
 
 func (lockBusy) Error() string { return "busy" }
 
-// AdmissionLease is the lease one admission pass holds, so two passes never admit at once.
 const AdmissionLease = "queue:admission"
 
 const admissionTTL = 30 * time.Second
 
-// pass holds the admission lease for one admission pass; a pass that finds it held is refused at once.
 func pass(env common.Env, home record.Home, queueDir string, maxActive int) error {
 	err := home.WithLease(AdmissionLease, admissionTTL, 0, func(context.Context) error {
 		return admit(env, home, queueDir, maxActive)

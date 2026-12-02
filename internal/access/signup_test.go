@@ -54,7 +54,6 @@ func TestSignUpWithMailCreatesTheAccountOnlyWhenTheLinkIsUsed(t *testing.T) {
 	if _, _, err := s.SignInPassword("kim@example.com", "kim-secret-123"); err == nil {
 		t.Fatal("the password worked before the address was proved")
 	}
-	// Asking again at once is answered the same but mails nothing more.
 	if again, err := s.SignUp("kim@example.com", SignUpOptions{Mail: true}); err != nil || again.Link != "" || again.Existing {
 		t.Fatalf("second sign-up = %+v err = %v", again, err)
 	}

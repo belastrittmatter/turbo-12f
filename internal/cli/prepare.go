@@ -74,7 +74,6 @@ func (a admission) admit() error {
 	if !clean {
 		return fmt.Errorf("project repo has uncommitted changes: %s", a.repo)
 	}
-	// A task names no base when it comes from intake: it forks from the trunk this home follows.
 	if _, ok := a.task["base"]; !ok {
 		a.task["base"] = a.trunk
 	}
@@ -103,8 +102,6 @@ func (a admission) admit() error {
 	if err != nil {
 		return err
 	}
-	// From here on prof is the profile as the task's project sees it: its tiers, static checks, test
-	// build and report settings, and nothing of the other projects.
 	if prof, err = prof.ForTask(a.task); err != nil {
 		return err
 	}
@@ -170,7 +167,6 @@ func (a admission) admit() error {
 	if run["tdd"], err = model.NewTDD(prof, merged, baseCommit, maxLanes); err != nil {
 		return err
 	}
-	// Refuse a taken branch name before anything of the old run is archived or removed.
 	if branch := str(run["branch"]); a.Git.BranchExists(a.repo, branch) && (old == nil || branch != str(old["branch"])) {
 		return fmt.Errorf("branch already exists: %s", branch)
 	}
@@ -220,7 +216,6 @@ func (a admission) admit() error {
 
 func str(v any) string { s, _ := v.(string); return s }
 
-// checkProjectPrompts refuses a role whose project prompt is missing or is a folder on the trunk commit.
 func (a admission) checkProjectPrompts(prof profile.Profile, trunkCommit string) error {
 	for _, name := range sortedRoles(prof) {
 		role := prof.Roles[name]
@@ -239,8 +234,6 @@ func (a admission) checkProjectPrompts(prof profile.Profile, trunkCommit string)
 	return nil
 }
 
-// checkVerifySkill refuses a project that has not committed its verify skill on the base commit, and
-// returns what the run records of it: the skill's folder and its formal skill folder ("none" without one).
 func (a admission) checkVerifySkill(prof profile.Profile, baseCommit string) (map[string]any, error) {
 	tracked, err := a.Git.Files(a.repo, baseCommit, path.Dir(prof.VerifySkillDir(prof.ProjectPaths)))
 	if err != nil {
@@ -262,7 +255,6 @@ func sortedRoles(prof profile.Profile) []string {
 	return names
 }
 
-// checkCommands refuses a profile or task command that carries a permission-bypass flag.
 func checkCommands(merged map[string]any, prof profile.Profile) error {
 	check := func(key string, argv []string) error {
 		if err := sandbox.CheckCommand(argv); err != nil {
@@ -283,8 +275,6 @@ func checkCommands(merged map[string]any, prof profile.Profile) error {
 	return check("lint_command", model.Strings(merged["lint_command"]))
 }
 
-// supersededRun is the stopped run this prepare replaces, nil when there is none. A run record
-// of an older version cannot be continued by this factory, so it may be replaced in any phase.
 func (a admission) supersededRun() (model.Run, error) {
 	if exists, err := model.RunExists(a.home, a.taskID); err != nil {
 		return nil, err
@@ -337,8 +327,6 @@ func (a admission) removeOldRun(old model.Run) error {
 	return nil
 }
 
-// carryFrom is what a superseded run hands to its successor: its unanswered questions, every
-// answer so far, and its unfinished work outside the test files, as a patch kept as evidence.
 func (a admission) carryFrom(old model.Run, archive string) (map[string]any, error) {
 	carried := map[string]any{"from": archive, "patch": nil}
 	answers := []any{}
@@ -376,7 +364,6 @@ func (a admission) carryFrom(old model.Run, archive string) (map[string]any, err
 	return carried, nil
 }
 
-// oldTestGlobs are the files that count as tests in an old run: every tier's globs, or a Python run's test_globs.
 func oldTestGlobs(old model.Run) []string {
 	tdd, _ := old["tdd"].(map[string]any)
 	if tiers, ok := tdd["tiers"].(map[string]any); ok {
@@ -390,9 +377,6 @@ func oldTestGlobs(old model.Run) []string {
 	return model.Strings(tdd["test_globs"])
 }
 
-// checkTierTimes runs the full unit tier on the base commit and refuses the profile when it
-// overruns its limit. The run builds untimed first; only the test process is timed. The
-// observation is kept as evidence.
 func (a admission) checkTierTimes(prof profile.Profile, merged map[string]any, run model.Run, baseCommit, adapter, image string) (map[string]any, error) {
 	verifyEnv, err := sandbox.VerificationEnv(a.home.Dir, a.taskID)
 	if err != nil {

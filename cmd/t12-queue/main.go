@@ -1,6 +1,3 @@
-// Command t12-queue starts the queued tasks that cannot collide with the runs already going.
-//
-//	t12-queue --home H --queue DIR --max N
 package main
 
 import (

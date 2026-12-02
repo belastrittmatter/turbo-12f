@@ -15,7 +15,6 @@ import (
 
 const genesis = "0000000000000000000000000000000000000000000000000000000000000001"
 
-// line builds a record-style event line the way internal/record does: the hash is taken over the line without it.
 func line(t testing.TB, stream string, seq int64, prev, note string) db.EventRow {
 	t.Helper()
 	ev := map[string]any{"seq": seq, "ts": 1.5, "request": stream, "type": "input", "detail": map[string]any{"note": note}, "prev": prev}
@@ -75,7 +74,6 @@ func TestEventAppendRules(t *testing.T) {
 		t.Fatalf("after=1: %v", rows)
 	}
 
-	// append-only is enforced by the database itself
 	if _, err := c.Exec(ctx(t), `UPDATE events SET hash = 'x' WHERE stream = 'request:a'`); err == nil {
 		t.Fatal("UPDATE on events must be refused")
 	}
@@ -98,7 +96,6 @@ func TestEventAppendRules(t *testing.T) {
 
 func TestEventLineKeptByteExact(t *testing.T) {
 	c := dbtest.New(t)
-	// spacing, key order and escapes a jsonb round trip would normalise away
 	raw := []byte(`{"type":"input",  "seq":1,"prev":"` + genesis + `","hash":"h","detail":{"z":1.0,"a":"é\u00e9\n"}}`)
 	if err := c.AppendEvent(ctx(t), "s", genesis, db.EventRow{Seq: 1, Prev: genesis, Hash: "h", Line: raw}); err != nil {
 		t.Fatal(err)
@@ -109,7 +106,6 @@ func TestEventLineKeptByteExact(t *testing.T) {
 	}
 }
 
-// Two writers build on the same head: exactly one wins, the other sees ErrChainConflict, the chain stays valid.
 func TestEventRaceTwoWritersOneWins(t *testing.T) {
 	c := dbtest.New(t)
 	e1 := line(t, "request:r", 1, genesis, "base")
@@ -151,7 +147,6 @@ func TestEventRaceTwoWritersOneWins(t *testing.T) {
 	}
 }
 
-// Many writers using AppendChained: every event lands once, in a valid chain.
 func TestAppendChainedManyWriters(t *testing.T) {
 	c := dbtest.New(t)
 	const writers, each = 5, 3

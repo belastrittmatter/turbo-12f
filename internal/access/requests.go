@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// codeAlphabet leaves out the characters people mix up when reading a code aloud (0/O, 1/I).
 const codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 func newCheckCode() (string, error) {
@@ -21,13 +20,11 @@ func newCheckCode() (string, error) {
 	return string(b), nil
 }
 
-// TeamRequestOf is the live request of email for team slug.
 func (st State) TeamRequestOf(slug, email string) (TeamRequest, bool) {
 	r, ok := st.Requests[slug][email]
 	return r, ok
 }
 
-// TeamRequests are the live requests for one team, oldest first.
 func (st State) TeamRequests(slug string) []TeamRequest {
 	out := make([]TeamRequest, 0, len(st.Requests[slug]))
 	for _, r := range st.Requests[slug] {
@@ -37,7 +34,6 @@ func (st State) TeamRequests(slug string) []TeamRequest {
 	return out
 }
 
-// RequestsToAnswer are the live requests for every team u can manage, oldest first: what u's inbox shows.
 func (st State) RequestsToAnswer(u User) []TeamRequest {
 	var out []TeamRequest
 	for slug, byEmail := range st.Requests {
@@ -52,7 +48,6 @@ func (st State) RequestsToAnswer(u User) []TeamRequest {
 	return out
 }
 
-// RequestsBy are the live requests u made, oldest first.
 func (st State) RequestsBy(email string) []TeamRequest {
 	var out []TeamRequest
 	for _, byEmail := range st.Requests {
@@ -79,8 +74,6 @@ func sortRequests(rs []TeamRequest) {
 	})
 }
 
-// RequestTeamAccess is how someone who opened a team they are not on asks to join it. The request carries a fresh
-// check code; asking again replaces the code. The team's admins see the request and the code in the app.
 func (s Store) RequestTeamAccess(by User, slug string) (TeamRequest, error) {
 	slug = strings.TrimSpace(slug)
 	email := Normalize(by.Email)
@@ -123,7 +116,6 @@ func (s Store) RequestTeamAccess(by User, slug string) (TeamRequest, error) {
 	return req, err
 }
 
-// CancelTeamRequest withdraws the caller's own request.
 func (s Store) CancelTeamRequest(by User, slug string) error {
 	slug, email := strings.TrimSpace(slug), Normalize(by.Email)
 	return s.update(func(st *State) ([]map[string]any, error) {
@@ -135,8 +127,6 @@ func (s Store) CancelTeamRequest(by User, slug string) error {
 	})
 }
 
-// ApproveTeamRequest lets the person in with the chosen role. code is the one the admin checked with the person:
-// a request asked for again carries a new code, and an admin must not let in a request they did not check.
 func (s Store) ApproveTeamRequest(by User, slug, email, code, role string) error {
 	slug, email = strings.TrimSpace(slug), Normalize(email)
 	role = strings.TrimSpace(role)
@@ -168,7 +158,6 @@ func (s Store) ApproveTeamRequest(by User, slug, email, code, role string) error
 	})
 }
 
-// DenyTeamRequest turns the request down.
 func (s Store) DenyTeamRequest(by User, slug, email string) error {
 	slug, email = strings.TrimSpace(slug), Normalize(email)
 	return s.update(func(st *State) ([]map[string]any, error) {

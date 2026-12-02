@@ -9,10 +9,6 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
-// How one screen of an app is composed is decided here, from what the screen is for: its name, its words and the
-// shape of its items. A to-do list is a list, a schedule a calendar, a form a set of fields, and a chart is only
-// drawn when the items carry numbers. The decision is deterministic: the same spec always draws the same page.
-
 const (
 	layoutList     = "list"
 	layoutForm     = "form"
@@ -21,11 +17,10 @@ const (
 	layoutBoard    = "board"
 	layoutSettings = "settings"
 	layoutChart    = "chart"
-	layoutCart     = "cart" // derived only: the lines a person is about to buy, with their total
-	layoutFeed     = "feed" // a blog's list of posts: never named by the factory, drawn for the blog template's list screens
+	layoutCart     = "cart"
+	layoutFeed     = "feed"
 )
 
-// words splits a text into lower-case words, so "Sign-up & RSVP" is sign, up, rsvp.
 func words(s string) map[string]bool {
 	out := map[string]bool{}
 	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
@@ -35,7 +30,6 @@ func words(s string) map[string]bool {
 	return out
 }
 
-// exactWords splits a text into lower-case words as written, so "Products" is not "Product".
 func exactWords(s string) map[string]bool {
 	out := map[string]bool{}
 	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
@@ -53,18 +47,14 @@ func hasAny(w map[string]bool, any ...string) bool {
 	return false
 }
 
-// screenWords are the words that say what a screen is: its id and its name. A headline is the project's own voice
-// ("Write it once. Find it in a second.") and says nothing about the screen's shape.
 func screenWords(s rolecontext.MockScreen) map[string]bool {
 	return words(s.ID + " " + s.Name)
 }
 
-// --- quantities: numbers an item carries in its meta ---
-
 type quantity struct {
 	Value, Max float64
-	Unit       string // a currency symbol, "%", or ""
-	Ratio      bool   // "used / limit" or a percentage: there is a whole to measure against
+	Unit       string
+	Ratio      bool
 }
 
 var (
@@ -87,13 +77,11 @@ func parseNumber(n, suffix string) float64 {
 	return v
 }
 
-// quantityOf reads the number in a meta: "$1,120 / $1,500 limit", "64%", "42 guests". Dates, times and words are
-// not quantities.
 func quantityOf(meta string) (quantity, bool) {
 	if m := ratioRe.FindStringSubmatch(meta); m != nil {
 		spaced := strings.Contains(meta, " / ") || strings.Contains(meta, " of ")
 		if !spaced && m[1] == "" && m[4] == "" && m[3] != "%" {
-			return quantity{}, false // 11/28 is a date
+			return quantity{}, false
 		}
 		unit := m[1]
 		if unit == "" {
@@ -114,7 +102,6 @@ func quantityOf(meta string) (quantity, bool) {
 var chartWords = []string{"budget", "usage", "analytic", "analytics", "report", "stat", "statistic", "metric", "spend", "spending", "revenue",
 	"sale", "progress", "insight", "performance", "expense", "income", "total", "trend", "stats"}
 
-// quantities reads every item's meta; ok marks the items that carry a number.
 func quantities(items []rolecontext.MockItem) (qs []quantity, ok []bool) {
 	qs, ok = make([]quantity, len(items)), make([]bool, len(items))
 	for i, it := range items {
@@ -123,8 +110,6 @@ func quantities(items []rolecontext.MockItem) (qs []quantity, ok []bool) {
 	return qs, ok
 }
 
-// quantitative says whether a screen's data is numbers worth drawing: most items measure something against a
-// whole (a limit, a percentage), or the page is about numbers and most items carry one.
 func quantitative(s rolecontext.MockScreen) bool {
 	qs, ok := quantities(s.Items)
 	n, strong, weak := len(s.Items), 0, 0
@@ -143,17 +128,11 @@ func quantitative(s rolecontext.MockScreen) bool {
 	return weak >= 3 && weak*10 >= n*6 && hasAny(screenWords(s), chartWords...)
 }
 
-// --- times: calendar slots ---
-
 var (
 	timeRangeRe = regexp.MustCompile(`^\s*(\d{1,2}):(\d{2})\s*(?:–|—|-|to)\s*(\d{1,2}):(\d{2})`)
 	timeOneRe   = regexp.MustCompile(`^\s*(\d{1,2}):(\d{2})\b`)
 )
 
-// A slot is named by the time the meta starts with: "09:00 – 11:00". A meta that merely mentions a time ("Done · 09:00")
-// is a status, not a place on a day.
-
-// slot is a time on a day, in minutes since midnight; end is zero when the item names one time only.
 type slot struct{ start, end int }
 
 func minutes(h, m string) int {
@@ -187,11 +166,8 @@ func timedItems(items []rolecontext.MockItem) int {
 	return n
 }
 
-// --- groups: the first part of a meta, before the middle dot ---
-
 var monthRe = regexp.MustCompile(`(?i)^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|^\d`)
 
-// groupOf is the column an item belongs to: "Do first" in "Do first · Important and urgent".
 func groupOf(it rolecontext.MockItem) (head, rest string) {
 	h, r, found := strings.Cut(it.Meta, "·")
 	h = strings.TrimSpace(h)
@@ -201,8 +177,6 @@ func groupOf(it rolecontext.MockItem) (head, rest string) {
 	return h, strings.TrimSpace(r)
 }
 
-// groups lists the columns in the order they first appear and the item indexes in each. It is nil unless every
-// item names one.
 func groups(items []rolecontext.MockItem) (heads []string, members [][]int) {
 	at := map[string]int{}
 	for i, it := range items {
@@ -236,8 +210,6 @@ func boardShaped(items []rolecontext.MockItem) bool {
 	return false
 }
 
-// --- the Eisenhower matrix: four quadrants, whichever of them the factory filled ---
-
 type quadrant struct {
 	Name, Axes string
 	Aliases    []string
@@ -262,7 +234,6 @@ func quadrantOf(head string) int {
 	return -1
 }
 
-// matrixShaped says whether a board is the four quadrants: the page says so, or every group is a quadrant's name.
 func matrixShaped(s rolecontext.MockScreen) bool {
 	heads, _ := groups(s.Items)
 	for _, h := range heads {
@@ -276,14 +247,12 @@ func matrixShaped(s rolecontext.MockScreen) bool {
 	return hasAny(screenWords(s), "matrix", "quadrant", "eisenhower") || len(heads) >= 3
 }
 
-// --- status: what an item says about itself ---
-
 const (
 	statusNone   = ""
-	statusDone   = "done"   // finished: the chequered flag
-	statusNow    = "now"    // needs a person now: the kerb
-	statusBad    = "bad"    // failed, overdue, blocked: the danger kerb
-	statusActive = "active" // under way
+	statusDone   = "done"
+	statusNow    = "now"
+	statusBad    = "bad"
+	statusActive = "active"
 )
 
 var (
@@ -310,8 +279,6 @@ func statusOf(it rolecontext.MockItem) string {
 	return statusNone
 }
 
-// --- the decision ---
-
 var (
 	settingsWords = []string{"setting", "preference", "notification", "privacy", "configuration", "option", "account", "integration", "billing"}
 	calendarWords = []string{"schedule", "calendar", "agenda", "timetable", "timeline", "itinerary", "appointment", "booking", "week", "planner"}
@@ -321,7 +288,6 @@ var (
 	cartWords     = []string{"cart", "basket", "bag"}
 )
 
-// layoutOf is how a screen is composed: the layout the factory named, or the one its words and items call for.
 func layoutOf(s rolecontext.MockScreen) string {
 	w := screenWords(s)
 	switch s.Layout {
@@ -343,7 +309,6 @@ func layoutOf(s rolecontext.MockScreen) string {
 	if hasAny(w, cartWords...) && pricedCount(s.Items) > 0 {
 		return layoutCart
 	}
-	// One thing in full: "Product" or "Case study", not "Products" (a list of them).
 	if hasAny(exactWords(s.ID+" "+s.Name), detailWords...) {
 		return layoutDetail
 	}
@@ -365,9 +330,6 @@ func layoutOf(s rolecontext.MockScreen) string {
 	return layoutList
 }
 
-// composedOutsideItsFamily says whether a screen of a page-family template (landing, portfolio, blog, shop) is drawn
-// as an app screen instead of the family's signature page: the factory asked for a layout, or the screen is one
-// thing in full, a form or preferences, which no signature page has.
 func composedOutsideItsFamily(s rolecontext.MockScreen) bool {
 	if s.Layout != "" {
 		return true
@@ -379,7 +341,6 @@ func composedOutsideItsFamily(s rolecontext.MockScreen) bool {
 	return false
 }
 
-// creates reports whether a button's words start something new: "Add weekly task" is a quick add, "Read the post" is not.
 func creates(cta string) (verb, what string, ok bool) {
 	v, rest, _ := strings.Cut(strings.TrimSpace(cta), " ")
 	switch strings.ToLower(v) {

@@ -8,10 +8,6 @@ import (
 	"unicode/utf16"
 )
 
-// IndentASCII is json.dumps(v, indent=2) of Python without the trailing newline: two-space
-// indent, no HTML escaping, and every character outside printable ASCII (DEL included)
-// written as \uXXXX, an astral one as a surrogate pair. Map keys come sorted and struct
-// fields in declaration order, so a caller picks sort_keys by choosing a map or a struct.
 func IndentASCII(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

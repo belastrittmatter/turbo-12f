@@ -20,13 +20,11 @@ type Tool struct {
 	Parameters  schema.S
 }
 
-// Def is the tool as omp's set_host_tools wants it.
 func (t Tool) Def() map[string]any {
 	return map[string]any{"name": t.Name, "label": t.Name,
 		"description": fmt.Sprintf("%s (schema v%d)", t.Description, t.Version), "parameters": t.Parameters}
 }
 
-// Hash is the SHA-256 of the schema in canonical form.
 func (t Tool) Hash() string {
 	b, err := json.Marshal(t.Parameters)
 	if err != nil {
@@ -36,7 +34,6 @@ func (t Tool) Hash() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Check validates a call's arguments against the schema; the error lists every violation.
 func (t Tool) Check(args map[string]any) error {
 	vs := schema.Validate(t.Parameters, args)
 	if len(vs) == 0 {
@@ -45,12 +42,10 @@ func (t Tool) Check(args map[string]any) error {
 	return fmt.Errorf("the call does not match the schema of %s (v%d):\n%s", t.Name, t.Version, schema.Message(vs))
 }
 
-// schemaViolations are the violations of a call's arguments, structured.
 func schemaViolations(t Tool, args map[string]any) []schema.Violation {
 	return schema.Validate(t.Parameters, args)
 }
 
-// Schema versions of the host tools. Each is bumped, with the table in the tests, when the schema changes.
 const (
 	contactSchemaVersion  = 5
 	testsSchemaVersion    = 1
@@ -59,10 +54,8 @@ const (
 	changeSchemaVersion   = 1
 )
 
-// MaxOptions is the most options one contact offers.
 const MaxOptions = 5
 
-// turnBullet is one bullet a call adds to the map; turnUpdate changes one the map has.
 var (
 	turnBullet = schema.Object(map[string]any{
 		"section": schema.Enum(MapSections...),
@@ -88,10 +81,6 @@ var (
 	})
 )
 
-// ContactPersonTool is the Context creator's one answer each turn: what it says to the person, whatever the
-// channel (a message, the answer it recommends, the options they may pick), and what it learned (the move, the
-// stage, map_delta, gaps). It does not write the change folder; after the person accepts a confirm the spec
-// writer does.
 var ContactPersonTool = Tool{
 	Name: "contact_person", Version: contactSchemaVersion,
 	Description: "Contact the person: make this turn's move and say its message, with the answer you recommend and, when it helps, " +
@@ -115,7 +104,6 @@ var ContactPersonTool = Tool{
 	}, "move", "message", "stage"),
 }
 
-// ChangeTool is the spec writer's answer: the change folder.
 var ChangeTool = Tool{
 	Name: "change", Version: changeSchemaVersion,
 	Description: "Return the change folder, as a list of files. Call it exactly once; the factory checks the folder and refuses the " +
@@ -127,7 +115,6 @@ var ChangeTool = Tool{
 	}, "files"),
 }
 
-// TestsTool is a builder's answer.
 var TestsTool = Tool{
 	Name: "tests", Version: testsSchemaVersion,
 	Description: "Return the scenarios you would test for every requirement of the change folder. Call it exactly once.",
@@ -141,7 +128,6 @@ var TestsTool = Tool{
 	}, "requirements"),
 }
 
-// VerdictsTool is the comparison's answer.
 var VerdictsTool = Tool{
 	Name: "verdicts", Version: verdictsSchemaVersion,
 	Description: "Return agree or disagree, and why, for every requirement. Call it exactly once.",
@@ -154,8 +140,6 @@ var VerdictsTool = Tool{
 	}, "requirements"),
 }
 
-// ReadFileTool is the read-only tool of the Context creator that is not an answer: it brings a file of the index
-// into the turn. It may be called many times; each call returns at most MaxReadBytes.
 var ReadFileTool = Tool{
 	Name: "read_file", Version: readFileSchemaVersion,
 	Description: fmt.Sprintf("Read a file listed in the <index> of the turn input (an attachment, the project frame, a living spec) or "+
@@ -167,7 +151,6 @@ var ReadFileTool = Tool{
 	}, "path"),
 }
 
-// Tools lists every host tool, for the configuration hash.
 func Tools() []Tool {
 	return []Tool{ContactPersonTool, ReadFileTool, ChangeTool, TestsTool, VerdictsTool}
 }

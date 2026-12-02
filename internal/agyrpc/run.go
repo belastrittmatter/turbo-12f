@@ -41,12 +41,10 @@ type agySession struct {
 	stepUsage     omprpc.ModelUsage
 	resultUsage   omprpc.ModelUsage
 	sawUsage      bool
-	// label is the harness as the person sees it; logPath is agy's own log (--log-file), where the model API
-	// errors it retries are written; modelErrors counts failed model requests since the last step that worked.
-	label       string
-	logPath     string
-	modelErrors int
-	startup     <-chan time.Time
+	label         string
+	logPath       string
+	modelErrors   int
+	startup       <-chan time.Time
 }
 
 func flagFromArgv(argv []string, name string) string {
@@ -68,7 +66,6 @@ func modelFromArgv(argv []string) string {
 	return "unknown"
 }
 
-// RunWorker drives one agy stream-json worker session and returns an omprpc.Outcome.
 func RunWorker(spec omprpc.Spec) omprpc.Outcome {
 	if len(spec.Images) > 0 {
 		return omprpc.Outcome{
@@ -251,7 +248,6 @@ func (s *agySession) totalTokens() int {
 	return total
 }
 
-// costTokens are the tokens a dollar budget is measured in: cache reads count a quarter.
 func (s *agySession) costTokens() int {
 	var total int
 	for _, u := range s.usageSlice() {
@@ -283,10 +279,6 @@ func (s *agySession) tokenCapHit() (string, bool) {
 	return "", false
 }
 
-// modelRequestFailed handles one error_message step: agy's request to the model failed and agy is retrying it. It
-// reports the failure as progress, with the reason from agy's log, and ends the session once maxModelErrors requests
-// in a row failed: a key without quota or without access to the model never recovers, and waiting costs the whole
-// session timeout for nothing.
 func (s *agySession) modelRequestFailed() (omprpc.Outcome, bool) {
 	s.modelErrors++
 	logged := LastModelError(s.logPath)

@@ -11,16 +11,15 @@ import (
 )
 
 type WorkflowRun struct {
-	ID         int64  `json:"id"`
-	Name       string `json:"name"`
-	Status     string `json:"status"`
-	Conclusion string `json:"conclusion"`
-	HTMLURL    string `json:"html_url"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
-	HeadBranch string `json:"head_branch"`
-	Event      string `json:"event"`
-	// The fields below are read by a project's CI page.
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	Status       string `json:"status"`
+	Conclusion   string `json:"conclusion"`
+	HTMLURL      string `json:"html_url"`
+	CreatedAt    string `json:"created_at"`
+	UpdatedAt    string `json:"updated_at"`
+	HeadBranch   string `json:"head_branch"`
+	Event        string `json:"event"`
 	DisplayTitle string `json:"display_title"`
 	HeadSHA      string `json:"head_sha"`
 	RunNumber    int    `json:"run_number"`
@@ -29,7 +28,6 @@ type WorkflowRun struct {
 	} `json:"actor"`
 }
 
-// ListRepoWorkflowRuns is the newest runs of every workflow of a repository.
 func (c *Client) ListRepoWorkflowRuns(ctx context.Context, repoSlug string, perPage int) ([]WorkflowRun, error) {
 	parsed, err := ghrepo.ParseRepoRef(repoSlug)
 	if err != nil {

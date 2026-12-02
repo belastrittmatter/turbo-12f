@@ -9,8 +9,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 )
 
-// listGitLab is the opened issues of a project that carry the label. The instance is
-// GITLAB_URL, https://gitlab.com when unset.
 func listGitLab(env common.Env, _, project, label, token string) ([]issue, error) {
 	base := env.Getenv("GITLAB_URL")
 	if base == "" {

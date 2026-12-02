@@ -1,8 +1,3 @@
-// Command t12-mutate measures how well the unit tier notices
-// small changes to the code, and lists tests that look redundant.
-//
-//	t12-mutate -pkg ./internal/store -report mutation-report.json
-//	t12-mutate prune -report mutation-report.json
 package main
 
 import (

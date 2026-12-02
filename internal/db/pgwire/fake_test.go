@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// fakeServer is an in-process Postgres stand-in: it accepts connections on loopback, hands each one to handle and
-// records nothing else. Messages are built with the same framing helpers the client uses, but every assertion on
-// them is made against literal bytes or decoded fields in the tests.
 type fakeServer struct {
 	l net.Listener
 }
@@ -47,7 +44,6 @@ type fakeConn struct {
 	r  *bufio.Reader
 }
 
-// startup reads the startup packet (or a cancel request) and returns its protocol code and the key/value pairs.
 func (f *fakeConn) startup() (uint32, map[string]string, []byte) {
 	f.t.Helper()
 	var n [4]byte
@@ -75,7 +71,6 @@ func (f *fakeConn) startup() (uint32, map[string]string, []byte) {
 	return code, kv, body[4:]
 }
 
-// read reads one frontend message.
 func (f *fakeConn) read() (byte, []byte) {
 	f.t.Helper()
 	var hdr [5]byte
@@ -96,7 +91,7 @@ func (f *fakeConn) write(typ byte, body ...[]byte) {
 	for _, b := range body {
 		m.bytes(b)
 	}
-	_, _ = f.nc.Write(m.finish()) // the client may have hung up already
+	_, _ = f.nc.Write(m.finish())
 }
 
 func be32(v uint32) []byte { return binary.BigEndian.AppendUint32(nil, v) }
@@ -105,7 +100,6 @@ func cs(s string) []byte   { return append([]byte(s), 0) }
 
 func (f *fakeConn) authOK() { f.write('R', be32(0)) }
 
-// ready finishes startup: parameter status, backend key, ReadyForQuery.
 func (f *fakeConn) ready() {
 	f.write('S', cs("server_version"), cs("18.0"))
 	f.write('K', be32(4242), be32(777))
@@ -114,7 +108,6 @@ func (f *fakeConn) ready() {
 
 func (f *fakeConn) readyFor(status byte) { f.write('Z', []byte{status}) }
 
-// extended reads Parse, Bind, Describe, Execute, Sync and returns the SQL and the bound parameters.
 func (f *fakeConn) extended() (sql string, params []*string) {
 	f.t.Helper()
 	var got string
@@ -132,7 +125,7 @@ func (f *fakeConn) extended() (sql string, params []*string) {
 			}
 		case 'B':
 			rest := body
-			for range 2 { // portal, statement
+			for range 2 {
 				rest = rest[indexNul(rest)+1:]
 			}
 			if n := binary.BigEndian.Uint16(rest); n != 0 {
@@ -170,10 +163,10 @@ func rowDesc(cols ...[2]any) []byte {
 	b := be16(uint16(len(cols)))
 	for _, c := range cols {
 		b = append(b, cs(c[0].(string))...)
-		b = append(b, be32(0)...) // table oid
-		b = append(b, be16(0)...) // column id
+		b = append(b, be32(0)...)
+		b = append(b, be16(0)...)
 		b = append(b, be32(c[1].(uint32))...)
-		b = append(b, be16(0xffff)...) // size -1
+		b = append(b, be16(0xffff)...)
 		b = append(b, be32(0xffffffff)...)
 		b = append(b, be16(0)...)
 	}

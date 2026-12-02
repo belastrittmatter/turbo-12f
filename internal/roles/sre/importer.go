@@ -8,7 +8,6 @@ import (
 
 func init() { importer.Register("sre", importer.OrderRelease+2, importFingerprints) }
 
-// importFingerprints loads sre/<project>/fingerprints.json of an old home.
 func importFingerprints(ctx context.Context, e *importer.Env) error {
 	projects, err := e.ReadDir("sre")
 	if err != nil {

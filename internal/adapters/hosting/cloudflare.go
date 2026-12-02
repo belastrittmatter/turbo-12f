@@ -17,24 +17,16 @@ import (
 	core "github.com/huyle-gradion/turbo-12f/internal/hosting"
 )
 
-// CloudflareBase is Cloudflare's REST API.
 const CloudflareBase = "https://api.cloudflare.com/client/v4"
 
-// Cloudflare deploys a Worker with its static assets and D1 databases to a Cloudflare account. The Worker is
-// uploaded by wrangler (the one networked command); everything the deploy must look up or create or delete is
-// asked of the REST API.
 type Cloudflare struct {
-	Token   string
-	Account string
-	// BaseURL is the API's address; "" is Cloudflare's own. It reaches wrangler as CLOUDFLARE_API_BASE_URL too.
-	BaseURL string
-	HTTP    *http.Client
-	// Wrangler is the command that runs wrangler (default core.DefaultWrangler).
+	Token    string
+	Account  string
+	BaseURL  string
+	HTTP     *http.Client
 	Wrangler []string
-	// Run runs commands (default core.OSExec); a test replaces it.
-	Run core.Exec
-	// Timeout bounds one wrangler command (default 10 minutes).
-	Timeout time.Duration
+	Run      core.Exec
+	Timeout  time.Duration
 }
 
 func (c Cloudflare) api() apiClient {
@@ -73,7 +65,6 @@ func (c Cloudflare) wrangler(ctx context.Context, dir string, args ...string) (s
 	return run(ctx, dir, env, argv...)
 }
 
-// D1ID finds the D1 database of that name on the account, or creates it.
 func (c Cloudflare) D1ID(ctx context.Context, name string) (string, error) {
 	var found cfEnvelope[[]struct {
 		UUID string `json:"uuid"`
@@ -101,8 +92,6 @@ func (c Cloudflare) D1ID(ctx context.Context, name string) (string, error) {
 
 var workersDevURL = regexp.MustCompile(`https://[A-Za-z0-9][A-Za-z0-9.-]*\.workers\.dev`)
 
-// Deploy uploads the project as a Worker. It builds a folder holding the built files, the D1 migrations and a
-// wrangler configuration made from the project's own, then runs wrangler there with the account's token.
 func (c Cloudflare) Deploy(ctx context.Context, d core.CloudflareDeploy) (core.CloudflareResult, error) {
 	res := core.CloudflareResult{Worker: d.Name}
 	work, err := os.MkdirTemp("", "t12-deploy-*")
@@ -208,7 +197,6 @@ func (c Cloudflare) subdomain(ctx context.Context) (string, error) {
 	return r.Result.Subdomain, err
 }
 
-// DeleteWorker removes a Worker; one that is gone is not an error.
 func (c Cloudflare) DeleteWorker(ctx context.Context, name string) error {
 	err := c.api().do(ctx, http.MethodDelete, c.acct("/workers/scripts/"+url.PathEscape(name)+"?force=true"), nil, nil, nil, nil)
 	if err != nil && !core.IsNotFound(err) {
@@ -217,7 +205,6 @@ func (c Cloudflare) DeleteWorker(ctx context.Context, name string) error {
 	return nil
 }
 
-// DeleteD1 removes a D1 database by id; one that is gone is not an error.
 func (c Cloudflare) DeleteD1(ctx context.Context, id string) error {
 	err := c.api().do(ctx, http.MethodDelete, c.acct("/d1/database/"+url.PathEscape(id)), nil, nil, nil, nil)
 	if err != nil && !core.IsNotFound(err) {
@@ -226,7 +213,6 @@ func (c Cloudflare) DeleteD1(ctx context.Context, id string) error {
 	return nil
 }
 
-// DeleteD1ByName removes the D1 database of that name; one that is gone is not an error.
 func (c Cloudflare) DeleteD1ByName(ctx context.Context, name string) error {
 	var found cfEnvelope[[]struct {
 		UUID string `json:"uuid"`

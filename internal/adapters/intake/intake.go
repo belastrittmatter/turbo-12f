@@ -18,21 +18,14 @@ import (
 
 const profilePath = ".t12/project.json"
 
-// forge is what differs between the intake adapters: the task id prefix, the token, the two
-// settings (flag and profile key) that select what to list, and the listing itself.
 type forge struct {
 	idPrefix, tokenEnv string
 	scope              [2]string
-	// dependsText is false for a forge whose native dependencies replace the `Depends on:` line.
-	dependsText bool
-	// apiBase is the default of --api-base; "" when the adapter has no such flag.
-	apiBase string
-	// list returns the normalised issues, or the reason the list could not be established.
-	list func(env common.Env, apiBase, scope, label, token string) ([]issue, error)
+	dependsText        bool
+	apiBase            string
+	list               func(env common.Env, apiBase, scope, label, token string) ([]issue, error)
 }
 
-// The GitHub access of the github-issues adapter, which the Context creator's GitHub channel shares: the API
-// base URL (the adapter's --api-base overrides it) and the environment variable that holds the token.
 const (
 	GitHubAPIBase  = "https://api.github.com"
 	GitHubTokenEnv = "GITHUB_TOKEN"
@@ -44,9 +37,6 @@ var forges = map[string]forge{
 	"asana-tasks":   {"as", "ASANA_TOKEN", [2]string{"project", "tag"}, true, "https://app.asana.com/api/1.0", listAsana},
 }
 
-// Main is the `intake` command of a forge adapter (github-issues, gitlab-issues, asana-tasks).
-// Exit 0: every issue was handled. 1: the listing failed, nothing written. 2: the adapter
-// could not run (usage, missing token, unusable profile, no repo or label).
 func Main(adapter string, args []string, env common.Env) int {
 	f, ok := forges[adapter]
 	if !ok {
@@ -110,7 +100,6 @@ func Main(adapter string, args []string, env common.Env) int {
 	return env.Exit(sync(env, issues, adapter, scope, f.idPrefix, abs, rec, f.dependsText, projects))
 }
 
-// firstSet is the flag when given, else the profile's value when truthy: Python's `a or b`.
 func firstSet(flagValue string, profileValue any) string {
 	if flagValue != "" {
 		return flagValue
@@ -121,10 +110,6 @@ func firstSet(flagValue string, profileValue any) string {
 	return ""
 }
 
-// intakeProfile is the `intake` object of the profile named by --repo-config, or of the
-// profile committed on --trunk, and the names of the projects the profile declares (none
-// when it declares none). Only those two keys are read, as raw JSON; the profile is not
-// validated here.
 func intakeProfile(env common.Env, adapter, repoConfig, trunkRepo, trunk string) (map[string]any, []string, error) {
 	if repoConfig != "" && (trunk != "" || trunkRepo != "") {
 		return nil, nil, errors.New("give --repo-config or --trunk-repo/--trunk, not both")
@@ -157,7 +142,7 @@ func intakeProfile(env common.Env, adapter, repoConfig, trunkRepo, trunk string)
 	var projects []string
 	declaredRaw, set := whole["projects"]
 	if !set {
-		declaredRaw, set = whole["products"] // the key before the project rename; profiles live in git and are not rewritten
+		declaredRaw, set = whole["products"]
 	}
 	if set {
 		declared, isObject := declaredRaw.(map[string]any)
@@ -180,7 +165,6 @@ func intakeProfile(env common.Env, adapter, repoConfig, trunkRepo, trunk string)
 	return intake, projects, nil
 }
 
-// committedProfile is .t12/project.json as committed on a local branch, not the working tree.
 func committedProfile(env common.Env, repo, branch string) (string, error) {
 	head, err := env.Git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", "refs/heads/"+branch)
 	if err != nil {
@@ -193,8 +177,6 @@ func committedProfile(env common.Env, repo, branch string) (string, error) {
 	return shown, nil
 }
 
-// getPages is every item of a paged list endpoint. A page that fails after earlier pages
-// succeeded fails the whole listing.
 func getPages(env common.Env, urlForPage func(page int) string, token string) ([]any, error) {
 	var items []any
 	for page := 1; page <= maxPages; page++ {
@@ -212,7 +194,6 @@ func getPages(env common.Env, urlForPage func(page int) string, token string) ([
 	return nil, fmt.Errorf("more than %d issues match; narrow the label", maxPages*perPage)
 }
 
-// query is Python's urlencode of pairs, in the order given.
 func query(pairs ...string) string {
 	parts := make([]string, 0, len(pairs)/2)
 	for i := 0; i+1 < len(pairs); i += 2 {
@@ -221,8 +202,6 @@ func query(pairs ...string) string {
 	return strings.Join(parts, "&")
 }
 
-// intOf is Python's int(v) for decoded JSON: an integer, a number cut at the point, or a
-// string of digits.
 func intOf(v any) (int, bool) {
 	switch x := v.(type) {
 	case json.Number:
@@ -238,7 +217,6 @@ func intOf(v any) (int, bool) {
 	return 0, false
 }
 
-// titleText is str(title or "").
 func titleText(v any) string {
 	if !common.Truthy(v) {
 		return ""

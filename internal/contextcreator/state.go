@@ -18,13 +18,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Version is the shape of the state document. A change to the shape bumps it; older conversations are then refused.
 const Version = 3
 
-// Conversation states. drafting: the conversation is going on (or sent back by the builders); ready: the
-// folder passed the four gates and waits for the opener's confirmation; confirmed: branch and task files are
-// written; archived: the change folded into the living specs. Why a drafting or ready conversation is not
-// running is state.paused_for, and the step it runs next is state.next (model.go).
 const (
 	StatusDrafting  = "drafting"
 	StatusReady     = "ready"
@@ -32,7 +27,6 @@ const (
 	StatusArchived  = "archived"
 )
 
-// Session kinds in Usage.
 const (
 	KindTurn       = "turn"
 	KindBuilder    = "builder"
@@ -40,8 +34,6 @@ const (
 	KindSpec       = "spec-writer"
 )
 
-// Input is one file the person handed over: the name it had, the text it was converted to (kept in inputs/).
-// A binary file that cannot be shown has Binary and Bytes, and no text.
 type Input struct {
 	Name   string `json:"name"`
 	Stored string `json:"stored"`
@@ -51,7 +43,6 @@ type Input struct {
 	Bytes  int    `json:"bytes,omitempty"`
 }
 
-// ModelCost is what one model billed in a session.
 type ModelCost struct {
 	Model      string  `json:"model"`
 	Input      int     `json:"input"`
@@ -62,7 +53,6 @@ type ModelCost struct {
 	CostUSD    float64 `json:"cost_usd"`
 }
 
-// SessionUsage is one omp session of the conversation and what it cost.
 type SessionUsage struct {
 	Kind    string      `json:"kind"`
 	Turn    int         `json:"turn"`
@@ -71,8 +61,7 @@ type SessionUsage struct {
 	Models  []ModelCost `json:"models"`
 	CostUSD float64     `json:"cost_usd"`
 	At      string      `json:"at"`
-	// Prompt is the system prompt of the session: file, version and hash.
-	Prompt PromptInfo `json:"prompt"`
+	Prompt  PromptInfo  `json:"prompt"`
 }
 
 func usageOf(kind string, prompt PromptInfo, turn int, out omprpc.Outcome, at time.Time) SessionUsage {
@@ -86,7 +75,6 @@ func usageOf(kind string, prompt PromptInfo, turn int, out omprpc.Outcome, at ti
 	return u
 }
 
-// BuilderGap is one requirement the builders disagree on.
 type BuilderGap struct {
 	Requirement string `json:"requirement"`
 	Spec        string `json:"spec"`
@@ -94,8 +82,6 @@ type BuilderGap struct {
 	Reason      string `json:"reason"`
 }
 
-// GateResult is the last check of the draft: gates 1 to 3 by script, gate 4 by builders. Gate4 is "" before it
-// ran, then agree, disagree or error (a builder or the comparison could not finish).
 type GateResult struct {
 	Gate1        bool     `json:"gate1"`
 	Gate2        bool     `json:"gate2"`
@@ -109,7 +95,6 @@ type GateResult struct {
 	At           string   `json:"at"`
 }
 
-// Confirmation is what `confirm` made: the branch with the change folder and the task files.
 type Confirmation struct {
 	Branch string   `json:"branch"`
 	Commit string   `json:"commit"`
@@ -120,7 +105,6 @@ type Confirmation struct {
 	At     string   `json:"at"`
 }
 
-// Archival is what `archive` made: the branch that folds the change into the living specs.
 type Archival struct {
 	Branch string `json:"branch"`
 	Commit string `json:"commit"`
@@ -128,28 +112,19 @@ type Archival struct {
 	At     string `json:"at"`
 }
 
-// Source is where a conversation came from when it did not start at the terminal: a GitHub issue. It keeps the
-// opener's login and what has been read and posted, so a poll reads only the opener's new comments.
 type Source struct {
-	Kind string `json:"kind"`
-	// GitHub: the repo, the issue number, the id of the last comment read and the ids of the comments t12-cc
-	// posted itself (a poll skips them even when the opener and the token are the same account).
+	Kind        string  `json:"kind"`
 	Repo        string  `json:"repo,omitempty"`
 	Issue       int     `json:"issue,omitempty"`
 	LastComment int64   `json:"last_comment,omitempty"`
 	Own         []int64 `json:"own_comments,omitempty"`
-	// PostedTurn is the Context creator turn whose message was last posted to the issue.
-	PostedTurn int `json:"posted_turn,omitempty"`
+	PostedTurn  int     `json:"posted_turn,omitempty"`
 }
 
-// Kinds of Source.
 const (
 	SourceGitHub = "github"
 )
 
-// Contact is what the Context creator says to a person, whatever the channel: a message, the answer it
-// recommends and the options the person may pick. Pending (in the state) is the contact the person has not
-// answered, so a number or an option picked on any channel can be resolved.
 type Contact struct {
 	Move        string   `json:"move"`
 	Turn        int      `json:"turn"`
@@ -158,62 +133,50 @@ type Contact struct {
 	Options     []string `json:"options,omitempty"`
 }
 
-// State is the stored state of one conversation.
 type State struct {
-	Version int     `json:"version"`
-	ID      string  `json:"id"`
-	Project string  `json:"project"`
-	Named   bool    `json:"named"`
-	Repo    string  `json:"repo"`
-	Root    string  `json:"root"`
-	Trunk   string  `json:"trunk"`
-	Opener  string  `json:"opener"`
-	Source  *Source `json:"source,omitempty"`
-	Status  string  `json:"status"`
-	// PausedFor says why the conversation is not running; Next is the step a resume runs.
-	PausedFor string  `json:"paused_for"`
-	Next      string  `json:"next"`
-	FirstRun  bool    `json:"first_run"`
-	Request   string  `json:"request"`
-	Inputs    []Input `json:"inputs"`
-	MaxTurns  int     `json:"max_turns"`
-	Turns     int     `json:"turns"`
-	// Stage is where the agent says the conversation stands.
-	Stage string `json:"stage"`
-	// Map is the project map, Gaps what is not yet settled; MapSeq and GapSeq number their ids.
-	Map    []Bullet `json:"map"`
-	MapSeq int      `json:"map_seq"`
-	Gaps   []Gap    `json:"gaps"`
-	GapSeq int      `json:"gap_seq"`
-	// BuilderGaps are the requirements the builders disagreed on.
-	BuilderGaps []BuilderGap `json:"builder_gaps"`
-	// Errors are the last gate failures and refused calls, given to the next session.
-	Errors []GateError `json:"errors"`
-	// Problems are what the agent could not solve; RetryTokens is the budget of retries and RetryTokensLeft what
-	// is left of it.
-	Problems        []Problem `json:"problems"`
-	RetryTokens     int       `json:"retry_tokens"`
-	RetryTokensLeft int       `json:"retry_tokens_left"`
-	// Accepted: the person accepted the confirm of the hand-over in progress, and AcceptedBy is who. Forced: the
-	// hand-over is made because no turns are left, not because the person accepted.
-	Accepted   bool   `json:"confirm_accepted"`
-	AcceptedBy string `json:"accepted_by,omitempty"`
-	Forced     bool   `json:"forced,omitempty"`
-	// LastAuthor is who said the person's latest words.
-	LastAuthor   string         `json:"last_author,omitempty"`
-	Pending      *Contact       `json:"pending,omitempty"`
-	Handover     *Turn          `json:"handover,omitempty"`
-	Gates        *GateResult    `json:"gates,omitempty"`
-	Usage        []SessionUsage `json:"usage"`
-	Confirmation *Confirmation  `json:"confirmation,omitempty"`
-	Archival     *Archival      `json:"archival,omitempty"`
-	Sessions     int            `json:"sessions"`
-	Config       Config         `json:"config"`
-	CreatedAt    string         `json:"created_at"`
-	UpdatedAt    string         `json:"updated_at"`
+	Version         int            `json:"version"`
+	ID              string         `json:"id"`
+	Project         string         `json:"project"`
+	Named           bool           `json:"named"`
+	Repo            string         `json:"repo"`
+	Root            string         `json:"root"`
+	Trunk           string         `json:"trunk"`
+	Opener          string         `json:"opener"`
+	Source          *Source        `json:"source,omitempty"`
+	Status          string         `json:"status"`
+	PausedFor       string         `json:"paused_for"`
+	Next            string         `json:"next"`
+	FirstRun        bool           `json:"first_run"`
+	Request         string         `json:"request"`
+	Inputs          []Input        `json:"inputs"`
+	MaxTurns        int            `json:"max_turns"`
+	Turns           int            `json:"turns"`
+	Stage           string         `json:"stage"`
+	Map             []Bullet       `json:"map"`
+	MapSeq          int            `json:"map_seq"`
+	Gaps            []Gap          `json:"gaps"`
+	GapSeq          int            `json:"gap_seq"`
+	BuilderGaps     []BuilderGap   `json:"builder_gaps"`
+	Errors          []GateError    `json:"errors"`
+	Problems        []Problem      `json:"problems"`
+	RetryTokens     int            `json:"retry_tokens"`
+	RetryTokensLeft int            `json:"retry_tokens_left"`
+	Accepted        bool           `json:"confirm_accepted"`
+	AcceptedBy      string         `json:"accepted_by,omitempty"`
+	Forced          bool           `json:"forced,omitempty"`
+	LastAuthor      string         `json:"last_author,omitempty"`
+	Pending         *Contact       `json:"pending,omitempty"`
+	Handover        *Turn          `json:"handover,omitempty"`
+	Gates           *GateResult    `json:"gates,omitempty"`
+	Usage           []SessionUsage `json:"usage"`
+	Confirmation    *Confirmation  `json:"confirmation,omitempty"`
+	Archival        *Archival      `json:"archival,omitempty"`
+	Sessions        int            `json:"sessions"`
+	Config          Config         `json:"config"`
+	CreatedAt       string         `json:"created_at"`
+	UpdatedAt       string         `json:"updated_at"`
 }
 
-// addUsage keeps a session's usage and the model its role ran on.
 func (s *State) addUsage(u SessionUsage) {
 	s.Usage = append(s.Usage, u)
 	if len(u.Models) > 0 && u.Models[0].Model != "" {
@@ -224,7 +187,6 @@ func (s *State) addUsage(u SessionUsage) {
 	}
 }
 
-// Cost is the sum of every session's cost in USD.
 func (s *State) Cost() float64 {
 	var total float64
 	for _, u := range s.Usage {
@@ -233,15 +195,11 @@ func (s *State) Cost() float64 {
 	return total
 }
 
-// Turn is one line of the transcript. Turn 0 is the person's opening request; every other turn is one
-// Context creator message (N counts them) and the person's answer to it, with the same N. A message the
-// builders sent back before the person saw it is Withheld.
 type Turn struct {
-	N       int    `json:"n"`
-	Speaker string `json:"speaker"`
-	Move    string `json:"move,omitempty"`
-	Message string `json:"message"`
-	// Recommended and Options are what the message offered the person.
+	N           int      `json:"n"`
+	Speaker     string   `json:"speaker"`
+	Move        string   `json:"move,omitempty"`
+	Message     string   `json:"message"`
 	Recommended string   `json:"recommended,omitempty"`
 	Options     []string `json:"options,omitempty"`
 	Done        bool     `json:"done,omitempty"`
@@ -249,13 +207,11 @@ type Turn struct {
 	At          string   `json:"at"`
 }
 
-// Speakers in the transcript.
 const (
 	SpeakerPerson  = "person"
 	SpeakerCreator = "creator"
 )
 
-// Store is the conversations of a state home. Home is the state home's scratch folder.
 type Store struct {
 	DB   *db.Client
 	Home string
@@ -263,12 +219,10 @@ type Store struct {
 
 func (s Store) home() record.Home { return record.Home{DB: s.DB, Dir: s.Home} }
 
-// Dir is the scratch folder of a conversation: omp sessions and the working directory. Nothing in it is state.
 func (s Store) Dir(id string) string {
 	return filepath.Join(s.Home, "context", id)
 }
 
-// Exists says the conversation has a state.
 func (s Store) Exists(id string) (bool, error) {
 	_, err := s.DB.GetDoc(context.Background(), ccstate.StateKind, id)
 	if errors.Is(err, db.ErrNotFound) {
@@ -277,7 +231,6 @@ func (s Store) Exists(id string) (bool, error) {
 	return err == nil, err
 }
 
-// Load reads the state of a conversation.
 func (s Store) Load(id string) (*State, error) {
 	if err := ccstate.CheckID(id); err != nil {
 		return nil, err
@@ -303,7 +256,6 @@ func decodeState(id string, raw []byte) (*State, error) {
 	return &st, nil
 }
 
-// Save writes the state. The conversation's lease keeps two commands from saving at once.
 func (s Store) Save(st *State, now time.Time) error {
 	st.UpdatedAt = now.UTC().Format(time.RFC3339)
 	if st.Gaps == nil {
@@ -331,7 +283,6 @@ func (s Store) Save(st *State, now time.Time) error {
 	return err
 }
 
-// List reads every conversation, oldest first; a state that does not read is reported by name.
 func (s Store) List() ([]*State, []error) {
 	docs, err := s.DB.ListDocs(context.Background(), ccstate.StateKind, "")
 	if err != nil {
@@ -351,13 +302,11 @@ func (s Store) List() ([]*State, []error) {
 	return out, errs
 }
 
-// Append adds one line to the transcript.
 func (s Store) Append(id string, t Turn) error {
 	_, err := s.DB.AppendLog(context.Background(), ccstate.TranscriptStream(id), t)
 	return err
 }
 
-// Transcript reads the whole transcript.
 func (s Store) Transcript(id string) ([]Turn, error) {
 	lines, err := s.DB.ReadLog(context.Background(), ccstate.TranscriptStream(id), 0, 0)
 	if err != nil {
@@ -374,13 +323,11 @@ func (s Store) Transcript(id string) ([]Turn, error) {
 	return out, nil
 }
 
-// PutFile keeps data as the conversation's file name (inputs/<name>, draft/<path>, frame/<path>).
 func (s Store) PutFile(id, name string, data []byte) error {
 	_, err := s.home().WriteFile(ccstate.Scope(id), name, data)
 	return err
 }
 
-// File reads one of the conversation's files; ok is false when it does not exist.
 func (s Store) File(id, name string) (data []byte, ok bool, err error) {
 	data, err = s.home().ReadFile(ccstate.Scope(id), name)
 	if errors.Is(err, record.ErrNoFile) {
@@ -389,7 +336,6 @@ func (s Store) File(id, name string) (data []byte, ok bool, err error) {
 	return data, err == nil, err
 }
 
-// Files reads every file of the conversation under the folder prefix, by path relative to it.
 func (s Store) Files(id, prefix string) (map[string]string, error) {
 	h := s.home()
 	names, err := h.ListFiles(ccstate.Scope(id), prefix)
@@ -410,7 +356,6 @@ func (s Store) Files(id, prefix string) (map[string]string, error) {
 	return out, nil
 }
 
-// ReplaceFiles makes the files under the folder prefix exactly files.
 func (s Store) ReplaceFiles(id, prefix string, files map[string]string) error {
 	h := s.home()
 	if err := h.DeleteFiles(ccstate.Scope(id), prefix); err != nil {
@@ -424,14 +369,10 @@ func (s Store) ReplaceFiles(id, prefix string, files map[string]string) error {
 	return nil
 }
 
-// errBusy is a conversation that another t12-cc command is working on.
 var errBusy = errors.New("another t12-cc command is working on this conversation")
 
-// leaseName is the lease that serializes the commands on a conversation.
 func leaseName(id string) string { return "context:" + id }
 
-// Lock takes the conversation's lease; the returned function releases it. A busy conversation is waited for a
-// moment (a command that just ended may not have released yet) before it is called busy.
 func (s Store) Lock(id string) (func(), error) {
 	if err := ccstate.CheckID(id); err != nil {
 		return nil, err
@@ -443,8 +384,6 @@ func (s Store) Lock(id string) (func(), error) {
 	return release, err
 }
 
-// lockWait is how long Lock waits for a busy conversation before it gives up.
 const lockWait = 2 * time.Second
 
-// leaseTTL is how long a conversation's lease lives without renewal (a command that died frees it by itself).
 const leaseTTL = 60 * time.Second

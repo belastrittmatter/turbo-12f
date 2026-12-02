@@ -12,41 +12,34 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Run is what the budget report reads of one run record.
 type Run struct {
-	TaskID       string `json:"task_id"`
-	Repo         string `json:"repo"`
-	Phase        string `json:"phase"`
-	StopReason   any    `json:"stop_reason"`
-	RepairCapHit bool   `json:"repair_cap_hit"`
-	Superseded   bool   `json:"superseded"`
-	// Measurements are what the run used, set when it finished; nil for a run that never did.
+	TaskID              string           `json:"task_id"`
+	Repo                string           `json:"repo"`
+	Phase               string           `json:"phase"`
+	StopReason          any              `json:"stop_reason"`
+	RepairCapHit        bool             `json:"repair_cap_hit"`
+	Superseded          bool             `json:"superseded"`
 	Measurements        map[string]any   `json:"measurements"`
 	Budgets             map[string]any   `json:"budgets"`
 	BudgetSource        any              `json:"budget_source"`
 	Integrations        int              `json:"integrations"`
 	IntegrationFailures []map[string]any `json:"integration_failures"`
-	// UnitS is the unit tier's latest measured time in the run; nil when the run measured none.
-	UnitS *float64 `json:"unit_s"`
+	UnitS               *float64         `json:"unit_s"`
 }
 
-// Project is the lane merges of one project's runs.
 type Project struct {
-	Attempts int `json:"attempts"`
-	Failures int `json:"failures"`
-	// Rate is failures per attempt; Routes counts failures by the route they took through integrate.
-	Rate   float64        `json:"rate"`
-	Routes map[string]int `json:"routes"`
+	Attempts int            `json:"attempts"`
+	Failures int            `json:"failures"`
+	Rate     float64        `json:"rate"`
+	Routes   map[string]int `json:"routes"`
 }
 
-// CapHits counts the runs that ran into each budget.
 type CapHits struct {
 	Repair int `json:"repair"`
 	Ops    int `json:"ops"`
 	Time   int `json:"time"`
 }
 
-// Data is every run record in a state home, split into what can calibrate defaults and what cannot.
 type Data struct {
 	Runs        []Run               `json:"runs"`
 	Unreadable  []string            `json:"unreadable"`
@@ -65,7 +58,6 @@ func text(v any) string { s, _ := v.(string); return s }
 
 func intOf(v any) int { f, _ := num(v); return int(f) }
 
-// hitRepairCap: the run paused or stopped on the repair cap, so what it really needed is unknown.
 func hitRepairCap(record map[string]any) bool {
 	escalations := list(record["escalations"])
 	if phase := text(record["phase"]); (phase != "paused" && phase != "stopped") || len(escalations) == 0 {
@@ -74,8 +66,6 @@ func hitRepairCap(record map[string]any) bool {
 	return text(obj(escalations[len(escalations)-1])["kind"]) == "repair-cap"
 }
 
-// unitSeconds is the unit tier's latest measured time: the last run's in the tdd loop, or the one
-// prepare measured on the base commit.
 func unitSeconds(record map[string]any) *float64 {
 	if v, ok := num(obj(record["tdd"])["unit_suite_s"]); ok {
 		return &v
@@ -86,11 +76,8 @@ func unitSeconds(record map[string]any) *float64 {
 	return nil
 }
 
-// runStream is the prefix of the event streams of the run logs (model.RunStream; limits cannot import model).
 const runStream = "run:"
 
-// readRuns reads every run record, archived (superseded) ones too. A record that cannot be decoded is listed in
-// unreadable by name; a database that cannot be read is an error.
 func readRuns(h record.Home) (runs []Run, unreadable []string, err error) {
 	runs, unreadable = []Run{}, []string{}
 	res, err := h.DB.Query(context.Background(), `SELECT id, doc FROM runs ORDER BY id COLLATE "C"`)
@@ -133,9 +120,6 @@ func readRuns(h record.Home) (runs []Run, unreadable []string, err error) {
 	return runs, unreadable, nil
 }
 
-// Collect reads every run record in the database. Completed runs (local-verified, with
-// measurements) calibrate; runs that paused on the repair cap are censored (their true need is
-// unknown) and are reported as such, not folded into the numbers.
 func Collect(h record.Home) (Data, error) {
 	runs, unreadable, err := readRuns(h)
 	if err != nil {
@@ -166,8 +150,6 @@ func Collect(h record.Home) (Data, error) {
 	return data, nil
 }
 
-// integrationByProject merges the merge attempts and failures of the runs' lanes per project (the
-// run's repo). Runs that never merged a lane are left out.
 func integrationByProject(runs []Run) map[string]*Project {
 	projects := map[string]*Project{}
 	for _, r := range runs {
@@ -191,7 +173,6 @@ func integrationByProject(runs []Run) map[string]*Project {
 	return projects
 }
 
-// TierStat is the measured time of one fast tier over the runs of a home, against its limit.
 type TierStat struct {
 	LimitS  int     `json:"limit_s"`
 	N       int     `json:"n"`
@@ -199,14 +180,11 @@ type TierStat struct {
 	MaxS    float64 `json:"max_s"`
 }
 
-// TierReport is how the fast tiers have behaved: the unit tier's measured
-// time per run, and how often a step was refused for running a tier past its limit, by check.
 type TierReport struct {
 	Tiers map[string]TierStat `json:"tiers"`
 	Slow  map[string]int      `json:"slow_refusals"`
 }
 
-// Median of a non-empty list.
 func Median(values []float64) float64 {
 	ordered := slices.Sorted(slices.Values(values))
 	if n := len(ordered); n%2 == 0 {
@@ -235,8 +213,6 @@ func tierStats(runs []Run) map[string]TierStat {
 	return stats
 }
 
-// slowRefusals counts, over every event log of the runs, the refusals whose check ends in "-slow". A log that
-// cannot be read is skipped; logs that cannot be listed are an error.
 func slowRefusals(h record.Home) (map[string]int, error) {
 	counts := map[string]int{}
 	ctx := context.Background()
@@ -262,7 +238,6 @@ func slowRefusals(h record.Home) (map[string]int, error) {
 	return counts, nil
 }
 
-// Tiers reads the tier report of the runs without the rest of the budget report.
 func Tiers(h record.Home) (TierReport, error) {
 	runs, _, err := readRuns(h)
 	if err != nil {

@@ -121,8 +121,6 @@ func packsFor(packs []Pack, changed []string, stack, worktree string) []Pack {
 	return out
 }
 
-// BlockingBrief is the part of the Engineer's brief that names the blocking rules code review applies to files
-// like planned, so the Engineer writes to them instead of learning them from a send-back after the whole lane ran.
 func BlockingBrief(planned []string, stack, worktree string) (string, error) {
 	all, err := Packs()
 	if err != nil {

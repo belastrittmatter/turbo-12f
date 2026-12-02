@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// RFC 7677 section 3 example exchange (user "user", password "pencil"). The client under test sends an empty n=
-// (Postgres ignores it), so the test restores the RFC's client-first-message-bare to reproduce the RFC's proof.
 func TestScramMatchesRFC7677Vector(t *testing.T) {
 	sc := newScramClientNonce("pencil", "rOprNGfwEbeRWgbNEkqO")
 	if got := sc.first(); got != "n,,n=,r=rOprNGfwEbeRWgbNEkqO" {
@@ -98,8 +96,6 @@ func TestCleartextAndMD5Auth(t *testing.T) {
 	}
 }
 
-// scramServer is the server half, written the way Postgres does it: it holds the stored/server keys derived from
-// the password and checks the client's proof against them.
 func scramServer(t *testing.T, f *fakeConn, password string, tamperSignature bool) {
 	t.Helper()
 	f.write('R', be32(10), cs("SCRAM-SHA-256"), []byte{0})
@@ -193,7 +189,7 @@ func TestScramEndToEnd(t *testing.T) {
 func TestUnsupportedAuthentication(t *testing.T) {
 	srv := newFakeServer(t, func(f *fakeConn) {
 		f.startup()
-		f.write('R', be32(7)) // GSS
+		f.write('R', be32(7))
 	})
 	if _, err := Dial(ctxT(t), srv.cfg()); err == nil || !strings.Contains(err.Error(), "unsupported authentication request 7") {
 		t.Fatalf("err = %v", err)

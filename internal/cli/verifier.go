@@ -13,11 +13,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
 )
 
-// plainHeader is the rest of a `diff --git a/<path> b/<path>` line whose paths git did not quote.
 var plainHeader = regexp.MustCompile(`^a/(.+) b/(.+)$`)
 
-// skillFolders are the folders the verifier may fix: the project's verify skill and, when it has
-// one, its formal verification skill.
 func skillFolders(run model.Run) []string {
 	record := model.Obj(run["verify_skill"])
 	folders := []string{model.Str(record["path"])}
@@ -66,8 +63,6 @@ func headerNames(rest string) (names []string, ok bool) {
 	return names, true
 }
 
-// patchOutside are the files of patch that lie outside every skill folder. A `diff --git` line that
-// headerNames cannot read is returned whole: a patch the core cannot place is refused.
 func patchOutside(patch string, folders []string) []string {
 	var outside []string
 	for line := range strings.Lines(patch) {
@@ -93,7 +88,6 @@ func contains(list []string, s string) bool {
 	return slices.Contains(list, s)
 }
 
-// verifierFeatures is the verifier's feature list as one line per feature, for the failure text and the report.
 func verifierFeatures(args map[string]any) []string {
 	var lines []string
 	for _, f := range model.List(args["features"]) {
@@ -103,11 +97,6 @@ func verifierFeatures(args map[string]any) []string {
 	return lines
 }
 
-// recordVerification is the verifier's `verification_done` under the run lock `act` holds. The
-// outcome routes the run: pass to review, fail to a green repair with the verifier's summary as the
-// failure text, blocked to a pause for a human. The patch is whatever the verifier changed in the
-// skill folders: it is kept as evidence and never enters the candidate (the core commits it
-// separately after `check`; not built yet), so a patch that touches anything else is refused.
 func recordVerification(host stepHost, role, session string, args map[string]any, patch string, patchRef evidence.Ref, callRef evidence.Ref) error {
 	run, e := host.run, host.env
 	if phase := model.Str(run["phase"]); phase != "qc" {

@@ -58,12 +58,8 @@ type ModeSetting struct {
 
 func (s ModeSetting) Chosen() bool { return s.At != "" }
 
-// ModeKind is the documents kind that holds the approval mode (key "").
 const ModeKind = "approval-mode"
 
-// Dir is the spool the guard hook of a sandboxed session writes its asks to and reads decisions from. It is
-// scratch on the host that runs the session: the hook cannot reach the database, so the session's bridge (see
-// GuardFor) copies asks into the approvals table and decisions back.
 func Dir(h record.Home) string { return filepath.Join(h.Dir, "approvals") }
 
 func modeFile(h record.Home) string { return filepath.Join(Dir(h), "mode.json") }
@@ -223,8 +219,6 @@ INSERT INTO approvals (id, request_id, lane, role, doc, asked_at) VALUES ($1, $2
 ON CONFLICT (id) DO NOTHING`, a.ID, a.Request, a.Lane, a.Role, json.RawMessage(doc), asked.UTC())
 }
 
-// Ask records a command that waits for a person and returns its id. (A sandboxed guard hook asks through the
-// spool and its session's bridge records it; Ask is for the process that is not sandboxed.)
 func Ask(h record.Home, a Approval) (string, error) {
 	suffix := make([]byte, 3)
 	if _, err := rand.Read(suffix); err != nil {
@@ -256,7 +250,6 @@ func Get(h record.Home, id string) (Approval, error) {
 
 const order = ` ORDER BY asked_at, length(id), id`
 
-// Pending are the asks nobody decided yet whose session is still within its wait.
 func Pending(h record.Home) ([]Approval, error) {
 	at := time.Now()
 	if err := pruneIfDue(h, at); err != nil {
@@ -279,7 +272,6 @@ func Pending(h record.Home) ([]Approval, error) {
 	return pending, nil
 }
 
-// RecentScan is how many of the newest decided asks Recent looks at.
 const RecentScan = 500
 
 func Recent(h record.Home, n int, keep func(Approval) (bool, error)) ([]Approval, error) {
@@ -335,7 +327,6 @@ const (
 	EvDecided = "approval-decided"
 )
 
-// decideRow writes the decision once: the first decision stays, a later one gets ErrDecided.
 func decideRow(h record.Home, id string, d Decision) error {
 	d.At = cmp.Or(d.At, now())
 	data, err := json.Marshal(d)
@@ -361,7 +352,6 @@ WHERE id = $1 AND decided_at IS NULL RETURNING id`, id, string(d.Decision), json
 
 const pollEvery = 500 * time.Millisecond
 
-// Wait blocks until the ask is decided or the timeout passes.
 func Wait(h record.Home, id string, timeout time.Duration) (Decision, error) {
 	deadline := time.Now().Add(timeout)
 	for {
@@ -394,7 +384,6 @@ func pruneDue(key string, at time.Time) bool {
 	return true
 }
 
-// pruneIfDue deletes asks older than the retention, at most once an hour per process and schema.
 func pruneIfDue(h record.Home, at time.Time) error {
 	if !pruneDue(h.DB.Schema(), at) {
 		return nil

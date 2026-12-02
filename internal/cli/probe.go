@@ -10,8 +10,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
-// cmdProbe attempts the forbidden accesses from inside the cage and records
-// whether each was denied. It exits 1 unless every probe was denied.
 func cmdProbe(e env, set *flag.FlagSet, args []string) error {
 	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
@@ -70,14 +68,12 @@ func cmdProbe(e env, set *flag.FlagSet, args []string) error {
 	return nil
 }
 
-// checkWorktree refuses a run whose worktree is gone or sits on another branch.
 func checkWorktree(e env, run model.Run) error {
 	worktree, _ := run["worktree"].(string)
 	branch, _ := run["branch"].(string)
 	return checkTree(e, worktree, branch)
 }
 
-// checkTree refuses a worktree that is gone or on another branch than the one it must be on.
 func checkTree(e env, worktree, branch string) error {
 	if !e.Git.IsRepo(worktree) {
 		return fmt.Errorf("worktree missing or not a git repo: %s", worktree)
@@ -92,8 +88,6 @@ func checkTree(e env, worktree, branch string) error {
 	return nil
 }
 
-// cmdProbeAttempt is the hidden `t12 _probe ...`: the program the cage runs for
-// cmdProbe. Its arguments are positional, not flags.
 func cmdProbeAttempt(e env, _ *flag.FlagSet, args []string) error {
 	switch probe.Attempt(args, e.stdout) {
 	case 0:

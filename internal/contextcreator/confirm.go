@@ -18,16 +18,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Source adapter name of the task files: the conversation id is their ref.
 const SourceAdapter = "context"
 
-// maxCriteria is what docs/spec-standard.md allows one issue before it asks for a split; a task with more is
-// still written, and confirm says so.
 const maxCriteria = 10
 
-// TaskFile is the t12 task file of one capability (docs/reference.md "Task file"). A task has no `touches`, so
-// it may change anything in its project and runs alone. Each task but the first depends on the one before it, so
-// the queue runs them in the order of the proposal, not the order of their file names.
 type TaskFile struct {
 	ID                 string     `json:"id"`
 	Title              string     `json:"title"`
@@ -38,7 +32,6 @@ type TaskFile struct {
 	Source             TaskSource `json:"source"`
 }
 
-// TaskSource says where a task came from.
 type TaskSource struct {
 	Adapter string `json:"adapter"`
 	Ref     string `json:"ref"`
@@ -46,13 +39,8 @@ type TaskSource struct {
 
 var unsafeID = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
 
-// BranchOf is the branch a confirmed change lives on.
 func BranchOf(id string) string { return "changes/" + id }
 
-// Tasks makes one task file per capability of a change folder, in the order the proposal lists the
-// capabilities (a capability with a spec the proposal does not list comes after them, by path). A capability
-// with no scenario to test gets none and is named in notes; a change with no spec delta (skip_specs) gets one
-// task with a criterion per bullet of `## What Changes`.
 func Tasks(id, projectName string, named bool, folder *change.Folder) (tasks []TaskFile, notes []string, err error) {
 	proposal := folder.Files["proposal.md"]
 	byCap := map[string][]change.Requirement{}
@@ -148,10 +136,6 @@ func title(capability, summary string) string {
 	return t
 }
 
-// Confirm is the person's go-ahead: in the project repo it makes the branch changes/<id> from base with the
-// change folder (and the project frame on a first run), and it writes one task file per capability into the
-// queue folder. Only a conversation that is ready can be confirmed, and only by the person who opened it
-// unless override is set. queue "" is <home>/queue and base "" is the conversation's trunk.
 func (e *Engine) Confirm(id, queue, base string, override bool) error {
 	if e.Home == "" {
 		return errors.New("--home is required")
@@ -170,8 +154,6 @@ func (e *Engine) Confirm(id, queue, base string, override bool) error {
 	}
 	g := e.git(st.Repo)
 	if st.Source != nil && st.Source.Kind == SourceGitHub {
-		// The opener is a GitHub login: the factory reads only the opener's comments, so what counts is who accepted
-		// the confirm; the person running `confirm` is the operator.
 		if st.AcceptedBy != st.Opener && !override {
 			return fmt.Errorf("only the person who opened conversation %s (%s) can confirm it, and the hand-over was accepted by %q; "+
 				"to confirm for them anyway, pass --as-opener-override", id, st.Opener, st.AcceptedBy)
@@ -181,7 +163,6 @@ func (e *Engine) Confirm(id, queue, base string, override bool) error {
 			"to confirm for them anyway, pass --as-opener-override", id, st.Opener, who)
 	}
 	if c := st.Confirmation; c != nil {
-		// A retried confirm goes on with the branch the first one made, whatever --base says now.
 		base = c.Base
 	} else if base == "" {
 		base = st.Trunk
@@ -251,7 +232,6 @@ func short(commit string) string {
 	return commit
 }
 
-// makeChangeBranch creates the branch of a confirmed change, or finds the one an interrupted confirm made.
 func (e *Engine) makeChangeBranch(st *State, g git, p project, folder *change.Folder, branch, base, baseCommit string, now time.Time) ([]string, string, error) {
 	var paths []string
 	put := map[string]string{}
@@ -280,7 +260,6 @@ func (e *Engine) makeChangeBranch(st *State, g git, p project, folder *change.Fo
 		case c == nil && !g.holds(tip, subject, put):
 			return nil, "", fmt.Errorf("branch %s already exists in %s: nothing was changed", branch, st.Repo)
 		case c == nil:
-			// An earlier confirm made the branch and could not save the state.
 			st.Confirmation = &Confirmation{Branch: branch, Commit: tip, Base: base, At: now.UTC().Format(time.RFC3339)}
 			if err := e.store.Save(st, now); err != nil {
 				return nil, "", err
@@ -313,8 +292,6 @@ func (e *Engine) makeChangeBranch(st *State, g git, p project, folder *change.Fo
 	return paths, commit, nil
 }
 
-// writeTaskFile writes a task file; one that is already there with the same content is left, one with other
-// content is an error (the queue may already have a run of it).
 func writeTaskFile(file string, t TaskFile) error {
 	data, err := json.MarshalIndent(t, "", "  ")
 	if err != nil {

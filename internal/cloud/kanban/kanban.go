@@ -31,9 +31,6 @@ const (
 	EvLanePROpened    = "lane-pr-opened"
 	EvLanePRMerged    = "lane-pr-merged"
 
-	// LabelFactory marks every issue the factory opens, so the project board can tell factory work from a person's own
-	// issues. LabelReady is what a person adds to an issue to hand it to the factory; the factory removes it once collected.
-	// internal/board keeps its own copies of these literals (it must not import internal/cloud).
 	LabelFactory = "t12:factory"
 	LabelReady   = "t12:ready"
 
@@ -52,7 +49,6 @@ const DefaultIssueTemplate = `### User Story / Scope
 - **Request:** ` + "`{{request_id}}`" + `
 {{plan_ref}}{{depends_on}}{{notes}}`
 
-// LoadIssueTemplate reads a repo-specific BA/PM issue template from .t12/issue-template.md when present.
 func LoadIssueTemplate(prodDir string) string {
 	if strings.TrimSpace(prodDir) != "" {
 		raw, err := os.ReadFile(filepath.Join(prodDir, IssueTemplatePath))
@@ -65,12 +61,10 @@ func LoadIssueTemplate(prodDir string) string {
 	return DefaultIssueTemplate
 }
 
-// SprintMilestoneTitle formats a GitHub Milestone name for a 1-indexed sprint wave.
 func SprintMilestoneTitle(sprint int) string {
 	return fmt.Sprintf("Sprint %d", max(sprint, 1))
 }
 
-// RenderTaskIssue renders a GitHub Issue title and BA/PM body for a factory task lane.
 func RenderTaskIssue(tmpl, reqID string, task strategist.Task, change *spec.Change, planNumber int) (title, body string) {
 	if strings.TrimSpace(tmpl) == "" {
 		tmpl = DefaultIssueTemplate
@@ -116,17 +110,14 @@ func RenderTaskIssue(tmpl, reqID string, task strategist.Task, change *spec.Chan
 	return title, body
 }
 
-// LaneMarker is the hidden marker that ends a lane issue body; it ties the issue to its request and lane.
 func LaneMarker(reqID, lane string) string {
 	return fmt.Sprintf("<!-- t12-kanban request:%s lane:%s -->", reqID, lane)
 }
 
-// RequestMarker is the hidden marker that ties a plan or feature issue to its request.
 func RequestMarker(reqID string) string {
 	return fmt.Sprintf("<!-- t12-kanban request:%s -->", reqID)
 }
 
-// EnsureRequestMarker appends the request marker to body unless the body already carries a t12-kanban marker for reqID.
 func EnsureRequestMarker(body, reqID string) string {
 	if strings.Contains(body, "<!-- t12-kanban request:"+reqID) {
 		return body
@@ -134,7 +125,6 @@ func EnsureRequestMarker(body, reqID string) string {
 	return strings.TrimRight(body, "\n ") + "\n\n" + RequestMarker(reqID)
 }
 
-// FindLaneIssue finds the issue whose body carries the lane marker, so a lane whose issue event was lost is not opened twice.
 func FindLaneIssue(issues []ghapi.BoardIssue, reqID, lane string) (ghapi.BoardIssue, bool) {
 	marker := LaneMarker(reqID, lane)
 	for _, iss := range issues {
@@ -145,8 +135,6 @@ func FindLaneIssue(issues []ghapi.BoardIssue, reqID, lane string) (ghapi.BoardIs
 	return ghapi.BoardIssue{}, false
 }
 
-// OwnsIssue reports whether an issue body ties the issue to the conversation: a lane, plan or feature marker, or the
-// metadata of a need-decision issue.
 func OwnsIssue(body, reqID string) bool {
 	if reqID == "" {
 		return false
@@ -218,7 +206,6 @@ func renderAcceptance(task strategist.Task, change *spec.Change, checked bool) (
 	return story, strings.Join(lines, "\n")
 }
 
-// DeriveLaneStatus maps a lane's append-only events to a GitHub Kanban status label.
 func DeriveLaneStatus(lane string, events []record.Event) string {
 	status := StatusBacklog
 	for _, ev := range events {
@@ -248,7 +235,6 @@ func DeriveLaneStatus(lane string, events []record.Event) string {
 	return status
 }
 
-// MergeLabels preserves non-status labels while replacing any prior status:* label.
 func MergeLabels(existing []string, taskType, status string) []string {
 	out := make([]string, 0, len(existing)+2)
 	add := func(label string) {
@@ -272,7 +258,6 @@ func MergeLabels(existing []string, taskType, status string) []string {
 	return out
 }
 
-// RenderLanePR builds a tracked Pull Request title and Markdown body for a task lane.
 func RenderLanePR(reqID string, task strategist.Task, change *spec.Change, issueNumber int, reports []record.RoleReport, merged bool) (title, body string) {
 	title = strings.TrimSpace(task.Title)
 	prefix := "[" + task.ID + "]"
@@ -349,7 +334,6 @@ type ProgressReport struct {
 	RecentPRs  []ghapi.PullRequest
 }
 
-// BuildProgressReport aggregates GitHub Kanban issues and PRs into sprint and status metrics.
 func BuildProgressReport(repoSlug string, issues []ghapi.BoardIssue, prs []ghapi.PullRequest) ProgressReport {
 	r := ProgressReport{Repository: repoSlug}
 	bySprint := map[string]*SprintProgress{}
@@ -455,7 +439,6 @@ func hasLabel(labels []string, target string) bool {
 	return false
 }
 
-// RenderMarkdown formats the GitHub progress report as concise Markdown.
 func (r ProgressReport) RenderMarkdown() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# GitHub Progress Report: %s\n\n", cmp.Or(r.Repository, "repository"))

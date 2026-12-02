@@ -7,13 +7,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// A Waiting match is a rule a parked lane waits on for a person's OK.
 type Waiting struct {
 	Rule, Why, Approver, Patch string
 }
 
-// WaitingOn is what a lane waits on now: the rules that matched (and would wait) right before its latest park, one per
-// rule. The command line and the cloud both approve from it, so they agree on what an OK covers.
 func WaitingOn(events []record.Event, lane string) []Waiting {
 	var pending, parked []Waiting
 	for _, e := range events {

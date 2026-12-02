@@ -2,7 +2,6 @@ package metrics
 
 import "time"
 
-// RunSession is one worker session of a run, as the runner saw it. A run has no conversation of its own.
 type RunSession struct {
 	Run, Lane, Role, Mode, Session string
 	Project                        string
@@ -11,11 +10,9 @@ type RunSession struct {
 	Status, Detail                 string
 	Turns                          int
 	Usage                          []Usage
-	// ToolFailed has one entry per tool call, true when it failed; nil when the harness did not report tools.
-	ToolFailed []bool
+	ToolFailed                     []bool
 }
 
-// RunSpan is the agent span of a run's worker session.
 func RunSpan(r RunSession) Span {
 	span := Span{
 		ID: "run:" + r.Run + ":" + r.Session, Project: r.Project, Run: r.Run, Lane: r.Lane, Role: r.Role, Mode: r.Mode,

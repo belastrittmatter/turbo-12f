@@ -11,19 +11,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// A conversation's quality figures are the sum of what every conversation of its repository contributes: the defects
-// the factory found, and the bugs people reported. Reading them from the logs reads every log of the repository, on
-// every process that starts. What one conversation contributes is a few numbers, so it is kept as a document stamped
-// with the position of its log (and the build that computed it), and a conversation whose log has not moved since is
-// not read at all.
-
-// KindQualityFacts is the documents kind of a conversation's contribution to its repository's quality.
 const KindQualityFacts = "rollup-quality-facts"
 
-// qualityFactsVersion changes when the stored shape, or what addEvents counts, changes.
 const qualityFactsVersion = 1
 
-// QualityFacts is what one conversation adds to the quality of the repository it is bound to.
 type QualityFacts struct {
 	Repo    string    `json:"repo"`
 	Found   int       `json:"found"`
@@ -50,9 +41,6 @@ func factsOf(h record.Home, req string, events []record.Event) (QualityFacts, er
 	return QualityFacts{Repo: boundRepoFromEvents(events), Found: q.Found, Escaped: q.Escaped}, nil
 }
 
-// QualityCached is QualityOf for a process that starts cold: the conversations that share the repository contribute
-// from their stored facts when those are for the log as it stands, and are read from their logs (and stored) when not.
-// build names the code that computes them; facts of another build are not used.
 func QualityCached(h record.Home, req, build string) (Quality, error) {
 	reqEvents, err := h.Events(req)
 	if err != nil {
@@ -105,7 +93,6 @@ func QualityCached(h record.Home, req, build string) (Quality, error) {
 			if err != nil {
 				return Quality{CatchRate: -1}, err
 			}
-			// The facts cover the log up to the stamp they are stored under, which the log may have outgrown since.
 			n := min(int(st.Seq), len(events))
 			f, err := factsOf(h, id, events[:n:n])
 			if err != nil {
@@ -164,7 +151,6 @@ func storeFacts(h record.Home, id string, d qualityFactsDoc) {
 	if err != nil {
 		return
 	}
-	// No RETURNING, and a newer document is never replaced by an older one.
 	_, _ = h.DB.ExecIdem(context.Background(), `
 INSERT INTO documents (kind, key, doc) VALUES ($1, $2, $3::jsonb)
 ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 1, updated_at = now()

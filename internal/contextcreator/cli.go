@@ -1,7 +1,3 @@
-// Package contextcreator is the factory's Context creator, version 0 (docs/factory/context-creator.md): the
-// program `t12-cc` that talks with a person in turns, each turn one omp session that makes a move (capture,
-// mirror, ask or confirm), hands over a change folder, checks it with the four gates, and on the opener's
-// confirmation writes the change branch and the task files the rest of the factory builds from.
 package contextcreator
 
 import (
@@ -42,12 +38,10 @@ type repeated []string
 func (r *repeated) String() string     { return strings.Join(*r, ",") }
 func (r *repeated) Set(v string) error { *r = append(*r, v); return nil }
 
-// usageError is a command line that is refused; it exits 2.
 type usageError struct{ msg string }
 
 func (e *usageError) Error() string { return e.msg }
 
-// flags are the flags shared by the commands.
 type flags struct {
 	home, ompCmd, profile, model, thinking, maxCost, githubAPI *string
 	maxTurns, builders, retryTokens, recentTurns               *int
@@ -114,7 +108,6 @@ func parse(set *flag.FlagSet, args []string, required ...string) error {
 	return nil
 }
 
-// Main runs one t12-cc command line and returns the exit status.
 func Main(args []string, env Env) int {
 	if env.Stdout == nil {
 		env.Stdout = io.Discard
@@ -143,14 +136,10 @@ func Main(args []string, env Env) int {
 	return 1
 }
 
-// commands are the t12-cc commands.
 var commands = []string{"start", "reply", "resume", "chat", "status", "show", "confirm", "archive", "poll", "help"}
 
-// boolFlags are the flags that take no value.
 var boolFlags = map[string]bool{"as-opener-override": true, "all": true, "h": true, "help": true}
 
-// commandFirst moves the command to the front when flags come before it (`t12-cc --omp-model m resume --id ID`),
-// so the command is the first word that is not a flag or a flag's value.
 func commandFirst(args []string) []string {
 	if !strings.HasPrefix(args[0], "-") || args[0] == "-h" || args[0] == "--help" {
 		return args
@@ -314,7 +303,6 @@ func dispatch(cmd string, args []string, env Env) error {
 	return &usageError{"unknown command " + strconv.Quote(cmd)}
 }
 
-// start holds the flags that open a conversation.
 type start struct {
 	repo, project, request, requestFile, trunk, github *string
 	files                                              *repeated
@@ -352,8 +340,6 @@ func (s start) args() (StartArgs, error) {
 	return a, nil
 }
 
-// readAnswer reads the person's answer from stdin; a terminal is not read (the answer is then empty, which
-// runs the step that failed again).
 func readAnswer(in io.Reader) (string, error) {
 	if in == nil {
 		return "", nil
@@ -367,9 +353,6 @@ func readAnswer(in io.Reader) (string, error) {
 	return string(b), err
 }
 
-// Chat is an interactive conversation on the terminal: each Context creator message is printed, and the
-// person's answer is read until a line with only a dot. End of input leaves the conversation resumable with
-// `chat --id`. With id "" it starts one from a; otherwise it resumes id.
 func (e *Engine) Chat(id string, a StartArgs) error {
 	e.hints = false
 	if err := e.checkOptions(); err != nil {
@@ -431,7 +414,6 @@ func (e *Engine) Chat(id string, a StartArgs) error {
 	}
 }
 
-// resume shows where a conversation stands, and runs the step it waits for when that is not the person's turn.
 func (e *Engine) resume(id string) error {
 	st, err := e.store.Load(id)
 	if err != nil {
@@ -464,8 +446,6 @@ func (e *Engine) resume(id string) error {
 	return nil
 }
 
-// printResult prints what a step has for the person: the factory's notes and the Context creator's messages, in
-// order.
 func (e *Engine) printResult(res *Result) {
 	for _, o := range res.Outputs {
 		switch {
@@ -479,8 +459,6 @@ func (e *Engine) printResult(res *Result) {
 	}
 }
 
-// sayContact prints a Context creator message to the person at the terminal: the message, the recommended answer
-// and the numbered options, then where the conversation stands.
 func (e *Engine) sayContact(c *Contact, id string, maxTurns int, cost float64) {
 	e.printf("\n%s\n\n[turn %d of %d, %s; %s so far]\n", ContactText(*c, true), c.Turn, maxTurns, c.Move, dollars(cost))
 	if e.hints {

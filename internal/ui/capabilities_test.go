@@ -45,7 +45,6 @@ func TestACapabilityFollowsWhatThePersonConnected(t *testing.T) {
 	if all := f.srv.capabilitiesOf("ada@example.com"); !all.StartConversation.Allowed || !all.CreateProject.Allowed || all.CreateProject.Reason != "" {
 		t.Fatalf("both: %+v", all)
 	}
-	// agy alone satisfies the AI gate too, and removing the AI closes it again.
 	if _, err := connections.Open(f.srv.Home).Delete("ada@example.com", connections.Omp); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +85,6 @@ func TestStartingAConversationNeedsAnAI(t *testing.T) {
 	if rec.Code != http.StatusConflict || errorOf(t, rec) != reasonNoAI {
 		t.Fatalf("start without an AI = %d %s", rec.Code, rec.Body.String())
 	}
-	// Reading stays allowed: the gate is on starting, not on looking.
 	if rec := postForm(f.srv.answer, "/api/c/x/answer", ada, url.Values{"text": {"hello"}}, map[string]string{"id": "x"}); rec.Code == http.StatusConflict && errorOf(t, rec) == reasonNoAI {
 		t.Fatalf("answering is gated before the conversation is even found: %s", rec.Body.String())
 	}
@@ -107,13 +105,11 @@ func TestCreatingAProjectNeedsTheirOwnGitHub(t *testing.T) {
 	if rec.Code != http.StatusConflict || errorOf(t, rec) != reasonNoGitHub {
 		t.Fatalf("connect without GitHub = %d %s", rec.Code, rec.Body.String())
 	}
-	// With it the gate is open (what follows is the ordinary project creation, not the gate).
 	connectGitHub(t, f, "ada@example.com")
 	rec = postForm(f.srv.createProject, "/api/projects", ada, url.Values{"name": {"bakery-blog"}}, nil)
 	if rec.Code == http.StatusConflict && errorOf(t, rec) == reasonNoGitHub {
 		t.Fatalf("a person with GitHub connected was refused: %s", rec.Body.String())
 	}
-	// An Operator on the factory's shared credentials is not refused either.
 	t.Setenv(connections.SharedEnv, "1")
 	op := viewerOf(f, t, "op@example.com")
 	rec = postForm(f.srv.createProject, "/api/projects", op, url.Values{"name": {"op-blog"}}, nil)

@@ -14,7 +14,6 @@ import (
 
 func init() { importer.Register("projectenv", importer.OrderProjectEnv, importProjectEnv) }
 
-// oldVar and oldFile are the sealed variables an old home kept in project-env/<project>.json.
 type oldVar struct {
 	Name         string   `json:"name"`
 	Environments []string `json:"environments"`
@@ -29,10 +28,6 @@ type oldFile struct {
 	Vars    []oldVar `json:"vars"`
 }
 
-// importProjectEnv copies the ciphertexts of project-env/*.json into project_env_vars as they are: nothing is
-// re-encrypted. Every variable is opened with the key in T12_PROJECT_ENV_KEY first, so a key that does not belong
-// to the old home is reported before a single row is written. The old key file is never read or printed: to carry
-// it over, set T12_PROJECT_ENV_KEY to the base64 of project-env/key.
 func importProjectEnv(ctx context.Context, e *importer.Env) error {
 	entries, err := e.ReadDir("project-env")
 	if err != nil {

@@ -10,23 +10,18 @@ import (
 	"unicode/utf8"
 )
 
-// Object is a decoded JSON object that keeps the order of its keys. The profile file is
-// written back with the keys where they were, so a pin update changes no other line.
 type Object struct {
 	keys []string
 	vals map[string]any
 }
 
-// Keys are the object's keys in the order the file gave them.
 func (o *Object) Keys() []string { return o.keys }
 
-// Get is the value of key and whether the object has it.
 func (o *Object) Get(key string) (any, bool) {
 	v, ok := o.vals[key]
 	return v, ok
 }
 
-// Set replaces the value of an existing key in place, or appends a new key.
 func (o *Object) Set(key string, v any) {
 	if o.vals == nil {
 		o.vals = map[string]any{}
@@ -37,9 +32,6 @@ func (o *Object) Set(key string, v any) {
 	o.vals[key] = v
 }
 
-// DecodeJSON is the JSON text as data: *Object (key order kept, the last of a repeated key
-// wins in the place of the first, as Python's json.load), []any, string, json.Number
-// (the number as written), bool and nil.
 func DecodeJSON(raw []byte) (any, error) {
 	if !utf8.Valid(raw) {
 		return nil, fmt.Errorf("invalid UTF-8")
@@ -90,8 +82,6 @@ func readValue(dec *json.Decoder) (any, error) {
 	return list, err
 }
 
-// Dump is the profile as the Python adapter wrote it: one line when the value fits in 88
-// columns, else one member per line, indented two spaces per level, recursively.
 func Dump(v any) string { return dump(v, 0) }
 
 func dump(v any, indent int) string {
@@ -114,7 +104,6 @@ func dump(v any, indent int) string {
 	return "[\n" + strings.Join(items, ",\n") + "\n" + closer + "]"
 }
 
-// container is a non-empty object or array: the only values `Dump` splits over lines.
 func container(v any) bool {
 	switch v := v.(type) {
 	case *Object:
@@ -125,7 +114,6 @@ func container(v any) bool {
 	return false
 }
 
-// flat is Python's json.dumps(v, ensure_ascii=false): ", " and ": " separators.
 func flat(v any, ascii bool) string {
 	switch v := v.(type) {
 	case nil:
@@ -152,7 +140,6 @@ func flat(v any, ascii bool) string {
 	panic(fmt.Sprintf("skills: cannot dump %T", v))
 }
 
-// quote is Python's json.dumps of a string; ascii is its ensure_ascii.
 func quote(s string, ascii bool) string {
 	var b strings.Builder
 	b.WriteByte('"')
@@ -187,7 +174,6 @@ func quote(s string, ascii bool) string {
 	return b.String()
 }
 
-// number is Python's repr of the int or float a JSON number decodes to.
 func number(text string) string {
 	if !strings.ContainsAny(text, ".eE") {
 		if text == "-0" {

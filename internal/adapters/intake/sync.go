@@ -18,7 +18,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// hasRun says the state home holds a run of the task. A nil home has none: intake without --home checks nothing.
 func hasRun(home *record.Home, taskID string) (bool, error) {
 	if home == nil {
 		return false, nil
@@ -26,7 +25,6 @@ func hasRun(home *record.Home, taskID string) (bool, error) {
 	return model.RunExists(*home, taskID)
 }
 
-// render is json.dumps(task, indent=2, sort_keys=True) + "\n" of Python, byte for byte.
 func render(task map[string]any) ([]byte, error) {
 	data, err := common.IndentASCII(task)
 	if err != nil {
@@ -35,8 +33,6 @@ func render(task map[string]any) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-// parseObject is the JSON object in text, as json.loads(text) followed by a dict check:
-// ok is false for anything else, extra text after the value included.
 func parseObject(text string) (obj map[string]any, ok bool) {
 	if !utf8.ValidString(text) {
 		return nil, false
@@ -52,8 +48,6 @@ func parseObject(text string) (obj map[string]any, ok bool) {
 	return obj, true
 }
 
-// sourceOf is the adapter and ref a task file names as its origin; ok is false when the
-// file is not a JSON object or its source is not an object.
 func sourceOf(text string) (adapter, ref any, ok bool) {
 	obj, ok := parseObject(text)
 	if !ok {
@@ -88,7 +82,6 @@ func writeIfChanged(outDir string, task map[string]any, adapter string) (verdict
 	if _, statErr := os.Stat(path); statErr == nil {
 		current := ""
 		if data, readErr := os.ReadFile(path); readErr == nil {
-			// Python read the file in text mode, which turns CRLF and CR into LF.
 			current = strings.ReplaceAll(strings.ReplaceAll(string(data), "\r\n", "\n"), "\r", "\n")
 		}
 		ref := task["source"].(map[string]any)["ref"].(string)
@@ -110,8 +103,6 @@ func writeIfChanged(outDir string, task map[string]any, adapter string) (verdict
 	return "wrote", path, nil
 }
 
-// sync writes one task file per usable issue and withdraws the tasks of issues no longer
-// listed; one line each on stdout.
 func sync(env common.Env, issues []issue, adapter, repo, idPrefix, outDir string, home *record.Home, dependsText bool, projects []string) error {
 	if err := os.MkdirAll(outDir, 0o777); err != nil {
 		return err
@@ -144,8 +135,6 @@ func sync(env common.Env, issues []issue, adapter, repo, idPrefix, outDir string
 	return withdraw(env, listed, adapter, repo, outDir, home)
 }
 
-// withdraw removes the task files this adapter wrote for this repo whose issue is no
-// longer listed, unless a run exists. A link or any file it did not write is left alone.
 func withdraw(env common.Env, listed map[string]bool, adapter, repo, outDir string, home *record.Home) error {
 	entries, err := os.ReadDir(outDir)
 	if err != nil {

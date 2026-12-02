@@ -43,9 +43,9 @@ func TestEndpointOverrideFromEnv(t *testing.T) {
 	t.Setenv(EnvBroker, "")
 	t.Setenv(EnvURL, "postgres://t12:pw@127.0.0.1:54328/t12_test")
 	cases := []struct {
-		set, want string // want "" means refused
+		set, want string
 	}{
-		{"", "https://127.0.0.1:54328/sql"}, // unset: the default endpoint of the URL's host
+		{"", "https://127.0.0.1:54328/sql"},
 		{"http://127.0.0.1:54329/sql", "http://127.0.0.1:54329/sql"},
 		{"http://127.0.0.1:54329", "http://127.0.0.1:54329/sql"},
 		{"http://localhost:54329/sql", "http://localhost:54329/sql"},
@@ -75,7 +75,6 @@ func TestEndpointOverrideFromEnv(t *testing.T) {
 			t.Errorf("%s=%q: endpoint %q, want %q", EnvEndpoint, c.set, cl.cfg.Endpoint, c.want)
 		}
 	}
-	// The broker forwards to the override when it is set, and refuses an unsafe one.
 	t.Setenv(EnvEndpoint, "http://127.0.0.1:54329/sql")
 	b, err := BrokerFromEnv()
 	if err != nil || b.cfg.Endpoint != "http://127.0.0.1:54329/sql" {
@@ -197,7 +196,6 @@ func TestScanValue(t *testing.T) {
 	}
 }
 
-// fake is a Neon HTTP endpoint that answers from a script.
 type fake struct {
 	calls   atomic.Int32
 	handler func(n int, body []byte, w http.ResponseWriter)

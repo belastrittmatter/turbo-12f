@@ -11,7 +11,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
-// evidenceName is the next evidence file name of this record: tdd-001-red.txt.
 func evidenceName(tdd map[string]any, label string) string {
 	seq := model.Int(tdd["seq"]) + 1
 	tdd["seq"] = seq
@@ -27,7 +26,6 @@ func normalizedText(text string) string {
 	return strings.ToLower(oneLine(head))
 }
 
-// prunedNote says so when an added case is one the analyzer pruned as redundant.
 func prunedNote(tdd map[string]any, adds []map[string]any) string {
 	pruned := map[string]bool{}
 	for _, r := range Redundant(tdd) {
@@ -66,8 +64,6 @@ func reservedDir(p string) bool {
 	return false
 }
 
-// Red takes the red role's test: it must be a new test file of the item's tier, fail
-// in that tier at its last assertion, and change no more than a small stub of production code.
 func (e Engine) Red(args map[string]any) (string, error) {
 	if e.Lane == nil && model.Str(model.Obj(e.Run["tdd"])["mode"]) == TierFixMode {
 		return e.redTierFix(args)
@@ -315,7 +311,6 @@ func (e Engine) Red(args map[string]any) (string, error) {
 	return fmt.Sprintf("red verified for %s: commit %.12s", id, snapshot), nil
 }
 
-// NoCheatLeft ends the red phase: valid only when no item is unchecked.
 func (e Engine) NoCheatLeft(args map[string]any) (string, error) {
 	l, err := e.enter("red")
 	if err != nil {

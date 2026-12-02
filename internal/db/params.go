@@ -10,10 +10,8 @@ import (
 	"time"
 )
 
-// JSONValue marshals V as JSON text, for a json or jsonb parameter that is not already a struct, map or slice.
 type JSONValue struct{ V any }
 
-// TextArray is a text[] parameter.
 type TextArray []string
 
 // Arg encodes one parameter as the text the HTTP API takes; nil is SQL NULL.

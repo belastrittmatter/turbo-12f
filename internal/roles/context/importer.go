@@ -11,8 +11,6 @@ func init() { importer.Register("context-state", importer.OrderConversations+10,
 
 var requestDir = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
-// importState loads requests/<req>/context/state.json of an old home as the conversation's state document. The
-// draft and the other files under the request folder are imported by the core "files" step.
 func importState(ctx context.Context, e *importer.Env) error {
 	dirs, err := e.ReadDir("requests")
 	if err != nil {

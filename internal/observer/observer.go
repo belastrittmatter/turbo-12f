@@ -72,8 +72,6 @@ func (s Setting) Watches(project, req string) bool {
 	return s.WatchesConversation(req) || s.WatchesProject(project)
 }
 
-// The observer's state lives in the database: its setting and the item it is deciding are documents, its log is
-// a plain log stream.
 const (
 	SettingKind  = "observer-setting"
 	InflightKind = "observer-inflight"
@@ -110,8 +108,6 @@ const (
 	Skipped Result = "skipped"
 )
 
-// UnmarshalJSON reads a log line written before the project rename, whose key was `product`. The log is
-// append-only and is not rewritten.
 func (e *Entry) UnmarshalJSON(data []byte) error {
 	type plain Entry
 	legacy := struct {
@@ -575,8 +571,6 @@ func entryOf(it Item, c *Choice) Entry {
 	return e
 }
 
-// decide stages the item's evidence as files, asks the decider, checks the choice and returns it with the evidence
-// named as the files are called in the item (not as the scratch copies the decider read).
 func (l *Loop) decide(it Item) (Choice, error) {
 	staged, err := l.stage(it)
 	if err != nil {

@@ -1,10 +1,5 @@
 package ui
 
-// One set of style primitives for every template, app or page. The scale is the factory's own (design/mock-templates.md):
-// type 12 / 14 / 16 / 18 / 24 px, a display and a title size that follow the viewport, spacing .25 to 4.5rem, one radius.
-// A template's stylesheet says `var(--s4)` and `var(--t-sm)`, never a size of its own; mockui_style_test.go fails when it does.
-
-// baseCSS resets the page and carries what the viewer's comment mode draws on top of it.
 const baseCSS = `*{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:var(--t-md);line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden;min-height:100vh}
@@ -24,7 +19,6 @@ html.t12-cm,html.t12-cm *{cursor:crosshair!important}
 .t12-pin.done.on{box-shadow:0 0 0 4px rgba(100,116,139,.4),0 4px 12px rgba(0,0,0,.4)}
 `
 
-// primitivesCSS is the shared vocabulary: scales, type, header, row, button, status, racing cues.
 const primitivesCSS = `
 :root{
 --s1:.25rem;--s2:.5rem;--s3:.75rem;--s4:1rem;--s5:1.5rem;--s6:2rem;--s7:3rem;--s8:4.5rem;
@@ -104,7 +98,6 @@ h2 .n{margin-left:var(--s2);color:var(--muted);font-weight:400;font-variant-nume
 .compose .in{flex:1;min-width:0}
 `
 
-// layoutsCSS composes the screens of an app, and of every page family whose screen is not its signature page.
 const layoutsCSS = `
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:var(--s6)}
 .col h3,.q h3{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);padding-bottom:var(--s3);border-bottom:1px solid var(--line)}

@@ -8,9 +8,6 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
-// The sample specs below are what a factory might draw for each family of page. They are test data: the structural
-// tests assert on them, and TestWriteMockSamples writes them out as HTML to screenshot.
-
 func sampleTheme(bg, surface, text, muted, primary, secondary, accent string) rolecontext.MockTheme {
 	return rolecontext.MockTheme{Background: bg, Surface: surface, Text: text, Muted: muted, Primary: primary, Secondary: secondary, Accent: accent}
 }
@@ -123,8 +120,6 @@ func familySpecs() map[string]rolecontext.MockUISpec {
 	}
 }
 
-// TestWriteMockSamples writes every sample screen, in every design and at the desktop and mobile sizes, as a page to
-// open in a browser: T12_MOCK_HTML_DIR=/tmp/out go test ./internal/ui -run TestWriteMockSamples
 func TestWriteMockSamples(t *testing.T) {
 	dir := os.Getenv("T12_MOCK_HTML_DIR")
 	if dir == "" {

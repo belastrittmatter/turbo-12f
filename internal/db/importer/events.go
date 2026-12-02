@@ -12,21 +12,17 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Stream names: one hash chain per request and per run.
 func RequestStream(id string) string { return "request:" + id }
 func RunStream(id string) string     { return "run:" + id }
 
-// RequestGenesis is the prev hash of a request log's first event (internal/record).
 func RequestGenesis(request string) string {
 	return store.SHA256([]byte("t12-request-genesis:" + request))
 }
 
-// RunGenesis is the prev hash of a run log's first event (internal/model.GenesisPrev).
 func RunGenesis(task string) string { return store.SHA256([]byte("t12-genesis:" + task)) }
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
-// runNamePattern also takes the archive name of a superseded run: <task>.superseded-<unix>.
 var runNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(\.superseded-[0-9]+)?$`)
 
 func importEvents(ctx context.Context, e *Env) error {
@@ -69,7 +65,6 @@ func importEvents(ctx context.Context, e *Env) error {
 	return nil
 }
 
-// runTaskID is the task a run log chains on: its first event's task_id (an archived log has a different file name).
 func (e *Env) runTaskID(rel, fallback string) (string, error) {
 	lines, err := e.ReadLines(rel)
 	if err != nil || len(lines) == 0 {
@@ -87,10 +82,6 @@ func (e *Env) runTaskID(rel, fallback string) (string, error) {
 	return first.Task, nil
 }
 
-// ImportEvents verifies the hash-chained log at rel (relative to the home) and copies it into events as stream,
-// byte for byte. Re-running imports only the events the database does not have yet; a database whose events differ
-// from the file, or hold more than it, is refused rather than overwritten. A log whose chain does not verify is
-// not imported at all.
 func (e *Env) ImportEvents(ctx context.Context, stream, genesis, rel string) error {
 	lines, err := e.ReadLines(rel)
 	if err != nil {

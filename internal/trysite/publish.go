@@ -12,35 +12,26 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/hosting"
 )
 
-// Request is one project's wish to publish its latest build.
 type Request struct {
 	Project   string
 	Tree      string
 	RequestID string
 	By        string
-	// Info is what the project's configuration says at the commit being published (hosting.Inspect).
-	Info hosting.Project
+	Info      hosting.Project
 }
 
-// Build produces the project's built output (its dist/). It runs only after a slot is reserved, because building
-// takes minutes and costs a job's time.
 type Build func(ctx context.Context) (dist string, err error)
 
-// Outcome is how a publish ended.
 type Outcome struct {
-	// State is Live or Refused. A publish that failed returns an error instead.
-	State string
-	URL   string
-	// Reason is why a refused publish was turned away.
+	State     string
+	URL       string
 	Reason    string
 	Provider  string
 	ExpiresAt time.Time
 	Notes     []string
-	// Swept is how many expired sites the publish deleted first.
-	Swept int
+	Swept     int
 }
 
-// NeedsOwnAccount is what a project that needs its Worker is told when the factory can only serve static files.
 func NeedsOwnAccount(why string) string {
 	if why == "" {
 		return "This project needs its own account: it has a server part, and the factory's free test site serves static pages only. Connect your own Cloudflare account under Your connections to put it online."
@@ -48,12 +39,10 @@ func NeedsOwnAccount(why string) string {
 	return "This project needs its own account: " + why + ", and the factory's free test site serves static pages only. Connect your own Cloudflare account under Your connections to put it online."
 }
 
-// NotSetUp is what a publish says when the factory has no test-site account.
 const NotSetUp = "Free test sites are not set up on this factory yet. Connect your own Cloudflare or Vercel account under Your connections to put the project online."
 
 var nonLabel = regexp.MustCompile(`[^a-z0-9]+`)
 
-// SiteName is the site's name at the provider: try-<project>.
 func SiteName(project string) string {
 	n := "try-" + strings.Trim(nonLabel.ReplaceAllString(strings.ToLower(project), "-"), "-")
 	if len(n) > 52 {
@@ -62,7 +51,6 @@ func SiteName(project string) string {
 	return n
 }
 
-// Host is the address of the project's site under the test domain, "" without one.
 func (c Config) Host(project string) string {
 	if c.Domain == "" {
 		return ""
@@ -77,7 +65,6 @@ func (c Config) Host(project string) string {
 	return label + "." + c.Domain
 }
 
-// databasesOf names the test copy of each D1 database of the project, by binding.
 func databasesOf(name string, info hosting.Project) map[string]string {
 	if info.Config == nil {
 		return nil
@@ -97,10 +84,6 @@ func databasesOf(name string, info hosting.Project) map[string]string {
 	return out
 }
 
-// Publish puts the project's build online for cfg.TTL. In order: every expired site is swept; the provider that
-// can serve the project is chosen (a project needing its Worker cannot use Vercel); a slot is reserved if the limits
-// allow, else the attempt is recorded as refused with the reason and the time it frees up; the project is built and
-// uploaded; the site is recorded live with its expiry.
 func (s Store) Publish(ctx context.Context, cfg Config, providers []Provider, req Request, build Build) (Outcome, error) {
 	var out Outcome
 	sweep, err := s.Sweep(ctx, providers)
@@ -149,7 +132,6 @@ func (s Store) Publish(ctx context.Context, cfg Config, providers []Provider, re
 		return out, err
 	}
 	if id == 0 {
-		// Another publish took the last slot between the check and the reservation.
 		refusal, err := s.Check(ctx, req.Project, cfg.Limits)
 		if err != nil {
 			return out, err

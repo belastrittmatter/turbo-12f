@@ -5,20 +5,6 @@ import (
 	"time"
 )
 
-// Every signed-in request reads the identity tables: who the session belongs to, and what the people, teams and
-// workspaces allow. Over the HTTP database API that is a few KB per request, almost always the same bytes. A
-// process therefore keeps what it read and asks the database for one small number, the access_head revision,
-// which every change to those tables moves (a write is one transaction that starts by moving it).
-//
-//   - head is the revision as last seen. It is trusted for headFresh, then asked again.
-//   - a snapshot (Read) is reused while its revision is the head's and it is younger than snapshotTTL; the TTL
-//     bounds what the revision cannot see (waiting sign-up requests expiring by the clock).
-//   - a user (User) is reused while its revision is the head's and it is younger than userTTL. Signing out deletes
-//     a session without moving the revision, so another instance's sign-out reaches this one within userTTL; a
-//     change made by this process, including its own sign-out, drops the cache at once.
-//
-// A change made by another process is visible here within headFresh when it moves the revision and within the
-// TTLs otherwise, so nothing is older than snapshotTTL plus headFresh.
 const (
 	headFresh   = 5 * time.Second
 	snapshotTTL = 30 * time.Second
@@ -29,7 +15,7 @@ const (
 type cache struct {
 	mu   sync.Mutex
 	now  func() time.Time
-	gen  uint64 // moves on every local invalidation, so a read that started before one is not stored after it
+	gen  uint64
 	head struct {
 		rev int64
 		at  time.Time
@@ -53,7 +39,6 @@ type cachedUser struct {
 
 func newCache() *cache { return &cache{now: time.Now, users: map[string]cachedUser{}} }
 
-// invalidate forgets everything: the caller has just changed the tables, or must not see old rows again.
 func (c *cache) invalidate() {
 	if c == nil {
 		return
@@ -75,7 +60,6 @@ func (c *cache) forgetUser(key string) {
 	c.mu.Unlock()
 }
 
-// seen records a revision read from the database just now.
 func (c *cache) seen(rev int64, gen uint64) {
 	c.mu.Lock()
 	if c.gen == gen {
@@ -84,14 +68,12 @@ func (c *cache) seen(rev int64, gen uint64) {
 	c.mu.Unlock()
 }
 
-// noteHead records a revision just read from the database; revisions only grow, so an older one never replaces a newer.
 func (c *cache) noteHead(rev int64) {
 	if !c.head.ok || rev >= c.head.rev {
 		c.head.rev, c.head.at, c.head.ok = rev, c.now(), true
 	}
 }
 
-// headRev returns the revision, from the process's last look when that is recent and from the database otherwise.
 func (s Store) headRev() (rev int64, gen uint64, err error) {
 	c := s.cache
 	c.mu.Lock()
@@ -113,8 +95,6 @@ func (s Store) headRev() (rev int64, gen uint64, err error) {
 	return rev, gen, nil
 }
 
-// cachedSnapshot returns the snapshot a Read may reuse. gen is the cache's generation when the revision was read;
-// pass it to storeSnapshot so a snapshot read across an invalidation is dropped.
 func (s Store) cachedSnapshot() (st State, gen uint64, ok bool, err error) {
 	c := s.cache
 	rev, gen, err := s.headRev()
@@ -138,7 +118,6 @@ func (c *cache) storeSnapshot(st State, rev int64, gen uint64) {
 	c.mu.Unlock()
 }
 
-// cachedUserFor returns the account of a session the process read recently, if nothing it could depend on moved.
 func (s Store) cachedUserFor(key string) (u User, gen uint64, ok bool, err error) {
 	c := s.cache
 	rev, gen, err := s.headRev()
@@ -167,7 +146,4 @@ func (c *cache) storeUser(key string, u User, rev int64, expires float64, gen ui
 	c.noteHead(rev)
 }
 
-// Invalidate drops what the Store remembers, so its next read asks the database. Every writer in this package does
-// it by itself; it is for a test that changes the identity tables with plain SQL (and moves access_head, as every
-// writer must).
 func (s Store) Invalidate() { s.cache.invalidate() }

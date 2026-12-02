@@ -15,8 +15,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/profile"
 )
 
-// git runs git in a project repo. Its commits and branches are made with plumbing and a private index file,
-// so the person's checkout, index and branch are never touched.
 type git struct {
 	dir     string
 	environ []string
@@ -45,13 +43,11 @@ func (g git) out(args ...string) (string, error) {
 	return strings.TrimSpace(string(b)), err
 }
 
-// isRepo is true when dir is a git checkout.
 func (g git) isRepo() bool {
 	_, err := g.out("rev-parse", "--git-dir")
 	return err == nil
 }
 
-// revParse resolves a ref to a commit; the error says the ref does not exist.
 func (g git) revParse(ref string) (string, error) {
 	out, err := g.out("rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	if err != nil || out == "" {
@@ -60,13 +56,11 @@ func (g git) revParse(ref string) (string, error) {
 	return out, nil
 }
 
-// branchExists is true when refs/heads/<name> exists.
 func (g git) branchExists(name string) bool {
 	_, err := g.out("rev-parse", "--verify", "--quiet", "refs/heads/"+name)
 	return err == nil
 }
 
-// fileAt is the content of a file at a commit; ok is false when the commit has no such file.
 func (g git) fileAt(commit, p string) (content string, ok bool, err error) {
 	if _, err := g.out("cat-file", "-e", commit+":"+p); err != nil {
 		return "", false, nil
@@ -78,12 +72,10 @@ func (g git) fileAt(commit, p string) (content string, ok bool, err error) {
 	return string(b), true, nil
 }
 
-// entry is a file of a tree: mode, blob id and path.
 type entry struct {
 	mode, sha, path string
 }
 
-// filesUnder lists the files at a commit under a folder (every file when the folder is ""), sorted by path.
 func (g git) filesUnder(commit, folder string) ([]entry, error) {
 	args := []string{"ls-tree", "-r", "-z", commit}
 	if folder != "" {
@@ -112,7 +104,6 @@ func (g git) filesUnder(commit, folder string) ([]entry, error) {
 	return out, nil
 }
 
-// identity is who is making changes in the repo: its user.email, else $USER, else $LOGNAME.
 func (g git) identity(getenv func(string) string) string {
 	if email, err := g.out("config", "user.email"); err == nil && email != "" {
 		return email
@@ -125,18 +116,12 @@ func (g git) identity(getenv func(string) string) string {
 	return "unknown"
 }
 
-// tree is an edit of a commit's tree: blobs to write and paths to remove or to take from another path.
 type tree struct {
-	// put maps a path to the content of a new file.
-	put map[string]string
-	// move maps a new path to an existing entry (a file kept as it is).
-	move map[string]entry
-	// remove lists paths that go away.
+	put    map[string]string
+	move   map[string]entry
 	remove []string
 }
 
-// commit makes a commit on top of base with the edit applied and returns its id. The branch is not created
-// here: the caller points a ref at it.
 func (g git) commit(base string, edit tree, message string) (string, error) {
 	dir, err := os.MkdirTemp("", "t12-cc-index-")
 	if err != nil {
@@ -183,13 +168,11 @@ func (g git) commit(base string, edit tree, message string) (string, error) {
 	return strings.TrimSpace(string(commit)), nil
 }
 
-// createBranch points refs/heads/<name> at commit and fails when the branch exists.
 func (g git) createBranch(name, commit string) error {
 	_, err := g.out("update-ref", "refs/heads/"+name, commit, strings.Repeat("0", 40))
 	return err
 }
 
-// holds is true when the branch tip commit has this subject line and every one of files (path to content).
 func (g git) holds(commit, subject string, files map[string]string) bool {
 	if got, err := g.out("log", "-1", "--format=%s", commit); err != nil || got != subject {
 		return false
@@ -202,7 +185,6 @@ func (g git) holds(commit, subject string, files map[string]string) bool {
 	return true
 }
 
-// isAncestor is true when commit is in the history of ref.
 func (g git) isAncestor(commit, ref string) bool {
 	_, err := g.out("merge-base", "--is-ancestor", commit, ref)
 	return err == nil
@@ -217,23 +199,16 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
-// project is where a project lives in the repo.
 type project struct {
-	Name string
-	// Root is the folder the project's paths start in, "chatbridge" for `chatbridge/**`; "" when the profile
-	// declares no projects and the repo is the project.
-	Root string
-	// Named is true when the profile declares projects, so task files name the project.
+	Name  string
+	Root  string
 	Named bool
 }
 
-// specsDir is the folder of the living specs and the project frame.
 func (p project) rel(parts ...string) string {
 	return path.Join(append([]string{p.Root}, parts...)...)
 }
 
-// projectOf reads .t12/project.json at the trunk commit, as `t12 prepare` does, and finds the project's root:
-// the first path segment of its `paths`.
 func projectOf(g git, trunkCommit, name string) (project, error) {
 	text, ok, err := g.fileAt(trunkCommit, profile.Path)
 	if err != nil {
@@ -271,21 +246,18 @@ func projectOf(g git, trunkCommit, name string) (project, error) {
 	return project{Name: name, Root: root, Named: true}, nil
 }
 
-// frame is the project frame and the living specs of a project at a commit.
 type frame struct {
 	Project string
 	Has     bool
 	Specs   []spec
 }
 
-// spec is one living spec: its capability and text.
 type spec struct {
 	Capability string
 	Path       string
 	Text       string
 }
 
-// frameAt reads `<root>/specs/project.md` and every `<root>/specs/**/spec.md` at a commit.
 func frameAt(g git, commit string, p project) (frame, error) {
 	var f frame
 	text, ok, err := g.fileAt(commit, p.rel("specs", "project.md"))
@@ -312,7 +284,6 @@ func frameAt(g git, commit string, p project) (frame, error) {
 	return f, nil
 }
 
-// resolveRepo makes the repo path absolute and checks it is a git checkout.
 func resolveRepo(g git, repo string) (git, error) {
 	abs, err := filepath.Abs(repo)
 	if err != nil {

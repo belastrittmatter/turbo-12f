@@ -10,7 +10,6 @@ import (
 	factory "github.com/huyle-gradion/turbo-12f/assets"
 )
 
-// The prompts the factory ships: the system prompt of each role and the template of its input.
 const (
 	CreatorSystemFile = "prompts/context-creator.md"
 	creatorTurnFile   = "prompts/context-creator-turn.md"
@@ -22,7 +21,6 @@ const (
 	compareTurnFile   = "prompts/context-compare-turn.md"
 )
 
-// maxFileShown is how much of one attachment or living spec a prompt carries.
 const maxFileShown = 64 << 10
 
 func embedded(name string) (string, error) {
@@ -49,8 +47,6 @@ func render(file string, data any) (string, error) {
 	return b.String(), nil
 }
 
-// turnInput is what the Context creator's input template is filled with: the map, the open gaps, the problems,
-// the last turns in full and an index of what read_file can bring in.
 type turnInput struct {
 	FirstRun    bool
 	Brief       string
@@ -64,7 +60,6 @@ type turnInput struct {
 	Errors      string
 }
 
-// namedText is a file as a prompt shows it.
 type namedText struct{ name, text string }
 
 func fileBlock(files []namedText, dir string) string {
@@ -95,14 +90,6 @@ func projectText(has bool, text string) string {
 	return strings.TrimRight(text, "\n")
 }
 
-// renderTranscript is the conversation as the Context creator reads it, one block per message, from turn `from`
-// on (1 is all of it):
-//
-//	[turn 3] CONTEXT CREATOR (mirror): the message
-//	[turn 3] PERSON: the reply
-//
-// Turn 0, the person's request, is left out: the brief is in the scenario. A message the builders sent back
-// before the person saw it is left out too. When earlier turns are left out the text says where to read them.
 func renderTranscript(turns []Turn, from int) string {
 	var b strings.Builder
 	if from > 1 {
@@ -134,7 +121,6 @@ func gapsText(gaps []BuilderGap) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// errorsText is the last refused calls and failed checks as the next session reads them.
 func errorsText(errs []GateError) string {
 	var b strings.Builder
 	for _, e := range errs {
@@ -143,7 +129,6 @@ func errorsText(errs []GateError) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// problemsText is the problems filed in this conversation: what the factory could not solve alone.
 func problemsText(problems []Problem) string {
 	var b strings.Builder
 	for _, p := range problems {
@@ -156,7 +141,6 @@ func problemsText(problems []Problem) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// offered is what a message offered the person besides its words, for the transcript the model reads.
 func offered(t Turn) string {
 	var b strings.Builder
 	if t.Recommended != "" {

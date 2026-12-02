@@ -18,9 +18,7 @@ import (
 )
 
 const (
-	// StateKind is the documents kind of a conversation's state; the key is the request id.
-	StateKind = "context-state"
-	// DraftPrefix is where the draft's files (plain.md, srs.md, specs/...) are stored, as files of the request.
+	StateKind   = "context-state"
 	DraftPrefix = "context/draft"
 	factoryBy   = "factory:" + Role
 )
@@ -32,17 +30,14 @@ type ImageAttachment struct {
 }
 
 type message struct {
-	From   string            `json:"from"`
-	Text   string            `json:"text"`
-	Turn   int               `json:"turn"`
-	Images []ImageAttachment `json:"images,omitempty"`
-	// Questions is the batch a factory message asked, kept with it so the history shows each question with its options.
-	Questions []Question `json:"questions,omitempty"`
+	From      string            `json:"from"`
+	Text      string            `json:"text"`
+	Turn      int               `json:"turn"`
+	Images    []ImageAttachment `json:"images,omitempty"`
+	Questions []Question        `json:"questions,omitempty"`
 }
 
 type state struct {
-	// rev is the document revision this state was read at (0: not stored yet); a save is refused if the
-	// stored document moved on.
 	rev int64
 
 	Version          int             `json:"version"`
@@ -75,9 +70,6 @@ type confirmation struct {
 	ChangeID         string `json:"change_id"`
 }
 
-// stateDocs holds the last state document read of each conversation, so that a read asks the database for the
-// document's revision (a few bytes) and fetches the document (59 KB on a long conversation) only when it changed.
-// The conversation's pages read it several times each and are polled.
 type stateDocs struct {
 	mu sync.Mutex
 	m  map[string]db.Doc
@@ -85,8 +77,6 @@ type stateDocs struct {
 
 const stateDocsMax = 64
 
-// readState is GetDoc of the conversation's state, served from memory while the stored revision and write time are
-// the ones held. A document that was deleted and written again has another write time, whatever its revision.
 func readState(home record.Home, req string) (db.Doc, error) {
 	memo := home.DB.Memo("context.state", func() any { return &stateDocs{m: map[string]db.Doc{}} }).(*stateDocs)
 	row, err := home.DB.QueryRow(context.Background(), `SELECT rev, updated_at FROM documents WHERE kind = $1 AND key = $2`, StateKind, req)
@@ -133,8 +123,6 @@ func loadState(home record.Home, req string) (*state, error) {
 	return &st, nil
 }
 
-// saveState stores the state if no one saved it since it was read. The request's context and ask leases keep
-// two commands from working on one conversation, so a refusal means a command ran without them.
 func saveState(home record.Home, req string, st *state) error {
 	doc, err := home.DB.PutDoc(context.Background(), StateKind, req, st, st.rev)
 	if errors.Is(err, db.ErrRevMismatch) {
@@ -217,21 +205,17 @@ type Message struct {
 	From, Text string
 	Turn       int
 	Images     []ImageAttachment
-	// Questions is the batch a factory message asked. Answers is, for a person message, the answer to each of
-	// those questions when the message is a batch answer; both are also derived for messages written before they
-	// were recorded.
-	Questions []Question
-	Answers   []GivenAnswer
+	Questions  []Question
+	Answers    []GivenAnswer
 }
 
 type Conversation struct {
-	Messages       []Message
-	Pending        bool
-	Gate           GateStatus
-	CanDecide      bool
-	HasSuggestions bool
-	Confirmed      string
-	// Plain is the draft's plain-words view (plain.md); empty while there is no draft.
+	Messages            []Message
+	Pending             bool
+	Gate                GateStatus
+	CanDecide           bool
+	HasSuggestions      bool
+	Confirmed           string
 	Plain               string
 	Project, ProjectDir string
 	Repository          string
@@ -369,7 +353,6 @@ func DraftTitle(home record.Home, req string) (string, error) {
 	return s.DraftTitle, err
 }
 
-// draftText is the text of one of the draft's files, "" when the draft has no such file.
 func draftText(c spec.Change, name string) string {
 	for _, f := range spec.Files(c) {
 		if f.Path == name {

@@ -45,12 +45,9 @@ type session struct {
 	usage         []ModelUsage
 	toolCalls     []ToolCall
 	toolIndex     map[string]int
-	// startup is the worker's silence limit until its first line arrives.
-	startup <-chan time.Time
+	startup       <-chan time.Time
 }
 
-// RunWorker runs one worker session and returns how it ended; it never fails for model
-// behaviour. A transcript or process that cannot be opened ends it as "error".
 func RunWorker(spec Spec) Outcome {
 	if err := CheckImages(spec.Images); err != nil {
 		return Outcome{Status: StatusError, Detail: err.Error(), Calls: []Call{}, ToolCalls: []ToolCall{}}

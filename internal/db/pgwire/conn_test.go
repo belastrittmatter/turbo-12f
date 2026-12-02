@@ -24,7 +24,7 @@ func TestStartupPacketAndTrustAuth(t *testing.T) {
 		}
 		got <- kv
 		f.authOK()
-		f.write('N', errFields('S', "NOTICE", 'M', "hello")) // ignored
+		f.write('N', errFields('S', "NOTICE", 'M', "hello"))
 		f.ready()
 		f.read()
 	})
@@ -85,7 +85,6 @@ func TestQueryExtendedProtocolRoundTrip(t *testing.T) {
 	if len(res.Rows) != 2 || *res.Rows[0][0] != "héllo" || res.Rows[0][1] != nil || *res.Rows[0][2] != `\x00ff` || *res.Rows[1][0] != "" || *res.Rows[1][1] != "7" || res.Rows[1][2] != nil {
 		t.Fatalf("rows = %v", res.Rows)
 	}
-	// the connection is reusable
 	if _, err := c.Query(ctxT(t), "SELECT $1::text, $2::int, $3::text", []*string{sp("héllo"), nil, sp("")}); err != nil {
 		t.Fatalf("second query: %v", err)
 	}
@@ -99,7 +98,7 @@ func TestServerErrorCarriesEveryFieldAndLeavesConnUsable(t *testing.T) {
 		f.extended()
 		f.write('E', errFields('S', "FEHLER", 'V', "ERROR", 'C', "23505", 'M', "duplicate key", 'D', "Key (id)=(1) exists.", 'H', "h",
 			'P', "9", 'p', "3", 'q', "iq", 'W', "w", 's', "sch", 't', "u", 'c', "id", 'd', "dt", 'n', "u_pkey", 'F', "nbtinsert.c", 'L', "666", 'R', "_bt_check_unique"))
-		f.readyFor('E') // inside a failed transaction block
+		f.readyFor('E')
 		f.extended()
 		f.write('C', cs("ROLLBACK"))
 		f.readyFor('I')
@@ -211,7 +210,7 @@ func TestContextTimeoutBreaksConnAndSendsCancelRequest(t *testing.T) {
 		f.authOK()
 		f.ready()
 		f.extended()
-		time.Sleep(2 * time.Second) // never answers
+		time.Sleep(2 * time.Second)
 	})
 	c, err := Dial(ctxT(t), srv.cfg())
 	if err != nil {

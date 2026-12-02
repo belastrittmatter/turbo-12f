@@ -172,8 +172,6 @@ func (s *runSession) releaseChecks(c orchestrator.Ctx) (release.Checks, error) {
 			return checks, err
 		}
 		ro := s.roAgent("red-team", cage)
-		// The release attack covers the whole app, not one part: on a single part's budget its first session ran out
-		// and the check started again on a doubled one (production, Dec 2026).
 		ro.MaxCostUSD = 2 * readonlysession.DefaultMaxCostUSD
 		rin.Agent = &ro
 		rin.RiskTags = []string{"auth", "input", "data"}
@@ -264,7 +262,6 @@ func (s *runSession) releaseChecks(c orchestrator.Ctx) (release.Checks, error) {
 	return checks, ledger.SaveChecks(checks)
 }
 
-// factoryBuild is the VCS revision this binary was built from ("" when it was built without one, as in tests).
 func factoryBuild() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {

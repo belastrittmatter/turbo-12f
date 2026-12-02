@@ -111,24 +111,22 @@ type Cost struct {
 }
 
 type RoleReport struct {
-	Role     string        `json:"role"`
-	Request  string        `json:"request"`
-	Lane     string        `json:"lane,omitempty"`
-	Step     string        `json:"step"`
-	Stub     bool          `json:"stub,omitempty"`
-	Verdict  Verdict       `json:"verdict"`
-	Did      []string      `json:"did"`
-	Done     []string      `json:"done"`
-	NotDone  []string      `json:"not_done"`
-	Next     string        `json:"next"`
-	Checks   []CheckResult `json:"checks,omitempty"`
-	Findings []Finding     `json:"findings,omitempty"`
-	Evidence []Ref         `json:"evidence,omitempty"`
-	Started  time.Time     `json:"started"`
-	Ended    time.Time     `json:"ended"`
-	Cost     Cost          `json:"cost"`
-	// Priced marks a report whose Cost.USD was taken from the conversation's agent spans after it was read; it is
-	// never stored.
+	Role        string        `json:"role"`
+	Request     string        `json:"request"`
+	Lane        string        `json:"lane,omitempty"`
+	Step        string        `json:"step"`
+	Stub        bool          `json:"stub,omitempty"`
+	Verdict     Verdict       `json:"verdict"`
+	Did         []string      `json:"did"`
+	Done        []string      `json:"done"`
+	NotDone     []string      `json:"not_done"`
+	Next        string        `json:"next"`
+	Checks      []CheckResult `json:"checks,omitempty"`
+	Findings    []Finding     `json:"findings,omitempty"`
+	Evidence    []Ref         `json:"evidence,omitempty"`
+	Started     time.Time     `json:"started"`
+	Ended       time.Time     `json:"ended"`
+	Cost        Cost          `json:"cost"`
 	Priced      bool          `json:"-"`
 	Cage        string        `json:"cage,omitempty"`
 	Context     []ContextItem `json:"context,omitempty"`
@@ -248,12 +246,10 @@ func (h Home) WriteReport(r RoleReport) (Ref, error) {
 	if err != nil {
 		return Ref{}, err
 	}
-	// The structured copy for SQL; the event and the blob above are the record.
 	_, err = h.DB.Do(h.ctx(), ReportInsert(path.Base(ref.Path), r, data))
 	return ref, err
 }
 
-// ReportInsert is the statement that stores report r, whose file is called name, in the role_reports table.
 func ReportInsert(name string, r RoleReport, doc []byte) db.Stmt {
 	return db.Idem(`
 INSERT INTO role_reports (request_id, name, role, lane, step, verdict, doc, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, COALESCE($8::timestamptz, now()))
@@ -267,8 +263,6 @@ func nilTime(t time.Time) any {
 	return t
 }
 
-// DecisionInsert is the statement that stores d in the decisions table: scope is the request, or "" for a
-// decision outside any request.
 func DecisionInsert(scope string, d Decision, doc []byte) db.Stmt {
 	return db.Idem(`
 INSERT INTO decisions (scope, id, lane, kind, question, choice, reason, decided_by, observer, decided_at, doc)
@@ -316,7 +310,6 @@ func (h Home) Decisions(req string) ([]Decision, error) {
 	return readAll[Decision](h, req, EvDecision)
 }
 
-// readAll decodes the blob of every event of type typ, in log order, after checking each against its hash.
 func readAll[T any](h Home, req, typ string) ([]T, error) {
 	events, err := h.Events(req)
 	if err != nil {
@@ -350,8 +343,6 @@ func readAll[T any](h Home, req, typ string) ([]T, error) {
 			missing = append(missing, paths[i])
 		}
 	}
-	// A process that holds none of the blobs starts from the stored snapshot of them, which holds the lot in one
-	// request instead of one chunk row per blob.
 	if len(missing) > 0 && h.cachesLogs() {
 		if snap := h.snapshotBlobs(req, typ); len(snap) > 0 {
 			missing = missing[:0]
@@ -428,11 +419,9 @@ type StatusTracker struct {
 	Status     Status
 	prOpen     bool
 	trackLanes bool
-	// open holds the planned parts (task-added) not yet done or split: one part landing is not the conversation done.
-	open map[string]bool
+	open       map[string]bool
 }
 
-// The orchestrator's planning events (orchestrator.EvTaskAdded, EvLaneSplit); named here because record sits below it.
 const (
 	evTaskAdded = "task-added"
 	evLaneSplit = "lane-split"
@@ -496,8 +485,6 @@ func (t *StatusTracker) Step(e Event) {
 	}
 }
 
-// LogStatus is Status from the log alone: everything but SpentUSD, which needs every role report read. A page that
-// shows the title or the state asks for this.
 func (h Home) LogStatus(req string) (Status, error) {
 	events, err := h.Events(req)
 	if err != nil {
@@ -525,8 +512,6 @@ func (h Home) Status(req string) (Status, error) {
 	return s, nil
 }
 
-// WriteHomeDecision stores a decision that belongs to no request (a configuration change), in the decisions
-// table with scope "". The id is the caller's.
 func (h Home) WriteHomeDecision(d Decision) error {
 	if d.ID == "" || d.Kind == "" || d.Choice == "" || d.By == "" {
 		return fmt.Errorf("decision record needs id, kind, choice and by")

@@ -13,15 +13,8 @@ import (
 
 func init() { importer.Register("metrics", importer.OrderMetrics, importMetrics) }
 
-// chunk is how many statements one import transaction carries.
 const chunk = 200
 
-// importMetrics replays the event log of every conversation (and every run) that is in the database through the
-// derivation the live hook uses, so history has spans, waits and samples too. It reads the database, not the home:
-// run it after the events and conversations steps. It is idempotent: every row has the natural key the live
-// recording gives it (a session's id within its conversation; a wait by the event that opened it; a sample by
-// conversation, lane and metric), so a re-run upserts the same rows. Conversations go in the order they began,
-// so the file churn of a later conversation sees the files of the earlier ones.
 func importMetrics(ctx context.Context, e *importer.Env) error {
 	streams, err := e.DB.Query(ctx, `SELECT stream FROM events WHERE stream LIKE 'request:%' OR stream LIKE 'run:%'
 GROUP BY stream ORDER BY min((doc ->> 'ts')::float8), stream`)
@@ -80,7 +73,6 @@ func readStream(ctx context.Context, c *db.Client, stream string) ([]Event, erro
 	})
 }
 
-// roleReports reads the role reports a conversation's role-report events point at.
 func roleReports(ctx context.Context, e *importer.Env, req string, events []Event) []Report {
 	var out []Report
 	for _, ev := range events {
@@ -153,8 +145,6 @@ func importConversation(ctx context.Context, e *importer.Env, req string) error 
 	return execChunks(ctx, e, stmts)
 }
 
-// importRunSessions records the session events a run's log carries, as spans of the run. A run log written by the
-// runner holds none today (its sessions are recorded as they happen), so this is usually a no-op.
 func importRunSessions(ctx context.Context, e *importer.Env, run string) error {
 	events, err := readStream(ctx, e.DB, "run:"+run)
 	if err != nil {

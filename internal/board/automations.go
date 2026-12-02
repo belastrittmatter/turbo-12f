@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// Automation keys.
 const (
 	AutoListen    = "listen"
 	AutoReady     = "ready"
@@ -18,27 +17,20 @@ const (
 	AutoClose     = "close-on-merge"
 )
 
-// Limits that stop a Verify automation from looping on a card it cannot fix.
 const (
 	MaxFixAttempts   = 3
 	MaxCommentRounds = 5
 )
 
-// AutomationDef describes one column automation.
 type AutomationDef struct {
-	Key     string
-	Column  Column
-	Label   string
-	Icon    string
-	Default bool
-	// NeedsGitHub: the automation reads or writes GitHub, so it only works for a project with a repository.
+	Key         string
+	Column      Column
+	Label       string
+	Icon        string
+	Default     bool
 	NeedsGitHub bool
 }
 
-// Automations is every automation, in column order. Defaults: what a person dragging a card expects to happen
-// is on (the Implement agent runs, merged pull requests close tasks, GitHub issues arrive, tasks a person marked ready
-// are collected); what spends agent time
-// on its own is off until someone turns it on.
 var Automations = []AutomationDef{
 	{Key: AutoReady, Column: Backlog, Label: "Collects ready tasks", Icon: "agent", Default: true},
 	{Key: AutoListen, Column: Backlog, Label: "Listens to GitHub issues", Icon: "github", Default: true, NeedsGitHub: true},
@@ -58,7 +50,6 @@ func automationDef(key string) (AutomationDef, bool) {
 	return AutomationDef{}, false
 }
 
-// AutomationState is an automation as the project has it configured.
 type AutomationState struct {
 	AutomationDef
 	Enabled   bool
@@ -84,7 +75,6 @@ func resolveAutomation(d AutomationDef, p Project, set map[string]AutomationSett
 	return st
 }
 
-// Automations lists the project's automations with their state.
 func (s *Service) Automations(ctx context.Context, p Project) ([]AutomationState, error) {
 	set, err := s.Store.Settings(ctx, p.Name)
 	if err != nil {
@@ -109,7 +99,6 @@ func (s *Service) enabled(ctx context.Context, p Project, key string) bool {
 	return resolveAutomation(d, p, set).Enabled
 }
 
-// SetAutomation turns an automation on or off for the project.
 func (s *Service) SetAutomation(ctx context.Context, p Project, key string, on bool, by string) error {
 	d, ok := automationDef(key)
 	if !ok {
@@ -133,7 +122,6 @@ func (s *Service) SetAutomation(ctx context.Context, p Project, key string, on b
 	return nil
 }
 
-// noteRun remembers what an automation last did, so the column can show that it is alive.
 func (s *Service) noteRun(ctx context.Context, p Project, key, note string) {
 	now := s.now()
 	_ = s.Store.UpdateSetting(ctx, p.Name, key, func(cur AutomationSetting) AutomationSetting {
@@ -142,13 +130,11 @@ func (s *Service) noteRun(ctx context.Context, p Project, key, note string) {
 	})
 }
 
-// Actor is who triggers an operation. CanRun is true when they may start and steer the factory.
 type Actor struct {
 	Email  string
 	CanRun bool
 }
 
-// ConvSignals are the facts about a card's conversation the board reads.
 type ConvSignals struct {
 	Title            string
 	State            string
@@ -159,21 +145,15 @@ type ConvSignals struct {
 	CriteriaMet      int
 	CriteriaTotal    int
 	AdvisoryFindings int
-	// PRURL is the pull request the conversation opened for the card, once it has.
-	PRURL string
+	PRURL            string
 }
 
-// Factory is the board's seam to the software factory.
 type Factory interface {
-	// Start opens a conversation about the card through the factory's normal start path and returns its id.
 	Start(ctx context.Context, actor Actor, p Project, iss Issue) (string, error)
-	// Steer sends the conversation an instruction (the factory's build/run action with a hint).
 	Steer(ctx context.Context, actor Actor, requestID, hint string) error
-	// Signals reads the conversation; ok is false when it no longer exists.
 	Signals(ctx context.Context, requestID string) (sig ConvSignals, ok bool, err error)
 }
 
-// StartText is what the factory is told when it starts a conversation for a card.
 func StartText(iss Issue) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimSpace(iss.Title))

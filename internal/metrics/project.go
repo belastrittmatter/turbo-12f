@@ -10,10 +10,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// ResolveProject names the project of a conversation the way the pages do, without relying on the conversation
-// row's project column (an import leaves it empty): the row's own project when it has one; else the project at the
-// repository the conversation was bound to (its .t12/config.json, then the connected project with that repository
-// directory); else the project the context state names. "" when none of them says.
 func ResolveProject(ctx context.Context, c *db.Client, conversation string) string {
 	if conversation == "" {
 		return ""
@@ -47,7 +43,6 @@ func queryText(ctx context.Context, c *db.Client, sql string, args ...any) strin
 	return *s
 }
 
-// configName reads the project name from a checkout's .t12/config.json; a checkout that is gone or unreadable has none.
 func configName(repo string) string {
 	data, err := os.ReadFile(filepath.Join(repo, ".t12", "config.json"))
 	if err != nil {
@@ -62,7 +57,6 @@ func configName(repo string) string {
 	return cfg.Name
 }
 
-// projectFor resolves a conversation's project for a recorder write, remembering the answers that name one.
 func (r *Recorder) projectFor(ctx context.Context, conversation string) string {
 	r.mu.Lock()
 	name, ok := r.projects[conversation]

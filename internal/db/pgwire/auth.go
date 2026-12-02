@@ -16,7 +16,6 @@ import (
 	"strings"
 )
 
-// Authentication request codes (the Int32 after the 'R' message tag).
 const (
 	authOK          = 0
 	authCleartext   = 3
@@ -28,7 +27,6 @@ const (
 
 const scramMechanism = "SCRAM-SHA-256"
 
-// authenticate answers the server's authentication requests until it says AuthenticationOk.
 func (c *Conn) authenticate() error {
 	var sc *scramClient
 	for {
@@ -133,7 +131,7 @@ func md5Password(user, password string, salt []byte) string {
 type scramClient struct {
 	password     string
 	nonce        string
-	clientFirst  string // client-first-message-bare
+	clientFirst  string
 	serverFirst  string
 	authMessage  string
 	saltedPasswd []byte
@@ -142,7 +140,7 @@ type scramClient struct {
 func newScramClient(password string) *scramClient {
 	var raw [18]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		panic(err) // crypto/rand does not fail on supported platforms
+		panic(err)
 	}
 	return newScramClientNonce(password, base64.StdEncoding.EncodeToString(raw[:]))
 }
@@ -151,10 +149,8 @@ func newScramClientNonce(password, nonce string) *scramClient {
 	return &scramClient{password: password, nonce: nonce, clientFirst: "n=,r=" + nonce}
 }
 
-// first is the client-first-message, with the "n,," GS2 header (no channel binding).
 func (s *scramClient) first() string { return "n,," + s.clientFirst }
 
-// next consumes the server-first-message and returns the client-final-message.
 func (s *scramClient) next(serverFirst string) (string, error) {
 	s.serverFirst = serverFirst
 	var nonce, salt string
@@ -193,7 +189,7 @@ func (s *scramClient) next(serverFirst string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	withoutProof := "c=biws,r=" + nonce // biws = base64("n,,")
+	withoutProof := "c=biws,r=" + nonce
 	s.authMessage = s.clientFirst + "," + serverFirst + "," + withoutProof
 	clientKey := hmacSHA256(s.saltedPasswd, []byte("Client Key"))
 	storedKey := sha256.Sum256(clientKey)
@@ -205,7 +201,6 @@ func (s *scramClient) next(serverFirst string) (string, error) {
 	return withoutProof + ",p=" + base64.StdEncoding.EncodeToString(proof), nil
 }
 
-// verify checks the server-final-message: the server proves it knows the password too.
 func (s *scramClient) verify(serverFinal string) error {
 	if s.saltedPasswd == nil {
 		return errors.New("pgwire: SCRAM final message before the exchange")

@@ -1,6 +1,3 @@
-// Package gitio holds the git invariants the factory checks. It never trusts a
-// worker's claim about which commit was tested or reviewed. Commands read git
-// through the Git interface so a test can pass an in-memory fake.
 package gitio
 
 import (
@@ -15,39 +12,24 @@ import (
 
 const timeout = 60 * time.Second
 
-// Git is the slice of git the commands need.
 type Git interface {
 	IsRepo(dir string) bool
 	RevParse(dir, ref string) (string, error)
 	IsClean(dir string) (bool, error)
-	// SharesHistory is true when the two commits have a merge base.
 	SharesHistory(dir, a, b string) bool
-	// FileAt is the file's bytes at commit, nil when the commit lacks it.
-	// A folder at the path is an error, not an absence: reading the profile as
-	// missing would drop every rule in it.
 	FileAt(dir, commit, path string) ([]byte, error)
-	// Files are the repo-relative paths of every file at commit under the folder prefix ("." is the
-	// whole tree); none when the folder is absent.
 	Files(dir, commit, prefix string) ([]string, error)
 	BranchExists(dir, branch string) bool
 	AddWorktree(dir, path, branch, base string) error
-	// CurrentBranch is the branch a worktree has checked out.
 	CurrentBranch(dir string) (string, error)
-	// RemoveWorktreeForce removes a worktree even if its metadata is stale.
 	RemoveWorktreeForce(dir, path string) error
 	DeleteBranch(dir, branch string) error
-	// DetachedCheckout is a fresh checkout of exactly commit at path: nothing
-	// untracked, ignored, or written later in a builder's worktree is visible in it.
-	// The returned function removes it.
 	DetachedCheckout(dir, path, commit string) (remove func(), err error)
-	// WorkDiff is everything the worktree changed since base, new files included,
-	// leaving out the paths skip accepts. Empty when nothing is left.
 	WorkDiff(worktree, base string, skip func(path string) bool) (string, error)
 }
 
 type execGit struct{}
 
-// Exec is git on PATH.
 var Exec Git = execGit{}
 
 func git(dir string, args ...string) (runner.Observation, error) {
@@ -78,8 +60,6 @@ func gitEnv(dir string, env map[string]string, args ...string) (runner.Observati
 
 func ok(dir string, args ...string) (string, error) { return runGit(dir, nil, args...) }
 
-// runGit is git in dir with extra environment; stdout is returned as written.
-// A failed or timed-out git is an error that carries git's own message.
 func runGit(dir string, env map[string]string, args ...string) (string, error) {
 	obs, err := gitEnv(dir, env, args...)
 	if err != nil {
@@ -208,8 +188,6 @@ func (execGit) WorkDiff(worktree, base string, skip func(string) bool) (string, 
 	return ok(worktree, append([]string{"--literal-pathspecs", "diff", base, "--"}, paths...)...)
 }
 
-// Run is git in dir with stdout trimmed. A failed or timed-out git is an error
-// that carries git's own message.
 func Run(dir string, args ...string) (string, error) {
 	out, err := ok(dir, args...)
 	return strings.TrimSpace(out), err
@@ -333,5 +311,4 @@ func removeSquashMsg(worktree string) {
 	}
 }
 
-// CurrentBranch is the branch a worktree has checked out ("" when detached).
 func (execGit) CurrentBranch(dir string) (string, error) { return Run(dir, "branch", "--show-current") }

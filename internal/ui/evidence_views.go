@@ -17,8 +17,6 @@ type questionOptionView struct {
 	Chosen      bool   `json:"chosen,omitempty"`
 }
 
-// questionEntry is one question the factory asked, with the options it offered and what became of it: answered with an
-// option or in the person's own words, decided for the person, or still open.
 type questionEntry struct {
 	ID          string               `json:"id"`
 	Asker       string               `json:"asker"`

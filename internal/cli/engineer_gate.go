@@ -8,17 +8,11 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// sessionChecks are the QC and screen-check outcomes a candidate earned inside the Engineer's session. The lane's
-// QC and UI check steps reuse them while the worktree still holds that candidate instead of running them again.
 type sessionChecks struct {
 	commit string
 	steps  map[string]orchestrator.Outcome
 }
 
-// engineerGate runs QC, the screen check and the Red team's origin check on each candidate the Engineer hands over
-// in its session. What blocks comes back as the refusal of engineer_done, with the screen shots it names copied
-// into the worktree, so the Engineer fixes it while it still holds the code in context. A check that could not
-// run at all (Blocked) is not the Engineer's to fix: the candidate is let through and the lane's own step reports it.
 func (s *runSession) engineerGate(c orchestrator.Ctx) func(string) ([]record.Finding, error) {
 	return func(candidate string) ([]record.Finding, error) {
 		release := s.takeGateSlot()
@@ -62,8 +56,6 @@ func (s *runSession) engineerGate(c orchestrator.Ctx) func(string) ([]record.Fin
 	}
 }
 
-// takeGateSlot bounds the checks Engineer sessions run at once by the run's check slots, as the lane QC steps
-// are: several lanes building and running browsers together would starve the machine.
 func (s *runSession) takeGateSlot() func() {
 	s.mu.Lock()
 	if s.gateSlots == nil {
@@ -88,8 +80,6 @@ func (s *runSession) inWorktree(c orchestrator.Ctx, findings []record.Finding) (
 	return out, nil
 }
 
-// checkedInSession is step's outcome from the Engineer's session when the lane's worktree still holds the
-// candidate it was earned on.
 func (s *runSession) checkedInSession(c orchestrator.Ctx, step string) (orchestrator.Outcome, bool) {
 	s.mu.Lock()
 	got, ok := s.checked[c.Lane]

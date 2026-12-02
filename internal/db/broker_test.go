@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// The broker answers a client that has only a unix socket, forwards its SQL to the upstream with the host's
-// connection string, and never lets the client choose it.
 func TestBrokerForwardsSQLWithTheHostsConnectionString(t *testing.T) {
 	var mu sync.Mutex
 	var gotConn, gotBody string

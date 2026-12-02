@@ -132,7 +132,7 @@ func TestSpanFromSession(t *testing.T) {
 	if got := s.Ended.Sub(s.Started); got != 90500*time.Millisecond {
 		t.Fatalf("duration %v", got)
 	}
-	want := (1000*3.0 + 200*15.0 + 5000*0.3 + 300*3.75) / 1e6 // a session before the first table is priced by the earliest table
+	want := (1000*3.0 + 200*15.0 + 5000*0.3 + 300*3.75) / 1e6
 	near(t, "cost", s.CostUSD, want)
 	if !strings.HasPrefix(s.CostSource, "estimated:") {
 		t.Fatalf("source %s", s.CostSource)
@@ -198,8 +198,6 @@ func TestPlanWaitEndsWhenAChangeIsRequested(t *testing.T) {
 	}
 }
 
-// A person's Try again resumes a blocked lane without an answer: once the lane starts a step again, nothing waits on
-// them, so the wait must end there and not grow while the factory works.
 func TestALanesWaitEndsWhenTheLaneStartsAgain(t *testing.T) {
 	events := []Event{
 		ev(1, 0, EvRequestBlocked, "t1", "red-team", nil),
@@ -258,14 +256,11 @@ func TestQuestionSamples(t *testing.T) {
 	got := QuestionSamples("r-1", "demo", events)
 	near(t, "asked", sampleOf(t, got, QuestionsAsked).Value, 4)
 	near(t, "rounds", sampleOf(t, got, QuestionsRounds).Value, 2)
-	near(t, "reasked", sampleOf(t, got, QuestionsReasked).Value, 1) // "style" came back in round 2
+	near(t, "reasked", sampleOf(t, got, QuestionsReasked).Value, 1)
 
-	// Answered with options: style=Warm (an option), pay="only on Fridays" (custom), style=Plain (option). Two of three offered options and
-	// one was custom; "Bean There" had no options so it is out of the denominator.
 	custom := sampleOf(t, got, QuestionsCustomRate)
 	near(t, "custom rate", custom.Value, 1.0/3.0)
 
-	// defaulted: Warm == recommended (1); everything else is not a suggestion; plus one decided for you out of 4 answers + 1.
 	def := sampleOf(t, got, QuestionsDefaultRate)
 	near(t, "default rate", def.Value, 2.0/5.0)
 
@@ -303,7 +298,7 @@ func TestNotSureAndFactoryAnswersCountAsDefaults(t *testing.T) {
 	}
 	got := QuestionSamples("r", "", events)
 	near(t, "default rate", sampleOf(t, got, QuestionsDefaultRate).Value, 1)
-	near(t, "custom rate", sampleOf(t, got, QuestionsCustomRate).Value, 0.5) // "Not sure, pick the best" is free text on a question with options
+	near(t, "custom rate", sampleOf(t, got, QuestionsCustomRate).Value, 0.5)
 }
 
 func qcReport(lane, mutation string, lintFailures int) Report {
@@ -327,7 +322,7 @@ func TestCodeSamples(t *testing.T) {
 		},
 		Reports: []Report{
 			qcReport("t1", "1 mutants killed, 9 survived; 2 changed test files checked", 2),
-			qcReport("t1", "8 mutants killed, 2 survived; 2 changed test files checked", 1), // the later run replaces the first
+			qcReport("t1", "8 mutants killed, 2 survived; 2 changed test files checked", 1),
 			qcReport("t2", "2 mutants killed, 0 survived; 1 changed test files checked", 0),
 			{Role: "code-review", Lane: "t1", Verdict: "fail"},
 			{Role: "code-review", Lane: "t1", Verdict: "pass"},
@@ -430,7 +425,7 @@ func TestPixelDiffRatio(t *testing.T) {
 	a := solid(10, 10, white)
 	b := solid(10, 10, white)
 	for x := range 10 {
-		b.Set(x, 0, color.RGBA{0, 0, 0, 255}) // one row of ten differs
+		b.Set(x, 0, color.RGBA{0, 0, 0, 255})
 	}
 	got, err := PixelDiffRatio(encode(t, a), encode(t, b))
 	if err != nil {

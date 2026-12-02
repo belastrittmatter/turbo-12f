@@ -16,71 +16,47 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
 
-// Defaults of the flags.
 const (
 	DefaultMaxTurns = 30
 	DefaultBuilders = 2
 	DefaultProfile  = "t12-worker"
 )
 
-// Limits of one omp session: the model's own turns (a refused call and its retry take some) and the wall clock.
 const (
 	creatorModelTurns = 20
 	builderModelTurns = 12
 	sessionTimeout    = 20 * time.Minute
 )
 
-// Options are the flags every command shares.
 type Options struct {
-	// Home is the state home's scratch folder; the conversations live in the database (DB).
-	Home string
-	// DB is the database that holds the state home's config (the trunk `t12 init` bound).
-	DB *db.Client
-	// OmpCmd is the omp command, as words (`omp`, or `bunx omp`).
+	Home                     string
+	DB                       *db.Client
 	OmpCmd                   []string
 	Profile, Model, Thinking string
-	// MaxCost is the most one omp session may spend, in USD; nil means no cap.
-	MaxCost *float64
-	// MaxTurns is the Context creator's turns per conversation: set on start, and on a later command it
-	// replaces the stored number when it is greater than 0.
-	MaxTurns int
-	// Builders is how many builder sessions gate 4 runs; at least 2.
-	Builders int
-	// RetryTokens is the retries a conversation may spend on refused hand-overs and send-backs (default 3);
-	// set on start, and on a later command it replaces the stored number when it is greater than 0.
-	RetryTokens int
-	// RecentTurns is how many of the last turns each turn's input shows in full (default 6); older turns are
-	// read with the read_file tool as transcript.md.
-	RecentTurns int
-	// GitHubAPI is the GitHub API base URL; "" is the github-issues intake adapter's default. The token is
-	// $GITHUB_TOKEN, as for that adapter.
-	GitHubAPI string
+	MaxCost                  *float64
+	MaxTurns                 int
+	Builders                 int
+	RetryTokens              int
+	RecentTurns              int
+	GitHubAPI                string
 }
 
-// Env is everything a command reads from or writes to outside itself, so a test can pass fakes.
 type Env struct {
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
-	// Environ is the environment omp and git run with.
-	Environ []string
-	// Now is the clock; it may be called from several goroutines at once, like Session.
-	Now func() time.Time
-	// Session runs one omp session; nil is omprpc.RunWorker. It may be called from several goroutines at once
-	// (the builders run side by side).
-	Session func(omprpc.Spec) omprpc.Outcome
-	Inputs  inputs.Options
+	Environ        []string
+	Now            func() time.Time
+	Session        func(omprpc.Spec) omprpc.Outcome
+	Inputs         inputs.Options
 }
 
-// Engine runs the conversations of one state home.
 type Engine struct {
 	Options
 	Env
 	store Store
-	// hints is true when a command prints the next command to run (a script reading `reply`), false inside `chat`.
 	hints bool
 }
 
-// NewEngine fills in the defaults of the options and the environment.
 func NewEngine(o Options, env Env) *Engine {
 	if len(o.OmpCmd) == 0 {
 		o.OmpCmd = []string{"omp"}
@@ -123,7 +99,6 @@ func (e *Engine) git(repo string) git { return git{dir: repo, environ: e.Environ
 
 func (e *Engine) printf(format string, args ...any) { fmt.Fprintf(e.Stdout, format, args...) }
 
-// DefaultRecentTurns is how many of the last turns each turn's input shows in full.
 const DefaultRecentTurns = 6
 
 func (e *Engine) recentTurns() int {
@@ -154,8 +129,6 @@ func (e *Engine) checkOptions() error {
 
 var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
 
-// Slug is the part of a conversation id that comes from the request: lower case letters, digits and `-`, up to
-// 40 characters, cut at a word.
 func Slug(request string) string {
 	s := strings.Trim(slugRe.ReplaceAllString(strings.ToLower(request), "-"), "-")
 	if len(s) > 40 {
@@ -171,16 +144,13 @@ func Slug(request string) string {
 	return s
 }
 
-// NewID is `cc-<UTC yyyymmddThhmmss>-<slug of the request>`.
 func NewID(now time.Time, request string) string {
 	return "cc-" + now.UTC().Format("20060102T150405") + "-" + Slug(request)
 }
 
-// sessionFiles are the files of one omp session under the conversation's folder.
 type sessionFiles struct {
 	system, overlay, transcript, sessionDir string
-	// name is the session's name, under which its transcript is kept with the conversation.
-	name string
+	name                                    string
 }
 
 func (e *Engine) sessionFiles(st *State, kind string) (sessionFiles, error) {
@@ -194,8 +164,6 @@ func (e *Engine) sessionFiles(st *State, kind string) (sessionFiles, error) {
 		sessionDir: base + ".omp", name: filepath.Base(base)}, nil
 }
 
-// run starts one omp session: no built-in tools, the system prompt of the role, one host tool, and the given
-// judge of its calls. The session's usage is added to the state by the caller.
 func (e *Engine) run(st *State, files sessionFiles, systemFile, prompt string, tools []map[string]any, onCall omprpc.OnCall,
 	modelTurns int) (omprpc.Outcome, error) {
 	system, err := embedded(systemFile)
@@ -220,7 +188,6 @@ func (e *Engine) run(st *State, files sessionFiles, systemFile, prompt string, t
 		MaxTurns: modelTurns, Timeout: sessionTimeout, Transcript: files.transcript,
 		MaxRejections: omprpc.DefaultMaxRejections, MaxCost: e.MaxCost,
 	})
-	// The session's folder is scratch; its transcript is kept with the conversation.
 	if data, err := os.ReadFile(files.transcript); err == nil && len(data) > 0 {
 		if err := e.store.PutFile(st.ID, "sessions/"+files.name+".transcript.jsonl", data); err != nil {
 			return outcome, err
@@ -229,7 +196,6 @@ func (e *Engine) run(st *State, files sessionFiles, systemFile, prompt string, t
 	return outcome, nil
 }
 
-// attachments are the converted input files as the prompts show them.
 func (e *Engine) attachments(st *State) ([]namedText, error) {
 	var out []namedText
 	for _, in := range st.Inputs {
@@ -248,7 +214,6 @@ func (e *Engine) attachments(st *State) ([]namedText, error) {
 	return out, nil
 }
 
-// frameOf reads the project frame and the living specs of the conversation's project at its trunk.
 func (e *Engine) frameOf(st *State) (frame, project, error) {
 	g := e.git(st.Repo)
 	trunk, err := g.revParse("refs/heads/" + st.Trunk)

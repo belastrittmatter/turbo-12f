@@ -253,8 +253,6 @@ func InitLocalProject(h record.Home, opts InitOptions) (ConnectResult, error) {
 			return cerr
 		}
 		for _, cur := range connected {
-			// The cloud registers a new project with the repository it just created and then asks a runner to
-			// initialise it: that registration is this project's own, not a clash.
 			ours := repoSlug != "" && strings.EqualFold(cur.Repository, repoSlug)
 			if cur.Name == slug && !ours {
 				return fmt.Errorf("%w: project %q is already registered", ErrProjectExists, slug)

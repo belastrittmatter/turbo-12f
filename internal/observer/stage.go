@@ -9,13 +9,6 @@ import (
 	"strings"
 )
 
-// The observer's session reads the evidence of an item as files. The evidence lives in the database, so before
-// the session starts the loop writes the files it names into a scratch folder (stage) and removes it afterwards.
-// An item names its evidence relative to that folder: "events.jsonl", "reports", "evidence", "lanes/<lane>.json",
-// "context/draft/plain.md" are the request's records as they are named in the database (a name that is a folder
-// stands for the files under it); names in Item.Extra carry their own text.
-
-// eventsFile is the request's event log as a JSON-lines file.
 const eventsFile = "events.jsonl"
 
 type stagedItem struct {
@@ -24,8 +17,8 @@ type stagedItem struct {
 }
 
 type stagedFile struct {
-	name string // as the item names it
-	path string // where it is staged
+	name string
+	path string
 }
 
 func (s *stagedItem) paths() []string {
@@ -36,7 +29,6 @@ func (s *stagedItem) paths() []string {
 	return out
 }
 
-// names maps staged paths back to the names the item uses; a path it does not know stays as it is.
 func (s *stagedItem) names(in []string) []string {
 	out := make([]string, len(in))
 	for i, p := range in {
@@ -136,7 +128,6 @@ func (l *Loop) fill(s *stagedItem, it Item) error {
 	return nil
 }
 
-// isFolder is true for the names an item uses for a folder of the request's files.
 func isFolder(name string) bool {
 	return !strings.Contains(path.Base(name), ".")
 }

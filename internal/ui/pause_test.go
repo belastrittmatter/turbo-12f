@@ -20,8 +20,6 @@ const (
 	pauseBuilding = "r-20261201-110000-dddd"
 )
 
-// The log's event times come from the real clock, so these tests move the server's clock instead: they read the same
-// log at different times.
 func appendAll(t *testing.T, h record.Home, id string, events ...record.Event) {
 	t.Helper()
 	if _, err := h.Create(id, map[string]any{"title": id, "opened_by": "person:op@example.com"}); err != nil {
@@ -133,7 +131,6 @@ func TestAConversationPageIsPausedAndAnAnswerEndsIt(t *testing.T) {
 	if p := read(); p.WaitPaused || p.State != "blocked" {
 		t.Fatalf("an hour after the problem: %+v", p)
 	}
-	// Pages are versioned by the hour once paused, so the times below stay inside one clock hour or leave it on purpose.
 	day := opened.Add(25 * time.Hour).Truncate(time.Hour).Add(10 * time.Minute)
 	at(day.Sub(opened))
 	p := read()
@@ -141,7 +138,6 @@ func TestAConversationPageIsPausedAndAnAnswerEndsIt(t *testing.T) {
 		t.Fatalf("a day after the problem: %+v", p)
 	}
 
-	// A paused conversation's page changes only with an event: its version outlasts the minute but not the hour.
 	tag := f.etag(t, path)
 	at(day.Sub(opened) + 20*time.Minute)
 	if f.etag(t, path) != tag {
@@ -155,7 +151,6 @@ func TestAConversationPageIsPausedAndAnAnswerEndsIt(t *testing.T) {
 		t.Fatal("the version of a paused conversation's page never expires")
 	}
 
-	// Any new event is an end to the pause: the person's answer, read a minute after it was given.
 	if _, err := f.srv.Home.Append(condConvA, record.Event{Lane: "t1", Type: record.EvAnswer, Detail: map[string]any{"by": "person:op@example.com", "text": "8080"}}); err != nil {
 		t.Fatal(err)
 	}

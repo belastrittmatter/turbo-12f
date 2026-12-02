@@ -38,7 +38,6 @@ func chooseRepo(t *testing.T, srv *Server, v viewer, id string, form url.Values)
 	return rec
 }
 
-// The draft card offers the person's own GitHub login, never the factory-wide T12_GITHUB_OWNER.
 func TestDefaultRepoOwnerIsThePersonsLoginNotTheFactorysOwner(t *testing.T) {
 	t.Setenv("T12_GITHUB_OWNER", "cone-labs")
 	t.Setenv(connections.SharedEnv, "")
@@ -51,7 +50,6 @@ func TestDefaultRepoOwnerIsThePersonsLoginNotTheFactorysOwner(t *testing.T) {
 		t.Fatalf("a person with no GitHub login got owner %q, want none (not the factory's)", got)
 	}
 
-	// Only an Operator on shared credentials, with no GitHub of their own, falls back to the factory's owner.
 	if _, err := srv.Home.DB.Exec(t.Context(), `INSERT INTO users (email, operator) VALUES ('op@example.com', true), ('reg@example.com', false)`); err != nil {
 		t.Fatal(err)
 	}

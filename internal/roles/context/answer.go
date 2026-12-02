@@ -87,8 +87,6 @@ func argsSchema() schema.S {
 	}, "message", "must_haves", "questions", "defaults_used", "change")
 }
 
-// OpenPoint is the key of a question about a detail the person's words leave open (what happens at a boundary, on a
-// wrong input, in a case their stories do not cover) once the must-haves are given. Only the person settles it.
 const OpenPoint = "open_point"
 
 var questionOptionSchema = schema.Object(map[string]any{

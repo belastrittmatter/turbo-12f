@@ -31,9 +31,6 @@ func counts(t *testing.T, c *db.Client) map[string]int64 {
 	return out
 }
 
-// History written before metrics existed (no recorder was running) gets its spans, waits and samples from the
-// import step, under the project the conversation was bound to even though the conversation row names none, and
-// a second run changes nothing.
 func TestImportStepReplaysHistoryIdempotently(t *testing.T) {
 	h := recordtest.New(t)
 	repo := filepath.Join(t.TempDir(), "bakery")

@@ -60,10 +60,6 @@ type GitHubManagedIssueExport struct {
 	Kind   string `json:"kind,omitempty"`
 }
 
-// GitHubOwnersExport is where a person may create a repository: their own GitHub account (Login) or an organisation
-// they belong to where the GitHub App is installed on all repositories (Orgs). LoginReady is false when the App is
-// not installed that way on their own account, so GitHub would refuse the repository there; InstallURL installs it.
-// On the Operator's shared credentials Login is the factory's owner, ready, and Orgs is empty.
 type GitHubOwnersExport struct {
 	Login      string
 	LoginReady bool
@@ -212,8 +208,6 @@ func (s *Server) releaseGateFor(ctx context.Context, id string) (release.GateRes
 	if err != nil || tree == "" {
 		return release.GateResult{}, nil, b, errNoRequest
 	}
-	// What each conversation says of the gate comes from its stored facts (gatefacts.go); only a conversation whose log
-	// has moved is read.
 	facts, err := s.gateFactsOfAll()
 	if err != nil {
 		return release.GateResult{}, nil, b, err
@@ -251,8 +245,6 @@ func (s *Server) cloudRequestHealth(cp *record.ConnectedProject) (bool, string) 
 	return true, ""
 }
 
-// cloudPreviewView points at the project's repository. A draft project has none until setup creates it; that is not a
-// failure, so the view is empty rather than an error.
 func (s *Server) cloudPreviewView(projectName string) previewView {
 	if cp, ok, err := s.Home.FindProjectByName(projectName); err == nil && ok && cp.Repository != "" {
 		return previewView{URL: "https://github.com/" + cp.Repository}

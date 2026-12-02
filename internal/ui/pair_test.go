@@ -7,8 +7,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// The unpredicted finding goes on with a full stop right after the second file name; the name must not keep it, or
-// the evidence handler refuses it and the "after" image never loads.
 func TestPairOfUnpredictedFindingKeepsCleanFileNames(t *testing.T) {
 	msg := fmt.Sprintf("%s at %s after %q (%s) looks different from staging, and the plan did not predict it: before %s, after %s. "+
 		"Either the change is wanted (the plan names the screen) or it is a side effect to undo.",

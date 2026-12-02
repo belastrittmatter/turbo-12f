@@ -15,7 +15,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// TeamRoleStat measures the contribution and effectiveness of a single development-team role.
 type TeamRoleStat struct {
 	Role              string  `json:"role"`
 	Title             string  `json:"title"`
@@ -34,7 +33,6 @@ type TeamRoleStat struct {
 	ContributionShare float64 `json:"contributionShare"`
 }
 
-// ContributorStat measures the activity, delivery output, and effectiveness of a human operator/collaborator.
 type ContributorStat struct {
 	Actor             string   `json:"actor"`
 	RequestsOpened    int      `json:"requestsOpened"`
@@ -52,7 +50,6 @@ type ContributorStat struct {
 	Tags              []string `json:"tags"`
 }
 
-// MilestoneStat aggregates sprint/roadmap task completion across conversations.
 type MilestoneStat struct {
 	Name         string   `json:"name"`
 	Sprint       int      `json:"sprint"`
@@ -127,7 +124,6 @@ var roleCatalog = map[string]roleMeta{
 	},
 }
 
-// RoleProfile returns the human-friendly team role title and responsibility for a factory role key.
 func RoleProfile(role string) (title, responsibility string) {
 	key := strings.ToLower(strings.TrimSpace(role))
 	if m, ok := roleCatalog[key]; ok {
@@ -155,7 +151,6 @@ func effectiveReportCostUSD(r record.RoleReport) float64 {
 	return 0
 }
 
-// AggregateTeamRoles computes quantitative contribution and effectiveness metrics for each development role.
 func AggregateTeamRoles(reports []record.RoleReport) []TeamRoleStat {
 	if len(reports) == 0 {
 		return []TeamRoleStat{}
@@ -217,7 +212,6 @@ func AggregateTeamRoles(reports []record.RoleReport) []TeamRoleStat {
 	return out
 }
 
-// NormalizeActor normalizes person/github event identifiers and excludes automated factory actors.
 func NormalizeActor(raw string) string {
 	s := strings.TrimSpace(raw)
 	s = strings.TrimPrefix(s, "person:")
@@ -255,7 +249,6 @@ func detailInt(detail map[string]any, key string) int {
 	}
 }
 
-// AggregateContributors compares human operators and collaborators across requests.
 func AggregateContributors(h record.Home, reqIDs []string) []ContributorStat {
 	byActor := map[string]*ContributorStat{}
 	ensure := func(raw string) *ContributorStat {
@@ -438,7 +431,6 @@ func AggregateContributors(h record.Home, reqIDs []string) []ContributorStat {
 	return out
 }
 
-// AggregateMilestones groups tasks into sprint milestones using EvTaskAdded sprint metadata.
 func AggregateMilestones(h record.Home, reqIDs []string) []MilestoneStat {
 	type bucket struct {
 		stat    MilestoneStat

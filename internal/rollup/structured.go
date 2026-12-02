@@ -64,7 +64,6 @@ func addModelUse(m map[modelKey]*ModelUse, c record.Cost) {
 	u.Seconds += c.Seconds
 }
 
-// addModelUses folds model rows of one conversation into a table over many.
 func addModelUses(into map[modelKey]*ModelUse, rows []ModelUse) {
 	for _, m := range rows {
 		k := modelKey{m.Harness, m.Model, m.Thinking}
@@ -119,12 +118,10 @@ type EventRow struct {
 	Step      string  `json:"step"`
 	Text      string  `json:"text"`
 	Detail    string  `json:"detail"`
-	// Hash seals this event; Prev is the hash of the event it follows. Together they are the log's hash chain.
-	Hash string `json:"hash,omitempty"`
-	Prev string `json:"prev,omitempty"`
+	Hash      string  `json:"hash,omitempty"`
+	Prev      string  `json:"prev,omitempty"`
 }
 
-// CellRun is the history behind one cell: how many attempts the step took and how often a later step sent the part back to it.
 type CellRun struct {
 	Attempts   int      `json:"attempts"`
 	SentBack   int      `json:"sentBack,omitempty"`
@@ -134,8 +131,7 @@ type CellRun struct {
 type Lane struct {
 	Task
 	Cells []StepCell `json:"cells"`
-	// Runs is parallel to Cells.
-	Runs []CellRun `json:"runs,omitempty"`
+	Runs  []CellRun  `json:"runs,omitempty"`
 }
 
 type StepSummary struct {
@@ -182,8 +178,6 @@ func (d data) laneSpend(rs []record.RoleReport, lane string) Spend {
 	return Spend{Tokens: tokens, USD: usd, EstimatedUSD: d.estimatedSpend(rs, lane), Seconds: secs}
 }
 
-// estimatedSpend is what the reports would cost at list prices, for a conversation whose cost no span priced. Once
-// spans price it there is one figure and no estimate.
 func (d data) estimatedSpend(rs []record.RoleReport, lane string) float64 {
 	if d.priced {
 		return 0
@@ -329,8 +323,6 @@ func (d data) lanes() []Lane {
 	return out
 }
 
-// totalSpend is the conversation's whole spend. Tokens, dollars and work time count every agent session, including the
-// roles that run before the build and the observer, which have no lane, so the figures add up to the per-role rows.
 func (d data) totalSpend() Spend {
 	roles, _ := d.roleCosts()
 	return d.spendOf(roles)
@@ -347,7 +339,6 @@ func (d data) spendOf(roles []RoleCost) Spend {
 	return out
 }
 
-// sessionIntervals is when each finished session ran.
 func (d data) sessionIntervals() []interval {
 	var out []interval
 	for _, s := range d.sessions {
@@ -358,8 +349,6 @@ func (d data) sessionIntervals() []interval {
 	return out
 }
 
-// sessionCost is what a session cost. A conversation priced from its spans takes every session's priced cost; one
-// that is not carries exactly the dollars its harness reported.
 func (d data) sessionCost(s session) float64 {
 	if d.priced {
 		return s.CostUSD
@@ -367,10 +356,6 @@ func (d data) sessionCost(s session) float64 {
 	return s.reportedUSD
 }
 
-// roleCosts is the spend per role and per model. Every agent session counts as one run of its role, so the roles
-// that run before the build (context, strategy) and the observer are in, whatever lane or report they belong to.
-// A role report only adds the runs that used no model (a script), and stands in for the role when it logged no
-// session at all.
 func (d data) roleCosts() ([]RoleCost, []ModelUse) {
 	per := map[string]*RoleCost{}
 	perModels := map[string]map[modelKey]*ModelUse{}
@@ -397,8 +382,6 @@ func (d data) roleCosts() ([]RoleCost, []ModelUse) {
 	for _, s := range d.sessions {
 		ran[s.Role] = true
 	}
-	// A session logs no reasoning level; take it from the role's reports, for the same model if one used it, else
-	// for the same harness (a report's model may be normalized differently from the session's).
 	thinking := map[[3]string]string{}
 	harnessThinking := map[[2]string]string{}
 	for _, r := range d.reports {
@@ -458,8 +441,7 @@ func (d data) roleCosts() ([]RoleCost, []ModelUse) {
 }
 
 type Progress struct {
-	Steps []string `json:"steps"`
-	// Owners names the team member who does each step when the conversation runs as a team.
+	Steps        []string          `json:"steps"`
 	Owners       map[string]string `json:"owners,omitempty"`
 	Lanes        []Lane            `json:"lanes"`
 	Spend        Spend             `json:"spend"`

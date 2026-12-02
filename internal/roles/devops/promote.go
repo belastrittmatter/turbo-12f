@@ -19,7 +19,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// UnmarshalJSON reads an artifact.json written before the project rename, whose key was `product`.
 func (a *Artifact) UnmarshalJSON(data []byte) error {
 	type plain Artifact
 	legacy := struct {
@@ -44,12 +43,8 @@ type Artifact struct {
 	Dir     string  `json:"-"`
 }
 
-// ArtifactKind is the documents kind of a kept artifact (key "<project>/<tree>"). The record is in the database;
-// the built files (dist/) are a cache of the tree under the state home's scratch, built by the deploy dry-run on
-// the host that ran it. A host that does not have them cannot deploy the artifact until the tree is built there.
 const ArtifactKind = "artifact"
 
-// PromotionsStream is the log stream of a project's promotions.
 func promotionsStream(project string) string { return "promotions:" + project }
 
 func artifactKey(project, tree string) string { return project + "/" + tree }
@@ -58,8 +53,6 @@ func distDir(home record.Home, project, tree string) string {
 	return filepath.Join(home.Dir, "artifacts", project, tree, "dist")
 }
 
-// KeepArtifact keeps the artifact of a tree: its record in the database and a copy of the built files. A tree that
-// already has an artifact keeps it.
 func KeepArtifact(home record.Home, a Artifact, built string) (Artifact, error) {
 	if existing, err := LoadArtifact(home, a.Project, a.Tree); err == nil {
 		if existing.Dir == "" {
@@ -86,7 +79,6 @@ func KeepArtifact(home record.Home, a Artifact, built string) (Artifact, error) 
 	return a, nil
 }
 
-// cacheDist copies the built files into the tree's cache folder (atomically: a half copy is never visible).
 func cacheDist(home record.Home, project, tree, built string) error {
 	dist := distDir(home, project, tree)
 	if _, err := os.Stat(dist); err == nil {
@@ -116,8 +108,6 @@ func cacheDist(home record.Home, project, tree, built string) error {
 	return nil
 }
 
-// LoadArtifact reads the kept artifact of a tree (db.ErrNotFound if there is none). Dir is its built files, ""
-// when this host does not have them.
 func LoadArtifact(home record.Home, project, tree string) (Artifact, error) {
 	doc, err := home.DB.GetDoc(context.Background(), ArtifactKind, artifactKey(project, tree))
 	if err != nil {
@@ -138,7 +128,6 @@ func dirExists(p string) bool {
 	return err == nil && info.IsDir()
 }
 
-// Artifacts lists every kept artifact of a project, in no particular order.
 func Artifacts(home record.Home, project string) ([]Artifact, error) {
 	docs, err := home.DB.ListDocs(context.Background(), ArtifactKind, project+"/")
 	if err != nil {
@@ -217,16 +206,15 @@ func Classify(output string) FailureClass {
 }
 
 type Promotion struct {
-	Tree     string `json:"tree"`
-	Commit   string `json:"commit"`
-	Deployer string `json:"deployer"`
-	Outcome  string `json:"outcome"`
-	Class    string `json:"class,omitempty"`
-	Previous string `json:"previous,omitempty"`
-	Detail   string `json:"detail,omitempty"`
-	// URL is where a real deploy went live (empty for a dry run).
-	URL string  `json:"url,omitempty"`
-	At  float64 `json:"at"`
+	Tree     string  `json:"tree"`
+	Commit   string  `json:"commit"`
+	Deployer string  `json:"deployer"`
+	Outcome  string  `json:"outcome"`
+	Class    string  `json:"class,omitempty"`
+	Previous string  `json:"previous,omitempty"`
+	Detail   string  `json:"detail,omitempty"`
+	URL      string  `json:"url,omitempty"`
+	At       float64 `json:"at"`
 }
 
 func Promotions(home record.Home, project string) ([]Promotion, error) {

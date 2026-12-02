@@ -1,4 +1,3 @@
-// Package schema implements a small JSON Schema subset for host tool parameters and validation.
 package schema
 
 import (
@@ -11,7 +10,6 @@ import (
 	"sync"
 )
 
-// S is a schema (or any JSON value in one).
 type S = map[string]any
 
 var patternCache sync.Map
@@ -28,8 +26,6 @@ func compilePattern(expr string) (*regexp.Regexp, error) {
 	return actual.(*regexp.Regexp), nil
 }
 
-// Object is an object with the given properties; the properties named in required must be present, and any
-// other property is refused (additionalProperties: false).
 func Object(props map[string]any, required ...string) S {
 	s := S{"type": "object", "properties": props, "additionalProperties": false}
 	if len(required) > 0 {
@@ -42,13 +38,10 @@ func Object(props map[string]any, required ...string) S {
 	return s
 }
 
-// String is any string; Text is a string with at least one character.
 func String() S { return S{"type": "string"} }
 
-// Text is a string with at least one character.
 func Text() S { return S{"type": "string", "minLength": 1} }
 
-// Pattern is a string that matches the regular expression.
 func Pattern(re string) S {
 	if _, err := compilePattern(re); err != nil {
 		panic("schema: pattern: " + err.Error())
@@ -56,13 +49,10 @@ func Pattern(re string) S {
 	return S{"type": "string", "pattern": re}
 }
 
-// Bool is true or false.
 func Bool() S { return S{"type": "boolean"} }
 
-// Int is an integer of at least minVal.
 func Int(minVal int) S { return S{"type": "integer", "minimum": minVal} }
 
-// Enum is one of the values.
 func Enum(values ...string) S {
 	list := make([]any, len(values))
 	for i, v := range values {
@@ -71,7 +61,6 @@ func Enum(values ...string) S {
 	return S{"type": "string", "enum": list}
 }
 
-// Array is a list of items with at most maxItems entries (maxItems 0: no limit).
 func Array(items S, maxItems int) S {
 	s := S{"type": "array", "items": items}
 	if maxItems > 0 {
@@ -80,14 +69,12 @@ func Array(items S, maxItems int) S {
 	return s
 }
 
-// NonEmptyArray is a list with at least one item.
 func NonEmptyArray(items S) S {
 	s := Array(items, 0)
 	s["minItems"] = 1
 	return s
 }
 
-// Described adds a description to a schema.
 func Described(s S, text string) S {
 	out := S{}
 	maps.Copy(out, s)
@@ -95,7 +82,6 @@ func Described(s S, text string) S {
 	return out
 }
 
-// Unmarshal decodes validated tool arguments into T.
 func Unmarshal[T any](args map[string]any) (T, error) {
 	var out T
 	raw, err := json.Marshal(args)
@@ -108,7 +94,6 @@ func Unmarshal[T any](args map[string]any) (T, error) {
 	return out, nil
 }
 
-// Decode validates args against s and unmarshals them into T.
 func Decode[T any](tool string, s S, args map[string]any) (T, error) {
 	var zero T
 	if vs := Validate(s, args); len(vs) > 0 {
@@ -117,9 +102,7 @@ func Decode[T any](tool string, s S, args map[string]any) (T, error) {
 	return Unmarshal[T](args)
 }
 
-// Violation is one way a value breaks its schema.
 type Violation struct {
-	// Path is where, as the model wrote it: `map_delta.add[1].quote`; "" is the call itself.
 	Path    string
 	Message string
 }
@@ -131,7 +114,6 @@ func (v Violation) String() string {
 	return v.Path + ": " + v.Message
 }
 
-// Validate returns every violation of s by v, in a stable order; none means v is valid.
 func Validate(s S, v any) []Violation {
 	var out []Violation
 	validate(s, v, "", &out)
@@ -218,7 +200,7 @@ func validate(s S, v any, path string, out *[]Violation) {
 				continue
 			}
 			if obj[k] == nil {
-				continue // a null is as good as absent; "is required" above names a missing required one
+				continue
 			}
 			validate(sub, obj[k], join(path, k), out)
 		}
@@ -293,7 +275,6 @@ func validate(s S, v any, path string, out *[]Violation) {
 	}
 }
 
-// Message joins violations into the text a refused call answers with, one per line.
 func Message(vs []Violation) string {
 	lines := make([]string, len(vs))
 	for i, v := range vs {

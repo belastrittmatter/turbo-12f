@@ -9,31 +9,22 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/hosting"
 )
 
-// Provider is a hosting account the factory publishes test sites on.
 type Provider interface {
-	// Name is "cloudflare" or "vercel", as the rows record it.
 	Name() string
 	// ServesServer says whether the provider can run a project's Worker; Vercel serves static files only.
 	ServesServer() bool
 	Publish(ctx context.Context, s Site) (Published, error)
-	// Delete removes what Publish created: the site's resource and the databases (by name) that came with it.
 	Delete(ctx context.Context, resource string, databases []string) error
 }
 
-// Site is one project's test site to publish.
 type Site struct {
-	// Name is the site's name at the provider (try-<project>).
-	Name string
-	// Dist is the project's built output.
-	Dist    string
-	Project hosting.Project
-	// Domain is the address under the factory's test domain, "" to use the provider's own.
-	Domain string
-	// Databases maps a D1 binding of the project to the name its test copy gets.
+	Name      string
+	Dist      string
+	Project   hosting.Project
+	Domain    string
 	Databases map[string]string
 }
 
-// Published is a site that is up.
 type Published struct {
 	URL  string
 	Note string
@@ -88,8 +79,6 @@ func (p cloudflareProvider) Delete(ctx context.Context, resource string, databas
 	return nil
 }
 
-// Providers lists the accounts the config holds, Cloudflare first: it runs a project's Worker, Vercel does not. ops
-// makes their calls (hosting.Adapter outside tests).
 func (c Config) Providers(ops hosting.Ops) []Provider {
 	var out []Provider
 	if c.CloudflareToken != "" && c.CloudflareAccount != "" {

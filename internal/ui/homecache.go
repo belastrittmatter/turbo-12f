@@ -248,17 +248,12 @@ func (s *Server) homeEntries() ([]*homeReqEntry, error) {
 	return s.entriesOf(convs)
 }
 
-// homeBuildParallel is how many conversation summaries are built at once.
 const homeBuildParallel = 8
 
-// entriesOf is homeEntries for conversations already listed.
 func (s *Server) entriesOf(convs []uistate.Conversation) ([]*homeReqEntry, error) {
 	return s.entriesWith(convs, nil)
 }
 
-// entriesWith builds the summary of each conversation, from the cheapest source that is current: the one this
-// process holds, then the one stored in the database (read here, unless the caller already has the stored summaries),
-// and only then the conversation's log. Only the logs that are needed are read, and they are read with one request.
 func (s *Server) entriesWith(convs []uistate.Conversation, saved map[string]json.RawMessage) ([]*homeReqEntry, error) {
 	ids := make([]string, 0, len(convs))
 	for _, c := range convs {
@@ -297,7 +292,6 @@ func (s *Server) entriesWith(convs []uistate.Conversation, saved map[string]json
 		if err := s.Home.PrimeEvents(needIDs, atLeast); err != nil {
 			return nil, err
 		}
-		// A summary that is not held costs a few reads; build the missing ones side by side.
 		sem := make(chan struct{}, homeBuildParallel)
 		var wg sync.WaitGroup
 		for _, i := range need {
@@ -334,8 +328,6 @@ func (s *Server) loadHomeReq(id string) (*homeReqEntry, bool) {
 	return s.loadHomeReqOf(c)
 }
 
-// loadHomeReqOf is the summary of one conversation. It is rebuilt only when the conversation's log or context
-// state moved on since the cached one was made (the stamp), and always carries the person's own title, pin and archive.
 func (s *Server) loadHomeReqOf(c uistate.Conversation) (*homeReqEntry, bool) {
 	id := c.ID
 	if cached, ok := s.homeCache.getRequest(s.Home.Dir, id); ok && cached.stamp == c.Stamp {

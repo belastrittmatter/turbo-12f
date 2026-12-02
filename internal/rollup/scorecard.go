@@ -41,7 +41,7 @@ const (
 
 type Proposal struct {
 	Kind        string    `json:"kind"`
-	Window      string    `json:"window"` // the window's first day, YYYY-MM-DD
+	Window      string    `json:"window"`
 	Count       int       `json:"count"`
 	Bad         int       `json:"bad"`
 	Ratio       float64   `json:"ratio"`
@@ -134,7 +134,6 @@ func ScoreView(h record.Home, window time.Duration, now time.Time) (Scorecard, e
 	return ScoreViewFor(h, window, now, nil)
 }
 
-// ScoreViewFor is ScoreView over only the conversations in only (all of them when only is nil).
 func ScoreViewFor(h record.Home, window time.Duration, now time.Time, only map[string]bool) (Scorecard, error) {
 	sc := Scorecard{From: now.Add(-window), To: now, Roles: map[string]*RoleScore{}, Escalated: map[string]int{}}
 	ids, err := h.Requests()

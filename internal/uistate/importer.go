@@ -14,8 +14,6 @@ func init() { importer.Register("ui", importer.OrderUI, importUI) }
 
 var requestID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// importUI loads what an old home's UI kept: each conversation's ui-meta.json, access/agent.json and
-// access/inbox-sent.json.
 func importUI(ctx context.Context, e *importer.Env) error {
 	dirs, err := e.ReadDir("requests")
 	if err != nil {

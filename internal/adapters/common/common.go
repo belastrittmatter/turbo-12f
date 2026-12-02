@@ -1,16 +1,3 @@
-// Package common holds what the delivery, intake and job adapters share. Adapters are
-// programs that run outside the factory core, hold the host's credentials and talk to
-// the network; the core never imports this package.
-//
-// Outcome rules (from the original Turbo's integration lessons):
-//   - A failed READ is always `uncertain`. The adapter could not establish the remote
-//     state: a 401/403 or a 5xx on a read is not a denial and not a rejection.
-//   - A failed MUTATION is `denied` on 403 (permission or policy), `rejected` on 404, 422
-//     and other definite 4xx (the remote said no), and `uncertain` on 5xx, timeouts and
-//     transport errors (the mutation may or may not have landed).
-//   - An adapter exits 0 when it wrote a report, whatever the outcome. A non-zero exit
-//     means the adapter itself could not run (missing token, missing run record, bad
-//     arguments) and no report exists.
 package common
 
 import (
@@ -36,24 +23,16 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Env is everything an adapter reads from outside itself, so a test can pass fakes:
-// the process environment, the streams, the HTTP client and `git remote get-url origin`.
 type Env struct {
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 	Getenv         func(string) string
-	// HTTP is nil for http.DefaultClient. A test passes a client whose Transport answers in-process.
-	HTTP *http.Client
-	// Git runs `git -C dir args...` and returns stdout; a non-zero exit is an error.
-	Git func(dir string, args ...string) (string, error)
-	Now func() time.Time
-	// Open binds the database and the state home's scratch directory dir. nil is OpenHome (DATABASE_URL); a test
-	// passes one on its own schema.
-	Open func(dir string) (record.Home, error)
+	HTTP           *http.Client
+	Git            func(dir string, args ...string) (string, error)
+	Now            func() time.Time
+	Open           func(dir string) (record.Home, error)
 }
 
-// OpenHome opens the database named by DATABASE_URL, applies the schema it lacks and binds it with the scratch
-// directory dir.
 func OpenHome(dir string) (record.Home, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -66,7 +45,6 @@ func OpenHome(dir string) (record.Home, error) {
 	return record.Open(client, abs)
 }
 
-// Home is the state home for the scratch directory dir, opened through Open.
 func (e Env) Home(dir string) (record.Home, error) {
 	open := e.Open
 	if open == nil {
@@ -75,7 +53,6 @@ func (e Env) Home(dir string) (record.Home, error) {
 	return open(dir)
 }
 
-// OSEnv is the real process environment.
 func OSEnv() Env {
 	return Env{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
 		Git: runGit, Now: time.Now}
@@ -88,7 +65,6 @@ func runGit(dir string, args ...string) (string, error) {
 	return string(out), err
 }
 
-// OriginURL is the origin remote of the git checkout at dir, "" when it has none.
 func (e Env) OriginURL(dir string) string {
 	out, err := e.Git(dir, "remote", "get-url", "origin")
 	if err != nil {
@@ -97,11 +73,9 @@ func (e Env) OriginURL(dir string) string {
 	return strings.TrimSpace(out)
 }
 
-// Printf writes to Stdout; Errorf writes to Stderr, each with a trailing newline.
 func (e Env) Printf(format string, args ...any) { fmt.Fprintf(e.Stdout, format+"\n", args...) }
 func (e Env) Errorf(format string, args ...any) { fmt.Fprintf(e.Stderr, format+"\n", args...) }
 
-// Fatal is an adapter that cannot run: Code is the exit status, Msg goes to stderr.
 type Fatal struct {
 	Code int
 	Msg  string
@@ -109,10 +83,8 @@ type Fatal struct {
 
 func (f Fatal) Error() string { return f.Msg }
 
-// Die is a Fatal with exit status 1, as Python's `SystemExit("message")`.
 func Die(format string, args ...any) error { return Fatal{Code: 1, Msg: fmt.Sprintf(format, args...)} }
 
-// Exit prints err on stderr and returns the exit status it stands for.
 func (e Env) Exit(err error) int {
 	if err == nil {
 		return 0
@@ -125,21 +97,15 @@ func (e Env) Exit(err error) int {
 	return code
 }
 
-// Response is one HTTP call's result. Status is 0 on a transport failure (timeout, DNS,
-// refused), and then Err says why. Body is parsed JSON (numbers kept as json.Number)
-// when the response has any, nil when it is empty, and {"raw": text} when it is not JSON.
 type Response struct {
 	Status int
 	Body   any
 	Err    string
-	// Header is the response's headers (a paged API links its next page there); nil on a transport failure.
 	Header http.Header
 }
 
-// DefaultTimeout is one call's limit when the adapter does not pass one.
 const DefaultTimeout = 10 * time.Second
 
-// Request is one HTTP call with a bearer token and an optional JSON payload.
 func (e Env) Request(method, url, token string, payload any, timeout time.Duration) Response {
 	if timeout <= 0 {
 		timeout = DefaultTimeout
@@ -181,7 +147,6 @@ func (e Env) Request(method, url, token string, payload any, timeout time.Durati
 	return Response{Status: resp.StatusCode, Body: ParseJSON(raw), Header: resp.Header}
 }
 
-// ParseJSON is the response body as data: nil when empty, {"raw": text} when not JSON.
 func ParseJSON(raw []byte) any {
 	if len(raw) == 0 {
 		return nil
@@ -193,8 +158,6 @@ func ParseJSON(raw []byte) any {
 	return v
 }
 
-// ReadOutcome is the outcome for a failed read: always uncertain, since nothing may be
-// concluded about the remote state from the failure.
 func ReadOutcome(r Response) (outcome, detail string) {
 	if r.Err != "" {
 		return "uncertain", r.Err
@@ -205,9 +168,6 @@ func ReadOutcome(r Response) (outcome, detail string) {
 	return "uncertain", fmt.Sprintf("read returned %d", r.Status)
 }
 
-// MutationOutcome is the outcome for a failed mutation: denied only when the remote
-// refused permission, rejected when it definitively said no, uncertain when the effect
-// is unknown.
 func MutationOutcome(r Response) (outcome, detail string) {
 	switch {
 	case r.Err != "":
@@ -249,8 +209,6 @@ func cut(s string, n int) string {
 	return s
 }
 
-// Dig reads a nested value: Dig(pr, "head", "sha") is Python's (pr.get("head") or {}).get("sha").
-// Anything that is not an object on the way gives nil.
 func Dig(v any, keys ...string) any {
 	for _, key := range keys {
 		obj, ok := v.(map[string]any)
@@ -262,13 +220,11 @@ func Dig(v any, keys ...string) any {
 	return v
 }
 
-// Str is v when it is a string, "" otherwise.
 func Str(v any) string {
 	s, _ := v.(string)
 	return s
 }
 
-// Truthy is Python's truthiness for decoded JSON.
 func Truthy(v any) bool {
 	switch x := v.(type) {
 	case nil:
@@ -288,7 +244,6 @@ func Truthy(v any) bool {
 	return true
 }
 
-// Text is Python's str() for decoded JSON: None, True, False, numbers and strings as written.
 func Text(v any) string {
 	switch x := v.(type) {
 	case nil:
@@ -310,10 +265,8 @@ func Text(v any) string {
 	return string(data)
 }
 
-// Head12 is the first 12 characters of a hash, or what Text says of a missing one.
 func Head12(v any) string { return cut(Text(v), 12) }
 
-// Ref is a report ref: the string, or nil when v is not one.
 func Ref(v any) *string {
 	if s, ok := v.(string); ok {
 		return &s
@@ -321,8 +274,6 @@ func Ref(v any) *string {
 	return nil
 }
 
-// Report is what an adapter writes and `t12 deliver` records. The fields are in the order
-// of their sorted JSON keys, so the file is the same bytes as the Python adapter wrote.
 type Report struct {
 	Adapter   string  `json:"adapter"`
 	CheckedAt float64 `json:"checked_at"`
@@ -333,7 +284,6 @@ type Report struct {
 	TaskID    string  `json:"task_id"`
 }
 
-// NewReport builds a report stamped with the Env's clock.
 func (e Env) NewReport(adapter, taskID, head, outcome string, ref *string, detail string) Report {
 	now := time.Now
 	if e.Now != nil {
@@ -353,7 +303,6 @@ func WriteReport(path string, data any) error {
 	return store.AtomicWrite(path, out, 0o644)
 }
 
-// ReadRun is the run record of a task in the state home.
 func ReadRun(h record.Home, taskID string) (map[string]any, error) {
 	exists, err := model.RunExists(h, taskID)
 	if err != nil {
@@ -365,7 +314,6 @@ func ReadRun(h record.Home, taskID string) (map[string]any, error) {
 	return model.ReadRun(h, taskID)
 }
 
-// Candidate is the commit the run staged for delivery; the adapter refuses a run with none.
 func Candidate(run map[string]any) (string, error) {
 	commit := Str(Dig(run, "candidate", "commit"))
 	if commit == "" {
@@ -374,9 +322,6 @@ func Candidate(run map[string]any) (string, error) {
 	return commit, nil
 }
 
-// SourceLines are the lines of a change-request body that link the task's origin. The
-// closing keyword is only for an issue in the same repo as the change request; an issue
-// elsewhere gets a plain link, never a close. issueAdapter "" never closes.
 func SourceLines(source any, issueAdapter, repo string) []string {
 	src, ok := source.(map[string]any)
 	if !ok || len(src) == 0 {
@@ -427,7 +372,6 @@ func UntrustedBlock(text string) string {
 	return fence + "text\n" + text + "\n" + fence + "\n"
 }
 
-// ManifestText is the task's evidence manifest, "" when it has none.
 func ManifestText(h record.Home, taskID string) (string, error) {
 	data, err := h.ReadFile(model.RunScope(taskID), "manifest.txt")
 	if errors.Is(err, record.ErrNoFile) {
@@ -436,9 +380,6 @@ func ManifestText(h record.Home, taskID string) (string, error) {
 	return string(data), err
 }
 
-// ChangeRequestBody is the default change-request body. The task's title, criteria and
-// manifest may come from an issue author, so they go in as inert text; only the factory's
-// own lines can link or close an issue.
 func ChangeRequestBody(h record.Home, taskID string, run map[string]any, candidate, issueAdapter, repo string) (string, error) {
 	task := []string{Text(run["title"]), "", "Acceptance criteria:"}
 	if criteria, ok := run["acceptance_criteria"].([]any); ok {
@@ -464,8 +405,6 @@ func ChangeRequestBody(h record.Home, taskID string, run map[string]any, candida
 
 var scpRemoteRe = regexp.MustCompile(`^(?:[^@/]+@)?([^:/]+):(.+)$`)
 
-// ParseRemote is (host, path) from an scp-style or URL git remote; ok is false when the
-// URL is neither. The path has no leading slash and no .git suffix.
 func ParseRemote(remote string) (host, path string, ok bool) {
 	if m := scpRemoteRe.FindStringSubmatch(remote); m != nil && !strings.HasPrefix(m[2], "//") {
 		host, path = m[1], m[2]
@@ -504,8 +443,6 @@ func MissingBranchOutcome(branch string, projectStatus int) (outcome, detail str
 		"(status %s); check the token and project name", PyRepr(branch), status)
 }
 
-// PyRepr is Python's repr() of a string: single quotes unless the text holds one and no
-// double quote. The same text the Python adapters put in their details.
 func PyRepr(s string) string {
 	quote := byte('\'')
 	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
@@ -527,7 +464,6 @@ func PyRepr(s string) string {
 		case r < 0x20 || r == 0x7f:
 			fmt.Fprintf(&b, `\x%02x`, r)
 		case !unicode.IsPrint(r):
-			// str.isprintable: separators other than a space, controls, format and unassigned.
 			switch {
 			case r < 0x100:
 				fmt.Fprintf(&b, `\x%02x`, r)

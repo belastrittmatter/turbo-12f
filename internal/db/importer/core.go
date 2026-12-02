@@ -15,13 +15,9 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// FileScope names the namespace of a folder's files in table files.
 func RequestScope(id string) string { return "request:" + id }
 func RunScope(id string) string     { return "run:" + id }
 
-// ImportTree copies every regular file under dir (relative to the home) into blobs and files as scope, with paths
-// relative to dir and '/' separators. skip, if given, names files (relative to dir) to leave out. A symlink is
-// skipped with a warning. Re-importing an unchanged file changes nothing.
 func (e *Env) ImportTree(ctx context.Context, scope, dir string, skip func(rel string) bool) error {
 	root := e.Path(dir)
 	if _, err := os.Lstat(root); errors.Is(err, fs.ErrNotExist) {
@@ -51,7 +47,6 @@ func (e *Env) ImportTree(ctx context.Context, scope, dir string, skip func(rel s
 	})
 }
 
-// ImportFile stores data as a blob and points scope/path at it. The file's revision grows only if its content changed.
 func (e *Env) ImportFile(ctx context.Context, scope, path string, data []byte) error {
 	e.Count("files", 1)
 	e.Count("bytes", len(data))
@@ -103,8 +98,6 @@ func importFiles(ctx context.Context, e *Env) error {
 	return nil
 }
 
-// importRuns loads run records (runs/<id>.json), their lanes (runs/<id>/lanes/<unit>.json) and the home's
-// config.json. These are open-ended JSON; the whole document is kept.
 func importRuns(ctx context.Context, e *Env) error {
 	entries, err := e.ReadDir("runs")
 	if err != nil {
@@ -202,15 +195,11 @@ ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 
 WHERE documents.doc IS DISTINCT FROM EXCLUDED.doc`, kind, key, json.RawMessage(raw)))
 }
 
-// PutDoc upserts the document kind/key from v; the revision grows only if the content changed.
 func (e *Env) PutDoc(ctx context.Context, kind, key string, v any) error {
 	e.Count(kind, 1)
 	return e.putDoc(ctx, kind, key, v)
 }
 
-// ImportLog copies the JSON-lines file rel into log_entries as stream. It is idempotent through a marker document:
-// a stream already imported from identical bytes is left alone, a half-written import is cleared and redone, and a
-// stream that has entries but no marker (written by the live factory) is refused rather than mixed with.
 func (e *Env) ImportLog(ctx context.Context, stream, rel string) error {
 	data, err := e.ReadFile(rel)
 	if errors.Is(err, fs.ErrNotExist) {

@@ -15,8 +15,6 @@ import (
 	core "github.com/huyle-gradion/turbo-12f/internal/docs"
 )
 
-// CallSocket asks the forwarder listening on socket to run one context7 tool and returns its text. The core reaches
-// it through `t12-adapter context7 call`, so the HTTP client stays out of the core.
 func CallSocket(ctx context.Context, socket, tool string, args map[string]any) (string, error) {
 	if socket == "" {
 		return "", errors.New("context7 socket path is empty")

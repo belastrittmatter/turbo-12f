@@ -5,10 +5,6 @@ import (
 	"strings"
 )
 
-// Split reads a command line the way Python's shlex.split does (POSIX mode): words are cut at
-// blanks, single quotes keep everything, double quotes keep everything but let a backslash escape
-// `"`, `\`, `$` and a backtick, and a backslash outside quotes escapes the next character. An
-// unbalanced quote or a trailing backslash is an error.
 func Split(line string) ([]string, error) {
 	var words []string
 	var word strings.Builder
@@ -61,7 +57,6 @@ func Split(line string) ([]string, error) {
 	return words, nil
 }
 
-// Quote is shlex.quote: the word as one shell word.
 func Quote(s string) string {
 	if s == "" {
 		return "''"
@@ -79,7 +74,6 @@ func Quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
-// Join is shlex.join: each word quoted, joined by one space.
 func Join(words []string) string {
 	quoted := make([]string, len(words))
 	for i, w := range words {

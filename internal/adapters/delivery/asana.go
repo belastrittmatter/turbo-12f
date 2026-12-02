@@ -11,8 +11,6 @@ var asanaFlags = flagSet{adapter: "asana", command: "complete", targetFlag: "tas
 	targetHelp: "Asana task GID (default: task file asana_task_gid)",
 	apiBase:    "https://app.asana.com/api/1.0"}
 
-// asanaMain marks the Asana task complete with a comment that carries the manifest summary
-// and the reviewed head, then reads the task back.
 func asanaMain(args []string, env common.Env) int {
 	fl, code, ok := asanaFlags.parse(env, args)
 	if !ok {
@@ -57,7 +55,6 @@ func complete(env common.Env, fl flags, run map[string]any, candidate, manifest,
 	done := func(outcome, detail string, ref *string) common.Report {
 		return env.NewReport("asana", fl.taskID, candidate, outcome, ref, detail)
 	}
-	// readTask is the task as Asana shows it; a nil task comes with the outcome to report.
 	readTask := func() (data map[string]any, outcome, detail string) {
 		r := env.Request("GET", taskURL+"?opt_fields=completed,name,permalink_url", token, nil, timeout)
 		if r.Status == 404 {

@@ -9,8 +9,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/roles/qc"
 )
 
-// axeFindings turns the serious and critical accessibility violations axe-core found on a shot into a finding.
-// They advise, they do not fail the check: the verdict is about unplanned change and unstyled screens.
 func axeFindings(s qc.Shot) []record.Finding {
 	serious := s.Axe["critical"] + s.Axe["serious"]
 	if serious == 0 {
@@ -21,9 +19,6 @@ func axeFindings(s qc.Shot) []record.Finding {
 			s.Screen, s.Viewport, serious, s.Axe["critical"], s.Axe["serious"], s.Axe["moderate"], s.Axe["critical"]+s.Axe["serious"]+s.Axe["moderate"]+s.Axe["minor"])}}
 }
 
-// recordStats writes the lane's UI sloppiness samples: the pixel difference on screens the plan did not name, the
-// accessibility counts the capture collected, and the one-off styling the change added to UI source. It is best
-// effort and returns nothing: a run never waits for or fails on it.
 func recordStats(in Input, counts map[string]int, diffSum float64, diffN int) {
 	if metrics.Default() == nil {
 		return

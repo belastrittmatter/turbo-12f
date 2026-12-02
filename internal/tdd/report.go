@@ -13,8 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
-// WithJSON adds -json to a `go test` command (`go test ...` or `go -C dir test ...`).
-// ok is false for any other command, which is then run as it is.
 func WithJSON(argv []string) (out []string, ok bool) {
 	at, ok := runner.GoTestIndex(argv)
 	if !ok {
@@ -30,25 +28,16 @@ func WithJSON(argv []string) (out []string, ok bool) {
 	return append(out, argv[at+1:]...), true
 }
 
-// GoJSONRun is true when argv is a run whose output the core reads as `go test -json` events: the
-// profile's test_report is go-json and the command is a `go test` that has the flag. The runner then
-// drops the output events of passing tests as they stream (runner.Spec.GoJSON).
 func GoJSONRun(report string, argv []string) bool {
 	out, ok := WithJSON(argv)
 	return report == "go-json" && ok && len(out) == len(argv)
 }
 
-// goReport is a `go test -json` run: the text the test binaries printed, and the failing tests.
 type goReport struct {
-	// Text is the output the way `go test` prints it without -json.
-	Text string
-	// FailText is Text without the output of tests that passed: what the package printed and what
-	// the failing tests printed. It names no test that did not fail.
+	Text     string
 	FailText string
-	// Events is how many lines were go test events.
-	Events int
-	// Failed are the failing tests that have no failing subtest, sorted.
-	Failed []string
+	Events   int
+	Failed   []string
 }
 
 type goEvent struct {
@@ -58,8 +47,6 @@ type goEvent struct {
 	Elapsed float64
 }
 
-// ParseGoJSON reads the output of `go test -json`. A line that is not an event (a build
-// message, a panic trace printed by the go tool itself) is kept in the text as it is.
 func ParseGoJSON(output string) goReport {
 	var report goReport
 	var text strings.Builder
@@ -108,8 +95,6 @@ func ParseGoJSON(output string) goReport {
 
 type redProblem struct{ check, message string }
 
-// checkRed is the verdict on a red run: nil when the new test failed properly, else what is wrong.
-// The output the other checks read is returned too (a go-json run's text, not its events).
 func checkRed(tdd map[string]any, args map[string]any, tier string, out Outcome, addsItems bool) (*redProblem, string, error) {
 	output := out.Output
 	switch {
@@ -185,7 +170,6 @@ func checkRed(tdd map[string]any, args map[string]any, tier string, out Outcome,
 	base := path.Base(model.Str(args["test_file"]))
 	line := model.Int(args["last_assertion_line"])
 	if kind == "vitest-json" {
-		// The report names the failing test's file and line itself; no text has to be searched for them.
 		if failed := vitest.Failed[0]; path.Base(failed.File) != base || failed.Line != line {
 			shown := "no line inside " + path.Base(failed.File)
 			if failed.Line > 0 {
@@ -210,7 +194,7 @@ func checkRed(tdd map[string]any, args map[string]any, tier string, out Outcome,
 			return &redProblem{"red-count", fmt.Sprintf("exactly one test must fail; the run reports %d failing tests (%s)",
 				len(report.Failed), strings.Join(report.Failed, ", "))}, output, nil
 		}
-	case "vitest-json": // one failure, checked above
+	case "vitest-json":
 	default:
 		if p := model.Str(tdd["failure_count_pattern"]); p != "" {
 			re, err := pattern(p)
@@ -239,9 +223,6 @@ func tookText(o Outcome) string {
 
 var testLineRe = regexp.MustCompile(`--- (?:PASS|FAIL): (\S+) \((\d+(?:\.\d+)?)s\)`)
 
-// SlowestTests are the n slowest tests a run reports, slowest first, each {test, elapsed_s}: from
-// `go test -json` events, or from `--- PASS: Name (1.23s)` lines. Empty when the output names no
-// test times. They are plain maps so a record holding them re-encodes to the bytes it was hashed as.
 func SlowestTests(output string, n int) []map[string]any {
 	seen := map[string]float64{}
 	for _, line := range strings.Split(output, "\n") {

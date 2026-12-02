@@ -11,12 +11,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// What a person did, and when, read from the records the factory already keeps: the conversations' event log
-// (opened, answered, plan confirmed, approved, delivered), the boards' audit logs (tickets filed, comments) and the
-// release ledgers (sign-offs). Nothing is stored for it: one query buckets the events by UTC day, and the viewer's
-// access to the project decides what is counted (see activityVisible).
-
-// Kinds of activity. The web app names and draws each one.
 const (
 	actConversation = "conversation"
 	actAnswer       = "answer"
@@ -27,7 +21,6 @@ const (
 	actComment      = "comment"
 )
 
-// activityKinds counts actions per kind; a kind with none is left out of the JSON.
 type activityKinds struct {
 	Conversation int `json:"conversation,omitempty"`
 	Answer       int `json:"answer,omitempty"`
@@ -60,27 +53,22 @@ func (k *activityKinds) slot(kind string) *int {
 
 func (k *activityKinds) add(kind string, n int) { *k.slot(kind) += n }
 
-// heatWeeks is how many weeks the default heat map covers.
 const heatWeeks = 52
 
-// maxFeed bounds the activity feed of one answer.
 const maxFeed = 150
 
-// activityRow is one person's activity of one kind on one UTC day in one conversation or ticket.
 type activityRow struct {
 	Day     string
 	Kind    string
-	Source  string // "request", "board" or "release": where the row was read
-	Ref     string // the conversation or ticket
+	Source  string
+	Ref     string
 	Project string
 	Title   string
-	Opener  string // who opened the conversation: it decides who may see work outside any project
+	Opener  string
 	N       int
 	Last    time.Time
 }
 
-// The events that count, by where they are read. "by" names people as an email, "person:<email>" or "github:<login>";
-// the automated actors (observer, factory:*, orchestrator) never match a person.
 const activitySQL = `WITH acts AS (
   SELECT e.created_at AS at, 'request' AS src, substr(e.stream, 9) AS ref, '' AS project, '' AS hint,
     CASE e.doc->>'type' WHEN 'request-opened' THEN 'conversation' WHEN 'input' THEN 'answer'
@@ -124,12 +112,8 @@ FROM rows GROUP BY 1, 2, 3, 4, 5, 6, 7`
 FROM rows GROUP BY 1, 2, 3`
 )
 
-// genericActors are names the factory writes for no one in particular; no account answers to them.
 var genericActors = map[string]bool{"person": true, "github": true, "factory": true, "observer": true, "orchestrator": true, "system": true}
 
-// activityIdents are the names the records may use for u: the email, the handle, the GitHub login and the part of
-// the email before the @ — each only while no other account answers to the same name, so one person's work is never
-// counted for another.
 func activityIdents(st access.State, u access.User) []string {
 	owners := map[string]map[string]bool{}
 	claim := func(name, email string) {
@@ -160,9 +144,6 @@ func activityIdents(st access.State, u access.User) []string {
 	return out
 }
 
-// activitySeen says whether the viewer may see activity in a project: people see everything they did themselves
-// (own, true); otherwise it is the viewer's access to the project, the same rule the conversation lists use. Work
-// outside any project is visible to its opener only (and to Operators).
 type activitySeen func(project, opener string) bool
 
 func seenBy(st access.State, viewer access.User, own bool) activitySeen {
@@ -183,7 +164,6 @@ func (s *Server) activityRows(ctx context.Context, idents []string, from, to tim
 	})
 }
 
-// activityYears lists the calendar years (UTC) in which the viewer may see something, newest first.
 func (s *Server) activityYears(ctx context.Context, seen activitySeen, idents []string) ([]int, error) {
 	if len(idents) == 0 {
 		return nil, nil
@@ -213,7 +193,6 @@ func (s *Server) activityYears(ctx context.Context, seen activitySeen, idents []
 	return years, nil
 }
 
-// activityDay is one day that has activity; days without any are left out and the web app draws them empty.
 type activityDay struct {
 	Date  string        `json:"date"`
 	Count int           `json:"count"`
@@ -221,7 +200,6 @@ type activityDay struct {
 	Kinds activityKinds `json:"kinds"`
 }
 
-// activityItem is one line of the feed: what someone did in one conversation or ticket on one day.
 type activityItem struct {
 	Date    string `json:"date"`
 	At      string `json:"at"`
@@ -233,14 +211,11 @@ type activityItem struct {
 }
 
 type activityPage struct {
-	Handle string `json:"handle"`
-	// Year is the calendar year shown, or 0 for the last 52 weeks.
-	Year int `json:"year"`
-	// Start and End are the first and last day of the heat map (UTC dates). The default view starts on a Sunday.
-	Start string `json:"start"`
-	End   string `json:"end"`
-	Total int    `json:"total"`
-	// Max is the busiest day's count. Levels 1-4 run from one action to the 90th percentile of busy days (heatPeak).
+	Handle      string         `json:"handle"`
+	Year        int            `json:"year"`
+	Start       string         `json:"start"`
+	End         string         `json:"end"`
+	Total       int            `json:"total"`
 	Max         int            `json:"max"`
 	Days        []activityDay  `json:"days"`
 	Kinds       activityKinds  `json:"kinds"`
@@ -249,8 +224,6 @@ type activityPage struct {
 	FeedHasMore bool           `json:"feedHasMore"`
 }
 
-// activityWindow is the UTC days the heat map covers and the half-open time range to read. year 0 is the last
-// 52 weeks ending today, starting on a Sunday so the weeks line up; otherwise the calendar year.
 func activityWindow(now time.Time, year int) (start, end time.Time) {
 	now = now.UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
@@ -261,8 +234,6 @@ func activityWindow(now time.Time, year int) (start, end time.Time) {
 	return time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(year, 12, 31, 0, 0, 0, 0, time.UTC)
 }
 
-// heatPeak is the count the darkest shade starts at: the 90th percentile of the busy days, so one huge day does not
-// wash every other day out to the lightest shade.
 func heatPeak(days []activityDay) int {
 	counts := make([]int, len(days))
 	for i, d := range days {
@@ -275,8 +246,6 @@ func heatPeak(days []activityDay) int {
 	return counts[(9*len(counts)+9)/10-1]
 }
 
-// heatLevel is the shade of a day: 0 for none, 1 for a single action, 4 from the peak (see heatPeak) up, the rest
-// spread evenly between.
 func heatLevel(count, peak int) int {
 	switch {
 	case count <= 0 || peak <= 0:
@@ -289,7 +258,6 @@ func heatLevel(count, peak int) int {
 	return min(4, 1+(6*(count-1)+(peak-1))/(2*(peak-1)))
 }
 
-// buildActivity turns the visible rows of one window into the heat map and the feed.
 func buildActivity(rows []activityRow, start, end time.Time) activityPage {
 	page := activityPage{
 		Start: start.Format(time.DateOnly), End: end.Format(time.DateOnly),
@@ -332,7 +300,6 @@ func buildActivity(rows []activityRow, start, end time.Time) activityPage {
 	return page
 }
 
-// activityOf reads what the people behind idents did in the window and keeps what the viewer may see.
 func (s *Server) activityOf(ctx context.Context, seen activitySeen, idents []string, year int, now time.Time) (activityPage, error) {
 	start, end := activityWindow(now, year)
 	rows, err := s.activityRows(ctx, idents, start, end.AddDate(0, 0, 1))

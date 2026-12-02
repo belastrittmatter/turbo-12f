@@ -64,8 +64,6 @@ func CheckProse(path, text string) ([]Hit, error) {
 	return pack.CheckText(path, text), nil
 }
 
-// StatsKind is the documents kind of the per-rule counts (key ""): every update is a compare-and-swap, so two
-// requests counting at once both land.
 const StatsKind = "deslop-stats"
 
 func decodeStats(raw []byte) (map[string]Stats, error) {
@@ -93,8 +91,6 @@ func LoadStats(h record.Home) (map[string]Stats, error) {
 	return decodeStats(doc.Data)
 }
 
-// updateStats applies fn to the stored stats and saves the result; if another writer got in first, fn runs again
-// on the fresh stats, so fn must only change the map it is given.
 func updateStats(h record.Home, fn func(map[string]Stats) error) error {
 	_, err := h.DB.UpdateDoc(context.Background(), StatsKind, "", func(cur json.RawMessage, exists bool) (any, error) {
 		stats, err := decodeStats(cur)

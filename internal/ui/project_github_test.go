@@ -13,9 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// A project on a person's own GitHub account is invisible to the factory's login (GitHub answers 404), which left its
-// board empty and its CI page without runs. Both read the repository with the GitHub connection of the person who
-// connected the project, then with the viewer's own, and only then with the factory's login.
 func TestAProjectsBoardAndCIReadGitHubWithTheProjectsConnectionBeforeTheFactorysLogin(t *testing.T) {
 	projectenvtest.UseKey(t)
 	var sawToken string

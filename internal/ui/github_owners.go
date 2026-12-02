@@ -10,10 +10,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 )
 
-// githubOwnersResponse is where the viewer may create a repository: their own GitHub login, or an organisation they
-// belong to where the GitHub App is installed on all repositories. Never a fixed factory-wide organisation.
-// LoginReady is false when GitHub would refuse a repository in their own account because the App is not installed
-// there on all repositories; InstallURL is the page that installs it ("" when the App is not known).
 type githubOwnersResponse struct {
 	Login      string   `json:"login"`
 	LoginReady bool     `json:"login_ready"`
@@ -21,8 +17,6 @@ type githubOwnersResponse struct {
 	Orgs       []string `json:"orgs"`
 }
 
-// defaultRepoOwner is the account a new repository of the viewer goes to without asking GitHub: their own login.
-// The factory-wide T12_GITHUB_OWNER stands in only for an Operator on shared credentials with no GitHub of their own.
 func (s *Server) defaultRepoOwner(v viewer) string {
 	if login := strings.TrimSpace(v.User.GitHubLogin); login != "" {
 		return login
@@ -33,7 +27,6 @@ func (s *Server) defaultRepoOwner(v viewer) string {
 	return ""
 }
 
-// repoOwnersOf lists, with the viewer's own GitHub connection, the accounts they may create a repository in.
 func (s *Server) repoOwnersOf(ctx context.Context, v viewer) (GitHubOwnersExport, error) {
 	if s.Cloud == nil {
 		return GitHubOwnersExport{Login: s.defaultRepoOwner(v), LoginReady: true}, nil
@@ -52,8 +45,6 @@ func (s *Server) githubOwners(w http.ResponseWriter, r *http.Request, v viewer) 
 	writeJSON(w, http.StatusOK, githubOwnersResponse{Login: owners.Login, LoginReady: owners.LoginReady, InstallURL: owners.InstallURL, Orgs: nonNil(owners.Orgs)})
 }
 
-// mayCreateIn reports whether the viewer may create a repository in owner: their own account or one of their
-// organisations. Their own login needs no GitHub round trip.
 func (s *Server) mayCreateIn(ctx context.Context, v viewer, owner string) (bool, error) {
 	if strings.EqualFold(owner, s.defaultRepoOwner(v)) {
 		return true, nil

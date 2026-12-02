@@ -50,8 +50,6 @@ func MergesSince(h record.Home, repo, base, tip string) ([]Merge, error) {
 	return out, nil
 }
 
-// LaneWorkStart is staging as it stood just before the first lane merge after base, or base when no lane merged since.
-// Commits between base and it reached staging outside any lane: the bootstrap, spec commits, an Operator's setup fixes.
 func LaneWorkStart(h record.Home, repo, base, tip string) (string, error) {
 	merges, err := MergesSince(h, repo, base, tip)
 	if err != nil || len(merges) == 0 {
@@ -76,7 +74,6 @@ func LaneWorkStart(h record.Home, repo, base, tip string) (string, error) {
 	return base, nil
 }
 
-// LaneJudged returns path at tip when it is unchanged since the last lane merge after base, whose QC judged it.
 func LaneJudged(h record.Home, repo, base, tip, path string) (string, bool, error) {
 	merges, err := MergesSince(h, repo, base, tip)
 	if err != nil || len(merges) == 0 {

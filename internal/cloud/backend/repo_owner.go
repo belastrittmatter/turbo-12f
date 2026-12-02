@@ -15,12 +15,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
-// A person's repositories go to their own GitHub account, or to an organisation they belong to where the GitHub App
-// is installed. The factory's own owner (T12_GITHUB_OWNER) applies only to the factory's shared token, that is to an
-// Operator running on shared credentials.
-
-// RepoOwners lists where actor may create a repository: their own login and their organisations where the App can
-// create one. On the factory's shared token it is the factory's owner alone.
 func (b *Backend) RepoOwners(ctx context.Context, home record.Home, actor string) (ui.GitHubOwnersExport, error) {
 	gh, err := b.userClient(ctx, home, person(home, actor, ""))
 	if err != nil {
@@ -39,7 +33,6 @@ func (b *Backend) RepoOwners(ctx context.Context, home record.Home, actor string
 	if err != nil {
 		return ui.GitHubOwnersExport{}, err
 	}
-	// Installations are an extra: when GitHub will not list them the person still has their own account.
 	t, terr := gh.RepoTargets(ctx, st.Login)
 	if terr != nil {
 		t = ghapi.RepoTargets{OwnReady: true}
@@ -47,9 +40,6 @@ func (b *Backend) RepoOwners(ctx context.Context, home record.Home, actor string
 	return ui.GitHubOwnersExport{Login: st.Login, Orgs: t.Orgs, LoginReady: t.OwnReady, InstallURL: connections.GitHubAppInstallURL(t.AppSlug, os.Getenv)}, nil
 }
 
-// repoOwner is the account a new repository goes to, "" meaning the client's own account. A person's choice must be
-// their own login or one of their organisations; the factory's shared token ignores the choice and uses the
-// factory's owner.
 func (b *Backend) repoOwner(ctx context.Context, gh *ghapi.Client, chosen string) (string, error) {
 	if !b.personal(gh) {
 		return strings.TrimSpace(b.GitHubOwner), nil
@@ -71,7 +61,6 @@ func (b *Backend) repoOwner(ctx context.Context, gh *ghapi.Client, chosen string
 	return "", fmt.Errorf("%w: you cannot create a repository in %q: choose your own account or an organisation you belong to where the GitHub App is installed on all repositories", devops.ErrBadInput, chosen)
 }
 
-// chosenRepoOwner is the account the person picked on the conversation's repository card.
 func chosenRepoOwner(home record.Home, reqID string) string {
 	events, err := home.Events(reqID)
 	if err != nil {

@@ -1,17 +1,3 @@
-// Package container runs t12 inside a Docker container. Paths are mounted at
-// their host locations, because run records and git worktree links store
-// absolute paths; a state home's scratch folders stay usable from the host and
-// from the container.
-//
-// The container has no network, so the t12 inside cannot reach Postgres, the
-// only store of state. The host side does the database work for it: before it
-// starts docker it runs a db.Broker on a unix socket in a private folder and
-// mounts that folder into the container (T12_DB_BROKER names the socket). Inside,
-// db.FromEnv sends every SQL request to the socket; the broker forwards it to
-// Neon over HTTPS with the host's DATABASE_URL, which never enters the
-// container. State is read and written by the host's broker for exactly as long
-// as the container runs; the container keeps no network, no capabilities and a
-// read-only root. See docs/hosting.md.
 package container
 
 import (
@@ -34,52 +20,38 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
-// DefaultImage is the image used when T12_IMAGE is not set.
 const DefaultImage = "turbo-12f"
 
-// Kind is what a path is.
 type Kind int
 
 const (
 	Missing Kind = iota
 	Dir
-	File    // a regular file
-	Special // anything else that exists
+	File
+	Special
 )
 
-// Host is what the argv builder asks the machine.
 type Host interface {
 	ImagePresent(image string) bool
 	MkdirAll(path string) error
-	// Kind follows symlinks.
 	Kind(path string) Kind
-	// Physical is the path with symlinks resolved; false when it cannot be entered.
 	Physical(dir string) (string, bool)
-	// HomeRepo is the repository the state home in dir is bound to (`t12 init`), "" when it was never initialised.
 	HomeRepo(dir string) (string, error)
-	// GitConfig is `git config key`, empty when unset.
 	GitConfig(key string) string
 	Cwd() string
 }
 
-// Deps is everything Main touches.
 type Deps struct {
-	Host  Host
-	Root  string // the factory root: bin/t12 lives under it
-	Image string
-	UID   int
-	GID   int
-	// Docker runs `docker args...` and returns its exit status.
-	Docker func(args []string) (int, error)
-	// Broker starts the host side of the database (db.Broker.Serve): the folder that holds its socket, and
-	// the function that stops it. nil when the run needs no database (tests of the argv).
-	Broker func() (dir string, stop func(), err error)
-	// BrokerDir is the folder Broker returned; Argv mounts it and points T12_DB_BROKER at its socket.
+	Host      Host
+	Root      string
+	Image     string
+	UID       int
+	GID       int
+	Docker    func(args []string) (int, error)
+	Broker    func() (dir string, stop func(), err error)
 	BrokerDir string
 }
 
-// Argv is the docker command line (without the leading `docker`) that runs
-// `ROOT/bin/t12 args...` in the image. It creates the --home directory.
 func Argv(d Deps, args []string) ([]string, error) {
 	h := d.Host
 	if !h.ImagePresent(d.Image) {
@@ -157,7 +129,6 @@ func Argv(d Deps, args []string) ([]string, error) {
 	return append(out, args...), nil
 }
 
-// Main is t12-container: it starts the database broker, runs docker and returns docker's exit status.
 func Main(args []string, stderr io.Writer, d Deps) int {
 	if d.Broker != nil {
 		dir, stop, err := d.Broker()
@@ -253,8 +224,6 @@ func (osHost) Cwd() string {
 	return cwd
 }
 
-// runDocker runs docker as a child (the broker needs this process alive) and passes it the signals this process
-// gets, the way `docker run` passes them on to the container.
 func runDocker(args []string) (int, error) {
 	path, err := exec.LookPath("docker")
 	if err != nil {
@@ -282,8 +251,6 @@ func runDocker(args []string) (int, error) {
 	return 0, err
 }
 
-// Real is the machine this process runs on. The factory root is the folder
-// above the directory this binary lives in.
 func Real() (Deps, error) {
 	exe, err := os.Executable()
 	if err != nil {

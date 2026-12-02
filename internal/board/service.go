@@ -16,28 +16,20 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/imginput"
 )
 
-// Service is the board. It holds no state of its own: every call reads and writes Postgres, so any process (the
-// Vercel function, the cloud worker) can serve it.
 type Service struct {
-	Store *Store
-	// GitHub is nil when the process has no GitHub access; the board then works locally and says so.
-	GitHub GitHub
-	// Factory is nil until the UI wires it; automations that need it are then skipped with a warning.
-	Factory Factory
-	// MinSyncInterval stops a burst of sync requests from becoming a burst of GitHub calls.
+	Store           *Store
+	GitHub          GitHub
+	Factory         Factory
 	MinSyncInterval time.Duration
-	// MaxPages bounds one sync's pull; the watermark carries the rest to the next sync.
-	MaxPages int
-	Now      func() time.Time
-	NewID    func() string
+	MaxPages        int
+	Now             func() time.Time
+	NewID           func() string
 }
 
-// NewService builds the board over the database client.
 func NewService(c *db.Client, gh GitHub) *Service {
 	return &Service{Store: NewStore(c), GitHub: gh, MinSyncInterval: 15 * time.Second, MaxPages: 5}
 }
 
-// With returns a copy of the service that steers the factory through f.
 func (s *Service) With(f Factory) *Service {
 	c := *s
 	c.Factory = f
@@ -71,15 +63,12 @@ func (s *Service) ghOn(p Project) bool {
 	return s.GitHub != nil && strings.TrimSpace(p.Repository) != ""
 }
 
-// Outcome is what a change did: the card as it is now, what else happened because of it, and what went wrong
-// on the way without undoing the change itself.
 type Outcome struct {
 	Issue    Issue
 	Notes    []string
 	Warnings []string
 }
 
-// View is the whole board.
 type View struct {
 	Cards       map[Column][]Issue
 	Automations []AutomationState
@@ -87,7 +76,6 @@ type View struct {
 	Labels      []string
 }
 
-// Board reads every card, the automations and the sync state.
 func (s *Service) Board(ctx context.Context, p Project) (View, error) {
 	issues, err := s.Store.List(ctx, p.Name)
 	if err != nil {
@@ -119,23 +107,18 @@ func (s *Service) Board(ctx context.Context, p Project) (View, error) {
 	return v, nil
 }
 
-// Issue reads one card.
 func (s *Service) Issue(ctx context.Context, p Project, id string) (Issue, error) {
 	return s.Store.Get(ctx, p.Name, id)
 }
 
-// Kinds of ticket a person files. The kind becomes the card's first label, so it is also the issue's label on GitHub.
 const (
 	KindFeedback = "feedback"
 	KindBug      = "bug"
 	KindFeature  = "feature"
 )
 
-// Kinds lists the kinds of ticket, in the order a form offers them.
 var Kinds = []string{KindFeedback, KindBug, KindFeature}
 
-// CreateInput is a new card. Kind is one of Kinds, or empty for a card with no kind; Images are screenshots kept
-// with the card and handed to the factory when it starts work on it.
 type CreateInput struct {
 	Title    string
 	Body     string
@@ -178,8 +161,6 @@ func cleanAssignee(a string) (string, error) {
 	return a, nil
 }
 
-// Create adds a card to the end of Backlog, creates its GitHub issue when the project has a repository, and
-// lets the planning automation pick it up.
 func (s *Service) Create(ctx context.Context, p Project, actor Actor, in CreateInput) (Outcome, error) {
 	title := strings.TrimSpace(in.Title)
 	switch {
@@ -224,7 +205,6 @@ func (s *Service) Create(ctx context.Context, p Project, actor Actor, in CreateI
 	if err := s.push(ctx, p, &out); err != nil {
 		out.Warnings = append(out.Warnings, "The issue is saved on the board, but GitHub did not take it yet: "+err.Error())
 	}
-	// Planning starts a conversation, which is the factory running: a person who only asks for work leaves it to the team.
 	if actor.CanRun && s.enabled(ctx, p, AutoPlan) {
 		s.plan(ctx, p, actor, &out)
 	}
@@ -276,8 +256,6 @@ func (s *Service) startConversation(ctx context.Context, p Project, actor Actor,
 	return fmt.Sprintf("Started a conversation for #%d.", iss.Number), nil
 }
 
-// Move puts a card in a column, before another card of that column ("" = at the end), and runs what the move
-// triggers: the Implement agent when the card enters Implement, closing the GitHub issue when it enters Done.
 func (s *Service) Move(ctx context.Context, p Project, actor Actor, id string, to Column, before string) (Outcome, error) {
 	if _, ok := ParseColumn(string(to)); !ok {
 		return Outcome{}, invalid("no column %q", to)
@@ -380,7 +358,6 @@ func (s *Service) runImplement(ctx context.Context, p Project, actor Actor, out 
 	}
 }
 
-// UpdateInput changes a card's content; nil fields stay as they are.
 type UpdateInput struct {
 	Title    *string
 	Body     *string
@@ -391,7 +368,6 @@ type UpdateInput struct {
 
 var pullURLRe = regexp.MustCompile(`^https://github\.com/([^/]+/[^/]+)/pull/([0-9]+)(?:[/?#].*)?$`)
 
-// parsePR reads a pull request URL of the project's repository.
 func parsePR(raw, repo string) (int, bool) {
 	m := pullURLRe.FindStringSubmatch(strings.TrimSpace(raw))
 	if m == nil || !strings.EqualFold(m[1], repo) {
@@ -401,7 +377,6 @@ func parsePR(raw, repo string) (int, bool) {
 	return n, err == nil && n > 0
 }
 
-// Update edits a card (last writer wins) and pushes the change to GitHub.
 func (s *Service) Update(ctx context.Context, p Project, actor Actor, id string, in UpdateInput) (Outcome, error) {
 	iss, err := s.Store.Get(ctx, p.Name, id)
 	if err != nil {
@@ -500,8 +475,6 @@ func ghInput(iss Issue) IssueInput {
 	return in
 }
 
-// push sends the card to GitHub when it is new there or holds a local change. It is a no-op for a project without
-// a repository and for a card that is clean.
 func (s *Service) push(ctx context.Context, p Project, out *Outcome) error {
 	iss := out.Issue
 	if !s.ghOn(p) || (iss.GitHub != nil && !iss.Dirty()) {

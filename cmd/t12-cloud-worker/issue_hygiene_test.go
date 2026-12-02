@@ -54,7 +54,6 @@ func TestALaneThatAsksAgainKeepsOneNeedDecisionIssue(t *testing.T) {
 		t.Fatalf("first round: waiting=%d creates=%d", waiting, board.creates)
 	}
 
-	// A person answers in the app and the lane runs again; the worker round ends with the same question once more.
 	appendEvents(t, home, reqID, record.Event{Lane: "t1", Type: record.EvAnswer, Detail: map[string]any{"answer": "Try again."}}, ask("Which cache TTL?"))
 	if waiting := syncDecisions(t, board, home, reqID); waiting != 1 || board.creates != 1 {
 		t.Fatalf("same question asked again opened a copy: waiting=%d creates=%d", waiting, board.creates)
@@ -63,7 +62,6 @@ func TestALaneThatAsksAgainKeepsOneNeedDecisionIssue(t *testing.T) {
 		t.Fatalf("an unchanged question needs no comment, got %q", got.Comments)
 	}
 
-	// A new question of the same lane replaces the text of the open issue.
 	appendEvents(t, home, reqID, record.Event{Lane: "t1", Type: record.EvAnswer, Detail: map[string]any{"answer": "Try again."}}, ask("Which retry limit?"))
 	if waiting := syncDecisions(t, board, home, reqID); waiting != 1 || board.creates != 1 {
 		t.Fatalf("new question opened a second issue: waiting=%d creates=%d", waiting, board.creates)
@@ -76,7 +74,6 @@ func TestALaneThatAsksAgainKeepsOneNeedDecisionIssue(t *testing.T) {
 		t.Fatalf("the reused issue must be the one the lane waits on once, got %+v", open)
 	}
 
-	// The lane is answered: nothing waits and the issue is closed.
 	appendEvents(t, home, reqID, record.Event{Lane: "t1", Type: record.EvAnswer, Detail: map[string]any{"answer": "30 s"}})
 	if waiting := syncDecisions(t, board, home, reqID); waiting != 0 {
 		t.Fatalf("waiting = %d after the answer", waiting)
@@ -91,7 +88,6 @@ func TestOlderNeedDecisionIssuesOfAnAnsweredLaneAreClosed(t *testing.T) {
 	board := newFakeBoard(t)
 	home := newPlannedRequest(t, reqID, "t1")
 
-	// The state sproutdo was left in: one copy per worker round, each round's question a new id.
 	var seqs []int
 	for _, n := range []int{100, 101, 102} {
 		ev, err := home.Append(reqID, ask("Which cache TTL?"))
@@ -151,7 +147,6 @@ func TestDeliveryClosesEveryIssueOfTheConversation(t *testing.T) {
 		record.Event{Type: record.EvReleasePR, Detail: map[string]any{"url": "https://github.com/acme/app/pull/9"}},
 	)
 
-	// Not delivered yet: nothing is closed.
 	if err := closeDeliveredIssues(context.Background(), board.client(), home, "acme/app", []string{reqID}, "main", "abc1234", io.Discard); err != nil {
 		t.Fatal(err)
 	}

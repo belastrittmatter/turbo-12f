@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-// TestResult is the outcome of checking one thing a connection holds, without running anything. Verified says
-// whether the provider itself answered: a sign-in file cannot be checked that way, so it is only looked over.
 type TestResult struct {
 	Field    string `json:"field"`
 	Title    string `json:"title"`
@@ -20,14 +18,12 @@ type TestResult struct {
 	Message  string `json:"message"`
 }
 
-// Verifier is where a connection is checked. The URLs are the providers' own unless a test points them at a fake.
 type Verifier struct {
-	HTTP         *http.Client
-	GitHubURL    string
-	AnthropicURL string
-	OpenAIURL    string
-	GeminiURL    string
-	// CloudflareURL and VercelURL are the hosting providers' APIs.
+	HTTP          *http.Client
+	GitHubURL     string
+	AnthropicURL  string
+	OpenAIURL     string
+	GeminiURL     string
 	CloudflareURL string
 	VercelURL     string
 }
@@ -50,8 +46,6 @@ func orDefault(v, d string) string {
 	return v
 }
 
-// ask is one GET to a provider with the credential in a header. It reports only what the status says: a response
-// body (which may echo a key) is never read.
 func (v Verifier) ask(ctx context.Context, target string, header map[string]string, who string) (ok bool, msg string) {
 	u, err := url.Parse(target)
 	if err != nil {
@@ -81,8 +75,6 @@ func (v Verifier) ask(ctx context.Context, target string, header map[string]stri
 	return false, fmt.Sprintf("%s answered HTTP %d.", who, resp.StatusCode)
 }
 
-// Test checks what the person's connection of a kind holds, one result per thing. Nothing is run and nothing is
-// billed: an API key is asked for the model list, GitHub for the signed-in user.
 func (s Store) Test(ctx context.Context, email, kind string, app GitHubApp, v Verifier) ([]TestResult, error) {
 	email = normalize(email)
 	if !validKind(kind) {

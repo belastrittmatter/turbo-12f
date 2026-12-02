@@ -36,14 +36,11 @@ type Task struct {
 	Resumable bool   `json:"resumable"`
 }
 
-// session is a logged agent session as a span, with the dollars its harness itself reported (see reportedCost).
 type session struct {
 	metrics.Span
 	reportedUSD float64
 }
 
-// reportedCost is the dollars the harness reported for a session: the cost_usd of each model it billed, none for
-// agy, which reports no cost.
 func reportedCost(harness string, detail map[string]any) float64 {
 	if harness == "agy" {
 		return 0
@@ -65,20 +62,15 @@ type data struct {
 	events    []record.Event
 	reports   []record.RoleReport
 	decisions []record.Decision
-	// priced is set when the reports' cost was taken from the conversation's agent spans (see pricing.go); extra is
-	// the span cost of roles that have no report.
-	priced bool
-	extra  []Unattached
-	// sessions is every agent session the conversation logged, as the span the agent timeline shows: the before-build
-	// roles (context, strategy) and the observer as well as the roles that run in a lane.
-	sessions []session
+	priced    bool
+	extra     []Unattached
+	sessions  []session
 }
 
 func load(h record.Home, req string) (data, error) {
 	return loadWith(h, req, nil)
 }
 
-// loadWith is load with the span costs of many conversations already read, so a rollup over many reads them once.
 func loadWith(h record.Home, req string, pr *Pricing) (data, error) {
 	d := data{req: req}
 	var err error
@@ -107,7 +99,6 @@ func loadWith(h record.Home, req string, pr *Pricing) (data, error) {
 	return d, err
 }
 
-// totals is the conversation's cost, tokens and busy time: the reports' sum plus the span cost of roles with no report.
 func (d data) totals() (usd float64, tokens int, secs float64) {
 	usd, tokens, secs = totals(d.reports)
 	return usd + unattachedUSD(d.extra), tokens, secs
@@ -262,8 +253,6 @@ func Plain(h record.Home, req string) (string, error) {
 	return b.String(), nil
 }
 
-// plainSentence is text an agent wrote, fitted to the plain view and closed as a sentence, so the next one starts
-// a sentence of its own and the word limit counts each apart.
 func plainSentence(s string) string {
 	s = strings.TrimSpace(spec.PlainFit(strings.TrimSpace(s)))
 	if s == "" || strings.ContainsAny(s[len(s)-1:], ".!?") {
@@ -531,7 +520,6 @@ func reportIntervals(rs []record.RoleReport) []interval {
 	return out
 }
 
-// busyTime is how long at least one of the intervals was running: overlapping ones count once.
 func busyTime(spans []interval) float64 {
 	slices.SortFunc(spans, func(a, b interval) int { return a.from.Compare(b.from) })
 	var busy time.Duration

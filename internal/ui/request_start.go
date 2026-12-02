@@ -41,8 +41,6 @@ func (s *Server) startRequest(w http.ResponseWriter, r *http.Request, v viewer) 
 	okJSON(w, fields{"id": id})
 }
 
-// startConversation is the factory's start path: it checks what the viewer may start, resolves the project and
-// issues, and opens the conversation. The conversation page and the project board both start work through it.
 func (s *Server) startConversation(ctx context.Context, v viewer, sub turnSubmission) (string, error) {
 	if err := s.requireAI(v.User.Email); err != nil {
 		return "", err
@@ -159,8 +157,6 @@ var slugStopWords = map[string]bool{
 	"like": true, "new": true, "simple": true, "app": true, "site": true, "web": true,
 }
 
-// asciiFolds maps the accented letters people type (Vietnamese and Latin-1) to the ASCII letter a repository name
-// uses, so "kỹ năng" slugs to "ky-nang" rather than to nothing.
 var asciiFolds = func() map[rune]string {
 	m := map[rune]string{'đ': "d", 'ß': "ss", 'æ': "ae", 'œ': "oe", 'ø': "o"}
 	for letter, accented := range map[string]string{
@@ -194,7 +190,6 @@ func foldToASCII(raw string) string {
 	return b.String()
 }
 
-// repoSlugOf is a repository name from the first words of raw, or "" when nothing usable can be made of it.
 func repoSlugOf(raw string) string {
 	fields := strings.FieldsFunc(foldToASCII(raw), func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
@@ -222,7 +217,6 @@ func repoSlugOf(raw string) string {
 	return slug
 }
 
-// suggestRepoSlug is repoSlugOf with the placeholder name when nothing usable can be made of raw.
 func suggestRepoSlug(raw string) string {
 	return cmp.Or(repoSlugOf(raw), record.FallbackRepoName)
 }
@@ -260,8 +254,6 @@ func (s *Server) resolveStartRepoTarget(st access.State, v viewer, rawRepo, proj
 			}
 			return cp.RepoDir, nil
 		}
-		// A repository nobody connected yet: whoever starts the conversation connects it. Their own GitHub
-		// (below) proves they can read it, and the project lands in their team when the plan is confirmed.
 		return "", nil
 	}
 	projectDir, err := checkRepoAccess(ref.Slug())

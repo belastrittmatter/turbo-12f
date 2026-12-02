@@ -15,8 +15,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
-// customStagingRepo is a project whose configuration names its own staging branch ("rc"), with no branch called
-// staging, so nothing but the configuration says which branch the release gate reads.
 func customStagingRepo(t *testing.T) (repo string, git func(args ...string) string) {
 	t.Helper()
 	repo = t.TempDir()
@@ -47,8 +45,6 @@ func customStagingRepo(t *testing.T) (repo string, git func(args ...string) stri
 	return repo, git
 }
 
-// A gate kept under a stamp is computed again when the project's configured staging branch moves, whatever that branch
-// is called.
 func TestGateIsComputedAgainWhenTheConfiguredStagingBranchMoves(t *testing.T) {
 	h := recordtest.New(t)
 	repo, git := customStagingRepo(t)
@@ -110,7 +106,6 @@ func TestGateIsComputedAgainWhenTheConfiguredStagingBranchMoves(t *testing.T) {
 	}
 }
 
-// The stamp of a gate moves with the project's configured staging branch and with nothing the gate does not read.
 func TestGateStampFollowsTheConfiguredStagingBranch(t *testing.T) {
 	repo, git := customStagingRepo(t)
 	srv := &Server{}

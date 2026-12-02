@@ -32,7 +32,6 @@ type fakeIssue struct {
 	Comments []string
 }
 
-// fakeBoard is a GitHub that keeps issues, as the kanban sync sees it.
 type fakeBoard struct {
 	mu          sync.Mutex
 	issues      []*fakeIssue
@@ -212,7 +211,6 @@ func TestLaneIssuesOpenWithFactoryLabelAndFollowTheLane(t *testing.T) {
 		t.Fatalf("lane issue lacks its marker:\n%s", t1.Body)
 	}
 
-	// Nothing changed: a second sync neither opens an issue nor touches one, nor asks GitHub for the milestones again.
 	board.mu.Lock()
 	creates, updates, milestoneCalls := board.creates, board.updates, board.milestones
 	board.mu.Unlock()
@@ -223,7 +221,6 @@ func TestLaneIssuesOpenWithFactoryLabelAndFollowTheLane(t *testing.T) {
 	}
 	board.mu.Unlock()
 
-	// A person's own label on the issue survives the lane moving on, and the factory label stays.
 	board.mu.Lock()
 	t1.Labels = append(t1.Labels, "priority:p1")
 	board.mu.Unlock()

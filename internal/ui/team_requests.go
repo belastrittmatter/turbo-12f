@@ -8,10 +8,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 )
 
-// Asking a team for access: anyone who is signed in may open a team they are not on and ask to join. The request
-// carries a short check code; the team's admins see it next to the request, compare it with the person, and let
-// them in with a role or turn them down.
-
 type teamRequestView struct {
 	Email   string `json:"email"`
 	Name    string `json:"name,omitempty"`
@@ -20,16 +16,13 @@ type teamRequestView struct {
 	Created int64  `json:"created"`
 }
 
-// teamAskPage is what a person who is not on a team sees when they open it.
 type teamAskPage struct {
 	Slug        string `json:"slug"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
-	// State is "none" (nothing asked yet) or "asked" (waiting for an admin); a person on the team gets the team
-	// page itself.
-	State   string `json:"state"`
-	Code    string `json:"code,omitempty"`
-	Created int64  `json:"created,omitempty"`
+	State       string `json:"state"`
+	Code        string `json:"code,omitempty"`
+	Created     int64  `json:"created,omitempty"`
 }
 
 func (s *Server) teamAskPageFor(st access.State, slug string, u access.User) (teamAskPage, bool) {
@@ -74,7 +67,6 @@ func (s *Server) requestTeamAccess(w http.ResponseWriter, r *http.Request, v vie
 	okJSON(w, fields{"notice": "Asked for access. Tell a team admin your check code.", "code": req.Code})
 }
 
-// mailTeamAdmins tells the team's owners by mail when this factory sends mail; the app shows the request either way.
 func (s *Server) mailTeamAdmins(slug string, req access.TeamRequest) {
 	if s.Mail == nil {
 		return

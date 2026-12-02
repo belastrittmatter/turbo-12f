@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// addPasswordless makes an account with no password, no Tailscale login, by signing up on the factory's own machine.
 func addPasswordless(t *testing.T, s Store, _ User, email string) User {
 	t.Helper()
 	if _, err := s.SignUp(email, SignUpOptions{Local: true}); err != nil {
@@ -29,7 +28,6 @@ func TestSignInGitHubLinksByVerifiedEmailThenKnowsTheIdNotTheLogin(t *testing.T)
 		t.Fatalf("not linked: %+v", u)
 	}
 
-	// Renamed on GitHub and the address is gone: the id still finds the account.
 	sid, err = s.SignInGitHub(GitHubIdentity{ID: 42, Login: "renamed", Emails: []string{"elsewhere@example.com"}}, SignUpOptions{})
 	if err != nil {
 		t.Fatalf("returning sign-in: %v", err)
@@ -114,7 +112,6 @@ func TestLinkAndUnlinkGitHubRules(t *testing.T) {
 		t.Fatalf("login = %q", got.GitHubLogin)
 	}
 
-	// Bob has no password and no Tailscale login: without mail, GitHub is his only way in.
 	if err := s.UnlinkGitHub(bob, false); !errors.Is(err, ErrLastSignIn) {
 		t.Fatalf("unlink last way in: %v", err)
 	}
@@ -128,7 +125,6 @@ func TestLinkAndUnlinkGitHubRules(t *testing.T) {
 		t.Fatalf("still linked: %+v", got)
 	}
 
-	// An account with a password can always unlink; the id is free for someone else afterwards.
 	if err := s.LinkGitHub(op, GitHubIdentity{ID: 10, Login: "bob-gh"}); err != nil {
 		t.Fatal(err)
 	}

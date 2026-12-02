@@ -15,10 +15,9 @@ type notificationItem struct {
 	Title   string `json:"title"`
 	What    string `json:"what"`
 	Read    bool   `json:"read"`
-	// A team access request carries who asks, for which team and the check code to compare with them.
-	Team  string `json:"team,omitempty"`
-	Email string `json:"email,omitempty"`
-	Code  string `json:"code,omitempty"`
+	Team    string `json:"team,omitempty"`
+	Email   string `json:"email,omitempty"`
+	Code    string `json:"code,omitempty"`
 }
 
 func inboxNotificationID(request, what string) string {
@@ -33,8 +32,6 @@ func teamRequestNotificationID(slug, email, code string) string {
 	return "team-request:" + slug + ":" + email + ":" + code
 }
 
-// teamAsks are the requests for team access the viewer may answer, as notifications: the check code is part of
-// the id, so a request asked for again is new news again.
 func teamAsks(st access.State, u access.User, read access.NotificationState) []notificationItem {
 	var out []notificationItem
 	for _, r := range st.RequestsToAnswer(u) {

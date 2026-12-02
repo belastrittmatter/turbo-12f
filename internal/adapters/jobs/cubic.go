@@ -16,11 +16,8 @@ import (
 
 const detailLimit = 4000
 
-// Runner runs one command in dir with the given environment and reports its exit status
-// and output. A command that cannot start reports status -1 and says why on stderr.
 type Runner func(argv []string, dir string, env []string) (code int, stdout, stderr string)
 
-// ExecRunner is the Runner that starts real processes. Stdin is /dev/null.
 func ExecRunner(argv []string, dir string, env []string) (int, string, string) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = dir
@@ -38,10 +35,6 @@ func ExecRunner(argv []string, dir string, env []string) (int, string, string) {
 	return -1, stdout.String(), err.Error()
 }
 
-// Cubic reviews the commits since the last reviewed one (or config.since the first time)
-// with `cubic review --base BASE --json`, in a throwaway detached checkout, and turns
-// each issue into a finding. The commit is recorded only after the findings are written, so
-// a failed review is run again, never skipped.
 func Cubic(args []string, env common.Env, run Runner) int {
 	o, job, err := readArgs("cubic", args)
 	if err == nil && (o.repo == "" || o.commit == "" || o.home == "") {
@@ -124,7 +117,6 @@ func Cubic(args []string, env common.Env, run Runner) int {
 	return env.Exit(store.AtomicWrite(last, record, 0o644))
 }
 
-// recordedCommit is the commit the last successful run recorded, "" when there is none.
 func recordedCommit(last string) (string, error) {
 	data, err := os.ReadFile(last)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -147,7 +139,6 @@ func recordedCommit(last string) (string, error) {
 	return "", common.Die("cubic: %s has a commit that is not text", last)
 }
 
-// cubicFindings reads `cubic review --json`: an object with an issues list and no error field.
 func cubicFindings(stdout string) ([]finding, error) {
 	value, err := decode([]byte(stdout))
 	if err != nil {
@@ -175,8 +166,6 @@ func cubicFindings(stdout string) ([]finding, error) {
 	return findings, nil
 }
 
-// cubicFinding is one issue. The fingerprint is the file and title, so the same problem
-// at another line stays one finding.
 func cubicFinding(issue any) (finding, error) {
 	var parts [4]any
 	for i, key := range []string{"file", "title", "priority", "description"} {

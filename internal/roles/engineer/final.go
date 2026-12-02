@@ -50,8 +50,6 @@ func stringList(v any) ([]string, bool) {
 	return out, true
 }
 
-// scenarioLine matches a scenario the brief lists ("- Scenario BLK-SC-002, …" or "#### Scenario: SLUG-1-S1"),
-// not a passing mention of the word: a split part whose scenarios went to a sibling has none to claim.
 var scenarioLine = regexp.MustCompile(`(?im)^[-#\s]*scenario:?\s+[a-z0-9]+(-[a-z0-9]+)+`)
 
 func mentions(brief, id string) bool {
@@ -144,7 +142,6 @@ func escalateArgs() map[string]any {
 	}
 }
 
-// agy enforces this schema on a session's last message.
 func FinalSchema() map[string]any {
 	return map[string]any{
 		"type": "object", "additionalProperties": false, "required": []string{"tool", "args"},

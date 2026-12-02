@@ -14,14 +14,10 @@ import (
 
 type structural struct{ check, message string }
 
-// securityRoots are the paths whose change the reviewer is told about; `.t12/` is always one.
 func securityRoots(run model.Run) []string {
 	return append(append([]string{}, model.StringList(run["security_review_paths"])...), ".t12")
 }
 
-// structuralProblem checks the tip before the final run: a review that asked for changes needs a
-// new commit; the locked tests are untouched; nothing is outside touches or in a protected path.
-// The second result is the security paths the candidate touches.
 func (e Engine) structuralProblem(l lane, tip string) (*structural, []string, error) {
 	tdd, repo, run := l.tdd, l.repo, e.Run
 	if review := model.ChangesRequested(run); review != nil && tip == model.Str(review["commit"]) {
@@ -68,8 +64,6 @@ func (e Engine) structuralProblem(l lane, tip string) (*structural, []string, er
 	return nil, filterPaths(paths, func(p string) bool { return model.Under(p, roots) }), nil
 }
 
-// lockedTestsProblem checks the tests at tip are the ones the red commits locked. A deep run has no
-// red commits: its engineer writes tests freely.
 func lockedTestsProblem(tdd map[string]any, repo Repo, tip string) (*structural, error) {
 	testGlobs := TestGlobs(tdd)
 	current, err := repo.BlobMap(tip, func(p string) bool { return globs.Match(p, testGlobs) })
@@ -97,7 +91,6 @@ func lockedTestsProblem(tdd map[string]any, repo Repo, tip string) (*structural,
 	return &structural{"tests-touched", "tests differ from the red commit: " + strings.Join(changedTests, ", ")}, nil
 }
 
-// unansweredReview is the pause question when the final step finds the review's changes unanswered.
 func unansweredReview(h record.Home, run model.Run, tip string) (string, error) {
 	review := model.ChangesRequested(run)
 	report := model.Obj(review["report"])
@@ -110,9 +103,6 @@ func unansweredReview(h record.Home, run model.Run, tip string) (string, error) 
 		model.Str(review["role"]), model.Str(report["name"]), tip, text), nil
 }
 
-// Final is the deterministic end of the loop: the unit tier and lint on the tip commit, the mutation
-// check on the Go lines the run changed, then the tip is pinned as the candidate and the run moves
-// to QC. A mutant no test kills sends the run back to red in mutant mode.
 func (e Engine) Final() (string, error) {
 	l, err := e.enter("final")
 	if err != nil {
@@ -181,8 +171,6 @@ func (e Engine) Final() (string, error) {
 	return fmt.Sprintf("final: candidate %.12s pinned after %d cycles; mutation check: %v", tip, model.Int(tdd["cycle"]), mutation["summary"]), nil
 }
 
-// mutantSurvived sends the run back to red in mutant mode with the survivor as red's task: one
-// repair, counted against the cap like any other.
 func (e Engine) mutantSurvived(l lane, tip string, res MutationResult) (string, error) {
 	tdd := l.tdd
 	tdd["mutant"] = res.Survivor

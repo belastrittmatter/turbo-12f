@@ -7,43 +7,29 @@ import (
 	"fmt"
 )
 
-// CompactOptions tunes CompactBlobs.
 type CompactOptions struct {
-	// Chunks is how many chunks one batch reads and rewrites (default 8). A legacy chunk is up to 1 MiB raw, so a
-	// batch moves at most Chunks MiB each way (twice that on the wire: bytea is hex), far under Neon's 64 MB limit.
-	Chunks int
-	// VacuumEvery runs VACUUM on blob_chunks after this many batches, so the space the rewrites free is reused by
-	// the rewrites that follow instead of the table growing first (0 = never; the caller vacuums at the end).
+	Chunks      int
 	VacuumEvery int
 	// Full ends with VACUUM (FULL) instead of VACUUM: it rewrites the table, returning the freed space to Neon's
 	// storage meter, but takes an exclusive lock on blob_chunks (readers and writers of blobs wait) and needs
 	// room for the compacted copy.
-	Full bool
-	// Progress is called after each batch with the running totals.
+	Full     bool
 	Progress func(CompactStats)
 }
 
-// CompactStats reports what compaction did. Stored* count bytes of blob_chunks.data (what Postgres keeps for
-// the chunks, before its own TOAST compression); Disk* are pg_total_relation_size of the table, which only drops
-// after VACUUM.
 type CompactStats struct {
-	Chunks       int   // chunks examined
-	Compressed   int   // chunks rewritten as gzip
-	Incompress   int   // chunks left raw because gzip saved too little
-	RawBytes     int64 // raw size of the examined chunks
+	Chunks       int
+	Compressed   int
+	Incompress   int
+	RawBytes     int64
 	StoredBefore int64
 	StoredAfter  int64
 	DiskBefore   int64
 	DiskAfter    int64
-	Vacuumed     int // how many VACUUMs ran
+	Vacuumed     int
 	VacuumErr    error
 }
 
-// CompactBlobs rewrites identity chunks of blob_chunks as gzip where that saves at least 10%. It is idempotent
-// and resumable: a chunk is only rewritten (or marked as not worth it) by an UPDATE guarded on its current
-// encoding, each batch is one transaction, and the scan runs over chunks that are still identity and not yet
-// judged, so a crashed or cancelled run continues where it stopped and a finished one finds nothing to do.
-// Content is unchanged, so blob hashes and Refs still verify.
 func (c *Client) CompactBlobs(ctx context.Context, opts CompactOptions) (CompactStats, error) {
 	if opts.Chunks <= 0 {
 		opts.Chunks = 8

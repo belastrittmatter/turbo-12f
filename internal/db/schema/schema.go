@@ -1,6 +1,3 @@
-// Package schema is the factory's versioned Postgres schema: embedded .sql migrations applied idempotently,
-// in order, inside one transaction guarded by an advisory lock, so any number of processes may call Migrate at
-// startup and exactly one of them applies what is missing.
 package schema
 
 import (
@@ -22,7 +19,6 @@ import (
 //go:embed migrations/*.sql
 var files embed.FS
 
-// Migration is one numbered .sql file.
 type Migration struct {
 	Version  int
 	Name     string
@@ -32,7 +28,6 @@ type Migration struct {
 
 var fileName = regexp.MustCompile(`^(\d{4})_([a-z0-9_]+)\.sql$`)
 
-// All returns the embedded migrations in version order. A gap or a repeated version is an error.
 func All() ([]Migration, error) {
 	return load(files, "migrations")
 }
@@ -65,7 +60,6 @@ func load(fsys fs.FS, dir string) ([]Migration, error) {
 	return out, nil
 }
 
-// Latest is the version a fully migrated database is at.
 func Latest() int {
 	all, err := All()
 	if err != nil || len(all) == 0 {
@@ -74,8 +68,6 @@ func Latest() int {
 	return all[len(all)-1].Version
 }
 
-// Open opens the database named by DATABASE_URL and brings its schema up to date. A missing DATABASE_URL is
-// db.ErrNoDatabaseURL: there is no local fallback, so a process that cannot reach Neon stops here.
 func Open(ctx context.Context) (*db.Client, error) {
 	c, err := db.FromEnv()
 	if err != nil {
@@ -87,8 +79,6 @@ func Open(ctx context.Context) (*db.Client, error) {
 	return c, nil
 }
 
-// Migrate applies every migration c's database is missing and returns the versions it applied (none when the
-// database is current). It is safe to call concurrently from many processes.
 func Migrate(ctx context.Context, c *db.Client) ([]int, error) {
 	all, err := All()
 	if err != nil {
@@ -108,15 +98,13 @@ func apply(ctx context.Context, c *db.Client, all []Migration) ([]int, error) {
 	if err := verify(all, current); err != nil {
 		return nil, err
 	}
-	// One transaction: take the lock, make sure the ledger exists, then one guarded DO block per migration.
-	// A process that waited on the lock finds the ledger rows the winner committed and every block is a no-op.
 	stmts := []db.Stmt{
 		db.S(`SELECT pg_advisory_xact_lock(hashtextextended('t12-migrate:' || current_schema(), 0))`),
 		db.S(`CREATE TABLE IF NOT EXISTS schema_migrations (
 			version int PRIMARY KEY, name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`),
 	}
 	const versions = `SELECT version FROM schema_migrations ORDER BY version`
-	stmts = append(stmts, db.S(versions)) // what is applied once we hold the lock, not what we saw before waiting for it
+	stmts = append(stmts, db.S(versions))
 	for _, m := range all {
 		stmts = append(stmts, db.S(guard(m)))
 	}
@@ -148,7 +136,6 @@ func apply(ctx context.Context, c *db.Client, all []Migration) ([]int, error) {
 	return did, nil
 }
 
-// guard wraps a migration so it runs only if its version is not yet recorded, and records it in the same block.
 func guard(m Migration) string {
 	return fmt.Sprintf(`DO $t12mig$
 BEGIN
@@ -163,7 +150,6 @@ END
 $t12mig$`, m.Version, m.Name, m.Checksum, m.SQL)
 }
 
-// applied reads the ledger; a database that has none yet is current at nothing.
 func applied(ctx context.Context, c *db.Client) (map[int]string, error) {
 	res, err := c.Query(ctx, `SELECT version, checksum FROM schema_migrations`)
 	if err != nil {
@@ -195,8 +181,6 @@ func check(all []Migration, current map[int]string) []int {
 	return pending
 }
 
-// verify refuses a database whose recorded migrations disagree with this binary: a version this binary does not
-// know (a newer factory migrated it) or a file edited after it was applied.
 func verify(all []Migration, current map[int]string) error {
 	known := make(map[int]string, len(all))
 	for _, m := range all {

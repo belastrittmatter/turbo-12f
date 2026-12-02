@@ -1,7 +1,3 @@
-// Package tools checks worker outputs as tool calls (Factor 4). A worker's
-// whole output is one JSON object, {"tool": name, "args": {...}}, checked here
-// against the registry before anything acts on it. The registry mirrors the
-// output contracts in prompts/*.md. Pure: no I/O, no run state.
 package tools
 
 import (
@@ -17,17 +13,11 @@ import (
 )
 
 var (
-	// Kinds are the roles that finish a step with a tool call.
-	Kinds = []string{"analyzer", "red", "green", "refactor", "review", "verifier", "engineer"}
-	// ItemKinds are the values of a test item's kind.
-	ItemKinds = []string{"behavior", "example", "edge", "error"}
-	// Tiers are the values of a test item's tier.
-	Tiers = []string{"unit", "e2e"}
-	// ItemFields are the fields of a test item, in order; all are required.
-	ItemFields = names(itemFields)
-	// UnitFields are the fields of a unit; all are required.
-	UnitFields = names(unitFields)
-	// Outcomes are the values of a verification's outcome; FeatureResults those of a feature's result.
+	Kinds          = []string{"analyzer", "red", "green", "refactor", "review", "verifier", "engineer"}
+	ItemKinds      = []string{"behavior", "example", "edge", "error"}
+	Tiers          = []string{"unit", "e2e"}
+	ItemFields     = names(itemFields)
+	UnitFields     = names(unitFields)
 	Outcomes       = []string{"pass", "fail", "blocked"}
 	FeatureResults = []string{"pass", "fail", "blocked"}
 )
@@ -51,7 +41,6 @@ const (
 	kFormal
 )
 
-// descriptions double as the wording of "must be a <description>" problems.
 var descriptions = map[shapeKind]string{
 	kStr:       "string",
 	kText:      "string, may be empty",
@@ -126,8 +115,6 @@ var unitFields = []field{
 
 var escalate = tool{"escalate", []field{arg("question", str)}}
 
-// mutantEquivalent is the answer to a surviving mutant that no input can tell from the original; the
-// core refuses it when no mutant is pending.
 var mutantEquivalent = tool{"mutant_equivalent", []field{arg("reason", str)}}
 
 var registry = map[string][]tool{
@@ -186,7 +173,6 @@ func names(fields []field) []string {
 	return out
 }
 
-// ToolNames lists the tools a kind may call, sorted.
 func ToolNames(kind string) []string {
 	out := make([]string, len(registry[kind]))
 	for i, t := range registry[kind] {
@@ -204,7 +190,6 @@ func repr(values []string) string {
 	return profile.Repr(list)
 }
 
-// objectSpec is the fields of an object shape and the ones it requires.
 func objectSpec(s shape) (fields, required []field) {
 	switch s.kind {
 	case kFindings:
@@ -221,7 +206,6 @@ func objectSpec(s shape) (fields, required []field) {
 	return unitFields, unitFields
 }
 
-// isInt is true for a JSON integer literal: not 3.0, 1e2 or true.
 func isInt(v any) bool {
 	n, ok := v.(json.Number)
 	return ok && !strings.ContainsAny(string(n), ".eE")
@@ -240,15 +224,12 @@ func allOf(v any, ok func(any) bool) bool {
 	return true
 }
 
-// validTestName is a name that may be given to a test command: a leading '-' would turn it into
-// a flag of that command, and whitespace or control characters are never in a name.
 func validTestName(v string) bool {
 	return v != "" && v[0] != '-' && !strings.ContainsFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
 }
 
 func isString(v any) bool { _, ok := v.(string); return ok }
 
-// check returns "" when value has the shape, else what is wrong with it.
 func check(name string, value any, s shape) string {
 	switch s.kind {
 	case kEnum:
@@ -312,8 +293,6 @@ func checkObjects(name string, value any, s shape) string {
 	return strings.Join(problems, "; ")
 }
 
-// checkEntry lists what is wrong with one object: not an object, a missing required field, an
-// unexpected one, a field of the wrong shape.
 func checkEntry(where string, e any, fields, required []field) []string {
 	entry, ok := e.(map[string]any)
 	if !ok {
@@ -349,9 +328,6 @@ func sortedKeys(m map[string]any) []string {
 	return keys
 }
 
-// Parse checks a worker's output text against the registry: exactly
-// {"tool": name, "args": {...}}. It returns the tool name and its args, or an
-// error listing every problem. Numbers in args are json.Number.
 func Parse(text, kind string) (string, map[string]any, error) {
 	var raw json.RawMessage
 	if err := json.Unmarshal([]byte(text), &raw); err != nil {
@@ -400,8 +376,6 @@ func Parse(text, kind string) (string, map[string]any, error) {
 	return name, args, nil
 }
 
-// SchemaFor describes the tools a role of this kind may call, for its context
-// window, in registry order.
 func SchemaFor(kind string) []map[string]any {
 	out := make([]map[string]any, len(registry[kind]))
 	for i, t := range registry[kind] {
@@ -491,10 +465,6 @@ func JSONSchema(kind string) map[string]any {
 	}
 }
 
-// HostTools is one tool definition per tool call of this kind, for agent hosts
-// that register the factory's tools as real tools (omp RPC host tools): the
-// model then calls `green_ready` itself, with its arguments checked against
-// this schema while it writes.
 func HostTools(kind string) []map[string]any {
 	out := make([]map[string]any, len(registry[kind]))
 	for i, t := range registry[kind] {

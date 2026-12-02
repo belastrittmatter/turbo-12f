@@ -16,19 +16,15 @@ import (
 	core "github.com/huyle-gradion/turbo-12f/internal/hosting"
 )
 
-// VercelBase is Vercel's REST API.
 const VercelBase = "https://api.vercel.com"
 
 // Vercel deploys static files to a Vercel account or team. Vercel serves static output only: an app that needs its
 // Worker cannot use it (see core.Project.NeedsServer).
 type Vercel struct {
-	Token string
-	// Team is a team slug or id (team_...), "" for the token's personal account.
-	Team string
-	// BaseURL is the API's address; "" is Vercel's own. A test points it at a fake.
-	BaseURL string
-	HTTP    *http.Client
-	// PollEvery and PollFor bound the wait for a deployment to become ready (defaults 2s and 3 minutes).
+	Token              string
+	Team               string
+	BaseURL            string
+	HTTP               *http.Client
 	PollEvery, PollFor time.Duration
 	Sleep              func(time.Duration)
 }
@@ -41,7 +37,6 @@ func (v Vercel) api() apiClient {
 	return apiClient{provider: "Vercel", base: base, token: v.Token, http: v.HTTP}
 }
 
-// scope is the query the team goes in.
 func (v Vercel) scope(extra url.Values) string {
 	q := url.Values{}
 	for k, vals := range extra {
@@ -67,8 +62,6 @@ type vercelFile struct {
 	path string
 }
 
-// vercelFiles lists the files of dir with their digests. A project that does not carry its own vercel.json gets
-// one that serves index.html for any path that is not a file (a single-page app's routes).
 func vercelFiles(dir string) ([]vercelFile, error) {
 	var out []vercelFile
 	hasConfig := false
@@ -117,7 +110,6 @@ func sha1Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Deploy uploads the files and waits for the deployment to be ready.
 func (v Vercel) Deploy(ctx context.Context, d core.VercelDeploy) (core.VercelResult, error) {
 	name := core.ProjectName(d.Project)
 	if name == "" {
@@ -262,7 +254,6 @@ func (v Vercel) waitReady(ctx context.Context, id string) ([]string, error) {
 	}
 }
 
-// DeleteProject removes a project with all its deployments and domains. A project that is gone is not an error.
 func (v Vercel) DeleteProject(ctx context.Context, name string) error {
 	err := v.api().do(ctx, http.MethodDelete, "/v9/projects/"+url.PathEscape(core.ProjectName(name))+v.scope(nil), nil, nil, nil, nil)
 	if err != nil && !core.IsNotFound(err) {
@@ -271,7 +262,6 @@ func (v Vercel) DeleteProject(ctx context.Context, name string) error {
 	return nil
 }
 
-// Verify asks Vercel who the token is, which costs nothing and changes nothing. It checks the team too.
 func (v Vercel) Verify(ctx context.Context) error {
 	if strings.TrimSpace(v.Team) != "" {
 		return v.api().do(ctx, http.MethodGet, "/v2/teams"+v.teamPath(), nil, nil, nil, nil)

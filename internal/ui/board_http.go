@@ -52,14 +52,11 @@ type boardCardView struct {
 	PRURL      string           `json:"prUrl,omitempty"`
 	SyncError  string           `json:"syncError,omitempty"`
 	CreatedBy  string           `json:"createdBy,omitempty"`
-	// Mine: the viewer filed this card, or opened the conversation working on it.
-	Mine bool          `json:"mine,omitempty"`
-	Run  *boardRunView `json:"run,omitempty"`
-	// Factory: the factory opened this issue itself; Lane names the lane of its plan it stands for. Ready: a person
-	// handed the card to the factory and it has not collected it yet.
-	Factory bool   `json:"factory,omitempty"`
-	Lane    string `json:"lane,omitempty"`
-	Ready   bool   `json:"ready,omitempty"`
+	Mine       bool             `json:"mine,omitempty"`
+	Run        *boardRunView    `json:"run,omitempty"`
+	Factory    bool             `json:"factory,omitempty"`
+	Lane       string           `json:"lane,omitempty"`
+	Ready      bool             `json:"ready,omitempty"`
 }
 
 type boardColumnView struct {
@@ -83,13 +80,11 @@ type boardSyncView struct {
 }
 
 type boardPage struct {
-	Project       string `json:"project"`
-	Repository    string `json:"repository"`
-	RepositoryURL string `json:"repositoryUrl"`
-	CanEdit       bool   `json:"canEdit"`
-	// CanCreate: the viewer files tickets. Editors do, and so do the team's clients; a viewer only reads.
-	CanCreate bool `json:"canCreate,omitempty"`
-	// Role is the viewer's role in the team that owns the project, and View the layout that follows from it.
+	Project           string              `json:"project"`
+	Repository        string              `json:"repository"`
+	RepositoryURL     string              `json:"repositoryUrl"`
+	CanEdit           bool                `json:"canEdit"`
+	CanCreate         bool                `json:"canCreate,omitempty"`
 	Role              string              `json:"role,omitempty"`
 	View              string              `json:"view,omitempty"`
 	Viewer            string              `json:"viewer"`
@@ -173,18 +168,15 @@ type boardIssuePage struct {
 }
 
 type boardAccess struct {
-	svc     *board.Service
-	project board.Project
-	st      access.State
-	// canEdit: an Editor of the project, who runs the factory from the board. canCreate adds the team's clients,
-	// who ask for work and comment but never start a run or change an automation.
+	svc       *board.Service
+	project   board.Project
+	st        access.State
 	canEdit   bool
 	canCreate bool
 	role      string
 	actor     board.Actor
 }
 
-// boardContext resolves the project the viewer may see and the board service steering the factory as the viewer.
 func (s *Server) boardContext(w http.ResponseWriter, r *http.Request, v viewer) (boardAccess, bool) {
 	name, _, st, ok := s.projectWithState(w, r, v)
 	if !ok {
@@ -283,7 +275,6 @@ func unixOrZero(t time.Time) int64 {
 	return t.Unix()
 }
 
-// boardAssignees lists who a card can go to: the project's people, the agents, and anyone a card already names.
 func boardAssignees(st access.State, project string, cards []board.Issue) []boardAssigneeView {
 	out := []boardAssigneeView{}
 	seen := map[string]bool{}
@@ -428,9 +419,6 @@ func outcomeFields(o board.Outcome, me string) fields {
 	return fields{"issue": boardCard(o.Issue, me), "notes": nonNil(o.Notes), "warnings": nonNil(o.Warnings)}
 }
 
-// boardCreate files a ticket: a card at the end of Backlog and, when the project has a repository, its GitHub issue.
-// An Editor files tickets, and so does a team's client; a client's ticket waits for the team to start it. The form
-// is multipart when it carries screenshots.
 func (s *Server) boardCreate(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.boardContext(w, r, v)
 	if !ok || !a.creator(w) {
@@ -467,7 +455,6 @@ func (s *Server) boardCreate(w http.ResponseWriter, r *http.Request, v viewer) {
 	okJSON(w, outcomeFields(out, v.User.Email))
 }
 
-// boardComment adds a comment to a card, for anyone who may file tickets.
 func (s *Server) boardComment(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.boardContext(w, r, v)
 	if !ok || !a.creator(w) {
@@ -481,7 +468,6 @@ func (s *Server) boardComment(w http.ResponseWriter, r *http.Request, v viewer) 
 	okJSON(w, outcomeFields(out, v.User.Email))
 }
 
-// boardImage serves one screenshot of a card to anyone who may see the project.
 func (s *Server) boardImage(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.boardContext(w, r, v)
 	if !ok {
@@ -537,8 +523,6 @@ func readUploadedImages(files []*multipart.FileHeader) ([]imginput.Input, error)
 	return out, nil
 }
 
-// boardUpdate changes one card: action=move (column, before), assign (assignee), ready (ready=0 takes the card back from
-// the factory) or edit (title, body, labels, prUrl). Every action is an Editor's.
 func (s *Server) boardUpdate(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.boardContext(w, r, v)
 	if !ok || !a.editor(w) {

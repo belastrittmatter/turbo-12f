@@ -25,7 +25,6 @@ type condFixture struct {
 	now    time.Time
 }
 
-// newCondFixture serves the real routes plus /probe/{id}, a conversation page that counts how often it is built.
 func newCondFixture(t *testing.T) *condFixture {
 	t.Helper()
 	f := &condFixture{accountFixture: newAccountFixture(t), now: time.Date(2026, 12, 1, 10, 0, 5, 0, time.UTC)}

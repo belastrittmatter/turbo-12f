@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// logTailBytes is how much of agy's log is searched for the model API error: the last attempts are at the end.
 const logTailBytes = 256 << 10
 
 // modelErrorRe matches agy's own record of a failed model request, e.g.

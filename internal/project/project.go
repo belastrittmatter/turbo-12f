@@ -18,9 +18,7 @@ import (
 )
 
 const (
-	ConfigPath = ".t12/config.json"
-	// LegacyConfigPath is where ConfigPath was before the project rename. Repositories keep it in their
-	// history, so every reader of the config falls back to it (see ConfigAt, ReadConfigFile).
+	ConfigPath       = ".t12/config.json"
 	LegacyConfigPath = ".t12/product.json"
 	PreferencesPath  = ".t12/preferences.json"
 	SchemaVersion    = 1
@@ -66,8 +64,6 @@ type Delivery struct {
 	Target string `json:"target"`
 }
 
-// Commands are argv lists, never shell lines. UnitFiles holds FilesPlaceholder where the test files go;
-// Mutate (optional) holds MutatePlaceholder where the changed line ranges go and writes MutationReport.
 type Commands struct {
 	Install      []string `json:"install"`
 	Build        []string `json:"build"`
@@ -173,8 +169,6 @@ func mergeRoleModel(base, override RoleModel) RoleModel {
 	return NormalizeRoleModel(RoleModel{Harness: harness, Model: model, Thinking: thinking})
 }
 
-// Budgets caps what a conversation may spend. WaitHours is how long one may wait on a person (an unanswered
-// question, a part that needs an OK, a sign-off) before it counts as paused: 0 is DefaultWaitHours, negative never.
 type Budgets struct {
 	RetryTokensPerTask int `json:"retry_tokens_per_task"`
 	FixAttemptsPerLane int `json:"fix_attempts_per_lane"`
@@ -182,7 +176,6 @@ type Budgets struct {
 	WaitHours          int `json:"wait_hours"`
 }
 
-// WaitLimit is how long a conversation may wait on a person before it is paused; 0 means never.
 func (b Budgets) WaitLimit() time.Duration {
 	switch {
 	case b.WaitHours < 0:
@@ -193,9 +186,6 @@ func (b Budgets) WaitLimit() time.Duration {
 	return time.Duration(b.WaitHours) * time.Hour
 }
 
-// CheckSlots 0 is half the CPU cores of the machine that runs it. Overlap is "parallel" (lanes whose plans
-// name the same files meet at the merge) or "wait" (the later lane waits for the earlier one's merge).
-// QuietWindowS is how long the merge queue stays empty before the staging tip is deployed.
 type Capacity struct {
 	AgentSlots   int    `json:"agent_slots"`
 	CheckSlots   int    `json:"check_slots"`
@@ -218,8 +208,7 @@ type ContextPrefs struct {
 }
 
 type Preferences struct {
-	Schema int `json:"schema"`
-	// Flow is the steps each part runs (orchestrator.Flows): "team" (unset is the same) or "classic".
+	Schema      int           `json:"schema"`
 	Flow        string        `json:"flow,omitempty"`
 	Roles       Roles         `json:"roles"`
 	Budgets     Budgets       `json:"budgets"`
@@ -229,8 +218,6 @@ type Preferences struct {
 	Strategist  struct {
 		Rules []string `json:"rules,omitempty"`
 	} `json:"strategist"`
-	// Tools.Docs is how the Engineer, Analyzer and Code review look up library docs: "context7" (unset is the
-	// same) or "off".
 	Tools struct {
 		Docs string `json:"docs,omitempty"`
 	} `json:"tools,omitzero"`
@@ -244,7 +231,6 @@ type Preferences struct {
 	Context ContextPrefs `json:"context,omitzero"`
 }
 
-// FlowNames are the flows a project may choose (orchestrator.Flows holds their steps); the first is the default.
 var FlowNames = []string{"team", "classic"}
 
 var DocsTools = []string{"context7", "off"}
@@ -578,7 +564,6 @@ func checkConfigDir(repoDir string) error {
 	return nil
 }
 
-// ConfigAt is the config document at a git revision: ConfigPath, else the legacy path; nil when neither exists.
 func ConfigAt(repoDir, rev string) ([]byte, error) {
 	data, err := gitio.Exec.FileAt(repoDir, rev, ConfigPath)
 	if err != nil || data != nil {
@@ -587,8 +572,6 @@ func ConfigAt(repoDir, rev string) ([]byte, error) {
 	return gitio.Exec.FileAt(repoDir, rev, LegacyConfigPath)
 }
 
-// ConfigPathIn is the config file a working tree holds: ConfigPath, else the legacy path when only that
-// exists. When neither exists it is ConfigPath, the one a writer creates.
 func ConfigPathIn(dir string) string {
 	path := filepath.Join(dir, ConfigPath)
 	if _, err := os.Lstat(path); err == nil {
@@ -601,7 +584,6 @@ func ConfigPathIn(dir string) string {
 	return path
 }
 
-// ReadConfigFile reads the config of a working tree with the checks of readOptional; nil when there is none.
 func ReadConfigFile(dir string) ([]byte, error) {
 	return readOptional(ConfigPathIn(dir))
 }

@@ -22,11 +22,9 @@ var DisabledProviders = []string{
 	"custom-context", "mcp-json",
 }
 
-// skillProviders are the omp skill sources that could add a skill the profile did not pin.
 var skillProviders = []string{"enableAgentsUser", "enableAgentsProject", "enableClaudeUser",
 	"enableClaudeProject", "enablePiUser", "enablePiProject"}
 
-// Skills are the pinned skills a session mounts: where each is mounted and its name.
 type Skills struct {
 	Dirs, Names []string
 }
@@ -60,7 +58,6 @@ func Overlay(skills *Skills) ([]byte, error) {
 	return []byte(strings.Join(lines, "\n") + "\n"), nil
 }
 
-// WriteOverlay writes Overlay(skills) to path.
 func WriteOverlay(path string, skills *Skills) error {
 	text, err := Overlay(skills)
 	if err != nil {

@@ -144,8 +144,6 @@ func ParseMetadata(body string) (Metadata, bool) {
 	return out, true
 }
 
-// SameQuestion reports whether two need-decision issue bodies ask the same thing: they are equal but for the
-// metadata comment, which changes with every round.
 func SameQuestion(a, b string) bool {
 	return strings.TrimSpace(metaRe.ReplaceAllString(a, "")) == strings.TrimSpace(metaRe.ReplaceAllString(b, ""))
 }
@@ -367,7 +365,6 @@ func OpenDecisionIssues(reqID string, events []record.Event) []OpenIssue {
 			continue
 		}
 		if i := slices.IndexFunc(open, func(o OpenIssue) bool { return sameIssue(o, iss) }); i >= 0 {
-			// One issue asked again for a later question (it was reused): keep the latest question.
 			if iss.QuestionSeq > open[i].QuestionSeq {
 				open[i] = iss
 			}

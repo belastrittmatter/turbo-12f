@@ -42,8 +42,6 @@ func confirm(home record.Home, req, acceptor, repoDir string) (ConfirmResult, er
 	if st == nil {
 		return ConfirmResult{}, fmt.Errorf("request %s has no conversation", req)
 	}
-	// A confirmation stands only while its spec is on the project's staging branch. One confirmed into a repo that
-	// was lost (the cloud runner's scratch disk) is committed again into the new repo instead of reported as done.
 	if c := st.Confirmed; c != nil && (st.Draft == nil || onStaging(repoDir, *st.Draft)) {
 		return ConfirmResult{Request: req, ChangeID: c.ChangeID, Commit: c.Commit, Decision: c.Decision, CatalogueVersion: c.CatalogueVersion, Already: true}, nil
 	}

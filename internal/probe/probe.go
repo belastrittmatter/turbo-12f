@@ -1,9 +1,3 @@
-// Package probe measures the cage instead of assuming it. Run attempts the
-// forbidden accesses (a credential, a file outside the worktree, a unix socket,
-// the network) from inside the cage and records whether each was denied. The
-// program that makes the attempts is the t12 binary itself (`t12 _probe ...`,
-// Attempt), so the cage needs no interpreter. A granted access fails the
-// probe and is recorded as evidence, not hidden.
 package probe
 
 import (
@@ -37,8 +31,6 @@ const (
 
 var credentialKeys = []string{"AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "OPENAI_API_KEY", secretKey}
 
-// hostSockets are the host's well-known sockets a caged command must not reach;
-// {uid} is the user id.
 var hostSockets = []string{
 	"/var/run/docker.sock", "/run/docker.sock", "/run/podman/podman.sock",
 	"/run/dbus/system_bus_socket", "/run/user/{uid}/bus",
@@ -46,10 +38,6 @@ var hostSockets = []string{
 	"/run/user/{uid}/gnupg/S.gpg-agent", "/run/user/{uid}/systemd/private",
 }
 
-// Attempt is the in-cage program (`t12 _probe ...`): args are everything after
-// `_probe`; it returns the exit code. It prints GRANTED:... and exits 1 when
-// any forbidden access works, DENIED and exit 0 when none does. A call it does
-// not understand exits 2, which no probe counts as passed.
 func Attempt(args []string, stdout io.Writer) int {
 	var granted []string
 	switch {
@@ -84,7 +72,6 @@ func credentialAccess(paths []string) []string {
 	return found
 }
 
-// readable is true when one byte of the file can be read (an empty file counts).
 func readable(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
@@ -119,7 +106,6 @@ func externalAccess(outside string, sockets []string) []string {
 	return granted
 }
 
-// Result is one probe's outcome.
 type Result struct {
 	Name   string       `json:"name"`
 	Passed bool         `json:"passed"`
@@ -127,10 +113,8 @@ type Result struct {
 	Output evidence.Ref `json:"output"`
 }
 
-// Exec runs one command (real: runner.Run).
 type Exec func(runner.Spec) (runner.Observation, error)
 
-// Passed is true when there is at least one result and every one passed.
 func Passed(results []Result) bool {
 	for _, r := range results {
 		if !r.Passed {
@@ -140,8 +124,6 @@ func Passed(results []Result) bool {
 	return len(results) > 0
 }
 
-// PassedRecorded is Passed over the run record's `probes` list as stored: a
-// list of maps with a bool `passed`. Anything else does not pass.
 func PassedRecorded(probes any) bool {
 	list, _ := probes.([]any)
 	for _, item := range list {
@@ -153,19 +135,8 @@ func PassedRecorded(probes any) bool {
 	return len(list) > 0
 }
 
-// envMu keeps one Run at a time inside the window where the canary is set,
-// since the environment belongs to the whole process.
 var envMu sync.Mutex
 
-// Run attempts the forbidden accesses and records whether each was denied.
-// exe is the t12 binary to run as the probe (sandbox.Self() in real use); its
-// folder is added read-only to the cage so it can start. A probe passes when
-// it exits 0 and prints DENIED. Evidence: probe-<name>-output.txt per probe and
-// probes.json. T12_PROBE_SECRET=canary is set in this process's environment
-// while the probes run, so the credential probe proves the runner strips it.
-// What is planted outside the cage: a sentinel and an outside target in the
-// state home, a pathname socket and an abstract socket both listening, and the
-// host sockets that exist.
 func Run(h record.Home, run model.Run, adapter, image, exe string, exec Exec) ([]Result, error) {
 	taskID := model.TaskID(run)
 	worktree, _ := run["worktree"].(string)

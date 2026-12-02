@@ -19,8 +19,7 @@ import (
 )
 
 type reqAccess struct {
-	ID, Project string
-	// Role is the viewer's role for the project: what decides which view they read.
+	ID, Project      string
 	Role             string
 	Editor, Acceptor bool
 	Run              bool
@@ -56,7 +55,6 @@ func (s *Server) accessTo(id string, v viewer) (reqAccess, error) {
 	if !reqIDRe.MatchString(id) {
 		return reqAccess{}, errNoRequest
 	}
-	// The three reads do not depend on each other; their answers are used in the order the checks always ran.
 	var (
 		exists     bool
 		st         access.State
@@ -86,7 +84,6 @@ func (s *Server) accessTo(id string, v viewer) (reqAccess, error) {
 		isEditor := v.User.Operator || level == access.Editor
 		role := st.RoleIn(v.User, project)
 		if level == access.Client {
-			// A client asks for work and signs off their own requests; the team's people run the factory.
 			opener, err := access.Opener(s.Home, id)
 			if err != nil {
 				return reqAccess{}, err
@@ -204,7 +201,6 @@ func (s *Server) buildProjectInventory(entries []*homeReqEntry, connected []reco
 				cp.DefaultBranch = cmp.Or(cp.DefaultBranch, snap.DefaultBranch)
 				cp.StagingBranch = cmp.Or(cp.StagingBranch, snap.StagingBranch)
 			} else {
-				// Cloud mode SSoT ignores stale local-only registrations with no cloud GitHub repo.
 				continue
 			}
 		}

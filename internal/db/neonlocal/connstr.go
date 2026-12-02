@@ -8,20 +8,15 @@ import (
 	"strings"
 )
 
-// connSpec is what the shim takes from a Neon-Connection-String: who to log in as, to which database, and the
-// startup options. The URL's host and port are only checked, never dialled: the shim has one upstream.
 type connSpec struct {
 	User, Password, Database string
-	Params                   map[string]string // startup parameters (options, application_name)
+	Params                   map[string]string
 }
 
-// key is the pool key: connections are shared only between requests that logged in the same way.
 func (s connSpec) key() string {
 	return strings.Join([]string{s.User, s.Password, s.Database, s.Params["options"], s.Params["application_name"]}, "\x00")
 }
 
-// parseConnString reads postgres://user:password@host[:port]/database?options=…&application_name=…. sslmode,
-// channel_binding and the like are accepted and ignored (the shim talks to a local server without TLS).
 func parseConnString(raw string) (connSpec, error) {
 	var s connSpec
 	u, err := url.Parse(strings.TrimSpace(raw))
@@ -50,7 +45,6 @@ func parseConnString(raw string) (connSpec, error) {
 	return s, nil
 }
 
-// localHost reports whether host is this machine: empty (socket), localhost, a loopback IP, or a socket folder.
 func localHost(host string) bool {
 	if host == "" || strings.HasPrefix(host, "/") || strings.EqualFold(host, "localhost") {
 		return true
@@ -59,7 +53,6 @@ func localHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// LocalAddr reports whether a host:port TCP address names this machine.
 func LocalAddr(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	return err == nil && localHost(host)

@@ -22,7 +22,6 @@ func clampText(s string, n int) string {
 	return strings.ToValidUTF8(s[:n], "")
 }
 
-// spanStmt is the idempotent upsert of one span.
 func spanStmt(s Span) db.Stmt {
 	ended := s.Ended
 	if !ended.IsZero() && ended.Before(s.Started) {
@@ -45,7 +44,6 @@ ON CONFLICT (span_id) DO UPDATE SET conversation_id = EXCLUDED.conversation_id, 
 		s.ToolCalls, s.ToolFailures, s.Exit, clampText(s.Error, 2000), attrs)
 }
 
-// projectSQL resolves a row's project: the one the caller knew ($project), else the conversation's own.
 func projectSQL(project, conversation int) string {
 	return fmt.Sprintf(`COALESCE(NULLIF($%d, ''), (SELECT project FROM conversations WHERE request_id = $%d), '')`, project, conversation)
 }
@@ -59,7 +57,6 @@ func withAttr(m map[string]any, k string, v any) map[string]any {
 	return out
 }
 
-// waitStmt is the idempotent upsert of one wait.
 func waitStmt(w Wait) db.Stmt {
 	answered := w.Answered
 	if !answered.IsZero() && answered.Before(w.Asked) {
@@ -73,7 +70,6 @@ ON CONFLICT (wait_id) DO UPDATE SET conversation_id = EXCLUDED.conversation_id, 
 		w.ID, w.Conversation, w.Project, w.Run, w.Lane, w.Kind, w.WaitingOn, w.Asked.UTC(), nullTime(answered), orEmpty(w.Attrs))
 }
 
-// sampleStmt is the idempotent upsert of one sample. A sample without a key is rejected by Recorder.Sample.
 func sampleStmt(s Sample) db.Stmt {
 	at := s.At
 	if at.IsZero() {

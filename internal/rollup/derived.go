@@ -11,17 +11,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// What a page derives from a conversation's log (its progress, its map, the review brief) is a pure function of the
-// log, the span costs of the conversation and, for the brief, its quality. It is kept as a document stamped with the
-// position of the log (see record.EventsStat), a digest of those span costs and whatever else the value was computed
-// from, and with the build that computed it. A process that starts cold reads the document (a few KB) instead of the
-// log and the role reports (which are most of a conversation's bytes), and a document whose stamp or build is not the
-// current one is ignored and computed again. The rollups themselves read no clock, so the same inputs give the same value.
-
-// KindDerived is the documents kind of the stored values, key "<name>/<request>".
 const KindDerived = "rollup-derived"
 
-// derivedVersion changes when the stored shapes change.
 const derivedVersion = 1
 
 type derivedDoc struct {
@@ -35,7 +26,6 @@ type derivedMemo struct {
 	m  map[string]derivedDoc
 }
 
-// digest identifies the span costs of one conversation.
 func (p *Pricing) digest(id string) string {
 	if p == nil || len(p.rows[id]) == 0 {
 		return "none"
@@ -47,15 +37,11 @@ func (p *Pricing) digest(id string) string {
 	return hex.EncodeToString(h.Sum(nil)[:12])
 }
 
-// derived is Stamped for a value that also depends on the conversation's span costs.
 func derived[T any](h record.Home, name, req, build, extra string, compute func(pr *Pricing) (T, error)) (T, error) {
 	pr := PricingOf(h, []string{req})
 	return Stamped(h, name, req, build, pr.digest(req)+"/"+extra, func() (T, error) { return compute(pr) })
 }
 
-// Stamped returns the value named name of conversation req: the stored one when it was computed for the log as it
-// stands, else compute's, which is then stored. extra is what else the value depends on. build says which code
-// computes it; an empty one keeps nothing. The value must survive a round trip through JSON.
 func Stamped[T any](h record.Home, name, req, build, extra string, compute func() (T, error)) (T, error) {
 	seq, mod, ok := h.EventsStat(req)
 	if !ok || build == "" || h.DB == nil {
@@ -88,7 +74,6 @@ func Stamped[T any](h record.Home, name, req, build, extra string, compute func(
 			}
 		}
 	}
-	// The value stored under this stamp must be built from a log that reaches it.
 	_ = h.PrimeEvents([]string{req}, map[string]int64{req: seq})
 	v, err := compute()
 	if err != nil {
@@ -103,7 +88,6 @@ func Stamped[T any](h record.Home, name, req, build, extra string, compute func(
 	memo.m[key] = d
 	memo.mu.Unlock()
 	if doc, err := json.Marshal(d); err == nil {
-		// No RETURNING: the document would come back to the writer.
 		_, _ = h.DB.ExecIdem(context.Background(), `
 INSERT INTO documents (kind, key, doc) VALUES ($1, $2, $3::jsonb)
 ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 1, updated_at = now()`, KindDerived, key, json.RawMessage(doc))
@@ -111,17 +95,14 @@ ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 
 	return v, nil
 }
 
-// ProgressCached is ProgressOf, kept as described above.
 func ProgressCached(h record.Home, req, build string) (Progress, error) {
 	return derived(h, "progress", req, build, "", func(pr *Pricing) (Progress, error) { return progressWith(h, req, pr) })
 }
 
-// GraphCached is GraphOf, kept as described above.
 func GraphCached(h record.Home, req string, detailed bool, build string) (FlowGraph, error) {
 	return derived(h, fmt.Sprintf("graph-%t", detailed), req, build, "", func(pr *Pricing) (FlowGraph, error) { return graphWith(h, req, detailed, pr) })
 }
 
-// BriefGlance is the part of the review brief the overview shows.
 type BriefGlance struct {
 	Outcomes   OutcomeSummary `json:"outcomes"`
 	Authorship string         `json:"authorship"`
@@ -129,8 +110,6 @@ type BriefGlance struct {
 	Slop       []FocusItem    `json:"slop"`
 }
 
-// BriefGlanceCached is the BriefGlance of BriefWithQuality(h, req, q), kept as described above (q is part of what it is
-// computed from).
 func BriefGlanceCached(h record.Home, req string, q Quality, build string) (BriefGlance, error) {
 	qj, _ := json.Marshal(q)
 	sum := sha256.Sum256(qj)

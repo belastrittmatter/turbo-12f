@@ -14,8 +14,6 @@ const (
 	sonarMaxPages = 10
 )
 
-// sonarqube lists a project's open and confirmed issues of the configured severities, at
-// most ten pages of 100, and reports each as a finding; more than that fails the run.
 func sonarqube(args []string, env common.Env) int {
 	o, job, err := readArgs("sonarqube", args)
 	if err != nil {
@@ -98,13 +96,11 @@ func sonarqube(args []string, env common.Env) int {
 	return env.Exit(writeFindings(o.out, findings))
 }
 
-// sonarDetail is the rule, the component and the line, one per line, empty when missing.
 func sonarDetail(issue any) string {
 	return fmt.Sprintf("%s\n%s\n%s", common.Text(getOr(issue, "rule", "")),
 		common.Text(getOr(issue, "component", "")), common.Text(getOr(issue, "line", "")))
 }
 
-// sonarTotal is paging.total of a response, 0 when it has none.
 func sonarTotal(body map[string]any) (float64, error) {
 	paging, present := body["paging"]
 	if !present {

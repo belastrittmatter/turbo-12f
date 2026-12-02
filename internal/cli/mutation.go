@@ -23,16 +23,10 @@ var (
 	_ tdd.MutantHost   = stepHost{}
 )
 
-// addedLiner is a Repo that can say which lines a change added; the real worktree git can.
 type addedLiner interface {
 	AddedLines(a, b string, pathspecs ...string) (map[string][]gitio.LineRange, error)
 }
 
-// Mutate is the mutation check of final: mutants of the production lines the run changed since its
-// base commit, each run against the unit tier in a fresh checkout, until one survives or a cap is
-// reached. The mutants named in skip, which a worker claimed equivalent, are not run; they are
-// counted apart from the killed. It is not a gate: a project that cannot be mutated (not Go) is
-// recorded as skipped.
 func (h stepHost) Mutate(repo tdd.Repo, tip string, first, skip []string) (tdd.MutationResult, error) {
 	run := h.run
 	record := model.Obj(run["tdd"])
@@ -82,7 +76,7 @@ func (h stepHost) Mutate(repo tdd.Repo, tip string, first, skip []string) (tdd.M
 	for _, file := range files {
 		src, perm, err := readSource(chk.dir, file)
 		if err != nil {
-			continue // a symlink or a file the commit does not hold as a plain file is not mutated
+			continue
 		}
 		sources[file], perms[file] = src, perm
 	}
@@ -162,15 +156,11 @@ func round(v float64, places int) float64 {
 	return math.Round(v*scale) / scale
 }
 
-// tryMutant runs the unit tier against one mutant in the check's checkout and puts the file back.
-// A failing test kills it, every test passing lets it survive, and a build that fails means no
-// test ran against it.
 func (h stepHost) tryMutant(chk checkout, command []string, m mutate.Mutant, src []byte, perm os.FileMode) (verdict mutate.Verdict, err error) {
 	path := filepath.Join(chk.dir, m.File)
 	if err := os.WriteFile(path, m.Apply(src), perm); err != nil {
 		return 0, err
 	}
-	// The next mutant is made from the file as it was: a file that cannot be put back ends the check.
 	defer func() {
 		if restore := os.WriteFile(path, src, perm); restore != nil && err == nil {
 			verdict, err = 0, restore
@@ -184,7 +174,6 @@ func (h stepHost) tryMutant(chk checkout, command []string, m mutate.Mutant, src
 	case result.BuildFailed():
 		return mutate.Unviable, nil
 	case result.Test.ExitCode != 0 && result.Build == nil && mutate.BuildFailedOutput(result.Test.Stdout+result.Test.Stderr):
-		// No build step saw it (a flag planGoTest does not reproduce runs `go test` itself).
 		return mutate.Unviable, nil
 	case result.Test.TimedOut || result.Test.ExitCode != 0:
 		return mutate.Killed, nil
@@ -192,7 +181,6 @@ func (h stepHost) tryMutant(chk checkout, command []string, m mutate.Mutant, src
 	return mutate.Survived, nil
 }
 
-// mutationEvidence stores what the check did as evidence.
 func (h stepHost) mutationEvidence(commit string, result map[string]any, log []string, started time.Time) (map[string]any, error) {
 	var text strings.Builder
 	fmt.Fprintf(&text, "mutation check on %s\noutcome: %v\n%v\n", commit, result["outcome"], result["summary"])

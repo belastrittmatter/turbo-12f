@@ -9,23 +9,18 @@ import (
 	"time"
 )
 
-// Cmd is one program to run: argv[0] is a program name looked up on PATH or a path.
 type Cmd struct {
-	Argv []string
-	Dir  string
-	// Env is added to the process environment (a name set here wins).
-	Env map[string]string
-	// Stdout and Stderr receive the output of a started process; Run ignores them and captures.
+	Argv           []string
+	Dir            string
+	Env            map[string]string
 	Stdout, Stderr io.Writer
 }
 
-// Result is a finished program: Code is its exit status.
 type Result struct {
 	Code           int
 	Stdout, Stderr string
 }
 
-// Out is stderr, or stdout when stderr is empty: the text a failure shows.
 func (r Result) Out() string {
 	if r.Stderr != "" {
 		return r.Stderr
@@ -33,21 +28,16 @@ func (r Result) Out() string {
 	return r.Stdout
 }
 
-// Proc is a started program.
 type Proc interface {
-	// Wait waits up to timeout and says whether the process has exited.
 	Wait(timeout time.Duration) bool
 	ExitCode() int
 }
 
-// Exec is the wizard's one boundary to other programs. A non-nil error means the program
-// could not be started; a program that ran and failed is a Result with a non-zero Code.
 type Exec interface {
 	Run(Cmd) (Result, error)
 	Start(Cmd) (Proc, error)
 }
 
-// OSExec runs real programs.
 type OSExec struct{}
 
 func (OSExec) command(c Cmd) *exec.Cmd {

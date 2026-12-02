@@ -10,12 +10,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// SessionSpanID is the stable key of the span of a session event: the conversation plus the session id the
-// event carries (unique within the conversation).
 func SessionSpanID(conversation, session string) string { return "s:" + conversation + ":" + session }
 
-// SpanFromSession turns the detail of a session event (record.Session as JSON) into a span. role, lane and
-// step are the event's own. A step that differs from the role is the mode the role ran in.
 func SpanFromSession(conversation, lane, role, step string, detail map[string]any) (Span, bool) {
 	id := str(detail["id"])
 	if id == "" {
@@ -73,7 +69,6 @@ func SpanFromSession(conversation, lane, role, step string, detail map[string]an
 	return s, true
 }
 
-// RecordSession records the span of a finished session through the default recorder.
 func RecordSession(conversation, lane, role, step string, detail map[string]any) {
 	if Default() == nil {
 		return
@@ -83,29 +78,20 @@ func RecordSession(conversation, lane, role, step string, detail map[string]any)
 	}
 }
 
-// RecordSpan records a span through the default recorder.
 func RecordSpan(s Span) { Default().Span(s) }
 
-// RecordWait records a wait through the default recorder.
 func RecordWait(w Wait) { Default().Wait(w) }
 
-// RecordSamples records samples through the default recorder.
 func RecordSamples(samples ...Sample) { Default().Samples(samples...) }
 
-// Observe derives and records a conversation's waits and samples through the default recorder.
 func Observe(key string, load func() (Snapshot, error)) { Default().Observe(key, load) }
 
-// Flush waits for the default recorder to drain, for at most limit.
 func Flush(limit time.Duration) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	_ = Default().Flush(ctx)
 }
 
-// StartFromEnv makes a recorder on the DATABASE_URL database the default and returns the function that flushes
-// and stops it, to call before the process exits. Without DATABASE_URL it records nothing and returns a no-op;
-// that is not an error here because metrics are never required for a run (the process's own start-up check
-// owns that). It does not migrate: the schema is the owner of that.
 func StartFromEnv() (stop func()) {
 	c, err := db.FromEnv()
 	if err != nil {

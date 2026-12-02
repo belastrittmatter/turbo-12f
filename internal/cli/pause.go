@@ -14,7 +14,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// runCommand loads the run under its lock and hands it to fn with a host that saves it.
 func runCommand(e env, set *flag.FlagSet, args []string, required []string, fn func(host stepHost) error) error {
 	home, taskID, err := runFlags(e, set, args, required...)
 	if err != nil {
@@ -23,7 +22,6 @@ func runCommand(e env, set *flag.FlagSet, args []string, required []string, fn f
 	return withRunHost(e, home, taskID, fn)
 }
 
-// withRunHost is runCommand for flags already parsed.
 func withRunHost(e env, home record.Home, taskID string, fn func(host stepHost) error) error {
 	return withRunActivity(home, taskID, func() error {
 		run, err := model.LoadRun(home, taskID)
@@ -34,7 +32,6 @@ func withRunHost(e env, home record.Home, taskID string, fn func(host stepHost) 
 	})
 }
 
-// cmdPause stops the run for a human, whatever it was doing; time spent paused is free.
 func cmdPause(e env, set *flag.FlagSet, args []string) error {
 	reason := set.String("reason", "", "why the run is paused")
 	return runCommand(e, set, args, []string{"reason"}, func(host stepHost) error {
@@ -55,7 +52,6 @@ func cmdPause(e env, set *flag.FlagSet, args []string) error {
 	})
 }
 
-// cmdStop ends a run for good and records what it used.
 func cmdStop(e env, set *flag.FlagSet, args []string) error {
 	reason := set.String("reason", "", "why the run is stopped")
 	return runCommand(e, set, args, []string{"reason"}, func(host stepHost) error {
@@ -77,7 +73,6 @@ func cmdStop(e env, set *flag.FlagSet, args []string) error {
 	})
 }
 
-// cmdEscalate asks the human a question and pauses the run until the answer arrives.
 func cmdEscalate(e env, set *flag.FlagSet, args []string) error {
 	question := set.String("question", "", "what the human is asked")
 	unit := set.String("unit", "", "pause this lane alone")
@@ -104,7 +99,6 @@ func cmdEscalate(e env, set *flag.FlagSet, args []string) error {
 	})
 }
 
-// optionalInt is an integer flag that tells whether it was given.
 type optionalInt struct {
 	value int
 	set   bool
@@ -121,8 +115,6 @@ func (o *optionalInt) Set(s string) error {
 	return nil
 }
 
-// cmdResume continues a paused run, after a human answer when one was asked for. It refuses when the
-// worktree is not where the pause left it, a locked test changed, evidence changed, or the log fails.
 func cmdResume(e env, set *flag.FlagSet, args []string) error {
 	answer := set.String("answer", "", "the human's answer to an open escalation")
 	var repairCap, cycleLimit optionalInt

@@ -17,13 +17,11 @@ import (
 
 const runUsage = "t12-cage --home H --task-id ID [--read PATH] [--write PATH] [--network] -- COMMAND [ARG...]"
 
-// paths is a repeatable flag.
 type paths []string
 
 func (p *paths) String() string     { return strings.Join(*p, ",") }
 func (p *paths) Set(v string) error { *p = append(*p, v); return nil }
 
-// parseError is a mistake in the command line: exit 2, as argparse does.
 type parseError string
 
 func (e parseError) Error() string { return string(e) }
@@ -50,9 +48,6 @@ func parse(set *flag.FlagSet, args []string, required ...string) error {
 	return nil
 }
 
-// Main is t12-cage: `t12-cage [flags] -- COMMAND...` runs a command in the
-// run's cage, `t12-cage commit` commits its edits from outside. It returns the
-// exit code.
 func Main(args []string, stdout, stderr io.Writer, d Deps) int {
 	code, err := dispatch(args, stdout, d)
 	var usage parseError
@@ -113,8 +108,6 @@ func dispatch(args []string, stdout io.Writer, d Deps) (int, error) {
 	return Run(Request{Home: home, TaskID: *taskID, Argv: command, Read: read, Write: write, Network: *network}, d)
 }
 
-// openHome binds the database and the state home's scratch directory, with symlinks resolved, after refusing a
-// t12-cage that runs from inside it.
 func openHome(dir string, d Deps) (record.Home, error) {
 	real, _ := realPath(filepath.Clean(dir))
 	if err := CheckInstall(d.Exe, real); err != nil {

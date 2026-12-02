@@ -9,20 +9,13 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
-// The page families (landing, portfolio, shop, countdown, game) are drawn in the same frame, the same type and the same
-// primitives as an app. Each has one signature screen; any other screen of it (a form, a cart, a settings page) is
-// composed like an app screen, so a family never invents a second visual language.
-
-// frame wraps one screen in the top bar every template shares: the project, its screens, and what the family adds on the right.
 func (c *mockCtx) frame(right, main, familyCSS string) (css, body string) {
 	return layoutsCSS + familyCSS, fmt.Sprintf(`<div class="app"><header class="tb" data-k="topbar">%s<nav aria-label="Screens">%s</nav>%s</header><main class="mn">%s</main></div>`,
 		c.brandMark(), c.nav(""), right, main)
 }
 
-// appPage draws a screen as an app screen: the shared frame around the screen's own composition.
 func (c *mockCtx) appPage() (css, body string) { return c.frame("", c.composeScreen(), "") }
 
-// template picks the family the factory chose and draws its signature screen; every other screen is composed.
 func (c *mockCtx) template() (css, body string) {
 	s, layout := c.scr, layoutOf(c.scr)
 	switch c.spec.Template {
@@ -77,7 +70,6 @@ func cmpStr(a, fallback string) string {
 	return fallback
 }
 
-// opening is the first screen's head: the big words of a page that sells, introduces or counts down.
 func (c *mockCtx) opening(actions, visual string) string {
 	s := c.scr
 	var b strings.Builder
@@ -110,7 +102,6 @@ func (c *mockCtx) ctaButton(class string) string {
 	return fmt.Sprintf(`<button type="button" class="btn %s">%s</button>`, class, esc(c.scr.Cta))
 }
 
-// nextLink points at the next screen, so a page that sells has somewhere to lead.
 func (c *mockCtx) nextLink() string {
 	if c.idx+1 >= len(c.spec.Screens) {
 		return ""
@@ -119,7 +110,6 @@ func (c *mockCtx) nextLink() string {
 	return fmt.Sprintf(`<a class="link" href="%s" data-screen="%s">%s%s</a>`, esc(c.screenURL(n.ID)), esc(n.ID), esc(n.Name), iconArrow)
 }
 
-// plate is a plain geometric picture in the design's own colours: what stands where a photo would, without a picture.
 func plate(i int) string {
 	var shapes string
 	switch i % 4 {
@@ -135,11 +125,8 @@ func plate(i int) string {
 	return `<div class="plate"><svg viewBox="0 0 160 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true">` + shapes + `</svg></div>`
 }
 
-// --- prices ---
-
 var priceHead = regexp.MustCompile(`^\s*[$€£¥]?\s*\d[\d,]*(?:\.\d+)?\s*[kKmM]?`)
 
-// priceOf reads a price in an item's meta: a number with a currency symbol, not a ratio.
 func priceOf(it rolecontext.MockItem) (q quantity, per string, ok bool) {
 	q, ok = quantityOf(it.Meta)
 	if !ok || q.Ratio || q.Unit == "" {
@@ -158,7 +145,6 @@ func pricedCount(items []rolecontext.MockItem) int {
 	return n
 }
 
-// priceTag is the price as the page shows it: the amount, and the unit after it in muted text.
 func priceTag(it rolecontext.MockItem, class string) string {
 	q, per, ok := priceOf(it)
 	if !ok {
@@ -170,8 +156,6 @@ func priceTag(it rolecontext.MockItem, class string) string {
 	}
 	return out
 }
-
-// --- landing: a hero, what the product does, and where to go next ---
 
 const landingCSS = `
 .points{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:0 var(--s6);border-top:1px solid var(--line)}
@@ -214,7 +198,6 @@ func (c *mockCtx) landingMain() string {
 	return b.String()
 }
 
-// pText is a paragraph of the item's own words; class is "" or the class it carries.
 func pText(t, class string) string {
 	if t == "" {
 		return ""
@@ -232,14 +215,10 @@ func ghostIf(cta string) string {
 	return fmt.Sprintf(`<button type="button" class="btn ghost">%s</button>`, esc(cta))
 }
 
-// --- plates: the picture slot of a portfolio tile and a product ---
-
 const plateCSS = `
 .plate{position:relative;aspect-ratio:4/3;overflow:hidden;border-radius:var(--r);background:var(--field)}
 .plate svg{position:absolute;inset:0;width:100%;height:100%}
 `
-
-// --- portfolio: the work, and one piece of it in full ---
 
 const portfolioCSS = `
 .work{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr));gap:var(--s6) var(--s5)}
@@ -274,7 +253,6 @@ func (c *mockCtx) portfolioMain() string {
 	return b.String()
 }
 
-// caseMain is one piece of work in full: a wide picture, the story, and the facts about it.
 func (c *mockCtx) caseMain() string {
 	s := c.scr
 	var b strings.Builder
@@ -296,8 +274,6 @@ func (c *mockCtx) caseMain() string {
 	b.WriteString(`</div></div>`)
 	return b.String()
 }
-
-// --- shop: the shelf, a product, and its price ---
 
 const shopCSS = `
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));gap:var(--s6) var(--s5)}
@@ -331,7 +307,6 @@ func (c *mockCtx) shelfMain() string {
 	return b.String()
 }
 
-// productMain is one product: its picture, its price, what it is, and the facts about it.
 func (c *mockCtx) productMain() string {
 	s := c.scr
 	var price string
@@ -371,8 +346,6 @@ func (c *mockCtx) productMain() string {
 	return b.String()
 }
 
-// --- countdown: the time left, big, and what happens when it runs out ---
-
 const countdownCSS = `
 .clock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .clock>div{padding:var(--s6) var(--s4)}
@@ -384,7 +357,6 @@ const countdownCSS = `
 @container (max-width:36rem){.clock{grid-template-columns:repeat(2,minmax(0,1fr))}.clock>div:nth-child(3){border-left:0}.clock>div:nth-child(n+3){border-top:1px solid var(--line)}.sched .t{width:4.5rem}}
 `
 
-// countdownTarget is the moment counted down to: the screen's own, or the next New Year.
 func (c *mockCtx) countdownTarget() time.Time {
 	loc := c.now.Location()
 	for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02"} {
@@ -434,8 +406,6 @@ func (c *mockCtx) countdownMain() string {
 	return b.String()
 }
 
-// --- game: the play area, the score and the controls ---
-
 const gameCSS = `
 .gm{display:grid;grid-template-columns:minmax(0,1fr) minmax(16rem,22rem);gap:var(--s7);align-items:start}
 .board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s2);width:min(100%,32rem);justify-self:center}
@@ -470,8 +440,6 @@ func (c *mockCtx) gameMain() string {
 	b.WriteString(`</div></div></div>`)
 	return b.String()
 }
-
-// --- mobile app: a phone with a tab bar ---
 
 func (c *mockCtx) mobileApp() (string, string) {
 	var b strings.Builder

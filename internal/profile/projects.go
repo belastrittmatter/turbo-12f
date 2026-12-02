@@ -17,19 +17,11 @@ import (
 // `project:<name>` tag, which Asana matches without regard to case, so it is lower case.
 var projectNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
-// projectKeys are the keys a project holds: the settings of one project's tests. They are
-// not accepted at the top level of a profile that declares projects. Everything else stays
-// repo-wide: reviews, protected and security paths, roles, intake, delivery, skills, jobs,
-// budgets and max_lanes.
 var projectKeys = []string{"paths", "tiers", "static", "test_build_command", "test_report",
 	"assertion_pattern", "failure_count_pattern", "not_red_pattern", "build_timeout_s", "qc_timeout_s", "engineer"}
 
-// movedKeys are the top-level keys that a profile with projects moves into each project. `engineer`
-// is the exception: it may stay at the top as the default of every project, and a project's own wins.
 var movedKeys = projectKeys[1 : len(projectKeys)-1]
 
-// Project is one project of the repo: the paths it owns and how its tests run. A project
-// with no tiers is declared and not started: no task may name it.
 type Project struct {
 	Paths               []string         `json:"paths"`
 	Tiers               map[string]Tier  `json:"tiers,omitempty"`
@@ -43,7 +35,6 @@ type Project struct {
 	QCTimeoutS          int              `json:"qc_timeout_s"`
 	Engineer            string           `json:"engineer,omitempty"`
 
-	// Present names the keys the profile sets for this project.
 	Present map[string]bool `json:"-"`
 }
 
@@ -63,8 +54,6 @@ func projectFields(p *Project) []field {
 	}
 }
 
-// parseProjects reads the `projects` object. The top-level test keys must be absent: a
-// profile either declares projects or sets one project's keys at the top, never both.
 func parseProjects(raw map[string]json.RawMessage) (map[string]Project, error) {
 	value, ok := raw["projects"]
 	if !ok {
@@ -178,7 +167,6 @@ func (p Profile) checkProjects() error {
 	return nil
 }
 
-// ProjectNames are the declared projects, sorted.
 func (p Profile) ProjectNames() []string {
 	names := make([]string, 0, len(p.Projects))
 	for name := range p.Projects {
@@ -188,8 +176,6 @@ func (p Profile) ProjectNames() []string {
 	return names
 }
 
-// globRoot is the literal directory part of a glob: its segments up to the first one that
-// holds a wildcard. `factory/**` is `factory`; `**/*.ts` is the empty root.
 func globRoot(glob string) []string {
 	var root []string
 	for seg := range strings.SplitSeq(path.Clean(glob), "/") {
@@ -201,9 +187,6 @@ func globRoot(glob string) []string {
 	return root
 }
 
-// pathsOverlap says two lists of globs can match the same file, judged by their literal
-// directory parts: one is the same as, or inside, the other. It errs on the side of saying
-// yes, so a profile never ends up with two projects that own one file.
 func pathsOverlap(a, b []string) (string, string, bool) {
 	for _, x := range a {
 		for _, y := range b {
@@ -217,17 +200,14 @@ func pathsOverlap(a, b []string) (string, string, bool) {
 	return "", "", false
 }
 
-// inProject says a task's touches root lies inside the project's paths: the path itself, or
-// a file below it, matches one of them.
 func inProject(paths []string, touch string) bool {
 	return globs.Match(touch, paths) || globs.Match(strings.TrimSuffix(touch, "/")+"/x", paths)
 }
 
-// TaskProject is the project a task names: "" when it names none.
 func TaskProject(task map[string]any) (string, error) {
 	v, ok := task["project"]
 	if !ok {
-		v, ok = task["product"] // the key before the project rename; queued and committed task files keep it
+		v, ok = task["product"]
 	}
 	if !ok || v == nil {
 		return "", nil
@@ -239,11 +219,6 @@ func TaskProject(task map[string]any) (string, error) {
 	return name, nil
 }
 
-// ForTask is the profile as the task's project sees it: the project's test settings in
-// the places the rest of the core reads them, so Apply merges the task under them as it
-// does for a profile without projects. A profile that declares projects refuses a task
-// that names none, an unknown project, a project with no tiers yet, and `touches` outside
-// the project's paths. A profile with none refuses a task that names a project.
 func (p Profile) ForTask(task map[string]any) (Profile, error) {
 	name, err := TaskProject(task)
 	if err != nil {

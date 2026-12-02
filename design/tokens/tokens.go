@@ -1,11 +1,7 @@
-// Package tokens defines the canonical turbo-12f Obsidian + Plum + Electric Orchid
-// palette and terminal styling constants for Go CLI and backend renderers.
-// Standard library only; zero external dependencies.
 package tokens
 
 import "fmt"
 
-// Palette holds exact hex colors for a single theme polarity.
 type Palette struct {
 	Background        string
 	Foreground        string
@@ -24,7 +20,6 @@ type Palette struct {
 	Danger            string
 }
 
-// Dark is the default Obsidian + Plum + Electric Orchid palette.
 var Dark = Palette{
 	Background:        "#0c0c0c",
 	Foreground:        "#ffffff",
@@ -43,7 +38,6 @@ var Dark = Palette{
 	Danger:            "#fb7185",
 }
 
-// Light is the daytime companion palette.
 var Light = Palette{
 	Background:        "#faf8fa",
 	Foreground:        "#141016",
@@ -62,17 +56,14 @@ var Light = Palette{
 	Danger:            "#be123c",
 }
 
-// RGB represents a 24-bit color tuple for TrueColor ANSI output.
 type RGB struct {
 	R, G, B uint8
 }
 
-// TrueColor returns the ANSI 24-bit foreground SGR sequence for this RGB value.
 func (c RGB) TrueColor() string {
 	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", c.R, c.G, c.B)
 }
 
-// CLI terminal palette tuples and 256-color fallback indices.
 var (
 	RGBObsidian = RGB{12, 12, 12}
 	RGBWhite    = RGB{255, 255, 255}
@@ -86,12 +77,12 @@ var (
 )
 
 const (
-	ANSIReset       = "\x1b[0m"
-	ANSIBold        = "\x1b[1m"
-	ANSI256Orchid   = "\x1b[38;5;213m"
-	ANSI256Plum     = "\x1b[38;5;53m"
-	ANSI256Muted    = "\x1b[38;5;250m"
-	ANSI256Success  = "\x1b[38;5;77m"
-	ANSI256Warning  = "\x1b[38;5;221m"
-	ANSI256Danger   = "\x1b[38;5;210m"
+	ANSIReset      = "\x1b[0m"
+	ANSIBold       = "\x1b[1m"
+	ANSI256Orchid  = "\x1b[38;5;213m"
+	ANSI256Plum    = "\x1b[38;5;53m"
+	ANSI256Muted   = "\x1b[38;5;250m"
+	ANSI256Success = "\x1b[38;5;77m"
+	ANSI256Warning = "\x1b[38;5;221m"
+	ANSI256Danger  = "\x1b[38;5;210m"
 )

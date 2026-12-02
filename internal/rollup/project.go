@@ -22,10 +22,6 @@ type RequestSpend struct {
 	Spend
 }
 
-// ProjectRollup is what building one project cost over all its requests. Spend.Seconds is working time: the time at
-// least one step of any request was running. Elapsed runs from the first request's opening to the last event of any
-// request, and Waiting is what Elapsed has beyond working time: the person's turn, parked and paused lanes, gaps
-// between requests. Unreadable lists the requests whose record could not be read; they count for nothing here.
 type ProjectRollup struct {
 	Requests      []RequestSpend    `json:"requests"`
 	Started       int64             `json:"started"`

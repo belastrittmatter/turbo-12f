@@ -25,8 +25,6 @@ func ctx(t *testing.T) context.Context {
 	return c
 }
 
-// writeChain appends one event to the hash-chained JSON-lines log at path as the old file stores wrote it: the
-// line is the event with its hash (db.ChainHash) in it. It returns the finished event.
 func writeChain(t *testing.T, path, genesis string, ev map[string]any) map[string]any {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -81,8 +79,6 @@ func requestEvent(req, typ string, detail map[string]any) map[string]any {
 	return ev
 }
 
-// buildHome writes a state home in the old file layout, by hand: two requests (one with evidence), a run with a
-// lane and its own chained log, and a plain JSON-lines log.
 func buildHome(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "home")
@@ -146,7 +142,6 @@ func TestImportCopiesEverythingByteExactAndIsIdempotent(t *testing.T) {
 		t.Fatalf("imported %d events, want 11", got)
 	}
 
-	// event logs: byte-exact, and the chain verifies, both with the db's check and the record package's own
 	src, err := os.ReadFile(filepath.Join(home, "requests", req, "events.jsonl"))
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +160,6 @@ func TestImportCopiesEverythingByteExactAndIsIdempotent(t *testing.T) {
 	if p := db.VerifyChain(rows, importer.RequestGenesis(req)); len(p) != 0 {
 		t.Fatalf("db chain check: %v", p)
 	}
-	// the record package verifies what came back: hash chain, and every evidence ref against its file
 	h := record.Home{DB: c, Dir: t.TempDir()}
 	if p := h.Verify(req); len(p) != 0 {
 		t.Fatalf("record.Verify on the imported request: %v", p)
@@ -175,7 +169,6 @@ func TestImportCopiesEverythingByteExactAndIsIdempotent(t *testing.T) {
 		t.Fatalf("run chain: %d rows %v", len(runRows), err)
 	}
 
-	// files: evidence keeps its hash, so record.Verify's hash check still holds on what comes back
 	evs, err := h.Events(req)
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +203,6 @@ func TestImportCopiesEverythingByteExactAndIsIdempotent(t *testing.T) {
 		t.Fatal("lock files and the event log are not files")
 	}
 
-	// runs, lanes, config
 	row, err := c.QueryRow(ctx(t), `SELECT version, phase, project, doc->>'task_id' FROM runs WHERE id = 't-1'`)
 	var version int
 	var phase, project, task string
@@ -224,7 +216,6 @@ func TestImportCopiesEverythingByteExactAndIsIdempotent(t *testing.T) {
 		t.Fatalf("config: %v", err)
 	}
 
-	// again: nothing new, nothing changed
 	rep = run(t, c, home, importer.Options{})
 	if rep.Failed() || counts(rep, "events", "events") != 0 {
 		t.Fatalf("second import: failed=%v new events=%d", rep.Failed(), counts(rep, "events", "events"))
@@ -236,7 +227,6 @@ func TestImportCopiesEverythingByteExactAndIsIdempotent(t *testing.T) {
 		t.Fatalf("an unchanged run must not change revision, rev = %d", rev)
 	}
 
-	// the log grows on disk: only the new events are imported
 	writeChain(t, filepath.Join(home, "requests", req, "events.jsonl"), importer.RequestGenesis(req), requestEvent(req, record.EvAnswer, nil))
 	rep = run(t, c, home, importer.Options{Only: []string{"events"}})
 	if counts(rep, "events", "events") != 1 {
@@ -265,7 +255,6 @@ func TestImportRefusesTamperedAndDivergedLogs(t *testing.T) {
 		t.Fatal("one bad log must not stop the others")
 	}
 
-	// a torn last line is dropped with a warning, the rest imports
 	if err := os.WriteFile(path, append(append([]byte{}, good...), []byte(`{"seq":5,"partial`)...), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +263,6 @@ func TestImportRefusesTamperedAndDivergedLogs(t *testing.T) {
 		t.Fatalf("torn tail: %+v", rep.Steps[0])
 	}
 
-	// the database has an event the file does not: refuse to overwrite
 	if err := os.WriteFile(path, good[:bytes.LastIndexByte(good[:len(good)-1], '\n')+1], 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +356,6 @@ func TestImportLogIsIdempotent(t *testing.T) {
 	if entries, _ := c.ReadLog(ctx(t), "observer", 0, 0); len(entries) != 3 {
 		t.Fatalf("a changed file is re-imported whole: %d", len(entries))
 	}
-	// a stream the live factory wrote to is not mixed with
 	if _, err := c.AppendLog(ctx(t), "live", map[string]int{"x": 1}); err != nil {
 		t.Fatal(err)
 	}

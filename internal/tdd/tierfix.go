@@ -10,12 +10,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
-// A merge that pushes the unit tier past its limit sends the run back to the analyzer in tier-fix
-// mode (model.RepairFromTierOverflow). The analyzer may only list items that speed up or move tests
-// this run created, and red edits those files: there is no failing test to prove, so the proof is
-// the unit tier passing again inside its limit. Green is never visited; no production code changes.
-
-// tierFixProblem is what is wrong with a tier-fix list, nil when it is allowed.
 func tierFixProblem(tdd map[string]any, items []map[string]any, units int) *unitProblem {
 	if units > 0 {
 		return &unitProblem{"tier-fix-units", "the unit tier repair does not fan out: send one list without units"}
@@ -34,7 +28,6 @@ func tierFixProblem(tdd map[string]any, items []map[string]any, units int) *unit
 	return nil
 }
 
-// leaveTierFix ends the repair: the loop goes on where the merge left it. It returns that step.
 func leaveTierFix(tdd map[string]any) string {
 	step := model.Str(tdd["resume_step"])
 	if step == "" {
@@ -49,8 +42,6 @@ func leaveTierFix(tdd map[string]any) string {
 	return step
 }
 
-// redTierFix takes one edit of tests this run created: sped up, or moved to another tier. The
-// snapshot must pass the unit tier (and the item's own tier) inside the limits.
 func (e Engine) redTierFix(args map[string]any) (string, error) {
 	l, err := e.enter("red")
 	if err != nil {

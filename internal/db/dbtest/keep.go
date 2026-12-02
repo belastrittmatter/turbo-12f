@@ -11,20 +11,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// Keep owns schemas that must outlive the test that asks for them: a fixture built once and read by many tests
-// (runnerfix.Shared) cannot sit in a schema that the first test's cleanup drops. The package's TestMain declares
-// one Keep, hands its schemas out with New and drops them all with Drop after m.Run:
-//
-//	var schemas dbtest.Keep
-//	func TestMain(m *testing.M) { code := m.Run(); schemas.Drop(); os.Exit(code) }
 type Keep struct {
 	mu    sync.Mutex
 	base  *db.Client
 	names []string
 }
 
-// New returns a client scoped to a fresh, migrated schema that lives until Drop. It skips the test when the
-// test database is not configured; call it from the test, not from inside a sync.Once that other tests wait on.
 func (k *Keep) New(t testing.TB) *db.Client {
 	t.Helper()
 	base := Base(t)
@@ -50,7 +42,6 @@ func (k *Keep) New(t testing.TB) *db.Client {
 	return c
 }
 
-// Drop drops every schema New made. Call it once, after m.Run.
 func (k *Keep) Drop() {
 	k.mu.Lock()
 	defer k.mu.Unlock()

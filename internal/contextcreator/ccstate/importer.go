@@ -13,9 +13,6 @@ func init() {
 	importer.Register("context-creator", importer.OrderConversations+20, importConversations)
 }
 
-// importConversations loads context/<id>/ of an old home: the state, the transcript and the event log, and the
-// converted inputs, the draft and the benchmark frame as files of the conversation. omp sessions and work/ were
-// scratch and are left behind.
 func importConversations(ctx context.Context, e *importer.Env) error {
 	dirs, err := e.ReadDir("context")
 	if err != nil {

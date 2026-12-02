@@ -9,13 +9,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/gitio"
 )
 
-// fileMapLimit is how many paths a session's file map names one by one; the rest are counted per folder.
 const fileMapLimit = 400
 
-// FileMap is the prompt section that lists the files of the worktree dir (tracked and new, without ignored ones), or ""
-// when dir is not a git worktree. Measured on a six-part production run, 129 of 150 failed tool calls were reads of
-// files that do not exist (guessed names), and most refused commands were `ls`, `find` and `git status` run only to
-// learn the layout; each failed call costs a whole model turn, which re-reads the session's context.
 func FileMap(dir string) string {
 	if dir == "" {
 		return ""

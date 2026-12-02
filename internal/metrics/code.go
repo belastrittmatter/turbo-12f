@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// Code metric names. docs/metrics.md defines each.
 const (
 	CodeMutationScore    = "code.mutation_score"
 	CodeSurvivingMutants = "code.surviving_mutants"
@@ -19,13 +18,10 @@ const (
 	CodeEscapedDefects   = "code.escaped_defects"
 )
 
-// MaxTouchedFiles caps the file list a files_touched sample keeps.
 const MaxTouchedFiles = 400
 
 var mutantsLine = regexp.MustCompile(`(\d+) mutants killed, (\d+) survived`)
 
-// CodeSamples measures the code a conversation produced, from its role reports and events. File churn needs
-// the other conversations of the project and is added by the recorder.
 func CodeSamples(snap Snapshot) []Sample {
 	var last time.Time
 	for _, e := range snap.Events {
@@ -49,7 +45,7 @@ func CodeSamples(snap Snapshot) []Sample {
 				if c.Name != "mutation" {
 					continue
 				}
-				if m := mutantsLine.FindStringSubmatch(c.Detail); m != nil { // the latest QC run of a lane replaces the earlier
+				if m := mutantsLine.FindStringSubmatch(c.Detail); m != nil {
 					killed[r.Lane], _ = strconv.Atoi(m[1])
 					survived[r.Lane], _ = strconv.Atoi(m[2])
 				}
@@ -124,7 +120,6 @@ func CodeSamples(snap Snapshot) []Sample {
 	return out
 }
 
-// touchedFiles is the file list of a files_touched sample.
 func touchedFiles(samples []Sample) (Sample, []string, bool) {
 	for _, s := range samples {
 		if s.Metric != CodeFilesTouched {

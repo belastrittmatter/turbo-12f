@@ -82,7 +82,6 @@ func TestLeaseStolenAfterExpiry(t *testing.T) {
 	}
 }
 
-// Many acquirers at once: exactly one wins.
 func TestLeaseSimultaneousAcquireHasOneWinner(t *testing.T) {
 	c := dbtest.New(t)
 	const n = 10
@@ -112,8 +111,6 @@ func TestLeaseSimultaneousAcquireHasOneWinner(t *testing.T) {
 	}
 }
 
-// Concurrent critical sections guarded by WithLease never overlap, and a read-modify-write of shared state
-// outside the database loses no update.
 func TestLeaseMutualExclusionUnderContention(t *testing.T) {
 	c := dbtest.New(t)
 	const workers, rounds = 6, 3
@@ -154,7 +151,7 @@ func TestLeaseMutualExclusionUnderContention(t *testing.T) {
 func TestWithLeaseKeepsRenewingAndNoWaitFailsFast(t *testing.T) {
 	c := dbtest.New(t)
 	err := c.WithLease(ctx(t), "products:home", 900*time.Millisecond, false, func(ctx context.Context, l *db.Lease) error {
-		time.Sleep(2400 * time.Millisecond) // well past the TTL: only the background renewal keeps the lease
+		time.Sleep(2400 * time.Millisecond)
 		if _, err := c.AcquireLease(ctx, "products:home", "intruder", time.Second); !errors.Is(err, db.ErrLeaseHeld) {
 			t.Errorf("a long-held lease must stay held: %v", err)
 		}
@@ -181,7 +178,6 @@ func TestWithLeaseKeepsRenewingAndNoWaitFailsFast(t *testing.T) {
 func TestWithLeaseCancelsWorkWhenLeaseIsLost(t *testing.T) {
 	c := dbtest.New(t)
 	err := c.WithLease(ctx(t), "run:lost", 900*time.Millisecond, false, func(ctx context.Context, l *db.Lease) error {
-		// someone deletes the row out from under us
 		if _, err := c.Exec(ctx, `DELETE FROM leases WHERE name = 'run:lost'`); err != nil {
 			return err
 		}
@@ -231,7 +227,6 @@ func TestLiveLeaseNamesAreReusedButOwnChangesShowAtOnce(t *testing.T) {
 	if has("run:v1") {
 		t.Fatal("a lease released by this client still shows")
 	}
-	// A different process cannot be seen through the view until it is asked again.
 	if _, err := c.Exec(ctx(t), `INSERT INTO leases (name, owner, generation, acquired_at, renewed_at, expires_at) VALUES ('run:v2', 'bob', 1, now(), now(), now() + interval '1 minute')`); err != nil {
 		t.Fatal(err)
 	}

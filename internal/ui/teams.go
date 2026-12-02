@@ -78,8 +78,7 @@ type teamDetailPage struct {
 	CriteriaMet       int                      `json:"criteriaMet"`
 	CriteriaTotal     int                      `json:"criteriaTotal"`
 	KnownContacts     []knownContact           `json:"knownContacts,omitempty"`
-	// Requests are the people asking to join, with the check codes an admin compares with them; only admins get them.
-	Requests []teamRequestView `json:"requests,omitempty"`
+	Requests          []teamRequestView        `json:"requests,omitempty"`
 }
 
 func (s *Server) teamSummariesForViewer(st access.State, v viewer, inv projectInventory) ([]teamSummaryView, map[string]string) {
@@ -455,7 +454,6 @@ func (s *Server) revokeTeamInvite(w http.ResponseWriter, r *http.Request, v view
 	okJSON(w, fields{"notice": fmt.Sprintf("Revoked the invite for %s to team %s.", email, slug)})
 }
 
-// resolveInvitee turns what the person typed into an account address: an email as is, or a handle such as @ada.
 func resolveInvitee(st access.State, raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {

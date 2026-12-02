@@ -38,8 +38,7 @@ type Backend struct {
 	LLMConfig    llm.Config
 	AskMode      string
 	AgyOAuth     bool
-	// GitHubApp refreshes the GitHub tokens of the people who signed in (connections.GitHubApp).
-	GitHubApp connections.GitHubApp
+	GitHubApp    connections.GitHubApp
 }
 
 func (b *Backend) checkRepoAllowed(repoSlug string) error {
@@ -288,8 +287,6 @@ func (b *Backend) Dispatch(home record.Home, slotKey, reqID, action, projectName
 		"args_json":   encodeExtraJSON(extra),
 		"environment": cmp.Or(strings.TrimSpace(b.Environment), "production"),
 	}
-	// The worker runs with the credentials of the person who asked. The workflow input is a random reference to
-	// them, never a secret: the worker resolves it from the database.
 	if who := person(home, actor, reqID); who != "" {
 		ref, gerr := connections.Open(home).Grant(who, reqID, GrantTTL)
 		if gerr != nil {
@@ -363,7 +360,6 @@ func (b *Backend) CancelJob(home record.Home, slotKey string, paused bool, by st
 	return cloudstate.Open(home).SaveJob(rec)
 }
 
-// configAt reads the project config of a GitHub repository at ref: ConfigPath, else the legacy path.
 func configAt(ctx context.Context, c *ghapi.Client, repoSlug, ref string) ([]byte, bool, error) {
 	data, ok, err := c.GetFileContent(ctx, repoSlug, project.ConfigPath, ref)
 	if err != nil || ok {
@@ -519,7 +515,6 @@ func (b *Backend) InitProject(home record.Home, slug, projectType, actor string)
 	if err != nil {
 		return devops.ConnectResult{}, err
 	}
-	// The repository is created in the person's own account; the factory's owner applies only to the factory's token.
 	owner := ""
 	if !b.personal(gh) {
 		owner = strings.TrimSpace(b.GitHubOwner)

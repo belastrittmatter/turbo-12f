@@ -68,9 +68,7 @@ func TestWorkspaceTeamInheritanceAndManagement(t *testing.T) {
 		t.Fatalf("lead (team owner) should manage team")
 	}
 
-	// Project-level Editor override upgrades a Team Viewer on that specific project.
 	if err := s.SetProjectMemberLevel(op, "billing-api", "viewer@example.com", Editor); err != nil {
-		// viewer wasn't directly in st.Teams yet; ShareProject adds them directly
 		if _, _, serr := s.ShareProject(op, "billing-api", "viewer@example.com", Editor); serr != nil {
 			t.Fatal(serr)
 		}
@@ -83,9 +81,8 @@ func TestWorkspaceTeamInheritanceAndManagement(t *testing.T) {
 		t.Fatalf("viewer after project override = (%q, %v), want (editor, true)", lvl, ok)
 	}
 
-	// Lead cannot remove the last owner when non-operator.
 	if err := s.RemoveTeamMember(lead, "platform-core", "op@example.com"); err != nil {
-		t.Fatal(err) // lead is still an owner
+		t.Fatal(err)
 	}
 	if err := s.RemoveTeamMember(lead, "platform-core", "lead@example.com"); err == nil {
 		t.Fatalf("expected error removing last team owner")

@@ -100,10 +100,6 @@ func Adopt(repoDir string, opts AdoptOptions) (AdoptResult, error) {
 	}, nil
 }
 
-// migrateLegacyConfig moves .t12/product.json to .t12/config.json on the staging branch in one commit: the
-// project rename's migration for a repository that was opened before it. It does nothing when the branch has
-// the new file already or no legacy one, and when the branch is checked out in repoDir (a commit under the
-// person's working tree would leave it dirty; the readers fall back to the legacy path meanwhile).
 func migrateLegacyConfig(repoDir, stagingBranch string, existing *bootstrapped) error {
 	rev := "refs/heads/" + stagingBranch
 	if cur, err := gitio.Exec.FileAt(repoDir, rev, project.ConfigPath); err != nil || cur != nil {

@@ -1,5 +1,3 @@
-// Package issuelink reads which GitHub issues a conversation's records name. It links no network code, so the t12
-// program (which writes the release pull request body) and the cloud worker (which closes the issues) share it.
 package issuelink
 
 import (
@@ -10,14 +8,10 @@ import (
 )
 
 const (
-	// EvIssueSynced records the plan issue and the feature issues of a conversation.
-	EvIssueSynced = "github-issue-synced"
-	// EvLaneIssueSynced records the issue of a lane and every move of its status label.
+	EvIssueSynced     = "github-issue-synced"
 	EvLaneIssueSynced = "lane-issue-synced"
 )
 
-// Numbers lists, ascending and without repeats, the issues the events name: the plan issue, the feature issues, the
-// lane issues and the need-decision issues.
 func Numbers(events []record.Event) []int {
 	var out []int
 	for _, ev := range events {

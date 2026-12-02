@@ -9,8 +9,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
-// ClosingIssues lists the GitHub issues the records of the conversations name (plan, feature, lane and need-decision
-// issues): the release pull request closes them when it merges.
 func ClosingIssues(h record.Home, reqs ...string) ([]int, error) {
 	var all []record.Event
 	for _, req := range reqs {
@@ -23,7 +21,6 @@ func ClosingIssues(h record.Home, reqs ...string) ([]int, error) {
 	return issuelink.Numbers(all), nil
 }
 
-// RenderPRBody renders the release pull request body; closes are the issues GitHub closes when the pull request merges.
 func RenderPRBody(h record.Home, req string, g GateResult, checks *Checks, plain, detailed string, closes []int) (string, error) {
 	var parts []string
 	var briefText string

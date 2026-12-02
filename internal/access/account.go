@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// reservedHandles are names that would pass for the factory or for everyone.
 var reservedHandles = map[string]bool{
 	"admin": true, "administrator": true, "operator": true, "system": true, "factory": true, "observer": true,
 	"everyone": true, "me": true, "here": true, "team": true, "support": true, "root": true, "t12": true, "turbo-12f": true,
@@ -15,12 +14,10 @@ var reservedHandles = map[string]bool{
 
 var handleRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,29}$`)
 
-// NormalizeHandle trims, lowercases and drops one leading "@".
 func NormalizeHandle(handle string) string {
 	return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(handle)), "@")
 }
 
-// HandleOwner returns the email of the account that claimed handle.
 func (st State) HandleOwner(handle string) (string, bool) {
 	handle = NormalizeHandle(handle)
 	if handle == "" {
@@ -34,7 +31,6 @@ func (st State) HandleOwner(handle string) (string, bool) {
 	return "", false
 }
 
-// SetHandle claims a unique public handle for the signed-in account; an empty handle clears it.
 func (s Store) SetHandle(by User, handle string) error {
 	handle = NormalizeHandle(handle)
 	if handle != "" && !handleRe.MatchString(handle) {
@@ -62,7 +58,6 @@ func (s Store) SetHandle(by User, handle string) error {
 	})
 }
 
-// SignOutOthers ends every session of the account except the current one and returns how many it ended.
 func (s Store) SignOutOthers(by User, keepSessionID string) (int, error) {
 	email := Normalize(by.Email)
 	keep := ""
@@ -99,7 +94,6 @@ func (wt WorkspaceTeam) ownerCount() int {
 	return n
 }
 
-// DeleteBlockers lists why the account cannot be deleted yet, one clear sentence each.
 func (st State) DeleteBlockers(email string) []string {
 	email = Normalize(email)
 	var out []string
@@ -130,8 +124,6 @@ func plural(n int, one, many string) string {
 	return many
 }
 
-// purgeUser removes every trace of an account from state: the user, project and team memberships, invites, tokens,
-// sessions and any waiting request for team access. Teams left with no member are deleted.
 func (st *State) purgeUser(email string) {
 	st.Users = slices.DeleteFunc(st.Users, func(u User) bool { return u.Email == email })
 	for project, members := range st.Teams {
@@ -170,8 +162,6 @@ func (st *State) purgeUser(email string) {
 	st.revokeSessions(email, "")
 }
 
-// DeleteAccount removes the signed-in account, its memberships and sessions. It refuses while the account is the
-// only owner of a team that still has other members, or the only Operator.
 func (s Store) DeleteAccount(by User) error {
 	email := Normalize(by.Email)
 	return s.update(func(st *State) ([]map[string]any, error) {
@@ -187,7 +177,6 @@ func (s Store) DeleteAccount(by User) error {
 
 }
 
-// clearInvites marks every pending team invite of email as accepted: the person has signed in.
 func (st *State) clearInvites(email string) {
 	for slug, wt := range st.Workspaces {
 		if _, pending := wt.Invites[email]; pending {
@@ -216,7 +205,6 @@ func (st State) memberOfAnotherTeam(email, exceptSlug string) bool {
 	return false
 }
 
-// RemoveTeamMember takes email off a team. The last owner cannot be removed by a team owner; an Operator can.
 func (s Store) RemoveTeamMember(by User, teamSlug, email string) error {
 	teamSlug = strings.TrimSpace(teamSlug)
 	email = Normalize(email)
@@ -242,8 +230,6 @@ func (s Store) RemoveTeamMember(by User, teamSlug, email string) error {
 	})
 }
 
-// RevokeTeamInvite withdraws an invite that has not been accepted yet. The invited account is deleted when this
-// invite was the only thing it had.
 func (s Store) RevokeTeamInvite(by User, teamSlug, email string) error {
 	teamSlug = strings.TrimSpace(teamSlug)
 	email = Normalize(email)

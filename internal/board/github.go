@@ -16,23 +16,16 @@ import (
 	"time"
 )
 
-// GitHub is the board's view of one repository's issues and pull requests. It is the seam the tests stub;
-// HTTPGitHub is the real one.
 type GitHub interface {
 	CreateIssue(ctx context.Context, repo string, in IssueInput) (GHIssue, error)
 	UpdateIssue(ctx context.Context, repo string, number int, in IssueInput) (GHIssue, error)
-	// ListChanged returns the issues (not pull requests) changed since q.Since, oldest change first.
 	ListChanged(ctx context.Context, repo string, q ListQuery) (ListPage, error)
 	PullRequest(ctx context.Context, repo string, number int) (GHPull, error)
 	Checks(ctx context.Context, repo, sha string) (GHChecks, error)
-	// PullComments are the comments people left on a pull request after since.
 	PullComments(ctx context.Context, repo string, number int, since time.Time) ([]GHComment, error)
-	// CommentIssue adds a comment to an issue.
 	CommentIssue(ctx context.Context, repo string, number int, body string) error
 }
 
-// IssueInput is what a create or an update sends. State is "open", "closed", or "" to leave it. Assignees nil
-// leaves them alone; an empty non-nil slice clears them.
 type IssueInput struct {
 	Title     string
 	Body      string
@@ -41,7 +34,6 @@ type IssueInput struct {
 	State     string
 }
 
-// GHIssue is one GitHub issue.
 type GHIssue struct {
 	Number    int
 	NodeID    string
@@ -61,7 +53,6 @@ type ListQuery struct {
 	Page  int
 }
 
-// ListPage is one page of changed issues.
 type ListPage struct {
 	Issues      []GHIssue
 	NotModified bool
@@ -70,14 +61,12 @@ type ListPage struct {
 	Rate        Rate
 }
 
-// Rate is GitHub's rate-limit window as of a response.
 type Rate struct {
 	Known     bool
 	Remaining int
 	Reset     time.Time
 }
 
-// RateLimitError means GitHub asked the caller to wait until RetryAfter.
 type RateLimitError struct {
 	RetryAfter time.Time
 	Msg        string
@@ -87,7 +76,6 @@ func (e *RateLimitError) Error() string {
 	return fmt.Sprintf("github rate limit: %s (retry after %s)", e.Msg, e.RetryAfter.UTC().Format(time.RFC3339))
 }
 
-// GHPull is a pull request.
 type GHPull struct {
 	Number  int
 	URL     string
@@ -97,19 +85,16 @@ type GHPull struct {
 	HeadSHA string
 }
 
-// GHCheck is one status check of a commit.
 type GHCheck struct {
 	Name  string
-	State string // passed, failed or pending
+	State string
 	URL   string
 }
 
-// GHChecks is the status checks of a commit.
 type GHChecks struct {
 	Checks []GHCheck
 }
 
-// Counts is how many checks passed out of how many exist.
 func (c GHChecks) Counts() (passed, total int) {
 	for _, k := range c.Checks {
 		total++
@@ -120,7 +105,6 @@ func (c GHChecks) Counts() (passed, total int) {
 	return passed, total
 }
 
-// Failed lists the failing checks.
 func (c GHChecks) Failed() []GHCheck {
 	var out []GHCheck
 	for _, k := range c.Checks {
@@ -131,7 +115,6 @@ func (c GHChecks) Failed() []GHCheck {
 	return out
 }
 
-// GHComment is a comment a person left on a pull request.
 type GHComment struct {
 	ID     int64
 	Author string
@@ -141,15 +124,12 @@ type GHComment struct {
 	At     time.Time
 }
 
-// HTTPGitHub talks to the GitHub REST API with the standard library.
 type HTTPGitHub struct {
-	// Token returns the credential for each call; see EnvToken.
 	Token   func(ctx context.Context) (string, error)
 	BaseURL string
 	Client  *http.Client
 }
 
-// EnvToken reads GITHUB_TOKEN or GH_TOKEN, and falls back to the GitHub CLI's login.
 func EnvToken(ctx context.Context) (string, error) {
 	for _, k := range []string{"GITHUB_TOKEN", "GH_TOKEN"} {
 		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
@@ -166,7 +146,6 @@ func EnvToken(ctx context.Context) (string, error) {
 	return "", errors.New("GitHub is not connected: set GITHUB_TOKEN, or sign in with `gh auth login`")
 }
 
-// NewHTTPGitHub builds the real client, reading its token with EnvToken.
 func NewHTTPGitHub() *HTTPGitHub { return &HTTPGitHub{Token: EnvToken} }
 
 func (g *HTTPGitHub) base() string {
@@ -234,7 +213,6 @@ func (g *HTTPGitHub) do(ctx context.Context, method, path string, in any, etag s
 	return out, apiError(out)
 }
 
-// StatusError is a GitHub answer with a failing status.
 type StatusError struct {
 	Status int
 	Msg    string
@@ -364,7 +342,6 @@ func (g *HTTPGitHub) send(ctx context.Context, method, path string, in IssueInpu
 	return GHIssue{}, last
 }
 
-// CreateIssue opens an issue. An assignee or label GitHub refuses is dropped rather than failing the create.
 func (g *HTTPGitHub) CreateIssue(ctx context.Context, repo string, in IssueInput) (GHIssue, error) {
 	rp, err := repoPath(repo)
 	if err != nil {
@@ -373,7 +350,6 @@ func (g *HTTPGitHub) CreateIssue(ctx context.Context, repo string, in IssueInput
 	return g.send(ctx, http.MethodPost, rp+"/issues", in, true)
 }
 
-// CommentIssue adds a comment to an issue.
 func (g *HTTPGitHub) CommentIssue(ctx context.Context, repo string, number int, body string) error {
 	rp, err := repoPath(repo)
 	if err != nil {
@@ -383,7 +359,6 @@ func (g *HTTPGitHub) CommentIssue(ctx context.Context, repo string, number int, 
 	return err
 }
 
-// UpdateIssue edits an issue.
 func (g *HTTPGitHub) UpdateIssue(ctx context.Context, repo string, number int, in IssueInput) (GHIssue, error) {
 	rp, err := repoPath(repo)
 	if err != nil {
@@ -392,7 +367,6 @@ func (g *HTTPGitHub) UpdateIssue(ctx context.Context, repo string, number int, i
 	return g.send(ctx, http.MethodPatch, fmt.Sprintf("%s/issues/%d", rp, number), in, false)
 }
 
-// ListChanged pages the issues changed since q.Since, oldest first, so the caller's watermark only moves forward.
 func (g *HTTPGitHub) ListChanged(ctx context.Context, repo string, q ListQuery) (ListPage, error) {
 	rp, err := repoPath(repo)
 	if err != nil {
@@ -431,7 +405,6 @@ func (g *HTTPGitHub) ListChanged(ctx context.Context, repo string, q ListQuery) 
 	return out, nil
 }
 
-// PullRequest reads a pull request.
 func (g *HTTPGitHub) PullRequest(ctx context.Context, repo string, number int) (GHPull, error) {
 	rp, err := repoPath(repo)
 	if err != nil {
@@ -457,7 +430,6 @@ func (g *HTTPGitHub) PullRequest(ctx context.Context, repo string, number int) (
 	return GHPull{Number: a.Number, URL: a.HTMLURL, State: a.State, Merged: a.Merged, Draft: a.Draft, HeadSHA: a.Head.SHA}, nil
 }
 
-// Checks reads the check runs and commit statuses of a commit.
 func (g *HTTPGitHub) Checks(ctx context.Context, repo, sha string) (GHChecks, error) {
 	rp, err := repoPath(repo)
 	if err != nil {
@@ -518,7 +490,6 @@ func (g *HTTPGitHub) Checks(ctx context.Context, repo, sha string) (GHChecks, er
 	return out, nil
 }
 
-// PullComments reads the review comments and the conversation comments of a pull request left by people.
 func (g *HTTPGitHub) PullComments(ctx context.Context, repo string, number int, since time.Time) ([]GHComment, error) {
 	rp, err := repoPath(repo)
 	if err != nil {

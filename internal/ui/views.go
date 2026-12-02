@@ -113,7 +113,6 @@ func (s *Server) qualityPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	writeJSON(w, http.StatusOK, qualityPage{pageBase: s.baseOf(a, r), QualityDetail: q})
 }
 
-// databaseUsage is the database transfer the factory measured itself (db.Meter), against the plan's monthly allowance.
 type databaseUsage struct {
 	TodayBytes      int64 `json:"todayBytes"`
 	MonthBytes      int64 `json:"monthBytes"`
@@ -122,10 +121,8 @@ type databaseUsage struct {
 }
 
 type scorecardPage struct {
-	Days     int  `json:"days"`
-	Detailed bool `json:"detailed"`
-	// Database is what the Operator's Usage page shows beside the spend. It is absent until a process has saved a
-	// count, and the project usage page, which anyone on the team can open, never has it.
+	Days     int            `json:"days"`
+	Detailed bool           `json:"detailed"`
 	Database *databaseUsage `json:"database,omitempty"`
 	rollup.ScoreData
 }
@@ -145,8 +142,6 @@ func (s *Server) scorecardPage(w http.ResponseWriter, r *http.Request, v viewer)
 	writeJSON(w, http.StatusOK, scorecardPage{Days: days, Detailed: detailed(r), Database: s.readDatabaseUsage(), ScoreData: sc})
 }
 
-// readDatabaseUsage reads the saved transfer. The totals of the page do not depend on it, so a failure is logged and the
-// page shows it as unknown.
 func (s *Server) readDatabaseUsage() *databaseUsage {
 	u, ok, err := db.ReadUsage(context.Background(), s.Home.DB, time.Now())
 	if err != nil {

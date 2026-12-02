@@ -9,7 +9,7 @@ func TestTheBlobCacheKeepsTheRecentlyUsedWithinItsLimit(t *testing.T) {
 	if _, ok := c.get("a"); !ok {
 		t.Fatal("a was dropped under the limit")
 	}
-	c.put("c", make([]byte, 40)) // over the limit: the least recently used (b) goes
+	c.put("c", make([]byte, 40))
 	if _, ok := c.get("b"); ok {
 		t.Fatal("b stayed although it was the least recently used")
 	}

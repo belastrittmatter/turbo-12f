@@ -12,26 +12,23 @@ import (
 )
 
 type EventSummary struct {
-	Request    string
-	Title      string
-	State      string
-	Now        string
-	Opener     string
-	BoundRepo  string
-	Repository map[string]any
-	Source     map[string]any
-	Sources    []map[string]any
-	Inputs     []string
-	Tasks      []Task
-	Updated    int64
-	Delivered  bool
-	// RepoName is the name of the project this conversation would create: the person's, once confirmed, else
-	// the factory's first suggestion. "" when none was recorded.
+	Request           string
+	Title             string
+	State             string
+	Now               string
+	Opener            string
+	BoundRepo         string
+	Repository        map[string]any
+	Source            map[string]any
+	Sources           []map[string]any
+	Inputs            []string
+	Tasks             []Task
+	Updated           int64
+	Delivered         bool
 	RepoName          string
 	RepoNameConfirmed bool
 }
 
-// FirstInput is the first thing a person wrote in a conversation: the request that started it.
 func FirstInput(events []record.Event) string {
 	for _, e := range events {
 		if e.Type != record.EvInput {
@@ -44,9 +41,6 @@ func FirstInput(events []record.Event) string {
 	return ""
 }
 
-// RepoName reads the name a conversation proposes for its new project from its events: the last name a person
-// confirmed wins over the last one the factory suggested. The placeholder the factory writes when it could slug
-// nothing is not a suggestion.
 func RepoName(events []record.Event) (name string, confirmed bool) {
 	var suggested string
 	for _, e := range events {
@@ -70,8 +64,6 @@ func RepoName(events []record.Event) (name string, confirmed bool) {
 	return suggested, false
 }
 
-// RepoOwner is the GitHub account a person chose to create the conversation's repository in, "" while they have not
-// chosen (the repository then goes to their own account).
 func RepoOwner(events []record.Event) string {
 	var owner string
 	for _, e := range events {

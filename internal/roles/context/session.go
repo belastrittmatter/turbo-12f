@@ -97,11 +97,8 @@ type logAt struct {
 	req, step string
 }
 
-// sessionFilesPrefix is where a session's transcript is kept, as a file of the request, under the session's id.
 const sessionFilesPrefix = "context/sessions"
 
-// runSession runs one agent session in a scratch folder that is removed afterwards. id names the session
-// ("001-turn", "spec-judge-2/judge"); its transcript is kept as the request's file context/sessions/<id>/transcript.jsonl.
 func runSession(o Options, at logAt, k sessionKind, id, prompt string, images []omprpc.Image, onCall omprpc.OnCall) (omprpc.Outcome, error) {
 	dir, err := os.MkdirTemp("", "t12-context-")
 	if err != nil {

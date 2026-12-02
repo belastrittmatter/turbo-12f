@@ -10,14 +10,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// The live loop syncs every 20 seconds for as long as a build runs. A tick of a build that has not moved must cost a few
-// small requests: reading the log and the role reports whole made each tick read as much as the conversation holds, which
-// on a long build was the worker's whole transfer from the database. The labels must still follow the lanes at once.
 func TestLiveKanbanTickOfAUnmovedBuildReadsNoLogAndNoReports(t *testing.T) {
 	const reqID = "r-20261202-100000-bb01"
 	board := newFakeBoard(t)
 	plain := newPlannedRequest(t, reqID, "t1", "t2")
-	// The worker is another process than the one that writes the log: its own client, so its own caches.
 	c, err := plain.DB.WithSchema(plain.DB.Schema())
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +50,6 @@ func TestLiveKanbanTickOfAUnmovedBuildReadsNoLogAndNoReports(t *testing.T) {
 		t.Fatalf("a tick of an unmoved build made %d requests", perTick)
 	}
 
-	// The lane moving is seen by the very next tick.
 	appendEvents(t, plain, reqID, record.Event{Lane: "t2", Type: record.EvStepStarted, Step: orchestrator.QC})
 	syncOnce(t, board, home, reqID)
 	t2 := board.issueFor(t, "t2")

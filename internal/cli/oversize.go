@@ -13,8 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 )
 
-// oversizeFor is the over-size candidate kept for c's lane or a task it was split from, when its commit is in the
-// lane's clone (fetched from origin when a new runner does not have it).
 func (s *runSession) oversizeFor(c orchestrator.Ctx) (orchestrator.Oversize, bool, error) {
 	lanes := []string{c.Lane}
 	for parent := c.Task.Parent; parent != "" && len(lanes) < 8; {
@@ -43,8 +41,6 @@ func (s *runSession) oversizeFor(c orchestrator.Ctx) (orchestrator.Oversize, boo
 	return o, have(), nil
 }
 
-// oversizeBrief tells the Analyzer what an over-size attempt already wrote, file by file, so a split hands that
-// code to the parts instead of having it written again.
 func oversizeBrief(c orchestrator.Ctx, o orchestrator.Oversize) string {
 	stat, err := gitio.Run(c.Worktree, "diff", "--numstat", o.Base, o.Commit)
 	if err != nil || strings.TrimSpace(stat) == "" {
@@ -62,10 +58,6 @@ func oversizeBrief(c orchestrator.Ctx, o orchestrator.Oversize) string {
 		strings.Join(lines, "\n") + "\n\nSplit along these files where you can, so no part needs code another part holds."
 }
 
-// seedFromOversize puts the code an over-size attempt wrote into the lane's fresh worktree, for the files the
-// lane's plan lists, so the Engineer trims and finishes it instead of writing it again. A file staging changed
-// since that attempt is not overwritten: its earlier version goes to EvidenceDir/earlier for reference. It returns
-// the part of the brief that says so, or "" when there was nothing to place.
 func seedFromOversize(c orchestrator.Ctx, wt string, o orchestrator.Oversize, plan *analyzer.Plan) (string, error) {
 	if c.Resume != "" || plan == nil {
 		return "", nil
@@ -104,7 +96,7 @@ func seedFromOversize(c orchestrator.Ctx, wt string, o orchestrator.Oversize, pl
 		}
 		content, err := gitio.Exec.FileAt(wt, o.Commit, p)
 		if err != nil || content == nil {
-			continue // deleted by the attempt: the Engineer decides
+			continue
 		}
 		dest, list := filepath.Join(wt, filepath.FromSlash(p)), &placed
 		if blob(c.Base, p) != blob(o.Base, p) {

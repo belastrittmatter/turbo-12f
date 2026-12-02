@@ -8,9 +8,6 @@ import (
 	"strings"
 )
 
-// ParseFlags parses args the way argparse does for the host programs: an unknown flag, a
-// stray word or a missing required flag prints a usage line and `prog: error: ...` on stderr
-// and stops with exit status 2. When done is true the caller returns code at once.
 func ParseFlags(prog string, set *flag.FlagSet, args []string, stderr io.Writer, required ...string) (code int, done bool) {
 	set.SetOutput(io.Discard)
 	err := set.Parse(args)

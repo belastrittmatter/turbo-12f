@@ -12,8 +12,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// EvidenceDir is the folder in a lane's worktree that holds the screen shots a send-back names. It is ignored by
-// git (the clone's info/exclude), so nothing in it reaches the candidate.
 const EvidenceDir = ".t12-evidence"
 
 var evidenceRef = regexp.MustCompile(`evidence/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp)`)
@@ -38,7 +36,6 @@ func engineerResume(h record.Home, req, worktree, base, resume string) (string, 
 	return resume, nil
 }
 
-// localEvidence copies the screen shots text names into the worktree's EvidenceDir and points text at the copies.
 func localEvidence(h record.Home, req, worktree, text string) (string, error) {
 	refs := evidenceRef.FindAllString(text, -1)
 	if len(refs) == 0 {
@@ -57,7 +54,7 @@ func localEvidence(h record.Home, req, worktree, text string) (string, error) {
 		}
 		data, err := h.ReadFile(record.RequestScope(req), rel)
 		if err != nil {
-			continue // the text keeps the factory's path; the Engineer reads the finding's words instead
+			continue
 		}
 		local := path.Join(EvidenceDir, path.Base(rel))
 		if err := os.WriteFile(filepath.Join(worktree, filepath.FromSlash(local)), data, 0o644); err != nil {

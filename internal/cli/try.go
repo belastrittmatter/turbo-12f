@@ -22,9 +22,6 @@ func init() {
 	commands["try"] = command{"publish [--home DIR] --conversation ID [--by NAME] [--ref BRANCH] | sweep", cmdTry}
 }
 
-// cmdTry is the factory's free test site: publish builds the project's staging (else main) tip and puts it online on the
-// factory's own hosting account for a few hours; sweep deletes the sites that expired. Both read the account and the
-// limits from the T12_TRY_* environment (internal/trysite).
 func cmdTry(e env, set *flag.FlagSet, args []string) error {
 	if len(args) == 0 {
 		set.Usage()

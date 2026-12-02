@@ -11,17 +11,11 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
 
-// ChangeReply is an accepted call of the `change` tool: the folder, map.md included, and the result of gates 1 to
-// 3 on it.
 type ChangeReply struct {
 	Files []change.File
 	Gates change.Gates
 }
 
-// CheckChange judges the arguments of one call of the `change` tool: the schema, files that make a folder (safe
-// relative paths, none twice, no file that is also a folder), then gates 1 to 3. map.md is the factory's: it is
-// written from the map in the state (mapMarkdown), replacing any map.md the call has. The error lists every
-// failure so the spec writer can repair the folder in the same session.
 func CheckChange(args map[string]any, firstRun bool, mapMarkdown string) (ChangeReply, error) {
 	var r ChangeReply
 	if err := ChangeTool.Check(args); err != nil {
@@ -56,7 +50,6 @@ func CheckChange(args map[string]any, firstRun bool, mapMarkdown string) (Change
 	return r, nil
 }
 
-// gateRefusal is the refusal of a folder that fails gates 1 to 3: every failure, one per line.
 func gateRefusal(g change.Gates) *CallError {
 	var errs []GateError
 	for _, f := range g.Errors {
@@ -69,9 +62,6 @@ func gateRefusal(g change.Gates) *CallError {
 	return c
 }
 
-// specInput is what the spec writer's input template is filled with: everything the conversation settled (the
-// map, the gaps and decisions) and the evidence behind it (the whole transcript, the brief, the attachments, the
-// project frame and the living specs), in full.
 type specInput struct {
 	FirstRun    bool
 	Brief       string
@@ -86,9 +76,6 @@ type specInput struct {
 	Errors      string
 }
 
-// runSpec runs one spec-writer session: it builds the change folder from the state, with the transcript as
-// evidence. It returns the accepted folder, or a *sessionFail that says how the session ended; the session's usage
-// is in the state either way.
 func (e *Engine) runSpec(st *State) (*ChangeReply, *sessionFail, error) {
 	fr, _, err := e.frameOf(st)
 	if err != nil {
@@ -159,7 +146,6 @@ func (e *Engine) runSpec(st *State) (*ChangeReply, *sessionFail, error) {
 	return accepted, nil, nil
 }
 
-// applySpec keeps the folder the spec writer made as the draft; gate 4 runs next.
 func (e *Engine) applySpec(st *State, r *ChangeReply, now time.Time) error {
 	if err := e.writeDraft(st, r.Files); err != nil {
 		return err

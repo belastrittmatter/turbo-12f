@@ -48,9 +48,11 @@ type Ref struct {
 	Number int    `json:"number"`
 }
 
-func (r Ref) Slug() string    { return r.Owner + "/" + r.Repo }
-func (r Ref) String() string  { return fmt.Sprintf("%s/%s#%d", r.Owner, r.Repo, r.Number) }
-func (r Ref) HTMLURL() string { return fmt.Sprintf("https://github.com/%s/%s/issues/%d", r.Owner, r.Repo, r.Number) }
+func (r Ref) Slug() string   { return r.Owner + "/" + r.Repo }
+func (r Ref) String() string { return fmt.Sprintf("%s/%s#%d", r.Owner, r.Repo, r.Number) }
+func (r Ref) HTMLURL() string {
+	return fmt.Sprintf("https://github.com/%s/%s/issues/%d", r.Owner, r.Repo, r.Number)
+}
 
 type Comment struct {
 	ID        int64  `json:"id"`
@@ -627,7 +629,6 @@ func truncateMarkdown(s string, maxBytes int) string {
 	if len(s) <= maxBytes {
 		return s
 	}
-	// Reserve 4 bytes so an unclosed code fence can be closed without crossing maxBytes.
 	limit := max(0, maxBytes-4)
 	end := 0
 	for i := range s {

@@ -14,11 +14,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/intake"
 )
 
-// The GitHub channel: a conversation can start from an issue (`start --github owner/repo#N`), the Context creator's
-// messages are posted as comments on it, and `poll` reads the opener's new comments and gives them to Step as
-// one reply. It reaches GitHub the way the github-issues intake adapter does: $GITHUB_TOKEN as a bearer token,
-// the same API base URL (--github-api-base overrides it).
-
 type githubIssue struct {
 	repo   string
 	number int
@@ -27,7 +22,6 @@ type githubIssue struct {
 	body   string
 }
 
-// request is what the issue asks for: its title, then its text.
 func (i githubIssue) request() string {
 	return strings.TrimSpace(strings.TrimSpace(i.title) + "\n\n" + strings.TrimSpace(i.body))
 }
@@ -131,7 +125,6 @@ func (e *Engine) postComment(s *Source, body string) (int64, error) {
 	return numberOf(obj["id"]), nil
 }
 
-// mutate changes a conversation's state under its lock.
 func (e *Engine) mutate(id string, fn func(*State)) error {
 	unlock, err := e.store.Lock(id)
 	if err != nil {
@@ -146,8 +139,6 @@ func (e *Engine) mutate(id string, fn func(*State)) error {
 	return e.store.Save(st, e.Now())
 }
 
-// commentText is what a step has for the person, as one comment: the Context creator's messages with their
-// recommended answers and options as a list (a comment is free text), and the factory's notes.
 func commentText(res *Result) string {
 	var parts []string
 	for _, o := range res.Outputs {
@@ -165,8 +156,6 @@ func commentText(res *Result) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// deliverGitHub posts what a step has for the person as a comment on the conversation's issue, and remembers the
-// comment (so a poll never reads it back) and the turn it carried.
 func (e *Engine) deliverGitHub(id string, res *Result) error {
 	st, err := e.store.Load(id)
 	if err != nil {
@@ -195,9 +184,6 @@ func (e *Engine) deliverGitHub(id string, res *Result) error {
 	})
 }
 
-// Poll reads the new comments of the opener on the issue of one GitHub conversation (id) or of every open one
-// (id ""), feeds them to Step as one reply, and posts the answer. A conversation that is paused because a session
-// failed is resumed; one that waits for a problem to be shown or for the person only moves on a new comment.
 func (e *Engine) Poll(ctx context.Context, id string) error {
 	if err := e.checkOptions(); err != nil {
 		return err
@@ -294,8 +280,6 @@ func (e *Engine) pollOne(ctx context.Context, id string) (string, error) {
 	return fmt.Sprintf("read %d new comment(s) and answered", len(words)), err
 }
 
-// unposted is what the opener has not been sent: the message that waits for their answer, or the hand-over of a
-// conversation that is ready, when posting it failed. nil when there is none.
 func (e *Engine) unposted(st *State) (*Output, error) {
 	switch {
 	case st.PausedFor == PausedPerson && st.Pending != nil && st.Source.PostedTurn < st.Pending.Turn:

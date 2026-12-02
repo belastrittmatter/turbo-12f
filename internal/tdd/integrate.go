@@ -13,14 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
-// A lane that reaches its final waits for integrate. Integrate runs under the integration lock:
-// first the lane's own checks on its tip (LaneFinal, on the lane's engine), then the merge into the
-// integration branch with every red test and lint run on the merge commit (Integrate, on the run's
-// engine). A failure is routed by blame: the merging lane's own tests reopen that lane at green; a
-// test of a lane already merged sends the run to one integration green; a merge that leaves the
-// unit tier over its limit sends the run to the analyzer in tier-fix mode.
-
-// integrable checks the run and the lane are where an integrate may start.
 func (e Engine) integrable(lh LaneHost, rec map[string]any) error {
 	unit := model.Str(rec["unit"])
 	if phase := model.Str(e.Run["phase"]); phase != "tdd" {
@@ -50,7 +42,6 @@ func (e Engine) integrable(lh LaneHost, rec map[string]any) error {
 	return nil
 }
 
-// lockedProblem is the refusal when a test file differs from the red commit's.
 func lockedProblem(repo Repo, tdd map[string]any, tip string) (*structural, error) {
 	testGlobs := TestGlobs(tdd)
 	current, err := repo.BlobMap(tip, func(p string) bool { return globs.Match(p, testGlobs) })
@@ -78,8 +69,6 @@ func lockedProblem(repo Repo, tdd map[string]any, tip string) (*structural, erro
 	return &structural{"tests-touched", "tests differ from the red commit: " + strings.Join(changed, ", ")}, nil
 }
 
-// laneProblem is what the lane's tip breaks that the lane's own steps could not see: tests that
-// differ from the red commit, paths outside its owns and tests, outside touches, protected paths.
 func (e Engine) laneProblem(l lane) (*structural, error) {
 	tdd := l.tdd
 	tip := model.Str(tdd["last_good_commit"])
@@ -108,9 +97,6 @@ func (e Engine) laneProblem(l lane) (*structural, error) {
 	return nil, nil
 }
 
-// LaneFinal is integrate's first step, on the lane's own lock: the lane's red tests and lint on its
-// tip, as the final step does, within its scope. A failure reopens the lane at green. It returns
-// "" when the lane may merge, or the pause message when the refusal was the lane's last attempt.
 func (e Engine) LaneFinal() (string, error) {
 	lh, err := e.laneHost()
 	if err != nil {
@@ -151,7 +137,6 @@ func (e Engine) LaneFinal() (string, error) {
 	return "", nil
 }
 
-// laneFinalRefusal reopens the lane at green. A message comes back, not an error, when it paused the lane.
 func (e Engine) laneFinalRefusal(l lane, check, message string, r refusal) (string, error) {
 	msg, err := e.refuse(l, "green", "tdd-final-failed", check, message, r)
 	if err != nil {
@@ -160,7 +145,6 @@ func (e Engine) laneFinalRefusal(l lane, check, message string, r refusal) (stri
 	return msg, nil
 }
 
-// mergedLanes is every lane record of the run by unit, with rec in place of its saved copy.
 func mergedLanes(lh LaneHost, rec map[string]any) (map[string]map[string]any, error) {
 	all, err := lh.Lanes()
 	if err != nil {
@@ -197,7 +181,6 @@ func mergedOnes(lanes map[string]map[string]any) []map[string]any {
 	return merged
 }
 
-// mentionsPath says output names the path with no path character before it.
 func mentionsPath(output, p string) bool {
 	p = strings.Trim(p, "/")
 	for from := 0; p != "" && from < len(output); {
@@ -216,7 +199,6 @@ func mentionsPath(output, p string) bool {
 	return false
 }
 
-// blamedUnits are the lanes whose tests (or, for lint, files) the failing output names.
 func blamedUnits(output, check string, lanes []map[string]any) []string {
 	var blamed []string
 	for _, lane := range lanes {
@@ -241,8 +223,6 @@ func blamedUnits(output, check string, lanes []map[string]any) []string {
 	return blamed
 }
 
-// mergeInto merges the lane's branch into the integration branch; on a conflict the merge is
-// aborted and the branch put back at pre.
 func (e Engine) mergeInto(rec map[string]any, pre string) (string, []string, error) {
 	commit, conflicts, err := e.Repo.Merge(model.Str(rec["branch"]), fmt.Sprintf("tdd(%s): merge %s", model.Str(e.Run["task_id"]), model.Str(rec["unit"])))
 	if err != nil {
@@ -269,7 +249,6 @@ func (e Engine) conflict(rec map[string]any, pre string, files []string) (string
 	return "paused: " + question, nil
 }
 
-// countRepair spends one repair on a failed merge; past the repair cap the run pauses.
 func (e Engine) countRepair(lh LaneHost, event string, detail map[string]any, rec map[string]any) (string, error) {
 	budgets := model.Obj(e.Run["budgets"])
 	budgets["repairs_used"] = model.Int(budgets["repairs_used"]) + 1
@@ -288,7 +267,6 @@ func (e Engine) countRepair(lh LaneHost, event string, detail map[string]any, re
 	return "paused: " + question, nil
 }
 
-// reopenLane puts the lane back at green on the merge commit, so its worktree holds the merged files.
 func (e Engine) reopenLane(lh LaneHost, rec map[string]any, merged []map[string]any, mergeCommit, pre string, blamed []string, failure map[string]any) error {
 	repo := lh.LaneRepo(rec)
 	if err := repo.ResetHard(mergeCommit); err != nil {
@@ -328,8 +306,6 @@ func (e Engine) reopenLane(lh LaneHost, rec map[string]any, merged []map[string]
 	return nil
 }
 
-// startIntegrationGreen puts the run at the integration green: the merge commit stays on the
-// integration branch and the green role repairs it, within the merged units' files.
 func (e Engine) startIntegrationGreen(rec map[string]any, merged []map[string]any, mergeCommit, pre string, blamed []string, failure map[string]any) {
 	tdd := model.Obj(e.Run["tdd"])
 	locked := map[string]any{}
@@ -363,9 +339,6 @@ func (e Engine) startIntegrationGreen(rec map[string]any, merged []map[string]an
 	model.Obj(tdd["attempts"])["green"] = 0
 }
 
-// integrateChecks runs the unit tier and lint on the merge commit. A go-json profile gets the
-// tier's events, which carry each test's time; a go-json or vitest-json failure is reported
-// as the failing tests' own text.
 func (e Engine) integrateChecks(l lane, commit string) (*failure, checkRefs, error) {
 	failed, refs, err := e.runChecks(l, commit, "integrate", "")
 	if failed == nil {
@@ -378,9 +351,6 @@ func (e Engine) integrateChecks(l lane, commit string) (*failure, checkRefs, err
 	return failed, refs, err
 }
 
-// FailureText is what a failed run of a tier printed, as text for a worker to read: for a
-// go-json or vitest-json profile the failing tests' own text instead of the report, otherwise
-// the output as it is.
 func FailureText(report, output string) string {
 	switch report {
 	case "go-json":
@@ -393,7 +363,6 @@ func FailureText(report, output string) string {
 	return output
 }
 
-// Integrate is the merge of one finished lane. It returns the message the command prints.
 func (e Engine) Integrate(rec map[string]any) (string, error) {
 	lh, err := e.laneHost()
 	if err != nil {
@@ -435,7 +404,7 @@ func (e Engine) Integrate(rec map[string]any) (string, error) {
 	if failed.check == "integrate-slow" {
 		if failed.out.TimedOut || failed.out.ExitCode == 0 {
 			if failed.out.TimedOut {
-				refs.tests = nil // a killed run proved nothing; the final run proves the merged tests
+				refs.tests = nil
 			}
 			message, err := e.completeMerge(lh, rec, lanes, commit, refs, "merge", false)
 			if err != nil {
@@ -496,16 +465,11 @@ func (e Engine) Integrate(rec map[string]any) (string, error) {
 	return fmt.Sprintf("integration of %s failed (%s): %s failed on the merge; %s", unit, route, check, outcome), nil
 }
 
-// ScopeRefusedAfterIntegration is true when a reopened lane's green was just refused for writing
-// outside its owns: the fix belongs in another unit.
 func ScopeRefusedAfterIntegration(rec map[string]any) bool {
 	failure := model.Obj(rec["last_error"])
 	return rec["reopened"] != nil && rec["status"] == "active" && rec["step"] == "green" && failure["check"] == LaneScope
 }
 
-// ToIntegrationGreen is for a reopened lane whose green was refused for writing outside its owns:
-// it skips the lane's remaining attempts and merges it again, onto the current integration tip, for
-// the integration green. It returns what happened.
 func (e Engine) ToIntegrationGreen(rec map[string]any) (string, error) {
 	lh, err := e.laneHost()
 	if err != nil {
@@ -560,8 +524,6 @@ func (e Engine) ToIntegrationGreen(rec map[string]any) (string, error) {
 	return fmt.Sprintf("lane %s's green wrote outside its owns; integration green next on %.12s", unit, commit), nil
 }
 
-// integrationGreen is the green role's patch for a merge no lane's tests explain. It may change
-// only the merged units' files; when it passes, the pending merge is recorded.
 func (e Engine) integrationGreen(patch string) (string, error) {
 	lh, err := e.laneHost()
 	if err != nil {
@@ -610,7 +572,6 @@ func (e Engine) integrationGreen(patch string) (string, error) {
 	return e.completeMerge(lh, rec, all, res.commit, res.refs, "integration-green", true)
 }
 
-// grant pays a paused lane the share it ran out of from the pool, when the pool has any.
 func grant(tdd, rec map[string]any) map[string]any {
 	pending := model.OpenEscalation(rec)
 	if rec["status"] != "paused" || pending == nil || pending["kind"] != LaneBudget {
@@ -639,8 +600,6 @@ func grant(tdd, rec map[string]any) map[string]any {
 	return map[string]any{"unit": rec["unit"], "dimension": dimension, "amount": amount}
 }
 
-// returnTime gives the time a merged lane left unused of its share to the lanes still to merge, by
-// item count. It returns the grants and the lanes it changed.
 func returnTime(rec map[string]any, lanes map[string]map[string]any) (float64, []any, []map[string]any) {
 	unused := model.Float(model.Obj(rec["budget"])["time_s"]) - timeUsed(rec, model.Float(rec["unit_suite_s"]))
 	if unused <= 0 {
@@ -667,10 +626,6 @@ func returnTime(rec map[string]any, lanes map[string]map[string]any) (float64, [
 	return unused, grants, running
 }
 
-// completeMerge records a lane as merged at commit: its items, history, cycles and operations join
-// the run's, its unspent share goes back to the pool and to the lanes still running, and the lanes
-// that were waiting on it start, unless startWaiting is false: a merge that left the unit tier over
-// its limit holds them back until the tier is repaired, so they fork from the repaired tip.
 func (e Engine) completeMerge(lh LaneHost, rec map[string]any, lanes map[string]map[string]any, commit string, refs checkRefs, via string, startWaiting bool) (string, error) {
 	tdd, unit := model.Obj(e.Run["tdd"]), model.Str(rec["unit"])
 	rec["status"], rec["merged_commit"] = "merged", commit
@@ -787,9 +742,6 @@ func uniqueLanes(lanes []map[string]any) []map[string]any {
 	return out
 }
 
-// tierOverflow sends the run to the analyzer to speed up or move tests it created: the merge that
-// was just recorded left the unit tier over its limit. It is one repair; past the repair cap the
-// run pauses for a person. The loop resumes at the step the merge chose.
 func (e Engine) tierOverflow(lh LaneHost, rec map[string]any, commit string, f *failure, merged string) (string, error) {
 	tdd, unit := model.Obj(e.Run["tdd"]), model.Str(rec["unit"])
 	measured := f.out.DurationS
@@ -824,12 +776,8 @@ func (e Engine) tierOverflow(lh LaneHost, rec map[string]any, commit string, f *
 		merged, TDDLimitS, tookText(f.out)), nil
 }
 
-// slowTestsListed is how many of the slowest tests a tier-overflow report names.
 const slowTestsListed = 5
 
-// startReadyLanes starts the waiting lanes whose units are all merged, from the integration tip.
-// It returns the units it started and the lane records it changed; the caller saves them. A host
-// that cannot run lanes has none to start.
 func (e Engine) startReadyLanes() ([]any, []map[string]any, error) {
 	lh, ok := e.Host.(LaneHost)
 	if !ok {

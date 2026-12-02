@@ -72,9 +72,8 @@ type Options struct {
 	Environ         []string
 	DirectSession   bool
 	Session         func(omprpc.Spec) omprpc.Outcome
-	// Progress receives a line for each notable step of a turn's session (see omprpc.Spec.Progress); nil is silent.
-	Progress func(string)
-	Now      func() time.Time
+	Progress        func(string)
+	Now             func() time.Time
 }
 
 type QuestionOption struct {
@@ -106,8 +105,6 @@ type Result struct {
 	Ready     bool
 	Waiting   string
 	ChangeID  string
-	// Plain and SRS are the draft's plain-words view and requirements document; both are also stored as files of
-	// the request under DraftPrefix.
 	Plain     string
 	SRS       string
 	Decisions []string

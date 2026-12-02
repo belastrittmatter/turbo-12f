@@ -10,7 +10,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// GitHubStateTTL is how long a started GitHub authorization stays valid.
 const GitHubStateTTL = 10 * time.Minute
 
 const (
@@ -18,19 +17,14 @@ const (
 	GitHubIntentLink   = "link"
 )
 
-// ErrGitHubNoEmail means GitHub shared no verified address and the account is not yet linked by id.
 var ErrGitHubNoEmail = errors.New("GitHub shared no verified email address")
 
-// GitHubIdentity is what the factory keeps from a GitHub authorization: the numeric user id (the only thing a link
-// rests on; logins can be renamed), the login for display, and the verified addresses, primary first. The GitHub
-// access token is never part of it.
 type GitHubIdentity struct {
 	ID     int64
 	Login  string
 	Emails []string
 }
 
-// GitHubState is an authorization in flight, found again by the state the browser sends back.
 type GitHubState struct {
 	Intent   string
 	Email    string
@@ -39,8 +33,6 @@ type GitHubState struct {
 
 func githubStateKey(state string) string { return hash("github-oauth-state:" + state) }
 
-// BeginGitHub records a started authorization and returns the random state and PKCE verifier. email is the signed-in
-// account a link starts from; sign-in leaves it empty.
 func (s Store) BeginGitHub(intent, email string) (state, verifier string, err error) {
 	if intent != GitHubIntentSignIn && intent != GitHubIntentLink {
 		return "", "", fmt.Errorf("github intent %q: %w", intent, ErrBadInput)
@@ -60,7 +52,6 @@ VALUES ($1::text, $2::text, $3::text, $4::text, to_timestamp($5::float8))`,
 	return state, verifier, err
 }
 
-// TakeGitHub spends the authorization the state names: it works once, within GitHubStateTTL.
 func (s Store) TakeGitHub(state string) (GitHubState, bool, error) {
 	if state == "" {
 		return GitHubState{}, false, nil
@@ -89,8 +80,6 @@ func usableEmails(in []string) []string {
 	return out
 }
 
-// LinkGitHub ties the signed-in account to a GitHub account. It refuses a GitHub account that another account holds,
-// and an account already tied to a different GitHub account.
 func (s Store) LinkGitHub(by User, id GitHubIdentity) error {
 	if id.ID <= 0 {
 		return fmt.Errorf("github user id: %w", ErrBadInput)
@@ -116,8 +105,6 @@ func (s Store) LinkGitHub(by User, id GitHubIdentity) error {
 	})
 }
 
-// UnlinkGitHub removes the link. It refuses when the account would be left with no way to sign in: no password, no
-// Tailscale login, and no way to be sent a sign-in link (emailLinks is whether this factory can send mail).
 func (s Store) UnlinkGitHub(by User, emailLinks bool) error {
 	email := Normalize(by.Email)
 	return s.update(func(st *State) ([]map[string]any, error) {

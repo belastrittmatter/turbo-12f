@@ -3,10 +3,10 @@ package redteam
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -187,8 +187,6 @@ func Run(in Input) (Result, error) {
 
 	att, err := attack(in, commit)
 	if err == nil && att.Ran && !att.Accepted && att.Status == omprpc.StatusCostCap {
-		// A check that ran out of budget found nothing yet: blocking the conversation on it costs a person a retry
-		// for what a second, larger session usually finishes.
 		more := in.Agent.WithDefaults()
 		more.MaxCostUSD *= 2
 		more.MaxTokens *= 2
@@ -442,10 +440,8 @@ var (
 	routerRouteRe    = regexp.MustCompile(`\.` + routeMethod + `\(\s*` + quotedPath)
 	effectEndpointRe = regexp.MustCompile(`\bHttpApiEndpoint\.` + routeMethod + `\(\s*` + quotedName + `(?:\s*,\s*` + quotedPath + `|\s*\)\s*` + "`(/[^`]*)`" + `)`)
 	routeParamRe     = regexp.MustCompile(`:[A-Za-z_]\w*`)
-	// mountRe finds a router mounted under a path: Hono's app.route('/api/tasks', tasks), Express's app.use('/api', api).
-	mountRe = regexp.MustCompile(`([A-Za-z_$][\w$]*)\s*\.\s*(?:route|use)\(\s*` + quotedPath + `\s*,\s*([A-Za-z_$][\w$]*)\s*[,)]`)
-	// basePathRe finds a Hono app created with a base path: const api = new Hono().basePath('/api').
-	basePathRe = regexp.MustCompile(`([A-Za-z_$][\w$]*)\s*=\s*new\s+Hono\b[^;\n]*?\.basePath\(\s*` + quotedPath)
+	mountRe          = regexp.MustCompile(`([A-Za-z_$][\w$]*)\s*\.\s*(?:route|use)\(\s*` + quotedPath + `\s*,\s*([A-Za-z_$][\w$]*)\s*[,)]`)
+	basePathRe       = regexp.MustCompile(`([A-Za-z_$][\w$]*)\s*=\s*new\s+Hono\b[^;\n]*?\.basePath\(\s*` + quotedPath)
 )
 
 type route struct {
@@ -505,10 +501,8 @@ func collectRouteMatches(re *regexp.Regexp, src string, out []route) []route {
 	return out
 }
 
-// mounts are the path prefixes routers are mounted under, by the router's variable name. Names are matched across
-// files: a router exported as tasksRoutes is mounted under that name where it is imported.
 type mounts struct {
-	under map[string][]string // router -> parent router, mount path pairs flattened as "parent\x00path"
+	under map[string][]string
 	base  map[string]string
 }
 
@@ -531,7 +525,6 @@ func (m *mounts) read(src string) {
 	}
 }
 
-// prefix is the path a router's routes are served under.
 func (m *mounts) prefix(router string, depth int) string {
 	own := m.base[router]
 	if depth > 8 || len(m.under[router]) == 0 {
@@ -552,8 +545,6 @@ func joinPath(prefix, p string) string {
 	return prefix + p
 }
 
-// receiverBefore is the variable a method call at src[dot] is made on, following a chain back to its head:
-// tasks.post('/').patch('/:id') gives tasks for both calls.
 func receiverBefore(src string, dot int) string {
 	for range 32 {
 		j := dot - 1
@@ -648,15 +639,10 @@ func freshApp(in Input, script string) (runner.Observation, error) {
 	return in.app().Fresh("red-team-"+in.Request+"-"+in.Lane, script)
 }
 
-// originProbe counts the write routes the origin check sent requests to and those that answered (not 404 or 405).
 type originProbe struct{ sent, reached int }
 
 const foreignOrigin = "https://other-site.example"
 
-// originCheck sends each write route one request from another site and one from the site itself. A route that
-// answers both the same way never looked at the Origin header, which code review refuses (sec-origin), so the
-// finding blocks here, where it is cheaper to fix. A route that refuses both (401, 403) cannot be told apart and is
-// left to code review.
 func originCheck(in Input, commit string) ([]record.Finding, string, originProbe, error) {
 	rs, err := routes(in, commit)
 	if err != nil {

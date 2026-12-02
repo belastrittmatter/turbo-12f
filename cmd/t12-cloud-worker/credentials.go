@@ -16,18 +16,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// credentialsInput is the workflow input naming the person a run is for: a random per-run reference, no secret.
-// The worker resolves it from the database, where the person's connections are sealed.
 const credentialsEnv = "T12_INPUT_CREDENTIALS"
 
-// deployAction is the one action that reads the person's Cloudflare and Vercel connections.
 const deployAction = "release-merge"
 
-// resolveCredentials gives this run the credentials of the person who asked for it: their GitHub token (refreshed
-// when it nears expiry), and their agy, omp and Claude sign-ins in a credential home. The factory's own credentials
-// stay in the environment only when the Operator turned T12_SHARED_CREDENTIALS on. The process environment is
-// rewritten, so everything the worker starts afterwards (git, t12, the harnesses) sees the person's, not the
-// workflow's.
 func (c *workerConfig) resolveCredentials(ctx context.Context, home record.Home, masks io.Writer) error {
 	shared := connections.SharedAllowed()
 	ref := strings.TrimSpace(os.Getenv(credentialsEnv))
@@ -43,8 +35,6 @@ func (c *workerConfig) resolveCredentials(ctx context.Context, home record.Home,
 		}
 		shared = store.SharedFor(email)
 		app := connections.GitHubAppFromEnv(os.Getenv)
-		// The person's hosting accounts are for the release's production step only: no other action, and no agent it
-		// starts, ever holds them.
 		var withhold []string
 		if c.Action != deployAction {
 			withhold = connections.DeployKinds

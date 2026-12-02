@@ -13,7 +13,6 @@ type Options struct {
 	Tools                                               []string
 }
 
-// Argv allows the host tools (mcp__t12__*) always: -p has no one to ask, and the host judges each call itself.
 func Argv(cmd []string, o Options) []string {
 	var tools []string
 	for _, t := range o.Tools {

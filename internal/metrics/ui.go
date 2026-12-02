@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// UI metric names. docs/metrics.md defines each.
 const (
 	UIAxeViolations     = "ui.axe_violations"
 	UIAxeSerious        = "ui.axe_serious"
@@ -21,35 +20,25 @@ const (
 	UIOverflowingScreen = "ui.overflowing_screens"
 )
 
-// UIStats is what the UI check measured on one lane's screenshots and on the lane's diff.
 type UIStats struct {
 	Conversation string
 	Lane         string
 	At           time.Time
 
-	// Compared is the screenshots that have a baseline; Unpredicted is how many of them changed although the
-	// plan did not name their screen.
 	Compared    int
 	Unpredicted int
-	// DiffRatio is the mean share of pixels that differ from the baseline over the unpredicted-screen shots
-	// that have a baseline (0 when every such screen is unchanged). Valid is false when there was none to compare.
-	DiffRatio float64
-	DiffValid bool
+	DiffRatio   float64
+	DiffValid   bool
 
 	Unstyled, Overflowing int
 
-	// Axe is the number of accessibility violations by impact (critical, serious, moderate, minor), counted per
-	// affected element and summed over every shot. AxeRan is false when no shot carried an axe result.
 	Axe    map[string]int
 	AxeRan bool
 
-	// Design is the one-off design-token and inline-style violations the change added, by kind. DesignScanned
-	// is false when the change touched no UI source.
 	Design        map[string]int
 	DesignScanned bool
 }
 
-// Samples turns the stats into samples with stable keys per conversation and lane.
 func (u UIStats) Samples() []Sample {
 	at := u.At
 	if at.IsZero() {
@@ -97,11 +86,8 @@ func dimsWithLane(dims map[string]any, lane string) map[string]any {
 	return out
 }
 
-// RecordUI records a lane's UI stats through the default recorder.
 func RecordUI(u UIStats) { Default().Samples(u.Samples()...) }
 
-// PixelDiffRatio is the share of pixels that differ between two PNG images. Pixels outside the smaller image
-// count as different, so a page that grew taller differs by the new area.
 func PixelDiffRatio(before, after []byte) (float64, error) {
 	a, err := png.Decode(bytes.NewReader(before))
 	if err != nil {
@@ -137,13 +123,11 @@ func imageDiff(a, b image.Image) float64 {
 	return float64(diff) / float64(w*h)
 }
 
-// AddedLine is one line a change added, with its file.
 type AddedLine struct {
 	Path string
 	Text string
 }
 
-// Design violation kinds.
 const (
 	DesignInlineStyle = "inline-style"
 	DesignHardColor   = "hard-coded-color"
@@ -160,13 +144,8 @@ var (
 
 var uiSource = map[string]bool{".tsx": true, ".jsx": true, ".vue": true, ".svelte": true, ".html": true, ".css": true, ".scss": true}
 
-// IsUISource says whether a path is UI source the design scan reads.
 func IsUISource(p string) bool { return uiSource[strings.ToLower(path.Ext(p))] }
 
-// ScanDesign counts the one-off design violations in the lines a change added: inline styles, colours written
-// as literals instead of design tokens, and Tailwind arbitrary values. A line that defines a design token (a
-// custom property) is the right place for a literal and is not counted, nor is a file that is a theme or token
-// file. scanned is false when none of the lines is UI source.
 func ScanDesign(added []AddedLine) (counts map[string]int, scanned bool) {
 	counts = map[string]int{}
 	for _, l := range added {
@@ -182,7 +161,7 @@ func ScanDesign(added []AddedLine) (counts map[string]int, scanned bool) {
 		}
 		colors := len(hexColor.FindAllString(l.Text, -1)) + len(funcColor.FindAllString(l.Text, -1))
 		arbitrary := arbitraryClass.FindAllString(l.Text, -1)
-		for _, a := range arbitrary { // an arbitrary colour class is one violation, not two
+		for _, a := range arbitrary {
 			colors -= len(hexColor.FindAllString(a, -1))
 		}
 		if colors > 0 {

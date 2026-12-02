@@ -168,7 +168,6 @@ func cmdConfig(e env, set *flag.FlagSet, args []string) error {
 	return nil
 }
 
-// checkPreference reports whether key is in the safety group and whether staging already holds value for it.
 func checkPreference(repo, key, value string) (safety, unchanged bool, err error) {
 	p, _, err := project.LoadRepo(repo)
 	if err != nil {

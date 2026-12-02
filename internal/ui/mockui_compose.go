@@ -11,9 +11,6 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
-// composeScreen draws the content of one screen of an app: a header and whatever the screen's layout calls for.
-// Every word and number on the page comes from the spec; nothing is drawn to fill room. Hierarchy comes from type,
-// weight and space; hairlines separate rows; there are no boxes inside boxes.
 func (c *mockCtx) composeScreen() string {
 	s := c.scr
 	layout := layoutOf(s)
@@ -74,7 +71,6 @@ func composerHint(verb, what string) string {
 	return strings.ToUpper(string(r[:1])) + string(r[1:]) + "…"
 }
 
-// pageHeader is the three things a person reads first: where they are, what the page is, what they can do here.
 func (c *mockCtx) pageHeader(layout string, withCta bool) string {
 	s := c.scr
 	var b strings.Builder
@@ -129,7 +125,6 @@ func smallIf(ok bool, t string) string {
 	return small(t)
 }
 
-// meta is the item's own detail, in plain text at the end of its row; a done item carries the chequered flag.
 func meta(st, text string) string {
 	if text == "" && st != statusDone {
 		return ""
@@ -152,8 +147,6 @@ func srStatus(st string) string {
 	return ""
 }
 
-// --- list ---
-
 func (c *mockCtx) listBody() string {
 	items := c.scr.Items
 	if len(items) == 0 {
@@ -173,8 +166,6 @@ func (c *mockCtx) listBody() string {
 	b.WriteString(`</ul>`)
 	return b.String()
 }
-
-// --- board ---
 
 func (c *mockCtx) boardBody() string {
 	items := c.scr.Items
@@ -207,8 +198,6 @@ func (c *mockCtx) boardBody() string {
 	return b.String()
 }
 
-// matrixBody is the Eisenhower matrix: four quadrants in their places, filled with the factory's own items. A
-// quadrant states its axes, so the items do not repeat them.
 func (c *mockCtx) matrixBody() string {
 	items := c.scr.Items
 	var names [4]string
@@ -237,7 +226,7 @@ func (c *mockCtx) matrixBody() string {
 			it := items[i]
 			st := statusOf(it)
 			if st == statusNow {
-				st = statusNone // the quadrant already says it: only the quadrant carries the kerb
+				st = statusNone
 			}
 			fmt.Fprintf(&b, `<li class="card row-toggle s-%s">%s<b>%s</b>%s</li>`, orNone(st), srStatus(st), esc(it.Title), small(it.Text))
 		}
@@ -247,15 +236,13 @@ func (c *mockCtx) matrixBody() string {
 	return b.String()
 }
 
-// --- calendar ---
-
 const (
 	hourPx    = 80
-	slotGap   = 3 // px kept free between a slot and the next, so adjacent slots read as two
+	slotGap   = 3
 	minSlotPx = 28
 	maxSpanHr = 14
-	dayStart  = 9  // a day view always shows at least these working hours
-	dayEnd    = 17 // so a morning of slots does not fill a screen of nothing
+	dayStart  = 9
+	dayEnd    = 17
 )
 
 type placed struct {
@@ -327,7 +314,6 @@ func (c *mockCtx) calendarBody() string {
 	return b.String()
 }
 
-// laneGap is the space between slots that share a time; a slot alone runs to the edge of the day.
 func laneGap(lanes int) int {
 	if lanes > 1 {
 		return 6
@@ -335,7 +321,6 @@ func laneGap(lanes int) int {
 	return 0
 }
 
-// assignLanes puts slots that overlap in time side by side.
 func assignLanes(ps []placed) {
 	var laneEnd []int
 	start := 0
@@ -373,7 +358,6 @@ func maxEnd(ps []placed) int {
 	return m
 }
 
-// agendaBody lists what happens when, for a calendar screen whose items name no clock times.
 func (c *mockCtx) agendaBody() string {
 	var b strings.Builder
 	b.WriteString(`<ol class="agenda" data-k="agenda">`)
@@ -384,8 +368,6 @@ func (c *mockCtx) agendaBody() string {
 	b.WriteString(`</ol>`)
 	return b.String()
 }
-
-// --- chart: only for numbers ---
 
 func money(v float64, unit string) string {
 	s := strconv.FormatFloat(v, 'f', -1, 64)
@@ -468,8 +450,6 @@ func (c *mockCtx) chartBody() string {
 	return b.String()
 }
 
-// --- form: each item is a field ---
-
 func (c *mockCtx) formBody() string {
 	var b strings.Builder
 	b.WriteString(`<div class="form" data-k="form">`)
@@ -486,8 +466,6 @@ func (c *mockCtx) formBody() string {
 	b.WriteString(`</div>`)
 	return b.String()
 }
-
-// --- detail: one thing in full, and what was said about it ---
 
 func (c *mockCtx) detailBody() string {
 	s := c.scr
@@ -527,12 +505,9 @@ func (c *mockCtx) detailBody() string {
 	return b.String()
 }
 
-// commentThread says whether a screen's items are what people said about the thing the screen shows.
 func commentThread(s rolecontext.MockScreen) bool {
 	return len(s.Items) > 0 && hasAny(words(s.Items[0].Title+" "+s.Items[0].Meta), "comment", "reply", "review", "question")
 }
-
-// --- cart: the lines about to be bought, and what they come to ---
 
 func (c *mockCtx) cartBody() string {
 	items := c.scr.Items
@@ -564,8 +539,6 @@ func (c *mockCtx) cartBody() string {
 	return b.String()
 }
 
-// --- settings ---
-
 func (c *mockCtx) settingsBody() string {
 	var b strings.Builder
 	b.WriteString(`<ul class="rows set" data-k="settings">`)
@@ -586,8 +559,6 @@ func (c *mockCtx) settingsBody() string {
 	b.WriteString(`</ul>`)
 	return b.String()
 }
-
-// --- feed: a blog's posts, the first one larger ---
 
 func (c *mockCtx) feedBody() string {
 	items := c.scr.Items
@@ -618,7 +589,6 @@ func feedMeta(it rolecontext.MockItem) string {
 
 var numericRe = regexp.MustCompile(`^[\s$€£¥\d.,:/–\-%+]+$`)
 
-// numeric says whether a meta is a number, a price, a time or a year: what mono is for.
 func numeric(m string) bool {
 	return numericRe.MatchString(m) && strings.ContainsAny(m, "0123456789")
 }

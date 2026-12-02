@@ -28,11 +28,10 @@ import (
 func detailed(r *http.Request) bool { return r.URL.Query().Get("view") == "detailed" }
 
 type accessView struct {
-	Editor   bool `json:"editor"`
-	Acceptor bool `json:"acceptor"`
-	Run      bool `json:"run"`
-	// Role is the viewer's role in the team that owns the conversation's project; the view follows from it.
-	Role string `json:"role,omitempty"`
+	Editor   bool   `json:"editor"`
+	Acceptor bool   `json:"acceptor"`
+	Run      bool   `json:"run"`
+	Role     string `json:"role,omitempty"`
 }
 
 type sourceView struct {
@@ -57,9 +56,7 @@ type pageBase struct {
 	Source       *sourceView     `json:"source,omitempty"`
 	Sources      []sourceView    `json:"sources,omitempty"`
 	MaxIssues    int             `json:"maxIssues,omitempty"`
-	// WaitPaused: the conversation waited on a person for longer than its project's limit (see rollup.WaitPaused). Now
-	// says so; pages stop polling and nothing counts it as waiting on the person.
-	WaitPaused bool `json:"waitPaused,omitempty"`
+	WaitPaused   bool            `json:"waitPaused,omitempty"`
 }
 
 type jobView struct {
@@ -68,8 +65,6 @@ type jobView struct {
 }
 
 func (s *Server) baseOf(a reqAccess, r *http.Request) pageBase {
-	// What the page starts from is read side by side: the project, the log's status, the context state and the
-	// person's own title do not depend on each other.
 	var (
 		cp        record.ConnectedProject
 		cpOK      bool
@@ -143,8 +138,6 @@ var markdownMarks = strings.NewReplacer("#", "", "*", "", "`", "", ">", "", "~",
 
 const titleRunes = 80
 
-// title is the short title shown everywhere: the Context creator's title for the draft once it has one, else the
-// first sentence of what the person wrote.
 func (s *Server) title(id, raw string) string {
 	drafted, err := rolecontext.DraftTitle(s.Home, id)
 	if err != nil {
@@ -375,15 +368,13 @@ type imageView struct {
 }
 
 type message struct {
-	From   string `json:"from"`
-	Text   string `json:"text"`
-	Turn   int    `json:"turn"`
-	Writer string `json:"writer"`
-	TS     int64  `json:"ts"`
-	// Took is, for a factory message, the whole seconds from the person's message it answers to the reply; 0 when unknown.
-	Took   int64       `json:"took,omitempty"`
-	Images []imageView `json:"images,omitempty"`
-	// Questions is the batch a factory message asked; Answers is what a person message answered to it, one per question.
+	From      string                    `json:"from"`
+	Text      string                    `json:"text"`
+	Turn      int                       `json:"turn"`
+	Writer    string                    `json:"writer"`
+	TS        int64                     `json:"ts"`
+	Took      int64                     `json:"took,omitempty"`
+	Images    []imageView               `json:"images,omitempty"`
 	Questions []rolecontext.Question    `json:"questions,omitempty"`
 	Answers   []rolecontext.GivenAnswer `json:"answers,omitempty"`
 }
@@ -642,9 +633,6 @@ func (s *Server) conversationPage(w http.ResponseWriter, r *http.Request, v view
 	writeJSON(w, http.StatusOK, page)
 }
 
-// replyTimes says, per conversation turn, when the factory's reply was written (the draft spec of that turn is recorded
-// right after the reply is stored) and how many whole seconds it took from the person's message of that turn. A turn
-// with no recorded input or no draft is left out, so the page shows neither time nor duration for it.
 func replyTimes(events []record.Event) (repliedAt, took map[int]int64) {
 	repliedAt, took = map[int]int64{}, map[int]int64{}
 	asked := map[int]float64{}
@@ -749,7 +737,6 @@ func (s *Server) requestImage(w http.ResponseWriter, r *http.Request, v viewer) 
 		notFound(w)
 		return
 	}
-	// The attachment's sha256 is its ETag, so a browser that has the picture is answered 304 without the bytes.
 	w.Header().Set("ETag", `"`+match.Ref.SHA256+`"`)
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -792,8 +779,6 @@ func mustHaveViewsOf(mh spec.MustHaves) []mustHaveStatusView {
 	return out
 }
 
-// buildMockUIView is the mock a conversation shows: the factory's template and palette when it chose one, or the
-// dashboard drawn from the draft, with the pins people left and what the person approved.
 func buildMockUIView(c rolecontext.Conversation, events []record.Event) *mockUIView {
 	mv := mockUIBase(c, events)
 	if mv == nil {

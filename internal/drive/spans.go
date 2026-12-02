@@ -8,7 +8,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
 
-// sessionSpan is the agent span of one worker session of a run. Its project is the run's when the run has one.
 func (d *Driver) sessionSpan(record model.Run, taskID, lane, kind, session, modelName string, began, ended time.Time, out omprpc.Outcome) metrics.Span {
 	harness := d.Harness
 	if harness == "" {

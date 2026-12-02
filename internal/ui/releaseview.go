@@ -23,11 +23,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
-// pairRe finds the two screen shots a ui-check finding names. A name ends at its image extension: the unpredicted
-// finding goes on with a full stop after the second name, which a bare character class would swallow.
 var pairRe = regexp.MustCompile(`before (evidence/[A-Za-z0-9._-]+\.(?:png|webp|jpe?g)), after (evidence/[A-Za-z0-9._-]+\.(?:png|webp|jpe?g))`)
 
-// screenRe reads the screen and size every ui-check finding opens with: "home at 375x812 ...".
 var screenRe = regexp.MustCompile(`^(\S+) at ([0-9]+)x([0-9]+)\b`)
 
 type Pair struct {
@@ -40,7 +37,6 @@ type Pair struct {
 	Height    int    `json:"height"`
 }
 
-// pairOf reads a ui-check finding that names a before and an after screen shot.
 func pairOf(f record.Finding) (Pair, bool) {
 	m := pairRe.FindStringSubmatch(f.Message)
 	if m == nil || (f.Rule != "ui-predicted" && f.Rule != "ui-unpredicted") {
@@ -57,8 +53,6 @@ func pairOf(f record.Finding) (Pair, bool) {
 	return p, true
 }
 
-// pairs are the before and after pictures of the conversation's UI checks; they come from the role reports, so they are
-// kept as a stored value while the log has not moved (see rollup.Stamped).
 func (s *Server) pairs(req string) ([]Pair, error) {
 	if !s.summaryOn() {
 		return s.pairsOf(req)
@@ -231,8 +225,6 @@ func (s *Server) evidence(w http.ResponseWriter, r *http.Request, v viewer) {
 		notFound(w)
 		return
 	}
-	// A screenshot is fetched again on every visit to sign-off, and its bytes come out of the database (as hex, twice
-	// their size). Its sha256 is its ETag: the browser keeps it, and asking again costs one small query.
 	scope, file := record.RequestScope(a.ID), "evidence/"+name
 	sum, err := s.Home.FileSum(scope, file)
 	if err != nil {
@@ -281,20 +273,15 @@ type inboxInput struct {
 	tasks     []rollup.Task
 	boundRepo string
 	delivered bool
-	// active says whether somebody is acting on the conversation (a job runs, or a person paused or stopped one): it
-	// does not pause then. It is asked only of a conversation that waits and whose last event is old.
-	active func() bool
+	active    func() bool
 }
 
-// gateInputs say which gates a page may keep: the stamps its gates are valid for (see gateCache). The zero value keeps none.
 type gateInputs struct {
 	ledger, convs string
 	list          []uistate.Conversation
 	saved         map[string]json.RawMessage
 }
 
-// prefillGates computes, side by side, the release gate of every project the inbox will ask about, so the requests
-// are not made one after the other; a gate whose stamp has not changed is not computed at all.
 func (s *Server) prefillGates(st access.State, v viewer, items []inboxInput, gates map[string]gateEntry, gi gateInputs) {
 	type job struct{ key, req, stamp string }
 	var jobs []job
@@ -324,7 +311,6 @@ func (s *Server) prefillGates(st access.State, v viewer, items []inboxInput, gat
 		jobs = append(jobs, job{key, in.row.ID, stamp})
 	}
 	if len(jobs) > 0 && len(gi.list) > 0 {
-		// A gate reads every conversation's log; the one stored under this stamp must not be built from less.
 		ids, atLeast := make([]string, len(gi.list)), make(map[string]int64, len(gi.list))
 		for i, c := range gi.list {
 			ids[i], atLeast[c.ID] = c.ID, c.Stamp.Seq
@@ -354,8 +340,6 @@ func (s *Server) inboxFromEntries(st access.State, v viewer, items []inboxInput,
 	return out
 }
 
-// inboxSplit is the inbox of items without the conversations that are paused (see rollup.WaitPaused), which it lists
-// apart: they wait on the person as before, but nobody is told.
 func (s *Server) inboxSplit(st access.State, v viewer, items []inboxInput, gi gateInputs) (out []InboxItem, paused map[string]bool) {
 	gates := map[string]gateEntry{}
 	s.prefillGates(st, v, items, gates, gi)
@@ -413,7 +397,6 @@ func (s *Server) inboxOf(st access.State, v viewer, row requestRow, gates map[st
 	if err != nil || len(items) == 0 {
 		return nil, err
 	}
-	// A conversation nobody answered for longer than its limit is paused: it is not in anyone's inbox, nor mailed.
 	if line := s.staleLine(row.Project, row.Updated); line != "" && !s.controlOf(row.ID).halted() {
 		return nil, nil
 	}
@@ -449,7 +432,6 @@ func (s *Server) inboxFor(st access.State, v viewer, row requestRow, opener stri
 	return out, nil
 }
 
-// signOffPending is whether the release gate holds conversation id for a person's sign-off.
 func signOffPending(ge gateEntry, id string) bool {
 	return slices.ContainsFunc(ge.carried, func(c release.Carried) bool { return c.Request == id }) &&
 		!strings.HasPrefix(ge.gate.States[id], "signed off") && ge.gate.States[id] != "held back"

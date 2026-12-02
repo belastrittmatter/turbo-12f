@@ -20,8 +20,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 )
 
-// ownersGitHub is a GitHub where Ada's token belongs to @ada, who has the app installed on acme-org, and Bob's to
-// @bob, whose token cannot list installations but who belongs to bob-club. It records where repositories are created.
 func ownersGitHub(t *testing.T) (*httptest.Server, func() []seenRequest) {
 	t.Helper()
 	var mu sync.Mutex
@@ -84,22 +82,18 @@ func TestRepoOwnersAreThePersonsOwnLoginAndOrganisationsNeverTheFactorysOrg(t *t
 	if err != nil || bob.Login != "bob" || !bob.LoginReady || !slices.Equal(bob.Orgs, []string{"bob-club"}) {
 		t.Fatalf("Bob's owners = %+v, %v; want his login and the orgs he belongs to", bob, err)
 	}
-	// Dee signed in with the App but installed it only on an organisation: GitHub would refuse a repository in her
-	// own account, so she is told so and given the App's install page.
 	connectUser(t, home, "dee@x.test", "ghu_dee_own")
 	dee, err := b.RepoOwners(context.Background(), home, "dee@x.test")
 	if err != nil || dee.Login != "dee" || dee.LoginReady || dee.InstallURL != "https://github.com/apps/turbo-12f/installations/new" {
 		t.Fatalf("Dee's owners = %+v, %v; want her login not ready, with the install page", dee, err)
 	}
 
-	// A person without a connection is told to connect; the factory's owner is not offered to them.
 	connectUser(t, home, "cy@x.test", "")
 	var nc *connections.NotConnectedError
 	if _, err := b.RepoOwners(context.Background(), home, "cy@x.test"); !errors.As(err, &nc) {
 		t.Fatalf("a person with no GitHub = %v, want a not-connected error", err)
 	}
 
-	// Only an Operator on shared credentials gets the factory's owner, as the fallback.
 	makeOperator(t, home, "op@x.test")
 	if _, err := b.RepoOwners(context.Background(), home, "op@x.test"); !errors.As(err, &nc) {
 		t.Fatalf("an Operator with shared credentials off = %v, want a not-connected error", err)
@@ -132,7 +126,6 @@ func TestANewProjectsRepositoryGoesWhereThePersonChose(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// SyncBoardPlan creates the repository first and fails later, on the fake GitHub's missing issue endpoints.
 	syncPlan := func(req string) error {
 		_, _, err := b.SyncBoardPlan(context.Background(), home, req, "shop-"+req, "", "ada@x.test")
 		return err
@@ -156,7 +149,6 @@ func TestANewProjectsRepositoryGoesWhereThePersonChose(t *testing.T) {
 		t.Fatalf("repositories were created at %v, want %v (her own account by default, the org she chose)", got, want)
 	}
 
-	// An account she does not belong to is refused, and nothing is created.
 	choose("r-other", "cone-labs")
 	if err := syncPlan("r-other"); !errors.Is(err, devops.ErrBadInput) {
 		t.Fatalf("an organisation she is not in = %v, want a bad-input error", err)

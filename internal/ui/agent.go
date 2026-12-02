@@ -13,8 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/project"
 )
 
-// agentHarnesses are the agents a person picks from: one per connection that runs them (agy, omp). The retired
-// claude harness is not offered; a stored setting that names it is read as omp on the same Anthropic model.
 var agentHarnesses = []string{"agy", "omp"}
 
 var agentModels = map[string][]string{
@@ -22,8 +20,6 @@ var agentModels = map[string][]string{
 	"omp": {"anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5", "anthropic/claude-haiku-4-5", "openai/gpt-5", "openai/o3"},
 }
 
-// agentModelsFor is the models of each agent the person can use: omp's are the providers whose key they added (all
-// of them with an omp sign-in file, or when nothing is connected yet, so the choice still shows what exists).
 func agentModelsFor(conn map[string]connections.Status) map[string][]string {
 	out := map[string][]string{"agy": agentModels["agy"]}
 	omp := conn[connections.Omp]
@@ -101,7 +97,6 @@ type agentPage struct {
 }
 
 func (s *Server) agentPage(w http.ResponseWriter, r *http.Request, v viewer) {
-	// The setting is a database read and the availability asks the machine; neither waits for the other.
 	var avail map[string]harnessAvailability
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -148,8 +143,6 @@ func (s *Server) agentPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	})
 }
 
-// personalAvailability is whether each agent can run for this person: they connected it. With the Operator's shared
-// credentials on, an agent the factory itself has connected also counts.
 func personalAvailability(host map[string]harnessAvailability, mine map[string]connections.Status) map[string]harnessAvailability {
 	out := make(map[string]harnessAvailability, len(agentHarnesses))
 	shared := connections.SharedAllowed()

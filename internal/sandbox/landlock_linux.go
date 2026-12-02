@@ -32,14 +32,12 @@ const (
 	netTCP        = landlockAccessNetBindTCP | landlockAccessNetConnectTCP
 	scopeAll      = landlockScopeAbstractUnix | landlockScopeSignal // ABI >= 6
 
-	// MinCageABI is the oldest ABI the builder's cage runs on.
 	MinCageABI = 5
 )
 
 var systemRODirs = []string{"/usr", "/usr/local", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/proc", "/sys", "/opt"}
 var devRWFiles = []string{"/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom", "/dev/tty"}
 
-// LandlockABI is this kernel's Landlock ABI version, 0 when it has none.
 var LandlockABI = sync.OnceValue(func() int {
 	if runtime.GOOS != "linux" || (runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64") {
 		return 0
@@ -51,13 +49,8 @@ var LandlockABI = sync.OnceValue(func() int {
 	return int(v)
 })
 
-// LandlockAvailable is true when this Linux kernel can deny TCP via Landlock (ABI >= 4).
 func LandlockAvailable() bool { return LandlockABI() >= 4 }
 
-// Policy is one cage: only Writable can be written, the system dirs and ReadOnly
-// can be read, and TCP is denied unless Network. Where the kernel can, the
-// command also cannot signal a process outside the cage or connect to a unix
-// socket one listens on (the session bus, a container daemon).
 type Policy struct {
 	Writable []string `json:"writable"`
 	ReadOnly []string `json:"read_only,omitempty"`
@@ -70,8 +63,6 @@ type Policy struct {
 // domain and no_new_privs belong to that thread and carry over the exec.
 const helperName = "t12-landlock-exec"
 
-// CagedArgv is the argv that runs `argv` inside the cage: start the current
-// executable with it as the command and pass the error pipe as fd 3.
 func CagedArgv(p Policy, argv []string) ([]string, error) {
 	spec, err := json.Marshal(p)
 	if err != nil {
@@ -80,12 +71,9 @@ func CagedArgv(p Policy, argv []string) ([]string, error) {
 	return append([]string{helperName, string(spec)}, argv...), nil
 }
 
-// Self is the executable that carries the cage helper.
 func Self() (string, error) { return os.Executable() }
 
 func init() {
-	// Any process started as the helper must act as the helper: falling through would run the
-	// whole program (a test binary would rerun its tests and start more helpers without end).
 	if os.Args[0] == helperName {
 		runHelper()
 	}
@@ -141,7 +129,6 @@ func limitProcesses() error {
 	return nil
 }
 
-// userTasks is the number of tasks (processes and threads) whose real user is ours, read from /proc.
 func userTasks() (int, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
@@ -154,7 +141,7 @@ func userTasks() (int, error) {
 		}
 		status, err := os.ReadFile("/proc/" + entry.Name() + "/status")
 		if err != nil {
-			continue // gone since the listing
+			continue
 		}
 		owner, threads := "", 0
 		for line := range strings.Lines(string(status)) {

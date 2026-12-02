@@ -166,17 +166,12 @@ func sendBackPrompt(staging, step, findings string, conflict, needSync, free boo
 	return resume
 }
 
-// Oversize is a candidate that went over the diff cap, kept on a branch when its lane was reset for the Analyzer
-// to split. The parts of the split start from its code instead of writing it again.
 type Oversize struct {
 	Branch, Commit, Base string
 }
 
-// OversizeBranch is the branch an over-size candidate of lane is kept on. It sits under the lane branches
-// (t12/<request>/...), so a cloud runner pushes it with them.
 func OversizeBranch(req, lane string) string { return "t12/" + req + "/" + lane + "--oversize" }
 
-// OversizeOf is the latest over-size candidate kept for any of lanes (a lane and the tasks it was split from).
 func OversizeOf(events []record.Event, lanes []string) (Oversize, bool) {
 	var got Oversize
 	found := false

@@ -20,7 +20,6 @@ type previewView struct {
 }
 
 func (s *Server) previewOf(a reqAccess) previewView {
-	// A cloud conversation's repository is on GitHub even when this server has no registered project for it.
 	if s.Cloud != nil {
 		if b, ok := s.cloudBound(a.ID); ok && b.GitHub != "" {
 			return previewView{URL: "https://github.com/" + b.GitHub}
@@ -48,9 +47,6 @@ func (s *Server) jobOf(a reqAccess) (jobView, bool) {
 	return jobView{Busy: building || s.actionBusy(a.ID), Failed: s.latestFailure(a.ID)}, building
 }
 
-// latestFailure is the error of the conversation's most recent job: its build (run) or its last action, whichever
-// started last. An older job's error is history once a newer job ran (a setup that failed, then a build that
-// started anyway), so it is not shown as the conversation's state.
 func (s *Server) latestFailure(id string) string {
 	run, act := s.cloudJob(runJob(id)), s.cloudJob(id)
 	if run.startedAt >= act.startedAt {
@@ -193,8 +189,6 @@ func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, v viewer) 
 	writeJSON(w, http.StatusOK, page)
 }
 
-// decisionsOf counts the decisions the log records, as many as Home.Decisions reads (an event of the type with a file
-// behind it) without reading their files.
 func decisionsOf(events []record.Event) decisionTally {
 	var t decisionTally
 	for _, e := range events {

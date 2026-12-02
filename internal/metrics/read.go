@@ -10,19 +10,14 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// Store reads metrics rows.
 type Store struct{ db *db.Client }
 
-// NewStore reads through c.
 func NewStore(c *db.Client) *Store { return &Store{db: c} }
 
-// ErrBadRange is returned for a range other than 7d, 30d or 90d.
 var ErrBadRange = errors.New("metrics: range must be 7d, 30d or 90d")
 
-// ErrBadScope is returned for a scope other than ui, code or questions.
 var ErrBadScope = errors.New("metrics: scope must be ui, code or questions")
 
-// ParseRange reads "7d", "30d" or "90d"; empty is 30d.
 func ParseRange(s string) (days int, label string, err error) {
 	switch s {
 	case "", "30d":
@@ -45,7 +40,6 @@ func msPtr(t *time.Time) *int64 {
 	return &v
 }
 
-// TimelineSpan is one bar of the Gantt chart.
 type TimelineSpan struct {
 	ID           string  `json:"id"`
 	Role         string  `json:"role"`
@@ -68,7 +62,6 @@ type TimelineSpan struct {
 	Error        string  `json:"error"`
 }
 
-// TimelineWait is one hatched bar: time spent waiting on a person.
 type TimelineWait struct {
 	ID        string `json:"id"`
 	Kind      string `json:"kind"`
@@ -78,7 +71,6 @@ type TimelineWait struct {
 	EndMs     *int64 `json:"endMs"`
 }
 
-// Totals sums spans and waits.
 type Totals struct {
 	Spans         int     `json:"spans"`
 	Conversations int     `json:"conversations"`
@@ -93,8 +85,6 @@ type Totals struct {
 	ToolFailures  int64   `json:"toolFailures"`
 }
 
-// TimelinePage is GET /api/c/{id}/timeline. AsOfMs is the moment it was read: a bar still running has lasted until
-// then, so a page that is shown later must not stretch it by its own clock for longer than it can know.
 type TimelinePage struct {
 	Conversation string         `json:"conversation"`
 	Project      string         `json:"project"`
@@ -107,7 +97,6 @@ type TimelinePage struct {
 	Totals       Totals         `json:"totals"`
 }
 
-// Timeline reads a conversation's spans and waits.
 func (s *Store) Timeline(ctx context.Context, conversation string, now time.Time) (TimelinePage, error) {
 	page := TimelinePage{Conversation: conversation, AsOfMs: ms(now), Spans: []TimelineSpan{}, Waits: []TimelineWait{}}
 	res, err := s.db.Query(ctx, `SELECT a.span_id, a.role, a.lane, a.mode, a.harness, a.model, a.run_id, a.started_at, a.ended_at,
@@ -212,7 +201,6 @@ WHERE conversation_id = $1 ORDER BY asked_at, wait_id`, conversation)
 	return page, nil
 }
 
-// MetricGroup is spend and time grouped by one key.
 type MetricGroup struct {
 	Key          string  `json:"key"`
 	Spans        int     `json:"spans"`
@@ -223,14 +211,12 @@ type MetricGroup struct {
 	ToolFailures int64   `json:"toolFailures"`
 }
 
-// PhaseTime is agent time in one phase of the work; the "waiting" phase is time waiting on people.
 type PhaseTime struct {
 	Phase   string  `json:"phase"`
 	Seconds float64 `json:"seconds"`
 	Spans   int     `json:"spans"`
 }
 
-// ProjectMetricsPage is GET /api/p/{project}/metrics.
 type ProjectMetricsPage struct {
 	Project    string             `json:"project"`
 	Range      string             `json:"range"`
@@ -272,7 +258,6 @@ FROM s WHERE proj = $1 AND started_at >= $2 GROUP BY 1 ORDER BY 3 DESC, 2 DESC, 
 	return out, err
 }
 
-// ProjectMetrics reads a project's totals, groupings, time per phase and sloppiness over the last days days.
 func (s *Store) ProjectMetrics(ctx context.Context, project string, days int, label string, now time.Time) (ProjectMetricsPage, error) {
 	from := now.AddDate(0, 0, -days)
 	page := ProjectMetricsPage{Project: project, Range: label, FromMs: ms(from), ToMs: ms(now),
@@ -339,14 +324,12 @@ WHERE COALESCE(NULLIF(w.project, ''), NULLIF(c.project, ''), (SELECT doc -> 'pro
 	return page, nil
 }
 
-// SloppinessPoint is the mean value of a metric over the conversations last measured on one day.
 type SloppinessPoint struct {
 	Day   string  `json:"day"`
 	Value float64 `json:"value"`
 	N     int     `json:"n"`
 }
 
-// SloppinessMetric is one metric's trend and where it stands against its limit.
 type SloppinessMetric struct {
 	Scope      string            `json:"scope"`
 	Metric     string            `json:"metric"`
@@ -362,7 +345,6 @@ type SloppinessMetric struct {
 	Points     []SloppinessPoint `json:"points"`
 }
 
-// SloppinessOffence is one metric a conversation breached.
 type SloppinessOffence struct {
 	Scope  string  `json:"scope"`
 	Metric string  `json:"metric"`
@@ -372,7 +354,6 @@ type SloppinessOffence struct {
 	Limit  float64 `json:"limit"`
 }
 
-// SloppinessOffender is a conversation with metrics past their limits.
 type SloppinessOffender struct {
 	Conversation string              `json:"conversation"`
 	Title        string              `json:"title"`
@@ -382,7 +363,6 @@ type SloppinessOffender struct {
 	Offences     []SloppinessOffence `json:"offences"`
 }
 
-// SloppinessPage is GET /api/metrics/sloppiness.
 type SloppinessPage struct {
 	Scope     string               `json:"scope"`
 	Project   string               `json:"project"`
@@ -394,11 +374,8 @@ type SloppinessPage struct {
 	Offenders []SloppinessOffender `json:"offenders"`
 }
 
-// MaxOffenders is how many conversations the page lists.
 const MaxOffenders = 10
 
-// Sloppiness reads the trends and the worst conversations of a scope ("" is all three), for a project ("" is
-// the whole factory).
 func (s *Store) Sloppiness(ctx context.Context, scope, project string, days int, label string, now time.Time) (SloppinessPage, error) {
 	if scope != "" && scope != ScopeUI && scope != ScopeCode && scope != ScopeQuestions {
 		return SloppinessPage{}, ErrBadScope
@@ -417,11 +394,9 @@ type perConversation struct {
 	conversation string
 	at           time.Time
 	value        float64
-	cur          bool // observed in the period asked for, not in the one before it
+	cur          bool
 }
 
-// trends aggregates samples per conversation and metric (counts add up over lanes, other units average), then
-// per metric over days. A metric with no data is still listed so the monitor shows what will be measured.
 func (s *Store) trends(ctx context.Context, scope, project string, from, to time.Time, offenders int) ([]SloppinessMetric, []SloppinessOffender, int, error) {
 	res, err := s.db.Query(ctx, `WITH s AS (
     SELECT x.metric, x.unit, x.conversation_id, x.value, x.observed_at, (x.observed_at >= $1) AS cur, COALESCE(NULLIF(x.project, ''), NULLIF(c.project, ''), (SELECT doc -> 'project' ->> 'name' FROM documents WHERE kind = 'context-state' AND key = x.conversation_id), '') AS proj
@@ -451,7 +426,6 @@ FROM s WHERE ($4::text = '' OR proj = $4::text) GROUP BY metric, conversation_id
 		return nil, nil, 0, err
 	}
 
-	// "latest" is the mean over this period and "previous" the mean over the period of the same length before it
 	type acc struct {
 		days              map[string]*SloppinessPoint
 		early, late       []float64
@@ -487,7 +461,7 @@ FROM s WHERE ($4::text = '' OR proj = $4::text) GROUP BY metric, conversation_id
 			pt = &SloppinessPoint{Day: day}
 			a.days[day] = pt
 		}
-		pt.Value += p.value // summed here, divided by N below
+		pt.Value += p.value
 		pt.N++
 		a.samples++
 		a.late = append(a.late, p.value)
@@ -556,7 +530,6 @@ FROM s WHERE ($4::text = '' OR proj = $4::text) GROUP BY metric, conversation_id
 	return out, list, total, nil
 }
 
-// over is how far past its limit an offence is, relative to the limit (or to 1 when the limit is 0).
 func over(o SloppinessOffence) float64 {
 	return math.Abs(o.Value-o.Limit) / math.Max(math.Abs(o.Limit), 1)
 }

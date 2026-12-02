@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// show prints a stored value as Python's str() did: a missing value is None.
 func show(v any) string {
 	switch t := v.(type) {
 	case nil:
@@ -34,7 +33,6 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// RouteText is a project's merge failures by route, as "route n, route n".
 func RouteText(routes map[string]int) string {
 	var parts []string
 	for _, route := range sortedKeys(routes) {
@@ -43,11 +41,8 @@ func RouteText(routes map[string]int) string {
 	return strings.Join(parts, ", ")
 }
 
-// Percent is a rate as a whole percentage, as Python's "{:.0%}".
 func Percent(rate float64) string { return fmt.Sprintf("%.0f%%", rate*100) }
 
-// TierLines say how long the fast tiers took per run against their limits, and how often a
-// step was refused for running one past its limit.
 func TierLines(tr TierReport) []string {
 	var lines []string
 	for _, line := range []struct{ tier, label string }{{"unit", "unit tier"}} {
@@ -69,8 +64,6 @@ func TierLines(tr TierReport) []string {
 	return append(lines, "-slow refusals: "+strings.Join(refusals, ", "))
 }
 
-// ReportText is the budget report: what runs used against their budgets, the tier times, the
-// merge failure rate, and the calibration (rec is nil when the sample is too small).
 func ReportText(home string, data Data, rec *Recommendation) string {
 	count := func(match func(Run) bool) (n int) {
 		for _, r := range data.Runs {

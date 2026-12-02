@@ -12,7 +12,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
-// laneRole is the kind of a role of the run; in a lane only red, green and refactor work.
 func laneRole(run model.Run, role, unit string) (string, error) {
 	kind, err := model.RoleKind(run, role)
 	if err != nil {
@@ -24,20 +23,16 @@ func laneRole(run model.Run, role, unit string) (string, error) {
 	return kind, nil
 }
 
-// checkLaneWorktree is checkWorktree for a lane: its worktree is on its branch.
 func checkLaneWorktree(e env, lane map[string]any) error {
 	return checkTree(e, model.Str(lane["worktree"]), model.Str(lane["branch"]))
 }
 
-// laneRunOf is the run as a lane command sees it: its budget counts the operations the unmerged
-// lanes have spent. Nothing of it is saved.
 func laneRunOf(home record.Home, run model.Run) model.Run {
 	budgets := model.Obj(run["budgets"])
 	budgets["ops_used"] = model.Int(budgets["ops_used"]) + model.LaneOpsUsed(home, model.TaskID(run))
 	return run
 }
 
-// escalateLane asks the human a question and pauses the lane alone.
 func escalateLane(host stepHost, lane map[string]any, question string) error {
 	lane["escalations"] = append(model.List(lane["escalations"]), map[string]any{
 		"question": question, "kind": "escalation", "asked_at": model.NowS(), "answer": nil, "answered_at": nil})
@@ -45,7 +40,6 @@ func escalateLane(host stepHost, lane map[string]any, question string) error {
 	return host.Save("human-contact", map[string]any{"question": question})
 }
 
-// cmdEscalateLane is `escalate --unit`: it pauses that lane and nothing else.
 func cmdEscalateLane(e env, home record.Home, taskID, unit, question string) error {
 	return withLaneActivity(home, taskID, unit, func() error {
 		run, err := model.LoadRun(home, taskID)
@@ -67,8 +61,6 @@ func cmdEscalateLane(e env, home record.Home, taskID, unit, question string) err
 	})
 }
 
-// integrateLane is `tdd-step --unit`: the lane's own checks on its tip under its lock, then the
-// merge into the integration branch under the integration lock.
 func integrateLane(e env, home record.Home, taskID, unit string) error {
 	run, err := model.LoadRun(home, taskID)
 	if err != nil {
@@ -114,7 +106,6 @@ func integrateLane(e env, home record.Home, taskID, unit string) error {
 	})
 }
 
-// resumeLane is `resume --unit`: a paused lane continues, after a human answer when one was asked for.
 func resumeLane(e env, home record.Home, taskID, unit, answer string, repairCap, cycleLimitFlag, opLimitFlag optionalInt) error {
 	run, err := model.LoadRun(home, taskID)
 	if err != nil {
@@ -235,7 +226,6 @@ func resumeLane(e env, home record.Home, taskID, unit, answer string, repairCap,
 	return nil
 }
 
-// laneStatus is one lane as `status --unit` shows it.
 func laneStatus(home record.Home, run model.Run, lane map[string]any) (map[string]any, error) {
 	lanes, err := model.ListLanes(home, model.TaskID(run))
 	if err != nil {

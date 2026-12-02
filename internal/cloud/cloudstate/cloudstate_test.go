@@ -37,7 +37,6 @@ func TestJobsRoundTripAndAJobUnderWayCannotBeClaimedTwice(t *testing.T) {
 		t.Fatalf("claim after the job completed = %v, %v", ok, err)
 	}
 
-	// A halted job is not running, so the conversation can be dispatched again.
 	halted, _, _ := s.LoadJob("r-1")
 	halted.Stopped = &cloudstate.HaltRecord{Job: "ask", By: "op", At: 1}
 	if err := s.SaveJob(halted); err != nil {
@@ -70,7 +69,6 @@ func TestTasksAndTheirImagesAreStagedReadAndCleared(t *testing.T) {
 		t.Fatalf("ReadImages = %v, %v", imgs, err)
 	}
 
-	// Staging again replaces the images of the key.
 	if paths, err = s.StageImages("r-1", nil, os.ReadFile); err != nil || len(paths) != 0 {
 		t.Fatalf("restaging = %v, %v", paths, err)
 	}
@@ -142,7 +140,7 @@ func TestImportLoadsAnOldHomesJobsTasksImagesAndSnapshots(t *testing.T) {
 		return rep
 	}
 	run()
-	run() // idempotent
+	run()
 
 	s := cloudstate.Open(h)
 	job, ok, err := s.LoadJob("r-1")

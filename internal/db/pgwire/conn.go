@@ -16,19 +16,15 @@ import (
 // maxMessage bounds one backend message (Postgres itself caps a field at 1 GB).
 const maxMessage = 1 << 30
 
-// Config says where and as whom to connect.
 type Config struct {
-	// Network and Addr are what net.Dial takes: "unix" and a socket path, or "tcp" and host:port.
 	Network, Addr string
 	User          string
 	Password      string
-	Database      string // default: the user name
-	// Params are extra startup parameters (TimeZone, options, application_name…). client_encoding is always UTF8.
-	Params      map[string]string
-	DialTimeout time.Duration // default 10s
+	Database      string
+	Params        map[string]string
+	DialTimeout   time.Duration
 }
 
-// Field describes one result column, as the server's RowDescription does.
 type Field struct {
 	Name         string
 	TableOID     uint32
@@ -36,22 +32,17 @@ type Field struct {
 	TypeOID      uint32
 	TypeSize     int16
 	TypeModifier int32
-	Format       int16 // 0 text, always, in this client
+	Format       int16
 }
 
-// Result is what one statement returned. Every value is the server's text; nil is SQL NULL.
 type Result struct {
-	// Tag is the CommandComplete tag ("INSERT 0 1", "SELECT 3", "CREATE TABLE"), empty for an empty query.
-	Tag string
-	// Command is the tag's first word.
-	Command string
-	// RowCount is the number of rows the tag reports; nil when the tag has none (DDL).
+	Tag      string
+	Command  string
 	RowCount *int64
 	Fields   []Field
 	Rows     [][]*string
 }
 
-// Conn is one connection. It is not safe for concurrent use.
 type Conn struct {
 	cfg    Config
 	nc     net.Conn
@@ -59,11 +50,10 @@ type Conn struct {
 	out    []byte
 	pid    uint32
 	secret uint32
-	tx     byte // last ReadyForQuery status: 'I' idle, 'T' in a transaction, 'E' failed transaction
+	tx     byte
 	broken bool
 }
 
-// Dial connects, authenticates and waits until the server is ready for a query.
 func Dial(ctx context.Context, cfg Config) (*Conn, error) {
 	if cfg.User == "" {
 		return nil, errors.New("pgwire: no user")
@@ -97,7 +87,7 @@ func Dial(ctx context.Context, cfg Config) (*Conn, error) {
 func (c *Conn) startup() error {
 	var m msgBuf
 	m.start(0)
-	m.int32(196608) // protocol 3.0
+	m.int32(196608)
 	put := func(k, v string) { m.cstring(k); m.cstring(v) }
 	put("user", c.cfg.User)
 	put("database", c.cfg.Database)
@@ -136,8 +126,6 @@ func (c *Conn) startup() error {
 	}
 }
 
-// watch makes ctx cancel or time out any blocked read or write on the connection. The returned function ends the
-// watch. A connection whose I/O was interrupted is broken and must be closed.
 func (c *Conn) watch(ctx context.Context) (stop func()) {
 	if dl, ok := ctx.Deadline(); ok {
 		_ = c.nc.SetDeadline(dl)
@@ -172,8 +160,6 @@ func (c *Conn) send(p []byte) error {
 	return nil
 }
 
-// readMsg reads one backend message and returns its type and body. Notices, parameter status and notifications are
-// consumed here and never returned.
 func (c *Conn) readMsg() (byte, []byte, error) {
 	for {
 		var hdr [5]byte
@@ -205,13 +191,10 @@ func (c *Conn) setTx(body []byte) {
 	}
 }
 
-// InTx reports whether the server last said it is inside a transaction block (open or failed).
 func (c *Conn) InTx() bool { return c.tx != 'I' }
 
-// Broken reports that the connection hit an I/O or protocol error and must not be reused.
 func (c *Conn) Broken() bool { return c.broken }
 
-// Close says goodbye and closes the connection.
 func (c *Conn) Close() error {
 	if !c.broken {
 		var m msgBuf
@@ -223,7 +206,6 @@ func (c *Conn) Close() error {
 	return c.nc.Close()
 }
 
-// Alive reports whether an idle connection is still open: the server has not closed it and sent nothing unasked.
 func (c *Conn) Alive() bool {
 	if c.broken || c.r.Buffered() > 0 {
 		return false
@@ -235,8 +217,6 @@ func (c *Conn) Alive() bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-// Simple runs statements through the simple query protocol (no parameters, any number of statements, results
-// discarded). It is for BEGIN, COMMIT, SET and DISCARD.
 func (c *Conn) Simple(ctx context.Context, sql string) error {
 	stop := c.watch(ctx)
 	defer stop()
@@ -264,9 +244,6 @@ func (c *Conn) Simple(ctx context.Context, sql string) error {
 	}
 }
 
-// Query runs one statement with the extended protocol: Parse (server infers parameter types), Bind (text
-// parameters, text results), Describe, Execute, Sync. A nil parameter is NULL. A server error is returned as
-// *Error and leaves the connection usable (inside a transaction it is then in the failed state).
 func (c *Conn) Query(ctx context.Context, sql string, params []*string) (*Result, error) {
 	if len(params) > 65535 {
 		return nil, errors.New("pgwire: more than 65535 parameters")
@@ -275,14 +252,14 @@ func (c *Conn) Query(ctx context.Context, sql string, params []*string) (*Result
 	defer stop()
 	m := msgBuf{b: c.out[:0]}
 	m.start('P')
-	m.cstring("") // unnamed statement
+	m.cstring("")
 	m.cstring(sql)
-	m.int16(0) // let the server infer every parameter type
+	m.int16(0)
 	m.finish()
 	m.start('B')
-	m.cstring("") // unnamed portal
-	m.cstring("") // unnamed statement
-	m.int16(0)    // all parameters text
+	m.cstring("")
+	m.cstring("")
+	m.int16(0)
 	m.int16(int16(len(params)))
 	for _, p := range params {
 		if p == nil {
@@ -292,7 +269,7 @@ func (c *Conn) Query(ctx context.Context, sql string, params []*string) (*Result
 		m.int32(int32(len(*p)))
 		m.b = append(m.b, *p...)
 	}
-	m.int16(0) // all results text
+	m.int16(0)
 	m.finish()
 	m.start('D')
 	m.b = append(m.b, 'P')
@@ -300,7 +277,7 @@ func (c *Conn) Query(ctx context.Context, sql string, params []*string) (*Result
 	m.finish()
 	m.start('E')
 	m.cstring("")
-	m.int32(0) // no row limit
+	m.int32(0)
 	m.finish()
 	m.start('S')
 	buf := m.finish()
@@ -342,7 +319,6 @@ func (c *Conn) Query(ctx context.Context, sql string, params []*string) (*Result
 			}
 			return res, nil
 		case '1', '2', 'n', 't', 'I', 's':
-			// ParseComplete, BindComplete, NoData, ParameterDescription, EmptyQueryResponse, PortalSuspended
 		default:
 			c.broken = true
 			return nil, fmt.Errorf("pgwire: unexpected %q message", typ)
@@ -368,7 +344,6 @@ func (c *Conn) ioErr(ctx context.Context, err error) error {
 	return err
 }
 
-// cancelRequest asks the server, on a fresh connection, to stop what this connection is running.
 func (c *Conn) cancelRequest() {
 	if c.pid == 0 {
 		return

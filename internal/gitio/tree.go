@@ -8,20 +8,15 @@ import (
 	"strings"
 )
 
-// Tree is one worktree's git: what the TDD engine asks of it. It never trusts a
-// worker's word about what changed; it reads git.
 type Tree struct{ Dir string }
 
-// FileLines is a file and the lines a change added to it.
 type FileLines struct {
 	Path  string
 	Added int
 }
 
-// LineRange is the lines From to To of a file, 1-based and inclusive.
 type LineRange struct{ From, To int }
 
-// unboundedLines is what a binary file counts as, so no size limit can wave it through.
 const unboundedLines = 1_000_000_000
 
 func (t Tree) IsRepo() bool {
@@ -34,25 +29,21 @@ func (t Tree) Head() (string, error) { return Run(t.Dir, "rev-parse", "HEAD") }
 
 func (t Tree) IsClean() (bool, error) { return Exec.IsClean(t.Dir) }
 
-// FileExists is true when the worktree has the file on disk.
 func (t Tree) FileExists(path string) bool {
 	_, err := os.Lstat(filepath.Join(t.Dir, path))
 	return err == nil
 }
 
-// ExistsAt is true when the commit has the path.
 func (t Tree) ExistsAt(commit, path string) bool {
 	return succeeds(t.Dir, "cat-file", "-e", commit+":"+path)
 }
 
-// FileAt is the file's content at the commit, nil when the commit has no such file.
 func (t Tree) FileAt(commit, path string) ([]byte, error) { return Exec.FileAt(t.Dir, commit, path) }
 
-// Files lists the files of the commit under prefix ("." for all).
-func (t Tree) Files(commit, prefix string) ([]string, error) { return Exec.Files(t.Dir, commit, prefix) }
+func (t Tree) Files(commit, prefix string) ([]string, error) {
+	return Exec.Files(t.Dir, commit, prefix)
+}
 
-// DirtyPaths is every changed, staged or untracked path, exactly as git names it.
-// A rename lists both its new and its old path.
 func (t Tree) DirtyPaths() ([]string, error) {
 	out, err := ok(t.Dir, "status", "--porcelain", "-z", "--untracked-files=all")
 	if err != nil {
@@ -74,8 +65,6 @@ func (t Tree) DirtyPaths() ([]string, error) {
 	return paths, nil
 }
 
-// CommitAll is a commit of HEAD plus every change in the worktree, built in a
-// private index: no branch and no real index move.
 func (t Tree) CommitAll(message string) (string, error) {
 	gitDir, err := Run(t.Dir, "rev-parse", "--absolute-git-dir")
 	if err != nil {
@@ -106,9 +95,6 @@ func (t Tree) Squash(base, head, message string) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
-// commitIdentity adds the factory's own author and committer to env when git has no identity for
-// dir (no user.name/user.email, and none to derive from the account), so a host with no git setup
-// still gets the factory's step and merge commits. An identity the host has is left alone.
 func commitIdentity(dir string, env map[string]string) map[string]string {
 	if succeeds(dir, "var", "GIT_AUTHOR_IDENT") && succeeds(dir, "var", "GIT_COMMITTER_IDENT") {
 		return env
@@ -120,7 +106,6 @@ func commitIdentity(dir string, env map[string]string) map[string]string {
 	return env
 }
 
-// DiffNumstat is the lines added per path between two commits.
 func (t Tree) DiffNumstat(a, b string) ([]FileLines, error) {
 	out, err := ok(t.Dir, "diff", "--numstat", "-z", "--no-renames", a, b)
 	if err != nil {
@@ -129,7 +114,6 @@ func (t Tree) DiffNumstat(a, b string) ([]FileLines, error) {
 	return parseNumstat(out), nil
 }
 
-// ChangedLines is the lines added and deleted between two commits in the files keep accepts.
 func (t Tree) ChangedLines(a, b string, keep func(path string) bool) (int, error) {
 	out, err := ok(t.Dir, "diff", "--numstat", "-z", "--no-renames", a, b)
 	if err != nil {
@@ -149,7 +133,6 @@ func (t Tree) ChangedLines(a, b string, keep func(path string) bool) (int, error
 	return total, nil
 }
 
-// AddedLineCount counts added lines between two commits in kept non-binary files using rename detection.
 func (t Tree) AddedLineCount(a, b string, keep func(path string) bool) (int, error) {
 	out, err := ok(t.Dir, "diff", "--numstat", "-M", "-z", a, b)
 	if err != nil {
@@ -168,8 +151,6 @@ func (t Tree) AddedLineCount(a, b string, keep func(path string) bool) (int, err
 	return total, nil
 }
 
-// AddedLines is, per path, the lines of b that a change from a added or rewrote, for the paths
-// the pathspecs name (all paths when there are none). A file b deletes has none.
 func (t Tree) AddedLines(a, b string, pathspecs ...string) (map[string][]LineRange, error) {
 	args := []string{"-c", "core.quotepath=false", "diff", "-U0", "--no-color", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", a, b}
 	if len(pathspecs) > 0 {
@@ -281,7 +262,6 @@ func parseNumstat(out string) []FileLines {
 	return files
 }
 
-// BlobMap is {path: blob} for every file at commit whose path keep accepts.
 func (t Tree) BlobMap(commit string, keep func(path string) bool) (map[string]string, error) {
 	out, err := ok(t.Dir, "ls-tree", "-r", "-z", commit)
 	if err != nil {
@@ -300,13 +280,11 @@ func (t Tree) BlobMap(commit string, keep func(path string) bool) (map[string]st
 	return blobs, nil
 }
 
-// MoveBranchTo points the checked-out branch and the index at commit, leaving worktree files as they are.
 func (t Tree) MoveBranchTo(commit string) error {
 	_, err := ok(t.Dir, "reset", "-q", commit)
 	return err
 }
 
-// ResetHard puts branch, index and worktree back to commit; untracked files a rejected step created go too.
 func (t Tree) ResetHard(commit string) error {
 	if _, err := ok(t.Dir, "reset", "--hard", "-q", commit); err != nil {
 		return err
@@ -315,8 +293,6 @@ func (t Tree) ResetHard(commit string) error {
 	return err
 }
 
-// ApplyPatch applies a unified diff to the worktree files (the index is untouched).
-// It fails when the patch does not apply cleanly.
 func (t Tree) ApplyPatch(patch string) error {
 	scratch, err := os.MkdirTemp("", "t12-patch-")
 	if err != nil {
@@ -339,7 +315,6 @@ func (t Tree) ApplyPatch(patch string) error {
 	return nil
 }
 
-// ChangedPaths is every path that differs between two commits; a rename counts as both its old and new path.
 func (t Tree) ChangedPaths(a, b string) ([]string, error) {
 	out, err := ok(t.Dir, "diff", "--name-only", "--no-renames", "-z", a, b)
 	if err != nil {
@@ -356,7 +331,6 @@ func (t Tree) ChangedPaths(a, b string) ([]string, error) {
 
 func (t Tree) MergeBase(a, b string) (string, error) { return Run(t.Dir, "merge-base", a, b) }
 
-// DiffStat is `git diff --stat` between two commits, for the paths only when given.
 func (t Tree) DiffStat(a, b string, paths []string) (string, error) {
 	args := []string{"--literal-pathspecs", "diff", "--stat", "--no-renames", a, b}
 	if len(paths) > 0 {
@@ -365,7 +339,6 @@ func (t Tree) DiffStat(a, b string, paths []string) (string, error) {
 	return ok(t.Dir, args...)
 }
 
-// TrackedFiles is the worktree's tracked file list.
 func (t Tree) TrackedFiles() ([]string, error) {
 	out, err := ok(t.Dir, "ls-files", "-z")
 	if err != nil {
@@ -380,9 +353,6 @@ func (t Tree) TrackedFiles() ([]string, error) {
 	return paths, nil
 }
 
-// Merge merges branch into the checked-out branch with a merge commit (never a fast-forward) and
-// returns the new HEAD. A merge that cannot complete is aborted and returns the files that
-// conflicted, or git's own message when it names none; the caller puts HEAD back with ResetHard.
 func (t Tree) Merge(branch, message string) (commit string, conflicts []string, err error) {
 	obs, err := gitEnv(t.Dir, commitIdentity(t.Dir, map[string]string{}), "merge", "--no-ff", "-m", message, branch)
 	if err != nil {

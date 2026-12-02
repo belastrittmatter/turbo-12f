@@ -33,9 +33,6 @@ func TestDraftProjectNamePrefersWhatThePersonChose(t *testing.T) {
 	}
 }
 
-// A conversation that starts a new project is listed under a temporary project name from its first message; the
-// name follows what the person confirms, and once the repository exists the conversation belongs to the real
-// project and the draft is gone.
 func TestProvisionalProjectBecomesConfirmedProject(t *testing.T) {
 	home, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {
@@ -76,7 +73,6 @@ func TestProvisionalProjectBecomesConfirmedProject(t *testing.T) {
 		return srv.baseOf(reqAccess{ID: id, Editor: true}, httptest.NewRequest(http.MethodGet, "/api/c/"+id, nil)).DraftProject
 	}
 
-	// First message: no project yet, so the conversation shows under a temporary name made from the request.
 	if r := row(); r.Project != "" || r.DraftProject != "personal-time-priority-budget" {
 		t.Fatalf("first message: project %q, draft %q", r.Project, r.DraftProject)
 	}
@@ -84,7 +80,6 @@ func TestProvisionalProjectBecomesConfirmedProject(t *testing.T) {
 		t.Fatalf("the page's draft = %q, want the same name as the home page", got)
 	}
 
-	// The factory suggested a name when the conversation began; it replaces the slug of the request.
 	if _, err := home.Append(id, record.Event{Type: record.EvRepoNameSuggested, Detail: map[string]any{"name": "time-planner"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +87,6 @@ func TestProvisionalProjectBecomesConfirmedProject(t *testing.T) {
 		t.Fatalf("suggested: draft %q", r.DraftProject)
 	}
 
-	// The person chooses a name: the draft takes it.
 	form := url.Values{"name": {"my-planner"}}
 	req := httptest.NewRequest(http.MethodPost, "/api/c/"+id+"/repo-name", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -109,7 +103,6 @@ func TestProvisionalProjectBecomesConfirmedProject(t *testing.T) {
 		t.Fatalf("the page's draft = %q after the person chose a name", got)
 	}
 
-	// Confirm: the repository exists and the conversation is bound to it. The real project replaces the draft.
 	if _, err := home.Append(id, record.Event{Type: record.EvProjectBound, Detail: map[string]any{
 		"repo": "/tmp/worker/projects/my-planner", "github": "acme/my-planner", "change": "c-1",
 	}}); err != nil {

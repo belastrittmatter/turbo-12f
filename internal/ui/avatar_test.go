@@ -76,7 +76,6 @@ func TestAnUploadedPictureIsCroppedScaledAndServedOnlyWhileSomeoneUsesIt(t *test
 	if err != nil || img.Bounds().Dx() != avatarSize || img.Bounds().Dy() != avatarSize {
 		t.Fatalf("served picture: %v %v", err, img.Bounds())
 	}
-	// A hash nobody uses is not served, even though the blob exists: the route cannot read other blobs.
 	other, err := f.srv.Home.DB.PutBlob(f.srv.ctx(), []byte("an evidence file"))
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +86,6 @@ func TestAnUploadedPictureIsCroppedScaledAndServedOnlyWhileSomeoneUsesIt(t *test
 	if rec := get("../../etc/passwd"); rec.Code != http.StatusNotFound {
 		t.Fatalf("a bad hash: %d", rec.Code)
 	}
-	// Removing the picture takes it out of reach.
 	if rec := postForm(f.srv.setAccountAvatar, "/api/account/avatar", ada, url.Values{"clear": {"1"}}, nil); rec.Code != http.StatusOK {
 		t.Fatalf("clear: %d %s", rec.Code, rec.Body.String())
 	}

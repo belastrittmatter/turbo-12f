@@ -2,14 +2,11 @@ package pgwire
 
 import "encoding/binary"
 
-// msgBuf builds one frontend message: a type byte (none for the startup packet), an Int32 length that counts
-// itself, then the body.
 type msgBuf struct {
 	b      []byte
 	start0 int
 }
 
-// start begins a message of type t; t == 0 begins an untyped one (startup, cancel).
 func (m *msgBuf) start(t byte) {
 	m.start0 = len(m.b)
 	if t != 0 {
@@ -21,7 +18,6 @@ func (m *msgBuf) start(t byte) {
 	}
 }
 
-// finish patches the length of the message started last and returns the whole buffer so far.
 func (m *msgBuf) finish() []byte {
 	binary.BigEndian.PutUint32(m.b[m.start0:], uint32(len(m.b)-m.start0))
 	return m.b

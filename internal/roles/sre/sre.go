@@ -112,7 +112,6 @@ func (v Verdict) Findings(target string) []record.Finding {
 	return fs
 }
 
-// FingerprintsKind is the documents kind of a project's known failure fingerprints (key: the project).
 const FingerprintsKind = "sre-fingerprints"
 
 func Known(h record.Home, project string) (map[string]bool, error) {
@@ -130,8 +129,6 @@ func Known(h record.Home, project string) (map[string]bool, error) {
 	return known, nil
 }
 
-// remember adds the fingerprints to the stored set (and to known); it merges, so two probes that each saw a new
-// failure keep both.
 func remember(h record.Home, project string, known map[string]bool, add map[string]string) error {
 	for fp := range add {
 		known[fp] = true

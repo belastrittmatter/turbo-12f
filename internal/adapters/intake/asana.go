@@ -16,8 +16,6 @@ const (
 	asanaFields = "name,notes,html_notes,completed,permalink_url,tags.name"
 )
 
-// description is the task's text as markdown: its rich text converted, or its plain notes
-// when it has none.
 func description(task map[string]any) string {
 	if html, _ := task["html_notes"].(string); html != "" {
 		return HTMLToMarkdown(html)
@@ -58,9 +56,6 @@ func asanaList(env common.Env, listURL, token string) ([]map[string]any, error) 
 	return nil, errors.New("the Asana listing never ended")
 }
 
-// listAsana is the open tasks of a project that carry the tag, and their approved open
-// sub-tasks. A task with open sub-tasks is a parent, and intake refuses it; its sub-tasks
-// run on their own.
 func listAsana(env common.Env, apiBase, project, tag, token string) ([]issue, error) {
 	base := strings.TrimRight(apiBase, "/")
 	var issues []issue
@@ -118,7 +113,6 @@ func hasTag(tags any, tag string) bool {
 	return false
 }
 
-// tagNames are the names of a task's tags.
 func tagNames(tags any) []string {
 	var names []string
 	list, _ := tags.([]any)
@@ -134,8 +128,6 @@ func tagNames(tags any) []string {
 
 const projectTagPrefix = "project:"
 
-// legacyProjectTagPrefix is the tag the Asana tasks of a workspace carried before the project rename. Those
-// tags live in Asana, not in the factory's state, so they stay accepted.
 const legacyProjectTagPrefix = "product:"
 
 // projectFromTags is the project an Asana task belongs to: the name in its one

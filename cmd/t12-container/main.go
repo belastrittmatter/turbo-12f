@@ -1,5 +1,3 @@
-// Command t12-container runs t12 in a Docker container: no network, a
-// read-only root, no capabilities, and only the paths the arguments name.
 package main
 
 import (

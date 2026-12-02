@@ -652,7 +652,6 @@ func TestVerifyAutomations(t *testing.T) {
 	if len(r.fac.steered) != 1 || !strings.Contains(r.fac.steered[0], "unit") || !strings.Contains(r.fac.steered[0], "failing") {
 		t.Fatalf("steered = %v", r.fac.steered)
 	}
-	// spec 1 + criteria 1 + checks 0.75 + review 0.5 = 3.25 → 3
 	if got.Confidence != 3 {
 		t.Fatalf("confidence = %d", got.Confidence)
 	}

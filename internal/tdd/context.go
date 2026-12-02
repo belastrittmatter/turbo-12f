@@ -38,11 +38,6 @@ func lastError(tdd map[string]any) any {
 	return map[string]any{"check": e["check"], "message": e["message"], "tail": model.Anys(model.StringList(e["tail"]))}
 }
 
-// GreenContext is what the blind green role sees: the item, never a test, and on a retry or a
-// repair only sanitized failure lines.
-//
-// For a lane (rec, its record) the context is the lane's: its unit and the files it may write. For
-// the integration green it names the merged units' files and says so.
 func GreenContext(h record.Home, run model.Run, rec map[string]any) (map[string]any, error) {
 	tdd := model.Obj(run["tdd"])
 	if rec != nil {
@@ -77,8 +72,6 @@ func GreenContext(h record.Home, run model.Run, rec map[string]any) (map[string]
 	return context, nil
 }
 
-// RefactorContext is what the blind refactor role sees: the production files changed in this run,
-// their diff stat, and the structural directives.
 func RefactorContext(run model.Run, repo Repo, rec map[string]any) (map[string]any, error) {
 	tdd := model.Obj(run["tdd"])
 	base := model.Str(run["base_commit"])
@@ -111,8 +104,6 @@ func RefactorContext(run model.Run, repo Repo, rec map[string]any) (map[string]a
 	return context, nil
 }
 
-// RedContext is what the red role sees: the list, the next unchecked item (null: the devil pass,
-// add a test or call no_cheat_left), the tiers and their limits, and the raw last error.
 func RedContext(run model.Run, repo Repo, rec map[string]any) (map[string]any, error) {
 	tdd := model.Obj(run["tdd"])
 	if rec != nil {
@@ -160,7 +151,6 @@ func RedContext(run model.Run, repo Repo, rec map[string]any) (map[string]any, e
 	return context, nil
 }
 
-// Tiers is the run's tiers as the contexts show them: name to {command, globs}.
 func Tiers(tdd map[string]any) map[string]any {
 	out := map[string]any{}
 	for _, name := range TierNames(tdd) {

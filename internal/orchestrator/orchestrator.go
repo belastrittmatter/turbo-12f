@@ -90,15 +90,11 @@ type Config struct {
 	StepRetries     int
 	AnswerQuestions int
 	Asked           func(c Ctx, asker, question string)
-	// Paused hears about a lane the moment it pauses as a Problem, with the reason, so the run's log says so then:
-	// the rest of the run (other lanes, the release) carries on without it.
-	Paused       func(lane, step, reason string)
-	OnSlot       func(SlotState)
-	OnMergeQueue func(MergeQueueState)
-	// MaxSprint limits execution to tasks with Sprint <= MaxSprint (0 runs all sprints).
-	MaxSprint int
-	// ReleaseStale reports that staging's current tree has no stored release checks, so a finished release step runs again.
-	ReleaseStale func() (bool, error)
+	Paused          func(lane, step, reason string)
+	OnSlot          func(SlotState)
+	OnMergeQueue    func(MergeQueueState)
+	MaxSprint       int
+	ReleaseStale    func() (bool, error)
 }
 
 var LiveCapacityEvery = 15 * time.Second
@@ -510,8 +506,6 @@ func mergedAfterRelease(cfg Config) (bool, error) {
 	return merge > release, nil
 }
 
-// Paused are the lanes paused as a Problem now, with the reason: a lane a person has since answered runs again, and a
-// lane that only waited on a dependency counts while one of those dependencies is still paused.
 func Paused(h record.Home, req string) (map[string]string, error) {
 	events, err := h.Events(req)
 	if err != nil {
@@ -911,9 +905,8 @@ type lane struct {
 	sizeCap     bool
 	finished    bool
 	paused      bool
-	// waitsOn names the paused dependencies the lane's last wait Problem was about ("" when none).
-	waitsOn string
-	files   []string
+	waitsOn     string
+	files       []string
 }
 
 func laneState(h record.Home, req, id string) (lane, error) {
@@ -964,8 +957,6 @@ func laneState(h record.Home, req, id string) (lane, error) {
 				st.answers++
 			} else {
 				text = "A person answered your question: " + text
-				// A person looking at a paused lane and answering is the go-ahead to try again, with a fresh
-				// budget: the earlier attempts may have failed for reasons the answer has now removed.
 				if st.paused {
 					st.paused, st.fixes, st.hashes = false, 0, map[string]int{}
 				}
@@ -974,7 +965,6 @@ func laneState(h record.Home, req, id string) (lane, error) {
 		case record.EvLaneDone, EvLaneSplit:
 			st.finished = true
 		case record.EvProblem:
-			// A lane held back by a paused dependency is not itself stuck: it starts once the dependency runs again.
 			if waits, isWait := DependencyWait(e); isWait {
 				st.waitsOn = waits
 				continue
@@ -985,8 +975,6 @@ func laneState(h record.Home, req, id string) (lane, error) {
 	return st, nil
 }
 
-// DependencyWait reports a Problem that only says the lane waits on a paused dependency; older logs say so in the
-// reason alone.
 func DependencyWait(e record.Event) (string, bool) {
 	if w, ok := e.Detail["waits_on"].(string); ok {
 		return w, true
@@ -1092,9 +1080,6 @@ func openLane(cfg Config, task strategist.Task) (Ctx, error) {
 	return ctx, err
 }
 
-// restoreLaneWorktree checks an opened lane out again on a machine that does not have its worktree (a new cloud
-// runner): from the lane branch when this clone has it, else from the copy pushed to origin, else afresh from the
-// lane's base commit.
 func restoreLaneWorktree(repo, wt, branch, base string) error {
 	_, _ = gitio.Run(repo, "worktree", "prune")
 	if !gitio.Exec.BranchExists(repo, branch) {

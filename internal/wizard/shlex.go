@@ -5,7 +5,6 @@ import (
 	"strings"
 )
 
-// quote is Python's shlex.quote: the word as one POSIX shell word.
 func quote(s string) string {
 	if s == "" {
 		return "''"
@@ -23,7 +22,6 @@ func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
-// join is Python's shlex.join: a command line that a POSIX shell reads back as argv.
 func join(argv []string) string {
 	words := make([]string, len(argv))
 	for i, a := range argv {
@@ -32,7 +30,6 @@ func join(argv []string) string {
 	return strings.Join(words, " ")
 }
 
-// split is Python's shlex.split: a POSIX shell's words, without expansion or comments.
 func split(s string) ([]string, error) {
 	var words []string
 	var word strings.Builder

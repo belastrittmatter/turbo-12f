@@ -1,5 +1,3 @@
-// Package store is durable storage: atomic writes, private permissions,
-// hashes, and the symlink and path checks evidence relies on.
 package store
 
 import (
@@ -34,8 +32,6 @@ func SHA256File(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// Canonical is the byte form every hash is taken over: map keys sorted,
-// no spaces, no HTML escaping.
 func Canonical(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -46,7 +42,6 @@ func Canonical(v any) ([]byte, error) {
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
-// Decode keeps numbers as written, so a record re-encodes to the bytes it was hashed as.
 func Decode(data []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
@@ -103,7 +98,6 @@ func MkdirPrivate(path string) error {
 	return os.Chmod(path, 0o700)
 }
 
-// EnsureInside resolves path and requires it under home; a symlink is refused outright.
 func EnsureInside(path, home string) (string, error) {
 	realHome, err := filepath.EvalSymlinks(home)
 	if err != nil {
@@ -131,8 +125,6 @@ func EnsureInside(path, home string) (string, error) {
 	return real, nil
 }
 
-// ReadJSONLines reads a JSON-lines file as a reader of a log that may be damaged: a line that
-// is not a JSON object is skipped, not an error. A missing or unreadable file is an error.
 func ReadJSONLines(path string) ([]map[string]any, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -165,8 +157,6 @@ func AppendJSONLine(path string, v any) error {
 	return err
 }
 
-// ReadJSONLinesAs reads the JSON-lines file at path into T, oldest first, skipping lines that are not JSON
-// objects. A missing file is an empty log.
 func ReadJSONLinesAs[T any](path string) ([]T, error) {
 	rows, err := ReadJSONLines(path)
 	if errors.Is(err, fs.ErrNotExist) {

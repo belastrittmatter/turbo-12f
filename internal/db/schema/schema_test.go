@@ -84,7 +84,6 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	}
 }
 
-// Several processes start at once: the advisory lock makes one apply and the rest find nothing to do.
 func TestMigrateConcurrent(t *testing.T) {
 	c := dbtest.Scratch(t)
 	const n = 6

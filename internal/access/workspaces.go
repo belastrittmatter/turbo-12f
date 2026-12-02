@@ -12,7 +12,6 @@ const (
 	TeamOwner  = "owner"
 	TeamMember = "member"
 	TeamViewer = "viewer"
-	// TeamClient pays and asks the team to deliver; the other roles are the factory's people.
 	TeamClient = "client"
 )
 
@@ -26,28 +25,23 @@ func validTeamRole(role string) bool {
 	return false
 }
 
-// WorkspaceTeam groups related projects (repositories) and people together with Vercel-style permission inheritance.
 type WorkspaceTeam struct {
-	Slug        string `json:"slug"`
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	// Icon is the team's picture, kept like a person's Avatar: "", "preset:<name>" or "blob:<sha256>".
-	Icon      string            `json:"icon,omitempty"`
-	Created   float64           `json:"created"`
-	CreatedBy string            `json:"created_by,omitempty"`
-	Members   map[string]string `json:"members"`
-	Projects  []string          `json:"projects,omitempty"`
-	// Invites marks members whose account was created by an invite and who have not signed in yet.
-	Invites map[string]TeamInvite `json:"invites,omitempty"`
+	Slug        string                `json:"slug"`
+	Name        string                `json:"name"`
+	Description string                `json:"description,omitempty"`
+	Icon        string                `json:"icon,omitempty"`
+	Created     float64               `json:"created"`
+	CreatedBy   string                `json:"created_by,omitempty"`
+	Members     map[string]string     `json:"members"`
+	Projects    []string              `json:"projects,omitempty"`
+	Invites     map[string]TeamInvite `json:"invites,omitempty"`
 }
 
-// TeamInvite records who invited a pending member and when.
 type TeamInvite struct {
 	By      string  `json:"by"`
 	Created float64 `json:"created"`
 }
 
-// TeamInheritedMember represents a team member's inherited access level on a project in the team.
 type TeamInheritedMember struct {
 	Email string
 	Role  string
@@ -87,7 +81,6 @@ func slugifyTeamName(name string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// TeamOfProject finds the WorkspaceTeam that owns a project, if any.
 func (st State) TeamOfProject(project string) (WorkspaceTeam, bool) {
 	project = strings.TrimSpace(project)
 	if project == "" || len(st.Workspaces) == 0 {
@@ -107,7 +100,6 @@ func (st State) TeamOfProject(project string) (WorkspaceTeam, bool) {
 	return WorkspaceTeam{}, false
 }
 
-// CanSeeTeam reports whether u can view a team workspace.
 func (st State) CanSeeTeam(u User, teamSlug string) bool {
 	if st.IsOperator(u.Email) {
 		return true
@@ -116,7 +108,6 @@ func (st State) CanSeeTeam(u User, teamSlug string) bool {
 	return ok && wt.Members[u.Email] != ""
 }
 
-// CanManageTeam reports whether u can manage members, settings, and projects of a team.
 func (st State) CanManageTeam(u User, teamSlug string) bool {
 	if st.IsOperator(u.Email) {
 		return true
@@ -125,7 +116,6 @@ func (st State) CanManageTeam(u User, teamSlug string) bool {
 	return ok && wt.Members[u.Email] == TeamOwner
 }
 
-// VisibleTeams returns all teams visible to u, sorted by slug.
 func (st State) VisibleTeams(u User) []WorkspaceTeam {
 	out := make([]WorkspaceTeam, 0, len(st.Workspaces))
 	for _, wt := range st.Workspaces {
@@ -137,7 +127,6 @@ func (st State) VisibleTeams(u User) []WorkspaceTeam {
 	return out
 }
 
-// ProjectInheritedMembers returns the owning team (if any) and non-operator members inheriting access to project.
 func (st State) ProjectInheritedMembers(project string) (*WorkspaceTeam, []TeamInheritedMember) {
 	wt, ok := st.TeamOfProject(project)
 	if !ok {

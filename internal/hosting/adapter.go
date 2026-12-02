@@ -15,7 +15,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/runner"
 )
 
-// The operations `t12-adapter hosting call` serves, one per Ops method.
 const (
 	opDeployCloudflare = "cloudflare-deploy"
 	opDeployVercel     = "vercel-deploy"
@@ -25,7 +24,6 @@ const (
 	opHealth           = "health"
 )
 
-// call is one Ops call on the wire: the adapter reads it as JSON on stdin, so no token is ever on a command line.
 type call struct {
 	Op               string            `json:"op"`
 	Cloudflare       CloudflareAccount `json:"cloudflare,omitzero"`
@@ -36,14 +34,11 @@ type call struct {
 	URL              string            `json:"url,omitempty"`
 }
 
-// reply is the adapter's answer. A deploy that fails part way still returns what it did (the D1 ids it created), so
-// the result travels next to the error.
 type reply struct {
 	Cloudflare *CloudflareResult `json:"cloudflare,omitempty"`
 	Vercel     *VercelResult     `json:"vercel,omitempty"`
 	Error      string            `json:"error,omitempty"`
-	// API is set when the error was a provider's refusal, so the caller can tell a 404 or a rejected token apart.
-	API *APIError `json:"api,omitempty"`
+	API        *APIError         `json:"api,omitempty"`
 }
 
 func (r reply) err() error {
@@ -56,11 +51,8 @@ func (r reply) err() error {
 	return nil
 }
 
-// Adapter makes the Ops calls in a `t12-adapter hosting call` process: the core links no HTTP client.
 type Adapter struct {
-	// Bin is the t12-adapter program; "" finds it next to this program, else on PATH.
 	Bin string
-	// Run replaces the process with a function of the request's JSON (a test serves it in-process).
 	Run func(ctx context.Context, in []byte) ([]byte, error)
 }
 
@@ -151,8 +143,6 @@ func (a Adapter) CheckHealth(ctx context.Context, siteURL string) error {
 	return err
 }
 
-// Serve answers one Adapter call read from in with ops, writing the reply to out. The call's tokens are registered
-// as secrets first, so no command output the calls print carries them. An error means no reply was written.
 func Serve(ctx context.Context, ops Ops, in io.Reader, out io.Writer) error {
 	var c call
 	if err := json.NewDecoder(in).Decode(&c); err != nil {

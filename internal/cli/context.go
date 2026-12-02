@@ -37,8 +37,6 @@ func readEvidence(home record.Home, run model.Run, ref map[string]any) (string, 
 	return string(data), err
 }
 
-// reportFindings are the findings of a review report: the list when the report is a review call,
-// else the report's tail.
 func reportFindings(home record.Home, run model.Run, ref map[string]any) (any, error) {
 	text, err := readEvidence(home, run, ref)
 	if err != nil {
@@ -102,7 +100,6 @@ func analyzerContext(e env, home record.Home, run model.Run) (map[string]any, er
 	return context, nil
 }
 
-// maxLanes is how many lanes the run may split into, as its record says.
 func maxLanes(record map[string]any) any {
 	if v, ok := record["max_lanes"]; ok {
 		return v
@@ -128,7 +125,6 @@ func ran(ref any) any {
 
 var failureEvents = []string{"static-failed", "verification-failed", "verifier-failed", "mutation-survived", "red-failed", "tdd-list-failed", "tdd-green-failed", "tdd-refactor-failed", "tdd-engineer-failed", "tdd-final-failed"}
 
-// lastCompactedError is the last refusal event of the run, with the tail of its output.
 func lastCompactedError(home record.Home, run model.Run) any {
 	events, err := model.ReadEvents(home, model.TaskID(run))
 	if err != nil {
@@ -226,8 +222,6 @@ func reviewContext(e env, home record.Home, run model.Run, role string) (map[str
 	}, nil
 }
 
-// equivalentClaims are the mutants the run's workers claimed equivalent, for the reviewers to judge;
-// an empty list, not null, when there are none.
 func equivalentClaims(record map[string]any) []any {
 	if claims := tdd.EquivalentClaims(record); len(claims) > 0 {
 		return claims
@@ -235,8 +229,6 @@ func equivalentClaims(record map[string]any) []any {
 	return []any{}
 }
 
-// engineerContext is the deep engineer's context: tdd.EngineerContext plus the findings of the
-// failed QC step or the review that sent the run back, when it is in a repair.
 func engineerContext(e env, home record.Home, run model.Run) (map[string]any, error) {
 	context, err := tdd.EngineerContext(run, e.Trees(model.Str(run["worktree"])))
 	if err != nil {
@@ -254,9 +246,6 @@ func engineerContext(e env, home record.Home, run model.Run) (map[string]any, er
 	return context, nil
 }
 
-// verifierContext is what the verifier sees: the candidate, the files its diff changes (the live checks
-// cover the features that own them, plus a smoke feature), where the project's verify and formal skills
-// are, and what the earlier QC steps found.
 func verifierContext(e env, run model.Run) (map[string]any, error) {
 	commit := candidateCommit(run)
 	changed, err := e.Trees(model.Str(run["worktree"])).ChangedPaths(model.Str(run["base_commit"]), commit)
@@ -287,7 +276,6 @@ func humanResponses(run model.Run, escalations any) []any {
 	return out
 }
 
-// profileAt is the project profile at the run's trunk commit.
 func profileAt(e env, run model.Run) (profile.Profile, error) {
 	text, err := e.Git.FileAt(model.Str(run["repo"]), model.Str(run["trunk_commit"]), profile.Path)
 	if err != nil {
@@ -296,7 +284,6 @@ func profileAt(e env, run model.Run) (profile.Profile, error) {
 	return profile.Parse(text)
 }
 
-// runSource is the project repo as profile.Source: the commands' git for files, the tree for paths.
 type runSource struct {
 	e    env
 	repo string
@@ -318,7 +305,6 @@ func (s runSource) Paths(commit string) ([]string, error) {
 	return paths, nil
 }
 
-// cmdContext prints the role's prompt, its skills and the context the host feeds the model.
 func cmdContext(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home")
 	taskID := set.String("task-id", "", "task id")
@@ -444,7 +430,6 @@ func writeJSON(e env, v any) error {
 	return printJSON(e, v, "  ")
 }
 
-// printJSON writes a value as JSON, keys sorted, without HTML escaping.
 func printJSON(e env, v any, indent string) error {
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
@@ -459,7 +444,6 @@ func printJSON(e env, v any, indent string) error {
 	return err
 }
 
-// cmdToolSchema prints the JSON Schema of one tool call for a role of the run.
 func cmdToolSchema(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home")
 	taskID := set.String("task-id", "", "task id")

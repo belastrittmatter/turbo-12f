@@ -11,17 +11,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// Every lock of the factory is a database lease: a row with a TTL that its holder renews while it works and
-// deletes when it is done. A holder that dies stops renewing and the lease frees itself, which replaces the stale
-// lock file. Names: home:<name>, req:<kind>:<req>, run:<id>, lane:<id>:<unit>, integration:<id>,
-// activity:<owner>.
-
 const (
-	leaseTTL = 60 * time.Second
-	// LockWaitFor is how long Lock tries before it says another command holds the lock.
-	LockWaitFor = 10 * time.Second
-	// Forever makes WithLease wait until the lease frees up.
-	Forever time.Duration = -1
+	leaseTTL                  = 60 * time.Second
+	LockWaitFor               = 10 * time.Second
+	Forever     time.Duration = -1
 
 	activityTTL   = 30 * time.Second
 	activityPoll  = 100 * time.Millisecond
@@ -29,12 +22,8 @@ const (
 	activityNames = "activity:"
 )
 
-// ErrBusy is what a lease that stays held past the wait reports (errors.Is).
 var ErrBusy = db.ErrLeaseHeld
 
-// WithLease holds the lease name around fn and renews it every ttl/3 while fn runs. wait is how long to keep
-// trying when another holder has it: 0 fails at once with ErrBusy, Forever waits for it. fn's context is cancelled
-// if the lease is lost.
 func (h Home) WithLease(name string, ttl, wait time.Duration, fn func(ctx context.Context) error) error {
 	ctx := h.ctx()
 	var deadline time.Time
@@ -54,12 +43,8 @@ func (h Home) WithLease(name string, ttl, wait time.Duration, fn func(ctx contex
 	}
 }
 
-// leaseViewTTL bounds how old the live-lease view of a web server's Home may be (see LeaseHeld).
 const leaseViewTTL = 3 * time.Second
 
-// LeaseHeld says some other holder has the lease right now. A Home with the web server's caches (WithEventCache)
-// answers from the process's view of the live leases, at most leaseViewTTL old, so a page that polls does not ask
-// the database for each lock; it only shows or refuses early, the lock itself is taken in the database.
 func (h Home) LeaseHeld(name string) bool {
 	if h.cacheEvents {
 		names, err := h.DB.LiveLeaseNames(h.ctx(), leaseViewTTL)
@@ -70,12 +55,10 @@ func (h Home) LeaseHeld(name string) bool {
 	return err == nil && ok
 }
 
-// Lock runs fn under the home lock name, trying for ten seconds.
 func (h Home) Lock(name string, fn func() error) error {
 	return h.lock(name, LockWaitFor, fn)
 }
 
-// LockWait has no deadline, for a lock that serializes long work.
 func (h Home) LockWait(name string, fn func() error) error {
 	return h.lock(name, Forever, fn)
 }
@@ -131,7 +114,6 @@ func (h Home) RequestLocked(kind RequestLock, req string) bool {
 	return h.LeaseHeld(kind.lease(req))
 }
 
-// RequestLockedAny says whether any of the lock kinds is held on the request, with one query.
 func (h Home) RequestLockedAny(kinds []RequestLock, req string) bool {
 	if h.DB == nil || len(kinds) == 0 || checkID("request", req) != nil {
 		return false
@@ -152,8 +134,6 @@ func (h Home) RequestLockedAny(kinds []RequestLock, req string) bool {
 	return err == nil && res.Len() > 0
 }
 
-// RequestLockProbe reads every live request lock in one query and answers RequestLocked from it, for a page that asks
-// about many requests. An error reads as "not locked", as RequestLocked does.
 func (h Home) RequestLockProbe() func(kind RequestLock, req string) bool {
 	live := map[string]bool{}
 	if h.DB != nil && h.cacheEvents {
@@ -170,7 +150,6 @@ func (h Home) RequestLockProbe() func(kind RequestLock, req string) bool {
 	return func(kind RequestLock, req string) bool { return live[kind.lease(req)] }
 }
 
-// hold keeps the lease alive until the returned release is called.
 func (h Home) hold(l *db.Lease) func() {
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
@@ -195,8 +174,6 @@ func (h Home) hold(l *db.Lease) func() {
 	})
 }
 
-// AcquireActivity registers this process as a user of the home (every t12 command does) until release is
-// called. It waits while an exclusive holder (a drain) has the home.
 func (h Home) AcquireActivity() (func(), error) {
 	owner := db.NewOwner("activity")
 	for {
@@ -204,8 +181,6 @@ func (h Home) AcquireActivity() (func(), error) {
 		if err != nil {
 			return nil, err
 		}
-		// Register first, then look for a drain: a drainer registers first and then looks for activity, so
-		// at least one of the two sees the other.
 		if _, draining, err := h.DB.LeaseHolder(h.ctx(), drainLease); err != nil {
 			_ = l.Release(h.ctx())
 			return nil, err
@@ -226,8 +201,6 @@ func (h Home) WithActivity(fn func() error) error {
 	return fn()
 }
 
-// TryExclusiveActivity takes the home when no command is using it, for a drain. busy is true when some command
-// is, or another drain holds it.
 func (h Home) TryExclusiveActivity() (release func(), busy bool, err error) {
 	owner := db.NewOwner("drain")
 	l, err := h.DB.AcquireLease(h.ctx(), drainLease, owner, leaseTTL)
@@ -245,9 +218,6 @@ func (h Home) TryExclusiveActivity() (release func(), busy bool, err error) {
 	return h.hold(l), false, nil
 }
 
-// HoldLease takes the lease name (trying for wait: 0 once, Forever until it frees) and keeps it alive until the
-// returned release is called, for a caller whose critical section is not one function (a lock held across
-// several commands of a process). A lease that stays held reports ErrBusy.
 func (h Home) HoldLease(name string, ttl, wait time.Duration) (release func(), err error) {
 	owner := db.NewOwner("hold")
 	var deadline time.Time

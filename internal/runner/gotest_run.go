@@ -14,7 +14,6 @@ import (
 	"time"
 )
 
-// exec runs one command: Run, unless a test put a fake in Tiers.Exec.
 func (t Tiers) exec() func(Spec) (Observation, error) {
 	if t.Exec != nil {
 		return t.Exec
@@ -22,11 +21,8 @@ func (t Tiers) exec() func(Spec) (Observation, error) {
 	return Run
 }
 
-// goPackage is one package of a `go test` tier. Binary is its prebuilt test binary, empty for a
-// package with no test files.
 type goPackage struct{ ImportPath, Dir, Binary string }
 
-// goBuilt is what the untimed build left for the timed run of a `go test` tier.
 type goBuilt struct {
 	packages  []goPackage
 	dir       string
@@ -80,7 +76,6 @@ func stageTool(tool, cache, dir string) (string, error) {
 	return staged, dst.Close()
 }
 
-// under says path is inside dir, not dir itself.
 func under(dir, path string) bool {
 	rel, err := filepath.Rel(dir, path)
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
@@ -102,7 +97,6 @@ func (t Tiers) buildGoTests(spec TierSpec, plan goTestPlan, build *Observation, 
 		}
 		return exec(Spec{Argv: argv, Dir: spec.Dir, Env: spec.Env, Sandbox: spec.buildSandbox(), Timeout: limit})
 	}
-	// record adds a failed step to the build observation, under the argv that ran.
 	record := func(o Observation) {
 		if build.Sandbox == "" || build.Sandbox == "none" {
 			build.Sandbox, build.ToolchainDirs = o.Sandbox, o.ToolchainDirs
@@ -195,7 +189,7 @@ func (t Tiers) buildGoTests(spec TierSpec, plan goTestPlan, build *Observation, 
 			return built, errs[n]
 		}
 		if !ran[n] {
-			continue // an earlier package failed
+			continue
 		}
 		record(steps[n])
 		built.packages[i].Binary = filepath.Join(built.dir, fmt.Sprintf("%d.test", n))
@@ -204,9 +198,6 @@ func (t Tiers) buildGoTests(spec TierSpec, plan goTestPlan, build *Observation, 
 		return built, nil
 	}
 	if sandboxed {
-		// The timed run can write the verify home, and a test of one package could replace the binary of
-		// another there. The directory moves next to the verify home, where only the core writes and the
-		// timed run reads it (goTestRun adds it to ReadOnly).
 		moved := filepath.Join(filepath.Dir(base), filepath.Base(built.dir))
 		if err := os.Rename(built.dir, moved); err != nil {
 			return built, err
@@ -226,10 +217,6 @@ func (t Tiers) buildGoTests(spec TierSpec, plan goTestPlan, build *Observation, 
 	return built, nil
 }
 
-// goTestRun is the timed run of the binaries built for a `go test` tier: each in its package's
-// directory, in the cage, up to the machine's -p at a time, all killed together at limit. The
-// observation is what `go test` itself would have printed: `ok`/`FAIL` lines, or with -json the
-// events, in the order of the packages.
 func (t Tiers) goTestRun(spec TierSpec, plan goTestPlan, built *goBuilt, limit time.Duration) (Observation, error) {
 	exec := t.exec()
 	env := map[string]string{}
@@ -344,8 +331,6 @@ func goEventLine(at, action, pkg, output string, elapsed *float64) string {
 	return string(b) + "\n"
 }
 
-// plainPackage is what `go test` prints for one package: the output of a failing package or of a
-// -v run, then the `ok` or `FAIL` line.
 func plainPackage(out, importPath string, seconds float64, failed, timedOut, verbose bool) string {
 	var b strings.Builder
 	if failed || timedOut || verbose {

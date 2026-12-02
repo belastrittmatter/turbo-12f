@@ -89,8 +89,6 @@ type Capability struct {
 
 var TaskTypes = []string{"feature", "change", "bug", "security", "devops"}
 
-// Severities of a bug a person reports: sev-1 blocks the main use or loses or corrupts data, sev-2 breaks a
-// major feature that has a workaround, sev-3 is everything else.
 var Severities = []string{"sev-1", "sev-2", "sev-3"}
 
 func (c Capability) TaskType() string {
@@ -197,8 +195,6 @@ type Attachment struct {
 	Turn     int    `json:"turn,omitempty"`
 }
 
-// UnmarshalJSON reads a change stored before the project rename, which called the project `product` and
-// `existing_product`. Stored changes (evidence blobs, hash-chained events) are never rewritten.
 func (c *Change) UnmarshalJSON(data []byte) error {
 	type plain Change
 	legacy := struct {

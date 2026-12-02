@@ -17,10 +17,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/schema"
 )
 
-// The mock UI is the picture the person approves before anything is built. The factory picks one template that
-// fits what the person asked for (a New Year countdown is not a dashboard), gives it a palette, a mood and the
-// words each screen shows; the UI server renders it as a sandboxed, self-contained page.
-
 const (
 	TemplateCountdown = "countdown"
 	TemplateLanding   = "landing"
@@ -32,20 +28,15 @@ const (
 	TemplateDashboard = "dashboard"
 )
 
-// MockTemplates lists the templates the factory may choose from, in the order the prompt describes them.
 var MockTemplates = []string{
 	TemplateCountdown, TemplateLanding, TemplateMobileApp, TemplateGame,
 	TemplatePortfolio, TemplateBlog, TemplateEcommerce, TemplateDashboard,
 }
 
-// MockLayouts are the ways one screen of an app (dashboard or mobile-app template) is composed. A screen that names
-// none is composed from its words: a to-do list is a list, a schedule is a calendar, a budget with limits is a chart.
 var MockLayouts = []string{"list", "form", "detail", "calendar", "board", "settings", "chart"}
 
-// MockMoods are the decorative motifs a template draws with SVG and gradients.
 var MockMoods = []string{"festive", "playful", "calm", "bold", "elegant", "techy", "warm", "dark"}
 
-// MockFonts are system font stacks (the mock loads nothing from the network).
 var MockFonts = []string{"sans", "serif", "mono", "rounded", "display"}
 
 const (
@@ -140,7 +131,6 @@ func clip(s string, n int) string {
 	return s
 }
 
-// ParseMockTarget reads the countdown moment a screen names.
 func ParseMockTarget(s string) (time.Time, bool) {
 	s = strings.TrimSpace(s)
 	for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02", time.RFC3339} {
@@ -164,7 +154,6 @@ func luminance(hexRGB string) float64 {
 	return 0.2126*channel(h[0:2]) + 0.7152*channel(h[2:4]) + 0.0722*channel(h[4:6])
 }
 
-// Contrast is the WCAG contrast ratio of two #RRGGBB colors.
 func Contrast(a, b string) float64 {
 	la, lb := luminance(a), luminance(b)
 	if la < lb {
@@ -173,7 +162,6 @@ func Contrast(a, b string) float64 {
 	return (la + 0.05) / (lb + 0.05)
 }
 
-// checkMockUI trims the words to the room a page has and refuses what a person could not read.
 func checkMockUI(m *MockUISpec) error {
 	m.Brand = clip(m.Brand, 40)
 	t := m.Theme
@@ -221,9 +209,6 @@ func checkMockUI(m *MockUISpec) error {
 	return nil
 }
 
-// --- comments on the mock: pins the person drops on the page ---
-
-// Events that carry the person's pins. They are folded, in order, into the list of comments.
 const (
 	EvMockComment   = "mock-ui-comment"
 	EvMockResolved  = "mock-ui-comment-resolved"
@@ -235,25 +220,24 @@ const (
 const maxMockComments = 60
 
 type MockComment struct {
-	ID       string  `json:"id"`
-	N        int     `json:"n"`
-	Screen   string  `json:"screen"`
-	Device   string  `json:"device"`
-	Selector string  `json:"selector"`
-	Label    string  `json:"label,omitempty"`
-	X        float64 `json:"x"`
-	Y        float64 `json:"y"`
-	PageX    float64 `json:"pageX"`
-	PageY    float64 `json:"pageY"`
-	ViewW    int     `json:"viewW"`
-	ViewH    int     `json:"viewH"`
-	Note     string  `json:"note"`
-	By       string  `json:"by"`
-	At       int64   `json:"at"`
-	Resolved bool    `json:"resolved,omitempty"`
-	// Submitted comments are change requests waiting for the factory; Addressed is the turn that answered them.
-	Submitted bool `json:"submitted,omitempty"`
-	Addressed int  `json:"addressed,omitempty"`
+	ID        string  `json:"id"`
+	N         int     `json:"n"`
+	Screen    string  `json:"screen"`
+	Device    string  `json:"device"`
+	Selector  string  `json:"selector"`
+	Label     string  `json:"label,omitempty"`
+	X         float64 `json:"x"`
+	Y         float64 `json:"y"`
+	PageX     float64 `json:"pageX"`
+	PageY     float64 `json:"pageY"`
+	ViewW     int     `json:"viewW"`
+	ViewH     int     `json:"viewH"`
+	Note      string  `json:"note"`
+	By        string  `json:"by"`
+	At        int64   `json:"at"`
+	Resolved  bool    `json:"resolved,omitempty"`
+	Submitted bool    `json:"submitted,omitempty"`
+	Addressed int     `json:"addressed,omitempty"`
 }
 
 var (
@@ -263,7 +247,6 @@ var (
 
 func unitClamp(v float64) float64 { return math.Max(0, math.Min(1, v)) }
 
-// NewMockComment checks what the browser sent for a pin and cleans it.
 func NewMockComment(c MockComment) (MockComment, error) {
 	c.Note = strings.TrimSpace(c.Note)
 	if c.Note == "" {
@@ -324,8 +307,6 @@ func detailIDs(d map[string]any) []string {
 	return out
 }
 
-// FoldMockComments replays the pin events into the current comments, oldest first. Pin numbers never change:
-// deleting pin 2 leaves pin 3 as 3.
 func FoldMockComments(events []record.Event) []MockComment {
 	var out []MockComment
 	n := 0
@@ -374,7 +355,6 @@ func FoldMockComments(events []record.Event) []MockComment {
 	return out
 }
 
-// MockComments is the current list of pins on a conversation's mock.
 func MockComments(home record.Home, req string) ([]MockComment, error) {
 	evs, err := home.Events(req)
 	if err != nil {
@@ -383,12 +363,10 @@ func MockComments(home record.Home, req string) ([]MockComment, error) {
 	return FoldMockComments(evs), nil
 }
 
-// PendingMockComments are the change requests the person has sent that no turn has answered yet.
 func PendingMockComments(all []MockComment) []MockComment {
 	return slices.DeleteFunc(slices.Clone(all), func(c MockComment) bool { return !c.Submitted || c.Resolved || c.Addressed != 0 })
 }
 
-// AddMockComment saves a pin with its comment.
 func AddMockComment(home record.Home, req string, c MockComment) (MockComment, error) {
 	c, err := NewMockComment(c)
 	if err != nil {
@@ -428,7 +406,6 @@ func mockCommentExists(home record.Home, req, id string) error {
 	return nil
 }
 
-// ResolveMockComment marks a comment done (or open again).
 func ResolveMockComment(home record.Home, req, id string, resolved bool) error {
 	if err := mockCommentExists(home, req, id); err != nil {
 		return err
@@ -437,7 +414,6 @@ func ResolveMockComment(home record.Home, req, id string, resolved bool) error {
 	return err
 }
 
-// DeleteMockComment removes a pin.
 func DeleteMockComment(home record.Home, req, id string) error {
 	if err := mockCommentExists(home, req, id); err != nil {
 		return err
@@ -446,7 +422,6 @@ func DeleteMockComment(home record.Home, req, id string) error {
 	return err
 }
 
-// SubmitMockComments sends every open comment that has not been sent to the factory; the next turn reads them.
 func SubmitMockComments(home record.Home, req, by string) ([]MockComment, error) {
 	all, err := MockComments(home, req)
 	if err != nil {
@@ -487,7 +462,6 @@ func mockCommentIDs(cs []MockComment) []string {
 	return out
 }
 
-// mockPrompt tells the factory the mock it drew earlier and the change requests pinned on it.
 func mockPrompt(spec *MockUISpec, pending []MockComment) string {
 	var b strings.Builder
 	if spec != nil {

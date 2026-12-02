@@ -14,11 +14,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 )
 
-// sentryTimeout is one page's limit; the Python adapter had none and could hang forever.
 const sentryTimeout = 60 * time.Second
 
-// sentry lists the unresolved issues of a project (all pages) and reports those with at
-// least config.min_events events in the period. The host is sentry.io.
 func sentry(args []string, env common.Env) int {
 	o, job, err := readArgs("sentry", args)
 	if err != nil {
@@ -106,7 +103,6 @@ func sentry(args []string, env common.Env) int {
 	return env.Exit(writeFindings(o.out, findings))
 }
 
-// minEvents is config.min_events, which every run that has an issue to judge must carry.
 func minEvents(config map[string]any) (float64, error) {
 	number, isNumber := config["min_events"].(json.Number)
 	if _, present := config["min_events"]; !present {
@@ -137,8 +133,6 @@ func nextURL(header http.Header) (string, error) {
 	return "", nil
 }
 
-// pyInt is Python's int(v) for the counts Sentry sends: a number (cut towards zero) or the
-// digits of one in a string.
 func pyInt(v any) (int64, bool) {
 	switch x := v.(type) {
 	case bool:

@@ -21,7 +21,6 @@ func TestRoleCostsCountEverySession(t *testing.T) {
 	}
 	d := data{
 		priced: true,
-		// Before the build: no lane. The context creator ran three sessions for one report; the observer has none.
 		sessions: []session{
 			span("context-creator", "", 0, 30, 100, 0.10),
 			span("context-creator", "", 40, 20, 50, 0.05),
@@ -66,7 +65,6 @@ func TestRoleCostsCountEverySession(t *testing.T) {
 	if spend.Tokens != 1385 {
 		t.Fatalf("tokens = %d, want every session's (1385)", spend.Tokens)
 	}
-	// Work time is the time at least one run was busy: reports 0-80, 100-115, 200-260, 270-300, session 120-125.
 	if want := 80 + 15 + 60 + 30 + 5.0; spend.Seconds != want {
 		t.Fatalf("seconds = %v, want %v", spend.Seconds, want)
 	}
@@ -80,9 +78,9 @@ func TestUnpricedSessionsCarryOnlyWhatTheHarnessReported(t *testing.T) {
 			CostUSD: listPrice, CostSource: "estimated:2026-01-01"}, reportedUSD: reported}
 	}
 	d := data{sessions: []session{
-		mk("strategist", "omp", 0, 100, 0.50, 0.30), // the harness reported part of the cost; the rest is a list-price estimate
-		mk("observer", "omp", 20, 10, 0.05, 0.04),   // no report carries the observer
-		mk("analyzer", "agy", 40, 40, 0.20, 0),      // agy reports no cost
+		mk("strategist", "omp", 0, 100, 0.50, 0.30),
+		mk("observer", "omp", 20, 10, 0.05, 0.04),
+		mk("analyzer", "agy", 40, 40, 0.20, 0),
 	}, reports: []record.RoleReport{{Role: "strategist", Cost: record.Cost{Harness: "omp", Model: "m1", Tokens: 100, USD: 0.30}}}}
 	roles, _ := d.roleCosts()
 	got := map[string]RoleCost{}

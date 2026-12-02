@@ -15,10 +15,8 @@ import (
 )
 
 type InviteOptions struct {
-	Password  string
-	Tailscale string
-	// AllowCreate lets a non-Operator team owner create an account for a new address; the caller must only set it when
-	// the invite link reaches the invitee by mail and never the inviter.
+	Password    string
+	Tailscale   string
 	AllowCreate bool
 }
 
@@ -313,8 +311,6 @@ func (s Store) Transfer(by User, email string) error {
 	})
 }
 
-// Level is what u may do in a project: Editor runs the factory there, Client asks for work and signs off their
-// own requests, Viewer reads. The most that the project's direct team and its owning team give wins.
 func (st State) Level(u User, project string) (string, bool) {
 	if u.Operator {
 		return Editor, true
@@ -348,19 +344,14 @@ func levelRank(level string) int {
 	return 0
 }
 
-// CanStart reports whether a level may open a conversation in a project: the factory's editors and the team's
-// clients do; a viewer only reads.
 func CanStart(level string) bool { return level == Editor || level == Client }
 
-// How a project reads to a person is decided by their role in the team that owns it.
 const (
 	RoleOperator = "operator"
 	ViewClient   = "client"
 	ViewFactory  = "factory"
 )
 
-// RoleIn is u's role for a project: operator, the team role in the team that owns it (owner, member, viewer or
-// client), or, for a project no team owns, the role its direct level stands for. "" means no role there.
 func (st State) RoleIn(u User, project string) string {
 	if u.Operator {
 		return RoleOperator
@@ -379,7 +370,6 @@ func (st State) RoleIn(u User, project string) string {
 	return ""
 }
 
-// ViewOf names the view a role gets: a client reads the client view; everyone in the factory reads the factory view.
 func ViewOf(role string) string {
 	if role == TeamClient {
 		return ViewClient
@@ -533,8 +523,6 @@ func projectFromEvents(h record.Home, req string, events []record.Event) (string
 		if stateName, serr := projectNameFromState(h, req); serr == nil && stateName != "" {
 			return stateName, nil
 		}
-		// The repo was checked out on another machine (the cloud worker's runner); the name recorded at confirm
-		// still identifies the project.
 		if name := h.ConversationProject(req); name != "" {
 			return name, nil
 		}
@@ -567,9 +555,7 @@ func VisibleWithWarnings(h record.Home, st State, u User) (map[string]string, []
 	return VisibleAmong(h, ids, st, u)
 }
 
-// VisibleAmong is VisibleWithWarnings over conversations the caller has already listed.
 func VisibleAmong(h record.Home, ids []string, st State, u User) (map[string]string, []error, error) {
-	// Many conversations: warm their logs with one request, then look at them side by side.
 	_ = h.PrimeEvents(ids, nil)
 	type verdict struct {
 		project string

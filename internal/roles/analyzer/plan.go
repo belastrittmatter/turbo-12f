@@ -154,8 +154,6 @@ func validate(p Plan, c planContext) []string {
 		if strings.TrimSpace(t.Why) == "" {
 			add("test_changes[%d] %s: say why the test is added or changes", i, t.Path)
 		}
-		// A test change carries no add/edit/delete of its own: a path already in the tree is an edit, any other path a
-		// new test. Requiring an edit made the Analyzer stop and ask how to list a new test file.
 		change := "add"
 		if _, err := os.Stat(filepath.Join(c.worktree, filepath.FromSlash(filepath.Clean(t.Path)))); err == nil {
 			change = "edit"
@@ -202,14 +200,11 @@ func validate(p Plan, c planContext) []string {
 	return problems
 }
 
-// A plan above SplitCapNum/SplitCapDen of the diff cap must split: estimates run low, and a lane that lands over the
-// cap is thrown away after the expensive Engineer session.
 const (
 	SplitCapNum = 2
 	SplitCapDen = 3
 )
 
-// SplitAbove is the largest estimate that may stay one lane under the cap.
 func SplitAbove(diffCap int) int { return diffCap * SplitCapNum / SplitCapDen }
 
 func checkDiffCap(p Plan, c planContext, known map[string]bool, ordered, scenarioIDs []string) []string {

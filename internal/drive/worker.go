@@ -22,7 +22,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Pin is one skill a profile pins, as `t12 context` lists it.
 type Pin struct {
 	Name   string `json:"name"`
 	Rev    string `json:"rev"`
@@ -41,8 +40,6 @@ func pinsOf(ctx Context) []Pin {
 	return pins
 }
 
-// MountSkills verifies each pin against the cache and returns the skills the session's overlay
-// loads, or the first pin that is missing or does not hash to its pin.
 func MountSkills(pins []Pin, cache string) (*omprpc.Skills, error) {
 	skillSet := &omprpc.Skills{Dirs: []string{}, Names: []string{}}
 	for _, pin := range pins {
@@ -55,8 +52,6 @@ func MountSkills(pins []Pin, cache string) (*omprpc.Skills, error) {
 	return skillSet, nil
 }
 
-// RoleKind is the kind of role: from the run's frozen role map, else the context's role entry,
-// else the role's own name.
 func RoleKind(record model.Run, ctx Context, role string) string {
 	entry := model.Obj(model.Obj(record["role_map"])[role])
 	if len(entry) == 0 {
@@ -68,7 +63,6 @@ func RoleKind(record model.Run, ctx Context, role string) string {
 	return role
 }
 
-// nullable is a JSON null for "" and the text otherwise.
 func nullable(s string) any {
 	if s == "" {
 		return nil
@@ -76,7 +70,6 @@ func nullable(s string) any {
 	return s
 }
 
-// metaLine opens every transcript: the skills mounted and the model and thinking level omp got.
 func metaLine(pins []Pin, modelName, thinking string) ([]byte, error) {
 	if pins == nil {
 		pins = []Pin{}
@@ -90,10 +83,6 @@ func failed(format string, args ...any) StepResult {
 	return StepResult{Line: fmt.Sprintf(format, args...)}
 }
 
-// workerStep is a worker step as one omp RPC session: the role's tools are mounted as host tools
-// and the model finishes by calling one. A call `act` refuses goes back to the model in the same
-// session. For a blind role the session runs in a worktree without the test files, and its patch
-// rides along with the call that says it is done.
 func (d *Driver) workerStep(row Row, role string) StepResult {
 	taskID, unitArgs := row.TaskID, row.UnitArgs()
 	ctxRes := d.t12(append([]string{"context", "--home", d.Home.Dir, "--task-id", taskID, "--role", role,
@@ -370,10 +359,6 @@ func (d *Driver) removeBlind(dest string) {
 	}
 }
 
-// reviewGone says a review session's step is no longer pending, and what is next instead. The
-// reviewers run at once, so one reviewer's change request can take the run out of QC while the
-// other still works; that one's calls are then about a step that is gone. Other steps never run
-// beside their own run, so only reviews can go stale this way.
 func (d *Driver) reviewGone(taskID string, row Row) (string, bool) {
 	step := row.Next
 	if row.Step != "" {
@@ -389,7 +374,6 @@ func (d *Driver) reviewGone(taskID string, row Row) (string, bool) {
 	return model.NextStep(record), true
 }
 
-// opsLeft is what is left of the run's operation budget.
 func (d *Driver) opsLeft(taskID string) (int, error) {
 	record, err := d.record(taskID)
 	if err != nil {

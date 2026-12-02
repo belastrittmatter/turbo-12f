@@ -11,19 +11,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// WebhookEvents are the GitHub webhook events the board acts on. The GitHub App (or the repository webhook) must
-// subscribe to all of them for the board to follow GitHub with nobody looking at the page:
-//
-//	issues                       a new or edited issue arrives in Backlog (or the column of its status label when the factory
-//	                             opened it); a "t12:ready" label hands it to the factory; closing it moves the card to Done
-//	issue_comment                a person's comment on a pull request triggers "Addresses pull request comments"
-//	pull_request                 opens, closes and merges link, move and close cards ("Closes tasks when pull requests merge")
-//	pull_request_review          a review with comments triggers "Addresses pull request comments"
-//	pull_request_review_comment  an inline review comment does the same
-//	check_suite, check_run       a finished check triggers "Fixes failing status checks" and refreshes Confidence
 var WebhookEvents = []string{"issues", "issue_comment", "pull_request", "pull_request_review", "pull_request_review_comment", "check_suite", "check_run"}
 
-// HandlesEvent reports whether ApplyEvent acts on the named webhook event.
 func HandlesEvent(event string) bool {
 	for _, e := range WebhookEvents {
 		if e == event {
@@ -85,7 +74,6 @@ type eventPayload struct {
 	} `json:"check_run"`
 }
 
-// EventRepository reads the repository ("owner/name") a webhook payload is about, or "".
 func EventRepository(body []byte) string {
 	var p struct {
 		Repository struct {
@@ -98,7 +86,6 @@ func EventRepository(body []byte) string {
 	return strings.TrimSpace(p.Repository.FullName)
 }
 
-// EventResult is what applying a webhook event did. Ignored says why nothing was done.
 type EventResult struct {
 	Ignored   string
 	Imported  int
@@ -111,10 +98,6 @@ type EventResult struct {
 
 var closingRe = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:[\w.-]+/[\w.-]+)?#(\d+)`)
 
-// ApplyEvent applies one GitHub webhook event to the project's board and runs the automations it triggers. It takes
-// the same per-project lease as Sync, so an event never races a sync or another event on the board. A delivery
-// GitHub repeats changes nothing: pulls compare GitHub's update time, and the Verify automations remember what they
-// already handled.
 func (s *Service) ApplyEvent(ctx context.Context, p Project, actor Actor, event string, body []byte) (EventResult, error) {
 	var out EventResult
 	if !HandlesEvent(event) {
@@ -235,8 +218,6 @@ func (s *Service) eventChecks(ctx context.Context, p Project, actor Actor, event
 	return "", nil
 }
 
-// eventCard finds the card that follows pull request number (linking it by a closing keyword in body when no card
-// does yet) and lets the automations act on it.
 func (s *Service) eventCard(ctx context.Context, p Project, actor Actor, number int, htmlURL, body string, res *SyncResult) (string, error) {
 	issues, err := s.Store.List(ctx, p.Name)
 	if err != nil {

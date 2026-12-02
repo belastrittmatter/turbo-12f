@@ -17,7 +17,6 @@ import (
 
 const defaultCommandTimeout = 10 * time.Minute
 
-// deployTargetStep is the step whose commands run with the project's production variables.
 const deployTargetStep = "deploy-dry-run"
 
 const InstallTimeoutRetries = 2
@@ -129,9 +128,6 @@ func (s *session) close() {
 	}
 }
 
-// injectProjectEnv puts the project's saved variables into the environment of this session's
-// commands: the production ones for the deploy step, the development ones for every other step.
-// The runner scrubs their values from the output it records, so they never reach the evidence.
 func (s *session) injectProjectEnv(env map[string]string) error {
 	environment := projectenv.Development
 	if s.step == deployTargetStep {

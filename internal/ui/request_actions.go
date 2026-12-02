@@ -175,7 +175,6 @@ func (s *Server) confirmRequest(v viewer, id, name string, autostart bool) error
 			}
 		}
 		if dir == "" {
-			// A new project: its repository is created in the confirming person's own GitHub account.
 			if err := s.requireGitHub(v.User.Email); err != nil {
 				return err
 			}
@@ -381,7 +380,6 @@ func (s *Server) syncGitHubBoard(w http.ResponseWriter, r *http.Request, v viewe
 		return
 	}
 	if !projectKnown && projectName != "" {
-		// The sync registered the project: it belongs to the syncing person's team like any project they start.
 		if _, nowKnown, _ := s.Home.FindProjectByName(projectName); nowKnown {
 			if cerr := s.claimNewProject(v.User, projectName, ""); cerr != nil {
 				s.fail(w, cerr)
@@ -451,9 +449,6 @@ func (s *Server) approveRequestLane(v viewer, id, lane, sendBack string, isObser
 	return conflictErr(s.command(v.User.Email, a.ID, args...))
 }
 
-// refuseOperatorOnlyOK refuses a person who is not an Operator when the lane waits on a rule only an Operator or a
-// listed merge_policy approver may OK (auth, licence, delivery); the acceptor's own rules they may still OK. The
-// command line checks the same in cmdApprove.
 func (s *Server) refuseOperatorOnlyOK(a reqAccess, lane, email string) error {
 	events, err := s.Home.Events(a.ID)
 	if err != nil {
@@ -581,7 +576,6 @@ func parseRequestForm(w http.ResponseWriter, r *http.Request, formErrPrefix stri
 	return r.PostForm, nil, nil, nil
 }
 
-// stagingDir is the scratch folder where a payload waits for the t12 command that reads it by path.
 func (s *Server) stagingDir() string { return filepath.Join(s.Home.Dir, "staged") }
 
 func stageCommandBytes(dir, filename string, data []byte) (string, func(), error) {

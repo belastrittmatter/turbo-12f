@@ -46,9 +46,6 @@ func (s *runSession) steps() map[string]orchestrator.StepFunc {
 	}
 }
 
-// withDeps installs a lane's dependencies before its first step in this run. A lane that resumes past its
-// Analyzer (an answer, a send-back) on another machine, such as a new cloud runner, has a worktree checked out again
-// with no node_modules, so the install cannot belong to the Analyzer step alone.
 func (s *runSession) withDeps(step orchestrator.StepFunc) orchestrator.StepFunc {
 	return func(c orchestrator.Ctx) (orchestrator.Outcome, error) {
 		if blocked, err := s.ensureDeps(c); err != nil || blocked != nil {
@@ -270,8 +267,6 @@ func (s *runSession) runUICheck(c orchestrator.Ctx, shots []qc.Shot) (orchestrat
 	return orchestrator.Outcome{Verdict: r.Verdict, Findings: blockingOnly(r.Findings)}, nil
 }
 
-// stepQA is the team's QA: the tests, the screens, then one reviewer, stopping at the first check that does not pass
-// so the Developer gets one list to fix. The step keeps the tests' screen shots in its detail.
 func (s *runSession) stepQA(c orchestrator.Ctx) (orchestrator.Outcome, error) {
 	tests, inSession := s.checkedInSession(c, orchestrator.QC)
 	var shots []qc.Shot
@@ -359,8 +354,6 @@ func (s *runSession) stepRedTeam(c orchestrator.Ctx) (orchestrator.Outcome, erro
 	return out, nil
 }
 
-// runOriginCheck runs only the Red team's origin check: served fresh, each write route gets a request from
-// another site and one from itself. It is cheap enough to run on every candidate inside the Engineer's session.
 func (s *runSession) runOriginCheck(c orchestrator.Ctx) (orchestrator.Outcome, error) {
 	if len(s.cmds.Serve) == 0 {
 		return orchestrator.Outcome{Verdict: record.Pass}, nil
@@ -382,11 +375,8 @@ func (s *runSession) stepCodeReview(c orchestrator.Ctx) (orchestrator.Outcome, e
 	return s.codeReview(c, 0)
 }
 
-// qaReviewMaxCostUSD is the team QA's review budget: the one review stands in for Code review, Deslop and Red team, so
-// it gets their three budgets. One review of a 668-line part used 150,000 tokens against a single reviewer's 125,000.
 const qaReviewMaxCostUSD = 3 * codereview.DefaultMaxCostUSD
 
-// codeReview runs the review session; maxCostUSD 0 is the reviewer's default budget.
 func (s *runSession) codeReview(c orchestrator.Ctx, maxCostUSD float64) (orchestrator.Outcome, error) {
 	var criteria []string
 	for _, l := range taskChange(s.change, c.Task).Requirements() {

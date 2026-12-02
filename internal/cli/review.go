@@ -16,11 +16,9 @@ import (
 
 var verdicts = []string{"approve", "changes-requested", "human-gated"}
 
-// reviewVerdicts maps what the reviewer's `review` tool call says to the verdict the core records.
 var reviewVerdicts = map[string]string{"merge-ready": "approve", "blocked": "changes-requested",
 	"unverified": "changes-requested", "human-gated": "human-gated"}
 
-// cmdReview records a review role's verdict on the candidate, with its report as evidence.
 func cmdReview(e env, set *flag.FlagSet, args []string) error {
 	role := set.String("role", "", "a review role of the run")
 	session := set.String("session", "", "the host's id for the reviewer's worker session")
@@ -45,8 +43,6 @@ func cmdReview(e env, set *flag.FlagSet, args []string) error {
 	})
 }
 
-// recordReview is the review command under the run lock the caller holds (`act` calls it for a
-// reviewer's `review` tool call).
 func recordReview(e env, home record.Home, taskID, role, session, verdict, reportPath string) error {
 	run, err := model.LoadRun(home, taskID)
 	if err != nil {

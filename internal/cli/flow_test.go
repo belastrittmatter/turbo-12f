@@ -10,8 +10,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/roles/strategist"
 )
 
-// A flow a project can choose must run end to end: every step has a role wired, every team step has an owner, and a
-// failed check has a rule that says where it goes back to.
 func TestEveryFlowStepIsWiredAndOwned(t *testing.T) {
 	t.Parallel()
 	steps := (&runSession{}).steps()

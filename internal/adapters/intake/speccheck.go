@@ -11,14 +11,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 )
 
-// nativeDependencies is whether a forge has "blocked by" relations; where it has not, a
-// `Depends on:` line is how an issue states its order.
 var nativeDependencies = map[string]bool{"github": true, "gitlab": false, "asana": false}
 
-// SpecCheckMain is `spec-check [BODY] [--forge F] [--repo-root DIR]`: the body-only rules,
-// for an issue before it is filed. It prints JSON {ok, refusals, warnings, new_files}; exit 0
-// when the issue would pass intake, 1 when refused, 2 on bad arguments. Relations
-// (sub-issues, blocked by) are checked at intake, once they exist.
 func SpecCheckMain(args []string, env common.Env) int {
 	set := flag.NewFlagSet("spec-check", flag.ContinueOnError)
 	forgeName := set.String("forge", "github", "github, gitlab or asana")
@@ -84,7 +78,6 @@ func SpecCheckMain(args []string, env common.Env) int {
 	return 0
 }
 
-// parseFlags is flag parsing with argparse's exit status: 2 for a usage error, 0 for -h.
 func parseFlags(set *flag.FlagSet, args []string, stderr io.Writer) (code int, done bool) {
 	set.SetOutput(io.Discard)
 	err := set.Parse(args)

@@ -15,12 +15,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 )
 
-// A run starts with the credentials of the person who asked for it: their GitHub, agy, omp and Claude connections
-// (internal/connections), written into a credential home that lives as long as the job. The factory's own
-// credentials reach a run only when the Operator turned T12_SHARED_CREDENTIALS on, and then only where the person
-// has none of their own.
-
-// githubApp is the GitHub App that refreshes a person's token: the one sign-in uses.
 func (s *Server) githubApp() connections.GitHubApp {
 	if s.GitHub != nil {
 		return connections.GitHubApp{ClientID: s.GitHub.ClientID, ClientSecret: s.GitHub.ClientSecret, TokenURL: s.GitHub.endpoint(s.GitHub.TokenURL, defaultGitHubTokenURL), HTTP: s.GitHub.HTTP}
@@ -28,8 +22,6 @@ func (s *Server) githubApp() connections.GitHubApp {
 	return connections.GitHubAppFromEnv(os.Getenv)
 }
 
-// runUser is the email a job runs for: the person who started it, else (an observer or a system action) the person
-// who opened the conversation.
 func (s *Server) runUser(slot jobSlot) string {
 	if strings.Contains(slot.by, "@") {
 		return slot.by
@@ -57,11 +49,8 @@ func envValue(env []string, name string) string {
 	return ""
 }
 
-// noAgentCommands are the commands that need no agent of their own, so they do not wait for an agent connection.
 var noAgentCommands = map[string]bool{"preview": true, "config": true}
 
-// personalEnv is env for a job of slot: the person's credentials in, the factory's out. release removes the
-// credential home and is safe to call once the job ended (or never started).
 func (s *Server) personalEnv(slot jobSlot, command string, env []string) (out []string, release func(), err error) {
 	release = func() {}
 	if env == nil {

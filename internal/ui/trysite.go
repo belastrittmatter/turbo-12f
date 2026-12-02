@@ -9,23 +9,13 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/trysite"
 )
 
-// The free test site on the internet ("Try it online for 2 hours", internal/trysite) is the cloud factory's
-// counterpart of a local preview: the project's latest staging build, published on the factory's own hosting account,
-// for a few hours. The server only checks the limits and dispatches the worker; the worker builds and uploads.
-
-// trySiteView is one project's test site as a page shows it: one state, the link only while it is live.
 type trySiteView struct {
 	trysite.Status
-	// Busy says a publish job is running: the state line reads "publishing".
-	Busy bool `json:"busy"`
-	// CanPublish says the viewer may start one: an Editor of the project, or whoever may build the conversation.
+	Busy       bool `json:"busy"`
 	CanPublish bool `json:"canPublish"`
-	// TTLMinutes is how long a site lives, for the control's label.
-	TTLMinutes int `json:"ttlMinutes"`
+	TTLMinutes int  `json:"ttlMinutes"`
 }
 
-// trySiteOfProject reads a project's test site. It is nil where there is none to offer: a server that runs the
-// factory locally publishes nothing, and one that cannot read the record shows nothing rather than a wrong state.
 func (s *Server) trySiteOfProject(project string, canPublish bool) *trySiteView {
 	if s.Cloud == nil || project == "" {
 		return nil
@@ -43,13 +33,11 @@ func (s *Server) trySiteOfProject(project string, canPublish bool) *trySiteView 
 		view.Busy = true
 		view.State, view.URL, view.Reason = trysite.Building, "", ""
 	} else if j.failed != "" && j.startedAt > st.At.Unix() {
-		// The worker failed before it recorded anything (no runner, the repository could not be fetched).
 		view.State, view.URL, view.Reason = trysite.Failed, "", j.failed
 	}
 	return view
 }
 
-// trySiteOf is the test site of a bound conversation's project.
 func (s *Server) trySiteOf(a reqAccess, bound bool) *trySiteView {
 	if !bound {
 		return nil
@@ -57,8 +45,6 @@ func (s *Server) trySiteOf(a reqAccess, bound bool) *trySiteView {
 	return s.trySiteOfProject(a.Project, a.Editor || a.Run)
 }
 
-// tryPublish starts the project's free test site. A limit is answered here at once, from the database, and recorded
-// so the page shows it; otherwise the worker is dispatched, which checks the limits again under a lock.
 func (s *Server) tryPublish(w http.ResponseWriter, r *http.Request, v viewer) {
 	a, ok := s.requestOf(w, r, v)
 	if !ok {

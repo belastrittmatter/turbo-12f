@@ -11,12 +11,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// Store is the board's tables. It takes the client, never a path.
 type Store struct {
 	db *db.Client
 }
 
-// NewStore wraps the database client.
 func NewStore(c *db.Client) *Store { return &Store{db: c} }
 
 const issueCols = `id, project, number, title, body, col, position, confidence, assignee, labels, request_id, pr_url,
@@ -57,7 +55,6 @@ func scanIssue(r db.Row) (Issue, error) {
 	return i, nil
 }
 
-// NewIssue is what Insert writes. Position is assigned: a new card goes to the end of its column.
 type NewIssue struct {
 	ID        string
 	Project   string
@@ -70,12 +67,10 @@ type NewIssue struct {
 	PRURL     string
 	CreatedBy string
 	Now       time.Time
-	// GitHub is set when the card is born from a GitHub issue (an import) or is created already linked.
-	GitHub *GitHubLink
-	Closed bool
+	GitHub    *GitHubLink
+	Closed    bool
 }
 
-// Insert allocates the next number of the project and stores the card at the end of its column.
 func (s *Store) Insert(ctx context.Context, in NewIssue) (Issue, error) {
 	if in.Column == "" {
 		in.Column = Backlog
@@ -129,7 +124,6 @@ func labelsArg(l []string) json.RawMessage {
 	return b
 }
 
-// Get reads one card of a project.
 func (s *Store) Get(ctx context.Context, project, id string) (Issue, error) {
 	row, err := s.db.QueryRow(ctx, `SELECT `+issueCols+` FROM board_issues WHERE project = $1 AND id = $2`, project, id)
 	if errors.Is(err, db.ErrNotFound) {
@@ -141,7 +135,6 @@ func (s *Store) Get(ctx context.Context, project, id string) (Issue, error) {
 	return scanIssue(row)
 }
 
-// ByNumber reads a card by its project number.
 func (s *Store) ByNumber(ctx context.Context, project string, number int) (Issue, error) {
 	row, err := s.db.QueryRow(ctx, `SELECT `+issueCols+` FROM board_issues WHERE project = $1 AND number = $2`, project, number)
 	if errors.Is(err, db.ErrNotFound) {
@@ -153,7 +146,6 @@ func (s *Store) ByNumber(ctx context.Context, project string, number int) (Issue
 	return scanIssue(row)
 }
 
-// ByGitHub reads the card linked to a GitHub issue; ErrNotFound when there is none.
 func (s *Store) ByGitHub(ctx context.Context, repo string, number int) (Issue, error) {
 	row, err := s.db.QueryRow(ctx, `SELECT `+issueCols+` FROM board_issues WHERE gh_repository = $1 AND gh_number = $2`, repo, number)
 	if errors.Is(err, db.ErrNotFound) {
@@ -165,7 +157,6 @@ func (s *Store) ByGitHub(ctx context.Context, repo string, number int) (Issue, e
 	return scanIssue(row)
 }
 
-// List is every card of the project, by column then position.
 func (s *Store) List(ctx context.Context, project string) ([]Issue, error) {
 	res, err := s.db.Query(ctx, `SELECT `+issueCols+` FROM board_issues WHERE project = $1 ORDER BY col, position, number`, project)
 	if err != nil {
@@ -174,7 +165,6 @@ func (s *Store) List(ctx context.Context, project string) ([]Issue, error) {
 	return db.Collect(res, scanIssue)
 }
 
-// Content is the part of a card people edit; the last write wins.
 type Content struct {
 	Title    string
 	Body     string
@@ -183,7 +173,6 @@ type Content struct {
 	PRURL    string
 }
 
-// SetContent overwrites the card's content and stamps updated_at.
 func (s *Store) SetContent(ctx context.Context, id string, c Content, now time.Time) error {
 	res, err := s.db.ExecIdem(ctx, `UPDATE board_issues SET title = $2, body = $3, labels = $4::jsonb, assignee = $5, pr_url = $6,
 		updated_at = $7::timestamptz WHERE id = $1`, id, c.Title, c.Body, labelsArg(c.Labels), c.Assignee, c.PRURL, now)
@@ -196,8 +185,6 @@ func (s *Store) SetContent(ctx context.Context, id string, c Content, now time.T
 	return nil
 }
 
-// Place moves a card to a column and position. quiet leaves the card clean in GitHub's eyes: a move that does
-// not change what GitHub shows (open or closed) is not a change to push.
 func (s *Store) Place(ctx context.Context, id string, col Column, position float64, closed bool, now time.Time, quiet bool) error {
 	res, err := s.db.ExecIdem(ctx, `UPDATE board_issues SET col = $2, position = $3, closed_at = CASE WHEN $4::bool THEN COALESCE(closed_at, $5::timestamptz) ELSE NULL END,
 		updated_at = $5::timestamptz,
@@ -212,7 +199,6 @@ func (s *Store) Place(ctx context.Context, id string, col Column, position float
 	return nil
 }
 
-// Renumber spreads a column's cards 1..n in the order given (used when midpoints run out of precision).
 func (s *Store) Renumber(ctx context.Context, ids []string) error {
 	stmts := make([]db.Stmt, len(ids))
 	for i, id := range ids {
@@ -225,31 +211,26 @@ func (s *Store) Renumber(ctx context.Context, ids []string) error {
 	return err
 }
 
-// SetConfidence stores the derived Confidence.
 func (s *Store) SetConfidence(ctx context.Context, id string, n int) error {
 	_, err := s.db.ExecIdem(ctx, `UPDATE board_issues SET confidence = $2 WHERE id = $1 AND confidence <> $2`, id, n)
 	return err
 }
 
-// SetRequest links the conversation that works on the card.
 func (s *Store) SetRequest(ctx context.Context, id, requestID string) error {
 	_, err := s.db.ExecIdem(ctx, `UPDATE board_issues SET request_id = $2 WHERE id = $1`, id, requestID)
 	return err
 }
 
-// SetPR records the pull request of a card without marking the card as edited.
 func (s *Store) SetPR(ctx context.Context, id, url string) error {
 	_, err := s.db.ExecIdem(ctx, `UPDATE board_issues SET pr_url = $2 WHERE id = $1`, id, url)
 	return err
 }
 
-// SetSyncError records (or clears) why the last push of the card failed.
 func (s *Store) SetSyncError(ctx context.Context, id, msg string) error {
 	_, err := s.db.ExecIdem(ctx, `UPDATE board_issues SET sync_error = $2 WHERE id = $1 AND sync_error <> $2`, id, msg)
 	return err
 }
 
-// Link ties a card to its GitHub issue; syncedAt is when GitHub and the card last agreed.
 func (s *Store) Link(ctx context.Context, id string, l GitHubLink) error {
 	_, err := s.db.ExecIdem(ctx, `UPDATE board_issues SET gh_repository = $2, gh_number = $3::int, gh_url = $4, gh_node_id = $5,
 		gh_updated_at = $6::timestamptz, gh_synced_at = $7::timestamptz, sync_error = '' WHERE id = $1`,
@@ -257,14 +238,12 @@ func (s *Store) Link(ctx context.Context, id string, l GitHubLink) error {
 	return err
 }
 
-// MarkSynced records that GitHub and the card agree as of syncedAt (a push landed or a pull was applied).
 func (s *Store) MarkSynced(ctx context.Context, id string, ghUpdated, syncedAt time.Time) error {
 	_, err := s.db.ExecIdem(ctx, `UPDATE board_issues SET gh_updated_at = $2::timestamptz, gh_synced_at = $3::timestamptz,
 		sync_error = '' WHERE id = $1`, id, ghUpdated, syncedAt)
 	return err
 }
 
-// Pull applies GitHub's version of a card. Everything GitHub owns is overwritten, and the card is clean as of now.
 func (s *Store) Pull(ctx context.Context, id string, c Content, col Column, closed bool, ghUpdated, now time.Time) error {
 	_, err := s.db.ExecIdem(ctx, `UPDATE board_issues AS bi SET title = $2, body = $3, labels = $4::jsonb, assignee = $5, col = $6,
 		closed_at = CASE WHEN $7::bool THEN COALESCE(bi.closed_at, $9::timestamptz) ELSE NULL END,
@@ -274,7 +253,6 @@ func (s *Store) Pull(ctx context.Context, id string, c Content, col Column, clos
 	return err
 }
 
-// columnCards is a column's cards in order, without one card.
 func (s *Store) columnCards(ctx context.Context, project string, col Column, without string) ([]positioned, error) {
 	res, err := s.db.Query(ctx, `SELECT id, position FROM board_issues WHERE project = $1 AND col = $2 AND id <> $3 ORDER BY position, number`,
 		project, string(col), without)
@@ -292,8 +270,6 @@ type positioned struct {
 	position float64
 }
 
-// positionBefore picks a position that sorts the moved card just before the card `before` ("" = the end).
-// It returns renumber=true when the neighbours are too close to split and the column must be renumbered first.
 func positionBefore(cards []positioned, before string) (pos float64, renumber bool) {
 	idx := len(cards)
 	if before != "" {
@@ -316,15 +292,13 @@ func positionBefore(cards []positioned, before string) (pos float64, renumber bo
 	return (lo + hi) / 2, false
 }
 
-// SyncState is the project-level cursor of the GitHub issue listener.
 type SyncState struct {
 	Project      string
 	Since        *time.Time
 	ETag         string
 	LastSyncedAt *time.Time
 	LastError    string
-	// RetryAfter is when the listener may call GitHub again after a rate limit.
-	RetryAfter time.Time
+	RetryAfter   time.Time
 }
 
 const syncDoc = "board-sync"
@@ -333,7 +307,6 @@ type syncBackoff struct {
 	RetryAfter time.Time `json:"retryAfter"`
 }
 
-// Sync reads the project's sync cursor (a zero state before the first sync).
 func (s *Store) Sync(ctx context.Context, project string) (SyncState, error) {
 	st := SyncState{Project: project}
 	row, err := s.db.QueryRow(ctx, `SELECT since, etag, last_synced_at, last_error FROM board_sync WHERE project = $1`, project)
@@ -360,7 +333,6 @@ func (s *Store) Sync(ctx context.Context, project string) (SyncState, error) {
 	return st, nil
 }
 
-// SaveSync writes the cursor. It never touches next_number.
 func (s *Store) SaveSync(ctx context.Context, st SyncState) error {
 	if _, err := s.db.ExecIdem(ctx, `INSERT INTO board_sync (project, since, etag, last_synced_at, last_error)
 		VALUES ($1, $2::timestamptz, $3, $4::timestamptz, $5)
@@ -376,7 +348,6 @@ func (s *Store) SaveSync(ctx context.Context, st SyncState) error {
 	return err
 }
 
-// Audit is one line of a project's board audit log.
 type Audit struct {
 	ID     int64          `json:"id,omitempty"`
 	At     time.Time      `json:"at"`
@@ -389,13 +360,11 @@ type Audit struct {
 
 func auditStream(project string) string { return "board:" + project }
 
-// Record appends to the project's audit log.
 func (s *Store) Record(ctx context.Context, project string, a Audit) error {
 	_, err := s.db.AppendLog(ctx, auditStream(project), a)
 	return err
 }
 
-// AuditOf is the newest entries of one card's history, newest first.
 func (s *Store) AuditOf(ctx context.Context, project, issue string, limit int) ([]Audit, error) {
 	res, err := s.db.Query(ctx, `SELECT id, line FROM log_entries WHERE stream = $1 AND line->>'issue' = $2 ORDER BY id DESC LIMIT $3::int`,
 		auditStream(project), issue, limit)
@@ -419,14 +388,11 @@ func (s *Store) AuditOf(ctx context.Context, project, issue string, limit int) (
 	})
 }
 
-// Automation state lives in two documents: per project (which automations are on) and per card (what the
-// automations already handled, so a retry never repeats an action).
 const (
 	automationDoc = "board-automations"
 	cardStateDoc  = "board-card-state"
 )
 
-// AutomationSetting is one automation's stored state.
 type AutomationSetting struct {
 	Enabled   *bool     `json:"enabled,omitempty"`
 	UpdatedBy string    `json:"updatedBy,omitempty"`
@@ -439,7 +405,6 @@ type automationDocBody struct {
 	Settings map[string]AutomationSetting `json:"settings"`
 }
 
-// Settings reads the project's automation settings; an automation never configured is absent.
 func (s *Store) Settings(ctx context.Context, project string) (map[string]AutomationSetting, error) {
 	doc, err := s.db.GetDoc(ctx, automationDoc, project)
 	if errors.Is(err, db.ErrNotFound) {
@@ -458,7 +423,6 @@ func (s *Store) Settings(ctx context.Context, project string) (map[string]Automa
 	return b.Settings, nil
 }
 
-// UpdateSetting changes one automation's setting by compare-and-swap.
 func (s *Store) UpdateSetting(ctx context.Context, project, key string, fn func(AutomationSetting) AutomationSetting) error {
 	_, err := s.db.UpdateDoc(ctx, automationDoc, project, func(cur json.RawMessage, exists bool) (any, error) {
 		var b automationDocBody
@@ -476,7 +440,6 @@ func (s *Store) UpdateSetting(ctx context.Context, project, key string, fn func(
 	return err
 }
 
-// CardState is what the Verify automations already did for one card.
 type CardState struct {
 	FixedSHAs     []string  `json:"fixedShas,omitempty"`
 	FixAttempts   int       `json:"fixAttempts,omitempty"`
@@ -484,7 +447,6 @@ type CardState struct {
 	CommentRounds int       `json:"commentRounds,omitempty"`
 }
 
-// CardState reads a card's automation memory.
 func (s *Store) CardState(ctx context.Context, project, issue string) (CardState, error) {
 	var st CardState
 	doc, err := s.db.GetDoc(ctx, cardStateDoc, project+"/"+issue)
@@ -497,7 +459,6 @@ func (s *Store) CardState(ctx context.Context, project, issue string) (CardState
 	return st, doc.Decode(&st)
 }
 
-// UpdateCardState changes a card's automation memory by compare-and-swap.
 func (s *Store) UpdateCardState(ctx context.Context, project, issue string, fn func(*CardState)) error {
 	_, err := s.db.UpdateDoc(ctx, cardStateDoc, project+"/"+issue, func(cur json.RawMessage, exists bool) (any, error) {
 		var st CardState
@@ -512,8 +473,6 @@ func (s *Store) UpdateCardState(ctx context.Context, project, issue string, fn f
 	return err
 }
 
-// SetAssignee gives the card to an agent without counting as an edit: an agent is not a GitHub account, so
-// there is nothing for GitHub to learn.
 func (s *Store) SetAssignee(ctx context.Context, id, assignee string) error {
 	_, err := s.db.ExecIdem(ctx, `UPDATE board_issues SET assignee = $2 WHERE id = $1`, id, assignee)
 	return err

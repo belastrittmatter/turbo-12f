@@ -54,14 +54,11 @@ type runSession struct {
 	checkSlots int
 	skipReview bool
 
-	outMu sync.Mutex
-	mu    sync.Mutex
-	lanes map[string]*sandbox.Lane
-	// installed are the worktrees whose dependencies this run installed (runSession.ensureDeps).
+	outMu     sync.Mutex
+	mu        sync.Mutex
+	lanes     map[string]*sandbox.Lane
 	installed map[string]bool
-	// checked are the QC and UI check outcomes each lane's candidate earned inside its Engineer session.
-	checked map[string]sessionChecks
-	// gateSlots bounds the in-session checks running at once (engineerGate).
+	checked   map[string]sessionChecks
 	gateSlots chan struct{}
 	plans     map[string]*analyzer.Plan
 	deploys   *devops.Batch
@@ -363,8 +360,6 @@ func cmdRun(e env, set *flag.FlagSet, args []string) error {
 				s.say(orchestrator.Ctx{Lane: lane}, "paused as a Problem at %s: %s; the other lanes carry on\n", step, reason)
 			},
 		}
-		// The team routes a failed check by its rules alone: QA's findings go back to the Developer, a part too big
-		// for one change goes back to the Tech Lead. Classic asks the Strategist when no rule decides.
 		if !*skipReview && flow.Name != orchestrator.Team.Name {
 			cfg.Strategist = s.strategistDecide
 		}

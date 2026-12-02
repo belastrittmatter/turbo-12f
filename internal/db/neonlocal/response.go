@@ -23,34 +23,32 @@ const (
 	oidJSONB  = 3802
 )
 
-// arrayElem maps the OID of an array type to its element type.
 var arrayElem = map[uint32]uint32{
-	1000: oidBool,   // _bool
-	1005: oidInt2,   // _int2
-	1007: oidInt4,   // _int4
-	1028: oidOID,    // _oid
-	1021: oidFloat4, // _float4
-	1022: oidFloat8, // _float8
-	199:  oidJSON,   // _json
-	3807: oidJSONB,  // _jsonb
-	1009: 25,        // _text
-	1015: 1043,      // _varchar
-	1016: 20,        // _int8
-	1014: 1042,      // _bpchar
-	1182: 1082,      // _date
-	1115: 1114,      // _timestamp
-	1185: 1184,      // _timestamptz
-	1231: 1700,      // _numeric
-	2951: 2950,      // _uuid
-	1001: 17,        // _bytea
-	1270: 1083,      // _timetz
-	1183: 1083,      // _time
-	1187: 1186,      // _interval
-	1041: 869,       // _inet
-	651:  650,       // _cidr
+	1000: oidBool,
+	1005: oidInt2,
+	1007: oidInt4,
+	1028: oidOID,
+	1021: oidFloat4,
+	1022: oidFloat8,
+	199:  oidJSON,
+	3807: oidJSONB,
+	1009: 25,
+	1015: 1043,
+	1016: 20,
+	1014: 1042,
+	1182: 1082,
+	1115: 1114,
+	1185: 1184,
+	1231: 1700,
+	2951: 2950,
+	1001: 17,
+	1270: 1083,
+	1183: 1083,
+	1187: 1186,
+	1041: 869,
+	651:  650,
 }
 
-// encodeResult renders one statement's result as Neon does: command, fields, rowCount, rows, rowAsArray.
 func encodeResult(res *pgwire.Result, rawText, arrayMode bool) ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteString(`{"command":`)
@@ -126,7 +124,6 @@ func writeValue(b *bytes.Buffer, v *string, oid uint32, rawText bool) error {
 	return writeTyped(b, *v, oid)
 }
 
-// writeTyped is Neon's text-to-JSON mapping for one non-null value.
 func writeTyped(b *bytes.Buffer, s string, oid uint32) error {
 	if elem, ok := arrayElem[oid]; ok {
 		if v, ok := parseArray(s); ok {
@@ -170,7 +167,6 @@ func writeTyped(b *bytes.Buffer, s string, oid uint32) error {
 	return nil
 }
 
-// arrayVal is a parsed Postgres array: nested arrays, strings, or nil for NULL.
 type arrayVal struct {
 	elems []arrayVal
 	text  *string
@@ -257,7 +253,7 @@ func (p *arrayParser) array() (arrayVal, bool) {
 }
 
 func (p *arrayParser) quoted() (arrayVal, bool) {
-	p.i++ // opening quote
+	p.i++
 	var b strings.Builder
 	for p.i < len(p.s) {
 		c := p.s[p.i]
@@ -295,7 +291,6 @@ func (p *arrayParser) bare() (arrayVal, bool) {
 	return arrayVal{leaf: true, text: &s}, true
 }
 
-// encodeError renders a server error as Neon's error body.
 func encodeError(e *pgwire.Error) []byte {
 	var b bytes.Buffer
 	b.WriteByte('{')
@@ -336,7 +331,6 @@ func encodeError(e *pgwire.Error) []byte {
 	return b.Bytes()
 }
 
-// encodeMessage renders an error that did not come from Postgres: {"message":…}.
 func encodeMessage(msg string, retryable bool) []byte {
 	var b bytes.Buffer
 	b.WriteString(`{"message":`)

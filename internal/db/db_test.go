@@ -118,7 +118,6 @@ func TestDocsCompareAndSwap(t *testing.T) {
 		t.Fatalf("get missing = %v", err)
 	}
 
-	// 8 concurrent increments through UpdateDoc: none is lost.
 	errs := make(chan error, 8)
 	for range 8 {
 		go func() {

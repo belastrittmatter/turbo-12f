@@ -143,7 +143,6 @@ func TestRemoveTeamMemberKeepsLastOwner(t *testing.T) {
 	if err := s.RemoveTeamMember(owner, wt.Slug, "b@example.com"); !errors.Is(err, ErrBadInput) {
 		t.Fatalf("removing a non-member: %v, want ErrBadInput", err)
 	}
-	// op, the creator, is a second owner: removing it is fine, after which a is the last owner.
 	if err := s.RemoveTeamMember(owner, wt.Slug, "op@example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +197,6 @@ func TestDeleteAccountRemovesMembershipsAndRefusesLastOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	dev := userOf(t, s, "dev@example.com")
-	// dev shares ownership with lead, so it may delete itself.
 	if err := s.DeleteAccount(dev); err != nil {
 		t.Fatalf("delete with another owner present: %v", err)
 	}

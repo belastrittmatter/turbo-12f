@@ -113,12 +113,10 @@ func TestGitHubWebhookNeedDecisionResumesAndIsIdempotent(t *testing.T) {
 		return rec
 	}
 
-	// Bad signature rejected.
 	if rec := send("issue_comment", map[string]any{"action": "created"}, "sha256=deadbeef"); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("bad sig status=%d, want 401", rec.Code)
 	}
 
-	// Bot comment ignored.
 	botPayload := map[string]any{
 		"action": "created",
 		"issue": map[string]any{
@@ -137,7 +135,6 @@ func TestGitHubWebhookNeedDecisionResumesAndIsIdempotent(t *testing.T) {
 		t.Fatalf("bot comment response=%d %s", rec.Code, rec.Body.String())
 	}
 
-	// Human Option B reply resumes lane.
 	humanPayload := map[string]any{
 		"action": "created",
 		"issue": map[string]any{
@@ -160,7 +157,6 @@ func TestGitHubWebhookNeedDecisionResumesAndIsIdempotent(t *testing.T) {
 		t.Fatalf("dispatches=%d args=%+v commented=%v closed=%v", dispatches, dispatchedArgs, commented, closed)
 	}
 
-	// Duplicate webhook delivery is idempotent.
 	rec2 := send("issue_comment", humanPayload, "")
 	if rec2.Code != http.StatusOK || !strings.Contains(rec2.Body.String(), "already resolved") || dispatches != 1 {
 		t.Fatalf("duplicate delivery response=%d %s dispatches=%d", rec2.Code, rec2.Body.String(), dispatches)

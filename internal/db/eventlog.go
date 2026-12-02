@@ -12,13 +12,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// ErrChainConflict: an append lost a race, or named a seq and prev hash that are not the log's next link.
-// Re-read the head and build the event again (AppendChained does).
 var ErrChainConflict = errors.New("db: event log head moved")
 
-// EventRow is one line of a hash-chained, append-only log (table events). Line is the exact bytes of the JSON
-// line as the log's owner wrote it, without the trailing newline; the table never rewrites them, so the owner's
-// own verification over those bytes works unchanged. Seq starts at 1; Prev of seq 1 is the stream's genesis hash.
 type EventRow struct {
 	Seq  int64
 	Prev string
@@ -26,15 +21,11 @@ type EventRow struct {
 	Line []byte
 }
 
-// EventHead is the last link of a stream. Seq 0 is an empty stream, whose next Prev is the genesis hash.
 type EventHead struct {
 	Seq  int64
 	Hash string
 }
 
-// AppendEvent inserts e as the next link of stream in one INSERT that checks, atomically, that e.Seq-1 exists
-// with hash e.Prev (or, for seq 1, that e.Prev is genesis). A second writer that built on the same head gets
-// ErrChainConflict, never a fork or a gap.
 func (c *Client) AppendEvent(ctx context.Context, stream, genesis string, e EventRow) error {
 	if e.Seq < 1 {
 		return fmt.Errorf("db: event seq %d: seq starts at 1", e.Seq)
@@ -57,7 +48,6 @@ WHERE CASE WHEN $2::bigint = 1 THEN $3::text = $6::text
 	return nil
 }
 
-// EventHead reads the last link of stream.
 func (c *Client) EventHead(ctx context.Context, stream string) (EventHead, error) {
 	res, err := c.Query(ctx, `SELECT seq, hash FROM events WHERE stream = $1 ORDER BY seq DESC LIMIT 1`, stream)
 	if err != nil {
@@ -70,12 +60,8 @@ func (c *Client) EventHead(ctx context.Context, stream string) (EventHead, error
 	return h, res.Row(0).Scan(&h.Seq, &h.Hash)
 }
 
-// maxChainAttempts bounds AppendChained's retries of a lost race.
 const maxChainAttempts = 12
 
-// AppendChained appends one event to stream. build gets the next seq and the prev hash it must link to and
-// returns the finished row (hash and line included). If another writer moved the head first, the head is read
-// again and build runs again, so build must be a pure function of its arguments.
 func (c *Client) AppendChained(ctx context.Context, stream, genesis string, build func(seq int64, prev string) (EventRow, error)) (EventRow, error) {
 	for attempt := 0; ; attempt++ {
 		head, err := c.EventHead(ctx, stream)
@@ -107,10 +93,8 @@ func (c *Client) AppendChained(ctx context.Context, stream, genesis string, buil
 	}
 }
 
-// eventPage is how many rows ReadEvents fetches per request, so a long log stays far under the 64 MB response limit.
 const eventPage = 500
 
-// ReadEvents returns the events of stream with seq > after, oldest first; limit <= 0 means all.
 func (c *Client) ReadEvents(ctx context.Context, stream string, after int64, limit int) ([]EventRow, error) {
 	var out []EventRow
 	for limit <= 0 || len(out) < limit {
@@ -139,9 +123,6 @@ func (c *Client) ReadEvents(ctx context.Context, stream string, after int64, lim
 	return out, nil
 }
 
-// EventLines returns just the lines of the events of stream with seq > after (limit <= 0 means all), oldest first. A
-// reader that decodes each line (it holds seq, prev and hash itself) takes about two thirds of the bytes ReadEvents
-// does, which matters when a log is long.
 func (c *Client) EventLines(ctx context.Context, stream string, after int64, limit int) ([]EventRow, error) {
 	var out []EventRow
 	for limit <= 0 || len(out) < limit {
@@ -170,7 +151,6 @@ func (c *Client) EventLines(ctx context.Context, stream string, after int64, lim
 	return out, nil
 }
 
-// EventStreams lists the streams whose name starts with prefix.
 func (c *Client) EventStreams(ctx context.Context, prefix string) ([]string, error) {
 	res, err := c.Query(ctx, `SELECT DISTINCT stream FROM events WHERE starts_with(stream, $1) ORDER BY stream`, prefix)
 	if err != nil {
@@ -182,8 +162,6 @@ func (c *Client) EventStreams(ctx context.Context, prefix string) ([]string, err
 	})
 }
 
-// PurgeEvents deletes a whole stream. Events are append-only (a trigger refuses UPDATE and DELETE); this is the
-// one door, for removing a conversation, and it deletes nothing but whole streams.
 func (c *Client) PurgeEvents(ctx context.Context, stream string) error {
 	_, err := c.Batch(ctx,
 		S(`SELECT set_config('t12.purge', 'on', true)`),
@@ -191,8 +169,6 @@ func (c *Client) PurgeEvents(ctx context.Context, stream string) error {
 	return err
 }
 
-// ChainHash is the hash both factory logs (record requests and model runs) take over an event line: the SHA-256 of
-// the line's canonical JSON (sorted keys, no spaces, numbers as written) without its "hash" member.
 func ChainHash(line []byte) (string, error) {
 	var m map[string]any
 	if err := store.Decode(line, &m); err != nil {
@@ -209,9 +185,6 @@ func ChainHash(line []byte) (string, error) {
 	return store.SHA256(data), nil
 }
 
-// VerifyChain lists what is wrong with rows as one stream's complete log starting at seq 1: a seq that is not
-// the position, a prev that is not the hash before it (genesis for the first), a line whose own seq/prev/hash
-// members disagree with the row, or a line that was edited (its hash does not match). Empty means sound.
 func VerifyChain(rows []EventRow, genesis string) []string {
 	var problems []string
 	prev := genesis

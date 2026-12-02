@@ -161,7 +161,6 @@ func TestCloudProjectsAndHomeResolveWorkerBoundProjects(t *testing.T) {
 	if _, err := home.Create(reqID, map[string]any{"title": "Worker bound", "opened_by": "person:op@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	// Simulate worker binding a project using a temp dir that does not exist on Vercel.
 	if _, err := home.Append(reqID, record.Event{
 		Type: record.EvProjectBound,
 		Detail: map[string]any{
@@ -172,7 +171,6 @@ func TestCloudProjectsAndHomeResolveWorkerBoundProjects(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Also bind a conversation for "shop" using a worker temp dir path.
 	shopReqID := "r-20261128-153002-ef56"
 	if _, err := home.Create(shopReqID, map[string]any{"title": "Shop feature", "opened_by": "person:op@example.com"}); err != nil {
 		t.Fatal(err)
@@ -196,8 +194,6 @@ func TestCloudProjectsAndHomeResolveWorkerBoundProjects(t *testing.T) {
 	}
 	v := viewer{User: access.User{Email: "op@example.com", Operator: true}}
 
-	// Note: worker-app has stateProject="" here unless set, so let's also register worker-app without RepoDir or set state.json;
-	// here shopReqID has github="acme/shop" which should resolve to "shop" even with worker temp dir.
 	prodRec := httptest.NewRecorder()
 	srv.projectsPage(prodRec, httptest.NewRequest(http.MethodGet, "/api/projects", nil), v)
 	if prodRec.Code != http.StatusOK {
@@ -266,14 +262,12 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Stale local-only project with empty Repository must NOT appear in cloud mode.
 	if err := home.RegisterProject(record.ConnectedProject{
 		Name:    "stale-local",
 		RepoDir: "/Users/someone/local-only",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Cloud-synced snapshot project on SSoT home/projects/<name>/config.json.
 	snapDir := filepath.Join(home.Dir, "projects", "cloud-snap")
 	if err := os.MkdirAll(snapDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -282,7 +276,6 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	// Conversation linked to GitHub repo without local boundRepo, plus visual snapshot & task metrics.
 	reqID := "r-20261128-160000-ab12"
 	if _, err := home.Create(reqID, map[string]any{
 		"title":      "Cloud portal dashboard",
@@ -336,7 +329,6 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 	}
 	v := viewer{User: access.User{Email: "op@example.com", Operator: true}}
 
-	// Verify /api/projects excludes stale-local and discovers cloud-snap.
 	prodRec := httptest.NewRecorder()
 	srv.projectsPage(prodRec, httptest.NewRequest(http.MethodGet, "/api/projects", nil), v)
 	if prodRec.Code != http.StatusOK {
@@ -353,7 +345,6 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 		t.Fatalf("cloud-snap missing from cloud projects seen: %v", pv.Seen)
 	}
 
-	// Verify /api/p/cloud-snap exposes teamRoles, contributors, milestones, and release center.
 	pReq := httptest.NewRequest(http.MethodGet, "/api/p/cloud-snap", nil)
 	pReq.SetPathValue("project", "cloud-snap")
 	pRec := httptest.NewRecorder()
@@ -381,7 +372,6 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 		t.Fatalf("release = %+v, want PrimaryRequest=%s and CanSignOff=true", pp.Release, reqID)
 	}
 
-	// Verify /api/c/{id}/conversation exposes pairs visual snapshots.
 	cReq := httptest.NewRequest(http.MethodGet, "/api/c/"+reqID+"/conversation", nil)
 	cReq.SetPathValue("id", reqID)
 	cRec := httptest.NewRecorder()
@@ -397,7 +387,6 @@ func TestCloudSidebarFiltersLocalAndDiscoversSnapshotsAndReleases(t *testing.T) 
 		t.Fatalf("conversation pairs = %+v", cp.Pairs)
 	}
 
-	// Sign off via project-level release endpoint, then trigger merge.
 	signForm := url.Values{"verb": {"signoff"}, "request": {reqID}}
 	signReq := httptest.NewRequest(http.MethodPost, "/api/p/cloud-snap/release", strings.NewReader(signForm.Encode()))
 	signReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -448,14 +437,12 @@ func TestCloudTeamEndpointsAndStagingSession(t *testing.T) {
 	}
 	v := viewer{User: access.User{Email: "op@example.com", Operator: true}}
 
-	// Verify /api/session exposes staging environment + stateBranch.
 	sessRec := httptest.NewRecorder()
 	srv.session(sessRec, httptest.NewRequest(http.MethodGet, "/api/session", nil))
 	if sessRec.Code != http.StatusOK || !strings.Contains(sessRec.Body.String(), `"environment":"staging"`) || !strings.Contains(sessRec.Body.String(), `"stateBranch":"staging"`) {
 		t.Fatalf("unexpected session response: %d %s", sessRec.Code, sessRec.Body.String())
 	}
 
-	// Create team -> assign project -> invite member -> inspect team detail & project access inheritance.
 	createForm := url.Values{"name": {"Commerce"}, "description": {"Storefront apps"}}
 	cReq := httptest.NewRequest(http.MethodPost, "/api/teams", strings.NewReader(createForm.Encode()))
 	cReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")

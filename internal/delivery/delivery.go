@@ -1,23 +1,3 @@
-// Package delivery records what happened outside the factory (Phase 7 of the Python core).
-//
-// The core never talks to a forge or Asana and holds no credentials. An adapter, a separate
-// program the host runs, does the remote work and writes a JSON report; `t12 deliver` records
-// that report as evidence. The core's job is to make the record honest:
-//
-//   - Delivery happens only for a local-verified run whose QC passed on the candidate commit,
-//     with the event chain intact and HEAD on the candidate.
-//   - The delivery is pinned to the reviewed head: the report's head must equal the candidate
-//     commit. A delivery for any other commit is refused.
-//   - Outcomes are exactly four. confirmed: the remote state was read back and matches.
-//     rejected: the remote definitively said no, or definitively does not match. denied: a
-//     mutation was refused for permission or policy reasons. uncertain: the adapter could not
-//     establish what happened (timeout, 5xx, a failed read); nothing may be assumed.
-//   - An uncertain outcome blocks further delivery for that adapter until an explicit
-//     `--resolves` delivery whose report describes a read-back, because a blind retry after an
-//     uncertain mutation can duplicate the effect or miss that the first one landed.
-//   - A 401/403 on a read is uncertain, never denied; a 5xx during confirmation is uncertain,
-//     never rejected. The adapters enforce this; the core records the outcome the report claims,
-//     so the report is where the distinction is made and audited.
 package delivery
 
 import (
@@ -33,7 +13,6 @@ var (
 	Outcomes = []string{"confirmed", "rejected", "denied", "uncertain"}
 )
 
-// Last is the latest delivery attempt through the adapter, nil when there is none.
 func Last(run model.Run, adapter string) map[string]any {
 	deliveries := model.List(run["deliveries"])
 	for _, deliverie := range slices.Backward(deliveries) {
@@ -44,8 +23,6 @@ func Last(run model.Run, adapter string) map[string]any {
 	return nil
 }
 
-// CheckAllowed: delivery needs a certified run, QC passed on the candidate, and a clear lane. An
-// open uncertain outcome blocks a new delivery attempt for that adapter until a resolving report arrives.
 func CheckAllowed(run model.Run, adapter string, resolves bool) error {
 	if phase := model.Str(run["phase"]); phase != "local-verified" {
 		return fmt.Errorf("deliver requires phase 'local-verified', run is %s", profile.Repr(phase))
@@ -60,7 +37,6 @@ func CheckAllowed(run model.Run, adapter string, resolves bool) error {
 	return nil
 }
 
-// CheckHead pins the delivery to the reviewed head.
 func CheckHead(run model.Run, head any) error {
 	candidate := model.Str(model.Obj(run["candidate"])["commit"])
 	if candidate == "" {
@@ -77,8 +53,6 @@ func CheckHead(run model.Run, head any) error {
 	return nil
 }
 
-// Record appends a delivery attempt. The report is the adapter's claim; the core checks its
-// shape and its head pinning, then records it with the evidence ref of the stored report.
 func Record(run model.Run, adapter string, report map[string]any, reportRef map[string]any) (map[string]any, error) {
 	outcome, _ := report["outcome"].(string)
 	if !slices.Contains(Outcomes, outcome) {

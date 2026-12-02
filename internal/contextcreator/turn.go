@@ -13,10 +13,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
 
-// Moves are the moves of version 0 of the Context creator.
 var Moves = []string{"capture", "mirror", "ask", "confirm"}
 
-// BulletUpdate is a change to one map bullet; a field the call left out is nil.
 type BulletUpdate struct {
 	ID    string
 	Text  *string
@@ -25,7 +23,6 @@ type BulletUpdate struct {
 	Turn  *int
 }
 
-// GapChange is a new gap (ID "") or a change to one the state has; a field the call left out is nil.
 type GapChange struct {
 	ID         string
 	Text       *string
@@ -35,56 +32,39 @@ type GapChange struct {
 	Resolution *string
 }
 
-// TurnReply is an accepted call of the `turn` tool. Map, MapSeq, GapList and GapSeq are the map and the gaps
-// after the call's changes, which the factory applies to the state as they are.
 type TurnReply struct {
 	Move            string
 	Message         string
 	Stage           string
 	ConfirmAccepted bool
-	// Recommended and Options are what the person is offered with the message; the options of a confirm are fixed
-	// by the factory.
-	Recommended string
-	Options     []string
-	// Handover is true when the factory hands over after this turn: the person accepted the confirm, or no turns
-	// are left.
-	Handover bool
-	Add      []Bullet
-	Update   []BulletUpdate
-	Remove   []string
-	Gaps     []GapChange
-	Map      []Bullet
-	MapSeq   int
-	GapList  []Gap
-	GapSeq   int
+	Recommended     string
+	Options         []string
+	Handover        bool
+	Add             []Bullet
+	Update          []BulletUpdate
+	Remove          []string
+	Gaps            []GapChange
+	Map             []Bullet
+	MapSeq          int
+	GapList         []Gap
+	GapSeq          int
 }
 
-// TurnContext is what a call of the `turn` tool is judged against.
 type TurnContext struct {
-	// TurnsLeft is the turns the Context creator has after this one (0 forces the hand-over).
-	TurnsLeft int
-	// FirstRun says no project frame exists yet.
-	FirstRun bool
-	// Turns is the Context creator's turns so far; the person's words of turns 0 to Turns exist.
-	Turns int
-	// Bullets and Gaps are the map and the gaps as they are, with the counters of their ids.
-	Bullets   []Bullet
-	BulletSeq int
-	Gaps      []Gap
-	GapSeq    int
-	// Said is what the person has said, by turn: turn 0 is the brief and the text of the attachments, turn n the
-	// replies that answer the Context creator's turn n.
-	Said map[int][]string
-	// AnsweredMove is the move of the Context creator's last message when the person has answered it since, else "".
+	TurnsLeft    int
+	FirstRun     bool
+	Turns        int
+	Bullets      []Bullet
+	BulletSeq    int
+	Gaps         []Gap
+	GapSeq       int
+	Said         map[int][]string
 	AnsweredMove string
-	// Declined is true when the person picked the "no" option of a confirm: they did not accept it.
-	Declined bool
+	Declined     bool
 }
 
-// CallError is a refused call: Error is the text the model is told, Errors the same as short structured errors.
 type CallError struct {
-	Errors []GateError
-	// GateRefused is true when the folder failed gates 1 to 3.
+	Errors      []GateError
 	GateRefused bool
 	text        string
 }
@@ -111,7 +91,6 @@ func callError(rule, path, format string, a ...any) *CallError {
 	return callErrors(GateError{Gate: "call", Rule: rule, Path: path, Message: fmt.Sprintf(format, a...)})
 }
 
-// rawTurn is the arguments of a call that passed the schema, read into Go.
 type rawTurn struct {
 	Move     string `json:"move"`
 	Message  string `json:"message"`
@@ -146,12 +125,6 @@ type rawTurn struct {
 	Options         []string `json:"options"`
 }
 
-// CheckTurn judges the arguments of one call of the `turn` tool: the schema; an empty message; every change to
-// the map (an id that does not exist, a `said` bullet whose quote the person never said); every change to the
-// gaps; and the two rules the code enforces: no `confirm` move while a must-settle gap is open, and a
-// hand-over only after the person's accepted confirm (confirm_accepted, true only when the person is answering
-// a confirm), except that when no turns are left the factory hands over what it has. The error says everything
-// that is wrong so the model can fix it in the same session; it is a *CallError.
 func CheckTurn(args map[string]any, c TurnContext) (TurnReply, error) {
 	var r TurnReply
 	if err := ContactPersonTool.Check(args); err != nil {
@@ -349,7 +322,6 @@ func CheckTurn(args map[string]any, c TurnContext) (TurnReply, error) {
 	return r, nil
 }
 
-// schemaError turns the schema's violations into structured errors.
 func schemaError(tool Tool, args map[string]any, err error) *CallError {
 	var errs []GateError
 	for _, v := range schemaViolations(tool, args) {
@@ -360,18 +332,14 @@ func schemaError(tool Tool, args map[string]any, err error) *CallError {
 	return c
 }
 
-// turnsLeft is how many turns the Context creator has after the next one.
 func turnsLeft(st *State) int {
 	return max(0, st.MaxTurns-(st.Turns+1))
 }
 
-// sessionFail is a session that did not give an accepted call.
 type sessionFail struct {
-	status string
-	detail string
-	// errs are the last refused call's errors, kept for the next session.
-	errs []GateError
-	// gateRefused is true when the session ended rejected because the folder kept failing gates 1 to 3.
+	status      string
+	detail      string
+	errs        []GateError
 	gateRefused bool
 	what        string
 }
@@ -380,7 +348,6 @@ func (f *sessionFail) Error() string {
 	return fmt.Sprintf("%s ended %q: %s", f.what, f.status, f.detail)
 }
 
-// turnContext is the state as a call of the `turn` tool is judged against.
 func (e *Engine) turnContext(st *State, turns []Turn, attachments []namedText) TurnContext {
 	said := map[int][]string{0: {st.Request}}
 	for _, a := range attachments {
@@ -395,9 +362,6 @@ func (e *Engine) turnContext(st *State, turns []Turn, attachments []namedText) T
 		Gaps: st.Gaps, GapSeq: st.GapSeq, Said: said, AnsweredMove: answeredMove(turns), Declined: declinedConfirm(turns)}
 }
 
-// answeredMove is the move of the Context creator's last message when the person has answered it since: the
-// message just before the person's trailing turns. A hand-over is no move the person answers (they are told it, or
-// it was held back), so it counts as none.
 func answeredMove(turns []Turn) string {
 	i := len(turns)
 	for i > 0 && turns[i-1].Speaker == SpeakerPerson {
@@ -409,14 +373,10 @@ func answeredMove(turns []Turn) string {
 	return turns[i-1].Move
 }
 
-// declinedConfirm is true when the person's last turn is the "no" option of a confirm: the options are the
-// factory's, and a picked option is stored as its text.
 func declinedConfirm(turns []Turn) bool {
 	return answeredMove(turns) == "confirm" && turns[len(turns)-1].Message == ConfirmChange
 }
 
-// containsWords is true when quote is in text on word boundaries: "no" is not in "I don't know". Both are
-// normalized.
 func containsWords(text, quote string) bool {
 	first, _ := utf8.DecodeRuneInString(quote)
 	last, _ := utf8.DecodeLastRuneInString(quote)
@@ -438,8 +398,6 @@ func containsWords(text, quote string) bool {
 
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-// runTurn runs one Context creator session. It returns the accepted reply, or a *sessionFail that says how the
-// session ended. Either way the session's usage is in the state.
 func (e *Engine) runTurn(st *State) (*TurnReply, *sessionFail, error) {
 	fr, _, err := e.frameOf(st)
 	if err != nil {
@@ -513,9 +471,6 @@ func (e *Engine) runTurn(st *State) (*TurnReply, *sessionFail, error) {
 	return accepted, nil, nil
 }
 
-// applyTurn records an accepted turn: the map, the gaps and the stage go into the state, the message into the
-// transcript. When the person accepted the confirm (or no turns are left) the message is the hand-over message:
-// it is held until gate 4 decides whether the person sees it, and the spec writer runs next.
 func (e *Engine) applyTurn(st *State, r *TurnReply, now time.Time) (*Contact, error) {
 	st.Turns++
 	st.Map, st.MapSeq, st.Gaps, st.GapSeq = r.Map, r.MapSeq, r.GapList, r.GapSeq

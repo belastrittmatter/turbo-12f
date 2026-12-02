@@ -93,17 +93,11 @@ func (c *Client) CheckAuth(ctx context.Context) (ghrepo.AuthStatus, error) {
 // RepoTargets is where the token's person can put a new repository. A GitHub App user token acts only where the App is
 // installed, and a repository that does not exist yet is reachable only by an installation on all repositories.
 type RepoTargets struct {
-	// Orgs are the organisations with such an installation.
-	Orgs []string
-	// OwnReady says the person's own account has one; true when GitHub cannot tell (a token that is not a GitHub
-	// App user token), so nothing is refused on a guess.
+	Orgs     []string
 	OwnReady bool
-	// AppSlug names the App (for its install page) when any installation is visible.
-	AppSlug string
+	AppSlug  string
 }
 
-// RepoTargets reads GET /user/installations for login, the token's person. A token that cannot list installations
-// lists the person's organisations instead (GET /user/orgs).
 func (c *Client) RepoTargets(ctx context.Context, login string) (RepoTargets, error) {
 	var installs struct {
 		Installations []struct {
@@ -235,7 +229,6 @@ func (c *Client) CreateRepo(ctx context.Context, owner, name string, private, au
 	return repo, nil
 }
 
-// EnableActions turns GitHub Actions on for a repository, allowing every action (PUT /repos/{repo}/actions/permissions).
 func (c *Client) EnableActions(ctx context.Context, repoSlug string) error {
 	parsed, err := ghrepo.ParseRepoRef(repoSlug)
 	if err != nil {

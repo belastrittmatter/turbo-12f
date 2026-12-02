@@ -13,11 +13,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// suiteItemMs is what each new unit-tier item is assumed to add to the unit tier, in
-// milliseconds: the analyzer's list is refused when the suite would not stay in its limit.
 const suiteItemMs = 100
 
-// spec is a list item as the record stores it, from the tool call's item.
 func spec(raw any) map[string]any {
 	item := model.Obj(raw)
 	criteria := []any{}
@@ -37,7 +34,6 @@ func specs(raw any) []map[string]any {
 	return out
 }
 
-// badSpecs names the first thing wrong with the items a role proposed, or "".
 func badSpecs(items []map[string]any, criteriaCount int, tiers []string) string {
 	for position, item := range items {
 		position++
@@ -64,8 +60,6 @@ func intList(ints []int) string {
 	return "[" + strings.Join(parts, ", ") + "]"
 }
 
-// findingIDs are the ids of the review findings the analyzer must answer; the review's report is read from the
-// run's evidence, and a report that is missing or changed is an error.
 func findingIDs(h record.Home, run model.Run, tdd map[string]any) ([]string, error) {
 	findings := model.Obj(tdd["findings"])
 	if ids := model.StringList(findings["ids"]); len(ids) > 0 {
@@ -118,8 +112,6 @@ func idString(v any) string {
 	return string(data)
 }
 
-// SuiteBudgetProblem is the refusal when the unit tier plus this list's new unit items would
-// not fit the unit limit: the measured time plus 0.1 s for each new unit item, over the limit.
 func SuiteBudgetProblem(suiteS float64, unitItems int) string {
 	suiteMs := int(suiteS*1000 + 0.5)
 	if suiteMs+suiteItemMs*unitItems <= TDDLimitS*1000 {
@@ -131,8 +123,6 @@ func SuiteBudgetProblem(suiteS float64, unitItems int) string {
 		suiteS, unitItems, TDDLimitS, suiteS, float64(suiteItemMs*unitItems)/1000, suiteS+float64(suiteItemMs*unitItems)/1000)
 }
 
-// Analyze takes the analyzer's test list: checks it against the criteria, the review's
-// findings and the time the unit tier has left, then records the items and moves to red.
 func (e Engine) Analyze(args map[string]any) (string, error) {
 	if e.Lane != nil {
 		return "", fmt.Errorf("the analyzer does not run in a lane")
@@ -293,7 +283,6 @@ func hasTodo(tdd map[string]any) bool {
 	return false
 }
 
-// Redundant is the item texts the analyzer pruned, from its `redundant: <text> (<why>)` gaps.
 func Redundant(tdd map[string]any) []string {
 	out := []string{}
 	for _, g := range model.StringList(tdd["gaps"]) {

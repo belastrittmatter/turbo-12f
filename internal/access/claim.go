@@ -6,10 +6,8 @@ import (
 	"strings"
 )
 
-// canBuildIn reports whether a team role may add projects to the team and work in them.
 func canBuildIn(role string) bool { return role == TeamOwner || role == TeamMember }
 
-// TeamsToBuildIn are the teams u may start projects in (owner or member), earliest first.
 func (st State) TeamsToBuildIn(u User) []WorkspaceTeam {
 	var out []WorkspaceTeam
 	for _, wt := range st.Workspaces {
@@ -30,9 +28,6 @@ func (st State) TeamsToBuildIn(u User) []WorkspaceTeam {
 	return out
 }
 
-// ClaimProject puts a project a person just started into one of their teams, so it belongs to a team from the first
-// minute and the whole team can work in it. teamSlug names the team; empty means their earliest team, and a person
-// with no team gets a personal one, an Operator included. The project must not belong to another team.
 func (s Store) ClaimProject(by User, project, teamSlug string) (WorkspaceTeam, error) {
 	project = strings.TrimSpace(project)
 	teamSlug = strings.TrimSpace(teamSlug)

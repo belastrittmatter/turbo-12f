@@ -13,11 +13,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 )
 
-// boardSyncEvery is how often a self-hosted server syncs every project's board with GitHub.
 const boardSyncEvery = 2 * time.Minute
 
-// boardSystemUser is who the board's unattended work acts as. The automations a project's Editors switched on run
-// without a person at the page, with the factory's own authority; the audit log names this actor.
 const boardSystemUser = "board-automation"
 
 type boardLoop struct {
@@ -27,7 +24,6 @@ type boardLoop struct {
 	done sync.WaitGroup
 }
 
-// boardBase is the board service of this server, or nil when it has no database.
 func (s *Server) boardBase() *board.Service {
 	if s.Board != nil {
 		return s.Board
@@ -48,7 +44,6 @@ func (s *Server) boardWithGitHub(svc *board.Service, project, who string) *board
 		return svc
 	}
 	fallback := hg.Token
-	// The token is looked up once per use of the service (one request or one sync), not once per GitHub call.
 	pick := sync.OnceValue(func() string { return s.projectGitHubToken(context.Background(), project, who) })
 	gh := *hg
 	gh.Token = func(ctx context.Context) (string, error) {
@@ -62,8 +57,6 @@ func (s *Server) boardWithGitHub(svc *board.Service, project, who string) *board
 	return &c
 }
 
-// projectGitHubToken is the GitHub token for a project's repository: the GitHub connection of the person who
-// connected the project, else that of who. Empty when neither has one, and the caller uses the factory's own login.
 func (s *Server) projectGitHubToken(ctx context.Context, project, who string) string {
 	var people []string
 	if cp, found, err := s.Home.FindProjectByName(project); err == nil && found && strings.Contains(cp.ConnectedBy, "@") {
@@ -89,9 +82,6 @@ func (s *Server) boardSystem() (*board.Service, board.Actor) {
 	return base.With(boardFactory{s: s, v: v}), board.Actor{Email: boardSystemUser, CanRun: true}
 }
 
-// BoardEvent applies a verified GitHub webhook event to the board of the project that owns the repository. It
-// reports Ignored when no project does, so a webhook installed on a repository the factory does not know is not an
-// error.
 func (s *Server) BoardEvent(ctx context.Context, event string, body []byte) (board.EventResult, error) {
 	if !board.HandlesEvent(event) {
 		return board.EventResult{Ignored: "event " + event}, nil
@@ -114,8 +104,6 @@ func (s *Server) BoardEvent(ctx context.Context, event string, body []byte) (boa
 	return s.boardWithGitHub(svc, cp.Name, "").ApplyEvent(ctx, board.Project{Name: cp.Name, Repository: cp.Repository}, actor, event, body)
 }
 
-// startBoardSync runs the background sync of a self-hosted server. A cloud deployment has no long-lived process: it
-// follows GitHub through webhooks (BoardEvent) instead.
 func (s *Server) startBoardSync() {
 	every := s.BoardSyncEvery
 	if s.Cloud != nil || every < 0 || s.boardBase() == nil {
@@ -151,8 +139,6 @@ func (s *Server) stopBoardSync() {
 	s.boardLoop.done.Wait()
 }
 
-// syncBoards syncs every active project that has a repository. A project synced less than half a period ago (by
-// this or another server) is skipped; the per-project lease and the rate-limit backoff inside Sync do the rest.
 func (s *Server) syncBoards(every time.Duration) {
 	svc, actor := s.boardSystem()
 	if svc == nil {

@@ -11,25 +11,19 @@ import (
 	"slices"
 )
 
-// Mutant outcomes.
 const (
 	StatusKilled      = "killed"
 	StatusSurvived    = "survived"
 	StatusBuildFailed = "build-failed"
 )
 
-// TimeoutTest is the pseudo test name recorded when a mutant is killed by
-// the time limit (usually an endless loop).
 const TimeoutTest = "(timeout)"
 
-// Kill is one test that failed on a mutant, with the start of its failure
-// message. Test is "<module-relative package>.<TestName>".
 type Kill struct {
 	Test string `json:"test"`
 	Msg  string `json:"msg,omitempty"`
 }
 
-// Entry is one mutant in the report.
 type Entry struct {
 	File      string `json:"file"`
 	Function  string `json:"function"`
@@ -38,21 +32,19 @@ type Entry struct {
 	Original  string `json:"original"`
 	Mutated   string `json:"mutated"`
 	Status    string `json:"status"`
-	Uncovered bool   `json:"uncovered,omitempty"` // no test reaches the changed code in its own process; it was run all the same
+	Uncovered bool   `json:"uncovered,omitempty"`
 	KilledBy  []Kill `json:"killed_by,omitempty"`
 	FirstSeen string `json:"first_seen"`
 	LastRun   string `json:"last_run"`
-	KilledAt  string `json:"killed_at,omitempty"` // date the entry last turned from not-killed to killed
-	Stale     bool   `json:"stale,omitempty"`     // the code has no such mutant any more
+	KilledAt  string `json:"killed_at,omitempty"`
+	Stale     bool   `json:"stale,omitempty"`
 }
 
-// Report is the local mutation report, keyed by fingerprint.
 type Report struct {
 	Version int               `json:"version"`
 	Entries map[string]*Entry `json:"entries"`
 }
 
-// Result is the outcome of one mutant in one run.
 type Result struct {
 	Mutant    Mutant
 	Status    string
@@ -60,7 +52,6 @@ type Result struct {
 	KilledBy  []Kill
 }
 
-// LoadReport reads a report; a missing file is an empty report.
 func LoadReport(file string) (*Report, error) {
 	b, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
@@ -79,7 +70,6 @@ func LoadReport(file string) (*Report, error) {
 	return r, nil
 }
 
-// Save writes the report atomically (temp file, then rename).
 func (r *Report) Save(file string) error {
 	b, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
@@ -102,10 +92,6 @@ func (r *Report) Save(file string) error {
 	return os.Rename(tmp.Name(), file)
 }
 
-// Merge records results under their fingerprints. An existing entry is
-// updated in place, never duplicated; it keeps its first_seen date. An entry
-// that turns killed gets killed_at set to today; one that stops being killed
-// loses it. date is "YYYY-MM-DD".
 func (r *Report) Merge(results []Result, date string) {
 	for _, res := range results {
 		m := res.Mutant
@@ -128,8 +114,6 @@ func (r *Report) Merge(results []Result, date string) {
 	}
 }
 
-// MarkStale flags entries of the given files that no result of this run
-// produced: the code they described changed or went away.
 func (r *Report) MarkStale(files map[string]bool, current map[string]bool) {
 	for fp, e := range r.Entries {
 		if files[e.File] && !current[fp] {
@@ -138,12 +122,10 @@ func (r *Report) MarkStale(files map[string]bool, current map[string]bool) {
 	}
 }
 
-// Score is the tally of one package.
 type Score struct {
 	Killed, Survived, BuildFailed int
 }
 
-// Percent is killed over killed plus survived; build failures do not count.
 func (s Score) Percent() float64 {
 	if s.Killed+s.Survived == 0 {
 		return 100
@@ -151,8 +133,6 @@ func (s Score) Percent() float64 {
 	return 100 * float64(s.Killed) / float64(s.Killed+s.Survived)
 }
 
-// Scores tallies the live entries per package directory. Stale entries are
-// left out.
 func (r *Report) Scores() map[string]Score {
 	out := map[string]Score{}
 	for _, e := range r.Entries {
@@ -173,8 +153,6 @@ func (r *Report) Scores() map[string]Score {
 	return out
 }
 
-// Survivors lists the live surviving entries of a package directory in
-// file and line order.
 func (r *Report) Survivors(dir string) []*Entry {
 	var out []*Entry
 	for _, e := range r.Entries {

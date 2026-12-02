@@ -12,8 +12,6 @@ import (
 
 var mockNow = time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
 
-// plannerMock is the mock of the Proactive Planner conversation as the factory drew it: four pages that are
-// nothing alike (a matrix of tasks, a day's schedule, a review, a budget).
 func plannerMock() rolecontext.MockUISpec {
 	return rolecontext.MockUISpec{
 		Template: rolecontext.TemplateDashboard, Mood: "calm", Font: "sans", Brand: "Proactive Planner",
@@ -50,7 +48,6 @@ func plannerMock() rolecontext.MockUISpec {
 	}
 }
 
-// bakeryMock is the mock of the bakery blog conversation: a blog, whose post page is not its home page.
 func bakeryMock() rolecontext.MockUISpec {
 	return rolecontext.MockUISpec{
 		Template: rolecontext.TemplateBlog, Mood: "warm", Font: "serif", Brand: "Lan's Bakery Blog",
@@ -116,7 +113,6 @@ func TestEachScreenIsComposedFromWhatItIsFor(t *testing.T) {
 }
 
 func TestAChartIsOnlyDrawnForNumbers(t *testing.T) {
-	// A to-do app has no chart on any screen, whatever the template and design.
 	for _, d := range []string{"", designCircuit, designPaddock, designBrand} {
 		for _, s := range todoMock().Screens {
 			doc := renderMockUI(todoMock(), s.ID, "desktop", d, "n", mockNow)
@@ -127,18 +123,15 @@ func TestAChartIsOnlyDrawnForNumbers(t *testing.T) {
 			}
 		}
 	}
-	// A factory that asks for a chart on dates gets a list.
 	dates := rolecontext.MockScreen{ID: "overview", Name: "Overview", Layout: layoutChart, Headline: "Overview",
 		Items: []rolecontext.MockItem{{Title: "Sourdough", Meta: "Nov 28"}, {Title: "Rye", Meta: "Nov 12"}, {Title: "Pear galette", Meta: "Nov 19"}}}
 	if got := layoutOf(dates); got != layoutList {
 		t.Errorf("a chart of dates: %s", got)
 	}
-	// Numbers on a page that is not about numbers are an index, not data.
 	counted := rolecontext.MockScreen{ID: "levels", Name: "Levels", Headline: "Levels", Items: []rolecontext.MockItem{{Title: "A", Meta: "1"}, {Title: "B", Meta: "2"}, {Title: "C", Meta: "3"}}}
 	if got := layoutOf(counted); got != layoutList {
 		t.Errorf("numbered rows: %s", got)
 	}
-	// A page about usage whose items are numbers is a chart.
 	usage := rolecontext.MockScreen{ID: "usage", Name: "Usage", Headline: "Usage this month", Items: []rolecontext.MockItem{{Title: "Builds", Meta: "42"}, {Title: "Deploys", Meta: "18"}, {Title: "Checks", Meta: "130"}}}
 	if got := layoutOf(usage); got != layoutChart {
 		t.Errorf("usage numbers: %s", got)
@@ -176,13 +169,11 @@ func TestTheBudgetIsDrawnFromItsOwnNumbers(t *testing.T) {
 
 func TestTheScheduleSitsOnItsTimes(t *testing.T) {
 	doc := renderMockUI(plannerMock(), "daily-schedule", "desktop", "", "n", mockNow)
-	// The day starts at 08:00 (the first slot is 08:30) and shows the working hours to 17:00; an hour is 80px.
 	for _, want := range []string{`data-layout="calendar"`, `<span style="top:0px">08:00</span>`, `<span style="top:720px">17:00</span>`} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("the schedule lacks %q", want)
 		}
 	}
-	// Every block is its own box, placed at its start and as tall as it lasts, less a 3px gap to the next.
 	slot := regexp.MustCompile(`<li class="slot[^"]*" style="top:([\d.]+)px;height:([\d.]+)px;left:calc\(100% \* (\d+) / (\d+)\);width:calc\(100% / (\d+) - (\d+)px\)">.*?<b>([^<]+)</b><span class="meta num">([^<]+)</span>`)
 	got := slot.FindAllStringSubmatch(doc, -1)
 	want := []struct{ top, height, title, time string }{
@@ -199,7 +190,6 @@ func TestTheScheduleSitsOnItsTimes(t *testing.T) {
 			t.Errorf("block %d is %v, want %+v alone in its lane", i, m[1:], want[i])
 		}
 	}
-	// Neighbours never touch: each block ends before the next one starts.
 	for i := 1; i < len(got); i++ {
 		prevEnd := atof(got[i-1][1]) + atof(got[i-1][2])
 		if prevEnd >= atof(got[i][1]) {
@@ -243,7 +233,6 @@ func TestTheEisenhowerMatrixIsFourQuadrantsWhateverTheFactoryFilled(t *testing.T
 	if n := strings.Count(doc, `<section class="q`); n != 4 {
 		t.Errorf("%d quadrants", n)
 	}
-	// The truncated axes the factory wrote are not repeated on the tasks.
 	if strings.Contains(doc, "Important &amp; Urge") {
 		t.Error("a task repeats its quadrant's axes")
 	}
@@ -346,8 +335,6 @@ func TestEveryDesignDrawsTheSameMinimalFrameInItsOwnColours(t *testing.T) {
 	if !strings.Contains(brand, `--primary:#4f46e5`) {
 		t.Error("the brand design lost the factory's colours")
 	}
-	// Left alone, an app draws in the dark design and keeps its links free of a design; so does a design that was
-	// retired (the pit wall) or never existed.
 	for _, d := range []string{"", "pitwall", "no-such-design"} {
 		doc := renderMockUI(plannerMock(), "daily-schedule", "desktop", d, "n", mockNow)
 		if !strings.Contains(doc, `data-design="circuit"`) || strings.Contains(doc, "&amp;design=") {

@@ -7,28 +7,25 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// Verdicts of comparing the head a forge reports with the reviewed candidate.
 const (
 	match    = "match"
 	mismatch = "mismatch"
 	unknown  = "unknown"
 )
 
-// change is what the flow reads off a pull or merge request.
 type change struct {
 	head, target any
 	ref          *string
 }
 
-// forge is one forge's side of the shared flow. Paths are relative to api(apiBase, target).
 type forge struct {
 	flagSet
 	tokenEnv, noTarget string
-	urlEnv, urlDefault string // where the API base comes from when the command has no --api-base
-	issueAdapter       string // the intake adapter whose issues a same-repo change request closes; "" none
+	urlEnv, urlDefault string
+	issueAdapter       string
 
-	noun, label, idKey string // "pull request", "PR #", "number"
-	collection         string // path of the change requests; one is at collection/id
+	noun, label, idKey string
+	collection         string
 
 	resolve    func(env common.Env, run map[string]any, explicit, apiBase string) string
 	api        func(apiBase, target string) string
@@ -39,12 +36,9 @@ type forge struct {
 	read       func(body any) change
 	compare    func(actual any, candidate string) string
 	describe   func(actual any) string
-	// tip checks the branch's own head against the candidate; nil when the forge has no such
-	// check. An empty outcome is a pass.
-	tip func(branchBody any, branch, candidate string) (outcome, detail string)
+	tip        func(branchBody any, branch, candidate string) (outcome, detail string)
 }
 
-// input is one create-request run.
 type input struct {
 	home              record.Home
 	taskID, token     string
@@ -92,8 +86,6 @@ func (f *forge) main(args []string, env common.Env) int {
 	return finish(env, f.adapter, fl.out, data)
 }
 
-// deliver finds or creates the change request for the run's branch and reports what the
-// forge shows afterwards.
 func (f *forge) deliver(env common.Env, in input) (common.Report, error) {
 	branch, err := runString(in.run, "branch")
 	if err != nil {
@@ -204,7 +196,6 @@ func (f *forge) deliver(env common.Env, in input) (common.Report, error) {
 	return done("confirmed", name+" created with the reviewed head", pr.ref)
 }
 
-// exact compares a full hash: the forge reports the same text as the candidate or another commit.
 func exact(actual any, candidate string) string {
 	if s, ok := actual.(string); ok && s == candidate {
 		return match
@@ -212,7 +203,6 @@ func exact(actual any, candidate string) string {
 	return mismatch
 }
 
-// listItems is a JSON array answer.
 func listItems(listing any) ([]any, bool) {
 	items, ok := listing.([]any)
 	return items, ok

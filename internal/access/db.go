@@ -14,12 +14,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// Every mutation reads one consistent snapshot of the identity tables, lets the caller change it in memory, and
-// writes only the rows that differ in one transaction. The transaction starts by moving access_head from the
-// revision the snapshot carried to the next one; a writer holding a stale snapshot trips the table's CHECK, the
-// transaction rolls back and the mutation runs again on fresh data. Row constraints (primary keys, the unique
-// tailscale and handle indexes, foreign keys) stay as the second line of defence.
-
 const (
 	logStream      = "access"
 	maxWriteTries  = 16
@@ -33,8 +27,6 @@ const (
 
 func bg() context.Context { return context.Background() }
 
-// snapshotSQL is one statement, so every table is read at the same instant. %[1]s and %[2]s are the expressions
-// for sessions and tokens, which only writers need.
 const snapshotSQL = `SELECT
  (SELECT rev FROM access_head),
  (SELECT coalesce(json_agg(json_build_object('email', email, 'operator', operator,
@@ -103,11 +95,6 @@ type (
 	}
 )
 
-// Read returns the accounts, project teams, workspaces, testers and waiting sign-ups. Sessions and one-time
-// tokens are not part of it.
-//
-// A Store from Open serves it from the process's last read while the access_head revision is unchanged (see
-// cache.go); the State is the caller's own copy.
 func (s Store) Read() (State, error) {
 	if s.cache == nil {
 		st, _, err := s.load(bg(), false)
@@ -223,7 +210,6 @@ func (st *State) addTester(req, email string) {
 	}
 }
 
-// clone copies every map and slice so a mutation can be diffed against the snapshot it started from.
 func (st State) clone() State {
 	out := State{
 		Users:      slices.Clone(st.Users),
@@ -256,7 +242,6 @@ func (st State) clone() State {
 	return out
 }
 
-// rows is a State flattened to the row sets of its tables, each keyed by primary key.
 type (
 	pair      struct{ a, b string }
 	memberVal struct {
@@ -413,8 +398,6 @@ func putWsProject(project, slug string) db.Stmt {
 ON CONFLICT (project) DO UPDATE SET slug = EXCLUDED.slug`, project, slug)
 }
 
-// writeStmts is the transaction that turns the snapshot before into cur: deletes children first, then upserts
-// parents first. It returns nil when nothing changed.
 func (s Store) writeStmts(before, cur State, logged []map[string]any, rev int64) ([]db.Stmt, error) {
 	old, now := before.rows(), cur.rows()
 	var dels []db.Stmt
@@ -464,7 +447,6 @@ DELETE FROM users WHERE email = $1`, k, docProfile, docNotifications, docPublicP
 		db.Idem(`DELETE FROM auth_tokens WHERE expires_at < to_timestamp($1::float8)`, nowF),
 		db.Idem(`DELETE FROM team_access_requests WHERE expires_at < to_timestamp($1::float8)`, nowF))
 	stmts = append(stmts, dels...)
-	// Groups were added children first (the order deletes need); upserts need the parents first.
 	for _, g := range slices.Backward(groups) {
 		stmts = append(stmts, g...)
 	}
@@ -496,9 +478,6 @@ func retryPause(ctx context.Context, attempt int) error {
 	}
 }
 
-// update runs fn on a snapshot and writes what it changed. fn may run more than once when another writer got in
-// between, so it must derive everything from its argument. The returned entries go to the access log in the same
-// transaction.
 func (s Store) update(fn func(*State) ([]map[string]any, error)) error {
 	ctx := bg()
 	for attempt := 0; ; attempt++ {
@@ -529,7 +508,6 @@ func (s Store) update(fn func(*State) ([]map[string]any, error)) error {
 	}
 }
 
-// mapWriteErr turns a constraint backstop into the package's own input errors.
 func mapWriteErr(err error) error {
 	switch {
 	case err == nil:
@@ -566,15 +544,11 @@ func (s Store) userByEmail(email string) (User, bool, error) {
 	return s.oneUser(`SELECT `+userCols+` FROM users u WHERE u.email = $1`, email)
 }
 
-// userByTailscaleLogin finds the account that claimed login, or the one whose address is login.
 func (s Store) userByTailscaleLogin(login string) (User, bool, error) {
 	return s.oneUser(`SELECT `+userCols+` FROM users u WHERE (u.tailscale <> '' AND u.tailscale = $1) OR u.email = $1
 ORDER BY (u.tailscale = $1) DESC LIMIT 1`, login)
 }
 
-// User returns the account that holds a live session.
-// A Store from Open remembers the account of a session for a short while (see cache.go); a sign-out on this
-// process, or any change to the identity tables, ends that at once.
 func (s Store) User(sessionID string) (User, bool, error) {
 	if sessionID == "" {
 		return User{}, false, nil
@@ -610,7 +584,6 @@ WHERE x.id = $1 AND x.expires_at >= to_timestamp($2::float8)`, key, unix(s.now()
 	return u, true, nil
 }
 
-// OtherSessions counts the live sessions of the account other than keepSessionID.
 func (s Store) OtherSessions(email, keepSessionID string) (int, error) {
 	keep := ""
 	if keepSessionID != "" {
@@ -625,8 +598,6 @@ func (s Store) OtherSessions(email, keepSessionID string) (int, error) {
 	return n, res.Row(0).Scan(&n)
 }
 
-// SignOut ends one session. Deleting a row cannot conflict with a snapshot writer, which only touches the rows it
-// changed.
 func (s Store) SignOut(sessionID string) error {
 	if sessionID == "" {
 		return nil
@@ -637,10 +608,8 @@ func (s Store) SignOut(sessionID string) error {
 	return err
 }
 
-// LogEntry is one line of the access log.
 type LogEntry = map[string]any
 
-// ReadLog returns the access log, oldest first.
 func (s Store) ReadLog() ([]LogEntry, error) {
 	entries, err := s.DB.ReadLog(bg(), logStream, 0, 0)
 	if err != nil {

@@ -264,8 +264,6 @@ func Main(args []string, env common.Env) int {
 	return 0
 }
 
-// mainCall runs one tool through the forwarder on --socket: the arguments are a JSON object on stdin, the tool's text
-// goes to stdout, and a failure (the tool's own error text included) goes to stderr with exit 1.
 func mainCall(args []string, env common.Env) int {
 	fs := flag.NewFlagSet("context7 call", flag.ContinueOnError)
 	fs.SetOutput(env.Stderr)

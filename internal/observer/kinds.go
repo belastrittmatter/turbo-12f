@@ -91,10 +91,8 @@ type Item struct {
 	EnabledBy      string
 	UserProfile    map[string]any
 	UserProfileFor string
-	// Extra is evidence that has no record of its own, by name (see stage.go). Root is the scratch folder the
-	// evidence is staged in while the decider reads it; both are not stored.
-	Extra map[string]string `json:"-"`
-	Root  string            `json:"-"`
+	Extra          map[string]string `json:"-"`
+	Root           string            `json:"-"`
 }
 
 func (it Item) Key() string { return key(it.Kind, it.Request, it.Source) }
@@ -270,10 +268,8 @@ func (s *scan) releaseGate() *gateView {
 	return s.gate
 }
 
-// ledgerEvidence stands for the release ledger's files in an item's evidence.
 const ledgerEvidence = "release"
 
-// ledgerFiles are the release ledger as files: the checks of the tree, the sign-offs and the holds.
 func (g *gateView) ledgerFiles() map[string]string {
 	lines := func(items any) string {
 		var b strings.Builder
@@ -301,7 +297,6 @@ func (g *gateView) ledgerFiles() map[string]string {
 	}
 }
 
-// item makes an item whose evidence names the request's records (see stage.go). extra may hold ledgerEvidence.
 func (s *scan) item(k Kind, lane, source, question string, facts map[string]any, extra ...string) Item {
 	it := Item{Kind: k, Request: s.req, Project: s.project, Lane: lane, Source: source, Question: question, Facts: facts}
 	var candidates []string

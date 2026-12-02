@@ -10,19 +10,14 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
-// learnedScan is how many of the newest conversations the Observer reads to learn from a person's answers.
 const learnedScan = 60
 
 type learnedPage struct {
-	// Confirmed is what the person confirmed; the Observer uses exactly this.
-	Confirmed []access.LearnedItem `json:"confirmed"`
-	// Suggestions is what the Observer thinks it learned and waits for the person to confirm, edit or dismiss.
-	Suggestions []access.Suggestion `json:"suggestions"`
-	// Answers is how many answers the suggestions come from.
-	Answers int `json:"answers"`
+	Confirmed   []access.LearnedItem `json:"confirmed"`
+	Suggestions []access.Suggestion  `json:"suggestions"`
+	Answers     int                  `json:"answers"`
 }
 
-// answersOf lists the choices the person made, newest conversation first, among options the factory offered.
 func (s *Server) answersOf(email string) ([]access.Answer, error) {
 	ids, err := s.Home.Requests()
 	if err != nil {

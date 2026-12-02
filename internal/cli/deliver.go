@@ -17,9 +17,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// cmdDeliver records an adapter's delivery report as evidence. The core never touches the
-// network: the adapter did the remote work and wrote the report; this command checks the
-// report's shape, pins it to the reviewed head, and enforces the uncertain block.
 func cmdDeliver(e env, set *flag.FlagSet, args []string) error {
 	adapter := set.String("adapter", "", "github, gitlab, bitbucket or asana")
 	report := set.String("report", "", "adapter report JSON (outcome, head, ref)")

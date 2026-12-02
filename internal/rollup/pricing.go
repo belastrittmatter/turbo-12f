@@ -10,19 +10,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// Every dollar figure in the rollups is the priced total of the conversation's recorded agent spans, the same
-// number as the agent timeline. A role report's own cost is only what its harness chose to report (agy reports none),
-// so a conversation that has spans takes its cost from them, and one that has none keeps the report cost.
-
-// noPricing prices nothing, for a rollup that does not read cost and so need not read the spans.
 var noPricing = &Pricing{}
 
-// Pricing holds the span costs of a set of conversations, read in one query.
 type Pricing struct {
 	rows map[string][]metrics.SpendRow
 }
 
-// Unattached is span cost of a role that has no report to carry it, such as the observer.
 type Unattached struct {
 	Role    string
 	Spans   int
@@ -31,8 +24,6 @@ type Unattached struct {
 	Models  []ModelUse
 }
 
-// PricingOf reads the span costs of ids. It returns nil, which prices nothing, when the home has no database or the
-// spans cannot be read; the reports' own cost then stands.
 func PricingOf(h record.Home, ids []string) *Pricing {
 	if h.DB == nil || len(ids) == 0 {
 		return nil
@@ -46,9 +37,6 @@ func PricingOf(h record.Home, ids []string) *Pricing {
 	return &Pricing{rows: rows}
 }
 
-// apply returns the reports with their cost taken from the conversation's spans, and the span cost no report carries.
-// Spans of one lane, role and step go to the reports of that lane, role and step, spread by tokens; failing that to
-// the reports of the lane and role, then of the role. A role without any report is returned as unattached.
 func (p *Pricing) apply(id string, reports []record.RoleReport) (out []record.RoleReport, extra []Unattached, priced bool) {
 	if p == nil || len(p.rows[id]) == 0 {
 		return reports, nil, false
@@ -130,7 +118,6 @@ func unattachedUSD(extra []Unattached) float64 {
 	return sum
 }
 
-// addExtraModels counts the span cost of roles with no report in a model table.
 func addExtraModels(into map[modelKey]*ModelUse, extra []Unattached) {
 	for _, u := range extra {
 		for _, m := range u.Models {
@@ -145,7 +132,6 @@ func addExtraModels(into map[modelKey]*ModelUse, extra []Unattached) {
 	}
 }
 
-// PricedReports reads the role reports of ids with their cost taken from the conversations' spans.
 func PricedReports(h record.Home, ids []string) []record.RoleReport {
 	pricing := PricingOf(h, ids)
 	var out []record.RoleReport

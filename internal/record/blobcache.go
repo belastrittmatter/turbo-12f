@@ -2,12 +2,8 @@ package record
 
 import "sync"
 
-// blobCacheMax bounds the bytes the blob cache keeps.
 const blobCacheMax = 64 << 20
 
-// blobCache keeps the content of blobs a request's events point at, by sha256. A blob never changes (its name is
-// its hash), so an entry is right for as long as the process lives; only its size is limited. It lives in the
-// db.Client (Memo), like the event cache.
 type blobCache struct {
 	mu   sync.Mutex
 	m    map[string][]byte

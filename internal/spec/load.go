@@ -45,8 +45,6 @@ func LoadDir(dir, id string) (Change, error) {
 	}, id)
 }
 
-// LoadFrom reads a change through read, which returns a file of the change by its slash-separated name and reports a
-// file that is not there as an error that os.IsNotExist accepts.
 func LoadFrom(read func(name string) (string, error), id string) (Change, error) {
 	proposal, err := read("proposal.md")
 	if err != nil {
@@ -117,8 +115,7 @@ func sections(text string) (title string, body map[string][]string) {
 func joinTrim(lines []string) string { return strings.TrimSpace(strings.Join(lines, "\n")) }
 
 var (
-	changeLine = regexp.MustCompile("^- \\*\\*Change:\\*\\* (.+)$")
-	// Proposals written before the project rename say Product and Existing product; they live in git and are not rewritten.
+	changeLine          = regexp.MustCompile("^- \\*\\*Change:\\*\\* (.+)$")
 	projectLine         = regexp.MustCompile(`^- \*\*(?:Project|Product):\*\* (.+)$`)
 	repositoryLine      = regexp.MustCompile(`^- \*\*Repository:\*\* (.+)$`)
 	existingProjectLine = regexp.MustCompile(`^- \*\*Existing (?:project|product):\*\* (.+)$`)

@@ -1,12 +1,3 @@
-// Package connections is the per-user store of factory credentials: each person's own GitHub (the GitHub App's
-// user-to-server token from sign-in, refreshed before it expires), agy and omp credentials (API keys or sign-in files). A credential is
-// sealed with the master key the project variables use (T12_PROJECT_ENV_KEY, see internal/projectenv), bound to its
-// owner and kind, never logged and never read back to a browser: the only readers are the processes a run starts.
-//
-// Runs consume the credentials of the person who asked for them. The local factory resolves them from the database
-// when it starts a job; the cloud worker is handed only a Grant, a random per-run reference that names the person,
-// and resolves it from the same database. The Operator can turn on factory-wide fallback credentials
-// (SharedEnv=1): then a person without their own connection runs on the factory's environment instead of failing.
 package connections
 
 import (
@@ -29,45 +20,34 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// The kinds of connection. One row per person and kind. GitHub comes from signing in; agy holds a Gemini API key or
-// a Google sign-in file; omp holds an Anthropic key, an OpenAI key and/or its own sign-in file.
 const (
-	GitHub = "github"
-	Agy    = "agy"
-	Omp    = "omp"
-	// Cloudflare and Vercel are the person's own hosting accounts: the release's production step deploys to them.
-	// Neither is read by a run that does not deploy (see DeployKinds).
+	GitHub     = "github"
+	Agy        = "agy"
+	Omp        = "omp"
 	Cloudflare = "cloudflare"
 	Vercel     = "vercel"
 )
 
-// Kinds lists them in the order the page shows them.
 var Kinds = []string{GitHub, Agy, Omp, Cloudflare, Vercel}
 
-// DeployKinds are the kinds that put a project on the internet. Only a release's production step opens them.
 var DeployKinds = []string{Cloudflare, Vercel}
 
-// SharedEnv names the environment variable the Operator sets to 1 to let runs fall back to the factory's own
-// credentials (GITHUB_TOKEN, ANTHROPIC_API_KEY, the host's agy/omp sign-in) when a person has not connected theirs.
 const SharedEnv = "T12_SHARED_CREDENTIALS"
 
-// Field names inside a sealed credential.
 const (
 	FieldAccessToken   = "access_token"
 	FieldRefreshToken  = "refresh_token"
 	FieldExpiresAt     = "expires_at"
 	FieldRefreshExpiry = "refresh_expires_at"
-	// FieldOAuthToken and FieldScope are the bytes of agy's sign-in files, base64 encoded (a file need not be text).
-	FieldOAuthToken = "oauth_token"
-	FieldScope      = "credential_scope"
-	FieldGeminiKey  = "gemini_api_key"
+	FieldOAuthToken    = "oauth_token"
+	FieldScope         = "credential_scope"
+	FieldGeminiKey     = "gemini_api_key"
 	// FieldGCPProject is the Google Cloud project whose Gemini Enterprise licence a Google sign-in runs
 	// under (agy's settings.json gcp.project); FieldGCPLocation is its region (gcp.location, "global" unless set).
 	// Neither is secret, but they are sealed with the rest of the connection. Without a project a Google sign-in uses
 	// the person's personal entitlement. See gcp.go.
-	FieldGCPProject  = "gcp_project"
-	FieldGCPLocation = "gcp_location"
-	// FieldAuthJSON is omp's sign-in file (JSON text).
+	FieldGCPProject   = "gcp_project"
+	FieldGCPLocation  = "gcp_location"
 	FieldAuthJSON     = "auth_json"
 	FieldAnthropicKey = "anthropic_api_key"
 	FieldOpenAIKey    = "openai_api_key"
@@ -79,8 +59,6 @@ const (
 	FieldVercelTeam        = "vercel_team"
 )
 
-// Fields lists what a connection of a kind can hold, in the order the page names them. A field is also what a person
-// removes on its own, so a key they no longer want goes without disconnecting the rest.
 var Fields = map[string][]string{
 	GitHub: {FieldAccessToken},
 	Agy:    {FieldGeminiKey, FieldOAuthToken, FieldGCPProject},
@@ -90,7 +68,6 @@ var Fields = map[string][]string{
 	Vercel:     {FieldVercelToken, FieldVercelTeam},
 }
 
-// FieldTitle is a field as the page names it.
 func FieldTitle(field string) string {
 	switch field {
 	case FieldAccessToken:
@@ -124,19 +101,14 @@ var (
 	vercelTeam          = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 )
 
-// MaxValueBytes bounds one field of a credential.
 const MaxValueBytes = 64 << 10
 
 var (
-	// ErrBadInput marks a credential the person gave that cannot be stored.
-	ErrBadInput = errors.New("invalid connection")
-	// ErrNotConnected means the person has no connection of that kind.
+	ErrBadInput     = errors.New("invalid connection")
 	ErrNotConnected = errors.New("not connected")
-	// ErrReconnect means the stored GitHub sign-in can no longer be refreshed: the person signs in with GitHub again.
-	ErrReconnect = errors.New("GitHub sign-in expired")
+	ErrReconnect    = errors.New("GitHub sign-in expired")
 )
 
-// NotConnectedError names the missing connection in words a person can act on.
 type NotConnectedError struct{ Kind string }
 
 func (e *NotConnectedError) Error() string {
@@ -148,7 +120,6 @@ func (e *NotConnectedError) Error() string {
 
 func (e *NotConnectedError) Unwrap() error { return ErrNotConnected }
 
-// Title is the name of a kind as the page shows it.
 func Title(kind string) string {
 	switch kind {
 	case GitHub:
@@ -165,11 +136,8 @@ func Title(kind string) string {
 	return kind
 }
 
-// SharedAllowed says whether the Operator turned factory-wide fallback credentials on.
 func SharedAllowed() bool { return sharedValue(os.Getenv(SharedEnv)) }
 
-// SharedFor says whether the factory's own credentials may stand in for this person's: the Operator turned them on
-// (SharedAllowed) and the person is an Operator, who runs the factory. A regular user always connects their own.
 func (s Store) SharedFor(email string) bool {
 	if !SharedAllowed() {
 		return false
@@ -190,28 +158,18 @@ func sharedValue(v string) bool {
 	return false
 }
 
-// Status is what the store tells about a connection: never the credential.
 type Status struct {
-	Kind      string `json:"kind"`
-	Connected bool   `json:"connected"`
-	// Label is the readable part of the connection: the GitHub login. Empty for the others.
-	Label     string `json:"label,omitempty"`
-	UpdatedAt string `json:"updatedAt,omitempty"`
-	// ExpiresAt is when the credential stops working without a refresh (GitHub only); empty when it does not expire.
-	ExpiresAt string `json:"expiresAt,omitempty"`
-	// Provides names what the connection holds (Fields), never a value.
-	Provides []string `json:"provides,omitempty"`
-	// LastUsedAt is when a run last opened the connection; empty when none did.
-	LastUsedAt string `json:"lastUsedAt,omitempty"`
-	// Reconnect is set when the GitHub sign-in can no longer be refreshed: the person signs in with GitHub again.
-	Reconnect bool `json:"reconnect,omitempty"`
-	// Licence says whose entitlement an agy connection runs on ("Personal Google account", "Google Cloud project
-	// my-proj (global)", "Gemini API key"); empty for the other kinds.
-	Licence string `json:"licence,omitempty"`
+	Kind       string   `json:"kind"`
+	Connected  bool     `json:"connected"`
+	Label      string   `json:"label,omitempty"`
+	UpdatedAt  string   `json:"updatedAt,omitempty"`
+	ExpiresAt  string   `json:"expiresAt,omitempty"`
+	Provides   []string `json:"provides,omitempty"`
+	LastUsedAt string   `json:"lastUsedAt,omitempty"`
+	Reconnect  bool     `json:"reconnect,omitempty"`
+	Licence    string   `json:"licence,omitempty"`
 }
 
-// Store reads and writes the connections through h's database. Its key is the environment's unless WithKey gave it
-// one.
 type Store struct {
 	Home record.Home
 	seal projectenv.Store
@@ -220,10 +178,8 @@ type Store struct {
 
 func Open(h record.Home) Store { return Store{Home: h, seal: projectenv.Open(h), now: time.Now} }
 
-// WithKey is the store using key (in the format of projectenv.KeyEnv) instead of the environment's.
 func (s Store) WithKey(key string) Store { s.seal = s.seal.WithKey(key); return s }
 
-// WithClock is the store reading the time from now.
 func (s Store) WithClock(now func() time.Time) Store { s.now = now; return s }
 
 func (s Store) ctx() context.Context { return context.Background() }
@@ -241,7 +197,6 @@ func validKind(kind string) bool {
 	return false
 }
 
-// credential is what a sealed row holds.
 type credential map[string]string
 
 func (c credential) validate(kind string) error {
@@ -329,8 +284,6 @@ func (s Store) open(email, kind string, r row) (credential, error) {
 	return c, nil
 }
 
-// Save seals a credential for the person and replaces the previous one of the kind. label is the readable part
-// (the GitHub login) and expires the moment the credential stops working, zero if never.
 func (s Store) Save(email, kind string, fields map[string]string, label string, expires time.Time) error {
 	email = normalize(email)
 	if email == "" || !validKind(kind) {
@@ -354,7 +307,6 @@ func (s Store) Save(email, kind string, fields map[string]string, label string, 
 	return s.write(email, kind, nonce, ct, label, expires)
 }
 
-// write stores a sealed row, replacing the person's previous one of the kind.
 func (s Store) write(email, kind, nonce, ct, label string, expires time.Time) error {
 	_, err := s.Home.DB.ExecIdem(s.ctx(), `
 INSERT INTO user_connections (email, kind, nonce, cipher, label, expires_at, updated_at)
@@ -364,8 +316,6 @@ ON CONFLICT (email, kind) DO UPDATE SET nonce = EXCLUDED.nonce, cipher = EXCLUDE
 	return err
 }
 
-// Merge adds fields to what the person already has of a kind and keeps the rest: an omp connection can gain an OpenAI
-// key without losing its Anthropic key. A field given empty is left as it is.
 func (s Store) Merge(email, kind string, fields map[string]string) error {
 	email = normalize(email)
 	if email == "" || !validKind(kind) {
@@ -393,8 +343,6 @@ func (s Store) Merge(email, kind string, fields map[string]string) error {
 	return s.Save(email, kind, merged, label, expires)
 }
 
-// RemoveField drops one thing a connection holds (an API key) and keeps the rest; a connection left holding nothing
-// is deleted. It reports whether the person had it.
 func (s Store) RemoveField(email, kind, field string) (bool, error) {
 	email = normalize(email)
 	if !slices.Contains(Fields[kind], field) {
@@ -434,8 +382,6 @@ func (s Store) RemoveField(email, kind, field string) (bool, error) {
 	return true, nil
 }
 
-// Touch records that a run opened the connections of these kinds, for the "last used" the owner sees. It is
-// best effort: a run is never refused for want of a timestamp.
 func (s Store) Touch(email string, kinds []string) {
 	if len(kinds) == 0 {
 		return
@@ -444,7 +390,6 @@ func (s Store) Touch(email string, kinds []string) {
 		normalize(email), strings.Join(kinds, ","), s.now().UTC())
 }
 
-// Delete removes one connection; it reports whether the person had it.
 func (s Store) Delete(email, kind string) (bool, error) {
 	res, err := s.Home.DB.ExecIdem(s.ctx(), `DELETE FROM user_connections WHERE email = $1 AND kind = $2`, normalize(email), kind)
 	if err != nil {
@@ -453,7 +398,6 @@ func (s Store) Delete(email, kind string) (bool, error) {
 	return res.Affected > 0, nil
 }
 
-// List is the status of every kind for the person, in Kinds order, without any credential.
 func (s Store) List(email string) ([]Status, error) {
 	email = normalize(email)
 	res, err := s.Home.DB.Query(s.ctx(), `SELECT kind, label, coalesce(extract(epoch FROM expires_at), 0)::float8, updated_at, nonce, cipher,
@@ -500,26 +444,19 @@ coalesce(extract(epoch FROM last_used_at), 0)::float8 FROM user_connections WHER
 	return out, nil
 }
 
-// Credentials are one person's opened connections: kind -> field -> value. Nothing prints them.
 type Credentials struct {
-	Email  string
-	Fields map[string]map[string]string
-	// Expired is set by Resolve when the GitHub sign-in could not be refreshed and was left out.
+	Email   string
+	Fields  map[string]map[string]string
 	Expired bool
 }
 
-// Has says whether the person connected the kind.
 func (c Credentials) Has(kind string) bool { return len(c.Fields[kind]) > 0 }
 
-// Get is one field of one kind.
 func (c Credentials) Get(kind, field string) string { return c.Fields[kind][field] }
 
-// String and GoString keep a credential out of any log line that formats it.
 func (c Credentials) String() string   { return "Credentials(" + c.Email + ")" }
 func (c Credentials) GoString() string { return c.String() }
 
-// Load opens every connection the person has. The GitHub token is returned as stored: use GitHubToken for one that
-// is refreshed first. A connection that cannot be opened (another master key) is an error, not a missing one.
 func (s Store) Load(email string) (Credentials, error) {
 	email = normalize(email)
 	out := Credentials{Email: email, Fields: map[string]map[string]string{}}
@@ -540,8 +477,6 @@ func (s Store) Load(email string) (Credentials, error) {
 	return out, nil
 }
 
-// Grant is a reference to the person a run is for (a person with no account gets a reference that redeems to no one). Reference is a random value that names no secret and no email; the
-// database row it hashes to does. A grant lives for ttl.
 func (s Store) Grant(email, requestID string, ttl time.Duration) (string, error) {
 	email = normalize(email)
 	if email == "" {
@@ -566,7 +501,6 @@ func refHash(ref string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Redeem is the person a live grant names.
 func (s Store) Redeem(ref string) (string, bool, error) {
 	if !strings.HasPrefix(ref, "rc_") {
 		return "", false, nil

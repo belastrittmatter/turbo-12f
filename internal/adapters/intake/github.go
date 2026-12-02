@@ -58,8 +58,6 @@ func hasLabel(labels any, label string) bool {
 	return false
 }
 
-// blockedBy is the issue's native "blocked by" issues; they are fetched only when the
-// issue says it has any.
 func blockedBy(env common.Env, base, repo string, item map[string]any, number int, token string) ([]blocker, error) {
 	if !common.Truthy(common.Dig(item, "issue_dependencies_summary", "total_blocked_by")) {
 		return nil, nil
@@ -76,7 +74,6 @@ func blockedBy(env common.Env, base, repo string, item map[string]any, number in
 		b, ok := raw.(map[string]any)
 		blockerNumber, numbered := intOf(b["number"])
 		if !ok || !numbered {
-			// A blocker that cannot be read must not be dropped: the task would run too early.
 			return nil, fmt.Errorf("could not read what blocks #%d: an entry has no usable number", number)
 		}
 		repoURL := ""

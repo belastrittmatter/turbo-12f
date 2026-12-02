@@ -10,7 +10,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Notify prints the message and hands it to the notify command.
 func (d *Driver) Notify(message string) {
 	fmt.Fprintln(d.Stdout, message)
 	if len(d.NotifyCmd) == 0 {
@@ -24,7 +23,6 @@ func (d *Driver) Notify(message string) {
 	}
 }
 
-// pyStr is str(v) for a value read from a run record.
 func pyStr(v any) string {
 	if v == nil {
 		return "None"
@@ -32,8 +30,6 @@ func pyStr(v any) string {
 	return fmt.Sprint(v)
 }
 
-// Deliver pushes a local-verified run and opens its change request. It never merges, approves or
-// closes. It reports what it did and returns an error only when the run record cannot be read.
 func (d *Driver) Deliver(taskID string) error {
 	run, err := d.record(taskID)
 	if err != nil {
@@ -122,7 +118,6 @@ func (d *Driver) Deliver(taskID string) error {
 	return nil
 }
 
-// admit runs `t12-queue` and prints what it said; true if it started a run.
 func (d *Driver) admit() (bool, error) {
 	res, err := d.Cmd.Run([]string{d.bin("t12-queue"), "--home", d.Home.Dir, "--queue", d.Queue,
 		"--max", fmt.Sprint(d.MaxActive)}, "", 0)
@@ -160,7 +155,6 @@ func taskIDs(rows []Row) []string {
 	return ids
 }
 
-// Drive makes pass after pass until no step moves a run, then reports what waits for a person.
 func (d *Driver) Drive() error {
 	sched := NewScheduler(d, d, SchedulerOptions{
 		LaneCap: d.LaneCap, BackoffBase: d.BackoffBase, BackoffMax: d.BackoffMax,

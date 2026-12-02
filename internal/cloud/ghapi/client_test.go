@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// A refused repo creation names the App permissions GitHub asks for, so the Operator knows which setting to change.
 func TestForbiddenNamesTheMissingAppPermission(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Accepted-GitHub-Permissions", "administration=write; repository_creation=write")
@@ -23,7 +22,6 @@ func TestForbiddenNamesTheMissingAppPermission(t *testing.T) {
 	}
 }
 
-// A repository the factory creates has Actions turned on, so its CI workflow runs; a refusal keeps the new repository.
 func TestCreatedRepositoryHasActionsTurnedOn(t *testing.T) {
 	for _, refuse := range []bool{false, true} {
 		var enabled string

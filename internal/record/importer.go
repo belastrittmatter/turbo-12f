@@ -20,8 +20,6 @@ func init() {
 	importer.Register("conversations", importer.OrderConversations, importConversations)
 }
 
-// importProjects loads the project registry: projects.json, plus the entries of the older products.json that it
-// lacks (a home that was never started after the project rename has only the old file, or both).
 func importProjects(ctx context.Context, e *importer.Env) error {
 	var current, legacy []ConnectedProject
 	if _, err := e.ReadJSON("projects.json", &current); err != nil {
@@ -52,8 +50,6 @@ func importProjects(ctx context.Context, e *importer.Env) error {
 	return e.Exec(ctx, stmts...)
 }
 
-// importConversations makes one conversation row per request folder (its last_seq and times from the log), the
-// structured copies of its role reports and decisions, and the decisions made outside any request.
 func importConversations(ctx context.Context, e *importer.Env) error {
 	byDir := map[string]string{}
 	if res, err := e.DB.Query(ctx, `SELECT repo_dir, name FROM projects WHERE repo_dir <> ''`); err == nil {
@@ -164,7 +160,6 @@ ON CONFLICT (request_id) DO UPDATE SET
 	return e.Exec(ctx, stmts...)
 }
 
-// importHomeDecisions loads decisions/<id>.json of the home, the ones `t12 config` wrote outside any request.
 func importHomeDecisions(ctx context.Context, e *importer.Env) error {
 	files, err := e.ReadDir("decisions")
 	if err != nil {
@@ -213,8 +208,6 @@ func unixTime(ts float64) time.Time {
 	return time.UnixMicro(int64(ts * 1e6)).UTC()
 }
 
-// conversationProject is the project a request belongs to, from the sources the UI reads: the repository its last
-// project-bound event names (matched to a connected project by directory), else the project of its context state.
 func conversationProject(e *importer.Env, req string, lines [][]byte, byDir map[string]string) string {
 	repo := ""
 	for _, line := range lines {

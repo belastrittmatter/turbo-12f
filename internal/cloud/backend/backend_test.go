@@ -25,7 +25,6 @@ import (
 )
 
 func TestBackendRunAskConnectAndDispatch(t *testing.T) {
-	// The factory's own keys and token serve this flow: the Operator's opt-in.
 	t.Setenv(connections.SharedEnv, "1")
 	var dispatchedAction string
 	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -381,7 +380,6 @@ func TestJobStatusIncludesFailedActionsStepAndURL(t *testing.T) {
 	if err := cloudstate.Open(home).SaveJob(rec); err != nil {
 		t.Fatal(err)
 	}
-	// SaveJob stamps the time; the record under test was last touched ten seconds ago, so it is due a refresh.
 	if _, err := home.DB.Exec(context.Background(), `UPDATE cloud_jobs SET doc = jsonb_set(doc, '{updated_at}', to_jsonb(extract(epoch FROM now())::bigint - 10))`); err != nil {
 		t.Fatal(err)
 	}

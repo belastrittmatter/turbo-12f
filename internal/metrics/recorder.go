@@ -12,33 +12,22 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// job is one deferred database write. build runs on a recorder goroutine, so it may read the database (the
-// file churn of a conversation does) and return no statements when there is nothing to write.
 type job struct {
-	kind  string
-	stmts []db.Stmt
-	build func(ctx context.Context, c *db.Client) ([]db.Stmt, error)
-	// onDrop runs when the queue refuses the job.
+	kind   string
+	stmts  []db.Stmt
+	build  func(ctx context.Context, c *db.Client) ([]db.Stmt, error)
 	onDrop func()
 }
 
-// Options tunes a Recorder. The zero value is right for production.
 type Options struct {
-	// Queue is how many rows may wait; a row that finds it full is dropped and counted (default 512).
-	Queue int
-	// Workers is how many goroutines write (default 2).
-	Workers int
-	// Attempts is how many times a transient failure is tried in all (default 3).
+	Queue    int
+	Workers  int
 	Attempts int
-	// Backoff is the first delay between attempts, doubled each time (default 250ms).
-	Backoff time.Duration
-	// Timeout bounds one attempt (default 20s).
-	Timeout time.Duration
-	// Warn is told about every drop worth a log line (the first, then every 100th); default slog.Warn.
-	Warn func(msg string, dropped int64)
+	Backoff  time.Duration
+	Timeout  time.Duration
+	Warn     func(msg string, dropped int64)
 }
 
-// Stats counts what a Recorder has done.
 type Stats struct {
 	Queued  int64
 	Written int64
@@ -46,20 +35,16 @@ type Stats struct {
 	Retried int64
 }
 
-// Recorder writes metrics rows in the background. A nil *Recorder is valid and records nothing, so a caller
-// never checks for one.
 type Recorder struct {
 	db   *db.Client
 	opt  Options
 	jobs chan job
 
-	mu       sync.Mutex
-	inflight int
-	idle     chan struct{} // closed when inflight reaches 0; nil while nothing waits for it
-	// observing holds the load of each queued observation by key, so a newer one replaces it.
+	mu        sync.Mutex
+	inflight  int
+	idle      chan struct{}
 	observing map[string]func() (Snapshot, error)
-	// projects remembers the project resolved for a conversation, so a burst of writes asks the database once.
-	projects map[string]string
+	projects  map[string]string
 
 	queued, written, dropped, retried atomic.Int64
 	stop                              sync.Once
@@ -67,7 +52,6 @@ type Recorder struct {
 	wg                                sync.WaitGroup
 }
 
-// New starts a Recorder that writes through c.
 func New(c *db.Client, opt Options) *Recorder {
 	if opt.Queue <= 0 {
 		opt.Queue = 512
@@ -95,7 +79,6 @@ func New(c *db.Client, opt Options) *Recorder {
 	return r
 }
 
-// Store reads the rows this Recorder writes.
 func (r *Recorder) Store() *Store {
 	if r == nil {
 		return nil
@@ -103,7 +86,6 @@ func (r *Recorder) Store() *Store {
 	return &Store{db: r.db}
 }
 
-// Stats returns the counters.
 func (r *Recorder) Stats() Stats {
 	if r == nil {
 		return Stats{}
@@ -111,7 +93,6 @@ func (r *Recorder) Stats() Stats {
 	return Stats{Queued: r.queued.Load(), Written: r.written.Load(), Dropped: r.dropped.Load(), Retried: r.retried.Load()}
 }
 
-// Span records one agent invocation.
 func (r *Recorder) Span(s Span) {
 	if r == nil || s.ID == "" || s.Started.IsZero() {
 		return
@@ -126,7 +107,6 @@ func (r *Recorder) Span(s Span) {
 	r.enqueue(job{kind: "span", stmts: []db.Stmt{spanStmt(s)}})
 }
 
-// Wait records one wait on a person; a wait without an answer time is open.
 func (r *Recorder) Wait(w Wait) {
 	if r == nil || w.ID == "" || w.Asked.IsZero() {
 		return
@@ -141,7 +121,6 @@ func (r *Recorder) Wait(w Wait) {
 	r.enqueue(job{kind: "wait", stmts: []db.Stmt{waitStmt(w)}})
 }
 
-// Samples records measurements. A sample needs a key, a scope and a metric.
 func (r *Recorder) Samples(samples ...Sample) {
 	if r == nil {
 		return
@@ -168,10 +147,6 @@ func (r *Recorder) Samples(samples ...Sample) {
 	}})
 }
 
-// Observe derives waits and samples from a conversation and records them. load runs on a recorder goroutine,
-// after the caller has released whatever lock it held, so it can read the conversation's log and reports.
-// Observations are coalesced by key (the conversation): while one waits in the queue, a newer call replaces
-// its load instead of queueing a second read of the same log.
 func (r *Recorder) Observe(key string, load func() (Snapshot, error)) {
 	if r == nil || load == nil {
 		return
@@ -188,7 +163,7 @@ func (r *Recorder) Observe(key string, load func() (Snapshot, error)) {
 	}
 	var taken func() (Snapshot, error)
 	r.enqueue(job{kind: "observe", build: func(ctx context.Context, c *db.Client) ([]db.Stmt, error) {
-		if taken == nil { // the first attempt takes the newest load; a retry reuses it
+		if taken == nil {
 			r.mu.Lock()
 			taken = r.observing[key]
 			delete(r.observing, key)
@@ -308,13 +283,10 @@ func retryable(err error) bool {
 	return errors.Is(err, db.ErrTransient) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, db.ErrSerialization)
 }
 
-// errText is an error's message without any parameter text; the db package never puts parameters or the
-// connection string in an error, so the message is safe to log.
 func errText(err error) string {
 	return clampText(err.Error(), 300)
 }
 
-// Flush waits until every queued row has been written or dropped, or ctx ends.
 func (r *Recorder) Flush(ctx context.Context) error {
 	if r == nil {
 		return nil
@@ -337,7 +309,6 @@ func (r *Recorder) Flush(ctx context.Context) error {
 	}
 }
 
-// Close flushes for up to limit, then stops the writers. Rows still queued after the limit are dropped.
 func (r *Recorder) Close(limit time.Duration) {
 	if r == nil {
 		return
@@ -351,12 +322,8 @@ func (r *Recorder) Close(limit time.Duration) {
 
 var def atomic.Pointer[Recorder]
 
-// SetDefault makes r the recorder the package-level functions write through. A process calls it once at start,
-// after it has opened the database; tests that do not call it record nothing.
 func SetDefault(r *Recorder) { def.Store(r) }
 
-// Default is the recorder set by SetDefault, or nil.
 func Default() *Recorder { return def.Load() }
 
-// DefaultStore reads through the default recorder's database, or is nil when none is set.
 func DefaultStore() *Store { return Default().Store() }

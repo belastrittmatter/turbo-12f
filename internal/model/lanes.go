@@ -16,14 +16,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// IntegrationGreen is the tdd step that repairs a merge a lane's tests cannot explain.
 const IntegrationGreen = "integration-green"
 
-// LaneStatuses are the states a lane is in.
 var LaneStatuses = []string{"waiting", "active", "done", "paused", "merged"}
 
-// LaneCheckoutDir is where a lane's detached checkouts for test runs live; the run's own are in
-// VerifyCheckoutDir. The lanes share the task's verify home (and so its build cache).
 func LaneCheckoutDir(home, taskID, unit string) string {
 	return filepath.Join(home, "verify", taskID+"@"+unit)
 }
@@ -32,13 +28,10 @@ func laneLease(taskID, unit string) string { return "lane:" + taskID + ":" + uni
 
 func integrationLease(taskID string) string { return "integration:" + taskID }
 
-// IsLaneBusy is true while another command holds the lane's lock.
 func IsLaneBusy(h record.Home, taskID, unit string) bool {
 	return h.LeaseHeld(laneLease(taskID, unit))
 }
 
-// WithLaneLock holds one lane's lock for a whole lane command, its test runs included. It is
-// taken before the integration and run locks, never after.
 func WithLaneLock(h record.Home, taskID, unit string, fn func() error) error {
 	if err := CheckID("task", taskID); err != nil {
 		return err
@@ -55,8 +48,6 @@ func WithLaneLock(h record.Home, taskID, unit string, fn func() error) error {
 	return withLease(h, laneLease(taskID, unit), 120*time.Second, fmt.Sprintf("lane %q of run %q is busy", unit, taskID), fn)
 }
 
-// WithIntegrationLock is held only by integrate, for the whole merge and its test runs. It is
-// taken after a lane lock and before the run lock.
 func WithIntegrationLock(h record.Home, taskID string, fn func() error) error {
 	if err := CheckID("task", taskID); err != nil {
 		return err
@@ -70,8 +61,6 @@ func WithIntegrationLock(h record.Home, taskID string, fn func() error) error {
 	return withLease(h, integrationLease(taskID), 120*time.Second, fmt.Sprintf("run %q is integrating", taskID), fn)
 }
 
-// Clone is a deep copy of a stored value, made through its JSON form so a loaded record and a
-// freshly built one copy alike.
 func Clone[T any](v T) T {
 	data, err := json.Marshal(v)
 	if err != nil {
@@ -84,17 +73,12 @@ func Clone[T any](v T) T {
 	return out
 }
 
-// sameValue says two stored values encode alike.
 func sameValue(a, b any) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
 }
 
-// ApplyChanges carries what mine changed since base onto fresh, a record another command may have
-// changed meanwhile: a key mine left as it was in base stays as fresh has it; one mine changed is
-// taken unless fresh changed it too, and then fresh wins. Objects merge key by key, lists and
-// scalars as a whole. Keys mine removed are not carried.
 func ApplyChanges(fresh, base, mine map[string]any) {
 	for k, v := range mine {
 		if sameValue(v, base[k]) {
@@ -112,9 +96,6 @@ func ApplyChanges(fresh, base, mine map[string]any) {
 	}
 }
 
-// NewLane is one unit's lane record: the run's frozen tdd settings, a loop that starts at red,
-// and the unit's scope. The worktree and branch are named here and made when the lane starts;
-// fork_commit is set then.
 func NewLane(home string, run Run, spec map[string]any, status string) map[string]any {
 	tdd := Obj(run["tdd"])
 	settings := map[string]any{}
@@ -133,7 +114,6 @@ func NewLane(home string, run Run, spec map[string]any, status string) map[strin
 	return lane
 }
 
-// LaneRow is a lane as the run record's lane table holds it.
 func LaneRow(lane map[string]any) map[string]any {
 	var tip any
 	if lane["fork_commit"] != nil {
@@ -143,8 +123,6 @@ func LaneRow(lane map[string]any) map[string]any {
 		"fork_commit": lane["fork_commit"], "tip": tip, "merged_commit": lane["merged_commit"]}
 }
 
-// SyncLaneRow writes the lane's row into the run's lane table. Call it under the run lock, on a
-// record just loaded.
 func SyncLaneRow(run Run, lane map[string]any) {
 	row := LaneRow(lane)
 	table := List(run["lanes"])
@@ -158,7 +136,6 @@ func SyncLaneRow(run Run, lane map[string]any) {
 	run["lanes"] = append(table, row)
 }
 
-// LoadLane reads one lane record.
 func LoadLane(h record.Home, taskID, unit string) (map[string]any, error) {
 	row, err := h.DB.QueryRow(ctx(), `SELECT doc FROM lanes WHERE owner = $1 AND unit = $2`, taskID, unit)
 	if errors.Is(err, db.ErrNotFound) {
@@ -170,7 +147,6 @@ func LoadLane(h record.Home, taskID, unit string) (map[string]any, error) {
 	return decodeDoc(row)
 }
 
-// SaveLane stores one lane record.
 func SaveLane(h record.Home, taskID string, lane map[string]any) error {
 	doc, err := store.Canonical(lane)
 	if err != nil {
@@ -183,8 +159,6 @@ ON CONFLICT (owner, unit) DO UPDATE SET doc = EXCLUDED.doc, rev = lanes.rev + 1,
 	return err
 }
 
-// ListLanes is every lane record of a run, in unit-id order; none when the run has no lanes. A
-// reader needs no lock: each record is one row.
 func ListLanes(h record.Home, taskID string) ([]Run, error) {
 	res, err := h.DB.Query(ctx(), `SELECT doc FROM lanes WHERE owner = $1 ORDER BY (unit || '.json') COLLATE "C"`, taskID)
 	if err != nil {
@@ -193,8 +167,6 @@ func ListLanes(h record.Home, taskID string) ([]Run, error) {
 	return db.Collect(res, decodeDoc)
 }
 
-// LaneOpsUsed is the operations the run's unmerged lanes have spent, each counted in its own
-// record. A merged lane's are in the run's own count: integrate adds them.
 func LaneOpsUsed(h record.Home, taskID string) int {
 	lanes, _ := ListLanes(h, taskID)
 	total := 0
@@ -206,9 +178,6 @@ func LaneOpsUsed(h record.Home, taskID string) int {
 	return total
 }
 
-// IntegrateHead is the unit that integrates next: of the lanes waiting to integrate, the one that
-// finished first, and the lowest unit id among lanes that finished at the same moment. "" when no
-// lane waits.
 func IntegrateHead(lanes []Run) string {
 	var head Run
 	for _, lane := range lanes {
@@ -227,7 +196,6 @@ func IntegrateHead(lanes []Run) string {
 	return Str(head["unit"])
 }
 
-// PendingMerge is the merge an integration green is repairing, nil when none is.
 func PendingMerge(run Run) map[string]any {
 	tdd := Obj(run["tdd"])
 	if Str(tdd["step"]) != IntegrationGreen {
@@ -236,11 +204,6 @@ func PendingMerge(run Run) map[string]any {
 	return Obj(tdd["pending_merge"])
 }
 
-// LaneNext is who acts next on a lane, in the vocabulary of the run's next step: a worker
-// (`<role>: <role>`), the scripted `tdd-step: integrate`, `human: ...` for a paused lane, and
-// `waiting: after ...` for a lane that cannot move until other units are merged: its `after`
-// units, an earlier-finished lane that integrates first (lanes, every lane record, decides
-// that), or the integration green that is repairing a merge.
 func LaneNext(run Run, lane Run, lanes []Run) string {
 	switch Str(lane["status"]) {
 	case "waiting":
@@ -269,7 +232,6 @@ func LaneNext(run Run, lane Run, lanes []Run) string {
 	return step + ": " + step
 }
 
-// UnitsOf lists the units of a lane table, sorted.
 func UnitsOf(run Run) []string {
 	var units []string
 	for _, row := range List(run["lanes"]) {
@@ -279,20 +241,14 @@ func UnitsOf(run Run) []string {
 	return slices.Compact(units)
 }
 
-// IDPattern is what a task id and a unit id must match.
 var IDPattern = taskIDRe.String()
 
-// ValidID says whether s may name a task or a unit.
 func ValidID(s string) bool { return taskIDRe.MatchString(s) }
 
-// PathsOverlap says two paths are the same or one holds the other.
 func PathsOverlap(a, b string) bool { return pathsOverlap(a, b) }
 
-// IsWorktreePath says a path stays inside a worktree: relative, not `.`, `..` or under `.git`.
 func IsWorktreePath(p string) bool { return profile.IsRelative(p) }
 
-// RunLease, LaneLease and IntegrationLease are the lease names of a run's locks, for a test that plays another
-// holder.
 func RunLease(taskID string) string { return "run:" + taskID }
 
 func LaneLease(taskID, unit string) string { return laneLease(taskID, unit) }

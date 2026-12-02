@@ -17,9 +17,8 @@ type projectPromotion struct {
 	Class    string `json:"class,omitempty"`
 	Previous string `json:"previous,omitempty"`
 	Detail   string `json:"detail,omitempty"`
-	// URL is where a real deploy went live.
-	URL string `json:"url,omitempty"`
-	At  int64  `json:"at"`
+	URL      string `json:"url,omitempty"`
+	At       int64  `json:"at"`
 }
 
 type projectBuild struct {
@@ -30,9 +29,8 @@ type projectBuild struct {
 }
 
 type projectDeploymentsPage struct {
-	Project string `json:"project"`
-	Target  string `json:"target"`
-	// Connected says the viewer connected a hosting account, so their releases deploy for real.
+	Project    string               `json:"project"`
+	Target     string               `json:"target"`
 	Connected  bool                 `json:"connected"`
 	Preview    previewView          `json:"preview"`
 	TrySite    *trySiteView         `json:"trySite,omitempty"`
@@ -85,7 +83,6 @@ func (s *Server) projectDeploymentsPage(w http.ResponseWriter, r *http.Request, 
 	})
 }
 
-// projectBuilds lists the deployables kept from a passing deploy dry-run: one per source tree.
 func (s *Server) projectBuilds(name string) []projectBuild {
 	out := []projectBuild{}
 	artifacts, err := devops.Artifacts(s.Home, name)

@@ -121,7 +121,6 @@ func githubErrorStatus(err error) int {
 	}
 }
 
-// denyGitHub answers a failed GitHub read: a missing connection is the person's to fix, so it says how.
 func (s *Server) denyGitHub(w http.ResponseWriter, err error) {
 	var nc *connections.NotConnectedError
 	if errors.As(err, &nc) || strings.Contains(err.Error(), "sign in with GitHub again") {
@@ -236,7 +235,6 @@ func (s *Server) githubIssues(w http.ResponseWriter, r *http.Request, v viewer) 
 	}
 	calls := githubCalls{issues: s.listGitHubIssues}
 	if !known {
-		// A repository nobody connected yet is read with the viewer's own GitHub: they see what their account sees.
 		var cerr error
 		if calls, cerr = s.githubAs(v); cerr != nil {
 			s.denyGitHub(w, cerr)

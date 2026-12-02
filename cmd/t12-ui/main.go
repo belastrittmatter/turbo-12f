@@ -61,7 +61,6 @@ func main() {
 	os.Exit(code)
 }
 
-// inboxFirstLook is how long after start the inbox mail first looks for items.
 const inboxFirstLook = 20 * time.Second
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -240,8 +239,6 @@ func runWithContext(baseCtx context.Context, args []string, stdout, stderr io.Wr
 		defer close(inboxDone)
 		tick := time.NewTicker(ui.InboxEvery)
 		defer tick.Stop()
-		// The first look waits a little, so the first pages people open after a start do not share the database
-		// with a pass over every inbox.
 		select {
 		case <-ctx.Done():
 			return

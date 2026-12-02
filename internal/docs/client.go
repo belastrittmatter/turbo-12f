@@ -48,8 +48,6 @@ func IsTool(name string) bool {
 	return slices.Contains(Tools, name)
 }
 
-// CallSocket asks the forwarder listening on socket to run one context7 tool and returns its text. The HTTP request
-// is made by `t12-adapter context7 call`: the core links no HTTP client.
 func CallSocket(ctx context.Context, socket, tool string, args map[string]any) (string, error) {
 	if socket == "" {
 		return "", errors.New("context7 socket path is empty")

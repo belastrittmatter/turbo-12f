@@ -15,15 +15,11 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
-// boardFactory is the board's seam to the factory, acting as the viewer whose request is being served: starting a
-// conversation and steering a build both go through the same checks as the conversation pages.
 type boardFactory struct {
 	s *Server
 	v viewer
 }
 
-// Start opens a conversation for a card through the normal start path. A card linked to a GitHub issue starts
-// from that issue, so the conversation shows it as its source.
 func (f boardFactory) Start(ctx context.Context, _ board.Actor, p board.Project, iss board.Issue) (string, error) {
 	sub := turnSubmission{text: board.StartText(iss), project: p.Name}
 	if iss.GitHub != nil {
@@ -38,7 +34,6 @@ func (f boardFactory) Start(ctx context.Context, _ board.Actor, p board.Project,
 	return f.s.startConversation(ctx, f.v, sub)
 }
 
-// screenshots are the pictures the ticket's author attached; the conversation starts with them.
 func (f boardFactory) screenshots(ctx context.Context, id string) ([]imginput.Input, error) {
 	base := f.s.boardBase()
 	if base == nil {
@@ -63,12 +58,10 @@ func (f boardFactory) screenshots(ctx context.Context, id string) ([]imginput.In
 	return out, nil
 }
 
-// Steer runs the conversation's build with the hint as the person's answer.
 func (f boardFactory) Steer(_ context.Context, _ board.Actor, requestID, hint string) error {
 	return f.s.buildRequest(f.v, requestID, hint, false)
 }
 
-// Signals reads what the board derives Confidence from.
 func (f boardFactory) Signals(_ context.Context, id string) (board.ConvSignals, bool, error) {
 	if !reqIDRe.MatchString(id) {
 		return board.ConvSignals{}, false, nil

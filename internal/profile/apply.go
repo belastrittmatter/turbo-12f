@@ -12,27 +12,6 @@ import (
 	"strings"
 )
 
-// Apply is the task as the run sees it: the profile's values merged under these rules.
-//
-//   - static: the profile's static checks run first; a task may append more.
-//   - required_reviews: the union of both.
-//   - require_probes: on if either turns it on.
-//   - sandbox_adapter, sandbox_image, tiers, lint_command, assertion_pattern,
-//     failure_count_pattern, red_stub_max_lines, refactor_skip_max_lines: a task may
-//     set one only where the profile does not.
-//   - verify_deps: a task may only narrow the profile's list, and no entry may
-//     overlap a protected path, since static checks load deps from the worker's worktree.
-//   - engineer: the task wins; the project's, then the profile's own value is the default.
-//   - budgets (time_limit_s, op_limit, repair_cap, cycle_limit, attempt_limit) and
-//     max_lanes: the task wins.
-//   - everything else a profile holds (protected_paths, security_review_paths,
-//     roles, the test build and report settings, name): profile only.
-//
-// A profile that declares projects is merged as ForTask returns it: the task's project's
-// tiers, static checks, test build command, report, patterns and timeouts stand where a profile
-// without projects keeps them at the top level, and every rule above applies to them.
-//
-// The task is JSON-shaped (as decoded with UseNumber); so is the result.
 func Apply(p Profile, task map[string]any) (map[string]any, error) {
 	if _, old := task["gates"]; old {
 		return nil, fmt.Errorf("task: %s", GatesRenamed)
@@ -86,7 +65,6 @@ func setDefault(m map[string]any, key string, value any) {
 	}
 }
 
-// profileOnly are the keys a task file may not carry.
 var profileOnly = []string{"protected_paths", "security_review_paths", "roles", "intake", "skills",
 	"delivery", "jobs", "name", "test_build_command", "build_timeout_s", "qc_timeout_s",
 	"test_report", "not_red_pattern", "verify_skill"}
@@ -127,7 +105,6 @@ func nullable(s string) any {
 	return s
 }
 
-// plain turns a typed value into the JSON-shaped value a task file would decode to.
 func plain(v any) any {
 	data, err := json.Marshal(v)
 	if err != nil {
@@ -188,7 +165,6 @@ func fixed(key string, fromProfile, fromTask any) (any, error) {
 	return fromProfile, nil
 }
 
-// Repr prints a value as Python's repr did: single-quoted strings, None, True.
 func Repr(v any) string {
 	switch t := v.(type) {
 	case nil:
@@ -283,7 +259,6 @@ func parseTaskTiers(value any) (map[string]Tier, error) {
 	return tiers, nil
 }
 
-// checkType is the task's type check: the value's JSON kind, its elements, then its content.
 func checkType(where, key string, value any, kind string) error {
 	bad := func() error { return fmt.Errorf("%s: %s must be a %s", where, key, kind) }
 	switch kind {

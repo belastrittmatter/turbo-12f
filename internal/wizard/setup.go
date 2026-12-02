@@ -9,7 +9,6 @@ import (
 	"strings"
 )
 
-// answers are the five things setup asks for, in the order it asks.
 var answers = []struct{ flag, prompt string }{
 	{"project-repo", "Project repo URL"},
 	{"work-dir", "Work folder"},
@@ -18,17 +17,13 @@ var answers = []struct{ flag, prompt string }{
 	{"rules-branch", "Rules on the project's main branch or a local-only branch (main/local)"},
 }
 
-// profilePath and profileVersion are where the profile lives on the trunk branch and the
-// version the core reads (internal/profile; the wizard does not import it, to stay small).
 const (
 	profilePath    = ".t12/project.json"
 	profileVersion = 3
 )
 
-// DefaultTestGlobs is what the starter profile calls a test file: the globs a unit tier needs.
 var DefaultTestGlobs = []string{"tests/**"}
 
-// starter is the profile `setup --rules-branch local` commits on the trunk branch.
 type starter struct {
 	Version int             `json:"version"`
 	Name    string          `json:"name"`
@@ -37,7 +32,6 @@ type starter struct {
 	Tiers   map[string]tier `json:"tiers,omitempty"`
 }
 
-// tier is the unit tier of a profile: a command and the globs of its test files.
 type tier struct {
 	Command []string `json:"command"`
 	Globs   []string `json:"globs"`
@@ -49,14 +43,10 @@ type profileIntake struct {
 	Label   string `json:"label"`
 }
 
-// stepFailed is a setup step that did not work; the message names the retry.
 func stepFailed(step string, argv []string, detail, retry string) error {
 	return fail("setup failed at step '%s': %s\n%s\nretry: %s", step, join(argv), detail, retry)
 }
 
-// setup is idempotent: a rerun with the same answers changes nothing, and a rerun after a
-// failed step skips what is done (a clone that exists, a trunk branch that exists, a
-// profile already committed).
 func (w *wizard) setup(rest, args []string) error {
 	var got [5]optString
 	var testCommand optString
@@ -179,8 +169,6 @@ func (w *wizard) setup(rest, args []string) error {
 	return nil
 }
 
-// sameWorkspace says whether the workspace file already holds exactly these answers.
-// A file that is not a JSON object is an error, never silently replaced.
 func (w *wizard) sameWorkspace(path string, ws Workspace) (bool, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -196,7 +184,6 @@ func (w *wizard) sameWorkspace(path string, ws Workspace) (bool, error) {
 	return reflect.DeepEqual(existing, values), nil
 }
 
-// commitStarter puts the starter profile on the trunk branch of the project clone.
 func (w *wizard) commitStarter(ws Workspace, project string, testArgv []string, step func(name, dir string, argv ...string) error) error {
 	exists, err := w.exec(project, nil, "git", "rev-parse", "--verify", "--quiet", "refs/heads/"+Trunk)
 	if err != nil {

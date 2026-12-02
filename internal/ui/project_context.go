@@ -10,8 +10,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// projectContext is what every project section page starts from: the project the viewer may see,
-// its repository, and the conversations of it the viewer may see.
 type projectContext struct {
 	name    string
 	repoDir string

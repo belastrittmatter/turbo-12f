@@ -8,15 +8,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/adapters/common"
 )
 
-// URLVariable names the environment variable that replaces URL, for the tests of the built
-// program: a template with {repo} and {rev}. The real program never sets it.
 const URLVariable = "T12_SKILLS_URL"
 
 const usage = "usage: skills sync --profile-json FILE --cache DIR [--update-hashes]"
 
-// Main is `skills sync --profile-json F --cache D [--update-hashes]`: it syncs the profile's
-// pinned skills and prints one `synced|cached name@rev sha256=...` block per skill. Exit
-// status 2 is a usage error, 1 a sync that failed, 0 a sync that succeeded.
 func Main(args []string, env common.Env) int {
 	if len(args) == 0 || args[0] != "sync" {
 		env.Errorf("%s\nerror: a command is required: sync", usage)

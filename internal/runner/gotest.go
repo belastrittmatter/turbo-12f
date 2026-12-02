@@ -7,8 +7,6 @@ import (
 	"strings"
 )
 
-// goSubcommand is the position and name of the subcommand of a `go` command: `go test ...`,
-// `go -C dir test ...` or `go -x test ...`. ok is false for a command that is not `go` or has no subcommand.
 func goSubcommand(argv []string) (at int, name string, ok bool) {
 	if len(argv) == 0 || path.Base(argv[0]) != "go" {
 		return 0, "", false
@@ -25,9 +23,6 @@ func goSubcommand(argv []string) (at int, name string, ok bool) {
 	return 0, "", false
 }
 
-// GoTestIndex is the position of `test` in a `go test` command: `go test ...`, `go -C dir test ...`
-// or `go -x test ...`. ok is false for any other command, including a `go` command with another
-// subcommand. It is the one place that says what a `go test` tier command is.
 func GoTestIndex(argv []string) (int, bool) {
 	if at, name, ok := goSubcommand(argv); ok && name == "test" {
 		return at, true
@@ -35,9 +30,6 @@ func GoTestIndex(argv []string) (int, bool) {
 	return 0, false
 }
 
-// RunsProgramFlag says args hold a go flag that makes the go tool run a program named in the args
-// (-toolexec and -vettool run it during the build or vet, -exec runs the test binary through it), as
-// `-flag`, `--flag`, `-flag=value` or `--flag=value`. The program is a file the caller wrote.
 func RunsProgramFlag(args []string) bool {
 	for _, arg := range args {
 		name, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-"), "=")
@@ -65,8 +57,6 @@ func CompilesOnly(argv []string) bool {
 	return slices.Contains([]string{"build", "install", "vet", "list"}, name)
 }
 
-// RunsGo says a tier is a Go tier: its test command or its build command is the `go` tool. Only such
-// a tier is given the shared Go build cache; a pytest or make tier never sees it.
 func RunsGo(argvs ...[]string) bool {
 	for _, argv := range argvs {
 		if len(argv) > 0 && path.Base(argv[0]) == "go" {
@@ -76,31 +66,20 @@ func RunsGo(argvs ...[]string) bool {
 	return false
 }
 
-// goTestPlan is a `go test` tier command taken apart for the prebuilt-binary run: what goes to the
-// untimed `go list` and `go test -c`, and what the test binary is run with.
 type goTestPlan struct {
-	// goBin is argv[0] and dir the value of -C (empty without it).
 	goBin, dir string
-	// build are the flags that shape the binary, as written (`-tags`, `x`, `-race`...); they go to
-	// `go list` and `go test -c`.
-	build    []string
-	packages []string
-	// run are the arguments of the test binary: `-test.paniconexit0`, the timeout and one `-test.x`
-	// per run flag of the command, in the order the command gave them (what `go test` passes).
-	run []string
-	// args follow `-args` and reach the test binary as they are.
-	args    []string
-	verbose bool
-	json    bool
-	// parallel is how many packages run at once (-p), 0 for the machine's default.
-	parallel int
+	build      []string
+	packages   []string
+	run        []string
+	args       []string
+	verbose    bool
+	json       bool
+	parallel   int
 }
 
-// goFlag says where a `go test` flag goes. A flag of a kind below is the only kind of flag the binary
-// run reproduces; any other flag (coverage, benchmarks, -exec, -o...) sends the command to plain `go test`.
 type goFlag struct {
-	kind  byte // 'b' shapes the binary, 'r' reaches the test binary, 'v' -v, 'j' -json, 'p' -p
-	value bool // takes a value
+	kind  byte
+	value bool
 }
 
 var goTestFlags = map[string]goFlag{
@@ -112,8 +91,6 @@ var goTestFlags = map[string]goFlag{
 	"v": {'v', false}, "json": {'j', false}, "p": {'p', true},
 }
 
-// planGoTest takes a `go test` command apart. ok is false when it is not one, or when it has a flag the
-// binary run does not reproduce (coverage, benchmarks, -exec, -o ...): that command is then run as it is.
 func planGoTest(argv []string) (plan goTestPlan, ok bool) {
 	at, ok := GoTestIndex(argv)
 	if !ok {
@@ -122,7 +99,7 @@ func planGoTest(argv []string) (plan goTestPlan, ok bool) {
 	plan.goBin = argv[0]
 	for i := 1; i < at; i++ {
 		if argv[i] != "-C" || i+1 >= at {
-			return plan, false // a go flag the binary run would not repeat (-x, -n...)
+			return plan, false
 		}
 		plan.dir = argv[i+1]
 		i++
@@ -187,7 +164,6 @@ func planGoTest(argv []string) (plan goTestPlan, ok bool) {
 	return plan, true
 }
 
-// argv is a go command: goBin, -C dir when the tier command had one, then the subcommand.
 func (p goTestPlan) argv(sub ...string) []string {
 	out := []string{p.goBin}
 	if p.dir != "" {
@@ -204,10 +180,8 @@ func (p goTestPlan) listArgv() []string {
 	return p.argv(append(sub, p.packages...)...)
 }
 
-// toolArgv asks where the test2json tool is, building it (untimed) when it is not built yet.
 func (p goTestPlan) toolArgv() []string { return p.argv("tool", "-n", "test2json") }
 
-// compileArgv builds the test binary of one package into file.
 func (p goTestPlan) compileArgv(importPath, file string) []string {
 	return p.argv(append(append([]string{"test", "-c", "-o", file}, p.build...), importPath)...)
 }

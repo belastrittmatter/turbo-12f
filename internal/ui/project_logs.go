@@ -123,11 +123,8 @@ func (s *Server) projectLogsPage(w http.ResponseWriter, r *http.Request, v viewe
 
 var eventSummaryKeys = []string{"summary", "message", "text", "reason", "question", "answer", "title", "decision", "note", "what", "verdict", "name"}
 
-// sensitiveDetailKey names the event fields the log never prints: credentials and hashes.
 var sensitiveDetailKey = regexp.MustCompile(`(?i)secret|token|password|passwd|credential|api[_-]?key|auth|cookie|session|hash`)
 
-// eventSummary is one line of what an event says: the first familiar text field of its detail,
-// else its fields in name order.
 func eventSummary(e record.Event) string {
 	for _, key := range eventSummaryKeys {
 		if text, ok := e.Detail[key].(string); ok && strings.TrimSpace(text) != "" {

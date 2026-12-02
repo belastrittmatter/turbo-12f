@@ -8,7 +8,6 @@ import (
 
 func init() { importer.Register("deslop", importer.OrderRelease+3, importStats) }
 
-// importStats loads deslop/stats.json of an old home.
 func importStats(ctx context.Context, e *importer.Env) error {
 	var doc any
 	found, err := e.ReadJSON("deslop/stats.json", &doc)

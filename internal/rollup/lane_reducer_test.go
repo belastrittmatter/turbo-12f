@@ -15,7 +15,6 @@ type laneRow struct {
 	by        string
 }
 
-// laneLog is a team-flow request whose lane t1 logged rows.
 func laneLog(rows ...laneRow) []record.Event {
 	events := []record.Event{
 		{Type: orchestrator.EvFlowChosen, Detail: map[string]any{"flow": "team"}},
@@ -45,9 +44,6 @@ func runningSpans(events []record.Event, now float64) []metrics.TimelineSpan {
 	return out
 }
 
-// The agent's session starts once the lane's dependencies are installed, which in the logged run was up to half a
-// minute after the step began. A running bar drawn from the step's start is replaced by the finished session, which
-// starts later, so it shows as jumping right: it starts where the session can.
 func TestRunningSpanStartsWhenTheAgentCouldStart(t *testing.T) {
 	events := laneLog(
 		laneRow{record.EvStepStarted, "engineer", 1000, ""},
@@ -63,8 +59,6 @@ func TestRunningSpanStartsWhenTheAgentCouldStart(t *testing.T) {
 	}
 }
 
-// A step that installs nothing of its own (the check right after the build) starts at its own start event, even
-// though an install ended earlier in the lane.
 func TestRunningSpanOfAStepWithoutInstallStartsAtTheStep(t *testing.T) {
 	events := laneLog(
 		laneRow{record.EvStepStarted, "install-deps", 1001, ""},

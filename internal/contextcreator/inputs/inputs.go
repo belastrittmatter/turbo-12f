@@ -1,6 +1,3 @@
-// Package inputs turns the files a person hands the Context creator into plain text. Text formats are read
-// as they are, pdf goes through pdftotext, docx through pandoc, and xlsx through a small reader of the
-// workbook's zip and XML; any other type is refused. Nothing here reaches the network.
 package inputs
 
 import (
@@ -19,20 +16,15 @@ import (
 	"unicode/utf8"
 )
 
-// textTypes are read as text.
 var textTypes = []string{".md", ".markdown", ".txt", ".json", ".csv", ".yaml", ".yml"}
 
-// Supported lists the accepted file types for a message.
 func Supported() string {
 	return strings.Join(append(append([]string{}, textTypes...), ".pdf", ".docx", ".xlsx"), ", ")
 }
 
-// Options are the external programs; the zero value uses the real ones.
 type Options struct {
-	// LookPath finds a program; nil is exec.LookPath.
 	LookPath func(string) (string, error)
-	// Run runs a program and returns its stdout; nil runs it for real.
-	Run func(name string, args ...string) ([]byte, error)
+	Run      func(name string, args ...string) ([]byte, error)
 }
 
 func (o Options) lookPath(name string) (string, error) {
@@ -56,8 +48,6 @@ func (o Options) run(name string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-// Convert reads the file at p and returns its text. The error says why a file was refused: an unsupported
-// type, a converter that is not installed, a file that is not text or not valid for its type.
 func (o Options) Convert(p string) (string, error) {
 	name := filepath.Base(p)
 	// An absolute path never starts with "-": a converter cannot read the file name as an option.
@@ -117,9 +107,6 @@ func contains(list []string, s string) bool {
 	return slices.Contains(list, s)
 }
 
-// XLSX is the text of a workbook: one `## Sheet: <name>` per sheet, then one line per row with the cells'
-// text separated by tabs. Shared strings, inline strings, numbers and booleans are read; formulas show their
-// last stored value; nothing is calculated.
 func XLSX(data []byte) (string, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -219,7 +206,6 @@ func sheetList(read func(string) ([]byte, error)) ([]sheetRef, error) {
 	return out, nil
 }
 
-// text is the character data of a shared or inline string: the text of every <t> in it, so rich text runs join.
 type text struct {
 	Parts []string `xml:"t"`
 	Runs  []struct {
@@ -312,11 +298,8 @@ func cellText(c cell, shared []string) (string, error) {
 	return c.Value, nil
 }
 
-// maxColumns is the number of columns of a sheet, XFD being the last.
 const maxColumns = 16384
 
-// columnIndex is the zero-based column of a reference such as "C7" (A is 0), or -1 when it has none. A
-// reference past the last column gives maxColumns or more.
 func columnIndex(ref string) int {
 	n := 0
 	seen := false
@@ -333,8 +316,6 @@ func columnIndex(ref string) int {
 	return n - 1
 }
 
-// Names makes a unique file name for each input, in order: the base name, then `-2`, `-3` before the extension
-// when two inputs share one.
 func Names(paths []string) []string {
 	used := map[string]bool{}
 	out := make([]string, len(paths))

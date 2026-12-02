@@ -378,7 +378,6 @@ func TestAProviderRefusalCarriesItsStatusAndNeverTheToken(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "HTTP 403") || strings.Contains(err.Error(), "super-secret-token") {
 		t.Fatalf("err = %v", err)
 	}
-	// A server that is not there: the transport error must not quote the URL.
 	srv.Close()
 	err = Vercel{Token: "super-secret-token", Team: "t", BaseURL: srv.URL}.DeleteProject(context.Background(), "x")
 	if err == nil || strings.Contains(err.Error(), "super-secret-token") {

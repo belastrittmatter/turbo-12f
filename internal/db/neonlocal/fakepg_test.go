@@ -10,21 +10,18 @@ import (
 	"testing"
 )
 
-// reply is what the fake Postgres answers to one extended-protocol statement.
 type reply struct {
-	fields [][2]any // name, type oid
+	fields [][2]any
 	rows   [][]*string
 	tag    string
-	err    []byte // an ErrorResponse body, built with errBody
+	err    []byte
 }
 
-// fakePG is a scriptable Postgres stand-in speaking just enough of the protocol for the shim: trust auth, the simple
-// protocol for BEGIN/COMMIT/ROLLBACK/DISCARD, and the extended protocol answered by script.
 type fakePG struct {
 	l       net.Listener
 	script  func(sql string, params []*string) reply
 	mu      sync.Mutex
-	log     []string // every statement the shim sent, in order, across all connections ("simple: BEGIN", "sql: select 1")
+	log     []string
 	dials   int
 	startup []map[string]string
 }

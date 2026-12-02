@@ -6,7 +6,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// jobsCloud answers JobStatus from a fixed table of cloud jobs.
 type jobsCloud struct {
 	stubCloudBackend
 	jobs map[string]CloudJobStatus
@@ -17,8 +16,6 @@ func (c jobsCloud) JobStatus(_ record.Home, key string) (CloudJobStatus, bool) {
 	return st, ok
 }
 
-// A setup that failed and then a build that started anyway: the conversation's state is the build's, so the old
-// "exit status 2" is not shown; a later action that fails is.
 func TestOnlyTheLatestJobsErrorIsTheConversationsError(t *testing.T) {
 	id := "r-1"
 	s := &Server{Cloud: jobsCloud{jobs: map[string]CloudJobStatus{

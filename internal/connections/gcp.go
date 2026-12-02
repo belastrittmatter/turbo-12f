@@ -25,7 +25,6 @@ var (
 	gcpLocation = regexp.MustCompile(`^[a-z]+(?:-[a-z]+[0-9]+)?$`)
 )
 
-// ValidGCPProject checks the shape of a Google Cloud project ID, never whether it exists.
 func ValidGCPProject(id string) error {
 	if !gcpProjectID.MatchString(id) {
 		return fmt.Errorf("%w: %q is not a Google Cloud project ID: use the ID (6 to 30 lowercase letters, digits and hyphens, starting with a letter), not the project's display name or number", ErrBadInput, id)
@@ -33,7 +32,6 @@ func ValidGCPProject(id string) error {
 	return nil
 }
 
-// ValidGCPLocation checks the shape of a Google Cloud location, such as global, us or europe-west4.
 func ValidGCPLocation(loc string) error {
 	if len(loc) > 40 || !gcpLocation.MatchString(loc) {
 		return fmt.Errorf("%w: %q is not a Google Cloud location: use global, a multi-region such as us, or a region such as us-central1", ErrBadInput, loc)
@@ -61,7 +59,6 @@ func validateGCP(c credential) error {
 	return nil
 }
 
-// GCPLocation is the region a project's runs use: the one given, else DefaultGCPLocation.
 func GCPLocation(loc string) string {
 	if loc = strings.TrimSpace(loc); loc != "" {
 		return loc
@@ -69,8 +66,6 @@ func GCPLocation(loc string) string {
 	return DefaultGCPLocation
 }
 
-// Licence says whose entitlement an agy connection runs on, as the page shows it. fields are the connection's fields.
-// "" is for a connection that is not agy's or holds nothing.
 func Licence(kind string, fields map[string]string) string {
 	if kind != Agy {
 		return ""

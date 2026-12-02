@@ -1,7 +1,3 @@
-// Package mutate is the in-house mutation tester: it finds small source
-// mutations, runs the test tiers against each one in a copy of the module,
-// keeps a local report keyed by a stable fingerprint, and lists tests that
-// look redundant.
 package mutate
 
 import (
@@ -15,7 +11,6 @@ import (
 	"strings"
 )
 
-// Mutation kinds. Each is one small change that a good test should notice.
 const (
 	KindEqToNe     = "eq-to-ne"
 	KindNeToEq     = "ne-to-eq"
@@ -43,32 +38,26 @@ var binaryKinds = map[token.Token]struct{ kind, repl string }{
 	token.LOR:  {KindOrToAnd, "&&"},
 }
 
-// Mutant is one change to one file: bytes [Start, End) become Repl.
 type Mutant struct {
-	File     string // module-relative, slash separated
-	Function string // "Name", "(*T).Name", "(T).Name", or "(package)" outside functions
+	File     string
+	Function string
 	Kind     string
-	Line     int // 1-based line of the change
-	Col      int // 1-based byte column of the change
+	Line     int
+	Col      int
 	Start    int
 	End      int
 	Repl     string
-	Original string // the trimmed source line before the change
-	Mutated  string // the trimmed source line after the change ("" when the line is deleted)
-	LineHash string // sha256 of Original
-	Ordinal  int    // n-th mutant with the same file, function, kind and line text
+	Original string
+	Mutated  string
+	LineHash string
+	Ordinal  int
 }
 
-// Fingerprint identifies a mutant across runs. It depends on the file, the
-// function, the kind and the hash of the original line, not on line numbers,
-// so moving code or editing other lines keeps it. Ordinal separates two
-// mutants of one kind on identical line text in one function.
 func (m Mutant) Fingerprint() string {
 	h := sha256.Sum256([]byte(strings.Join([]string{m.File, m.Function, m.Kind, m.LineHash, strconv.Itoa(m.Ordinal)}, "\x00")))
 	return hex.EncodeToString(h[:8])
 }
 
-// Apply returns src with the mutant applied.
 func (m Mutant) Apply(src []byte) []byte {
 	out := make([]byte, 0, len(src)+len(m.Repl))
 	out = append(out, src[:m.Start]...)
@@ -81,8 +70,6 @@ func hashLine(line string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// Find returns every mutant of one Go source file, in source order. A change
-// that does not compile is kept and shows up later as a failed build.
 func Find(file string, src []byte) ([]Mutant, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)
@@ -109,7 +96,7 @@ func Find(file string, src []byte) ([]Mutant, error) {
 		ast.Inspect(decl, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.GenDecl:
-				return n.Tok != token.CONST // constants (iota, sizes) are not behaviour
+				return n.Tok != token.CONST
 			case *ast.BinaryExpr:
 				if k, ok := binaryKinds[n.Op]; ok {
 					add(fn, k.kind, n.OpPos, n.OpPos+token.Pos(len(n.Op.String())), k.repl)

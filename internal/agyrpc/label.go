@@ -7,9 +7,6 @@ import (
 	"strings"
 )
 
-// AuthLabel names agy with the way its run signs in, for the progress lines and errors a person reads: an API key
-// and a Google sign-in fail in different ways, and the person must see which one this run used. env is the
-// session's environment and home its scratch home.
 func AuthLabel(env []string, home string) string {
 	for _, kv := range env {
 		switch k, v, _ := strings.Cut(kv, "="); k {
@@ -33,8 +30,6 @@ func AuthLabel(env []string, home string) string {
 	return "agy"
 }
 
-// settingsGCPProject is the Google Cloud project a session's settings.json names for its Google sign-in (gcp.project),
-// "" when it names none.
 func settingsGCPProject(path string) string {
 	raw, err := os.ReadFile(path)
 	if err != nil {

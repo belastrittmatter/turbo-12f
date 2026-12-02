@@ -114,7 +114,6 @@ func TestPublishRefusesAtThreeLiveAndSaysWhenOneFreesUp(t *testing.T) {
 	if out.State != Refused {
 		t.Fatalf("a fourth live site must be refused: %+v", out)
 	}
-	// a was published at 10:00 and lives until 12:00; now is 10:30.
 	for _, want := range []string{"3 sites", "12:00 UTC", "in 1 h 30 min"} {
 		if !strings.Contains(out.Reason, want) {
 			t.Errorf("reason %q lacks %q", out.Reason, want)
@@ -127,11 +126,9 @@ func TestPublishRefusesAtThreeLiveAndSaysWhenOneFreesUp(t *testing.T) {
 	if st.State != Refused || st.Reason != out.Reason {
 		t.Fatalf("the page must show the refusal: %+v", st)
 	}
-	// A project that is already live replaces its own site: it does not need a free slot.
 	if out := publish(t, s, p, "a", hosting.Project{}); out.State != Live {
 		t.Fatalf("republishing a live project is allowed: %+v", out)
 	}
-	// Once a has expired its slot is free for d.
 	clk.add(2 * time.Hour)
 	if out := publish(t, s, p, "d", hosting.Project{}); out.State != Live {
 		t.Fatalf("d should publish after the others expired: %+v", out)
@@ -147,7 +144,6 @@ func TestPublishRefusesAtThreePerProjectPerDayAndSaysWhenItFrees(t *testing.T) {
 		}
 		clk.add(3 * time.Hour)
 	}
-	// 10:00, 13:00 and 16:00 were published; now is 19:00.
 	out := publish(t, s, p, "busy", hosting.Project{})
 	if out.State != Refused || !strings.Contains(out.Reason, "3 test sites in the last 24 hours") || !strings.Contains(out.Reason, "10:00 UTC") {
 		t.Fatalf("outcome = %+v", out)
@@ -168,7 +164,6 @@ func TestExpiredSitesAreDeletedByTheNextPublishAndLiveOnesAreKept(t *testing.T) 
 	clk.add(time.Hour)
 	publish(t, s, p, "young", hosting.Project{})
 	clk.add(time.Hour + time.Minute)
-	// old expired a minute ago; young has an hour left.
 	out := publish(t, s, p, "third", hosting.Project{})
 	if out.Swept != 1 || len(p.del) != 1 || p.del[0] != "try-old" {
 		t.Fatalf("swept %d, deleted %v: only the expired site goes", out.Swept, p.del)
@@ -189,7 +184,7 @@ func TestRepublishingDoesNotDeleteTheNewSiteWhenTheOldRowExpires(t *testing.T) {
 	publish(t, s, p, "same", hosting.Project{})
 	clk.add(time.Hour)
 	publish(t, s, p, "same", hosting.Project{})
-	clk.add(time.Hour + time.Minute) // the first expired, the second has an hour left
+	clk.add(time.Hour + time.Minute)
 	if rep, err := s.Sweep(context.Background(), []Provider{p}); err != nil || rep.Deleted != 0 || len(p.del) != 0 {
 		t.Fatalf("both rows share one site; it must stay while the newer is live: %+v %v %v", rep, err, p.del)
 	}
@@ -213,7 +208,6 @@ func TestAProjectThatNeedsItsServerIsToldToUseItsOwnAccountOnVercel(t *testing.T
 	if static := publish(t, s, vercel, "static", hosting.Project{}); static.State != Live {
 		t.Fatalf("a static app publishes on Vercel: %+v", static)
 	}
-	// With Cloudflare configured next to Vercel, the server app goes there.
 	cf := &fakeProvider{name: "cloudflare", server: true}
 	out, err := s.Publish(context.Background(), Config{Limits: Limits{TTL: time.Hour, MaxLive: 3, PerProjectDay: 3}},
 		[]Provider{vercel, cf}, Request{Project: "withdb", Info: info}, okBuild)
@@ -247,12 +241,9 @@ func TestFailedBuildAndFailedUploadAreRecordedAndNeverBlockTheSlot(t *testing.T)
 	if _, err := s.Publish(context.Background(), cfg, []Provider{p}, Request{Project: "bad"}, okBuild); err == nil {
 		t.Fatal("expected the upload to fail")
 	}
-	// MaxLive is 1: the failed attempts must not hold it.
 	if out, err := s.Publish(context.Background(), cfg, []Provider{p}, Request{Project: "good"}, okBuild); err != nil || out.State != Live {
 		t.Fatalf("outcome = %+v, %v", out, err)
 	}
-	// The failed upload may have left something at the provider: the publish that came next swept it. The failed
-	// build left nothing, so nothing was deleted for it.
 	if len(p.del) != 1 || p.del[0] != "try-bad" {
 		t.Fatalf("deleted %v", p.del)
 	}
@@ -342,8 +333,6 @@ func TestHostAndSiteNameAreDNSLabels(t *testing.T) {
 	}
 }
 
-// The real Vercel provider, against a fake Vercel: a publish uploads to the team with the factory's token, and the
-// sweep deletes the project after it expired.
 func TestVercelSiteIsPublishedToTheTeamAndDeletedAfterItExpires(t *testing.T) {
 	type req struct{ method, path, query, auth string }
 	var mu sync.Mutex

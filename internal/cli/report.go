@@ -13,7 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// requireHome refuses a directory that `init` has not made a state home.
 func requireHome(home record.Home) error {
 	if _, bound, err := home.Config(); err != nil {
 		return err
@@ -23,7 +22,6 @@ func requireHome(home record.Home) error {
 	return nil
 }
 
-// sortedJSON is the indented JSON of a value with every object's keys sorted, whatever its Go types.
 func sortedJSON(v any) (string, error) {
 	data, err := json.Marshal(v)
 	if err != nil {
@@ -133,7 +131,6 @@ func cmdRetro(e env, set *flag.FlagSet, args []string) error {
 	return nil
 }
 
-// boardRow is one line of the board: a run, or one of its lanes.
 func boardRow(run model.Run) map[string]any {
 	tdd := model.Obj(run["tdd"])
 	return map[string]any{
@@ -142,7 +139,6 @@ func boardRow(run model.Run) map[string]any {
 	}
 }
 
-// qcStep is the QC step a run in phase qc is at, nil in any other phase.
 func qcStep(run model.Run) any {
 	if run["phase"] != "qc" {
 		return nil
@@ -157,7 +153,6 @@ func nilIfEmpty(s string) any {
 	return s
 }
 
-// budgetLeft sets the time, ops and repairs a run has left; a finished run has none, which the board shows as null.
 func budgetLeft(row map[string]any, run model.Run, done bool, opsSpentByLanes int) {
 	b := model.Obj(run["budgets"])
 	row["time_left_s"], row["ops_left"], row["repairs_left"] = nil, nil, nil
@@ -250,7 +245,6 @@ func cmdBoard(e env, set *flag.FlagSet, args []string) error {
 	return nil
 }
 
-// boardTable prints the rows as aligned columns, the free-text NEXT column last.
 func boardTable(e env, rows []map[string]any) {
 	header := []string{"TASK", "PHASE", "CANDIDATE", "TIME", "OPS", "REPAIRS", "NEXT"}
 	table := [][]string{header}

@@ -27,7 +27,6 @@ func styleOf(doc string) string {
 
 func countOf(doc, sub string) int { return strings.Count(doc, sub) }
 
-// primaryButtons counts the buttons drawn in the primary colour: a screen has one primary action.
 func primaryButtons(doc string) int {
 	n := 0
 	for _, m := range regexp.MustCompile(`<button type="button" class="btn([^"]*)"`).FindAllStringSubmatch(mainOf(doc), -1) {
@@ -53,8 +52,6 @@ func everyScreen(t *testing.T, f func(t *testing.T, name string, spec rolecontex
 	}
 }
 
-// TestEveryTemplateSpeaksTheSharedScale is the lesson of design/mock-templates.md as a check: every size, radius and
-// weight on every page of every family comes from the shared primitives, never from a template's own taste.
 func TestEveryTemplateSpeaksTheSharedScale(t *testing.T) {
 	emoji := regexp.MustCompile(`[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]`)
 	fontSize := regexp.MustCompile(`font-size:([^;}]+)`)
@@ -64,7 +61,7 @@ func TestEveryTemplateSpeaksTheSharedScale(t *testing.T) {
 	literal := regexp.MustCompile(`\d*\.?\d+(?:rem|px|em)`)
 	everyScreen(t, func(t *testing.T, name string, spec rolecontext.MockUISpec, screen, design, device, doc string) {
 		id := name + "/" + screen + "/" + design + "/" + device
-		css := strings.Replace(styleOf(doc), baseCSS, "", 1) // the comment pins are the viewer's, not the template's
+		css := strings.Replace(styleOf(doc), baseCSS, "", 1)
 		for _, m := range fontSize.FindAllStringSubmatch(css, -1) {
 			if !strings.HasPrefix(m[1], "var(--t-") {
 				t.Fatalf("%s: font-size %q is not on the scale", id, m[1])
@@ -191,7 +188,6 @@ func TestShopIsAShelfAProductAndACart(t *testing.T) {
 	if countOf(cart, `class="row row-toggle"`) != 3 || primaryButtons(cart) != 1 {
 		t.Error("the cart is its three lines and one primary action")
 	}
-	// "Products" is a list of them, never one of them.
 	if got := layoutOf(shopSpec().Screens[0]); got != layoutList {
 		t.Errorf("a products page is %s", got)
 	}
@@ -240,7 +236,6 @@ func TestGameIsTheBoardTheScoreAndTheControls(t *testing.T) {
 }
 
 func TestRacingCuesAppearOnlyWithTheirMeanings(t *testing.T) {
-	// No page draws a kerb, a failed-check kerb or a flag unless one of its items says it needs a person, failed or is finished.
 	for _, f := range []struct {
 		name string
 		spec rolecontext.MockUISpec

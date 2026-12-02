@@ -92,7 +92,7 @@ func TestSpansAndWaitsReachTheTimeline(t *testing.T) {
 	if first.TokensIn != 1_000_000 || first.TokensOut != 100_000 || first.ToolCalls != 2 || first.ToolFailures != 1 {
 		t.Fatalf("first span counts %+v", first)
 	}
-	if first.CostSource != "estimated:2026-11-18" || first.CostUSD < 2.99 || first.CostUSD > 3.01 { // 1M*2 + 0.1M*10 = 3
+	if first.CostSource != "estimated:2026-11-18" || first.CostUSD < 2.99 || first.CostUSD > 3.01 {
 		t.Fatalf("cost %v from %s", first.CostUSD, first.CostSource)
 	}
 	if page.Spans[1].Mode != "analyze" || page.Spans[1].Lane != "t1" || page.Spans[3].EndMs != nil {
@@ -111,7 +111,6 @@ func TestSpansAndWaitsReachTheTimeline(t *testing.T) {
 		t.Fatalf("asOf %d", page.AsOfMs)
 	}
 
-	// Replaying a session upserts: nothing is duplicated and the ended span replaces the running one.
 	r.Span(Span{ID: "s:r-1:running", Conversation: "r-1", Lane: "t2", Role: "qc", Harness: "omp", Started: base.Add(500 * time.Second), Ended: base.Add(530 * time.Second), Exit: "accepted"})
 	flush(t, r)
 	page, err = r.Store().Timeline(context.Background(), "r-1", base.Add(time.Hour))
@@ -189,11 +188,11 @@ func TestSloppinessTrendsAndOffenders(t *testing.T) {
 		mk("r-1", CodeMutationScore, ScopeCode, "ratio", 0.4, 24*time.Hour, ""),
 		mk("r-2", CodeMutationScore, ScopeCode, "ratio", 0.95, 2*24*time.Hour, ""),
 		mk("r-1", CodeRepairLoops, ScopeCode, "count", 6, 24*time.Hour, ""),
-		mk("r-1", UIAxeSerious, ScopeUI, "count", 2, 20*time.Hour, "t1"), // two lanes add up for a count
+		mk("r-1", UIAxeSerious, ScopeUI, "count", 2, 20*time.Hour, "t1"),
 		mk("r-1", UIAxeSerious, ScopeUI, "count", 3, 19*time.Hour, "t2"),
 		mk("r-2", UIAxeSerious, ScopeUI, "count", 0, 19*time.Hour, "t1"),
 		mk("r-3", CodeMutationScore, ScopeCode, "ratio", 0.1, 24*time.Hour, ""),
-		mk("r-1", CodeMutationScore, ScopeCode, "ratio", 0.2, 40*24*time.Hour, "old"), // the period before the range: it is "previous"
+		mk("r-1", CodeMutationScore, ScopeCode, "ratio", 0.2, 40*24*time.Hour, "old"),
 		mk("r-1", CodeFilesTouched, ScopeCode, "count", 99, time.Hour, ""),
 		Sample{Key: "ignored", Scope: "nonsense", Metric: "x"},
 	)
@@ -248,7 +247,7 @@ func TestSloppinessTrendsAndOffenders(t *testing.T) {
 	if axe == nil || axe.Samples != 2 || axe.Breaches != 1 || axe.Latest == nil {
 		t.Fatalf("axe %+v", axe)
 	}
-	if *axe.Latest != 2.5 { // r-1 = 2+3 over two lanes, r-2 = 0: the mean is 2.5
+	if *axe.Latest != 2.5 {
 		t.Fatalf("axe latest %v", *axe.Latest)
 	}
 	if all.Samples == 0 || all.Offenders == nil {
@@ -322,7 +321,6 @@ func TestRecorderDropsWhenTheQueueIsFullAndCountsIt(t *testing.T) {
 	block := make(chan struct{})
 	r := New(c, Options{Queue: 1, Workers: 1, Warn: func(string, int64) { warned.Add(1) }})
 	defer r.Close(time.Second)
-	// the one worker blocks inside a build, so the queue cannot drain
 	r.Observe("k", func() (Snapshot, error) { <-block; return Snapshot{}, nil })
 	time.Sleep(100 * time.Millisecond)
 	for i := range 5 {
@@ -351,7 +349,6 @@ func TestRecorderGivesUpOnAPermanentError(t *testing.T) {
 	c := dbtest.New(t)
 	r := New(c, Options{Warn: func(string, int64) {}, Backoff: time.Millisecond})
 	defer r.Close(time.Second)
-	// the CHECK on the scope rejects this row; retrying would never help
 	r.enqueue(job{kind: "bad", stmts: []db.Stmt{db.Idem(`INSERT INTO sloppiness_samples (sample_key, scope, metric, value) VALUES ('k', 'bogus', 'm', 1)`)}})
 	flush(t, r)
 	st := r.Stats()
@@ -366,7 +363,7 @@ func TestObserveCoalescesByKeyWhileQueued(t *testing.T) {
 	defer r.Close(5 * time.Second)
 	block := make(chan struct{})
 	r.Observe("busy", func() (Snapshot, error) { <-block; return Snapshot{}, nil })
-	time.Sleep(100 * time.Millisecond) // the only worker is now inside the first load
+	time.Sleep(100 * time.Millisecond)
 	var first, second atomic.Int64
 	r.Observe("c", func() (Snapshot, error) { first.Add(1); return Snapshot{}, nil })
 	r.Observe("c", func() (Snapshot, error) { second.Add(1); return Snapshot{}, nil })

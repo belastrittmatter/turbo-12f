@@ -13,10 +13,9 @@ import (
 type reworkKey struct{ from, to, kind string }
 
 type reducedStep struct {
-	id       string
-	status   NodeStatus
-	attempts int
-	// sentBack counts the times a later step sent the part back to this one; sentBackBy lists those steps in the order they first did.
+	id         string
+	status     NodeStatus
+	attempts   int
 	sentBack   int
 	sentBackBy []string
 	started    int64
@@ -31,7 +30,6 @@ type reducedLane struct {
 	reason    string
 	resumable bool
 	merged    bool
-	// prepared is when the lane's dependencies were last installed: the agent of the step running then starts after it.
 	prepared  int64
 	split     bool
 	dependsOn []string
@@ -212,7 +210,6 @@ func (r *laneReducer) step(e record.Event) {
 		case e.Type == record.EvProblem || e.Type == record.EvRequestBlocked:
 			r.move(l, StateStuck)
 			l.reason = detailString(e.Detail, "reason")
-			// A person's Try again (or answer) reopens a lane paused as a Problem with fresh fix attempts.
 			l.resumable = true
 			if e.Step != "" {
 				idx := l.ensureStep(e.Step)
@@ -267,7 +264,6 @@ func (r *laneReducer) grid(lane string, steps []string) []string {
 	return out
 }
 
-// runs reports, per step, how many attempts it took and how often it was sent back.
 func (r *laneReducer) runs(lane string, steps []string) []CellRun {
 	out := make([]CellRun, len(steps))
 	l := r.byID[lane]

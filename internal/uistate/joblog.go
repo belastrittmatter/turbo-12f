@@ -8,7 +8,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// JobLogStream is the log_entries stream of the jobs started under one slot key.
 func JobLogStream(key string) string { return "job-log:" + key }
 
 const (
@@ -16,8 +15,6 @@ const (
 	logFlushLines = 200
 )
 
-// LogWriter appends what a job prints to its log stream, a line per entry, in batches so a chatty job costs a
-// request a second, not one per line. It is an io.Writer; Close writes what is left.
 type LogWriter struct {
 	db      *db.Client
 	stream  string
@@ -31,7 +28,6 @@ type LogWriter struct {
 	done    chan struct{}
 }
 
-// NewLogWriter starts a writer on the stream of key. onError hears of a batch that could not be stored.
 func (s Store) NewLogWriter(key string, onError func(error)) *LogWriter {
 	w := &LogWriter{db: s.DB, stream: JobLogStream(key), onError: onError, stop: make(chan struct{}), done: make(chan struct{})}
 	go w.loop()
@@ -52,7 +48,6 @@ func (w *LogWriter) loop() {
 	}
 }
 
-// Write implements io.Writer.
 func (w *LogWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	w.partial = append(w.partial, p...)
@@ -98,7 +93,6 @@ SELECT $1, jsonb_build_object('text', t) FROM unnest($2::text[]) WITH ORDINALITY
 	}
 }
 
-// Close stores the lines still waiting, including an unfinished last one.
 func (w *LogWriter) Close() error {
 	w.mu.Lock()
 	if w.closed {

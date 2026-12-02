@@ -13,10 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
-// gateCache keeps the release gate computed for a repository until something it was computed from changes. The gate
-// reads every conversation's log, the release ledger (checks, sign-offs, holds) and the repository's staging tree, so
-// its stamp is: the stamp of every conversation, the ledger's stamp and the repository's staging refs. A gate whose
-// stamp differs is computed again; the stamp is the authority, never the age.
 type gateCache struct {
 	mu sync.Mutex
 	m  map[string]cachedGate
@@ -43,7 +39,6 @@ func (c *gateCache) put(key, stamp string, e gateEntry) {
 	c.m[key] = cachedGate{stamp, e}
 }
 
-// ledgerStamp changes whenever any release ledger changes: a check is saved, a sign-off or a hold is logged.
 func (s *Server) ledgerStamp() string {
 	row, err := s.Home.DB.QueryRow(s.ctx(), `
 SELECT (SELECT coalesce(max(id), 0) FROM log_entries WHERE starts_with(stream, 'release:'))::text || '/' ||
@@ -58,7 +53,6 @@ SELECT (SELECT coalesce(max(id), 0) FROM log_entries WHERE starts_with(stream, '
 	return stamp
 }
 
-// convsStamp folds the stamps of every conversation into one value.
 func convsStamp(convs []uistate.Conversation) string {
 	h := sha256.New()
 	for _, c := range convs {
@@ -67,10 +61,6 @@ func convsStamp(convs []uistate.Conversation) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// gateStamp is the stamp of one repository's gate, or "" when it cannot be vouched for (no ledger stamp, a repository
-// that is not on this machine's disk, a cloud server). The gate reads the tree of the project's staging branch, whose
-// name is in the project's own configuration, so the stamp holds that name and the state of that branch's ref (and of
-// packed-refs, where a ref lives after `git gc`), together with the configuration's own stamp.
 func (s *Server) gateStamp(ledger, convs, repo string) string {
 	if s.Cloud != nil || ledger == "" || repo == "" {
 		return ""

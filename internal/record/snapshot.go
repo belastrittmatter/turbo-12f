@@ -16,34 +16,15 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// A process that has just started holds no log. Reading a long one whole costs the database's network transfer (a
-// conversation of 2,000 events is 1.4 MB with its hashes), and every page of the conversation starts by reading it.
-// So a process that has read a log keeps a snapshot of it in the database: the decoded events up to some seq, packed,
-// and the point up to which the web server had verified them. A process that starts cold loads the snapshot (about a
-// tenth of the log's bytes), checks that the log still has the snapshot's last event at that seq with that hash, and
-// reads only the events after it.
-//
-// A snapshot holds no prev and no hash. Both are derived from the event's content (the chain starts at Genesis and an
-// event's hash covers its prev), so loading one checks the whole chain by construction, and the last hash it arrives at
-// is compared with the one the snapshot names and with the log's own row. A snapshot that does not match (another
-// format, a log that was removed and made again, a chain that does not recompute) is ignored and the log is read whole.
-
 const (
-	// KindLogSnapshot is the documents kind of a request's event snapshot (key: the request id).
 	KindLogSnapshot = "log-snapshot"
-	// KindLogBlobs is the documents kind of the blobs of one event type a request's events refer to (role reports,
-	// decisions), key "<request>/<event type>".
-	KindLogBlobs = "log-blobs"
+	KindLogBlobs    = "log-blobs"
 
-	snapshotFormat = 1
-	// snapshotEvery is how many events, or verified events, a process lets pass before it stores a newer snapshot. A
-	// cold reader pays for those on top of the snapshot.
-	snapshotEvery = 100
-	// blobSnapshotEvery is the same for the blobs of one event type.
+	snapshotFormat    = 1
+	snapshotEvery     = 100
 	blobSnapshotEvery = 20
 )
 
-// snapshotVerified is how far the log was verified, in the sense of verifiedLog, when the snapshot was written.
 type snapshotVerified struct {
 	Seq   int    `json:"seq"`
 	Files string `json:"files"`
@@ -58,8 +39,6 @@ type snapshotDoc struct {
 	Verified *snapshotVerified `json:"verified,omitempty"`
 }
 
-// WithSnapshotEvery is a Home that stores a log snapshot every n events instead of every 100 (for tests that do not
-// want to write a hundred events).
 func (h Home) WithSnapshotEvery(n int) Home {
 	h.snapEvery = n
 	return h
@@ -74,7 +53,6 @@ func (h Home) snapshotEvery() int {
 
 var errSnapshotRoundTrip = errors.New("record: an event does not hash to itself after decoding")
 
-// packEvents is the snapshot form of a verified prefix of a log.
 func packEvents(events []Event) (string, error) {
 	var buf bytes.Buffer
 	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
@@ -98,7 +76,6 @@ func packEvents(events []Event) (string, error) {
 	return base64.StdEncoding.EncodeToString(buf.Bytes()), nil
 }
 
-// unpackEvents decodes a snapshot's events and chains them from the genesis of req.
 func unpackEvents(req, packed string, n int) ([]Event, error) {
 	raw, err := base64.StdEncoding.DecodeString(packed)
 	if err != nil {
@@ -132,7 +109,6 @@ func unpackEvents(req, packed string, n int) ([]Event, error) {
 	return events, nil
 }
 
-// loadSnapshots reads the stored snapshots of reqs in one request. A snapshot that cannot be read is absent.
 func (h Home) loadSnapshots(reqs []string) map[string]snapshotDoc {
 	out := map[string]snapshotDoc{}
 	if len(reqs) == 0 {
@@ -154,8 +130,6 @@ func (h Home) loadSnapshots(reqs []string) map[string]snapshotDoc {
 	return out
 }
 
-// seed fills an entry that holds nothing from the snapshot d. The entry then expects its next read to begin with the
-// snapshot's last event, which proves the log still has it (see extend). e.mu is held.
 func (e *eventEntry) seed(req string, d snapshotDoc) {
 	e.snapTried = true
 	events, err := unpackEvents(req, d.Events, d.Seq)
@@ -168,7 +142,6 @@ func (e *eventEntry) seed(req string, d snapshotDoc) {
 	}
 }
 
-// seedOne loads the snapshot of req into e if e holds nothing and has not tried. e.mu is held.
 func (h Home) seedOne(req string, e *eventEntry) {
 	if len(e.events) > 0 || e.snapTried {
 		return
@@ -179,13 +152,10 @@ func (h Home) seedOne(req string, e *eventEntry) {
 	}
 }
 
-// reset drops what e holds, for a log that does not continue from it.
 func (e *eventEntry) reset() {
 	e.events, e.seeded, e.snapSeq, e.snapVer, e.snapVerSeq = nil, false, 0, snapshotVerified{}, 0
 }
 
-// persistSnapshot stores a newer snapshot of the log e holds when it has moved a snapshot's worth past the stored one,
-// in events or in how far they were verified. It does nothing for a Home that does not hold logs. e.mu is held.
 func (h Home) persistSnapshot(req string, e *eventEntry) {
 	if !h.cachesLogs() || e.seeded || e.noSnap {
 		return
@@ -211,7 +181,6 @@ func (h Home) persistSnapshot(req string, e *eventEntry) {
 	}
 }
 
-// writeSnapshot stores events as the request's snapshot unless the stored one is newer.
 func (h Home) writeSnapshot(req string, events []Event, ver *snapshotVerified) error {
 	if len(events) == 0 {
 		return nil
@@ -224,7 +193,6 @@ func (h Home) writeSnapshot(req string, events []Event, ver *snapshotVerified) e
 	if err != nil {
 		return err
 	}
-	// No RETURNING: the document would come back to the writer, and the transfer is what snapshots exist to save.
 	_, err = h.DB.ExecIdem(h.ctx(), `
 INSERT INTO documents (kind, key, doc) VALUES ($1, $2, $3::jsonb)
 ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 1, updated_at = now()
@@ -236,7 +204,6 @@ WHERE (documents.doc->>'format')::int < (EXCLUDED.doc->>'format')::int
 	return err
 }
 
-// storedProgress is how far the stored snapshot of req goes, and how far it was verified; 0, 0 when there is none.
 func (h Home) storedProgress(req string) (seq, verified int) {
 	row, err := h.DB.QueryRow(h.ctx(), `
 SELECT coalesce((doc->>'seq')::bigint, 0), coalesce((doc->'verified'->>'seq')::bigint, 0) FROM documents WHERE kind = $1 AND key = $2`, KindLogSnapshot, req)
@@ -250,8 +217,6 @@ SELECT coalesce((doc->>'seq')::bigint, 0), coalesce((doc->'verified'->>'seq')::b
 	return int(s), int(v)
 }
 
-// snapshotAfterFullVerify stores a snapshot of a log a complete Verify has just found sound, so the web server that
-// starts next does not read it whole. It is for a Home without the event cache (the commands that merge and release).
 func (h Home) snapshotAfterFullVerify(req string, events []Event, stamp string, at time.Time) {
 	n := len(events)
 	if n < h.snapshotEvery() {
@@ -264,8 +229,6 @@ func (h Home) snapshotAfterFullVerify(req string, events []Event, stamp string, 
 	_ = h.writeSnapshot(req, events, &snapshotVerified{Seq: n, Files: stamp, At: at.Unix()})
 }
 
-// SaveSnapshot stores a snapshot of what the process holds of the request's log now, whatever its distance from the
-// stored one (the web server does it by itself every snapshotEvery events).
 func (h Home) SaveSnapshot(req string) error {
 	e := h.eventCache().entry(req)
 	e.mu.Lock()
@@ -284,9 +247,6 @@ func (h Home) SaveSnapshot(req string) error {
 	return nil
 }
 
-// ---- blobs
-
-// blobSnapshots is, per request and event type, what this process knows of the stored blob snapshot.
 type blobSnapshots struct {
 	mu    sync.Mutex
 	state map[string]*blobSnapshotState
@@ -295,7 +255,7 @@ type blobSnapshots struct {
 type blobSnapshotState struct {
 	mu     sync.Mutex
 	loaded bool
-	stored int // how many blobs the stored snapshot holds
+	stored int
 }
 
 func (h Home) blobSnapshots() *blobSnapshots {
@@ -331,7 +291,6 @@ type blobSnapshotDoc struct {
 	Data   string `json:"data"`
 }
 
-// packBlobs frames each blob as "<sha256> <length>\n<bytes>" and packs the lot.
 func packBlobs(blobs map[string][]byte) (string, error) {
 	var buf bytes.Buffer
 	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
@@ -348,7 +307,6 @@ func packBlobs(blobs map[string][]byte) (string, error) {
 	return base64.StdEncoding.EncodeToString(buf.Bytes()), nil
 }
 
-// unpackBlobs returns the blobs of a snapshot that hash to the name they are filed under.
 func unpackBlobs(packed string) (map[string][]byte, error) {
 	raw, err := base64.StdEncoding.DecodeString(packed)
 	if err != nil {
@@ -382,7 +340,6 @@ func unpackBlobs(packed string) (map[string][]byte, error) {
 	return out, nil
 }
 
-// snapshotBlobs loads the stored blob snapshot of (req, typ) once per process.
 func (h Home) snapshotBlobs(req, typ string) map[string][]byte {
 	st := h.blobSnapshots().get(blobSnapshotKey(req, typ))
 	st.mu.Lock()
@@ -408,7 +365,6 @@ func (h Home) snapshotBlobs(req, typ string) map[string][]byte {
 	return blobs
 }
 
-// blobSnapshotDue says whether holding n blobs of (req, typ) is enough past the stored snapshot to store a new one.
 func (h Home) blobSnapshotDue(req, typ string, n int) bool {
 	st := h.blobSnapshots().get(blobSnapshotKey(req, typ))
 	st.mu.Lock()
@@ -416,8 +372,6 @@ func (h Home) blobSnapshotDue(req, typ string, n int) bool {
 	return n-st.stored >= blobSnapshotEvery
 }
 
-// saveBlobSnapshot stores the blobs of (req, typ) once the process holds blobSnapshotEvery more than the stored
-// snapshot does.
 func (h Home) saveBlobSnapshot(req, typ string, blobs map[string][]byte) {
 	st := h.blobSnapshots().get(blobSnapshotKey(req, typ))
 	st.mu.Lock()

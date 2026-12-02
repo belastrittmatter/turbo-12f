@@ -83,7 +83,6 @@ func TestBlobCompression(t *testing.T) {
 		t.Fatalf("round trip of a raw blob: %v", err)
 	}
 
-	// one blob whose chunks differ: text first, then noise, then text
 	mixed := append(append(transcript(db.BlobChunkSize), noise(db.BlobChunkSize)...), transcript(500)...)
 	msum, err := c.PutBlob(ctx(t), mixed)
 	if err != nil {
@@ -99,7 +98,6 @@ func TestBlobCompression(t *testing.T) {
 	if got, err := c.GetBlob(ctx(t), msum); err != nil || !bytes.Equal(got, mixed) {
 		t.Fatalf("round trip of mixed encodings: %v", err)
 	}
-	// tiny and empty blobs are stored raw
 	for _, data := range [][]byte{{}, []byte("tiny")} {
 		s, err := c.PutBlob(ctx(t), data)
 		if err != nil {
@@ -127,7 +125,6 @@ func TestBlobCorruptGzipIsRefused(t *testing.T) {
 
 func TestCompactBlobs(t *testing.T) {
 	c := dbtest.New(t)
-	// Old-style data: raw chunks with encoding identity and no judgement, as PutBlob wrote before compression.
 	legacy := func(data []byte) string {
 		t.Helper()
 		sum := db.BlobHash(data)
@@ -146,7 +143,7 @@ func TestCompactBlobs(t *testing.T) {
 	text := transcript(3*db.BlobChunkSize + 5000)
 	png := noise(db.BlobChunkSize + 9)
 	ts, ps := legacy(text), legacy(png)
-	fresh, err := c.PutBlob(ctx(t), transcript(300_000)) // already gzip, must be left alone
+	fresh, err := c.PutBlob(ctx(t), transcript(300_000))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +153,6 @@ func TestCompactBlobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 4 text chunks compressed, 2 noise chunks judged and left raw, the fresh blob's chunks not touched
 	if st.Chunks != 6 || st.Compressed != 4 || st.Incompress != 2 || progress != 2 {
 		t.Fatalf("stats = %+v progress=%d", st, progress)
 	}
@@ -183,13 +179,11 @@ func TestCompactBlobs(t *testing.T) {
 		t.Fatalf("fresh blob: %v", err)
 	}
 
-	// idempotent: a second run finds nothing, the first run's judgement on the noise is remembered
 	again, err := c.CompactBlobs(ctx(t), db.CompactOptions{Chunks: 3})
 	if err != nil || again.Chunks != 0 || again.StoredAfter != st.StoredAfter {
 		t.Fatalf("second compaction = %+v %v", again, err)
 	}
 
-	// resumable: a run that fails half way continues. Break the second batch with a bad chunk-size bound.
 	more := legacy(transcript(2*db.BlobChunkSize + 1))
 	cancelled, stop := newCancel(ctx(t))
 	calls := 0
@@ -219,8 +213,6 @@ func TestCompactBlobs(t *testing.T) {
 	}
 }
 
-// VACUUM runs over Neon's HTTP API on an unscoped client; a schema-scoped one wraps calls in a transaction and
-// must say so rather than pretend.
 func TestVacuumOverHTTP(t *testing.T) {
 	c := dbtest.New(t)
 	if err := c.VacuumBlobs(ctx(t)); err == nil {

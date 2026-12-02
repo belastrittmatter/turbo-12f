@@ -77,8 +77,6 @@ type FlowLane struct {
 	Cost      Spend        `json:"cost"`
 }
 
-// FlowGraph is the conversation's map. Steps are the steps of its flow, in order: the columns of Parts by step,
-// and the steps every lane of the map shows. A lane's own steps start with these and may hold others a problem named.
 type FlowGraph struct {
 	LastSeq int         `json:"lastSeq"`
 	Active  bool        `json:"active"`
@@ -628,7 +626,6 @@ func (d data) flowLanes(detailed bool) []FlowLane {
 	return out
 }
 
-// qaChecks are the checks the team's QA step runs; their reports belong to that step.
 var qaChecks = []string{orchestrator.QC, orchestrator.UICheck, orchestrator.CodeReview}
 
 func reportStepID(r record.RoleReport, stepIndex map[string]int) string {

@@ -5,24 +5,17 @@ import (
 	"time"
 )
 
-// Wait kinds.
 const (
-	WaitQuestion    = "question"     // the factory asked and waits for an answer
-	WaitBlocked     = "blocked"      // a lane is blocked until a person answers
-	WaitPlanConfirm = "plan-confirm" // the plan is written and waits for the person to confirm or change it
-	WaitApproval    = "approval"     // a command waits for an approval decision
+	WaitQuestion    = "question"
+	WaitBlocked     = "blocked"
+	WaitPlanConfirm = "plan-confirm"
+	WaitApproval    = "approval"
 )
 
-// WaitID is the stable key of the wait that the event at seq opened.
 func WaitID(conversation string, seq int, kind string) string {
 	return "w:" + conversation + ":" + strconv.Itoa(seq) + ":" + kind
 }
 
-// WaitsFromEvents derives the waits on a person from a conversation's events: a question (or a batch of
-// questions asked together) until the next answer or input, a blocked lane until its answer, and a written plan
-// until the person confirms it or asks for a change. A lane's question or block also ends when the lane starts a
-// step again: a person's Try again resumes the factory without an answer, and from then on nothing waits on them.
-// A wait with no end yet is returned open.
 func WaitsFromEvents(conversation, project string, events []Event) []Wait {
 	var waits []Wait
 	open := map[int]bool{}
@@ -91,8 +84,6 @@ func WaitsFromEvents(conversation, project string, events []Event) []Wait {
 	return waits
 }
 
-// ApprovalWait is the wait of a command that needs an approval decision, keyed by the approval's id so that
-// asking and deciding are two upserts of one row. answered is zero while the approval is open.
 func ApprovalWait(id, conversation, lane, role string, asked, answered time.Time, decision string) Wait {
 	w := Wait{ID: "approval:" + id, Conversation: conversation, Lane: lane, Kind: WaitApproval, WaitingOn: "operator",
 		Asked: asked, Answered: answered, Attrs: map[string]any{"role": role}}

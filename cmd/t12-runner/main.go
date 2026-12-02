@@ -1,7 +1,3 @@
-// Command t12-runner drives runs to local-verified, or to a human, with no one in the inner loop.
-// It finds t12, t12-queue and t12-adapter beside itself.
-//
-//	t12-runner --home H [--queue DIR --max N] [--omp-cmd CMD] ...
 package main
 
 import (

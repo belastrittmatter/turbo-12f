@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// RefreshMargin is how long before a GitHub token expires GitHubToken refreshes it: a run of a few hours then never
-// meets an expired token halfway.
 const RefreshMargin = time.Hour
 
 const (
@@ -23,8 +21,6 @@ const (
 	maxTokenBody    = 1 << 20
 )
 
-// GitHubApp is the GitHub App's own credentials, needed to refresh a user's token. The URL is GitHub's unless a test
-// points it at a fake.
 type GitHubApp struct {
 	ClientID     string
 	ClientSecret string
@@ -32,13 +28,10 @@ type GitHubApp struct {
 	HTTP         *http.Client
 }
 
-// GitHubAppFromEnv reads T12_GITHUB_CLIENT_ID and T12_GITHUB_CLIENT_SECRET, the same pair sign-in uses.
 func GitHubAppFromEnv(getenv func(string) string) GitHubApp {
 	return GitHubApp{ClientID: strings.TrimSpace(getenv("T12_GITHUB_CLIENT_ID")), ClientSecret: strings.TrimSpace(getenv("T12_GITHUB_CLIENT_SECRET"))}
 }
 
-// GitHubAppInstallURL is the GitHub page that installs the factory's App on an account, named by slug or else by
-// T12_GITHUB_APP_SLUG; "" when neither names it.
 func GitHubAppInstallURL(slug string, getenv func(string) string) string {
 	if slug = cmp.Or(strings.TrimSpace(slug), strings.TrimSpace(getenv("T12_GITHUB_APP_SLUG"))); slug == "" {
 		return ""
@@ -46,7 +39,6 @@ func GitHubAppInstallURL(slug string, getenv func(string) string) string {
 	return "https://github.com/apps/" + url.PathEscape(slug) + "/installations/new"
 }
 
-// Enabled says whether the app can refresh tokens.
 func (a GitHubApp) Enabled() bool { return a.ClientID != "" && a.ClientSecret != "" }
 
 // GitHubToken is what GitHub's token endpoint returns for a user-to-server token. A token of an App without
@@ -58,7 +50,6 @@ type GitHubToken struct {
 	RefreshExpiresIn int64
 }
 
-// SaveGitHub stores the person's GitHub sign-in token.
 func (s Store) SaveGitHub(email, login string, t GitHubToken) error {
 	if t.AccessToken == "" {
 		return fmt.Errorf("%w: GitHub gave no access token", ErrBadInput)
@@ -109,7 +100,6 @@ func (a GitHubApp) refresh(ctx context.Context, refreshToken string) (GitHubToke
 		Error            string `json:"error"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		// The body may hold a token: report the status only.
 		return GitHubToken{}, fmt.Errorf("GitHub token refresh: HTTP %d, unreadable answer", resp.StatusCode)
 	}
 	if out.Error != "" || out.AccessToken == "" {
@@ -199,8 +189,6 @@ func nullTime(t time.Time) any {
 	return t.UTC()
 }
 
-// githubNeedsReconnect says, without calling GitHub, whether the stored sign-in is past saving: its token has
-// expired and there is no refresh token left to renew it.
 func (s Store) githubNeedsReconnect(email string, r row) bool {
 	c, err := s.open(email, GitHub, r)
 	if err != nil {

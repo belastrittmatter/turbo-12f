@@ -100,12 +100,11 @@ type projectRequest struct {
 }
 
 type projectPage struct {
-	Project    string          `json:"project"`
-	Team       *projectTeamRef `json:"team,omitempty"`
-	Archived   bool            `json:"archived,omitempty"`
-	ArchivedAt string          `json:"archivedAt,omitempty"`
-	Level      string          `json:"level"`
-	// Role is the viewer's role in the team that owns the project; the view follows from it.
+	Project         string                   `json:"project"`
+	Team            *projectTeamRef          `json:"team,omitempty"`
+	Archived        bool                     `json:"archived,omitempty"`
+	ArchivedAt      string                   `json:"archivedAt,omitempty"`
+	Level           string                   `json:"level"`
 	Role            string                   `json:"role,omitempty"`
 	CanStart        bool                     `json:"canStart"`
 	CanManageAccess bool                     `json:"canManageAccess"`
@@ -533,7 +532,6 @@ func (s *Server) projectRollupPage(w http.ResponseWriter, r *http.Request, v vie
 	roll := rollup.OfProject(s.Home, ids)
 	inboxInputs := make([]inboxInput, 0, len(roll.Requests))
 	openersByID := make(map[string]string, len(roll.Requests))
-	// asleep is what each paused conversation says; see rollup.WaitPaused.
 	asleep := map[string]string{}
 	for _, row := range roll.Requests {
 		e := entryMap[row.ID]

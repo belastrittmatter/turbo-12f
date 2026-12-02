@@ -14,22 +14,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
-// The home page keeps what it derives from a conversation's log (its summary) and from the release ledger (a gate) as
-// documents, so a server that has just started shows the page without reading every log again. A stored summary is
-// used only when its stamp (see uistate.Stamp and gateStamp) is the current one, and only when it was written by the
-// same build of the code: a different build may compute the summary differently. Any of them can be deleted
-// (uistate.DropSummaries); the pages then build them again.
-
-// summaryVersion changes when the stored shapes change.
 const summaryVersion = 2
 
 func (s *Server) summaryBuild() string { return fmt.Sprintf("%d/%s", summaryVersion, s.BuildCommit) }
 
-// summaryOn says whether summaries are stored: always, unless Server.NoSummaryStore opts out (tests of the
-// computation itself, or an operator rebuilding them).
 func (s *Server) summaryOn() bool { return !s.NoSummaryStore }
 
-// savedSummaries reads the stored summaries, or none when they are off or cannot be read.
 func (s *Server) savedSummaries() map[string]json.RawMessage {
 	if !s.summaryOn() {
 		return nil
@@ -53,7 +43,6 @@ func (s *Server) saveSummary(key string, v any) {
 	}()
 }
 
-// entryDoc is the stored form of a conversation's summary.
 type entryDoc struct {
 	Build        string          `json:"build"`
 	Stamp        uistate.Stamp   `json:"stamp"`
@@ -82,7 +71,6 @@ func (s *Server) entryDocOf(e *homeReqEntry) entryDoc {
 		TasksTotal: e.tasksTotal, Updated: e.updated, Delivered: e.delivered}
 }
 
-// savedEntry is the stored summary of a conversation, if there is one for exactly the stamp c carries.
 func (s *Server) savedEntry(saved map[string]json.RawMessage, c uistate.Conversation) (*homeReqEntry, bool) {
 	raw, ok := saved[c.ID]
 	if !ok {
@@ -98,7 +86,6 @@ func (s *Server) savedEntry(saved map[string]json.RawMessage, c uistate.Conversa
 		tasksTotal: d.TasksTotal, updated: d.Updated, delivered: d.Delivered}, true
 }
 
-// gateDoc is the stored form of a release gate.
 type gateDoc struct {
 	Build   string             `json:"build"`
 	Stamp   string             `json:"stamp"`
@@ -127,11 +114,6 @@ func (s *Server) saveGate(key, stamp string, e gateEntry) {
 	s.saveSummary(gateSummaryKey(key), gateDoc{Build: s.summaryBuild(), Stamp: stamp, Gate: e.gate, Carried: e.carried})
 }
 
-// gateOf is releaseGateFor for the pages a conversation polls (overview and conversation). The gate reads every
-// conversation's log, the release ledger and the staging tree, so a process that starts cold would read them all to
-// answer one page. The gate is kept, in memory and as a stored summary, under a stamp of everything it was computed
-// from, and computed again only when the stamp changes. A stamp that cannot be had (a repository that is not on this
-// machine's disk) means no keeping.
 func (s *Server) gateOf(ctx context.Context, id string) (release.GateResult, []release.Carried, release.Bound, error) {
 	stamp, key, b := s.pageGateStamp(id)
 	if stamp == "" {
@@ -155,8 +137,6 @@ func (s *Server) gateOf(ctx context.Context, id string) (release.GateResult, []r
 	return g, carried, b, err
 }
 
-// pageGateStamp is the stamp, the key and the binding of the gate of conversation id; the stamp is "" when the gate
-// is not to be kept.
 func (s *Server) pageGateStamp(id string) (stamp, key string, b release.Bound) {
 	if !s.summaryOn() {
 		return "", "", b
@@ -188,8 +168,6 @@ func (s *Server) pageGateStamp(id string) (stamp, key string, b release.Bound) {
 	return fmt.Sprintf("cloud|%s|%s|%s|%s", ledger, convsSum, b.Project.Name, tree), key, b
 }
 
-// qualityOf is the conversation's quality, from the stored facts of the conversations that share its repository
-// (rollup.QualityCached) unless stored summaries are off.
 func (s *Server) qualityOf(id string) (rollup.Quality, error) {
 	if !s.summaryOn() {
 		return rollup.QualityOf(s.Home, id)
@@ -197,8 +175,6 @@ func (s *Server) qualityOf(id string) (rollup.Quality, error) {
 	return rollup.QualityCached(s.Home, id, s.summaryBuild())
 }
 
-// progressOf, graphOf and briefOf are the rollups the polled pages show, kept as stored values while the conversation's
-// log has not moved (rollup.derived) unless stored summaries are off.
 func (s *Server) progressOf(id string) (rollup.Progress, error) {
 	if !s.summaryOn() {
 		return rollup.ProgressOf(s.Home, id)

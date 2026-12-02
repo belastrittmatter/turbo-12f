@@ -12,7 +12,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
 
-// BuilderTest is one scenario a builder would test.
 type BuilderTest struct {
 	Name  string `json:"name"`
 	Given string `json:"given"`
@@ -20,27 +19,22 @@ type BuilderTest struct {
 	Then  string `json:"then"`
 }
 
-// BuilderRequirement is what a builder would test for one requirement.
 type BuilderRequirement struct {
 	Requirement string        `json:"requirement"`
 	Tests       []BuilderTest `json:"tests"`
 }
 
-// Verdict is the comparison's answer for one requirement.
 type Verdict struct {
 	Requirement string `json:"requirement"`
 	Verdict     string `json:"verdict"`
 	Reason      string `json:"reason"`
 }
 
-// Verdicts are the two answers of a comparison.
 const (
 	Agree    = "agree"
 	Disagree = "disagree"
 )
 
-// CheckBuilder judges the arguments of a call of the `tests` tool: every requirement id exactly once, each
-// with at least one test that has a name, a WHEN and a THEN.
 func CheckBuilder(args map[string]any, ids []string) ([]BuilderRequirement, error) {
 	if err := TestsTool.Check(args); err != nil {
 		return nil, err
@@ -75,8 +69,6 @@ func CheckBuilder(args map[string]any, ids []string) ([]BuilderRequirement, erro
 	return in.Requirements, nil
 }
 
-// CheckVerdicts judges the arguments of a call of the `verdicts` tool: every requirement id exactly once, each
-// agree or disagree with a reason.
 func CheckVerdicts(args map[string]any, ids []string) ([]Verdict, error) {
 	if err := VerdictsTool.Check(args); err != nil {
 		return nil, err
@@ -132,7 +124,6 @@ func exactlyOnce(what string, got, want []string) error {
 	return nil
 }
 
-// builderRun is what one builder session gave back.
 type builderRun struct {
 	tests  []BuilderRequirement
 	usage  SessionUsage
@@ -145,10 +136,6 @@ func (b builderRun) ok() bool {
 	return b.err == nil && b.status == omprpc.StatusAccepted && b.tests != nil
 }
 
-// runGates is gate 4: K builders, each of which sees only the change folder and the living specs, write the
-// scenarios they would test for every requirement, and one comparison marks each requirement agree or
-// disagree. All agree: the conversation is ready. Otherwise the gaps are saved and the conversation goes back to
-// drafting. sentBack is true when the builders disagreed.
 func (e *Engine) runGates(st *State, res *Result) (sentBack bool, err error) {
 	folder, err := e.readDraft(st)
 	if err != nil {
@@ -163,7 +150,6 @@ func (e *Engine) runGates(st *State, res *Result) (sentBack bool, err error) {
 	reqs := folder.Requirements()
 	ids := change.IDs(reqs)
 	if len(reqs) == 0 {
-		// A change with no behaviour (skip_specs) has nothing for builders to test.
 		st.Gates.Gate4, st.Gates.Builders, st.Gates.Detail = Agree, 0, "no requirement: nothing for builders to test (skip_specs)"
 		return false, e.ready(st, res)
 	}
@@ -280,8 +266,6 @@ func (e *Engine) runGates(st *State, res *Result) (sentBack bool, err error) {
 	return true, e.store.Save(st, e.Now())
 }
 
-// gate4Error is gate 4 that could not finish: a builder or the comparison failed. The draft stays and resume
-// runs gate 4 again.
 type gate4Error struct {
 	msg         string
 	rateLimited bool
@@ -312,7 +296,6 @@ func (e *Engine) runBuilder(st *State, files sessionFiles, rendered, index, livi
 		return true, "accepted", true
 	}
 	began := e.Now()
-	// run reads the state only for its id and folder; the builders run side by side.
 	outcome, err := e.run(st, files, builderSystemFile, prompt, []map[string]any{TestsTool.Def()}, onCall, builderModelTurns)
 	if err != nil {
 		return builderRun{err: err, status: omprpc.StatusError}
@@ -320,8 +303,6 @@ func (e *Engine) runBuilder(st *State, files sessionFiles, rendered, index, livi
 	return builderRun{tests: tests, usage: usageOf(KindBuilder, st.Config.promptOf(builderSystemFile), st.Turns, outcome, began), status: outcome.Status, detail: outcome.Detail}
 }
 
-// ready ends gate 4 in agreement: the held handover message reaches the person and the conversation waits
-// for the opener to confirm.
 func (e *Engine) ready(st *State, res *Result) error {
 	st.Gates.Gate4 = Agree
 	st.BuilderGaps = nil

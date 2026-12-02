@@ -28,9 +28,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
-// cloudRuntime is what one Vercel function instance keeps between requests: clients and configuration, never
-// state. Every request reads and writes Postgres, so any instance (and the GitHub Actions worker) sees the same
-// data and a cold instance is as correct as a warm one.
 type cloudRuntime struct {
 	backend       *backend.Backend
 	server        *ui.Server
@@ -55,8 +52,6 @@ var (
 	metricsOnce sync.Once
 )
 
-// sharedDB opens the database once per instance: it reads DATABASE_URL and applies pending migrations (under an
-// advisory lock, so concurrent cold starts agree). A failure is not remembered, the next request tries again.
 func sharedDB(ctx context.Context) (*db.Client, error) {
 	dbMu.Lock()
 	defer dbMu.Unlock()
@@ -268,8 +263,6 @@ func restoreRewritePath(r *http.Request) {
 	}
 }
 
-// ensureOperatorBootstrap creates the first operator from T12_OPERATOR_EMAIL / T12_OPERATOR_PASSWORD when the
-// database has none. Two cold instances may race here; the loser finds the operator already there.
 func (c *cloudRuntime) ensureOperatorBootstrap() error {
 	c.bootMu.Lock()
 	defer c.bootMu.Unlock()
@@ -308,8 +301,6 @@ func writeConfigError(w http.ResponseWriter, status int, msg string) {
 
 func serveWithRuntime(c *cloudRuntime, w http.ResponseWriter, r *http.Request) {
 	restoreRewritePath(r)
-	// The function may be frozen the moment it returns: whatever the request queued for the metrics tables and
-	// whatever sign-in mail it started must be done by then.
 	defer func() {
 		c.server.Idle()
 		if metrics.Default() != nil {

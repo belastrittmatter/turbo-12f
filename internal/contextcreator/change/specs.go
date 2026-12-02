@@ -7,9 +7,6 @@ import (
 	"strings"
 )
 
-// Capabilities are the capabilities proposal.md lists under `## Capabilities`, in the order written: a
-// bullet whose first word is the name in kebab-case (`- chat-picker: ...`; a name may have `/` for a nested
-// capability). A bullet that does not start with such a name is not a capability.
 func Capabilities(proposal string) []string {
 	body, ok := lookup(sections(proposal, 2), "Capabilities")
 	if !ok {
@@ -41,7 +38,6 @@ func bulletName(s string) string {
 	return strings.TrimRight(m[1], "/")
 }
 
-// CapabilityLine is the text of the bullet that lists the capability in proposal.md, after its name, or "".
 func CapabilityLine(proposal, capability string) string {
 	body, _ := lookup(sections(proposal, 2), "Capabilities")
 	for line := range strings.SplitSeq(body, "\n") {
@@ -59,7 +55,6 @@ func CapabilityLine(proposal, capability string) string {
 	return ""
 }
 
-// WhatChanges are the bullets of proposal.md's `## What Changes`, or its whole text when it has none.
 func WhatChanges(proposal string) []string {
 	body, _ := lookup(sections(proposal, 2), "What Changes")
 	var out []string
@@ -89,10 +84,6 @@ func clause(s string) string {
 	return strings.TrimRight(oneLine(s), ". ")
 }
 
-// Criteria are the acceptance criteria of the requirements of one capability, in order: each scenario of an
-// ADDED or MODIFIED requirement as one sentence `Given ..., when ..., then ..., and ...` (a scenario with no
-// GIVEN line starts `Given the requirement "<name>"`), and a REMOVED requirement as one criterion from its
-// `Effect on existing data`.
 func Criteria(reqs []Requirement) []string {
 	var out []string
 	for _, r := range reqs {
@@ -139,7 +130,6 @@ func scenarioSentence(r Requirement, s Scenario) string {
 	if !hasGiven {
 		parts = append([]string{fmt.Sprintf(`Given the requirement "%s"`, r.Name)}, parts...)
 	} else {
-		// A GIVEN written after its WHEN still opens the sentence.
 		sort.SliceStable(parts, func(i, j int) bool {
 			return strings.HasPrefix(parts[i], "Given ") && !strings.HasPrefix(parts[j], "Given ")
 		})
@@ -147,8 +137,6 @@ func scenarioSentence(r Requirement, s Scenario) string {
 	return strings.Join(parts, ", ")
 }
 
-// SkipSpecsCriteria are the criteria of a change with no spec delta (`skip_specs: true`): one per bullet of
-// proposal.md's `## What Changes`, each saying that the change is built and the bullet holds.
 func SkipSpecsCriteria(id, proposal string) []string {
 	var out []string
 	for _, w := range WhatChanges(proposal) {
@@ -160,7 +148,6 @@ func SkipSpecsCriteria(id, proposal string) []string {
 	return out
 }
 
-// NewLivingSpec is the text of a living spec that has no requirement yet.
 func NewLivingSpec(capability string) string {
 	return "# " + capability + "\n\n## Requirements\n"
 }
@@ -169,10 +156,6 @@ const requirementsHeading = "## Requirements"
 
 func normName(s string) string { return strings.ToLower(oneLine(s)) }
 
-// Fold applies a capability's spec delta to its living spec and returns the new text. living is "" when the
-// capability is new. REMOVED requirements are deleted, MODIFIED ones replace the requirement of the same name,
-// ADDED ones are appended to `## Requirements`; names compare without regard to case or spacing. A MODIFIED or
-// REMOVED name the living spec does not have, and an ADDED name it already has, are errors; every one is listed.
 func Fold(living, capability string, delta []Requirement) (string, error) {
 	if strings.TrimSpace(living) == "" {
 		living = NewLivingSpec(capability)
@@ -203,7 +186,6 @@ func Fold(living, capability string, delta []Requirement) (string, error) {
 		if m := reqRe.FindStringSubmatch(t); m != nil {
 			blocks = append(blocks, specBlock{name: m[1]})
 		} else if len(blocks) > 0 && blocks[len(blocks)-1].name != "" && headingRe.MatchString(t) {
-			// Another heading ends the requirement before it; its text stays where it is (a block with no name).
 			blocks = append(blocks, specBlock{})
 		}
 		if len(blocks) == 0 {

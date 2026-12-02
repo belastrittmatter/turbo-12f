@@ -11,13 +11,9 @@ import (
 )
 
 func init() {
-	// After the context-state step (OrderConversations+10), whose documents are one of the sources.
 	importer.Register("conversation-projects", importer.OrderConversations+20, importConversationProjects)
 }
 
-// importConversationProjects fills conversations.project where the conversations step could not: it resolves a
-// request's project exactly as the UI does (access.ProjectOf): the repository of its last project-bound event
-// through NameAt, then the connected project at that directory, then the project of its context state.
 func importConversationProjects(ctx context.Context, e *importer.Env) error {
 	res, err := e.DB.Query(ctx, `SELECT request_id FROM conversations WHERE project = '' ORDER BY request_id`)
 	if err != nil {

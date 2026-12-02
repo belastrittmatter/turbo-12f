@@ -23,8 +23,6 @@ type projectEnvPage struct {
 	Vars         []projectEnvVar `json:"vars"`
 }
 
-// projectEnvPage lists a project's variables. A saved value is never sent back: the page shows
-// the name, the environments and who saved it last.
 func (s *Server) projectEnvPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	name, _, st, ok := s.projectWithState(w, r, v)
 	if !ok {
@@ -43,8 +41,6 @@ func (s *Server) projectEnvPage(w http.ResponseWriter, r *http.Request, v viewer
 		MaxVars: projectenv.MaxVars, MaxBytes: projectenv.MaxValueBytes, Vars: vars})
 }
 
-// projectEnvSet saves a variable: a new name, or a new value (and environments) for a name that
-// exists. Only someone who manages the project may.
 func (s *Server) projectEnvSet(w http.ResponseWriter, r *http.Request, v viewer) {
 	name, _, st, ok := s.projectWithState(w, r, v)
 	if !ok {

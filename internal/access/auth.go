@@ -34,8 +34,6 @@ func (s Store) Bootstrap() (string, error) {
 	return t, err
 }
 
-// SignInLink's ok is false for an unknown address and for one that was sent a link within SignInEvery; callers must
-// answer the same either way so the page does not reveal who has an account.
 func (s Store) SignInLink(email string) (link string, ok bool, err error) {
 	email = Normalize(email)
 	if _, found, err := s.userByEmail(email); err != nil || !found {

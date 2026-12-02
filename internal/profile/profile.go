@@ -1,18 +1,3 @@
-// Package profile parses `.t12/project.json`, the rules every task in a
-// project shares, and merges a task file under them. Pure: bytes in, data out.
-//
-// `prepare` reads the profile from the trunk the state home names, never the
-// task's base or the worktree, so a run cannot choose or change the rules it is
-// checked by. A task may tighten what the profile sets but never loosen it:
-// task files can come from an issue tracker, written by anyone who can file an
-// issue, so the profile is the floor (see Apply).
-//
-// Keys that belong to later steps are refused as unknown until the step that enforces
-// them adds them. Step 8 added intake, skills, delivery and jobs (adapters.go): the
-// profile checks their shape, the host-side adapters act on them. Version 3 added projects
-// (projects.go): one repo, several projects, each with its own paths and test settings; a
-// task names its project and ForTask hands the rest of the core that project's view of the
-// profile.
 package profile
 
 import (
@@ -38,23 +23,17 @@ const (
 	DefaultRefactorSkipMaxLines = 5
 )
 
-// GatesRenamed is the refusal for a profile or task that still declares `gates`.
 const GatesRenamed = "`gates` was renamed `static`: rename the key (entries are {name, command}; reruns, advisory, when, tier and base_check are gone)"
 
 var (
-	nameRe      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
-	tierNames   = []string{"unit", "e2e"}
-	testReports = []string{"text", "go-json", "vitest-json"}
-	// BudgetKeys are the run budgets a task or a profile may set, in the order a run records them.
-	BudgetKeys = []string{"time_limit_s", "op_limit", "repair_cap", "cycle_limit", "attempt_limit"}
-	// Kinds are the role kinds the core enforces (one tool set each).
-	Kinds = []string{"analyzer", "red", "green", "refactor", "review", "verifier", "engineer"}
-	// BuiltinRoles are always present; a project may add roles but not change a built-in's kind.
+	nameRe       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+	tierNames    = []string{"unit", "e2e"}
+	testReports  = []string{"text", "go-json", "vitest-json"}
+	BudgetKeys   = []string{"time_limit_s", "op_limit", "repair_cap", "cycle_limit", "attempt_limit"}
+	Kinds        = []string{"analyzer", "red", "green", "refactor", "review", "verifier", "engineer"}
 	BuiltinRoles = map[string]string{"analyzer": "analyzer", "red": "red", "green": "green",
 		"refactor": "refactor", "reviewer-bugs": "review", "reviewer-quality": "review", "verifier": "verifier",
 		"engineer": "engineer"}
-	// EngineerModes are the values of the `engineer` key: tdd (analyzer, red, green, refactor) or deep
-	// (one engineer session that writes the code and its tests).
 	EngineerModes = []string{"tdd", "deep"}
 )
 
@@ -63,7 +42,6 @@ type Tier struct {
 	Globs   []string `json:"globs"`
 }
 
-// Role is a name a project picks, mapped to a kind the core enforces.
 type Role struct {
 	Kind   string   `json:"kind"`
 	Prompt string   `json:"prompt,omitempty"`
@@ -89,41 +67,27 @@ type Profile struct {
 	LintCommand          []string         `json:"lint_command,omitempty"`
 	RedStubMaxLines      int              `json:"red_stub_max_lines"`
 	RefactorSkipMaxLines int              `json:"refactor_skip_max_lines"`
-	// VerifyDeps is nil when the repo has no profile (a task may then name any
-	// deps) and an empty list when the profile lists none (a task may name none).
-	VerifyDeps []string `json:"verify_deps"`
-	// Budgets holds the budget keys the profile sets; MaxLanes is 0 when it does not set it.
-	Budgets             map[string]int  `json:"budgets,omitempty"`
-	MaxLanes            int             `json:"max_lanes,omitempty"`
-	ProtectedPaths      []string        `json:"protected_paths"`
-	SecurityReviewPaths []string        `json:"security_review_paths"`
-	Roles               map[string]Role `json:"roles"`
-	// Engineer is the Engineer mode: "" when the profile does not set it (tdd), else one of EngineerModes.
-	Engineer string `json:"engineer,omitempty"`
-	// VerifySkill is the folder of the project's verify skill, relative to the project's root
-	// (the repo root when the profile declares no projects); see VerifySkillDir.
-	VerifySkill string `json:"verify_skill,omitempty"`
+	VerifyDeps           []string         `json:"verify_deps"`
+	Budgets              map[string]int   `json:"budgets,omitempty"`
+	MaxLanes             int              `json:"max_lanes,omitempty"`
+	ProtectedPaths       []string         `json:"protected_paths"`
+	SecurityReviewPaths  []string         `json:"security_review_paths"`
+	Roles                map[string]Role  `json:"roles"`
+	Engineer             string           `json:"engineer,omitempty"`
+	VerifySkill          string           `json:"verify_skill,omitempty"`
 
-	// Projects are the projects the profile declares, empty when it declares none. A profile
-	// with projects keeps each project's test settings inside the project (see Project); the
-	// top-level Tiers, Static, TestBuildCommand and the rest of those keys then stay empty.
-	Projects map[string]Project `json:"projects,omitempty"`
-	// Project and ProjectPaths are set by ForTask: the project a task works on and its paths.
-	Project      string   `json:"-"`
-	ProjectPaths []string `json:"-"`
+	Projects     map[string]Project `json:"projects,omitempty"`
+	Project      string             `json:"-"`
+	ProjectPaths []string           `json:"-"`
 
-	// Intake, Skills, Delivery and Jobs are profile only and nil when the profile has no such key.
 	Intake   *Intake          `json:"intake,omitempty"`
 	Skills   map[string]Skill `json:"skills,omitempty"`
 	Delivery *Delivery        `json:"delivery,omitempty"`
-	// Jobs are kept as written (numbers as json.Number): t12-job passes a job to its adapter as JSON.
-	Jobs []map[string]any `json:"jobs,omitempty"`
+	Jobs     []map[string]any `json:"jobs,omitempty"`
 
-	// Present names the keys the profile file sets; a task is merged only under those.
 	Present map[string]bool `json:"-"`
 }
 
-// Parse reads the profile as stored on the trunk; nil means the repo has none.
 func Parse(data []byte) (Profile, error) {
 	p := Profile{
 		BuildTimeoutS:        DefaultBuildTimeoutS,
@@ -149,7 +113,7 @@ func Parse(data []byte) (Profile, error) {
 	if _, old := raw["gates"]; old {
 		return p, fmt.Errorf("%s: %s", Path, GatesRenamed)
 	}
-	if legacy, ok := raw["products"]; ok { // the key before the project rename; profiles live in git and are not rewritten
+	if legacy, ok := raw["products"]; ok {
 		if _, both := raw["projects"]; both {
 			return p, fmt.Errorf("%s: set `projects` or its old name `products`, not both", Path)
 		}
@@ -246,7 +210,6 @@ func integer(key string, raw json.RawMessage) (int, error) {
 
 func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
 
-// nullKeys are the keys whose value may be null (meaning unset); every other key must be present with its type.
 var nullKeys = []string{"lint_command", "failure_count_pattern"}
 
 // stringLists are the keys holding a list of plain strings: Go would read a null entry as "".
@@ -383,7 +346,6 @@ func (p Profile) check() error {
 	return nil
 }
 
-// CheckEngineer refuses an engineer mode that is not one of EngineerModes ("" is unset); where prefixes the error.
 func CheckEngineer(where, mode string) error {
 	if mode != "" && !slices.Contains(EngineerModes, mode) {
 		return fmt.Errorf("%s: engineer must be one of %v, got %q", where, EngineerModes, mode)
@@ -391,7 +353,6 @@ func CheckEngineer(where, mode string) error {
 	return nil
 }
 
-// CheckPatterns validates the red-check patterns; where prefixes the error.
 func CheckPatterns(where, assertion, failureCount, notRed string) error {
 	for _, pat := range []struct {
 		key, value string
@@ -456,7 +417,6 @@ func checkGlobs(where string, globs []string) error {
 	return nil
 }
 
-// IsRelative says a path stays inside the worktree: relative, not `.`, not `..`, not under `.git`.
 func IsRelative(p string) bool {
 	if p == "" || filepath.IsAbs(p) {
 		return false
@@ -544,7 +504,6 @@ func roles(spec map[string]json.RawMessage) (map[string]Role, error) {
 	return out, nil
 }
 
-// ReviewRoles are the names of the roles whose kind is review, sorted.
 func ReviewRoles(roles map[string]Role) []string {
 	var out []string
 	for name, r := range roles {
@@ -556,9 +515,6 @@ func ReviewRoles(roles map[string]Role) []string {
 	return out
 }
 
-// SecurityRoots are the paths whose change the reviewer is told about. `.t12/` is
-// always one, so a candidate that loosens the profile or adds the first security
-// path is flagged to the review.
 func (p Profile) SecurityRoots() []string {
 	return append(append([]string{}, p.SecurityReviewPaths...), filepath.Dir(Path))
 }

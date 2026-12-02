@@ -17,10 +17,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv"
 )
 
-// Your connections: each person's own GitHub, agy, omp, Cloudflare and Vercel credentials. They are sealed per person; the page
-// shows whether each is connected, never the credential. GitHub comes from signing in with GitHub (the link flow of
-// github_signin.go); the others are pasted here.
-
 type connectionPart struct {
 	Field string `json:"field"`
 	Title string `json:"title"`
@@ -36,21 +32,15 @@ type connectionView struct {
 	ExpiresAt  string           `json:"expiresAt,omitempty"`
 	LastUsedAt string           `json:"lastUsedAt,omitempty"`
 	Reconnect  bool             `json:"reconnect,omitempty"`
-	// Licence is whose entitlement agy runs on: the personal Google account, a Google Cloud project, or a Gemini API key.
-	Licence string `json:"licence,omitempty"`
+	Licence    string           `json:"licence,omitempty"`
 }
 
 type connectionsPage struct {
-	Connections []connectionView `json:"connections"`
-	// GitHubSignIn is whether this factory has a GitHub App, so the page can start the GitHub connection.
-	GitHubSignIn bool `json:"githubSignIn"`
-	// Sealing is whether the factory has the key that seals connections; without it nothing can be saved.
-	Sealing bool `json:"sealing"`
-	// Shared is whether the Operator lets runs fall back to the factory's own credentials.
-	Shared bool `json:"shared"`
-	// CanDeploy is whether the person may connect a hosting account (Cloudflare, Vercel): an Operator, or an Editor of a
-	// project. A person who only reads or asks for work has no release to deploy.
-	CanDeploy bool `json:"canDeploy"`
+	Connections  []connectionView `json:"connections"`
+	GitHubSignIn bool             `json:"githubSignIn"`
+	Sealing      bool             `json:"sealing"`
+	Shared       bool             `json:"shared"`
+	CanDeploy    bool             `json:"canDeploy"`
 }
 
 type connectionTestResponse struct {
@@ -79,8 +69,6 @@ func (s *Server) connectionsPage(w http.ResponseWriter, r *http.Request, v viewe
 	writeJSON(w, http.StatusOK, page)
 }
 
-// fileValue is a pasted or chosen file credential as it is stored: base64 of the file's bytes. A chosen file arrives
-// already encoded (file); pasted text is encoded here unless it already is base64, the way `base64 -w0` prints it.
 func fileValue(file, text string) (string, error) {
 	file = strings.TrimSpace(file)
 	if file != "" {
@@ -101,7 +89,6 @@ func fileValue(file, text string) (string, error) {
 	return base64.StdEncoding.EncodeToString([]byte(text)), nil
 }
 
-// apiKey checks a pasted key's shape, never its value: no spaces, long enough to be one.
 func apiKey(raw, name string) (string, error) {
 	key := strings.TrimSpace(raw)
 	if key == "" {
@@ -113,7 +100,6 @@ func apiKey(raw, name string) (string, error) {
 	return key, nil
 }
 
-// canDeploy says whether the person may connect a hosting account: an Operator, or an Editor of any project.
 func (s *Server) canDeploy(v viewer) bool {
 	if v.User.Operator {
 		return true
@@ -134,13 +120,8 @@ func (s *Server) canDeploy(v viewer) bool {
 	return false
 }
 
-// accountID checks the shape of a pasted Cloudflare account id, never whether the account exists.
 var accountIDShape = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
 
-// connectionFields reads the form a kind is saved from. GitHub is not pasted: it comes from signing in with GitHub.
-// agy is one way or the other (a Gemini API key or a Google sign-in file, with or without a Google Cloud project to
-// run it under) and replaces what it had; a Google Cloud project alone changes the project of the sign-in it already
-// has. omp adds to what it had, so a second key does not cost the first.
 func connectionFields(kind string, r *http.Request) (map[string]string, error) {
 	switch kind {
 	case connections.Agy:
@@ -250,8 +231,6 @@ func (s *Server) connectionSave(w http.ResponseWriter, r *http.Request, v viewer
 	okJSON(w, fields{"notice": connections.Title(kind) + " is connected to your account."})
 }
 
-// connectionRemove disconnects a kind, or with part (one thing it holds, such as an OpenAI key) only that. It takes
-// effect for the next run at once: runs read the connection when they start.
 func (s *Server) connectionRemove(w http.ResponseWriter, r *http.Request, v viewer) {
 	kind := r.PathValue("kind")
 	if !slices.Contains(connections.Kinds, kind) {
@@ -274,7 +253,6 @@ func (s *Server) connectionRemove(w http.ResponseWriter, r *http.Request, v view
 	okJSON(w, fields{"notice": connections.Title(kind) + " is disconnected from your account."})
 }
 
-// connectionTest checks the person's connection with its provider without running anything.
 func (s *Server) connectionTest(w http.ResponseWriter, r *http.Request, v viewer) {
 	kind := r.PathValue("kind")
 	if !slices.Contains(connections.Kinds, kind) {

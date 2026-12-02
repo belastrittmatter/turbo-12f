@@ -8,8 +8,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/spec"
 )
 
-// planView is the draft plan the person confirms, split into the parts the page presents side by side: a summary,
-// a scope table, a timeline of who does what, the risks and assumptions, and the acceptance checklist.
 type planView struct {
 	Title       string            `json:"title"`
 	Summary     string            `json:"summary"`
@@ -26,8 +24,6 @@ type planScopeRow struct {
 	Detail string `json:"detail"`
 }
 
-// planStep is one stage of the timeline. Owner is who acts (the person or the factory), Role the factory role that
-// does it; stages of the same wave run side by side.
 type planStep struct {
 	Title  string `json:"title"`
 	Detail string `json:"detail"`
@@ -130,8 +126,6 @@ func splitOutOfScope(text string) []string {
 	return out
 }
 
-// planWaves orders the capabilities by what they depend on: wave 0 has none, wave n depends on something in an earlier
-// wave. A dependency on a name that is not a capability, or a cycle, leaves the capability in the last wave.
 func planWaves(caps []spec.Capability) [][]spec.Capability {
 	level := map[string]int{}
 	var depth func(name string, seen map[string]bool) int

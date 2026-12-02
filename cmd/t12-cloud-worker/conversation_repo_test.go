@@ -9,8 +9,6 @@ import (
 	rolecontext "github.com/huyle-gradion/turbo-12f/internal/roles/context"
 )
 
-// A conversation started on an existing project names only the project until it is confirmed; the worker must still
-// learn its repository, or it answers questions without fetching the project and every git command in it fails.
 func TestAConversationOnAnExistingProjectFindsItsRepository(t *testing.T) {
 	home := recordtest.New(t)
 	if err := home.RegisterProject(record.ConnectedProject{Name: "sproutdo", RepoDir: "/tmp/sproutdo", Repository: "cone-labs/sproutdo",

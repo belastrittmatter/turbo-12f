@@ -2,9 +2,6 @@ package record
 
 import "github.com/huyle-gradion/turbo-12f/internal/db"
 
-// DeleteRequest removes a conversation and everything recorded under it: its event log, files, lane records, role
-// reports, decisions and role-context state. Evidence blobs it pointed at stay (they are content-addressed and may be
-// shared); the metrics rows of its runs stay too, as history of the work done.
 func (h Home) DeleteRequest(req string) error {
 	if err := checkID("request", req); err != nil {
 		return err

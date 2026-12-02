@@ -18,47 +18,25 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db"
 )
 
-// A polled page that has not changed costs one tiny read instead of a rebuild. The page's version is the revisions of
-// the scopes it reads (the changes table, kept current by triggers: migration 0015), the person asking, the build and
-// the minute. A request that names that version in If-None-Match gets 304 without the page being built.
-//
-// The version is a keyed hash, so a version that matches was issued by a server to this person for this page, and
-// only after the page answered 200: whatever access the page checks was decided then, and anything that could change
-// the decision (accounts, teams, projects, the conversation itself) is in the version. Nobody can make one up.
-//
-// What the scopes cannot see is bounded by the minute: a job status that comes from GitHub, a file on the disk of a
-// self-hosted server, a lease that lapsed. A page is never older than a minute, except the page of a paused conversation
-// (one that waited on a person for longer than its limit, see pause.go): it changes only with an event, so it keeps an hour.
-
 const (
 	etagKeyKind = "etag-key"
 	etagBucket  = time.Minute
 	archivedKey = "!archived"
 )
 
-// conditionalState is what the conditional pages keep between requests.
 type conditionalState struct {
-	keyMu sync.Mutex
-	key   []byte
-	// writes counts the POSTs this process has answered: whatever a POST changes in this process's own memory (a job
-	// that started, the observer's mode) shows in the next version without waiting for the minute.
+	keyMu  sync.Mutex
+	key    []byte
 	writes atomic.Int64
-	// now is the clock the minute is read from; tests set it.
-	now func() time.Time
+	now    func() time.Time
 }
 
-// pageSpec says what one route's answer depends on.
 type pageSpec struct {
-	// scopes are the change scopes the page reads.
-	scopes func(r *http.Request, v viewer) []string
-	// conversation is the conversation the page belongs to, or "": a finished-with (archived) one does not change
-	// again, so its version does not expire.
+	scopes       func(r *http.Request, v viewer) []string
 	conversation func(r *http.Request) string
-	// local is the page's state that lives in this process and no trigger sees.
-	local func(s *Server, r *http.Request) string
+	local        func(s *Server, r *http.Request) string
 }
 
-// The scopes of change_scope in migration 0015.
 const (
 	scopeAccess    = "access"
 	scopeGlobal    = "global"
@@ -68,7 +46,6 @@ const (
 
 func userScopes(v viewer) []string { return []string{scopeAccess, "u:" + v.User.Email, scopeGlobal} }
 
-// convPage is a page about one conversation.
 var convPage = pageSpec{
 	scopes: func(r *http.Request, v viewer) []string {
 		return append(userScopes(v), "c:"+r.PathValue("id"))
@@ -80,20 +57,16 @@ var convPage = pageSpec{
 	},
 }
 
-// listPage is a page that reads every conversation (the home page, the projects, the observer).
 var listPage = pageSpec{
 	scopes: func(r *http.Request, v viewer) []string { return append(userScopes(v), scopeConvs, scopeApprovals) },
 	local:  func(s *Server, r *http.Request) string { return s.jobsStamp(false) },
 }
 
-// approvalsSpec is the list of commands waiting for a person.
 var approvalsSpec = pageSpec{
 	scopes: func(r *http.Request, v viewer) []string { return append(userScopes(v), scopeApprovals) },
 	local:  func(s *Server, r *http.Request) string { return s.jobsStamp(false) },
 }
 
-// observerSpec is the list page plus the observer loop, which keeps what it is doing in memory. Its setting is a
-// document, so a change of it is already a change of "global"; Status would read it again, Active does not.
 var observerSpec = pageSpec{
 	scopes: listPage.scopes,
 	local: func(s *Server, r *http.Request) string {
@@ -104,13 +77,10 @@ var observerSpec = pageSpec{
 	},
 }
 
-// modeSpec is the approval mode: one document.
 var modeSpec = pageSpec{
 	scopes: func(r *http.Request, v viewer) []string { return userScopes(v) },
 }
 
-// conditional serves next only when the page's version is not the one the browser holds. Failing to read the version
-// serves the page unconditionally.
 func (s *Server) conditional(spec pageSpec, next handler) handler {
 	return func(w http.ResponseWriter, r *http.Request, v viewer) {
 		tag, ok := s.pageVersion(r, v, spec)
@@ -133,7 +103,6 @@ func setVersionHeaders(h http.Header, tag string) {
 	h.Add("Vary", "Cookie")
 }
 
-// versionWriter marks the answer with its version, but only when it is a 200: an error is never kept.
 type versionWriter struct {
 	http.ResponseWriter
 	tag   string
@@ -159,7 +128,6 @@ func (w *versionWriter) Write(b []byte) (int, error) {
 
 func (w *versionWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// matchesTag reports whether any of the If-None-Match values names tag.
 func matchesTag(values []string, tag string) bool {
 	for _, v := range values {
 		for _, t := range strings.Split(v, ",") {
@@ -171,7 +139,6 @@ func matchesTag(values []string, tag string) bool {
 	return false
 }
 
-// pageVersion is the page's version as an ETag. It reads the database once, for the revisions.
 func (s *Server) pageVersion(r *http.Request, v viewer, spec pageSpec) (string, bool) {
 	key, err := s.etagKey()
 	if err != nil {
@@ -211,8 +178,6 @@ func (s *Server) pageVersion(r *http.Request, v viewer, spec pageSpec) (string, 
 	return `"` + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16]) + `"`, true
 }
 
-// changeRevs reads the revision of each scope (0 for one nothing has changed yet) and whether conversation conv is
-// archived, in one query that returns a row per scope.
 func (s *Server) changeRevs(r *http.Request, scopes []string, conv string) (revs []int64, archived bool, err error) {
 	res, err := s.Home.DB.Query(r.Context(), `
 SELECT scope, rev FROM changes WHERE scope = ANY($1::text[])
@@ -241,8 +206,6 @@ SELECT '`+archivedKey+`', 1 FROM conversations WHERE request_id = $2 AND archive
 	return revs, archived, nil
 }
 
-// etagKey is the secret the versions are signed with. It is a document, so every instance of the factory shares it;
-// the first instance to need it makes it.
 func (s *Server) etagKey() ([]byte, error) {
 	s.cond.keyMu.Lock()
 	defer s.cond.keyMu.Unlock()
@@ -272,8 +235,6 @@ func (s *Server) etagKey() ([]byte, error) {
 	return s.cond.key, nil
 }
 
-// jobsStamp summarises the jobs this process runs: those under keys, or every job when there are none. withOutput
-// adds how much each has printed, which a conversation page shows.
 func (s *Server) jobsStamp(withOutput bool, keys ...string) string {
 	s.jobs.mu.Lock()
 	defer s.jobs.mu.Unlock()
@@ -287,7 +248,6 @@ func (s *Server) jobsStamp(withOutput bool, keys ...string) string {
 		}
 		return h.Sum64()
 	}
-	// The jobs are summed, not chained: a map has no order.
 	var sum uint64
 	if len(keys) == 0 {
 		for key, jb := range s.jobs.byID {

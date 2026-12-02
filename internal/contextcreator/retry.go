@@ -8,11 +8,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/omprpc"
 )
 
-// DefaultRetryTokens is the budget of retries a conversation has (T35): each hand-over the gates refuse after the
-// in-session repairs, and each gate-4 send-back, costs one; the last one filed is a problem for the person.
 const DefaultRetryTokens = 3
 
-// maxStoredErrors is the most structured errors the state keeps for the next session.
 const maxStoredErrors = 20
 
 func (e *Engine) retryTokens() int {
@@ -22,11 +19,6 @@ func (e *Engine) retryTokens() int {
 	return DefaultRetryTokens
 }
 
-// sessionFailed handles a Context creator session (a turn or the spec writer) that gave no accepted call. The
-// refused call's errors are kept for the next session. A rate limit pauses the conversation; a folder the gates
-// refused after the in-session repairs costs a retry token and, while tokens are left, the step runs again at
-// once; any other end pauses it as interrupted. stop is true when the step must not run again now; err is the
-// error to return (nil for a pause the conversation reports itself).
 func (e *Engine) sessionFailed(st *State, res *Result, f *sessionFail, paused string) (stop bool, err error) {
 	if len(f.errs) > 0 {
 		st.Errors = f.errs[:min(len(f.errs), maxStoredErrors)]
@@ -48,8 +40,6 @@ func (e *Engine) sessionFailed(st *State, res *Result, f *sessionFail, paused st
 	return true, e.failed(st, f)
 }
 
-// spendToken takes one retry token for a failure of gate (1-3 or 4). When none is left it files the problem
-// (plain language, for the person) and pauses the conversation; it returns true then.
 func (e *Engine) spendToken(st *State, res *Result, gate, problem string) (exhausted bool) {
 	st.RetryTokensLeft--
 	now := e.Now()
@@ -74,7 +64,6 @@ func firstErrors(errs []GateError, n int) string {
 	return strings.Join(out, "; ")
 }
 
-// gatesProblem says, to a person, that the change folder could not be made to pass the checks.
 func gatesProblem(st *State) string {
 	var what []string
 	for _, e := range st.Errors[:min(len(st.Errors), 3)] {
@@ -87,7 +76,6 @@ func gatesProblem(st *State) string {
 	return text
 }
 
-// sentBackProblem says, to a person, that the people who would build this still read it differently.
 func sentBackProblem(st *State) string {
 	var what []string
 	for _, g := range st.BuilderGaps[:min(len(st.BuilderGaps), 3)] {
@@ -100,7 +88,6 @@ func sentBackProblem(st *State) string {
 	return text
 }
 
-// gateFailed pauses the conversation after gate 4 could not finish.
 func (e *Engine) gateFailed(st *State, err error) error {
 	if g, ok := err.(*gate4Error); ok && g.rateLimited {
 		st.PausedFor = PausedRateLimit
@@ -111,8 +98,6 @@ func (e *Engine) gateFailed(st *State, err error) error {
 	return e.failed(st, err)
 }
 
-// problemPrefix is the text that goes in front of the first message of a run: every problem the person has not
-// heard yet, marked as told. It is "" when there is none.
 func problemPrefix(st *State) string {
 	var told []string
 	for i := range st.Problems {

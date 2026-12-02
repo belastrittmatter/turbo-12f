@@ -1,41 +1,3 @@
-// Package skills pins third-party skills: it fetches them once, hashes them, and mounts
-// only what matches.
-//
-// Serves three of the 12 factors. Factor 2 (own your prompts): the skill text a worker reads
-// is chosen by the project profile (repo, commit, the files to keep), never by whatever a
-// project repo or a user directory happens to contain. Factor 3 (own your context window):
-// `include` keeps a skill's scripts, hooks and agents out of the worker's reach, and a
-// wrapped command file becomes a skill with generated frontmatter, so what the worker sees is
-// exactly what is cached here. Factor 8 (tools are structured outputs): the runner calls
-// Verify before every step that mounts a skill, so a cache that drifted from its pin stops
-// the step instead of changing the prompt.
-//
-//	t12-adapter skills sync --profile-json .t12/project.json --cache <dir> [--update-hashes]
-//
-// For every entry of the profile's `skills` map it downloads
-// https://codeload.github.com/<repo>/tar.gz/<rev>, keeps the members under `path` that match
-// `include`, and installs them as <cache>/<name>@<rev>/<name>/. `<cache>/<name>@<rev>` is
-// the directory the runner hands to omp as a skills custom directory (omp scans it one level
-// deep), so it holds that one skill and nothing else. With `wrap`, `path` is one command file
-// and the skill is a generated SKILL.md: frontmatter `name` and `description` (the file's own
-// frontmatter description, else its first heading), then the command text without its own
-// frontmatter.
-//
-// Nothing from the archive is ever executed, and nothing is extracted by a library: each
-// kept member is a regular file whose bytes are written under a path this package built. The
-// archive is refused when a member name is absolute or has a `..` part, and when a link,
-// device or other special member is selected by `include` or sits on the skill's own path
-// (links elsewhere in the repo are never read, so they cannot matter). Size caps bound the
-// download, the unpacked archive and each file.
-//
-// The synced tree's hash is TreeSHA256: sha256 over the sorted lines
-// "<relpath>\0<sha256 of the file>\n". A pinned `sha256` that the fetched tree does not match
-// refuses the sync and leaves the cache untouched; `--update-hashes` writes the computed
-// hashes into the profile instead (the way to pin a new rev). Verify re-hashes a cached skill.
-//
-// Globs are the blind worktree's (package workspace), so `references/**` matches everything
-// under references and a literal `SKILL.md` matches only the root one. Host-side, like the
-// other adapters. The core never imports it.
 package skills
 
 import (
@@ -64,10 +26,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/workspace"
 )
 
-// URL is where a pinned skill comes from; {repo} and {rev} are the pin's.
 const URL = "https://codeload.github.com/{repo}/tar.gz/{rev}"
 
-// Limits bound what one skill's archive may cost. A zero field means its default.
 type Limits struct {
 	Download, Unpacked, File, Selected int64
 }
@@ -87,17 +47,12 @@ func orDefault(set, def int64) int64 {
 	return set
 }
 
-// DefaultLimits are the caps of a real sync.
 var DefaultLimits = Limits{Download: 256 << 20, Unpacked: 1 << 30, File: 8 << 20, Selected: 64 << 20}
 
-// Options are what a sync reads from outside itself; the zero value is a real sync.
 type Options struct {
-	// URL is the download template with {repo} and {rev}; "" is the package URL.
-	URL string
-	// HTTP is nil for http.DefaultClient.
-	HTTP   *http.Client
-	Limits Limits
-	// Timeout is how long a download may stall, 60 s when zero.
+	URL     string
+	HTTP    *http.Client
+	Limits  Limits
 	Timeout time.Duration
 }
 
@@ -124,7 +79,6 @@ var (
 	frontRE   = regexp.MustCompile(`(?s)^---[ \t]*\r?\n(.*?\r?\n)?---[ \t]*(?:\r?\n|$)`)
 )
 
-// Error is a pin that is malformed, an archive that is unsafe, or a hash that does not match.
 type Error struct{ Msg string }
 
 func (e *Error) Error() string { return e.Msg }
@@ -133,11 +87,8 @@ func errf(format string, args ...any) error { return &Error{Msg: fmt.Sprintf(for
 
 func repr(s string) string { return common.PyRepr(s) }
 
-// File is one file of a skill tree.
 type File struct{ Path, SHA256 string }
 
-// TreeFiles are the files under root with their sha256, sorted. A link or any other
-// non-regular entry is an error: a skill dir holds plain files.
 func TreeFiles(root string) ([]File, error) {
 	var found []File
 	if err := walk(root, "", &found); err != nil {
@@ -202,7 +153,6 @@ func treeHash(files []File) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// TreeSHA256 is the sha256 over the sorted lines "<relpath>\0<sha256 of file>\n".
 func TreeSHA256(root string) (string, error) {
 	files, err := TreeFiles(root)
 	if err != nil {
@@ -211,11 +161,8 @@ func TreeSHA256(root string) (string, error) {
 	return treeHash(files), nil
 }
 
-// MountDir is the directory omp scans as a skills custom directory.
 func MountDir(cache, name, rev string) string { return filepath.Join(cache, name+"@"+rev) }
 
-// Verify is the cached skill's mount directory, `<cache>/<name>@<rev>`, when it holds exactly
-// `<name>/` whose tree hashes to sha256. Any other state is an *Error that says to run the sync.
 func Verify(cache, name, rev, sha256 string) (string, error) {
 	if !nameRE.MatchString(name) || !revRE.MatchString(rev) {
 		return "", errf("skill %s@%s: not a valid name and commit", repr(name), repr(rev))
@@ -247,7 +194,6 @@ func Verify(cache, name, rev, sha256 string) (string, error) {
 	return mount, nil
 }
 
-// limited fails a read once the stream has given more than limit bytes.
 type limited struct {
 	r            io.Reader
 	limit, count int64
@@ -263,7 +209,6 @@ func (l *limited) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// parts are the names of an archive member's path, without empty and "." parts.
 func parts(name string) ([]string, error) {
 	if strings.HasPrefix(name, "/") || strings.ContainsAny(name, "\\\x00") {
 		return nil, errf("unsafe archive member name %s", repr(name))
@@ -281,18 +226,14 @@ func parts(name string) ([]string, error) {
 	return out, nil
 }
 
-// Pin is one validated entry of the profile's `skills` map.
 type Pin struct {
 	Repo, Rev string
-	// Path are the names of the skill's folder (or of the command file with Wrap) in the repo.
-	Path    []string
-	Include []string
-	Wrap    bool
-	// SHA256 is "" when the entry has no pin yet.
-	SHA256 string
+	Path      []string
+	Include   []string
+	Wrap      bool
+	SHA256    string
 }
 
-// ParsePin validates the profile entry `pin` of the skill `name`, a value of DecodeJSON.
 func ParsePin(name string, pin any) (Pin, error) {
 	where := "skill " + repr(name)
 	if !nameRE.MatchString(name) {
@@ -365,7 +306,6 @@ func isRegular(h *tar.Header) bool {
 	return false
 }
 
-// readFailure is an *Error the archive's streams raised (a size cap), else an unreadable archive.
 func readFailure(name string, err error) error {
 	if skill, ok := errors.AsType[*Error](err); ok {
 		return skill
@@ -456,7 +396,6 @@ func selectFiles(name string, tr *tar.Reader, pin Pin, lim Limits) (map[string][
 
 func isPySpace(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f) }
 
-// splitLines is Python's str.splitlines().
 func splitLines(s string) []string {
 	var lines []string
 	start := 0
@@ -482,7 +421,6 @@ func splitLines(s string) []string {
 	return lines
 }
 
-// frontmatter is the simple `key: value` lines of a leading `---` block and the text after it.
 func frontmatter(text string) (map[string]string, string) {
 	match := frontRE.FindStringSubmatchIndex(text)
 	keys := map[string]string{}
@@ -504,7 +442,6 @@ func frontmatter(text string) (map[string]string, string) {
 	return keys, text[match[1]:]
 }
 
-// firstHeading is the first markdown heading outside a code fence, "" and false when none.
 func firstHeading(body string) (string, bool) {
 	fence := ""
 	for _, line := range splitLines(body) {
@@ -570,9 +507,6 @@ func checkSkillMD(name string, files map[string][]byte) error {
 	return nil
 }
 
-// Build is the skill's files, by path relative to the skill, from the tar.gz stream: the
-// members `pin` selects, or the one generated SKILL.md of a wrapped command file. Nothing is
-// written; Layout does that.
 func Build(name string, pin Pin, stream io.Reader, lim Limits) (map[string][]byte, error) {
 	lim = lim.filled()
 	gz, err := gzip.NewReader(&limited{r: stream, limit: lim.Download, what: "the download"})
@@ -614,8 +548,6 @@ func Build(name string, pin Pin, stream io.Reader, lim Limits) (map[string][]byt
 	return files, nil
 }
 
-// Layout writes the skill's files under dest/name: regular files of mode 0644 in folders of
-// 0755, at paths built here from names Build already checked. dest must be a new directory.
 func Layout(dest, name string, files map[string][]byte) error {
 	root := filepath.Join(dest, name)
 	rels := make([]string, 0, len(files))
@@ -642,7 +574,6 @@ func Layout(dest, name string, files map[string][]byte) error {
 	return nil
 }
 
-// stalls cancels the download when no byte arrived for the timeout.
 type stalls struct {
 	body    io.Reader
 	timer   *time.Timer
@@ -655,8 +586,6 @@ func (s *stalls) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// fetchInto downloads and builds one skill in a scratch dir under cache. It returns the
-// scratch dir, the skill's sorted files and its tree hash; the caller installs or removes it.
 func fetchInto(name string, pin Pin, cache string, opt Options) (string, []string, string, error) {
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return "", nil, "", err
@@ -711,17 +640,12 @@ func download(name string, pin Pin, scratch string, opt Options) ([]string, stri
 	return files, treeHash(tree), nil
 }
 
-// Result is one synced skill.
 type Result struct {
 	Name, Rev, SHA256 string
 	Files             []string
-	// Fetched is false when the cache already held the verified tree.
-	Fetched bool
+	Fetched           bool
 }
 
-// Sync syncs every pin in the profile's `skills` into cache. A pinned hash the fetched tree
-// misses is an *Error and leaves the cache as it was; with update the profile file gets the
-// computed hashes instead. An entry already cached and verified is not fetched again.
 func Sync(profileJSON, cache string, update bool, opt Options) ([]Result, error) {
 	opt = opt.withDefaults()
 	raw, err := os.ReadFile(profileJSON)
@@ -767,7 +691,6 @@ func Sync(profileJSON, cache string, update bool, opt Options) ([]Result, error)
 	return results, nil
 }
 
-// cached is the files of the skill when the cache holds it verified against the pin's hash.
 func cached(name string, pin Pin, cache string) ([]string, error) {
 	if pin.SHA256 == "" {
 		return nil, nil
@@ -790,9 +713,6 @@ func cached(name string, pin Pin, cache string) ([]string, error) {
 	return files, nil
 }
 
-// install leaves the skill in the cache, fetching it unless the cache already holds the
-// pinned tree. A tree that misses its pin, or a skill with none, is refused before the
-// cache changes, unless update allows it.
 func install(name string, pin Pin, cache string, update bool, opt Options) (Result, error) {
 	files, err := cached(name, pin, cache)
 	if err != nil {
@@ -826,7 +746,6 @@ func install(name string, pin Pin, cache string, update bool, opt Options) (Resu
 	return Result{Name: name, Rev: pin.Rev, SHA256: digest, Files: files, Fetched: true}, nil
 }
 
-// writeProfile replaces the file with the dumped profile, keeping its permission bits.
 func writeProfile(path string, profile any) error {
 	info, err := os.Stat(path)
 	if err != nil {

@@ -33,8 +33,6 @@ func commitFile(t *testing.T, dir, name, content, msg string) {
 	gitIn(t, dir, "commit", "-q", "-m", msg)
 }
 
-// newPushFixture is a GitHub stand-in (bare origin with main and staging holding shared.txt), the worker's checkout of
-// it (prod) and a person's checkout (person).
 func newPushFixture(t *testing.T) *pushFixture {
 	t.Helper()
 	tmp := t.TempDir()
@@ -62,7 +60,6 @@ func newPushFixture(t *testing.T) *pushFixture {
 	return f
 }
 
-// personPushes adds a commit to GitHub's staging from outside the worker.
 func (f *pushFixture) personPushes(name, content string) {
 	f.t.Helper()
 	gitIn(f.t, f.person, "checkout", "-q", "staging")
@@ -70,7 +67,6 @@ func (f *pushFixture) personPushes(name, content string) {
 	gitIn(f.t, f.person, "push", "-q", "origin", "staging")
 }
 
-// factoryMerges merges a lane's commit into the worker's local staging the way a run does (a merge commit).
 func (f *pushFixture) factoryMerges(lane, name, content string) {
 	f.t.Helper()
 	gitIn(f.t, f.prod, "checkout", "-q", "-b", lane, "staging")

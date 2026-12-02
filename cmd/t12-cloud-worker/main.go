@@ -43,10 +43,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/uistate"
 )
 
-// workerConfig is one worker run. HomeDir is the scratch root of the run (project checkouts, worktrees, caches,
-// staged images); everything durable is in the database State reads and writes.
 type workerConfig struct {
-	// Token is the GitHub token of the person the run is for (see resolveCredentials).
 	Token       string
 	Person      string
 	Environment string
@@ -58,16 +55,13 @@ type workerConfig struct {
 	Project     string
 	Repository  string
 	Acceptor    string
-	// SharedToken is set when Token is the factory's own, not the person's: the Operator's shared credentials.
 	SharedToken bool
 	JobKey      string
 	Args        map[string]string
 	RunID       int64
 	HTMLURL     string
 	AskPass     string
-	// Progress writes one line to the run's log and to the job's lines, which the conversation shows while the
-	// run works. runMain sets it; nil is silent.
-	Progress func(string)
+	Progress    func(string)
 }
 
 type rollingTail struct {
@@ -102,7 +96,6 @@ func (r *rollingTail) snapshot() []string {
 	return out
 }
 
-// jobLinesInterval is how often the lines of a running job are saved, when they changed: the conversation shows them.
 const jobLinesInterval = 3 * time.Second
 
 func main() {
@@ -141,14 +134,13 @@ func loadConfig() (workerConfig, error) {
 		T12Bin:      absBin,
 		Action:      action,
 		RequestID:   reqID,
-		// T12_INPUT_PRODUCT is what a worker workflow copied before the project rename passes.
-		Project:    cmp.Or(strings.TrimSpace(os.Getenv("T12_INPUT_PROJECT")), strings.TrimSpace(os.Getenv("T12_INPUT_PRODUCT"))),
-		Repository: strings.TrimSpace(os.Getenv("T12_INPUT_REPOSITORY")),
-		Acceptor:   strings.TrimSpace(os.Getenv("T12_INPUT_ACCEPTOR")),
-		JobKey:     jobKey,
-		Args:       args,
-		RunID:      runID,
-		HTMLURL:    htmlURL,
+		Project:     cmp.Or(strings.TrimSpace(os.Getenv("T12_INPUT_PROJECT")), strings.TrimSpace(os.Getenv("T12_INPUT_PRODUCT"))),
+		Repository:  strings.TrimSpace(os.Getenv("T12_INPUT_REPOSITORY")),
+		Acceptor:    strings.TrimSpace(os.Getenv("T12_INPUT_ACCEPTOR")),
+		JobKey:      jobKey,
+		Args:        args,
+		RunID:       runID,
+		HTMLURL:     htmlURL,
 	}, nil
 }
 
@@ -172,8 +164,6 @@ func makeAskPass(token string) (string, func(), error) {
 	return f.Name(), func() { _ = os.Remove(f.Name()) }, nil
 }
 
-// repoOwner is the GitHub account the run creates the project's repository in: the one the person chose on the
-// conversation, else their own (""). The factory's T12_GITHUB_OWNER applies only on the factory's shared token.
 func (c workerConfig) repoOwner(home record.Home) string {
 	if events, err := home.Events(c.RequestID); err == nil {
 		if owner := rollup.RepoOwner(events); owner != "" {
@@ -211,14 +201,11 @@ func runGit(env []string, dir string, args ...string) (string, error) {
 	return strings.TrimSpace(out.String()), nil
 }
 
-// accessRefused says whether git's output is GitHub refusing this run's token the repository: the App is not
-// installed on its owner, or the token was not given that repository.
 func accessRefused(out string) bool {
 	return strings.Contains(out, "error: 403") || strings.Contains(out, "access to repository not granted") ||
 		strings.Contains(out, "Repository not found") || (strings.Contains(out, "Permission to ") && strings.Contains(out, " denied"))
 }
 
-// repoAccessError replaces git's raw refusal with what to do about it; any other error is returned as it is.
 func (c workerConfig) repoAccessError(err error) error {
 	if err == nil || !accessRefused(err.Error()) {
 		return err
@@ -262,12 +249,8 @@ func (c workerConfig) prepareProjectRepo(prodDir string) error {
 	return nil
 }
 
-// sharedBranches are the branches the factory and people both write to; they are pushed without force.
 var sharedBranches = []string{"main", "master", "staging", "t12-staging"}
 
-// pushProjectRepo pushes the project's shared branches (never forced) and its lane branches (forced). When GitHub
-// moved a shared branch during the job the push is rejected; the factory's merges are then reconciled with what is
-// on GitHub (fast-forward, or a merge commit) and pushed again, so neither side's work is lost.
 func (c workerConfig) pushProjectRepo(prodDir string) error {
 	if c.Repository == "" || prodDir == "" {
 		return nil
@@ -282,8 +265,6 @@ func (c workerConfig) pushProjectRepo(prodDir string) error {
 			refs = append(refs, "refs/heads/"+b)
 		}
 	}
-	// Lane branches carry work in progress; a later run on a new runner restores its lanes from them. They are
-	// rewritten as lanes reset, so they are force-pushed.
 	if out, err := runGit(env, prodDir, "for-each-ref", "--format=%(refname)", "refs/heads/t12/"); err == nil {
 		for _, ref := range strings.Fields(out) {
 			refs = append(refs, "+"+ref)
@@ -309,8 +290,6 @@ func (c workerConfig) pushProjectRepo(prodDir string) error {
 	return c.repoAccessError(err)
 }
 
-// reconcileSharedBranch brings the local branch to include origin's, after a fetch: nothing when it already does, a
-// fast-forward when it is behind, a merge commit when the two diverged. A conflict aborts the merge and is an error.
 func reconcileSharedBranch(env []string, prodDir, branch string) error {
 	local, remote := "refs/heads/"+branch, "refs/remotes/origin/"+branch
 	old, err := runGit(env, prodDir, "rev-parse", "--verify", "--quiet", local)
@@ -381,7 +360,6 @@ func isAncestor(env []string, dir, ancestor, descendant string) (bool, error) {
 	return false, err
 }
 
-// branchWorktree is the path of the worktree that has branch checked out, or "".
 func branchWorktree(env []string, dir, branch string) string {
 	out, err := runGit(env, dir, "worktree", "list", "--porcelain")
 	if err != nil {
@@ -472,8 +450,6 @@ func filterWorkerEnv(environ []string, homeDir, askPass, ghToken string, rm *pro
 	return out
 }
 
-// approvalMode and agentSetting are the settings the Vercel function stores for the factory as a whole, read here
-// so a worker runs with the autonomy and agent the operator chose.
 func (c workerConfig) approvalMode() string {
 	mode, err := approvals.ReadMode(c.State.Home)
 	if err != nil {
@@ -502,7 +478,6 @@ func (c workerConfig) workerEnv() []string {
 	return filterWorkerEnv(os.Environ(), c.HomeDir, c.AskPass, c.Token, rmPtr, c.approvalMode())
 }
 
-// loadAskTask is the task the Vercel function stored for this job before it dispatched the workflow.
 func (c workerConfig) loadAskTask() (cloudstate.AskTask, error) {
 	task, ok, err := c.State.LoadTask(c.JobKey)
 	if err != nil {
@@ -514,7 +489,6 @@ func (c workerConfig) loadAskTask() (cloudstate.AskTask, error) {
 	return task, nil
 }
 
-// stageImages writes the images of a task into the scratch directory and returns their paths.
 func (c workerConfig) stageImages(task cloudstate.AskTask) ([]string, error) {
 	if len(task.Images) == 0 {
 		return nil, nil
@@ -593,9 +567,6 @@ func (c workerConfig) runT12(tail *rollingTail, args ...string) error {
 	return cmd.Run()
 }
 
-// runT12Live runs t12 like runT12 and, while it works, brings the project's issues in step with the run every
-// kanbanSyncInterval: a task the Strategist has planned gets its issue at once, and its status label moves as its
-// steps progress. The caller's own sync after the run settles whatever is left (the pull requests included).
 func (c workerConfig) runT12Live(tail *rollingTail, client *ghapi.Client, home record.Home, reqID, repoSlug, prodDir string, args ...string) error {
 	if client == nil || reqID == "" || repoSlug == "" {
 		return c.runT12(tail, args...)
@@ -673,12 +644,9 @@ func runMain() error {
 	cfg.Progress = func(line string) {
 		_, _ = fmt.Fprintln(io.MultiWriter(os.Stdout, tail), runner.Scrub(line))
 	}
-	// The first line is saved at once: a run that then goes quiet still shows where it stopped.
 	cfg.Progress("Worker started: " + cmp.Or(cfg.Action, "?") + " (run " + strconv.FormatInt(cfg.RunID, 10) + ")")
 	rec.Lines = tail.snapshot()
 	_ = cfg.State.SaveJob(rec)
-	// The run's credentials are the requesting person's own; a person who has not connected what the run needs
-	// fails the job here with a message that says what to connect.
 	credErr := cfg.resolveCredentials(context.Background(), home, os.Stdout)
 	if credErr == nil {
 		cfg.Progress("Credentials ready for " + cmp.Or(cfg.Person, "the factory"))
@@ -860,8 +828,6 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 
 	case "confirm":
 		if cfg.Repository == "" && cfg.Project != "" {
-			// A cloud project lives on GitHub: confirming into the runner's scratch disk alone would leave the
-			// conversation bound to a path that vanishes with the runner.
 			gh := &ghapi.Client{Token: cfg.Token}
 			owner := cfg.repoOwner(home)
 			created, err := gh.CreateRepo(context.Background(), owner, cfg.Project, true, false)
@@ -963,8 +929,6 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 			_, _, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Project, "")
 		}
 		if cfg.Repository == "" && cfg.Project != "" {
-			// Confirmed before its repository reached GitHub (it lived only on a runner's scratch disk): set the
-			// project up again in a new GitHub repository, then build.
 			_, _ = fmt.Fprintln(tail, "The project has no GitHub repository yet; creating it before the build...")
 			args := map[string]string{"autostart": "1"}
 			if sprint := cfg.Args["sprint"]; sprint != "" {
@@ -982,8 +946,6 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 		}
 		ans := cfg.Args["answer"]
 		if ans == "" && cfg.Args["by"] != "observer" {
-			// A person pressed Try again on a conversation whose lanes are paused as Problems: that is their
-			// go-ahead, recorded as an answer so the paused lanes run again (a run with no answer stops at once).
 			if paused, perr := orchestrator.Paused(home, cfg.RequestID); perr == nil && len(paused) > 0 {
 				ans = "Try again."
 			}
@@ -1059,8 +1021,6 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 		return nil
 
 	case "try-publish":
-		// A short-lived test site on the factory's own account. The publish records its own outcome (live, refused with
-		// its reason, or failed) in the database, which the conversation reads; nothing is pushed.
 		if prodDir == "" && cfg.RequestID != "" {
 			prodDir, cfg.Project, cfg.Repository = resolveFromBound(home, cfg.RequestID, cfg.Project, cfg.Repository)
 		}
@@ -1103,9 +1063,6 @@ func executeAction(cfg workerConfig, home record.Home, rec *cloudstate.JobRecord
 	}
 }
 
-// conversationRepo is where a conversation's project lives and which GitHub repository it is. A conversation started
-// on an existing project carries only the project's name until it is confirmed, so the repository comes from the
-// project itself; without it the worker never fetches the project and every git command in it fails.
 func conversationRepo(home record.Home, conv rolecontext.Conversation, task cloudstate.AskTask, prodDir, repo string) (string, string) {
 	if conv.ProjectDir != "" {
 		prodDir = conv.ProjectDir
@@ -1157,9 +1114,6 @@ func resolveDecisionAssignees(prodDir string) []string {
 	return decisions.ParseAssignees(os.Getenv("T12_DECISION_ASSIGNEES"))
 }
 
-// syncNeedDecisionIssues keeps one need-decision issue per lane that waits for a person: a lane that asks again
-// (each worker round records a new question) reuses its open issue, and an open issue whose lane was answered or moved
-// on is closed. It returns how many lanes wait on an issue.
 func syncNeedDecisionIssues(ctx context.Context, client *ghapi.Client, home record.Home, reqID, repoSlug, prodDir string, tail io.Writer) (int, error) {
 	if client == nil || reqID == "" || repoSlug == "" {
 		return 0, nil
@@ -1253,7 +1207,6 @@ func syncNeedDecisionIssues(ctx context.Context, client *ghapi.Client, home reco
 	return waiting, nil
 }
 
-// openDecisionIssue is the newest open need-decision issue of a lane of the conversation.
 func openDecisionIssue(open []ghapi.BoardIssue, reqID, lane string) (ghapi.BoardIssue, bool) {
 	var best ghapi.BoardIssue
 	for _, iss := range open {
@@ -1426,14 +1379,10 @@ func (c workerConfig) pollDecisions(ctx context.Context, client *ghapi.Client, h
 	return pushErr
 }
 
-// kanbanSyncMu serializes every kanban sync of this worker process: the live loop during a run and the sync after it
-// must not both open the issue of a lane.
 var kanbanSyncMu sync.Mutex
 
-// kanbanMilestones remembers the milestone numbers GitHub gave this process, so a sync does not ask again.
 var kanbanMilestones sync.Map
 
-// kanbanSyncInterval is how often the live loop brings the project's issues in step with a running factory.
 var kanbanSyncInterval = 20 * time.Second
 
 func milestoneNumber(ctx context.Context, client *ghapi.Client, repoSlug string, sprint int) int {
@@ -1463,7 +1412,6 @@ func pausedComment(reason string) string {
 	return decisions.BotMarker + "\nThis task is on hold until a person answers or tries it again.\n\n" + quoted
 }
 
-// syncLaneIssues opens the issue of every task the factory has planned and moves its status label as the lane works.
 func syncLaneIssues(ctx context.Context, client *ghapi.Client, home record.Home, reqID, repoSlug, prodDir, stagingBranch string, tail io.Writer) error {
 	return syncKanban(ctx, client, home, reqID, repoSlug, prodDir, stagingBranch, nil, tail, false)
 }
@@ -1541,8 +1489,6 @@ func syncKanban(ctx context.Context, client *ghapi.Client, home record.Home, req
 		}
 	}
 
-	// The project's issues are listed at most once per sync, and only when a lane needs one opened or moved: to find
-	// the issue of a lane whose record was lost, and to keep the labels a person added when a status label moves.
 	var listed []ghapi.BoardIssue
 	var listErr error
 	didList := false
@@ -1577,7 +1523,6 @@ func syncKanban(ctx context.Context, client *ghapi.Client, home record.Home, req
 				return lerr
 			}
 			if found, ok := kanban.FindLaneIssue(all, reqID, t.ID); ok {
-				// The issue exists but its record was lost: take it over instead of opening a second one.
 				num = found.Number
 				laneIssue[t.ID] = num
 			} else {

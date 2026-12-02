@@ -20,27 +20,19 @@ import (
 	"time"
 )
 
-// MeasuredTests is the test directory whose tests the mutation run measures:
-// the unit tier, the default tier of Run.
 const MeasuredTests = "tests/unit/"
 
-// NewTest is a Test function a change adds to the unit tier. ID has the form
-// of Kill.Test: "<module-relative directory>.<TestName>". Pkgs are the
-// module-relative directories of the production packages its body refers to.
 type NewTest struct {
 	ID   string
 	Pkgs []string
 }
 
-// ParseTests returns the top-level Test functions of one test file, each with
-// the module-relative directories of the production packages (not tests/ and
-// not vendor/) the body refers to through an import of this module.
 func ParseTests(file string, src []byte, modPath string) (map[string][]string, error) {
 	f, err := parser.ParseFile(token.NewFileSet(), file, src, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
-	dirs := map[string]string{} // local import name -> production directory
+	dirs := map[string]string{}
 	for _, imp := range f.Imports {
 		p, _ := strconv.Unquote(imp.Path.Value)
 		dir, ok := strings.CutPrefix(p, modPath+"/")
@@ -78,17 +70,11 @@ func ParseTests(file string, src []byte, modPath string) (map[string][]string, e
 	return out, nil
 }
 
-// Change is what a change added: the new unit tests and the production
-// packages it touched.
 type Change struct {
 	NewTests []NewTest
-	Packages []string // module-relative production directories, sorted
+	Packages []string
 }
 
-// ChangedSince compares the working tree of the module with its state at the
-// merge base of base and HEAD (base itself when there is none). A test is new
-// when its name is in a changed test file now and in no changed test file
-// then, so moving a test between files of one directory adds nothing.
 func ChangedSince(ctx context.Context, module, base string) (Change, error) {
 	modOut, err := goOutput(ctx, module, "list", "-m")
 	if err != nil {
@@ -104,7 +90,7 @@ func ChangedSince(ctx context.Context, module, base string) (Change, error) {
 		return Change{}, err
 	}
 	var ch Change
-	before, after := map[string]bool{}, map[string][]string{} // test IDs; ID -> production directories
+	before, after := map[string]bool{}, map[string][]string{}
 	prod := map[string]bool{}
 	for line := range strings.SplitSeq(strings.TrimSpace(status), "\n") {
 		st, file, ok := strings.Cut(line, "\t")
@@ -190,8 +176,6 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	return string(out), nil
 }
 
-// Unkilling returns the tests that appear in no killed mutant of the report.
-// A kill by the time limit credits no test.
 func Unkilling(tests []NewTest, r *Report) []NewTest {
 	killers := map[string]bool{}
 	for _, e := range r.Entries {
@@ -211,18 +195,15 @@ func Unkilling(tests []NewTest, r *Report) []NewTest {
 	return out
 }
 
-// NewTestsConfig is one check that every new unit test kills a mutant.
 type NewTestsConfig struct {
 	Module  string
-	Base    string // git ref the change is measured from
-	Report  string // scratch report; a temp file when empty
+	Base    string
+	Report  string
 	Jobs    int
 	Timeout time.Duration
 	Out     io.Writer
 }
 
-// CheckNewTests mutates the packages the change touched or its new tests
-// refer to, and returns the new tests that killed nothing.
 func CheckNewTests(ctx context.Context, cfg NewTestsConfig) (zero []NewTest, added int, err error) {
 	ch, err := ChangedSince(ctx, cfg.Module, cfg.Base)
 	if err != nil {

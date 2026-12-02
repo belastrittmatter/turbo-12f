@@ -103,7 +103,6 @@ func BriefOf(h record.Home, req string) (ReviewBrief, error) {
 	return BriefWithQuality(h, req, q)
 }
 
-// BriefWithQuality is BriefOf for a caller that has the conversation's quality already (see QualityCached).
 func BriefWithQuality(h record.Home, req string, q Quality) (ReviewBrief, error) {
 	d, err := load(h, req)
 	if err != nil {

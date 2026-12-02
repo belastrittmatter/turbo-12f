@@ -34,12 +34,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
-// Git is the slice of git the cage needs.
 type Git interface {
-	// CommonDir is the absolute path of the shared .git of repo.
 	CommonDir(repo string) (string, error)
-	// InWorktree runs git in the worktree against an explicit git dir, with
-	// hooks off, and returns its trimmed stdout.
 	InWorktree(worktree, gitDir string, args ...string) (string, error)
 }
 
@@ -54,7 +50,6 @@ func (execGit) InWorktree(worktree, gitDir string, args ...string) (string, erro
 	return gitio.Run(worktree, append(prefix, args...)...)
 }
 
-// Plan is one cage: the command, where it runs and what it may touch.
 type Plan struct {
 	Argv   []string
 	Dir    string
@@ -62,29 +57,24 @@ type Plan struct {
 	Policy sandbox.Policy
 }
 
-// Launcher runs a plan and returns the command's exit code. Real is the
-// Landlock cage in a PID namespace.
 type Launcher interface {
 	Launch(Plan) (int, error)
 }
 
-// Deps is everything the cage reads from the host.
 type Deps struct {
 	Git      Git
 	Launcher Launcher
-	ABI      int        // the kernel's Landlock ABI
-	Exe      string     // this t12-cage binary
-	Environ  []string   // the environment the command starts from
-	DB       *db.Client // the database the run records live in; nil opens DATABASE_URL
+	ABI      int
+	Exe      string
+	Environ  []string
+	DB       *db.Client
 }
 
-// Real is the host: git on PATH, the kernel's Landlock, this process's environment.
 func Real() Deps {
 	exe, _ := sandbox.Self()
 	return Deps{Git: execGit{}, Launcher: namespaced{}, ABI: sandbox.LandlockABI(), Exe: exe, Environ: os.Environ()}
 }
 
-// Request is one `t12-cage` run.
 type Request struct {
 	Home        record.Home
 	TaskID      string
@@ -100,7 +90,6 @@ var xdgDirs = [...][2]string{
 	{"XDG_STATE_HOME", "state"},
 }
 
-// within is true when child is parent or lies below it.
 func within(parent, child string) bool {
 	rel, err := filepath.Rel(parent, child)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
@@ -108,8 +97,6 @@ func within(parent, child string) bool {
 
 func overlap(a, b string) bool { return within(a, b) || within(b, a) }
 
-// realPath is the absolute path with symlinks resolved; a path that does not
-// exist comes back absolute with exists false.
 func realPath(path string) (string, bool) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -134,8 +121,6 @@ func abs(paths []string) ([]string, error) {
 	return out, nil
 }
 
-// CheckInstall refuses a t12-cage that lives inside the state home: a builder
-// can write there, so a cage it supplied would not be the factory's.
 func CheckInstall(exe, home string) error {
 	real, _ := realPath(exe)
 	if within(home, real) {
@@ -173,8 +158,6 @@ func runString(run model.Run, key string) (string, error) {
 	return v, nil
 }
 
-// NewPlan checks every refusal and builds the cage for one command. tmp is
-// the private temp dir the command may write. It fails before anything starts.
 func NewPlan(req Request, tmp string, d Deps) (Plan, error) {
 	if d.ABI < sandbox.MinCageABI {
 		return Plan{}, fmt.Errorf("refusing to start: no cage can be applied on this host "+
@@ -232,7 +215,6 @@ func NewPlan(req Request, tmp string, d Deps) (Plan, error) {
 	}, nil
 }
 
-// withEnv is environ with each key/value pair set.
 func withEnv(environ []string, pairs ...string) []string {
 	out := slices.Clone(environ)
 	for i := 0; i < len(pairs); i += 2 {
@@ -243,9 +225,6 @@ func withEnv(environ []string, pairs ...string) []string {
 	return out
 }
 
-// Run runs the command in the cage and returns its exit code. It fails before
-// the command starts when no cage can be applied. When it returns, no process
-// the command started is alive.
 func Run(req Request, d Deps) (int, error) {
 	tmp, err := os.MkdirTemp("", "t12-cage-")
 	if err != nil {
@@ -259,12 +238,10 @@ func Run(req Request, d Deps) (int, error) {
 	return d.Launcher.Launch(plan)
 }
 
-// PreparedGitDir is the per-worktree git dir `prepare` created for worktree,
-// read from the shared `.git`, which a caged builder cannot write.
 func PreparedGitDir(commonDir, worktree string) (string, error) {
 	admin := filepath.Join(commonDir, "worktrees")
 	worktree, _ = realPath(worktree)
-	entries, _ := os.ReadDir(admin) // sorted by name; a missing dir has no worktrees
+	entries, _ := os.ReadDir(admin)
 	for _, entry := range entries {
 		data, err := os.ReadFile(filepath.Join(admin, entry.Name(), "gitdir"))
 		if err != nil {
@@ -281,8 +258,6 @@ func PreparedGitDir(commonDir, worktree string) (string, error) {
 	return "", fmt.Errorf("the project repo has no worktree registered at %s", worktree)
 }
 
-// CheckPointer refuses a worktree whose `.git` is not the pointer file
-// `prepare` wrote. Every later git command in the worktree follows it.
 func CheckPointer(worktree, gitDir string) error {
 	expected := fmt.Sprintf("gitdir: %s\n", gitDir)
 	fd, err := syscall.Open(filepath.Join(worktree, ".git"), syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
@@ -325,8 +300,6 @@ func NestedRepo(worktree string) string {
 	return found
 }
 
-// Commit commits a caged builder's edits on the run's branch, from outside
-// the cage, and reports the commit on out.
 func Commit(home record.Home, taskID, message string, g Git, out io.Writer) error {
 	run, commonDir, err := load(home, taskID, g)
 	if err != nil {

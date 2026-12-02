@@ -13,8 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/projectenv/projectenvtest"
 )
 
-// Repositories are listed, read and connected with the person's own GitHub: the Operator's login (the factory's
-// own) never shows one person another's repositories.
 func TestBrowsingAndConnectingRepositoriesUsesThePersonsOwnGitHub(t *testing.T) {
 	projectenvtest.UseKey(t)
 	t.Setenv(connections.SharedEnv, "")
@@ -75,8 +73,6 @@ func TestBrowsingAndConnectingRepositoriesUsesThePersonsOwnGitHub(t *testing.T) 
 		t.Fatalf("GitHub was asked with %q; the factory's own login was used %d times", sawToken, factoryHits)
 	}
 
-	// An Operator without a connection of their own reads with the factory's login only while the Operator allows
-	// shared credentials.
 	if rec := get(op); rec.Code != http.StatusConflict {
 		t.Fatalf("operator without shared credentials: %d %s", rec.Code, rec.Body.String())
 	}

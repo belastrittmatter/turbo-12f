@@ -15,25 +15,18 @@ import (
 // Neon's limits on one request and one response body.
 const maxBody = 64 << 20
 
-// Config says which local Postgres the shim serves.
 type Config struct {
-	// Network and Addr locate the upstream server: "unix" and a socket path (the folder's .s.PGSQL.<port> file),
-	// or "tcp" and a loopback host:port.
 	Network, Addr string
-	// MaxConns bounds the connections the shim holds open to Postgres (default 32).
-	MaxConns int
-	// QueryTimeout bounds one request end to end (default 2 minutes).
-	QueryTimeout time.Duration
-	Logger       *slog.Logger
+	MaxConns      int
+	QueryTimeout  time.Duration
+	Logger        *slog.Logger
 }
 
-// Server is an http.Handler for POST /sql.
 type Server struct {
 	cfg  Config
 	pool *pool
 }
 
-// New builds a Server. It does not contact Postgres.
 func New(cfg Config) (*Server, error) {
 	switch cfg.Network {
 	case "unix":
@@ -56,11 +49,8 @@ func New(cfg Config) (*Server, error) {
 	return &Server{cfg: cfg, pool: newPool(cfg.Network, cfg.Addr, cfg.MaxConns)}, nil
 }
 
-// Close closes the idle upstream connections.
 func (s *Server) Close() { s.pool.close() }
 
-// Ping dials the upstream with the given spec string's login to prove Postgres is reachable (used by the
-// command's start-up check and the readiness probe).
 func (s *Server) Ping(ctx context.Context, connString string) error {
 	spec, err := parseConnString(connString)
 	if err != nil {
@@ -160,7 +150,6 @@ func (s *Server) sql(w http.ResponseWriter, r *http.Request) {
 	write(w, http.StatusOK, out)
 }
 
-// run executes the request on one upstream connection: a single query as it is, a batch inside BEGIN … COMMIT.
 func (s *Server) run(ctx context.Context, spec connSpec, req *request, opts batchOptions) (_ []*pgwire.Result, err error) {
 	c, err := s.pool.get(ctx, spec)
 	if err != nil {

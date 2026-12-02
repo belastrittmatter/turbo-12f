@@ -1,6 +1,3 @@
-// Package model is the run record and its hash-chained event log. Both live in Postgres: the record is a row of
-// `runs`, the log a stream of `events`, the locks are leases. record.Home carries the database; Home.Dir is only the
-// scratch root for worktrees and checkouts.
 package model
 
 import (
@@ -18,29 +15,18 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Version is the run record's shape. The Python factory wrote 3; its runs are refused. Version 5
-// added `product` and `product_paths`; a run of version 4 is refused and superseded. Version 6
-// replaced the `gates` list and the gates and review phases with `static` and the QC record
-// (static, verification, review in order); a run of version 5 is refused and superseded. Version 7
-// added the verifier step between verification and review, the built-in `verifier` role, and the
-// run's `verify_skill` and `skill_patches`; a run of version 6 is refused and superseded. Version 8
-// renamed `product` and `product_paths` to `project` and `project_paths`; a run of version 7 is not
-// refused: UpgradeRuns (run by the importer) moves it to 8.
 const Version = 8
 
 const lockBusyTimeout = 2 * time.Second
 
 var taskIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
-// Run is the record as stored: open-ended JSON, numbers kept as written.
 type Run = map[string]any
 
 type Event = map[string]any
 
-// RunStream is the event stream of a run (or of an archived run, by its archive name).
 func RunStream(name string) string { return "run:" + name }
 
-// RunScope is the scope of a run's evidence files (or of an archived run's, by its archive name).
 func RunScope(name string) string { return "run:" + name }
 
 func CheckID(kind, value string) error {
@@ -68,7 +54,6 @@ func LoadRun(h record.Home, taskID string) (Run, error) {
 	return run, nil
 }
 
-// ReadRun loads a run record of any version, for the one command that may replace an old-version run.
 func ReadRun(h record.Home, name string) (Run, error) {
 	if err := CheckRunName(name); err != nil {
 		return nil, err
@@ -99,7 +84,6 @@ func decodeRaw(raw []byte) (map[string]any, error) {
 	return doc, nil
 }
 
-// CheckRunName accepts a task id and the archive name of a superseded run (<task>.superseded-<unix>).
 func CheckRunName(name string) error {
 	if task, _, ok := strings.Cut(name, ".superseded-"); ok {
 		return CheckID("task", task)
@@ -107,8 +91,6 @@ func CheckRunName(name string) error {
 	return CheckID("task", name)
 }
 
-// SaveRun stores the run record. Callers hold the run's lease, so this is a plain upsert; the revision grows
-// with every save.
 func SaveRun(h record.Home, run Run) error {
 	return saveRunAs(h, TaskID(run), run)
 }
@@ -131,8 +113,6 @@ func GenesisPrev(taskID string) string {
 	return store.SHA256([]byte("t12-genesis:" + taskID))
 }
 
-// ReadEvents fails on a missing log: a log that cannot be read cannot be trusted. name is the task id, or the
-// archive name of a superseded run.
 func ReadEvents(h record.Home, name string) ([]Event, error) {
 	events, _, err := readRows(h, name)
 	return events, err
@@ -204,14 +184,10 @@ func plainNumbers(v any) any {
 	return v
 }
 
-// AppendEvent links one event to the previous event's hash and records the
-// digest of the run record as saved. Editing, deleting or reordering an event
-// breaks the chain; editing the run record after the last event breaks the digest.
 func AppendEvent(h record.Home, run Run, eventType string, detail map[string]any) (Event, error) {
 	return AppendEventTo(h, TaskID(run), run, eventType, detail)
 }
 
-// AppendEventTo is AppendEvent on a named log: a superseded run's archived log takes a rejection that way.
 func AppendEventTo(h record.Home, name string, run Run, eventType string, detail map[string]any) (Event, error) {
 	taskID := TaskID(run)
 	if detail == nil {
@@ -247,7 +223,6 @@ func AppendEventTo(h record.Home, name string, run Run, eventType string, detail
 	return event, nil
 }
 
-// linkProblems lists what is wrong with the events themselves: seq, task_id, prev link and hash.
 func linkProblems(events []Event, taskID string) []string {
 	var problems []string
 	prev := GenesisPrev(taskID)
@@ -271,8 +246,6 @@ func linkProblems(events []Event, taskID string) []string {
 	return problems
 }
 
-// VerifyChain lists every problem with the log; none means the log is intact
-// and the run record is exactly what the last event recorded.
 func VerifyChain(h record.Home, run Run) []string {
 	taskID := TaskID(run)
 	events, rows, err := readRows(h, taskID)
@@ -292,17 +265,10 @@ func VerifyChain(h record.Home, run Run) []string {
 	return problems
 }
 
-// Repaired says what Repair changed: the `recovered` event it appended (nil when the record already matched the
-// log).
 type Repaired struct {
 	Event Event
 }
 
-// Repair is the operator's recovery from a kill, never an automatic one: a record edited by hand
-// would be blessed by it. The caller holds the run lock. When the only thing wrong is that the record's digest
-// is not the last event's state_sha (the kill fell between SaveRun and AppendEvent) it appends a `recovered`
-// event naming both digests and the last seq, so the log shows the gap. A broken link, a seq gap, an edited event
-// or an unreadable line is refused with the log untouched.
 func Repair(h record.Home, run Run) (Repaired, error) {
 	taskID := TaskID(run)
 	events, _, err := readRows(h, taskID)
@@ -325,9 +291,6 @@ func Repair(h record.Home, run Run) (Repaired, error) {
 	return Repaired{Event: event}, err
 }
 
-// withLease holds the lease around fn, waiting up to two seconds for another command, and reports busy as
-// the command's refusal. A command that holds a run lease for its whole length is a serial run's; a lane
-// command takes it only around an event append and a lane-table write, and nothing runs tests under it.
 func withLease(h record.Home, name string, ttl time.Duration, busy string, fn func() error) error {
 	err := h.WithLease(name, ttl, lockBusyTimeout, func(context.Context) error { return fn() })
 	if errors.Is(err, record.ErrBusy) {
@@ -336,7 +299,6 @@ func withLease(h record.Home, name string, ttl time.Duration, busy string, fn fu
 	return err
 }
 
-// WithRunLock holds the run's lease around fn, waiting up to two seconds for another command.
 func WithRunLock(h record.Home, taskID string, fn func() error) error {
 	if err := CheckID("task", taskID); err != nil {
 		return err
@@ -344,8 +306,6 @@ func WithRunLock(h record.Home, taskID string, fn func() error) error {
 	return withLease(h, "run:"+taskID, 60*time.Second, fmt.Sprintf("run %q is busy", taskID), fn)
 }
 
-// RunNames lists the names of the run records, sorted: task ids, and with archived the archive names
-// (<task>.superseded-<unix>) of superseded runs too.
 func RunNames(h record.Home, archived bool) ([]string, error) {
 	q := `SELECT id FROM runs`
 	if !archived {
@@ -361,7 +321,6 @@ func RunNames(h record.Home, archived bool) ([]string, error) {
 	})
 }
 
-// LogNames lists the names of the run event logs, sorted: task ids and archive names.
 func LogNames(h record.Home) ([]string, error) {
 	streams, err := h.DB.EventStreams(ctx(), RunStream(""))
 	if err != nil {
@@ -374,7 +333,6 @@ func LogNames(h record.Home) ([]string, error) {
 	return names, nil
 }
 
-// RunExists says a run record of that name is stored.
 func RunExists(h record.Home, name string) (bool, error) {
 	_, err := h.DB.QueryRow(ctx(), `SELECT 1 FROM runs WHERE id = $1`, name)
 	if errors.Is(err, db.ErrNotFound) {

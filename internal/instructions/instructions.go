@@ -1,7 +1,3 @@
-// Package instructions is what a worker is told: its role's prompt and skills.
-// A project's own files come from `.t12/` at the run's trunk commit, never the
-// worktree, so a worker cannot rewrite its own instructions. Anything the
-// project does not supply comes from the factory's embedded files.
 package instructions
 
 import (
@@ -13,7 +9,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Entry is one instruction file a worker is given.
 type Entry struct {
 	Source string `json:"source"`
 	Path   string `json:"path"`
@@ -21,7 +16,6 @@ type Entry struct {
 	SHA256 string `json:"sha256"`
 }
 
-// prompts maps a role kind to the factory prompt file's name.
 var prompts = map[string]string{
 	"analyzer": "tdd-analyzer",
 	"red":      "tdd-red",
@@ -52,8 +46,6 @@ func factoryFile(files fs.FS, path string) *Entry {
 	return entry("factory", path, text)
 }
 
-// Resolve is the role's prompt, then each of its skills, with project files
-// read at commit.
 func Resolve(git gitio.Git, repo, commit string, roles map[string]profile.Role, role string, factory fs.FS) ([]Entry, error) {
 	spec, ok := roles[role]
 	if !ok {
@@ -66,7 +58,6 @@ func Resolve(git gitio.Git, repo, commit string, roles map[string]profile.Role, 
 		path = ".t12/prompts/" + spec.Prompt
 		prompt, err = project(git, repo, commit, path)
 	} else {
-		// A built-in role may have a prompt of its own (the two reviewers); otherwise its kind's prompt.
 		if prompt = factoryFile(factory, "prompts/"+role+".md"); prompt != nil {
 			path = "prompts/" + role + ".md"
 		} else {

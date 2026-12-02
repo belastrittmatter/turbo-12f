@@ -63,7 +63,6 @@ type ProjectUsageRow struct {
 	Seconds  float64 `json:"seconds"`
 }
 
-// ScoreData is the scorecard of a window as data; From and To are unix seconds, ByDay is zero-filled per UTC day.
 type ScoreData struct {
 	From             int64                 `json:"from"`
 	To               int64                 `json:"to"`
@@ -102,7 +101,6 @@ func ScoreDataOf(h record.Home, window time.Duration, now time.Time) (ScoreData,
 	return ScoreDataFor(h, window, now, nil)
 }
 
-// ScoreDataFor is ScoreDataOf over only the conversations in only (all of them when only is nil).
 func ScoreDataFor(h record.Home, window time.Duration, now time.Time, only map[string]bool) (ScoreData, error) {
 	sc, err := ScoreViewFor(h, window, now, only)
 	if err != nil {

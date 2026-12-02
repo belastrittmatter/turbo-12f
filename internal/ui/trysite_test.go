@@ -18,7 +18,6 @@ import (
 
 const tryReq = "r-20261202-100000-ab12"
 
-// tryFixture is a cloud server with an Operator and a conversation bound to the project "cloud-snap".
 func tryFixture(t *testing.T) (accountFixture, *capturingCloudBackend) {
 	t.Helper()
 	f := newAccountFixture(t)
@@ -131,7 +130,6 @@ func TestHostingAccountsAreConnectedByEditorsAndOperatorsAndNeverShownBack(t *te
 	ada, op := viewerOf(f, t, "ada@example.com"), viewerOf(f, t, "op@example.com")
 	const token, account = "cf-api-token-very-secret-0123456789", "0123456789abcdef0123456789abcdef"
 
-	// Ada is no Operator and edits no project: she has no release to deploy.
 	if page, _ := connectionsOf(t, f, ada); page.CanDeploy {
 		t.Fatal("a person who edits no project was offered hosting accounts")
 	}
@@ -169,7 +167,6 @@ func TestHostingAccountsAreConnectedByEditorsAndOperatorsAndNeverShownBack(t *te
 	if err != nil || creds.Get(connections.Cloudflare, connections.FieldCloudflareToken) != token || creds.Get(connections.Vercel, connections.FieldVercelTeam) != "cone-labs" {
 		t.Fatalf("stored = %v, %v", creds, err)
 	}
-	// The team can be dropped on its own, and the token stays.
 	if rec := postForm(f.srv.connectionRemove, "/api/connections/vercel/remove", op, url.Values{"part": {"vercel_team"}}, map[string]string{"kind": "vercel"}); rec.Code != http.StatusOK {
 		t.Fatalf("remove team = %d %s", rec.Code, rec.Body.String())
 	}

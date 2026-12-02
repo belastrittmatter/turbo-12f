@@ -9,22 +9,14 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
-// The factory's run behind a card, in the few facts a card shows: where the conversation stands, what it says it is
-// doing, what it asks of the viewer and how far its parts have got. The overview of the conversation holds the rest.
 type boardRunView struct {
-	// Stage is the sector the work stands in: 0 Ask, 1 Confirm, 2 Run, 3 Release, 4 released.
-	Stage int `json:"stage"`
-	// Words say what is happening now in plain words.
-	Words   string `json:"words"`
-	Running bool   `json:"running"`
-	// Needs is what the viewer can do for the run now: reply, ok, build, retry or signoff. Empty when nothing is asked of them.
-	Needs string `json:"needs,omitempty"`
-	// Stuck: a part stopped after several tries and needs a person.
-	Stuck bool `json:"stuck,omitempty"`
-	// WaitPaused: it waited on a person for longer than its limit (see rollup.WaitPaused); Words say so and nothing is asked of the viewer.
-	WaitPaused bool `json:"waitPaused,omitempty"`
-	// Parts lists each part as idle, run, pass, ok (waiting for an OK) or fail.
-	Parts []string `json:"parts"`
+	Stage      int      `json:"stage"`
+	Words      string   `json:"words"`
+	Running    bool     `json:"running"`
+	Needs      string   `json:"needs,omitempty"`
+	Stuck      bool     `json:"stuck,omitempty"`
+	WaitPaused bool     `json:"waitPaused,omitempty"`
+	Parts      []string `json:"parts"`
 }
 
 func partState(t rollup.Task) string {
@@ -41,8 +33,6 @@ func partState(t rollup.Task) string {
 	return "idle"
 }
 
-// boardRuns fills the run of every card that has a conversation the viewer may see; a conversation the viewer may
-// not see is not linked either. It reports false after answering the request with an error.
 func (s *Server) boardRuns(w http.ResponseWriter, r *http.Request, v viewer, a boardAccess, page *boardPage) bool {
 	wanted := false
 	for _, col := range page.Columns {
@@ -127,7 +117,6 @@ func (s *Server) boardRunOf(e *homeReqEntry, a boardAccess, v viewer, asked, asl
 			}
 		}
 	}
-	// The sectors follow the conversation's overview: a stopped part keeps the run in Run however far the rest has got.
 	confirmed := e.state != "asking" || len(e.tasks) > 0
 	switch {
 	case !confirmed:
@@ -160,8 +149,6 @@ func (s *Server) boardRunOf(e *homeReqEntry, a boardAccess, v viewer, asked, asl
 	return run
 }
 
-// clientWords say where a run stands to someone who asked for the work and does not run it: nothing of the factory's
-// own vocabulary and nothing that asks them to do what only the team can.
 func clientWords(run *boardRunView, ready, total int) string {
 	switch {
 	case run.Stuck:

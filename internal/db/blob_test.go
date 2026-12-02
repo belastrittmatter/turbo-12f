@@ -23,8 +23,7 @@ func TestBlobRoundTrip(t *testing.T) {
 		"binary":      {0, 255, 0, 1, 254},
 		"one chunk":   random(db.BlobChunkSize),
 		"two chunks+": random(db.BlobChunkSize + 17),
-		// crosses the per-request chunk budget, so the blob is written over several requests
-		"5 MiB": random(5 << 20),
+		"5 MiB":       random(5 << 20),
 	}
 	for name, data := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -67,7 +66,6 @@ func TestBlobWriteIsRetriedAfterHalfWrite(t *testing.T) {
 	c := dbtest.New(t)
 	data := bytes.Repeat([]byte("x"), db.BlobChunkSize+5)
 	sum := db.BlobHash(data)
-	// a crashed writer left the first chunk and no blobs row
 	if _, err := c.Exec(ctx(t), `INSERT INTO blob_chunks (sha256, idx, data) VALUES ($1, 0, $2)`, sum, data[:db.BlobChunkSize]); err != nil {
 		t.Fatal(err)
 	}

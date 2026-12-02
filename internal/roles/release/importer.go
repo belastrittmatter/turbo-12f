@@ -9,7 +9,6 @@ import (
 
 func init() { importer.Register("release", importer.OrderRelease, importLedgers) }
 
-// importLedgers loads release/<project>/ of an old home: the sign-off and hold logs and the checks of each tree.
 func importLedgers(ctx context.Context, e *importer.Env) error {
 	projects, err := e.ReadDir("release")
 	if err != nil {

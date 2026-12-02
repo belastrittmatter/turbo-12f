@@ -8,7 +8,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/contextcreator/change"
 )
 
-// Status prints one conversation in full, or one line for each when id is "".
 func (e *Engine) Status(id string) error {
 	if e.Home == "" {
 		return fmt.Errorf("--home is required")
@@ -34,7 +33,6 @@ func (e *Engine) Status(id string) error {
 	return nil
 }
 
-// summary is the state of one conversation: where it stands, the gates, the gaps, the cost.
 func (e *Engine) summary(st *State) {
 	e.printf("conversation %s\n", st.ID)
 	e.printf("  status:    %s%s\n", st.Status, waiting(st))
@@ -135,7 +133,6 @@ func gate4Text(g *GateResult) string {
 	return g.Gate4
 }
 
-// usage prints what each omp session cost, and the total.
 func (e *Engine) usage(st *State) {
 	if len(st.Usage) == 0 {
 		e.printf("  usage:     no session yet\n")
@@ -157,8 +154,6 @@ func (e *Engine) usage(st *State) {
 	e.printf("  tokens:    input %d, output %d, cache read %d, cache write %d\n", in, out, cacheRead, cacheWrite)
 }
 
-// Show prints the whole conversation: the transcript, the state with the gate results, and the draft change
-// folder.
 func (e *Engine) Show(id string) error {
 	if e.Home == "" {
 		return fmt.Errorf("--home is required")
@@ -218,8 +213,6 @@ func (e *Engine) Show(id string) error {
 	return nil
 }
 
-// config prints what produced the conversation: the factory_config_version, each prompt's version and hash,
-// each tool schema's version, and the model each role ran on.
 func (e *Engine) config(st *State) {
 	c := st.Config
 	e.printf("  config:    %s\n", c.Version)

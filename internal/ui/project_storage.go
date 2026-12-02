@@ -55,8 +55,6 @@ func (a *diskUse) add(b diskUse) {
 	a.partial = a.partial || b.partial
 }
 
-// dirUse is what a directory takes on disk: allocated blocks, symlinks counted but not followed.
-// A walk that runs past the deadline stops and says it is partial.
 func dirUse(root string, deadline time.Time) diskUse {
 	var out diskUse
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -188,9 +186,6 @@ func (s *Server) projectStoragePage(w http.ResponseWriter, r *http.Request, v vi
 	writeJSON(w, http.StatusOK, page)
 }
 
-// projectStorageCleanup removes the project's build cache. It is the one thing here that is pure
-// cache: everything else is the record of what the factory did. It is refused while the factory is working on
-// the project, because a run reads and writes the cache.
 func (s *Server) projectStorageCleanup(w http.ResponseWriter, r *http.Request, v viewer) {
 	pc, ok := s.projectContext(w, r, v)
 	if !ok {

@@ -1,6 +1,3 @@
-// Package intake turns the open issues of a forge into task files in a queue directory.
-// The rules every intake adapter follows are here (what an issue body must hold, what is
-// written, what is withdrawn); github.go, gitlab.go and asana.go only list the issues.
 package intake
 
 import (
@@ -18,7 +15,6 @@ import (
 // uses a no-break space must read the same here as it did in the Python adapter.
 const sp = `\t\n\v\f\r \x{1c}-\x{1f}\x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}`
 
-// wordEnd is Python's \b after a letter: the end of the text or a character that is not \w.
 const wordEnd = `(?:$|[^\p{L}\p{N}_])`
 
 var (
@@ -43,8 +39,6 @@ const (
 	standard     = "docs/spec-standard.md"
 )
 
-// Fields are what an issue body can state: the criteria, the paths it touches and, when
-// the body has a `Depends on:` line, the task ids it waits for (nil when it has none).
 type Fields struct {
 	Criteria  []string
 	Touches   []string
@@ -55,10 +49,8 @@ func pyIsSpace(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x
 
 func pyStrip(s string) string { return strings.TrimFunc(s, pyIsSpace) }
 
-// pyFields is Python's str.split() with no argument.
 func pyFields(s string) []string { return strings.FieldsFunc(s, pyIsSpace) }
 
-// cutRunes is Python's s[:n].
 func cutRunes(s string, n int) string {
 	if r := []rune(s); len(r) > n {
 		return string(r[:n])
@@ -66,7 +58,6 @@ func cutRunes(s string, n int) string {
 	return s
 }
 
-// pyList is Python's repr() of a list of strings.
 func pyList(items []string) string {
 	quoted := make([]string, len(items))
 	for i, item := range items {
@@ -91,7 +82,6 @@ func worktreePath(path string) bool {
 	return first != ".." && first != "." && first != ".git"
 }
 
-// isIssueNumber is Python's re.fullmatch(r"#\d+", s); \d is any decimal digit.
 func isIssueNumber(s string) bool {
 	if len(s) < 2 || s[0] != '#' {
 		return false
@@ -104,10 +94,6 @@ func isIssueNumber(s string) bool {
 	return true
 }
 
-// SpecCheck is the fields, refusals and warnings for an issue body, by the rules in
-// docs/spec-standard.md that the body alone can show. The fields are nil when there is a
-// refusal. dependsText is false on a forge with native dependencies, where a `Depends on:`
-// line is refused so the order lives in one place.
 func SpecCheck(body, idPrefix string, dependsText bool) (*Fields, []string, []string) {
 	if strings.Contains(body, "<!--") {
 		return nil, []string{"the body contains an HTML comment, so intake cannot be sure what the page shows"}, nil
@@ -254,12 +240,9 @@ func sortedKeys(set map[string]bool) []string {
 type blocker struct {
 	Repo   string
 	Number int
-	// State is open, completed or not_planned; a completed blocker has landed and adds no wait.
-	State string
+	State  string
 }
 
-// issue is one normalised issue of any forge. SubIssues counts its children: a parent
-// never runs, only its sub-issues do.
 type issue struct {
 	Number    int
 	Title     string
@@ -267,18 +250,15 @@ type issue struct {
 	URL       string
 	SubIssues int
 	BlockedBy []blocker
-	// Tags are the names of the issue's tags, for the adapters that have them (Asana).
-	Tags []string
+	Tags      []string
 }
 
-// relationRefusals is the depends_on ids and the refusals from an issue's native relations.
 func relationRefusals(is issue, repo, idPrefix string) ([]string, []string) {
 	var refusals []string
 	ids := map[string]bool{}
 	if is.SubIssues != 0 {
 		advice := "so remove its label and label the sub-issues"
 		if idPrefix == "as" {
-			// Asana intake reaches sub-tasks only through a tagged parent, so the parent keeps its tag.
 			advice = "only its tagged sub-tasks run; keep the parent's tag, intake finds them through it"
 		}
 		refusals = append(refusals, fmt.Sprintf("it has %d sub-issue(s); a parent never runs, %s", is.SubIssues, advice))
@@ -297,9 +277,6 @@ func relationRefusals(is issue, repo, idPrefix string) ([]string, []string) {
 	return sortedKeys(ids), refusals
 }
 
-// issueToTask is the task, or the problem that stops it, for one normalised issue, with the
-// warnings found on the way. projects are the projects the profile declares: for an Asana
-// task, when there are any, the task's `project` comes from its tags (see projectFromTags).
 func issueToTask(is issue, adapter, repo, idPrefix string, dependsText bool, projects []string) (taskID string, task map[string]any, problem string, warnings []string) {
 	taskID = fmt.Sprintf("%s-%d", idPrefix, is.Number)
 	fields, refusals, warnings := SpecCheck(is.Body, idPrefix, dependsText)

@@ -21,16 +21,15 @@ import (
 	"time"
 )
 
-// Config is one mutation run.
 type Config struct {
-	Module    string        // module root
-	Pkgs      []string      // package patterns to mutate, relative to Module
-	Tests     [][]string    // test tiers in order, each a list of package patterns; a mutant is run against a tier only when the tiers before it did not kill it
-	Report    string        // report file, created or updated
-	SaveEvery int           // checkpoint report every N finished mutants (0 defaults to 25)
-	Retest    bool          // run only the mutants the report does not show as killed (after adding tests)
-	Jobs      int           // mutants tested at once, each in its own copy of the module
-	Timeout   time.Duration // per mutant; 0 means five times the baseline run, at least a minute
+	Module    string
+	Pkgs      []string
+	Tests     [][]string
+	Report    string
+	SaveEvery int
+	Retest    bool
+	Jobs      int
+	Timeout   time.Duration
 	Out       io.Writer
 	Now       func() time.Time
 }
@@ -43,7 +42,6 @@ type goPackage struct {
 	TestGoFiles, XTestGoFiles []string
 }
 
-// listPackages decodes the stream of objects `go list -json` prints.
 func listPackages(ctx context.Context, module string, patterns ...string) ([]goPackage, error) {
 	out, err := goOutput(ctx, module, append([]string{"list", "-json"}, patterns...)...)
 	if err != nil {
@@ -196,7 +194,6 @@ func CopyModule(src, dst string) error {
 	})
 }
 
-// runGo runs `go args...` in dir and kills the whole process group when ctx ends.
 func runGo(ctx context.Context, dir string, args ...string) (stdout, stderr []byte, err error) {
 	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = dir
@@ -214,9 +211,6 @@ func runGo(ctx context.Context, dir string, args ...string) (stdout, stderr []by
 // below it, and it is emptied after every mutant: a killed run leaves files.
 type workspace struct{ dir, tmp string }
 
-// runMutantTests runs `go test` for a mutant. A mutant can turn a test binary
-// that re-executes itself (the cage helper) into a fork bomb, so where systemd
-// is available the run gets its own scope with a task and memory limit.
 func runMutantTests(ctx context.Context, ws workspace, args ...string) (stdout, stderr []byte, err error) {
 	name, argv := "go", append([]string{"test"}, args...)
 	if _, lookErr := exec.LookPath("systemd-run"); lookErr == nil {
@@ -243,13 +237,8 @@ func tail(b []byte, lines int) string {
 	return strings.Join(all, "\n")
 }
 
-// ErrNoMutants is returned by Run when the packages hold no code to mutate.
 var ErrNoMutants = errors.New("no mutants found")
 
-// Run finds the mutants of cfg.Pkgs, tests each against the test tiers in a
-// copy of the module and merges the outcomes into the report. The unmutated
-// tree must pass first; its coverage profile marks mutants that no test
-// reaches, which survive without a run.
 func Run(ctx context.Context, cfg Config) error {
 	date := func() string { return cfg.Now().Format("2006-01-02") }
 	modOut, err := goOutput(ctx, cfg.Module, "list", "-m")
@@ -336,8 +325,8 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	type job struct {
 		m         Mutant
-		uncovered bool       // no test reaches it in-process
-		tiers     [][]string // the test packages that reach the mutant, per tier, in tier order
+		uncovered bool
+		tiers     [][]string
 	}
 	var queue []job
 	for _, m := range mutants {
@@ -492,14 +481,10 @@ var compileError = regexp.MustCompile(`\.go:\d+:\d+:`)
 // own output is indented, so a position inside its message does not match.
 var compileLine = regexp.MustCompile(`(?m)^\S+\.go:\d+:\d+:`)
 
-// BuildFailedOutput says the output of a failed `go test` run is a build failure, not a failing test:
-// the package did not build or set up, so no test ran against the mutant.
 func BuildFailedOutput(output string) bool {
 	return strings.Contains(output, "[build failed]") || strings.Contains(output, "[setup failed]") || compileLine.MatchString(output)
 }
 
-// testMutant applies one mutant in the copy in dir, runs the tests, and puts
-// the file back. An error means the tool, not the mutant, failed (or ctx ended).
 func testMutant(ctx context.Context, ws workspace, modPath string, m Mutant, original []byte, tiers [][]string, importPath string, timeout time.Duration) (res Result, err error) {
 	res = Result{Mutant: m}
 	file := filepath.Join(ws.dir, filepath.FromSlash(m.File))
@@ -530,7 +515,6 @@ func testMutant(ctx context.Context, ws workspace, modPath string, m Mutant, ori
 	return res, nil
 }
 
-// runTier runs the test packages of one tier.
 func runTier(ctx context.Context, ws workspace, modPath string, pkgs []string, timeout time.Duration) (status string, kills []Kill, err error) {
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -552,9 +536,6 @@ func runTier(ctx context.Context, ws workspace, modPath string, pkgs []string, t
 	case len(failed) == 0:
 		return "", nil, fmt.Errorf("go test failed without a failing test (disk full? out of memory?):\n%s", tail(se, 10))
 	}
-	// Timing-sensitive tests fail on a loaded machine. A kill counts only if
-	// the failing packages fail again on a second run, and only for the tests
-	// that failed both times.
 	failed = confirmed(ctx, ws, modPath, failed, timeout)
 	switch {
 	case ctx.Err() != nil:
@@ -565,8 +546,6 @@ func runTier(ctx context.Context, ws workspace, modPath string, pkgs []string, t
 	return StatusKilled, failed, nil
 }
 
-// confirmed reruns the packages of the failed tests and returns the tests
-// that fail again.
 func confirmed(ctx context.Context, ws workspace, modPath string, failed []Kill, timeout time.Duration) []Kill {
 	var pkgs []string
 	for _, k := range failed {
@@ -586,7 +565,7 @@ func confirmed(ctx context.Context, ws workspace, modPath string, failed []Kill,
 	}
 	again, _, perr := ParseTestJSON(bytes.NewReader(so), modPath)
 	if perr != nil || tctx.Err() != nil {
-		return failed // cannot tell; keep the first run's verdict
+		return failed
 	}
 	var both []Kill
 	for _, k := range failed {
@@ -597,13 +576,11 @@ func confirmed(ctx context.Context, ws workspace, modPath string, failed []Kill,
 	return both
 }
 
-// tierPackage is a package with tests and the index of the tier it is in.
 type tierPackage struct {
 	goPackage
 	Tier int
 }
 
-// testPackages resolves the tiers' patterns to the packages that have tests.
 func testPackages(ctx context.Context, module string, tiers [][]string) ([]tierPackage, error) {
 	var out []tierPackage
 	for t, patterns := range tiers {
@@ -620,8 +597,6 @@ func testPackages(ctx context.Context, module string, tiers [][]string) ([]tierP
 	return out, nil
 }
 
-// baseline runs each test package on the unmutated tree with coverage of the
-// mutated packages. All must pass. It returns one profile per package.
 func baseline(ctx context.Context, dir, tmp string, coverPaths, testPaths []string, jobs int) ([][]Block, error) {
 	profiles := make([][]Block, len(testPaths))
 	errs := make([]error, len(testPaths))
@@ -661,8 +636,6 @@ func baseline(ctx context.Context, dir, tmp string, coverPaths, testPaths []stri
 	return profiles, errors.Join(errs...)
 }
 
-// PrintSummary prints the score of each package directory in dirs and its
-// surviving mutants.
 func PrintSummary(w io.Writer, r *Report, dirs map[string]bool) {
 	scores := r.Scores()
 	var names []string

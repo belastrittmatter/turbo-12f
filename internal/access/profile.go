@@ -14,9 +14,8 @@ import (
 const (
 	MaxShortFieldLen = 120
 	MaxLongFieldLen  = 600
-	// MaxLearned bounds what the Observer remembers about a person from their own answers.
-	MaxLearned    = 30
-	MaxLearnedLen = 240
+	MaxLearned       = 30
+	MaxLearnedLen    = 240
 )
 
 var (
@@ -24,26 +23,22 @@ var (
 	allowedAskStyle = []string{"recommend", "options", "rarely"}
 )
 
-// UserProfile is what the Observer knows about a person so it can answer routine questions the way they would: a few
-// answers they gave themselves, and what it learned from their past answers that they confirmed.
 type UserProfile struct {
-	DisplayName       string `json:"displayName,omitempty"`
-	Role              string `json:"role,omitempty"`
-	TradeoffPriority  string `json:"tradeoffPriority,omitempty"`
-	RiskTolerance     string `json:"riskTolerance,omitempty"`
-	AskStyle          string `json:"askStyle,omitempty"`
-	AlwaysAccept      string `json:"alwaysAccept,omitempty"`
-	NonNegotiables    string `json:"nonNegotiables,omitempty"`
-	ObserverMayAnswer string `json:"observerMayAnswer,omitempty"`
-	ObserverMustWait  string `json:"observerMustWait,omitempty"`
-	GeneralContext    string `json:"generalContext,omitempty"`
-	// Learned and Dismissed are kept by the learning flow, never by the profile form.
-	Learned   []LearnedItem `json:"learned,omitempty"`
-	Dismissed []string      `json:"dismissed,omitempty"`
-	UpdatedAt string        `json:"updatedAt,omitempty"`
+	DisplayName       string        `json:"displayName,omitempty"`
+	Role              string        `json:"role,omitempty"`
+	TradeoffPriority  string        `json:"tradeoffPriority,omitempty"`
+	RiskTolerance     string        `json:"riskTolerance,omitempty"`
+	AskStyle          string        `json:"askStyle,omitempty"`
+	AlwaysAccept      string        `json:"alwaysAccept,omitempty"`
+	NonNegotiables    string        `json:"nonNegotiables,omitempty"`
+	ObserverMayAnswer string        `json:"observerMayAnswer,omitempty"`
+	ObserverMustWait  string        `json:"observerMustWait,omitempty"`
+	GeneralContext    string        `json:"generalContext,omitempty"`
+	Learned           []LearnedItem `json:"learned,omitempty"`
+	Dismissed         []string      `json:"dismissed,omitempty"`
+	UpdatedAt         string        `json:"updatedAt,omitempty"`
 }
 
-// LearnedItem is one thing the Observer learned from a person's answers, in the words the person confirmed.
 type LearnedItem struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
@@ -150,7 +145,6 @@ func (s Store) SaveProfile(email string, p UserProfile, completeOnboarding bool)
 	if err != nil {
 		return UserProfile{}, err
 	}
-	// What was learned is kept by the learning flow alone: the form neither sets it nor drops it.
 	clean.Learned, clean.Dismissed = nil, nil
 	if prev, ok, err := s.ReadProfile(email); err == nil && ok {
 		clean.Learned, clean.Dismissed = prev.Learned, prev.Dismissed
@@ -205,7 +199,6 @@ var askWords = map[string]string{
 	"rarely":    "wants to be asked only when it matters",
 }
 
-// PromptSummary is the profile in the shape the Observer reads: only what the person said or confirmed.
 func (p UserProfile) PromptSummary() map[string]any {
 	out := map[string]any{}
 	group := func(key string, fill func(m map[string]any)) {

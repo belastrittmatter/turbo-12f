@@ -1,22 +1,3 @@
-// Package workspace gives a worker the repo minus the files it must not see.
-//
-// BlindWorktree makes a detached git worktree of HEAD and takes every tracked file that
-// matches the hidden globs off the disk. Each is also marked skip-worktree in the worktree's
-// own index, so `git status` and `git diff` there stay quiet: no deleted names for the worker
-// to read. The original worktree and HEAD are untouched, and nothing is committed.
-//
-// ExportPatch stages the worktree in its own index and diffs it against the base commit with
-// `git diff --binary`, so new files and binary files are carried. It refuses the patch when a
-// hidden path was created or changed, whatever the cause.
-//
-// ExportFolders is the same diff limited to some folders: the verifier works in a scratch worktree
-// and hands back only the fixes it made in the skill folders.
-//
-// ApplyPatch applies the patch to a worktree's files, all or nothing, without committing.
-//
-// Globs are the ones of package globs: `**/` matches any directory prefix, including none,
-// and `dir/**` matches everything under `dir`. `*` also crosses `/`, so a hidden pattern errs
-// on the side of hiding more. Host-side, like the adapters: git through os/exec.
 package workspace
 
 import (
@@ -33,7 +14,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/globs"
 )
 
-// Error is a workspace step that failed, or a patch that broke the hidden-path rule.
 type Error struct{ Msg string }
 
 func (e *Error) Error() string { return e.Msg }
@@ -88,9 +68,6 @@ func nul(paths []string) []byte {
 	return out
 }
 
-// Matcher reports whether a repo-relative POSIX path matches any of the globs. It compiles
-// each glob once; a glob that does not compile matches nothing, so a caller that must refuse
-// such globs compiles them with globs.Regex first (BlindWorktree and ExportPatch do).
 func Matcher(globList []string) func(path string) bool {
 	var regexes []*regexp.Regexp
 	for _, g := range globList {
@@ -117,7 +94,6 @@ func hiddenMatcher(hidden []string) (func(string) bool, error) {
 	return Matcher(hidden), nil
 }
 
-// forgetDirs removes the empty folders above path, up to but not including root.
 func forgetDirs(root, path string) {
 	root, _ = filepath.Abs(root)
 	parent := filepath.Dir(filepath.Join(root, path))
@@ -129,9 +105,6 @@ func forgetDirs(root, path string) {
 	}
 }
 
-// BlindWorktree is a detached git worktree of worktree's HEAD at dest with every tracked
-// file matching hidden gone from disk and invisible to git there. It returns the base commit
-// sha. A dirty worktree is refused.
 func BlindWorktree(worktree, dest string, hidden []string) (string, error) {
 	isHidden, err := hiddenMatcher(hidden)
 	if err != nil {
@@ -185,9 +158,6 @@ func hide(dest string, isHidden func(string) bool) error {
 	return nil
 }
 
-// ExportPatch is the binary-safe `git diff` of dest's working tree (new files included)
-// against base. It fails when a hidden path was created or changed in dest. A hidden file's
-// deletion is not part of the patch.
 func ExportPatch(dest, base string, hidden []string) (string, error) {
 	isHidden, err := hiddenMatcher(hidden)
 	if err != nil {
@@ -260,8 +230,6 @@ func ExportPatch(dest, base string, hidden []string) (string, error) {
 	return string(patch), nil
 }
 
-// ExportFolders is the binary-safe `git diff` of what dest's working tree changed against base inside
-// the given folders (new files included); changes anywhere else are not part of it.
 func ExportFolders(dest, base string, folders []string) (string, error) {
 	if len(folders) == 0 {
 		return "", nil
@@ -279,8 +247,6 @@ func ExportFolders(dest, base string, folders []string) (string, error) {
 	return string(patch), nil
 }
 
-// ApplyPatch applies patch to worktree's files, without staging or committing. All or
-// nothing. It returns the changed paths, and an error when the patch does not apply.
 func ApplyPatch(worktree, patch string) ([]string, error) {
 	if patch == "" {
 		return nil, nil
@@ -305,7 +271,6 @@ func ApplyPatch(worktree, patch string) ([]string, error) {
 	return changed, nil
 }
 
-// Remove deletes the worktree at dest and leaves no registration behind.
 func Remove(dest string) error {
 	if info, err := os.Stat(dest); err != nil || !info.IsDir() {
 		return nil

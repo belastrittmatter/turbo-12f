@@ -23,8 +23,6 @@ func viewerOf(f accountFixture, t *testing.T, email string) viewer {
 	return viewer{User: f.user(t, email)}
 }
 
-// addUser inserts an account the way a writer must: moving access_head, which is what tells a Store that its cached
-// read of the identity tables is out of date.
 func (f accountFixture) addUser(t *testing.T, email string) {
 	t.Helper()
 	ctx := context.Background()
@@ -92,7 +90,6 @@ func TestEachPersonConnectsTheirOwnAndNothingIsShownBack(t *testing.T) {
 			t.Fatalf("the connections page shows a credential: %s", raw)
 		}
 	}
-	// The operator is another person: nothing of Ada's is theirs.
 	if opPage, _ := connectionsOf(t, f, op); connected(opPage, "agy") || connected(opPage, "omp") {
 		t.Fatal("a person sees another person's connections as their own")
 	}
@@ -110,7 +107,6 @@ func TestEachPersonConnectsTheirOwnAndNothingIsShownBack(t *testing.T) {
 	if rec := postForm(f.srv.connectionSave, "/api/connections/claude", ada, url.Values{"apiKey": {claudeKey}}, map[string]string{"kind": "claude"}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("there is no Claude connection any more: %d", rec.Code)
 	}
-	// A second omp key adds to the first; one key can go on its own.
 	if rec := postForm(f.srv.connectionSave, "/api/connections/omp", ada, url.Values{"openaiKey": {"sk-openai-ada-0123456789"}}, map[string]string{"kind": "omp"}); rec.Code != http.StatusOK {
 		t.Fatalf("add OpenAI key: %d %s", rec.Code, rec.Body.String())
 	}
@@ -205,18 +201,15 @@ func TestALocalJobStartsWithTheRequestingPersonsCredentials(t *testing.T) {
 		t.Fatal("the credential home outlived the job")
 	}
 
-	// The operator never connected agy: their job does not borrow Ada's or the host's.
 	_, _, err = f.srv.personalEnv(actionSlot("r-2").as("op@example.com"), "ask", factoryEnv)
 	if err == nil || err.Error() != reasonNoAI {
 		t.Fatalf("an unconnected person's job = %v", err)
 	}
-	// A preview needs no agent.
 	if _, release, err := f.srv.personalEnv(localSlot("preview").as("op@example.com"), "preview", factoryEnv); err != nil {
 		t.Fatalf("preview: %v", err)
 	} else {
 		release()
 	}
-	// An action with nobody to run for is refused, not run on the host's credentials.
 	if _, _, err := f.srv.personalEnv(actionSlot("r-3"), "ask", factoryEnv); err == nil {
 		t.Fatal("a job with no person ran")
 	}
@@ -324,7 +317,6 @@ func TestAgyConnectsToAGoogleCloudProjectAndThePageNamesTheLicence(t *testing.T)
 	if got := licence(); got != "Personal Google account" {
 		t.Fatalf("licence = %q", got)
 	}
-	// A project alone is the project of the sign-in already there; no location means the default one.
 	if rec := save(url.Values{"gcpProject": {"ada-enterprise-1"}}); rec.Code != http.StatusOK {
 		t.Fatalf("project only: %d %s", rec.Code, rec.Body.String())
 	}
@@ -338,7 +330,6 @@ func TestAgyConnectsToAGoogleCloudProjectAndThePageNamesTheLicence(t *testing.T)
 	if err != nil || creds.Get(connections.Agy, connections.FieldOAuthToken) != agyFile || creds.Get(connections.Agy, connections.FieldGCPLocation) != "europe-west4" {
 		t.Fatalf("the sign-in was not kept: %v %v", creds.Fields[connections.Agy], err)
 	}
-	// A new sign-in file with a project replaces the connection.
 	if rec := save(url.Values{"token": {agyFile}, "gcpProject": {"other-project-2"}}); rec.Code != http.StatusOK {
 		t.Fatalf("sign-in and project: %d %s", rec.Code, rec.Body.String())
 	}
@@ -356,7 +347,6 @@ func TestAgyConnectsToAGoogleCloudProjectAndThePageNamesTheLicence(t *testing.T)
 			t.Fatalf("%s = %d %s", name, rec.Code, rec.Body.String())
 		}
 	}
-	// Removing the project goes back to the personal account and keeps the sign-in.
 	if rec := postForm(f.srv.connectionRemove, "/api/connections/agy/remove", ada, url.Values{"part": {connections.FieldGCPProject}}, map[string]string{"kind": "agy"}); rec.Code != http.StatusOK {
 		t.Fatalf("remove project: %d %s", rec.Code, rec.Body.String())
 	}

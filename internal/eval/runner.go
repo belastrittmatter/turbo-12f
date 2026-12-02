@@ -34,8 +34,6 @@ import (
 var ErrEmptySuite = errors.New("eval: no cases matched filter")
 
 type RunConfig struct {
-	// DB is the database a trial's request is recorded in. A trial uses a request of its own and removes it
-	// when the trial ends; nil fails every trial with db.ErrNoDatabaseURL.
 	DB       *db.Client
 	Harness  string
 	Model    string
@@ -252,7 +250,6 @@ func RunCase(c EvalCase, cfg RunConfig) TrialResult {
 	return grader.Grade(c, out, traj)
 }
 
-// trialRequestID is a request id no other trial or conversation has.
 func trialRequestID() string {
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -261,8 +258,6 @@ func trialRequestID() string {
 	return "r-eval-" + hex.EncodeToString(b[:])
 }
 
-// purgeTrial removes everything a trial recorded under its request: the conversation, its event log, files, role
-// reports, decisions and role-context state. Best effort: a trial's result does not depend on it.
 func purgeTrial(h record.Home, req string) {
 	ctx := context.Background()
 	_ = h.DB.PurgeEvents(ctx, record.RequestStream(req))

@@ -6,11 +6,6 @@ import (
 	"time"
 )
 
-// A page that shows "this request is busy" asks for a handful of leases on every poll, each a round trip, and the answer
-// almost never changes. LiveLeaseNames keeps the set of live lease names for a moment so a long-lived server asks once
-// for all of them. It is for display and for refusing early, never for mutual exclusion (AcquireLease decides that
-// in the database): another process taking or dropping a lease shows up here within maxAge, while this client's own
-// AcquireLease and Release drop the view at once.
 type leaseView struct {
 	mu    sync.Mutex
 	gen   uint64
@@ -29,8 +24,6 @@ func (v *leaseView) forget() {
 	v.mu.Unlock()
 }
 
-// LiveLeaseNames lists the names of the leases that are live now, as of at most maxAge ago. The map is shared: do not
-// modify it.
 func (c *Client) LiveLeaseNames(ctx context.Context, maxAge time.Duration) (map[string]struct{}, error) {
 	v := c.liveLeases()
 	v.mu.Lock()

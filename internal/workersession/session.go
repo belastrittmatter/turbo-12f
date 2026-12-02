@@ -195,7 +195,6 @@ func Prepare(spec *omprpc.Spec, cfg Config) (Prepared, error) {
 		run = ccrpc.RunWorker
 	}
 
-	// The map is taken when the session starts, so a session resumed after the Engineer's work names its new files.
 	inner := run
 	run = func(s omprpc.Spec) omprpc.Outcome {
 		s.Prompt += FileMap(s.Dir)

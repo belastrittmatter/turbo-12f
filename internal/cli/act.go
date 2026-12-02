@@ -21,9 +21,6 @@ var (
 	patchTools = []string{"green_ready", "refactor_done", "verification_done"}
 )
 
-// cmdAct takes a worker's output as a tool call (Factor 4): it records the output, checks it against
-// the registry, then runs the step it maps to. A malformed output is a failed step that costs an
-// operation, never a guess.
 func cmdAct(e env, set *flag.FlagSet, args []string) error {
 	home := set.String("home", "", "state home")
 	taskID := set.String("task-id", "", "task id")
@@ -67,22 +64,18 @@ type actCall struct {
 	env
 	home                                                                record.Home
 	taskID, role, session, input, runID, raw, parsedBy, patchPath, unit string
-	// integrationLocked: the call took the integration lock because the run was at the integration green.
-	integrationLocked bool
-	run               model.Run
-	lane              map[string]any
-	host              stepHost
-	// prefix names a lane's evidence: its unit and a slash.
-	prefix string
-	detail map[string]any
+	integrationLocked                                                   bool
+	run                                                                 model.Run
+	lane                                                                map[string]any
+	host                                                                stepHost
+	prefix                                                              string
+	detail                                                              map[string]any
 }
 
-// integrationGreenPending is true while the run waits for the green role to repair a merge.
 func integrationGreenPending(run model.Run) bool {
 	return run["phase"] == "tdd" && model.Str(model.Obj(run["tdd"])["step"]) == model.IntegrationGreen
 }
 
-// record saves the run (or the lane) and one event of this call; bind is applied to the run first.
 func (a *actCall) record(event string, extra map[string]any, bind func(model.Run) error) error {
 	detail := map[string]any{}
 	maps.Copy(detail, a.detail)
@@ -254,12 +247,10 @@ func (a *actCall) act() error {
 	return nil
 }
 
-// laneBudget pauses the lane when this call spent the last of its share of operations.
 func (a *actCall) laneBudget() (string, error) {
 	return tdd.Engine{Home: a.home, Run: a.run, Host: a.host, Lane: a.lane}.LaneBudgetPause()
 }
 
-// escalate asks the human a question: the run, the lane or the integration green pauses.
 func (a *actCall) escalate(question string) error {
 	if a.lane != nil {
 		if err := escalateLane(a.host, a.lane, question); err != nil {
@@ -278,8 +269,6 @@ func (a *actCall) escalate(question string) error {
 	return nil
 }
 
-// toIntegrationGreen is for a reopened lane whose green wrote outside its owns: the lane merges
-// again for the integration green, under the integration lock. cause is the refusal it got.
 func (a *actCall) toIntegrationGreen(cause error) error {
 	return model.WithIntegrationLock(a.home, a.taskID, func() error {
 		fresh, err := model.LoadRun(a.home, a.taskID)
@@ -295,8 +284,6 @@ func (a *actCall) toIntegrationGreen(cause error) error {
 	})
 }
 
-// check parses the output against the registry, checks the session and reads the patch. A problem
-// with the worker's output is rejected (a failed step that costs an operation); any other error is returned.
 func (a *actCall) check(data []byte, kind string, seq int, integrating bool) (tool string, args map[string]any, patch string, rejected, err error) {
 	tool, args, rejected = tools.Parse(string(data), kind)
 	if rejected != nil {

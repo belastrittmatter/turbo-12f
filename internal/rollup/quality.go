@@ -100,7 +100,6 @@ func blockingQuestions(events []record.Event) int {
 }
 
 func (q *Quality) addEvents(h record.Home, req string, events []record.Event) error {
-	// A decision matters only to name the cause class of a reported bug, so the decisions are read when there is one.
 	var decisions []record.Decision
 	decisionsRead := false
 	found := map[string]bool{}

@@ -6,19 +6,12 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/connections"
 )
 
-// What a person may start depends on what they connected: a conversation needs an AI (agy, or omp with a key or
-// sign-in), a new project needs their own GitHub (the repository is created in their account). The factory's own
-// credentials stand in only for an Operator, and only when the Operator turned them on (T12_SHARED_CREDENTIALS).
-// The server decides; the pages show what it says (the `can` of the session) and the actions refuse with the
-// same words.
-
 const (
 	reasonNoAI     = "Connect agy or omp under Your connections to start a conversation."
 	reasonNoGitHub = "Connect GitHub under Your connections to create the project."
 	reasonGitHubIn = "Sign in with GitHub again under Your connections to create the project."
 )
 
-// capability is one thing a person may or may not do, with the plain reason when not.
 type capability struct {
 	Allowed bool   `json:"allowed"`
 	Reason  string `json:"reason,omitempty"`
@@ -60,7 +53,6 @@ func (s *Server) capabilitiesOf(email string) capabilities {
 	return out
 }
 
-// requireAI refuses (409) to start or continue a conversation for a person with no AI connected.
 func (s *Server) requireAI(email string) error {
 	if c := s.capabilitiesOf(email).StartConversation; !c.Allowed {
 		return conflictErr(errors.New(c.Reason))
@@ -68,7 +60,6 @@ func (s *Server) requireAI(email string) error {
 	return nil
 }
 
-// requireGitHub refuses (409) to create a project, and so its repository, for a person with no GitHub connected.
 func (s *Server) requireGitHub(email string) error {
 	if c := s.capabilitiesOf(email).CreateProject; !c.Allowed {
 		return conflictErr(errors.New(c.Reason))

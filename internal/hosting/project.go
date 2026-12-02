@@ -8,38 +8,26 @@ import (
 	"strings"
 )
 
-// ConfigFiles are the wrangler configuration files a project may carry, in the order they are looked for. Only the
-// JSON forms are read; a wrangler.toml project is not supported.
 var ConfigFiles = []string{"wrangler.jsonc", "wrangler.json"}
 
-// serverBindings are the wrangler keys that give a Worker something to run next to its static files. A project that
-// declares any of them cannot be served from static files alone.
 var serverBindings = []string{
 	"d1_databases", "kv_namespaces", "r2_buckets", "durable_objects", "queues", "services", "ai", "vectorize",
 	"hyperdrive", "analytics_engine_datasets", "browser", "send_email", "workflows", "mtls_certificates",
 	"dispatch_namespaces", "containers", "pipelines",
 }
 
-// Project is what a deploy needs to know about a project at one commit: its wrangler configuration and whether it
-// needs a server. A project with no wrangler configuration is a static site.
 type Project struct {
-	// Config is the wrangler configuration, nil for a static project.
-	Config *WorkerConfig
-	// NeedsServer says the project needs its Worker (an API, a database, a queue...) and cannot be served as
-	// static files. Why says what showed it.
+	Config      *WorkerConfig
 	NeedsServer bool
 	Why         string
-	// Migrations are the D1 migration files, by path relative to the project root.
-	Migrations map[string][]byte
+	Migrations  map[string][]byte
 }
 
-// Reader reads files of a project at one commit. A file that does not exist is (nil, nil).
 type Reader interface {
 	FileAt(commit, path string) ([]byte, error)
 	Files(commit, prefix string) ([]string, error)
 }
 
-// Inspect reads the wrangler configuration, the Worker's entry file and the D1 migrations of a commit.
 func Inspect(r Reader, commit string) (Project, error) {
 	var p Project
 	var raw []byte
@@ -91,12 +79,10 @@ func Inspect(r Reader, commit string) (Project, error) {
 	return p, nil
 }
 
-// WorkerConfig is a parsed wrangler.jsonc.
 type WorkerConfig struct {
 	m map[string]any
 }
 
-// ParseWorkerConfig reads a wrangler.jsonc.
 func ParseWorkerConfig(jsonc []byte) (WorkerConfig, error) {
 	var m map[string]any
 	dec := json.NewDecoder(bytes.NewReader(StripJSONC(jsonc)))
@@ -109,10 +95,8 @@ func ParseWorkerConfig(jsonc []byte) (WorkerConfig, error) {
 	return WorkerConfig{m: m}, nil
 }
 
-// MarshalJSON writes the configuration as it was read, so a Project crosses to `t12-adapter hosting` whole.
 func (c WorkerConfig) MarshalJSON() ([]byte, error) { return json.Marshal(c.m) }
 
-// UnmarshalJSON reads a configuration MarshalJSON wrote.
 func (c *WorkerConfig) UnmarshalJSON(b []byte) error {
 	parsed, err := ParseWorkerConfig(b)
 	if err != nil {
@@ -127,21 +111,16 @@ func (c WorkerConfig) str(key string) string {
 	return s
 }
 
-// Name is the Worker's name in the configuration.
 func (c WorkerConfig) Name() string { return c.str("name") }
 
-// Main is the Worker's entry file, "" for a project that only serves assets.
 func (c WorkerConfig) Main() string { return c.str("main") }
 
-// AssetsDir is the directory the Worker serves its static files from, "" when it declares none.
 func (c WorkerConfig) AssetsDir() string {
 	a, _ := c.m["assets"].(map[string]any)
 	s, _ := a["directory"].(string)
 	return s
 }
 
-// NeedsServer says whether the Worker does more than serve the static files, and what showed it: a binding, a cron
-// trigger, a Worker that runs before the assets, or an /api route in the entry file (source, which may be nil).
 func (c WorkerConfig) NeedsServer(source []byte) (bool, string) {
 	for _, key := range serverBindings {
 		switch v := c.m[key].(type) {
@@ -197,14 +176,12 @@ func bindingName(key string) string {
 	return "the " + strings.ReplaceAll(key, "_", " ") + " binding"
 }
 
-// D1Binding is one D1 database a Worker is bound to.
 type D1Binding struct {
 	Binding       string
 	Name          string
 	MigrationsDir string
 }
 
-// D1 lists the D1 databases of the configuration.
 func (c WorkerConfig) D1() []D1Binding {
 	list, _ := c.m["d1_databases"].([]any)
 	var out []D1Binding
@@ -224,20 +201,15 @@ func strAt(m map[string]any, key string) string {
 	return s
 }
 
-// Render is the configuration a deploy uses: the project's own with the Worker's name, its prebuilt entry file, the
-// ids of the D1 databases the deploy account holds (by binding) and, when given, a custom domain route. Everything
-// else (compatibility date and flags, assets, vars) is kept.
 type Render struct {
-	Name   string
-	Main   string
-	D1IDs  map[string]string
-	D1Name map[string]string
-	// AssetsDir is where the static files are, relative to the configuration ("" keeps the project's own).
+	Name      string
+	Main      string
+	D1IDs     map[string]string
+	D1Name    map[string]string
 	AssetsDir string
 	Domain    string
 }
 
-// Render returns the deploy configuration as JSON.
 func (c WorkerConfig) Render(r Render) ([]byte, error) {
 	m := cloneMap(c.m)
 	m["name"] = r.Name
@@ -285,9 +257,6 @@ func cloneMap(m map[string]any) map[string]any {
 	return out
 }
 
-// StaticDir is the folder of an artifact (the project's dist/) that holds the static site: the configuration's
-// assets directory when it lies under dist/, else dist/client, else dist/ itself. exists says whether a file of the
-// artifact is there.
 func StaticDir(cfg *WorkerConfig, exists func(rel string) bool) (string, bool) {
 	var candidates []string
 	if cfg != nil {

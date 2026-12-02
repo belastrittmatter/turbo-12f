@@ -6,8 +6,8 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	_ "image/gif"  // decoders for what people upload
-	_ "image/jpeg" // decoders for what people upload
+	_ "image/gif"
+	_ "image/jpeg"
 	"image/png"
 	"net/http"
 	"regexp"
@@ -16,10 +16,6 @@ import (
 
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 )
-
-// Pictures: a person's avatar and a team's icon. Choosing a generated one only stores its name. An upload is decoded,
-// cropped to a square, scaled to avatarSize and stored once in the blob store as a PNG, so whatever the person sent
-// (any size, any metadata, a decoder bomb) never reaches another person's browser.
 
 const (
 	avatarSize      = 256
@@ -31,7 +27,6 @@ var avatarHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 var errAvatarImage = errors.New("that picture could not be read; upload a PNG, JPEG or GIF")
 
-// squarePNG returns data cropped to its centre square and scaled to avatarSize, as a PNG.
 func squarePNG(data []byte) ([]byte, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 {
@@ -48,7 +43,6 @@ func squarePNG(data []byte) ([]byte, error) {
 	side := min(b.Dx(), b.Dy())
 	x0, y0 := b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2
 	dst := image.NewNRGBA(image.Rect(0, 0, avatarSize, avatarSize))
-	// Fill with white first so a transparent picture does not turn black.
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
 	for y := range avatarSize {
 		sy0, sy1 := y0+y*side/avatarSize, y0+(y+1)*side/avatarSize
@@ -63,7 +57,6 @@ func squarePNG(data []byte) ([]byte, error) {
 					r, g, bl, a, n = r+uint64(pr), g+uint64(pg), bl+uint64(pb), a+uint64(pa), n+1
 				}
 			}
-			// Premultiplied averages composited on white.
 			alpha := a / n
 			white := 0xffff - alpha
 			dst.SetNRGBA(x, y, color.NRGBA{
@@ -78,8 +71,6 @@ func squarePNG(data []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// pictureChoice reads what the person chose from the form: a generated one, a cleared one, or an uploaded file.
-// It returns the descriptor to store.
 func (s *Server) pictureChoice(w http.ResponseWriter, r *http.Request) (string, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAvatarUpload+(64<<10))
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
@@ -153,9 +144,6 @@ func (s *Server) setTeamIcon(w http.ResponseWriter, r *http.Request, v viewer) {
 	okJSON(w, fields{"notice": "Team icon saved.", "icon": d})
 }
 
-// servePicture sends an uploaded picture. Only a hash that some account or team really uses is served, so the route
-// cannot be used to read other blobs by their hash. The picture is addressed by its content hash, so the browser
-// keeps it for good (immutable) and the server keeps it in the blob cache.
 func (s *Server) servePicture(w http.ResponseWriter, r *http.Request, _ viewer) {
 	sum := r.PathValue("sha")
 	if !avatarHashRe.MatchString(sum) {
@@ -194,8 +182,6 @@ type peoplePage struct {
 	People []personView `json:"people"`
 }
 
-// peoplePageFor lists the people the viewer shares a team with, and themselves: who they may see a picture and a
-// handle of anywhere in the app.
 func (s *Server) peoplePage(w http.ResponseWriter, _ *http.Request, v viewer) {
 	st, err := s.Access.Read()
 	if err != nil {
@@ -225,7 +211,6 @@ type handleCheck struct {
 	Suggestion string `json:"suggestion,omitempty"`
 }
 
-// handleCheckPage says whether a handle can be claimed while the person types it.
 func (s *Server) handleCheckPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	st, err := s.Access.Read()
 	if err != nil {

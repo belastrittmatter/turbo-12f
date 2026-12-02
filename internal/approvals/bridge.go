@@ -18,21 +18,13 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// The guard hook of a sandboxed agent session (assets/adapters/*/guard) cannot reach the database: it runs inside
-// the cage, in the t12-container, which has no network. It talks to the host through a spool directory instead:
-// it writes <Dir>/<hour>/<id>.json to ask, polls <id>.decision.json for the answer, and reads the approval mode
-// from ModeFile. The session's bridge, started by GuardFor on the host and stopped by EndSession, is the only
-// code that touches both sides: it copies each ask of its session into the approvals table, copies decisions made
-// there (the UI, the observer) into the spool, records the hook's own decisions (the timeout) in the table, and
-// mirrors the approval mode into ModeFile. The table is the record; the spool is scratch.
-
 const (
 	spoolEvery = 200 * time.Millisecond
 	dbEvery    = 500 * time.Millisecond
 	modeEvery  = 2 * time.Second
 )
 
-var bridges sync.Map // session -> *bridge
+var bridges sync.Map
 
 type spooled struct {
 	dir     string
@@ -53,8 +45,6 @@ type bridge struct {
 	err     error
 }
 
-// GuardFor opens the approval spool for one agent session and returns the guard policy the hook reads. The
-// session's bridge runs until EndSession.
 func GuardFor(h record.Home, request, lane, role string, ends time.Time) (Guard, error) {
 	if h.DB == nil {
 		return Guard{}, errors.New("approvals: the state home has no database")
@@ -75,7 +65,6 @@ func GuardFor(h record.Home, request, lane, role string, ends time.Time) (Guard,
 	return g, nil
 }
 
-// pruneSpool removes spool hours that ended before cutoff (left by a session that crashed).
 func pruneSpool(dir string, cutoff time.Time) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -104,7 +93,6 @@ func (b *bridge) run() {
 	}
 }
 
-// mirrorMode writes the approval mode where the hook reads it, when it changed.
 func (b *bridge) mirrorMode(force bool) error {
 	if !force && time.Since(b.lastMd) < modeEvery {
 		return nil
@@ -112,7 +100,6 @@ func (b *bridge) mirrorMode(force bool) error {
 	m, err := ReadMode(b.h)
 	var body []byte
 	if err != nil {
-		// The hook reads an unreadable file as "refuse every command until the mode is chosen again".
 		body = []byte(`{"mode":"unreadable"}`)
 	} else if body, err = json.Marshal(m); err != nil {
 		return err
@@ -128,7 +115,6 @@ func (b *bridge) mirrorMode(force bool) error {
 	return nil
 }
 
-// sync moves asks and decisions between the spool and the table. final skips the pacing of the database reads.
 func (b *bridge) sync(final bool) error {
 	if err := b.mirrorMode(false); err != nil {
 		return err
@@ -177,7 +163,6 @@ func (b *bridge) sync(final bool) error {
 	})
 }
 
-// collectAsks records the asks this session's hook wrote to the spool.
 func (b *bridge) collectAsks() error {
 	hours, err := os.ReadDir(b.g.Dir)
 	if err != nil {
@@ -236,8 +221,6 @@ func readSpoolDecision(dir, id string) (Decision, bool) {
 	return d, true
 }
 
-// writeSpoolDecision publishes a decision the way the hook does: exclusively, so a decision the hook already
-// wrote (its timeout) is never replaced.
 func writeSpoolDecision(dir, id string, d Decision) error {
 	data, err := json.Marshal(d)
 	if err != nil {
@@ -261,9 +244,6 @@ func writeSpoolDecision(dir, id string, d Decision) error {
 	return nil
 }
 
-// EndSession stops the session's bridge, denies every ask of the session that is still undecided, removes the
-// session's spool files and appends the session's decided asks to the request's log (the hook runs in the
-// sandbox, which cannot append, so they reach the log when the session ends).
 func EndSession(h record.Home, g Guard) error {
 	var finish error
 	if v, ok := bridges.LoadAndDelete(g.Session); ok {
@@ -306,7 +286,6 @@ func (b *bridge) cleanSpool() {
 	}
 }
 
-// logSession appends the session's decided asks to the request's log.
 func logSession(h record.Home, g Guard) error {
 	if g.Request == "" || g.Session == "" {
 		return nil

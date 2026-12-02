@@ -29,16 +29,12 @@ func HTMLToMarkdown(src string) string {
 var blockTags = map[string]bool{"p": true, "div": true, "ul": true, "ol": true, "br": true, "pre": true, "blockquote": true, "body": true}
 
 type htmlParser struct {
-	src string
-	out strings.Builder
-	// cdata is the element whose text is raw until its end tag; escapable says whether
-	// character references are still decoded in it (title and textarea).
+	src       string
+	out       strings.Builder
 	cdata     string
 	escapable bool
 }
 
-// inlineTags are Asana's rich-text formatting: they stay inside the line they are in. Python's
-// adapter ended a line at every end tag, so a criterion stopped at its first `</code>`.
 var inlineTags = map[string]bool{"code": true, "strong": true, "em": true, "b": true, "i": true,
 	"u": true, "s": true, "a": true, "span": true}
 
@@ -75,7 +71,6 @@ func (p *htmlParser) text(s string) {
 func isSpace(c byte) bool  { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' }
 func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
-// tagName is [a-zA-Z][^\t\n\r\f />]*: the end of the name that starts at p.
 func tagNameEnd(s string, p int) int {
 	p++
 	for p < len(s) && !isSpace(s[p]) && s[p] != '/' && s[p] != '>' {
@@ -84,8 +79,6 @@ func tagNameEnd(s string, p int) int {
 	return p
 }
 
-// skipBlanks is (?:[\t\n\r\f ]|/(?!>))*, the blanks after a tag name or an attribute, in
-// which a slash that ends the tag ("/>") is not taken.
 func skipBlanks(s string, p int) int {
 	for p < len(s) {
 		if isSpace(s[p]) || s[p] == '/' && !(p+1 < len(s) && s[p+1] == '>') {
@@ -127,9 +120,6 @@ func attrValue(s string, p int) (int, bool) {
 	return valueAt, true
 }
 
-// attribute is one attribute at p: a name that follows a blank, a slash or a quote, an
-// optional value, then blanks. locate is the scan that finds where the tag ends, whose
-// blanks include every slash; otherwise it is the scan that reads the attributes.
 func attribute(s string, p int, locate bool) (int, bool) {
 	if p >= len(s) || p == 0 || !(isSpace(s[p-1]) || s[p-1] == '/' || s[p-1] == '\'' || s[p-1] == '"') {
 		return 0, false
@@ -153,8 +143,6 @@ func attribute(s string, p int, locate bool) (int, bool) {
 	return skipBlanks(s, p), true
 }
 
-// locateTagEnd is where the tag whose name starts at p ends (after its ">" when it has
-// one): the regular expression HTMLParser calls locatetagend.
 func locateTagEnd(s string, p int) int {
 	p = tagNameEnd(s, p)
 	for p < len(s) && (isSpace(s[p]) || s[p] == '/') {
@@ -178,7 +166,6 @@ func endTagOpen(s string, i int) bool {
 	return i+2 < len(s) && s[i] == '<' && s[i+1] == '/' && isLetter(s[i+2])
 }
 
-// parseStartTag handles the start tag at i and returns where it ends, -1 when it is not closed.
 func (p *htmlParser) parseStartTag(i int) int {
 	s := p.src
 	end := locateTagEnd(s, i+1)
@@ -285,8 +272,6 @@ func isDoctype(s string, i int) bool {
 	return len(s) >= i+9 && strings.ToLower(s[i:i+9]) == "<!doctype"
 }
 
-// parseDeclaration is `<!` that does not open a comment: a CDATA section and a doctype are
-// skipped, anything else is a bogus comment.
 func (p *htmlParser) parseDeclaration(i int) int {
 	s := p.src
 	switch {
@@ -306,7 +291,6 @@ func (p *htmlParser) parseDeclaration(i int) int {
 	return p.parseBogusComment(i)
 }
 
-// cdataEnd is where `</elem` followed by a blank, a slash or ">" first occurs at or after i.
 func cdataEnd(s string, i int, elem string) int {
 	for ; i+2+len(elem) < len(s); i++ {
 		if s[i] != '<' || s[i+1] != '/' || !strings.EqualFold(s[i+2:i+2+len(elem)], elem) {
@@ -376,16 +360,12 @@ func (p *htmlParser) run() {
 	p.finish(i)
 }
 
-// finish is the text left when nothing more can be parsed.
 func (p *htmlParser) finish(i int) {
 	if i < len(p.src) {
 		p.text(p.src[i:])
 	}
 }
 
-// unclosed is what the parser does at the end of input with a construct that never closed:
-// an open start or end tag is dropped, a comment or bogus comment is reported, a lone "</"
-// is text, a declaration or instruction is skipped.
 func (p *htmlParser) unclosed(i int) {
 	s := p.src
 	switch {
@@ -475,7 +455,7 @@ func numericRef(digits string, base int) string {
 	case num == 0x0d:
 		return "\r"
 	case num >= 0x80 && num <= 0x9f:
-		return html.UnescapeString(fmt.Sprintf("&#%d;", num)) // windows-1252, as Python's table
+		return html.UnescapeString(fmt.Sprintf("&#%d;", num))
 	case num >= 1 && num <= 8, num == 0x0b, num >= 0x0e && num <= 0x1f, num == 0x7f,
 		num >= 0xfdd0 && num <= 0xfdef, num&0xfffe == 0xfffe:
 		return ""

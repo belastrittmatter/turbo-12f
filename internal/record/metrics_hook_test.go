@@ -6,8 +6,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
 )
 
-// metrics keeps its own copies of the event names it derives from so that record can call it without a cycle;
-// the copies must be the names record writes.
 func TestMetricsEventNamesAreRecordsEventNames(t *testing.T) {
 	for name, pair := range map[string][2]string{
 		"input": {EvInput, metrics.EvInput}, "question": {EvQuestion, metrics.EvQuestion}, "answer": {EvAnswer, metrics.EvAnswer},

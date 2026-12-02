@@ -27,8 +27,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/ui"
 )
 
-// openHome opens a Home on a fresh test schema and points this process's environment at it, so the daemon the test
-// runs in-process (run, runWithContext) talks to the same database as the Home the test holds.
 func openHome(t *testing.T, dir string) record.Home {
 	t.Helper()
 	h, err := record.Open(dbtest.New(t), dir)

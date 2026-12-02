@@ -11,9 +11,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// A cloud function has no long-lived process: every loop that polls the database on a timer would burn the
-// database's transfer for as long as an instance stays warm. GitHub is followed through webhooks and the observer
-// and the long jobs run in the worker, so the function starts neither loop.
 func TestACloudServerStartsNoBackgroundLoops(t *testing.T) {
 	home, err := record.Open(dbtest.New(t), t.TempDir())
 	if err != nil {

@@ -9,7 +9,6 @@ import (
 
 var githubRemoteRe = regexp.MustCompile(`^(?:git@github\.com:|https://github\.com/)([^/]+)/([^/]+?)(?:\.git)?$`)
 
-// githubRemote is owner/repo from a GitHub remote URL, "" for any other URL.
 func githubRemote(url string) string {
 	m := githubRemoteRe.FindStringSubmatch(url)
 	if m == nil {

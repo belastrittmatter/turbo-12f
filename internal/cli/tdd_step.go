@@ -8,9 +8,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/tdd"
 )
 
-// cmdTddStep is the deterministic end of the tdd loop: the unit tier and lint on the tip commit,
-// in the sandbox, then the tip is pinned as the candidate. With --unit it integrates that lane
-// into the run instead.
 func cmdTddStep(e env, set *flag.FlagSet, args []string) error {
 	unit := set.String("unit", "", "integrate this lane")
 	home, taskID, err := runFlags(e, set, args)

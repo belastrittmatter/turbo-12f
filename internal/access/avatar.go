@@ -8,12 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-// An avatar (a person's) and an icon (a team's) are one short descriptor: "" for the initials the app draws,
-// "preset:<name>" for one of the generated pictures the app draws, or "blob:<sha256>" for an uploaded picture kept
-// once in the blob store.
-
-// AvatarPresets are the generated pictures to choose from. The app draws them from the name, so a new one needs
-// only a name here and a drawing in the web app (web/src/lib/avatar.ts).
 var AvatarPresets = []string{
 	"orchid-kerb", "chequer", "pit-lane", "apex", "slipstream", "paddock",
 	"lights-out", "podium", "grid", "sector", "lap", "turbo",
@@ -21,10 +15,8 @@ var AvatarPresets = []string{
 
 var blobAvatarRe = regexp.MustCompile(`^blob:[0-9a-f]{64}$`)
 
-// MaxTeamNameRunes bounds a team's name: it is shown in the switcher and the sidebar.
 const MaxTeamNameRunes = 60
 
-// ValidAvatar reports whether d is a descriptor this factory draws or serves.
 func ValidAvatar(d string) bool {
 	if d == "" || blobAvatarRe.MatchString(d) {
 		return true
@@ -39,7 +31,6 @@ func ValidAvatar(d string) bool {
 	return false
 }
 
-// SetAvatar changes the signed-in account's avatar. An uploaded picture is stored by the caller first.
 func (s Store) SetAvatar(by User, descriptor string) error {
 	descriptor = strings.TrimSpace(descriptor)
 	if !ValidAvatar(descriptor) {
@@ -59,7 +50,6 @@ func (s Store) SetAvatar(by User, descriptor string) error {
 	})
 }
 
-// SetTeamIcon changes a team's icon; team owners and Operators may.
 func (s Store) SetTeamIcon(by User, teamSlug, descriptor string) error {
 	teamSlug = strings.TrimSpace(teamSlug)
 	descriptor = strings.TrimSpace(descriptor)
@@ -83,7 +73,6 @@ func (s Store) SetTeamIcon(by User, teamSlug, descriptor string) error {
 	})
 }
 
-// UsesPicture reports whether an account or a team has descriptor ("blob:<sha256>") as its avatar or icon.
 func (st State) UsesPicture(descriptor string) bool {
 	if slices.ContainsFunc(st.Users, func(u User) bool { return u.Avatar == descriptor }) {
 		return true
@@ -101,7 +90,6 @@ func kindOf(d string) string {
 	return kind
 }
 
-// ValidTeamName checks a team's name: something to read in a switcher, not a paragraph.
 func ValidTeamName(name string) error {
 	name = strings.TrimSpace(name)
 	switch {
@@ -113,8 +101,6 @@ func ValidTeamName(name string) error {
 	return nil
 }
 
-// HandleSuggestion is the first free handle starting from want (already normalized and valid): want itself, then
-// want-2, want-3 and so on.
 func (st State) HandleSuggestion(want string) string {
 	want = NormalizeHandle(want)
 	if _, taken := st.HandleOwner(want); !taken {
@@ -130,7 +116,6 @@ func (st State) HandleSuggestion(want string) string {
 	return want
 }
 
-// CheckHandle says whether handle can be claimed by email, and why not in a sentence. suggestion is a free handle near it.
 func (st State) CheckHandle(email, handle string) (ok bool, reason, suggestion string) {
 	handle = NormalizeHandle(handle)
 	if handle == "" {

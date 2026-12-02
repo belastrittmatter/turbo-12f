@@ -189,7 +189,6 @@ func judgeFindings(judged judgement) []string {
 	return findings
 }
 
-// nextSessionID is base, or base-2, base-3, ... for the first name no earlier session of the request used.
 func nextSessionID(home record.Home, req, base string) (string, error) {
 	id := base
 	for n := 2; ; n++ {

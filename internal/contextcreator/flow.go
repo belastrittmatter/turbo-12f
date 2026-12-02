@@ -15,23 +15,15 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 )
 
-// StartArgs are the arguments of `start`.
 type StartArgs struct {
 	Repo    string
 	Project string
-	// Request is the person's first message.
 	Request string
-	// Files are the documents the person hands over.
-	Files []string
-	// Trunk is the branch whose profile and living specs the conversation uses; "" is the state home's trunk
-	// (its config), else main.
-	Trunk string
-	// GitHub starts the conversation from an issue, `owner/repo#N`: its title and text are the request and its
-	// author is the opener.
-	GitHub string
+	Files   []string
+	Trunk   string
+	GitHub  string
 }
 
-// homeTrunk is the trunk the state home follows (`t12 init --trunk`), "main" when it has no config.
 func homeTrunk(h record.Home) (string, error) {
 	config, ok, err := h.Config()
 	if err != nil {
@@ -43,36 +35,22 @@ func homeTrunk(h record.Home) (string, error) {
 	return "main", nil
 }
 
-// Event kinds: what happens to a conversation.
 const (
-	// EventStart opens a conversation; EventPersonReply is the person's words on a channel; EventResume runs the
-	// step that was cut off.
 	EventStart       = "start"
 	EventPersonReply = "person_reply"
 	EventResume      = "resume"
 )
 
-// Event is something that happens to a conversation. Every caller (the CLI, the GitHub poll)
-// turns what it hears into an Event and gives it to Step.
 type Event struct {
 	Type    string
 	Channel string
-	// Author is who said it: a git identity at the terminal, a GitHub login.
-	Author string
-	Text   string
-	// Option is the 1-based option the person picked from the pending contact; Step sets it when the channel has
-	// options and the text is a number in range.
-	Option int
-	At     time.Time
-	// Cursor is the id of the last GitHub comment this event covers; Step keeps it so a poll never reads a
-	// comment twice.
-	Cursor int64
+	Author  string
+	Text    string
+	Option  int
+	At      time.Time
+	Cursor  int64
 }
 
-// Output is one thing a step has for the person, in order: a remark of the factory (Note), a message of the
-// Context creator (Contact), or the hand-over message that reaches the person once gate 4 agrees (Handover). A
-// Local note is for whoever runs t12-cc (a cost, a command with a path): a channel that posts to the person leaves
-// it out.
 type Output struct {
 	Note     string
 	Contact  *Contact
@@ -80,20 +58,16 @@ type Output struct {
 	Local    bool
 }
 
-// Result is what a step produced.
 type Result struct {
-	ID      string
-	Outputs []Output
-	// PausedFor and Status are the conversation's, after the step.
+	ID        string
+	Outputs   []Output
 	PausedFor string
 	Status    string
-	// MaxTurns, Cost and Usage are the conversation's: its turns, its cost so far and the sessions this step ran.
-	MaxTurns int
-	Cost     float64
-	Usage    []SessionUsage
+	MaxTurns  int
+	Cost      float64
+	Usage     []SessionUsage
 }
 
-// Contact is the last message of the Context creator to the person in this step, or nil.
 func (r *Result) Contact() *Contact {
 	for _, v := range slices.Backward(r.Outputs) {
 		if c := v.Contact; c != nil {
@@ -103,13 +77,10 @@ func (r *Result) Contact() *Contact {
 	return nil
 }
 
-// note is a remark of the factory for whoever runs t12-cc; a channel that posts to the person leaves it out.
 func (r *Result) note(format string, a ...any) {
 	r.Outputs = append(r.Outputs, Output{Note: fmt.Sprintf(format, a...), Local: true})
 }
 
-// Start opens a conversation and runs the Context creator's first turn. It returns the conversation's id; the
-// conversation exists, and `resume` runs the turn again, when the turn could not run.
 func (e *Engine) Start(a StartArgs) (string, error) {
 	id, res, err := e.start(context.Background(), a)
 	if res != nil {
@@ -235,9 +206,6 @@ func (e *Engine) start(ctx context.Context, a StartArgs) (string, *Result, error
 	return id, res, err
 }
 
-// Reply adds the person's answer and runs the next turn. With no text it runs again the step that failed or
-// was cut off (a turn, the spec writer, or gate 4 on the saved draft). A conversation that is ready goes back to
-// drafting when the person answers.
 func (e *Engine) Reply(id, text string) error {
 	if err := e.checkOptions(); err != nil {
 		return err
@@ -249,7 +217,6 @@ func (e *Engine) Reply(id, text string) error {
 	return e.stepAndPrint(id, ev)
 }
 
-// Resume runs again the step a conversation was paused in (rate limit, a failed session, gate 4, a problem).
 func (e *Engine) Resume(id string) error {
 	if err := e.checkOptions(); err != nil {
 		return err
@@ -272,7 +239,6 @@ func (e *Engine) stepAndPrint(id string, ev Event) error {
 	return err
 }
 
-// terminalAuthor is who speaks at this terminal: the identity git has in the conversation's repo.
 func (e *Engine) terminalAuthor(id string) (string, error) {
 	st, err := e.store.Load(id)
 	if err != nil {
@@ -284,11 +250,6 @@ func (e *Engine) terminalAuthor(id string) (string, error) {
 	return e.git(st.Repo).identity(e.getenv), nil
 }
 
-// Step is the one entry point every caller uses: it applies an event to a conversation and runs what follows
-// until the conversation waits for the person, is ready, is paused for a problem, or a step fails. A turn is
-// (state, reply) -> (state, message): the state is saved after every step, and the Result holds what the person
-// is to hear. The error is non-nil when a step could not finish; the state is saved and says why
-// (paused_for).
 func (e *Engine) Step(ctx context.Context, id string, ev Event) (*Result, error) {
 	if err := e.checkOptions(); err != nil {
 		return nil, err
@@ -309,7 +270,6 @@ func (e *Engine) Step(ctx context.Context, id string, ev Event) (*Result, error)
 	return res, e.stepLocked(ctx, st, ev, res)
 }
 
-// stepLocked is Step on a conversation that is loaded and locked.
 func (e *Engine) stepLocked(ctx context.Context, st *State, ev Event, res *Result) error {
 	start := len(st.Usage)
 	defer func() {
@@ -334,7 +294,6 @@ func (e *Engine) stepLocked(ctx context.Context, st *State, ev Event, res *Resul
 	if err := e.applyEvent(st, &ev, now); err != nil {
 		return err
 	}
-	// A kill from here on leaves a state that `resume` runs again; the steps below overwrite this when they end.
 	st.PausedFor = PausedInterrupted
 	if err := e.store.Save(st, now); err != nil {
 		return err
@@ -342,7 +301,6 @@ func (e *Engine) stepLocked(ctx context.Context, st *State, ev Event, res *Resul
 	return e.advance(ctx, st, res)
 }
 
-// applyEvent records the event and makes the state ready to run the step it asks for.
 func (e *Engine) applyEvent(st *State, ev *Event, now time.Time) error {
 	if err := validateEvent(*ev); err != nil {
 		return err
@@ -363,7 +321,6 @@ func (e *Engine) applyEvent(st *State, ev *Event, now time.Time) error {
 		st.PausedFor = ""
 		return e.logEvent(st, LogEvent{Type: EventResume, Channel: ev.Channel, Author: ev.Author}, now)
 	}
-	// A person's reply.
 	text := strings.TrimSpace(ev.Text)
 	if text == "" {
 		return fmt.Errorf("conversation %s waits for the person's answer: give one with --text, or on stdin", st.ID)
@@ -373,18 +330,15 @@ func (e *Engine) applyEvent(st *State, ev *Event, now time.Time) error {
 	}
 	pending := st.Pending
 	if ev.Option == 0 && channelHasOptions(ev.Channel) && pending != nil {
-		// At a terminal a bare number picks the option of that number; the person's words are then the option.
 		if n, err := strconv.Atoi(text); err == nil && n >= 1 && n <= len(pending.Options) {
 			ev.Option, text = n, pending.Options[n-1]
 		}
 	}
 	if st.Next != NextTurn || st.Status == StatusReady || st.Handover != nil {
-		// The person spoke while a hand-over was on its way: it is not handed over.
 		if err := e.releaseHandover(st, true); err != nil {
 			return err
 		}
 		st.Accepted, st.AcceptedBy, st.Forced = false, "", false
-		// A confirm that stopped half way made a branch of the old draft: it is not this conversation's any more.
 		st.Confirmation = nil
 	}
 	if st.PausedFor == PausedProblem {
@@ -403,7 +357,6 @@ func (e *Engine) applyEvent(st *State, ev *Event, now time.Time) error {
 	st.LastAuthor = ev.Author
 	st.Pending = nil
 	if ev.Option == confirmYes && pending != nil && pending.Move == "confirm" {
-		// The person picked "yes" on a confirm: the factory knows it without asking the model, and has the spec written.
 		st.Turns++
 		held := Turn{N: st.Turns, Speaker: SpeakerCreator, Move: "confirm", Message: HandoverMessage, Done: true, At: now.UTC().Format(time.RFC3339)}
 		st.Handover = &held
@@ -412,7 +365,6 @@ func (e *Engine) applyEvent(st *State, ev *Event, now time.Time) error {
 	return nil
 }
 
-// resumable is true when a paused conversation has a step to run that does not wait for the person.
 func resumable(st *State) bool {
 	if st.Status != StatusDrafting {
 		return false
@@ -424,7 +376,6 @@ func resumable(st *State) bool {
 	return false
 }
 
-// releaseHandover moves the held handover message into the transcript, hidden from the model when withheld.
 func (e *Engine) releaseHandover(st *State, withheld bool) error {
 	if st.Handover == nil {
 		return nil
@@ -435,10 +386,6 @@ func (e *Engine) releaseHandover(st *State, withheld bool) error {
 	return e.store.Append(st.ID, t)
 }
 
-// advance runs the step the conversation is at until it waits for the person (or is ready, or paused, or a
-// step fails). A hand-over the builders send back is followed by a turn at once, and only while turns are
-// left, so a conversation never takes more than one step for each of its turns and one gate 4 for each
-// hand-over; the bound below turns a bug in that rule into an error instead of a loop that spends money.
 func (e *Engine) advance(ctx context.Context, st *State, res *Result) error {
 	limit := 4 * (st.MaxTurns + st.RetryTokens + 3)
 	for range limit {
@@ -508,7 +455,6 @@ func (e *Engine) advance(ctx context.Context, st *State, res *Result) error {
 	return fmt.Errorf("conversation %s: stopped after %d steps in one command; its state is saved", st.ID, limit)
 }
 
-// failed saves what the failed step left in the state (its usage) and returns the error with the way on.
 func (e *Engine) failed(st *State, err error) error {
 	if st.PausedFor == "" {
 		st.PausedFor = PausedInterrupted
@@ -538,8 +484,6 @@ func (e *Engine) readDraft(st *State) (*change.Folder, error) {
 
 func dollars(v float64) string { return fmt.Sprintf("$%.4f", v) }
 
-// refreshConfig makes the state's config this build's: the prompts and schemas may have changed since the last
-// command. The models each role ran on are kept.
 func (e *Engine) refreshConfig(st *State) error {
 	cfg, err := CurrentConfig(e.Model)
 	if err != nil {

@@ -25,13 +25,11 @@ type Check struct {
 }
 
 type Checks struct {
-	Tree   string  `json:"tree"`
-	Commit string  `json:"commit"`
-	At     float64 `json:"at"`
-	Checks []Check `json:"checks"`
-	// Factory is the factory build (its VCS revision) that ran the checks. A failure is only trusted from the same
-	// build: a newer factory may judge the same tree differently (a fixed false positive), so it checks again.
-	Factory string `json:"factory,omitempty"`
+	Tree    string  `json:"tree"`
+	Commit  string  `json:"commit"`
+	At      float64 `json:"at"`
+	Checks  []Check `json:"checks"`
+	Factory string  `json:"factory,omitempty"`
 }
 
 func (c Checks) Pass() bool {
@@ -52,14 +50,11 @@ type Hold struct {
 	At      float64 `json:"at"`
 }
 
-// Ledger is a project's release ledger: sign-offs and holds are append-only log streams, the checks of each tree
-// are documents (kind ChecksKind, key "<project>/<tree>").
 type Ledger struct {
 	h       record.Home
 	project string
 }
 
-// ChecksKind is the documents kind of a tree's release checks.
 const ChecksKind = "release-checks"
 
 func LedgerOf(h record.Home, project string) Ledger { return Ledger{h: h, project: project} }
@@ -83,7 +78,6 @@ func (l Ledger) LoadChecks(tree string) (Checks, bool, error) {
 	return c, true, nil
 }
 
-// Trees lists the trees whose checks the ledger holds.
 func (l Ledger) Trees() ([]string, error) {
 	docs, err := l.h.DB.ListDocs(context.Background(), ChecksKind, l.project+"/")
 	if err != nil {

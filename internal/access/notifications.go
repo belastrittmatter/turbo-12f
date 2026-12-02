@@ -28,8 +28,6 @@ func (s Store) ReadNotifications(email string) (NotificationState, error) {
 	return st, doc.Decode(&st)
 }
 
-// UpdateNotifications applies fn to the account's read and dismissed marks. fn may run again when another writer
-// got in between, so it must derive its change from its argument.
 func (s Store) UpdateNotifications(email string, fn func(*NotificationState)) error {
 	email = Normalize(email)
 	if email == "" {

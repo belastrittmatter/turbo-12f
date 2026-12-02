@@ -11,7 +11,7 @@ const (
 	sysLandlockRestrictSelf  = 446
 
 	landlockCreateRulesetVersion = 1 << 0 // landlock_create_ruleset flag: return the ABI version
-	landlockRulePathBeneath      = 1      // landlock_add_rule rule type
+	landlockRulePathBeneath      = 1
 
 	landlockAccessFSExecute     = 1 << 0
 	landlockAccessFSWriteFile   = 1 << 1
@@ -23,7 +23,7 @@ const (
 	landlockScopeAbstractUnix   = 1 << 0
 	landlockScopeSignal         = 1 << 1
 
-	prSetNoNewPrivs = 38       // PR_SET_NO_NEW_PRIVS
+	prSetNoNewPrivs = 38
 	oPath           = 0x200000 // O_PATH, the same on every architecture Go builds for on Linux
 )
 

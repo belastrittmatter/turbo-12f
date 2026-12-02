@@ -24,18 +24,16 @@ type Viewport struct {
 var Viewports = []Viewport{{375, 812}, {768, 1024}, {1280, 800}}
 
 type Shot struct {
-	Scenario string `json:"scenario"`
-	Step     string `json:"step"`
-	Screen   string `json:"screen"`
-	Viewport string `json:"viewport"`
-	File     string `json:"file"`
-	SHA256   string `json:"sha256"`
-	Stable   bool   `json:"stable"`
-	Unstyled bool   `json:"unstyled,omitempty"`
-	Overflow bool   `json:"overflow,omitempty"`
-	// Axe is the accessibility violations axe-core found on the screen, by impact, counted per affected element.
-	// It is absent when the project has no axe-core to run, which is not the same as no violations.
-	Axe map[string]int `json:"axe,omitempty"`
+	Scenario string         `json:"scenario"`
+	Step     string         `json:"step"`
+	Screen   string         `json:"screen"`
+	Viewport string         `json:"viewport"`
+	File     string         `json:"file"`
+	SHA256   string         `json:"sha256"`
+	Stable   bool           `json:"stable"`
+	Unstyled bool           `json:"unstyled,omitempty"`
+	Overflow bool           `json:"overflow,omitempty"`
+	Axe      map[string]int `json:"axe,omitempty"`
 }
 
 func Screens(c spec.Change) []spec.Term {

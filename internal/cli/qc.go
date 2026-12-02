@@ -15,8 +15,6 @@ import (
 
 const e2eTier = "e2e"
 
-// checkCandidateTree refuses to act on a worktree that is not exactly the pinned candidate: it
-// must be on its branch, clean, and at the candidate commit. It returns the worktree's git.
 func checkCandidateTree(e env, run model.Run, action string) (tdd.Repo, error) {
 	if err := checkWorktree(e, run); err != nil {
 		return nil, err
@@ -39,7 +37,6 @@ func checkCandidateTree(e env, run model.Run, action string) (tdd.Repo, error) {
 	return repo, nil
 }
 
-// repairStepText names the tdd step a repair put the run at, for the message that says so.
 func repairStepText(run model.Run) string {
 	step := model.Str(model.Obj(run["tdd"])["step"])
 	if step == "analyzer" {
@@ -50,8 +47,6 @@ func repairStepText(run model.Run) string {
 
 func candidateCommit(run model.Run) string { return model.Str(model.Obj(run["candidate"])["commit"]) }
 
-// sendBack records a repair: a failed QC step, a changes-requested review or a surviving mutant
-// sends the run back into the tdd loop, or past the repair cap pauses it. It returns the new phase.
 func sendBack(host stepHost, source string, ref map[string]any, detail map[string]any) (string, error) {
 	run := host.run
 	phase, err := model.RepairOrPause(run, source, ref)
@@ -70,9 +65,6 @@ func sendBack(host stepHost, source string, ref map[string]any, detail map[strin
 	return phase, host.Save("repair-cap", merged)
 }
 
-// cmdQC runs the next deterministic QC step of the candidate in the sandbox: static, then
-// verification. The review step is the reviewers' (`review`). It is its own command, not part of
-// `check`, so `check` stays a quick re-verification that never starts a long run.
 func cmdQC(e env, set *flag.FlagSet, args []string) error {
 	home, taskID, err := runFlags(e, set, args)
 	if err != nil {
@@ -115,9 +107,6 @@ func runQC(host stepHost) error {
 	return fmt.Errorf("QC already passed on the candidate %.12s; run check", candidateCommit(run))
 }
 
-// runStatic runs the static checks that have not passed on the candidate, in order, each in a fresh
-// checkout. The first failure ends the step: a failure that names a test file goes back to red, any
-// other is a repair for green.
 func runStatic(host stepHost, repo tdd.Repo) error {
 	run := host.run
 	commit := candidateCommit(run)
@@ -184,7 +173,6 @@ func runStatic(host stepHost, repo tdd.Repo) error {
 	return nil
 }
 
-// pathLike is a word of a command's output that could be a file path.
 var pathLike = regexp.MustCompile(`[A-Za-z0-9_@+./-]+\.[A-Za-z0-9]+`)
 
 // routeStatic says where a static failure goes: a failure whose output names a tracked test file (one
@@ -220,9 +208,6 @@ func routeStatic(repo tdd.Repo, record map[string]any, output string) (source, w
 	return model.RepairFromStatic, "green", nil
 }
 
-// runVerification is the e2e part of the second QC step: the e2e tier on the candidate. A profile with
-// no e2e tier has nothing to run and records the skip. Passed or skipped, the verifier worker runs
-// next (live feature checks and formal models, `verification_done`). A failure is a repair for green.
 func runVerification(host stepHost) error {
 	run := host.run
 	commit := candidateCommit(run)

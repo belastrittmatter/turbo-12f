@@ -7,18 +7,15 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/model"
 )
 
-// Observed is the observation a ref carries (empty when it has none).
 func Observed(ref any) map[string]any {
 	return model.Obj(model.Obj(ref)["observation"])
 }
 
-// Passing says the observation exited 0 and was not killed by a timeout.
 func Passing(ref any) bool {
 	obs := Observed(ref)
 	return model.Int(obs["exit_code"]) == 0 && obs["exit_code"] != nil && obs["timed_out"] != true
 }
 
-// expectExit re-hashes the ref and checks its exit code says a passing or failing run.
 func expectExit(h record.Home, scope string, ref any, label string, passing bool) error {
 	if err := VerifyRef(h, scope, model.Obj(ref)); err != nil {
 		return err
@@ -37,9 +34,6 @@ func expectExit(h record.Home, scope string, ref any, label string, passing bool
 	return nil
 }
 
-// VerifyTDD re-hashes and re-reads every artifact of the tdd loop: each red failed, each green
-// and refactor check passed, the final run on the candidate passed. Hashes alone do not prove a
-// test passed, so the recorded exit codes must agree with the statuses.
 func VerifyTDD(h record.Home, run model.Run) error {
 	scope := model.TaskID(run)
 	tdd := model.Obj(run["tdd"])
@@ -85,8 +79,6 @@ func VerifyTDD(h record.Home, run model.Run) error {
 	return nil
 }
 
-// VerifyCheck re-validates the whole chain before certifying: the tdd loop, the mutation check
-// of final, and every QC step on the candidate. The run must be in phase qc with all steps passed.
 func VerifyCheck(h record.Home, run model.Run) error {
 	scope := model.TaskID(run)
 	if run["phase"] != "qc" {

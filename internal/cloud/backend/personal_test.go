@@ -21,7 +21,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/record/recordtest"
 )
 
-// connectUser makes an account and connects its own GitHub token.
 func connectUser(t *testing.T, home record.Home, email, ghToken string) {
 	t.Helper()
 	if _, err := home.DB.Exec(context.Background(), `INSERT INTO users (email) VALUES ($1) ON CONFLICT DO NOTHING`, email); err != nil {
@@ -35,7 +34,6 @@ func connectUser(t *testing.T, home record.Home, email, ghToken string) {
 	}
 }
 
-// makeOperator makes an account an Operator: the one kind of person the factory's own credentials may stand in for.
 func makeOperator(t *testing.T, home record.Home, email string) {
 	t.Helper()
 	if _, err := home.DB.Exec(context.Background(), `INSERT INTO users (email, operator) VALUES ($1, true) ON CONFLICT (email) DO UPDATE SET operator = true`, email); err != nil {
@@ -119,7 +117,6 @@ func TestDispatchPassesAReferenceNotSecrets(t *testing.T) {
 	if err != nil || !ok || email != "ada@x.test" {
 		t.Fatalf("the worker resolves %q to %q, %v, %v; want ada@x.test", ref, email, ok, err)
 	}
-	// The job record and its log lines hold no secret either.
 	rec, _, _ := cloudstate.Open(home).LoadJob("r-1")
 	raw, _ := json.Marshal(rec)
 	if strings.Contains(string(raw), "ghu_ada_secret_token") || strings.Contains(string(raw), ref) {
@@ -173,7 +170,6 @@ func TestRepositoriesAreCreatedAsThePersonNotTheFactory(t *testing.T) {
 		}
 	}
 
-	// A person who has not connected GitHub is told so, not served by the factory's token.
 	_, err = b.InitProject(home, "other", "web-app", "bob@x.test")
 	var nc *connections.NotConnectedError
 	if !errors.As(err, &nc) || nc.Kind != connections.GitHub {
@@ -185,7 +181,6 @@ func TestRepositoriesAreCreatedAsThePersonNotTheFactory(t *testing.T) {
 		}
 	}
 
-	// With the Operator's opt-in the factory's token serves an Operator with no connection, never a regular user.
 	t.Setenv(connections.SharedEnv, "1")
 	if _, err := b.InitProject(home, "third", "web-app", "bob@x.test"); err == nil {
 		t.Fatal("the factory's shared token created a repository for a regular user")

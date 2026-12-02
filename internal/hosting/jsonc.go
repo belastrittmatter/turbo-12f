@@ -1,7 +1,5 @@
 package hosting
 
-// StripJSONC turns JSON with comments (wrangler.jsonc) into plain JSON: it drops // and /* */ comments outside
-// strings and the trailing commas before } and ].
 func StripJSONC(src []byte) []byte {
 	out := make([]byte, 0, len(src))
 	inString := false

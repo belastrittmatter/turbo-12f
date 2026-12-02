@@ -88,7 +88,6 @@ func TestStripJSONCKeepsCommentLikeTextInStrings(t *testing.T) {
 	}
 }
 
-// fakeOps records what reached the adapter's side of the wire and answers as told.
 type fakeOps struct {
 	cfAcct CloudflareAccount
 	cf     CloudflareDeploy

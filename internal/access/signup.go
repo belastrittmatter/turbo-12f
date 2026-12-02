@@ -5,31 +5,20 @@ import (
 	"slices"
 )
 
-// SignUpOptions says how a person may create an account. Anyone may sign up; what differs is how the address is
-// proved: by GitHub (it hands over only verified addresses), by a one-time link sent to it (Mail), or on trust
-// when the factory runs on the person's own machine (Local).
 type SignUpOptions struct {
-	Password  string
-	Tailscale string
-	// FirstOperator makes the sign-up the Operator when the factory has none yet. The caller sets it only on a
-	// loopback address.
+	Password      string
+	Tailscale     string
 	FirstOperator bool
-	// Mail is whether the factory can send mail. The address is then proved with a link before the account exists.
-	Mail bool
-	// Local is whether the request came from the machine the factory runs on; the address is taken on trust then.
-	Local bool
+	Mail          bool
+	Local         bool
 }
 
-// SignUpResult is what a sign-up did. SessionID is set when the person is signed in at once. Link is the one-time
-// verification link to mail to the address. Existing is set when the address already has an account: nothing was
-// changed, and the caller mails a sign-in link so the page answers the same whether or not the account existed.
 type SignUpResult struct {
 	SessionID string
 	Link      string
 	Existing  bool
 }
 
-// SignUp creates the account for an email address the person signs up with.
 func (s Store) SignUp(email string, opts SignUpOptions) (SignUpResult, error) {
 	email = Normalize(email)
 	tailscale := Normalize(opts.Tailscale)
@@ -99,15 +88,10 @@ func (s Store) SignUp(email string, opts SignUpOptions) (SignUpResult, error) {
 	return res, err
 }
 
-// createdByGitHub is a new account for a person whose GitHub account has a verified address nobody here uses yet.
 func (st *State) createdByGitHub(id GitHubIdentity, email string, operator bool, created float64) error {
 	return st.addUser(User{Email: email, Operator: operator, Created: created, GitHubID: id.ID, GitHubLogin: id.Login, GitHubLinked: created})
 }
 
-// SignInGitHub signs in the person behind a GitHub account, creating their account when nobody here matches. The
-// match is by the numeric GitHub id; an account that is not linked yet is linked to the first of the verified
-// addresses that already has an account. Otherwise a new account is made for the primary verified address: GitHub
-// proves the address, so no mail is needed.
 func (s Store) SignInGitHub(id GitHubIdentity, opts SignUpOptions) (sessionID string, err error) {
 	if id.ID <= 0 {
 		return "", fmt.Errorf("github user id: %w", ErrBadInput)

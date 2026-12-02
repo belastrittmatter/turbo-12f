@@ -1,9 +1,3 @@
-// Package jobrun is t12-job: it runs one profile job against the trunk tip and writes a
-// findings file. Exit 0 means no findings, 1 findings, 2 the job could not run.
-//
-// A command job runs in a detached checkout of the trunk tip, inside the sandbox the
-// profile asks for. An adapter job runs a host program (the home's `adapters/<name>` or the
-// t12-adapter multiplexer) that writes its findings to a file.
 package jobrun
 
 import (
@@ -30,13 +24,10 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// Host answers which sandbox adapters this machine offers; a test passes a fake.
 var Host sandbox.Host = sandbox.OSHost
 
-// Config is what the job needs from the state home's config.
 type Config struct{ Repo, Trunk string }
 
-// ParseConfig reads the home's config document; home only names the state home in messages.
 func ParseConfig(home string, obj map[string]any) (Config, error) {
 	repo, ok := obj["repo"].(string)
 	if !ok {
@@ -51,7 +42,6 @@ func ParseConfig(home string, obj map[string]any) (Config, error) {
 	return Config{Repo: repo, Trunk: trunk}, nil
 }
 
-// FindJob is the profile job with that name, nil when there is none.
 func FindJob(jobs []map[string]any, name string) map[string]any {
 	for _, job := range jobs {
 		if job["name"] == name {
@@ -61,7 +51,6 @@ func FindJob(jobs []map[string]any, name string) map[string]any {
 	return nil
 }
 
-// JobNames lists the profile's job names for the "unknown job" message.
 func JobNames(jobs []map[string]any) string {
 	names := make([]string, len(jobs))
 	for i, job := range jobs {
@@ -70,8 +59,6 @@ func JobNames(jobs []map[string]any) string {
 	return strings.Join(names, ", ")
 }
 
-// CheckFinding refuses an adapter finding that is not an object with a non-empty string
-// fingerprint, string title and detail when present, and a string or null url.
 func CheckFinding(finding any) error {
 	f, ok := finding.(map[string]any)
 	if !ok {
@@ -98,8 +85,6 @@ func CheckFinding(finding any) error {
 	return nil
 }
 
-// AdapterFindings reads an adapter's output file: an object whose `findings` is a list of
-// well-formed findings.
 func AdapterFindings(data []byte) ([]any, error) {
 	var doc map[string]any
 	if err := store.Decode(data, &doc); err != nil {
@@ -121,8 +106,6 @@ func AdapterFindings(data []byte) ([]any, error) {
 	return findings, nil
 }
 
-// AdapterName is the adapter a job names, or false when the value is not a plain name:
-// it must be a string without a slash or `..`, so it cannot point out of the adapters folder.
 func AdapterName(v any) (string, bool) {
 	name, ok := v.(string)
 	if !ok || name == "" || strings.ContainsAny(name, "/\x00") || strings.Contains(name, "..") {
@@ -136,9 +119,6 @@ func executable(path string) bool {
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
 }
 
-// AdapterArgv is the program and leading arguments that run the named adapter: the home's
-// own `adapters/<name>` when it is an executable file, else the `t12-adapter` multiplexer
-// next to this program, else the one on PATH.
 func AdapterArgv(home, name, exeDir string, lookPath func(string) (string, error)) ([]string, error) {
 	if own := filepath.Join(home, "adapters", name); executable(own) {
 		return []string{own}, nil
@@ -153,14 +133,10 @@ func AdapterArgv(home, name, exeDir string, lookPath func(string) (string, error
 		name, filepath.Join(home, "adapters", name))
 }
 
-// CommandFailure is the finding reported when a job's command fails.
 func CommandFailure(name, detail string) map[string]any {
 	return map[string]any{"fingerprint": name + ":command", "title": "command failed", "detail": detail, "url": nil}
 }
 
-// Timeout is how long a command job may run. An absent or null timeout_s means no limit
-// (0). Anything but a finite positive number is refused, booleans included. Very long
-// timeouts are capped at 10^6 seconds.
 func Timeout(v any) (time.Duration, bool) {
 	var text string
 	switch t := v.(type) {
@@ -190,8 +166,6 @@ func Timeout(v any) (time.Duration, bool) {
 	return max(d, 1), true
 }
 
-// WriteFindings writes the record as the next free findings-N.json in dir and returns its
-// path. A file or symlink already there is never followed or replaced.
 func WriteFindings(dir string, record map[string]any) (string, error) {
 	data, err := store.Canonical(record)
 	if err != nil {
@@ -214,7 +188,6 @@ func WriteFindings(dir string, record map[string]any) (string, error) {
 	}
 }
 
-// Main is t12-job. args are the flags after the program name.
 func Main(args []string, env common.Env) int {
 	set := flag.NewFlagSet("t12-job", flag.ContinueOnError)
 	homeFlag := set.String("home", "", "state home")
@@ -243,7 +216,6 @@ func Main(args []string, env common.Env) int {
 	return 0
 }
 
-// runJob does everything up to the findings file. A non-zero code means the job could not run.
 func runJob(env common.Env, homeArg, name string) (findings []any, kind, commit, jobDir string, code int) {
 	refuse := func(format string, a ...any) ([]any, string, string, string, int) {
 		fmt.Fprintf(env.Stderr, format+"\n", a...)
@@ -306,8 +278,6 @@ func runJob(env common.Env, homeArg, name string) (findings []any, kind, commit,
 	return findings, kind, commit, jobDir, 0
 }
 
-// runAdapter runs the job's adapter and returns its findings. Any failure of the adapter is
-// an error: a finding list nobody could trust is not "no findings".
 func runAdapter(env common.Env, job map[string]any, repo, commit, home, jobDir string) ([]any, error) {
 	name, ok := AdapterName(job["adapter"])
 	if !ok {
@@ -321,7 +291,6 @@ func runAdapter(env common.Env, job map[string]any, repo, commit, home, jobDir s
 	if err != nil {
 		return nil, err
 	}
-	// The adapter writes into a file this program just created, in the job's own folder.
 	out, err := os.CreateTemp(jobDir, "adapter-out-*.tmp")
 	if err != nil {
 		return nil, err
@@ -355,7 +324,6 @@ func runAdapter(env common.Env, job map[string]any, repo, commit, home, jobDir s
 	return findings, nil
 }
 
-// git runs `git -C repo args...` through the runner, with extra environment on top.
 func git(repo string, extra map[string]string, args ...string) error {
 	obs, err := runner.Run(runner.Spec{Argv: append([]string{"git", "-C", repo}, args...), Env: extra})
 	if err != nil {
@@ -367,7 +335,6 @@ func git(repo string, extra map[string]string, args ...string) error {
 	return nil
 }
 
-// runCommand runs the job's command on a checkout of commit and returns the failure findings.
 func runCommand(env common.Env, job map[string]any, prof profile.Profile, repo, commit, home string) ([]any, error) {
 	name, _ := job["name"].(string)
 	timeout, ok := Timeout(job["timeout_s"])

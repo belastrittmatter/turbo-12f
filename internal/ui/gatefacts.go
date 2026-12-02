@@ -14,16 +14,8 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
 )
 
-// The cloud release gate asks every conversation of the factory three things (which repository it is bound to, whether
-// it merged, whether it was delivered) and, of the ones merged and not yet delivered, which scenarios and screens their
-// plans name. Reading every log to ask costs the whole factory's logs; the answers are a few bytes per conversation. So
-// each conversation's answers are kept as a document stamped with the position of its log and the build that derived
-// them (as the quality facts are), and a conversation that appends an event is the only one read again.
-
-// kindGateFacts is the documents kind of a conversation's gate facts, key the request id.
 const kindGateFacts = "ui-gate-facts"
 
-// gateFactsVersion changes when the stored shape, or what is derived, changes.
 const gateFactsVersion = 1
 
 type gateFacts struct {
@@ -47,8 +39,6 @@ type gateFactsMemo struct {
 	m  map[string]gateFactsDoc
 }
 
-// gateFactsFrom derives a conversation's facts from its log. complete is false when a plan could not be read for a
-// reason that may pass (the facts are then right for this answer and not kept).
 func (s *Server) gateFactsFrom(id string, events []record.Event) (f gateFacts, complete bool) {
 	complete = true
 	for _, e := range events {
@@ -87,8 +77,6 @@ func (s *Server) gateFactsFrom(id string, events []record.Event) (f gateFacts, c
 	return f, complete
 }
 
-// gateFactsOfAll is the facts of every conversation, by id, from what is stored while a conversation's log has not
-// moved. A conversation whose log cannot be read has none.
 func (s *Server) gateFactsOfAll() (map[string]gateFacts, error) {
 	stamps, err := s.Home.LogStamps()
 	if err != nil {
@@ -164,7 +152,6 @@ func (s *Server) storeGateFacts(id string, d gateFactsDoc) {
 	if err != nil {
 		return
 	}
-	// No RETURNING, and a newer document is never replaced by an older one.
 	_, err = s.Home.DB.ExecIdem(context.Background(), `
 INSERT INTO documents (kind, key, doc) VALUES ($1, $2, $3::jsonb)
 ON CONFLICT (kind, key) DO UPDATE SET doc = EXCLUDED.doc, rev = documents.rev + 1, updated_at = now()

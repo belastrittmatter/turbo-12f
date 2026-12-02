@@ -35,9 +35,7 @@ const (
 	DefaultMaxTurns       = 60
 	DefaultSessionTimeout = 20 * time.Minute
 	DefaultCommandTimeout = 10 * time.Minute
-	// CheckAllowance is the time each check of a candidate inside a session adds to the session's limit: the
-	// session waits while the factory builds and tests what it handed over.
-	CheckAllowance = 15 * time.Minute
+	CheckAllowance        = 15 * time.Minute
 
 	PromptFile = "prompts/engineer-v2.md"
 )
@@ -100,11 +98,8 @@ type Input struct {
 	RealHome   string
 
 	Session func(omprpc.Spec) omprpc.Outcome
-	// Gate runs the checks that follow the Engineer (QC, the screen check) on a candidate that passed the Engineer's
-	// own verification. Its blocking findings refuse engineer_done inside the same session, so the Engineer fixes
-	// them with everything it has read still in context instead of a later, fresh session starting over.
-	Gate func(candidate string) ([]record.Finding, error)
-	Exec func(runner.Spec) (runner.Observation, error)
+	Gate    func(candidate string) ([]record.Finding, error)
+	Exec    func(runner.Spec) (runner.Observation, error)
 }
 
 type Result struct {
@@ -222,25 +217,24 @@ func (in *Input) normalize() error {
 }
 
 type run struct {
-	in         Input
-	tree       gitio.Tree
-	base       string
-	scratch    string
-	context    []record.ContextItem
-	docs       []string
-	prod       *project
-	started    time.Time
-	promptTmpl *template.Template
-	promptSHA  string
-	skillText  string
-	skillItems []record.ContextItem
-	res        Result
-	refs       []record.Ref
-	did        []string
-	// rounds counts the candidates checked in this run; gateErr is a failure of the checking itself, not of the work.
+	in          Input
+	tree        gitio.Tree
+	base        string
+	scratch     string
+	context     []record.ContextItem
+	docs        []string
+	prod        *project
+	started     time.Time
+	promptTmpl  *template.Template
+	promptSHA   string
+	skillText   string
+	skillItems  []record.ContextItem
+	res         Result
+	refs        []record.Ref
+	did         []string
 	rounds      int
 	gateErr     error
-	trimOffered bool // the session was told once that it is over the diff cap and may trim
+	trimOffered bool
 }
 
 func Run(in Input) (Result, error) {
@@ -310,9 +304,6 @@ func (r *run) prepare() error {
 	return nil
 }
 
-// loop runs sessions until a candidate passes or the fix attempts are spent. Each engineer_done is checked inside
-// its session (session.go onCall): a refused candidate is fixed in that same session. A new session starts only
-// when one ends with its candidate still refused, e.g. out of turns, and attempts remain.
 func (r *run) loop() error {
 	in := r.in
 	defer func() { r.res.FixAttemptsUsed = max(r.rounds-1, 0) }()
@@ -367,8 +358,6 @@ func (r *run) loop() error {
 	}
 }
 
-// check commits what the session handed over and runs the Engineer's verification, then the Gate (QC and the
-// screen check) when that passes. It returns the candidate and what refuses it.
 func (r *run) check(summary string) (string, []Failure, error) {
 	attempt := r.rounds
 	r.rounds++

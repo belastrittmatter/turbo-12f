@@ -16,18 +16,14 @@ import (
 // ordinary ones, tens of KB each, do not fill them.
 const heavyRequestBytes = 256 << 10
 
-// dbMetering is the server's share of measuring database transfer: the Meter that saves the process's counts to db_usage
-// (db.Meter) and what the request log needs to say whose bytes a request read.
 type dbMetering struct {
 	meter    *db.Meter
 	stop     context.CancelFunc
 	done     sync.WaitGroup
-	inflight atomic.Int64 // API requests running now
-	started  atomic.Int64 // API requests started so far
+	inflight atomic.Int64
+	started  atomic.Int64
 }
 
-// startDBMeter saves this process's database transfer to db_usage once a minute, and at Close. A server without a
-// database (some tests) measures nothing.
 func (s *Server) startDBMeter() {
 	if s.Home.DB == nil || s.dbm.meter != nil {
 		return
@@ -38,7 +34,6 @@ func (s *Server) startDBMeter() {
 	s.dbm.done.Go(func() { s.dbm.meter.Run(ctx) })
 }
 
-// stopDBMeter saves what has accrued since the last write and ends the minute loop.
 func (s *Server) stopDBMeter() {
 	if s.dbm.stop != nil {
 		s.dbm.stop()

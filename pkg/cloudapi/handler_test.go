@@ -10,7 +10,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/db/dbtest"
 )
 
-// runtimeOn is a function instance serving the database c.
 func runtimeOn(t *testing.T, c *db.Client) *cloudRuntime {
 	t.Helper()
 	cur, err := newRuntimeWithEnv(c, "production", "tok", "acme/factory", "t12-worker.yml", "main", t.TempDir(), "https://t12.example.com", "http://127.0.0.1:1", nil)
@@ -49,7 +48,6 @@ func TestServeWithRuntimeBootstrapsTheOperatorAndAnotherInstanceSeesTheSession(t
 		t.Fatalf("expected t12_session cookie after sign-in")
 	}
 
-	// A cold instance (a new runtime, nothing cached) answers for the same session: nothing lives in the process.
 	other := runtimeOn(t, c)
 	req := httptest.NewRequest(http.MethodGet, "/api/index?__path=session", nil)
 	for _, ck := range cookies {

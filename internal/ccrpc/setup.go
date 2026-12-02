@@ -35,7 +35,6 @@ func AuthEnv(hostEnviron []string) map[string]string {
 	return out
 }
 
-// Setup keeps T12_WORKTREE as given: the hook resolves it for the guard, and the lane cage mounts that path.
 func Setup(spec *omprpc.Spec, scratch, model, thinking, system string, tools []string) error {
 	mode := strings.ToLower(strings.TrimSpace(lookup(spec.Env, AuthModeEnv)))
 	var env []string

@@ -1,7 +1,3 @@
-// Package runner runs commands safely: argv arrays only, never shell strings;
-// a timeout that kills the whole process group; stdout and stderr captured;
-// duration and exit code recorded; credentials stripped from the environment.
-// A launch failure is an explicit error, never a silent empty result.
 package runner
 
 import (
@@ -25,7 +21,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/sandbox"
 )
 
-// Observation is what a command did: data, never an exception.
 type Observation struct {
 	Argv          []string `json:"argv"`
 	ExitCode      int      `json:"exit_code"`
@@ -57,25 +52,15 @@ type Sandbox struct {
 	Network    bool
 }
 
-// Spec is one command to run. Timeout 0 means no limit.
 type Spec struct {
-	Argv    []string
-	Dir     string
-	Timeout time.Duration
-	// Env is added over the sanitized host environment.
-	Env map[string]string
-	// OnlyEnv, when not nil, cuts the host environment down to the named variables before Env
-	// goes on top. A docker run keeps the whole sanitized environment for the docker client.
-	OnlyEnv []string
-	Sandbox *Sandbox
-	// Stdin is what the command reads on standard input; empty means nothing (/dev/null).
-	Stdin string
-	// GoJSON says the command's standard output is `go test -json` events: the output events of
-	// tests that passed or were skipped are dropped as they stream, so that the head-and-tail cap
-	// does not cut the events of a failing test out of the middle. Standard error is kept as is.
-	GoJSON bool
-	// Combined sends standard error down the same pipe as standard output, so the two keep their
-	// order as `go test` records a test binary's output. Stderr of the observation is then empty.
+	Argv       []string
+	Dir        string
+	Timeout    time.Duration
+	Env        map[string]string
+	OnlyEnv    []string
+	Sandbox    *Sandbox
+	Stdin      string
+	GoJSON     bool
 	Combined   bool
 	TimeInCage bool
 }
@@ -87,11 +72,8 @@ const (
 	cageClockMarker = "t12-command-ns "
 )
 
-// SanitizedEnv is the host environment without credentials and git-redirecting
-// variables, with `extra` on top.
 func SanitizedEnv(extra map[string]string) []string { return FilterEnv(os.Environ(), extra) }
 
-// FilterEnv is SanitizedEnv over any environment list ("KEY=value" entries).
 func FilterEnv(environ []string, extra map[string]string) []string {
 	values := map[string]string{}
 	var order []string
@@ -118,8 +100,6 @@ func FilterEnv(environ []string, extra map[string]string) []string {
 	return out
 }
 
-// ContainerEnv is what a docker container sees: the factory's two fixed
-// variables and the verification env, never the host's environment.
 func ContainerEnv(verification map[string]string) map[string]string {
 	env := map[string]string{"GIT_ALLOW_PROTOCOL": "none", "PYTHONDONTWRITEBYTECODE": "1"}
 	for k, v := range verification {
@@ -128,10 +108,6 @@ func ContainerEnv(verification map[string]string) map[string]string {
 	return env
 }
 
-// Run runs spec and returns an observation. A non-zero exit is data; the error is
-// only for a command that cannot be launched at all. Forbidden bypass flags are
-// rejected before launch. With a Sandbox, the command runs under that adapter and
-// the observation records which one applied ("landlock", "docker" or "none").
 func Run(spec Spec) (Observation, error) {
 	argv := spec.Argv
 	if len(argv) == 0 {
@@ -235,9 +211,6 @@ func Run(spec Spec) (Observation, error) {
 		}
 		cmd.Path, cmd.Args = path, argv
 	}
-	// The command's output goes through our own pipes, so cmd.Wait returns when the process
-	// exits and not when every holder of the pipe has. Whatever the process left running in its
-	// group is killed then; it could otherwise hold the pipes open for the whole WaitDelay.
 	out, err := newDrain(spec.GoJSON)
 	if err != nil {
 		return obs, err
@@ -291,7 +264,6 @@ func Run(spec Spec) (Observation, error) {
 		defer timer.Stop()
 	}
 	if cageRead != nil {
-		// The helper holds the write end until it execs the command (the pipe closes on exec) or fails.
 		if msg, _ := io.ReadAll(cageRead); len(msg) > 0 {
 			_ = cmd.Wait()
 			procgroup.Untrack(cmd.Process.Pid)
@@ -307,7 +279,6 @@ func Run(spec Spec) (Observation, error) {
 	if container != "" && obs.TimedOut {
 		killContainer(container, cmd.Env)
 	}
-	// A holder that left the group (its own setsid) still has the pipes open: stop waiting for it.
 	grace := time.AfterFunc(cmd.WaitDelay, func() {
 		for _, d := range drains {
 			d.read.Close()
@@ -342,7 +313,6 @@ func readCageClock(obs *Observation) {
 	}
 }
 
-// killContainer removes a container left running after its docker client was killed on a timeout.
 func killContainer(name string, env []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -354,14 +324,12 @@ func killContainer(name string, env []string) {
 	_ = rm.Run()
 }
 
-// containerName is a unique name for one verification container, so a timeout can find it.
 func containerName() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	return "t12-verify-" + hex.EncodeToString(b[:])
 }
 
-// exitCode is the exit status, or minus the signal number when a signal ended the process, as Python reports it.
 func exitCode(state *os.ProcessState) int {
 	if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
 		return -int(status.Signal())

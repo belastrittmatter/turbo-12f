@@ -18,7 +18,6 @@ func cloudGateConversation(t *testing.T, home record.Home, id, github string, me
 		t.Fatal(err)
 	}
 	evs := []record.Event{{Type: record.EvProjectBound, Detail: map[string]any{"github": github, "change": "c-1"}}}
-	// Padding makes a log far bigger than its facts, so a read of it shows in the bytes.
 	for range 30 {
 		evs = append(evs, record.Event{Type: record.EvInput, Detail: map[string]any{"text": strings.Repeat("lorem ipsum dolor sit amet ", 150)}})
 	}
@@ -64,8 +63,6 @@ func carriedIDs(t *testing.T, s *Server, id string) []string {
 	return ids
 }
 
-// The cloud gate asks each conversation three small questions; a conversation whose log has not moved is not read again,
-// by a server that has just started or by one that has run for a while, and the answer is the one the logs give.
 func TestTheCloudGateReadsOnlyTheConversationThatMoved(t *testing.T) {
 	home := recordtest.New(t)
 	cloudGateConversation(t, home, "r-20261201-100000-0001", "acme/site", true, false)
@@ -80,7 +77,6 @@ func TestTheCloudGateReadsOnlyTheConversationThatMoved(t *testing.T) {
 		t.Fatalf("carried %v, want %v", got, want)
 	}
 
-	// A server that starts now reads the stored facts, not the logs.
 	logBytes := int64(5 * 30 * 4000)
 	cold := coldCloudServer(t, home)
 	before := cold.Home.DB.Bytes()
@@ -92,7 +88,6 @@ func TestTheCloudGateReadsOnlyTheConversationThatMoved(t *testing.T) {
 		t.Fatalf("a cold gate read %d bytes with every log %d bytes long", read, logBytes)
 	}
 
-	// One conversation appends an event: only it is read again, and the answer follows.
 	if _, err := home.Append("r-20261201-100000-0004", record.Event{Type: record.EvStepDone, Step: orchestrator.Merge, Detail: map[string]any{"by": "orchestrator"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +99,6 @@ func TestTheCloudGateReadsOnlyTheConversationThatMoved(t *testing.T) {
 	if got := carriedIDs(t, moved, "r-20261201-100000-0004"); !reflect.DeepEqual(got, []string{"r-20261201-100000-0004", "r-20261201-100000-0005"}) {
 		t.Fatalf("after the log moved: carried %v", got)
 	}
-	// Only the two conversations that moved were read, from their snapshot-less logs: a share of the whole.
 	t.Logf("gate after two conversations moved: %d bytes", moved.Home.DB.Bytes()-before)
 	if read := moved.Home.DB.Bytes() - before; read > logBytes*3/5 {
 		t.Fatalf("a gate after two conversations moved read %d bytes with every log %d bytes long", read, logBytes)

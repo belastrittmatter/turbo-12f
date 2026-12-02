@@ -9,16 +9,11 @@ import (
 	core "github.com/huyle-gradion/turbo-12f/internal/hosting"
 )
 
-// Direct makes the core.Ops calls over HTTP in this process. `t12-adapter hosting call` serves the core's
-// core.Adapter with it; a test points it at fakes.
 type Direct struct {
-	// CloudflareURL and VercelURL are the APIs' addresses; "" is the providers' own.
 	CloudflareURL, VercelURL string
-	// Wrangler is how wrangler runs; nil is T12_WRANGLER, else core.DefaultWrangler.
-	Wrangler []string
-	// Exec runs wrangler; nil is core.OSExec.
-	Exec   core.Exec
-	Health Health
+	Wrangler                 []string
+	Exec                     core.Exec
+	Health                   Health
 }
 
 var _ core.Ops = Direct{}
@@ -61,8 +56,6 @@ func (d Direct) CheckHealth(ctx context.Context, siteURL string) error {
 
 const usage = "usage: t12-adapter hosting call < CALL.json"
 
-// Main is `t12-adapter hosting call`: it reads one core.Adapter call as JSON on stdin and writes the reply on
-// stdout. A provider's failure is part of the reply (exit 0); exit 1 means no reply was written.
 func Main(args []string, env common.Env) int {
 	if len(args) != 1 || args[0] != "call" {
 		fmt.Fprintln(env.Stderr, usage)

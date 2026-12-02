@@ -1,8 +1,3 @@
-// Package change reads a change folder, parses its spec deltas and runs gates 1 to 3 of the Context
-// creator (docs/factory/context-creator.md "The four gates").
-//
-// A spec delta may sit under a nested capability path (`specs/sinks/margince/spec.md`), because the living
-// specs have nested capabilities.
 package change
 
 import (
@@ -16,21 +11,17 @@ import (
 	"unicode/utf8"
 )
 
-// File is one file of a change folder as the Context creator hands it over.
 type File struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
 }
 
-// Folder is a change folder: path (forward slashes, relative) to content.
 type Folder struct {
 	Files map[string]string
 }
 
-// New is an empty folder.
 func New() *Folder { return &Folder{Files: map[string]string{}} }
 
-// FromFiles makes a folder from files; a path given twice keeps the last content.
 func FromFiles(files []File) *Folder {
 	f := New()
 	for _, file := range files {
@@ -39,10 +30,8 @@ func FromFiles(files []File) *Folder {
 	return f
 }
 
-// Set adds or replaces a file.
 func (f *Folder) Set(path, content string) { f.Files[path] = content }
 
-// Paths lists the paths sorted.
 func (f *Folder) Paths() []string {
 	out := make([]string, 0, len(f.Files))
 	for p := range f.Files {
@@ -52,7 +41,6 @@ func (f *Folder) Paths() []string {
 	return out
 }
 
-// ReadDir reads every file under dir.
 func ReadDir(dir string) (*Folder, error) {
 	f := New()
 	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
@@ -70,7 +58,6 @@ func ReadDir(dir string) (*Folder, error) {
 	return f, err
 }
 
-// WriteDir writes every file under dir, making its folders.
 func (f *Folder) WriteDir(dir string) error {
 	for _, p := range f.Paths() {
 		full := filepath.Join(dir, filepath.FromSlash(p))
@@ -84,7 +71,6 @@ func (f *Folder) WriteDir(dir string) error {
 	return nil
 }
 
-// Render shows the folder to a model: every file under a header, binary files by size only.
 func (f *Folder) Render() string {
 	var b strings.Builder
 	for _, p := range f.Paths() {
@@ -102,7 +88,6 @@ func (f *Folder) Render() string {
 	return b.String()
 }
 
-// SafePath refuses a path that is not relative, clean and inside the folder.
 func SafePath(p string) error {
 	if p == "" {
 		return fmt.Errorf("empty path")
@@ -116,8 +101,6 @@ func SafePath(p string) error {
 	return nil
 }
 
-// ValidateFiles checks the shape of a handed-over folder before any gate runs: safe relative paths, no path
-// twice, no path that is both a file and the folder of another.
 func ValidateFiles(files []File) error {
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -148,13 +131,11 @@ func sortedKeys(m map[string]bool) []string {
 	return out
 }
 
-// Step is one WHEN, THEN, AND or GIVEN line of a scenario, in the order written.
 type Step struct {
-	Kind string // GIVEN, WHEN, THEN or AND
+	Kind string
 	Text string
 }
 
-// Scenario is one `#### Scenario:` of a requirement.
 type Scenario struct {
 	Name  string
 	Steps []Step
@@ -163,17 +144,16 @@ type Scenario struct {
 	Raw   []string
 }
 
-// Requirement is one `### Requirement:` of a spec delta.
 type Requirement struct {
-	ID         string // R1, R2, ... in spec path order then file order
-	Spec       string // the path of the delta, specs/<capability>/spec.md
+	ID         string
+	Spec       string
 	Capability string
-	Section    string // ADDED, MODIFIED, REMOVED, or "" when outside a delta section
+	Section    string
 	Name       string
 	Body       string
-	Block      string // the requirement as written: heading, body and scenarios
+	Block      string
 	Scenarios  []Scenario
-	Fields     map[string]string // **Scope fence:**, **Failure:**, **Visual:**, **Reason:**, ... by lower-case name
+	Fields     map[string]string
 }
 
 var (
@@ -188,10 +168,8 @@ var (
 	specPathRe = regexp.MustCompile(`^specs/(.+)/spec\.md$`)
 )
 
-// SkipSpecs reports whether proposal.md says skip_specs: true.
 func (f *Folder) SkipSpecs() bool { return skipSpecRe.MatchString(f.Files["proposal.md"]) }
 
-// SpecCapability is the capability a delta path names: specs/<capability>/spec.md.
 func SpecCapability(p string) (string, bool) {
 	m := specPathRe.FindStringSubmatch(p)
 	if m == nil {
@@ -200,7 +178,6 @@ func SpecCapability(p string) (string, bool) {
 	return m[1], true
 }
 
-// Requirements parses every requirement of every specs/<capability>/spec.md and numbers them R1, R2, ...
 func (f *Folder) Requirements() []Requirement {
 	var out []Requirement
 	for _, p := range f.Paths() {
@@ -286,7 +263,6 @@ func parseDelta(path, content string) []Requirement {
 	return out
 }
 
-// Index lists the requirements one per line: `R3: specs/b/spec.md :: ADDED :: Name`.
 func Index(reqs []Requirement) string {
 	if len(reqs) == 0 {
 		return "(no requirements)\n"
@@ -302,7 +278,6 @@ func Index(reqs []Requirement) string {
 	return b.String()
 }
 
-// IDs are the requirement ids in order.
 func IDs(reqs []Requirement) []string {
 	out := make([]string, len(reqs))
 	for i, r := range reqs {
@@ -311,19 +286,15 @@ func IDs(reqs []Requirement) []string {
 	return out
 }
 
-// Gates is the result of gates 1 to 3.
 type Gates struct {
 	Gate1, Gate2, Gate3 bool
-	Failures            []string  // why a gate failed, each prefixed "gate N:"
-	Errors              []Failure // the same failures, structured: gate, rule, path and message
-	VagueWarnings       []string  // WHEN/THEN/AND lines with a vague word; warnings, not failures
-	Notes               []string  // format observations that do not fail a gate
+	Failures            []string
+	Errors              []Failure
+	VagueWarnings       []string
+	Notes               []string
 	Requirements        int
 }
 
-// Failure is one failed check, short and structured: Gate is 1, 2 or 3; Rule names the rule that failed
-// (project-frame, required-file, requirement, scenario ...); Path is the file it is about; Message is the
-// failure's sentence without the "gate N:" prefix.
 type Failure struct {
 	Gate    int    `json:"gate"`
 	Rule    string `json:"rule"`
@@ -331,19 +302,16 @@ type Failure struct {
 	Message string `json:"message"`
 }
 
-// Passed is true when gates 1 to 3 all pass.
 func (g Gates) Passed() bool { return g.Gate1 && g.Gate2 && g.Gate3 }
 
 var vagueRe = regexp.MustCompile(`(?i)\b(properly|fast|quickly|easily|appropriate|appropriately|user-friendly|supports?|supported|supporting|handles?|handled|handling)\b|\betc\.`)
 
-// ProjectSections are the sections of project.md; none may be empty on a first run.
 var ProjectSections = []string{"Goal", "Users", "Platforms", "Integrations", "Data and privacy", "Acceptance", "Hard limits"}
 
 var requiredFiles = []string{"proposal.md", "map.md", "decisions.md"}
 var proposalSections = []string{"Why", "What Changes", "Capabilities", "Impact"}
 var mapSections = []string{"Actors", "Journeys", "Data", "Rules", "Screens", "Failures", "Limits"}
 
-// Check runs gates 1 to 3 on the folder. firstRun is true when no project frame exists yet.
 func Check(f *Folder, firstRun bool) Gates {
 	g := Gates{Gate1: true, Gate2: true, Gate3: true}
 	fail := func(n int, rule, path, format string, a ...any) {

@@ -55,8 +55,6 @@ func ratesForModel(model string) (tokenRates, bool) {
 	}
 }
 
-// EstimateCostUSD estimates USD spend from token counts using published per-1M token rates
-// when a harness does not report native USD billing.
 func EstimateCostUSD(u ModelUsage) float64 {
 	if u.Input+u.Output+u.CacheRead+u.CacheWrite == 0 {
 		return 0
@@ -72,7 +70,6 @@ func EstimateCostUSD(u ModelUsage) float64 {
 		float64(u.CacheWrite)*r.cacheWritePer1M) / perM
 }
 
-// EffectiveCostUSD returns reported CostUSD when positive, falling back to EstimateCostUSD.
 func EffectiveCostUSD(u ModelUsage) float64 {
 	if u.CostUSD > 0 {
 		return u.CostUSD

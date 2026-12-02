@@ -19,7 +19,6 @@ const usage = `usage:
   t12-mutate new-tests -base REF [-module .] [-report scratch.json] [-jobs N] [-timeout D]
 `
 
-// Main runs the t12-mutate command line and returns the exit code.
 func Main(args []string, stdout, stderr io.Writer) int {
 	cmd := "run"
 	if len(args) > 0 && (args[0] == "run" || args[0] == "prune" || args[0] == "new-tests") {
@@ -83,7 +82,6 @@ func split(s string) []string {
 	return out
 }
 
-// tierFlag collects one -tests flag per tier.
 type tierFlag [][]string
 
 func (t *tierFlag) String() string { return fmt.Sprint([][]string(*t)) }
@@ -93,7 +91,6 @@ func (t *tierFlag) Set(v string) error {
 	return nil
 }
 
-// newTests is `t12-mutate new-tests`: it exits 1 when a new unit test kills no mutant.
 func newTests(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("t12-mutate new-tests", flag.ContinueOnError)
 	fs.SetOutput(stderr)

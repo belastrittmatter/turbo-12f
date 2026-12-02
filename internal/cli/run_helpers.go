@@ -57,7 +57,6 @@ func loadShots(h record.Home, req, lane string) ([]qc.Shot, error) {
 	return nil, fmt.Errorf("lane %s has no QC pass to compare", lane)
 }
 
-// shotsOf reads the screen shots a QC outcome's detail points at (none when it has no shots).
 func shotsOf(h record.Home, req string, detail map[string]any) ([]qc.Shot, error) {
 	path, _ := detail["shots"].(string)
 	if path == "" {

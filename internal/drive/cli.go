@@ -24,10 +24,8 @@ import (
 
 var pyRepr = common.PyRepr
 
-// ThinkingLevels are the values `--role-thinking` takes.
 var ThinkingLevels = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max", "auto"}
 
-// Harnesses are the worker harnesses `--harness` takes.
 var Harnesses = []string{"omp", "agy"}
 
 const usage = "usage: t12-runner --home DIR [--harness omp|agy] [--omp-cmd CMD] [--agy-cmd CMD] " +
@@ -35,9 +33,6 @@ const usage = "usage: t12-runner --home DIR [--harness omp|agy] [--omp-cmd CMD] 
 	"[--role-thinking ROLE=LEVEL] [--omp-max-cost USD] [--skills-cache DIR] [--runs DIR] " +
 	"[--queue DIR] [--max N] [--lane-cap N] [--backoff-base S] [--backoff-max S] [--notify-cmd CMD]"
 
-// ParseRoleFlag reads `ROLE=VALUE` entries as a map; the error names the first bad one. Neither
-// side may be empty, a role may appear once, and allowed (when given) lists the values the right
-// side may take.
 func ParseRoleFlag(entries []string, flagName string, allowed []string) (map[string]string, error) {
 	parsed := map[string]string{}
 	for _, entry := range entries {
@@ -66,22 +61,19 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// Config is the command line of the runner.
 type Config struct {
-	Home      string
-	Harness   string
-	AgyCmd    []string
-	RunsDir   string
-	Omp       OmpConfig
-	Queue     string
-	MaxActive int
-	LaneCap   int
-	// BackoffBase and BackoffMax are seconds.
+	Home                    string
+	Harness                 string
+	AgyCmd                  []string
+	RunsDir                 string
+	Omp                     OmpConfig
+	Queue                   string
+	MaxActive               int
+	LaneCap                 int
 	BackoffBase, BackoffMax float64
 	NotifyCmd               []string
 }
 
-// UsageError is a command line the runner refuses; it exits 2.
 type UsageError struct{ Msg string }
 
 func (e *UsageError) Error() string { return e.Msg }
@@ -94,7 +86,6 @@ func (r *repeated) String() string { return strings.Join(*r, ",") }
 
 func (r *repeated) Set(v string) error { *r = append(*r, v); return nil }
 
-// Parse reads the command line. flag.ErrHelp is returned for -h.
 func Parse(args []string) (Config, error) {
 	set := flag.NewFlagSet("t12-runner", flag.ContinueOnError)
 	set.SetOutput(io.Discard)
@@ -218,18 +209,14 @@ func splitCommand(flagName, line string) ([]string, error) {
 	return words, nil
 }
 
-// Env is everything Main takes from the process.
 type Env struct {
 	Stdout, Stderr io.Writer
-	// BinDir is where t12, t12-queue and t12-adapter are.
-	BinDir  string
-	Getenv  func(string) string
-	Environ []string
-	// Files holds prompts/omp-worker.md and adapters/omp/guard.ts.
-	Files fs.FS
+	BinDir         string
+	Getenv         func(string) string
+	Environ        []string
+	Files          fs.FS
 }
 
-// OSEnv is the process's own environment, with the programs beside the running executable.
 func OSEnv(files fs.FS) (Env, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -242,9 +229,6 @@ func OSEnv(files fs.FS) (Env, error) {
 		Environ: os.Environ(), Files: files}, nil
 }
 
-// Main is the runner. It exits 0 when the pass is over (whatever waits for a person is reported),
-// 1 when it cannot run (another runner holds the state home, the board cannot be read), and 2 for
-// a command line it refuses.
 func Main(args []string, env Env) int {
 	cfg, err := Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
@@ -291,13 +275,10 @@ func Main(args []string, env Env) int {
 	return code
 }
 
-// runnerLeaseTTL is how long a runner that dies keeps the lease; a live one renews it.
 const runnerLeaseTTL = time.Minute
 
-// RunnerLease is the name of the lease that keeps two runners off one host's scratch home.
 func RunnerLease(host string) string { return "runner:" + host }
 
-// drivePass is one runner pass over home, started with the runner lease held.
 func drivePass(cfg Config, env Env, home record.Home) int {
 	scratch, err := os.MkdirTemp("", "t12-runner-")
 	if err != nil {

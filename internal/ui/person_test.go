@@ -13,10 +13,6 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/access"
 )
 
-// activityWorld is a small factory: ada works in two teams, kim shares one of them with her, zed shares none.
-//
-//	shop-crew (project shop):  ada, kim
-//	vault-crew (project vault): ada
 type activityWorld struct {
 	accountFixture
 	ada, kim, zed viewer
@@ -67,7 +63,6 @@ func (w *activityWorld) conversation(t *testing.T, id, project, title string) {
 	}
 }
 
-// event writes one event of a conversation at a given time, straight into the log.
 func (w *activityWorld) event(t *testing.T, id, typ, at string, detail map[string]any) {
 	t.Helper()
 	w.seq[id]++
@@ -86,7 +81,6 @@ func (w *activityWorld) logLine(t *testing.T, stream, at string, line map[string
 	}
 }
 
-// populate gives ada 12 things to her name in 2026 and one on the last second of 2025.
 func (w *activityWorld) populate(t *testing.T) {
 	t.Helper()
 	w.conversation(t, "c1", "shop", "Shop checkout")
@@ -139,7 +133,6 @@ func TestAPersonSeesEverythingTheyDidOnTheirOwnProfile(t *testing.T) {
 	w := newActivityWorld(t)
 	w.populate(t)
 	p := w.activity(t, w.ada, "me", "year=2026")
-	// 10 Mar: ada opened c1, c2 and c3, answered in c1 and c2, filed a ticket in each board = 7.
 	want := map[string]int{"2026-01-01": 1, "2026-03-10": 7, "2026-03-11": 1, "2026-03-12": 1, "2026-03-13": 1, "2026-03-14": 1}
 	for date, n := range want {
 		if got := dayCount(p, date); got != n {
@@ -158,11 +151,9 @@ func TestAPersonSeesEverythingTheyDidOnTheirOwnProfile(t *testing.T) {
 	if p.Max != 7 || p.Days[0].Level != 1 || p.Days[1].Level != 4 {
 		t.Errorf("max %d, levels %d and %d", p.Max, p.Days[0].Level, p.Days[1].Level)
 	}
-	// Handle in the URL and "me" are the same person.
 	if q := w.activity(t, w.ada, "ada", "year=2026"); q.Total != p.Total {
 		t.Errorf("by handle %d, by me %d", q.Total, p.Total)
 	}
-	// The feed is newest first, and says where each thing happened.
 	if len(p.Feed) == 0 || p.Feed[0].Date != "2026-03-14" || p.Feed[0].Kind != actSignoff || p.Feed[0].Title != "Shop checkout" || p.Feed[0].Project != "shop" {
 		t.Fatalf("feed head: %+v", p.Feed)
 	}
@@ -174,7 +165,6 @@ func TestAPersonSeesEverythingTheyDidOnTheirOwnProfile(t *testing.T) {
 func TestOthersSeeOnlyActivityInProjectsTheyMayOpen(t *testing.T) {
 	w := newActivityWorld(t)
 	w.populate(t)
-	// kim is on shop-crew only: the shop's work counts, the vault's and the private conversation do not.
 	p := w.activity(t, w.kim, "ada", "year=2026")
 	if got := dayCount(p, "2026-03-10"); got != 3 {
 		t.Errorf("10 Mar as kim: %d, want 3 (opened c1, answered c1, shop ticket)", got)
@@ -187,15 +177,12 @@ func TestOthersSeeOnlyActivityInProjectsTheyMayOpen(t *testing.T) {
 			t.Errorf("kim sees %+v", it)
 		}
 	}
-	// zed shares nothing: an empty heat map, not an error.
 	if z := w.activity(t, w.zed, "ada", "year=2026"); z.Total != 0 || len(z.Days) != 0 || len(z.Feed) != 0 {
 		t.Errorf("zed sees %+v", z)
 	}
-	// An Operator can open everything, so everything counts.
 	if o := w.activity(t, w.opv, "ada", "year=2026"); o.Total != 12 {
 		t.Errorf("operator sees %d, want 12", o.Total)
 	}
-	// Years offered are those in which the viewer sees something: zed sees none but the current one.
 	if z := w.activity(t, w.zed, "ada", ""); len(z.Years) != 1 || z.Years[0] != time.Now().UTC().Year() {
 		t.Errorf("zed's years: %v", z.Years)
 	}
@@ -230,7 +217,7 @@ func TestTheYearSwitcherSplitsAtMidnightUTC(t *testing.T) {
 }
 
 func TestTheDefaultWindowIs52WeeksOfSevenDaysEndingToday(t *testing.T) {
-	now := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC) // a Monday
+	now := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
 	start, end := activityWindow(now, 0)
 	if start.Weekday() != time.Sunday || end.Format(time.DateOnly) != "2026-11-30" {
 		t.Fatalf("window %s .. %s", start, end)
@@ -242,7 +229,7 @@ func TestTheDefaultWindowIs52WeeksOfSevenDaysEndingToday(t *testing.T) {
 		t.Errorf("start %s", start.Format(time.DateOnly))
 	}
 	rows := []activityRow{
-		{Day: "2025-12-06", Kind: actTicket, N: 9}, // the day before the window
+		{Day: "2025-12-06", Kind: actTicket, N: 9},
 		{Day: "2025-12-07", Kind: actTicket, N: 1},
 		{Day: "2026-11-30", Kind: actAnswer, N: 3, Last: now},
 	}
@@ -312,7 +299,6 @@ func TestTheTeamHeatMapCountsMembersOnTheTeamsOwnProjects(t *testing.T) {
 		_ = json.Unmarshal(rec.Body.Bytes(), &page)
 		return rec.Code, page
 	}
-	// shop-crew: ada's 8 things in the shop (incl. 1 Jan and the signoff) plus kim's answer.
 	code, p := get(w.kim, "shop-crew", "year=2026")
 	if code != http.StatusOK || p.Total != 9 || dayCount(p, "2026-03-10") != 4 || len(p.Feed) != 0 {
 		t.Fatalf("shop-crew: %d %+v", code, p)
@@ -320,7 +306,6 @@ func TestTheTeamHeatMapCountsMembersOnTheTeamsOwnProjects(t *testing.T) {
 	if _, p := get(w.ada, "vault-crew", "year=2026"); p.Total != 3 {
 		t.Errorf("vault-crew: %d, want ada's 3 in the vault", p.Total)
 	}
-	// A team the viewer cannot see does not exist for them.
 	if code, _ := get(w.kim, "vault-crew", "year=2026"); code != http.StatusNotFound {
 		t.Errorf("vault-crew as kim: %d", code)
 	}
@@ -393,7 +378,6 @@ func TestSavingAProfileRefusesWhatIsTooLongOrOutOfReach(t *testing.T) {
 	if c := save(w.ada, url.Values{"pinned": {"ghost"}}); c != http.StatusBadRequest {
 		t.Errorf("a project that does not exist: %d", c)
 	}
-	// Losing access takes a pin off other people's view of the page.
 	if c := save(w.ada, url.Values{"pinned": {"vault"}}); c != http.StatusOK {
 		t.Fatalf("pin: %d", c)
 	}

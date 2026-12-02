@@ -54,7 +54,6 @@ func TestSecretsAreSealedAndBoundToTheirRow(t *testing.T) {
 	if err != nil || got.Get(Omp, FieldAnthropicKey) != secret {
 		t.Fatalf("Load = %v, %v", got, err)
 	}
-	// The ciphertext copied to another person or kind does not open.
 	if _, err := s.Home.DB.Exec(context.Background(), `UPDATE user_connections SET email = 'bob@x.test'`); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +161,6 @@ func TestGrantNamesNoSecretAndExpires(t *testing.T) {
 	if _, err := s.Grant("", "req-1", time.Hour); !errors.Is(err, ErrBadInput) {
 		t.Fatalf("Grant without a person = %v", err)
 	}
-	// The worker resolves the person's own token from the reference alone.
 	email, _, _ = s.Redeem(ref)
 	creds, err := s.Resolve(context.Background(), email, GitHubApp{})
 	must(t, err)
@@ -213,7 +211,6 @@ func TestGitHubTokenRefreshesBeforeItExpires(t *testing.T) {
 	if tok != "ghu_new1" || gh.calls.Load() != 1 {
 		t.Fatalf("token = %q after %d calls, want the refreshed one", tok, gh.calls.Load())
 	}
-	// The new token is stored: the next read does not call GitHub again.
 	tok, err = soon.GitHubToken(context.Background(), "ada@x.test", app)
 	must(t, err)
 	if tok != "ghu_new1" || gh.calls.Load() != 1 {
@@ -376,7 +373,6 @@ func TestOmpHoldsSeveralKeysAndAKeyGoesOnItsOwn(t *testing.T) {
 	if _, err := s.RemoveField("ada@x.test", Omp, FieldGeminiKey); !errors.Is(err, ErrBadInput) {
 		t.Fatalf("a field omp cannot hold = %v", err)
 	}
-	// Removing the last thing disconnects.
 	if _, err := s.RemoveField("ada@x.test", Omp, FieldAnthropicKey); err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +439,6 @@ func TestTheConnectionSaysWhichLicenceAgyRunsOn(t *testing.T) {
 	if got := licence(); got != "Personal Google account" {
 		t.Fatalf("licence = %q", got)
 	}
-	// A project alone changes the licence of the sign-in already there and keeps the sign-in.
 	must(t, s.Merge("ada@x.test", Agy, map[string]string{FieldGCPProject: "my-proj-123", FieldGCPLocation: "europe-west4"}))
 	if got := licence(); got != "Google Cloud project my-proj-123 (europe-west4)" {
 		t.Fatalf("licence = %q", got)
@@ -461,12 +456,10 @@ func TestTheConnectionSaysWhichLicenceAgyRunsOn(t *testing.T) {
 	if p := by[FieldGCPProject]; !p.OK || p.Verified || !strings.Contains(p.Message, "my-proj-123") || !strings.Contains(p.Message, "europe-west4") || !by[FieldOAuthToken].OK {
 		t.Fatalf("results = %+v", res)
 	}
-	// A project that was saved without a location runs in the default one.
 	must(t, s.Save("ada@x.test", Agy, map[string]string{FieldOAuthToken: "dG9rZW4=", FieldGCPProject: "my-proj-123"}, "", time.Time{}))
 	if got := licence(); got != "Google Cloud project my-proj-123 (global)" {
 		t.Fatalf("licence = %q", got)
 	}
-	// Removing the project goes back to the personal account, and the sign-in stays.
 	if ok, err := s.RemoveField("ada@x.test", Agy, FieldGCPProject); err != nil || !ok {
 		t.Fatalf("RemoveField = %v %v", ok, err)
 	}
@@ -477,7 +470,6 @@ func TestTheConnectionSaysWhichLicenceAgyRunsOn(t *testing.T) {
 	if creds.Get(Agy, FieldGCPLocation) != "" || creds.Get(Agy, FieldOAuthToken) == "" {
 		t.Fatalf("removing the project left %v", creds.Fields[Agy])
 	}
-	// A new sign-in file chosen as personal replaces the project too; removing the sign-in takes the project with it.
 	must(t, s.Merge("ada@x.test", Agy, map[string]string{FieldGCPProject: "my-proj-123"}))
 	must(t, s.Save("ada@x.test", Agy, map[string]string{FieldOAuthToken: "dG9rZW4y"}, "", time.Time{}))
 	if got := licence(); got != "Personal Google account" {
@@ -490,7 +482,6 @@ func TestTheConnectionSaysWhichLicenceAgyRunsOn(t *testing.T) {
 	if after, _ := s.Load("ada@x.test"); after.Has(Agy) {
 		t.Fatalf("a project outlived its sign-in: %v", after.Fields[Agy])
 	}
-	// A project cannot be added to a key, or to nothing.
 	must(t, s.Save("ada@x.test", Agy, map[string]string{FieldGeminiKey: "AIza-0123456789-0123456789"}, "", time.Time{}))
 	if err := s.Merge("ada@x.test", Agy, map[string]string{FieldGCPProject: "my-proj-123"}); !errors.Is(err, ErrBadInput) {
 		t.Fatalf("a project on a key = %v", err)
@@ -542,7 +533,6 @@ func TestPrepareGivesAgyItsKeyAndTheSettingsThatAllowIt(t *testing.T) {
 		t.Fatalf("settings = %s", raw)
 	}
 
-	// A Google sign-in must not inherit the host's API-key mode.
 	oauth := Credentials{Email: "ada@x.test", Fields: map[string]map[string]string{Agy: {FieldOAuthToken: "dG9rZW4="}}}
 	re, err = oauth.Prepare(filepath.Join(t.TempDir(), "o"), false, hostHome, "t12-worker")
 	must(t, err)
@@ -600,7 +590,6 @@ func TestPrepareRunsAgyOnTheLicenceTheConnectionNames(t *testing.T) {
 	hostHome := t.TempDir()
 	hostAgy := filepath.Join(hostHome, ".gemini", "antigravity-cli")
 	must(t, os.MkdirAll(hostAgy, 0o700))
-	// The host's own settings name the host owner's Google Cloud project: nobody else's run may inherit it.
 	must(t, os.WriteFile(filepath.Join(hostAgy, "settings.json"), []byte(`{"theme":"dark","modelProvider":"gemini","gcp":{"project":"owner-project","location":"us"}}`), 0o600))
 	settings := func(c Credentials) (map[string]any, RunEnv) {
 		t.Helper()
@@ -642,7 +631,6 @@ func TestPrepareRunsAgyOnTheLicenceTheConnectionNames(t *testing.T) {
 		}
 	}
 
-	// The project is not a secret: it stays readable in the run's log, unlike the sign-in file.
 	if got := strings.Join(person(map[string]string{FieldOAuthToken: "dG9rZW4=", FieldGCPProject: "ada-enterprise-1", FieldGCPLocation: "europe-west4"}).Secrets(), ","); strings.Contains(got, "ada-enterprise-1") || strings.Contains(got, "europe-west4") {
 		t.Fatalf("secrets = %s", got)
 	}

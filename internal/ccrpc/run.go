@@ -1,5 +1,3 @@
-// Package ccrpc drives one Claude Code worker session (`claude -p`, stream-json both ways) the way omprpc
-// drives omp, with omprpc's Spec, Outcome, Call and statuses.
 package ccrpc
 
 import (
@@ -42,7 +40,6 @@ type session struct {
 	open          map[string]int
 }
 
-// RunWorker runs one Claude Code worker session; see omprpc.RunWorker for the contract.
 func RunWorker(spec omprpc.Spec) omprpc.Outcome {
 	if err := omprpc.CheckImages(spec.Images); err != nil {
 		return omprpc.Outcome{Status: omprpc.StatusError, Detail: err.Error(), Calls: []omprpc.Call{}}

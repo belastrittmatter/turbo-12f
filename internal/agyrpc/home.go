@@ -16,13 +16,11 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/store"
 )
 
-// SkillMount is one verified pinned skill directory mounted into the worker plugin.
 type SkillMount struct {
 	Name string
 	Dir  string
 }
 
-// HomeSpec configures an isolated HOME directory for one agy worker session.
 type HomeSpec struct {
 	ScratchHome   string
 	RealHome      string

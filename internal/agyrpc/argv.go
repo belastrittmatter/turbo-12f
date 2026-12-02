@@ -1,5 +1,3 @@
-// Package agyrpc drives one `agy --input-format stream-json --output-format stream-json`
-// worker session over NDJSON on stdin/stdout, reusing omprpc's Spec and Outcome contract.
 package agyrpc
 
 import (
@@ -73,7 +71,6 @@ func WithDocs(socket, settings string, env map[string]string) (string, error) {
 	return string(b), nil
 }
 
-// Effort maps turbo-12f's thinking levels to `agy --effort` levels (low|medium|high|xhigh|max).
 func Effort(thinking string) string {
 	switch thinking {
 	case "off", "minimal", "low":

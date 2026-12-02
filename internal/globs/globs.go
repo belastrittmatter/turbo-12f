@@ -1,7 +1,3 @@
-// Package globs matches repo-relative POSIX paths against the globs a
-// profile names. `**/` matches any directory prefix, including none, so
-// `**/*.test.ts` also matches `a.test.ts`; `dir/**` matches everything under
-// `dir`; `*` also crosses `/`, so a glob errs on the side of matching more.
 package globs
 
 import (
@@ -9,7 +5,6 @@ import (
 	"strings"
 )
 
-// Regex compiles one glob into a regular expression that must match the whole path.
 func Regex(glob string) (*regexp.Regexp, error) {
 	var out strings.Builder
 	out.WriteString(`^(?s:`)
@@ -58,8 +53,6 @@ func closing(glob string, from int) int {
 	return from + at
 }
 
-// Match reports whether path matches any of globs. A glob that does not compile matches nothing;
-// prepare refuses such globs by compiling them first.
 func Match(path string, globs []string) bool {
 	for _, g := range globs {
 		if re, err := Regex(g); err == nil && re.MatchString(path) {

@@ -19,7 +19,6 @@ type fakeGitHubEmail struct {
 	Verified bool   `json:"verified"`
 }
 
-// fakeGitHub plays github.com: the token endpoint checks the PKCE verifier against the challenge the factory sent.
 type fakeGitHub struct {
 	mu        sync.Mutex
 	id        int64
@@ -102,7 +101,6 @@ func (f githubFixture) signInOp(t *testing.T) *http.Cookie {
 	return &http.Cookie{Name: CookieName, Value: sid}
 }
 
-// start opens GET /api/signin/github and returns the authorize URL and the state cookie the factory set.
 func (f githubFixture) start(t *testing.T, link bool, cookies ...*http.Cookie) (*httptest.ResponseRecorder, *url.URL, *http.Cookie) {
 	t.Helper()
 	target := "/api/signin/github"
@@ -130,7 +128,6 @@ func (f githubFixture) start(t *testing.T, link bool, cookies ...*http.Cookie) (
 	return rec, loc, nil
 }
 
-// begin starts a flow, tells the fake which PKCE challenge to expect and returns the state and its cookie.
 func (f githubFixture) begin(t *testing.T, link bool, cookies ...*http.Cookie) (string, *http.Cookie) {
 	t.Helper()
 	_, loc, c := f.start(t, link, cookies...)
@@ -214,7 +211,6 @@ func TestGitHubSignInLinksByVerifiedEmailAndSendsVerifier(t *testing.T) {
 	if f.gh.accept != "application/json" || f.gh.form.Get("code_verifier") == "" || f.gh.form.Get("redirect_uri") != "https://t12.example.com/api/signin/github/callback" || f.gh.form.Get("client_id") != "app-id" {
 		t.Fatalf("token request: accept=%q form=%v", f.gh.accept, f.gh.form)
 	}
-	// The fake only hands out a token when SHA-256 of the verifier equals the challenge from the authorize URL.
 	if f.gh.tokenHits != 1 || f.gh.userHits != 1 || f.gh.mailHits != 1 {
 		t.Fatalf("token/user/emails calls = %d/%d/%d, want 1/1/1", f.gh.tokenHits, f.gh.userHits, f.gh.mailHits)
 	}
@@ -311,7 +307,6 @@ func TestGitHubCallbackRefusesStateMismatch(t *testing.T) {
 		t.Fatal("the code was exchanged despite a bad state")
 	}
 
-	// The real flow still works once, and not twice.
 	wantRedirect(t, f.callback(t, goodCallback(state), cookie), "/")
 	wantRedirect(t, f.callback(t, goodCallback(state), cookie), "/signin?github=state")
 }
@@ -384,7 +379,6 @@ func TestGitHubLinkRefusesAccountLinkedElsewhere(t *testing.T) {
 		t.Fatalf("bob took op's GitHub account: %+v", u)
 	}
 
-	// A second GitHub account on an account that already has one.
 	f.gh.id = 300
 	opSession := f.signInOp(t)
 	state, cookie = f.begin(t, true, opSession)
@@ -398,7 +392,6 @@ func TestGitHubLinkCallbackNeedsTheSameSession(t *testing.T) {
 	f := newGitHubFixture(t)
 	session := f.signInOp(t)
 	state, cookie := f.begin(t, true, session)
-	// The callback arrives without the session that started the link.
 	wantRedirect(t, f.callback(t, goodCallback(state), cookie), "/signin?github=session")
 	if f.gh.tokenHits != 0 {
 		t.Fatal("the code was exchanged without the session")

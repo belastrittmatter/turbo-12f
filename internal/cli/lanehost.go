@@ -18,23 +18,17 @@ import (
 
 var _ tdd.LaneHost = stepHost{}
 
-// integration is what an integrating host started from: the run record as it loaded it, the phase
-// it was in and the lane records it was given. saveWith carries only what the merge changed since
-// onto the records other commands may have changed under it (model.ApplyChanges).
 type integration struct {
 	phase string
 	run   model.Run
 	lanes map[string]map[string]any
 }
 
-// integratingHost is the host of the one merging lanes into run, which it has just loaded.
 func integratingHost(e env, home record.Home, run model.Run) stepHost {
 	return stepHost{env: e, home: home, run: run,
 		base: &integration{phase: model.Str(run["phase"]), run: model.Clone(run), lanes: map[string]map[string]any{}}}
 }
 
-// runMoved is why a command that read the run earlier may not record into it now: the run was
-// superseded, or halted or finished. phase is the one an integrator started in, "" for a lane command.
 func runMoved(fresh, loaded model.Run, phase string) error {
 	now := model.Str(fresh["phase"])
 	switch {
@@ -50,13 +44,10 @@ func runMoved(fresh, loaded model.Run, phase string) error {
 
 func (h stepHost) Home() string { return h.home.Dir }
 
-// SaveLanes persists the run, the lane records and one event. A lane host takes no other lane than
-// its own: it saves its record, and the run only gets the event and the lane's row.
 func (h stepHost) SaveLanes(event string, detail map[string]any, lanes ...map[string]any) error {
 	return h.saveWith(nil, event, detail, lanes...)
 }
 
-// saveWith is SaveLanes, with mutate applied to the run first (a session bound by an act).
 func (h stepHost) saveWith(mutate func(model.Run) error, event string, detail map[string]any, lanes ...map[string]any) error {
 	taskID := model.TaskID(h.run)
 	switch {
@@ -99,7 +90,6 @@ func (h stepHost) saveWith(mutate func(model.Run) error, event string, detail ma
 				}
 			}
 			model.ApplyChanges(fresh, h.base.run, h.run)
-			// shortcut: a grant to a lane a human raised meanwhile keeps the human's limit and the pool stays debited; upgrade when pool accounting must be exact
 			for _, lane := range lanes {
 				unit := model.Str(lane["unit"])
 				if was, ok := h.base.lanes[unit]; ok {
@@ -155,8 +145,6 @@ func withUnit(detail map[string]any, unit string) map[string]any {
 	return out
 }
 
-// Lanes lists the lane records. An integrating host remembers each as it read it: the base of
-// the changes saveWith later carries onto the lane's current record.
 func (h stepHost) Lanes() ([]map[string]any, error) {
 	lanes, err := model.ListLanes(h.home, model.TaskID(h.run))
 	out := make([]map[string]any, len(lanes))
@@ -175,9 +163,6 @@ func (h stepHost) WriteEvidence(name string, data []byte) (map[string]any, error
 	return evidence.Write(h.home, model.TaskID(h.run), name, data)
 }
 
-// StartLane forks the lane's branch and worktree from the integration tip. A stale branch or
-// worktree a crashed analyzer step left is replaced: nothing has used it. The declared
-// dependencies are linked in without showing in git.
 func (h stepHost) StartLane(lane map[string]any, fork string) error {
 	repo := model.Str(h.run["worktree"])
 	worktree, branch := model.Str(lane["worktree"]), model.Str(lane["branch"])
@@ -222,7 +207,6 @@ func (h stepHost) linkLaneDeps(repo, worktree, fork string) error {
 	return nil
 }
 
-// excludeFromGit hides a path from git status in every worktree of the repository.
 func excludeFromGit(repo, dep string) error {
 	common, err := gitio.Run(repo, "rev-parse", "--git-common-dir")
 	if err != nil {
