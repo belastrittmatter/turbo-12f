@@ -20,7 +20,7 @@ export function MobileMenu({
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent>
         <DrawerHeader className="group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left">
-          <DrawerTitle className="font-serif text-3xl font-normal">Menu</DrawerTitle>
+          <DrawerTitle className="text-3xl font-semibold tracking-tight">Menu</DrawerTitle>
           <DrawerDescription className="text-sm">{site.description}</DrawerDescription>
         </DrawerHeader>
         <nav aria-label="Mobile" className="flex flex-col px-1">

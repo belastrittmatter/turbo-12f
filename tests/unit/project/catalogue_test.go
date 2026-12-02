@@ -78,8 +78,15 @@ func TestEmbeddedCatalogueGivesAValidProjectAndTemplate(t *testing.T) {
 
 var fontName = regexp.MustCompile(`[A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*`)
 
+// Fonts with no fontsource package of their own. Their files come from the npm `geist` package, which has a Next.js peer
+// dependency the template must not install, so the template ships the woff2 itself under src/client/fonts.
+var geistPackageFonts = map[string]string{"geist-serif": "src/client/fonts/GeistSerifVF.woff2"}
+
+// Names the catalogue uses for a font whose fontsource package is named differently.
+var fontsourceSlug = map[string]string{"geist-sans": "geist"}
+
 // The Context creator offers only the fonts the catalogue lists, and the Engineer has no network: every one of them
-// must be a package the template installs.
+// must be a @fontsource package the template installs or a Geist file the template ships.
 func TestEveryCatalogueFontShipsWithTheTemplate(t *testing.T) {
 	for _, typ := range []string{"web-blog", "web-app"} {
 		c, err := project.Embedded(typ)
@@ -118,6 +125,15 @@ func TestEveryCatalogueFontShipsWithTheTemplate(t *testing.T) {
 		}
 		for _, name := range names {
 			slug := strings.ToLower(strings.ReplaceAll(name, " ", "-"))
+			if file, ok := geistPackageFonts[slug]; ok {
+				if _, err := fs.Stat(tpl, file); err != nil {
+					t.Errorf("%s offers the font %q, but the template does not ship %s", typ, name, file)
+				}
+				continue
+			}
+			if alias, ok := fontsourceSlug[slug]; ok {
+				slug = alias
+			}
 			if pkg.Dependencies["@fontsource/"+slug] == "" && pkg.Dependencies["@fontsource-variable/"+slug] == "" {
 				t.Errorf("%s offers the font %q, but the template installs no @fontsource package for it", typ, name)
 			}

@@ -4,9 +4,13 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Roboto Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --font-sans: "Geist Variable", "Noto Sans Variable", "Symbols Nerd Font Mono", "Noto Sans CJK SC", "Noto Sans CJK JP",
+    "Noto Sans CJK KR", "Noto Sans Thai", "Noto Sans Arabic", "Noto Sans Hebrew", ui-sans-serif, system-ui, sans-serif,
+    "Noto Color Emoji";
+  --font-mono: "Geist Mono Variable", "Symbols Nerd Font Mono", "Noto Sans Mono Variable", "Noto Sans Mono CJK SC",
+    ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-serif: "Geist Serif", ui-serif, Georgia, serif;
+  --font-script: "Dancing Script Variable", cursive;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -206,8 +210,8 @@
   h1,
   h2,
   h3 {
-    @apply font-serif font-normal text-balance;
-    letter-spacing: -0.01em;
+    @apply font-semibold text-balance;
+    letter-spacing: -0.02em;
   }
   h1 {
     font-size: clamp(2.5rem, 5vw + 1.25rem, 4.5rem);
@@ -221,12 +225,9 @@
     font-size: clamp(1.375rem, 1vw + 1rem, 1.75rem);
     line-height: 1.2;
   }
-  em,
-  .font-serif {
-    font-family: var(--font-serif);
-  }
   em {
     font-style: italic;
+    font-synthesis-style: auto;
   }
   [data-sonner-toaster] :is(h1, h2, h3) {
     @apply font-sans font-medium tracking-normal;

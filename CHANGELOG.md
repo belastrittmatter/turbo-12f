@@ -314,6 +314,10 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Changed
 
+- Deployments reads like Vercel's: Production shows the live site drawn small beside its domain, status and source;
+  one list holds every attempt, build and test site, filtered by All, Production, Test site, Builds or Problems.
+- New projects use Geist Sans and Geist Mono, with Noto Sans for other languages and Nerd Font icons; Geist Serif,
+  Fraunces, Lora and script faces are installed to pick, and the design skill names Optics, Geist and shadcn/ui.
 - A conversation that waits on a person for over `budgets.wait_hours` (24) is Paused: it stops polling and counts
   nowhere as waiting on you; any answer, Resume or sign-off ends it.
 - Project settings open like a conversation's: Settings drills into General, Preferences, Access and Danger zone,

@@ -33,7 +33,7 @@ export function SiteLayout() {
       <header className="bg-background/80 supports-[backdrop-filter]:bg-background/70 sticky top-0 z-40 border-b backdrop-blur-md">
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-4 px-4 sm:border-x sm:px-6">
           <Link to="/" className="focus-visible:ring-ring/40 flex items-center gap-2.5 rounded-md outline-none focus-visible:ring-2">
-            <span className="bg-foreground text-background grid size-7 place-items-center rounded-md font-serif text-lg leading-none italic">
+            <span className="bg-foreground text-background grid size-7 place-items-center rounded-md text-base leading-none font-semibold">
               {site.name.charAt(0)}
             </span>
             <span className="text-[0.95rem] font-medium tracking-tight">{site.name}</span>

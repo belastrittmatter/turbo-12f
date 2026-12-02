@@ -110,7 +110,7 @@
       "id": "look",
       "question": "How should the app look and feel? Tell us a style, colors, fonts and text size, or an app whose look you like.",
       "why_ask": "The look is the first thing a user judges, and only you know the feel you want.",
-      "recommended": "Calm and focused: a white page with near-black text and soft gray lines, no bright accent color; headings in Instrument Serif with one word in italic, body text in Roboto at 16 px, numbers in Geist Mono; content in quiet cards with subtle motion, and a dark theme that follows the user's device"
+      "recommended": "Calm and focused: a white page with near-black text and soft gray lines, no bright accent color; headings and body text in Geist Sans at 16 px, numbers in Geist Mono; content in quiet cards with subtle motion, and a dark theme that follows the user's device"
     },
     {
       "id": "out-of-scope",
@@ -219,7 +219,8 @@
       "default": "A React app made of Optics components with Sonner toasts, Vaul drawers, a command menu (cmdk), NumberFlow numbers and a few motion effects from Magic UI, styled with Tailwind CSS, in a light and a dark theme; no third-party scripts or trackers",
       "alternatives": [
         "Server-rendered pages with no browser scripts",
-        "Plain shadcn/ui components"
+        "Plain shadcn/ui components",
+        "A custom look drawn from the turbo-12f design system (https://design.turbo-12f.ggff.net), Vercel's Geist design system (https://vercel.com/geist) or shadcn/ui (https://ui.shadcn.com)"
       ],
       "reason": "Crafted components and small, purposeful motion make the app feel made for its users rather than generated, and users see no tracker.",
       "evidence": "templates/web-react/src/client/components/optics and components/effects (SOURCES.md): the components the starter ships"
@@ -228,14 +229,15 @@
       "id": "fonts",
       "topic": "look",
       "question": "Which fonts does the app use?",
-      "default": "Roboto for text, Instrument Serif for headings and highlights, Geist Mono for numbers and code",
+      "default": "Geist Sans for text and headings, Geist Mono for numbers and code, Noto Sans for other languages",
       "alternatives": [
-        "Text: Inter, Geist, DM Sans, Manrope, Plus Jakarta Sans, Space Grotesk, Nunito or Outfit",
-        "Headings: Playfair Display, Fraunces, Lora, DM Serif Display or Cormorant Garamond",
-        "Numbers and code: JetBrains Mono or IBM Plex Mono"
+        "Text: Inter, DM Sans, Manrope or Plus Jakarta Sans",
+        "Headings: Geist Serif, Fraunces, Playfair Display or Lora",
+        "Highlights and logos in script: Dancing Script, Caveat, Great Vibes or Pacifico",
+        "Numbers and code: JetBrains Mono or Maple Mono"
       ],
-      "reason": "A plain text face, a serif for headings and a mono for numbers give the screens character while staying easy to read; every listed font ships with the app, so none loads from another site.",
-      "evidence": "templates/web-react/package.json: the @fontsource packages; src/client/fonts.ts imports the active ones"
+      "reason": "One clean sans for text and headings and a mono for numbers keep the screens easy to read; Noto Sans takes over for Vietnamese, Cyrillic, Greek, Devanagari and other scripts Geist lacks, and loads only when a page shows them. Every listed font ships with the app, so none loads from another site.",
+      "evidence": "templates/web-react/package.json: the @fontsource packages; src/client/fonts.ts imports the active ones; src/client/fonts/ holds Geist Serif and the Nerd Font icons"
     },
     {
       "id": "visual-baseline",

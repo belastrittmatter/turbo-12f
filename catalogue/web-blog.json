@@ -51,7 +51,7 @@
       "id": "look",
       "question": "How should the blog look and feel? Tell us a style, colors, fonts and text size, or a site whose look you like.",
       "why_ask": "The look is the first thing a reader judges, and only you know the feel you want.",
-      "recommended": "Calm and editorial: a white page with near-black text and soft gray lines, no bright accent color; headings in Instrument Serif with one word in italic, body text in Roboto at 16 px, dates and numbers in Geist Mono; posts in quiet cards with subtle motion, and a dark theme that follows the reader's device"
+      "recommended": "Calm and editorial: a white page with near-black text and soft gray lines, no bright accent color; headings and body text in Geist Sans at 16 px, dates and numbers in Geist Mono; posts in quiet cards with subtle motion, and a dark theme that follows the reader's device"
     },
     {
       "id": "out-of-scope",
@@ -119,7 +119,7 @@
       "topic": "look",
       "question": "How are the pages built?",
       "default": "A React app made of Optics components with Sonner toasts, Vaul drawers, a command menu (cmdk), NumberFlow numbers and a few motion effects from Magic UI, styled with Tailwind CSS, in a light and a dark theme; no third-party scripts or trackers",
-      "alternatives": ["Server-rendered pages with no browser scripts", "Plain shadcn/ui components"],
+      "alternatives": ["Server-rendered pages with no browser scripts", "Plain shadcn/ui components", "A custom look drawn from the turbo-12f design system (https://design.turbo-12f.ggff.net), Vercel's Geist design system (https://vercel.com/geist) or shadcn/ui (https://ui.shadcn.com)"],
       "reason": "Crafted components and small, purposeful motion make the blog feel made for you rather than generated, and readers see no tracker.",
       "evidence": "templates/web-react/src/client/components/optics and components/effects (SOURCES.md): the components the starter ships"
     },
@@ -127,10 +127,10 @@
       "id": "fonts",
       "topic": "look",
       "question": "Which fonts does the blog use?",
-      "default": "Roboto for text, Instrument Serif for headings and highlights, Geist Mono for dates, numbers and code",
-      "alternatives": ["Text: Inter, Geist, DM Sans, Manrope, Plus Jakarta Sans, Space Grotesk, Nunito or Outfit", "Headings: Playfair Display, Fraunces, Lora, DM Serif Display or Cormorant Garamond", "Numbers and code: JetBrains Mono or IBM Plex Mono"],
-      "reason": "A plain text face, a serif for headings and a mono for numbers give the pages character while staying easy to read; every listed font ships with the blog, so none loads from another site.",
-      "evidence": "templates/web-react/package.json: the @fontsource packages; src/client/fonts.ts imports the active ones"
+      "default": "Geist Sans for text and headings, Geist Mono for dates, numbers and code, Noto Sans for other languages",
+      "alternatives": ["Text: Inter, DM Sans, Manrope or Plus Jakarta Sans", "Headings: Geist Serif, Fraunces, Playfair Display or Lora", "Highlights and logos in script: Dancing Script, Caveat, Great Vibes or Pacifico", "Numbers and code: JetBrains Mono or Maple Mono"],
+      "reason": "One clean sans for text and headings and a mono for dates and numbers keep the pages easy to read; Noto Sans takes over for Vietnamese, Cyrillic, Greek, Devanagari and other scripts Geist lacks, and loads only when a page shows them. Every listed font ships with the blog, so none loads from another site.",
+      "evidence": "templates/web-react/package.json: the @fontsource packages; src/client/fonts.ts imports the active ones; src/client/fonts/ holds Geist Serif and the Nerd Font icons"
     },
     {
       "id": "accessibility",
