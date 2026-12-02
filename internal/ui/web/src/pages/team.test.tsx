@@ -321,7 +321,7 @@ test("the invite form offers the client role next to the factory roles", async (
   renderTeam("/t/core-platform/people")
 
   fireEvent.change(await screen.findByPlaceholderText("teammate@example.com or @handle"), { target: { value: "client@example.com" } })
-  const trigger = screen.getByRole("combobox", { name: "Role for the invited person" })
+  const trigger = screen.getByRole("combobox", { name: "Role" })
   await act(async () => {
     fireEvent.mouseDown(trigger)
     fireEvent.click(trigger)

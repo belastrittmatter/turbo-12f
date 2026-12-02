@@ -10,14 +10,13 @@ import { PersonAvatar } from "@/components/avatar"
 import { PersonLink } from "@/components/person/person-link"
 import { Confirm } from "@/components/confirm"
 import { EmailCombobox } from "@/components/contact-combobox"
-import { Rows } from "@/components/evidence/frame"
 import { Badge } from "@/components/optics/badge"
 import { Button } from "@/components/optics/button"
 import { Label } from "@/components/optics/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/optics/select"
 import { toast } from "@/components/optics/sonner"
 import { StatusDot } from "@/components/status"
-import { CopyButton } from "@/components/ui-kit"
+import { CopyButton, Tile } from "@/components/ui-kit"
 import { formatTime } from "@/lib/format"
 import { roleLabel, teamRoleOptions } from "@/lib/roles"
 import { useApp } from "@/lib/store"
@@ -33,10 +32,10 @@ function RoleChip({ role, className }: { role: string; className?: string }) {
   )
 }
 
-function RoleSelect({ value, label, disabled, onChange, className }: { value: string; label: string; disabled?: boolean; onChange: (role: TeamRole) => void; className?: string }) {
+function RoleSelect({ value, label, labelledBy, disabled, onChange, className }: { value: string; label?: string; labelledBy?: string; disabled?: boolean; onChange: (role: TeamRole) => void; className?: string }) {
   return (
     <Select<TeamRole> value={value as TeamRole} onValueChange={(v) => v && v !== value && onChange(v)} items={teamRoleOptions} disabled={disabled}>
-      <SelectTrigger aria-label={label} className={cn("h-8 text-xs", className)}>
+      <SelectTrigger aria-label={label} aria-labelledby={labelledBy} className={cn("w-32", className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -77,19 +76,20 @@ function InviteForm({ d, busy, setBusy, onInvited, email, setEmail, mailHint }: 
   }
 
   return (
-    <form onSubmit={(e) => void invite(e)} className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Label htmlFor="team-invite-email" className="sr-only">
-          Email or @handle
-        </Label>
-        <div className="min-w-60 flex-1">
+    <Tile id="team-invite" title="Invite">
+      <form onSubmit={(e) => void invite(e)} aria-labelledby="team-invite-title" className="grid gap-3 @2xl/main:grid-cols-[minmax(0,1fr)_11rem_auto] @2xl/main:items-end">
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="team-invite-email">Email or @handle</Label>
           <EmailCombobox id="team-invite-email" value={email} onChange={setEmail} contacts={contacts} placeholder="teammate@example.com or @handle" disabled={busy} allowHandle required />
         </div>
-        <RoleSelect value={role} label="Role for the invited person" disabled={busy} onChange={setRole} className="h-9 w-32" />
-        <Button type="submit" disabled={busy || !email.trim()}>
+        <div className="grid gap-1.5">
+          <Label id="team-invite-role">Role</Label>
+          <RoleSelect value={role} labelledBy="team-invite-role" disabled={busy} onChange={setRole} className="w-full" />
+        </div>
+        <Button type="submit" disabled={busy || !email.trim()} aria-busy={busy || undefined}>
           <UserPlus aria-hidden /> Invite
         </Button>
-      </div>
+      </form>
       {mailHint}
       {link && (
         <div className="bg-muted/40 flex items-center gap-2 rounded-lg border p-2 text-xs">
@@ -98,7 +98,7 @@ function InviteForm({ d, busy, setBusy, onInvited, email, setEmail, mailHint }: 
           <CopyButton text={link.url} label="invite link" />
         </div>
       )}
-    </form>
+    </Tile>
   )
 }
 
@@ -109,25 +109,26 @@ function MemberRow({ m, d, self, busy, run }: { m: TeamMemberView; d: TeamPage; 
     <PersonRow
       avatar={<PersonAvatar email={m.email} label={who} />}
       trailing={
-        d.canManage && (
+        d.canManage ? (
           <>
-            <RoleSelect value={m.role} label={`Role for ${m.email}`} disabled={busy} onChange={(role) => void run(`/api/t/${slug}/members/role`, { email: m.email, role })} className="w-32" />
+            <RoleSelect value={m.role} label={`Role for ${m.email}`} disabled={busy} onChange={(role) => void run(`/api/t/${slug}/members/role`, { email: m.email, role })} />
             <MemberActions m={m} teamName={d.name} teamSlug={d.slug} busy={busy} run={run} />
           </>
+        ) : (
+          <RoleChip role={m.role} />
         )
       }
     >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <PersonLink email={m.email} className="truncate text-sm font-medium">
-          {who}
-        </PersonLink>
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="truncate text-sm font-medium">
+          <PersonLink email={m.email}>{who}</PersonLink>
+        </span>
         {self && <Badge variant="outline">You</Badge>}
-        {!d.canManage && <RoleChip role={m.role} />}
       </div>
       {(m.name || m.handle) && (
-        <div className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
+        <div className="text-muted-foreground flex min-w-0 gap-x-2 text-xs">
           {m.name && <span className="truncate">{m.email}</span>}
-          {m.handle && <span className="font-mono">@{m.handle}</span>}
+          {m.handle && <span className="shrink-0 font-mono">@{m.handle}</span>}
         </div>
       )}
     </PersonRow>
@@ -144,10 +145,11 @@ function InvitedRow({ m, d, busy, run }: { m: TeamMemberView; d: TeamPage; busy:
       }
       trailing={
         <>
+          <RoleChip role={m.role} />
           {d.canManage && (
             <Confirm
               trigger={
-                <Button type="button" variant="outline" size="sm" disabled={busy}>
+                <Button type="button" variant="ghost" size="sm" disabled={busy}>
                   Revoke invite
                 </Button>
               }
@@ -161,34 +163,35 @@ function InvitedRow({ m, d, busy, run }: { m: TeamMemberView; d: TeamPage; busy:
         </>
       }
     >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="truncate text-sm font-medium">{m.email}</span>
-        <RoleChip role={m.role} />
-        <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
+      <div className="truncate text-sm font-medium">{m.email}</div>
+      <div className="text-muted-foreground flex min-w-0 items-center gap-x-2 text-xs">
+        <span className="inline-flex shrink-0 items-center gap-1.5">
           <StatusDot tone="neutral" /> Invited
         </span>
+        {m.pending && (
+          <Tip label={formatTime(m.pending.created)}>
+            <span className="truncate">
+              by {m.pending.by} · {agoInWords(m.pending.created)}
+            </span>
+          </Tip>
+        )}
       </div>
-      {m.pending && (
-        <Tip label={formatTime(m.pending.created)}>
-          <div className="text-muted-foreground truncate text-xs">
-            {m.pending.by} · {agoInWords(m.pending.created)}
-          </div>
-        </Tip>
-      )}
     </PersonRow>
   )
 }
 
 export function RoleLegend() {
   return (
-    <dl aria-label="What each role can do" className="grid gap-x-4 gap-y-1.5 text-xs sm:grid-cols-[max-content_1fr]">
-      {teamRoleOptions.map((r) => (
-        <div key={r.value} className="contents">
-          <dt className="font-medium">{r.label}</dt>
-          <dd className="text-muted-foreground text-pretty">{r.hint}</dd>
-        </div>
-      ))}
-    </dl>
+    <Tile id="team-roles" title="Roles">
+      <dl aria-label="What each role can do" className="-mx-4 -mb-4 divide-y border-t">
+        {teamRoleOptions.map((r) => (
+          <div key={r.value} className="grid gap-0.5 px-4 py-2.5">
+            <dt className="text-sm font-medium">{r.label}</dt>
+            <dd className="text-muted-foreground text-xs text-pretty">{r.hint}</dd>
+          </div>
+        ))}
+      </dl>
+    </Tile>
   )
 }
 
@@ -208,30 +211,34 @@ export function TeamPeople({ d, syncAfterMutation }: { d: TeamPage; syncAfterMut
     <div className="space-y-6">
       <TeamRequests d={d} busy={busy} run={run} />
 
-      {d.canManage && (
-        <InviteForm
-          d={d}
-          busy={busy}
-          setBusy={setInviting}
-          onInvited={refetchAll}
-          email={inviteEmail}
-          setEmail={setInviteEmail}
-          mailHint={!d.mail && !isOperator ? <p className="text-muted-foreground text-xs text-pretty">This factory sends no mail: only people with an account can be added.</p> : null}
-        />
-      )}
+      <div className="grid items-start gap-6 @4xl/main:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="grid min-w-0 gap-6">
+          {d.canManage && (
+            <InviteForm
+              d={d}
+              busy={busy}
+              setBusy={setInviting}
+              onInvited={refetchAll}
+              email={inviteEmail}
+              setEmail={setInviteEmail}
+              mailHint={!d.mail && !isOperator ? <p className="text-muted-foreground text-xs text-pretty">This factory sends no mail: only people with an account can be added.</p> : null}
+            />
+          )}
 
-      <div className="space-y-2">
-        <Rows label="People">
-          {active.map((m) => (
-            <MemberRow key={m.email} m={m} d={d} self={m.email === self} busy={busy} run={run} />
-          ))}
-          {invited.map((m) => (
-            <InvitedRow key={m.email} m={m} d={d} busy={busy} run={run} />
-          ))}
-        </Rows>
+          <Tile id="team-members" title="Members" meta={invited.length > 0 ? `${active.length} · ${invited.length} invited` : active.length}>
+            <ul aria-label="People" className="-mx-4 -mb-4 divide-y border-t">
+              {active.map((m) => (
+                <MemberRow key={m.email} m={m} d={d} self={m.email === self} busy={busy} run={run} />
+              ))}
+              {invited.map((m) => (
+                <InvitedRow key={m.email} m={m} d={d} busy={busy} run={run} />
+              ))}
+            </ul>
+          </Tile>
+        </div>
+
+        <RoleLegend />
       </div>
-
-      <RoleLegend />
     </div>
   )
 }
