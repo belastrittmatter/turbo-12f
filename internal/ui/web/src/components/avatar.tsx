@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils"
 
 const bars = ["var(--primary)", "var(--info)", "var(--success)", "var(--warning)", "var(--danger)"]
 
-/** The generated pictures, drawn from tokens in a 24x24 box. Racing cues, nothing that reads as a face or a letter. */
 function PresetArt({ name }: { name: AvatarPreset }) {
   const i = AVATAR_PRESETS.indexOf(name)
   const a = bars[i % bars.length]
@@ -118,10 +117,6 @@ function PresetArt({ name }: { name: AvatarPreset }) {
   }
 }
 
-/**
- * A person's avatar or a team's icon from its descriptor. Without one it draws the initials of `label`. It is
- * decorative: the name is always written beside it.
- */
 export function Avatar({ descriptor, label, square = false, letters = 2, className }: { descriptor?: string; label: string; square?: boolean; letters?: 1 | 2; className?: string }) {
   const picture = parsePicture(descriptor)
   return (
@@ -146,7 +141,6 @@ export function Avatar({ descriptor, label, square = false, letters = 2, classNa
   )
 }
 
-/** A person by email: their picture when the viewer shares a team with them, else their initials. */
 export function PersonAvatar({ email, label, descriptor, className }: { email: string; label?: string; descriptor?: string; className?: string }) {
   const person = usePerson(email)
   useEffect(() => {
@@ -155,7 +149,6 @@ export function PersonAvatar({ email, label, descriptor, className }: { email: s
   return <Avatar descriptor={descriptor ?? person?.avatar} label={label || email} className={className} />
 }
 
-/** A team's icon; initials of its name when it has none. */
 export function TeamIcon({ icon, name, className }: { icon?: string; name: string; className?: string }) {
   return <Avatar square letters={1} descriptor={icon} label={name} className={className} />
 }

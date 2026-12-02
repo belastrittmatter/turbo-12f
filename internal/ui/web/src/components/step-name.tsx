@@ -4,7 +4,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/optics/too
 import { stepInfo } from "@/lib/steps"
 import { cn } from "@/lib/utils"
 
-/** A step's name opens one line on what the step does. */
 function StepTip({ id, children, className }: { id: string; children: ReactNode; className?: string }) {
   return (
     <Tooltip>
@@ -24,7 +23,6 @@ export function StepLabel({ id, className }: { id: string; className?: string })
   )
 }
 
-/** A step's column head: its icon and name. */
 export function StepHead({ id }: { id: string }) {
   const s = stepInfo(id)
   return (

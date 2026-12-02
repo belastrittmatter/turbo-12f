@@ -27,7 +27,6 @@ function GroupIcon({ group }: { group: QuestionGroup }) {
   return <CheckCircle className="text-success size-4" weight="fill" aria-label={groupText[group]} />
 }
 
-/** What was chosen or written, as one line of words. */
 function answerText(q: QuestionEntry): string {
   const chosen = q.options.filter((o) => o.chosen).map((o) => o.label)
   return chosen.length > 0 ? chosen.join("; ") : q.answer
@@ -56,7 +55,6 @@ function QuestionLine({ q, conversation }: { q: QuestionEntry; conversation: str
   )
 }
 
-/** The short version: the headline, then the questions that matter first. */
 export function QuestionsSimple({ conversation, questions }: { conversation: string; questions: QuestionEntry[] }) {
   const head = questionsHeadline(questions)
   const ordered = questionsByUrgency(questions)
@@ -148,7 +146,6 @@ function QuestionProof({ q, n, active }: { q: QuestionEntry; n: number; active: 
   )
 }
 
-/** The long version: every question with its options, the chosen one marked, and the reason it was asked. */
 export function QuestionsDetailed({ questions }: { questions: QuestionEntry[] }) {
   const head = questionsHeadline(questions)
   const [text, setText] = useState("")

@@ -28,7 +28,6 @@ import { Tip } from "@/components/optics/tooltip"
 type SignedIn = Extract<Session, { signedIn: true }>
 
 const EARLY_PROJECTS_MS = 1000
-/** While you are in a draft, its temporary name can change under you (you confirm the repository name). */
 const DRAFT_REFRESH_MS = 20_000
 
 function useHomeSync() {
@@ -38,7 +37,6 @@ function useHomeSync() {
     if (hasHome) return
     const ctl = new AbortController()
     void fetchHome(ctl.signal).catch(() => undefined)
-    // The home page can take seconds on a large workspace; the light project list fills the sidebar meanwhile.
     const early = setTimeout(() => void refreshProjects(), EARLY_PROJECTS_MS)
     return () => {
       clearTimeout(early)
@@ -52,18 +50,12 @@ function useHomeSync() {
   }, [inDraft])
 }
 
-/**
- * The panel a drill-in row opens in place of the list. Each one is a step deeper than the last and "Back" is the step
- * before it: conversations (of a project) > conversation > evidence or the conversation's settings.
- */
 type Drill = "conversations" | "conversation" | "evidence" | "convsettings" | "projsettings" | "settings" | null
 
-/** How deep each panel is in the whole sidebar: the stage slides toward the right when this grows, and back when it shrinks. */
 const drillDepth: Record<Exclude<Drill, null> | "root", number> = { root: 0, settings: 1, conversations: 1, projsettings: 1, conversation: 2, evidence: 3, convsettings: 3 }
 
 const parent: Record<Exclude<Drill, null>, Drill> = { conversations: null, conversation: "conversations", evidence: "conversation", convsettings: "conversation", projsettings: null, settings: null }
 
-/** The page you are on decides which panel shows; a row you open yourself overrides it until you navigate. */
 function drillFor(pathname: string): Drill {
   const here = parseNavPath(pathname)
   if (here.kind === "conversation") return here.drill === "evidence" ? "evidence" : here.drill === "settings" ? "convsettings" : "conversation"
@@ -71,11 +63,6 @@ function drillFor(pathname: string): Drill {
   return inSettings(pathname) ? "settings" : null
 }
 
-/**
- * A drill chosen by hand belongs to the visit it was chosen on, not to the path: coming back to the same page later,
- * e.g. from a link to "Inside the factory", must show that page's own panel again. A visit starts with every
- * navigation except a replace on the same path (a filter, a section, Simple/Detailed), which stays the same visit.
- */
 function useDrill(pathname: string, key: string, type: NavigationType) {
   const [visit, setVisit] = useState({ key, pathname })
   if (visit.key !== key && (type !== NavigationType.Replace || visit.pathname !== pathname)) setVisit({ key, pathname })
@@ -84,7 +71,6 @@ function useDrill(pathname: string, key: string, type: NavigationType) {
   return [drill, (next: Drill) => setChosen({ visit: visit.key, drill: next })] as const
 }
 
-/** The search field of the sidebar. It only opens the command menu; F opens it from anywhere. */
 function Find({ collapsed }: { collapsed: boolean }) {
   const setCommandOpen = useApp((s) => s.setCommandOpen)
   if (collapsed) {
@@ -134,19 +120,16 @@ export function AppSidebar({ user }: { user: SignedIn }) {
   }
 
   const needs = model.drafts.reduce((n, d) => n + d.needs, 0) + model.projects.reduce((n, p) => n + p.needs, 0)
-  // A project and the draft of one are the same level: one panel, the same rows.
   const entry: Scope | undefined = place.kind === "project" ? model.projects.find((p) => p.name === place.name) : place.kind === "draft" ? model.drafts.find((d) => d.conv.id === place.conversation) : undefined
   const projectName = entry?.kind === "project" ? entry.name : ""
   const here = parseNavPath(pathname)
   const conv = here.kind === "conversation" ? entry?.convs.find((c) => c.id === here.id) : undefined
   const back = (from: Exclude<Drill, null>) => () => setDrill(parent[from])
-  // A row of the list opens its conversation's own panel, also when it is the page you are on: the path does not change, so the page cannot do it.
   const openConversation = () => {
     setDrill("conversation")
     onNavigate()
   }
 
-  // The panel that really shows decides the depth, not the drill asked for: a drill with nothing to show falls back to the list.
   const shown = ((): { level: Exclude<Drill, null> | "root"; panel: ReactNode } => {
     if (entry && collapsed) return { level: "root", panel: <ProjectRoot entry={entry} pathname={pathname} onNavigate={onNavigate} collapsed client={client} onOpenConversations={() => open("conversations")} onOpenSettings={() => open("projsettings")} /> }
     if (entry && drill === "conversations") return { level: "conversations", panel: <ConversationsPanel entry={entry} pathname={pathname} onNavigate={openConversation} actions={actions} onBack={back("conversations")} /> }

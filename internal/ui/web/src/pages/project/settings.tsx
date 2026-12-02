@@ -14,7 +14,6 @@ import { usePage } from "@/lib/use-page"
 import { ProjectPageFrame, projectApi, useProjectName } from "@/pages/project/shared"
 import { isTeamOnly, TeamOnlyPage } from "@/components/team-only"
 
-/** Settings are one page per section, picked in the sidebar like a conversation's; the danger zone is the Operator's. */
 export function ProjectSettingsPage() {
   useTopBarViewSwitch()
   const project = useProjectName()

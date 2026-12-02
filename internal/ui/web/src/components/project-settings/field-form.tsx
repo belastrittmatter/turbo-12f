@@ -15,7 +15,6 @@ function choiceLabel(key: string, v: string): string {
   return v === "default" ? "Harness default" : formatReasoning(v)
 }
 
-/** What a tooltip on a field says: the help, the allowed range, and in the Detailed view the key and file. */
 export function fieldTip(f: PrefField, detailed: boolean, extra?: string): ReactNode {
   const range = f.kind === "number" && f.max > 0 ? `Between ${f.min} and ${f.max}.` : ""
   const lines = [sentence(f.help), range, extra ?? ""].filter(Boolean).join(" ")
@@ -27,7 +26,6 @@ export function fieldTip(f: PrefField, detailed: boolean, extra?: string): React
   )
 }
 
-/** The form that proposes a new value for one preference; shared by the field rows and the role-model table. */
 export function FieldForm({ f, project, pending, run, onDone }: { f: PrefField; project: string; pending: boolean; run: RunAction; onDone: () => void }) {
   const raw = unquote(f.value)
   const choices = (f.enum ?? []).map((v) => ({ value: v, label: choiceLabel(f.key, v) }))

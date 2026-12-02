@@ -17,7 +17,6 @@ const moodLook: Record<Mood, { marker: string; icon: Icon; iconClass: string; te
   waiting: { marker: "bg-foreground", icon: Clock, iconClass: "", text: "text-foreground" },
 }
 
-/** A sector's status speaks the same visual language as the step cells of Parts by step. */
 const moodCell: Partial<Record<Mood, StepCell>> = { working: "running", blocked: "stopped" }
 
 function Status({ sector }: { sector: Sector }) {
@@ -49,7 +48,6 @@ function Status({ sector }: { sector: Sector }) {
   )
 }
 
-/** Every part as one segment, coloured by its state, so Run shows how much of the build is through. */
 function PartsBar({ lanes }: { lanes: Lane[] }) {
   const by = new Map<string, number>()
   for (const l of lanes) by.set(l.state, (by.get(l.state) ?? 0) + 1)
@@ -91,10 +89,6 @@ function Marker({ mood, paused }: { mood: Mood; paused: boolean }) {
   )
 }
 
-/**
- * The conversation as a track of four sectors: the line already driven, the marker where the work stands, dots for
- * what is still ahead and a chequered flag at the end. Every sector also says its status in words.
- */
 export function PipelineTrack({ reading, lanes, detailed, title, actions, status }: { reading: Reading; lanes: Lane[]; detailed: boolean; title: string; actions?: ReactNode; status?: ReactNode }) {
   const { sectors, here, position, finished, mood } = reading
   const driven = `${position * 100}%`

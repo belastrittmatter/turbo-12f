@@ -11,7 +11,6 @@ import { githubUnreadable, safeGitHubURL } from "@/lib/board"
 import { formatAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-/** The one line that says what is wrong with the board's GitHub sync, or "" when the last sync was clean. */
 function syncProblem(error: string | undefined, warnings: string[], failure: string): string {
   if (githubUnreadable(warnings)) return `GitHub not read. ${warnings.join(" ")}`
   return failure || warnings.join(" ") || error || ""
@@ -33,7 +32,6 @@ export function BoardSettings({
   page: BoardPage
   busyKey: string
   syncing: boolean
-  /** What the last sync in this browser returned or why it failed; empty when it was clean. */
   warnings: string[]
   failure: string
   onToggle: (key: string, on: boolean) => void

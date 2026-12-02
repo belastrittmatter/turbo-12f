@@ -6,7 +6,6 @@ import { formatNumber } from "@/lib/format"
 import type { Page } from "@/lib/use-page"
 import { stepLabel } from "@/lib/steps"
 
-/** Shows a panel's data, or says plainly why it is not there, without taking the rest of the page down with it. */
 export function PanelState<T>({ page, children }: { page: Page<T>; children: (data: T) => ReactNode }) {
   if (page.data) return <>{children(page.data)}</>
   if (page.error) return <p className="text-muted-foreground text-sm">These numbers are not available right now: {page.error.message}</p>

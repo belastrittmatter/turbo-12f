@@ -14,7 +14,6 @@ import { toast } from "@/components/optics/sonner"
 import { StatusDot } from "@/components/status"
 import { useApp } from "@/lib/store"
 
-/** Who you are to your teammates: a name, a handle to be invited by, and the email you sign in with. */
 export function ProfileSettings({ d, refetch }: { d: AccountSettingsPage; refetch: () => void }) {
   const setSession = useApp((s) => s.setSession)
   const [name, setName] = useState(d.displayName ?? "")
@@ -27,7 +26,6 @@ export function ProfileSettings({ d, refetch }: { d: AccountSettingsPage; refetc
   const dirty = name.trim() !== (d.displayName ?? "") || handleChanged
   const [check, setCheck] = useState<HandleCheck | null>(null)
 
-  // Ask while the person types, after a short pause, whether the handle is free.
   useEffect(() => {
     if (!handleChanged || cleanHandle === "") {
       setCheck(null)

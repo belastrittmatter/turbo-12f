@@ -22,15 +22,10 @@ export type Draft = { side: Side; x: number; y: number }
 
 type Filed = { text: string; url: string; attached: Side[]; warnings: string[] }
 
-/** The issue being written: the comments it was started from stay the comments it files, whatever happens to the list meanwhile. */
 type Compose = { title: string; body: string; kind: BoardTicketKind; pins: Pin[] }
 
 const absolute = (path: string) => new URL(path, window.location.origin).href
 
-/**
- * The comments on a pair of screenshots, in the shape of the Mock UI viewer's panel: a numbered pin, its words, and what
- * became of it. Ticked comments become one issue in the project's board.
- */
 export function PinPanel({
   id,
   project,

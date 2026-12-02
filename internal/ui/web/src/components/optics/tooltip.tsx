@@ -7,7 +7,6 @@ import type { VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/optics/button";
 
-/** Hover delay for every tooltip in the app. Mounted once at the root; neighbours open instantly after the first. */
 export const TOOLTIP_DELAY = 150;
 
 type TooltipInstanceContextValue = {
@@ -315,10 +314,6 @@ function TooltipContent({
 	);
 }
 
-/**
- * Tooltip around one element: `<Tip label="Refresh"><Button aria-label="Refresh" /></Tip>`.
- * An empty label renders the element as is, so a conditional reason needs no branch.
- */
 function Tip({
 	label,
 	side,

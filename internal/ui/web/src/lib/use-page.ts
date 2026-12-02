@@ -18,10 +18,12 @@ export type Page<T> = {
   refetch: () => void
 }
 
-/** How long a read may take before the next poll replaces it. A page that takes longer than its poll interval to answer
- * (a long conversation on a cold server) would otherwise never be seen: each poll cancelled the read the one before had
- * started, and the page stayed as it was until a read happened to be fast, then jumped over everything in between. */
 const SLOW_READ_MS = 30_000
+
+type WorkSignals = { busy?: boolean; working?: boolean; building?: boolean; activity?: unknown; waitPaused?: boolean; trySite?: { busy?: boolean } }
+
+const isWorkInProgress = (page: WorkSignals | null | undefined): boolean =>
+  page?.waitPaused !== true && (page?.busy === true || page?.working === true || page?.building === true || Boolean(page?.activity) || page?.trySite?.busy === true)
 
 export function usePage<T extends object>(path: string, pollMs = 5000, options?: UsePageOptions<T>): Page<T> {
   const [loaded, setLoaded] = useState<Loaded<T> | null>(null)
@@ -58,21 +60,17 @@ export function usePage<T extends object>(path: string, pollMs = 5000, options?:
 
   const current = loaded?.path === path ? loaded : null
   const data = current?.data ?? initial
-  const shown = data as { busy?: boolean; working?: boolean; building?: boolean; activity?: unknown; waitPaused?: boolean; trySite?: { busy?: boolean } } | null | undefined
-  // A conversation that waited on a person past its limit changes only when someone acts, and acting refetches.
-  // A test site being published is a job too: the page follows it until the site is live or refused.
-  const busy = shown?.waitPaused !== true && (shown?.busy === true || shown?.working === true || shown?.building === true || Boolean(shown?.activity) || shown?.trySite?.busy === true)
+  const polling = isWorkInProgress(data as WorkSignals | null | undefined)
 
-  // While the factory works the page refetches every pollMs, but only while someone looks: a hidden or idle tab
-  // skips its turns (each fetch reads the database, which then never sleeps) and refreshes once on return.
   useEffect(() => {
-    if (!busy) return
+    if (!polling) return
     const poll = () => {
-      if (reading.current !== null && Date.now() - reading.current < SLOW_READ_MS) return
+      const readInFlight = reading.current !== null && Date.now() - reading.current < SLOW_READ_MS
+      if (readInFlight) return
       setTick((n) => n + 1)
     }
     return pollUnlessAway(poll, pollMs)
-  }, [busy, loaded, pollMs])
+  }, [polling, loaded, pollMs])
 
   const refetch = useCallback(() => setTick((n) => n + 1), [])
 

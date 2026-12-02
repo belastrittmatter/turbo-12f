@@ -12,7 +12,6 @@ import { githubOutcome } from "@/lib/github-signin"
 import { useApp } from "@/lib/store"
 import { usePage } from "@/lib/use-page"
 
-/** Settings is the garage: one page, grouped by what you are changing, with the dangerous group last. */
 export function UserSettingsPageView() {
   const session = useApp((s) => s.session)
   const [params, setParams] = useSearchParams()

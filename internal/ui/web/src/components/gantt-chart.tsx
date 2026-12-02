@@ -73,8 +73,6 @@ function spanSentence(s: TimelineSpan, end: number): string {
 const TIP_W = 256
 const TIP_GAP = 12
 
-/** Drawn in a portal at viewport coordinates so no card or scroller clips it, and kept inside the window: it flips
- * to the other side of the pointer when the bar is near the right or bottom edge. */
 function Tooltip({ tip, domainEnd }: { tip: Tip; domainEnd: number }) {
   const ref = useRef<HTMLDivElement | null>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
@@ -163,12 +161,8 @@ function rowHeight(r: GanttRow): number {
 
 const itemLabel = (i: LaneItem) => (i.kind === "span" ? stepLabel(i.span.role) : waitLabel(i.wait.kind))
 
-/** The wait stripe, as a plain background so a flex segment can wear it. */
 const HATCH = "bg-[repeating-linear-gradient(45deg,var(--muted-foreground)_0_2px,var(--muted)_2px_6px)]"
 
-/** A lane without a clock: its steps in order as one bar, each segment as wide as its share of the lane's time but never
- * thinner than a tap-sized sliver, so a short step stays visible however long the others ran. Below the bar sit the
- * steps with their durations. Wide pages draw the same lane on the shared time axis instead. */
 function LaneStrip({ lane }: { lane: LaneSummary }) {
   return (
     <details className="group rounded-lg border">
@@ -221,15 +215,11 @@ function LaneStrip({ lane }: { lane: LaneSummary }) {
   )
 }
 
-/** The agent timeline of a conversation: one bar per agent invocation, grouped by lane then role, coloured by
- * harness, with the time spent waiting on people hatched. Zoom with the buttons, ctrl + wheel, or + and -; pan by
- * dragging or with the arrow keys; every bar can be focused to read its numbers. */
 export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: number }) {
   const running = page.spans.some((s) => s.endMs === null) || page.waits.some((w) => w.endMs === null)
   const [tick, setTick] = useState(() => Date.now())
   useEffect(() => {
     if (!running || nowProp !== undefined) return
-    // The growing bars only need a clock while someone looks; a hidden tab would re-render the chart every second.
     return pollUnlessAway(() => setTick(Date.now()), 1000)
   }, [running, nowProp])
   const now = nowProp ?? snapshotNow(page.asOfMs, tick)
@@ -328,7 +318,6 @@ export function GanttChart({ page, now: nowProp }: { page: TimelinePage; now?: n
     clearTimeout(hoverTimer.current ?? undefined)
     setTip(null)
   }
-  /** A pointer gets the tooltip after the same pause as every other tooltip; once one is open it follows at once. */
   const hover = (active: Active, el: Element, e: { clientX: number; clientY: number }) => {
     const at = { clientX: e.clientX, clientY: e.clientY }
     clearTimeout(hoverTimer.current ?? undefined)

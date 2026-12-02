@@ -7,20 +7,17 @@ import { Tip } from "@/components/optics/tooltip"
 import { DotWord } from "@/components/project/standing"
 import { formatDuration } from "@/lib/format"
 
-/** "2 hours", "90 minutes": how long a test site lives, as the button says it. */
 export function lifetime(minutes: number): string {
   if (minutes >= 60 && minutes % 60 === 0) return `${minutes / 60} ${minutes === 60 ? "hour" : "hours"}`
   return `${minutes} minutes`
 }
 
-/** Seconds left of a live site, counted from when it expires so the line stays right while the page stays open. 0 once it has. */
 function secondsLeft(site: TrySite, now: number): number {
   const at = site.expiresAt ? Date.parse(site.expiresAt) : Number.NaN
   if (Number.isNaN(at)) return site.remainingSeconds ?? 0
   return Math.max(0, Math.round((at - now) / 1000))
 }
 
-/** The clock a live site's time left reads; it ticks only while there is a site to count down for. */
 function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -32,7 +29,6 @@ function useNow(active: boolean): number {
   return now
 }
 
-/** The address without its scheme: what a link reads as. */
 export function siteHost(url: string): string {
   try {
     return new URL(url).host
@@ -41,10 +37,6 @@ export function siteHost(url: string): string {
   }
 }
 
-/**
- * The one state line of a project's free test site: live (time left and the link), publishing, expired, refused or
- * failed (with the reason). An expired site is not linked. Nothing is shown for a project that never published.
- */
 export function TrySiteLine({ site }: { site: TrySite }) {
   const now = useNow(site.state === "live")
   if (site.state === "none") return null
@@ -82,10 +74,6 @@ export function TrySiteLine({ site }: { site: TrySite }) {
   return <DotWord tone="neutral">Expired</DotWord>
 }
 
-/**
- * "Try it online for 2 hours": publish the latest build on the factory's own account for a short time. `onPublish` is
- * the request; the page shows the result when the job it starts has ended. Nothing for a person who may not publish.
- */
 export function TryOnlineButton({ site, pending, onPublish }: { site: TrySite; pending: boolean; onPublish: () => void }) {
   if (!site.canPublish) return null
   const busy = pending || site.busy || site.state === "building"
@@ -98,7 +86,6 @@ export function TryOnlineButton({ site, pending, onPublish }: { site: TrySite; p
   )
 }
 
-/** The control with the state line of the last attempt under it, for a tile of its own. */
 export function TryOnline(props: { site: TrySite; pending: boolean; onPublish: () => void }) {
   return (
     <div className="grid justify-items-start gap-2">

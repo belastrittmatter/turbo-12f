@@ -8,7 +8,6 @@ import { Input } from "@/components/optics/input"
 import { Label } from "@/components/optics/label"
 import type { RunAction } from "@/lib/use-actions"
 
-/** Opened from a member's menu. */
 export function TailscaleDialog({
   email,
   current,
@@ -65,7 +64,6 @@ export function TailscaleDialog({
   )
 }
 
-/** Opened from a member's menu. Mounted only while open, so the field starts empty every time. */
 export function ResetPasswordDialog({
   email,
   hasPassword,

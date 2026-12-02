@@ -21,7 +21,6 @@ import { cn } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`
 
-/** Every part against the conversation's steps, ending in the goal; the header counts the parts merged so far. */
 export function PartsTile({ d }: { d: OverviewPage }) {
   const ready = d.lanes.filter(isMerged).length
   const meta = [`${formatNumber(ready)}/${formatNumber(d.lanes.length)} merged`, d.extraTries > 0 ? plural(d.extraTries, "extra try", "extra tries") : ""].filter(Boolean).join(" · ")
@@ -41,7 +40,6 @@ const release: Record<OverviewPage["release"]["state"], { word: string; tone: To
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-/** Whether this can go live, then the four numbers behind it, each opening its own page. */
 export function ReleaseTile({ id, d, detailed }: { id: string; d: OverviewPage; detailed: boolean }) {
   const look = release[d.release.state]
   const word = d.release.state === "red" && d.release.standing ? sentence(d.release.standing) : look.word
@@ -99,7 +97,6 @@ export function ReleaseTile({ id, d, detailed }: { id: string; d: OverviewPage; 
   )
 }
 
-/** Problems the checks found that are still open. Only blocking ones are here: they hold the part back until fixed. */
 export function BlockersTile({ id, d, detailed }: { id: string; d: OverviewPage; detailed: boolean }) {
   const blocking = d.openFindings.filter((f) => f.severity === "blocking")
   const advisory = d.outcomes.advisorySlopCount
@@ -138,14 +135,10 @@ export function groupSpans(spans: TimelineSpan[], key: (s: TimelineSpan) => stri
   return Object.values(by)
 }
 
-/** Amber from one failed call in ten; tool errors slow the work down, they do not stop it. */
 const slowsWork = (rate: number) => rate >= 0.1
 
 const worstRunsShown = 3
 
-/** How often the agents' tool calls failed: the totals, the steps ranked by failed calls with their failure rate as the bar,
- * then the few runs to read first. A failed tool call is one the agent saw fail and usually retried; a run that ended in
- * an error is the one to read. The full list of runs is in Evidence. */
 export function ToolErrorsTile({ id, detailed, timeline }: { id: string; detailed: boolean; timeline: Page<TimelinePage> }) {
   const t = timeline.data
   if (!t) return null
@@ -252,8 +245,6 @@ export function ModelsTile({ id, d, detailed }: { id: string; d: OverviewPage; d
   )
 }
 
-/** The live map of parts and steps, for the people who run the factory. `refreshKey` changes when the conversation
- * starts or stops working, so a map that went quiet reads again at once. */
 export function MapTile({ id, detailed, refreshKey, onSeqAdvance }: { id: string; detailed: boolean; refreshKey: string; onSeqAdvance: () => void }) {
   return (
     <Tile id="flow" title="Map" to={conversationPath(id, "evidence/factory", detailed)}>

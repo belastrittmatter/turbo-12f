@@ -7,7 +7,6 @@ import { Input } from "@/components/optics/input"
 import { toast } from "@/components/optics/sonner"
 import { Skeleton } from "@/components/optics/skeleton"
 
-/** The longest thing the Observer remembers, as the factory allows. */
 const LEARNED_MAX = 240
 
 type Row = { id: string; text: string; confirmed: boolean }
@@ -68,10 +67,6 @@ function LearnedRow({ row, max, busy, onConfirm, onDismiss }: { row: Row; max: n
   )
 }
 
-/**
- * What the Observer picked up from the person's own answers. A suggestion does nothing until it is confirmed (as
- * written or edited); what is confirmed can be edited or forgotten at any time.
- */
 export function LearnedFromAnswers() {
   const [page, setPage] = useState<LearnedPage | null>(null)
   const [error, setError] = useState("")

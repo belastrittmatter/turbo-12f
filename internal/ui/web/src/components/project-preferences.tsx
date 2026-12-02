@@ -89,13 +89,11 @@ function Waiting({
   )
 }
 
-/** The value as it reads in a row: mono for numbers and lists, a muted single word when nothing is set. */
 function ValueText({ f }: { f: PrefField }) {
   const text = prefValueText(f)
   return <span className={cn("min-w-0 text-sm [overflow-wrap:anywhere]", text && monoKinds[f.kind] && "font-mono text-[0.8125rem]", !text && "text-muted-foreground")}>{text || "Default"}</span>
 }
 
-/** A read-only value from the project's own configuration: label and value; the help waits in a tooltip. */
 function FactRow({ f, detailed }: { f: PrefField; detailed: boolean }) {
   return (
     <li className="flex flex-col gap-0.5 py-2 @xl/main:flex-row @xl/main:items-baseline @xl/main:justify-between @xl/main:gap-6">

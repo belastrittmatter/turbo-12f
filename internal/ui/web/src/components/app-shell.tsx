@@ -23,7 +23,6 @@ import { Tip } from "@/components/optics/tooltip"
 
 type SignedIn = Extract<Session, { signedIn: true }>
 
-/** Page actions in the top bar, such as a primary button; the Simple/Detailed switch is not one (see `useTopBarViewSwitch`). */
 export function TopBarActions({ children }: { children: ReactNode }) {
   const { slot } = useContext(TopBarContext)
   return slot ? createPortal(children, slot) : null
@@ -63,8 +62,6 @@ function MobileSidebarTrigger() {
   return <SidebarTrigger aria-label="Open menu" className={isMobile === null ? "lg:hidden" : undefined} />
 }
 
-/** A link to another page opens it at its top; Back and Forward keep where the browser left it, and a filter or
- * section change on the same page (same path, new search) does not move it. */
 function useTopOnNewPage() {
   const { pathname, hash } = useLocation()
   const type = useNavigationType()

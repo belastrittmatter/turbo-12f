@@ -12,7 +12,6 @@ const shownProjects = 6
 
 const levelWord = (level: string) => (level === "editor" ? "Can edit" : "Can read")
 
-/** The teams you are in and the projects you can open, each with the one thing you can do next. */
 export function Memberships({ d }: { d: AccountSettingsPage }) {
   const navigate = useNavigate()
   const setActiveTeam = useApp((s) => s.setActiveTeam)

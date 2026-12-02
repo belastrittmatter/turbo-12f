@@ -1,5 +1,3 @@
-// The factory sends the browser back from GitHub with `?github=<code>`; these are the plain words for each code.
-
 export const githubSignInUrl = "/api/signin/github"
 export const githubLinkUrl = "/api/signin/github?intent=link"
 

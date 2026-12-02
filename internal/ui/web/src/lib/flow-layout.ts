@@ -19,14 +19,11 @@ type Dims = {
   STEP_W: number
   STEP_H: number
   STEP_GAP: number
-  /** Width of the part of a step that arrows meet; a step box may be wider (a simple step carries its label under the block). */
   GLYPH_W: number
-  /** Height from the top of a step to the line arrows run on. */
   GLYPH_MID: number
   REWORK_LANE_STRIDE: number
 }
 
-/** Detailed cards say what a step did. Simple blocks only show where a step stands, so the eleven steps of the classic flow still fit in a lane. */
 export const FLOW_LAYOUT: Record<LayoutMode, Dims> = {
   detailed: {
     PAD: 48,
@@ -78,11 +75,9 @@ export type PositionedStage = {
 }
 
 export type DisplayStep = {
-  /** The step's id in the flow: "engineer", "qa", "merge". */
   key: string
   label: string
   status: NodeStatus
-  /** The state as Parts by step shows it. A step waiting on a person has no cell there, so it is "" here too. */
   cell: StepCell
   owner: OwnerId
   detail: string
@@ -92,12 +87,9 @@ export type DisplayStep = {
   usd: number
   tokens: number
   model?: string
-  /** When the step last started, in Unix seconds; 0 before it has. */
   started: number
-  /** How often a later step sent the part back to this one, and which steps did. */
   sentBack: number
   sentBackBy: string[]
-  /** Racing cue on the block's edge (DESIGN.md §5): `kerb` needs a person, `kerb-danger` failed. */
   cue: "kerb" | "kerb-danger" | null
   raw: StepNode
   x: number
@@ -138,7 +130,6 @@ export type LayoutResult = {
   edges: PositionedEdge[]
 }
 
-/** The grid's cell for a step: what `CellIcon` draws. */
 export function cellOf(status: NodeStatus): StepCell {
   switch (status) {
     case "done":
@@ -177,17 +168,12 @@ type PreparedLane = {
 
 const WAITING_ON_PERSON: Record<string, true> = { "Waiting for your OK": true, "Stuck: needs you": true }
 
-/** The grid's cue: a failed step has a danger kerb; the step a person must answer, or one that sent the part back while the part waits for a person, a kerb. */
 function cueOf(status: NodeStatus, laneState: string): DisplayStep["cue"] {
   if (status === "stopped") return "kerb-danger"
   if (status === "parked" || (status === "sent-back" && WAITING_ON_PERSON[laneState])) return "kerb"
   return null
 }
 
-/**
- * Every lane shows the flow's own steps, one block each, in the flow's order: the same steps and states as Parts by
- * step. Detailed also shows a step only a problem named, so a failure on one is never hidden.
- */
 function prepareLaneSteps(lane: FlowLane, flowSteps: string[], mode: LayoutMode): PreparedLane {
   const inFlow = mode === "simple" && flowSteps.length > 0 ? new Set(flowSteps) : null
   const raw = inFlow ? lane.steps.filter((s) => inFlow.has(s.id)) : lane.steps

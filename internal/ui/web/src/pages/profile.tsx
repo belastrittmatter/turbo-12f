@@ -16,7 +16,6 @@ import { fetchHome } from "@/lib/home"
 import { useApp } from "@/lib/store"
 import { ConnectionsPanel } from "@/pages/setup"
 
-/** The Observer profile editor: the few answers, then what the Observer learned from the person's own answers. */
 export function ProfileWizard({
   mode,
   onComplete,

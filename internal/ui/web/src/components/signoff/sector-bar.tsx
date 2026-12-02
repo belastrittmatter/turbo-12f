@@ -2,10 +2,6 @@ import { cn } from "@/lib/utils"
 
 export type Sector = "pass" | "fail" | "todo"
 
-/**
- * A run of sectors, one per step: driven and clean (green), driven and failed (red), not reached yet (dotted).
- * The dot marks where the person is now: the first sector not reached.
- */
 export function SectorBar({ sectors, label, className }: { sectors: Sector[]; label: string; className?: string }) {
   const here = sectors.indexOf("todo")
   return (

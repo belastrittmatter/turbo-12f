@@ -19,7 +19,6 @@ const icons: Record<ActivityKind, ComponentType<{ className?: string; "aria-hidd
   comment: ChatCircleDots,
 }
 
-/** "Answered in", "Replied 3 times in": what was done, up to the thing it was done to. */
 function verb(kind: ActivityKind, n: number): string {
   switch (kind) {
     case "conversation":
@@ -39,7 +38,6 @@ function verb(kind: ActivityKind, n: number): string {
   }
 }
 
-/** Where the thing lives in the app. */
 function hrefOf(item: ActivityItem, landing: (id: string) => string): string | null {
   switch (item.kind) {
     case "ticket":
@@ -78,7 +76,6 @@ function ItemRow({ item }: { item: ActivityItem }) {
   )
 }
 
-/** What someone did, newest first, a heading per month like GitHub's. `day` narrows it to one day of the graph. */
 export function ActivityFeed({ items, day, onClearDay, hasMore }: { items: ActivityItem[]; day: string | null; onClearDay: () => void; hasMore: boolean }) {
   const shown = day ? items.filter((i) => i.date === day) : items
   if (items.length === 0) return null

@@ -63,7 +63,6 @@ function mkStep(id: string, status: StepNode["status"] = "pending", extra: Parti
 const CLASSIC_STEPS = ["analyze", "engineer", "qc", "ui-check", "deslop", "red-team", "code-review", "merge-policy", "merge", "deploy-dry-run", "sre"]
 const TEAM_STEPS = ["analyze", "engineer", "qa", "merge-policy", "merge", "deploy-dry-run"]
 
-/** A team conversation with one part, as the server sends it: each step's state comes from the log's step-started and step-done events. */
 function teamGraph(states: Partial<Record<string, NodeStatus>>, extra: Partial<FlowGraphPage> = {}): FlowGraphPage {
   const base = sampleGraph(1)
   const steps = TEAM_STEPS.map((id) => mkStep(id, states[id] ?? "pending", states[id] === "running" ? { started: 1_700_000_000 } : {}))

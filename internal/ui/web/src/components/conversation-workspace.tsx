@@ -145,7 +145,6 @@ const release: Record<ConversationPage["release"]["state"], { word: string; tone
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-/** The conversation's state as a dot and a word. A state the lanes do not know gets its colour from the "now" line. */
 function stateTone(d: ConversationPage): Tone {
   if (d.waitPaused) return "neutral"
   const info = stateInfo(d.state)

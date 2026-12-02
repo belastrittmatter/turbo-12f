@@ -8,7 +8,6 @@ export function windowLabel(days: number): string {
   return days === 7 ? "This week" : `Last ${days} days`
 }
 
-/** Pick how far back the numbers go. Each choice is a link, so the window is in the address. */
 export function WindowSwitch({ base, days, detailed }: { base: string; days: number; detailed: boolean }) {
   return (
     <nav aria-label="Time window" className="bg-muted/60 inline-flex rounded-lg border p-0.5">

@@ -106,7 +106,6 @@ function saveActiveTeam(slug: string | null) {
     if (slug) localStorage.setItem(activeTeamKey, slug)
     else localStorage.removeItem(activeTeamKey)
   } catch {
-    // The choice then lasts only for this page load.
   }
 }
 

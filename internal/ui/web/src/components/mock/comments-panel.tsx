@@ -19,10 +19,6 @@ function commentStatus(c: MockUIComment): { label: string; variant: "outline" | 
 
 export type DraftPin = { label: string }
 
-/**
- * The comments on the mock. The viewer opens it when comment mode is on or the mock has comments; the one note for
- * the whole mock lives here too.
- */
 export function CommentsPanel({
   id,
   comments,

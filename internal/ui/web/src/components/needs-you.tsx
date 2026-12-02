@@ -17,10 +17,8 @@ import type { RunAction } from "@/lib/use-actions"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
 
-/** `paused` is the line a paused conversation says ("" when it is not): its questions are read once, not polled, and nothing about it is red. */
 type Props = { id: string; lanes: Task[]; access: ReqAccess; working: boolean; pending: boolean; run: RunAction; paused: string }
 
-/** The parts and the commands that cannot go on without a person. */
 export function useNeeds(id: string, lanes: Task[]): { parts: Task[]; commands: Approval[] } {
   const rawPending = useApprovals().data?.pending
   return {
@@ -31,7 +29,6 @@ export function useNeeds(id: string, lanes: Task[]): { parts: Task[]; commands: 
 
 const questionsPath = (id: string) => `/api/c/${id}/questions`
 
-/** The questions a part has asked a person and nobody has answered yet. A paused conversation's are read once: only an event changes them. */
 export function useLaneQuestions(id: string, paused: boolean): QuestionEntry[] {
   const rows = useLive<QuestionsPage>(questionsPath(id), paused ? 0 : 5000).data?.questions
   return Array.isArray(rows) ? rows.filter((q) => Boolean(q.lane) && q.status === "open" && Array.isArray(q.options)) : []
@@ -82,7 +79,6 @@ function TryAgain({ id, disabled, run }: { id: string; disabled: boolean; run: R
   )
 }
 
-/** The answer restarts the part, which waits until the parts being built stop; the person can write it meanwhile. */
 function LaneQuestion({ id, question, working, pending, run }: { id: string; question: QuestionEntry; working: boolean; pending: boolean; run: RunAction }) {
   const [picked, setPicked] = useState("")
   const [text, setText] = useState("")
@@ -216,7 +212,6 @@ function PartNeed({ lane, ...props }: Omit<Props, "lanes"> & { lane: Task }) {
   )
 }
 
-/** One row per part that waits for a person: what it is, why it waits, and what to do about it. */
 export function PartNeeds({ parts, ...props }: Omit<Props, "lanes"> & { parts: Task[] }) {
   return (
     <>
@@ -227,7 +222,6 @@ export function PartNeeds({ parts, ...props }: Omit<Props, "lanes"> & { parts: T
   )
 }
 
-/** A frame for what needs a person: a striped kerb on the left edge says "now", red when something failed; a paused conversation's has none. */
 export function NeedsFrame({ label, danger = false, quiet = false, children }: { label: string; danger?: boolean; quiet?: boolean; children: ReactNode }) {
   return (
     <section aria-label={label} className="bg-card relative overflow-hidden rounded-xl border shadow-xs">
@@ -237,7 +231,6 @@ export function NeedsFrame({ label, danger = false, quiet = false, children }: {
   )
 }
 
-/** The needs of a conversation as its own card, for pages that show nothing else about the work. */
 export function NeedsYou(props: Props) {
   const { parts, commands } = useNeeds(props.id, props.lanes)
   const questions = useLaneQuestions(props.id, props.paused !== "")

@@ -9,7 +9,6 @@ import { plainTitle } from "@/lib/text"
 const axis = { fill: "var(--muted-foreground)", fontSize: 12 }
 const tip = { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--popover-foreground)", fontSize: 12 }
 
-/** Work started against work delivered, as running totals. The gap between the lines is work in progress. */
 export function DeliveryChart({ points }: { points: DeliveryPoint[] }) {
   if (points.length === 0) return <p className="text-muted-foreground text-sm">Nothing has been started yet, so there is no history to draw.</p>
   const last = points[points.length - 1]!
@@ -39,7 +38,6 @@ export function DeliveryChart({ points }: { points: DeliveryPoint[] }) {
   )
 }
 
-/** For each piece of work, how many of the agreed requirements are already met. */
 export function RequirementsChart({ requests }: { requests: ProjectPage["requests"] }) {
   const rows = requests
     .filter((r) => r.criteriaTotal > 0)
@@ -62,7 +60,6 @@ export function RequirementsChart({ requests }: { requests: ProjectPage["request
   )
 }
 
-/** Work steps finished so far, as a running total. */
 export function StepsChart({ points }: { points: StepPoint[] }) {
   if (points.length === 0) return <p className="text-muted-foreground text-sm">No work has finished yet.</p>
   return (

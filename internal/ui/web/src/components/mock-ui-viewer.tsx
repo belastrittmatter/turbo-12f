@@ -16,7 +16,6 @@ import { isTyping, useModalFocus, wrapTab, wrapTabFromFrame } from "@/lib/modal-
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
 
-/** How long a page may take to say it is drawn before the viewer admits it is not answering. */
 const FRAME_PATIENCE_MS = 6000
 
 export type Device = "desktop" | "tablet" | "mobile"
@@ -93,7 +92,6 @@ function useBox<T extends HTMLElement>() {
   return [ref, box] as const
 }
 
-/** The page at its device's size, scaled to the room there is, in a thin rounded frame. */
 function DeviceFrame({ device, box, children }: { device: (typeof devices)[number]; box: { w: number; h: number }; children: React.ReactNode }) {
   const scale = Math.max(0.1, Math.min(1, (box.w - 32) / device.w, (box.h - 32) / device.h))
   return (
@@ -110,7 +108,6 @@ function DeviceFrame({ device, box, children }: { device: (typeof devices)[numbe
 
 export const approvedNotice = "Mock UI approved. Review the plan below to confirm & build."
 
-/** What the person approved, kept with the approval: the template and the palette it was drawn with. */
 export function approvalTokens(mockUI: MockUI): string {
   const [background, primary, secondary, accent] = mockUI.palette ?? []
   return JSON.stringify({ template: mockUI.template, background, primary, secondary, accent })
@@ -304,7 +301,6 @@ export function MockUIViewer({
     setPanelHidden(false)
   }
 
-  /** The keys the viewer answers, whether they were pressed in the viewer or inside the mock page. */
   const shortcut = (k: string) => {
     if (k === "Escape") {
       if (draft) {
@@ -321,7 +317,6 @@ export function MockUIViewer({
   })
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    // Menus and popovers are portaled out of the viewer: their keys are theirs.
     if (e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return
     if (e.key === "Tab") {
       if (wrapTab(e.currentTarget, e.shiftKey, document.activeElement)) e.preventDefault()

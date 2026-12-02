@@ -1,9 +1,7 @@
 import type { ReactNode } from "react"
 
-/** The faint fills behind a ranked row: history is muted, what slowed the work down is amber. */
 export const barTone = { passed: "bg-foreground/[0.07]", failed: "bg-warning/30", blocked: "bg-warning/15", share: "bg-foreground/[0.07]" }
 
-/** A ranked row: label left, value right, the share as a faint bar behind. `segments` split the bar (weights). */
 export function RankRow({ label, value, extra, width, segments }: { label: ReactNode; value: ReactNode; extra?: ReactNode; width: number; segments: { weight: number; className: string }[] }) {
   const total = segments.reduce((sum, s) => sum + s.weight, 0)
   return (

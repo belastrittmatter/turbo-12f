@@ -32,7 +32,6 @@ function useSignOut() {
   }
 }
 
-/** The account: who you are, theme, settings, sign out. It sits at the bottom of the sidebar. */
 export function UserMenu({ user, collapsed = false }: { user: SignedIn; collapsed?: boolean }) {
   const navigate = useNavigate()
   const signOut = useSignOut()

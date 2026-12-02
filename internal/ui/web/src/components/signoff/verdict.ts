@@ -7,20 +7,15 @@ export type Verdict = {
   kind: VerdictKind
   headline: string
   support: string
-  /** What still stands in the way, in plain words. Empty when nothing does. */
   reasons: string[]
   tone: Tone
-  /** A person has to act now: the verdict wears the kerb. */
   needsYou: boolean
-  /** A release check failed and a person has to deal with it. */
   failedCheck: boolean
-  /** The work reached the live site: the verdict wears the chequered ground. */
   finished: boolean
 }
 
 const capital = (s: string) => (s === "" ? s : s.charAt(0).toUpperCase() + s.slice(1))
 
-/** The gate's own words, with ids and hashes the person cannot use turned into plain language. */
 export function plainReason(text: string, id: string): string {
   const own = text.split(`request ${id}`).join("this conversation").split(id).join("this conversation")
   if (/^the release checks have not run on staging tree \S+$/.test(own)) return "The final release checks have not run yet."
@@ -28,7 +23,6 @@ export function plainReason(text: string, id: string): string {
   return capital(own.replace(/\s*on staging tree [0-9a-f]{7,}/g, ""))
 }
 
-/** What the live site said when the release went out: "promoted" is the only clean answer. */
 function releasedAs(delivered: string): Pick<Verdict, "headline" | "tone" | "finished"> {
   const outcome = /\(production: ([^)]+)\)/.exec(delivered)?.[1]
   if (outcome === undefined || outcome === "promoted") return { headline: "Released.", tone: "success", finished: true }
@@ -38,8 +32,6 @@ function releasedAs(delivered: string): Pick<Verdict, "headline" | "tone" | "fin
 
 const aboutOwnStanding = (reason: string, id: string) => reason === `${id} is not signed off` || reason.startsWith(`${id} is held back`)
 
-/** The release gate's reasons in plain words, without the ones that only say this conversation lacks the person's
- * sign-off: the sign-off word or button already says so. The sign-off page and the overview both show them. */
 export function plainReasons(reasons: string[], id: string): string[] {
   return reasons.filter((r) => !aboutOwnStanding(r, id)).map((r) => plainReason(r, id))
 }

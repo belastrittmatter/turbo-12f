@@ -3,7 +3,6 @@ import type { ReactNode } from "react"
 import type { ProjectSettingsSection } from "@/lib/request-tabs"
 import { cn } from "@/lib/utils"
 
-/** One page of a project's settings. The danger zone wears the danger tone. */
 export function GarageSection({ id, title, tone = "default", children }: { id: ProjectSettingsSection; title: string; tone?: "default" | "danger"; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`}>

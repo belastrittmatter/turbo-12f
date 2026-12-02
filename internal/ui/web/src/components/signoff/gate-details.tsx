@@ -2,7 +2,6 @@ import { CheckCircle, XCircle } from "@phosphor-icons/react"
 
 import type { GateInfo } from "@/api/types"
 
-/** What the release gate looked at: the checks it ran, the tree it ran them on, and who else is in this release. */
 export function GateBody({ g }: { g: GateInfo }) {
   return (
     <div className="grid gap-4 @4xl/main:grid-cols-2">

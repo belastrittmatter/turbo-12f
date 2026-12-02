@@ -83,7 +83,6 @@ export type PromptBarProps = PromptBarNewProps | PromptBarReplyProps
 const textFilePattern = /\.(md|markdown|txt)$/i
 
 function LockTip({ reason, className, children }: { reason: string | null; className: string; children: ReactNode }) {
-  // The tree must not change shape when the lock toggles, or the controls inside would remount and lose state.
   return (
     <Tooltip disabled={!reason}>
       <TooltipTrigger data-slot={reason ? undefined : "lock-tip"} render={<span className={className} />}>

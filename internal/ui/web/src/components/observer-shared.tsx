@@ -69,7 +69,6 @@ export function ObserverProjectBadge({ project }: { project?: string }) {
   )
 }
 
-/** Characters of a reason that fit on its one visible line; a longer one continues in the fold. */
 const REASON_PREVIEW = 100
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -81,7 +80,6 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** Everything past the one-line preview: the full reason, what it sent, the options it weighed and the evidence. */
 function Considered({ entry }: { entry: ObserverEntry }) {
   const [open, setOpen] = useState(false)
   const options = entry.options ?? []
@@ -140,7 +138,6 @@ function Considered({ entry }: { entry: ObserverEntry }) {
   )
 }
 
-/** A decision that did not complete is history, not an alert: a muted dot and one word, the error on hover. */
 function ResultMark({ entry }: { entry: ObserverEntry }) {
   if (entry.result === "done") return null
   return (
@@ -153,11 +150,6 @@ function ResultMark({ entry }: { entry: ObserverEntry }) {
   )
 }
 
-/**
- * One decision in two quiet lines: what it was and what it chose, with the conversation, project and time on the muted
- * side; then a one-line reason. The request shows only where the list is not already about one conversation, the
- * project only where the list mixes projects. The rest waits in the fold.
- */
 export function ObserverEntryCard({ entry, showRequest = true, showProject = true }: { entry: ObserverEntry; showRequest?: boolean; showProject?: boolean }) {
   const kind = observerKinds[entry.kind]
   return (

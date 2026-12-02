@@ -62,7 +62,6 @@ function LegacyRequestRedirect() {
   return <Navigate replace to={`${path}${search}${hash}`} />
 }
 
-/** Old project settings addresses (one page with ?tab= or #group, and /preferences) go to the page of that section. */
 const oldSettingsSection: Record<string, string> = { general: "general", about: "general", preferences: "preferences", settings: "preferences", access: "access", danger: "danger" }
 
 function ProjectSettingsRedirect({ section }: { section?: string }) {

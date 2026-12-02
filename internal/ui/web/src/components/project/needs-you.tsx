@@ -74,11 +74,6 @@ function StoppedRow({ need }: { need: Extract<Need, { kind: "stopped" }> }) {
   )
 }
 
-/**
- * The first thing on the project: what only a person can do now. Decisions and stopped conversations each come with
- * their one action; commands waiting for approval join them for people who run the factory. Signing off happens on
- * the conversation's sign-off page, so a sign-off here is the way to it.
- */
 export function NeedsYou({
   d,
   approvals,

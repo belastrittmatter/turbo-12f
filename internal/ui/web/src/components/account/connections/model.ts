@@ -1,6 +1,5 @@
 import type { ConnectionKind } from "@/api/types"
 
-/** What each connection is used for: the tooltip on its name. */
 export const usedFor: Record<ConnectionKind, string> = {
   github: "Creating repositories, pushing branches, opening pull requests and issues",
   agy: "Runs on the agy agent (Gemini)",
@@ -9,14 +8,11 @@ export const usedFor: Record<ConnectionKind, string> = {
   vercel: "Putting your project online on your own Vercel account when you release it",
 }
 
-/** The two accounts a release can deploy to; they sit in their own Deploy section, not among the runs' credentials. */
 export const deployKinds: readonly ConnectionKind[] = ["cloudflare", "vercel"]
 export const isDeployKind = (kind: ConnectionKind): boolean => deployKinds.includes(kind)
 
-/** What a Cloudflare account id looks like (32 letters and digits); the server checks the same. */
 const accountId = /^[0-9a-fA-F]{32}$/
 
-/** What is wrong with a Cloudflare token and account id a person typed, in words; "" when they look right. */
 export function cloudflareProblem(token: string, account: string, connected: boolean): string {
   if (!connected && token.trim() === "") return "Paste your Cloudflare API token first."
   if (!connected && account.trim() === "") return "Paste your Cloudflare account id too."
@@ -24,11 +20,9 @@ export function cloudflareProblem(token: string, account: string, connected: boo
   return ""
 }
 
-/** The shape of a Google Cloud project ID (6 to 30 lowercase letters, digits and hyphens, starting with a letter) and of a location (global, us, europe-west4). The server checks the same. */
 const projectId = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/
 const location = /^[a-z]+(?:-[a-z]+[0-9]+)?$/
 
-/** What is wrong with a Google Cloud project and location a person typed, in words; "" when they look right. */
 export function gcpProblem(project: string, loc: string): string {
   if (!projectId.test(project.trim())) return "Enter the Google Cloud project ID: 6 to 30 lowercase letters, digits and hyphens. It is not the project's name or number."
   if (loc.trim() !== "" && (loc.trim().length > 40 || !location.test(loc.trim()))) return "The location is global, a multi-region such as us or eu, or a region such as europe-west4."
@@ -41,7 +35,6 @@ export function when(iso?: string): string {
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
 }
 
-/** "3 hours ago", "just now": when a run last used a connection. */
 export function ago(iso: string | undefined, now = Date.now()): string {
   if (!iso) return ""
   const t = new Date(iso).getTime()

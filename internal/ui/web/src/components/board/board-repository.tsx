@@ -3,7 +3,6 @@ import { ArrowSquareOut, GitPullRequest, GithubLogo, ListChecks } from "@phospho
 import { Button } from "@/components/optics/button"
 import { safeGitHubURL } from "@/lib/board"
 
-/** The project's GitHub repository on its board: the link, and a way to its issues and pull requests. The tickets themselves are the board's cards, which already sync with the repository's issues. */
 export function BoardRepository({ repository, url }: { repository: string; url?: string }) {
   if (!repository) return null
   const href = safeGitHubURL(url)?.replace(/\/+$/, "")

@@ -21,7 +21,6 @@ import { useApp } from "@/lib/store"
 
 type SignedIn = Extract<Session, { signedIn: true }>
 
-/** A single key must not fire while the person is typing, or while another dialog has the keyboard. */
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.getAttribute("role") === "textbox")
 }
@@ -46,7 +45,6 @@ export function CommandMenu({ user }: { user: SignedIn }) {
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase()
       const { commandOpen, setCommandOpen } = useApp.getState()
-      // The palette itself may close with its own shortcut; nothing else opens it over typing or another modal.
       const free = !isTyping(e.target) && !modalOpen()
       if (key === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         if (!commandOpen && !free) return
@@ -187,7 +185,6 @@ function Item({ icon, value, onSelect, children }: { icon: ReactNode; value: str
   )
 }
 
-/** The selected row gets a bar on its left edge as well as a fill, so the keyboard position survives low-contrast themes. */
 const itemClass = "before:bg-primary relative before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:opacity-0 data-[selected=true]:before:opacity-100"
 
 function Key({ children }: { children: ReactNode }) {

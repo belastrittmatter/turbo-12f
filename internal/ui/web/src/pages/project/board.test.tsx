@@ -320,8 +320,6 @@ test("turning an automation on posts it and shows the new state", async () => {
   expect(await screen.findByRole("switch", { name: "Plans new tasks: on" })).toBeTruthy()
 })
 
-
-/** The board with one card replaced by a changed copy, wherever it is. */
 function withCard(id: string, extra: Partial<BoardCard>, base: Partial<BoardPage> = {}): BoardPage {
   const p = { ...page(), ...base }
   return { ...p, columns: p.columns.map((c) => ({ ...c, cards: c.cards.map((x) => (x.id === id ? { ...x, ...extra } : x)) })) }

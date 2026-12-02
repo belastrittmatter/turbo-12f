@@ -9,7 +9,6 @@ import { usePlace } from "@/components/shell/use-place"
 import { useTeamScope } from "@/lib/team-scope"
 import { cn } from "@/lib/utils"
 
-/** Names the project the page belongs to ("All projects" at the workspace level) and switches between projects. A new project that is not created yet shows its temporary name with a Draft mark. */
 export function ProjectSwitcher() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -79,7 +78,6 @@ export function ProjectSwitcher() {
   )
 }
 
-/** One row of the menu: its content, then a check slot that stays reserved so the marks line up. */
 function Row({ on, children }: { on: boolean; children: ReactNode }) {
   return (
     <span className="flex flex-1 items-center gap-2">

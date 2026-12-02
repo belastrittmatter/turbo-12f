@@ -8,10 +8,6 @@ import { readCache, writeCache } from "@/lib/cache"
 
 const OWNERS_PATH = "/api/github/owners"
 
-/**
- * Where the person can create a GitHub repository, as GitHub sees it: their own login (ready only when the factory's
- * GitHub App is installed there on all repositories) and their organisations with such an installation.
- */
 export function useGitHubOwners(active: boolean) {
   const [owners, setOwners] = useState<GitHubOwnersResponse | null>(() => readCache<GitHubOwnersResponse>(OWNERS_PATH))
   const [checking, setChecking] = useState(false)
@@ -35,8 +31,6 @@ export function useGitHubOwners(active: boolean) {
   return { owners, checking, recheck: () => void load() }
 }
 
-/** GitHub refuses a new repository in an account where the App is not installed on all repositories: say so, link
- * the App's install page, and let the person check again once they installed it. */
 export function GitHubAppNotice({
   login,
   installUrl,
@@ -72,7 +66,6 @@ export function GitHubAppNotice({
   )
 }
 
-/** The notice for a connected GitHub whose own account cannot take a new repository yet. */
 export function GitHubAppCheck({ active }: { active: boolean }) {
   const { owners, checking, recheck } = useGitHubOwners(active)
   if (!active || !owners || owners.login_ready !== false || !owners.login) return null

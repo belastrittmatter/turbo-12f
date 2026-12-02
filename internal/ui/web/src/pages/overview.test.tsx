@@ -57,7 +57,6 @@ const timeline: TimelinePage = {
   totals: { spans: 1, conversations: 1, seconds: 1, waitSeconds: 0, tokensIn: 1, tokensOut: 1, cacheRead: 0, cacheWrite: 0, costUsd: 0.5, toolCalls: 4, toolFailures: 2 },
 }
 
-/** What the conversation endpoint answers; null leaves the overview with only its own payload. */
 let conversation: ConversationPage | null = null
 
 let laneQuestions: QuestionEntry[] = []

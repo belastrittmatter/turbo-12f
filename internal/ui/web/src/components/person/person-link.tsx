@@ -4,10 +4,6 @@ import { Link } from "react-router"
 import { loadPeople, usePerson } from "@/lib/people"
 import { cn } from "@/lib/utils"
 
-/**
- * Wraps a person, given by email, in a link to their page when the viewer may know their handle (they share a team, or it
- * is the viewer). Anyone else stays plain text: a page cannot be opened without a handle to open it by.
- */
 export function PersonLink({ email, children, className, ...rest }: { email: string } & Omit<ComponentProps<typeof Link>, "to">) {
   const person = usePerson(email)
   useEffect(() => {

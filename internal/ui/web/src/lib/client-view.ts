@@ -4,7 +4,6 @@ import { nowTone } from "@/components/status"
 export type StatusTone = "ontrack" | "needs" | "blocked"
 export type ClientStatus = { tone: StatusTone; title: "On track" | "Needs you" | "Blocked"; why: string }
 
-/** Where a piece of work stands, in the words a client uses. */
 export const stages = [
   { key: "discuss", label: "Discuss", hint: "We agree what you want." },
   { key: "plan", label: "Plan", hint: "The plan is written and confirmed." },
@@ -16,7 +15,6 @@ export const stages = [
 
 export type StageKey = (typeof stages)[number]["key"]
 
-/** Index of the stage that comes after the last one: everything is finished. */
 export const allDone = stages.length
 
 const STUCK = "Stuck: needs you"
@@ -26,7 +24,6 @@ const finishedStates: Record<string, true> = { "Ready to try on the test site": 
 
 type RequestRow = ProjectPage["requests"][number]
 
-/** The stage one conversation of a project is in, from what the project list already says about it. */
 export function requestStage(r: Pick<RequestRow, "state" | "building" | "needsYou" | "lanes" | "lanesDone">): number {
   if (r.state.startsWith("done")) return allDone
   if (r.lanes === 0) return 0
@@ -35,7 +32,6 @@ export function requestStage(r: Pick<RequestRow, "state" | "building" | "needsYo
   return r.needsYou ? 3 : 2
 }
 
-/** The stage a single conversation is in, from the state of each of its parts. */
 export function conversationStage(d: Pick<OverviewPage, "lanes" | "bound" | "building" | "release">): number {
   if (d.release.state === "delivered") return allDone
   if (d.lanes.length === 0) return 0
@@ -114,7 +110,6 @@ export type NextMilestone = { name: string; done: number; total: number; etaDays
 
 const day = 86400
 
-/** The first milestone that is not finished, and how long it takes at the pace the project has kept so far. */
 export function nextMilestone(d: Pick<ProjectPage, "milestones" | "started" | "tasksReady">, now: number): NextMilestone | null {
   const open = [...d.milestones].filter((m: MilestoneStat) => m.tasksDone < m.tasksTotal).sort((a, b) => a.sprint - b.sprint)[0]
   if (!open) return null
@@ -126,10 +121,6 @@ export function nextMilestone(d: Pick<ProjectPage, "milestones" | "started" | "t
 
 export type SpendForecast = { spent: number; expected: number; perTask: number }
 
-/**
- * What the planned scope is likely to cost in all, from the cost of each task finished so far. With work whose cost was
- * never reported the per-task figure would be too low, so there is no forecast then.
- */
 export function spendForecast(spend: Spend, tasksReady: number, tasksTotal: number, allCostsKnown: boolean): SpendForecast | null {
   if (!allCostsKnown || tasksReady <= 0 || tasksTotal < tasksReady || spend.usd <= 0) return null
   const perTask = spend.usd / tasksReady
@@ -142,7 +133,6 @@ function isoDay(ts: number): string {
   return new Date(ts * 1000).toISOString().slice(0, 10)
 }
 
-/** Running totals of conversations started and conversations delivered, one point per day that anything happened, plus today. */
 export function deliverySeries(started: number[], delivered: number[], now: number): DeliveryPoint[] {
   const days = new Map<string, { started: number; delivered: number }>()
   const bump = (ts: number, key: "started" | "delivered") => {
@@ -170,7 +160,6 @@ export function deliverySeries(started: number[], delivered: number[], now: numb
 
 export type StepPoint = { date: string; steps: number }
 
-/** Running total of work steps finished, one point per day that a step ended, plus today. */
 export function stepSeries(endedMs: (number | null)[], nowMs: number): StepPoint[] {
   const perDay: Record<string, number> = {}
   for (const ms of endedMs) {

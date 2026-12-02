@@ -1,5 +1,4 @@
 export type Level = "viewer" | "editor" | "client"
-/** `role` is the viewer's role in the team that owns the project; it decides which view they read. */
 export type ReqAccess = { editor: boolean; acceptor: boolean; run: boolean; role?: "operator" | TeamRole }
 
 export type Session =
@@ -12,7 +11,6 @@ export type Session =
       tailscale?: string
       github?: boolean
       tailscaleAutoSignIn?: boolean
-      /** Whether this factory lets a person create an account with an email address (GitHub sign-up needs nothing). */
       signUp?: boolean
     }
   | {
@@ -27,12 +25,10 @@ export type Session =
       profileReady?: boolean
       displayName?: string
       handle?: string
-      /** "" (initials), "preset:<name>" or "blob:<sha256>". */
       avatar?: string
       tailscale?: string
       currentTailscale?: string
       csrf: string
-      /** What this person may start, decided on the server by what they connected. */
       can?: Capabilities
     }
 
@@ -123,9 +119,7 @@ export type GitHubReposResponse = {
 
 export type GitHubOwnersResponse = {
   login: string
-  /** False when the GitHub App is not installed on the person's own account on all repositories. */
   login_ready: boolean
-  /** The App's install page; "" when the factory cannot name the App. */
   install_url: string
   orgs: string[]
 }
@@ -158,7 +152,6 @@ export type NotificationItem = {
   title: string
   what: string
   read: boolean
-  /** A request to join a team: the team, who asks, and the check code to compare with them. */
   team?: string
   email?: string
   code?: string
@@ -184,14 +177,12 @@ export type ProjectTeamRef = {
   name: string
 }
 
-/** Owner, member and viewer are the factory's people; a client pays and asks the team to deliver. */
 export type TeamRole = "owner" | "member" | "viewer" | "client"
 
 export type TeamSummary = {
   slug: string
   name: string
   description?: string
-  /** The team's picture, like a person's avatar. */
   icon?: string
   role: string
   canManage: boolean
@@ -200,10 +191,8 @@ export type TeamSummary = {
   projects: string[]
 }
 
-/** Someone asking to join the team; admins compare the code with the person before they answer. */
 export type TeamRequest = { email: string; name?: string; handle?: string; code: string; created: number }
 
-/** What a person sees when they open a team they are not on. */
 export type TeamAskPage = { slug: string; name: string; description?: string; state: "none" | "asked"; code?: string; created?: number }
 
 export type TeamMemberPending = { by: string; created: number }
@@ -278,7 +267,6 @@ export type TeamPage = {
   members: TeamMemberView[]
   projects: TeamProjectRow[]
   availableProjects: string[]
-  /** People asking to join; only admins get them. */
   requests?: TeamRequest[]
   teamRoles: TeamRoleStat[]
   contributors: ContributorStat[]
@@ -301,7 +289,6 @@ export type HomeRequest = {
   title: string
   fullTitle: string
   project: string
-  /** Temporary project name while `project` is empty: the conversation starts a new project that is not created yet. */
   draftProject?: string
   repository?: RequestRepository
   now: string
@@ -313,7 +300,6 @@ export type HomeRequest = {
   pinned?: boolean
   source?: RequestSource
   sources?: RequestSource[]
-  /** It waited on a person for longer than its project's limit: `now` says so and it is not counted as waiting on you. */
   waitPaused?: boolean
 }
 
@@ -380,7 +366,6 @@ export type EventRow = {
 }
 export type InboxItem = { request: string; title: string; what: string; kind: "part" | "signoff"; lane: string }
 export type Task = { lane: string; title: string; state: string; reason: string; resumable: boolean }
-/** The history behind one cell: how many attempts the step took and how often a later step sent the part back to it. */
 export type CellRun = { attempts: number; sentBack?: number; sentBackBy?: string[] }
 export type Lane = Task & { cells: StepCell[]; runs?: CellRun[] }
 export type StepSummary = {
@@ -424,13 +409,11 @@ export type PageBase = {
   source?: RequestSource
   sources?: RequestSource[]
   maxIssues?: number
-  /** The conversation waited on a person for longer than its project's limit: `now` says so, pages stop polling, and it is not counted as waiting on you. */
   waitPaused?: boolean
 }
 export type Job = { busy: boolean; failed: string }
 export type Preview = { running: boolean; url: string; other: string; failed: string }
 
-/** The project's free test site on the internet ("Try it online"): one state. `url` is set only while it is live, `remainingSeconds` is the time left when it was read. */
 export type TrySite = {
   state: "none" | "building" | "live" | "expired" | "refused" | "failed"
   url?: string
@@ -438,7 +421,6 @@ export type TrySite = {
   remainingSeconds?: number
   reason?: string
   provider?: string
-  /** When the latest attempt was made. */
   at?: string
   busy: boolean
   canPublish: boolean
@@ -503,13 +485,11 @@ export type ReviewBrief = {
   volume: { lanes: number; tokens: number; usd: number; seconds: number }
 }
 
-/** Where a conversation's dollar figure comes from: priced from recorded agent spans, taken from role reports, or not reported by the tools that ran. */
 export type CostSource = "priced" | "reported" | "unreported"
 
 export type OverviewPage = PageBase &
   Job & {
     steps: string[]
-    /** The team member who does each step, when the conversation runs as a team. */
     owners?: Record<string, string>
     lanes: Lane[]
     spend: Spend
@@ -535,7 +515,6 @@ export type OverviewPage = PageBase &
 export type ProgressPage = PageBase &
   Job & {
     steps: string[]
-    /** The team member who does each step, when the conversation runs as a team. */
     owners?: Record<string, string>
     lanes: Lane[]
     spend: Spend
@@ -722,7 +701,6 @@ export type ConversationPage = PageBase &
       turn: number
       writer: string
       ts: number
-      /** Factory messages: whole seconds from the person's message it answers to the reply; absent when unknown. */
       took?: number
       images?: ImageAttachment[]
       questions?: ContextQuestion[]
@@ -1025,7 +1003,6 @@ export type ProjectPage = {
   archived?: boolean
   archivedAt?: string
   level: "viewer" | "editor" | "client" | "operator"
-  /** The viewer's role in the team that owns the project; it decides which view they read. */
   role?: "operator" | TeamRole
   canStart: boolean
   canManageAccess: boolean
@@ -1165,7 +1142,6 @@ export type ProjectPromotion = {
   class?: string
   previous?: string
   detail?: string
-  /** Where a real deploy went live. */
   url?: string
   at: number
 }
@@ -1180,7 +1156,6 @@ export type ProjectBuild = {
 export type DeploymentsPage = {
   project: string
   target: string
-  /** The viewer connected a hosting account, so their releases deploy for real. */
   connected: boolean
   trySite?: TrySite
   preview: Preview
@@ -1555,20 +1530,16 @@ export type BoardGitHubRef = {
   url: string
 }
 
-/** What the factory's run behind a card asks of the viewer; empty when nothing does. */
 export type BoardNeed = "reply" | "ok" | "build" | "retry" | "signoff"
 
 export type BoardPartState = "idle" | "run" | "pass" | "ok" | "fail"
 
-/** The factory's run behind a card: where its conversation stands, what it says it is doing, what it needs from the viewer. */
 export type BoardRun = {
-  /** 0 Ask, 1 Confirm, 2 Run, 3 Release, 4 released. */
   stage: number
   words: string
   running: boolean
   needs?: BoardNeed
   stuck?: boolean
-  /** It waited on a person for longer than its limit: `words` say so and nothing is asked of the viewer. */
   waitPaused?: boolean
   parts: BoardPartState[]
 }
@@ -1589,13 +1560,10 @@ export type BoardCard = {
   prUrl?: string
   syncError?: string
   createdBy?: string
-  /** The viewer filed this card or opened the conversation working on it. */
   mine?: boolean
   run?: BoardRun
-  /** The factory opened this issue itself; `lane` is the lane of its plan the issue stands for. */
   factory?: boolean
   lane?: string
-  /** A person handed this card to the factory and it has not collected it yet. */
   ready?: boolean
 }
 
@@ -1623,13 +1591,9 @@ export type BoardPage = {
   project: string
   repository: string
   repositoryUrl: string
-  /** An Editor of the project: runs the factory from the board. */
   canEdit: boolean
-  /** Files tickets and comments: Editors and the team's clients. */
   canCreate?: boolean
-  /** The viewer's role in the team that owns the project. */
   role?: string
-  /** The layout that follows from the role. */
   view?: "client" | "factory"
   viewer: string
   total: number
@@ -1723,7 +1687,6 @@ export type TimelinePage = {
   project: string
   startMs: number | null
   endMs: number | null
-  /** When the server read this page; the clock that running bars are measured against. */
   asOfMs: number
   running: boolean
   spans: TimelineSpan[]
@@ -1825,7 +1788,6 @@ export type ConnectionView = {
   expiresAt?: string
   lastUsedAt?: string
   reconnect?: boolean
-  /** Whose entitlement agy runs on: "Personal Google account", "Google Cloud project my-proj (global)" or "Gemini API key". */
   licence?: string
 }
 
@@ -1836,20 +1798,15 @@ export type ConnectionsPage = {
   githubSignIn: boolean
   sealing: boolean
   shared: boolean
-  /** An Operator or an Editor of a project: the people who may connect a hosting account. */
   canDeploy: boolean
 }
 
-/** The people the viewer shares a team with, and themselves: whose picture and handle they may show anywhere. */
 export type PersonView = { email: string; handle?: string; avatar?: string }
 export type PeoplePage = { people: PersonView[] }
 
-/** Whether a handle can be claimed, answered while the person types it. */
 export type HandleCheck = { handle: string; ok: boolean; reason?: string; suggestion?: string }
 
-/** What a person did, as the viewer may see it: GET /api/people/{handle}/activity and /api/t/{team}/activity. */
 export type ActivityKind = "conversation" | "answer" | "plan" | "signoff" | "release" | "ticket" | "comment"
-/** Counts per kind; a kind with no actions is left out. */
 export type ActivityKinds = {
   conversation?: number
   answer?: number
@@ -1863,14 +1820,11 @@ export type ActivityDay = { date: string; count: number; level: 0 | 1 | 2 | 3 | 
 export type ActivityItem = { date: string; at: string; kind: ActivityKind; count: number; project?: string; ref?: string; title?: string }
 export type ActivityPage = {
   handle: string
-  /** The calendar year shown, or 0 for the last 52 weeks. */
   year: number
-  /** First and last day (UTC dates, YYYY-MM-DD) of the heat map. */
   start: string
   end: string
   total: number
   max: number
-  /** Only days with activity. */
   days: ActivityDay[]
   kinds: ActivityKinds
   years: number[]
@@ -1878,7 +1832,6 @@ export type ActivityPage = {
   feedHasMore: boolean
 }
 
-/** A person's page: GET /api/people/{handle}; `me` is the viewer. */
 export type PersonTeam = { slug: string; name: string; icon?: string; role: TeamRole }
 export type PinnedProject = { name: string; repository?: string; team?: string }
 export type PersonProfile = {
@@ -1891,7 +1844,6 @@ export type PersonProfile = {
   self: boolean
   teams: PersonTeam[]
   pinned: PinnedProject[]
-  /** Projects the person may pin; only on their own page. */
   pinnable?: string[]
   limits: { bio: number; pinned: number }
 }

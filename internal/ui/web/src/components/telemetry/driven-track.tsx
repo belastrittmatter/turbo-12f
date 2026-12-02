@@ -1,9 +1,5 @@
 import { cn } from "@/lib/utils"
 
-/**
- * Progress as a track: the racing line is the part already driven and the marker is "you are here".
- * Dots mark what is left. Used for one measure per screen.
- */
 export function DrivenTrack({ value, max, label, className }: { value: number; max: number; label: string; className?: string }) {
   const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0
   return (

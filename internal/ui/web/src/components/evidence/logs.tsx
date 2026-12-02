@@ -45,7 +45,6 @@ function MomentLine({ e, conversation }: { e: EventRow; conversation: string }) 
   )
 }
 
-/** The short version: the headline and the moments worth a look. The rest of the log is a click away. */
 export function LogsSimple({ conversation, events }: { conversation: string; events: EventRow[] }) {
   const head = logsHeadline(events, problemCount(events))
   const moments = useMemo(() => keyMoments(events), [events])
@@ -178,7 +177,6 @@ function EventTableRow({ e, open, active, onToggle }: { e: EventRow; open: boole
 
 const pageSize = 100
 
-/** The long version: every event in order with its step and the hash that seals it to the one before. */
 export function LogsDetailed({ events }: { events: EventRow[] }) {
   const head = logsHeadline(events, problemCount(events))
   const [text, setText] = useState("")

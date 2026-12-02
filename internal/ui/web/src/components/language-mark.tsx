@@ -6,8 +6,6 @@ import { Tip } from "@/components/optics/tooltip"
 
 export const MAX_REPO_LANGUAGES = 4
 
-// GitHub linguist colors for common languages. The API sends the live linguist
-// color; this table covers repositories whose breakdown is missing.
 const linguistColors: Record<string, string> = {
   TypeScript: "#3178c6",
   JavaScript: "#f1e05a",
@@ -64,13 +62,11 @@ function luminance(hex: string): number {
   return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
 }
 
-// Monogram for languages without a bundled brand mark.
 function monogram(name: string): string {
   const letters = name.replace(/[^A-Za-z0-9]/g, "")
   return letters.length === 0 ? "?" : letters[0]!.toUpperCase() + (letters[1] ?? "").toLowerCase()
 }
 
-/** Top languages of a repository (≤ 4); falls back to the single primary language when no breakdown is known. */
 export function repoLanguages(repo: Pick<GitHubRepo, "languages" | "language">): GitHubRepoLanguage[] {
   const list = repo.languages?.filter((l) => l.name && l.share > 0) ?? []
   if (list.length > 0) return list.slice(0, MAX_REPO_LANGUAGES)
@@ -84,7 +80,6 @@ export function languageLabel(language: GitHubRepoLanguage, withShare: boolean):
 export function LanguageMark({ language, className }: { language: Pick<GitHubRepoLanguage, "name" | "color">; className?: string }) {
   const color = languageColor(language)
   const logo = LANGUAGE_LOGO_PATHS[language.name]
-  // Near-black linguist colors vanish on dark surfaces, so those marks follow the text color instead.
   const glyph = luminance(color) < 0.35 ? "currentColor" : color
   return (
     <svg viewBox="0 0 16 16" role="img" aria-label={language.name} className={cn("text-foreground size-4 shrink-0", className)}>

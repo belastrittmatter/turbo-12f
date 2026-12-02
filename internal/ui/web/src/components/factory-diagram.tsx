@@ -50,7 +50,6 @@ function edgeDash(kind: EdgeKind): string | undefined {
   return undefined
 }
 
-/** The fullscreen pipeline is a dialog: the rest of the page is out of reach, Tab stays inside and focus starts on Exit. */
 function FullscreenFrame({ title, subtitle, onExit, children }: { title: string; subtitle: string; onExit: () => void; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null)
   const exit = useRef<HTMLButtonElement>(null)
@@ -92,7 +91,6 @@ export function FactoryDiagram({
   detailed: boolean
   variant?: "full" | "preview"
   onSeqAdvance?: () => void
-  /** Change it when the page learns that work started or stopped: the map reads again at once instead of waiting for a poll that only runs while it works. */
   refreshKey?: string | number
 }) {
   const mode = variant === "preview" ? "simple" : detailed ? "detailed" : "simple"
@@ -300,14 +298,12 @@ export function FactoryDiagram({
   )
 }
 
-/** How long a running step has been going, read when its tooltip opens. */
 function RunningFor({ started }: { started: number }) {
   const [now] = useState(() => Date.now())
   if (started <= 0) return null
   return <> · for {formatDuration(Math.max(0, now / 1000 - started))}</>
 }
 
-/** "Build: done after 3 attempts, sent back twice by Tests", as Parts by step says it; a step waiting on a person has no cell there, so it says what it waits for. */
 function stepSentence(st: DisplayStep): string {
   if (st.status === "parked") return `${st.label}: waiting for your OK`
   return cellSentence(st.key, st.cell, { attempts: st.attempts, sentBack: st.sentBack, sentBackBy: st.sentBackBy })
@@ -322,12 +318,10 @@ const frameLook: Record<NodeStatus, string> = {
   stopped: "",
 }
 
-/** The node's outline: 1px in its owner's colour, faint while the step is done or waiting, 2px at full strength while an agent works on it. Red only for a stopped step. */
 function NodeFrame({ owner, status }: { owner: Owner; status: NodeStatus }) {
   return <span aria-hidden className={cn("pointer-events-none absolute inset-0 rounded-[inherit] border", status === "stopped" ? "border-danger" : owner.border, frameLook[status])} />
 }
 
-/** One step of a part: the state icon Parts by step draws inside a frame in its owner's colour, its name under it. The tooltip says the rest. */
 function StepBlock({ st, selected, onSelect }: { st: DisplayStep; selected: boolean; onSelect: () => void }) {
   const owner = owners[st.owner]
   const sentence = stepSentence(st)
@@ -373,7 +367,6 @@ function StepBlock({ st, selected, onSelect }: { st: DisplayStep; selected: bool
   )
 }
 
-/** The nodes and edges. Memoized so that panning (a new camera transform every pointer move) moves the wrapper only and never re-renders them. */
 const DiagramScene = memo(function DiagramScene({ layout, selected, onSelect }: { layout: LayoutResult; selected: SelectedNode; onSelect: (next: SelectedNode) => void }) {
   return (
     <>

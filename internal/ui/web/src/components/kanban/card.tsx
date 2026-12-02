@@ -26,15 +26,12 @@ type Props = {
   view: BoardView
   mode: CardMode
   draggable: boolean
-  /** An Editor of the project: the card offers to start its run. */
   canEdit: boolean
   detailed?: boolean
-  /** An action on this card is on its way. */
   busy?: boolean
   onOpen: (card: BoardCard) => void
   onStart: (card: BoardCard) => void
   onAct: (card: BoardCard, need: BoardNeed) => void
-  /** Hand the card to the factory (true) or take it back (false). */
   onReady: (card: BoardCard, ready: boolean) => void
   onPointerDown: (card: BoardCard, e: PointerEvent<HTMLElement>) => void
   onKeyDown: (card: BoardCard, e: KeyboardEvent<HTMLElement>) => void
@@ -51,10 +48,6 @@ const asks: Record<BoardNeed, { text: string; action: string }> = {
 
 const quiet = "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded underline-offset-2 outline-none hover:underline focus-visible:ring-2"
 
-/**
- * One ticket on the track: what it is, how far its run has got (the slanted pips), plain words for where it stands,
- * and, when the run needs the viewer, a kerb edge with the button that settles it.
- */
 export function KanbanCard({ card, assignees, view, mode, draggable, canEdit, detailed = false, busy = false, onOpen, onStart, onAct, onReady, onPointerDown, onKeyDown, consumeClick }: Props) {
   const landing = useLanding()
   const github = card.github ? safeGitHubURL(card.github.url) : undefined

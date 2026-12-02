@@ -98,7 +98,6 @@ export function subscribeLive<T>(path: string, ms: number, onUpdate: (snap: Live
   return stop
 }
 
-/** `ms` is how often the feed reads again; 0 reads it once, when someone starts watching, and never again (`refreshLive` still reads it). */
 export function useLive<T>(path: string, ms: number): Live<T> {
   const subscribe = useCallback((notify: () => void) => watch(path, ms, notify), [path, ms])
   const snap = useSyncExternalStore(subscribe, () => feeds.get(path)?.snap ?? cachedSnap(path))

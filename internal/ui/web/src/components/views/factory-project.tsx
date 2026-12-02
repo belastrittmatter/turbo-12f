@@ -47,7 +47,6 @@ function RangeTabs({ value, onChange }: { value: MetricsRange; onChange: (r: Met
 
 type Ranked = { key: string; label: ReactNode; share: number; right: ReactNode }
 
-/** A ranked list: the label left, the value right, a faint bar behind whose width is the share. */
 function RankedList({ rows, label }: { rows: Ranked[]; label: string }) {
   return (
     <ul aria-label={label} className="space-y-px">
@@ -67,7 +66,6 @@ type Request = ProjectPage["requests"][number]
 const unfinished = (d: ProjectPage): Request[] => d.requests.filter((r) => !r.state.startsWith("done"))
 const stuck = (r: Request) => nowTone(r.now ?? "") === "danger"
 
-/** Quality measures that went past their limit, ranked by how often; within limits is one positive line. */
 function SloppinessTile({ id, title, metrics, to }: { id: string; title: string; metrics: SloppinessMetric[]; to: string }) {
   const hot = metrics.filter((m) => m.breaches > 0).toSorted((a, b) => b.breaches - a.breaches)
   const most = hot[0]?.breaches ?? 1
@@ -259,7 +257,6 @@ function ChecksPanels({ project, d }: { project: string; d: ProjectPage }) {
   )
 }
 
-/** The part of the factory view that depends on who is looking. */
 export function FactoryProjectPanels({ layout, project, d }: { layout: FactoryLayout; project: string; d: ProjectPage }) {
   if (layout === "operator") return <OperatorPanels project={project} d={d} />
   if (layout === "lead") return <LeadPanels project={project} />

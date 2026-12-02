@@ -193,7 +193,6 @@ function Turn({
   )
 }
 
-/** Where the draft's files live, for those who read them: srs.md and the change folder. */
 function DraftFiles({ path }: { path: string }) {
   return (
     <Tip label="The draft's files: srs.md and the change folder">
@@ -215,8 +214,6 @@ function MessageNav({ messages }: { messages: Message[] }) {
   const people = messages.flatMap((m, i) => (m.from === "person" ? [{ m, i }] : []))
   if (people.length < 2) return null
 
-  // A message's dot is lit while the message or any reply of its turn (everything up to the next message of the
-  // person; the cards after the last message belong to the last one) is on screen.
   const inView = new Set(visibleMessageIds)
   const lit = people.map(({ i }, n) => {
     const end = people[n + 1]?.i ?? messages.length

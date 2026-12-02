@@ -18,7 +18,6 @@ function stateOf(c: ConnectionView, unavailable: boolean): State {
   return unavailable ? "unavailable" : "idle"
 }
 
-/** A missing setup is amber; an expired sign-in blocks runs, so it is the one red. */
 const status: Record<State, { tone: Tone; word: string }> = {
   connected: { tone: "success", word: "Connected" },
   expired: { tone: "danger", word: "Expired" },
@@ -26,7 +25,6 @@ const status: Record<State, { tone: Tone; word: string }> = {
   unavailable: { tone: "warn", word: "Not set up" },
 }
 
-/** The outcome of "Test connection", one line per thing the connection holds. */
 export function TestOutcome({ results, testing }: { results?: ConnectionTestResult[]; testing: boolean }) {
   if (testing) {
     return (
@@ -50,7 +48,6 @@ export function TestOutcome({ results, testing }: { results?: ConnectionTestResu
   )
 }
 
-/** One of the person's own connections: its name (what it is used for in a tooltip), its state and the actions that change or check it. */
 export function ConnectionRow({
   connection,
   unavailable = false,
@@ -59,7 +56,6 @@ export function ConnectionRow({
   outcome,
 }: {
   connection: ConnectionView
-  /** GitHub sign-in is not configured on this factory, so there is nothing to connect. */
   unavailable?: boolean
   detailed: boolean
   action: ReactNode

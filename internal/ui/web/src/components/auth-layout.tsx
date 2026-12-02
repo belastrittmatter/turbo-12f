@@ -14,10 +14,6 @@ const stages = [
 const LIGHTS = 5
 const LIGHTS_SEEN = "t12.lights"
 
-/**
- * The start lights: five go on one by one, then all go out. It runs once per browser session, and never when
- * the person asked for reduced motion; the lights then rest dim.
- */
 function StartLights() {
   const row = useRef<HTMLSpanElement>(null)
   useEffect(() => {

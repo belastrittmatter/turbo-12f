@@ -1,7 +1,3 @@
-/**
- * A picture is one short descriptor, the same for a person's avatar and a team's icon: "" for the initials the app draws,
- * "preset:<name>" for a generated one, "blob:<sha256>" for an uploaded one. The names here match `access.AvatarPresets`.
- */
 export const AVATAR_PRESETS = [
   "orchid-kerb",
   "chequer",
@@ -30,7 +26,6 @@ export function parsePicture(descriptor: string | undefined): Picture {
   return { kind: "initials" }
 }
 
-/** Two letters from a name or an email. */
 export function initialsOf(label: string): string {
   const parts = label.replace(/@.*$/, "").split(/[\s._-]+/).filter(Boolean)
   return ((parts[0]?.[0] ?? "?") + (parts.length > 1 ? (parts[1]?.[0] ?? "") : "")).toUpperCase()

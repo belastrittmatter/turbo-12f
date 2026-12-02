@@ -82,8 +82,6 @@ export const cellMeta: Record<StepCell, { label: string; tone: Tone }> = {
   "": { label: "Not reached", tone: "neutral" },
 }
 
-/** The running look, shared by the Progress track and every step cell: a filled dot with a turning notch and a soft
- * pulse, still when the person asks for reduced motion. */
 export function RunningMark({ className, label = "Running" }: { className?: string; label?: string }) {
   return (
     <span role="img" aria-label={label} className={cn("relative inline-grid size-5 shrink-0 place-items-center", className)}>

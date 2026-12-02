@@ -10,7 +10,6 @@ import { refreshProjects } from "@/lib/projects"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
-/** Projects an Operator archived; they stay out of the lists until restored. */
 export function ArchivedProjects() {
   const archived = useApp((s) => s.home?.archivedProjects)
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)

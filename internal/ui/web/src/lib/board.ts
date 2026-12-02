@@ -2,7 +2,6 @@ import type { BoardAssignee, BoardCard, BoardColumn, BoardColumnId, BoardTicketK
 
 export const columnOrder: BoardColumnId[] = ["backlog", "implement", "verify", "done"]
 
-/** The kinds of ticket a person files; the kind is the card's first label and the issue's label on GitHub. */
 export const ticketKinds: { value: BoardTicketKind; label: string; hint: string }[] = [
   { value: "feedback", label: "Feedback", hint: "Something to change or improve" },
   { value: "bug", label: "Bug", hint: "Something that does not work" },
@@ -13,18 +12,15 @@ export function kindOf(labels: string[]): BoardTicketKind | null {
   return ticketKinds.find((k) => labels.includes(k.value))?.value ?? null
 }
 
-/** Labels the factory keeps on its own: the board shows them as the card's state, not as labels a person set. */
 export function isFactoryLabel(label: string): boolean {
   return label.startsWith("t12:") || label.startsWith("status:")
 }
 
-/** The labels a person reads on a card: the kind and the factory's own labels are shown another way. */
 export function visibleLabels(labels: string[]): string[] {
   const kind = kindOf(labels)
   return labels.filter((l) => l !== kind && !isFactoryLabel(l))
 }
 
-/** The card to look at next when a person presses an arrow key on one: the neighbour in its lane, or the nearest card in the lane beside it. */
 export function neighbour(columns: BoardColumn[], id: string, step: "left" | "right" | "up" | "down"): string | null {
   const at = findCard(columns, id)
   if (!at) return null
@@ -188,7 +184,6 @@ export type BoardSyncResult = {
   warnings: string[]
 }
 
-/** True when a sync's warnings say the repository's issues could not be read, so an empty Backlog means "unknown", not "none". */
 export function githubUnreadable(warnings: string[]): boolean {
   return warnings.some((w) => /could not read github/i.test(w))
 }

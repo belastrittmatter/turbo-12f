@@ -141,7 +141,6 @@ test("a read that takes longer than the poll interval is let land instead of bei
   })
   expect(result.current.data?.n).toBe(1)
 
-  // The second read starts at 5 s and needs 12 s; the polls at 10 s and 15 s must wait for it, not start (and cancel) reads of their own.
   for (const step of [5000, 5000, 5000, 3000]) {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(step)

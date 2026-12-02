@@ -22,7 +22,6 @@ function Pick({ checked, disabled, onChange, children, className }: { checked: b
   )
 }
 
-/** Pick what Observer watches: whole projects, or single conversations. Nothing is saved until Apply. */
 export function ObserverScope({ observer, operator, onClose }: { observer: ObserverPage; operator: boolean; onClose: () => void }) {
   const [draftProjects, setDraftProjects] = useState<string[] | null>(null)
   const [draftConvs, setDraftConvs] = useState<string[] | null>(null)

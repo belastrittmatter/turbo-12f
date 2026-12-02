@@ -1,12 +1,5 @@
 import { useSyncExternalStore } from "react"
 
-/**
- * Where the Observer docks on a page that has room for it. The conversation registers three things:
- * - `trigger`: the element its eye button is drawn into while the drawer is closed;
- * - `drawer`: the element the drawer panel is drawn into, beside the conversation, while it is open;
- * - `room`: whether the page is wide enough to show the drawer beside the conversation at all.
- * Without `room` the Observer opens as a sheet over the page instead.
- */
 type Dock = { trigger: HTMLElement | null; drawer: HTMLElement | null; room: boolean }
 
 let dock: Dock = { trigger: null, drawer: null, room: false }
@@ -49,7 +42,6 @@ function readOpen(): boolean {
 let open = readOpen()
 const openListeners = new Set<() => void>()
 
-/** The drawer stays open or closed for the rest of the browser session, across conversations and reloads. */
 export function setObserverDrawerOpen(next: boolean): void {
   if (open === next) return
   open = next
@@ -57,7 +49,6 @@ export function setObserverDrawerOpen(next: boolean): void {
     if (next) window.sessionStorage.setItem(OPEN_KEY, "1")
     else window.sessionStorage.removeItem(OPEN_KEY)
   } catch {
-    // Storage can be unavailable (private mode); the drawer then lasts until the page unloads.
   }
   for (const l of openListeners) l()
 }

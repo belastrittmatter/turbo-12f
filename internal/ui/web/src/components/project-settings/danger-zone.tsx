@@ -115,7 +115,6 @@ function DangerRow({ title, detail, action }: { title: string; detail: ReactNode
   )
 }
 
-/** Archive and delete: last on the page, set apart, and every button says exactly what it does. */
 export function DangerZone({ project, archived, archivedAt, onChanged }: { project: string; archived: boolean; archivedAt?: string; onChanged: () => void }) {
   const [archiving, setArchiving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)

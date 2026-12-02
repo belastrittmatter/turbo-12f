@@ -81,7 +81,6 @@ export function ProjectBoardPage() {
 
   const startGate = useCan().startConversation
 
-  /** The Start button: the card goes to Implement, which starts the factory's conversation for it. */
   const start = async (card: BoardCard) => {
     setBusyCard(card.id)
     try {
@@ -91,7 +90,6 @@ export function ProjectBoardPage() {
     }
   }
 
-  /** Hand a Backlog card to the factory, or take it back: the card shows the mark at once and the factory collects it on its next pass. */
   const markReady = async (card: BoardCard, ready: boolean) => {
     setBusyCard(card.id)
     try {
@@ -110,7 +108,6 @@ export function ProjectBoardPage() {
     await board.load()
   }
 
-  /** A run that only waits for a press: build it, or try the stopped part again. */
   const act = async (card: BoardCard, need: BoardNeed) => {
     if (!card.requestId) return
     setBusyCard(card.id)
@@ -124,7 +121,6 @@ export function ProjectBoardPage() {
   const dnd = useBoardDnd({ columns: visible, enabled: data?.canEdit === true, boardRef, onMove: (id, column, before) => void move(id, column, before) })
 
   const arrows: Record<string, "left" | "right" | "up" | "down"> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }
-  /** Arrows walk the board, Shift with left or right moves the card to the next lane, Space picks it up. */
   const onCardKey = (card: BoardCard, e: KeyboardEvent<HTMLElement>) => {
     const step = arrows[e.key]
     if (!step || dnd.drag || e.altKey || e.ctrlKey || e.metaKey) {

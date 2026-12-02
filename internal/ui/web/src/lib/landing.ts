@@ -4,18 +4,12 @@ import type { HomeRequest } from "@/api/types"
 import { conversationPath } from "@/lib/request-tabs"
 import { useApp } from "@/lib/store"
 
-/** What a conversation's stage is read from: the Ask stage is the one with nothing planned yet (as on the Overview page). */
 export type Stage = Pick<HomeRequest, "state" | "tasksTotal">
 
-/** A conversation still in its first stage: the factory is asking, nothing is planned. */
 export function isNewConversation(r: Stage): boolean {
   return r.state === "asking" && r.tasksTotal === 0
 }
 
-/**
- * Where opening a conversation from elsewhere lands: the chat while it is new, the Overview once it is under way. A
- * conversation that is not known yet lands on the chat. Links that name a page (Sign-off, a section) keep their path.
- */
 export function landingPath(id: string, r?: Stage): string {
   return conversationPath(id, r && !isNewConversation(r) ? "overview" : "")
 }
@@ -32,7 +26,6 @@ function find(list: readonly HomeRequest[] | undefined, id: string): HomeRequest
   return index.get(id)
 }
 
-/** `landingPath` for any conversation id, read from the workspace list; the page's own, fresher stage wins once it has been opened. */
 export function useLanding(): (id: string) => string {
   const requests = useApp((s) => s.home?.requests)
   const archived = useApp((s) => s.home?.archivedRequests)

@@ -12,10 +12,6 @@ import { cn } from "@/lib/utils"
 
 const MAX_BYTES = 4 * 1024 * 1024
 
-/**
- * Change a person's avatar or a team's icon: upload a picture, choose a generated one, or go back to the initials.
- * `path` is where the choice is posted; `current` is the descriptor now.
- */
 export function PictureEditor({
   path,
   current,

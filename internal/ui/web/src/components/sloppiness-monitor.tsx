@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils"
 const W = 260
 const H = 72
 
-/** One metric's trend over the range: a line through the daily means, the limit dashed, the bad side of it tinted. */
 export function TrendLine({ metric, fromMs, toMs, range }: { metric: SloppinessMetric; fromMs: number; toMs: number; range: string }) {
   const g = trendGeometry(metric, fromMs, toMs, W, H)
   const label =
@@ -117,8 +116,6 @@ function Offenders({ offenders }: { offenders: SloppinessOffender[] }) {
   )
 }
 
-/** Sloppiness of what the factory made, over time: trend lines per scope with their limits, and the conversations
- * furthest past them. Factory-wide without a project (operators only), or for one project. */
 export function SloppinessMonitor({ project, id = "sloppiness", className }: { project?: string; id?: string; className?: string }) {
   const [scope, setScope] = useState<Scope>("code")
   const [range, setRange] = useState<Range>("30d")

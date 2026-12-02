@@ -48,7 +48,6 @@ const fullStamp = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyl
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 
-/** "10:42" today, "Yesterday 10:42", "28 Nov, 10:42" this year, "28 Nov 2025, 10:42" before. */
 export function formatStamp(ts: number, now = Date.now()): string {
   const at = new Date(ts * 1000)
   const time = clock.format(at)
@@ -60,10 +59,8 @@ export function formatStamp(ts: number, now = Date.now()): string {
   return `${day}, ${time}`
 }
 
-/** The full date and time with seconds, for a tooltip. */
 export const formatStampFull = (ts: number): string => fullStamp.format(new Date(ts * 1000))
 
-/** "45s", "1m 12s", "2m", "1h 5m": how long something took, to the second until an hour. */
 export function formatTook(seconds: number): string {
   const s = Math.round(seconds)
   if (s < 60) return `${s}s`

@@ -2,14 +2,9 @@ import { Check } from "@phosphor-icons/react"
 
 import { cn } from "@/lib/utils"
 
-export type TrackStep = { id: string; title: string; /** The step holds something that needs fixing. */ problem?: boolean }
+export type TrackStep = { id: string; title: string; problem?: boolean }
 
-/**
- * The steps of a setup as a short track: the racing line covers the steps already driven, the step you are on is solid
- * orchid, and the dots are the steps still ahead. Every step stays reachable by keyboard and pointer.
- */
 export function StepsTrack({ label, steps, current, onSelect }: { label: string; steps: TrackStep[]; current: number; onSelect: (index: number) => void }) {
-  // Five labels do not fit a phone: the others shrink to their number.
   const crowded = steps.length > 3
   return (
     <nav aria-label={label}>

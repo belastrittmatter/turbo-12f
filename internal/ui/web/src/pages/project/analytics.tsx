@@ -16,7 +16,6 @@ import { usePage } from "@/lib/use-page"
 import { cn } from "@/lib/utils"
 import { ProjectPageFrame, projectApi, projectPath, useProjectName } from "@/pages/project/shared"
 
-/** One label and its value, left and right, with a dot in the colour the bar above uses. */
 function Legend({ items }: { items: { color?: string; label: string; value: ReactNode; tip?: string }[] }) {
   return (
     <ul className="space-y-1.5 text-sm">

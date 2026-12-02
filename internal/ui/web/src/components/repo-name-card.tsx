@@ -41,7 +41,6 @@ export function RepoNameCard({
   const orgs = Array.isArray(found?.orgs) ? found.orgs : []
   const owners = [...new Set([login, githubOwner, ...orgs].filter((o): o is string => Boolean(o)))]
   const owner = chosenOwner && owners.includes(chosenOwner) ? chosenOwner : (githubOwner || owners[0] || "")
-  // The person's own account takes a repository only once the App is installed there on all repositories.
   const blocked = Boolean(found && owner && owner === found.login && found.login_ready === false)
   const slug = value.trim() || suggestedName || "new-project"
   const fullSlug = owner ? `${owner}/${slug}` : slug

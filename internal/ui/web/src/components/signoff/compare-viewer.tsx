@@ -39,10 +39,6 @@ function useSize(el: HTMLElement | null): Size {
 
 type Placed = Draft & { key: string }
 
-/**
- * The before and after of one screen, nearly full screen. Both screenshots share one view, so panning or zooming one
- * moves the other; comments are pins in the screenshot's own pixels, and ticked ones become an issue in the project.
- */
 export function CompareViewer({
   id,
   project,
@@ -94,7 +90,6 @@ export function CompareViewer({
     now.current = { view, box, content, pk }
   })
 
-  /** Moves the shared view. It reads the freshest view, so a burst of wheel events adds up. */
   const update = useCallback((fn: (v: View, n: typeof now.current) => View) => {
     setViewState((prev) => {
       const n = now.current
@@ -150,9 +145,10 @@ export function CompareViewer({
     click: (px, py, w) => drop(side ?? ((px / w) * 100 < slide ? "before" : "after"), px, py),
   })
 
+  const isFromPortal = (e: KeyboardEvent<HTMLDivElement>) => !e.currentTarget.contains(e.target as Node)
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    // Menus and popovers are portaled out of the viewer: their keys are theirs.
-    if (e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return
+    if (e.defaultPrevented || isFromPortal(e)) return
     if (e.key === "Tab") {
       if (wrapTab(e.currentTarget, e.shiftKey, document.activeElement)) e.preventDefault()
       return

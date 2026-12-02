@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils"
 
 type Row = ProjectPage["requests"][number]
 
-/** The way from first conversation to going live: the line already driven, the marker where the work stands, dots for what is ahead. */
 export function StageTrack({ stage, className }: { stage: number; className?: string }) {
   const last = stages.length - 1
   const at = `${(Math.min(stage, last) / last) * 100}%`
@@ -50,7 +49,6 @@ function WorkRow({ r }: { r: Row }) {
   )
 }
 
-/** Open conversations that do not need a decision right now, most recently touched first. */
 export function InProgress({ d, canStart, onStart }: { d: Pick<ProjectPage, "inbox" | "requests">; canStart: boolean; onStart: () => void }) {
   const rows = inProgress(d)
 

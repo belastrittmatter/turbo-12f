@@ -3,7 +3,6 @@ import { Link } from "react-router"
 import type { PinnedProject } from "@/api/types"
 import { Tile } from "@/components/ui-kit"
 
-/** Up to six projects the person chose to show. Nothing is drawn when none are pinned. */
 export function PinnedProjects({ projects }: { projects: PinnedProject[] }) {
   if (projects.length === 0) return null
   return (

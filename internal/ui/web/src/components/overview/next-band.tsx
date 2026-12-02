@@ -27,9 +27,7 @@ type Ctx = {
   pendingPath: string | null
   run: RunAction
   operator: boolean
-  /** What the conversation page knows and the overview does not; null until it has loaded. */
   conv: ConversationPage | null
-  /** The project name being typed for the plan, shared by the plan form and "try again". */
   name: string
   setName: (v: string) => void
 }
@@ -87,9 +85,8 @@ function PanelButton({ panel, children, variant }: { panel: Panel; children: Rea
 
 function NeedAction({ need, panel, ...ctx }: Ctx & { need: Need; panel: Panel; here: number }) {
   const { id, detailed, run, conv } = ctx
-  // Building and retrying start the agent: without a connected AI the server refuses, so the button is off.
-  const aiOff = !useCan().startConversation.allowed
-  const pending = ctx.pending || aiOff
+  const agentUnavailable = !useCan().startConversation.allowed
+  const actionsOff = ctx.pending || agentUnavailable
   const open = (label: string, variant?: "outline") => (
     <Button variant={variant} render={<Link to={conversationPath(id, "", detailed)} />} nativeButton={false}>
       {label}
@@ -104,12 +101,12 @@ function NeedAction({ need, panel, ...ctx }: Ctx & { need: Need; panel: Panel; h
       const early = ctx.here < 2 && conv ? retryFailed(conv, id, ctx.name, run) : null
       if (early)
         return (
-          <Button disabled={pending} onClick={early.retry}>
+          <Button disabled={actionsOff} onClick={early.retry}>
             <Hammer aria-hidden /> {early.label}
           </Button>
         )
       return need.retry ? (
-        <Button disabled={pending} onClick={() => void run(`/api/c/${id}/build`, {}, "The factory is trying again.")}>
+        <Button disabled={actionsOff} onClick={() => void run(`/api/c/${id}/build`, {}, "The factory is trying again.")}>
           <Hammer aria-hidden /> Try again
         </Button>
       ) : (
@@ -118,7 +115,7 @@ function NeedAction({ need, panel, ...ctx }: Ctx & { need: Need; panel: Panel; h
     }
     case "build":
       return (
-        <Button disabled={pending} onClick={() => void run(`/api/c/${id}/build`, {}, conv && conv.lanes.length > 0 ? "The build continues." : "The build has started.")}>
+        <Button disabled={actionsOff} onClick={() => void run(`/api/c/${id}/build`, {}, conv && conv.lanes.length > 0 ? "The build continues." : "The build has started.")}>
           <Hammer aria-hidden /> {conv && conv.lanes.length > 0 ? "Continue build" : "Build it"}
         </Button>
       )
@@ -127,7 +124,7 @@ function NeedAction({ need, panel, ...ctx }: Ctx & { need: Need; panel: Panel; h
       const any = can && (can.canSignOff || can.canRelease || can.canHold)
       return (
         <div className="flex flex-wrap items-center gap-2">
-          {any && <ReleaseButtons d={can} id={id} pending={pending} run={run} size="default" />}
+          {any && <ReleaseButtons d={can} id={id} pending={actionsOff} run={run} size="default" />}
           <Button variant={any ? "ghost" : "default"} render={<Link to={conversationPath(id, "signoff", detailed)} />} nativeButton={false}>
             {any ? "See what changed" : "Review and sign off"}
           </Button>
@@ -177,9 +174,6 @@ function NeedRow({ need, here, ...ctx }: Ctx & { need: Need; here: number }) {
 
 const nextLine = ["Next: you confirm the plan.", "Next: the factory builds it.", "Next: every part is tested, then you try it on the test site.", "Next: it goes live once it is signed off.", ""]
 
-/**
- * The one thing that needs a person now, with its button, or a calm line saying nothing does and what comes next.
- */
 export function NextBand({ reading, eta, ...ctx }: Ctx & { reading: Reading; eta: number | null }) {
   const { id, d, pending, run } = ctx
   const { parts, commands } = useNeeds(id, d.lanes)

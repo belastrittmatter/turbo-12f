@@ -15,13 +15,10 @@ export const evidenceUrl = (id: string, name: string) => `/api/c/${id}/evidence/
 
 export const sizeOf = (p: Pair) => (p.width > 0 ? `${formatNumber(p.width)} × ${formatNumber(p.height)}` : "")
 
-/** The short name of a pair: the screen and its viewport, never the whole finding. */
 export const pairTitle = (p: Pair) => (p.width > 0 ? `${p.screen} at ${sizeOf(p)}` : p.screen || p.what)
 
-/** The alt text of one screenshot of a pair. */
 export const pairAlt = (p: Pair, side: Side) => `${pairTitle(p)}, ${side}`
 
-/** What the check said about a screen the plan did not name; a screen the plan named has nothing more to say. */
 export const findingOf = (p: Pair) => (p.predicted ? "" : p.what)
 
 export const pairKey = (p: Pair) => `${p.before}|${p.after}`

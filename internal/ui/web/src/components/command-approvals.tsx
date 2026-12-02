@@ -120,10 +120,6 @@ function CommandRow({ approval: a, showRequest, edge, compact }: { approval: App
   )
 }
 
-/**
- * One pending command per row, with Approve and Deny beside it. `edge` puts the kerb on each row: use it where the list is the page's main ask.
- * `compact` stacks the buttons under the command, for a narrow drawer.
- */
 export function CommandApprovals({
   items,
   showRequest = false,

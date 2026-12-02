@@ -82,7 +82,6 @@ export function NotificationMenu() {
     try {
       await fetchHome()
     } catch {
-      // Keep cached notifications if background refresh fails.
     } finally {
       setRefreshing(false)
     }

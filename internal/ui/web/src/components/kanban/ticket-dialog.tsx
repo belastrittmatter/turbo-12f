@@ -24,14 +24,12 @@ type Props = {
   onOpenChange: (open: boolean) => void
   project: string
   repository: string
-  /** A client reads plain words and files the ticket for the team to pick up; the team also sets labels and who has it. */
   view: "client" | "factory"
   assignees: BoardAssignee[]
   knownLabels: string[]
   onCreated: (result: BoardMutation) => void
 }
 
-/** A new ticket: what kind it is, what it says, and the screenshots that show it. It becomes a Backlog card and a GitHub issue. */
 export function TicketDialog({ open, onOpenChange, project, repository, view, assignees, knownLabels, onCreated }: Props) {
   const client = view === "client"
   const [kind, setKind] = useState<BoardTicketKind>("feedback")

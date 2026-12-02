@@ -24,7 +24,6 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
   )
 }
 
-/** The guide: what the factory cannot do for the person, and the three steps that are theirs, with the links and the least a token needs. */
 function Guide({ provider }: { provider: DeployProvider }) {
   const cloudflare = provider === "cloudflare"
   const name = cloudflare ? "Cloudflare" : "Vercel"
@@ -59,11 +58,6 @@ function Guide({ provider }: { provider: DeployProvider }) {
   )
 }
 
-/**
- * Connect a hosting account the release's production step deploys to. Only the token (and the account id or team) is
- * asked for. It is sealed on the server and never shown again, so changing one thing means pasting the token again
- * only when there is none yet.
- */
 export function DeployDialog({ connection, provider, onOpenChange, onChanged }: { connection: ConnectionView; provider: DeployProvider; onOpenChange: (open: boolean) => void; onChanged: (notice: string) => void }) {
   const [draft, setDraft] = useState<Draft>(empty)
   const [working, setWorking] = useState(false)

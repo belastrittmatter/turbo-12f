@@ -503,7 +503,6 @@ test("renders local draft repo confirmation, one-by-one interactive question wid
   expect(await screen.findByText("Local draft project")).toBeTruthy()
   const repoInput = screen.getByLabelText(/Suggested GitHub repository name/) as HTMLInputElement
   expect(repoInput.value).toBe("bakery-orders")
-  // The repository goes to the person's own GitHub login, with the organisations they belong to as the other choices.
   const owner = screen.getByLabelText("GitHub owner") as HTMLSelectElement
   expect(owner.value).toBe("huyhuyhuy8s")
   expect(await screen.findByRole("option", { name: "acme-org" })).toBeTruthy()

@@ -9,7 +9,6 @@ import { Label } from "@/components/optics/label"
 import { toast } from "@/components/optics/sonner"
 import { Textarea } from "@/components/optics/textarea"
 
-/** Change your bio and choose the projects pinned to your page. */
 export function EditProfile({ profile, onSaved }: { profile: PersonProfile; onSaved: () => void }) {
   const [open, setOpen] = useState(false)
   const [bio, setBio] = useState(profile.bio)

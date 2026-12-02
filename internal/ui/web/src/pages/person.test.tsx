@@ -97,7 +97,6 @@ test("a profile shows who they are, their teams, pinned projects, the heat map a
   expect(months).toEqual(["March 2026", "February 2026"])
   expect(within(feed).getByText(/Answered 3 times in/)).toBeTruthy()
   expect(within(feed).getAllByRole("link", { name: "Shop checkout" })[0]?.getAttribute("href")).toBe("/c/c1")
-  // Not your page: no way to edit it.
   expect(screen.queryByRole("button", { name: "Edit profile" })).toBeNull()
 })
 
@@ -118,7 +117,7 @@ test("heat map cells are one tab stop, move with the arrow keys and say the coun
   render(<HeatMap page={activity()} label="Activity of Ada" />)
   const grid = screen.getByRole("grid", { name: "Activity of Ada" })
   const cells = within(grid).getAllByRole("gridcell")
-  expect(cells).toHaveLength(52 * 7 - 5) // the last week ends on Monday 30 Nov
+  expect(cells).toHaveLength(52 * 7 - 5)
   expect(cells.filter((c) => c.tabIndex === 0)).toHaveLength(1)
   const today = cells.find((c) => c.tabIndex === 0)
   expect(today?.getAttribute("data-date")).toBe("2026-11-30")
@@ -127,7 +126,6 @@ test("heat map cells are one tab stop, move with the arrow keys and say the coun
   act(() => busy.focus())
   expect(document.activeElement).toBe(busy)
   expect(busy.getAttribute("data-level")).toBe("4")
-  // The tooltip appears with focus, says count and date, and goes with Escape.
   const tip = screen.getByRole("tooltip")
   expect(tip.textContent).toContain("7 actions")
   expect(tip.textContent).toContain("Mar 10, 2026")

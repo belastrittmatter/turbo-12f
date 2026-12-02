@@ -2,7 +2,6 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
-/** "5 minutes ago", "3 days ago": a past moment in words a person would say. */
 export function agoInWords(ts: number, now = Date.now() / 1000): string {
   const seconds = Math.max(0, now - ts)
   const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"} ago`
@@ -13,10 +12,6 @@ export function agoInWords(ts: number, now = Date.now() / 1000): string {
   return `on ${new Date(ts * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
 }
 
-/**
- * One person in a list. The hairline and the kerb edge match `Row` in evidence/frame.tsx; this row wraps its action under the
- * name on a phone and leaves room for an avatar that is larger than a status icon.
- */
 export function PersonRow({ avatar, edge, trailing, children }: { avatar: ReactNode; edge?: boolean; trailing?: ReactNode; children: ReactNode }) {
   return (
     <li className="relative flex flex-wrap items-center gap-x-3 gap-y-2 py-3 pr-4 pl-5">

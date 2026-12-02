@@ -186,7 +186,6 @@ test("Overview shows the team, its projects with their health, and no form until
   expect(screen.queryByLabelText("Team name")).toBeNull()
   expect(screen.queryByText("Software Engineer")).toBeNull()
   expect(screen.queryByText(/All teams/i)).toBeNull()
-  // The team's heat map sits under the header; it has no feed of people's work.
   expect(await screen.findByRole("heading", { name: "Activity" })).toBeTruthy()
   expect(within(screen.getByRole("list", { name: "Counts" })).getByText("Answers")).toBeTruthy()
   expect(screen.getByRole("grid", { name: "Activity of Core Platform" })).toBeTruthy()

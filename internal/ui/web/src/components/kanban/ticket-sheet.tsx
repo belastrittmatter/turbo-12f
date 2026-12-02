@@ -67,7 +67,6 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 type Props = {
   project: string
   issueId: string | null
-  /** The card as the board shows it now: the run behind it moves faster than the ticket's own page is read. */
   summary: BoardCard | null
   view: BoardView
   detailed: boolean
@@ -81,7 +80,6 @@ type Props = {
   onChanged: (result?: BoardMutation) => void
 }
 
-/** A ticket opened beside the board: what it says, how its run stands and what it asks of the viewer, and the talk about it. */
 export function TicketSheet({ project, issueId, summary, view, detailed, assignees, knownLabels, canEdit, canCreate, repository, onStart, onClose, onChanged }: Props) {
   const can = useCan().startConversation
   const [page, setPage] = useState<BoardIssuePage | null>(null)

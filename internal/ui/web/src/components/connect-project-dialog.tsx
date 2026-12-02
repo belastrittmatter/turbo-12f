@@ -49,7 +49,6 @@ function ConnectProjectDialogForm({
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   const teams = useMemo(() => (teamsRaw ?? []).filter((t) => operator || t.role === "owner" || t.role === "member"), [teamsRaw, operator])
   const [chosenTeam, setChosenTeam] = useState(defaultTeam ?? "")
-  /** Every project belongs to a team: the one asked for, else the first they build in. With none, the server makes them a personal team. */
   const selectedTeam = teams.some((t) => t.slug === chosenTeam) ? chosenTeam : (teams[0]?.slug ?? "")
   const [mode, setMode] = useState<ConnectMode>(initialMode)
   const [repoInput, setRepoInput] = useState("")

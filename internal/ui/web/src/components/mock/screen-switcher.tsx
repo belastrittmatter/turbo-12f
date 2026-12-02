@@ -3,7 +3,6 @@ import { CaretDown, CaretLeft, CaretRight } from "@phosphor-icons/react"
 import { Button } from "@/components/optics/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
 
-/** The mock's screens as one control: previous, the name of this one (a menu of all of them), next. */
 export function ScreenSwitcher({
   screens,
   activeId,

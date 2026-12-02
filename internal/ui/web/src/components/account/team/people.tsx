@@ -197,7 +197,6 @@ function InvitedRow({ m, d, busy, run }: { m: TeamMemberView; d: TeamPage; busy:
   )
 }
 
-/** Who is on the team: people waiting for access first, the invite form, then one list of members and invites. */
 export function TeamPeople({ d, access, syncAfterMutation }: { d: TeamPage; access: OperatorAccess | null; syncAfterMutation: () => Promise<void> }) {
   const self = useApp((s) => (s.session?.signedIn ? s.session.email : ""))
   const isOperator = useApp((s) => (s.session?.signedIn ? s.session.operator : false))

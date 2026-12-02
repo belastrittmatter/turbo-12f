@@ -54,7 +54,6 @@ function ChangeForm({ d, a, onDone }: { d: Decision; a: Actions; onDone: () => v
   )
 }
 
-/** Who decided: a person (you, when it is your own address), a role of the factory with its icon, or the observer. */
 function Decider({ by, me }: { by: string; me: string }) {
   const who = decider(by)
   if (who.kind === "role") return <StepLabel id={who.name} className="text-xs" />
@@ -92,7 +91,6 @@ function DecisionLine({ d, a }: { d: Decision; a: Actions }) {
   )
 }
 
-/** The short version: what was chosen for you, with the ones you can still change first. */
 export function DecisionsSimple({ decisions, a, team }: { decisions: Decision[]; a: Actions; team: number }) {
   const head = decisionsHeadline(decisions)
   const { visible, hidden, open, toggle } = useCapped(decisionsForShortList(decisions), 5)
@@ -173,7 +171,6 @@ function DecisionRow({ d, a, me, active }: { d: Decision; a: Actions; me: string
   )
 }
 
-/** The long version: every decision in a table, including the ones the factory's own roles made, with the options and the reason. */
 export function DecisionsDetailed({ decisions, a, me }: { decisions: Decision[]; a: Actions; me: string }) {
   const head = decisionsHeadline(decisions)
   const [text, setText] = useState("")

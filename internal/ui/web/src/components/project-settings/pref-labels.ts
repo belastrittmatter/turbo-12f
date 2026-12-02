@@ -72,7 +72,6 @@ export function prefGroup(f: PrefField, editableFile: string): PrefGroup {
   return "checks"
 }
 
-/** The role group and part of a `roles.<group>.<part>` key, or null for any other key. */
 export function roleKey(key: string): { role: string; part: "harness" | "model" | "thinking" } | null {
   const m = /^roles\.([^.]+)\.(harness|model|thinking)$/.exec(key)
   return m ? { role: m[1]!, part: m[2] as "harness" | "model" | "thinking" } : null
@@ -86,7 +85,6 @@ export function unquote(v: string): string {
   return v.length >= 2 && v.startsWith('"') && v.endsWith('"') ? v.slice(1, -1) : v
 }
 
-/** The value as a person reads it: no quotes or brackets, reasoning in words. */
 export function prefValueText(f: PrefField): string {
   const raw = f.value.trim()
   if (raw === "") return ""

@@ -6,14 +6,11 @@ import { isAway, onBack } from "@/lib/away"
 import type { BoardSyncResult } from "@/lib/board"
 import { projectApi } from "@/pages/project/shared"
 
-/** How often the board syncs with GitHub while nothing is being worked on, and while a card's conversation is running or a ready card waits. */
 export const syncEveryMs = 60_000
 export const liveSyncEveryMs = 15_000
-/** How often the board reads itself again: fast while a card is being worked on, so it advances in front of the person. */
 export const liveEveryMs = 4_000
 export const idleEveryMs = 20_000
 
-/** What the last sync said about itself: warnings it returned, or why it failed. Empty when it came back clean. */
 export type SyncOutcome = { warnings: string[]; failure: string }
 
 const cleanSync: SyncOutcome = { warnings: [], failure: "" }
@@ -73,7 +70,6 @@ export function useBoard(project: string) {
   }, [project, load])
 
   const live = data?.columns.some((c) => c.cards.some((card) => card.run?.running === true)) ?? false
-  /** The factory is moving: a conversation runs, or a card a person handed over waits to be collected. GitHub is asked often. */
   const busy = live || (data?.columns.some((c) => c.cards.some((card) => card.ready === true)) ?? false)
 
   useEffect(() => {

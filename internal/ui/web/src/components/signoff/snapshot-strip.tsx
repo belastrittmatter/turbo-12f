@@ -8,7 +8,6 @@ import { ShotImage } from "./shot"
 
 const SHOWN = 3
 
-/** The first few screens that changed, one thumbnail each in a row. A thumbnail opens the before and after viewer, which pages through all of them. */
 export function SnapshotStrip({ id, project, pairs }: { id: string; project: string; pairs: Pair[] }) {
   const pins = usePins()
   const [open, setOpen] = useState<number | null>(null)

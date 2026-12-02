@@ -12,7 +12,6 @@ const look: Record<OutcomeTone, { icon: Icon; text: string; spin?: boolean }> = 
   neutral: { icon: CircleDashed, text: "text-muted-foreground" },
 }
 
-/** How something ended, in colour, icon and word: never colour alone. */
 export function Outcome({ tone, children, className }: { tone: OutcomeTone; children: string; className?: string }) {
   const { icon: Glyph, text, spin } = look[tone]
   return (

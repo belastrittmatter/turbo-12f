@@ -11,10 +11,6 @@ import type { RunAction } from "@/lib/use-actions"
 
 type Dialog = "remove" | "handover" | "tailscale" | "password"
 
-/**
- * Everything else one can do with a member, behind a single menu: remove them from the team (owners) and the account tools only an
- * Operator has. `account` is the member's sign-in account, present only for Operators.
- */
 export function MemberActions({
   m,
   teamName,

@@ -127,8 +127,6 @@
   }
 }
 
-/* Spatial and looping motion runs only when the reader has not asked for reduced motion (DESIGN.md §8). The
-   spinner stays in the theme: it only fades opacity and it is the only sign that something is loading. */
 @utility animate-zoom-subtle {
   @media (prefers-reduced-motion: no-preference) {
     animation: zoom-subtle 0.4s ease-in-out;
@@ -216,7 +214,6 @@
     text-rendering: optimizeLegibility;
     -moz-osx-font-smoothing: grayscale;
   }
-  /* color-scheme, accent-color and scrollbar-color come from tokens.css, next to the colours they match. */
   html {
     overscroll-behavior: none;
     @media (prefers-reduced-motion: no-preference) {
@@ -226,8 +223,6 @@
   body {
     @apply bg-background text-foreground font-sans text-base antialiased;
   }
-  /* A fallback face keeps Geist's x-height, so nothing reflows when the font arrives. Set where each family is set:
-     an inherited value would size Geist Mono by Geist Sans. */
   body,
   :is(code, kbd, samp, pre, .font-mono) {
     font-size-adjust: from-font;
@@ -251,16 +246,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /*
-   * Cursors live here and nowhere else (DESIGN.md §7). Components never set them,
-   * except the special ones: grab, zoom-in, resize.
-   *   pointer      clickable and enabled
-   *   help         tooltip trigger that does nothing when clicked
-   *   not-allowed  disabled
-   *   progress     a button whose action is pending
-   *   wait         a whole region that is loading
-   * Pending beats disabled: a button is usually both while it works.
-   */
   button:not(:disabled, [aria-disabled="true"]),
   a[href]:not([aria-disabled="true"]),
   summary,
@@ -290,9 +275,6 @@
   [role="button"][aria-busy="true"] {
     cursor: progress;
   }
-  /* Reduced motion is decided per animation (DESIGN.md §8), never by a global duration override. Elements that
-     enter and leave keep their fade but lose the slide, zoom and rotation; a spinner turns slowly instead of
-     stopping, because it is the only sign of work in progress. */
   @media (prefers-reduced-motion: reduce) {
     [class*="animate-in"],
     [class*="animate-out"] {
@@ -318,9 +300,6 @@
   }
 }
 
-/* Focus (DESIGN.md §7): one solid outline, 3:1 against the page, on every control. It sits outside the layers so a
-   component's `outline-none` cannot hide it, and it replaces the translucent box-shadow ring, which forced colours
-   erase. Items inside a scrolling list or row draw it inset so the scroller does not clip it. */
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -355,7 +334,6 @@
   display: none;
 }
 
-/* A load faster than the delay shows no skeleton at all, instead of a flash of one. */
 [data-slot="skeleton"] {
   animation:
     skeleton-wait 0s linear 350ms backwards,
@@ -373,7 +351,6 @@
   background-size: 20px 20px;
 }
 
-/* Active sidebar rows carry the orchid indicator; the row fill stays plum-neutral. */
 [data-slot="sidebar-menu-button"][data-active],
 [data-slot="sidebar-menu-sub-button"][data-active] {
   position: relative;
@@ -408,18 +385,13 @@
   }
 }
 
-/* Racing motif (DESIGN.md §5). Each utility means one thing; use it only for that meaning. */
-
-/* Kerb: the edge of something that needs a person now (decision, sign-off, failed gate). The stripes run
-   downward in a loop. They live on a pseudo-element that is one tile (24px) taller than the edge and slides down by one
-   tile with a transform, so the loop runs on the compositor and never repaints the page. They are drawn in a
-   12x24px tile: at the brand slant (-63.435deg, dx/dy = 0.5) both tile sides project onto exactly one 10.733px stripe
-   period, so the tile repeats without seams at any element size, and moving it by one tile height loops without a
-   jump. The host clips the slide; the pseudo-element sits behind the host's own children. Reduced motion keeps the
-   stripes still. */
 @layer components {
   .kerb,
   .kerb-danger {
+    --kerb-tile-width: 12px;
+    --kerb-tile-height: 24px;
+    --kerb-slant: -63.435deg;
+    --kerb-stripe-period: 10.7331px;
     position: relative;
     isolation: isolate;
     overflow: clip;
@@ -429,22 +401,20 @@
   &::before {
     content: "";
     position: absolute;
-    inset: -24px 0 0;
+    inset: calc(-1 * var(--kerb-tile-height)) 0 0;
     z-index: -1;
     background-image: repeating-linear-gradient(
-      -63.435deg,
-      var(--primary) 0 5.3666px,
-      color-mix(in oklab, var(--primary) 18%, transparent) 5.3666px 10.7331px
+      var(--kerb-slant),
+      var(--primary) 0 calc(var(--kerb-stripe-period) / 2),
+      color-mix(in oklab, var(--primary) 18%, transparent) calc(var(--kerb-stripe-period) / 2) var(--kerb-stripe-period)
     );
-    background-size: 12px 24px;
+    background-size: var(--kerb-tile-width) var(--kerb-tile-height);
     @media (prefers-reduced-motion: no-preference) {
       animation: kerb-run 1.1s linear infinite;
     }
   }
 }
 
-/* A one-row scroller (chips, tabs) fades the edge that has more beyond it, so a cut-off row reads as scrollable.
-   The fades follow the scroller's own scroll position; when everything fits there is no timeline and no fade. */
 @property --fade-start {
   syntax: "<length>";
   inherits: false;
@@ -484,14 +454,14 @@
   &::before {
     content: "";
     position: absolute;
-    inset: -24px 0 0;
+    inset: calc(-1 * var(--kerb-tile-height)) 0 0;
     z-index: -1;
     background-image: repeating-linear-gradient(
-      -63.435deg,
-      var(--danger) 0 5.3666px,
-      color-mix(in oklab, var(--danger) 18%, transparent) 5.3666px 10.7331px
+      var(--kerb-slant),
+      var(--danger) 0 calc(var(--kerb-stripe-period) / 2),
+      color-mix(in oklab, var(--danger) 18%, transparent) calc(var(--kerb-stripe-period) / 2) var(--kerb-stripe-period)
     );
-    background-size: 12px 24px;
+    background-size: var(--kerb-tile-width) var(--kerb-tile-height);
     @media (prefers-reduced-motion: no-preference) {
       animation: kerb-run 0.8s linear infinite;
     }
@@ -499,11 +469,10 @@
 }
 @keyframes kerb-run {
   to {
-    transform: translateY(24px);
+    transform: translateY(var(--kerb-tile-height));
   }
 }
 
-/* Chequered flag: finished and merged. Low contrast; sits behind text. */
 @utility chequered {
   background-image: conic-gradient(
     color-mix(in oklab, var(--foreground) 7%, transparent) 25%,
@@ -514,7 +483,6 @@
   background-size: 10px 10px;
 }
 
-/* Track markers: the dotted line between sectors that are not reached yet. */
 @utility track-dots {
   background-image: radial-gradient(circle, var(--plum-rule) 1.25px, transparent 1.5px);
   background-size: 8px 4px;
@@ -522,7 +490,6 @@
   background-position: left center;
 }
 
-/* Racing line: the path already driven, ending at the current position. */
 @utility racing-line {
   background-image: linear-gradient(90deg, color-mix(in oklab, var(--primary) 25%, transparent), var(--primary));
 }

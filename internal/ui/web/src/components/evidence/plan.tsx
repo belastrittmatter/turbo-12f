@@ -69,7 +69,6 @@ function PlanText({ text, confirmed, collapsed }: { text: string; confirmed: boo
   )
 }
 
-/** What the factory took from the conversation, one line per must-have. Detailed only: the plan above already says it in full. */
 function Understood({ items }: { items: MustHaveStatus[] }) {
   return (
     <Section title="What the factory understood" count={items.length}>

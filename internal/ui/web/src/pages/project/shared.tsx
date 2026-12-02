@@ -18,11 +18,6 @@ export function projectApi(project: string, section = ""): string {
   return section ? `${base}/${section}` : base
 }
 
-/**
- * The frame every project page shares: a short noun title and the page's actions, no explanatory sentence (the page
- * shows what it is). Pages other than the project's own overview say which project they belong to with a link back
- * to it above the title; the overview passes `eyebrow={null}` because its title is the project.
- */
 export function ProjectPageFrame({
   project,
   title,

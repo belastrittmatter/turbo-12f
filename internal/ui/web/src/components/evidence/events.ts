@@ -1,9 +1,5 @@
 import type { EventRow } from "@/api/types"
 
-/**
- * How much attention an event deserves: a problem, a retry, something between the factory and a person, a milestone, or plain detail.
- * Questions, answers and decisions are detail here: the Questions and Decisions tabs already tell them.
- */
 export type Weight = "problem" | "retry" | "human" | "milestone" | "detail"
 
 const weights: Record<string, Weight> = {
@@ -56,13 +52,11 @@ const titles: Record<string, string> = {
   "deslop-counted": "Tidy-up was counted",
 }
 
-/** What happened, in words. The server's own sentence wins; otherwise the event type is named in plain language. */
 export function eventTitle(e: Pick<EventRow, "type" | "text">): string {
   if (e.text) return e.text
   return titles[e.type] ?? e.type.replace(/[._-]+/g, " ").replace(/^./, (c) => c.toUpperCase())
 }
 
-/** One `key=value` out of an event's detail line, where a value may hold spaces and runs until the next `key=`. */
 export function detailValue(detail: string, key: string): string {
   const m = new RegExp(`(?:^|\\s)${key}=(.*?)(?=\\s[A-Za-z_]+=|$)`).exec(detail)
   return m?.[1]?.trim() ?? ""
@@ -70,7 +64,6 @@ export function detailValue(detail: string, key: string): string {
 
 const listMarker = /^-\s*\[[a-z-]+\]\s*/
 
-/** The sentence under a notable event: why a part is blocked or stuck, what a message came from. */
 export function eventNote(e: Pick<EventRow, "type" | "detail">): string {
   if (e.type === "problem" || e.type === "request-blocked") return detailValue(e.detail, "reason").replace(listMarker, "")
   if (e.type === "send-back") {
@@ -83,7 +76,6 @@ export function eventNote(e: Pick<EventRow, "type" | "detail">): string {
 
 const rank: Record<Weight, number> = { problem: 0, retry: 1, human: 2, milestone: 3, detail: 4 }
 
-/** The events worth a person's time: problems, then retries, then what passed between the factory and people, then milestones; newest first within each. */
 export function keyMoments(events: EventRow[]): EventRow[] {
   return events
     .filter((e) => weightOf(e) !== "detail")

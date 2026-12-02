@@ -17,7 +17,6 @@ function decodeSegment(segment: string): string {
   }
 }
 
-/** Where a path sits in the app: the workspace home, inside one project, or inside one conversation. */
 export function parseNavPath(pathname: string): { kind: "home" } | { kind: "project"; project: string } | { kind: "conversation"; id: string; drill: ConversationDrill | null } {
   const conv = /^\/(?:c|r)\/([^/]+)(?:\/([^/]+))?/.exec(pathname)
   if (conv?.[1]) {

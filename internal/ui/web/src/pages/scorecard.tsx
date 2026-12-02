@@ -13,7 +13,6 @@ import { ContributorsTile, TeamRolesTile } from "@/components/team-metrics"
 import { useDetailed, useTopBarViewSwitch } from "@/components/view-switch"
 import { usePage } from "@/lib/use-page"
 
-/** Usage across everything the person can see: the totals, the days as a chart, then where it went. */
 export function ScorecardPageView() {
   useTopBarViewSwitch()
   const detailed = useDetailed()

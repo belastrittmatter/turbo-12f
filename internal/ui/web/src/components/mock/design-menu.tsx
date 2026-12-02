@@ -4,7 +4,6 @@ import { Button } from "@/components/optics/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/optics/dropdown-menu"
 import { designSwatch, mockDesigns, type ChosenDesign } from "@/components/mock/designs"
 
-/** A design in miniature: its page colour, a line of text and its accent. */
 function Swatch({ id, palette }: { id: ChosenDesign; palette: string[] | undefined }) {
   const { bg, fg, accent } = designSwatch(id, palette)
   return (
@@ -16,7 +15,6 @@ function Swatch({ id, palette }: { id: ChosenDesign; palette: string[] | undefin
   )
 }
 
-/** One control for the design of the mock: the menu lists them with a preview of each. */
 export function DesignMenu({
   active,
   suggested,

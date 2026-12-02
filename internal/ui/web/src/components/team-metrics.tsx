@@ -9,10 +9,6 @@ import { Meter, Tile } from "@/components/ui-kit"
 import { formatDuration, formatNumber, formatPercent, formatUsd } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-/**
- * Below `@2xl/main` each table row stacks into a small card: the name and score share the first line, the other
- * numbers follow as "Label value" pairs that wrap. The labels come from `data-label`, so the markup stays one table.
- */
 const tableClass = "w-full text-sm tabular-nums @max-2xl/main:block"
 const headClass = "@max-2xl/main:hidden"
 const bodyClass = "divide-y @max-2xl/main:block"

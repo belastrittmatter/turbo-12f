@@ -1,7 +1,6 @@
 import { useApp } from "@/lib/store"
 import { useNavContext } from "@/lib/nav-context"
 
-/** The project the page belongs to, as the shell names it. A conversation with no project yet is a draft, under its temporary name. */
 export type Place = { kind: "workspace" } | { kind: "project"; name: string } | { kind: "draft"; name: string; conversation: string }
 
 export function usePlace(): Place {

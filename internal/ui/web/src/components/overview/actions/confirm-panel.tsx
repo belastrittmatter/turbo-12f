@@ -7,15 +7,10 @@ import { useAnswer } from "@/components/overview/actions/use-answer"
 import { RepoNameCard } from "@/components/repo-name-card"
 import type { RunAction } from "@/lib/use-actions"
 
-/** Whether the mock still has to be looked at before the plan is shown, as the conversation decides it. */
 export function mockComesFirst(conv: ConversationPage, skipped: boolean): boolean {
   return Boolean(conv.mockUI) && !conv.mockUI?.approved && !skipped
 }
 
-/**
- * Confirming from the overview: the repository name, the mock to review and the plan with its confirm form, in the order
- * and under the same conditions the conversation shows them. They call the conversation's own endpoints.
- */
 export function ConfirmPanel({ id, conv, pendingPath, run, name, onNameChange }: { id: string; conv: ConversationPage; pendingPath: string | null; run: RunAction; name: string; onNameChange: (v: string) => void }) {
   const [skipMock, setSkipMock] = useState(false)
   const pending = pendingPath !== null

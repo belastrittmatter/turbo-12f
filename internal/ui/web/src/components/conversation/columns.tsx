@@ -3,17 +3,8 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react"
 import { setObserverDrawerSlot, setObserverRoom, setObserverSlot, useObserverDock, useObserverDrawerOpen } from "@/components/conversation/observer-slot"
 import { cn } from "@/lib/utils"
 
-/** The container width (56rem, Tailwind's `@4xl`) from which the drawer fits beside the conversation. */
 const ROOM_PX = 896
 
-/**
- * The conversation's frame. Closed: the chat is 70% of the width, centred, and its Observer eye button docks to the top of the
- * right side. Open: the chat moves fully left and shrinks, and the Observer drawer takes the right side; nothing is covered.
- * The columns ease between the two over 200ms (not at all with reduced motion); the drawer keeps its own width while
- * the column grows, so only the chat column reflows. Below the width where both fit, the button is a small chip above
- * the chat and the Observer opens as a sheet.
- * The parent must be an `@container`.
- */
 export function ConversationColumns({ fill = false, children }: { fill?: boolean; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null)
   const open = useObserverDrawerOpen()

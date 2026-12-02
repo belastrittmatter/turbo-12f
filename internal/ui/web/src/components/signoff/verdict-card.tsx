@@ -19,7 +19,6 @@ const icons: Record<VerdictKind, Icon> = {
   idle: Hourglass,
 }
 
-/** Sign off, release and hold: whichever of them this person may do. The sign-off page and the overview both show it. */
 export function ReleaseButtons({ d, id, pending, run, size = "lg" }: { d: Pick<ReleasePage, "canSignOff" | "canRelease" | "canHold">; id: string; pending: boolean; run: RunAction; size?: "lg" | "default" | "sm" }) {
   if (!d.canSignOff && !d.canRelease && !d.canHold) return null
   return (
@@ -62,11 +61,6 @@ export function ReleaseButtons({ d, id, pending, run, size = "lg" }: { d: Pick<R
   )
 }
 
-/**
- * The one answer this page gives: can this be released, and if not, what is missing.
- * Its left edge says who is next: the kerb when a person has to act, the danger kerb when a release check failed,
- * and a chequered ground once it is released.
- */
 export function VerdictCard({ verdict, d, id, pending, run, children }: { verdict: Verdict; d: ReleasePage; id: string; pending: boolean; run: RunAction; children?: ReactNode }) {
   const Glyph = icons[verdict.kind]
   const tone = toneClasses[verdict.tone]

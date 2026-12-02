@@ -96,7 +96,6 @@ function StepLine({ s }: { s: StepSummary }) {
 
 const retriesOf = (l: LaneSummary | undefined): number => l?.sentBack.reduce((n, x) => n + x.count, 0) ?? 0
 
-/** Where a part stopped, in words: the step that stopped it, or the reason it is waiting. */
 function whyHere(lane: Lane, steps: string[]): string {
   const stopped = lane.cells.indexOf("stopped")
   if (stopped >= 0) return `Stopped at ${stepLabel(steps[stopped] ?? "")}.${lane.reason ? ` ${lane.reason}` : ""}`
@@ -196,7 +195,6 @@ function PartRun({
 
 const timelineNote = "One bar per agent session, grouped by part and role. Hatched bars are time spent waiting on a person. Hover a bar for its tokens, cost and tool calls."
 
-/** Every agent session as a bar on one clock. Fetched only when the detailed view is open. */
 function TimelineSection({ conversation }: { conversation: string }) {
   const page = usePage<TimelinePage>(`/api/c/${conversation}/timeline`, 10_000)
   if (!page.data || page.data.spans.length === 0) return null

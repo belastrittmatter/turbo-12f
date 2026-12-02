@@ -23,7 +23,6 @@ const PAGE_SIZE = 50
 
 const everything = "__all__"
 
-/** The event kinds that mean something went wrong or stopped, so they come first as filters and carry the kerb. */
 const trouble: Record<string, { tone: OutcomeTone; label: string }> = {
   problem: { tone: "danger", label: "Problem" },
   "request-blocked": { tone: "danger", label: "Blocked" },
@@ -33,7 +32,6 @@ const trouble: Record<string, { tone: OutcomeTone; label: string }> = {
 
 const done: Record<string, string> = { delivered: "Delivered", merged: "Merged", "lane-done": "Part finished" }
 
-/** Raw event names that read badly when only capitalised. */
 const plainKinds: Record<string, string> = {
   "lane-pr-opened": "Part sent for review",
   "lane-pr-merged": "Part merged",
@@ -56,17 +54,10 @@ function kindLook(kind: string): { tone: OutcomeTone; label: string } {
 
 const keyValue = /^[a-z][a-z0-9_]*=/i
 
-/** Tokens the server prints that say nothing to a reader: a bare true or false, a timestamp as a float. */
 const noise = /^(true|false|\d+(\.\d+)?e[+-]?\d+)$/i
 
-/** Keys whose values are times or internal ids: kept in the tooltip, left out of the line. */
 const quietKeys = new Set(["started", "ended", "id", "ts", "seq", "at"])
 
-/**
- * The server sends either a sentence or, for events without one, `key=value · key=value`. A sentence is shown as is; the
- * pairs become a short human line (the number and base branch of a pull request, a short commit) and the whole payload
- * moves to the tooltip. A lone id such as `dy-language` is shown in mono.
- */
 function describe(summary: string): { text: string; mono: boolean; full?: string } {
   const text = summary.trim()
   if (!text) return { text: "No details recorded.", mono: false }

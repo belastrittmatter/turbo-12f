@@ -12,12 +12,10 @@ import { cn } from "@/lib/utils"
 type SignedIn = Extract<Session, { signedIn: true }>
 type Shared = { collapsed: boolean; onNavigate: () => void }
 
-/** Whether the path belongs to the Settings panel: your account, your team and its people. */
 export function inSettings(pathname: string): boolean {
   return pathname === "/settings" || pathname === "/profile" || pathname.startsWith("/t/")
 }
 
-/** A project in the list: a tile and its name; a draft is dashed and marked, because it is only an outline of the project to come. */
 function ProjectRow({ entry, pathname, collapsed, onNavigate }: Shared & { entry: Scope; pathname: string }) {
   const draft = entry.kind === "draft"
   const base = draft ? `/c/${entry.conv.id}` : `/p/${encodeURIComponent(entry.name)}`
@@ -53,10 +51,6 @@ function ProjectRow({ entry, pathname, collapsed, onNavigate }: Shared & { entry
   )
 }
 
-/**
- * The team's own sections as one flat list, then its projects: drafts first, then the team's, then the ones in no team,
- * the same set and order as the project switcher in the top bar. Settings opens a panel.
- */
 export function TeamRoot({ user, drafts, projects, needs, pathname, collapsed, onNavigate, onOpenSettings }: Shared & { user: SignedIn; drafts: DraftEntry[]; projects: ProjectEntry[]; needs: number; pathname: string; onOpenSettings: () => void }) {
   const observer = useObserver()
   const approvals = useApprovals()
@@ -89,7 +83,6 @@ export function TeamRoot({ user, drafts, projects, needs, pathname, collapsed, o
   )
 }
 
-/** Your account, and the team you work in. */
 export function SettingsPanel({ team, onBack, onNavigate }: { team: string; onBack: () => void; onNavigate: () => void }) {
   const { pathname, search } = useLocation()
   const link = { collapsed: false, onNavigate }

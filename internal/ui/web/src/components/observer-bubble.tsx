@@ -27,15 +27,12 @@ function decodeSegment(segment: string): string {
   }
 }
 
-/** Popups and menus close on their own Esc; the drawer must not also close under them. */
 const OVERLAY = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="combobox"][aria-expanded="true"]'
 
 type PanelProps = Omit<ComponentProps<typeof ObserverPanel>, "heading" | "headerActions" | "onNavigate">
 
-/** How long the drawer takes to slide in and out; the columns around it ease over the same time. */
 const SLIDE_MS = 200
 
-/** `phase`: "in" and "out" slide it; "idle" is how it looks on arrival at a page, already open, with no motion. */
 function Drawer({ phase, focusOnMount, onClose, panel }: { phase: "in" | "idle" | "out"; focusOnMount: boolean; onClose: () => void; panel: PanelProps }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -106,7 +103,6 @@ export function ObserverBubble({ operator }: { operator: boolean }) {
     setEntering(true)
     setObserverDrawerOpen(true)
   }
-  /** The drawer stays mounted while it slides out, so the eye button waits for it to be gone. */
   const closeDrawer = useCallback(
     (focusButton: boolean) => {
       returnFocus.current = focusButton

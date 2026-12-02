@@ -15,7 +15,6 @@ const columns: { part: Part; label: string; mono?: boolean; width?: string }[] =
   { part: "thinking", label: "Reasoning", width: "w-36" },
 ]
 
-/** The roles a person can tune, in the order the factory reads them. The owner only colours the dot. */
 const roleRows: { role: string; label: string; owner: string }[] = [
   { role: "default", label: "Every step", owner: "factory" },
   { role: "review", label: "Review", owner: "code-review" },
@@ -24,7 +23,6 @@ const roleRows: { role: string; label: string; owner: string }[] = [
   { role: "observer", label: "Observer", owner: "factory" },
 ]
 
-/** The agent, model and reasoning of every role as one table. An Operator opens the same form as any other field. */
 export function RoleModels({
   fields,
   d,

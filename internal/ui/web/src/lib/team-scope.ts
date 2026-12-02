@@ -5,11 +5,8 @@ import { useApp } from "@/lib/store"
 
 export type TeamScope = {
   teams: TeamSummary[]
-  /** The selected team: the saved choice if the user still belongs to it, else their first team; null with no team. */
   current: TeamSummary | null
-  /** Projects of the selected team. */
   own: string[]
-  /** Projects in no team; they stay visible next to the selected team's own. */
   unassigned: string[]
 }
 

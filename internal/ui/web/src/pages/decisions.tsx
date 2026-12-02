@@ -11,7 +11,6 @@ import { useActions } from "@/lib/use-actions"
 import { usePage } from "@/lib/use-page"
 import { useParams } from "react-router"
 
-/** Always the full list: the headline counts the choices made for you, the ones you made and the ones the factory's roles made. */
 export function DecisionsTab() {
   const { id = "" } = useParams()
   const detailed = useDetailed()

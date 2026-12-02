@@ -12,7 +12,6 @@ import { toast } from "@/components/optics/sonner"
 import { githubLinkUrl } from "@/lib/github-signin"
 import { useApp } from "@/lib/store"
 
-/** Runs a POST, reports the notice, refreshes the session and the page. Returns whether it worked. */
 async function account(path: string, form: Record<string, string>, failure: string, after: () => Promise<void> | void): Promise<boolean> {
   try {
     const res = await api.post<{ notice?: string }>(path, form)
@@ -83,7 +82,6 @@ function PasswordForm({ hasPassword, onSaved }: { hasPassword: boolean; onSaved:
   )
 }
 
-/** How this person gets in: GitHub, password, Tailscale, and the other places they are signed in. */
 export function SignInSettings({ d, refetch }: { d: AccountSettingsPage; refetch: () => void }) {
   const session = useApp((s) => s.session)
   const setSession = useApp((s) => s.setSession)

@@ -10,10 +10,6 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Prom
   return promise
 }
 
-/**
- * The screenshot with its comments drawn on it as numbered pins, as a file a ticket can carry (at most 5 MB, so a very
- * tall page may be saved as WebP or JPEG). Null when the screenshot cannot be read or does not fit.
- */
 export async function annotatedShot(src: string, pins: { n: number; x: number; y: number }[], name: string): Promise<File | null> {
   try {
     const res = await fetch(src, { credentials: "same-origin" })

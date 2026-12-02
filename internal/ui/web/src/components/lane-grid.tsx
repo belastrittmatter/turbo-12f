@@ -19,7 +19,6 @@ import { stepLabel } from "@/lib/steps"
 
 const legend: StepCell[] = ["done", "running", "sent-back", "stopped", ""]
 
-/** The key to a track of cells. `dots` draws them as sectors, as the phone layout does, instead of icons. */
 export function CellLegend({ dots, className }: { dots?: boolean; className?: string }) {
   return (
     <ul className={cn("text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-xs", className)} aria-label="Legend">
@@ -48,17 +47,13 @@ export function CellLegend({ dots, className }: { dots?: boolean; className?: st
 const needsPerson = new Set(["Waiting for your OK", "Stuck: needs you"])
 const merged = new Set(["Ready to try on the test site", "Live"])
 
-/** The part's work is merged into the test site (or live); the deploy dry run may still follow. */
 export const isMerged = (l: Pick<Lane, "state">): boolean => merged.has(l.state)
 
-/** A part reaches its goal when it is merged into the test site (or live) and every step of its track is done: the
- * deploy dry run still follows the merge, so a merged part with a step left is on its way, not there. */
 export const reachedGoal = (l: Pick<Lane, "state" | "cells">): boolean => isMerged(l) && (l.state === "Live" || l.cells.every((c) => c === "done"))
 
 const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`)
 const attemptsOf = (run: CellRun | undefined) => run?.attempts ?? 0
 
-/** Where the part is on its track: the running step, the step it stopped on, or the step after the last one done. -1 before it starts. */
 export function trackPosition(cells: StepCell[], runs: CellRun[] | undefined): number {
   const running = cells.lastIndexOf("running")
   if (running >= 0) return running
@@ -69,7 +64,6 @@ export function trackPosition(cells: StepCell[], runs: CellRun[] | undefined): n
   return cells.findIndex((c, i) => c !== "" || attemptsOf(runs?.[i]) > 0)
 }
 
-/** "Build: done after 3 attempts, sent back twice by Tests" */
 export function cellSentence(step: string, cell: StepCell, run: CellRun | undefined): string {
   const n = attemptsOf(run)
   const more = n > 1
@@ -98,10 +92,6 @@ export function cellSentence(step: string, cell: StepCell, run: CellRun | undefi
 
 type Edge = "kerb" | "kerb-danger" | null
 
-/**
- * The racing line is one gradient across the whole driven path, cut into the half-cells it crosses so it reads as a single line.
- * `half` counts half-cells along the row (the right half of step 0 is 0); `position` is the cell the line ends on.
- */
 function lineSlice(half: number, position: number): CSSProperties {
   const halves = 2 * position
   return { backgroundSize: `${halves * 100}% 100%`, backgroundPosition: `${halves === 1 ? 0 : (half / (halves - 1)) * 100}% 0` }
@@ -113,7 +103,6 @@ function cellEdge(cell: StepCell, here: boolean, waitingOnPerson: boolean): Edge
   return null
 }
 
-/** The track through one cell: the line in from the left and out to the right, driven or not yet reached. */
 function Track({ i, count, position }: { i: number; count: number; position: number }) {
   return (
     <>
@@ -161,7 +150,6 @@ function StepCellView({ step, i, count, cell, run, position, lane }: { step: str
   )
 }
 
-/** The last cell of every track: the part merged into the test site. Reached, it is the chequered flag. */
 function GoalCell({ i, count, position, reached }: { i: number; count: number; position: number; reached: boolean }) {
   return (
     <td className="relative p-0 text-center">
@@ -173,7 +161,6 @@ function GoalCell({ i, count, position, reached }: { i: number; count: number; p
   )
 }
 
-/** Consecutive steps that belong to the same team member, so each member is named once above their steps. */
 function ownerGroups(steps: string[]): { owner: Owner; span: number }[] {
   const groups: { owner: Owner; span: number }[] = []
   for (const s of steps) {
@@ -185,7 +172,6 @@ function ownerGroups(steps: string[]): { owner: Owner; span: number }[] {
   return groups
 }
 
-/** The parts matrix: every part a row, every step a column, the racing line across each row. A page too narrow for the columns lists each part with its steps as a compact track instead. */
 export function LaneGrid({ steps, lanes }: { steps: string[]; lanes: Lane[] }) {
   if (lanes.length === 0) return <p className="text-muted-foreground text-sm">No parts yet.</p>
   const count = steps.length + 1
@@ -265,7 +251,6 @@ export function LaneGrid({ steps, lanes }: { steps: string[]; lanes: Lane[] }) {
 
 type Column = { key: SortKey; label: string; align?: "right"; width: string }
 
-/** One set of widths for both tables, so Scripted checks lines up under Models: Role, Work, Runs and Time sit in the same place. */
 const columns: Column[] = [
   { key: "owner", label: "Role", width: "14%" },
   { key: "role", label: "Work", width: "12%" },
@@ -277,7 +262,6 @@ const columns: Column[] = [
   { key: "cost", label: "Cost", width: "20%" },
 ]
 
-/** Fixed layout with the shared widths; below @2xl the rows stack and the widths no longer apply. */
 const useTable = "w-full text-sm tabular-nums @2xl/main:min-w-[56rem] @2xl/main:table-fixed"
 
 function UseCols() {
@@ -328,7 +312,6 @@ function FilterSelect({ label, value, onChange, items }: { label: string; value:
   )
 }
 
-/** A team member's name with their colour. */
 export function OwnerName({ id, className }: { id: string; className?: string }) {
   const o = ownerOf(id)
   return (
@@ -339,9 +322,6 @@ export function OwnerName({ id, className }: { id: string; className?: string })
   )
 }
 
-/** Every model each role used, by team member in the order the team works. Sort by any column and narrow by role,
- * model and harness. Rows group under their team member only while sorted by role. Steps the factory ran itself
- * have no model, tokens or cost: they sit apart under "Scripted checks" with their runs and time. */
 export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; label?: string }) {
   const [sort, setSort] = useState<Sort>(defaultSort)
   const [filters, setFilters] = useState<Filters>(noFilters)
@@ -451,10 +431,8 @@ export function ModelUseTable({ roles, label = "Models" }: { roles: RoleCost[]; 
   )
 }
 
-/** Scripted checks read in the order the team works, then by name. */
 const scriptSort: Sort = { key: "owner", dir: "asc" }
 
-/** Steps the factory ran itself, no model behind them: the work, how often it ran and how long it took. */
 function ScriptedChecks({ rows }: { rows: UseRow[] }) {
   return (
     <section className="space-y-2">

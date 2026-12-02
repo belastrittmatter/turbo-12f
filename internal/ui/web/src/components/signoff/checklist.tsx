@@ -15,7 +15,6 @@ import { resultKind } from "./checks"
 
 type State = "problem" | "todo" | "done"
 
-/** One thing to look at before signing off: a noun, its number or word on the right, and at most one action. */
 type Item = { key: string; state: State; label: string; value?: ReactNode; detail?: ReactNode; bar?: { sectors: Sector[]; label: string }; action?: ReactNode }
 
 const rank: Record<State, number> = { problem: 0, todo: 1, done: 2 }
@@ -28,7 +27,6 @@ const stateIcon: Record<State, ReactNode> = {
 
 const ratio = (a: number, b: number) => `${formatNumber(a)}/${formatNumber(b)}`
 
-/** A link inside the app, as a quiet button with a chevron. */
 function GoTo({ to, children }: { to: string; children: ReactNode }) {
   return (
     <Button variant="ghost" size="sm" render={<Link to={to} />}>

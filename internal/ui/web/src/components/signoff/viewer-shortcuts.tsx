@@ -14,7 +14,6 @@ const keys: { keys: string[]; what: string }[] = [
   { keys: ["Esc"], what: "Close, one layer at a time" },
 ]
 
-/** The keys the viewer answers, behind a "?" so the bar stays calm. */
 export function ViewerShortcuts() {
   return (
     <Popover>
@@ -41,7 +40,6 @@ export function ViewerShortcuts() {
   )
 }
 
-/** What the check said about a screen the plan did not name. */
 export function FindingNote({ finding }: { finding: string }) {
   return (
     <Popover>

@@ -12,7 +12,6 @@ const look: Record<OutcomeTone, { icon: Icon; text: string; spin?: boolean }> = 
   neutral: { icon: CircleDashed, text: "text-muted-foreground" },
 }
 
-/** Where a card stands in a sentence that may run to two lines: colour, icon and words, never colour alone. */
 export function StatusLine({ tone, children, className }: { tone: OutcomeTone; children: string; className?: string }) {
   const { icon: Glyph, text, spin } = look[tone]
   return (

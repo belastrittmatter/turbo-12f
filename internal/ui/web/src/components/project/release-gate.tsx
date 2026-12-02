@@ -15,7 +15,6 @@ import { refreshProjects } from "@/lib/projects"
 import { plainTitle } from "@/lib/text"
 import { projectApi, projectPath } from "@/pages/project/shared"
 
-/** A conversation's standing, as the server words it ("waiting for sign-off"), as a status tone. */
 function standingTone(standing: string): Tone {
   const s = standing.toLowerCase()
   if (s.startsWith("signed off")) return "success"
@@ -23,11 +22,6 @@ function standingTone(standing: string): Tone {
   return "neutral"
 }
 
-/**
- * What is waiting to go live and the decisions that move it: sign off, hold, release. Each conversation is a dot, a
- * word and the way to its sign-off page; the buttons act on the one the release carries. Something waiting is the
- * page's ask, so it carries the kerb.
- */
 export function ReleaseGate({ project, d, onRefetch }: { project: string; d: ProjectPage; onRefetch: () => void }) {
   const [busy, setBusy] = useState(false)
   const rel = d.release

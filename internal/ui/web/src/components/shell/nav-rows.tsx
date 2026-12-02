@@ -7,7 +7,6 @@ import { NeedsCount, RowEdge } from "@/components/shell/marks"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
 
-/** Collapsed to icons, a row is a square tile; the active one is filled. */
 export const rail =
   "group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:data-active:bg-sidebar-primary group-data-[collapsible=icon]:data-active:text-sidebar-primary-foreground"
 export const railIcon = "size-[18px] shrink-0 group-data-[collapsible=icon]:size-5"
@@ -23,9 +22,7 @@ type RowProps = {
   icon: Icon
   active?: boolean
   collapsed: boolean
-  /** How many things under this row wait on a person. */
   needs?: number
-  /** The observer's state, as a small dot. */
   live?: string
 }
 
@@ -42,7 +39,6 @@ function Contents({ label, icon: Glyph, active, collapsed, needs = 0, live, dril
   )
 }
 
-/** A page of the current scope. With `unavailable` it keeps its place in the list but cannot be opened, and says why. */
 export function NavLink({ to, onNavigate, unavailable, ...props }: RowProps & { to: string; onNavigate: () => void; unavailable?: string }) {
   if (unavailable) {
     return (
@@ -73,7 +69,6 @@ export function NavLink({ to, onNavigate, unavailable, ...props }: RowProps & { 
   )
 }
 
-/** A row that opens a panel of its own in place of the list; the caret says so. Collapsed, it opens the sidebar first. */
 export function DrillRow({ onOpen, ...props }: RowProps & { onOpen: () => void }) {
   return (
     <SidebarMenuItem>
@@ -84,7 +79,6 @@ export function DrillRow({ onOpen, ...props }: RowProps & { onOpen: () => void }
   )
 }
 
-/** The way out of a panel: the whole header is one button, a caret and the title. `actions` sit in the same row, outside the button. */
 export function BackHeader({ title, name, onBack, actions }: { title: ReactNode; name: string; onBack: () => void; actions?: ReactNode }) {
   return (
     <div className="relative mb-1">
@@ -108,7 +102,6 @@ export function BackHeader({ title, name, onBack, actions }: { title: ReactNode;
   )
 }
 
-/** The panel of a drill-in. `PanelStage` slides it in and out. */
 export function Panel({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={label} className="px-2 pt-2">
@@ -117,7 +110,6 @@ export function Panel({ label, children }: { label: string; children: ReactNode 
   )
 }
 
-/** The one action of the sidebar: start a conversation, in the project you are in when there is one. */
 export function NewConversationRow({ to, active, collapsed, onNavigate }: { to: string; active: boolean; collapsed: boolean; onNavigate: () => void }) {
   return (
     <SidebarMenuItem>

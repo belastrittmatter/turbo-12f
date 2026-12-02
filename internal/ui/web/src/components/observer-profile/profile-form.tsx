@@ -75,7 +75,6 @@ function FieldError({ message }: { message?: string }) {
   )
 }
 
-/** A group of choices where one is picked: real radio inputs, so the arrow keys and screen readers work. */
 function Choice({
   name,
   legend,
@@ -126,10 +125,6 @@ function Field({ id, label, value, max, error, children }: { id: string; label: 
   )
 }
 
-/**
- * The few answers that let the Observer stand in for a person: how they weigh trade-offs, how much risk is fine, how they
- * like to be asked. Everything else is optional and folded away. The rest the Observer learns from their own answers.
- */
 export function ProfileForm({
   mode,
   onSaved,

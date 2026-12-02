@@ -117,7 +117,6 @@ export function BoardToolbar({
   onSync,
 }: {
   view: "client" | "factory"
-  /** A card is being worked on, so the board reads itself again every few seconds. */
   live: boolean
   filters: BoardFilters
   onChange: (f: BoardFilters) => void
@@ -127,9 +126,7 @@ export function BoardToolbar({
   lastSyncedAt?: number
   syncError?: string
   retryAfter?: number
-  /** What the last sync in this browser returned as warnings. */
   warnings: string[]
-  /** Why the last sync in this browser failed, when it did. */
   failure: string
   syncing: boolean
   showSync: boolean
@@ -170,7 +167,6 @@ export function BoardToolbar({
   )
 }
 
-/** One dot and one word for how the last sync went. "Synced" appears only when nothing went wrong; the detail waits in the tooltip. */
 function syncStatus({ syncing, warnings, failure, retryAfter, syncError, lastSyncedAt }: { syncing: boolean; warnings: string[]; failure: string; retryAfter?: number; syncError?: string; lastSyncedAt?: number }): { tone: Tone; word: string; tip?: string } {
   if (syncing) return { tone: "info", word: "Syncing…" }
   if (githubUnreadable(warnings)) return { tone: "warn", word: "GitHub not read", tip: warnings.join(" ") }

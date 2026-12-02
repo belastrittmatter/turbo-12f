@@ -13,7 +13,6 @@ import { toast } from "@/components/optics/sonner"
 import { PageHeader } from "@/components/page"
 import { cn } from "@/lib/utils"
 
-/** The team's name and what it is for. Owners rename it behind one edit button; nobody sees a form until they ask for it. */
 export function TeamHeader({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation: () => Promise<void> }) {
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(d.name)
@@ -98,7 +97,6 @@ export function TeamHeader({ d, syncAfterMutation }: { d: TeamPage; syncAfterMut
 
 export type TeamTab = "overview" | "people"
 
-/** Two destinations, one underline: the page you are on. */
 export function TeamTabs({ slug, active }: { slug: string; active: TeamTab }) {
   const base = `/t/${encodeURIComponent(slug)}`
   const tabs: { id: TeamTab; label: string; to: string }[] = [

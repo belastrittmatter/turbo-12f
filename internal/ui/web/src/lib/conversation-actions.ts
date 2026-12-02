@@ -16,7 +16,6 @@ export type ConversationActions = {
   reload: () => Promise<void>
 }
 
-/** The row actions of a conversation list. Each one changes the real conversation, then refreshes the shared home index. */
 export function useConversationActions(): ConversationActions {
   const navigate = useNavigate()
   const { pathname } = useLocation()

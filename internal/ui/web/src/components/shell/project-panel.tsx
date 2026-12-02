@@ -14,21 +14,14 @@ import { plainTitle } from "@/lib/text"
 import { cn } from "@/lib/utils"
 import { Tip } from "@/components/optics/tooltip"
 
-/** Conversations listed before "Show more"; the one you are in is always listed. */
 const SHOWN = 8
 
 type Shared = { pathname: string; collapsed: boolean; onNavigate: () => void }
 
-/** What a client paid for: status, tickets, the work to try and sign off. The rest is the factory's own. */
 const CLIENT_PAGES = new Set(["", "board", "deployments"])
 
-/** Why a section of a draft project cannot be opened yet. */
 const NOT_YET = "Available once the project is confirmed"
 
-/**
- * Inside a project the list is the project's own sections; its conversations are one drill-in away. A draft project
- * has the same list in the same order: the sections that need the repository wait, greyed, until it is confirmed.
- */
 export function ProjectRoot({ entry, pathname, collapsed, client, onNavigate, onOpenConversations, onOpenSettings }: Shared & { entry: Scope; client: boolean; onOpenConversations: () => void; onOpenSettings: () => void }) {
   const draft = entry.kind === "draft"
   const base = projectPath(entry.name)
@@ -56,7 +49,6 @@ export function ProjectRoot({ entry, pathname, collapsed, client, onNavigate, on
   )
 }
 
-/** The project's settings, one row per page, under a back header: the same shape as a conversation's settings. */
 export function ProjectSettingsPanel({ entry, pathname, onBack, onNavigate }: Omit<Shared, "collapsed"> & { entry: Scope; onBack: () => void }) {
   const operator = useApp((s) => s.session?.signedIn === true && s.session.operator)
   return (
@@ -115,7 +107,6 @@ function ArchivedList({ entry, actions, onNavigate }: { entry: Scope; actions: C
   )
 }
 
-/** The conversations of the project, urgent first. The one you are in opens its own pages under it. */
 export function ConversationsPanel({ entry, pathname, actions, onBack, onNavigate }: Omit<Shared, "collapsed"> & { entry: Scope; actions: ConversationActions; onBack: () => void }) {
   const [showAll, setShowAll] = useState(false)
   const current = entry.convs.find((c) => pathname === `/c/${c.id}` || pathname.startsWith(`/c/${c.id}/`))

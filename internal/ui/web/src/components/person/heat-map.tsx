@@ -4,10 +4,6 @@ import type { ActivityKind, ActivityPage } from "@/api/types"
 import { actionsLabel, buildWeeks, formatLong, formatShort, kindCount, kindOrder, monthLabels, neighbour, type HeatCell } from "@/lib/heat-map"
 import { cn } from "@/lib/utils"
 
-/**
- * Five shades from the plum rule to orchid, drawn from tokens so dark and light both work. The count and the date are
- * always in the tooltip and the cell's label, so colour is never the only carrier.
- */
 const shades = [
   "bg-muted ring-1 ring-inset ring-border",
   "bg-[color-mix(in_oklab,var(--primary)_18%,var(--plum-rule))] ring-1 ring-inset ring-foreground/10",
@@ -16,7 +12,6 @@ const shades = [
   "bg-primary ring-1 ring-inset ring-foreground/10",
 ] as const
 
-/** A cell is never smaller than this; below the width it needs, the graph scrolls. */
 const MIN_CELL = 10
 const GAP = 3
 const LABEL = 32
@@ -27,7 +22,6 @@ function cellLabel(cell: HeatCell) {
   return `${actionsLabel(cell.count)} on ${formatLong(cell.date)}${kinds.length ? `: ${kinds.join(", ")}` : ""}`
 }
 
-/** The legend: Less, the five shades, More. */
 export function HeatLegend({ className }: { className?: string }) {
   return (
     <div className={cn("text-muted-foreground flex items-center gap-1.5 text-xs", className)} aria-hidden>
@@ -40,11 +34,6 @@ export function HeatLegend({ className }: { className?: string }) {
   )
 }
 
-/**
- * The activity graph: weeks as columns, days as rows, Sunday first. One tab stop; arrow keys move between days (left
- * and right a week, up and down a day), Home and End jump to the ends of the row, Enter or Space picks the day to
- * filter the feed with. The tooltip follows hover and focus.
- */
 export function HeatMap({ page, selected, onSelect, label }: { page: ActivityPage; selected?: string | null; onSelect?: (date: string | null) => void; label: string }) {
   const weeks = useMemo(() => buildWeeks(page), [page])
   const months = useMemo(() => monthLabels(weeks), [weeks])
@@ -55,7 +44,6 @@ export function HeatMap({ page, selected, onSelect, label }: { page: ActivityPag
   const scroller = useRef<HTMLDivElement>(null)
   const tipId = useId()
 
-  // The tab stop returns to the latest day when the window changes; the default view opens on its right edge, today.
   useEffect(() => {
     setStop(home)
     setTip(null)
@@ -74,7 +62,6 @@ export function HeatMap({ page, selected, onSelect, label }: { page: ActivityPag
     root.current?.querySelector<HTMLButtonElement>(`[data-date="${next}"]`)?.focus()
   }
 
-  // The tooltip sits above the cell, measured when it opens and kept inside the graph's box.
   const show = (cell: HeatCell, el: HTMLElement) => {
     const box = root.current?.getBoundingClientRect()
     const at = el.getBoundingClientRect()

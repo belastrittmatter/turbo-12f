@@ -22,7 +22,6 @@ function RowAction({ icon: Glyph, label, onSelect, destructive = false }: { icon
   )
 }
 
-/** What can be done to a conversation: rename, pin, stop or archive, delete. `className` places the trigger. */
 export function ConversationMenu({ conv, project, actions, className }: { conv: SidebarConv; project: string; actions: ConversationActions; className?: string }) {
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null)
   const [busy, setBusy] = useState(false)
@@ -70,7 +69,6 @@ export function ConversationMenu({ conv, project, actions, className }: { conv: 
   )
 }
 
-/** A conversation in a list: it opens where its stage says (`useLanding`). The one you are in is marked and keeps its menu in view. */
 export function ConversationNode({
   conv,
   project,

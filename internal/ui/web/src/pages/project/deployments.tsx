@@ -30,7 +30,6 @@ const outcomes: Record<string, { tone: Tone; label: string }> = {
 
 const outcomeOf = (outcome: string) => outcomes[outcome] ?? { tone: "neutral" as const, label: outcome }
 
-/** Release attempts newer than the last one that went live and did not end well: the failures worth a look first. */
 function unresolved(promotions: ProjectPromotion[]): ProjectPromotion[] {
   const firstGood = promotions.findIndex((p) => p.outcome === "promoted")
   return (firstGood < 0 ? promotions : promotions.slice(0, firstGood)).filter((p) => p.outcome !== "promoted")
@@ -42,15 +41,10 @@ function detailOf(p: ProjectPromotion): string {
 
 const isDryRun = (deployer: string) => deployer.toLowerCase().startsWith("dry-run")
 
-/** The commit's page on GitHub, when the project's repository is there. */
 function commitUrl(repo: string | undefined, sha: string): string | undefined {
   return repo?.startsWith("https://github.com/") && sha ? `${repo.replace(/\/$/, "")}/commit/${sha}` : undefined
 }
 
-/**
- * A site drawn small: the page itself in a frame four times the box and scaled down, so it lays out at desktop width.
- * It is a picture, not a second app: inert, out of the tab order, its scripts sandboxed away from this page.
- */
 function SitePreview({ url, label, className }: { url?: string; label: string; className?: string }) {
   return (
     <div className={cn("bg-muted relative aspect-[16/10] overflow-hidden rounded-lg border", className)}>
@@ -120,11 +114,6 @@ function Source({ sha, branch, repo }: { sha: string; branch?: string; repo?: st
   )
 }
 
-/**
- * What is live, the Vercel way: the site drawn small beside its address, status, version and source. With no account
- * connected every merge is a dry run: one word with its reason on hover and the way to connect one. A failed attempt
- * since the last good one is the page's ask, so it carries the kerb.
- */
 function Production({ d, repo }: { d: DeploymentsPage; repo?: ProjectPage["repository"] }) {
   const live = d.live
   const url = live?.url
@@ -297,10 +286,6 @@ function trySiteRow(site: TrySite | undefined): Row | null {
   return { key: "try-site", title: site.url ? siteHost(site.url) : "Test site online", env: "test-site", tone, word, detail: site.reason, url: live ? site.url : undefined, at }
 }
 
-/**
- * Every release attempt, every kept build and the test site online, newest first: the Vercel deployments list. A row is
- * named after the conversation that built it; a build that never went out is "Ready", as Vercel calls one.
- */
 function deploymentRows(d: DeploymentsPage, titleOf: (id: string) => string, landing: (id: string) => string): Row[] {
   const requestOf = new Map(d.builds.filter((b) => b.request).map((b) => [b.tree, b.request!]))
   const releaseNear = (at: number) => d.releases.find((r) => Math.abs(r.at - at) <= 300)
@@ -347,7 +332,6 @@ function deploymentRows(d: DeploymentsPage, titleOf: (id: string) => string, lan
 const matches = (f: Filter, r: Row) =>
   f === "all" || (f === "production" ? r.env === "production" || r.env === "dry-run" : f === "problems" ? r.tone === "danger" || r.tone === "warn" : r.env === f)
 
-/* Below @2xl the table stacks: each row a block, its cells "Label value" pairs, the labels from data-label. */
 const stackRow = "@max-2xl/main:grid @max-2xl/main:grid-cols-[minmax(0,1fr)_auto] @max-2xl/main:gap-x-3 @max-2xl/main:gap-y-1.5 @max-2xl/main:px-4 @max-2xl/main:py-3"
 const stackCell = "@max-2xl/main:block @max-2xl/main:p-0"
 

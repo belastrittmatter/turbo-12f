@@ -7,7 +7,6 @@ const Kbd = ({ children }: { children: React.ReactNode }) => (
   <kbd className="bg-muted text-foreground rounded border px-1.5 py-0.5 font-mono text-[0.7rem]">{children}</kbd>
 )
 
-/** The keys the viewer answers, behind a "?" so the bar stays calm. */
 export function Shortcuts() {
   return (
     <Popover>

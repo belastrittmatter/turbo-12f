@@ -3,7 +3,6 @@ import { useEffect, useState, type ReactEventHandler } from "react"
 
 import { cn } from "@/lib/utils"
 
-/** Why a screenshot could not be shown, in words a person can act on. */
 async function whyMissing(src: string, signal: AbortSignal): Promise<string> {
   try {
     const res = await fetch(src, { method: "HEAD", credentials: "same-origin", signal })
@@ -21,14 +20,9 @@ export type ShotState = {
   failed: boolean
   reason: string
   size: { w: number; h: number } | null
-  /** Spread on the `<img>` that shows `src`. */
   imgProps: { src: string; onLoad: ReactEventHandler<HTMLImageElement>; onError: () => void }
 }
 
-/**
- * One screenshot's load: its natural size once it has loaded, and, when it fails, the reason. The reason is looked up
- * once the browser gave up, so a screenshot that loads never costs a second request.
- */
 export function useShot(src: string): ShotState {
   const [loaded, setLoaded] = useState<{ src: string; w: number; h: number } | null>(null)
   const [failed, setFailed] = useState<{ src: string; reason: string } | null>(null)
@@ -56,7 +50,6 @@ export function useShot(src: string): ShotState {
   }
 }
 
-/** Stands in for a screenshot that cannot be shown. It fills its frame, so a card keeps its size. */
 export function ShotMissing({ reason, alt, compact, className }: { reason: string; alt: string; compact?: boolean; className?: string }) {
   return (
     <div role="img" aria-label={`${alt}: screenshot not available${reason ? `. ${reason}` : ""}`} className={cn("text-muted-foreground bg-muted grid size-full place-items-center p-3 text-center", className)}>
@@ -69,7 +62,6 @@ export function ShotMissing({ reason, alt, compact, className }: { reason: strin
   )
 }
 
-/** A screenshot that fills its frame, or the stand-in when it cannot load. */
 export function ShotImage({ src, alt, className, compact }: { src: string; alt: string; className?: string; compact?: boolean }) {
   const shot = useShot(src)
   if (shot.failed) return <ShotMissing reason={shot.reason} alt={alt} compact={compact} />

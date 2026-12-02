@@ -8,7 +8,6 @@ import type { Home, LearnedPage } from "@/api/types"
 import { emptyHome, operatorUser, viewerUser } from "@/lib/test-utils"
 import { OnboardingPage, ProfilePageView } from "@/pages/profile"
 
-// The connections themselves are tested with their page; onboarding only has to show them.
 vi.mock("@/pages/setup", () => ({ ConnectionsPanel: () => <div data-testid="connections-panel" /> }))
 
 const homeWithTeam: Home = {

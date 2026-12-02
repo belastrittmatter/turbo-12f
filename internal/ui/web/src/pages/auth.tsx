@@ -23,7 +23,6 @@ function Problem({ message }: { message: string }) {
 
 type Mode = "password" | "signup" | "link"
 
-/** After a sign-up that has to prove the address: the page says where to look and lets the person start over. */
 function CheckMail({ email, onBack }: { email: string; onBack: () => void }) {
   return (
     <AuthLayout title="Check your email">

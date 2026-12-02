@@ -75,7 +75,6 @@ function RequestRow({ slug, teamName, r, busy, run }: { slug: string; teamName: 
   )
 }
 
-/** People who opened this team and asked to join. They need an admin now, so they carry the kerb and Approve is the first action. */
 export function TeamRequests({ d, busy, run }: { d: TeamPage; busy: boolean; run: RunAction }) {
   const requests = d.requests ?? []
   if (!d.canManage || requests.length === 0) return null

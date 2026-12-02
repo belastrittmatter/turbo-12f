@@ -4,7 +4,6 @@ import { useCallback, useState, type ReactNode } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/optics/collapsible"
 import { cn } from "@/lib/utils"
 
-/** Which folds are open. Simple opens none; Detailed opens all, so a person who asked for everything gets everything. */
 export function useFolds(detailed: boolean): { isOpen: (id: string) => boolean; set: (id: string, open: boolean) => void } {
   const [changed, setChanged] = useState<Record<string, boolean>>({})
   const isOpen = useCallback((id: string) => changed[id] ?? detailed, [changed, detailed])
@@ -12,7 +11,6 @@ export function useFolds(detailed: boolean): { isOpen: (id: string) => boolean; 
   return { isOpen, set }
 }
 
-/** A titled group that is closed until asked for. The summary says what is inside without opening it. */
 export function Fold({
   id,
   title,

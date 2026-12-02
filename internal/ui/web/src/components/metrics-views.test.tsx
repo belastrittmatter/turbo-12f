@@ -132,7 +132,6 @@ test("a running session is drawn to the end of the timeline and labelled as runn
 })
 
 test("a running bar is not stretched past what the snapshot knew when the page stopped updating", () => {
-  // The page was read two minutes into the session; the viewer's clock says nine (a tab nobody touched, or a cache).
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(t0 + 9 * 60_000)
   const stale: TimelinePage = { ...timeline, running: true, asOfMs: t0 + 2 * 60_000, spans: [span({ id: "r1", lane: "t9", endMs: null, exit: "" })], waits: [] }

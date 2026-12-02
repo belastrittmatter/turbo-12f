@@ -27,7 +27,6 @@ function projectCost(spend: TeamProjectRow["spend"]): number {
   return spend.usd > 0 ? spend.usd : (spend.estimatedUsd ?? 0)
 }
 
-/** People asking to join need an admin now: the band sits first and leads to the check codes. */
 function WaitingBand({ slug, n }: { slug: string; n: number }) {
   if (n === 0) return null
   return (
@@ -53,7 +52,6 @@ function WaitingBand({ slug, n }: { slug: string; n: number }) {
   )
 }
 
-/** One column per measure, the same widths in the header and every row so the numbers line up. */
 function ProjectRows({ d, detailed, busy, onRemove }: { d: TeamPage; detailed: boolean; busy: boolean; onRemove: (project: string) => void }) {
   const columns = ["minmax(0,1fr)", "5rem", ...(detailed ? ["6.5rem", "5rem", "5rem", "4.5rem"] : []), ...(d.canManage ? ["5rem"] : [])].join(" ")
   const grid = { gridTemplateColumns: columns }
@@ -136,7 +134,6 @@ function Members({ d }: { d: TeamPage }) {
   )
 }
 
-/** Who this team is and what it holds: projects with their health, then the people, then (only in the detailed view) the work behind the numbers. */
 export function TeamOverview({ d, syncAfterMutation }: { d: TeamPage; syncAfterMutation: () => Promise<void> }) {
   const navigate = useNavigate()
   const detailed = useDetailed()

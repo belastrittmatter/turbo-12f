@@ -14,10 +14,6 @@ import { useApp } from "@/lib/store"
 import { useActions } from "@/lib/use-actions"
 import { usePage } from "@/lib/use-page"
 
-/**
- * What the factory's run behind a ticket asks of the viewer, with the buttons that settle it: the same band the
- * conversation's overview shows, read from the same endpoints, so every action here is gated by the same facts.
- */
 export function RunPanel({ id, detailed, onChanged }: { id: string; detailed: boolean; onChanged: () => void }) {
   const overview = usePage<OverviewPage>(apiPath(id, "overview", detailed), 5000)
   const conv = useConversation(id)

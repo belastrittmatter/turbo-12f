@@ -1,6 +1,5 @@
 import type { ActivityDay, ActivityKind, ActivityPage } from "@/api/types"
 
-/** One day of the grid. */
 export type HeatCell = { date: string; count: number; level: 0 | 1 | 2 | 3 | 4; kinds: ActivityDay["kinds"] }
 
 const DAY = 86_400_000
@@ -9,13 +8,8 @@ const format = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 export const addDays = (date: string, n: number) => format(parse(date) + n * DAY)
 
-/** 0 for Sunday, like the server's weeks. */
 export const weekdayOf = (date: string) => new Date(parse(date)).getUTCDay()
 
-/**
- * The grid as weeks (columns) of seven days (rows, Sunday first). A day outside `start`..`end` is null: the first
- * week of a calendar year starts mid-week and the last week of the default view ends today.
- */
 export function buildWeeks(page: Pick<ActivityPage, "start" | "end" | "days">): (HeatCell | null)[][] {
   const byDate = new Map(page.days.map((d) => [d.date, d]))
   const first = addDays(page.start, -weekdayOf(page.start))
@@ -38,7 +32,6 @@ export function buildWeeks(page: Pick<ActivityPage, "start" | "end" | "days">): 
 
 const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-/** The month to name above each week, or "" where the month is the one already named. A label that would crowd the next one is dropped. */
 export function monthLabels(weeks: (HeatCell | null)[][]): string[] {
   const labels = weeks.map(() => "")
   let prev = -1
@@ -53,14 +46,12 @@ export function monthLabels(weeks: (HeatCell | null)[][]): string[] {
     labels[i] = monthNames[month] ?? ""
     last = i
   })
-  // A first label with only one or two weeks of its month before the next one says nothing useful.
   const firstLabel = labels.findIndex((l) => l !== "")
   const next = labels.findIndex((l, i) => i > firstLabel && l !== "")
   if (firstLabel >= 0 && next >= 0 && next - firstLabel < 3) labels[firstLabel] = ""
   return labels
 }
 
-/** Where a key moves from a day: left and right are a week, up and down a day, Home and End the ends of the weekday's row. `null` when there is no such day. */
 export function neighbour(date: string, key: string, page: Pick<ActivityPage, "start" | "end">): string | null {
   const inside = (d: string) => d >= page.start && d <= page.end
   if (key === "Home" || key === "End") {
@@ -86,7 +77,6 @@ export const actionsLabel = (n: number) => (n === 0 ? "No activity" : n === 1 ? 
 
 export const kindOrder: ActivityKind[] = ["conversation", "answer", "plan", "signoff", "release", "ticket", "comment"]
 
-/** What a kind is called in a count: "3 answers". */
 export const kindNouns: Record<ActivityKind, [string, string]> = {
   conversation: ["conversation started", "conversations started"],
   answer: ["answer", "answers"],

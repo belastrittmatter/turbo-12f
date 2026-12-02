@@ -12,10 +12,6 @@ import { pollUnlessAway } from "@/lib/away"
 
 const POLL_MS = 4000
 
-/**
- * What someone sees when they open a team they are not on. Anyone signed in may ask; the team's admins see the request with a
- * short check code, compare it with the person and let them in. The page opens the team by itself once they do.
- */
 export function AskAccess({ slug, onJoined }: { slug: string; onJoined: () => void }) {
   const path = `/api/t/${encodeURIComponent(slug)}/request`
   const [page, setPage] = useState<TeamAskPage | null>(null)

@@ -12,7 +12,6 @@ import { CreateTeamDialog } from "@/pages/team"
 const trigger =
   "border-sidebar-border bg-sidebar-accent/40 hover:bg-sidebar-accent focus-visible:ring-ring/50 flex h-9 w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-sm font-medium outline-none focus-visible:ring-2"
 
-/** The workspace level: which team's projects the tree lists. */
 export function TeamSwitcher({ onNavigate }: { onNavigate: () => void }) {
   const navigate = useNavigate()
   const setActiveTeam = useApp((s) => s.setActiveTeam)

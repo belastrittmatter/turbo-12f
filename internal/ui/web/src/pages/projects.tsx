@@ -16,7 +16,6 @@ import { useApp } from "@/lib/store"
 import { useTeamScope } from "@/lib/team-scope"
 import { usePage } from "@/lib/use-page"
 
-/** What needs you, what the factory is working on and what is finished, across the projects of the team. Usage numbers live on the Usage page. */
 export function ProjectsPageView() {
   const cachedHome = useApp((s) => s.home)
   const fetched = usePage<Home>("/api/home", 15000, { initial: cachedHome, load: fetchHome })

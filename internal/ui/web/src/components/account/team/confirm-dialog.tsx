@@ -4,10 +4,6 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Button } from "@/components/optics/button"
 import { Spinner } from "@/components/optics/spinner"
 
-/**
- * A confirmation that is opened by code, for actions that live in a menu: the menu closes and unmounts, so the dialog cannot be
- * a child of its item. `Confirm` is the same dialog with its own trigger button.
- */
 export function ConfirmDialog({
   open,
   onOpenChange,

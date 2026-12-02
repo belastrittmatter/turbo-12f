@@ -10,14 +10,12 @@ export const optionLetter = (index: number): string => String.fromCharCode(65 + 
 
 export const optionValue = (o: { value?: string; label: string }): string => o.value || o.label
 
-/** Splits a multi-select answer ("a; b") into its parts; any other answer is one part. */
 export const answerParts = (answer: string): string[] =>
   answer
     .split(/;\s*/)
     .map((p) => p.trim())
     .filter(Boolean)
 
-/** The indexes of the options an answer picked, and what is left of the answer once those are taken out. */
 export function matchOptions(q: ContextQuestion | undefined, answer: string): { chosen: number[]; custom: string } {
   const options = q?.options ?? []
   const clean = answer.trim()
@@ -63,10 +61,6 @@ function QAHistoryRow({ row, detailed }: { row: Row; detailed: boolean }) {
   )
 }
 
-/**
- * A batch of questions in the history, folded to one line: how many were answered (or asked), by whom and when.
- * Opening it lists each question with the answer given; the detailed view adds the options that were not chosen.
- */
 export function QABlock({
   questions,
   answers,

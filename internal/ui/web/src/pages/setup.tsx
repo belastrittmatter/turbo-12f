@@ -23,10 +23,8 @@ import { useApp } from "@/lib/store"
 
 const path = "/api/connections"
 
-/** The GitHub row's link: it signs in with GitHub again and comes back to this page. */
 const githubConnectUrl = `${githubLinkUrl}&return=connections`
 
-/** `compact` is the onboarding embed: it drops the security note and keeps every row folded, whatever the level of detail. */
 export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
   const detailed = useDetailed() && !compact
   const [params, setParams] = useSearchParams()
@@ -47,7 +45,6 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
         writeCache(path, next)
         setPage(next)
         setLoadError(null)
-        // What the person may start follows what they connected: keep the session's answer current.
         void api.session().then((s) => useApp.getState().setSession(s)).catch(() => undefined)
       })
       .catch((err: unknown) => {
@@ -60,7 +57,6 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
   if (!page && loadError) return <ErrorState error={loadError} onRetry={() => setReloadGen((n) => n + 1)} />
   if (!page) return <PageSkeleton rows={3} />
   const list = page.connections ?? []
-  /** Runs use the first three; the release's production step uses the Deploy pair. */
   const own = list.filter((c) => !isDeployKind(c.kind))
   const deploy = list.filter((c) => isDeployKind(c.kind))
   const deployingTo = deploying ? deploy.find((c) => c.kind === deploying) : undefined
@@ -205,7 +201,6 @@ export function ConnectionsPanel({ compact = false }: { compact?: boolean }) {
   )
 }
 
-/** The next step after connecting. It is one row of the same card as the connections above, so it has the same padding. */
 function TeamPrompt() {
   const home = useApp((s) => s.home)
   if (!home || (home.teams?.length ?? 0) > 0) return null

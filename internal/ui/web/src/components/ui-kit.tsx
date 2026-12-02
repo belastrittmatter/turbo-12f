@@ -36,8 +36,6 @@ export function InfoTip({ label, children, className }: { label: string; childre
   )
 }
 
-/** A card with a short title. `meta` sits beside the title in muted text (a count, a time range); `to` puts a chevron
- * on the right that opens the page with the detail; `info` is for the rare number that needs a sentence. */
 export function Tile({
   title,
   info,
@@ -90,7 +88,6 @@ export function Tile({
   )
 }
 
-/** Equal cells edge to edge across a Tile, split by hairlines: the Vercel analytics strip. */
 export function MetricRow({ label, tabs = false, className, children }: { label: string; tabs?: boolean; className?: string; children: ReactNode }) {
   return (
     <div role={tabs ? "tablist" : "list"} aria-label={label} className={cn("-mx-4 grid grid-cols-2 border-y has-[>:nth-child(3):last-child]:grid-cols-3 @max-4xl/main:[&>*:last-child:nth-child(odd):not(:nth-child(3))]:col-span-2 [&>*]:border-r [&>*]:border-b [&>*:last-child]:border-r-0", className)}>
@@ -99,8 +96,6 @@ export function MetricRow({ label, tabs = false, className, children }: { label:
   )
 }
 
-/** One number in a MetricRow: a short label, the value, and a muted line under it. It is a tab when `onSelect` is
- * given, a link when `to` is, and shows `tip` on hover or focus. */
 export function MetricCell({
   label,
   value,

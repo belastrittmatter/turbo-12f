@@ -27,7 +27,6 @@ const day = (seconds: number) => formatDay(new Date(seconds * 1000).toISOString(
 
 const dash = "–"
 
-/** The totals of the window: runs, spend, and what failed. */
 export function UsageWindow({ d, days }: { d: ScorecardPage; days: number }) {
   const runs = d.totalRuns ?? d.roles.reduce((sum, r) => sum + r.runs, 0)
   const failed = d.roles.reduce((sum, r) => sum + r.failed, 0)
@@ -44,7 +43,6 @@ export function UsageWindow({ d, days }: { d: ScorecardPage; days: number }) {
 
 const transferUnits = ["B", "KB", "MB", "GB", "TB"]
 
-/** Bytes the way Neon counts its plan, in thousands: 5 GB is 5,000,000,000. */
 export function formatTransfer(bytes: number): string {
   let value = Math.max(0, bytes)
   let unit = 0
@@ -55,8 +53,6 @@ export function formatTransfer(bytes: number): string {
   return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${transferUnits[unit]}`
 }
 
-/** How much of the plan's month the transfer has used: amber from 70 %, red from 90 %, when the database is about to
- * stop answering. Under 70 % it is plain. */
 export function transferTone(monthBytes: number, limitBytes: number): string | undefined {
   if (limitBytes <= 0) return undefined
   const used = monthBytes / limitBytes
@@ -67,8 +63,6 @@ export function transferTone(monthBytes: number, limitBytes: number): string | u
 
 const unknown = "—"
 
-/** What the database has sent the factory, against Neon's monthly allowance. Operator only: its figures are the whole
- * factory's. A factory that has not saved a count yet shows a dash, not a zero. */
 export function DatabaseUsage({ d }: { d: ScorecardPage }) {
   const u = d.database
   return (
@@ -200,7 +194,6 @@ export function Runs({ d }: { d: ScorecardPage }) {
 
 const SHOWN_PROJECTS = 6
 
-/** Where the tokens went, by project. Simple shows the top few; Detailed shows every project with its counts. */
 export function Projects({ d, detailedHref, detailed }: { d: ScorecardPage; detailedHref: string; detailed: boolean }) {
   const rows = d.projects ?? []
   const truncated = !detailed && rows.length > SHOWN_PROJECTS
@@ -255,7 +248,6 @@ const proposalLook: Record<string, { label: string; tone: Tone }> = {
   rejected: { label: "Rejected", tone: "neutral" },
 }
 
-/** A suggestion waiting for a person is the only one that earns a pill; a decided one is a dot and a word. */
 function ProposalStatus({ status }: { status: string }) {
   const look = proposalLook[status] ?? { label: status, tone: "neutral" as Tone }
   if (status === "proposed" || status === "pending") {
@@ -269,7 +261,6 @@ function ProposalStatus({ status }: { status: string }) {
   )
 }
 
-/** Changes to the factory's own rules that the numbers suggest. Each one with its status and how to approve it. */
 export function RuleSuggestions({ d }: { d: ScorecardPage }) {
   const waiting = d.proposals.filter((p) => p.status === "proposed").length
   return (
@@ -328,7 +319,6 @@ function Quality({ d }: { d: ScorecardPage }) {
   )
 }
 
-/** What the ranked tiles leave out: quality, escalations and changed decisions. */
 export function DetailedTables({ d }: { d: ScorecardPage }) {
   return (
     <div className="space-y-10 border-t pt-7">

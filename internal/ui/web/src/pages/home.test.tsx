@@ -283,7 +283,6 @@ test("renders empty home cleanly for operator and non-operator viewer", async ()
     </MemoryRouter>,
   )
   await act(async () => {})
-  // A member with no project yet is not turned away: anyone starts a project in their own team.
   expect(screen.queryByText("No project access yet")).toBeNull()
   expect(screen.getByLabelText("What do you want?")).toBeTruthy()
 })

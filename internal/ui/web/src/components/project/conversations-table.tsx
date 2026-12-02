@@ -18,10 +18,8 @@ import { plainTitle } from "@/lib/text"
 
 type Filter = "all" | "active" | "needs" | "done"
 
-/** `done/total` for a table cell, "–" when nothing is planned. */
 const ratio = (done: number, total: number) => (total > 0 ? `${formatNumber(done)}/${formatNumber(total)}` : "–")
 
-/** Every conversation on the project, to search and compare: stage, progress, time and spend. */
 export function ConversationsTable({ d }: { d: ProjectPage }) {
   const landing = useLanding()
   const [q, setQ] = useState("")

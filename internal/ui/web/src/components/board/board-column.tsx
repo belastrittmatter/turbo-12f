@@ -44,7 +44,6 @@ export function AutomationRow({ automation, canEdit, busy, onToggle }: { automat
 
 type Props = {
   column: BoardColumn
-  /** Where this lane sits on the track, and how far along the track the work has got. */
   index: number
   furthest: number
   last: boolean
@@ -52,14 +51,11 @@ type Props = {
   view: BoardView
   assignees: BoardAssignee[]
   canEdit: boolean
-  /** Files tickets: an Editor or a client. */
   canCreate: boolean
   modeOf: (id: string) => CardMode
   busyAutomation: string
-  /** The card an action is on its way for. */
   busyCard: string
   filtered: boolean
-  /** The last sync could not read the repository's issues, so an empty Backlog is not proof there are none. */
   githubUnread: boolean
   onOpen: (card: BoardCard) => void
   onStart: (card: BoardCard) => void
@@ -73,7 +69,6 @@ type Props = {
   consumeClick: () => boolean
 }
 
-/** The stretch of track above a lane: driven (racing line) up to the furthest lane with work, dotted beyond it, a flag at the end. */
 function LaneTrack({ index, furthest, last }: { index: number; furthest: number; last: boolean }) {
   const reached = index <= furthest
   const driven = index < furthest

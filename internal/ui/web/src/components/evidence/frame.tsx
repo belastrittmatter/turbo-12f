@@ -14,10 +14,6 @@ const edge: Record<Attention, string | null> = {
   finished: null,
 }
 
-/**
- * The first thing every evidence tab says: the answer in one sentence, a line of context and the one thing to do next.
- * A striped edge marks a tab that needs a person (orchid) or has a failed gate (red); a chequered line closes a tab that is finished.
- */
 export function EvidenceHeadline({ headline, sub, attention, action }: Headline & { action?: ReactNode }) {
   const stripe = edge[attention]
   return (
@@ -33,7 +29,6 @@ export function EvidenceHeadline({ headline, sub, attention, action }: Headline 
   )
 }
 
-/** A titled group of rows. The count says how many; `action` is the one thing to do with the group. */
 export function Section({ title, count, action, children }: { title: string; count?: number; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="space-y-2">
@@ -49,7 +44,6 @@ export function Section({ title, count, action, children }: { title: string; cou
   )
 }
 
-/** The rows of one section, in one bordered surface. */
 export function Rows({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <ul aria-label={label} className={cn("bg-card divide-y overflow-hidden rounded-xl border", className)}>
@@ -58,7 +52,6 @@ export function Rows({ label, children, className }: { label: string; children: 
   )
 }
 
-/** One row: an icon, the content, what to do next. `edge` is the kerb on the row's left side; `active` marks the row an address points at. */
 export function Row({ id, edge, active, icon, trailing, children }: { id?: string; edge?: "needs-you" | "failed"; active?: boolean; icon: ReactNode; trailing?: ReactNode; children: ReactNode }) {
   return (
     <li id={id} className={cn("relative flex items-start gap-3 py-3 pr-4 pl-5 scroll-mt-4", active && "bg-accent/50")}>
@@ -70,7 +63,6 @@ export function Row({ id, edge, active, icon, trailing, children }: { id?: strin
   )
 }
 
-/** The quiet button under a capped list: "Show all 11" and back. */
 export function MoreButton({ hidden, open, noun, onClick }: { hidden: number; open: boolean; noun: string; onClick: () => void }) {
   if (hidden === 0 && !open) return null
   return (
@@ -88,7 +80,6 @@ export function MoreButton({ hidden, open, noun, onClick }: { hidden: number; op
   )
 }
 
-/** The link from a short answer to its proof. It goes to the detailed view, scrolled to the item. */
 export function ProofLink({ to, children = "Details" }: { to: string; children?: ReactNode }) {
   return (
     <Link to={to} className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex items-center gap-0.5 rounded text-xs font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-2">
@@ -98,7 +89,6 @@ export function ProofLink({ to, children = "Details" }: { to: string; children?:
   )
 }
 
-/** A line or two of a longer text in a short list. The whole text is in the detailed view, one link away. */
 export function Brief({ text, lines = 2, className }: { text: string; lines?: 1 | 2 | 3; className?: string }) {
   return (
     <Tip label={text}>

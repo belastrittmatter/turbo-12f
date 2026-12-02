@@ -50,8 +50,6 @@ function splitRows(spans: TimelineSpan[], waits: TimelineWait[], metric: Metric,
   })
 }
 
-/** The chosen measure split by team member (or, for waiting, by what was waited for), as rows whose background
- * shows each one's share. */
 function Split({ rows }: { rows: SplitRow[] }) {
   if (rows.length === 0) return null
   return (
@@ -75,9 +73,6 @@ function Split({ rows }: { rows: SplitRow[] }) {
 
 export type ConversationCost = { usd: number; forecast?: number; unpriced: boolean }
 
-/** Time, waiting, cost, tokens and tool calls in one row of equal cells; pick a measure to see it by team member.
- * `cost` is the conversation's own priced total, its forecast while the build is going, and whether the tools report
- * cost at all; without it the cost is the sum of the sessions. */
 export function TimelineSummary({ page, cost }: { page: TimelinePage; cost?: ConversationCost }) {
   const [metric, setMetric] = useState<Metric>("time")
   const t = page.totals
@@ -104,9 +99,6 @@ export function TimelineSummary({ page, cost }: { page: TimelinePage; cost?: Con
   )
 }
 
-/** The agent timeline of a page that already holds the timeline: totals above the Gantt chart. It is refreshed every
- * ten seconds, as often as the overview itself, while a session is still running or the page says the conversation
- * is working. */
 export function TimelineView({ page, working = false, cost, className }: { page: Page<TimelinePage>; working?: boolean; cost?: ConversationCost; className?: string }) {
   const live = working || page.data?.running === true
   const refetch = page.refetch
@@ -137,7 +129,6 @@ export function TimelineView({ page, working = false, cost, className }: { page:
   )
 }
 
-/** The conversation's agent timeline, loading its own data. */
 export function TimelineTile({ id, className }: { id: string; className?: string }) {
   const page = usePage<TimelinePage>(`/api/c/${id}/timeline`, 10_000)
   return <TimelineView page={page} className={className} />

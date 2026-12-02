@@ -9,7 +9,6 @@ import { Chips, SearchInput } from "@/components/ui-kit"
 import { matches } from "@/lib/format"
 
 const FIRST_SHOWN = 8
-/** Below this many decisions there is nothing worth searching. */
 const FILTER_FROM = 6
 
 type KindFilter = "all" | "chat" | "build" | "command" | "release"
@@ -22,7 +21,6 @@ function matchesKindFilter(kind: ObserverKind, filter: KindFilter): boolean {
   return kind === "signoff" || kind === "hold" || kind === "release"
 }
 
-/** What Observer decided, newest first. Filters appear only once there is something to filter. */
 export function ObserverHistory({ log }: { log: ObserverEntry[] }) {
   const [query, setQuery] = useState("")
   const [kind, setKind] = useState<KindFilter>("all")

@@ -18,7 +18,6 @@ import { DEFAULT_MAX_ISSUES, parseGitHubIssueRefInRepo, revalidateIssueDraft } f
 import { buildTurnFormData } from "@/lib/image-attach"
 import { cn } from "@/lib/utils"
 
-/** Start a conversation on the project, with an optional GitHub issue and images. */
 export function ProjectComposer({
   project,
   repoSlug,

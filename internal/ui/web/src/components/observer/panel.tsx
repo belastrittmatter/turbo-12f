@@ -12,7 +12,6 @@ import { toast } from "@/components/optics/sonner"
 
 const DECISIONS_SHOWN = 3
 
-/** Start or stop watching the conversation or project the person is looking at. Everything wider is on the Observer page. */
 function WatchHere({ observer, project, conversation }: { observer: ObserverPage; project: string; conversation: string }) {
   const [saving, setSaving] = useState(false)
   const watchedProjects = observer.projects ?? []
@@ -48,7 +47,6 @@ function WatchHere({ observer, project, conversation }: { observer: ObserverPage
   )
 }
 
-/** Observer's state as a dot and a word, what it is doing now, and the one switch that matters here. */
 function DoingNow({ observer, operator, project, conversation }: { observer: ObserverPage; operator: boolean; project: string; conversation: string }) {
   const current = observer.current
   const here = conversation !== "" && (observer.availableConversations ?? []).some((c) => c.id === conversation)
@@ -96,11 +94,6 @@ function Block({ title, count, children }: { title: string; count?: number; chil
   )
 }
 
-/**
- * The Observer's essentials, in the drawer beside a conversation and in the sheet elsewhere:
- * what waits for a person (with its actions), what it is doing now, and its last few decisions.
- * Everything else is on the Observer page, one "Details" link away.
- */
 export function ObserverPanel({
   observer,
   error,

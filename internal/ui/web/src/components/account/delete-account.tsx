@@ -12,7 +12,6 @@ import { useApp } from "@/lib/store"
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-/** The factory's own tools for an Operator, one click away from where they already are. */
 export function OperatorTools() {
   return (
     <SettingsGroup id="operator" title="Factory">
@@ -38,7 +37,6 @@ export function OperatorTools() {
   )
 }
 
-/** Deleting the account is last on the page and plain about what goes. */
 export function DeleteAccount({ d, refetch }: { d: AccountSettingsPage; refetch: () => void }) {
   const setSession = useApp((s) => s.setSession)
   const expected = d.handle ? `@${d.handle}` : d.email

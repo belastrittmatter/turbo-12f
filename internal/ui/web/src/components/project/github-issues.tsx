@@ -12,7 +12,6 @@ import { readCache, writeCache } from "@/lib/cache"
 import { formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-/** Open issues of the project's repository, each with the way to start a conversation for it. */
 export function GitHubIssues({
   repoSlug,
   repoUrl,

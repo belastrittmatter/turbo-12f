@@ -17,9 +17,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// The factory's own dialogs, sheets and palette are built on these: each must close on Escape, take focus in and give
-// it back to what opened it.
-
 test("a dialog closes on Escape and focus returns to the button that opened it", async () => {
   render(
     <Dialog>

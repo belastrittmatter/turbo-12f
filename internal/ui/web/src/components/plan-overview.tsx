@@ -16,7 +16,6 @@ function Section({ icon: Icon, title, children, className }: { icon: typeof Targ
   )
 }
 
-/** The plan as the person reads it before confirming: summary, scope, timeline, risks and assumptions, acceptance. */
 export function PlanOverview({ plan }: { plan: ConversationPlan }) {
   const inScope = plan.scope.filter((r) => r.in)
   const outScope = plan.scope.filter((r) => !r.in)

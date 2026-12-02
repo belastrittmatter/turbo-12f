@@ -8,13 +8,11 @@ import { plainTitle } from "@/lib/text"
 
 type Common = { conv: SidebarConv; pathname: string; onNavigate: () => void }
 
-/** Whether the path is this page of the conversation, or lies under it. */
 function onPage(pathname: string, id: string, link: ConversationLink): boolean {
   const to = conversationPath(id, link.path)
   return link.path === "" ? pathname === to : pathname === to || pathname.startsWith(`${to}/`)
 }
 
-/** A group of the conversation's pages (Evidence, Settings): the same rows as any panel, under a back header of their own. */
 function PagesPanel({ title, links, conv, pathname, onBack, onNavigate }: Common & { title: string; links: ConversationLink[]; onBack: () => void }) {
   return (
     <Panel label={title}>
@@ -36,10 +34,6 @@ export function ConversationSettingsPanel(props: Common & { onBack: () => void }
   return <PagesPanel {...props} title="Settings" links={settingsLinks} />
 }
 
-/**
- * One conversation: its title is the header (back to the list, menu on the right), its pages are rows. It is the same
- * for a draft project and a real one.
- */
 export function ConversationPanel({
   conv,
   project,

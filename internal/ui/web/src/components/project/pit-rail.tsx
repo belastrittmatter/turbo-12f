@@ -9,7 +9,6 @@ import { formatAgo } from "@/lib/format"
 import { plainTitle } from "@/lib/text"
 import { projectPath } from "@/pages/project/shared"
 
-/** The last thing that went live, on the chequered ground that means finished, and where the next release stands. */
 export function LatestRelease({ project, release }: { project: string; release: ProjectPage["release"] }) {
   const latest = release.delivered[0]
   const standing = releaseStanding(release)
@@ -38,7 +37,6 @@ export function LatestRelease({ project, release }: { project: string; release: 
   )
 }
 
-/** Whether the checks on the staged work pass; a failing check gets the kerb and its name. */
 export function ChecksHealth({ project, release, showChecks = true }: { project: string; release: ProjectPage["release"]; showChecks?: boolean }) {
   const checks = checksStanding(release.checks)
   const failing = checks.failing.length > 0

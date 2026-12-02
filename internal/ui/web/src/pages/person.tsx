@@ -94,7 +94,6 @@ function Aside({ d }: { d: PersonProfile }) {
   )
 }
 
-/** `/u/:handle`: a person's page. `/u/me` is the viewer's own, redirected to their handle once they have one. */
 export function PersonPageView() {
   const { handle = "" } = useParams()
   const own = useApp((s) => (s.session?.signedIn ? s.session.handle : undefined))

@@ -42,15 +42,10 @@ function YearSwitcher({ years, year, onYear }: { years: number[]; year: number; 
   )
 }
 
-/**
- * The heat map with its year switcher and, for a person, the feed below it. `path` is the activity endpoint; what it
- * returns is already limited to what the viewer may see.
- */
 export function ActivitySection({ path, label, feed = true }: { path: string; label: string; feed?: boolean }) {
   const [year, setYear] = useState(0)
   const [day, setDay] = useState<string | null>(null)
   const page = usePage<ActivityPage>(`${path}?year=${year}`, 0)
-  // Keep the last answer on screen while the next year loads, so the graph does not blink out.
   const last = useRef<ActivityPage | null>(null)
   if (page.data) last.current = page.data
   const data = page.data ?? last.current

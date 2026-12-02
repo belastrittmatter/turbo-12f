@@ -51,8 +51,6 @@ function FocusList({ heading, empty, items, total }: { heading: string; empty: s
   )
 }
 
-/** The factory's own review: each check as a dot and a word, then what needs a person's judgement. Detailed adds the
- * long, advisory lists. */
 export function ReviewBody({ review, detailed }: { review: ReviewBrief; detailed: boolean }) {
   const slopGate = review.gates.find((g) => g.name === "Slop Catcher")
   const slopIncomplete = slopGate && (slopGate.status === "unrun" || slopGate.status === "incomplete" || slopGate.status === "failed")
@@ -110,7 +108,6 @@ export function reviewSummary(review: ReviewBrief): string {
   return [`${formatNumber(passed)}/${formatNumber(review.gates.length)} passed`, risks > 0 ? `${formatNumber(risks)} risky` : ""].filter(Boolean).join(" · ")
 }
 
-/** The figures behind the verdict, one row. Detailed only. */
 export function NumbersRow({ review }: { review: ReviewBrief }) {
   const o = review.outcomes
   return (

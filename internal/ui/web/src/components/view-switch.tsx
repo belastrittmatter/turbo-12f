@@ -4,14 +4,11 @@ import { Link, useLocation, useSearchParams } from "react-router"
 import { TopBarContext } from "@/components/shell/top-bar"
 import { cn } from "@/lib/utils"
 
-/** Opt the page into the Simple/Detailed switch in the top bar. Call it once in the page; there is no switch to render. */
 export function useTopBarViewSwitch(enabled = true) {
   const { registerViewSwitch } = useContext(TopBarContext)
   useEffect(() => (enabled ? registerViewSwitch() : undefined), [enabled, registerViewSwitch])
 }
 
-// The level of detail is the person's choice, not the page's: it stays as they move around and survives reloads.
-// `?view=detailed` in a shared link still opens the detailed view and makes it the choice from then on.
 const storageKey = "t12:view"
 const listeners = new Set<() => void>()
 
@@ -57,7 +54,6 @@ export function useDetailed(): boolean {
   return params.get("view") === "detailed" || choice
 }
 
-/** The Simple/Detailed control. Only the top bar renders it. */
 export function ViewSwitchControl({ className }: { className?: string }) {
   const { pathname, search } = useLocation()
   const detailed = useDetailed()

@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils"
 
 const plural = (n: number, one: string) => `${n} ${one}`
 
-/** The status of a project in one sentence; what needs a person comes first and is the only part in full colour. */
 function Status({ row }: { row: ProjectRow }) {
   if (row.needs + row.running + row.paused + row.finished === 0) return <span className="text-muted-foreground">No conversations yet</span>
   const parts = [
@@ -41,7 +40,6 @@ function Tile({ name, draft = false }: { name: string; draft?: boolean }) {
 
 const rowLink = "focus-visible:ring-ring/50 hover:bg-accent/40 -mx-2 flex items-center gap-3 rounded-lg px-2 py-3 outline-none focus-visible:ring-2"
 
-/** Every project of the team and where it stands. Counts say what to do next; they are not usage figures. */
 export function ProjectStatusList({ rows, drafts }: { rows: ProjectRow[]; drafts: DraftEntry[] }) {
   const own = rows.filter((r) => !r.loose)
   const loose = rows.filter((r) => r.loose)

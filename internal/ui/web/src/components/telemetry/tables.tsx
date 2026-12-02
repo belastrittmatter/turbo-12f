@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils"
 
 export type Column<T> = { head: string; align?: "left" | "right"; cell: (row: T) => ReactNode; wrap?: boolean }
 
-/** A plain table for Detailed view: hairline rows, numbers right-aligned and tabular, no card around it. */
 export function DataTable<T>({ label, columns, rows, rowKey }: { label: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T, index: number) => string }) {
   return (
     <ScrollRegion label={label}>

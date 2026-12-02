@@ -35,10 +35,6 @@ function ReplyBox({ id, conv, pendingPath, run }: Props) {
   )
 }
 
-/**
- * Answering from the overview: the conversation's own question card when the factory has questions, a plain reply box
- * when it only waits to hear from the person.
- */
 export function AskPanel(props: Props) {
   const { id, conv, pendingPath, run } = props
   const blocked = pendingPath !== null || conv.busy

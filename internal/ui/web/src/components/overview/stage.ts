@@ -10,7 +10,6 @@ export const isReady = (l: Pick<Task, "state">) => finishedStates[l.state] === t
 
 export type SectorKey = "ask" | "confirm" | "run" | "release"
 
-/** How the position marker looks: what the work is waiting on right now. */
 export type Mood = "working" | "you" | "blocked" | "waiting"
 
 export type Standing = "done" | "here" | "ahead"
@@ -19,17 +18,12 @@ export type Sector = {
   key: SectorKey
   label: string
   standing: Standing
-  /** Only the sector the work stands in has a mood. */
   mood: Mood | null
-  /** The status in one or two plain words, shown next to its icon so colour is never the only signal. */
   word: string
-  /** The sector the work stands in while the conversation is paused. */
   paused: boolean
-  /** A figure for the detailed view. */
   fact: string | null
 }
 
-/** What the conversation page knows about the first two sectors and the overview does not. */
 export type AskFacts = { planReady: boolean; questions: number }
 
 export type Need =
@@ -43,9 +37,7 @@ const bareExit = /^exit status \d+$/i
 
 export type Reading = {
   sectors: Sector[]
-  /** Index of the sector the work stands in; 4 once it is released. */
   here: number
-  /** How far along the whole track the marker sits, 0 to 1. */
   position: number
   finished: boolean
   mood: Mood | "done"
@@ -55,16 +47,11 @@ export type Reading = {
   ready: number
   total: number
   running: boolean
-  /** The work waited on a person for longer than its limit: the track says "Paused" in a muted look, whatever the mood. */
   paused: boolean
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/**
- * The sectors Ask, Confirm, Run and Release, and where the conversation stands among them. `asked` holds the parts
- * that stopped to ask a person a question: they wait for an answer and are not stuck.
- */
 export function readConversation(d: OverviewPage, ask: AskFacts | null, asked: ReadonlySet<string> = new Set()): Reading {
   const lanes = d.lanes
   const isAsking = (l: Task) => l.state === STUCK && l.resumable && asked.has(l.lane)
@@ -162,10 +149,6 @@ export function readConversation(d: OverviewPage, ask: AskFacts | null, asked: R
   return { sectors, here, position, finished: here >= 4, mood: here >= 4 ? "done" : mood!, paused: d.waitPaused === true && here < 4, stuck, approvals, needs, ready, total, running }
 }
 
-/**
- * About how long the parts still to finish will take, at the pace the finished ones kept. Only offered once two parts
- * are done and the answer is between a minute and two days; before that there is no honest number.
- */
 export function etaSeconds(spans: TimelineSpan[], ready: number, total: number, nowMs: number): number | null {
   if (ready < 2 || ready >= total) return null
   const starts = spans.filter((s) => s.lane !== "").map((s) => s.startMs)

@@ -1,8 +1,3 @@
-/**
- * Whether anyone is looking. A tab nobody uses must not keep polling the server, or the database behind it never
- * sleeps. The person is away when the tab is hidden or nothing has touched it for AWAY_AFTER_MS; polls skip while
- * away and refresh once through onBack when the person returns.
- */
 export const AWAY_AFTER_MS = 10 * 60_000
 
 const ACTIVITY = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"] as const
@@ -15,13 +10,11 @@ export function isAway(): boolean {
   return document.visibilityState === "hidden" || Date.now() - last >= AWAY_AFTER_MS
 }
 
-/** Calls `fn` when the person comes back after being away. Returns the unsubscribe. */
 export function onBack(fn: () => void): () => void {
   listeners.add(fn)
   return () => void listeners.delete(fn)
 }
 
-/** `fn` every `ms` while the person is here, and once more at once when they come back. */
 export function pollUnlessAway(fn: () => void, ms: number): () => void {
   const timer = setInterval(() => {
     if (!isAway()) fn()

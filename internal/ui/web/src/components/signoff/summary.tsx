@@ -16,7 +16,6 @@ import { NumbersRow, ReviewBody, reviewSummary } from "./review"
 import { plainReason, verdictOf } from "./verdict"
 import { VerdictCard } from "./verdict-card"
 
-/** The sign-off page: the verdict first, what to check next, and everything else folded away. */
 export function SignoffSummary({
   d,
   id,

@@ -41,7 +41,6 @@ export type ApiSlug =
   | "bugbash"
   | "questions"
 
-/** Places a link may name: the conversation's own pages, and the retired page names that still resolve to their new home. */
 export type TabSlug =
   | ""
   | "overview"
@@ -84,7 +83,6 @@ export const settingsLinks: ConversationLink[] = [
   { label: "Preferences", icon: SlidersHorizontal, path: "settings/preferences" },
 ]
 
-/** Every page of a conversation a person can jump to, in sidebar order. */
 export const conversationLinks: ConversationLink[] = [
   overviewLink,
   chatLink,
@@ -95,7 +93,6 @@ export const conversationLinks: ConversationLink[] = [
   ...settingsLinks,
 ]
 
-/** A project's settings, one page each, like a conversation's; the danger zone is the Operator's alone. */
 export type ProjectSettingsSection = "general" | "preferences" | "access" | "danger"
 
 export const projectSettingsLink: ConversationLink = { label: "Settings", icon: GearSix, path: "settings/general" }
@@ -107,7 +104,6 @@ export const projectSettingsLinks: (ConversationLink & { section: ProjectSetting
   { label: "Danger zone", icon: Warning, path: "settings/danger", section: "danger", operatorOnly: true },
 ]
 
-/** The sections of a project, in sidebar order; `path` is under /p/:project. */
 export const projectLinks: ConversationLink[] = [
   { label: "Overview", icon: SquaresFour, path: "" },
   { label: "Board", icon: Kanban, path: "board" },
@@ -138,12 +134,10 @@ function withQuery(path: string, detailed: boolean): string {
   return `${path}${path.includes("?") ? "&" : "?"}view=detailed`
 }
 
-/** The address of a conversation page, given its path under /c/:id (for example "evidence/questions"). */
 export function conversationPath(id: string, path: string, detailed = false): string {
   return withQuery(path === "" ? `/c/${id}` : `/c/${id}/${path}`, detailed)
 }
 
-/** Where a retired page name (and its ?section) lives now. Pages that merged into another land on that page. */
 export function movedPath(slug: TabSlug, section = ""): string {
   switch (slug) {
     case "":

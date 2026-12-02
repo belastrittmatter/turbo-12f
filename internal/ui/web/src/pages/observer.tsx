@@ -47,7 +47,6 @@ function TabBar({ active, onSelect }: { active: Tab; onSelect: (t: Tab) => void 
   )
 }
 
-/** Observer's state as a dot and one word, what it is doing under it, and how much it watches. */
 function Watching({ data, operator }: { data: ObserverPage; operator: boolean }) {
   const [editing, setEditing] = useState(false)
   const doing = data.current ? (

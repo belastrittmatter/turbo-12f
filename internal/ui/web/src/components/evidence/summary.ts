@@ -2,7 +2,6 @@ import type { DecisionsPage, EventRow, Lane, QuestionEntry } from "@/api/types"
 import { stateInfo } from "@/components/status"
 import { formatDuration, formatTime, formatUsd } from "@/lib/format"
 
-/** What the headline asks of the reader: nothing, a person's attention, a failed gate, or a finished piece of work. */
 export type Attention = "none" | "needs-you" | "failed" | "finished"
 
 export type Headline = { headline: string; sub?: string; attention: Attention }
@@ -11,8 +10,6 @@ export const count = (n: number, one: string, many = `${one}s`): string => `${n.
 
 export type Decision = DecisionsPage["decisions"][number]
 
-// ── Questions ───────────────────────────────────────────────────────────────
-
 export type QuestionGroup = "open" | "own-words" | "answered" | "decided"
 
 export const questionGroup = (q: QuestionEntry): QuestionGroup =>
@@ -20,7 +17,6 @@ export const questionGroup = (q: QuestionEntry): QuestionGroup =>
 
 const questionRank: Record<QuestionGroup, number> = { open: 0, "own-words": 1, answered: 2, decided: 3 }
 
-/** Open first, then the ones answered in the person's own words, then the rest; the order they were asked in is kept within a group. */
 export function questionsByUrgency(qs: QuestionEntry[]): { q: QuestionEntry; n: number }[] {
   return qs.map((q, i) => ({ q, n: i + 1 })).sort((a, b) => questionRank[questionGroup(a.q)] - questionRank[questionGroup(b.q)] || a.n - b.n)
 }
@@ -42,8 +38,6 @@ export function questionsHeadline(qs: QuestionEntry[]): Headline {
   if (by.decided > 0) parts.push(`${by.decided.toLocaleString("en-US")} left to the factory`)
   return { headline: answered === 0 ? `${count(by.decided, "question")} left to the factory` : parts.join(", "), attention: "none" }
 }
-
-// ── Decisions ───────────────────────────────────────────────────────────────
 
 export type DecisionKind = "for-you" | "by-you" | "team"
 
@@ -70,7 +64,6 @@ export function decisionsHeadline(ds: Decision[]): Headline {
   return { headline: "No decisions yet", sub: "When something is chosen for you, it is kept here with the reason.", attention: "none" }
 }
 
-/** Changeable choices made for you first, then the other choices made for you, then yours. Team decisions are not for the short list. */
 export function decisionsForShortList(ds: Decision[]): Decision[] {
   const rank = (d: Decision) => (decisionKind(d) === "for-you" ? (d.changeable ? 0 : 1) : decisionKind(d) === "by-you" ? 2 : 3)
   return ds
@@ -80,15 +73,12 @@ export function decisionsForShortList(ds: Decision[]): Decision[] {
     .map(({ d }) => d)
 }
 
-/** "person:ann@example.com" is a person, "factory:analyzer" a role of the factory, anything else (the observer) is named as it is. */
 export function decider(by: string): { kind: "person" | "role" | "other"; name: string } {
   if (by.startsWith("person:")) return { kind: "person", name: by.slice("person:".length) }
   if (by.startsWith("factory:")) return { kind: "role", name: by.slice("factory:".length) }
   if (by === "factory") return { kind: "other", name: "the factory" }
   return { kind: "other", name: by }
 }
-
-// ── Plan ────────────────────────────────────────────────────────────────────
 
 const stateWord: Record<string, string> = {
   "Stuck: needs you": "stuck",
@@ -125,8 +115,6 @@ export function planHeadline(lanes: Pick<Lane, "state">[], confirmed: boolean): 
   return { headline, sub, attention: stuck > 0 ? "failed" : waiting > 0 || !confirmed ? "needs-you" : done ? "finished" : "none" }
 }
 
-// ── Factory ─────────────────────────────────────────────────────────────────
-
 export function factoryHeadline(f: { roles: number; retries: number; stuck: number; seconds: number; usd: number; ran: boolean }): Headline {
   if (!f.ran) return { headline: "Nothing has run yet", sub: "Each role's work shows up here once the factory starts.", attention: "none" }
   const retries = f.retries === 0 ? "no retries" : count(f.retries, "retry", "retries")
@@ -137,8 +125,6 @@ export function factoryHeadline(f: { roles: number; retries: number; stuck: numb
     attention: f.stuck > 0 ? "failed" : "none",
   }
 }
-
-// ── Logs ────────────────────────────────────────────────────────────────────
 
 export function logsHeadline(events: EventRow[], problems: number): Headline {
   if (events.length === 0) return { headline: "Nothing has been logged yet", attention: "none" }

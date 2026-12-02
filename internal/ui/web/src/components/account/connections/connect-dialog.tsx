@@ -24,7 +24,6 @@ export type PastedKind = "agy" | "omp"
 type Draft = { apiKey: string; anthropicKey: string; openaiKey: string; authJson: string; tokenFile: string; token: string; scopeFile: string; project: string; location: string }
 const empty: Draft = { apiKey: "", anthropicKey: "", openaiKey: "", authJson: "", tokenFile: "", token: "", scopeFile: "", project: "", location: "" }
 
-/** The three ways agy runs: on a key, on the person's own Google account, or on a Google Cloud project's licence. */
 type AgyWay = "key" | "signin" | "project"
 
 function Link({ href, children }: { href: string; children: ReactNode }) {
@@ -45,11 +44,6 @@ function Key({ id, label, value, onChange, placeholder, help }: { id: string; la
   )
 }
 
-/**
- * Connect agy or omp. An API key is the recommended way: a person makes one for the factory, limits its spending and
- * deletes it whenever they like. A sign-in file is the other way, chosen from disk, never typed out. Whatever is sent
- * is sealed on the server and never shown again.
- */
 export function ConnectDialog({ connection, kind, onOpenChange, onChanged }: { connection: ConnectionView; kind: PastedKind; onOpenChange: (open: boolean) => void; onChanged: (notice: string) => void }) {
   const [draft, setDraft] = useState<Draft>(empty)
   const [agyWay, setAgyWay] = useState<AgyWay>("key")

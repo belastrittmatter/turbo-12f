@@ -16,7 +16,6 @@ type Props = {
   run: RunAction
 }
 
-/** Pause and Stop while the factory is working on a reply or a build. Nothing is drawn when nothing is running. */
 export function JobButtons({ d, id, pendingPath, run }: Omit<Props, "interrupted">) {
   const pending = pendingPath !== null
   const pausing = pendingPath === `/api/c/${id}/pause`
@@ -56,7 +55,6 @@ export function JobButtons({ d, id, pendingPath, run }: Omit<Props, "interrupted
   )
 }
 
-/** What a paused, stopped or interrupted conversation says, with Resume where the person may press it. */
 export function WorkStatus({ d, id, interrupted, pendingPath, run }: Props) {
   const pending = pendingPath !== null
   const resuming = pendingPath === `/api/c/${id}/resume`
@@ -107,12 +105,10 @@ export function WorkStatus({ d, id, interrupted, pendingPath, run }: Props) {
   return null
 }
 
-/** Both, as the conversation page shows them: the buttons while it works, the status line otherwise. */
 export function WorkControls(props: Props) {
   return props.d.job ? <JobButtons {...props} /> : <WorkStatus {...props} />
 }
 
-/** The conversation was cut off before it could answer: nothing paused it, nothing is running, the answer is still owed. */
 export function isInterrupted(d: ConversationPage): boolean {
   return d.pending && !d.busy && d.job === "" && !d.paused && !d.stopped
 }

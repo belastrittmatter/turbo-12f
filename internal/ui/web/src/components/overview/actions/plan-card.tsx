@@ -19,10 +19,6 @@ import { refreshProjects } from "@/lib/projects"
 import type { RunAction } from "@/lib/use-actions"
 import { cn } from "@/lib/utils"
 
-/**
- * The plan in plain words with its confirm form and the "request a change" form. The conversation page and the
- * overview both show it, so the API calls live here once.
- */
 export function Plan({
   d,
   id,
@@ -40,11 +36,9 @@ export function Plan({
   run: RunAction
   name: string
   onNameChange: (v: string) => void
-  /** False where the plan sits inside a card of its own already. */
   framed?: boolean
 }) {
   const can = useCan()
-  // A new project gets its repository from the confirming person's own GitHub; any build needs an AI.
   const newProject = Boolean(d.needsName) || (!d.project && !d.bound)
   const gate = !can.startConversation.allowed
     ? { reason: can.startConversation.reason ?? "Connect agy or omp under Your connections to start a conversation.", action: "Connect an AI" }

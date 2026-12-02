@@ -71,7 +71,6 @@ function ArchivedNotice({ project, level, refetch }: { project: string; level: P
   )
 }
 
-/** The project's pit wall: what needs you, what is moving, what went live last and whether the checks hold. Detailed adds the rest. */
 function ProjectBody({ project, d, refetch }: { project: string; d: ProjectPage; refetch: () => void }) {
   const [composeOpen, setComposeOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)

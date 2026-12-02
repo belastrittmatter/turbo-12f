@@ -56,7 +56,6 @@ async function open(project?: string, onClose?: () => void) {
 
 const zoom = () => screen.getByLabelText("Zoom level").textContent
 
-/** A click on a pane: press and release without moving. */
 function clickAt(pane: Element, x: number, y: number) {
   fireEvent.pointerDown(pane, { pointerId: 1, pointerType: "mouse", button: 0, clientX: x, clientY: y })
   fireEvent.pointerUp(pane, { pointerId: 1, pointerType: "mouse", button: 0, clientX: x, clientY: y })

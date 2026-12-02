@@ -37,8 +37,6 @@ export function Gauge({ value, label, tone = "text-success" }: { value: number |
 
 export type BarRow = { label: string; value: number; tone?: string; hint?: string; tip?: ReactNode }
 
-/** Ranked horizontal bars: the label above (or beside) its bar, the number last. A row with a `tip` explains itself on
- * hover or focus. */
 export function BarList({ rows, format = formatNumber, empty = "Nothing to show." }: { rows: BarRow[]; format?: (n: number) => string; empty?: string }) {
   const max = Math.max(1, ...rows.map((r) => r.value))
   if (rows.length === 0) return <p className="text-muted-foreground text-sm">{empty}</p>
@@ -73,7 +71,6 @@ export function BarList({ rows, format = formatNumber, empty = "Nothing to show.
 export type DayKey = "requests" | "tokens" | "usd"
 export type DayChartType = "area" | "bar"
 
-/** 1.2k, 3.4M: axis ticks stay short whatever the size of the number. */
 export function compactNumber(v: number): string {
   const abs = Math.abs(v)
   const trim = (n: number) => (n >= 100 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, ""))

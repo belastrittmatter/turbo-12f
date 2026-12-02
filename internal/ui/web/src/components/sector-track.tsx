@@ -12,7 +12,6 @@ const ring: Record<Tone, string> = {
   danger: "ring-danger/30",
 }
 
-/** One sector of a track: a filled dot in the step's tone, a hollow one when not reached, a chequered flag at the end of a finished part. */
 export function SectorDot({ cell, here, flag }: { cell: StepCell; here?: boolean; flag?: boolean }) {
   const tone = cellMeta[cell].tone
   return (
@@ -27,11 +26,6 @@ export function SectorDot({ cell, here, flag }: { cell: StepCell; here?: boolean
   )
 }
 
-/**
- * A part's journey as a racing track: one sector per step. The orchid line is the path already driven, ending on the sector the part
- * is at now; dots are sectors not reached yet; a finished part ends in a chequered flag. `runs` puts a ×N above a step that took more than one try,
- * so leave room above the track when you pass it.
- */
 export function SectorTrack({ steps, cells, runs, className }: { steps: string[]; cells: StepCell[]; runs?: CellRun[]; className?: string }) {
   const n = steps.length
   if (n === 0) return null

@@ -5,20 +5,14 @@ import type { Pin } from "./pins"
 import { ShotMissing, type ShotState } from "./shot"
 import { toPane, wheelFactor, type View } from "./view"
 
-/** What a pane tells its owner: the view moves, zooms about a point, or a still click lands. */
 export type Gesture = {
   pan: (dx: number, dy: number) => void
   zoom: (factor: number, cx: number, cy: number) => void
   click: (px: number, py: number, paneWidth: number) => void
 }
 
-/** Moves more than this and a press is a drag, not a click. */
 const DRAG_SLOP = 4
 
-/**
- * A window onto the screenshots. Dragging pans; ctrl or cmd with the wheel, and a trackpad pinch, zoom about the pointer;
- * the plain wheel and a trackpad swipe pan; two fingers pinch and pan. A press that does not move is a click.
- */
 export function Pane({
   paneRef,
   gesture,
@@ -128,7 +122,6 @@ export function Pane({
   )
 }
 
-/** One screenshot at the pane's view. A screenshot that is not there shows its stand-in, not scaled. */
 export function Layer({ shot, alt, view, style }: { shot: ShotState; alt: string; view: View; style?: CSSProperties }) {
   if (shot.failed) return <ShotMissing reason={shot.reason} alt={alt} className="absolute inset-0" />
   return (
@@ -144,12 +137,10 @@ export function Layer({ shot, alt, view, style }: { shot: ShotState; alt: string
   )
 }
 
-/** A corner label saying which screenshot a pane shows. */
 export function PaneLabel({ children, className }: { children: ReactNode; className?: string }) {
   return <span className={cn("bg-foreground/80 text-background pointer-events-none absolute top-2 z-10 rounded-full px-2.5 py-0.5 text-xs font-medium shadow-sm", className ?? "left-2")}>{children}</span>
 }
 
-/** The pins that belong on a pane, kept one size however far the view is zoomed. */
 export function PinMarkers({ pins, view, activeId, draft, onPick }: { pins: Pin[]; view: View; activeId: string; draft: { x: number; y: number } | null; onPick: (pin: Pin) => void }) {
   const mark = "absolute z-10 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-background text-[0.65rem] font-bold shadow-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
   return (

@@ -11,13 +11,11 @@ import { safeGitHubRepoURL } from "@/lib/github-repo"
 import { useLanding } from "@/lib/landing"
 import { cn } from "@/lib/utils"
 
-/** Done over total as a big "6/6" with its share under it; unknown is "–". */
 function share(done: number, total: number, none: string): { value: string; hint: string } {
   if (total <= 0) return { value: "–", hint: none }
   return { value: `${formatNumber(done)}/${formatNumber(total)}`, hint: `${Math.round((done / total) * 100)}%` }
 }
 
-/** The project in a few numbers: planned parts, requirements, the next milestone and spend. */
 export function ProjectFigures({ d, milestone: withMilestone }: { d: ProjectPage; milestone: boolean }) {
   const milestone = nextMilestone(d, Date.now() / 1000)
   const forecast = spendForecast(d.spend, d.tasksReady, d.tasksTotal, d.costNotReported === 0)
@@ -54,7 +52,6 @@ export function ProjectFigures({ d, milestone: withMilestone }: { d: ProjectPage
   )
 }
 
-/** Where the project's code lives, how the test site and the observer are doing. */
 export function ProjectFacts({ d }: { d: ProjectPage }) {
   const landing = useLanding()
   const repo = d.repository
@@ -150,7 +147,6 @@ export function ProjectFacts({ d }: { d: ProjectPage }) {
   )
 }
 
-/** For people who asked for the work: how it has moved over time, and how well it was checked. */
 export function ClientCharts({ d }: { d: ProjectPage }) {
   const series = deliverySeries(
     d.requests.map((r) => r.started),

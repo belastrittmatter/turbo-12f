@@ -3,7 +3,6 @@ import { ownerOf, ownerOrder } from "@/lib/owners"
 import { formatReasoning } from "@/lib/reasoning"
 import { stepLabel } from "@/lib/steps"
 
-/** A step the factory ran itself: no model, no harness. Its work has runs and time, never tokens or cost. */
 export const isScript = (u: ModelUse): boolean => !u.model && !u.harness
 
 export function modelName(u: ModelUse): string {
@@ -19,22 +18,18 @@ export type UseRow = { role: string; use: ModelUse }
 
 export const toUseRows = (roles: RoleCost[]): UseRow[] => roles.flatMap((r) => r.models.map((use) => ({ role: r.role, use })))
 
-/** Agent work and scripted steps are different things: the table lists the first, the "Scripted checks" list the second. */
 export const splitUseRows = (rows: UseRow[]): { models: UseRow[]; scripts: UseRow[] } => ({
   models: rows.filter((r) => !isScript(r.use)),
   scripts: rows.filter((r) => isScript(r.use)),
 })
 
-/** A row whose model reported tokens but no price shows "Cost not reported"; it sorts as free. */
 export const rowCost = (r: UseRow): number => Math.max(0, r.use.usd)
 
 export type SortKey = "owner" | "role" | "model" | "reasoning" | "runs" | "tokens" | "time" | "cost"
 export type Sort = { key: SortKey; dir: "asc" | "desc" }
 
-/** The team in the order it works, the most expensive work first inside each member. */
 export const defaultSort: Sort = { key: "owner", dir: "asc" }
 
-/** Words sort A to Z first, numbers largest first. */
 export const firstDirection = (key: SortKey): Sort["dir"] => (key === "owner" || key === "role" || key === "model" || key === "reasoning" ? "asc" : "desc")
 
 const ownerRank = (r: UseRow) => ownerOrder.indexOf(ownerOf(r.role).id)
@@ -55,7 +50,6 @@ export function sortRows(rows: UseRow[], sort: Sort): UseRow[] {
   return rows.toSorted((a, b) => sign * by[sort.key](a, b) || rowCost(b) - rowCost(a) || by.role(a, b) || by.model(a, b))
 }
 
-/** One choice of the role filter: everyone (""), a team member ("owner:qa"), or one role ("role:qc"). */
 export type Filters = { q: string; role: string; model: string; harness: string }
 
 export const noFilters: Filters = { q: "", role: "", model: "", harness: "" }

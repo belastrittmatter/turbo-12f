@@ -122,7 +122,6 @@ test("team scope: a flat list of sections, a Settings drill-in, Find, the accoun
   expect(draft.getAttribute("href")).toBe("/c/c-9")
   expect(within(draft).getByText("Draft")).toBeTruthy()
   expect(within(nav).queryByRole("link", { name: "Fix checkout tax" })).toBeNull()
-  // The same order as the project switcher in the top bar: drafts, then the projects.
   const hrefs = within(nav).getAllByRole("link").map((a) => a.getAttribute("href"))
   expect(hrefs.indexOf("/c/c-9")).toBeLessThan(hrefs.indexOf("/p/bakery-blog"))
 })
@@ -281,7 +280,6 @@ test("Simple/Detailed is in the top bar, only on pages that honour it, and the c
   expect(screen.getByTestId("honours-route").textContent).toBe("true")
   first.unmount()
 
-  // A later visit, with no ?view in the address, opens as the person left it.
   mountShell("/honours", operatorUser, ["shop"], richHome)
   expect(screen.getByTestId("honours-route").textContent).toBe("true")
   fireEvent.click(within(await screen.findByRole("navigation", { name: "Level of detail" })).getByRole("link", { name: "Simple" }))
@@ -407,10 +405,8 @@ test("a drill-in slides in while the list drifts left, Back reverses it, and onl
   expect(covered.hasAttribute("inert")).toBe(true)
   expect(covered.getAttribute("aria-hidden")).toBe("true")
   expect(covered.className).toContain("slide-out-to-left")
-  // The header and footer are outside the moving box.
   expect(entering.closest("[data-slot=sidebar-header]")).toBeNull()
   await waitFor(() => expect(nav.querySelector("[data-leaving]")).toBeNull(), { timeout: 1000 })
-  // Focus moved into the new panel: the back button is its first control.
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Back from Conversations")
 
   fireEvent.click(within(nav).getByRole("button", { name: "Back from Conversations" }))
@@ -434,7 +430,6 @@ test("a panel swap slides forward when going deeper and back when going up, and 
   expect(leaving.hasAttribute("inert")).toBe(true)
   expect(leaving.className).toContain("slide-out-to-left")
   expect(stage().querySelector("[data-current]")?.className).toContain("slide-in-from-right")
-  // The keyboard goes with you: the back row of the panel you entered.
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Back from Conversations")
 
   await new Promise((r) => setTimeout(r, 260))
@@ -443,7 +438,6 @@ test("a panel swap slides forward when going deeper and back when going up, and 
   fireEvent.click(within(nav).getByRole("button", { name: "Back from Conversations" }))
   expect(stage().dataset.direction).toBe("back")
   expect(stage().querySelector("[data-leaving]")?.className).toContain("slide-out-to-right")
-  // ...and back lands on the row that led in.
   expect(document.activeElement?.textContent).toContain("Conversations")
   expect(document.activeElement?.hasAttribute("data-drill")).toBe(true)
 })
@@ -496,10 +490,8 @@ test("Evidence and the conversation's Settings are panels of their own, with the
   expect(within(evidenceNav).queryByRole("link", { name: "Sign-off" })).toBeNull()
   fireEvent.click(within(evidenceNav).getByRole("button", { name: "Back from Evidence" }))
   expect(within(evidenceNav).getByRole("link", { name: "Sign-off" })).toBeTruthy()
-  // A filter on the same page (a replace with a new search) keeps the panel the person chose.
   fireEvent.click(screen.getByRole("link", { name: "Filter this page" }))
   expect(within(evidenceNav).getByRole("link", { name: "Sign-off" })).toBeTruthy()
-  // Coming back to the same evidence page later, from a link on a page, shows the Evidence panel again.
   fireEvent.click(within(evidenceNav).getByRole("link", { name: "Overview" }))
   fireEvent.click(screen.getByRole("link", { name: "Open decisions from the page" }))
   expect(within(evidenceNav).getByRole("button", { name: "Back from Evidence" })).toBeTruthy()
@@ -537,7 +529,6 @@ test("a conversation opens on Overview once it is under way, on the Conversation
   expect(within(panel).getByRole("link", { name: /^Wishlist page/ }).getAttribute("href")).toBe("/c/c-5")
 })
 
-// Clicking the conversation you are on does not change the path, so the sidebar cannot learn from the page that you meant to go in.
 for (const [stage, state, path] of [["under way", "building", "/c/c-2/overview"], ["new", "asking", "/c/c-2"]] as const) {
   test(`from the project, the conversations list and the ${stage} conversation you are on opens its pages again`, () => {
     const home: Home = { ...richHome, requests: richHome.requests.map((r) => (r.id === "c-2" ? { ...r, state } : r)) }
@@ -594,7 +585,6 @@ test("a draft project opens the same project panel as a real one, with the secti
   const trigger = screen.getByRole("button", { name: /Draft project: bakery-orders/ })
   expect(trigger.textContent).toContain("bakery-orders")
   expect(trigger.textContent).toContain("Draft")
-  // It is on a conversation of the draft, so the conversation panel shows; Back twice reaches the project panel.
   fireEvent.click(within(draftNav).getByRole("button", { name: "Back from Bakery orders planner" }))
   fireEvent.click(within(draftNav).getByRole("button", { name: "Back from Conversations" }))
 

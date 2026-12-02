@@ -18,7 +18,6 @@ const needIcon: Record<NeedKind, { icon: Icon; tone: string }> = {
   questions: { icon: ChatsCircle, tone: "text-foreground" },
 }
 
-/** A list that shows its first few rows and keeps the rest one click away. */
 function Rows<T extends { id: string }>({ rows, children }: { rows: T[]; children: (row: T) => ReactNode }) {
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, VISIBLE)
@@ -55,7 +54,6 @@ function Where({ project }: { project: string }) {
   return project ? <span className="text-muted-foreground shrink-0 truncate text-xs">{project}</span> : null
 }
 
-/** What waits on a person, across every project. The striped kerb on the left edge says "now"; it turns red when something failed. */
 export function NeedsList({ rows }: { rows: NeedRow[] }) {
   const landing = useLanding()
   if (rows.length === 0) return null
@@ -93,7 +91,6 @@ export function NeedsList({ rows }: { rows: NeedRow[] }) {
   )
 }
 
-/** What the factory is working on now. The racing line is the way already driven; the dots are the parts still to come. */
 export function RunningList({ rows }: { rows: RunningRow[] }) {
   if (rows.length === 0) return null
   return (
@@ -137,7 +134,6 @@ export function RunningList({ rows }: { rows: RunningRow[] }) {
   )
 }
 
-/** What was finished lately, kept quiet: the chequered flag marks it as done. */
 export function FinishedList({ rows }: { rows: FinishedRow[] }) {
   const landing = useLanding()
   if (rows.length === 0) return null
@@ -159,7 +155,6 @@ export function FinishedList({ rows }: { rows: FinishedRow[] }) {
   )
 }
 
-/** Conversations nobody answered for longer than their limit: the factory stopped, and answering resumes them. Kept quiet, never red. */
 export function PausedList({ rows }: { rows: PausedRow[] }) {
   const landing = useLanding()
   if (rows.length === 0) return null

@@ -100,7 +100,6 @@ function isEditable(t: EventTarget | null): boolean {
   return t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)
 }
 
-/** The text sent to the factory: one numbered block per question, so each answer stays with its question. */
 export function batchAnswerText(items: { question: string; answer: string }[]): string {
   return items.map((it, i) => `${i + 1}. ${it.question}\nAnswer: ${it.answer}`).join("\n\n")
 }

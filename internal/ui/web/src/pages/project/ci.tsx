@@ -21,7 +21,6 @@ const checkTone = (verdict: string): Tone => {
   return v === "pass" ? "success" : v === "fail" ? "danger" : "warn"
 }
 
-/** Failing versions first, then passing ones, each group newest first. */
 function byUrgency(candidates: CICandidate[]): CICandidate[] {
   return candidates.toSorted((a, b) => Number(a.pass) - Number(b.pass) || b.at - a.at)
 }
@@ -82,7 +81,6 @@ function runLook(run: CIWorkflowRun): { tone: Tone; label: string; rank: number 
   return { tone: "neutral", label: (run.conclusion || "completed").replace("_", " ").replace(/^./, (c) => c.toUpperCase()), rank: 2 }
 }
 
-/** How long a finished run took, from GitHub's created and updated times; unknown while it runs. */
 function runSeconds(run: CIWorkflowRun): number | null {
   if (run.status !== "completed") return null
   const seconds = (Date.parse(run.updatedAt) - Date.parse(run.createdAt)) / 1000

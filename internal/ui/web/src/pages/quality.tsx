@@ -24,7 +24,6 @@ function status(d: QualityPage): { tone: Tone; word: string } {
 
 const kindWord: Record<string, string> = { "retry-token": "extra try", "fix-attempt": "fix" }
 
-/** A ranked row: the label left, the number right, a faint bar behind for the share. */
 function RankedRow({ label, value, max, lead }: { label: string; value: number; max: number; lead?: string }) {
   return (
     <li className="relative flex items-center justify-between gap-3 overflow-hidden rounded-md px-2 py-1.5 text-sm">

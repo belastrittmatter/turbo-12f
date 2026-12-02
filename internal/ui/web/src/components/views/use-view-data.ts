@@ -4,7 +4,6 @@ import { usePage, type Page } from "@/lib/use-page"
 
 export type MetricsRange = "7d" | "30d" | "90d"
 
-/** Spans, human waits and totals for one conversation. */
 export function useTimeline(id: string): Page<TimelinePage> {
   return usePage<TimelinePage>(`/api/c/${encodeURIComponent(id)}/timeline`, 15000)
 }

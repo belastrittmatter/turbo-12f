@@ -13,10 +13,6 @@ const THUMB_W = 1280
 const THUMB_SCALE = 0.15
 const THUMB_H = Math.round(112 / THUMB_SCALE)
 
-/**
- * The mock UI in the chat is one compact card: a live thumbnail of the page, what it is, and a button that opens the
- * full viewer outside the chat flow. Pins, comments and approval live in the viewer.
- */
 export function MockUIStudio({
   id,
   mockUI,
