@@ -1,15 +1,14 @@
 package backend
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/record"
 	"github.com/huyle-gradion/turbo-12f/internal/roles/devops"
 	"github.com/huyle-gradion/turbo-12f/internal/rollup"
@@ -45,16 +44,7 @@ func (b *Backend) RepoOwners(ctx context.Context, home record.Home, actor string
 	if terr != nil {
 		t = ghapi.RepoTargets{OwnReady: true}
 	}
-	return ui.GitHubOwnersExport{Login: st.Login, Orgs: t.Orgs, LoginReady: t.OwnReady, InstallURL: appInstallURL(t.AppSlug)}, nil
-}
-
-// appInstallURL is the GitHub page that installs the factory's App on an account; T12_GITHUB_APP_SLUG names it when
-// the person can see no installation yet.
-func appInstallURL(slug string) string {
-	if slug = cmp.Or(strings.TrimSpace(slug), strings.TrimSpace(os.Getenv("T12_GITHUB_APP_SLUG"))); slug == "" {
-		return ""
-	}
-	return "https://github.com/apps/" + url.PathEscape(slug) + "/installations/new"
+	return ui.GitHubOwnersExport{Login: st.Login, Orgs: t.Orgs, LoginReady: t.OwnReady, InstallURL: connections.GitHubAppInstallURL(t.AppSlug, os.Getenv)}, nil
 }
 
 // repoOwner is the account a new repository goes to, "" meaning the client's own account. A person's choice must be

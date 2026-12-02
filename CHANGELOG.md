@@ -443,6 +443,8 @@ security reports as [`SECURITY.md`](SECURITY.md) describes.
 
 ### Fixed
 
+- When GitHub refuses the factory a project's repository, the run says to install the factory's GitHub App on its
+  owner, with the install link, instead of git's raw 403.
 - In the cloud, a delivered conversation's plan, feature, lane and question issues stayed open; the release now closes
   them with a note naming the release pull request and commit, and its body lists `Closes #n` for each.
 - In the cloud, every worker round opened another Need Decision issue for a lane that asked again and none closed

@@ -173,6 +173,7 @@ jobs:
           GITHUB_TOKEN: ${{ vars.T12_SHARED_CREDENTIALS == '1' && (secrets.T12_GH_TOKEN || secrets.GITHUB_TOKEN) || '' }}
           T12_GITHUB_CLIENT_ID: ${{ secrets.T12_GITHUB_CLIENT_ID }}
           T12_GITHUB_CLIENT_SECRET: ${{ secrets.T12_GITHUB_CLIENT_SECRET }}
+          T12_GITHUB_APP_SLUG: ${{ vars.T12_GITHUB_APP_SLUG || 'turbo-12f' }}
           DBUS_SESSION_BUS_ADDRESS: unix:path=/nonexistent
           T12_HOME: /tmp/t12-worker-home
           T12_ENV: ${{ inputs.environment || vars.T12_ENV || 'production' }}

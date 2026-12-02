@@ -27,6 +27,7 @@ import (
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/ghapi"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/issuelink"
 	"github.com/huyle-gradion/turbo-12f/internal/cloud/kanban"
+	"github.com/huyle-gradion/turbo-12f/internal/connections"
 	"github.com/huyle-gradion/turbo-12f/internal/credhome"
 	"github.com/huyle-gradion/turbo-12f/internal/db/schema"
 	"github.com/huyle-gradion/turbo-12f/internal/metrics"
@@ -210,6 +211,29 @@ func runGit(env []string, dir string, args ...string) (string, error) {
 	return strings.TrimSpace(out.String()), nil
 }
 
+// accessRefused says whether git's output is GitHub refusing this run's token the repository: the App is not
+// installed on its owner, or the token was not given that repository.
+func accessRefused(out string) bool {
+	return strings.Contains(out, "error: 403") || strings.Contains(out, "access to repository not granted") ||
+		strings.Contains(out, "Repository not found") || (strings.Contains(out, "Permission to ") && strings.Contains(out, " denied"))
+}
+
+// repoAccessError replaces git's raw refusal with what to do about it; any other error is returned as it is.
+func (c workerConfig) repoAccessError(err error) error {
+	if err == nil || !accessRefused(err.Error()) {
+		return err
+	}
+	if c.SharedToken {
+		return fmt.Errorf("the factory's own GitHub token cannot reach %s: give it access to that repository, then try again", c.Repository)
+	}
+	owner, _, _ := strings.Cut(c.Repository, "/")
+	install := "the factory's GitHub App"
+	if u := connections.GitHubAppInstallURL("", os.Getenv); u != "" {
+		install += " (" + u + ")"
+	}
+	return fmt.Errorf("GitHub did not let the factory reach %s: install %s on %s with access to this repository, then try again", c.Repository, install, owner)
+}
+
 func (c workerConfig) prepareProjectRepo(prodDir string) error {
 	if c.Repository == "" {
 		return nil
@@ -221,11 +245,11 @@ func (c workerConfig) prepareProjectRepo(prodDir string) error {
 	url := "https://github.com/" + c.Repository + ".git"
 	if _, err := os.Stat(filepath.Join(prodDir, ".git")); os.IsNotExist(err) {
 		if _, err := runGit(env, "", "clone", url, prodDir); err != nil {
-			return err
+			return c.repoAccessError(err)
 		}
 	} else {
 		if _, err := runGit(env, prodDir, "fetch", "--all", "--prune"); err != nil {
-			return err
+			return c.repoAccessError(err)
 		}
 	}
 	_, _ = runGit(env, prodDir, "config", "user.name", "t12-cloud-worker")
@@ -274,7 +298,7 @@ func (c workerConfig) pushProjectRepo(prodDir string) error {
 		return nil
 	}
 	if _, err := runGit(env, prodDir, "fetch", "origin"); err != nil {
-		return errors.Join(pushErr, err)
+		return c.repoAccessError(errors.Join(pushErr, err))
 	}
 	for _, b := range sharedBranches {
 		if err := reconcileSharedBranch(env, prodDir, b); err != nil {
@@ -282,7 +306,7 @@ func (c workerConfig) pushProjectRepo(prodDir string) error {
 		}
 	}
 	_, err := runGit(env, prodDir, args...)
-	return err
+	return c.repoAccessError(err)
 }
 
 // reconcileSharedBranch brings the local branch to include origin's, after a fetch: nothing when it already does, a

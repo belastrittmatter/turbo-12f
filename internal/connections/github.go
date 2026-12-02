@@ -37,6 +37,15 @@ func GitHubAppFromEnv(getenv func(string) string) GitHubApp {
 	return GitHubApp{ClientID: strings.TrimSpace(getenv("T12_GITHUB_CLIENT_ID")), ClientSecret: strings.TrimSpace(getenv("T12_GITHUB_CLIENT_SECRET"))}
 }
 
+// GitHubAppInstallURL is the GitHub page that installs the factory's App on an account, named by slug or else by
+// T12_GITHUB_APP_SLUG; "" when neither names it.
+func GitHubAppInstallURL(slug string, getenv func(string) string) string {
+	if slug = cmp.Or(strings.TrimSpace(slug), strings.TrimSpace(getenv("T12_GITHUB_APP_SLUG"))); slug == "" {
+		return ""
+	}
+	return "https://github.com/apps/" + url.PathEscape(slug) + "/installations/new"
+}
+
 // Enabled says whether the app can refresh tokens.
 func (a GitHubApp) Enabled() bool { return a.ClientID != "" && a.ClientSecret != "" }
 
